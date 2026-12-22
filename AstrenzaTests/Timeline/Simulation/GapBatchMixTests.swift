@@ -22,7 +22,9 @@ final class GapBatchFixture {
     (0..<12).map { post(3_000 - 10 * Int64($0)) } + (0..<12).map { post(2_000 - 10 * Int64($0)) }
 
   static func link(_ second: Int64) -> String { "https://example.com/\(second)" }
-  private static func post(_ second: Int64) -> Event { Fix.event(alice, second, content: "note \(link(second))") }
+  /// Two lines, so the row is taller than the height cache's estimate: a new post that takes the estimate (it lands off
+  /// screen) never brings just the height a deleted one takes away.
+  private static func post(_ second: Int64) -> Event { Fix.event(alice, second, content: "note\n\(link(second))") }
 
   let source: HomeTimelineSource
   let sim: ContainerSimulation
@@ -134,7 +136,7 @@ struct GapBatchMixTests {
   /// deletes every post above it and brings a new top post. The rows left are still taller than the screen, and the
   /// container keeps the gap row 10 pt below the ruler while it measures the new rows right after the batch. The
   /// `staleContentSize` mutant (the layout's size report taken from `contentSize`, which still reads the height before
-  /// the batch) clamps the offset to the top and moves the gap row by 207 pt.
+  /// the batch) clamps the offset to the top and moves the gap row.
   @Test(arguments: [nil, CollectionTimelineMutant.staleContentSize])
   func aGapLoadThatDeletesEveryPostAboveTheGapKeepsThePostBeingRead(mutant: CollectionTimelineMutant?) throws {
     let fixture = GapBatchFixture(mutant: mutant)

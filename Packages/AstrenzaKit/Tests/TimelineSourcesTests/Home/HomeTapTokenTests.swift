@@ -234,38 +234,6 @@ struct HomeTapTokenTests {
     #expect(rebuilt.gapEnds.loads[upper.lowerBound]?.token == nil)
     #expect(rebuilt.tapTokens.live == nil)
   }
-
-  /// A profile list loads its gap row's newer end whatever the list picked: no token is live and its fill's batch
-  /// carries none. The `profileFillTakesException` mutant accepts the older end and labels the fill with the token.
-  @Test(arguments: [nil, HomeTimelineMutant.profileFillTakesException])
-  func aProfileListTakesNoToken(mutant: HomeTimelineMutant?) throws {
-    let gap: ClosedRange<Int64> = 1_001...19_600
-    let id = HomeGap.rowID(lowerBound: gap.lowerBound)
-    let source = HomeTimelineSource(profile: ProfileHeader(author: alice), tab: .replies, mutant: mutant)
-    let recorder = TokenRecorder()
-    source.addApplyObserver { recorder.batches.append($0) }
-    source.gapLoadRequested = { id, _, end in recorder.loads.append((id, end)) }
-    source.start([Fix.event(alice, 20_000), Fix.event(alice, 500)], cut: false)
-    source.showGaps([gap])
-    recorder.tick(source)
-    let hold = FakeHold()
-    hold.onScreen = true
-    source.growthHold = hold
-    source.loadRowTapped(Self.tap(id, .older, token: 5))
-    source.loadGap(id, end: .older)
-    source.receive([Fix.event(alice, 1_500)])
-    recorder.tick(source)
-    source.gapLoadEnded(id, failure: nil, gaps: [])
-    for _ in 0..<3 { recorder.tick(source) }
-    let fills = recorder.batches.filter { $0.filledGaps.contains(id) }
-    if mutant == .profileFillTakesException {
-      #expect(fills.contains { $0.tapToken == 5 }, "the mutant's profile fill carries no token")
-      return
-    }
-    #expect(recorder.loads.last.map { $0.1 == .newer } == true)
-    #expect(source.tapTokens.live == nil)
-    #expect(!fills.isEmpty && fills.allSatisfy { $0.tapToken == nil })
-  }
 }
 
 /// The batches a source applied and the gap loads it asked for.

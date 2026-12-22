@@ -94,8 +94,8 @@ struct ImageCacheTests {
 
   /// Avatars and emoji become small thumbnails, so their downloads are capped far below a media picture's, an emoji's
   /// (drawn the size of a glyph) below an avatar's.
-  @Test func anAvatarDownloadsAtMostOneMebibyteAndAnEmojiAQuarterOfOne() async throws {
-    let large = try png(width: 40, height: 40) + Data(count: 1 << 20)
+  @Test func anAvatarDownloadsAtMostFourMebibytesAndAnEmojiAQuarterOfOne() async throws {
+    let large = try png(width: 40, height: 40) + Data(count: 4 << 20)
     let medium = "https://img.example.com/m.png"
     let downloads = FakeDownloads([Self.avatar: large, medium: try png(width: 40, height: 40) + Data(count: 300 << 10)])
     let cache = ImageCache(pixelSizes: Self.sizes, directory: nil) { downloads.download($0, $1) }
@@ -104,7 +104,7 @@ struct ImageCacheTests {
     #expect(await cache.load(Self.avatar, .media))
     #expect(await cache.load(medium, .avatar))
     #expect(await cache.loadOutcome(medium, .emoji) == .refused)
-    #expect(ImageCache.maximumDownload(.avatar) == 1 << 20 && ImageCache.maximumDownload(.emoji) == 256 << 10)
+    #expect(ImageCache.maximumDownload(.avatar) == 4 << 20 && ImageCache.maximumDownload(.emoji) == 256 << 10)
     #expect(ImageCache.maximumDownload(.preview) == PublicImageLoader.maximumSize)
   }
 
@@ -195,36 +195,6 @@ struct ImageCacheTests {
     await disk.store(Data(count: 400), for: "https://img.example.com/3")
     #expect(await disk.data(for: "https://img.example.com/1") == nil)
     #expect(await disk.data(for: "https://img.example.com/3")?.count == 400)
-  }
-}
-
-struct LinkPreviewLoaderTests {
-  static let page = "https://example.com/page"
-
-  static func loader(_ answer: Result<HTTPSResource, HTTPSLoadError>) -> LinkPreviewLoader {
-    LinkPreviewLoader { _ throws(HTTPSLoadError) in try answer.get() }
-  }
-
-  @Test func anHTMLPageGivesItsOpenGraphPreview() async {
-    let html = #"<head><meta property="og:title" content="Title"><meta property="og:image" content="/i.png"></head>"#
-    let loader = Self.loader(.success(HTTPSResource(body: Data(html.utf8), mediaType: "text/html")))
-    #expect(
-      await loader.preview(Self.page) == .read(LinkPreview(title: "Title", image: "https://example.com/i.png")))
-  }
-
-  @Test func whatIsNotHTMLHasNoPreview() async {
-    let loader = Self.loader(.success(HTTPSResource(body: Data("<title>x</title>".utf8), mediaType: "image/png")))
-    #expect(await loader.preview(Self.page) == .read(nil))
-    #expect(await Self.loader(.failure(.network)).preview("http://example.com/page") == .read(nil))
-  }
-
-  @Test func onlyAMissingAnswerIsAskedAgain() async {
-    for error in [HTTPSLoadError.network, .timedOut, .status(503), .status(429)] {
-      #expect(await Self.loader(.failure(error)).preview(Self.page) == .failed, "\(error)")
-    }
-    for error in [HTTPSLoadError.redirectRefused, .notAPublicHost, .status(404), .tooLarge, .notHTTPS] {
-      #expect(await Self.loader(.failure(error)).preview(Self.page) == .read(nil), "\(error)")
-    }
   }
 }
 

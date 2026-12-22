@@ -28,11 +28,13 @@ extension HomeWorkloadTests {
 
   /// The list tells the sync no gap row is on screen: the backfill loads the row on screen. Late inserts and gap loads
   /// apply while the list decelerates: what the backfill brings during the fling moves rows.
-  @Test(arguments: [
-    BackfillMutantCase(home: .gapsNeverOnScreen, expected: .gapBackfilledOnScreen, phase: "backfill-onScreen"),
-    BackfillMutantCase(
-      container: .insertsNotHeld, expected: .structureChangedWhileDecelerating, phase: "backfill-fling"),
-  ])
+  @Test(
+    .checksTheTestTools,
+    arguments: [
+      BackfillMutantCase(home: .gapsNeverOnScreen, expected: .gapBackfilledOnScreen, phase: "backfill-onScreen"),
+      BackfillMutantCase(
+        container: .insertsNotHeld, expected: .structureChangedWhileDecelerating, phase: "backfill-fling"),
+    ])
   func aBackfillMutantFailsTheWorkload(_ mutantCase: BackfillMutantCase) throws {
     var caught: [String] = []
     for seed in Self.backfillSeeds {

@@ -1,3 +1,4 @@
+import HomeTimeline
 import SwiftUI
 import TimelineSources
 import TimelineSpikeKit
@@ -14,11 +15,19 @@ extension EnvironmentValues {
   @Entry var timelineGapAction = TimelineGapAction.none
 }
 
+extension HomeLoadEnd {
+  /// The arrow of a load row whose tap loads this end (spec H4): up for the older end, whose posts land below the row and
+  /// push it up, down for the newer end.
+  var arrow: String { self == .older ? "arrow.up.circle" : "arrow.down.circle" }
+}
+
 /// A home gap row: a fixed height whatever its state (idle, loading, failed with a reason, loaded, its authors
 /// unreachable), so a tap and its end change no height (decision 0002, UX-3).
 struct HomeGapRowContent: View {
   let id: TimelineRowID
   let gap: HomeGap
+  /// The end a tap loads where the row is now (`TimelineRowModel.loadEnd`).
+  let end: HomeLoadEnd
   @Environment(\.timelineGapAction) private var action
   @ScaledMetric(relativeTo: .body) private var height = TimelineLayoutPolicy.homeGapRowHeight
 
@@ -38,7 +47,7 @@ struct HomeGapRowContent: View {
             Image(systemName: "exclamationmark.circle")
             Text(Self.unreachableLabel(people))
           } else {
-            Image(systemName: "arrow.down.circle")
+            Image(systemName: end.arrow)
             Text(verbatim: HomeGap.label(gap.range))
           }
         }

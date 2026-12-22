@@ -10,10 +10,10 @@ import UIKit
 /// gap loads in the store (one batch), and a Dynamic Type or width rebuild in the controller (`heldRebuild`,
 /// in the same tick, before the batch). Rows scrolled into view mid-fling show their pre-growth state until
 /// then; a fling that reaches the top stops at the rows it had, and held top inserts then apply above the
-/// anchor.
+/// anchor, and scroll in where the list follows (`+Follow`).
 ///
 /// Not held (accepted by the owner, decision 0002): an older page appended below the last row (none exists in
-/// the spike), the "N new" count (no layout: the store counts a top insert on arrival, held or not), and,
+/// the spike), the unread count (no layout: the source counts a top insert on arrival, held or not), and,
 /// because it changes no height a row was shown with, the first measurement of a row that comes within a screen
 /// of the viewport (`ensureMeasured()`), which replaces the layout's estimate before the row is on screen and
 /// only for rows never measured; measured rows are re-measured only while the list rests (`measureAhead()`).
@@ -45,6 +45,7 @@ extension CollectionTimelineController: TimelineGrowthHold {
     }
     trackedAtLastPoll = motion.tracking
     pollTapToken(decelerating: motion.decelerating, tracking: motion.tracking)
+    settleFollow(decelerating: motion.decelerating, tracking: motion.tracking)
     // A late change dropped without a batch ends a pending refresh here (its next tick).
     endRefreshingWhenShown()
     // The latch's own bound ends a closing band whose list rests, whatever UIKit reported: the app sent to the
@@ -57,6 +58,8 @@ extension CollectionTimelineController: TimelineGrowthHold {
     trimEndSpace()
     // A rebuild held during the hold applies once the list no longer coasts, before the store's batch.
     if let heldRebuild, !momentum.isHolding, !isDecelerating { rebuild(to: heldRebuild) }
+    followNewest()
+    showLoadEnds()
     return release
   }
 
@@ -95,22 +98,33 @@ extension CollectionTimelineController: TimelineGrowthHold {
     return GrowthHoldScrollState(decelerating: motion.decelerating, tracking: motion.tracking)
   }
 
-  /// Rule R11: a late insert's boundary, or a late removal's row, lies inside the collection view's bounds, which
-  /// reach under the translucent bars. The `r11Ignored` mutant reports every position off screen.
+  /// Rule R11: a late insert's boundary, or a late removal's row, shows below the ruler (by more than the point
+  /// `isAtTop` allows), down to the end of the list under the bottom bar. Not from the top of the collection view, which
+  /// reaches under the top bar: a post restored at the ruler would keep everything that arrives next to it above waiting
+  /// there, and nothing at or above the ruler moves the post being read. The `r11Ignored` mutant reports every position
+  /// off screen.
   func isOnScreen(_ position: TimelineLatePosition) -> Bool {
     guard mutant != .r11Ignored, let collectionView, layout.count == ids.count else { return false }
-    let bounds = collectionView.bounds
+    let (top, bottom) = (rulerY + 1, collectionView.bounds.maxY)
     guard let row = position.rowID else {
       // The top of the content (above the first row).
-      let top = ids.isEmpty ? 0 : layout.top(of: 0)
-      return top > bounds.minY && top < bounds.maxY
+      let first = ids.isEmpty ? 0 : layout.top(of: 0)
+      return first > top && first < bottom
     }
     guard let index = indexByID[row] else { return false }
     let frame = layout.frame(of: index)
     switch position {
-    case .below, .top: return frame.maxY > bounds.minY && frame.maxY < bounds.maxY
-    case .row: return frame.maxY > bounds.minY && frame.minY < bounds.maxY
+    case .below, .top: return frame.maxY > top && frame.maxY < bottom
+    case .row: return frame.maxY > top && frame.minY < bottom
     }
+  }
+
+  /// How far below the visible content the row begins, in screens (negative once its top shows).
+  func screens(to row: TimelineRowID) -> Double? {
+    guard let collectionView, layout.count == ids.count, let index = indexByID[row] else { return nil }
+    let visible = collectionView.bounds.height - barInsets.top - barInsets.bottom
+    guard visible > 0 else { return nil }
+    return Double((layout.top(of: index) - rulerY - visible) / visible)
   }
 
   /// The row's layout frame intersects the visible region widened by `growthHoldMargin`.

@@ -102,7 +102,7 @@ extension HomeDeferredRebuildTests {
     defer { run.cancel() }
     await eventually { model.source.map { $0 !== launch.shown } ?? false }
     let restarted = try #require(model.source)
-    try #require(restarted.rowIDs.isEmpty, "the restarted list read its first page")
+    try #require(!restarted.rows.contains { $0.content.isPost }, "the restarted list read its first page")
     store.setFailing(false)
     let newer = world.note(world.alice, 9_500)
     store.add([newer])

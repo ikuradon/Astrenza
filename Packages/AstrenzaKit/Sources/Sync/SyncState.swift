@@ -32,6 +32,8 @@ public struct SyncState: Hashable, Sendable {
   public var outage = false
   /// Mobile data mode is on (R7): the plan uses the mobile data budget.
   public var mobileData = false
+  /// The path is expensive or constrained, or not known yet: older posts load from the relays on a tap only.
+  public var meteredPath = true
   /// A resume runs (`SyncMachine.isResuming`): pull-to-refresh spins while it does (`Sync.refresh()`).
   public var resuming = false
   /// A gap fill runs (`SyncMachine.isFillingGap`): the gap row shows its loading state while it does.

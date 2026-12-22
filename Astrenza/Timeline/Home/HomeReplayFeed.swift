@@ -248,7 +248,9 @@ import TimelineSources
         relaunchInsertsStored = true
         try store.add(relaunchInserts)
       }
-      return try await HomeFeed(store: store, authors: authors, positions: MemoryHomePosition(saved)).restoringWindow()
+      let first = try await HomeFeed(store: store, authors: authors, positions: MemoryHomePosition(saved))
+        .restoringWindow()
+      return (first.window, first.restore)
     }
 
     /// A tap on the scan row: its page and the span's counts, as the app's feed reads them (`HomeFeed.scan`).

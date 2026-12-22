@@ -3,18 +3,19 @@ import HomeTimeline
 import NostrKit
 import Observation
 import RelayCore
+import StoreCore
 import SyncCore
 import TimelineSources
 import TimelineSpikeKit
 
 /// A profile screen's lists for one author (decision 0002, "Profiles"): `run()` builds the "Posts" and "With replies"
-/// lists from the author's stored posts down to what coverage proves (`ProfileCoverage`), with the gap rows of the
-/// coverage's holes, then runs the author's newest posts and lists queries, shows every batch the store inserts above
-/// the shown floor, and returns when the task is cancelled or the sync stops. After each query's end the coverage is
-/// read again: the floor only falls, and the posts it newly proves append; new gap rows apply as late inserts. The end
-/// row's tap asks the next older posts, a gap row's tap its range. Only the list shown applies its changes, once per
-/// display frame, while the screen is on screen; the other waits, and shows with the header where it was in the list
-/// left.
+/// lists from the author's stored posts down to what coverage proves (`ProfileCoverage`), then runs the author's newest
+/// posts and lists queries, shows every batch the store inserts above the shown floor, and returns when the task is
+/// cancelled or the sync stops. After each query's end the coverage is read again: the floor only falls, and the posts
+/// it newly proves append. Near its end the list asks for the next older posts by itself, the stored ones first; near a
+/// stretch whose posts may be missing (a hole of the coverage) it asks for that stretch, and no row marks it. The
+/// newest posts show once their query ended, and at a pull. Only the list shown applies its changes, once per display
+/// frame, while the screen is on screen; the other waits, and shows with the header where it was in the list left.
 @MainActor @Observable
 final class ProfileTimelineModel {
   let author: PublicKey
@@ -29,16 +30,25 @@ final class ProfileTimelineModel {
   @ObservationIgnored private var visible = false
   @ObservationIgnored var feed: ProfileFeed?
   @ObservationIgnored var sync: (any AccountSync)?
-  /// The shown floor, the coverage last read and the gap rows (`ProfileCoverage`).
+  /// The shown floor, the coverage last read and its holes (`ProfileCoverage`).
   @ObservationIgnored var coverage: ProfileCoverage
+  /// The post below which the store holds more the lists may show: the next older posts are read from there, and only
+  /// then asked. `nil`: they hold every one.
+  @ObservationIgnored var storedBelow: TimelineCursor?
   /// The newest posts query ended with an answer: until then the end row's tap asks the newest again, not older posts.
   @ObservationIgnored var newestAnswered = false
   /// The newest posts query runs; one asked again while it runs (the author's relays changed) runs after it.
   @ObservationIgnored var newestRunning = false
   @ObservationIgnored var newestAgain = false
-  /// An older posts query (the end row's tap) runs, up to this second: the stored posts it brings show as they arrive.
+  /// The pulls that wait for the newest posts query that runs.
+  @ObservationIgnored var newestWaiters: [CheckedContinuation<Void, Never>] = []
+  /// The next older posts are read or asked. `olderUntil`: a query of them runs, up to this second, and the stored
+  /// posts it brings show as they arrive.
   @ObservationIgnored var olderRunning = false
   @ObservationIgnored var olderUntil: Int64?
+  /// The holes to ask for, one after another, and whether one is asked now.
+  @ObservationIgnored var holesToLoad: [ClosedRange<Int64>] = []
+  @ObservationIgnored var holeRunning = false
   /// The last posts query the end row stands for ended complete: only then can it say "No older posts found".
   @ObservationIgnored var complete = false
   /// Why the last posts query the end row stands for failed.
@@ -82,6 +92,7 @@ final class ProfileTimelineModel {
     (posts, replies, feed, sync, problem, refreshing) = (nil, nil, nil, nil, nil, nil)
     (coverage, newestAnswered, newestRunning, newestAgain) = (ProfileCoverage(mutant: mutant), false, false, false)
     (olderRunning, olderUntil, complete, failure, writeRelays) = (false, nil, false, nil, [])
+    (storedBelow, holesToLoad, holeRunning) = (nil, [], false)
     let inputs: ProfileTimelineInputs
     do {
       guard let read = try await session.profileInputs() else { return }
@@ -120,26 +131,29 @@ final class ProfileTimelineModel {
   }
 
   /// A batch the store inserted: the author's posts the coverage shows (`ProfileCoverage.shows`) or an older query
-  /// running asks, and everything else (profiles, contact lists, deletions, other authors' notes a card may show) as
-  /// it is. Only the author's posts and deletions, and the notes a shown card (a quote's, a repost's) waits for, read
-  /// context from the store: the lists take no other author's post, and the Profile tab sees every batch of the home
-  /// sync. A waited note's author's stored kind 0 names its card: a stored event is not fed again. A waited note below
-  /// the floor (a quoted or reposted note is often older than the post) fills its cards as context, never as a post:
-  /// the author's own note would become a row below the floor.
+  /// running asks, not those below what the lists read of the store (they come with the next page), and everything else
+  /// (profiles, contact lists, deletions, other authors' notes a card may show) as it is. Only the author's posts and
+  /// deletions, and the notes a shown card (a quote's, a repost's) waits for, read context from the store: the lists
+  /// take no other author's post, and the Profile tab sees every batch of the home sync. A waited note's author's
+  /// stored kind 0 names its card: a stored event is not fed again. A waited note below the floor (a quoted or reposted
+  /// note is often older than the post) fills its cards as context, never as a post: the author's own note would become
+  /// a row below the floor.
   private func show(_ batch: [Event]) async {
     guard let feed else { return }
-    let (coverage, olderUntil) = (coverage, olderUntil)
-    func shows(_ time: Int64) -> Bool { coverage.shows(time) || olderUntil.map { time <= $0 } == true }
+    let (coverage, olderUntil, read) = (coverage, olderUntil, storedBelow?.createdAt ?? .min)
+    func shows(_ time: Int64) -> Bool {
+      time >= read && (coverage.shows(time) || olderUntil.map { time <= $0 } == true)
+    }
     func waited(_ event: Event) -> Bool { lists.contains { $0.materializer.waitsForCard(event.id) } }
     let events = batch.filter { !($0.kind == 1 || $0.kind == 6) || shows($0.createdAt) }
     let targets = batch.filter { ($0.kind == 1 || $0.kind == 6) && !shows($0.createdAt) && waited($0) }
     guard !events.isEmpty || !targets.isEmpty else { return }
-    let read =
+    let shown =
       events.filter { event in (event.pubkey == author && [1, 5, 6].contains(event.kind)) || waited(event) } + targets
     var context: [Event] = []
-    if !read.isEmpty {
+    if !shown.isEmpty {
       do {
-        context = try await feed.context(for: read)
+        context = try await feed.context(for: shown)
       } catch {
         problem = Self.readProblem
       }
@@ -154,24 +168,32 @@ final class ProfileTimelineModel {
     let stored = (try? await feed.lists()) ?? []
     _ = header.ingest(stored)
     writeRelays = QueryPlanner.writeRelays(of: author, lists: stored)
-    _ = coverage.take(await sync.queryCoverage(Self.postsSpec(author)))
+    _ = coverage.take(await sync.queryCoverage(Self.postsSpec(author), leavingOut: []))
     do {
-      return (header, try await feed.posts(since: coverage.shownFrom, until: nil))
+      let page = try await feed.posts(since: coverage.shownFrom)
+      noteRead(page)
+      return (header, page)
     } catch {
       problem = Self.readProblem
       return (header, HomeStorePage(events: [], context: [], cut: false))
     }
   }
 
-  /// One tab's list: its first frame shows the stored posts and the gap rows known now together.
+  /// The lists take `page`, read down from the newest post or from where the page before it ended.
+  func noteRead(_ page: HomeStorePage) {
+    storedBelow = page.cut ? page.events.last.map { TimelineCursor($0) } : nil
+  }
+
+  /// One tab's list, with the stored posts in its first frame.
   private func makeList(_ listTab: ProfileListTab, header: ProfileHeader, page: HomeStorePage) -> HomeTimelineSource {
     let list = HomeTimelineSource(profile: header, tab: listTab, mutant: mutant, host: .display())
     list.links = session.links
     list.setTab(tab)
     list.profile?.actions = { [weak self] in self?.perform($0) }
-    list.gapLoadRequested = { [weak self] id, range, _ in self?.loadGap(id, range) }
+    // In a task of its own: a list that leaves the screen cancels its pull, not the query.
+    list.refreshAction = { [weak self] in await Task { await self?.pulled() }.value }
     list.start(page.events, context: page.context, cut: false)
-    list.showGaps(coverage.gaps(shown: page.events.filter { $0.kind == 1 || $0.kind == 6 }.map(\.createdAt)))
+    list.setHoles(coverage.holes(shown: page.events.map(\.createdAt)))
     return list
   }
 
@@ -181,10 +203,11 @@ final class ProfileTimelineModel {
     switch action {
     case .expandBio(let open): for list in lists { list.setBioOpen(open) }
     case .showTab(let tab): show(tab)
+    case .loadHole(let range): loadHole(range)
     case .loadOlder:
       // Until the newest posts were answered, the newest again: they alone bring newer posts. While the newest runs
       // the older posts are asked at once (the tap must not wait behind it).
-      if newestAnswered || newestRunning {
+      if newestAnswered || newestRunning || storedBelow != nil {
         Task { await runOlder() }
       } else {
         Task { await runNewest() }

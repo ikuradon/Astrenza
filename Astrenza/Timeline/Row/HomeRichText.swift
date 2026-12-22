@@ -1,0 +1,95 @@
+import HTTPFetch
+import HomeTimeline
+import NostrKit
+import SwiftUI
+import TimelineSources
+import UIKit
+
+/// A text of `HomeTextRun`s as one `Text`, so it lays out as one paragraph: custom emoji are `EmojiGlyph`s, and links,
+/// people, notes and hashtags have the accent colour. Those a tap opens are links of the attributed text
+/// (`HomeTextLink`), so the row needs no gesture of its own.
+@MainActor
+enum HomeRichText {
+  static func text(
+    _ runs: [HomeTextRun], names: [PublicKey: String] = [:], style: UIFont.TextStyle, size: DynamicTypeSize,
+    picture: (String) -> DecodedImage?
+  ) -> Text {
+    var parts: [Text] = []
+    var words = AttributedString()
+    for run in runs {
+      if case .emoji(_, let url) = run {
+        if !words.characters.isEmpty { parts.append(Text(words)) }
+        words = AttributedString()
+        parts.append(EmojiGlyph.text(url: url, picture: picture(url), style: style, size: size))
+      } else {
+        words += attributed(run, names: names)
+      }
+    }
+    if !words.characters.isEmpty { parts.append(Text(words)) }
+    return joined(parts[...])
+  }
+
+  /// The words of a run that is no emoji.
+  private static func attributed(_ run: HomeTextRun, names: [PublicKey: String]) -> AttributedString {
+    var words = AttributedString(label(run, names: names))
+    switch run {
+    case .text, .emoji: return words
+    case .hashtag: break
+    case .link, .mention, .note: words.link = HomeTextLink.url(of: run)
+    }
+    words.foregroundColor = .accentColor
+    return words
+  }
+
+  /// What a run says: a person's stored name after an `@`, else their short key.
+  static func label(_ run: HomeTextRun, names: [PublicKey: String]) -> String {
+    switch run {
+    case .text(let text), .hashtag(let text): text
+    case .emoji(let shortcode, _): ":\(shortcode):"
+    case .link(let label, _): label
+    case .mention(let key): "@" + (names[key].flatMap { $0.isEmpty ? nil : $0 } ?? HomeKeyLabel.short(key))
+    case .note(let id): HomeKeyLabel.short(id)
+    }
+  }
+
+  /// The parts as one `Text`, joined as a balanced tree. Not one after the other: each join nests the text so far one
+  /// level deeper, and SwiftUI resolves the nesting recursively, so a text of a few thousand runs overflowed the
+  /// stack.
+  static func joined(_ parts: ArraySlice<Text>) -> Text {
+    guard parts.count > 1 else { return parts.first ?? Text(verbatim: "") }
+    let middle = parts.startIndex + parts.count / 2
+    return Text("\(joined(parts[..<middle]))\(joined(parts[middle...]))")
+  }
+}
+
+/// What a tap on a part of a text opens. The links inside the app are `nostr:` URIs (NIP-21).
+enum HomeTextLink: Equatable {
+  case web(URL)
+  case author(PublicKey)
+  case note(EventID)
+
+  static func url(of run: HomeTextRun) -> URL? {
+    switch run {
+    case .link(_, let url): URL(string: url)
+    case .mention(let key): (try? NostrURI.uri(for: .npub(key))).flatMap(URL.init(string:))
+    case .note(let id): (try? NostrURI.uri(for: .note(id))).flatMap(URL.init(string:))
+    case .text, .emoji, .hashtag: nil
+    }
+  }
+
+  /// `nil` for anything else: a text is anyone's, so no other scheme reaches another app.
+  init?(_ url: URL) {
+    switch url.scheme?.lowercased() {
+    case "http", "https":
+      self = .web(url)
+    case "nostr":
+      switch try? NostrURI.entity(from: url.absoluteString) {
+      case .npub(let key): self = .author(key)
+      case .note(let id): self = .note(id)
+      default: return nil
+      }
+    default:
+      return nil
+    }
+  }
+}

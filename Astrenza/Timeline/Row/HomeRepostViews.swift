@@ -39,7 +39,9 @@ struct HomeRepostStrip: View {
           .foregroundStyle(.secondary)
           .frame(width: column, alignment: .trailing)
         HStack(spacing: 4) {
-          avatar(display, waiting: !waiting.isEmpty)
+          HomeAvatarCircle(
+            author: post.author, profile: post.profile, picturesReady: post.resolved.picturesReady, size: avatarSize,
+            waiting: !waiting.isEmpty)
           Text("\(name) \(Text("reposted").foregroundStyle(.secondary))")
             .font(.footnote.weight(.semibold))
             .lineLimit(1)
@@ -54,24 +56,6 @@ struct HomeRepostStrip: View {
     .accessibilityLabel(waiting.isEmpty ? "Open the reposter's profile" : "Load picture")
     .accessibilityValue(HomeRowTime.text(post.createdAt))
     .accessibilityIdentifier(waiting.isEmpty ? "row.repost.strip" : "row.repost.strip.load")
-  }
-
-  private func avatar(_ display: ResolverDisplay, waiting: Bool) -> some View {
-    let picture = post.profile?.picture.flatMap { display.image($0, .avatar) }
-    return Circle()
-      .fill(post.profile != nil ? TimelineAuthorIdentity.publicKey(post.author).placeholderColor : .gray.opacity(0.25))
-      .overlay {
-        if let picture {
-          Image(decorative: picture.cgImage, scale: 1).resizable().scaledToFill()
-        }
-      }
-      .overlay {
-        if waiting {
-          Image(systemName: "arrow.down.circle").font(.caption2).foregroundStyle(.secondary)
-        }
-      }
-      .frame(width: avatarSize, height: avatarSize)
-      .clipShape(Circle())
   }
 
   private var name: Text {

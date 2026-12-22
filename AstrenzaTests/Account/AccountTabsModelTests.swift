@@ -3,6 +3,14 @@ import Testing
 
 @testable import Astrenza
 
+extension AccountTabsModel {
+  /// The model of a pushed profile.
+  func model(for route: PushedRoute) -> ProfileTimelineModel? {
+    if case .profile(let model) = screen(for: route) { return model }
+    return nil
+  }
+}
+
 /// The account's tabs (`AccountTabsModel`): another tab and back keeps Home's model, its run and its source, and only a
 /// new home sync starts another run.
 @MainActor @Suite(.hangCap)

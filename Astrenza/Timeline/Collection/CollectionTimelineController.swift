@@ -20,6 +20,8 @@ final class CollectionTimelineController: UIViewController {
   var openAuthor = TimelineOpenAuthor.none
   /// How the app shows a post's pictures full screen, read at the tap.
   var openMedia = TimelineOpenMedia.none
+  /// How the screen around the list opens a post's detail, read at the tap.
+  var openNote = TimelineOpenNote.none
 
   /// Row order the collection view shows; follows `source.rowIDs` batch by batch.
   var ids: [TimelineRowID] = []
@@ -82,6 +84,14 @@ final class CollectionTimelineController: UIViewController {
   var tapToken: CollectionTapToken?
   /// The row kept in place below the posts of the fill `apply(_:)` applies now; `nil` outside that call.
   var keptBelowFill: TimelineRowID?
+  /// The user went to the top of the list and has not left it: new posts scroll in (`CollectionTimelineController+Follow`).
+  var followsTop = false
+  /// The user moved the list, and where that move ends has not been looked at yet (`settleFollow`).
+  var movedByUser = false
+  /// The pill was tapped, and the jump it asked for has not placed its row yet.
+  var jumpsToNewest = false
+  /// Test seam: how the list goes to a post it follows.
+  var followMotion = FollowMotion.animated
   /// Test seam: the reason `endTapToken(_:)` drops (the `tokenSurvives` mutants of the container simulation). `nil` in
   /// the app.
   var survivingTapTokenEnd: TapTokenEnd?
@@ -136,6 +146,8 @@ final class CollectionTimelineController: UIViewController {
     applyToken = source.addApplyObserver { [weak self] batch in self?.apply(batch) }
     source.growthHold = self
     source.rowPlacement = self
+    // A first launch: posts of slower relays would otherwise pile up above the first ones, unread.
+    followsTop = source.opensAtNewest && source.readingAnchor == nil
     observeRestoreRequests()
     installRefreshControl()
     startMeasuringAhead()
@@ -147,6 +159,7 @@ final class CollectionTimelineController: UIViewController {
   override func viewWillDisappear(_ animated: Bool) {
     super.viewWillDisappear(animated)
     endTapToken(.leftScreen)
+    endFollowing()
   }
 
   /// Runs after the collection view got its frame and before it lays out its cells, so a restore
@@ -168,6 +181,7 @@ final class CollectionTimelineController: UIViewController {
     }
     applyPendingRestore()
     ensureMeasured()
+    showLoadEnds()
   }
 
   override func viewIsAppearing(_ animated: Bool) {
@@ -266,7 +280,8 @@ final class CollectionTimelineController: UIViewController {
         actions: TimelineRowActions(
           perform: { [weak self] action in self?.source.perform(action) },
           openAuthor: { [weak self] author in self?.openAuthor.handler(author) },
-          openMedia: { [weak self] item in self?.openMedia.handler(item) })
+          openMedia: { [weak self] item in self?.pictureTapped(item) },
+          openNote: { [weak self] id in self?.openNote.handler(id) })
       )
       // The cell is exactly the measured height; keep the row at its top in any case.
       .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)

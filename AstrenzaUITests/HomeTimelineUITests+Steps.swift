@@ -30,6 +30,21 @@ extension HomeTimelineUITests {
     list.cells.allElementsBoundByIndex.map(\.frame.minY).min() ?? .infinity
   }
 
+  /// Taps the pill, which must go to the newest post, resting where the top row rested before the pull (`restingTop`),
+  /// and leave nothing unread: the posts are in the list, not only counted (a post still held keeps the jump waiting
+  /// too).
+  @MainActor
+  func tapPill(_ app: XCUIApplication, _ list: XCUIElement, restingTop: CGFloat) {
+    let pill = app.descendants(matching: .any)["timeline.unreadPill"]
+    pill.tap()
+    let newPost = element(app, containing: "Synthetic note 1003")
+    XCTAssertTrue(newPost.waitForExistence(timeout: 5), "the pill's tap did not show the newest post")
+    let settled = Date().addingTimeInterval(5)
+    while Date() < settled && abs(topRowY(list) - restingTop) > 1 { usleep(100_000) }
+    XCTAssertEqual(topRowY(list), restingTop, accuracy: 1, "the newest post does not rest where the top row did")
+    XCTAssertTrue(pill.waitForNonExistence(timeout: 2), "posts stay unread at the newest post")
+  }
+
   /// The topmost post wholly in the list: its "Synthetic note N:" and the top of its text.
   @MainActor
   func topPost(_ list: XCUIElement) -> (prefix: String, minY: CGFloat)? {

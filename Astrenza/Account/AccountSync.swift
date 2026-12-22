@@ -1,4 +1,5 @@
 import NostrKit
+import RelayCore
 import RelayPool
 import Resolvers
 import Store
@@ -22,6 +23,9 @@ protocol AccountSync: AnyObject, Sendable {
   /// how it ended; like `refresh()`, an empty batch in the stored events marks the end of what it stored before it
   /// returns (`GapFillResult.mark`).
   func fillGap(_ range: ClosedRange<Int64>, end: GapEnd) async -> GapFillResult
+  /// The next slice of time at Home's end (decision 0002, "End slices"): what the relays hold of it is stored before it
+  /// returns. `below`: the lowest post shown, for the count of posts it brought; nil counts all of the slice.
+  func loadOlder(through: Int64, span: Int64, tapped: Bool, below: TimelineCursor?) async -> EndSliceResult
   /// The home timeline's authors (the follows discovery found), once discovery finished.
   func homeAuthors() async -> [PublicKey]?
   /// The resolvers' kind 0 lookup (decision 0002, "Resolvers"): asks the open relays for these authors' profiles, and
@@ -34,8 +38,8 @@ protocol AccountSync: AnyObject, Sendable {
   /// A query of the query layer (decision 0002, "Query layer"): what the store writes for it and its end; with
   /// `readsLocal` false no local result.
   func query(_ spec: QuerySpec, readsLocal: Bool) async -> AsyncStream<QueryUpdate>
-  /// Where the query is covered now (`Sync.queryCoverage`).
-  func queryCoverage(_ spec: QuerySpec) async -> [ClosedRange<Int64>]
+  /// Where the query is covered now, without what the relays in `leavingOut` lack (`Sync.queryCoverage`).
+  func queryCoverage(_ spec: QuerySpec, leavingOut: Set<RelayURL>) async -> [ClosedRange<Int64>]
   /// Every batch of events the store inserts from now on (the home timeline's feed after its first page), with the
   /// marks sent before it. An empty batch marks the end of what a `refresh()` or `fillGap` stored: it comes after those
   /// batches, before the call returns its number; the n-th one listed is mark `marksBefore + n`.
@@ -55,6 +59,11 @@ extension Sync: AccountSync {}
 extension AccountSync {
   /// A sync without an automatic backfill has nothing to leave alone.
   func setGapsOnScreen(_ ranges: [ClosedRange<Int64>]) async {}
+
+  /// A sync without relays to ask: Home ends at what the store holds.
+  func loadOlder(through: Int64, span: Int64, tapped: Bool, below: TimelineCursor?) async -> EndSliceResult {
+    EndSliceResult(slice: (through - span)...through, outcome: .noRelay)
+  }
 
   /// A sync without relays to ask (the fixtures make no resolvers): every note fails.
   func lookUpNotes(_ ids: [EventID], hints: [EventID: NoteHints], tapped: Bool) async -> NoteLookupResult {

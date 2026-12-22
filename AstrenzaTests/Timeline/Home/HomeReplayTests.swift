@@ -55,7 +55,7 @@ struct HomeReplayTests {
     return HomeReplayFeed.open(seed: seed, directory: directory.path, byteBudget: byteBudget)
   }
 
-  @Test(arguments: seeds)
+  @Test(.checksTheTestTools, arguments: seeds)
   func theReplayFeedsWhatTheInProcessWorkloadFeeds(_ seed: UInt64) async throws {
     // The trace as the UI test runner writes it, through its file encoding, opened as the replay opens it.
     let recorded = HomeReplayTrace.record(seed: seed)

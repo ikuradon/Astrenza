@@ -176,7 +176,7 @@ extension CollectionTimelineController {
     // The posts landed above the row kept, so the reading position this batch reports says which side they came from.
     keptBelowFill = (mutant == .keptRowOnlyByException ? tokenFill?.reference : belowFill)?.id
     defer { keptBelowFill = nil }
-    let filledRow = belowFill ?? referenceAboveFilledGap(batch)
+    let filledRow = belowFill ?? referenceOpening(batch) ?? referenceAboveFilledGap(batch)
     let reference = filledRow ?? referenceSurviving(batch.removedIDs)
     let kept = (reference ?? compensationReference())?.id
     let measuresGrowth = batch.heightChanges.values.contains { $0 == nil }
@@ -202,7 +202,9 @@ extension CollectionTimelineController {
     // jump the source requested with this batch (jump to newest), lands before the frame that shows it, and before
     // the reading position is reported: the list not restored yet is no reading position.
     if source.pendingRestore != nil, structural || !source.pendingRestoreHolds { applyPendingRestore() }
+    followNewest()
     reportReadingAnchor()
+    showLoadEnds()
     endRefreshingWhenShown()
   }
 
@@ -244,6 +246,7 @@ extension CollectionTimelineController {
     guard !batch.scrollRequests.isEmpty else { return }
     restoredReferenceEnded(.scripted)
     endTapToken(.scrollRequest)
+    endFollowing()
     if let collectionView { setOffsetY(collectionView.contentOffset.y + batch.scrollDelta) }
     for request in batch.scrollRequests { source.didApplyScroll(request.id) }
   }
@@ -264,6 +267,13 @@ extension CollectionTimelineController {
         collectionView.insertItems(at: inserted)
       }
     }
+  }
+
+  /// The first posts of a list that showed only its end row open at the top, where that row stood: kept in place, the
+  /// end row would push them above the screen.
+  private func referenceOpening(_ batch: TimelineApplyBatch) -> Reference? {
+    guard ids == [HomeTimelineSource.gapRowID], let first = batch.rowIDs.first, first != ids[0] else { return nil }
+    return Reference(id: first, offset: layout.top(of: 0) - rulerY)
   }
 
   /// A gap load whose gap row is the row the list keeps in place (decision 0002, "Gap load"): the nearest row above the
@@ -325,58 +335,5 @@ extension CollectionTimelineController {
     for nearby in max(0, index - rowsPerScreen)..<min(ids.count, index + 2 * rowsPerScreen) {
       if let row = source.row(ids[nearby]) { heightCache.measure(row) }
     }
-  }
-}
-
-extension CollectionTimelineController: UICollectionViewDelegate {
-  func scrollViewDidScroll(_ scrollView: UIScrollView) {
-    defer { lastScrollOffsetY = scrollView.contentOffset.y }
-    guard !isAdjusting else { return }
-    log("scroll")
-    // An offset change with no finger and no momentum is no user's scroll (an inset change, a clamp); a scroll-to-top
-    // tap ended the reference at the tap (`scrollViewShouldScrollToTop`).
-    let motion = scrollMotion
-    restoredReferenceEnded(motion.map { $0.tracking || $0.decelerating } == true ? .userScroll : .offsetChanged)
-    endTapToken(motion?.tracking == true ? .tracking : motion?.decelerating == true ? .deceleration : .foreignOffset)
-    trimEndSpace()
-    ensureMeasured()
-    reportReadingAnchor()
-    trackScrollDirection(scrollView)
-  }
-
-  /// The user tapped the status bar: the list scrolls to its top, animated, with no finger and no momentum, so the
-  /// offset changes that follow look like an inset change's. The tap itself is the user's scroll; ended here, no flag
-  /// is left for a later offset change to misread when the list is already at its top.
-  func scrollViewShouldScrollToTop(_ scrollView: UIScrollView) -> Bool {
-    restoredReferenceEnded(.userScroll)
-    endTapToken(.scrollToTop)
-    return true
-  }
-
-  /// A drag began: the tap token ends even when the drag's first offset change comes later.
-  func scrollViewWillBeginDragging(_ scrollView: UIScrollView) {
-    endTapToken(.tracking)
-  }
-
-  /// The insets changed (a refresh control's band, the bars): the reader's place is no longer the one they tapped in.
-  func scrollViewDidChangeAdjustedContentInset(_ scrollView: UIScrollView) {
-    endTapToken(.foreignOffset)
-  }
-
-  func scrollViewDidEndDragging(_ scrollView: UIScrollView, willDecelerate decelerate: Bool) {
-    if !decelerate { scrollDidStop() }
-  }
-
-  /// The list stopped decelerating: among them the bounce that took it back to its top after the refresh control ended
-  /// there during the bounce, which reports no scroll animation's end (`noteBandReturn()`).
-  func scrollViewDidEndDecelerating(_ scrollView: UIScrollView) {
-    scrollDidStop()
-    if mutant != .closingIgnoresBounceEnd { bandReturnRunning = false }
-  }
-
-  /// UIKit's own scroll animation ended: among them the return to the list's top after the refresh control ended
-  /// there, which the hold waits for (`bandReturnRunning`).
-  func scrollViewDidEndScrollingAnimation(_ scrollView: UIScrollView) {
-    bandReturnRunning = false
   }
 }

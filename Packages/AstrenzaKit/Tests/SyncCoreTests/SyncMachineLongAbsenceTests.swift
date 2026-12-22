@@ -13,7 +13,7 @@ import Testing
 struct SyncMachineLongAbsenceTests {
   typealias Fix = SyncFixtures
 
-  static let reach: Int64 = 7 * 86_400
+  static let reach: Int64 = 60 * 86_400
 
   static func shape(_ author: Int) -> FilterShape {
     Filter(authors: [Fix.authors[author].publicKey], kinds: SyncConfig().kinds).shape
@@ -105,10 +105,10 @@ struct SyncMachineLongAbsenceTests {
     let lower = [author: left - 7200]
     #expect(Self.rows(driver, lowerBounds: lower).first?.lowerBound == left - 7200, "below the oldest coverage")
 
-    let (far, _) = Self.relaunch(coveredUntil: Fix.now - 10 * 86_400)
+    let (far, _) = Self.relaunch(coveredUntil: Fix.now - 70 * 86_400)
     let reach = far.machine.reachStart
     #expect(Self.rows(far, lowerBounds: far.machine.gapLowerBounds()).first?.lowerBound == reach)
-    let uncapped = [author: Fix.now - 10 * 86_400 + 1]
+    let uncapped = [author: Fix.now - 70 * 86_400 + 1]
     #expect((Self.rows(far, lowerBounds: uncapped).first?.lowerBound ?? .max) < reach, "below the reach")
   }
 
@@ -137,8 +137,15 @@ struct SyncMachineLongAbsenceTests {
 
   @Test func anAbsenceLongerThanTheReachStopsThere() {
     #expect(SyncConfig().gapReach == Self.reach)
-    let (driver, _) = Self.relaunch(coveredUntil: Fix.now - 10 * 86_400)
+    let (driver, _) = Self.relaunch(coveredUntil: Fix.now - 70 * 86_400)
     #expect(Self.rows(driver).first?.lowerBound == Fix.now - Self.reach)
+  }
+
+  /// Two weeks away: the row names the whole hole, down to the post the reader left at.
+  @Test func anAbsenceOfWeeksIsMarkedToItsStart() {
+    let left = Fix.now - 14 * 86_400
+    let (driver, _) = Self.relaunch(coveredUntil: left)
+    #expect(Self.rows(driver).first?.lowerBound == left + 1)
   }
 
   /// The relay's stored coverage as a newer discovery result carries it (what the store holds now).

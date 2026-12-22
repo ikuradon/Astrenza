@@ -8,17 +8,15 @@ import UIKit
 @testable import Astrenza
 @testable import TimelineSources
 
-// MARK: Unread badge and relaunch (UX-2)
+// MARK: Unread pill and relaunch (UX-2)
 
 extension HomeWorkloadSimulation {
-  /// Every frame: "N new" never exceeds the unread count; and once the list reported a post as the reading position
+  /// Every frame: once the list reported a post as the reading position
   /// (with no restored row holding), no post at or below it is unread outside the unread range: the unread posts are at
   /// most the posts above it, the top posts held, the span's stored posts newer than the read marker and the unread
   /// range's stored posts. A count that ignores reading up fails it once the reader reads up.
   func checkUnread() {
     let unread = source.unreadCount
-    let new = source.newPostsCount
-    if new > unread { sim.record(.unreadMiscounted, "\(new) new, \(unread) unread") }
     guard sim.controller.restoredReference == nil, let anchor = source.readingAnchor,
       Self.isPostRow(anchor.rowID), let index = source.index(of: anchor.rowID)
     else { return }
@@ -44,9 +42,9 @@ extension HomeWorkloadSimulation {
     world.publish(HomeWorldPlan.authors[0].sign(createdAt: createdAt, kind: 1, content: "\(label) \(createdAt)"))
   }
 
-  /// The unread badge's tap mid-fling: the reader is down the list with posts above it, a new post arrives and is held
-  /// while the list decelerates, and the reader taps the badge. The tap ends the momentum; in the next frame the held
-  /// posts show and the newest post is at the top of the list (one batch), and nothing is unread or new.
+  /// The pill's tap mid-fling: the reader is down the list with posts above it, a new post arrives and is held
+  /// while the list decelerates, and the reader taps the pill. The tap ends the momentum; in the next frame the held
+  /// posts show and the newest post is at the top of the list (one batch), and nothing is unread.
   func jumpExercise() {
     sim.begin("badge reader down", moving: true)
     sim.momentum.isTracking = true
@@ -80,8 +78,7 @@ extension HomeWorkloadSimulation {
       first.flatMap { sim.offset(of: $0) }.map { abs($0) <= ContainerSimulation.threshold } == true
         ? nil
         : "the newest post is at \(first.flatMap { sim.offset(of: $0) }.map { ContainerSimulation.format(Double($0)) } ?? "none")",
-      source.unreadCount == 0 && source.newPostsCount == 0
-        ? nil : "\(source.unreadCount) unread, \(source.newPostsCount) new after the jump",
+      source.unreadCount == 0 ? nil : "\(source.unreadCount) unread after the jump",
     ].compactMap { $0 }
     if !problems.isEmpty { sim.record(.jumpMissed, problems.joined(separator: "; ")) }
     sim.begin("after jump", moving: false)

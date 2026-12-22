@@ -147,12 +147,13 @@ struct HomeGapStateTests {
   }
 
   /// One relay's resume closed its part of the row's range, another relay's did not: the sync reports 1500...2600 with
-  /// no load. Posts are still missing, so the row never shows its range loaded: the row at 1500 replaces it in one
-  /// batch (after a momentum), tappable.
+  /// no load. Posts are still missing, so the row never shows its range loaded: off screen, the row at 1500 replaces it
+  /// in one batch (after a momentum), tappable.
   @Test(arguments: [false, true])
   func aGapWhoseOldestEndMovesWithoutALoadIsReplacedInOneBatch(momentum: Bool) {
     let hold = FakeHold()
     let (source, recorder) = start(gaps: [gap], hold: hold)
+    hold.onScreen = false
     let remaining: ClosedRange<Int64> = 1_500...2_600
     let remainingID = HomeGap.rowID(lowerBound: remaining.lowerBound)
     hold.decelerating = momentum
@@ -173,6 +174,33 @@ struct HomeGapStateTests {
     #expect(!recorder.batches.contains { $0.updatedIDs.contains(gapID) }, "the row never showed its range loaded")
     source.loadGap(remainingID)
     #expect(recorder.loads.last?.1 == remaining)
+  }
+
+  /// A relay that never answers moves the gap's oldest end down with every slice of older posts. A row on screen stays
+  /// where it is and still loads its range at a tap; the exchange comes once the row is off screen.
+  @Test func aGapRowOnScreenStaysWhileItsOldestEndMoves() {
+    let hold = FakeHold()
+    let (source, recorder) = start(gaps: [gap], hold: hold)
+    let rows = source.rowIDs
+    let grown: ClosedRange<Int64> = 900...2_600
+    source.showGaps([grown])
+    for _ in 0..<3 { recorder.tick(source) }
+    #expect(source.rowIDs == rows, "rows on screen moved with no action of the user's")
+    #expect(gapState(source, gapID) == HomeGap(range: gap, load: .idle))
+    hold.onScreen = false
+    recorder.tick(source)
+    let grownID = HomeGap.rowID(lowerBound: grown.lowerBound)
+    #expect(recorder.batches.last?.removedIDs == [gapID] && recorder.batches.last?.insertedIDs == [grownID])
+
+    let (tapped, taps) = start(gaps: [gap], hold: hold)
+    tapped.showGaps([grown])
+    taps.tick(tapped)
+    tapped.loadGap(gapID)
+    taps.tick(tapped)
+    #expect(taps.loads.map(\.1) == [gap] && gapState(tapped, gapID)?.load == .loading)
+    tapped.gapLoadEnded(gapID, failure: nil, gaps: [900...1_000])
+    taps.tick(tapped)
+    #expect(tapped.index(of: gapID) == nil)
   }
 
   /// The tapped row is the last row and its load moved the gap's oldest end: the row left takes its place in the same

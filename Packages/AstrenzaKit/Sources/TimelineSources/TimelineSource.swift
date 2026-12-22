@@ -20,16 +20,16 @@ public enum TimelineRowContent: Sendable {
   case homeScan(HomeScan)
   /// The header of a profile list (decision 0002, "Profiles"): a fixed height but for the bio the user opens.
   case profileHeader(ProfileHeaderRow)
-  /// The last row of a profile list, which loads older posts when tapped; a fixed height whatever its state.
-  case profileEnd(ProfileEnd)
+  /// The last row of a list that loads older posts by itself: what that is doing now; a fixed height whatever it says.
+  case end(TimelineEnd)
 }
 
 extension TimelineRowContent {
-  /// A post someone reads, not a row the list adds around the posts (a gap row, a profile's header or end row).
+  /// A post someone reads, not a row the list adds around the posts (a gap row, a profile's header, the end row).
   public var isPost: Bool {
     switch self {
     case .synthetic, .post: true
-    case .gap, .homeGap, .homeScan, .profileHeader, .profileEnd: false
+    case .gap, .homeGap, .homeScan, .profileHeader, .end: false
     }
   }
 }
@@ -43,6 +43,9 @@ public final class TimelineRowModel: Identifiable {
   /// Replaced only by a resolve that keeps the row's height (`resolve(_:)`).
   public private(set) var content: TimelineRowContent
   public private(set) var state: RowResolveState
+  /// The end a tap on this load row loads where the row is now, which its arrow shows. Set by the list as the row moves
+  /// (`CollectionTimelineController.showLoadEnds()`), never read by a source: the tap brings its own.
+  public var loadEnd = HomeLoadEnd.newer
 
   public init(id: TimelineRowID, content: TimelineRowContent, state: RowResolveState = RowResolveState()) {
     self.id = id
@@ -104,22 +107,24 @@ public protocol TimelineSource: AnyObject {
   /// The list applied the scroll request `id` (same UI update as its batch).
   func didApplyScroll(_ id: Int)
 
-  /// Posts newer than the newest shown post, inserted above the reading position and not acknowledged ("N new"). The
-  /// home source counts them among its unread posts (`unreadCount`), so the count also falls as the user reads up.
-  var newPostsCount: Int { get }
-  /// Posts above the newest post read, shown or held (the unread badge, "↑ N", UX-2); "N new" counts some of them, so
-  /// it is never larger. Zero for a source without a read marker (the synthetic store).
+  /// Every unread post above the reader, shown or held, posts that just arrived included (the pill, "↑ N"). Zero for a
+  /// source without a read marker (a profile, the synthetic store), whose list then shows no pill.
   var unreadCount: Int { get }
-  /// The unread badge's tap: the newest post shows at the top (a jump, which holds no restored row), every post counts
-  /// as read, and "N new" is acknowledged.
+  /// The pill's tap: the newest post shows at the top (a jump, which holds no restored row), every post counts as read,
+  /// and what waits under rule R11 applies.
   func jumpToNewest()
-  /// Authors of the new posts counted by `newPostsCount` that are shown, newest first, each once (the pill's
-  /// avatars).
-  var newPostAuthors: [TimelineAuthorIdentity] { get }
-  /// Rows that late inserts and removals waiting under rule R11 would insert or remove ("N waiting").
+  /// Whether the list follows the newest post while the user rests at its top (Home; no other list does).
+  var followsNewest: Bool { get }
+  /// The list opens without a place to come back to (an account's first launch): it follows the newest post from the
+  /// start, until the user moves it.
+  var opensAtNewest: Bool { get }
+  /// The user went to the top of the list, or the list followed a new post there: every post counts as read.
+  func reachedNewest()
+  /// Rows that late inserts and removals waiting under rule R11 would insert or remove. The app shows no count of them;
+  /// the refresh control reads whether any are left.
   var waitingLateCount: Int { get }
-  func acknowledgeNewPosts()
-  /// The user asks to see what waits (the pill's tap): every waiting late change applies in the next batch.
+  /// The user asks to see what waits (a pull to refresh, the pill's tap): every waiting late change applies in the next
+  /// batch.
   func showWaitingChanges()
   /// The user asked to see what waits (`showWaitingChanges()`), and the tick that shows it has not run yet.
   var showsWaitingRequested: Bool { get }
@@ -153,8 +158,7 @@ public protocol TimelineSource: AnyObject {
   func perform(_ action: TimelineRowAction)
   /// A refresh is still running (a real source's fetch, until what it stored has reached the source): the refresh
   /// control keeps spinning until it ended, what waited when the user pulled is shown and what it brought has applied
-  /// (`hasUnappliedChanges`). A change that arrives meanwhile and waits under rule R11 does not keep it spinning; it
-  /// stays counted in the pill.
+  /// (`hasUnappliedChanges`). A change that arrives meanwhile and waits under rule R11 does not keep it spinning.
   var isRefreshing: Bool { get }
   /// Changes the source received and has not applied yet: queued for its next tick, or top inserts and gap loads the
   /// list holds. Late changes waiting under rule R11 do not count. The refresh control ends only once this is false,
@@ -215,11 +219,9 @@ public enum TapTokenEnd: String, Sendable, Codable, CaseIterable {
   case scrollToTop
   /// A relaunch restore placed its row.
   case restore
-  /// The user tapped the unread badge (at the tap: the jump places its row a tick or more later), or a restore that holds
-  /// no row placed its row.
+  /// The user tapped the pill (at the tap: the jump places its row a tick or more later), or a restore that holds no row
+  /// placed its row.
   case jump
-  /// The user tapped the pill, which shows the changes waiting under rule R11.
-  case showWaiting
   /// The offset or the insets changed by something other than the list's own compensation: an inset change, UIKit
   /// clamping the offset.
   case foreignOffset
@@ -285,6 +287,9 @@ extension TimelineSource {
   public var unreadCount: Int { 0 }
   public func restoredReferenceEnded(_ reason: RestoredReferenceEnd) {}
   public func jumpToNewest() {}
+  public var followsNewest: Bool { false }
+  public var opensAtNewest: Bool { false }
+  public func reachedNewest() {}
   public func loadGap(_ id: TimelineRowID, end: HomeLoadEnd) {}
   public func acceptsOlderEnd(for id: TimelineRowID) -> Bool { false }
   public func loadRowTapped(_ tap: TimelineLoadTap) {}

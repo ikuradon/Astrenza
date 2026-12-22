@@ -29,8 +29,12 @@ FORBIDDEN = re.compile(
     r"\.contextMenu\b|\.swipeActions\b|\.onDrag\b|\.draggable\b|\.dropDestination\b|\.onDrop\b|"
     r"\.textSelection\(|\bScrollView\s*[({]|\bVideoPlayer\b|\bUITextView\b"
 )
-# The naive negative-control list is itself a SwiftUI scroll view (the list, not a scroll view nested in a row).
-LIST_VIEWS = {os.path.join("Astrenza", "Timeline", "Naive", "NaiveTimelineList.swift")}
+NAIVE_LIST = os.path.join("Astrenza", "Timeline", "Naive", "NaiveTimelineList.swift")
+POST_DETAIL = os.path.join("Astrenza", "Timeline", "Detail", "PostDetailView.swift")
+# What a file may use although it is forbidden elsewhere. The naive negative-control list is itself a SwiftUI scroll
+# view (the list, not a scroll view nested in a row). So is the post detail, a screen of its own over the timeline: no
+# list whose pan the probe judges is on it.
+LIST_VIEWS = {NAIVE_LIST, POST_DETAIL}
 LIST_VIEW_ONLY = re.compile(r"\bScrollView\s*[({]")
 
 
@@ -111,16 +115,17 @@ class GestureSourceTests(unittest.TestCase):
             probe = [(os.path.join("Astrenza", "Timeline", "Probe", "0.swift"), sources[0][1])]
             self.assertEqual(findings(probe), [])
 
-    def test_only_the_list_view_may_be_a_scroll_view(self):
-        """The negative-control list is a SwiftUI scroll view; anything else in it is still caught, and a scroll view
-        anywhere else is caught. `UIScrollView` (the list's own type) and a name in a string are not uses."""
+    def test_only_the_naive_list_and_the_post_detail_may_be_a_scroll_view(self):
+        """The negative-control list and the post detail are SwiftUI scroll views; anything else in them is still
+        caught, and a scroll view anywhere else is caught. `UIScrollView` (the list's own type) and a name in a string
+        are not uses."""
         with tempfile.TemporaryDirectory() as directory:
             path = os.path.join(directory, "list.swift")
             with open(path, "w", encoding="utf-8") as handle:
                 handle.write('ScrollView {\n  row.onTapGesture { }\n}\nlet name = "SwiftUI ScrollView"\n')
                 handle.write("extension UIScrollView: Source {}\n")
-            list_view = next(iter(LIST_VIEWS))
-            self.assertEqual([line for _, _, line in findings([(list_view, path)])], ["row.onTapGesture { }"])
+            for list_view in sorted(LIST_VIEWS):
+                self.assertEqual([line for _, _, line in findings([(list_view, path)])], ["row.onTapGesture { }"])
             other = os.path.join("Astrenza", "Timeline", "Row", "list.swift")
             self.assertEqual(
                 [line for _, _, line in findings([(other, path)])], ["ScrollView {", "row.onTapGesture { }"]

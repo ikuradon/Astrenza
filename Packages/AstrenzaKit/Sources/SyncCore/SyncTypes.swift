@@ -14,8 +14,9 @@ public struct SyncConfig: Hashable, Sendable {
   /// to there.
   public var initialWindow: Int64 = 6 * 3600
   /// How far before the start an author's gaps may reach: below the window they count from the author's oldest stored
-  /// coverage, but not from further back than this (decision 0002: gap rows reach back at most 7 days).
-  public var gapReach: Int64 = 7 * 86_400
+  /// coverage, but not from further back than this (decision 0002, "Gaps after a long absence"). Longer than anyone
+  /// stays away: posts missing before the reach would show no gap row.
+  public var gapReach: Int64 = 60 * 86_400
   /// Requests of a resume page: the newest page and one more, so the completeness confirmations belong to that page
   /// (S2); a second page with new events stops paging and leaves a gap.
   public var resumePages = 2

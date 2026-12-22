@@ -73,17 +73,17 @@ extension HomeUnreadAfterFillTests {
       read(row(top), source)
     }
     #expect(source.unread.range == nil && source.unread.marker == order(750))
-    #expect(source.unreadCount == 100 + 50)
+    #expect(source.keptUnread == 100 + 50)
     try crossWhileThePageWaits(wait, source)
     #expect(source.index(of: Self.scan) == nil)
     guard mutant == nil else {
-      #expect(source.unread.range == nil && source.unreadCount == 99, "the mutant kept the page unread")
+      #expect(source.unread.range == nil && source.keptUnread == 99, "the mutant kept the page unread")
       return
     }
     #expect(source.unread.range == range(801, 750))
-    #expect(source.unreadCount == 99 + 50)
+    #expect(source.keptUnread == 99 + 50)
     let relaunched = try world.open(saved: source.savedPosition)
-    #expect(relaunched.unreadCount == 99 + 50)
+    #expect(relaunched.keptUnread == 99 + 50)
     #expect(try world.windowProblems(source).isEmpty)
   }
 
@@ -100,9 +100,9 @@ extension HomeUnreadAfterFillTests {
       return
     }
     #expect(source.unread.range == range(801, 550))
-    #expect(source.unreadCount == 99 + 250)
+    #expect(source.keptUnread == 99 + 250)
     let relaunched = try world.open(saved: source.savedPosition)
-    #expect(relaunched.unreadCount == 99 + 250)
+    #expect(relaunched.keptUnread == 99 + 250)
     #expect(try world.windowProblems(source).isEmpty)
   }
 
@@ -155,7 +155,7 @@ extension HomeUnreadAfterFillTests {
     tick(source)
     #expect(source.index(of: Self.scan) == nil && source.index(of: row(600)) != nil)
     #expect(source.unread.range == range(603, 550))
-    #expect(source.unreadCount == 99 + 52)
+    #expect(source.keptUnread == 99 + 52)
     #expect(try world.windowProblems(source).isEmpty)
   }
 }

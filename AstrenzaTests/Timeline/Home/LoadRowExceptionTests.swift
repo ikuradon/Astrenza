@@ -106,7 +106,7 @@ struct LoadRowExceptionTests {
   /// `reason`'s event, as the list meets it.
   private func act(_ reason: TapTokenEnd, on list: List) throws {
     switch reason {
-    case .touch, .tracking, .deceleration, .scrollToTop, .showWaiting, .leftScreen, .otherTap:
+    case .touch, .tracking, .deceleration, .scrollToTop, .leftScreen, .otherTap:
       actAsTheUser(reason, on: list)
     case .scrollRequest, .restore, .jump, .foreignOffset, .rebuild, .layoutReset:
       try actAsTheApp(reason, on: list)
@@ -136,9 +136,6 @@ struct LoadRowExceptionTests {
       sim.idle(2)
     case .scrollToTop:
       _ = controller.scrollViewShouldScrollToTop(sim.collectionView)
-      sim.idle(2)
-    case .showWaiting:
-      sim.step(userAction: true) { controller.pendingPillTapped() }
       sim.idle(2)
     case .leftScreen:
       controller.viewWillDisappear(false)

@@ -331,6 +331,9 @@ final class FakeHold: TimelineGrowthHold {
   /// Rule R11: every late change's position is on screen (else off screen).
   var onScreen = false
   func isOnScreen(_ position: TimelineLatePosition) -> Bool { onScreen }
+  /// How many screens below the reader a row is (`nil`: no list geometry).
+  var distance: (TimelineRowID) -> Double? = { _ in nil }
+  func screens(to row: TimelineRowID) -> Double? { distance(row) }
   /// A jump ends the deceleration (the next poll reports the momentum's end).
   func stopMomentum() { decelerating = false }
   /// The rows the resolvers serve (none: no list geometry).

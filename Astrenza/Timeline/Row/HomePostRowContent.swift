@@ -35,13 +35,12 @@ struct HomePostRowContent: View {
 /// stored profile, a verdict or a loaded picture later changes what they draw, never their size) and the
 /// content-warning cover. The media frame is sized from `imeta dim`, else a single picture's loaded size, else a fixed
 /// aspect (`HomeMediaView`; a loaded picture is cropped into its box), the link card to its page's preview
-/// (`HomeLinkCard`) and the quote card to its note (`HomeQuoteCard`): a change of any is a declared height change of
-/// the row. The text is measured once, at first
-/// layout, clamped to `postLineLimit` lines, and never changes: its custom emoji are glyphs of one fixed size, loaded or
-/// not.
+/// (`HomeLinkCard`) and the quote card to its note (`HomeQuoteCard`), and the text changes when the name of a person it
+/// mentions arrives: a change of any is a declared height change of the row. Its custom emoji are glyphs of one fixed
+/// size, loaded or not.
 ///
-/// The avatar and the name line are buttons that open the author's profile; the text has none (decision 0002,
-/// "Profiles").
+/// The avatar and the name line are buttons that open the author's profile, the text one that opens the post
+/// (`HomePostText`), and so do the empty places of the block: a picture without a text has no other way to its detail.
 struct HomePostBlock: View {
   let post: HomePost
   /// The row the block is in: the post's own, or the repost that draws it.
@@ -55,7 +54,8 @@ struct HomePostBlock: View {
       ? post.waitingForAvatarTap(ready: { display.image($0, $1) != nil }, loadable: HomeTimelineSource.isLoadable)
       : []
     HStack(alignment: .top, spacing: 10) {
-      HomeAvatar(author: post.author, profile: post.profile, waiting: waiting)
+      HomeAvatar(
+        author: post.author, profile: post.profile, picturesReady: post.resolved.picturesReady, waiting: waiting)
       VStack(alignment: .leading, spacing: 6) {
         Button {
           actions.openAuthor(post.author)
@@ -63,16 +63,39 @@ struct HomePostBlock: View {
           // The whole line takes the tap: a plain button's label takes it only where it draws, so a tap between the
           // name and the time went to the cell.
           HomeNameLine(
-            author: post.author, profile: post.profile, verified: post.resolved.nip05 == .verified,
-            createdAt: post.createdAt
+            author: post.author, profile: post.profile, picturesReady: post.resolved.picturesReady,
+            verified: post.resolved.nip05 == .verified, createdAt: post.createdAt
           )
           .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityIdentifier("row.name")
         HomePostBody(post: post, row: row)
+        HomeActionBar()
       }
     }
+    .background { HomeOpensNote(id: post.id, hasText: !post.runs.isEmpty && !post.isCovered) }
+  }
+}
+
+/// A button behind a post, or behind a quote card's note, that opens it: what is drawn over it keeps its own taps, the
+/// disabled action buttons included.
+struct HomeOpensNote: View {
+  let id: EventID
+  /// Its text opens it already: VoiceOver then needs no second button.
+  let hasText: Bool
+  @Environment(\.timelineRowActions) private var actions
+
+  var body: some View {
+    Button {
+      actions.openNote(id)
+    } label: {
+      Color.clear.contentShape(Rectangle())
+    }
+    .buttonStyle(.plain)
+    .accessibilityLabel("Open post")
+    .accessibilityHidden(hasText)
+    .accessibilityIdentifier("row.open")
   }
 }
 
@@ -84,13 +107,13 @@ struct HomePostBlock: View {
 struct HomeAvatar: View {
   let author: PublicKey
   let profile: HomeProfile?
+  /// See `HomeAvatarCircle.picturesReady`.
+  let picturesReady: Int
   var waiting: [ResolveJob] = []
   @ScaledMetric(relativeTo: .body) private var size = TimelineLayoutPolicy.avatarSize
   @Environment(\.timelineRowActions) private var actions
 
   var body: some View {
-    let display = ResolverDisplay.shared
-    let picture = profile?.picture.flatMap { display.image($0, .avatar) }
     Button {
       if waiting.isEmpty {
         actions.openAuthor(author)
@@ -98,21 +121,10 @@ struct HomeAvatar: View {
         for job in waiting { actions.perform(.load(job)) }
       }
     } label: {
-      Circle()
-        .fill(profile != nil ? TimelineAuthorIdentity.publicKey(author).placeholderColor : Color.gray.opacity(0.25))
-        .overlay {
-          if let picture {
-            Image(decorative: picture.cgImage, scale: 1).resizable().scaledToFill()
-          }
-        }
-        .overlay {
-          if !waiting.isEmpty {
-            Image(systemName: "arrow.down.circle").font(.footnote).foregroundStyle(.secondary)
-          }
-        }
-        .frame(width: size, height: size)
-        .clipShape(Circle())
-        .contentShape(Circle())
+      HomeAvatarCircle(
+        author: author, profile: profile, picturesReady: picturesReady, size: size, waiting: !waiting.isEmpty
+      )
+      .contentShape(Circle())
     }
     .buttonStyle(.plain)
     .accessibilityLabel(waiting.isEmpty ? "Open profile" : "Load picture")
@@ -135,7 +147,9 @@ struct HomeRowTime: View {
 
   /// The time as the row shows it, also for an accessibility value.
   static func text(_ createdAt: Int64) -> Text {
-    Text(Date(timeIntervalSince1970: TimeInterval(createdAt)), format: .relative(presentation: .numeric))
+    Text(
+      Date(timeIntervalSince1970: TimeInterval(createdAt)),
+      format: .relative(presentation: .numeric, unitsStyle: .narrow))
   }
 }
 
@@ -144,6 +158,8 @@ struct HomeRowTime: View {
 private struct HomeNameLine: View {
   let author: PublicKey
   let profile: HomeProfile?
+  /// See `HomeAvatarCircle.picturesReady`: the name draws its custom emoji.
+  let picturesReady: Int
   let verified: Bool
   let createdAt: Int64
   @ScaledMetric(relativeTo: .subheadline) private var height = TimelineLayoutPolicy.nameLineHeight
@@ -176,11 +192,15 @@ private struct HomeNameLine: View {
   }
 }
 
-private struct HomePostBody: View {
+/// What a post says under its author's name: the text, the media, the link card and the quote, or the cover of its
+/// content warning.
+struct HomePostBody: View {
   let post: HomePost
   let row: EventID
+  /// The opened post of a detail (`PostDetailOpenedPost`): its text shows in full.
+  var isOpened = false
   @ScaledMetric(relativeTo: .body) private var coverHeight = TimelineLayoutPolicy.contentWarningHeight
-  @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+  @Environment(\.timelineRowActions) private var actions
 
   var body: some View {
     VStack(alignment: .leading, spacing: 8) {
@@ -189,15 +209,8 @@ private struct HomePostBody: View {
         // A repost's row draws its strip and the note it reposts (`HomePostRowContent`), never a body of its own.
         EmptyView()
       case .text, .media:
-        if let warning = post.contentWarning {
-          RoundedRectangle(cornerRadius: 8)
-            .fill(Color.gray.opacity(0.15))
-            .frame(height: coverHeight)
-            .overlay {
-              Label(warning.isEmpty ? "Content warning" : "Content warning: \(warning)", systemImage: "eye.slash")
-                .font(.footnote)
-                .lineLimit(1)
-            }
+        if post.isCovered {
+          cover(post.contentWarning ?? "")
         } else {
           content
         }
@@ -205,18 +218,37 @@ private struct HomePostBody: View {
     }
   }
 
+  /// The content warning's cover: a tap reveals what it covers, a declared height change of the row.
+  private func cover(_ warning: String) -> some View {
+    Button {
+      actions.perform(.revealPost(row))
+    } label: {
+      RoundedRectangle(cornerRadius: 12)
+        .fill(Color(uiColor: .secondarySystemBackground))
+        .frame(height: coverHeight)
+        .overlay {
+          VStack(spacing: 4) {
+            Label(warning.isEmpty ? "Content warning" : "Content warning: \(warning)", systemImage: "eye.slash")
+              .foregroundStyle(.secondary)
+            Text("Show").fontWeight(.semibold).foregroundStyle(.tint)
+          }
+          .font(.footnote)
+          .lineLimit(1)
+          .padding(.horizontal, 12)
+        }
+    }
+    .buttonStyle(.plain)
+    .accessibilityIdentifier("row.reveal")
+  }
+
   @ViewBuilder private var content: some View {
-    if !post.text.isEmpty {
-      // In mobile data mode the avatar's load button loads the text's emoji too: the emoji are glyphs inside one
-      // `Text`, which has no per-glyph button, a clear button over the text would take every tap on it, and a visible
-      // one beside it would need room the row does not reserve.
-      let display = ResolverDisplay.shared
-      HomeRichText.text(HomeEmojiText.runs(post.text, emoji: post.emoji), style: .body, size: dynamicTypeSize) {
-        display.image($0, .emoji)
-      }
-      .font(.body)
-      .lineLimit(TimelineLayoutPolicy.postLineLimit)
-      .fixedSize(horizontal: false, vertical: true)
+    if !post.runs.isEmpty {
+      // The opened post's: whole, and larger.
+      HomePostText(
+        post: post, length: isOpened ? .full : .folded(lines: TimelineLayoutPolicy.postLineLimit),
+        style: isOpened ? .title3 : .body, font: isOpened ? .title3 : .body
+      )
+      .accessibilityIdentifier("row.text")
     }
     if case .media(let media) = post.body {
       HomeMediaView(post: post, media: media)
@@ -235,23 +267,33 @@ private struct HomePostBody: View {
 /// (two lines each at most); with a picture the page names, the picture on top at its aspect (the page's stated size,
 /// else the default until the picture loaded, then the picture's own), cropped into that box. The row's layout, not the
 /// picture cache, sizes it, so a picture evicted or loaded later changes no height; a change of layout is a declared
-/// height change of the row. In mobile data mode a page not read yet waits for a tap on the card's button, and a
-/// picture not in the cache for a tap on the picture's (R7).
+/// height change of the row. A tap opens the page in the browser. In mobile data mode a page not read yet waits for a tap
+/// on the card's load button, and a picture not in the cache for a tap on the picture's (R7): siblings of the buttons
+/// that open the page, none nested.
 private struct HomeLinkCard: View {
   let url: String
   let post: HomePost
   @ScaledMetric(relativeTo: .footnote) private var slotWidth = TimelineLayoutPolicy.noteCardButtonSlotWidth
   @Environment(\.timelineRowActions) private var actions
+  @Environment(\.openURL) private var openURL
 
   var body: some View {
     let layout = HomeTimelineSource.layout(of: post).link ?? .plain
     VStack(alignment: .leading, spacing: 0) {
       if case .large(let aspect, _, _) = layout, let image = post.resolved.linkPreview?.image {
-        HomeLinkPicture(url: image, aspect: aspect)
+        HomeLinkPicture(
+          url: image, aspect: aspect, picturesReady: post.resolved.picturesReady, open: open)
       }
       HStack(alignment: .top, spacing: 0) {
-        lines(layout)
-          .frame(maxWidth: .infinity, alignment: .leading)
+        Button(action: open) {
+          lines(layout)
+            .padding(layout == .plain ? [.leading, .vertical] : .all, 10)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityHint("Opens the browser")
+        .accessibilityIdentifier("row.link")
         if layout == .plain {
           // Reserved in the plain card's every state, so its URL keeps its width whether the button shows or not.
           ZStack(alignment: .top) {
@@ -265,12 +307,17 @@ private struct HomeLinkCard: View {
             }
           }
           .frame(width: slotWidth)
+          .padding([.top, .trailing], 10)
         }
       }
-      .padding(10)
     }
     .clipShape(RoundedRectangle(cornerRadius: 8))
     .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color.gray.opacity(0.3)))
+  }
+
+  /// Only a web address leaves the app, as in the text (`HomeTextLink`).
+  private func open() {
+    if let url = URL(string: url), case .web(let page) = HomeTextLink(url) { openURL(page) }
   }
 
   @ViewBuilder private func lines(_ layout: HomeLinkCardLayout) -> some View {
@@ -298,28 +345,37 @@ private struct HomeLinkCard: View {
 private struct HomeLinkPicture: View {
   let url: String
   let aspect: Int
+  /// See `HomeAvatarCircle.picturesReady`.
+  let picturesReady: Int
+  let open: () -> Void
   @Environment(\.timelineRowActions) private var actions
 
   var body: some View {
     let display = ResolverDisplay.shared
     let picture = display.image(url, .preview)
-    Rectangle()
-      .fill(Color.gray.opacity(0.2))
-      .aspectRatio(CGFloat(aspect) / 100, contentMode: .fit)
-      .frame(maxWidth: .infinity)
-      .overlay {
-        if let picture { Image(decorative: picture.cgImage, scale: 1).resizable().scaledToFill() }
-      }
-      .clipped()
-      .overlay {
-        if display.mobileData, picture == nil, HomeTimelineSource.isLoadable(url) {
-          Button {
-            actions.perform(.load(.image(url, .preview)))
-          } label: {
-            Label("Load", systemImage: "arrow.down.circle").font(.footnote).lineLimit(1)
-          }
-          .buttonStyle(.bordered)
+    Button(action: open) {
+      Rectangle()
+        .fill(Color.gray.opacity(0.2))
+        .aspectRatio(CGFloat(aspect) / 100, contentMode: .fit)
+        .frame(maxWidth: .infinity)
+        .overlay {
+          if let picture { Image(decorative: picture.cgImage, scale: 1).resizable().scaledToFill() }
         }
+        .clipped()
+        .contentShape(Rectangle())
+    }
+    .buttonStyle(.plain)
+    // The card's lines are the same button for VoiceOver.
+    .accessibilityHidden(true)
+    .overlay {
+      if display.mobileData, picture == nil, HomeTimelineSource.isLoadable(url) {
+        Button {
+          actions.perform(.load(.image(url, .preview)))
+        } label: {
+          Label("Load", systemImage: "arrow.down.circle").font(.footnote).lineLimit(1)
+        }
+        .buttonStyle(.bordered)
       }
+    }
   }
 }

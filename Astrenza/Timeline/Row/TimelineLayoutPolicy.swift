@@ -54,9 +54,13 @@ enum TimelineLayoutPolicy {
   static let profileTabBarHeight: CGFloat = 40
   /// Lines of a long text body before "show more".
   static let collapsedLineLimit = 6
-  /// Lines of a home post's text (decision 0002, M2b-6b layout policy): measured once, at first layout, and never
-  /// expanded in the timeline (the full note opens in its thread, M2b-7).
-  static let postLineLimit = 12
+  /// Lines of a post's text in a list; a longer one folds there, with "Read more" on a line of `readMoreHeight` that
+  /// opens the post (docs/spec.md, "A post in a list").
+  static let postLineLimit = 10
+  static let readMoreHeight: CGFloat = 24
+  /// The action buttons under a post, tappable over the whole height, and the space below them.
+  static let postActionBarHeight: CGFloat = 34
+  static let postBottomPadding: CGFloat = 2
 
   /// A home post's media (decision 0002, "Content-sized rows"; the aspects are `HomeMediaLayout`'s): the gap between a
   /// grid's tiles, and a grid's frame, 16:9 at the column's width.

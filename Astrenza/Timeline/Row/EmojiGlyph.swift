@@ -69,29 +69,3 @@ enum EmojiGlyph {
     return UIFont.preferredFont(forTextStyle: style, compatibleWith: traits)
   }
 }
-
-/// A text with its custom emoji drawn as `EmojiGlyph`s: one `Text`, so it lays out as one paragraph.
-@MainActor
-enum HomeRichText {
-  static func text(
-    _ runs: [HomeTextRun], style: UIFont.TextStyle, size: DynamicTypeSize,
-    picture: (String) -> DecodedImage?
-  ) -> Text {
-    let parts = runs.map { run in
-      switch run {
-      case .text(let text): Text(verbatim: text)
-      case .emoji(_, let url): EmojiGlyph.text(url: url, picture: picture(url), style: style, size: size)
-      }
-    }
-    return joined(parts[...])
-  }
-
-  /// The parts as one `Text`, joined as a balanced tree. Not one after the other: each join nests the text so far one
-  /// level deeper, and SwiftUI resolves the nesting recursively, so a text of a few thousand runs overflowed the
-  /// stack.
-  static func joined(_ parts: ArraySlice<Text>) -> Text {
-    guard parts.count > 1 else { return parts.first ?? Text(verbatim: "") }
-    let middle = parts.startIndex + parts.count / 2
-    return Text("\(joined(parts[..<middle]))\(joined(parts[middle...]))")
-  }
-}

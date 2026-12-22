@@ -9,12 +9,11 @@ import TimelineRows
 /// The home timeline on real data (decision 0002, M2b-6b): a `TimelineSource` over the materializer
 /// (`HomeMaterializer`), fed the first page from the store and then every batch the store inserts. Changes apply
 /// once per display frame, under the same rules as every source (`TimelineChangeOwner`):
-/// - a post newer than every accepted post is a top insert, held during a momentum and counted in "N new";
+/// - a post newer than every accepted post is a top insert, held during a momentum and counted as unread;
 /// - a post landing between shown posts is a late insert, and a stored deletion of a shown post is a late removal,
 ///   both waiting under rule R11 while their position is on screen; a deletion of a post that still waits leaves it
 ///   out of what applies;
-/// - an older post below the last row is appended at once (not held, decision 0002 "Hold"), and so is the gap row
-///   that closes the window;
+/// - an older post below the last row is appended at once (not held, decision 0002 "Hold"), above the end row;
 /// - a profile, or a stored note a quote card shows, is a content-only resolve: it changes no height (UX-2 counts:
 ///   `HomeUnread`); a link card's or a media box's layout change, and a repost's target stored or deleted after it
 ///   showed, is a declared height change (decision 0002, "Content-sized rows").
@@ -32,13 +31,11 @@ public final class HomeTimelineSource: TimelineSource {
       read(readingAnchor)
     }
   }
-  /// The count behind the unread badge and "N new" (`HomeUnread`).
+  /// The count behind the pill (`HomeUnread`).
   @ObservationIgnored var unread = HomeUnread()
-  /// Posts above the read marker, shown or held (the unread badge, "↑ N").
+  /// The unread posts above the reader, shown or held (the pill, "↑ N").
   public private(set) var unreadCount = 0
-  /// The unread posts that arrived as top posts since "N new" was last acknowledged.
-  public private(set) var newPostsCount = 0
-  /// The unread badge was tapped: the next tick that holds no top insert jumps to the newest post.
+  /// The pill was tapped: the next tick that holds no top insert jumps to the newest post.
   @ObservationIgnored var jumpRequested = false
   /// The post to save for the last reading position the list reported: the post itself, or for a row that is not saved
   /// (a gap row) the post `placedPost(near:)` picked then.
@@ -47,6 +44,8 @@ public final class HomeTimelineSource: TimelineSource {
   @ObservationIgnored public weak var rowPlacement: (any TimelineRowPlacement)?
   /// Anchor to restore when its row shows (a relaunch, `restore(_:)`), cleared by `didRestore()`.
   public private(set) var pendingRestore: TimelineAnchor?
+  /// Set before the list shows, by who opens it knowing that no place was saved.
+  @ObservationIgnored public var opensAtNewest = false
   @ObservationIgnored public private(set) var pendingRestoreHolds = false
   /// The relaunch restore `pendingRestore` came from, to pick its post again (`retargetGoneRestore()`).
   @ObservationIgnored var restoreRequest: HomeRestore?
@@ -130,6 +129,10 @@ public final class HomeTimelineSource: TimelineSource {
   /// The ranges it last heard.
   @ObservationIgnored var toldGapsOnScreen: [ClosedRange<Int64>] = []
 
+  /// Loading older posts (`loadsOlderPosts(read:ask:)`, `HomeTimelineSource+End.swift`); `nil`: the list ends where the
+  /// first page and the arrivals below it do.
+  @ObservationIgnored var end: HomeEndState?
+
   // Resolvers (decision 0002, "Resolvers"; `HomeTimelineSource+Resolvers.swift`).
   /// Where the rows' jobs, the list's motion and mobile data mode go; none: nothing is resolved but stored profiles. A
   /// feed hears the mode first (`setMobileData`), before any window.
@@ -208,6 +211,7 @@ public final class HomeTimelineSource: TimelineSource {
     update.appendsGap = materializer.closed
     pending.append(update)
     unread.started(newest: materializer.order.first)
+    startEnd(at: events.first?.createdAt)
   }
 
   /// Events the store inserted (the sync's `storedEvents()`), and apart from them the context read for them
@@ -263,37 +267,31 @@ public final class HomeTimelineSource: TimelineSource {
   }
   public func didApplyScroll(_ id: Int) {}
 
-  /// Counts again (`HomeUnread.recount`) and publishes the counts, with the span's and the unread range's; with
-  /// nothing new, the pill's avatars go too. A screen that counts no unread posts counts nothing.
+  /// Counts again (`HomeUnread.recount`) and publishes the count, with the span's and the unread range's. A screen that
+  /// counts no unread posts counts nothing.
   func recount() {
     guard screen.countsUnread else { return }
     unread.recount(rows.lazy.map { self.order($0.id) })
-    let count = unread.unreadCount + spanUnreadCount + unread.rangeCount
+    let count = unread.unreadCount + spanUnreadCount + unread.rangeCountAbove
     if unreadCount != count { unreadCount = count }
-    if newPostsCount != unread.newCount { newPostsCount = unread.newCount }
-    if unread.newCount == 0, !changes.newPostAuthors.isEmpty { changes.acknowledgeNewPosts() }
   }
 
-  // MARK: New posts, R11 and refresh
+  // MARK: R11 and refresh
 
-  public var newPostAuthors: [TimelineAuthorIdentity] { changes.newPostAuthors }
   public var waitingLateCount: Int { changes.waitingLateCount }
-  public func acknowledgeNewPosts() {
-    unread.acknowledge()
-    changes.acknowledgeNewPosts()
-    recount()
-  }
   public func showWaitingChanges() { changes.showWaitingChanges() }
   public var showsWaitingRequested: Bool { changes.showsWaitingRequested }
   public var hasUnappliedChanges: Bool { !pending.isEmpty || changes.holdsStructure }
 
-  /// Pull-to-refresh: shows what waits and runs the fetch; `isRefreshing` stays true until the fetch returns.
+  /// Pull-to-refresh: shows what waits and runs the fetch; `isRefreshing` stays true until the fetch returns. What it
+  /// brought is what the user pulled for, so its late posts, between two shown ones, go in with it too.
   public func refresh() {
     showWaitingChanges()
     guard let refreshAction, !isRefreshing else { return }
     isRefreshing = true
     refreshTask = Task { [weak self] in
       await refreshAction()
+      self?.showWaitingChanges()
       self?.isRefreshing = false
     }
   }
@@ -325,6 +323,7 @@ public final class HomeTimelineSource: TimelineSource {
       tellGapsOnScreen()
       requestSpanCounts()
       requestRangeCount()
+      loadNearby()
       #if DEBUG
         tickEnded?()
       #endif
@@ -342,13 +341,9 @@ public final class HomeTimelineSource: TimelineSource {
     queueFill(fresh, &work, now: now)
     queueGapRows(&work, now: now)
     retargetWaitingInserts(now: now)
-    let late =
-      changes.releaseLateChanges(
-        now: now, hold: growthHold,
-        structurePending: !work.top.isEmpty || !work.fill.isEmpty || changes.holdsStructure
-      ) { indexByID[$0] != nil } + work.removedAtOnce.map { ($0, nil) }
+    let late = takeLate(work, now: now)
     let jumps = jumpRequested && !changes.holdsStructure
-    guard !work.isEmpty || !late.isEmpty || jumps || scanRowPending else {
+    guard !work.isEmpty || !late.isEmpty || jumps || scanRowPending || endRowPending else {
       retargetGoneRestore()
       recount()
       feedResolvers(changed: nil)

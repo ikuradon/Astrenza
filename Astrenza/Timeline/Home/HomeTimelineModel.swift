@@ -232,11 +232,12 @@ final class HomeTimelineModel {
       if rebuild {
         guard mayReplaceShown, read != nil else { return .kept }
       }
-      fill(
-        run, with: read ?? (HomeStoreWindow(read: HomeWindowRead(newest: [], tailUnloaded: false)), nil),
-        first: first, replacing: previous, resolvers: inputs.resolvers)
+      // Not after a failed read: a place may be saved.
+      run.source.opensAtNewest = shown == nil && read?.isFirst == true
+      let window = read?.window ?? HomeStoreWindow(read: HomeWindowRead(newest: [], tailUnloaded: false))
+      fill(run, with: (window, read?.restore), first: first, replacing: previous, resolvers: inputs.resolvers)
       #if DEBUG
-        if let read { HomeWindowTiming.applied(started: readStarted, read: readEnded, window: read.0) }
+        if let read { HomeWindowTiming.applied(started: readStarted, read: readEnded, window: read.window) }
       #endif
       return .ready(first)
     }
@@ -316,12 +317,13 @@ final class HomeTimelineModel {
       }
     }
     Self.readSpan(of: source, from: feed)
+    Self.loadOlder(on: source, from: feed, sync: inputs.sync)
     return source
   }
 
   /// The window around the saved reading position with the position to restore (`placing`: a rebuild's restore of
   /// what the list shows while a fallback holds, read around instead); `nil` when it cannot be read.
-  private func firstWindow(_ feed: HomeFeed, placing: HomeRestore?) async -> (HomeStoreWindow, HomeRestore?)? {
+  private func firstWindow(_ feed: HomeFeed, placing: HomeRestore?) async -> HomeOpening? {
     do {
       return try await feed.restoringWindow(placing: placing)
     } catch {
@@ -377,7 +379,8 @@ extension HomeTimelineModel {
   }
 
   /// Saves the reading position of the timeline shown now (decision 0002, UX-2), off the main actor: when Home leaves
-  /// the screen, when the app leaves the foreground, and before a rebuilt or restarted timeline replaces it.
+  /// the screen, when the app leaves the foreground, before a rebuilt or restarted timeline replaces it, and every few
+  /// seconds in between (`savePositionWhileShown`).
   func savePosition() {
     guard let feed = shown?.feed, let position = source?.savedPosition else { return }
     Task { await feed.save(position) }

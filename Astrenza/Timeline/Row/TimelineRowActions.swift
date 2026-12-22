@@ -11,8 +11,7 @@ struct TimelineRowActions: Sendable {
   let openAuthor: @MainActor @Sendable (PublicKey) -> Void
   /// A tap on a media box: the full-screen viewer over the app (`MediaViewerOverlay`).
   let openMedia: @MainActor @Sendable (MediaViewerItem) -> Void
-  /// A tap on a quote card's note: opens the note. No screen shows one note yet, so no list sets it and the tap does
-  /// nothing.
+  /// A tap that opens a post's detail: a post's text, a link to a note, a quote card's note.
   let openNote: @MainActor @Sendable (EventID) -> Void
 
   init(
@@ -36,6 +35,13 @@ struct TimelineOpenAuthor: Sendable {
   let handler: @MainActor @Sendable (PublicKey) -> Void
 
   static let none = TimelineOpenAuthor { _ in }
+}
+
+/// How the screen around a list opens a post's detail (it owns the navigation stack); a list without one opens nothing.
+struct TimelineOpenNote: Sendable {
+  let handler: @MainActor @Sendable (EventID) -> Void
+
+  static let none = TimelineOpenNote { _ in }
 }
 
 /// How the app shows a post's pictures full screen (`MediaViewerOverlay`); a list without one opens nothing.
@@ -69,4 +75,5 @@ extension EnvironmentValues {
   @Entry var timelineRowActions = TimelineRowActions.none
   @Entry var timelineOpenAuthor = TimelineOpenAuthor.none
   @Entry var timelineOpenMedia = TimelineOpenMedia.none
+  @Entry var timelineOpenNote = TimelineOpenNote.none
 }

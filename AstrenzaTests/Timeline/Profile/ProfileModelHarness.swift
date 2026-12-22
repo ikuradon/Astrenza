@@ -48,25 +48,41 @@ final class ProfileModelHarness {
     await eventually { model.replies?.materializer.post(last.id) != nil }
   }
 
-  /// The rows of "With replies" after a tick: posts by their time, gap rows as `gap <lower bound>`.
+  /// The rows of "With replies" after a tick: posts by their time, a gap row (a profile has none) by its id.
   func rows(_ model: ProfileTimelineModel) -> [String] {
     guard let list = model.replies else { return [] }
     now += 1.0 / 60
     list.tick(now: now)
     return list.rowIDs.compactMap { id in
       if id == header || id == end { return nil }
-      if let post = list.post(id) { return "\(post.createdAt)" }
-      return HomeGap.lowerBound(of: id).map { "gap \($0)" }
+      return list.post(id).map { "\($0.createdAt)" } ?? id.rawValue
     }
   }
 
   /// The end row after a tick.
-  func end(_ model: ProfileTimelineModel) -> ProfileEnd? {
+  func end(_ model: ProfileTimelineModel) -> TimelineEnd? {
     _ = rows(model)
-    guard case .profileEnd(let end) = model.replies?.row(end)?.content else { return nil }
+    guard case .end(let end) = model.replies?.row(end)?.content else { return nil }
     return end
   }
 
   /// Ended with no relay answering: nothing claimed.
   static let unanswered = QueryEnd.partial([.stopped(FakeSync.pageRelay, .timeLimit)])
+}
+
+extension HomeTimelineSource {
+  /// The reader comes near `row` for one tick: by default the end row.
+  func readerComes(near row: TimelineRowID = HomeTimelineSource.gapRowID, now: Double = 1) {
+    let (before, hold) = (growthHold, FakeHold())
+    hold.distance = { $0 == row ? 0 : 10 }
+    growthHold = hold
+    tick(now: now)
+    growthHold = before
+    withExtendedLifetime(hold) {}
+  }
+
+  /// The row of the post of `second`.
+  func row(at second: Int64) -> TimelineRowID? {
+    materializer.order.first { $0.createdAt == second }.map { Self.rowID($0.id) }
+  }
 }

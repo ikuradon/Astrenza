@@ -114,7 +114,7 @@ struct HomeRefreshEndSpaceTests {
       #expect(rested, "the post being read moved: \(sim.state())")
       #expect(freshRows.allSatisfy { (sim.offset(of: $0) ?? 0) < 0 }, "a new post below the ruler")
       #expect(pulled.source.readingAnchor?.rowID == pulled.top)
-      #expect(pulled.source.newPostsCount == 2, "the pill counts \(pulled.source.newPostsCount)")
+      #expect(pulled.source.unreadCount == 2, "the pill counts \(pulled.source.unreadCount)")
       #expect(framesWithoutAPost == 0, "\(framesWithoutAPost) frames showed no post")
       EndSpaceTests.expectKept(.init(id: pulled.top, offset: 0), in: sim, mutant: nil)
     case .partialBandNotHeld?:

@@ -68,6 +68,10 @@ actor FakeSync: AccountSync {
     return GapFillResult(stops: [], gaps: state.gaps, mark: marks)
   }
 
+  /// The slices of the end asked, and the posts the relays hold: each slice stores the ones in it.
+  var slices: [ClosedRange<Int64>] = []
+  var olderPosts: [Event] = []
+
   func finishRefresh() {
     for waiter in heldRefreshes { waiter.resume() }
     heldRefreshes = []
@@ -92,22 +96,17 @@ actor FakeSync: AccountSync {
     return NoteLookupResult(failed: Set(ids))
   }
 
-  /// How a query of the fake ends: the events stored (to the stored-events subscribers) before its end, the coverage
-  /// `queryCoverage` answers from then on (`nil`: unchanged), and the end.
-  struct QueryAnswer: Sendable {
-    var events: [Event] = []
-    var coverage: [ClosedRange<Int64>]?
-    var end: QueryEnd = .complete
-  }
-
   /// What the next queries of posts (kind 1 asked) and of anything else (a profile's lists) answer, in order; none
   /// left: complete, nothing stored, the coverage unchanged.
   var postAnswers: [QueryAnswer] = []
   var otherAnswers: [QueryAnswer] = []
+  /// What a relay holds: a posts query by tags brings what matches it of these, instead of the next answer.
+  var relayPosts: [Event]?
   /// The queries asked, in order.
   private(set) var queries: [(spec: QuerySpec, readsLocal: Bool)] = []
-  /// What `queryCoverage` answers.
+  /// What `queryCoverage` answers; when a silent relay is left out, `coveredByTheOthers` if set.
   var covered: [ClosedRange<Int64>] = []
+  var coveredByTheOthers: [ClosedRange<Int64>]?
   private(set) var coverageReads = 0
   /// Where the answers' events are also written, as the sync's store would before it announces them.
   var answerStore: RecordingStore?
@@ -125,15 +124,19 @@ actor FakeSync: AccountSync {
   func query(_ spec: QuerySpec, readsLocal: Bool) -> AsyncStream<QueryUpdate> {
     queries.append((spec, readsLocal))
     let (stream, continuation) = AsyncStream.makeStream(of: QueryUpdate.self)
-    let posts = spec.kinds.contains(1)
-    Task { await self.answer(posts: posts, continuation) }
+    Task { await self.answer(spec, continuation) }
     return stream
   }
 
-  private func answer(posts: Bool, _ continuation: AsyncStream<QueryUpdate>.Continuation) async {
+  private func answer(_ spec: QuerySpec, _ continuation: AsyncStream<QueryUpdate>.Continuation) async {
     if holdQueries { await withCheckedContinuation { heldQueries.append($0) } }
+    let posts = spec.kinds.contains(1)
     var answer = QueryAnswer()
-    if posts, !postAnswers.isEmpty { answer = postAnswers.removeFirst() }
+    if posts, let relayPosts, !spec.tags.isEmpty {
+      answer.events = relayPosts.filter(Filter(kinds: spec.kinds, tagValues: spec.tags).matches)
+    } else if posts, !postAnswers.isEmpty {
+      answer = postAnswers.removeFirst()
+    }
     if !posts, !otherAnswers.isEmpty { answer = otherAnswers.removeFirst() }
     if !answer.events.isEmpty {
       answerStore?.add(answer.events)
@@ -143,10 +146,10 @@ actor FakeSync: AccountSync {
     continuation.yield(.ended(answer.end))
   }
 
-  func queryCoverage(_ spec: QuerySpec) async -> [ClosedRange<Int64>] {
+  func queryCoverage(_ spec: QuerySpec, leavingOut: Set<RelayURL>) async -> [ClosedRange<Int64>] {
     coverageReads += 1
     if holdCoverage { await withCheckedContinuation { heldCoverage.append($0) } }
-    return covered
+    return leavingOut.isEmpty ? covered : coveredByTheOthers ?? covered
   }
 
   /// When set, each coverage read waits for `releaseCoverage()`.
@@ -163,9 +166,6 @@ actor FakeSync: AccountSync {
   /// The posts queries asked (kind 1 among their kinds).
   var postQueries: [QuerySpec] { queries.map(\.spec).filter { $0.kinds.contains(1) } }
 
-  func setPostAnswers(_ answers: [QueryAnswer]) { postAnswers = answers }
-  func setOtherAnswers(_ answers: [QueryAnswer]) { otherAnswers = answers }
-  func setCovered(_ ranges: [ClosedRange<Int64>]) { covered = ranges }
   func setHoldQueries(_ hold: Bool) { holdQueries = hold }
 
   func finishQueries() {
@@ -310,17 +310,6 @@ private final class Dropped: Sendable {
   init(_ action: @escaping @Sendable () -> Void) { self.action = action }
 
   deinit { action() }
-}
-
-struct FakeNIP05: NIP05Resolving {
-  var answer: Result<PublicKey, NIP05LookupError> = .success(FixtureData.account)
-
-  func resolve(_ address: NIP05Address) async throws(NIP05LookupError) -> NIP05Resolution {
-    switch answer {
-    case .success(let key): NIP05Resolution(address: address, publicKey: key, relays: [])
-    case .failure(let error): throw error
-    }
-  }
 }
 
 /// Accounts in memory: the syncs it made, the settings saved, and a network path stream the test feeds.

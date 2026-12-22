@@ -156,7 +156,8 @@ struct FrameJudgementTests {
     if shifted {
       _ = source.addApplyObserver { [weak sim] batch in
         guard let sim, batch.removedIDs.contains(above) else { return }
-        sim.collectionView.contentOffset.y += 40
+        // Down the screen: up, the shift would take the gap row past half of itself and R6 to the post below it.
+        sim.collectionView.contentOffset.y -= 40
       }
     }
     sim.momentum.isTracking = true

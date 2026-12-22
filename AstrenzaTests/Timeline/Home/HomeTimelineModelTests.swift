@@ -97,7 +97,7 @@ struct HomeTimelineModelTests {
   let alice = TestSigner(label: "model-alice")
   let bob = TestSigner(label: "model-bob")
 
-  private func note(_ signer: TestSigner, _ second: Int64) -> Event {
+  func note(_ signer: TestSigner, _ second: Int64) -> Event {
     signer.sign(createdAt: second, kind: 1, content: "note \(second)")
   }
 
@@ -106,7 +106,7 @@ struct HomeTimelineModelTests {
   }
 
   /// A session whose home sync started, with alice and bob as its authors.
-  private func homeSession() async throws -> (AccountSession, FakeSync) {
+  func homeSession() async throws -> (AccountSession, FakeSync) {
     let session = try AccountSession(account: FixtureData.account, backend: backend)
     await session.start()
     let sync = try #require(backend.lastSync)
@@ -118,7 +118,7 @@ struct HomeTimelineModelTests {
   }
 
   /// Runs the model as Home's task does, until its source (another than `previous`) shows the first page.
-  private func running(_ model: HomeTimelineModel, after previous: HomeTimelineSource? = nil) async -> (
+  func running(_ model: HomeTimelineModel, after previous: HomeTimelineSource? = nil) async -> (
     Task<Void, Never>, HomeTimelineSource?
   ) {
     let task = Task { await model.run() }
@@ -127,8 +127,6 @@ struct HomeTimelineModelTests {
     source.tick(now: 1)
     return (task, source)
   }
-
-  private func ids(_ source: HomeTimelineSource) -> [TimelineRowID] { source.rowIDs }
 
   @Test func theStoreReadsRunOffTheMainActor() async throws {
     let store = RecordingStore([note(alice, 100), note(bob, 200), profile(bob, 10, "Bob")])
@@ -226,9 +224,8 @@ struct HomeTimelineModelTests {
   }
 
   /// A refresh whose posts come in two batches, newer first (two relays answer apart): the older post lands between
-  /// the newer one and the shown top, a late insert that waits on screen (R11). The refresh ends only once both
-  /// batches reached the source, though the last one's context read ends after the sync's refresh returned, and it
-  /// ends then although the older post waits: that post stays waiting, counted.
+  /// the newer one and the shown top, on screen. The refresh ends only once both batches reached the source, though the
+  /// last one's context read ends after the sync's refresh returned, and the older post shows then too.
   @Test func aRefreshEndsOnceTheBatchesItStoredReachedTheSource() async throws {
     let store = RecordingStore([note(alice, 100)])
     backend.timelineStore = store
@@ -263,7 +260,7 @@ struct HomeTimelineModelTests {
     #expect(source.materializer.post(older.id) != nil, "the refresh ended before its last batch reached the source")
     source.tick(now: 3)
     #expect(source.index(of: HomeTimelineSource.rowID(newer.id)) != nil)
-    #expect(source.waitingLateCount == 1, "the older post did not wait on screen")
+    #expect(source.index(of: HomeTimelineSource.rowID(older.id)) != nil, "the pull did not show the older post")
   }
 
   /// A pull while a restart's new sync waits for its discovery: the shown feed still lists the stopped sync, so the

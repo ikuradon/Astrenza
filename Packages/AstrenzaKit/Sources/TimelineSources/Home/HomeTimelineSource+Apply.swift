@@ -94,15 +94,9 @@ extension HomeTimelineSource {
   }
 
   func insertTop(_ ids: [EventID], _ builder: inout HomeBatchBuilder) {
-    let posts = ids.compactMap { materializer.post($0) }
-    guard !posts.isEmpty else { return }
-    for post in posts {
+    for post in ids.compactMap({ materializer.post($0) }) {
       insert(post, at: landingIndex(post.order, from: 0), &builder)
       unread.leftUnshown(post.id)
-    }
-    let new = posts.filter { unread.arrived.contains($0.id) }
-    if !new.isEmpty {
-      changes.noteNewPostAuthors(new.sorted { $0.order < $1.order }.map { .publicKey($0.author) })
     }
   }
 
@@ -138,7 +132,6 @@ extension HomeTimelineSource {
       }
       guard let key = gapKey(gap) else { return }
       insertGapRow(gap, at: lateLandingIndex(key, below: start), &builder)
-      removePostsOfGap(gap, &builder)
     case .removeGap(let rowID):
       removeRow(rowID, &builder)
     }
@@ -187,18 +180,26 @@ extension HomeTimelineSource {
     }
   }
 
+  /// Older posts, below the last post, and what the list ends with. The index is built once after them: a page each
+  /// time the reader nears the end of a list that only grows would otherwise walk every row for every post.
   func append(_ ids: [EventID], gap: Bool, _ builder: inout HomeBatchBuilder) {
+    if !ids.isEmpty, updates == .bounded || end != nil { builder.belowAppended = rowsBelowLastPost() }
     for post in ids.compactMap({ materializer.post($0) }) {
-      insert(post, at: landingIndex(post.order, from: 0), &builder)
+      let model = TimelineRowModel(id: Self.rowID(post.id), content: .post(post))
+      guard modelsByID[model.id] == nil else { continue }
+      rows.insert(model, at: landingIndex(post.order, from: 0))
+      modelsByID[model.id] = model
+      builder.inserted.append(model.id)
     }
-    if gap, updates == .bounded { profileCapped() }
-    if gap, modelsByID[Self.gapRowID] == nil {
+    if !ids.isEmpty { rebuildIndex() }
+    if gap, end == nil, modelsByID[Self.gapRowID] == nil {
       let model = TimelineRowModel(id: Self.gapRowID, content: .gap)
       rows.append(model)
       modelsByID[model.id] = model
       builder.inserted.append(model.id)
       rebuildIndex()
     }
+    applyEndRow(&builder)
   }
 
   func insert(_ post: HomePost, at index: Int, _ builder: inout HomeBatchBuilder) {
@@ -223,6 +224,8 @@ struct HomeBatchBuilder {
   /// A profile's bio opened or closed, or a resolve changed a row's layout (`HomeRowLayout`): measured in this batch
   /// (`nil`).
   var heightChanges: [TimelineRowID: Double?] = [:]
+  /// The rows an older page landed above: the gap rows at the end of what was loaded, and the end row.
+  var belowAppended: [TimelineRowID] = []
   /// Rows whose change of layout a growth mutant left undeclared.
   var undeclared: Set<TimelineRowID> = []
 }
@@ -247,8 +250,9 @@ extension HomeTimelineSource {
     } else {
       batch.sharedTapToken = spent
     }
-    // A bounded list's older page lands above its end row.
-    if updates == .bounded, !work.appended.isEmpty { batch.filledGaps.append(Self.gapRowID) }
+    // An older page lands above the rows below the last post: when one of them is the row the list keeps, the post
+    // above it stays instead.
+    batch.filledGaps += builder.belowAppended.filter { !batch.filledGaps.contains($0) }
     return batch
   }
 }

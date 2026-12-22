@@ -26,7 +26,8 @@ struct TimelineRowView: View {
     let state = row.state
     content(state)
       .padding(.horizontal, 16)
-      .padding(.vertical, 12)
+      .padding(.top, 12)
+      .padding(.bottom, bottomPadding)
       .padding(.bottom, CGFloat(state.extraHeight))
       .overlay(alignment: .bottom) {
         // Deliberately unclamped growth (a "missed case"); drawn so it is visible while testing.
@@ -38,6 +39,12 @@ struct TimelineRowView: View {
       .frame(maxWidth: .infinity, alignment: .leading)
       .background(TimelineRowMarker(rowID: row.id))
       .onAppear { activation.handler(row.id) }
+  }
+
+  /// The action buttons under a post bring room of their own.
+  private var bottomPadding: CGFloat {
+    if case .post = row.content { return TimelineLayoutPolicy.postBottomPadding }
+    return 12
   }
 
   @ViewBuilder
@@ -57,13 +64,13 @@ struct TimelineRowView: View {
     case .post(let post):
       HomePostRowContent(post: post)
     case .homeGap(let gap):
-      HomeGapRowContent(id: row.id, gap: gap)
+      HomeGapRowContent(id: row.id, gap: gap, end: row.loadEnd)
     case .homeScan(let scan):
-      HomeScanRowContent(id: row.id, scan: scan)
+      HomeScanRowContent(id: row.id, scan: scan, end: row.loadEnd)
     case .profileHeader(let header):
       ProfileHeaderRowContent(row: header)
-    case .profileEnd(let end):
-      ProfileEndRowContent(id: row.id, end: end)
+    case .end(let end):
+      TimelineEndRowContent(id: row.id, end: end)
     }
   }
 }
@@ -117,13 +124,6 @@ enum SyntheticPictures {
     let format = UIGraphicsImageRendererFormat()
     format.scale = 1
     return format
-  }
-}
-
-/// The synthetic source's avatar placeholder: a colour per author.
-enum TimelineAvatarPlaceholder {
-  static func color(seed: Int) -> Color {
-    Color(hue: Double(seed % 36) / 36, saturation: 0.5, brightness: 0.8)
   }
 }
 

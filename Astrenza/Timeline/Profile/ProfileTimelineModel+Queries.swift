@@ -1,17 +1,18 @@
 import Foundation
 import HomeTimeline
 import NostrKit
+import StoreCore
 import SyncCore
 import TimelineSources
 import TimelineSpikeKit
 
 // MARK: Queries
 extension ProfileTimelineModel {
-  /// A load a query runs for: the end row stands for the newest and the older ones, a gap row for its own.
+  /// What a query runs for: the end row stands for the newest and the older ones, no row for a hole's.
   enum Load: Hashable {
     case newest
     case older
-    case gap(TimelineRowID)
+    case hole
   }
 
   /// Runs `spec` and returns how it ended once it did; `nil` when the task was cancelled or the stream ended first.
@@ -40,6 +41,11 @@ extension ProfileTimelineModel {
 
   /// Runs the newest query begun and handles its end; one asked again meanwhile runs after it.
   func finishNewest() async {
+    defer {
+      let waiters = newestWaiters
+      newestWaiters = []
+      for waiter in waiters { waiter.resume() }
+    }
     guard let sync else {
       newestRunning = false
       return
@@ -50,6 +56,18 @@ extension ProfileTimelineModel {
     await handle(end, of: .newest)
     if newestAgain {
       newestAgain = false
+      await runNewest()
+    }
+  }
+
+  /// A pull: the newest posts and the author's lists again; every stretch that may miss posts is asked for again as the
+  /// reader comes near it. It ends once the newest posts are in the lists.
+  func pulled() async {
+    for list in lists { list.setHoles(holes, again: true) }
+    Task { await runLists() }
+    if newestRunning {
+      await withCheckedContinuation { newestWaiters.append($0) }
+    } else {
       await runNewest()
     }
   }
@@ -68,13 +86,23 @@ extension ProfileTimelineModel {
     }
   }
 
-  /// The posts older than the oldest one shown (below the floor when none shows). The stored posts it brings show as
-  /// they arrive, not only once every relay answered: those below the oldest shown post append above the end row, and
-  /// one between shown posts (a later relay's) is a late insert (R11).
+  /// The next older posts: the next stored page while the store holds more than the lists read, else the relays are
+  /// asked for the posts older than the oldest one shown, or below the floor when that is newer: posts one relay alone
+  /// brought may show further down, and what the others hold above them still misses. The posts a query brings
+  /// show as they arrive, not only once every relay answered: those below the oldest shown post append above the end
+  /// row, and one between shown posts (a later relay's) is a late insert (R11).
   func runOlder() async {
-    guard let sync, !olderRunning else { return }
-    let until = oldestShown ?? coverage.floor
-    (olderRunning, olderUntil) = (true, until)
+    guard let sync, let feed, !olderRunning else { return }
+    olderRunning = true
+    if let below = storedBelow {
+      updateEnd()
+      await receiveStored(since: coverage.shownFrom, below: below, from: feed)
+      guard self.feed === feed else { return }
+      olderRunning = false
+      return updateEnd()
+    }
+    let until = [oldestShown, coverage.shownFrom].compactMap { $0 }.max()
+    olderUntil = until
     updateEnd()
     let end = await ended(Self.postsSpec(author, until: until), on: sync)
     guard let end, self.sync === sync else {
@@ -84,13 +112,21 @@ extension ProfileTimelineModel {
     await handle(end, of: .older)
   }
 
-  /// A gap row's tap: its range.
-  func loadGap(_ id: TimelineRowID, _ range: ClosedRange<Int64>) {
-    guard let sync else { return }
+  /// The reader came near a stretch between shown posts whose posts may be missing: it is asked for, after the ones
+  /// before it. What it brings lands like any late insert; when it fails, the next pull asks again. Below the floor it
+  /// asks as far down as an older page: a relay's few posts there would else cut the others' into a query each.
+  func loadHole(_ range: ClosedRange<Int64>) {
+    holesToLoad.append(range)
+    guard let sync, !holeRunning else { return }
+    holeRunning = true
     Task {
-      let spec = Self.postsSpec(author, since: range.lowerBound, until: range.upperBound)
-      guard let end = await ended(spec, on: sync), self.sync === sync else { return }
-      await handle(end, of: .gap(id))
+      while self.sync === sync, !holesToLoad.isEmpty {
+        let next = holesToLoad.removeFirst()
+        let since = next.upperBound < coverage.floor ?? .min ? ProfileCoverage.queryFloor : next.lowerBound
+        let spec = Self.postsSpec(author, since: since, until: next.upperBound)
+        if let end = await ended(spec, on: sync), self.sync === sync { await handle(end, of: .hole) }
+      }
+      if self.sync === sync { holeRunning = false }
     }
   }
 
@@ -106,77 +142,108 @@ extension ProfileTimelineModel {
     await task.value
   }
 
-  /// Reads the coverage again: the posts it newly proves below the floor append (and while the end row fills an empty
-  /// list, every post its load stored, so none it brought is left for a batch that arrives after the fill ended),
-  /// the gap rows follow, and the end row or the gap row shows how the load ended.
+  /// Reads the coverage again: the posts it newly proves below the floor append (with a page of the store still to
+  /// read, they come with it), and the end row says how the load ended. A newest query's posts are read from the store
+  /// too: they show now (`finish`), and their batch may still be on its way.
   func apply(_ end: QueryEnd, of load: Load) async {
     guard let sync, let feed else { return }
-    let change = coverage.take(await sync.queryCoverage(Self.postsSpec(author)))
+    let change = coverage.take(await covered(after: end, on: sync))
     let failure = ProfileCoverage.failure(end, grew: change.grew)
-    let fills = load == .newest && lists.contains { $0.profile?.endFill != nil }
-    if fills {
-      await receiveStored(since: coverage.shownFrom, until: nil, from: feed)
-    } else if let proven = change.proven {
-      await receiveStored(since: proven.lowerBound, until: proven.upperBound, from: feed)
+    if load == .newest, lists.contains(where: { $0.profile?.endFill != nil }) {
+      await receiveStored(since: coverage.shownFrom, from: feed)
+    } else {
+      if let proven = change.proven, storedBelow == nil {
+        await receiveStored(since: proven.lowerBound, until: proven.upperBound, from: feed)
+      }
+      if load == .newest, let newestShown { await receiveNewest(since: newestShown, from: feed) }
     }
     guard self.feed === feed else { return }
     endsHandled += 1
     finish(load, end: end, failure: failure)
   }
 
-  /// The stored posts of a stretch, to both lists.
-  private func receiveStored(since: Int64?, until: Int64?, from feed: ProfileFeed) async {
+  /// Where the relays that answer cover the author's posts. One that stays silent would hold the floor where its own
+  /// old coverage ends, so the relays that stopped are left out when nothing was gained with them.
+  private func covered(after end: QueryEnd, on sync: any AccountSync) async -> [ClosedRange<Int64>] {
+    let spec = Self.postsSpec(author)
+    let ranges = await sync.queryCoverage(spec, leavingOut: [])
+    let silent = ProfileCoverage.unanswered(end)
+    guard !silent.isEmpty, !coverage.grows(ranges) else { return ranges }
+    return await sync.queryCoverage(spec, leavingOut: silent)
+  }
+
+  /// The next stored page of a stretch, to both lists; what it leaves comes with the pages after it (`storedBelow`).
+  private func receiveStored(
+    since: Int64?, until: Int64? = nil, below: TimelineCursor? = nil, from feed: ProfileFeed
+  ) async {
     do {
-      let page = try await feed.posts(since: since, until: until)
+      let page = try await feed.posts(since: since, until: until, below: below)
       guard self.feed === feed else { return }
+      noteRead(page)
       for list in lists { list.receive(page.events, context: page.context) }
     } catch {
-      problem = Self.readProblem
+      // Not read again by itself: the tap on the end row tries the next page.
+      (problem, storedBelow) = (Self.readProblem, nil)
     }
   }
 
-  /// How a load ended, on the row it ran for; then the gap rows and the end row. While an older query runs, another
-  /// load's end adds no gap row at or below the second that query asks from: the posts it brought show before it
-  /// claims their stretch, and that stretch is still loading, not a hole. A gap row shown before the older query lies
-  /// above that second unless the oldest shown post sits in a hole above the floor: that row leaves like a late removal
-  /// (R11), and the older query's own end, which filters nothing, shows it again.
+  /// The stored posts from the newest shown one up.
+  private func receiveNewest(since: Int64, from feed: ProfileFeed) async {
+    guard let page = try? await feed.posts(since: since), self.feed === feed else { return }
+    for list in lists { list.receive(page.events, context: page.context) }
+  }
+
+  /// How a load ended. The newest posts show now: the reader asked for them by opening the profile or by a pull.
   private func finish(_ load: Load, end: QueryEnd, failure: String?) {
-    var gaps = coverage.gaps(shown: replies?.materializer.order.map(\.createdAt) ?? [])
-    if load != .older, let olderUntil { gaps.removeAll { $0.lowerBound <= olderUntil } }
     switch load {
     case .newest:
       if failure == nil { newestAnswered = true }
       (self.failure, complete) = (failure, end == .complete)
-      for list in lists { list.endFillEnded() }
+      for list in lists {
+        list.endFillEnded()
+        list.showWaitingChanges()
+      }
     case .older:
       (olderRunning, olderUntil) = (false, nil)
       (self.failure, complete) = (failure, end == .complete)
-    case .gap(let id):
-      for list in lists { list.gapLoadEnded(id, failure: failure, gaps: gaps) }
+    case .hole: break
     }
-    for list in lists { list.showGaps(gaps) }
+    for list in lists { list.setHoles(holes) }
     updateEnd()
   }
 
-  /// The end row: loading while an older query runs, or the newest while nothing is covered or the list fills.
+  /// The stretches between the lists' posts whose posts may be missing. While an older query runs, none at or below the
+  /// second it asks from: the posts it brought show before it claims their stretch, and that stretch is still loading.
+  private var holes: [ClosedRange<Int64>] {
+    coverage.holes(shown: replies?.materializer.order.map(\.createdAt) ?? []).filter { hole in
+      olderUntil.map { hole.lowerBound > $0 } ?? true
+    }
+  }
+
+  /// The end row: loading while older posts load, or the newest while nothing is covered or the list fills. While the
+  /// store holds more, nothing else that went wrong stands in the way of the next page.
   func updateEnd() {
     let fills = lists.contains { $0.profile?.endFill != nil }
     let loading = olderRunning || (newestRunning && (coverage.floor == nil || fills))
-    let end = coverage.end(loading: loading, failure: failure, complete: complete)
+    let end =
+      storedBelow != nil && !loading ? .more : coverage.end(loading: loading, failure: failure, complete: complete)
     for list in lists { list.setEnd(end) }
   }
 
   /// The newest posts and the lists again when the newest ended without an answer and discovery then finished (no
-  /// relay to ask before) or the network path came back. Changes only: the state the stream starts with may be older
-  /// than the first query.
+  /// relay to ask before) or the network path came back; the path back also lets the end go on after a failure. Changes
+  /// only: the state the stream starts with may be older than the first query.
   func retryNewest(after sync: any AccountSync) async {
     var before: (finished: Bool, online: Bool)?
     for await state in await sync.states() {
       let now = (finished: state.discovery.phase == .finished, online: state.paused != .networkPathDown)
       defer { before = now }
-      guard let before, (now.finished && !before.finished) || (now.online && !before.online), !newestAnswered,
-        !newestRunning
-      else { continue }
+      guard let before, (now.finished && !before.finished) || (now.online && !before.online) else { continue }
+      if newestAnswered, now.online, failure != nil {
+        failure = nil
+        updateEnd()
+      }
+      guard !newestAnswered, !newestRunning else { continue }
       Task { await self.runLists() }
       await runNewest()
     }
@@ -184,4 +251,5 @@ extension ProfileTimelineModel {
 
   /// The oldest post the lists hold ("With replies" holds every post "Posts" does).
   var oldestShown: Int64? { replies?.materializer.order.last?.createdAt }
+  private var newestShown: Int64? { replies?.materializer.order.first?.createdAt }
 }

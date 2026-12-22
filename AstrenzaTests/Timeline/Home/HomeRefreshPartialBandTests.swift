@@ -10,7 +10,7 @@ import UIKit
 /// still shown lies above the content's top, and UIKit takes the list over it back to that top
 /// (`ContainerSimulation.closeRefreshBand`), setting each frame's offset from where it started. Posts that arrive
 /// meanwhile wait until that return ended, then land above the post being read, compensated, and the pill counts them.
-/// A band scrolled wholly out of view has no return: they land at once, compensated.
+/// A band scrolled wholly out of view has no return, and the list rests at its top where the user put it: it follows.
 @MainActor
 @Suite(.serialized)
 struct HomeRefreshPartialBandTests {
@@ -19,13 +19,12 @@ struct HomeRefreshPartialBandTests {
   /// Two long posts newer than every shown one, from the live stream.
   static var fresh: [Event] { HomeRefreshTests.newPosts(long: true) }
 
-  /// Part of the band still shown when the control ends, from none to the whole band (60 pt, UIKit's control), each
-  /// with two long posts arriving in the sixth frame after the end. Every part but none arms the closing hold; the
-  /// whole band is the control that ends at the top of its band. The `partialBandNotHeld` mutant decides from the top
-  /// with the band: a part of it arms nothing, the posts apply during the return, and its next frame undoes their
-  /// compensation.
+  /// Part of the band still shown when the control ends, up to the whole band (60 pt, UIKit's control), each with two
+  /// long posts arriving in the sixth frame after the end. Every part arms the closing hold; the whole band is the
+  /// control that ends at the top of its band. The `partialBandNotHeld` mutant decides from the top with the band: a part
+  /// of it arms nothing, the posts apply during the return, and its next frame undoes their compensation.
   @Test(
-    arguments: [(0, nil), (12, nil), (30, nil), (48, nil), (60, nil), (30, .partialBandNotHeld)]
+    arguments: [(12, nil), (30, nil), (48, nil), (60, nil), (30, .partialBandNotHeld)]
       as [(CGFloat, CollectionTimelineMutant?)])
   func postsArrivingWhileAPartlyShownBandClosesLandAboveThePostBeingRead(
     shown: CGFloat, mutant: CollectionTimelineMutant?
@@ -37,27 +36,22 @@ struct HomeRefreshPartialBandTests {
     let closing = sim.controller.momentum.isClosing
     let rows = Self.fresh.map { HomeTimelineSource.rowID($0.id) }
     var landedDuringReturn = false
-    if exposed > 0 {
-      sim.begin("band part closes", moving: true)
-      sim.closeRefreshBand { frame in
-        if frame == 6 { pulled.source.receive(Self.fresh) }
-        if frame > 1, rows.contains(where: { pulled.source.index(of: $0) != nil }) { landedDuringReturn = true }
-      }
-    } else {
-      sim.begin("band out of view", moving: false)
-      sim.idle(18) { frame in if frame == 5 { pulled.source.receive(Self.fresh) } }
+    sim.begin("band part closes", moving: true)
+    sim.closeRefreshBand { frame in
+      if frame == 6 { pulled.source.receive(Self.fresh) }
+      if frame > 1, rows.contains(where: { pulled.source.index(of: $0) != nil }) { landedDuringReturn = true }
     }
     sim.idle(5)
     #expect(rows.allSatisfy { pulled.source.index(of: $0) != nil }, "the posts did not land: \(sim.state())")
     let offset = try #require(sim.offset(of: pulled.top))
     let rested = abs(offset) <= ContainerSimulation.threshold
     if mutant == nil {
-      #expect(closing == (exposed > 0), "closing \(closing) with \(exposed) pt of band shown")
+      #expect(closing, "nothing holds with \(exposed) pt of band shown")
       #expect(!landedDuringReturn, "the posts landed while the band closed")
       #expect(rested, "the post being read moved: \(sim.state())")
       #expect(rows.allSatisfy { (sim.offset(of: $0) ?? 0) < 0 }, "a new post below the ruler")
       #expect(pulled.source.readingAnchor?.rowID == pulled.top)
-      #expect(pulled.source.newPostsCount == 2, "the pill counts \(pulled.source.newPostsCount)")
+      #expect(pulled.source.unreadCount == 2, "the pill counts \(pulled.source.unreadCount)")
       #expect(sim.violations.isEmpty, "\(sim.violations.map(\.description))")
     } else {
       #expect(!closing, "the mutant armed the closing hold")
@@ -66,6 +60,21 @@ struct HomeRefreshPartialBandTests {
       #expect(sim.violations.contains { $0.kind == .anchorMoved }, "\(sim.violations.map(\.description))")
       #expect(sim.violations.contains { $0.kind == .changedWhileBandCloses })
     }
+  }
+
+  /// The band scrolled wholly out of view arms nothing: a post that arrives after the refresh ended scrolls in.
+  @Test func aBandScrolledOutOfViewLeavesTheListFollowing() async throws {
+    let pulled = try await HomeRefreshTests.pull()
+    defer { pulled.sim.tearDown() }
+    let sim = pulled.sim
+    let exposed = try await Self.endShowing(0, of: pulled)
+    #expect(exposed <= 0 && !sim.controller.momentum.isClosing, "\(exposed) pt of band shown")
+    sim.beginSetup("band out of view")
+    sim.idle(5)
+    pulled.source.receive(Self.fresh)
+    sim.idle(3)
+    let newest = try #require(sim.offset(of: HomeTimelineSource.rowID(Self.fresh[0].id)))
+    #expect(abs(newest) <= ContainerSimulation.threshold && pulled.source.unreadCount == 0, "\(sim.state())")
   }
 
   /// A band part that UIKit does not take back (no return runs, so no end is reported): the closing hold still ends
@@ -92,12 +101,12 @@ struct HomeRefreshPartialBandTests {
     #expect(!sim.controller.momentum.isHolding, "the hold is still on")
     let offset = try #require(sim.offset(of: pulled.top))
     #expect(abs(offset - restingAt) <= ContainerSimulation.threshold, "the post being read moved: \(sim.state())")
-    #expect(pulled.source.newPostsCount == 2, "the pill counts \(pulled.source.newPostsCount)")
+    #expect(pulled.source.unreadCount == 2, "the pill counts \(pulled.source.unreadCount)")
     let later = Fix.event(HomeRefreshTests.author, 3_300, content: "later " + HomeRefreshTests.longText)
     pulled.source.receive([later])
     sim.idle(2)
     #expect(pulled.source.index(of: HomeTimelineSource.rowID(later.id)) != nil, "a later top post was held")
-    #expect(pulled.source.newPostsCount == 3, "the pill counts \(pulled.source.newPostsCount)")
+    #expect(pulled.source.unreadCount == 3, "the pill counts \(pulled.source.unreadCount)")
     #expect(sim.violations.isEmpty, "\(sim.violations.map(\.description))")
   }
 

@@ -4,7 +4,7 @@ import NostrKit
 import TimelineRows
 
 /// The reading position (decision 0002, UX-2 "Reading position and unread badge"): the relaunch restore, the position
-/// to save, and the unread badge's jump to the newest post.
+/// to save, and the pill's jump to the newest post.
 extension HomeTimelineSource {
   /// Restores a saved reading position once the first page's rows apply (call after `start(_:context:cut:)`), holding
   /// the restored post until the user first touches or scrolls the list (`HomeRestore.anchor(in:offByOne:)` picks the
@@ -136,13 +136,24 @@ extension HomeTimelineSource {
     return (post, shows ? offset : 0)
   }
 
-  /// The unread badge's tap: acknowledges "N new", ends a deceleration, and asks the next tick for the jump (after the
-  /// top posts the momentum held are shown).
+  /// The pill's tap: ends a deceleration, and asks the next tick for the jump (after the top posts the momentum held are
+  /// shown) and for the late changes that wait under R11.
   public func jumpToNewest() {
     releaseHeldPosition()
-    acknowledgeNewPosts()
+    showWaitingChanges()
     jumpRequested = true
     growthHold?.stopMomentum()
+  }
+
+  /// Only Home follows: it has a reading position, and at its top the reader has asked for the newest post.
+  public var followsNewest: Bool { screen.countsUnread }
+
+  /// The list is at its top because the user went there: every shown post is read, as after the pill's jump, the unread
+  /// range's below the reader too.
+  public func reachedNewest() {
+    guard let newest = rows.lazy.compactMap({ self.order($0.id) }).first else { return }
+    unread.jumped(to: newest)
+    recount()
   }
 
   /// The reading position the list reported: its post is the one to save (for a row that is not saved, the post next
@@ -173,7 +184,7 @@ extension HomeTimelineSource {
     if reason.isUsers || mutant == .heldClearedByAnyEnd { releaseHeldPosition() }
   }
 
-  /// The user acted (a touch, a scroll, the badge's tap, a gap row's tap): a fallback no longer stands in for the saved
+  /// The user acted (a touch, a scroll, the pill's tap, a gap row's tap): a fallback no longer stands in for the saved
   /// position, and the reading position the list reported is read now.
   func releaseHeldPosition() {
     guard heldPosition != nil else { return }

@@ -8,18 +8,18 @@ import UIKit
 @testable import Astrenza
 @testable import TimelineSources
 
-// The overlays above the list, tapped while a fill waits for its tick, and the end of a token with its fill.
+// The pill above the list, tapped while a fill waits for its tick, and the end of a token with its fill.
 extension LoadRowExceptionTests {
-  /// The fill waits for a tick of its own when the user taps the unread badge, or the pill that shows a late post
-  /// waiting on screen, through the list as the overlays do: the token ends at the tap, so the next tick applies the fill
-  /// with the jump, or with the late post, under the usual rule. A list that drops that end (`surviving`) applies the
-  /// fill alone in that tick, by the exception, and what the user asked for a tick later.
-  @Test(arguments: [TapTokenEnd.jump, .showWaiting], [false, true])
-  func anOverlayTapEndsTheTokenAtTheTap(reason: TapTokenEnd, surviving: Bool) throws {
+  /// The fill waits for a tick of its own when the user taps the pill, through the list as the overlay does: the token
+  /// ends at the tap, so the next tick applies the fill with the jump and the late post that waits, under the usual rule.
+  /// A list that drops that end (`surviving`) applies the fill alone in that tick, by the exception, and what the user
+  /// asked for a tick later.
+  @Test(arguments: [false, true])
+  func thePillsTapEndsTheTokenAtTheTap(surviving: Bool) throws {
     let list = List()
     defer { list.sim.tearDown() }
     let controller = list.sim.controller
-    controller.survivingTapTokenEnd = surviving ? reason : nil
+    controller.survivingTapTokenEnd = surviving ? .jump : nil
     let heard = Heard(list.source)
     let gap = Gap.gapID
     try #require(try list.place(.upperHalf) == .older, "the row a quarter down is not in the upper half")
@@ -32,17 +32,13 @@ extension LoadRowExceptionTests {
     let lateRow = HomeTimelineSource.rowID(late.id)
     list.deliver([late])
     try #require(list.source.waitingLateCount == 1 && list.index(lateRow) == nil, "no late post waits on screen")
-    let anchorBefore = try #require(list.sim.offset(of: anchor))
-    let neighbourBefore = try #require(list.sim.offset(of: neighbour))
     list.end(gaps: [Gap.left])
     try #require(list.source.tapTokens.fill != nil, "the fill does not wait for its tick")
     try #require(heard.ends.isEmpty && list.index(gap) != nil)
 
-    if reason == .jump { list.sim.beginSetup("badge") } else { list.sim.begin("pill", moving: false) }
+    list.sim.beginSetup("pill")
     let applied = list.batches.count
-    list.sim.step(userAction: true) {
-      if reason == .jump { controller.unreadBadgeTapped() } else { controller.pendingPillTapped() }
-    }
+    list.sim.step(userAction: true) { controller.unreadPillTapped() }
 
     try #require(list.batches.count == applied + 1, "the tap's tick applied \(list.batches.count - applied) batches")
     let batch = try #require(list.batches.last)
@@ -52,22 +48,13 @@ extension LoadRowExceptionTests {
       #expect(heard.fills.first?.exception == true && heard.fills.first?.kept == neighbour, "no exception ran")
       return
     }
-    #expect(heard.ends == [reason], "the source heard \(heard.ends)")
+    #expect(heard.ends == [.jump], "the source heard \(heard.ends)")
     #expect(heard.fills.isEmpty && batch.tapToken == nil, "the fill applied under the ended token")
     #expect(controller.tapToken == nil)
-    if reason == .jump {
-      let newest = try #require(list.source.rowIDs.first)
-      let top = try #require(list.sim.offset(of: newest))
-      #expect(abs(top) <= ContainerSimulation.threshold, "the newest post is at \(top)")
-      return
-    }
+    let newest = try #require(list.source.rowIDs.first)
+    let top = try #require(list.sim.offset(of: newest))
+    #expect(abs(top) <= ContainerSimulation.threshold, "the newest post is at \(top)")
     #expect(list.index(lateRow) != nil, "the late post did not show")
-    let anchorMoved = try #require(list.sim.offset(of: anchor)) - anchorBefore
-    let neighbourMoved = try #require(list.sim.offset(of: neighbour)) - neighbourBefore
-    #expect(abs(anchorMoved) <= ContainerSimulation.threshold, "\(anchor.rawValue) moved \(anchorMoved) pt")
-    #expect(neighbourMoved > ContainerSimulation.threshold, "the posts did not land above the lower neighbour")
-    list.sim.idle(2)
-    #expect(list.sim.violations.isEmpty, "\(list.sim.violations.prefix(3))")
   }
 
   /// The batch that applies a token's fill ends the token in the list too: no later event ends it again, and the source

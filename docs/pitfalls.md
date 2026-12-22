@@ -14,30 +14,35 @@ The owner's requirement, verbatim:
 Every change that moves rows goes through the container's batches. The rules (details in 0001 and 0002):
 
 - **Rows size to their content** (owner decision 2026-12-14, 0002 "Content-sized rows"). What is known when a row is
-  first measured is in that measure. A resolve that changes a shown row's height changes its layout
-  (`HomeRowLayout`) and is declared in the batch that applies it (`heightChanges[row] = nil`), measured and compensated
-  in that update, and held during a momentum like every height change. Every other resolve draws inside the sizes the
-  row has: text never rewraps (inline mentions and custom emoji are fixed-size images, because equal-width text still
-  broke lines differently), and a picture loading never resizes a box except as a declared layout change. Today the
-  link card (its page's preview, then its picture's size) and a single picture without `imeta dim` (its picture's size
-  once loaded, kept for the session, never read from the picture cache) size to what resolves; a picture with `dim`, a
-  video and a grid keep the size the event gives at the first measure, media under a content warning stay under its
-  one cover, and a quote card sizes to the note it draws (0002 "Quote cards"): one fixed line until the note is
-  stored, then its author line, its text up to six lines, its media and the line of its own quote, or under a content
-  warning one fixed line until a tap reveals the note. A repost draws a strip of one
+  first measured is in that measure. A resolve that changes a shown row's height changes its layout (`HomeRowLayout`)
+  and is declared in the batch that applies it (`heightChanges[row] = nil`), measured and compensated in that update,
+  and held during a momentum like every height change. Every other resolve draws inside the sizes the row has: a
+  custom emoji is a fixed-size image, loaded or not, so it never rewraps the text, and a picture loading never resizes
+  a box except as a declared layout change. Today the names of the people a text mentions (`HomeRowLayout.mentions`:
+  text, not a fixed-size image as in the synthetic rows, which could not be a link; the short key stands in until the
+  profile is stored), the link card (its page's preview, then its picture's size) and a single picture without `imeta
+  dim` (its picture's size once loaded, kept for the session, never read from the picture cache) size to what
+  resolves; a picture with `dim`, a video and a grid keep the size the event gives at the first measure, media under a
+  content warning stay under its one cover, and a quote card sizes to the note it draws (0002 "Quote cards"): one
+  fixed line until the note is stored, then its author line, its text up to six lines, its media and the line of its
+  own quote, or under a content warning one fixed line until a tap reveals the note. A repost draws a strip of one
   fixed line (the reposter and the repost's time), then its stored target as a full post, or a fixed placeholder until
   it is stored (0002 "Reposts"): the target's arrival, its layout changes and its deletion are declared changes of the
-  repost's row. A Dynamic Type or width change and a user-started expand are declared, compensated changes as before.
-- **Resolvers keep the height or declare the change.** A profile, a NIP-05 verdict, a picture, a custom emoji, and a
-  change between the states of a quote's small card or of a repost's placeholder (loading, deleted, an unsupported
-  kind, not found, failed, and mobile data mode's load button in the slot each reserves) change what a row draws, never
-  its size; a link page and its picture's size change the link card's layout, the size a single picture without `dim`
-  learns from its picture changes its media box's layout, a reposted note stored or deleted after it showed changes
-  what the repost draws under its strip, and a quoted note stored or deleted after it showed, its picture's learned
-  size and a tap's reveal change the quote card's layout, declared. No fetch
-  is made only to learn a size. No resolver job starts while the list moves. A new resolver gets a case in `HomeResolverLayoutTests` (it keeps the height to the pixel, or its
-  layout changes and the timeline declares it) and a path in the home workload's scripted resolvers; one that changes
-  height also gets a path in the home replay (`HomeReplayPreviews`), so the gate's real-data mode grows real rows.
+  repost's row. The post's own content warning is one cover of a fixed height until a tap reveals it, declared.
+  Whether a text folds at ten lines depends on the text, the width and the Dynamic Type size alone, so it is known in
+  the first measure once the names are. A Dynamic Type or width change and a user-started expand are declared,
+  compensated changes as before.
+- **Resolvers keep the height or declare the change.** A profile (except a name a text mentions), a
+  NIP-05 verdict, a picture, a custom emoji, and a change between the states of a quote's small card or of a repost's
+  placeholder (loading, deleted, an unsupported kind, not found, failed, and mobile data mode's load button in the
+  slot each reserves) change what a row draws, never its size; a link page and its picture's size change the link
+  card's layout, the size a single picture without `dim` learns from its picture changes its media box's layout, a
+  reposted note stored or deleted after it showed changes what the repost draws under its strip, and a quoted note
+  stored or deleted after it showed, its picture's learned size and a tap's reveal change the quote card's layout,
+  declared. No fetch is made only to learn a size. No resolver job starts while the list moves. A new resolver gets a
+  case in `HomeResolverLayoutTests` (it keeps the height to the pixel, or its layout changes and the timeline declares
+  it) and a path in the home workload's scripted resolvers; one that changes height also gets a path in the home
+  replay (`HomeReplayPreviews`), so the gate's real-data mode grows real rows.
 - **Compensate in the same update.** A height change, insert or removal above or inside the viewport carries its
   offset compensation in the same layout update, because a correction one frame later is a visible jump.
 - **The anchor is R6; use `AnchorPicker.topAnchor`, never a local rule.** The row at the top edge stays the anchor
@@ -48,9 +53,15 @@ Every change that moves rows goes through the container's batches. The rules (de
   changes the height of the row it pinned, it judges the row R6 named before the batch (`AnchorHandoff`, 0001). One
   exception, the upper-half exception (below and 0002 "Gap load"): it keeps a load row's lower neighbour instead.
 - **R11: nothing on screen moves without a user action.** A late insert (between shown posts) or a removal whose
-  position is on screen waits until it is off screen, a pull to refresh or a tap on the indicator (except the load
-  that fills a profile list showing no post, 0002 "Profiles"). A post newer than every shown post is a top insert: it
+  position is on screen waits until it is off screen, a pull to refresh or a tap on the pill (except the load
+  that fills a profile list showing no post, 0002 "Profiles"). On screen starts at the ruler, never at the top of the
+  collection view, which reaches under the bar: after a launch at the newest post every batch lands there. A post newer than every shown post is a top insert: it
   applies at once above the anchor, compensated, even at the very top.
+- **Following the newest post is the one exception** (spec H6, 0002 "Following"): where a move of the user's ended at the
+  very top of Home, the list scrolls to a top insert after its compensated batch. Never decide it from the offset: a
+  relaunch that restored the newest post rests at the top too and must keep it. Never scroll under a finger, a momentum,
+  a spinning refresh control or a running animation: `isFollowing` is the one place that says when, and the animated
+  scroll arms the closing hold below, since UIKit's animation sets every frame's offset over any compensation.
 - **A pull to refresh ends after what it brought has applied** (`hasUnappliedChanges`, 0002 "Home"). Its posts land
   while the control is open, above the post the pull left one band below the ruler, compensated; the control then
   ends away from the list's top and moves nothing. Ended at the top with posts still to apply, UIKit takes the offset
@@ -69,13 +80,15 @@ Every change that moves rows goes through the container's batches. The rules (de
   during the pull's bounce, or the lift's bounce) ends with `scrollViewDidEndDecelerating`; and a list that has rested
   for `closingSettlePolls` frames ends it whatever UIKit reported. A finger on the list keeps the closing until the
   lift.
-  Otherwise, during a drag a declared growth applies at once, compensated (`HomeTimelineSource.growthWaits` is the one place that says when growth waits). Not held: an older page appended below the last row, and a row's first measurement just before it
-  scrolls into view (`ensureMeasured()`), which must have its height before it shows. The decision is latched per
-  momentum (and per closing band): deciding per frame releases held growth mid-fling, which stutters.
+  Otherwise, during a drag a declared growth applies at once, compensated (`HomeTimelineSource.growthWaits` is the one
+  place that says when growth waits). Not held: an older page, which lands below the last post and above the end row
+  (its batch names every row below that post in `filledGaps`), and a row's first measurement just before it scrolls into
+  view (`ensureMeasured()`), which must have its height before it shows. The decision is latched per momentum (and per
+  closing band): deciding per frame releases held growth mid-fling, which stutters.
 - **A removed anchor is replaced in place.** The next surviving row below takes the removed row's top, unless no
   post is left below and the nearest post above would end at or above the ruler where the rows then stand (with no
   row between them: the removed top is at or above the ruler), or every row left below would end at or above the ruler
-  there (a closed window's gap row, a profile's end row): then the nearest post above takes the ruler and those rows
+  there (the end row, a gap row above it): then the nearest post above takes the ruler and those rows
   follow it, or with no post above the first of them does. When posts are left below but none would reach below the
   ruler there while the rows below them would, the post left nearest the ruler takes it. With none below, the nearest row above takes the removed
   row's top, or the ruler when it would end above the ruler there; when that row is a gap row and the removed top is
@@ -97,14 +110,15 @@ Every change that moves rows goes through the container's batches. The rules (de
   row being filled, the nearest row above it stays and the loaded posts push the gap row down; holding the gap row
   moves the post being read. A load row's tap loads the end its place names (`LoadEnd.at` beside the R6 picker, never
   a local rule: the row's midpoint strictly above the middle of the area between the insets is the older end, at or
-  below it the newer end; a profile's rows load the newer end, `acceptsOlderEnd(for:)`). A gap row's older end loads
+  below it the newer end; an end row has one end, `acceptsOlderEnd(for:)`), and the row's arrow comes from the same
+  call (`showLoadEnds`), so it never shows another end than the tap loads. A gap row's older end loads
   a slice of the row's own span (an hour to a day) from the gap's oldest end, and its posts wait and apply in one batch
   with the row's new state when the fill ended (held during momentum), never as relays answer; when the row being
   filled with its older end is the anchor, its lower neighbour stays (taken before the removed-anchor rule, since the
   scan row and a gap row often leave in that batch) and the loaded posts push the row up. Any other anchor stays as
   usual, except under the upper-half exception (0002 "Gap load"), the one exception to R6: an older-end tap on a home
   load row creates the list's tap token, and every event after it that changes the reader's place (a touch, a drag, a
-  deceleration, a scripted scroll, a scroll-to-top tap, a restore, a jump, a tap on the unread badge or the pill, a
+  deceleration, a scripted scroll, a scroll-to-top tap, a restore, a jump, a tap on the pill, a
   foreign offset or inset change, a rebuild, a layout reset, leaving the screen, another load-row tap) ends it through
   `endTapToken` with its `TapTokenEnd`; the list's own compensation never does, nor the tap's own touch; its fill ends
   it without a reason. An overlay's tap goes through the list, never straight to the source, or the token outlives it.
@@ -125,7 +139,7 @@ Every change that moves rows goes through the container's batches. The rules (de
 - **Restore before reporting the reading position,** and before the first presented frame: a report from the
   unrestored list overwrites the saved one. The relaunch reads a window around the saved post (0005 section 6: 100 at
   and below it, 500 above, and when those are cut the newest 100 with the scan row between, its posts counted, never
-  incremented), so the saved post shows wherever it lies; the span's unread posts count in the badge.
+  incremented), so the saved post shows wherever it lies; the span's unread posts count in the pill.
   A fill that kept the row below its posts is no scroll: the report after it names the kept row, whose place decides
   which end of the unread range moves (0002, "Reading position"), never the post read last. A gap row or a post whose deletion waits is not savable: save the nearest
   post below it (else above) at its current layout offset, or at the ruler where none of it shows there; a post the
@@ -134,7 +148,7 @@ Every change that moves rows goes through the container's batches. The rules (de
   first frame, and the list holds and reports that place.
   A fallback (the saved post is not shown, so another post takes its place) is placed and reported like any restore
   but neither saved nor read until the user acts (a touch, a scroll while tracking or decelerating, a scroll-to-top
-  tap, the badge's tap, a gap row's tap); an inset change, a scripted scroll, a rebuild or restart (also of a list
+  tap, the pill's tap, a gap row's tap); an inset change, a scripted scroll, a rebuild or restart (also of a list
   never shown, and one whose first page cannot be read) and the removal of its row keep the original saved, and the
   read marker and the unread range, with the side the reader enters the range from (0002, "Reading position").
 - **Keep UIKit's content size in step.** After a full height reset UIKit keeps the old `contentSize` until its next
@@ -148,12 +162,18 @@ Every change that moves rows goes through the container's batches. The rules (de
   compensated re-measure, and the workloads fail on any such change; the height cache stays pixel-exact, since float
   noise becomes a one-pixel change outside any batch.
 - **Key caches of drawn content by what they draw,** not by an identity that can draw differently.
+- **Links in a post's text are links of its attributed text inside a plain button** (`HomePostText`): SwiftUI gives a
+  tap on a link to the `OpenURLAction` and any other tap to the button, so neither needs a gesture. The empty places of
+  a post are a plain button behind it (`HomePostBlock`), never a tap on the row, which would also take the taps on the
+  disabled action buttons.
 - **No gesture APIs anywhere in the app outside `Timeline/Probe`:** recognizers, `.onTapGesture`, `.gesture`,
   `.contextMenu`, `.swipeActions`, drag and drop, and views that bring their own (`.textSelection`, a `ScrollView`
   other than the naive list, `VideoPlayer`, `UITextView`). They can hold the list's pan back and look like a late
-  UIKit pan begin. `scripts/tests/test_gesture_sources.py` fails on them (the app and `TimelineSources`). A media box
-  opens the full-screen viewer through a plain `Button`; the viewer is an overlay above the tabs, not a cover, so the
-  list stays mounted and opening or closing it sends nothing to the source.
+  UIKit pan begin. The scroll view of the post detail (`Timeline/Detail/PostDetailView.swift`) is the exception: a
+  screen of its own, with no list the probe judges. `scripts/tests/test_gesture_sources.py` fails on any other use (the
+  app and `TimelineSources`). A media box opens the full-screen viewer through a plain `Button`; the viewer is
+  an overlay above the tabs, not a cover, so the list stays mounted and opening or closing it sends nothing to the
+  source.
 - **Do not swap the container for a SwiftUI list** without passing the probe: ScrollView and List failed anchoring and
   stalled after height changes (0001).
 
@@ -225,7 +245,8 @@ The testing rule, verbatim:
   public-host rule (`RouteDiscovery.usableRelay`, `isPublicHost`): no IP literal, `localhost` or local-use name.
   Everything fetched over HTTP from such a name (NIP-05 and NIP-11 documents, avatars, images) goes through
   `PublicHTTPSLoader`, never `AsyncImage` or a shared session: it also resolves the name and refuses it when any
-  address is not public (`HostAddress.isPublic`), and refuses every redirect. The connection resolves the name again,
+  address is not public (`HostAddress.isPublic`), and its session follows no redirect: a picture or link page load
+  asks for the target itself, checked like the first address; nothing else follows one. The connection resolves the name again,
   so a name whose answer changes in between (DNS rebinding) is a known limit. Relay sockets check the name only and
   refuse every redirect of the upgrade (a relay that redirects does not connect); a `ws` relay gets no NIP-11 document
   (HTTPS only). A relay's or an event's numbers (`created_at`, limits) never trap: saturate or reject them.

@@ -31,7 +31,7 @@ struct TimelineUpdatesTests {
       switch list {
       case .home: HomeTimelineSource(authors: [alice], rowCap: rowCap, mutant: mutant)
       case .profile:
-        HomeTimelineSource(profile: ProfileHeader(author: alice), tab: .replies, rowCap: rowCap, mutant: mutant)
+        HomeTimelineSource(profile: ProfileHeader(author: alice), tab: .replies, mutant: mutant)
       }
     #expect(source.updates == (list == .home ? .live : .bounded))
     #expect(source.screen.countsUnread == (list == .home))
@@ -71,7 +71,7 @@ struct TimelineUpdatesTests {
     }
   }
 
-  /// Home's tab shows an unread badge and "N new"; a profile counts neither.
+  /// Home shows the unread pill; a profile counts nothing.
   @Test(arguments: List.allCases)
   func onlyAScreenThatCountsUnreadPostsCountsThem(_ list: List) {
     let shown = Fix.event(alice, 200)
@@ -83,11 +83,8 @@ struct TimelineUpdatesTests {
     source.receive([newer])
     recorder.tick(source)
     #expect(posts(source) == ids([newer, shown]))
-    let counts = (source.unreadCount, source.newPostsCount)
-    switch list {
-    case .home: #expect(counts == (1, 1))
-    case .profile: #expect(counts == (0, 0))
-    }
+    #expect(source.unreadCount == (list == .home ? 1 : 0))
+    #expect(source.followsNewest == (list == .home), "only Home follows the newest post")
   }
 
   /// Bounded: an older page lands above the end row and the batch names it as the row it fills, so the post above it
@@ -106,33 +103,26 @@ struct TimelineUpdatesTests {
     }
   }
 
-  /// At the row cap, a live list closes with the plain gap row; a bounded list's end row says it shows the newest posts
-  /// and asks for nothing more.
-  @Test(arguments: List.allCases)
-  func theRowCapClosesALiveListWithAGapRowAndCapsABoundedListsEndRow(_ list: List) {
-    let page = [Fix.event(alice, 300), Fix.event(alice, 200), Fix.event(alice, 100)]
-    let (source, recorder) = makeSource(list, page, rowCap: 2)
-    recorder.tick(source)
-    #expect(posts(source) == ids([page[0], page[1]]))
+  /// A bounded list has no row cap: a profile takes more posts than Home's default window holds.
+  @Test func aBoundedListTakesEveryPostItIsGiven() {
+    let page = (0...HomeMaterializer.defaultRowCap).map { Fix.event(alice, 10_000 - Int64($0)) }
+    let (source, _) = makeSource(.profile, page)
+    #expect(posts(source).count == page.count)
     #expect(source.rowIDs.last == end)
-    #expect(source.rowIDs.filter { $0 == end }.count == 1)
-    switch (list, source.row(end)?.content) {
-    case (.home, .gap), (.profile, .profileEnd(.capped)): break
-    case (_, let content): Issue.record("the row closing the window shows \(String(describing: content))")
-    }
   }
 
-  /// A bounded list's end row asks for the next older page; a live list's closing row loads nothing.
+  /// A bounded list's end row asks for the next older page; the row closing a live list that loads no older posts asks
+  /// for nothing.
   @Test(arguments: List.allCases)
   func onlyABoundedListsEndRowLoadsOlderPosts(_ list: List) {
-    // Home's window closes at the cap to show its closing row; a capped end row would ask for nothing.
+    // Home's window closes at the cap to show its closing row.
     let page = [Fix.event(alice, 300), Fix.event(alice, 200), Fix.event(alice, 100)]
     let (source, recorder) = makeSource(list, page, rowCap: list == .home ? 2 : HomeMaterializer.defaultRowCap)
     var olderAsked = 0
     var gapLoads = 0
     source.profile?.actions = { if $0 == .loadOlder { olderAsked += 1 } }
     source.gapLoadRequested = { _, _, _ in gapLoads += 1 }
-    source.setEnd(.more)
+    source.setEnd(.failed("No relay answered"))
     recorder.tick(source)
     #expect(source.rowIDs.last == end)
     source.loadGap(end)
@@ -182,28 +172,5 @@ struct TimelineUpdatesTests {
       return
     }
     #expect(resolved.header.picturesReady == named.header.picturesReady + 1)
-  }
-
-  /// The profile's gap row mutants break a bounded list only: a live list keeps its gap row rules under each of them.
-  @Test(arguments: [HomeTimelineMutant.profileGapTopInsert, .profileGapIgnoresHold, .profileGapReplacesPosts])
-  func aLiveListKeepsItsGapRowRulesUnderTheProfileGapMutants(_ mutant: HomeTimelineMutant) {
-    let page = [Fix.event(alice, 500), Fix.event(alice, 300), Fix.event(alice, 150)]
-    let (source, recorder) = makeSource(.home, page, mutant: mutant)
-    let hold = FakeHold()
-    source.growthHold = hold
-    hold.onScreen = mutant == .profileGapTopInsert
-    hold.decelerating = mutant == .profileGapIgnoresHold
-    recorder.tick(source)
-    source.showGaps([201...399])
-    recorder.tick(source)
-    let gap = HomeGap.rowID(lowerBound: 201)
-    if mutant != .profileGapReplacesPosts {
-      #expect(!source.rowIDs.contains(gap), "the gap row applied on screen or during a momentum")
-    }
-    hold.onScreen = false
-    hold.decelerating = false
-    recorder.tick(source)
-    #expect(source.rowIDs == ids([page[0], page[1]]) + [gap] + ids([page[2]]))
-    #expect(recorder.batches.allSatisfy { $0.removedIDs.isEmpty }, "a gap row took a post's place")
   }
 }

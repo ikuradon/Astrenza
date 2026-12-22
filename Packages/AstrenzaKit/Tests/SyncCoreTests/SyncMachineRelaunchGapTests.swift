@@ -162,7 +162,7 @@ struct SyncMachineRelaunchGapTests {
     driver.autoAnswer = false
     let day: Int64 = 86_400
     let coverage = Absence.coverage([
-      Absence.Covered(0, Fix.relayA, (Fix.now - 10 * day)...(Fix.now - 9 * day)),
+      Absence.Covered(0, Fix.relayA, (Fix.now - 70 * day)...(Fix.now - 69 * day)),
       Absence.Covered(0, Fix.relayA, (Fix.now - 2 * day)...(Fix.now - 2 * day + 3600)),
     ])
     driver.send(.start(Fix.setup([0: [Fix.relayA]], coverage: coverage)))

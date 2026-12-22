@@ -53,8 +53,10 @@ extension EndSpaceTests {
     #expect(
       abs((anchor?.offset ?? .nan) - offset) < 1e-9, "the tall post is not at \(offset): \(sim.state())",
       sourceLocation: sourceLocation)
+    // At the very end the two sides differ by the float noise of content coordinates.
+    let end = controller.maximumOffsetY(contentHeight: controller.layout.contentHeight)
     #expect(
-      sim.collectionView.contentOffset.y <= controller.maximumOffsetY(contentHeight: controller.layout.contentHeight),
+      sim.collectionView.contentOffset.y <= end + ContainerSimulation.geometryNoise,
       "placed past the end: \(sim.state())", sourceLocation: sourceLocation)
   }
 

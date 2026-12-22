@@ -29,14 +29,35 @@ a profile all work on real relays on the owner's iPhone. Action buttons are ther
 
 Pull to refresh fetches the newest posts and keeps the place.
 
-**Chosen here:** the pill sits at the top right, without avatars. Late posts that belong between two posts on screen
-go in once that place is off screen, at a pull to refresh or when the pill is tapped; the app shows no count for them.
+**Chosen here:**
+
+- The pill sits at the top right, without avatars, and hides while the user scrolls down. Skipped posts further down
+  are left out of its count once the reader is above them.
+- Late posts that belong between two posts on screen go in once that place is off screen, when a pull to refresh starts
+  or ends, when the pill is tapped, or at once while the list follows; the app shows no count for them.
+- An account's first launch has no place to come back to: it opens at the newest post and follows until the user
+  scrolls.
+- At the top everything counts as read, also posts the user skipped on the way (as after the pill's tap).
+- Following also stops when Home leaves the screen, a picture opens full screen, the app goes to the background or a gap
+  marker is tapped, so posts that arrive meanwhile stay unread above the place. A pull that brings posts keeps the place
+  and does not follow; one that brings nothing ends at the top and does.
+- The place is saved every few seconds while Home is on screen, not only on leaving, so a crash loses little.
+- The next older posts load when the reader is about two screens from the end. The last row says what is going on:
+  loading, a tap to load on mobile data, why it failed, or that no post was found back to a date. One tap brings about a
+  screenful. A slow relay holds the others' posts back for three seconds at most. Offline, the list goes on as long as
+  most relays had answered for that time before.
+- Posts of one person that the device holds from much further back (a visited profile) appear only when the list has come
+  down to their time, so Home never shows one person's past as everybody's.
 
 ### Every other list
 
 A profile, and later a hashtag, a search and the like, are ordinary lists: they open at the newest posts, load older
 ones by themselves at the bottom, and refresh on a pull. No restored place, gap markers, pill or following. When custom
 timelines or columns come, a timeline the user pins as one behaves like Home.
+
+**Chosen here:** a profile shows what is stored at once and puts the newest posts in on top when they arrived. Posts
+that may be missing between two shown ones load by themselves as the reader comes near, unmarked. After five pages in a
+row without a post to show (someone who only replies, on "Posts") the last row waits for a tap.
 
 ### A post in a list
 
@@ -51,6 +72,17 @@ timelines or columns come, a timeline the user pins as one behaves like Home.
 - A quote is a card with its author, up to six lines of text and its media. A tap opens the quoted post's detail.
 - A content warning covers text and media until it is tapped.
 - `nostr:` links without tags work too. A mention shows the person's name and opens their profile.
+- Web links in the text are shortened. They open in the browser, and so does the link card, whose link stays in the text.
+  Media URLs and the note that became the quote card leave the text; a further note shows as a short link that opens it.
+  Hashtags are coloured and do nothing yet.
+
+**Chosen here:** a link shows its host and the start of its path, 32 characters at most, never a user name written
+before the host. A person whose profile is not stored yet shows as a short key; their name replaces it when it arrives,
+which may wrap that text again but moves no post being read. A name in a text is cut after 30 characters. Links to
+articles (`naddr`) are short text without a tap. Someone without a picture gets a colour of their own, from their key,
+and the first letter of their name. A revealed content warning stays open until the list is built again. A tap on
+an empty place of a post opens its detail too, which is how a picture without a text gets there, and one on an empty
+place of a quote card the quoted post's.
 
 ### Post detail
 
@@ -62,7 +94,11 @@ timelines or columns come, a timeline the user pins as one behaves like Home.
 - Any post in it opens its own detail, and any author their profile.
 
 **Chosen here:** the screen opens with the opened post at the top edge and its parents above it, reachable by scrolling
-up. A parent that arrives late may move the list a little in this release; the 1 pt rule is Home's.
+up. A parent that arrives late may move the list a little in this release; the 1 pt rule is Home's. When parents
+collapse, the two nearest stay. Replies are indented up to four levels, deeper ones no further. A deleted post keeps a
+place only when it is above the opened post or somebody answered it. A repost opens the post it reposts. Replies are
+asked from the account's own relays and from those the post's author reads, about 500 a relay and 1,000 in all. A quote
+of the post is not listed as a reply.
 
 ### Profile
 

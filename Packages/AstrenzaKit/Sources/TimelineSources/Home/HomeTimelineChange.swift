@@ -13,7 +13,7 @@ public enum HomeTimelineMutant: String, Sendable {
   case boundsFollowDeletions
   /// A card shrinks by 40 pt when its lookup ends "not found", announced as content-only.
   case notFoundCardShrinks
-  /// The read marker does not follow the reading position: the unread badge and "N new" ignore reading up.
+  /// The read marker does not follow the reading position: the unread count ignores reading up.
   case unreadIgnoresReading
   /// A relaunch restores the post right below the saved one, at the saved offset.
   case restoreOffByOne
@@ -83,21 +83,12 @@ public enum HomeTimelineMutant: String, Sendable {
   case profileTopInserts
   /// The list tells the sync that no gap row is on screen: the automatic backfill loads the row the user looks at.
   case gapsNeverOnScreen
-  /// A profile list's new gap row is a top insert: it applies at once where it lands (held during a momentum), moving
-  /// the rows below it on screen.
-  case profileGapTopInsert
-  /// A profile list's new gap row applies at once while the list decelerates, instead of waiting for the momentum's end.
-  case profileGapIgnoresHold
-  /// A profile list's new gap row takes the place of the shown posts of its range: they leave as it applies.
-  case profileGapReplacesPosts
   /// A profile list's end row grows by 20 pt when its state changes, announced as content-only.
   case profileEndGrows
   /// An empty profile list's first load is no fill of the end row: its later batches wait as late inserts (R11).
   case profileEmptyLoadLate
   /// A profile's shown floor follows its coverage up when the coverage shrinks.
   case profileFloorRises
-  /// A profile's newest page cut short above older shown posts adds no gap row there.
-  case profileNoCutGap
   /// The unread badge leaves out the span's posts newer than the read marker.
   case spanNotCounted
   /// The scan row shows the span's unread posts instead of all its stored posts.
@@ -158,9 +149,6 @@ public enum HomeTimelineMutant: String, Sendable {
   /// The live tap token's fill waits for a tick of its own, but in that tick what else arrived applies with it, and the
   /// batch still carries the token: a resolve that arrives in the fill's tick shares its batch.
   case exceptionAfterTwoTicks
-  /// A profile list's gap row accepts its older end: an upper-half tap creates a tap token and its fill's batch carries
-  /// the list's older end and the token, so the profile list takes the upper-half exception.
-  case profileFillTakesException
   /// A rebuilt list takes over the gap loads with their tap tokens and the live token of the list it replaces: the
   /// rebuilt list's fill of a load the replaced list's tap started carries that token.
   case tokenSurvivesRebuild

@@ -12,39 +12,26 @@ import TimelineSpikeKit
 ///   committed): heights of changed rows are re-measured, inserts and removals are applied without
 ///   animation, and `contentOffset` is shifted so the anchor row keeps its offset from the ruler.
 ///
-/// The new and waiting posts pill (`TimelinePendingPill`) overlays the list (no layout change): its tap acknowledges
-/// the new posts and shows the late inserts and removals waiting under rule R11, compensated so the post being read
-/// does not move. It hides while the user scrolls the list down. The unread badge (`TimelineUnreadBadge`) overlays the
-/// top right the same way; its tap jumps to the newest post.
+/// The unread pill (`TimelineUnreadPill`) overlays the top right (no layout change): its tap goes to the newest post.
 struct CollectionTimelineList: View {
   let source: any TimelineSource
   @Environment(\.dynamicTypeSize) private var dynamicTypeSize
   @Environment(\.timelineRowActivation) private var activation
   @Environment(\.timelineOpenAuthor) private var openAuthor
   @Environment(\.timelineOpenMedia) private var openMedia
+  @Environment(\.timelineOpenNote) private var openNote
   @State private var scrollDirection = TimelineScrollDirection()
   @State private var overlayTarget = TimelineOverlayTarget()
 
   var body: some View {
     CollectionTimelineRepresentable(
       source: source, dynamicTypeSize: dynamicTypeSize, activation: activation, openAuthor: openAuthor,
-      openMedia: openMedia, scrollDirection: scrollDirection, overlayTarget: overlayTarget
+      openMedia: openMedia, openNote: openNote, scrollDirection: scrollDirection, overlayTarget: overlayTarget
     )
     .accessibilityIdentifier("timeline.list")
-    .overlay(alignment: .top) {
-      TimelinePendingPill(
-        newCount: source.newPostsCount, waitingCount: source.waitingLateCount, authors: source.newPostAuthors,
-        hidden: scrollDirection.isScrollingDown
-      ) {
-        overlayTarget.list?.pendingPillTapped()
-      }
-    }
     .overlay(alignment: .topTrailing) {
-      TimelineUnreadBadge(
-        unread: TimelineUnreadBadge.shownCount(unread: source.unreadCount, new: source.newPostsCount),
-        hidden: scrollDirection.isScrollingDown
-      ) {
-        overlayTarget.list?.unreadBadgeTapped()
+      TimelineUnreadPill(unread: source.unreadCount, hidden: scrollDirection.isScrollingDown) {
+        overlayTarget.list?.unreadPillTapped()
       }
     }
   }
@@ -56,6 +43,7 @@ private struct CollectionTimelineRepresentable: UIViewControllerRepresentable {
   let activation: TimelineRowActivation
   let openAuthor: TimelineOpenAuthor
   let openMedia: TimelineOpenMedia
+  let openNote: TimelineOpenNote
   let scrollDirection: TimelineScrollDirection
   let overlayTarget: TimelineOverlayTarget
 
@@ -67,6 +55,7 @@ private struct CollectionTimelineRepresentable: UIViewControllerRepresentable {
     overlayTarget.list = controller
     controller.openAuthor = openAuthor
     controller.openMedia = openMedia
+    controller.openNote = openNote
     return controller
   }
 
@@ -74,6 +63,7 @@ private struct CollectionTimelineRepresentable: UIViewControllerRepresentable {
     controller.update(dynamicTypeSize: dynamicTypeSize, activation: activation)
     controller.openAuthor = openAuthor
     controller.openMedia = openMedia
+    controller.openNote = openNote
   }
 
   static func dismantleUIViewController(_ controller: CollectionTimelineController, coordinator: ()) {

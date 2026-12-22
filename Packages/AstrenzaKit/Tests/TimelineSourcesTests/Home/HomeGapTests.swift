@@ -50,8 +50,8 @@ struct HomeGapTests {
     #expect(gapState(source, gapID) == HomeGap(range: gap, load: .idle))
   }
 
-  /// A gap after a week away (as far back as the sync reports one): one row at the oldest end of its range, below
-  /// every stored post of the range and above the older ones, like any other gap.
+  /// A gap after a week away: one row at the oldest end of its range, below every stored post of the range and above
+  /// the older ones, like any other gap.
   @Test func aWeekLongGapIsOneRowAtTheOldestEndOfItsRange() {
     let newest: Int64 = 1_700_000_000
     let week = (newest - 7 * 86_400)...(newest - 3_600)
@@ -77,7 +77,7 @@ struct HomeGapTests {
     source.showGaps([gap])
     recorder.tick(source)
     #expect(source.index(of: gapID) == nil)
-    // It waits, and the "N new" count does not count it (a gap row is no post).
+    // It waits, and the count of late posts leaves it out (a gap row is no post).
     #expect(source.changes.waitingLate.count == 1)
     #expect(source.waitingLateCount == 0)
     hold.onScreen = false

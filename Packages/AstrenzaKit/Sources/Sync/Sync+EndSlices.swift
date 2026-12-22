@@ -6,7 +6,9 @@ import SyncCore
 extension Sync {
   /// Asks the relays for the slice `[through − span, through]` (`SyncInput.loadOlder`): its missing pieces, newest
   /// first, one planned REQ per relay at a time and never beside a load the user asked for or a retention (it ends
-  /// busy then), within the end's guardrails (`SyncMachine.homeFloor`, `EndSlices`). Returns once the slice ended (or found it may not send now), after every
+  /// busy then), within the end's guardrails (`SyncMachine.homeFloor`, `EndSlices`). One a running resume kept from
+  /// paging is asked again once that resume ended: a resume is short, and it may be only the page a one-slot relay's
+  /// stream needs after the last slice. Returns once the slice ended (or found it may not send now), after every
   /// `storedEvents()` subscriber got an empty batch behind what it stored, with the home posts the store holds inside it strictly below `below` (the
   /// lowest post the list shows: the first slice asks that post's second again, and neither it nor a post above it in
   /// that second counts), up to `EndLoader.fewPosts`. Its holes are those the confirmed coverage leaves once the writes
@@ -17,24 +19,37 @@ extension Sync {
   ) async -> EndSliceResult {
     let request = EndSliceRequest(through: through, span: span, tapped: tapped)
     let stoppedResult = EndSliceResult(slice: request.slice(unixNow: unixNow), outcome: .syncStopped)
+    guard var result = await endSlice(request) else { return stoppedResult }
+    while result.outcome == .waiting(.busy), machine?.resumeRuns == true {
+      while !stopped, machine?.resumeRuns == true {
+        await withCheckedContinuation { refreshWaiters.append($0) }
+      }
+      guard let again = await endSlice(request) else { return stoppedResult }
+      result = again
+    }
+    result.mark = await writer.markRefreshEnded()
+    // The sync may have stopped while the mark was written: its slice says nothing then.
     guard !stopped else { return stoppedResult }
+    result.posts = storedPosts(in: result.slice, below: below)
+    return result
+  }
+
+  /// Asks the machine for the slice once and waits for its end; nil when the sync stopped meanwhile.
+  private func endSlice(_ request: EndSliceRequest) async -> EndSliceResult? {
+    guard !stopped else { return nil }
     endSliceCalls.asked += 1
     let asked = endSliceCalls.asked
     await enqueue(.sync(.loadOlder(request)))
     while !stopped, endSliceResult(asked) == nil {
       await withCheckedContinuation { refreshWaiters.append($0) }
     }
-    guard !stopped, let machine, var result = endSliceResult(asked), let number = endSliceCalls.numbers[asked] else {
-      return stoppedResult
+    guard !stopped, let machine, let result = endSliceResult(asked), let number = endSliceCalls.numbers[asked] else {
+      return nil
     }
     endSliceCalls.numbers[asked] = nil
-    result = machine.settled(result)
+    let settled = machine.settled(result)
     await enqueue(.sync(.endSliceTaken(number)))
-    result.mark = await writer.markRefreshEnded()
-    // The sync may have stopped while the mark was written: its slice says nothing then.
-    guard !stopped else { return stoppedResult }
-    result.posts = storedPosts(in: result.slice, below: below)
-    return result
+    return settled
   }
 
   /// The machine's result of slice call `asked`, once it was handled and the slice ended.

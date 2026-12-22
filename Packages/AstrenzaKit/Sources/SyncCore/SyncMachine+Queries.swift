@@ -67,10 +67,12 @@ extension SyncMachine {
   }
 
   private func plannerInput(_ spec: QuerySpec, lists: [Event]) -> QueryPlanner.Input {
-    QueryPlanner.Input(
+    var input = QueryPlanner.Input(
       authors: spec.authors, lists: lists, homeRelays: plan.relaysByAuthor, ownReadRelays: ownReadRelays,
       mode: config.mode, mobileData: mobileData, open: Set(statuses.filter { $0.value.link == .open }.keys),
       unavailable: Set(cannotServe.keys).union(degraded.keys))
+    input.recipients = spec.recipients
+    return input
   }
 
   /// A relay the home sync has not loaded yet counts as loaded from the coverage the query was given, which the store

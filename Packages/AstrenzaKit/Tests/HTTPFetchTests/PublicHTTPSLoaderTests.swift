@@ -150,6 +150,38 @@ struct PublicHTTPSLoaderTests {
     #expect(StubHTTPS.requests.map { $0.url?.host } == ["moved.example.com"], "the target was never asked")
   }
 
+  /// A picture behind a redirect loads (the usual media hosts send to their CDN), and each target is checked like the
+  /// first URL: one on the local network, by its name or by the address it resolves to, one without HTTPS and one
+  /// redirect too many are never asked.
+  @Test func aLoadThatFollowsRedirectsChecksEveryTarget() async throws {
+    StubHTTPS.reset([
+      "moved.example.com": .redirect(to: "https://twice.example.com/b"),
+      "twice.example.com": .redirect(to: "https://img.example.com/a.png"), "img.example.com": Self.png,
+      "local.example.com": .redirect(to: "https://192.168.1.1/admin"),
+      "rebound.example.com": .redirect(to: "https://loopback.example.com/admin"), "loopback.example.com": Self.png,
+      "plain.example.com": .redirect(to: "http://img.example.com/a.png"),
+      "loop.example.com": .redirect(to: "https://loop.example.com/a"),
+    ])
+    let loader = Self.loader(StubResolver(overrides: ["loopback.example.com": [.v4([127, 0, 0, 1])]]))
+    let picture = try await loader.load(
+      try Self.url("https://moved.example.com/a"), accept: "image/*", maximumSize: 1024, redirects: 2)
+    #expect(picture.mediaType == "image/png" && picture.url?.host() == "img.example.com")
+    let refused: [(String, HTTPSLoadError)] = [
+      ("local", .notAPublicHost), ("rebound", .notAPublicHost), ("plain", .notHTTPS), ("loop", .redirectRefused),
+    ]
+    for (host, expected) in refused {
+      await #expect(throws: expected, "\(host)") {
+        _ = try await loader.load(
+          try Self.url("https://\(host).example.com/a"), accept: "image/*", maximumSize: 1024, redirects: 2)
+      }
+    }
+    #expect(
+      StubHTTPS.requests.compactMap { $0.url?.host } == [
+        "moved.example.com", "twice.example.com", "img.example.com", "local.example.com", "rebound.example.com",
+        "plain.example.com", "loop.example.com", "loop.example.com", "loop.example.com",
+      ])
+  }
+
   @Test func theDelegateAnswersEveryRedirectWithNoRequest() async throws {
     let refusal = RedirectRefusal()
     let from = try Self.url("https://a.example.com")

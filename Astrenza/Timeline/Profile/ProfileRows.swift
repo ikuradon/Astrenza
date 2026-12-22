@@ -28,7 +28,7 @@ struct ProfileHeaderRowContent: View {
 
   var body: some View {
     VStack(alignment: .leading, spacing: 8) {
-      ProfileBanner(url: header.profile?.banner)
+      ProfileBanner(url: header.profile?.banner, picturesReady: header.picturesReady)
       HStack(alignment: .center, spacing: 12) {
         ProfileHeaderAvatar(header: header)
         VStack(alignment: .leading, spacing: 2) {
@@ -184,6 +184,8 @@ struct ProfileHeaderRowContent: View {
 /// The banner's box: 3:1 of the width, a placeholder fill until its picture loads, then the picture cropped into it.
 private struct ProfileBanner: View {
   let url: String?
+  /// See `HomeAvatarCircle.picturesReady`.
+  let picturesReady: Int
 
   var body: some View {
     let picture = url.flatMap { ResolverDisplay.shared.image($0, ProfileHeader.bannerUse) }
@@ -207,85 +209,23 @@ private struct ProfileHeaderAvatar: View {
 
   var body: some View {
     let display = ResolverDisplay.shared
-    let picture = header.profile?.picture.flatMap { display.image($0, .avatar) }
     let waiting =
       display.mobileData
       ? header.waitingForTap(ready: { display.image($0, $1) != nil }, loadable: HomeTimelineSource.isLoadable) : []
-    Circle()
-      .fill(
-        header.profile != nil
-          ? TimelineAuthorIdentity.publicKey(header.author).placeholderColor : Color.gray.opacity(0.25)
-      )
-      .overlay {
-        if let picture { Image(decorative: picture.cgImage, scale: 1).resizable().scaledToFill() }
-      }
-      .overlay {
-        if !waiting.isEmpty {
-          Button {
-            for job in waiting { actions.perform(.load(job)) }
-          } label: {
-            Image(systemName: "arrow.down.circle").font(.body).foregroundStyle(.secondary)
-              .frame(maxWidth: .infinity, maxHeight: .infinity)
-              .contentShape(Circle())
-          }
-          .buttonStyle(.plain)
-          .accessibilityLabel("Load pictures")
+    HomeAvatarCircle(
+      author: header.author, profile: header.profile, picturesReady: header.picturesReady, size: size,
+      waiting: !waiting.isEmpty
+    )
+    .overlay {
+      if !waiting.isEmpty {
+        Button {
+          for job in waiting { actions.perform(.load(job)) }
+        } label: {
+          Color.clear.contentShape(Circle())
         }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Load pictures")
       }
-      .frame(width: size, height: size)
-      .clipShape(Circle())
-  }
-}
-
-/// A profile list's last row: a fixed height whatever its state (loading, a tap to load older posts, a failed page's
-/// reason, nothing older found, the most posts the list shows), so a tap and its end change no height.
-struct ProfileEndRowContent: View {
-  let id: TimelineRowID
-  let end: ProfileEnd
-  @Environment(\.timelineGapAction) private var action
-  @ScaledMetric(relativeTo: .body) private var height = TimelineLayoutPolicy.homeGapRowHeight
-
-  var body: some View {
-    Button {
-      action.handler(id)
-    } label: {
-      VStack(spacing: 2) {
-        HStack(spacing: 6) {
-          switch end {
-          case .loading:
-            ProgressView().controlSize(.small)
-            Text("Loading posts…")
-          case .more, .failed:
-            Image(systemName: "arrow.down.circle")
-            Text("Load older posts")
-          case .exhausted:
-            Image(systemName: "arrow.clockwise")
-            Text("No older posts found")
-          case .capped:
-            Text("Showing the newest \(HomeMaterializer.defaultRowCap) posts")
-          }
-        }
-        .font(.callout.weight(.medium))
-        .foregroundStyle(end.isTappable ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
-        .lineLimit(1)
-        .minimumScaleFactor(0.7)
-        Text(verbatim: reason)
-          .font(.caption)
-          .foregroundStyle(.secondary)
-          .lineLimit(1)
-          .minimumScaleFactor(0.7)
-      }
-      .frame(maxWidth: .infinity)
-      .frame(height: height)
     }
-    .buttonStyle(.plain)
-    .disabled(!end.isTappable)
-    .accessibilityIdentifier("profile.end")
-  }
-
-  /// The failed page's reason; a blank line otherwise (the space is reserved).
-  private var reason: String {
-    if case .failed(let reason) = end { return reason }
-    return " "
   }
 }

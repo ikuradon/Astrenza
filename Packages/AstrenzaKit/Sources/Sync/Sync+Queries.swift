@@ -140,7 +140,7 @@ extension Sync {
       return
     }
     let id = queryStreams.start(spec, stream: number)
-    let lists = storedLists(of: spec.authors)
+    let lists = storedLists(of: spec.authors + spec.recipients)
     let coverage = loadShapeCoverage(machine.queryRelays(spec, lists: lists))
     await feedSync(.query(.start(id, spec, lists: lists, coverage: coverage)))
   }
@@ -157,14 +157,16 @@ extension Sync {
     for number in queryStreams.end(id) { await writer.endQueryFeed(number, end) }
   }
 
-  /// Where `spec` is covered now, within its window, read from the store: for each author the ranges any of the relays
-  /// the planner picks for it covers (Home's rule: an author is covered where any of its relays is), the authors'
-  /// ranges intersected; for a query without authors, its relays' ranges. Every recorded shape that implies the query
-  /// counts, the home sync's too. A search and a spec that records no coverage have none. The planner reads the
-  /// machine's state now, as a query started now would.
-  public func queryCoverage(_ spec: QuerySpec) -> [ClosedRange<Int64>] {
+  /// Where `spec` is covered now, within its window, read from the store: for each author the ranges every relay the
+  /// planner picks for it covers, the authors' ranges intersected; for a query without authors, its relays' ranges.
+  /// Not Home's rule (any relay): a relay that holds few of an author's posts covers all of its time at once, and what
+  /// another still pages would count as read. A relay with no coverage of the author does not count (it never answered),
+  /// nor one in `leavingOut`, unless that leaves none; without a network path any relay's coverage counts, since the
+  /// rest cannot be asked for. Every recorded shape that implies the query counts, the home sync's too. A search and a
+  /// spec that records no coverage have none. The planner reads the machine's state now, as a query started now would.
+  public func queryCoverage(_ spec: QuerySpec, leavingOut: Set<RelayURL> = []) -> [ClosedRange<Int64>] {
     guard let machine, spec.search == nil, spec.recordsCoverage, spec.since <= spec.until ?? .max else { return [] }
-    let plan = machine.queryPlan(spec, lists: storedLists(of: spec.authors))
+    let plan = machine.queryPlan(spec, lists: storedLists(of: spec.authors + spec.recipients))
     let coverage = loadShapeCoverage(plan.map(\.relay))
     let window = spec.since...(spec.until ?? .max)
     let readers: [PublicKey?] = spec.authors.isEmpty ? [nil] : spec.authors.map(Optional.some)
@@ -172,7 +174,14 @@ extension Sync {
     for author in readers {
       let shape = Filter(authors: author.map { [$0] }, kinds: spec.kinds, tagValues: spec.tags).shape
       let relays = plan.filter { entry in author.map { entry.authors.contains($0) } ?? true }.map(\.relay)
-      let covered = ClosedRange.merged(relays.flatMap { coverage.covered(shape, author: author, on: $0) })
+      let claims = relays.map { (relay: $0, ranges: coverage.covered(shape, author: author, on: $0)) }
+        .filter { !$0.ranges.isEmpty }
+      let answered = claims.filter { !leavingOut.contains($0.relay) }
+      let counted = (answered.isEmpty ? claims : answered).map(\.ranges)
+      let covered =
+        machine.pathAvailable
+        ? counted.dropFirst().reduce(counted.first ?? [], Self.intersect)
+        : ClosedRange.merged(claims.flatMap(\.ranges))
       result = result.map { Self.intersect($0, covered) } ?? covered
     }
     return Self.intersect(result ?? [], [window])
@@ -204,7 +213,7 @@ extension Sync {
     return coverage
   }
 
-  /// The stored kind 3 and kind 10002 of the authors, for the query planner's routes.
+  /// The stored kind 3 and kind 10002 of these people, for the query planner's routes.
   private func storedLists(of authors: [PublicKey]) -> [Event] {
     guard !authors.isEmpty else { return [] }
     return

@@ -23,7 +23,7 @@ struct TimelineListView: View {
       }
       .overlay(alignment: .top) {
         // At-top policy (owner decision, plan 4.5 b): keep the anchor and show the count. Overlay only: no layout change.
-        // The collection list shows its own indicator (the new and waiting posts pill, `CollectionTimelineList`).
+        // The collection list has no count of its own here: its pill shows a source's unread posts, and this one has none.
         if implementation != .collection && store.newPostsCount > 0 {
           Button {
             store.acknowledgeNewPosts()

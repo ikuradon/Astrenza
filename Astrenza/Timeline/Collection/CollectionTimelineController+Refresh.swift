@@ -3,8 +3,8 @@ import UIKit
 /// Pull-to-refresh with the standard iOS refresh control (decision 0002, owner's M2b-0u look). Pulling the list
 /// down past the control's threshold refreshes the source, which shows what waits under rule R11 (a real source
 /// also fetches the newest page); the control stops refreshing once what waited at the pull is shown, the source's
-/// refresh ended (`TimelineSource.isRefreshing`) and what it brought has applied (`hasUnappliedChanges`). A change
-/// that the refresh brings and that waits under R11 does not keep it spinning: it stays waiting, counted in the pill.
+/// refresh ended (`TimelineSource.isRefreshing`) and what it brought has applied (`hasUnappliedChanges`), in Home the
+/// posts between two shown ones too. A change that arrives after that and waits under R11 does not keep it spinning.
 /// While it refreshes, UIKit adds the control's height to the content inset; the ruler does not include that inset
 /// (`rulerY` reads `barInsets`), so the inset change moves no anchor, and what the refresh applies is compensated like
 /// any batch: the post being read does not move, and the band the control opened above it shows the new posts' end.

@@ -64,8 +64,8 @@ extension HomeTimelineSource {
     work.appended += update.appended
   }
 
-  /// Counts new top posts (unread, and new in "N new"); returns them when they apply now, or holds them during a
-  /// momentum. A post a deletion already removed (both arrived since the last tick) is never shown and not counted.
+  /// Counts new top posts as unread; returns them when they apply now, or holds them during a momentum. A post a deletion
+  /// already removed (both arrived since the last tick) is never shown and not counted.
   private func queueTop(_ ids: [EventID], now: Double) -> [EventID] {
     guard !ids.isEmpty else { return [] }
     unread.arrive(ids.filter { materializer.post($0) != nil })
@@ -118,5 +118,15 @@ extension HomeTimelineSource {
         work.top += item.work.ids
       }
     }
+  }
+
+  /// The late changes that apply in this tick: those rule R11 releases, and the removals of posts not shown yet.
+  func takeLate(_ work: HomeTickWork, now: Double) -> [(change: HomeLateChange, request: Int?)] {
+    // A list that follows shows everything new: a post that arrives a little late belongs there as much as the newest.
+    if growthHold?.isFollowing == true { changes.showWaitingChanges() }
+    return changes.releaseLateChanges(
+      now: now, hold: growthHold,
+      structurePending: !work.top.isEmpty || !work.fill.isEmpty || changes.holdsStructure
+    ) { indexByID[$0] != nil } + work.removedAtOnce.map { ($0, nil) }
   }
 }

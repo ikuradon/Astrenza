@@ -45,13 +45,15 @@
       let repost = event(
         author: 9, at: start + 38 * 600 + 150, kind: 6,
         tags: [["e", reposted.id.hex], ["p", reposted.pubkey.hex]], content: "")
-      return profiles + notes + [repost, reposted, picture, quote] + account(replyingTo: notes[3])
+      return profiles + notes + [repost, reposted, picture, quote, links, long, covered] + conversation
+        + account(replyingTo: notes[3])
     }()
 
     /// The note the fixture's repost draws under its strip: by an author nobody here follows (no row of its own), its
-    /// text unlike the notes' so a test reading "Synthetic note N" never finds it.
+    /// text unlike the notes' so a test reading "Synthetic note N" never finds it. In the middle of a conversation
+    /// (`conversation`).
     static let reposted = event(
-      author: 123, at: start - 600, kind: 1, tags: [],
+      author: 123, at: start - 600, kind: 1, tags: answerTags(to: conversationSecond),
       content: "A reposted fixture note, drawn as a full post under the reposter's strip.")
 
     /// A note with one picture, its size stated, right below the newest note: its box opens the media viewer. The
@@ -65,6 +67,30 @@
     static let quote = event(
       author: 4, at: start + 36 * 600 + 300, kind: 1, tags: [["q", reposted.id.hex]],
       content: "A synthetic quote of a fixture note.")
+
+    /// A note whose text has every part a row sets apart: a mention of an author with a stored profile and of one
+    /// without, a hashtag, a reference to a note, and a link, which becomes the card.
+    static let links = event(
+      author: 6, at: start + 35 * 600 + 300, kind: 1, tags: [],
+      content: """
+        Thanks \(uri(.npub(FixtureData.key(5)))) and \(uri(.npub(FixtureData.key(124)))) for the walk! \
+        #synthetic #テスト
+        More at https://www.example.com/articles/a-long-path/2026/walks, and before it \(uri(.note(reposted.id))) \
+        there was \(uri(.note(picture.id))).
+        """)
+
+    /// A note longer than a row shows: it folds with "Read more".
+    static let long = event(
+      author: 7, at: start + 35 * 600 + 200, kind: 1, tags: [],
+      content: (1...14).map { "Paragraph \($0) of a long fixture note, with a few more words so that it wraps." }
+        .joined(separator: "\n"))
+
+    /// A note under a content warning.
+    static let covered = event(
+      author: 8, at: start + 35 * 600 + 100, kind: 1, tags: [["content-warning", "the end of a story"]],
+      content: "The fixture note under the content warning.")
+
+    private static func uri(_ entity: NIP19Entity) -> String { (try? NostrURI.uri(for: entity)) ?? "" }
 
     /// The account's own profile (a bio longer than the header's four lines), its contact list and its posts: more
     /// than a profile page, every tenth one a reply ("With replies" only).
@@ -101,21 +127,24 @@
     /// How long a refresh takes before it stores its posts.
     static let refreshLength = Duration.seconds(5)
 
-    /// A refresh that ends with nothing stored, its posts coming from the live stream `lateRefreshDelay` after its end.
+    /// A refresh that ends with nothing stored, its posts coming from the live stream `delay` after its end.
     struct LateRefresh {
       /// How long it takes.
       var length: Duration
       /// What it stores `earlyRefreshDelay` after its first run started, before it waits.
       var early: [Event] = []
+      var delay = lateRefreshDelay
     }
 
     /// The fixtures whose refresh ends with nothing stored: five seconds, or about 0.3 s for `account-bounce-refresh`,
     /// which then ends while the list still bounces back after the pull's lift (from the lift to about 0.65 s after
-    /// it), as a fast relay's newest page does; `account-early-refresh` stores two posts first.
+    /// it), as a fast relay's newest page does; `account-early-refresh` stores two posts first. The posts of `account-live`
+    /// come once the list rests at its top again.
     static let lateRefreshes: [String: LateRefresh] = [
       "account-late-refresh": LateRefresh(length: refreshLength),
       "account-bounce-refresh": LateRefresh(length: .milliseconds(300)),
       "account-early-refresh": LateRefresh(length: refreshLength, early: earlyRefreshed),
+      "account-live": LateRefresh(length: .milliseconds(300), delay: .seconds(3)),
     ]
 
     /// How long after its start the `account-early-refresh` fixture's refresh stores `earlyRefreshed`: while the pull's
@@ -140,6 +169,13 @@
       (0..<2).map { offset in
         let number = 1_000 + round * 2 + offset
         return note(number, author: 2 + offset, at: start + 100_000 + Int64(number) * 60, words: 40 + offset * 10)
+      }
+    }
+
+    /// The posts the relays hold in the two days before the stored ones, ten minutes apart.
+    static func older(in slice: ClosedRange<Int64>) -> [Event] {
+      (1...288).map { ($0, start - Int64($0) * 600) }.filter { slice.contains($0.1) }.map { number, time in
+        note(5_000 + number, author: 2 + number % 12, at: time, words: 6 + (number * 7) % 30)
       }
     }
 

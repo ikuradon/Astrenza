@@ -35,11 +35,11 @@ struct ProfileSourceTests {
     let (source, recorder) = makeSource(page)
     #expect(source.rowIDs == [header] + ids([page[1], page[0]]) + [end])
     #expect(recorder.batches.count == 1)
-    guard case .profileEnd(.loading) = source.row(end)?.content else {
+    guard case .end(.loading) = source.row(end)?.content else {
       Issue.record("the end row shows loading until the first page ended")
       return
     }
-    #expect(source.unreadCount == 0 && source.newPostsCount == 0)
+    #expect(source.unreadCount == 0)
   }
 
   /// The removed-anchor rule picks only a post as the row that takes the ruler: never a profile's header or end row, nor
@@ -73,7 +73,7 @@ struct ProfileSourceTests {
     #expect(source.rowIDs == [header] + ids(shown) + [end])
     #expect(source.waitingLateCount == 1)
     #expect(source.changes.waitingLate.map(\.position) == [.below(header)])
-    #expect(source.newPostsCount == 0 && source.unreadCount == 0, "a profile counts nothing new")
+    #expect(source.unreadCount == 0, "a profile counts nothing unread")
     hold.onScreen = false
     recorder.tick(source)
     #expect(source.rowIDs == [header] + ids([newer] + shown) + [end])
@@ -160,11 +160,11 @@ struct ProfileSourceTests {
     let (source, recorder) = makeSource(page)
     let older = [Fix.event(alice, 200), Fix.event(alice, 100)]
     source.receive(older)
-    source.setEnd(.more)
+    source.setEnd(.exhausted)
     recorder.tick(source)
     #expect(source.rowIDs == [header] + ids(page + older) + [end])
     #expect(recorder.batches.last?.filledGaps == [end])
-    guard case .profileEnd(.more) = source.row(end)?.content else {
+    guard case .end(.exhausted) = source.row(end)?.content else {
       Issue.record("the end row did not change")
       return
     }

@@ -18,8 +18,8 @@ import TimelineSources
   /// a refresh stores its posts in two batches, newer first, as two relays answering apart do) or
   /// `account-late-refresh` (one confirmed, and a refresh ends with nothing stored, its posts coming from the live
   /// stream 100 ms later) or `account-bounce-refresh` (the same, with a 0.3 s refresh, which ends during the pull's
-  /// bounce) or `account-early-refresh` (as `account-late-refresh`, and two posts stored 0.45 s in). A launch runs
-  /// discovery first in these modes; in `account-snapshot` it starts from a stored discovery result whose background
+  /// bounce) or `account-live` (the same, its posts coming 3 s after the refresh) or `account-early-refresh` (as
+  /// `account-late-refresh`, and two posts stored 0.45 s in). A launch runs discovery first in these modes; in `account-snapshot` it starts from a stored discovery result whose background
   /// discovery never ends, in `account-no-snapshot` it has none and its discovery never ends (the loading card stays),
   /// and in `account-swap` the background discovery ends `FixtureTimeline.swapSeconds` after the home sync started with
   /// one more follow, whose stored posts are newer than every other (`FixtureTimeline.swapped`).
@@ -146,9 +146,9 @@ import TimelineSources
   /// A sync that answers at once with the synthetic states of `FixtureData`, or whose discovery stays on the account's
   /// lists. A refresh takes five seconds, then stores the next synthetic posts (`FixtureTimeline.refreshed`) in one
   /// batch, or in two a second apart, newer first (`splitRefresh`), and marks their end as the sync does (an empty
-  /// batch). With `lateRefresh` it takes that long, marks its end first with nothing stored, and stores its posts
-  /// `FixtureTimeline.lateRefreshDelay` later, as the live stream brings a post just after a refresh found nothing (its
-  /// first run storing its early posts before it waits).
+  /// batch). With `lateRefresh` it takes that long, marks its end first with nothing stored, and stores its posts its
+  /// `delay` later, as the live stream brings a post after a refresh found nothing (its first run storing its early posts
+  /// before it waits).
   actor FixtureSync: AccountSync {
     private let account: PublicKey
     private let store: FixtureEventStore
@@ -207,6 +207,8 @@ import TimelineSources
 
     func startHome() {
       FixtureData.home(&state, now: Date())
+      state.homeFloor = FixtureTimeline.start
+      state.meteredPath = false
       if offline { state.paused = .networkPathDown }
       publish()
       if launchMode == .swap, swap == nil {
@@ -236,10 +238,10 @@ import TimelineSources
       try? await Task.sleep(for: lateRefresh?.length ?? FixtureTimeline.refreshLength)
       refreshes += 1
       let posts = FixtureTimeline.refreshed(refreshes)
-      if lateRefresh != nil {
+      if let lateRefresh {
         let number = mark()
         Task {
-          try? await Task.sleep(for: FixtureTimeline.lateRefreshDelay)
+          try? await Task.sleep(for: lateRefresh.delay)
           self.stored(posts)
         }
         return number
@@ -267,6 +269,18 @@ import TimelineSources
       GapFillResult(stops: [], gaps: state.gaps, mark: mark(), asked: range)
     }
 
+    /// Two days of posts lie below the stored ones, a second away; nothing older.
+    func loadOlder(through: Int64, span: Int64, tapped: Bool, below: TimelineCursor?) async -> EndSliceResult {
+      let slice = (through - span)...through
+      guard !offline else { return EndSliceResult(slice: slice, outcome: .waiting(.offline)) }
+      try? await Task.sleep(for: .seconds(1))
+      let posts = FixtureTimeline.older(in: slice)
+      stored(posts)
+      return EndSliceResult(
+        slice: slice, outcome: .answered(holes: false, cut: false), askedDownTo: slice.lowerBound, sent: true,
+        posts: posts.count, mark: mark())
+    }
+
     private func stored(_ posts: [Event]) {
       store.add(posts)
       for subscriber in storedSubscribers { subscriber.yield(posts) }
@@ -275,18 +289,24 @@ import TimelineSources
     func homeAuthors() -> [PublicKey]? { state.discovery.phase == .finished ? follows : nil }
     func lookUpProfiles(_ authors: [PublicKey]) -> Set<PublicKey> { [] }
 
+    /// The store holds every fixture post already: what it lacks, no relay has.
+    func lookUpNotes(_ ids: [EventID], hints: [EventID: NoteHints], tapped: Bool) -> NoteLookupResult {
+      let found = Set(((try? store.events(matching: Filter(ids: ids))) ?? []).map(\.id))
+      return NoteLookupResult(found: found, notFound: Set(ids).subtracting(found))
+    }
+
     /// The store holds every fixture post already: a query asks nothing and ends complete at once.
     func query(_ spec: QuerySpec, readsLocal: Bool) -> AsyncStream<QueryUpdate> {
       let (stream, continuation) = AsyncStream.makeStream(of: QueryUpdate.self)
-      if readsLocal, let local = try? store.events(matching: Filter(authors: spec.authors, kinds: spec.kinds)) {
-        continuation.yield(.local(local))
-      }
+      let filter = Filter(
+        authors: spec.authors.isEmpty ? nil : spec.authors, kinds: spec.kinds, tagValues: spec.tags)
+      if readsLocal, let local = try? store.events(matching: filter) { continuation.yield(.local(local)) }
       continuation.yield(.ended(.complete))
       return stream
     }
 
     /// Every query is covered: the store holds all there is.
-    func queryCoverage(_ spec: QuerySpec) -> [ClosedRange<Int64>] {
+    func queryCoverage(_ spec: QuerySpec, leavingOut: Set<RelayURL>) -> [ClosedRange<Int64>] {
       [spec.since...(spec.until ?? .max)]
     }
 
@@ -315,70 +335,6 @@ import TimelineSources
 
     private func publish() {
       for subscriber in subscribers { subscriber.yield(state) }
-    }
-  }
-
-  /// Synthetic keys, names and example hosts only.
-  enum FixtureData {
-    static let account = key(1)
-    static let relays = ["wss://relay.example.com", "wss://relay.example.org", "wss://relay.example.net"].map(
-      RelayURL.init)
-
-    static func key(_ number: Int) -> PublicKey {
-      // A lowercase hex number of 64 digits: a synthetic key, never a real account.
-      fixed(PublicKey(hex: String(repeating: "0", count: 56) + String(format: "%08x", number)))
-    }
-
-    /// A value the fixture writes out itself, so it is always valid.
-    static func fixed<Value>(_ value: Value?) -> Value {
-      guard let value else { preconditionFailure("an invalid synthetic fixture value") }
-      return value
-    }
-
-    static func summary(_ account: PublicKey) -> AccountSummary {
-      var result = DiscoveryResult(account: account)
-      result.follows = follows
-      result.profile = Event(
-        id: fixed(EventID(hex: String(repeating: "a", count: 64))), pubkey: account, createdAt: 1_800_000_000,
-        kind: 0, tags: [], content: #"{"name":"Example Reader"}"#,
-        sig: fixed(Signature(hex: String(repeating: "b", count: 128))))
-      for follow in result.follows {
-        result.routes[follow] = AuthorRoute(author: follow, relays: relays, source: .relayList)
-      }
-      return AccountSummary(result)
-    }
-
-    static let follows = (2...121).map(key)
-
-    static func home(_ state: inout SyncState, now: Date) {
-      var plan = OutboxPlan()
-      plan.follows = follows
-      plan.relays = Array(relays.prefix(2))
-      for (offset, author) in follows.enumerated() {
-        switch offset {
-        case 0..<3: plan.unrouted[author] = .noRoute
-        case 3..<8: plan.unrouted[author] = .outsideBudget
-        case 8..<10: plan.unrouted[author] = .unreachable
-        default: plan.authorsByRelay[relays[offset % 2], default: []].append(author)
-        }
-      }
-      let routes = Dictionary(
-        uniqueKeysWithValues: follows.enumerated().map { offset, author in
-          (author, AuthorRoute(author: author, relays: relays, source: offset < 100 ? .relayList : .bootstrap))
-        })
-      state.plan = PlanSummary(plan, routes: routes)
-      let unix = Int64(now.timeIntervalSince1970)
-      for (index, relay) in relays.enumerated() {
-        var diagnostics = RelayDiagnostics()
-        diagnostics.authors = plan.authorsByRelay[relay]?.count ?? 0
-        diagnostics.link = index < 2 ? .open : .waiting
-        diagnostics.events = index < 2 ? 140 + 30 * index : 0
-        diagnostics.failures = index < 2 ? 0 : 4
-        diagnostics.degradedUntil = index < 2 ? nil : unix + 300
-        diagnostics.resumeResults = index < 2 ? [.complete, .gap(unix - 7_200...unix - 3_600)] : []
-        state.relays[relay] = diagnostics
-      }
-      state.notes = [.retention(evicted: 0, shrunkCoverage: 0, sweptRelayRecords: 0)]
     }
   }
 #endif

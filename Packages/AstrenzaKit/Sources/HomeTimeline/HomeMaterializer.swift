@@ -10,7 +10,7 @@ public enum HomeRow: Hashable, Sendable {
 }
 
 /// What one ingest changed. The timeline source applies each part under the timeline's rules (decision 0002):
-/// top inserts are held during a momentum and counted in "N new", late inserts and removals wait under R11, an append
+/// top inserts are held during a momentum and counted as unread, late inserts and removals wait under R11, an append
 /// below the last row applies at once, and a resolve changes no height.
 public struct HomeUpdate: Hashable, Sendable {
   /// Posts newer than every accepted post, newest first.
@@ -63,16 +63,18 @@ public struct HomeUpdate: Hashable, Sendable {
 ///   applies (`beginRead(of:end:)`, `applyRead(of:page:context:reachedEnd:remaining:)`, `failRead(of:)`).
 /// - A deletion (kind 5) removes a post only when its author wrote the post (NIP-09); only stored deletions are fed
 ///   here, and a deletion stored before its post keeps that post out.
-/// - A profile (kind 0) newer than the one known resolves every post of its author and every card of a note by them.
+/// - A profile (kind 0) newer than the one known resolves every post of its author, every post whose text mentions
+///   them and every card of a note by them.
 ///   A card's note (a quote's, a repost's target), once stored, resolves the post; until then the card shows the
 ///   lookup's end (`notesEnded(notFound:failed:)`). A card shows a deletion only by the stored note's author.
 /// - A repost draws its stored kind 1 target as a full post (`HomePost.Body.repost`), whose own profile, resolver
 ///   results and quote card are kept like a post's; every rule that reaches a post reaches it too. So does every rule
 ///   reach the note a quote card draws (`HomeCardNote.post`), a row's or a repost's target's.
 public struct HomeMaterializer: Sendable {
-  public let authors: Set<PublicKey>
+  /// Whose notes are posts; `nil`: anyone's (a conversation is not made of the people one follows).
+  public let authors: Set<PublicKey>?
   /// Rows of the window before it closes with a gap row.
-  public let rowCap: Int
+  public var rowCap: Int
   /// Notes that reply to another note (NIP-10) are posts; false: they are left out (a profile's "Posts" tab, decision
   /// 0002 "Profiles"). Reposts are never replies.
   public let includesReplies: Bool
@@ -116,7 +118,7 @@ public struct HomeMaterializer: Sendable {
 
   public static let defaultRowCap = 500
 
-  public init(authors: Set<PublicKey>, rowCap: Int = Self.defaultRowCap, includesReplies: Bool = true) {
+  public init(authors: Set<PublicKey>?, rowCap: Int = Self.defaultRowCap, includesReplies: Bool = true) {
     self.authors = authors
     self.rowCap = rowCap
     self.includesReplies = includesReplies
@@ -194,7 +196,7 @@ public struct HomeMaterializer: Sendable {
 
   /// The notes and reposts of the home authors among `events`, in timeline order.
   func candidates(_ events: [Event]) -> [Event] {
-    events.filter { ($0.kind == 1 || $0.kind == 6) && authors.contains($0.pubkey) }.sorted {
+    events.filter { ($0.kind == 1 || $0.kind == 6) && (authors?.contains($0.pubkey) ?? true) }.sorted {
       HomeOrder(createdAt: $0.createdAt, id: $0.id) < HomeOrder(createdAt: $1.createdAt, id: $1.id)
     }
   }
@@ -272,6 +274,7 @@ public struct HomeMaterializer: Sendable {
           post.profile = profile
           post = withKnownResults(post)
         }
+        if post.mentions.contains(event.pubkey) { post.mentionNames[event.pubkey] = profile.mentionName }
         if var note = post.card?.note, note.author == event.pubkey {
           note.profile = profile
           post.card?.state = .note(note)
@@ -348,7 +351,7 @@ public struct HomeMaterializer: Sendable {
   /// it, and no card of its own (its quote is one line, never looked up).
   private func quotedPost(_ id: EventID) -> HomePost? {
     guard var post = targetPosts[id] else { return nil }
-    post.profile = profiles[post.author]?.profile
+    post = withKnownProfiles(post)
     post.card = nil
     return withKnownResults(post)
   }
@@ -356,9 +359,8 @@ public struct HomeMaterializer: Sendable {
   /// The stored target `id` as repost `repost` draws it: with its author's known profile, the resolver results known
   /// for it, and its quote card (which waits under the repost while its note is not stored).
   private mutating func shownTarget(_ id: EventID, of repost: EventID, _ batch: [EventID: Event]) -> HomePost? {
-    guard var post = targetPosts[id] else { return nil }
-    post.profile = profiles[post.author]?.profile
-    return withCard(withKnownResults(post), row: repost, batch: batch)
+    guard let post = targetPosts[id] else { return nil }
+    return withCard(withKnownResults(withKnownProfiles(post)), row: repost, batch: batch)
   }
 
   private func withProfile(_ note: HomeRepostedNote) -> HomeRepostedNote {

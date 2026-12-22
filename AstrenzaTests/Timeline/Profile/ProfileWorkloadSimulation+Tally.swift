@@ -20,7 +20,7 @@ extension ProfileWorkloadSimulation {
     var bioAboveAnchor = 0
     var momentums = 0
     var pillTaps = 0
-    /// Pill taps (the last showing of what waits included) whose removals leave the rows too short for the offset, kept
+    /// Of those (the last showing of what waits included) whose removals leave the rows too short for the offset, kept
     /// with end space (`removalsShortenTheContent()`).
     var pillTapsAtTheEnd = 0
     var waitingFrames = 0
@@ -28,12 +28,6 @@ extension ProfileWorkloadSimulation {
     var mobileDataFrames = 0
     var headerLoadTaps = 0
     var emptyOpens = 0
-    var holes = 0
-    var holesDuringMomentum = 0
-    var gapRows = 0
-    var gapTaps = 0
-    var gapPosts = 0
-    var gapFailures = 0
     /// Post rows whose height change a batch declared (a link card or a media box that resolved), and of those the
     /// media boxes' (a single picture without `imeta dim` that learned its size).
     var growths = 0
@@ -44,8 +38,7 @@ extension ProfileWorkloadSimulation {
         + "pages \(pages) (posts \(appended), failed \(failedPages)) bio opens \(bioOpens) closes \(bioCloses) "
         + "(above the anchor \(bioAboveAnchor), during a momentum \(bioDuringMomentum)) momentums \(momentums) "
         + "pill taps \(pillTaps) (at the end \(pillTapsAtTheEnd)) waiting frames \(waitingFrames) end taps \(endTaps) mobile data frames \(mobileDataFrames) "
-        + "header load taps \(headerLoadTaps) empty opens \(emptyOpens) holes \(holes) (during a momentum "
-        + "\(holesDuringMomentum)) gap rows \(gapRows) gap taps \(gapTaps) (posts \(gapPosts), failed \(gapFailures)) growths \(growths) "
+        + "header load taps \(headerLoadTaps) empty opens \(emptyOpens) growths \(growths) "
         + "(media \(mediaGrowths))"
     }
   }

@@ -54,17 +54,21 @@ extension HomeTimelineSource {
   }
 
   /// A row's tap: a load button's job starts on this list's resolvers (R7), as a tap, so it downloads in mobile data
-  /// mode. A quote card's reveal changes its row in the next tick, as a resolve: its change of layout is declared and,
-  /// should a momentum begin before it applies, held like every growth.
+  /// mode. A reveal of a content warning changes its row in the next tick, as a resolve: its change of layout is declared
+  /// and, should a momentum begin before it applies, held like every growth.
   public func perform(_ action: TimelineRowAction) {
     switch action {
     case .load(let job): resolverFeed?.send(.tapped(job))
-    case .revealQuote(let id):
-      var update = HomeUpdate()
-      update.resolved = materializer.revealQuote(of: id)
-      if !update.isEmpty { pending.append(update) }
+    case .revealPost(let id): revealed(materializer.revealPost(of: id))
+    case .revealQuote(let id): revealed(materializer.revealQuote(of: id))
     case .expandBio, .showTab: performProfile(action)
     }
+  }
+
+  private func revealed(_ rows: [EventID]) {
+    var update = HomeUpdate()
+    update.resolved = rows
+    if !update.isEmpty { pending.append(update) }
   }
 
   /// Once per tick, after the batch: the list's motion, and at rest the rows' jobs when the window or its rows changed

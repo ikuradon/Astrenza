@@ -90,7 +90,7 @@ struct HomeRepostTargetTests {
     var home = HomeMaterializer(authors: [alice.publicKey])
     _ = home.start([shared, covered], cut: false)
     let layout = try #require(home.post(shared.id)?.rowLayout(loadable: loadable))
-    #expect(layout.repost == .post(HomeRowLayout()))
+    #expect(layout.repost == .post(HomeRowLayout(isCovered: true)))
     #expect(home.post(shared.id)?.repostedPost?.contentWarning == "spoiler")
   }
 

@@ -77,6 +77,54 @@ struct SyncShellQueryCoverageTests {
       "a tagged claim covers no untagged query")
   }
 
+  /// A profile's author writes to relay A, with 150 posts, and to relay B, which holds two very old ones and so has all
+  /// of its time covered at once. The posts of A that its newest pages left out are not covered: they are asked for
+  /// next, from where those pages ended.
+  @Test func aRelayWithFewPostsDoesNotStandForTheOthers() async throws {
+    let author = Fix.authors[0]
+    let bed = try SyncWorld.twoRelays(budget: 3)
+    let posts = Fix.notes(author, count: 150, step: World.hour)
+    bed.network.store(posts, on: Fix.relayA)
+    bed.network.store(Fix.notes(author, count: 2, newest: Fix.now - 9_000 * World.hour), on: Fix.relayB)
+    await bed.sync.discover()
+    await bed.settle()
+    var spec = World.spec(since: 0)
+    let newest = await World.read(spec, in: bed)
+    await World.ended(newest, in: bed)
+    let floor = try #require(await bed.sync.queryCoverage(spec).first?.lowerBound)
+    let read = posts.filter { $0.createdAt >= floor }.count
+    #expect(read > 50 && read < 150, "\(read) of A's posts count as read")
+    spec.until = floor - 1
+    let older = await World.read(spec, in: bed)
+    await World.ended(older, in: bed)
+    let stored = Set((newest.stored + older.stored).map(\.id))
+    #expect(posts.allSatisfy { stored.contains($0.id) }, "an older page skipped posts")
+  }
+
+  /// Covered is what every relay that answered covers. A silent relay is left out when asked for, and without a network
+  /// path any relay's coverage counts.
+  @Test func aSilentRelayAndALostPathDoNotHoldTheCoverageBack() async throws {
+    let bed = try SyncWorld.twoRelays(budget: 3)
+    await bed.sync.discover()
+    await bed.settle()
+    let shape = Filter(authors: [Fix.authors[0].publicKey], kinds: SyncConfig().kinds).shape
+    func claim(_ relay: RelayURL, _ range: ClosedRange<Int64>) throws {
+      try bed.store.recordFilterShape(shape, relay: relay, account: Fix.account.publicKey)
+      try bed.store.recordCompleted(
+        CoverageInterval(relay: relay, shape: shape, since: range.lowerBound, until: range.upperBound),
+        account: Fix.account.publicKey)
+    }
+    let (newest, old) = (Fix.now - 10 * World.hour...Fix.now, Fix.now - 20 * World.hour...Fix.now - 5 * World.hour)
+    let spec = World.spec(since: 0)
+    try claim(Fix.relayA, newest)
+    #expect(await bed.sync.queryCoverage(spec) == [newest], "a relay never asked counted")
+    try claim(Fix.relayB, old)
+    #expect(await bed.sync.queryCoverage(spec) == [newest.lowerBound...old.upperBound])
+    #expect(await bed.sync.queryCoverage(spec, leavingOut: [Fix.relayB]) == [newest])
+    await bed.sync.setNetworkPath(NetworkPathStatus(available: false))
+    #expect(await bed.sync.queryCoverage(spec) == [old.lowerBound...newest.upperBound])
+  }
+
   /// A lookup and a search record nothing, so they have no coverage, whatever the store holds for their filter.
   @Test func aLookupAndASearchHaveNoCoverage() async throws {
     let bed = try await World.discovered()

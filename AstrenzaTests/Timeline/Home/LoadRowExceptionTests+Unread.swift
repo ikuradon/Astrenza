@@ -136,7 +136,7 @@ extension LoadRowExceptionTests {
     let before = try #require(source.unread.range, "the reader left no unread range")
     let neighbour = try reader.neighbour()
     try #require(source.order(neighbour) == before.lower, "the row below is not the range's lower end")
-    let count = source.unreadCount
+    let count = source.keptUnread
 
     reader.tap()
 
@@ -151,7 +151,7 @@ extension LoadRowExceptionTests {
     #expect(source.unread.range == HomeUnreadRange(upper: before.upper, lower: read))
     let below = source.rows.compactMap { source.order($0.id) }.filter { !($0 < read) && $0 < before.lower }
     let brought = gapRow ? Gap.olderPosts.count : 0
-    #expect(source.unreadCount == count + brought - below.count, "\(count) before, \(below.count) read")
+    #expect(source.keptUnread == count + brought - below.count, "\(count) before, \(below.count) read")
     #expect(source.savedPosition?.post == read.id)
     #expect(source.savedPosition?.unreadRange == source.unread.range)
     #expect(reader.sim.violations.isEmpty, "\(reader.sim.violations.prefix(3))")
@@ -201,7 +201,7 @@ extension LoadRowExceptionTests {
     let neighbour = try reader.neighbour()
     let kept = try #require(source.order(neighbour))
     try #require(range.contains(kept), "the row below is not strictly inside the range")
-    let count = source.unreadCount
+    let count = source.keptUnread
     let top = try #require(reader.top)
     try #require(source.order(top) != nil, "no post holds the top")
     let topBefore = try #require(reader.sim.offset(of: top))
@@ -223,7 +223,7 @@ extension LoadRowExceptionTests {
     let neighbourMoved = try #require(reader.sim.offset(of: neighbour)) - neighbourBefore
     #expect(neighbourMoved > ContainerSimulation.threshold, "the posts did not land below the row")
     #expect(source.unread.range == range)
-    #expect(source.unreadCount == count + (way == .gapRow ? Gap.olderPosts.count : 0))
+    #expect(source.keptUnread == count + (way == .gapRow ? Gap.olderPosts.count : 0))
     #expect(reader.sim.violations.isEmpty, "\(reader.sim.violations.prefix(3))")
   }
 
@@ -283,7 +283,7 @@ extension LoadRowExceptionTests {
     try #require(source.order(neighbour) == before.lower, "the row below is not the range's lower end")
     try #require(source.unread.lastRead.map { $0 < before.lower } == true, "the reader did not come from above")
     let neighbourBefore = try #require(reader.sim.offset(of: neighbour))
-    let count = source.unreadCount
+    let count = source.keptUnread
 
     #expect(window.tap(reader.row, touching: true) == .older)
 
@@ -299,15 +299,15 @@ extension LoadRowExceptionTests {
     }
     #expect(source.unread.range == HomeUnreadRange(upper: before.upper, lower: read))
     let below = source.rows.compactMap { source.order($0.id) }.filter { !($0 < read) && $0 < before.lower }
-    #expect(source.unreadCount == count - below.count, "\(count) before, \(below.count) read")
+    #expect(source.keptUnread == count - below.count, "\(count) before, \(below.count) read")
     #expect(reader.sim.violations.isEmpty, "\(reader.sim.violations.prefix(3))")
   }
 
-  /// The unread badge's tap reads every post: with the scan row placed again by a jump, as the home replay does, no unread
+  /// The pill's tap reads every post: with the scan row placed again by a jump, as the home replay does, no unread
   /// range is left and the exception runs. Without the tap the unread posts on both sides leave the fill to the usual
   /// rule.
   @Test(arguments: [false, true])
-  func afterTheUnreadBadgesTapTheExceptionRuns(tapped: Bool) throws {
+  func afterThePillsTapTheExceptionRuns(tapped: Bool) throws {
     let reader = try arrive(.flick, mutant: nil)
     defer { reader.sim.tearDown() }
     let source = reader.source
@@ -315,9 +315,9 @@ extension LoadRowExceptionTests {
     try #require(source.unread.range != nil, "the reader left no unread range")
     reader.sim.beginSetup("place")
     if tapped {
-      reader.sim.step(userAction: true) { reader.sim.controller.unreadBadgeTapped() }
+      reader.sim.step(userAction: true) { reader.sim.controller.unreadPillTapped() }
       reader.sim.idle(3)
-      try #require(source.unread.range == nil && source.unreadCount == 0, "the badge's tap left unread posts")
+      try #require(source.unread.range == nil && source.unreadCount == 0, "the pill's tap left unread posts")
     }
     let anchor = TimelineAnchor(rowID: reader.row, offset: reader.visibleHeight * 0.3)
     source.requestRestore(anchor, holdsPosition: false)
@@ -337,4 +337,10 @@ extension LoadRowExceptionTests {
     #expect((abs(moved) <= ContainerSimulation.threshold) == tapped, "\(neighbour.rawValue) moved \(moved) pt")
     #expect(reader.sim.violations.isEmpty, "\(reader.sim.violations.prefix(3))")
   }
+}
+
+extension HomeTimelineSource {
+  /// Every post kept unread, the unread range's included wherever the reader is: the pill leaves the range out once it
+  /// lies below the reader.
+  fileprivate var keptUnread: Int { unread.unreadCount + spanUnreadCount + unread.rangeCount }
 }

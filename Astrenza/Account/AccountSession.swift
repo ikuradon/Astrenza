@@ -93,9 +93,9 @@ final class AccountSession {
       positions: try backend.positionStore(for: account), resolvers: backend.makeResolvers(for: sync))
   }
 
-  /// What a profile reads for the sync running now (decision 0002, "Profiles"): the sync, the store, the events the
-  /// store inserts from now on (subscribed before anything is read) and resolvers of its own. `nil` when the session
-  /// stopped or a restart replaced the sync meanwhile.
+  /// What a profile or a post's detail reads for the sync running now (decision 0002, "Profiles"): the sync, the
+  /// store, the events the store inserts from now on (subscribed before anything is read) and resolvers of its own.
+  /// `nil` when the session stopped or a restart replaced the sync meanwhile.
   func profileInputs() async throws -> ProfileTimelineInputs? {
     let sync = sync
     let stored = await sync.storedEventsCountingMarks()
