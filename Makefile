@@ -93,7 +93,8 @@ test-app:
 # new suite lands there and none is left out. The shard sets TEST_ONLY and TEST_SKIP itself and ignores them.
 #   make test-app-shard SHARD=container|gap-replay|rest
 SHARD ?=
-SHARD_CONTAINER  := AstrenzaTests/ContainerSimulationTests AstrenzaTests/TimelineRowLayoutPolicyTests
+SHARD_CONTAINER  := AstrenzaTests/ContainerSimulationTests AstrenzaTests/TimelineRowLayoutPolicyTests \
+  AstrenzaTests/GapBatchMixTests
 SHARD_GAP_REPLAY := AstrenzaTests/GapLoadSweepTests AstrenzaTests/HomeReplayGapTests AstrenzaTests/ProfileWorkloadTests
 SHARDS := container gap-replay rest
 SHARD_ONLY_container  := $(SHARD_CONTAINER)
@@ -107,22 +108,26 @@ test-app-shard:
 	$(SHARD_CHECK)$(call APP_TESTS,$(SHARD_ONLY_$(SHARD)),$(SHARD_SKIP_$(SHARD)))
 
 # The app unit test suites that drive the timeline container frame by frame or measure its rows: the container
-# simulation, the gap load sweep, the home and profile workloads, the row and profile header layouts and the two home
-# replays. They take most of an app test run. `make test-timeline` runs only them, and `make check` runs the rest of
-# AstrenzaTests.
+# simulation, the gap load sweep, the gap batch mixes, the home and profile workloads, the row and profile header
+# layouts and the two home replays. They take most of an app test run. `make test-timeline` runs only them, and
+# `make check` runs the rest of AstrenzaTests.
 TIMELINE_SUITES := AstrenzaTests/ContainerSimulationTests AstrenzaTests/GapLoadSweepTests \
   AstrenzaTests/HomeWorkloadTests AstrenzaTests/ProfileWorkloadTests AstrenzaTests/TimelineRowLayoutPolicyTests \
-  AstrenzaTests/ProfileLayoutTests AstrenzaTests/HomeReplayTests AstrenzaTests/HomeReplayGapTests
+  AstrenzaTests/ProfileLayoutTests AstrenzaTests/HomeReplayTests AstrenzaTests/HomeReplayGapTests \
+  AstrenzaTests/GapBatchMixTests
 
 # A quicker local loop while working: lint, then the package tests, then the app unit tests without TIMELINE_SUITES
-# (in that order; it stops at the first failure). Local convenience only: CI and the checks before a pull request run
-# every app unit test (`make check` and `make test-timeline` together cover them). Prerequisites rather than nested
-# make calls, so a dry run (`make -n check`) prints the commands without running any.
+# (in that order; it stops at the first failure). Local convenience only: CI runs every app unit test except the checks
+# of the test tools (below); `make check` and `make test-timeline` together cover them all. Prerequisites rather than
+# nested make calls, so a dry run (`make -n check`) prints the commands without running any.
 .PHONY: check test-timeline
 check: TEST_ONLY := AstrenzaTests
 check: TEST_SKIP := $(TIMELINE_SUITES)
 check: lint test-package test-app
 
+# TIMELINE_TOOL_CHECKS also runs the tests that check these suites' own tools (`checksTheTestTools`), which CI leaves
+# out. xcodebuild passes it on without the prefix.
+test-timeline: export TEST_RUNNER_TIMELINE_TOOL_CHECKS := 1
 test-timeline:
 	$(call APP_TESTS,$(TIMELINE_SUITES),)
 

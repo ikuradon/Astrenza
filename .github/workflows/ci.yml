@@ -167,7 +167,7 @@ jobs:
           exit 1
 
       - name: Test app (unit tests, ${{ matrix.shard }} shard)
-        # Each shard takes about 5 minutes to build and 5 to 9 minutes of tests on a hosted runner; the limit leaves
+        # Each shard takes about 8 minutes to build and 10 to 15 minutes of tests on a hosted runner; the limit leaves
         # room for a slow runner and only stops a hung run.
         timeout-minutes: 35
         run: make test-app-shard SHARD=${{ matrix.shard }} DESTINATION="$DESTINATION" RESULT_BUNDLE="$RUNNER_TEMP/TestResults-${{ matrix.shard }}-${{ github.run_id }}-${{ github.run_attempt }}.xcresult"
