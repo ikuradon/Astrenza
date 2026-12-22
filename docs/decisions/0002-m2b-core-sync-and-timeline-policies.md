@@ -810,11 +810,27 @@ Also adopted for the timeline: resolves (profiles, quotes, emoji), not only meas
   a single post passing the top, so the post read last does not say which side they are on. The place of the kept row
   does (`HomeFillEntry`; the nearest post at or below it, or the top stretch's lower edge when the scan row comes first):
   at or below the range's lower end the reader's page is connected to it from below and the lower end moves, so the
-  posts above the reader stay unread; strictly inside the range neither end moves, now or when the same post is
-  reported again. The list names the row it kept with the report after the fill
+  posts above the reader stay unread; strictly inside the range neither end moves with that report, nor when the list
+  reports the same post again before another. The list names the row it kept with the report after the fill
   (`reportReadingAnchor(_:afterFillKeeping:)`), under the upper-half exception and under the older end's usual rule
   alike. `HomeUnreadAfterFillTests` and `LoadRowExceptionTests` require it, on the scan row and on a gap row; the
-  mutant `fillReadAsAScroll` fails them.
+  mutant `fillReadAsAScroll` fails them, and the list's `keptRowOnlyByException` (the kept row named under the exception
+  only) fails the case with the scan row itself at the top.
+  **Known limit: one range holds one stretch.** A reader strictly inside the range has unread posts on both sides, and
+  one range cannot say so once a post between them is read: the next other post read, or a relaunch, whose restore
+  reports the saved post, moves one end to the reader, and the posts never shown on that side count as read, also in the
+  saved state. A fill is one way there (under the usual rule, with the load row itself at the top; the exception does not
+  run then), a jump into the range another. The exact fix is to store several unread stretches instead of one; until
+  then the restore keeps its rule.
+  The reader's place is judged by the span **as the list shows it** (`shownSpan`). A scan read moves the read cursors at
+  its answer, and its last page merges the stretches, but the scan row stands and hides the posts until the batch that
+  lands them: the next tick, a tick of the fill's own, or a momentum's end. From the answer to that batch the span
+  before the read decides, for every scan read, from either end, with a tap token or without: the edge at which a
+  crossing opens the unread range, the place of a kept scan row, the badge's part of the span and the row's count. Judged
+  by the cursors, a reader who passes the row in between would read the posts it still hides. What is loaded, counted
+  and placed next follows the cursors. `HomeUnreadAfterFillTests` require it (the last page and one before it, from both
+  ends, at rest and under a momentum, and a gap row's fill beside a scan page that has not landed); the mutant
+  `readerJudgedByLoadedEdge` fails them.
   There is one range: when the
   marker moves across a second span (a relaunch's window can open one above the range), the older range ends and its
   posts count as read. The jump to newest clears it, and nothing but the marker moving across a span sets it: a trim
@@ -831,9 +847,9 @@ Also adopted for the timeline: resolves (profiles, quotes, emoji), not only meas
   reads the span) and `rangeShrinksFromBelowOnly` (the lower end moves whichever side the reader came from) fail them.
   The badge shows "↑ N" up to 999, then "↑ 999+", and its accessible wording says "N unread", then "999+ unread": a
   capped count is at least the cap, so a sum with one passes 999 and never shows as an exact number. The source keeps
-  the count it has. The scan row's number is the span's total, not its unread part. While an older-end read's posts wait
-  for a tick of their own ("Gap load", the upper-half exception), the row and the badge keep the span as it was before
-  the read, so each post counts once, in the span or as a row.
+  the count it has. The scan row's number is the span's total, not its unread part. Until a scan
+  read's posts land, the row and the badge keep the span as it was before the read (`shownSpan`), so each post counts
+  once, in the span or as a row.
 - **On screen.** While the pill shows new posts the badge is hidden: both would count the same posts side by side, and
   on a 320 pt wide screen the pill with three avatars could reach the badge. The pill's tap acknowledges the new posts
   and shows what waits; the badge then shows every unread post. A pill that shows only "N waiting" and the badge can
@@ -921,8 +937,9 @@ Also adopted for the timeline: resolves (profiles, quotes, emoji), not only meas
   between the row's place and the scan row, around its oldest end, also when they merge the stretches. A late insert
   released in that batch lands where its order puts it, also when the row it waited below left in that batch. A gap entirely inside the span has no row; when a scan load's page makes it
   overlap a stretch, its row is part of what the tap brought too: it lands in the fill's batch (held with it during a
-  momentum), named as filled from the fill's end, not as a late insert. A gap reported after the page returned is a
-  late insert as usual.
+  momentum), named as filled from the fill's end, not as a late insert. A gap first reported
+  after the page returned, but before the batch that lands its posts, lands in that batch the same way when its row
+  sorts among them, also while a momentum holds the fill; one reported after that batch is a late insert (R11).
 - **Tap.** A tap loads the range from the end the list picked ("Which end") through the sync's gap fill
   (`Sync.fillGap(_:end:)`, which returns once its own fill ended and what it stored reached the source: ranges and
   stops carry their fill, so another load running at the same time neither holds nor fails it); the row shows its
@@ -1004,7 +1021,8 @@ Also adopted for the timeline: resolves (profiles, quotes, emoji), not only meas
   given back; another token's fill, ready in the same tick, still gets a tick of its own. What the fill changes changes
   with its posts, in its batch, also when a momentum holds it: the scan row's count, the badge, the scan row leaving
   after the last page, and the gap rows whose place is among those posts or in the range the gap load covered (they are
-  no late inserts meanwhile). Until then the row stays as it was, loading, and a tap on it starts nothing. The list
+  no late inserts meanwhile, nor do they take another shown row's place early: a row such a gap replaces besides the
+  tapped one stays until the fill's batch and leaves in it, named as filled). Until then the row stays as it was, loading, and a tap on it starts nothing. The list
   takes the exception only when all five hold: the batch carries the live token; nothing ended it; the batch applies
   that fill and nothing else (no declared height change, no scroll request); the lower neighbour (the nearest row
   below that stays, not removed, filled or inserted by the batch) exists and shows at least in part between the ruler

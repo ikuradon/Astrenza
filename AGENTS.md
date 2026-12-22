@@ -265,7 +265,9 @@ Every change that moves rows goes through the container's batches. The rules (de
   While it holds, the batch the source applies with that fill alone, labelled with the token, keeps the row's lower
   neighbour when it shows and unread posts would not lie on both sides of the reader there
   (`unreadOnBothSides(keeping:)`), and the row and everything above it move up; else the usual rule. The counts, the
-  scan row and the gap rows in the fill's place change in that batch, never while the fill waits. Never the newer
+  scan row and the gap rows in the fill's place change in that batch, never while the fill waits. From any scan read's
+  answer until its posts land, judge what the reader sees or has read by `shownSpan`, never by the materializer's
+  cursors: they move at the answer, while the scan row still hides the posts. Never the newer
   end, a held fill or a profile. A touch shorter
   than a tick that does not scroll is not seen. With a span, a gap row shows only where it overlaps a loaded stretch,
   clipped at the top stretch's lower edge, one row for a hole across the span; the span's posts are the scan row's. An
