@@ -112,14 +112,9 @@ import TimelineSources
       guard source.index(of: id) != nil else {
         return failedPhase(step, reason: "the relaunched list shows no scan row")
       }
-      let wantsNeighbour = tap == .exception
-      guard
-        let place = await placeScanRow(
-          for: end, showingNeighbour: wantsNeighbour, source: source, window: window, viewport: viewport)
-      else {
-        return failedPhase(step, reason: "the scan row found no place that loads the \(end.rawValue) end")
-      }
-      let pinned = wantsNeighbour ? place.neighbour : nil
+      let (place, problem) = await placeForTap(tap, end: end, source: source, window: window, viewport: viewport)
+      guard let place else { return failedPhase(step, reason: problem) }
+      let pinned = tap == .exception ? place.neighbour : nil
       var spec = ProbePhaseSpec(
         stepIndex: step.index, kind: step.kind, checksSecondaryAnchor: false, viewport: viewport, pinnedTopID: pinned)
       if tap != .plain, let shown = ProbeGeometry.listScrollView(in: window, viewport: viewport) {
@@ -156,6 +151,24 @@ import TimelineSources
       phase.loadTaps = taps
       phase.tapTokens = tokens.record
       return phase
+    }
+
+    /// The scan row placed for the step's tap, or why it is not. For `exception`, the row's lower neighbour shows and every
+    /// post is read: the unread badge is tapped before (`readEveryPost`), and the reading position the placement reported
+    /// left it so (`unreadProblem`).
+    private func placeForTap(
+      _ tap: HomeReplayScanTap, end: HomeLoadEnd, source: HomeTimelineSource, window: UIWindow,
+      viewport: TimelineViewport
+    ) async -> (place: HomeReplayScanPlace?, problem: String) {
+      let excepts = tap == .exception
+      if excepts, let problem = await readEveryPost(of: source, in: window, viewport: viewport) {
+        return (nil, problem)
+      }
+      let found = await placeScanRow(
+        for: end, showingNeighbour: excepts, source: source, window: window, viewport: viewport)
+      guard let place = found else { return (nil, "the scan row found no place that loads the \(end.rawValue) end") }
+      if excepts, let problem = Self.unreadProblem(of: source, keeping: place.neighbour) { return (nil, problem) }
+      return (place, "")
     }
 
     /// The scan step's evidence, taps and tap tokens start empty; an older end's reads wait for scripted ticks.

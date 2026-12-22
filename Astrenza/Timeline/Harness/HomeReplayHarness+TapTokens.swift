@@ -178,6 +178,35 @@ import TimelineSources
         rulerY: Double(viewport.rulerY), bottomY: Double(viewport.maxY))?.frame.rowID
     }
 
+    /// Before the exception step places the scan row: the reader taps the unread badge, through the list as the overlay
+    /// does, so every post is read. The relaunch left unread posts on both sides of the row, where the list keeps the
+    /// usual rule. Unmeasured. Returns why it did not work, once the jump placed the newest post and is over.
+    func readEveryPost(of source: HomeTimelineSource, in window: UIWindow, viewport: TimelineViewport) async -> String?
+    {
+      guard
+        let list = ProbeGeometry.listScrollView(in: window, viewport: viewport)?.delegate
+          as? CollectionTimelineController
+      else { return "no list whose unread badge the reader taps" }
+      list.unreadBadgeTapped()
+      let jumped = await wait(timeout: 3) {
+        guard let newest = source.rowIDs.first(where: { source.post($0) != nil }) else { return false }
+        return source.pendingRestore == nil && source.readingAnchor?.rowID == newest && source.unreadCount == 0
+          && Self.unreadProblem(of: source, keeping: nil) == nil
+      }
+      _ = await wait(frames: 3)
+      await waitForQuiet()
+      return jumped ? nil : "the unread badge's jump did not take effect within 3 s"
+    }
+
+    /// Why the exception could not run although nothing ended its token: an unread range is left, also one the reading
+    /// position reported after the row's placement opened, or the source sees unread posts on both sides of `kept`.
+    static func unreadProblem(of source: HomeTimelineSource, keeping kept: TimelineRowID?) -> String? {
+      guard let saved = source.savedPosition else { return "the list reported no reading position" }
+      if saved.unreadRange != nil { return "an unread range is left after the unread badge's tap" }
+      if let kept, source.unreadOnBothSides(keeping: kept) { return "unread posts lie on both sides of the scan row" }
+      return nil
+    }
+
     /// The scripted ticks between an older-end tap and its read's answer: the read waits until the source asked for it
     /// and `scriptedTicks` frames passed; for `tokenEnded`, an inset change of the list then ends the token, and
     /// `scriptedTicks` more frames pass. Then the read answers.

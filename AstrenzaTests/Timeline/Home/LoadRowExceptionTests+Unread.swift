@@ -259,4 +259,39 @@ extension LoadRowExceptionTests {
     #expect(abs(moved) <= ContainerSimulation.threshold, "\(neighbour.rawValue) moved \(moved) pt")
     #expect(reader.sim.violations.isEmpty, "\(reader.sim.violations.prefix(3))")
   }
+
+  /// The unread badge's tap reads every post: with the scan row placed again by a jump, as the home replay does, no unread
+  /// range is left and the exception runs. Without the tap the unread posts on both sides leave the fill to the usual
+  /// rule.
+  @Test(arguments: [false, true])
+  func afterTheUnreadBadgesTapTheExceptionRuns(tapped: Bool) throws {
+    let reader = try arrive(.flick, mutant: nil)
+    defer { reader.sim.tearDown() }
+    let source = reader.source
+    let heard = Heard(source)
+    try #require(source.unread.range != nil, "the reader left no unread range")
+    reader.sim.beginSetup("place")
+    if tapped {
+      reader.sim.step(userAction: true) { reader.sim.controller.unreadBadgeTapped() }
+      reader.sim.idle(3)
+      try #require(source.unread.range == nil && source.unreadCount == 0, "the badge's tap left unread posts")
+    }
+    let anchor = TimelineAnchor(rowID: reader.row, offset: reader.visibleHeight * 0.3)
+    source.requestRestore(anchor, holdsPosition: false)
+    reader.sim.controller.applyPendingRestore()
+    reader.sim.idle(3)
+    try #require(reader.sim.controller.loadTap(reader.row)?.end == .older, "the row is not in the upper half")
+    #expect((source.unread.range == nil) == tapped, "the placement changed whether a range is left")
+    let neighbour = try reader.neighbour()
+    #expect(source.unreadOnBothSides(keeping: neighbour) == !tapped)
+    let before = try #require(reader.sim.offset(of: neighbour))
+
+    reader.tap()
+
+    let usual: TapTokenUsual? = tapped ? nil : .unreadOnBothSides
+    #expect(heard.fills.map(\.usual) == [usual])
+    let moved = try #require(reader.sim.offset(of: neighbour)) - before
+    #expect((abs(moved) <= ContainerSimulation.threshold) == tapped, "\(neighbour.rawValue) moved \(moved) pt")
+    #expect(reader.sim.violations.isEmpty, "\(reader.sim.violations.prefix(3))")
+  }
 }

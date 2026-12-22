@@ -36,7 +36,8 @@ import TimelineSources
     /// relay A is back (it closes); the relaunch, with more posts above the saved one than its window reads; and taps
     /// on its scan row from each half of the list: the lower half loads the newer end, the upper half the older end,
     /// once with an inset change between the tap and its read (the fill keeps the post at the top) and once with
-    /// nothing between them (the upper-half exception keeps the row right below the scan row).
+    /// nothing between them (the upper-half exception keeps the row right below the scan row). Before that last step the
+    /// reader taps the unread badge, so it starts with every post read.
     static let all = [
       HomeReplayStep(index: 0, kind: .topInserts, action: .read(through: 12_000)),
       HomeReplayStep(index: 1, kind: .drag, action: .drag(distance: -260, duration: 1.0)),
