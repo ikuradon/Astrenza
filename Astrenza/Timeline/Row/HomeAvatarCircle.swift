@@ -10,6 +10,10 @@ import TimelineSources
 struct HomeAvatarCircle: View {
   let author: PublicKey
   let profile: HomeProfile?
+  /// How many of the row's pictures have loaded (`HomeResolved.picturesReady`). Never drawn: the picture comes from the
+  /// image cache, which SwiftUI does not observe, so without a changed value here a picture that loads after the circle
+  /// is on screen would not show. Every view that reads a picture without holding the whole post takes it.
+  let picturesReady: Int
   let size: CGFloat
   /// A tap loads what waits (mobile data mode): the circle shows a load icon, an overlay, so it keeps its size.
   var waiting = false

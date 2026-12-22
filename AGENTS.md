@@ -101,7 +101,7 @@ make build                      # app for the simulator, signing off
 make test-package               # swift test in Packages/AstrenzaKit (macOS); a warning fails it
 make test-app TEST_ONLY=AstrenzaTests/SomeSuite   # app unit tests, one suite; TEST_SKIP excludes one
 make check                      # lint, package tests, app unit tests without the slow timeline suites
-make test-timeline              # the slow timeline suites
+make test-timeline              # the slow timeline suites, with the checks of their own tools (not in CI)
 make test-ui                    # UI tests
 make test-scripts               # tests of the scripts
 make check-release-symbols      # the Release app contains no test or debug module

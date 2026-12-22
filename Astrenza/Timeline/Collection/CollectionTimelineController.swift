@@ -146,6 +146,8 @@ final class CollectionTimelineController: UIViewController {
     applyToken = source.addApplyObserver { [weak self] batch in self?.apply(batch) }
     source.growthHold = self
     source.rowPlacement = self
+    // A first launch: posts of slower relays would otherwise pile up above the first ones, unread.
+    followsTop = source.opensAtNewest && source.readingAnchor == nil
     observeRestoreRequests()
     installRefreshControl()
     startMeasuringAhead()

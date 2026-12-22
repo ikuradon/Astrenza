@@ -115,6 +115,9 @@ public protocol TimelineSource: AnyObject {
   func jumpToNewest()
   /// Whether the list follows the newest post while the user rests at its top (Home; no other list does).
   var followsNewest: Bool { get }
+  /// The list opens without a place to come back to (an account's first launch): it follows the newest post from the
+  /// start, until the user moves it.
+  var opensAtNewest: Bool { get }
   /// The user went to the top of the list, or the list followed a new post there: every post counts as read.
   func reachedNewest()
   /// Rows that late inserts and removals waiting under rule R11 would insert or remove. The app shows no count of them;
@@ -285,6 +288,7 @@ extension TimelineSource {
   public func restoredReferenceEnded(_ reason: RestoredReferenceEnd) {}
   public func jumpToNewest() {}
   public var followsNewest: Bool { false }
+  public var opensAtNewest: Bool { false }
   public func reachedNewest() {}
   public func loadGap(_ id: TimelineRowID, end: HomeLoadEnd) {}
   public func acceptsOlderEnd(for id: TimelineRowID) -> Bool { false }

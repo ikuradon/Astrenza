@@ -188,6 +188,44 @@ struct HomeTimelineModelRequestTests {
     #expect(try positions.homePosition() == saved)
   }
 
+  /// Only a launch without a saved position opens at the newest post; the next one comes back to the post read.
+  @Test func onlyAFirstLaunchOpensAtTheNewestPost() async throws {
+    let positions = MemoryHomePosition()
+    backend.positions = positions
+    let read = note(bob, 200)
+    backend.timelineStore = RecordingStore([note(alice, 300), read, note(alice, 100)])
+    let (session, _) = try await homeSession()
+    let model = HomeTimelineModel(session: session)
+    model.appeared()
+    let (task, shown) = await running(model)
+    let first = try #require(shown)
+    #expect(first.opensAtNewest)
+    first.readingAnchor = TimelineAnchor(rowID: HomeTimelineSource.rowID(read.id), offset: -12)
+    let saved = try #require(first.savedPosition)
+    model.disappeared()
+    await eventually { (try? positions.homePosition()) == saved }
+    task.cancel()
+    await task.value
+    let (relaunched, second) = await running(HomeTimelineModel(session: session))
+    defer { relaunched.cancel() }
+    #expect(try #require(second).opensAtNewest == false)
+    #expect(second?.pendingRestore == first.readingAnchor)
+  }
+
+  /// A position that cannot be read may exist: the launch does not follow, which would mark everything read.
+  @Test func aLaunchWhosePositionCannotBeReadIsNoFirstLaunch() async throws {
+    struct Unreadable: HomePositionStore {
+      func homePosition() throws -> HomeSavedPosition? { throw CancellationError() }
+      func saveHomePosition(_ position: HomeSavedPosition) throws {}
+    }
+    backend.positions = Unreadable()
+    backend.timelineStore = RecordingStore([note(alice, 300)])
+    let (session, _) = try await homeSession()
+    let (task, shown) = await running(HomeTimelineModel(session: session))
+    defer { task.cancel() }
+    #expect(try #require(shown).opensAtNewest == false)
+  }
+
   /// While Home stays on screen the reading position is saved at every step it changed in, and only then.
   @Test func theReadingPositionIsSavedWhileHomeStaysOnScreen() async throws {
     let positions = HeldHomePosition()

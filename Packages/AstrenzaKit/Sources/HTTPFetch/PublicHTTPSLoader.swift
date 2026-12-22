@@ -10,7 +10,7 @@ public enum HTTPSLoadError: Error, Hashable, Sendable {
   /// The host is not a public host name (an IP literal, `localhost`, a local-use name), or it resolves to an address
   /// that is not public (`HostAddress.isPublic`): nothing was asked.
   case notAPublicHost
-  /// The server answered with a redirect, which is never followed.
+  /// The server answered with a redirect, and the load follows none, or no more.
   case redirectRefused
   /// The request failed before an answer (no connection, TLS, a name that does not resolve).
   case network
@@ -27,10 +27,13 @@ public struct HTTPSResource: Sendable, Hashable {
   public let body: Data
   /// The `Content-Type` without parameters, lower-cased (`image/png`), when the server sent one.
   public let mediaType: String?
+  /// The address that answered: the last redirect's target, when the load followed one.
+  public let url: URL?
 
-  public init(body: Data, mediaType: String?) {
+  public init(body: Data, mediaType: String?, url: URL? = nil) {
     self.body = body
     self.mediaType = mediaType
+    self.url = url
   }
 }
 
@@ -40,11 +43,14 @@ public struct HTTPSResource: Sendable, Hashable {
 /// delegate, a size cap per load while the body streams, one deadline for the host check and the request together, no
 /// cookies and no URL cache, so nothing is shared with another session and nothing is kept on disk.
 ///
-/// Redirects are refused rather than checked and followed: the delegate would have to check the next host in its
-/// callback, and a public host that redirects to the local network is exactly what this loader exists to refuse.
+/// The session follows no redirect: a public host that redirects to the local network is exactly what this loader exists
+/// to refuse. A load that may follow some (pictures and link pages, whose usual hosts redirect to their CDN) asks for
+/// the target as for a new URL, with every check above, within the same deadline.
 /// Callers that cache (the image cache) keep their own cache over this loader.
 public final class PublicHTTPSLoader: Sendable {
   public static let defaultTimeout: TimeInterval = 10
+  /// The redirects a picture's or a link page's load follows, one after the other.
+  public static let pictureRedirects = 3
 
   private let userAgent: String
   private let session: URLSession
@@ -95,28 +101,37 @@ public final class PublicHTTPSLoader: Sendable {
     PublicURL.loadable(url)
   }
 
-  /// The body of `url`, at most `maximumSize` bytes. `accept` is the request's `Accept` header. The host check and the
+  /// The body of `url`, at most `maximumSize` bytes. `accept` is the request's `Accept` header, `redirects` how many
+  /// redirects it follows, each target checked as `url` is (none unless the caller says so). The host check and the
   /// request share one deadline: a load that has not finished by then fails with `.timedOut`, whichever step it is in.
   /// The session's own timeouts (the same length, for the request alone) stay as a second bound.
-  public func load(_ url: URL, accept: String, maximumSize: Int) async throws(HTTPSLoadError) -> HTTPSResource {
-    try await load(url, accept: accept, maximumSize: maximumSize, prefixOnly: false)
+  public func load(
+    _ url: URL, accept: String, maximumSize: Int, redirects: Int = 0
+  ) async throws(HTTPSLoadError) -> HTTPSResource {
+    try await load(url, Limits(accept: accept, maximumSize: maximumSize, prefixOnly: false, redirects: redirects))
   }
 
   /// The first `maximumSize` bytes of the body of `url`; the rest is not read (a link preview needs only the page's
   /// head). Every other rule is `load(_:accept:maximumSize:)`'s.
-  public func loadPrefix(_ url: URL, accept: String, maximumSize: Int) async throws(HTTPSLoadError) -> HTTPSResource {
-    try await load(url, accept: accept, maximumSize: maximumSize, prefixOnly: true)
+  public func loadPrefix(
+    _ url: URL, accept: String, maximumSize: Int, redirects: Int = 0
+  ) async throws(HTTPSLoadError) -> HTTPSResource {
+    try await load(url, Limits(accept: accept, maximumSize: maximumSize, prefixOnly: true, redirects: redirects))
   }
 
-  private func load(
-    _ url: URL, accept: String, maximumSize: Int, prefixOnly: Bool
-  ) async throws(HTTPSLoadError) -> HTTPSResource {
-    guard url.scheme?.lowercased() == "https", url.user == nil, url.password == nil else { throw .notHTTPS }
-    guard Self.loadableURL(url) != nil, let host = url.host(percentEncoded: true) else { throw .notAPublicHost }
+  /// What a load asks for and where it stops.
+  private struct Limits {
+    let accept: String
+    let maximumSize: Int
+    let prefixOnly: Bool
+    let redirects: Int
+  }
+
+  private func load(_ url: URL, _ limits: Limits) async throws(HTTPSLoadError) -> HTTPSResource {
     let deadline = deadline
     let outcome = await withTaskGroup(of: Result<HTTPSResource, HTTPSLoadError>?.self) { group in
       group.addTask {
-        await self.checkedLoad(url, host: host, accept: accept, maximumSize: maximumSize, prefixOnly: prefixOnly)
+        await self.checkedLoad(url, limits)
       }
       group.addTask {
         await deadline()
@@ -133,31 +148,45 @@ public final class PublicHTTPSLoader: Sendable {
     return try outcome.get()
   }
 
-  private func checkedLoad(
-    _ url: URL, host: String, accept: String, maximumSize: Int, prefixOnly: Bool
-  ) async -> Result<HTTPSResource, HTTPSLoadError> {
+  private func checkedLoad(_ url: URL, _ limits: Limits) async -> Result<HTTPSResource, HTTPSLoadError> {
+    var url = url
+    var redirects = limits.redirects
     do throws(HTTPSLoadError) {
-      return .success(
-        try await checkedRead(url, host: host, accept: accept, maximumSize: maximumSize, prefixOnly: prefixOnly))
+      while true {
+        switch try await checkedRead(url, limits) {
+        case .resource(let resource): return .success(resource)
+        case .redirect(let target):
+          guard redirects > 0, let target else { return .failure(.redirectRefused) }
+          redirects -= 1
+          url = target
+        }
+      }
     } catch {
       return .failure(error)
     }
   }
 
-  /// The host check, then the request. Cancelling it (the deadline, or the caller) ends either step at once.
-  private func checkedRead(
-    _ url: URL, host: String, accept: String, maximumSize: Int, prefixOnly: Bool
-  ) async throws(HTTPSLoadError) -> HTTPSResource {
+  private enum Answer {
+    case resource(HTTPSResource)
+    /// Where the answer sends the load, unless it names no usable address.
+    case redirect(to: URL?)
+  }
+
+  /// The checks of the URL and its host, then the request. Cancelling it (the deadline, or the caller) ends either step
+  /// at once.
+  private func checkedRead(_ url: URL, _ limits: Limits) async throws(HTTPSLoadError) -> Answer {
+    guard url.scheme?.lowercased() == "https", url.user == nil, url.password == nil else { throw .notHTTPS }
+    guard Self.loadableURL(url) != nil, let host = url.host(percentEncoded: true) else { throw .notAPublicHost }
     switch await checkHost(host) {
     case .publicHost: break
     case .notAPublicName, .resolvesToALocalAddress: throw .notAPublicHost
     case .unresolved: throw .network
     }
     var request = URLRequest(url: url)
-    request.setValue(accept, forHTTPHeaderField: "Accept")
+    request.setValue(limits.accept, forHTTPHeaderField: "Accept")
     request.setValue(userAgent, forHTTPHeaderField: "User-Agent")
     do {
-      return try await read(request, maximumSize: maximumSize, prefixOnly: prefixOnly)
+      return try await read(request, limits)
     } catch let error as HTTPSLoadError {
       throw error
     } catch let error as URLError where error.code == .timedOut {
@@ -184,14 +213,20 @@ public final class PublicHTTPSLoader: Sendable {
   }
 
   /// The body of a 200 HTTPS response, streamed and stopped at the cap: refused past it, or with `prefixOnly` cut there.
-  private func read(_ request: URLRequest, maximumSize: Int, prefixOnly: Bool) async throws -> HTTPSResource {
+  /// A redirect's target is read from the answer, not followed here.
+  private func read(_ request: URLRequest, _ limits: Limits) async throws -> Answer {
+    let (maximumSize, prefixOnly) = (limits.maximumSize, limits.prefixOnly)
     let (bytes, response) = try await session.bytes(for: request)
     func fail(_ error: HTTPSLoadError) -> HTTPSLoadError {
       bytes.task.cancel()
       return error
     }
     guard let http = response as? HTTPURLResponse else { throw fail(.status(0)) }
-    guard !(300..<400).contains(http.statusCode) else { throw fail(.redirectRefused) }
+    if (300..<400).contains(http.statusCode) {
+      bytes.task.cancel()
+      let target = http.value(forHTTPHeaderField: "Location").flatMap { URL(string: $0, relativeTo: request.url) }
+      return .redirect(to: target?.absoluteURL)
+    }
     guard http.statusCode == 200 else { throw fail(.status(http.statusCode)) }
     guard http.url?.scheme?.lowercased() == "https" else { throw fail(.notHTTPS) }
     guard prefixOnly || response.expectedContentLength <= Int64(maximumSize) else { throw fail(.tooLarge) }
@@ -208,7 +243,7 @@ public final class PublicHTTPSLoader: Sendable {
       body.append(byte)
     }
     let mediaType = http.mimeType?.lowercased()
-    return HTTPSResource(body: body, mediaType: mediaType)
+    return .resource(HTTPSResource(body: body, mediaType: mediaType, url: request.url))
   }
 }
 

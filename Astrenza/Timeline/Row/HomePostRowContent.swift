@@ -54,7 +54,8 @@ struct HomePostBlock: View {
       ? post.waitingForAvatarTap(ready: { display.image($0, $1) != nil }, loadable: HomeTimelineSource.isLoadable)
       : []
     HStack(alignment: .top, spacing: 10) {
-      HomeAvatar(author: post.author, profile: post.profile, waiting: waiting)
+      HomeAvatar(
+        author: post.author, profile: post.profile, picturesReady: post.resolved.picturesReady, waiting: waiting)
       VStack(alignment: .leading, spacing: 6) {
         Button {
           actions.openAuthor(post.author)
@@ -62,8 +63,8 @@ struct HomePostBlock: View {
           // The whole line takes the tap: a plain button's label takes it only where it draws, so a tap between the
           // name and the time went to the cell.
           HomeNameLine(
-            author: post.author, profile: post.profile, verified: post.resolved.nip05 == .verified,
-            createdAt: post.createdAt
+            author: post.author, profile: post.profile, picturesReady: post.resolved.picturesReady,
+            verified: post.resolved.nip05 == .verified, createdAt: post.createdAt
           )
           .contentShape(Rectangle())
         }
@@ -106,6 +107,8 @@ struct HomeOpensNote: View {
 struct HomeAvatar: View {
   let author: PublicKey
   let profile: HomeProfile?
+  /// See `HomeAvatarCircle.picturesReady`.
+  let picturesReady: Int
   var waiting: [ResolveJob] = []
   @ScaledMetric(relativeTo: .body) private var size = TimelineLayoutPolicy.avatarSize
   @Environment(\.timelineRowActions) private var actions
@@ -118,8 +121,10 @@ struct HomeAvatar: View {
         for job in waiting { actions.perform(.load(job)) }
       }
     } label: {
-      HomeAvatarCircle(author: author, profile: profile, size: size, waiting: !waiting.isEmpty)
-        .contentShape(Circle())
+      HomeAvatarCircle(
+        author: author, profile: profile, picturesReady: picturesReady, size: size, waiting: !waiting.isEmpty
+      )
+      .contentShape(Circle())
     }
     .buttonStyle(.plain)
     .accessibilityLabel(waiting.isEmpty ? "Open profile" : "Load picture")
@@ -153,6 +158,8 @@ struct HomeRowTime: View {
 private struct HomeNameLine: View {
   let author: PublicKey
   let profile: HomeProfile?
+  /// See `HomeAvatarCircle.picturesReady`: the name draws its custom emoji.
+  let picturesReady: Int
   let verified: Bool
   let createdAt: Int64
   @ScaledMetric(relativeTo: .subheadline) private var height = TimelineLayoutPolicy.nameLineHeight
@@ -274,7 +281,8 @@ private struct HomeLinkCard: View {
     let layout = HomeTimelineSource.layout(of: post).link ?? .plain
     VStack(alignment: .leading, spacing: 0) {
       if case .large(let aspect, _, _) = layout, let image = post.resolved.linkPreview?.image {
-        HomeLinkPicture(url: image, aspect: aspect, open: open)
+        HomeLinkPicture(
+          url: image, aspect: aspect, picturesReady: post.resolved.picturesReady, open: open)
       }
       HStack(alignment: .top, spacing: 0) {
         Button(action: open) {
@@ -337,6 +345,8 @@ private struct HomeLinkCard: View {
 private struct HomeLinkPicture: View {
   let url: String
   let aspect: Int
+  /// See `HomeAvatarCircle.picturesReady`.
+  let picturesReady: Int
   let open: () -> Void
   @Environment(\.timelineRowActions) private var actions
 

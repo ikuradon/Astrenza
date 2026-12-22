@@ -245,7 +245,8 @@ The testing rule, verbatim:
   public-host rule (`RouteDiscovery.usableRelay`, `isPublicHost`): no IP literal, `localhost` or local-use name.
   Everything fetched over HTTP from such a name (NIP-05 and NIP-11 documents, avatars, images) goes through
   `PublicHTTPSLoader`, never `AsyncImage` or a shared session: it also resolves the name and refuses it when any
-  address is not public (`HostAddress.isPublic`), and refuses every redirect. The connection resolves the name again,
+  address is not public (`HostAddress.isPublic`), and its session follows no redirect: a picture or link page load
+  asks for the target itself, checked like the first address; nothing else follows one. The connection resolves the name again,
   so a name whose answer changes in between (DNS rebinding) is a known limit. Relay sockets check the name only and
   refuse every redirect of the upgrade (a relay that redirects does not connect); a `ws` relay gets no NIP-11 document
   (HTTPS only). A relay's or an event's numbers (`created_at`, limits) never trap: saturate or reject them.

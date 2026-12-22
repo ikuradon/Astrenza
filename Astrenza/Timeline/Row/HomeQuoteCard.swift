@@ -81,7 +81,9 @@ private struct HomeQuoteAuthorLine: View {
       }
     } label: {
       HStack(spacing: 4) {
-        HomeAvatarCircle(author: post.author, profile: post.profile, size: avatarSize, waiting: !waiting.isEmpty)
+        HomeAvatarCircle(
+          author: post.author, profile: post.profile, picturesReady: post.resolved.picturesReady, size: avatarSize,
+          waiting: !waiting.isEmpty)
         name
           .font(.footnote.weight(.semibold))
           .lineLimit(1)

@@ -192,41 +192,43 @@ struct HomeWorkloadTests {
   }
 
   /// Each mutant breaks one rule; the workload must catch it on some seed.
-  @Test(arguments: [
-    MutantCase(home: .deletionsAtOnce, expected: .lateChangeOnScreen),
-    MutantCase(home: .boundsFollowDeletions, expected: .lateChangeOnScreen),
-    MutantCase(container: .uncompensated, expected: .anchorMoved),
-    MutantCase(home: .resolveGrowsRow, expected: .undeclaredHeightChange),
-    MutantCase(home: .notFoundCardShrinks, expected: .undeclaredHeightChange),
-    MutantCase(home: .pictureGrowsRow, expected: .undeclaredHeightChange),
-    MutantCase(home: .linkGrowthUndeclared, expected: .undeclaredHeightChange),
-    MutantCase(home: .linkGrowthIgnoresHold, expected: .heightChangedWhileDecelerating),
-    MutantCase(container: .growthUncompensated, expected: .anchorMoved),
-    MutantCase(home: .mediaGrowthUndeclared, expected: .undeclaredHeightChange),
-    MutantCase(home: .mediaGrowthIgnoresHold, expected: .heightChangedWhileDecelerating),
-    // Link pages name nothing, so the only growth left to leave uncompensated is the media boxes' and the reposts'.
-    MutantCase(container: .growthUncompensated, expected: .anchorMoved, only: .media),
-    MutantCase(home: .repostGrowthUndeclared, expected: .undeclaredHeightChange),
-    MutantCase(home: .repostGrowthIgnoresHold, expected: .heightChangedWhileDecelerating),
-    MutantCase(home: .quoteGrowthUndeclared, expected: .undeclaredHeightChange),
-    MutantCase(home: .quoteGrowthIgnoresHold, expected: .heightChangedWhileDecelerating),
-    MutantCase(home: .quoteRevealUndeclared, expected: .undeclaredHeightChange),
-    // Neither pages nor media pictures name a size: the only growth left is the reposts' targets and the quotes' notes.
-    MutantCase(container: .growthUncompensated, expected: .anchorMoved, only: .cards),
-    MutantCase(home: .resolvesWhileMoving, expected: .resolvedWhileMoving),
-    MutantCase(container: .r11Ignored, expected: .lateChangeOnScreen),
-    MutantCase(container: .insertsNotHeld, expected: .structureChangedWhileDecelerating),
-    MutantCase(container: .endShrinkClamped, expected: .anchorMoved),
-    MutantCase(home: .unreadIgnoresReading, expected: .unreadMiscounted),
-    MutantCase(home: .restoreOffByOne, expected: .restoreMissed),
-    MutantCase(home: .fillBelowGap, expected: .gapMisplaced),
-    MutantCase(home: .spanNotCounted, expected: .unreadMiscounted),
-    MutantCase(home: .rowShowsUnread, expected: .scanMissed),
-    MutantCase(home: .spanPostsAsLateInserts, expected: .scanMissed),
-    MutantCase(container: .endByEntryEdge, expected: .scanMissed),
-    MutantCase(container: .olderEndKeepsAbove, expected: .anchorMoved),
-    MutantCase(home: .gapOlderKeepsAbove, expected: .anchorMoved),
-  ])
+  @Test(
+    .checksTheTestTools,
+    arguments: [
+      MutantCase(home: .deletionsAtOnce, expected: .lateChangeOnScreen),
+      MutantCase(home: .boundsFollowDeletions, expected: .lateChangeOnScreen),
+      MutantCase(container: .uncompensated, expected: .anchorMoved),
+      MutantCase(home: .resolveGrowsRow, expected: .undeclaredHeightChange),
+      MutantCase(home: .notFoundCardShrinks, expected: .undeclaredHeightChange),
+      MutantCase(home: .pictureGrowsRow, expected: .undeclaredHeightChange),
+      MutantCase(home: .linkGrowthUndeclared, expected: .undeclaredHeightChange),
+      MutantCase(home: .linkGrowthIgnoresHold, expected: .heightChangedWhileDecelerating),
+      MutantCase(container: .growthUncompensated, expected: .anchorMoved),
+      MutantCase(home: .mediaGrowthUndeclared, expected: .undeclaredHeightChange),
+      MutantCase(home: .mediaGrowthIgnoresHold, expected: .heightChangedWhileDecelerating),
+      // Link pages name nothing, so the only growth left to leave uncompensated is the media boxes' and the reposts'.
+      MutantCase(container: .growthUncompensated, expected: .anchorMoved, only: .media),
+      MutantCase(home: .repostGrowthUndeclared, expected: .undeclaredHeightChange),
+      MutantCase(home: .repostGrowthIgnoresHold, expected: .heightChangedWhileDecelerating),
+      MutantCase(home: .quoteGrowthUndeclared, expected: .undeclaredHeightChange),
+      MutantCase(home: .quoteGrowthIgnoresHold, expected: .heightChangedWhileDecelerating),
+      MutantCase(home: .quoteRevealUndeclared, expected: .undeclaredHeightChange),
+      // Neither pages nor media pictures name a size: the only growth left is the reposts' targets and the quotes' notes.
+      MutantCase(container: .growthUncompensated, expected: .anchorMoved, only: .cards),
+      MutantCase(home: .resolvesWhileMoving, expected: .resolvedWhileMoving),
+      MutantCase(container: .r11Ignored, expected: .lateChangeOnScreen),
+      MutantCase(container: .insertsNotHeld, expected: .structureChangedWhileDecelerating),
+      MutantCase(container: .endShrinkClamped, expected: .anchorMoved),
+      MutantCase(home: .unreadIgnoresReading, expected: .unreadMiscounted),
+      MutantCase(home: .restoreOffByOne, expected: .restoreMissed),
+      MutantCase(home: .fillBelowGap, expected: .gapMisplaced),
+      MutantCase(home: .spanNotCounted, expected: .unreadMiscounted),
+      MutantCase(home: .rowShowsUnread, expected: .scanMissed),
+      MutantCase(home: .spanPostsAsLateInserts, expected: .scanMissed),
+      MutantCase(container: .endByEntryEdge, expected: .scanMissed),
+      MutantCase(container: .olderEndKeepsAbove, expected: .anchorMoved),
+      MutantCase(home: .gapOlderKeepsAbove, expected: .anchorMoved),
+    ])
   func aMutantFailsTheWorkload(_ mutantCase: MutantCase) throws {
     let (mutant, homeMutant, expected) = (mutantCase.container, mutantCase.home, mutantCase.expected)
     var caught: [SimulationViolation.Kind] = []

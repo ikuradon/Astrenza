@@ -3,6 +3,14 @@ import HomeTimeline
 import NostrKit
 import StoreCore
 
+/// What Home opens with (`HomeFeed.restoringWindow(placing:)`).
+public struct HomeOpening: Sendable {
+  public let window: HomeStoreWindow
+  public let restore: HomeRestore?
+  /// No position was ever saved: an account's first launch. Not when one could not be read.
+  public let isFirst: Bool
+}
+
 /// The home timeline's store reads (`HomeStoreReads`), off the main actor (decision 0002, M2b-6b): the first page and
 /// the context of every batch the sync stored run on this actor, on the cooperative pool, so a read never takes a
 /// frame from scrolling; only the materializer's work on what was read runs on the main actor, in the batch's tick.
@@ -31,21 +39,22 @@ public actor HomeFeed {
   /// (or, when the store no longer holds that post, the newest post read), the posts above it and, when those do not
   /// reach the newest post, the newest page with the stored posts between counted (`HomeStoreReads.window`), so the
   /// restore finds its post however many posts are above it. A position that cannot be read is no position: the
-  /// timeline opens at its newest post. `placing`: a rebuild's restore of what its list shows while a fallback holds
+  /// timeline opens at its newest post, but not as a first launch (`HomeOpening.isFirst`). `placing`: a rebuild's restore of what its list shows while a fallback holds
   /// (`HomeTimelineSource.heldRebuildRestore`), read around instead of the saved position, which names the post the
   /// fallback stands in for.
-  public func restoringWindow(placing: HomeRestore? = nil) throws -> (window: HomeStoreWindow, restore: HomeRestore?) {
+  public func restoringWindow(placing: HomeRestore? = nil) throws -> HomeOpening {
     dispatchPrecondition(condition: .notOnQueue(.main))
     if let placing {
       let window = try HomeStoreReads.window(
         store, authors: authors, around: placing.through, marker: placing.marker)
       learnProfiles(window.read.context)
-      return (window, placing)
+      return HomeOpening(window: window, restore: placing, isFirst: false)
     }
-    let saved = (try? positions?.homePosition()).flatMap { $0 }
-    let first = try HomeStoreReads.restoringWindow(store, authors: authors, saved: saved)
+    let saved = Result { try positions?.homePosition() }
+    let first = try HomeStoreReads.restoringWindow(store, authors: authors, saved: try? saved.get())
     learnProfiles(first.window.read.context)
-    return first
+    let isFirst = if case .success(nil) = saved { true } else { false }
+    return HomeOpening(window: first.window, restore: first.restore, isFirst: isFirst)
   }
 
   /// A tap on the scan row: its page and the span's counts after it, in one call (`HomeStoreReads.scan`).

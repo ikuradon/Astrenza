@@ -1,0 +1,67 @@
+import HomeTimeline
+import NostrKit
+import ResolverCore
+import Resolvers
+import SwiftUI
+import Testing
+import UIKit
+
+@testable import Astrenza
+
+/// A picture that loads after its row is on screen shows without the row being made again.
+@MainActor @Suite(.serialized)
+struct HomeLatePictureTests {
+  static let author = HomeFixtures.key(1)
+  static let avatar = "https://media.example.com/avatar.jpg"
+
+  @Test func anAvatarLoadedLateShowsInTheRowOnScreen() throws {
+    let display = ResolverDisplay.shared
+    let saved = (display.images, display.mobileData)
+    defer { (display.images, display.mobileData) = saved }
+    let cache = ImageCache(pixelSizes: ImageCache.appPixelSizes, directory: nil) { _, _ in nil }
+    (display.images, display.mobileData) = (cache, false)
+
+    var home = HomeMaterializer(authors: [Self.author])
+    let note = HomeFixtures.event(Self.author, 100, content: "a note")
+    let profile = HomeFixtures.event(
+      Self.author, 50, kind: 0, content: "{\"name\":\"alice\",\"picture\":\"\(Self.avatar)\"}")
+    _ = home.start([note, profile], cut: false)
+
+    let host = UIHostingController(rootView: HomePostRowContent(post: try #require(home.post(note.id))))
+    let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+    let window = UIWindow(windowScene: scene)
+    window.frame = CGRect(x: 0, y: 0, width: 370, height: 300)
+    window.rootViewController = host
+    window.isHidden = false
+    defer { window.isHidden = true }
+    #expect(!Self.showsThePicture(window))
+
+    cache.keep(HomeResolverLayoutTests.picture(width: 240, height: 240), for: Self.avatar, .avatar)
+    #expect(home.apply([.image(Self.avatar, .avatar)]) == [note.id])
+    host.rootView = HomePostRowContent(post: try #require(home.post(note.id)))
+    #expect(Self.showsThePicture(window))
+  }
+
+  /// Whether enough of what `window` draws has the colour of `HomeResolverLayoutTests.picture`.
+  private static func showsThePicture(_ window: UIWindow) -> Bool {
+    window.layoutIfNeeded()
+    let (width, height) = (Int(window.bounds.width), Int(window.bounds.height))
+    let format = UIGraphicsImageRendererFormat()
+    format.scale = 1
+    let drawn = UIGraphicsImageRenderer(size: window.bounds.size, format: format).image { _ in
+      window.drawHierarchy(in: window.bounds, afterScreenUpdates: true)
+    }
+    var pixels = [UInt8](repeating: 0, count: width * height * 4)
+    guard let image = drawn.cgImage, let space = CGColorSpace(name: CGColorSpace.sRGB),
+      let context = CGContext(
+        data: &pixels, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4, space: space,
+        bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
+    else { return false }
+    context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
+    let matching = stride(from: 0, to: pixels.count, by: 4).filter { index in
+      abs(Int(pixels[index]) - 204) < 12 && abs(Int(pixels[index + 1]) - 77) < 12
+        && abs(Int(pixels[index + 2]) - 51) < 12
+    }
+    return matching.count > 400
+  }
+}

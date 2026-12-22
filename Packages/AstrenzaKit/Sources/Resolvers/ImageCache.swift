@@ -82,7 +82,10 @@ public final class ImageCache: Sendable {
       .appending(path: "ResolverImages", directoryHint: .isDirectory)
     return ImageCache(pixelSizes: pixelSizes, directory: directory) { (url, maximumSize) -> Download in
       do {
-        return .bytes(try await loader.load(url, accept: "image/*", maximumSize: maximumSize).body)
+        return .bytes(
+          try await loader.load(
+            url, accept: "image/*", maximumSize: maximumSize, redirects: PublicHTTPSLoader.pictureRedirects
+          ).body)
       } catch HTTPSLoadError.tooLarge {
         return .tooLarge
       } catch {
@@ -92,11 +95,11 @@ public final class ImageCache: Sendable {
   }
 
   /// The largest download for a picture of `use`. An avatar and a custom emoji become small thumbnails, so an avatar
-  /// gets 1 MiB and an emoji, drawn the size of a glyph, 256 KiB; a media or link preview picture gets the image
-  /// loader's 8 MiB.
+  /// gets 4 MiB (many people's avatar is the photo as their phone took it, over 1 MiB) and an emoji, drawn the size of a
+  /// glyph, 256 KiB; a media or link preview picture gets the image loader's 8 MiB.
   public static func maximumDownload(_ use: ImageUse) -> Int {
     switch use {
-    case .avatar: 1 << 20
+    case .avatar: 4 << 20
     case .emoji: 256 << 10
     case .media, .mediaCell, .preview: PublicImageLoader.maximumSize
     }

@@ -51,7 +51,8 @@ private struct PostDetailAuthor: View {
       ? post.waitingForAvatarTap(ready: { display.image($0, $1) != nil }, loadable: HomeTimelineSource.isLoadable)
       : []
     HStack(spacing: 10) {
-      HomeAvatar(author: post.author, profile: post.profile, waiting: waiting)
+      HomeAvatar(
+        author: post.author, profile: post.profile, picturesReady: post.resolved.picturesReady, waiting: waiting)
       Button {
         actions.openAuthor(post.author)
       } label: {

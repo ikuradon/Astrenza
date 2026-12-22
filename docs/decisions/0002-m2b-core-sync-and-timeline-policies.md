@@ -209,12 +209,14 @@ Read-only npub accounts (M2b) have no signer, so AUTH cannot complete: the state
   host rule. Each loader has its own ephemeral `URLSession`: HTTPS only (no user information in the URL), the host
   checked before anything is asked (the host rule below), every redirect refused by the session's
   delegate (the redirect response fails the load, the target is never asked), a size cap per load while the body
-  streams (8 MiB for an image, 1 MiB for an avatar, 256 KiB for a custom emoji, 64 KiB for a NIP-05 document, 256 KiB
+  streams (8 MiB for an image, 4 MiB for an avatar, 256 KiB for a custom emoji, 64 KiB for a NIP-05 document, 256 KiB
   for a NIP-11 document) and on a declared `Content-Length`, one 10 s deadline for the host check and the request together
   (a load that has not finished by then fails as `timedOut`, in either step; the session's own 10 s timeouts for the
-  request stay as a second bound), no cookies, credentials or URL cache. Redirects are refused, not checked and
-  followed: a public host that redirects into the local network is what the rule exists to stop, and the cost is that
-  an image behind a redirect does not load.
+  request stay as a second bound), no cookies, credentials or URL cache. The session never follows a redirect: a public
+  host that redirects into the local network is what the rule exists to stop. Pictures and link pages may follow three,
+  because the usual media hosts send to their CDN (without it none of their pictures showed): the loader reads the
+  target from the answer and asks for it as for a new URL, with the HTTPS and host checks above, in the same deadline.
+  NIP-05 (which forbids redirects) and NIP-11 documents follow none.
   Errors carry no text. Images decode as thumbnails sized for the box that shows them (ImageIO), never the full image:
   an image drawn to fill a square box (an avatar) is decoded so that its shorter side covers the box, since fitting
   its longer side into the box would leave filling to scale it up, and its longer side is at most 4 times the box's
@@ -877,7 +879,9 @@ Also adopted for the timeline: resolves (profiles, quotes, emoji), not only meas
   - *When it starts.* When a move of the user's has ended with the first row at the ruler: a drag, a fling, the pill, a
     tap on the status bar, a pull to refresh once its band closed (`settleFollow`, at the start of every momentum poll).
     Never from the offset alone: a relaunch that restores the newest post rests at the top too, and keeps it. A pull
-    that brought posts leaves the list below them (they keep the place), so it does not follow.
+    that brought posts leaves the list below them (they keep the place), so it does not follow. The one start without
+    a move of the user's is an account's first launch, which has no place to come back to (`opensAtNewest`): the slower
+    relays' posts come in above the first ones, and the list would otherwise open some sixty posts below the newest.
   - *When it ends.* When the user scrolls away, taps a load row or opens a picture full screen, when Home leaves the
     screen, and when the app goes to the background: hours later the list would otherwise skip, and mark read,
     everything that came in meanwhile.
@@ -1608,7 +1612,8 @@ each a declared height change of the row ("Content-sized rows").
   other nests the text once per run and SwiftUI resolves the nesting recursively (a note of 1,200 emoji overflowed
   the main thread's stack).
 - **Link previews.** The first link of a note gets a card. A page is
-  read through the public loader: HTTPS and a public host, no redirect, `text/html` only, its first 256 KiB, 5 s.
+  read through the public loader: HTTPS and a public host, redirects checked, `text/html` only, its first 1 MiB (YouTube names its preview after some
+  830 KiB), 5 s.
   `OpenGraph` scans the bytes of the head, with no JavaScript and no web view, for `og:title` (else `<title>`),
   `og:description` (else the `description` meta tag) and `og:image` (an absolute HTTPS URL, or one relative to the
   page) with the `og:image:width` and `og:image:height` the page states for that image; the title and the description
@@ -1667,7 +1672,7 @@ each a declared height change of the row ("Content-sized rows").
   not by the state the job started in: if the mode turned to Wi-Fi or the user tapped the picture while the cache was
   read, the job starts again and downloads; else it is refused and not asked again until the mode changes (the timeline
   then sends its window again) or the user taps it. In every mode a row has one avatar and at most 20 different emoji in
-  its name and 20 in its text (it keeps only those, whatever the event tagged), and a download is refused past 1 MiB for
+  its name and 20 in its text (it keeps only those, whatever the event tagged), and a download is refused past 4 MiB for
   an avatar and past 256 KiB for an emoji, drawn the size of a glyph (8 MiB for a media or preview picture).
 - **TL-1 proof.** A layout test per resolver (`HomeResolverLayoutTests`: profile, NIP-05, avatar, emoji, media, preview,
   mobile data and all together; for a quote's small card and a repost's placeholder every state: not found, failed,
