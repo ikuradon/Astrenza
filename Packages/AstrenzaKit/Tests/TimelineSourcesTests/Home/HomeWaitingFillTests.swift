@@ -174,13 +174,14 @@ struct HomeWaitingFillTests {
     #expect(try notes.windowProblems(source).isEmpty)
   }
 
-  /// A read whose token ended before it returned has no tick of its own: its counts show with its posts in that tick.
+  /// A read whose token ended before it returned has no tick of its own: its posts land in the next tick, and its counts
+  /// show with them, not at the answer.
   @Test func aReadWithoutALiveTokenShowsItsCountsWithItsPosts() throws {
     let (source, recorder) = try open()
     source.loadRowTapped(Token.tap(Self.scan, .older, token: 1))
     source.tapTokenEnded(1, reason: .touch)
     source.loadGap(Self.scan, end: .older)
-    #expect(source.span.waiting == nil)
+    #expect(source.scanContent() == HomeScan(count: 250, load: .loading) && source.spanUnreadCount == 250)
     source.tick(now: 2)
     #expect(recorder.batches.last?.filledGaps.contains(Self.scan) == true)
     #expect(scan(source) == HomeScan(count: 150))

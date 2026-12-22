@@ -112,7 +112,7 @@ extension HomeTimelineSource {
   func takeTokenFill(_ work: HomeTickWork, fresh: inout HomeHeldWork) -> HomeTokenFill? {
     tapTokens.givenBack = nil
     tapTokens.label = nil
-    if tapTokens.fill != nil { reserveGapsForTokenFill(now: currentTime) }
+    if tapTokens.fill != nil { reserveGapsForWaitingFills(now: currentTime) }
     guard let fill = tapTokens.fill else { return nil }
     tapTokens.fill = nil
     let alone =
@@ -142,7 +142,7 @@ extension HomeTimelineSource {
   }
 
   /// The live token's fill, alone in its tick: its posts, its row's removal or update, the gap rows its page makes show
-  /// or moves, and the gap rows that take a gap row's place; nothing else this tick took or released. The batch carries
+  /// or moves, the gap rows that take a gap row's place, and the other rows those replace; nothing else this tick took or released. The batch carries
   /// the token, so the list may keep the row's lower neighbour in place (the upper-half exception).
   func applyTokenFill(_ fill: HomeTokenFill, now: Double) {
     var work = HomeTickWork()
@@ -156,6 +156,7 @@ extension HomeTimelineSource {
     }
     queueFill(fresh, &work, now: now)
     if case .gap(_, let lower) = fill { queueFilledGapRow(lower, row: row, &work, now: now) }
+    queueReplacedGapRows(by: fill, &work)
     var builder = HomeBatchBuilder()
     insertTopAndFill(&work, &builder)
     applyGapRows(work, &builder)

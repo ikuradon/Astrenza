@@ -159,7 +159,7 @@ extension HomeTimelineSource {
     }
     guard let order = order(anchor.rowID), mutant != .unreadIgnoresReading, !holds || mutant == .fallbackMarksRead
     else { return }
-    let spanEdge = materializer.shape.span == nil || mutant == .rangeIgnored ? nil : materializer.shape.top.lower
+    let spanEdge = mutant == .rangeIgnored ? nil : readerSpanEdge
     let entry = mutant == .fillReadAsAScroll ? nil : tapTokens.kept.flatMap(fillEntry)
     _ = unread.read(
       order, spanEdge: spanEdge, entry: entry, fromBelowOnly: mutant == .rangeShrinksFromBelowOnly)

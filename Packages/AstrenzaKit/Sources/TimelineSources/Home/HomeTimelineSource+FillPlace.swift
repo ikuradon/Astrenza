@@ -32,16 +32,15 @@ extension HomeTimelineSource {
   }
 
   /// Where the kept row stands among the posts: its post's order (also of a post whose deletion waits), or for a row that
-  /// is no post the nearest post's below it. The scan row on the way stands for the unloaded posts right below the top
-  /// stretch, so it is that stretch's edge, not the next post shown. With no post below, the oldest post shown while
+  /// is no post the nearest post's below it. The scan row on the way stands for the posts it hides right below the top
+  /// stretch, also those a read loaded that have not landed yet, so it is that stretch's edge as the list shows it
+  /// (`readerSpanEdge`), not the next post shown. With no post below, the oldest post shown while
   /// older ones stay in the store (the range may reach into them), else the end of the timeline.
   private func placeOfKept(_ kept: TimelineRowID) -> HomeOrder {
     if let index = index(of: kept) {
       for row in rows[index...] {
         if let order = order(row.id) { return order }
-        if row.id == Self.scanRowID, materializer.shape.span != nil, let edge = materializer.shape.top.lower {
-          return edge
-        }
+        if row.id == Self.scanRowID, let edge = readerSpanEdge { return edge }
       }
     }
     let oldest = materializer.closed ? rows.last { order($0.id) != nil }.flatMap { order($0.id) } : nil

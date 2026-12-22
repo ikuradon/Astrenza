@@ -178,9 +178,12 @@ public enum HomeTimelineMutant: String, Sendable {
   /// The scan row and the badge show an older-end read's counts from its answer on, while its posts wait for their tick:
   /// the badge drops by posts nobody read, and the row takes a second tap.
   case waitingScanShowsItsCounts
-  /// A gap reported in the place of an older-end load that waits for its tick is a late insert: off screen its row
-  /// applies a tick before the fill.
+  /// A gap reported in the place of a fill that has not landed yet is a late insert, or takes another shown row's place at
+  /// once: its row applies before the fill, or waits under R11 after it.
   case waitingFillsGapsLate
+  /// The reader's place is judged by the read cursors as a scan read left them, while the scan row still hides the
+  /// posts it brought: the last page leaves no edge, a newer end's page moves it down, and posts nobody saw are read.
+  case readerJudgedByLoadedEdge
 
   #if DEBUG
     /// The break of the window's reads this mutant is (`HomeWindowMutant`), if any.

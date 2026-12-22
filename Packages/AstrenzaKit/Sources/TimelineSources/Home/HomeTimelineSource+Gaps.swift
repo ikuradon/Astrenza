@@ -170,9 +170,11 @@ extension HomeTimelineSource {
     let gaps = visibleGaps()
     let shown = Set(rows.lazy.compactMap { HomeGap.lowerBound(of: $0.id) })
     let holds = growthHold?.holdsStructure() ?? false
-    carryMovedGaps(gaps, shown: shown)
-    let carried = carryGaps(gaps, shown: shown, holds: holds, &work, now: now)
-    let reserved = reserveGapsForTokenFill(now: now)
+    // Before any gap takes a shown row's place: one that lands with a waiting fill does not take it in this batch.
+    let reserved = reserveGapsForWaitingFills(scanLands: work.filledGaps.contains(Self.scanRowID), now: now)
+    let unreserved = gaps.filter { !reserved.contains($0.key) }
+    carryMovedGaps(unreserved, shown: shown)
+    let carried = carryGaps(unreserved, shown: shown, holds: holds, &work, now: now)
     let (waiting, removing) = waitingGapChanges()
     for lower in gaps.keys.sorted()
     where !shown.contains(lower) && !waiting.contains(lower) && !carried.contains(lower)
@@ -184,6 +186,8 @@ extension HomeTimelineSource {
     for lower in shown.sorted() {
       let id = gapRowID(lowerBound: lower)
       guard let gap = gaps[lower] else {
+        // A row one of those gaps replaces leaves with it (`queueReplacedGapRows`).
+        guard !isReplaced(id, by: reserved, gaps) else { continue }
         queueGone(id, gaps: gaps, waiting: removing.contains(id), &work, now: now)
         continue
       }

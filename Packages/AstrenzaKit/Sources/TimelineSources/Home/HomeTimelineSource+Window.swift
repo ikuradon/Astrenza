@@ -96,12 +96,13 @@ struct HomeSpanState {
   var countRequest = 0
   /// Scan reads that returned and wait for the next tick.
   var fills: [HomeScanFill] = []
-  /// The span before an older-end read of a live tap token, until its fill applies.
-  var waiting: HomeWaitingScan?
+  /// The span as it was before a scan read whose posts have not landed yet (they wait for the next tick, for a tick of
+  /// their own, or for a momentum's end): what the list still shows (`shownSpan`).
+  var waiting: HomeShownSpan?
   /// The tap token of the tap that started the running read.
   var readToken: Int?
-  /// The gaps, by lower bound, whose rows a returned scan fill brings (`scanLoaded`), until it applies: they are no
-  /// late inserts meanwhile.
+  /// The gaps, by lower bound, whose rows a returned scan fill brings (`scanLoaded`, `reserveGapsForScanFill`), until it
+  /// applies: they are no late inserts meanwhile.
   var exposedGaps: Set<Int64> = []
   /// The gap rows an older-end scan read moved, until its fill applies (`settleScanFill`): each sorts where it shows (at
   /// the top stretch's lower edge), so what lands meanwhile lands among rows in order.
@@ -137,26 +138,23 @@ extension HomeTimelineSource {
     unread.started(newest: materializer.order.first)
   }
 
-  /// The scan row's model now: its count (`spanTotal`; the `rowShowsUnread` mutant shows the span's unread posts) and
-  /// its load; while an older-end read's posts wait for their tick, as before the read, loading (`HomeWaitingScan`).
+  /// The scan row's model now: its count (the `rowShowsUnread` mutant shows the span's unread posts) and its load; while
+  /// a read's posts wait for the batch that lands them, as before the read, loading (`shownSpan`).
   func scanContent() -> HomeScan {
-    let total = span.waiting?.total ?? materializer.shape.span?.total ?? 0
+    let total = shownSpan?.total ?? 0
     return HomeScan(
       count: mutant == .rowShowsUnread ? spanUnreadCount : total, load: span.waiting == nil ? span.load : .loading)
   }
 
   /// The span's posts the unread badge counts: none while the read marker is at or above the top stretch's lower edge
   /// (the reader passed the row: every post behind it is older), all of them while it is at or below the lower
-  /// stretch's upper edge, else the count read with the marker. Not after the jump to newest. While an older-end read's
-  /// posts wait for their tick, the span before the read (`HomeWaitingScan`). The `spanNotCounted` mutant counts none.
+  /// stretch's upper edge, else the count read with the marker. Not after the jump to newest. The span is the one the
+  /// list shows (`shownSpan`). The `spanNotCounted` mutant counts none.
   var spanUnreadCount: Int {
-    let (waiting, shape) = (span.waiting, materializer.shape)
-    guard mutant != .spanNotCounted, let total = waiting?.total ?? shape.span?.total, let marker = unread.marker,
-      let above = waiting?.above ?? shape.top.lower, let below = waiting?.below ?? shape.lower?.upper
-    else { return 0 }
-    if !(above < marker) { return 0 }
-    if !(marker < below) { return total }
-    return min(waiting?.unread ?? span.unread, total)
+    guard mutant != .spanNotCounted, let shown = shownSpan, let marker = unread.marker else { return 0 }
+    if !(shown.above < marker) { return 0 }
+    if !(marker < shown.below) { return shown.total }
+    return min(shown.unread, shown.total)
   }
 
   /// The user tapped the scan row: the next page of the span loads from `end`, unless a load runs or the posts of the last
@@ -195,10 +193,11 @@ extension HomeTimelineSource {
   ///
   /// A gap the sync reports entirely inside the span has no row. When the page makes it overlap a stretch, its row is
   /// part of what the tap brought too: it lands in the fill's batch, named as filled from the fill's end
-  /// (`insertExposedGaps`), and is no late insert meanwhile.
+  /// (`insertExposedGaps`), and is no late insert meanwhile; so is one first reported before that batch
+  /// (`reserveGapsForScanFill`).
   public func scanLoaded(_ read: HomeScanRead) {
     guard materializer.shape.read(of: .span) != nil else { return }
-    noteWaitingScan(read)
+    noteWaitingScan()
     let edge = gapRowsAtTopEdge()
     let edgeGaps = read.request.end == .newer && mutant != .scanNewerNamesOnlyScan ? edge : []
     let shown = ([Self.scanRowID] + edge).compactMap { id in sortKey(id).map { (id, $0) } }
@@ -307,8 +306,8 @@ extension HomeTimelineSource {
   }
 
   /// The scan row in this tick's batch: inserted with the first rows; removed when a fill merged the stretches (named
-  /// as filled); else updated in place when its count or load changed (its height stays). While an older-end read's posts
-  /// wait for their tick it neither leaves nor changes its count.
+  /// as filled); else updated in place when its count or load changed (its height stays). While a read's posts wait for
+  /// the batch that lands them it neither leaves nor changes its count.
   func applyScanRow(_ work: HomeTickWork, _ builder: inout HomeBatchBuilder) {
     let shown = modelsByID[Self.scanRowID]
     if span.waiting != nil {
