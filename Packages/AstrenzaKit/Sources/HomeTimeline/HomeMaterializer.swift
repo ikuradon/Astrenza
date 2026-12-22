@@ -70,7 +70,8 @@ public struct HomeUpdate: Hashable, Sendable {
 ///   results and quote card are kept like a post's; every rule that reaches a post reaches it too. So does every rule
 ///   reach the note a quote card draws (`HomeCardNote.post`), a row's or a repost's target's.
 public struct HomeMaterializer: Sendable {
-  public let authors: Set<PublicKey>
+  /// Whose notes are posts; `nil`: anyone's (a conversation is not made of the people one follows).
+  public let authors: Set<PublicKey>?
   /// Rows of the window before it closes with a gap row.
   public let rowCap: Int
   /// Notes that reply to another note (NIP-10) are posts; false: they are left out (a profile's "Posts" tab, decision
@@ -116,7 +117,7 @@ public struct HomeMaterializer: Sendable {
 
   public static let defaultRowCap = 500
 
-  public init(authors: Set<PublicKey>, rowCap: Int = Self.defaultRowCap, includesReplies: Bool = true) {
+  public init(authors: Set<PublicKey>?, rowCap: Int = Self.defaultRowCap, includesReplies: Bool = true) {
     self.authors = authors
     self.rowCap = rowCap
     self.includesReplies = includesReplies
@@ -194,7 +195,7 @@ public struct HomeMaterializer: Sendable {
 
   /// The notes and reposts of the home authors among `events`, in timeline order.
   func candidates(_ events: [Event]) -> [Event] {
-    events.filter { ($0.kind == 1 || $0.kind == 6) && authors.contains($0.pubkey) }.sorted {
+    events.filter { ($0.kind == 1 || $0.kind == 6) && (authors?.contains($0.pubkey) ?? true) }.sorted {
       HomeOrder(createdAt: $0.createdAt, id: $0.id) < HomeOrder(createdAt: $1.createdAt, id: $1.id)
     }
   }

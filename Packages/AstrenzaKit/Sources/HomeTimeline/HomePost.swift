@@ -288,6 +288,16 @@ public struct HomePost: Hashable, Sendable, Identifiable {
     }
   }
 
+  /// The post without the cover of its content warning, once the user tapped it: its text and media draw, and the
+  /// resolvers load what they show.
+  public func uncovered() -> HomePost {
+    var post = HomePost(
+      id: id, author: author, createdAt: createdAt, text: text, body: body, link: link, quote: quote, profile: profile,
+      emoji: emoji, card: card)
+    post.resolved = resolved
+    return post
+  }
+
   /// The repost's target, when the post is a repost.
   public var repostTarget: EventID? {
     if case .repost(let target, _, _) = body { return target }

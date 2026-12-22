@@ -1,0 +1,160 @@
+import HomeTimeline
+import NostrKit
+import Observation
+import ResolverCore
+import SyncCore
+
+/// What a post's detail draws: the order of the conversation (`PostThread`) and each note as a post, with its profile,
+/// its cards and what the resolvers brought (`HomeMaterializer`, the rules Home's rows have). It holds the notes last
+/// read from the store (`PostThreadFeed`) and tells its own resolvers which rows are on screen.
+@MainActor @Observable
+public final class PostThreadSource {
+  /// `nil` until the store was read.
+  public private(set) var thread: PostThread?
+  private var materializer = HomeMaterializer(authors: nil, rowCap: .max)
+  /// The user tapped the opened post's content warning.
+  private var revealed = false
+  @ObservationIgnored private var read: PostThreadRead?
+  @ObservationIgnored private var lookups: [EventID: PostThread.Missing] = [:]
+  /// The authors drawn: a newer profile of one changes a row.
+  @ObservationIgnored private var authors: Set<PublicKey> = []
+  @ObservationIgnored private let links: HomeLinkMemory?
+  @ObservationIgnored private let pictureReady: (String, ImageUse) -> Bool
+  /// Where the rows' needs go; `nil`: rows show stored profiles only.
+  @ObservationIgnored public var resolverFeed: (any HomeResolverFeed)?
+  @ObservationIgnored private var requests = HomeResolveWindow()
+  @ObservationIgnored private var onScreen: Set<EventID> = []
+  @ObservationIgnored private var windowWaits = false
+
+  /// `links`: the link pages and picture sizes the account's other lists learned (`HomeLinkMemory`).
+  public init(links: HomeLinkMemory? = nil, pictureReady: @escaping (String, ImageUse) -> Bool = { _, _ in false }) {
+    self.links = links
+    self.pictureReady = pictureReady
+    if let links { _ = materializer.apply(links.known) }
+  }
+
+  /// The post as its row draws it; `nil` when its place shows none.
+  public func post(_ id: EventID) -> HomePost? {
+    let post = materializer.post(id)
+    return revealed && id == thread?.opened.id ? post?.uncovered() : post
+  }
+
+  /// The author of the opened post, once it is stored: who the replies are written to.
+  public var openedAuthor: PublicKey? { (read?.opened).flatMap { read?.notes[$0]?.pubkey } }
+
+  /// The stored notes of the conversation the replies may answer: the opened post, then its replies.
+  public var answerable: [EventID] {
+    guard let thread else { return [] }
+    return ([thread.opened] + thread.replies).map(\.id).filter { read?.notes[$0] != nil }
+  }
+
+  // MARK: The store
+
+  public func take(_ read: PostThreadRead) {
+    guard read.number > self.read?.number ?? 0 else { return }
+    self.read = read
+    authors = Set(read.notes.values.map(\.pubkey) + read.context.map(\.pubkey))
+    _ = materializer.ingest(Array(read.notes.values), context: read.context)
+    arrange()
+    windowChanged()
+  }
+
+  /// A batch the store inserted changes this conversation: a reply or a deletion naming a note of it, a note it waits
+  /// for, or a profile of an author in it. Anything does before the first read, which the batch may be newer than.
+  public func touches(_ batch: [Event]) -> Bool {
+    guard let read, let thread else { return !batch.isEmpty }
+    return batch.contains { event in
+      if thread.wanted[event.id] != nil || materializer.waitsForCard(event.id) { return true }
+      switch event.kind {
+      case 0, 5: return authors.contains(event.pubkey)
+      case 1:
+        return event.tags.contains { tag in
+          guard tag.name == "e", let id = tag.value.flatMap(EventID.init(hex:)) else { return false }
+          return read.notes[id] != nil || thread.wanted[id] != nil
+        }
+      default: return false
+      }
+    }
+  }
+
+  private func arrange() {
+    guard let read else { return }
+    let next = PostThread(
+      opened: read.opened, notes: read.notes, deleted: Set(read.notes.keys.filter(materializer.isRemoved)),
+      lookups: lookups)
+    if next != thread { thread = next }
+  }
+
+  // MARK: Lookups
+
+  /// These notes are asked for (again): their places show that.
+  public func lookupBegan(_ ids: [EventID]) {
+    for id in ids { lookups[id] = nil }
+    arrange()
+  }
+
+  /// How a lookup ended; a note it found shows from the store.
+  public func lookupEnded(_ result: NoteLookupResult) {
+    for id in result.failed { lookups[id] = .failed }
+    for id in result.notFound { lookups[id] = .notFound }
+    arrange()
+  }
+
+  // MARK: Rows
+
+  /// A row's tap that changes the screen itself; a load goes to its resolvers.
+  public func perform(_ action: TimelineRowAction) {
+    switch action {
+    case .load(let job): resolverFeed?.send(.tapped(job))
+    case .revealQuote(let id):
+      _ = materializer.revealQuote(of: id)
+      windowChanged()
+    case .expandBio, .showTab: break
+    }
+  }
+
+  /// The opened post's content warning was tapped.
+  public func reveal() {
+    revealed = true
+    windowChanged()
+  }
+
+  public func appeared(_ id: EventID) {
+    onScreen.insert(id)
+    windowChanged()
+  }
+
+  public func disappeared(_ id: EventID) {
+    onScreen.remove(id)
+    windowChanged()
+  }
+
+  // MARK: Resolvers
+
+  /// What the resolvers brought: a badge, a picture, a link's page, or how a card's lookup ended.
+  public func receive(resolved results: [ResolveResult]) {
+    requests.received(results)
+    links?.record(results)
+    if !materializer.apply(results).isEmpty { windowChanged() }
+  }
+
+  /// The rows on screen changed, or what they need: their jobs go out once in this turn of the main actor, however many
+  /// rows a scroll or a read changed.
+  private func windowChanged() {
+    guard resolverFeed != nil, !windowWaits else { return }
+    windowWaits = true
+    Task {
+      windowWaits = false
+      sendWindow()
+    }
+  }
+
+  private func sendWindow() {
+    guard let resolverFeed, let thread else { return }
+    let posts = (thread.parents + [thread.opened] + thread.replies).map(\.id).filter(onScreen.contains).compactMap(post)
+    let jobs = requests.jobs(
+      visible: posts, ahead: [], ready: pictureReady, loadable: HomeTimelineSource.isLoadable)
+    resolverFeed.send(
+      .window(visible: jobs.visible, ahead: []), noteHints: HomeTimelineSource.noteHints(of: posts))
+  }
+}

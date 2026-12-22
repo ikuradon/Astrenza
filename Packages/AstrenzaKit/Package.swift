@@ -100,8 +100,8 @@ var targets: [Target] = [
   .testTarget(
     name: "TimelineSourcesTests",
     dependencies: [
-      "TimelineSources", "HomeTimeline", "NostrKit", "NostrTestSupport", "ResolverCore", "StoreCore", "SyncCore",
-      "TimelineRows",
+      "TimelineSources", "HomeTimeline", "NostrKit", "NostrTestSupport", "RelayCore", "ResolverCore", "StoreCore",
+      "SyncCore", "TimelineRows",
     ]),
   // In-memory NIP-01 relay with fault injection (test support, decision 0002). No product of its own; it reaches the
   // app project only inside the debug harness product (`DebugTimelineWorld`, test bundles only).

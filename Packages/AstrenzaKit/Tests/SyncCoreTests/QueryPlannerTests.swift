@@ -93,6 +93,24 @@ struct QueryPlannerTests {
     #expect(plan.first?.authors == [Self.alice.publicKey, Self.bob.publicKey])
   }
 
+  /// The answers to a post: the own read relays, then the relays its author reads (not the ones it writes to), each
+  /// asked for the whole query once; only the own ones in "own relays" mode.
+  @Test func aQueryForAnswersAlsoReadsWhereTheRecipientReads() {
+    let list = Self.alice.sign(
+      createdAt: 1_000, kind: 10_002,
+      tags: [
+        ["r", Self.relayA.string, "write"], ["r", Self.relayB.string, "read"], ["r", Self.relayC.string],
+        ["r", Self.own.string], ["r", Self.index.string],
+      ], content: "")
+    var input = Self.input([], lists: [list])
+    input.recipients = [Self.alice.publicKey, Self.bob.publicKey]
+    let plan = QueryPlanner.plan(input)
+    #expect(plan.map(\.relay) == [Self.own, Self.relayB, Self.relayC])
+    #expect(plan.allSatisfy { $0.authors.isEmpty })
+    input.mode = .ownRelays
+    #expect(QueryPlanner.plan(input).map(\.relay) == [Self.own])
+  }
+
   /// At most three relays per author, two in mobile data mode, open ones first.
   @Test func theRelayLimitKeepsOpenRelaysFirst() {
     let list = Self.relayList(
