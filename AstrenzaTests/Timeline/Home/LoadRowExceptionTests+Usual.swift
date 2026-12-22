@@ -112,32 +112,4 @@ extension LoadRowExceptionTests {
     #expect(list.sim.exceptionHolds == 0)
     #expect(list.sim.violations.isEmpty, "\(list.sim.violations.prefix(3))")
   }
-
-  /// A profile list's gap row tapped in the upper half loads its newer end and creates no token: its posts land above
-  /// the row and the post at the top stays within 1 pt. The `profileFillTakesException` mutant accepts the older end,
-  /// and its fill takes the exception.
-  @Test(arguments: [nil, HomeTimelineMutant.profileFillTakesException])
-  func aProfileListTakesNoException(homeMutant: HomeTimelineMutant?) throws {
-    let list = List(profile: true, homeMutant: homeMutant)
-    defer { list.sim.tearDown() }
-    try #require(try list.place(.upperHalf) == .older, "the row a quarter down is not in the upper half")
-    let anchor = try #require(list.anchor)
-    try #require(anchor != Gap.gapID, "the gap row is the row the list keeps in place")
-    let before = try #require(list.sim.offset(of: anchor))
-    list.tap()
-    #expect((list.sim.controller.tapToken != nil) == (homeMutant != nil))
-    let posts = (0..<6).map { Gap.post(Gap.alice, 53_000 - 250 * Int64($0)) }
-    list.deliver(posts)
-    list.end(gaps: [Gap.left])
-    list.sim.idle(4)
-
-    let moved = try #require(list.sim.offset(of: anchor)) - before
-    if homeMutant != nil {
-      #expect(list.sim.exceptionHolds == 1 && moved < -ContainerSimulation.threshold, "the mutant took no exception")
-      return
-    }
-    #expect(abs(moved) <= ContainerSimulation.threshold, "\(anchor.rawValue) moved \(moved) pt")
-    #expect(list.sim.exceptionHolds == 0)
-    #expect(list.sim.violations.isEmpty, "\(list.sim.violations.prefix(3))")
-  }
 }

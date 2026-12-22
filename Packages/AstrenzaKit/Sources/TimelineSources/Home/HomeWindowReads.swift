@@ -7,10 +7,14 @@ public struct HomeStoreWindow: Sendable {
   public var read: HomeWindowRead
   /// The span's stored posts newer than the read marker, counted after the pages (capped like `read.spanTotal`).
   public var spanUnread: Int
+  /// The second of the post it was read around: the saved one, else the newest, never later than the read (`nil`: the
+  /// store holds none). The end of the list goes on from there (`HomeTimelineSource+End.swift`).
+  public var place: Int64?
 
-  public init(read: HomeWindowRead, spanUnread: Int = 0) {
+  public init(read: HomeWindowRead, spanUnread: Int = 0, place: Int64? = nil) {
     self.read = read
     self.spanUnread = spanUnread
+    self.place = place
   }
 
   /// Every post read, newest first, the newest page first.
@@ -89,5 +93,33 @@ public struct HomeRangeCountRequest: Hashable, Sendable {
   public init(range: HomeUnreadRange, number: Int) {
     self.range = range
     self.number = number
+  }
+}
+
+/// The end of the list asks the store for its next page: the posts below the lowest one read, down to `floor`.
+public struct HomeOlderRequest: Hashable, Sendable {
+  /// `nil`: no post was read yet.
+  public let below: HomeOrder?
+  public let floor: Int64?
+  /// Which request this is.
+  public let number: Int
+
+  public init(below: HomeOrder?, floor: Int64?, number: Int) {
+    self.below = below
+    self.floor = floor
+    self.number = number
+  }
+}
+
+/// A page of older posts, newest first, with its context; `reachedEnd`: the store holds no more down to the floor.
+public struct HomeOlderPage: Sendable {
+  public var events: [Event]
+  public var context: [Event]
+  public var reachedEnd: Bool
+
+  public init(events: [Event], context: [Event], reachedEnd: Bool) {
+    self.events = events
+    self.context = context
+    self.reachedEnd = reachedEnd
   }
 }

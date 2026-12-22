@@ -97,7 +97,7 @@ struct HomeTimelineModelTests {
   let alice = TestSigner(label: "model-alice")
   let bob = TestSigner(label: "model-bob")
 
-  private func note(_ signer: TestSigner, _ second: Int64) -> Event {
+  func note(_ signer: TestSigner, _ second: Int64) -> Event {
     signer.sign(createdAt: second, kind: 1, content: "note \(second)")
   }
 
@@ -106,7 +106,7 @@ struct HomeTimelineModelTests {
   }
 
   /// A session whose home sync started, with alice and bob as its authors.
-  private func homeSession() async throws -> (AccountSession, FakeSync) {
+  func homeSession() async throws -> (AccountSession, FakeSync) {
     let session = try AccountSession(account: FixtureData.account, backend: backend)
     await session.start()
     let sync = try #require(backend.lastSync)
@@ -118,7 +118,7 @@ struct HomeTimelineModelTests {
   }
 
   /// Runs the model as Home's task does, until its source (another than `previous`) shows the first page.
-  private func running(_ model: HomeTimelineModel, after previous: HomeTimelineSource? = nil) async -> (
+  func running(_ model: HomeTimelineModel, after previous: HomeTimelineSource? = nil) async -> (
     Task<Void, Never>, HomeTimelineSource?
   ) {
     let task = Task { await model.run() }
@@ -127,8 +127,6 @@ struct HomeTimelineModelTests {
     source.tick(now: 1)
     return (task, source)
   }
-
-  private func ids(_ source: HomeTimelineSource) -> [TimelineRowID] { source.rowIDs }
 
   @Test func theStoreReadsRunOffTheMainActor() async throws {
     let store = RecordingStore([note(alice, 100), note(bob, 200), profile(bob, 10, "Bob")])

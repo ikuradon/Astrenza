@@ -56,6 +56,14 @@ public actor HomeFeed {
     return read
   }
 
+  /// The next page at the end of the list (`HomeStoreReads.older`).
+  public func older(_ request: HomeOlderRequest) throws -> HomeOlderPage {
+    dispatchPrecondition(condition: .notOnQueue(.main))
+    let page = try HomeStoreReads.older(store, authors: authors, request: request) { knownProfiles.contains($0) }
+    learnProfiles(page.context)
+    return page
+  }
+
   /// The span's counts read again (`HomeStoreReads.spanCounts`).
   public func spanCounts(_ request: HomeSpanCountRequest) throws -> HomeSpanCounts {
     dispatchPrecondition(condition: .notOnQueue(.main))

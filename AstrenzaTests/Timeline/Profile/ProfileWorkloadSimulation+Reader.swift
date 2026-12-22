@@ -1,10 +1,11 @@
 import CoreGraphics
+import DebugTimelineWorld
 import TimelineSpikeKit
 
 @testable import Astrenza
 @testable import TimelineSources
 
-/// The profile workload's reader: seeded motions and the exercises (the bio, the pill, the end row, back to the top).
+/// The profile workload's reader: seeded motions and the exercises (the bio, what waits, the end row, back to the top).
 extension ProfileWorkloadSimulation {
   func read() {
     sim.begin("read", moving: false)
@@ -118,11 +119,17 @@ extension ProfileWorkloadSimulation {
     }
   }
 
-  /// The pill's tap: every waiting late change applies now (a user action). Where its removals leave less content below
-  /// the screen's top than the screen shows (the anchored post and the posts below it removed, near the end row), the
-  /// container keeps the offset with end space, so the rows left stay where they are like anywhere else.
-  func tapPill() {
-    sim.begin("pill", moving: false)
+  /// A pull's request: every waiting late change applies now (a user action). Where its removals leave less content
+  /// below the screen's top than the screen shows (the anchored post and the posts below it removed, near the end row),
+  /// the container keeps the offset with end space, so the rows left stay where they are like anywhere else. The first
+  /// one of a run sets that up: at the end of the list, with the two lowest posts on screen deleted.
+  func showWaiting() {
+    if tally.pillTapsAtTheEnd == 0 {
+      dragToEnd(speed: 150)
+      let lowest = sim.visibleRows().compactMap { source.post($0.rowID)?.id }.suffix(2)
+      frame { source.receive([HomeFixtures.deletion(Self.author, World.epoch, of: Array(lowest))]) }
+    }
+    sim.begin("show waiting", moving: false)
     guard source.waitingLateCount > 0 else {
       frames(10)
       return
@@ -133,18 +140,17 @@ extension ProfileWorkloadSimulation {
     frames(10)
   }
 
-  /// The end row's tap when it is tappable, after a fast drag down to it.
+  /// A fast drag down to the end row, and its tap when a page failed or nothing older was found.
   func tapEnd() {
     if !onScreen(HomeTimelineSource.gapRowID) { dragToEnd(speed: 150) }
     sim.begin("end", moving: false)
     guard onScreen(HomeTimelineSource.gapRowID),
-      case .profileEnd(let end) = source.row(HomeTimelineSource.gapRowID)?.content, end.isTappable,
+      case .end(let end) = source.row(HomeTimelineSource.gapRowID)?.content, end.isTappable,
       pageDue == nil
     else {
       frames(10)
       return
     }
-    pagesAsked += 1
     tally.endTaps += 1
     frame(userAction: true) { source.loadGap(HomeTimelineSource.gapRowID) }
     frames(10)

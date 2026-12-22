@@ -142,11 +142,11 @@ struct ProfileLayoutTests {
 
   @Test(arguments: sizes, widths)
   func theEndRowKeepsItsHeightInEveryState(size: DynamicTypeSize, width: CGFloat) {
-    let states: [ProfileEnd] = [
+    let states: [TimelineEnd] = [
       .loading, .more, .failed(String(repeating: "A reason long enough to wrap twice on a phone ", count: 4)),
-      .exhausted, .capped,
+      .exhausted, .quiet(downTo: 1_700_000_000, partly: true),
     ]
-    let heights = states.map { Self.height(.profileEnd($0), width: width, size: size) }
+    let heights = states.map { Self.height(.end($0), width: width, size: size) }
     #expect(Set(heights).count == 1, "width \(width), \(size): \(zip(states, heights).map { "\($0) \($1)" })")
   }
 

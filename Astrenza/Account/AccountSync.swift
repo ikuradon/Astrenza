@@ -22,6 +22,9 @@ protocol AccountSync: AnyObject, Sendable {
   /// how it ended; like `refresh()`, an empty batch in the stored events marks the end of what it stored before it
   /// returns (`GapFillResult.mark`).
   func fillGap(_ range: ClosedRange<Int64>, end: GapEnd) async -> GapFillResult
+  /// The next slice of time at Home's end (decision 0002, "End slices"): what the relays hold of it is stored before it
+  /// returns. `below`: the lowest post shown, for the count of posts it brought; nil counts all of the slice.
+  func loadOlder(through: Int64, span: Int64, tapped: Bool, below: TimelineCursor?) async -> EndSliceResult
   /// The home timeline's authors (the follows discovery found), once discovery finished.
   func homeAuthors() async -> [PublicKey]?
   /// The resolvers' kind 0 lookup (decision 0002, "Resolvers"): asks the open relays for these authors' profiles, and
@@ -55,6 +58,11 @@ extension Sync: AccountSync {}
 extension AccountSync {
   /// A sync without an automatic backfill has nothing to leave alone.
   func setGapsOnScreen(_ ranges: [ClosedRange<Int64>]) async {}
+
+  /// A sync without relays to ask: Home ends at what the store holds.
+  func loadOlder(through: Int64, span: Int64, tapped: Bool, below: TimelineCursor?) async -> EndSliceResult {
+    EndSliceResult(slice: (through - span)...through, outcome: .noRelay)
+  }
 
   /// A sync without relays to ask (the fixtures make no resolvers): every note fails.
   func lookUpNotes(_ ids: [EventID], hints: [EventID: NoteHints], tapped: Bool) async -> NoteLookupResult {

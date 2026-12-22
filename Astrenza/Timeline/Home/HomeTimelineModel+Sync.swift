@@ -45,8 +45,8 @@ extension HomeTimelineModel {
     source.tick(now: now())
   }
 
-  /// The gap rows follow the sync's gaps, and the resolvers and the rows its mobile data mode (R7), told `mobileData`
-  /// already.
+  /// The gap rows and the end follow the sync's state, and the resolvers and the rows its mobile data mode (R7), told
+  /// `mobileData` already.
   static func follow(
     _ sync: any AccountSync, into source: HomeTimelineSource, mobileData told: Bool
   ) -> Task<Void, Never> {
@@ -54,6 +54,7 @@ extension HomeTimelineModel {
       var mobileData = told
       for await state in await sync.states() {
         source?.showGaps(state.gaps, unreachable: state.unreachableGaps)
+        source?.setEndConditions(endConditions(state))
         guard state.mobileData != mobileData else { continue }
         mobileData = state.mobileData
         ResolverDisplay.shared.mobileData = mobileData
@@ -78,6 +79,7 @@ extension HomeTimelineModel {
   /// the first window on.
   static func show(_ first: SyncState, on source: HomeTimelineSource) {
     source.showGaps(first.gaps, unreachable: first.unreachableGaps)
+    source.setEndConditions(endConditions(first))
     ResolverDisplay.shared.mobileData = first.mobileData
     source.setMobileData(first.mobileData)
   }

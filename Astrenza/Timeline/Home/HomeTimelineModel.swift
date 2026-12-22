@@ -316,6 +316,7 @@ final class HomeTimelineModel {
       }
     }
     Self.readSpan(of: source, from: feed)
+    Self.loadOlder(on: source, from: feed, sync: inputs.sync)
     return source
   }
 

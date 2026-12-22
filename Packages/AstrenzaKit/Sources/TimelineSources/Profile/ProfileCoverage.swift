@@ -3,8 +3,9 @@ import StoreCore
 import SyncCore
 
 /// What a profile list shows from the coverage of the author's posts (decision 0002, "Profiles"): the shown floor, the
-/// gap rows and the end row's state. Pure: the profile's model reads the coverage (`Sync.queryCoverage`) when the list
-/// is built and after each of its queries ended, and hands it here; the profile workload does the same with its own.
+/// stretches whose posts may be missing and the end row's state. Pure: the profile's model reads the coverage
+/// (`Sync.queryCoverage`) when the list is built and after each of its queries ended, and hands it here; the profile
+/// workload does the same with its own.
 public struct ProfileCoverage {
   /// The shown floor S: the lowest covered point. The author's stored posts older than the second below it wait until
   /// it falls; `nil` while nothing is covered (every stored post shows). It only falls: a retention or a withdrawal
@@ -13,7 +14,7 @@ public struct ProfileCoverage {
   /// The covered ranges this list has read, merged: a range read once stays, so a coverage that shrinks later makes no
   /// hole the list shows (nothing proved posts missing there).
   private(set) var covered: [ClosedRange<Int64>] = []
-  /// The `profileFloorRises` and `profileNoCutGap` mutants.
+  /// The `profileFloorRises` mutant.
   let mutant: HomeTimelineMutant?
 
   public init(mutant: HomeTimelineMutant? = nil) {
@@ -59,16 +60,16 @@ public struct ProfileCoverage {
   /// Whether a post of this time shows now.
   public func shows(_ time: Int64) -> Bool { shownFrom.map { time >= $0 } ?? true }
 
-  /// The gap rows, by range: the holes of the coverage from the newest post shown below the floor's cut second (a
-  /// newest page cut short above older shown posts), else from the floor or the oldest post shown, whichever is newer,
-  /// up to the top of the coverage. Above the top nothing is proven, so no gap row is ever there; below the floor the
-  /// end row stands for the rest. `shown`: the times of the posts the list holds.
-  public func gaps(shown: [Int64]) -> [ClosedRange<Int64>] {
+  /// The stretches between shown posts whose posts may be missing: the holes of the coverage from the newest post shown
+  /// below the floor's cut second (a newest page cut short above older shown posts), else from the floor or the oldest
+  /// post shown, whichever is newer, up to the top of the coverage. Above the top nothing is proven; below the floor
+  /// the older pages load the rest. `shown`: the times of the posts the list holds.
+  public func holes(shown: [Int64]) -> [ClosedRange<Int64>] {
     guard let top = covered.last?.upperBound, let floor, let from = shownFrom, let oldest = shown.min() else {
       return []
     }
     let low: Int64
-    if let below = shown.filter({ $0 < from }).max(), mutant != .profileNoCutGap {
+    if let below = shown.filter({ $0 < from }).max() {
       low = below + 1
     } else {
       low = max(floor, oldest)
@@ -81,7 +82,7 @@ public struct ProfileCoverage {
   /// posts found" once the coverage reaches the query's floor and the last load it stands for ended complete
   /// (`complete`: one relay's empty answer claims the whole window while another's was cut short), else "Load older
   /// posts".
-  public func end(loading: Bool, failure: String?, complete: Bool) -> ProfileEnd {
+  public func end(loading: Bool, failure: String?, complete: Bool) -> TimelineEnd {
     if loading { return .loading }
     if let failure { return .failed(failure) }
     if complete, let floor, floor <= ProfileCoverage.queryFloor { return .exhausted }
@@ -91,7 +92,7 @@ public struct ProfileCoverage {
   /// The oldest second a profile's queries page.
   public static let queryFloor: Int64 = 0
 
-  /// Why a query of the author's posts failed, for the end row or the gap row it ran for; `nil` when it did not:
+  /// Why a query of the author's posts failed, for the end row; `nil` when it did not:
   /// it ended complete, or brought coverage (`grew`) though partial. Without a network path it failed whatever it
   /// brought, since it asked nothing.
   public static func failure(_ end: QueryEnd, grew: Bool) -> String? {

@@ -49,10 +49,9 @@ extension HomeTimelineSource {
   }
 
   convenience init(
-    profile header: ProfileHeader, tab: ProfileListTab, rowCap: Int = HomeMaterializer.defaultRowCap,
-    mutant: HomeTimelineMutant? = nil
+    profile header: ProfileHeader, tab: ProfileListTab, mutant: HomeTimelineMutant? = nil
   ) {
-    self.init(profile: header, tab: tab, rowCap: rowCap, mutant: mutant, host: .manual())
+    self.init(profile: header, tab: tab, mutant: mutant, host: .manual())
   }
 }
 

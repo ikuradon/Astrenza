@@ -20,16 +20,16 @@ public enum TimelineRowContent: Sendable {
   case homeScan(HomeScan)
   /// The header of a profile list (decision 0002, "Profiles"): a fixed height but for the bio the user opens.
   case profileHeader(ProfileHeaderRow)
-  /// The last row of a profile list, which loads older posts when tapped; a fixed height whatever its state.
-  case profileEnd(ProfileEnd)
+  /// The last row of a list that loads older posts by itself: what that is doing now; a fixed height whatever it says.
+  case end(TimelineEnd)
 }
 
 extension TimelineRowContent {
-  /// A post someone reads, not a row the list adds around the posts (a gap row, a profile's header or end row).
+  /// A post someone reads, not a row the list adds around the posts (a gap row, a profile's header, the end row).
   public var isPost: Bool {
     switch self {
     case .synthetic, .post: true
-    case .gap, .homeGap, .homeScan, .profileHeader, .profileEnd: false
+    case .gap, .homeGap, .homeScan, .profileHeader, .end: false
     }
   }
 }
@@ -118,6 +118,8 @@ public protocol TimelineSource: AnyObject {
   var newPostAuthors: [TimelineAuthorIdentity] { get }
   /// Rows that late inserts and removals waiting under rule R11 would insert or remove ("N waiting").
   var waitingLateCount: Int { get }
+  /// The pill shows both counts over the list; a list without it shows what waits at a pull.
+  var showsPill: Bool { get }
   func acknowledgeNewPosts()
   /// The user asks to see what waits (the pill's tap): every waiting late change applies in the next batch.
   func showWaitingChanges()
@@ -283,6 +285,7 @@ extension TimelineSource {
     set {}  // swiftlint:disable:this unused_setter_value
   }
   public var unreadCount: Int { 0 }
+  public var showsPill: Bool { true }
   public func restoredReferenceEnded(_ reason: RestoredReferenceEnd) {}
   public func jumpToNewest() {}
   public func loadGap(_ id: TimelineRowID, end: HomeLoadEnd) {}

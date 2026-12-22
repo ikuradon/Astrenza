@@ -62,8 +62,8 @@ struct TimelineRowView: View {
       HomeScanRowContent(id: row.id, scan: scan)
     case .profileHeader(let header):
       ProfileHeaderRowContent(row: header)
-    case .profileEnd(let end):
-      ProfileEndRowContent(id: row.id, end: end)
+    case .end(let end):
+      TimelineEndRowContent(id: row.id, end: end)
     }
   }
 }

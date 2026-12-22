@@ -32,11 +32,13 @@ struct CollectionTimelineList: View {
     )
     .accessibilityIdentifier("timeline.list")
     .overlay(alignment: .top) {
-      TimelinePendingPill(
-        newCount: source.newPostsCount, waitingCount: source.waitingLateCount, authors: source.newPostAuthors,
-        hidden: scrollDirection.isScrollingDown
-      ) {
-        overlayTarget.list?.pendingPillTapped()
+      if source.showsPill {
+        TimelinePendingPill(
+          newCount: source.newPostsCount, waitingCount: source.waitingLateCount, authors: source.newPostAuthors,
+          hidden: scrollDirection.isScrollingDown
+        ) {
+          overlayTarget.list?.pendingPillTapped()
+        }
       }
     }
     .overlay(alignment: .topTrailing) {

@@ -50,20 +50,14 @@ public struct HomeWindowShape: Hashable, Sendable {
     case unloaded
   }
 
-  /// What loads the tail. `idle` while nothing does.
-  public enum EndLoader: Hashable, Sendable {
-    case idle
-  }
-
   /// The part below the lowest stretch.
   public struct Tail: Hashable, Sendable {
     public internal(set) var state: TailState = .exhausted
     /// The read of the tail that runs.
     public internal(set) var read: HomePartRead?
-    /// The time appends below an exhausted tail reach (the home floor of the run); `nil`: appends are accepted down to
-    /// any time.
+    /// The oldest second the list shows so far; `nil`: any. What is stored below it gets no row until a read of the
+    /// tail lowers it (`beginRead(of:end:floor:)`).
     public internal(set) var appendFloor: Int64?
-    public internal(set) var loader: EndLoader = .idle
   }
 
   struct Split: Hashable, Sendable {
@@ -108,12 +102,19 @@ public struct HomeWindowShape: Hashable, Sendable {
 public struct HomePartRead: Hashable, Sendable {
   /// The end the read loads; a tail read loads its newer end.
   public let end: HomeLoadEnd
+  /// A tail read: the oldest second it reads, the append floor once it applied; `nil`: any.
+  let floor: Int64?
   var parked: [EventID: Parked] = [:]
 
   struct Parked: Hashable, Sendable {
     let event: Event
     /// The events of its batch its cards can show (a quote's note, a repost's target and that target's quote).
     let notes: [EventID: Event]
+  }
+
+  init(end: HomeLoadEnd, floor: Int64? = nil) {
+    self.end = end
+    self.floor = floor
   }
 
   /// The posts waiting for the read, in id order.

@@ -9,8 +9,9 @@ extension HomeTimelineSource {
   func gapPlacement(_ range: ClosedRange<Int64>) -> (key: HomeRowKey, loads: ClosedRange<Int64>)? {
     let natural = HomeGapKeys.key(range.lowerBound)
     let shape = materializer.shape
-    // The edge the tail faces: the oldest post shown while older posts stay in the store, else none.
-    let tailEdge = materializer.closed ? materializer.order.last : nil
+    // The edge the tail faces: the oldest post shown while older posts stay in the store, else the oldest second the
+    // list shows, if any (`HomeEndState.floor`).
+    let tailEdge = materializer.closed ? materializer.order.last : shape.tail.appendFloor.map(HomeGapKeys.key)
     var stretches: [(upper: HomeOrder?, lower: HomeOrder?)] = []
     if let below = shape.lower?.upper {
       stretches = [(below, tailEdge), (nil, shape.top.lower)]

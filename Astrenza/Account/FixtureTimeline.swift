@@ -143,6 +143,13 @@
       }
     }
 
+    /// The posts the relays hold in the two days before the stored ones, ten minutes apart.
+    static func older(in slice: ClosedRange<Int64>) -> [Event] {
+      (1...288).map { ($0, start - Int64($0) * 600) }.filter { slice.contains($0.1) }.map { number, time in
+        note(5_000 + number, author: 2 + number % 12, at: time, words: 6 + (number * 7) % 30)
+      }
+    }
+
     static func note(_ number: Int, author: Int, at time: Int64, words: Int) -> Event {
       let text = (0..<words).map { "word\($0 + 1)" }.joined(separator: " ")
       return event(author: author, at: time, kind: 1, tags: [], content: "Synthetic note \(number): \(text)")

@@ -69,13 +69,15 @@ Every change that moves rows goes through the container's batches. The rules (de
   during the pull's bounce, or the lift's bounce) ends with `scrollViewDidEndDecelerating`; and a list that has rested
   for `closingSettlePolls` frames ends it whatever UIKit reported. A finger on the list keeps the closing until the
   lift.
-  Otherwise, during a drag a declared growth applies at once, compensated (`HomeTimelineSource.growthWaits` is the one place that says when growth waits). Not held: an older page appended below the last row, and a row's first measurement just before it
-  scrolls into view (`ensureMeasured()`), which must have its height before it shows. The decision is latched per
-  momentum (and per closing band): deciding per frame releases held growth mid-fling, which stutters.
+  Otherwise, during a drag a declared growth applies at once, compensated (`HomeTimelineSource.growthWaits` is the one
+  place that says when growth waits). Not held: an older page, which lands below the last post and above the end row
+  (its batch names every row below that post in `filledGaps`), and a row's first measurement just before it scrolls into
+  view (`ensureMeasured()`), which must have its height before it shows. The decision is latched per momentum (and per
+  closing band): deciding per frame releases held growth mid-fling, which stutters.
 - **A removed anchor is replaced in place.** The next surviving row below takes the removed row's top, unless no
   post is left below and the nearest post above would end at or above the ruler where the rows then stand (with no
   row between them: the removed top is at or above the ruler), or every row left below would end at or above the ruler
-  there (a closed window's gap row, a profile's end row): then the nearest post above takes the ruler and those rows
+  there (the end row, a gap row above it): then the nearest post above takes the ruler and those rows
   follow it, or with no post above the first of them does. When posts are left below but none would reach below the
   ruler there while the rows below them would, the post left nearest the ruler takes it. With none below, the nearest row above takes the removed
   row's top, or the ruler when it would end above the ruler there; when that row is a gap row and the removed top is

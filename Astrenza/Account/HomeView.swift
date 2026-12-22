@@ -16,14 +16,6 @@ struct HomeView: View {
         // A restarted sync's source is another list: the list never keeps a stopped source.
         CollectionTimelineList(source: source)
           .id(ObjectIdentifier(source))
-          .overlay {
-            if source.rows.isEmpty {
-              Text("No posts stored yet. Pull to refresh.")
-                .foregroundStyle(.secondary)
-                .allowsHitTesting(false)
-                .accessibilityIdentifier("home.empty")
-            }
-          }
       } else if Self.showsLoadingCard(session.state) {
         VStack(spacing: 12) {
           ProgressView()

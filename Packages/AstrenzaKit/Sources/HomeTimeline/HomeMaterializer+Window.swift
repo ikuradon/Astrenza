@@ -82,7 +82,7 @@ extension HomeMaterializer {
   }
 
   /// A stored post the sync delivered: a top insert, a late insert, appended below an exhausted tail (until the row
-  /// cap or the append floor closes it), or no row: in the span or below an unloaded tail it is left to the read of
+  /// cap closes it), or no row: in the span, below an unloaded tail or below the append floor it is left to the read of
   /// that part, and parked while one runs.
   mutating func accept(_ event: Event, bounds: Bounds, batch: [EventID: Event], _ update: inout HomeUpdate) {
     guard posts[event.id] == nil, !removed.contains(event.id), includesReplies || !Self.isReply(event),
@@ -99,13 +99,13 @@ extension HomeMaterializer {
       update.spanTouched = true
       park(event, batch: batch, in: .span)
     case .tail:
-      guard !closed else {
+      let belowFloor = shape.tail.appendFloor.map { post.createdAt < $0 } ?? false
+      guard !closed, !belowFloor else {
         update.tailTouched = true
         park(event, batch: batch, in: .tail)
         return
       }
-      let belowFloor = shape.tail.appendFloor.map { post.createdAt < $0 } ?? false
-      guard order.count < rowCap, !belowFloor else {
+      guard order.count < rowCap else {
         shape.tail.state = .unloaded
         update.appendsGap = true
         update.tailTouched = true
@@ -200,22 +200,31 @@ extension HomeMaterializer {
     return false
   }
 
-  /// The home floor of the run: appends below an exhausted tail reach down to this second and no further (the tail
-  /// becomes unloaded); `nil`, the default: no floor.
+  /// The oldest second the list shows: a stored post below it gets no row until a read of the tail lowers the floor.
+  /// `nil`, the default: no floor.
   public mutating func setAppendFloor(_ second: Int64?) {
     shape.tail.appendFloor = second
   }
 
   /// A read of `part` starts, loading `end` (a tail read loads its newer end): posts classified into the part park
   /// until it applies or fails. Returns false, starting nothing, when the part is not unloaded or a read of it runs.
-  public mutating func beginRead(of part: HomeWindowPart, end: HomeLoadEnd = .newer) -> Bool {
+  /// `floor`: the oldest second a tail read reads, the append floor once it applied. A floor below the one now makes
+  /// the tail unloaded: nothing between them was read.
+  public mutating func beginRead(of part: HomeWindowPart, end: HomeLoadEnd = .newer, floor: Int64? = nil) -> Bool {
     switch part {
     case .span: guard shape.span != nil else { return false }
-    case .tail: guard closed else { return false }
+    case .tail: guard tailUnread(downTo: floor) else { return false }
     }
     guard shape.read(of: part) == nil else { return false }
-    shape.setRead(HomePartRead(end: part == .tail ? .newer : end), of: part)
+    shape.setRead(part == .tail ? HomePartRead(end: .newer, floor: floor) : HomePartRead(end: end), of: part)
     return true
+  }
+
+  /// Whether the store may hold posts below the lowest stretch, down to `floor`, that no read has loaded.
+  public func tailUnread(downTo floor: Int64?) -> Bool {
+    if closed { return true }
+    guard let appendFloor = shape.tail.appendFloor else { return false }
+    return floor.map { $0 < appendFloor } ?? false
   }
 
   /// The read of `part` failed: its parked posts are dropped (the store keeps them).
@@ -238,7 +247,7 @@ extension HomeMaterializer {
     var batch = applyContext(context + page, &update, &resolved)
     let toward: HomeLoadEnd = read.end == .newer ? .older : .newer
     let merges = part == .span && remaining <= 0
-    let covers = coverage(of: part, end: read.end, edge: readCursor(page, toward: toward), whole: reachedEnd || merges)
+    let covers = coverage(of: part, read, edge: readCursor(page, toward: toward), whole: reachedEnd || merges)
     var events = candidates(page)
     let returned = Set(events.map(\.id))
     for parked in parkedPosts(read) where !returned.contains(parked.event.id) && covers(parked.event.order) {
@@ -247,6 +256,7 @@ extension HomeMaterializer {
     }
     for event in candidates(events) { load(event, batch: batch, &update) }
     let edge = readCursor(events, toward: toward)
+    if part == .tail, let floor = read.floor { shape.tail.appendFloor = floor }
     move(part, end: read.end, edge: edge, remaining: remaining, reachedEnd: reachedEnd)
     finish(&update, resolved)
     return update
@@ -265,18 +275,19 @@ extension HomeMaterializer {
     update.loaded.append(admit(post, batch: batch))
   }
 
-  /// Whether a read of `part` that loads `end` and returned posts up to `edge` covered a post: inside the part, and up
-  /// to the edge unless it covered the whole part.
+  /// Whether `read` of `part`, which returned posts up to `edge`, covered a post: inside the part, and up to the edge
+  /// unless it covered the whole part (a tail read's ends at its floor).
   private func coverage(
-    of part: HomeWindowPart, end: HomeLoadEnd, edge: HomeOrder?, whole: Bool
+    of part: HomeWindowPart, _ read: HomePartRead, edge: HomeOrder?, whole: Bool
   ) -> (HomeOrder) -> Bool {
     let reached: (HomeOrder) -> Bool = { key in
-      whole || edge.map { end == .newer ? !($0 < key) : !(key < $0) } ?? false
+      whole || edge.map { read.end == .newer ? !($0 < key) : !(key < $0) } ?? false
     }
     switch part {
     case .tail:
       let from = shape.lowest.lower
-      return { key in (from.map { $0 < key } ?? true) && reached(key) }
+      let floor = read.floor ?? .min
+      return { key in (from.map { $0 < key } ?? true) && key.createdAt >= floor && reached(key) }
     case .span:
       guard let above = shape.top.lower, let below = shape.split?.lower.upper else { return { _ in false } }
       return { key in above < key && key < below && reached(key) }

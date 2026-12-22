@@ -18,7 +18,7 @@ extension GapEndTests {
     let end: GapEnd
   }
 
-  /// A home list (or a profile list) of 40 newer and 40 older posts with the gap row between them, in the container,
+  /// A home list of 40 newer and 40 older posts with the gap row between them, in the container,
   /// its gap loads answered by the test. `newer` replaces the newer page (from the 40 it would have), and `extraGaps`
   /// shows more gap rows. `saved`: a relaunch at that position, whose unread range the list counts among its posts.
   @MainActor
@@ -32,26 +32,17 @@ extension GapEndTests {
     private(set) var stored: [Event]
 
     init(
-      profile: Bool = false, homeMutant: HomeTimelineMutant? = nil, mutant: CollectionTimelineMutant? = nil,
+      homeMutant: HomeTimelineMutant? = nil, mutant: CollectionTimelineMutant? = nil,
       extraGaps: [ClosedRange<Int64>] = [], saved: HomeSavedPosition? = nil, newer page: ([Event]) -> [Event] = { $0 }
     ) {
-      let author = GapEndTests.alice
-      let other = profile ? author : GapEndTests.bob
+      let (author, other) = (GapEndTests.alice, GapEndTests.bob)
       let newer: [Event] = page(GapEndTests.page(from: 100_000, author, other))
       let older: [Event] = GapEndTests.page(from: 50_000, author, other)
       let shown: [Event] = newer + older
       let gaps = [GapEndTests.gap] + extraGaps
-      let source =
-        profile
-        ? HomeTimelineSource(profile: ProfileHeader(author: author), tab: .replies, mutant: homeMutant)
-        : HomeTimelineSource(authors: [GapEndTests.alice, GapEndTests.bob], mutant: homeMutant)
-      if profile {
-        source.start(shown, cut: false)
-        source.showGaps(gaps)
-      } else {
-        source.showGaps(gaps)
-        source.start(shown, cut: false)
-      }
+      let source = HomeTimelineSource(authors: [author, other], mutant: homeMutant)
+      source.showGaps(gaps)
+      source.start(shown, cut: false)
       if let saved {
         let post = shown.first { $0.id == saved.post }
         source.restore(HomeRestore(saved: saved, order: post.map { ScanRowTests.Window.order($0) }))

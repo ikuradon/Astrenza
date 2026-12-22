@@ -26,6 +26,9 @@ public protocol TimelineGrowthHold: AnyObject {
   func stopMomentum()
   /// The rows the resolvers serve now (decision 0002, "Resolvers"); nil without a list geometry.
   func resolveWindow() -> TimelineResolveWindow?
+  /// How far below the visible area `row` starts, in heights of that area (0 or less: it shows, or lies above); nil
+  /// without a list geometry or the row.
+  func screens(to row: TimelineRowID) -> Double?
 }
 
 /// The rows the resolvers serve: the visible rows from the top, then the rows within a few screens above and below,
@@ -49,6 +52,9 @@ extension TimelineGrowthHold {
 
   /// A hold without a list geometry (test fakes) shows no rows.
   func resolveWindow() -> TimelineResolveWindow? { nil }
+
+  /// A hold without a list geometry (test fakes) is never near a row.
+  func screens(to row: TimelineRowID) -> Double? { nil }
 
   /// The list is decelerating with no finger on it: a release now is a release mid-momentum.
   public var isDecelerating: Bool { scrollState.isCoasting }

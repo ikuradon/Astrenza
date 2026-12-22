@@ -32,11 +32,22 @@ Pull to refresh fetches the newest posts and keeps the place.
 **Chosen here:** the pill sits at the top right, without avatars. Late posts that belong between two posts on screen
 go in once that place is off screen, at a pull to refresh or when the pill is tapped; the app shows no count for them.
 
+**Chosen here (H8):** the next posts load when the reader is about two screens from the end. The last row says what is
+going on: loading, a tap to load on mobile data, why it failed, or that no post was found back to a date. One tap brings
+about a screenful. A slow relay holds the others' posts back for three seconds at most. Posts of one person that the
+device holds from much further back (a visited profile) appear only when the list has come down to their time, so Home
+never shows one person's past as everybody's. Offline, the list goes on as long as most relays had answered for that
+time before.
+
 ### Every other list
 
 A profile, and later a hashtag, a search and the like, are ordinary lists: they open at the newest posts, load older
 ones by themselves at the bottom, and refresh on a pull. No restored place, gap markers, pill or following. When custom
 timelines or columns come, a timeline the user pins as one behaves like Home.
+
+**Chosen here:** a profile shows what is stored at once and puts the newest posts in on top when they arrived. Posts
+that may be missing between two shown ones load by themselves as the reader comes near, unmarked. After five pages in a
+row without a post to show (someone who only replies, on "Posts") the last row waits for a tap.
 
 ### A post in a list
 

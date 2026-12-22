@@ -12,15 +12,15 @@ import UIKit
 
 /// A profile list's workload (decision 0002, "Profiles"; TL-1): the real container shows a profile source
 /// (`HomeTimelineSource(profile:)`) frame by frame while a seeded reader reads, drags, flings, taps "more" and "less",
-/// the pill and the end row. A seeded feed brings what a profile gets in the app: newer posts (late inserts below the
-/// header), deletions, a newer kind 0 with a long bio and a kind 3 (header resolves), and the older pages the end row's
-/// taps ask for, some of which fail. The workload's resolvers (`WorkloadResolvers`, the real scheduler) look up the
-/// author's kind 0 and bring the badge verdict, the banner, the avatar, the emoji and the link previews. Every frame
-/// is checked like the home workload: the anchored post within 1 pt, no height or structure change while the list
-/// decelerates except a page appended above the end row, R11 for late inserts and removals, no height change a batch
-/// did not declare (the header's only declared one is the bio's), and no resolver job started while the list moves.
-/// Mobile data mode (R7) is on for a third of the run, the first in odd seeds and the middle one in even ones, with a
-/// tap on the header avatar's load button while the header shows it.
+/// a pull and the end row. A seeded feed brings what a profile gets in the app: newer posts (late inserts below the
+/// header), deletions, a newer kind 0 with a long bio and a kind 3 (header resolves), and the older pages the list
+/// asks for by itself near its end, one of which fails and waits for a tap. The workload's resolvers
+/// (`WorkloadResolvers`, the real scheduler) look up the author's kind 0 and bring the badge verdict, the banner, the
+/// avatar, the emoji and the link previews. Every frame is checked like the home workload: the anchored post within 1
+/// pt, no height or structure change while the list decelerates except a page appended above the end row, R11 for late
+/// inserts and removals, no height change a batch did not declare (the header's only declared one is the bio's), and no
+/// resolver job started while the list moves. Mobile data mode (R7) is on for a third of the run, the first in odd
+/// seeds and the middle one in even ones, with a tap on the header avatar's load button while the header shows it.
 ///
 /// The reader's motion and the feed are drawn from their own generators, derived from the seed.
 @MainActor
@@ -48,17 +48,18 @@ final class ProfileWorkloadSimulation {
   private var oldest: Int64
   /// Events the resolvers stored, received in the next frame as the store's batch would be.
   private var stored: [Event] = []
-  /// The end row's tap asked for a page: the frame it ends in.
+  /// The list asked for an older page: the frame it ends in.
   var pageDue: Int?
   var pagesAsked = 0
-  /// The posts of the pages the end row's taps brought.
+  /// The posts of the pages the end row stood for.
   var pagePosts: Set<TimelineRowID> = []
   private var movedLastFrame = false
   /// The media layouts the rows showed: which declared changes were a media box's.
   private var mediaKeys = WorkloadMediaKeys()
   /// The feed stops for the settling frames, so what waits at the end is what the run left.
   private var feeding = true
-  var coverageState = ProfileWorkloadCoverage()
+  /// The posts the empty list's first open brings, newest first; empty once given.
+  var emptyFirstPage: [Event] = []
   var tally = Tally()
 
   init(seed: UInt64, mutant: CollectionTimelineMutant? = nil, profileMutant: HomeTimelineMutant? = nil) {
@@ -81,13 +82,7 @@ final class ProfileWorkloadSimulation {
     source.start(seed % 2 == 0 ? [] : page, cut: false)
     sim = ContainerSimulation(home: source, seed: seed, mutant: mutant)
     configure()
-    if seed % 2 == 0 {
-      coverageState.firstPage = page
-    } else {
-      // A page cut at its limit claims from the second after its oldest post (`CoverageRecorder`); the newer half was
-      // stored without a claim, so holes can open below what a later page claims (`cutHole()`).
-      takeCoverage([(oldest + 1)...page[Self.firstPage / 2].createdAt])
-    }
+    if seed % 2 == 0 { emptyFirstPage = page }
   }
 
   func tearDown() {
@@ -137,14 +132,11 @@ final class ProfileWorkloadSimulation {
 
   /// The exercises, in turn.
   private func exercise(_ number: Int) {
-    switch number % 8 {
+    switch number % 5 {
     case 0: tapBio()
-    case 1: holeWhileReading()
-    case 2: tapEnd()
-    case 3: holeDuringFling()
-    case 4: tapPill()
-    case 5: tapGap()
-    case 6: bioDuringMomentum()
+    case 1: tapEnd()
+    case 2: showWaiting()
+    case 3: bioDuringMomentum()
     default: toTop()
     }
   }
@@ -167,7 +159,6 @@ final class ProfileWorkloadSimulation {
       if feeding {
         events += feedEvents()
         answerPage()
-        answerGapLoad()
       }
       if !events.isEmpty { source.receive(events) }
       before()
@@ -256,7 +247,7 @@ extension ProfileWorkloadSimulation {
     let seconds = World.epoch + now / 1000
     var events: [Event] = []
     // Not while the empty list's first load runs: what it brings is that load's.
-    if feed.int64(in: 0...79) == 0, coverageState.firstPage.isEmpty, source.profile?.endFill == nil {
+    if feed.int64(in: 0...79) == 0, emptyFirstPage.isEmpty, source.profile?.endFill == nil {
       newest = max(newest + 1, seconds)
       events.append(post(at: newest))
     }
@@ -291,7 +282,7 @@ extension ProfileWorkloadSimulation {
     return posts[Int(feed.int64(in: 0...Int64(posts.count - 1)))]
   }
 
-  /// A page the end row asked for ends: the second one fails once, the others bring older posts until the author has
+  /// A page the list asked for ends: the second one fails once, the others bring older posts until the author has
   /// none.
   private func answerPage() {
     guard let due = pageDue, tally.frames >= due else { return }
@@ -310,7 +301,6 @@ extension ProfileWorkloadSimulation {
     tally.appended += page.count
     pagePosts.formUnion(page.map { HomeTimelineSource.rowID($0.id) })
     source.receive(page)
-    coverOlder(down: oldest)
     source.setEnd(.more)
   }
 
@@ -320,19 +310,16 @@ extension ProfileWorkloadSimulation {
     sim.isLateInsert = { [unowned source] in source.lateInsertedIDs.contains($0) }
     sim.isLateRemoval = { _ in true }
     sim.judgesLateInsertsByPosition = true
-    // A page lands between the last post and the end row, a change the user asked for with the end row's tap.
-    // A gap row's load is one the user asked for with its tap.
+    // A page lands between the last post and the end row, a change the user asked for by scrolling there.
     sim.isAskedChange = { [weak self] batch, id in
-      guard let self else { return false }
-      return (batch.filledGaps.contains(HomeTimelineSource.gapRowID) && pagePosts.contains(id))
-        || isGapLoadChange(batch, id)
+      batch.filledGaps.contains(HomeTimelineSource.gapRowID) && self?.pagePosts.contains(id) == true
     }
-    source.gapLoadRequested = { [weak self] id, range, _ in self?.startGapLoad(id, range) }
     sim.checkAsAWorkload()
     source.addApplyObserver { [weak self] batch in self?.count(batch) }
-    // The end row's tap reaches the profile's model in the app; here the page ends after a seeded number of frames.
+    // The profile's model loads the page in the app; here it ends after a seeded number of frames.
     source.profile?.actions = { [weak self] action in
       guard let self, action == .loadOlder else { return }
+      pagesAsked += 1
       source.setEnd(.loading)
       pageDue = tally.frames + Int(motion.int64(in: 10...60))
     }
@@ -349,7 +336,6 @@ extension ProfileWorkloadSimulation {
     tally.removed += batch.removedIDs.count
     tally.resolved += batch.updatedIDs.count
     if batch.updatedIDs.contains(ProfileListState.headerRowID) { tally.headerResolves += 1 }
-    tally.gapRows += batch.insertedIDs.filter { HomeGap.lowerBound(of: $0) != nil }.count
     tally.growths += batch.heightChanges.keys.filter { source.post($0) != nil }.count
     tally.mediaGrowths += mediaKeys.changed(in: batch) { source.post($0) }.grown.count
   }

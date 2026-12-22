@@ -449,7 +449,8 @@ Also adopted for the timeline: resolves (profiles, quotes, emoji), not only meas
   - a post inside a stretch is an R11 late insert. Each tick it is placed below the shown row right above where its order puts it;
   - a post inside the span gets no row: it is counted with the span, whose counts are read again from the store (never incremented), and while a read of the span runs it is parked with its batch's context and joins that read when the read covered it (else the store keeps it). The span is placed first, between its read cursors: when every post the top stretch read was deleted, a post in the span is newer than every accepted post and is still the span's, not a top insert;
   - a post older than the lowest stretch is appended while the tail is exhausted (every stored post below was read);
-  - the window closes with one fixed-height gap row. It closes at 500 rows, or at once when the read below the saved post (100 posts) was cut. This row is not one of the sync's gaps and has no tap action, also since UX-3 (see "Gap load").
+  - the last row is the end row, one fixed height, above which older pages land as they load ("End slices"); no row cap
+    closes the list.
   - **The scan row.** Between the top stretch and the lower one, one fixed-height row (the gap row's height) says "Show N more posts": N is the span's stored posts that their authors did not delete, counted with a cap ("Show 999+ more posts" past 999), and read again after every change to the span. A tap loads 100 of them from the end the row's place names (see "Gap load", "Which end"); it shows "Loading posts…", disabled, while the read runs, and a reason line, tappable again, when the store cannot be read. When nothing is left between the stretches, they merge and the row leaves in the batch of the last load (or, after a recount of 0, like a late removal). An older-end load also moves a gap row clipped right above the row into its posts when it reaches that gap's oldest end (see "Gaps"). An upper-half tap that nothing follows until its posts apply keeps the row right below the scan row in place (the upper-half exception, "Gap load", "Anchoring"). The scan row is not one of the sync's gaps either: its posts are stored and covered.
 - **Deletions.** A kind 5 removes a post only when the post's author wrote it (the store's same-author rule), and only a deletion the store accepted counts. A shown post is removed under R11. A deletion of a post inside a waiting late insert ends that insert, and one inside a held top insert leaves the post out. A deletion stored before its post keeps the post out when the post arrives. The same rule covers a reposted note: the repost shows its placeholder with "Deleted note", whether the deletion comes before or after the note or the repost; a deletion after the note showed is a declared height change of the repost's row ("Reposts"). Known limit: the home sync fetches kind 5 only from the home authors, so the deletion of a reposted note whose author is not followed is seen only once it is stored some other way (a by-id read fetches it when the repost names the author, see "Resolvers").
 - **Profiles and reposts.** A post shows the stored kind 0 of its author at materialization, else a same-height placeholder (the short key). A newer kind 0 is a content-only resolve: it changes text, not height. A repost shows its stored target, never the event embedded in its content, and the target's arrival is a declared height change of the repost's row ("Reposts"). A target read from the store for a repost is context: it shows only under the repost's strip and never becomes a row of its own, also when its author is a home author (shown as a row, a target far older than the window would sit out of place and move the older bound). A home author's note becomes a row only when the store inserts it, in a batch. Known limit: such a note that the store inserts later some other way (a by-id read, see "Resolvers") arrives in a batch and becomes a row like any other post. A target with a content warning shows its cover under the strip, as the note's own row does.
@@ -915,7 +916,7 @@ Also adopted for the timeline: resolves (profiles, quotes, emoji), not only meas
   a gap it reports still overlaps the row's range (one relay's resume closed its part, another's did not), is replaced
   in the same batch by the gaps left, held only during momentum, tappable. Only when no reported gap overlaps it does
   it show "All posts of this range loaded", disabled, at the same height while it waits to leave, so it is no button
-  that does nothing; reported again, it is tappable again. A gap entirely below a closed window is not shown.
+  that does nothing; reported again, it is tappable again. A gap entirely below what is loaded is not shown.
   The gaps known when the first page applies apply with it, so a restored position keeps the rows it was saved among.
   With a span, a gap row shows only where its range overlaps a loaded stretch; one whose oldest end lies in the span
   shows at the top stretch's lower edge, right above the scan row (clipped there), and a gap reaching from the top
@@ -1103,8 +1104,6 @@ Also adopted for the timeline: resolves (profiles, quotes, emoji), not only meas
   `liveFollowUps` (3) of them per resume, and again after each background discovery run its stream yielded to
   ("Subscription slots"); what is left is a gap. The home gaps are computed in SyncCore (`homeGaps`), so the world loop shows the gaps
   the app shows.
-- **Known limit.** The row that closes the window (`gap-end`) is not one of the sync's gaps and has no tap: older posts
-  below a closed window are not loaded in M2b.
 - **Checks.**
   - The world loop's plan takes relay B away for a few seconds while its authors post more than its resume fetches,
     which leaves a gap in the middle of the timeline; the sync also reports one at the bottom of the stored history.
@@ -1209,9 +1208,22 @@ user taps them. On a free path the sync loads them itself.
 
 The end of the home timeline loads older posts without a tap, the store's first, then the relays', a slice of time at a
 time, under guardrails. The sync's part is `Sync.loadOlder(through:span:tapped:below:)` (SyncCore:
-`SyncInput.loadOlder`, `EndSlices`); where the end stands and which slice it asks next is the end loader's (`EndLoader`), one per home list,
-kept over a rebuild of the list. The list reads the store first and asks for a slice only when the store has nothing
-left above the end's floor.
+`SyncInput.loadOlder`, `EndSlices`); where the end stands and which slice it asks next is the end loader's
+(`EndLoader`), one per home list; a rebuilt list starts at its window's end again, since what an earlier one asked is
+covered and answered without a request.
+
+- **The list's part** (`HomeTimelineSource+End`). Once the end row is within two screens of the reader, one step at a
+  time: the next stored page (100 posts) above the end's floor; with none left, the next slice, whose posts are then
+  read from the store like any page. The floor starts a day below the post the list opened at and falls with every
+  slice asked. It keeps the list whole: the store can hold one author's much older posts (a profile the user visited),
+  which would stand where every other author's are missing, so a stored post below the floor waits. The first slice
+  starts at the home floor or the opened post, whichever is older: above both, a hole has its gap row. What a slice
+  brought shows after three seconds even when a relay has not answered yet. The end row is always the last row, one
+  fixed height, and says what goes on: loading, a tap to load (mobile data), a failure's reason, no posts found back
+  to a date, nothing older. One tap goes on until it brought 20 posts, since a slice can hold very few.
+- **No post moves.** A page lands between the last post and the end row, and its batch names every row below that post
+  (the end row, a gap row at the end) as filled, so when one of them is the anchor the post above it stays. A list that
+  showed only its end row opens at its first posts.
 
 - **The home floor** (`SyncMachine.homeFloor`, `SyncState.homeFloor`): the newest of the authors' gap starts
   (`gapLowerBounds`, else the window's start) over every followed author the plan routes, reachable or not (the
@@ -1260,9 +1272,12 @@ left above the end's floor.
   relay, whatever its slots. A slice asked while such work runs, waits or is held ends busy before it sends anything,
   so no slice waits for admission either. The loader asks again by itself 30 seconds after a busy end
   (`EndLoader.busyPause`), never at once, since the other work is most likely still there. The backfill is no such
-  work: a slice stops it. Before each request a slice checks its relay's back-off again: one learned while it runs (a
-  CLOSED for an earlier slice's request reported late) ends that relay's part there, keeping what its answered pages
-  proved. Without a slice nothing changes.
+  work: a slice stops it. Nor is the page a relay's own stream needs for the seconds it was away: on a one-slot relay
+  every slice cancels the stream and that page follows it, so a running slice counts only the relays it still has work
+  on, and the caller of one about to start waits for a running resume and asks again (`Sync.loadOlder`) instead of
+  pausing the end for 30 seconds. A pull or a return that joined the page still goes first. Before each request a slice
+  checks its relay's back-off again: one learned while it runs (a CLOSED for an earlier slice's request reported late)
+  ends that relay's part there, keeping what its answered pages proved. Without a slice nothing changes.
 - **Index relays** are never asked, even when a plan names one.
 - **Back-off.** A relay that closes a slice's request (CLOSED, any reason, also one the transport answers by sending the
   request again: too many subscriptions, `auth-required` before the AUTH answer, reported as `closedAndRetried`, and
@@ -2061,15 +2076,16 @@ row opens a thread.
   tabs' headers take the state. No anchoring or hold rule of the container changes.
 - **New posts are late inserts.** A post newer than every shown post lands between the header and the first post,
   a boundary between two shown rows, so it is an R11 late insert: it waits while that boundary is on screen and
-  applies at once, compensated, when it is not; the pill shows it as waiting, and its tap or a pull to refresh shows
-  it. Home's top insert rule ("applies at once above the anchor, even at the very top") would move the posts below the
-  header on screen. A profile list counts no "N new" and has no unread badge.
-- **End row and older pages.** The end row has a fixed height: "Load older posts", loading, a failed load's short
-  reason, "No older posts found" (tappable again), or, once the window holds 500 posts, "Showing the newest 500 posts"
-  without an action. Its states change its content, never its height. A tap asks the posts older than the oldest one
-  shown; its posts land above the end row where their order puts them, and the batch names the end row as the gap row
-  it fills, so when the end row is the anchor the post above it stays. An older page below the last post moves no
-  shown post and is not held (as Home's append).
+  applies at once, compensated, when it is not. What waits shows when the newest query of an open ended and at a pull,
+  both of which asked for it; a profile has no pill, counts no "N new" and has no unread badge. A pull asks the newest
+  posts and the author's lists again.
+- **Older pages load by themselves.** Once the end row is within two screens of the reader, the list takes the next
+  stored page (100 posts), and with none left asks the posts older than the oldest one shown. The end row has a fixed
+  height and Home's states ("End slices"); a tap retries after a failure. After five pages in a row that brought
+  nothing the list shows (an author who only replies, on "Posts") it waits for a tap, or one screen would read a whole
+  history. The posts land above the end row where their order puts them, and the batch names the end row as the row it
+  fills, so when the end row is the anchor the post above it stays. An older page below the last post moves no shown
+  post and is not held (as Home's append). There is no row cap.
 - **The author's posts come from the query layer (`ProfileTimelineModel`, `ProfileCoverage`).** Two queries
   ("Query layer"): the posts, `{authors: [A], kinds: [1, 5, 6]}` from 0 up (deletions ride along as in Home's notes
   class), and the lists, `{authors: [A], kinds: [0, 3, 10002]}`, one page per relay, which records no coverage (a
@@ -2083,34 +2099,23 @@ row opens a thread.
     included, any relay counting) is read when the lists are built and again after each query ended (its claims are
     written before the end goes out). The list keeps the union of every coverage it read since it opened: a retention
     or a withdrawal that shrinks the coverage changes nothing on screen, so no shown row leaves, no post that showed
-    waits and no gap row appears for a stretch that only lost its coverage. The shown floor S is the union's lowest
+    waits and no stretch that only lost its coverage counts as a hole. The shown floor S is the union's lowest
     point; with nothing covered there is none and every stored post shows. S only falls: a claim below it lowers it
     and the stored posts of the newly proven stretch append. Posts show from the second below S up: a range cut at its
     limit claims from the second after its oldest fetched post (the cut second may hold more), so the posts of that
     second, which the reader saw arrive, show too, on every later open as well. The first frame shows the header, the
-    stored posts from there up (the newest 500, the materializer's cap), the gap rows known then and the end row; an
+    newest stored page from there up and the end row; an
     older stored post (a repost target, a stretch retention cut) waits until S falls. A batch the store inserts shows
     when its post does, and while an older query runs, also when its post is at or below that query's upper end, so
     what the query brings shows as it arrives, not only after it ended: a post below the oldest shown one appends
     above the end row, and one between shown posts (a later relay's) is a late insert under R11.
-  - *Gap rows.* The holes of the coverage between the newer of S and the oldest shown post and the top of the
-    coverage: each lies below a stretch whose pages stopped before they reached down, so posts are proven to exist
-    there. Above the top nothing is proven (the newest query is fetching it): no gap row ever stands for a stretch
-    that only has no coverage yet. Nor while an older query runs for the stretch it asks: another load's end adds no
-    gap row at or below the second it asks from (its posts show before it claims them). A gap row shown before the
-    older query began lies above that second, unless the oldest shown post sits in a hole above S (stored by another
-    path) so that its hole starts there: then that row leaves like a late removal and the older query's own end, which
-    filters nothing, shows it again. Below S the end row stands for the rest. When a newest query cut short ends above
-    stored posts shown below its lowest claim (nothing was covered before), the hole reaches down to the newest of
-    them older than the cut second, so a gap row stands above it: without it, older stored posts would sit under newer
-    ones with an unmarked hole. The cut second's own posts, shown already when the query's batch applied before its
-    end, are not such posts: they stay above the row, and the row stays after later queries end. A query that
-    completed adds no row. A gap row sits at its hole's oldest end (`HomeGapKeys`, Home's), below
-    the hole's stored posts, never in their place. The rows known when the list is built apply with its first frame;
-    one that appears later is an R11 late insert: it waits while its position is on screen and during a momentum.
-    Its tap asks its range (`since` and `until` the hole); what that brings is the row's fill (at once, held during a
-    momentum, the batch names the row it fills), and the row leaves when the coverage closes the hole, as Home's.
-    Profiles have no automatic backfill.
+  - *Holes.* The holes of the coverage between the newer of S and the oldest shown post and the top of the coverage:
+    each lies below a stretch whose pages stopped before they reached down, so posts are proven to exist there. A
+    profile marks none of them (an ordinary list has no gap markers): each is asked for once, by itself, when the reader
+    comes within two screens of it, one at a time; what it brings is a late insert, and one that failed is asked again
+    after a pull. When a newest query cut short ends above stored posts shown below its lowest claim (nothing was
+    covered before), the hole reaches down to the newest of them older than the cut second. While an older query runs,
+    nothing at or below the second it asks from counts as a hole.
   - *The empty list's first load.* A list that shows no post takes what its newest query brings as the end row's
     fill: every batch applies at once below the header, newer ones too, held only during a momentum, and the batch
     names the end row as the row it fills, so the header stays. R11 would hold a newer batch on screen in a list that
@@ -2118,33 +2123,34 @@ row opens a thread.
     list's next display frame comes (a hidden tab ticks none). When the query ended, the store is read again from the
     second below S up, so no post its batches brought is left for a batch that arrives after the fill ended; after
     that a newer post is a late insert again.
-  - *The end row.* Loading while a load it stands for runs (an older query; the newest query while nothing is covered
-    or while it fills an empty list); else the last such load's failure; "No older posts found" once the coverage
+  - *The end row.* Loading while a load it stands for runs or the next one starts by itself; with a stored page left,
+    that; else the last load's failure; "No older posts found" once the coverage
     reaches 0 and the last posts query the row stands for ended complete (one relay's empty answer claims down to 0
-    while another relay's pages were cut, so the coverage alone does not end the list); else "Load older posts". A failure is read from the query's end: no network path, "No connection"
-    (whatever it brought, since it asked nothing); else, when the coverage grew, none; no relay to ask, "No relay to
-    ask"; every relay stopped or paused, "No relay answered". A failed query proved nothing and moves S nowhere.
+    while another relay's pages were cut, so the coverage alone does not end the list). A failure is read from the
+    query's end: no network path, "No connection" (whatever it brought, since it asked nothing); else, when the coverage
+    grew, none; no relay to ask, "No relay to ask"; every relay stopped or paused, "No relay answered". A failed query
+    proved nothing and moves S nowhere.
   - *When.* Both queries start when the profile opens. Until a newest query ended without a failure, the end row's
     tap asks the newest again (it alone brings newer posts), and so do discovery finishing (no relay to ask before)
-    and the network path coming back; after that the tap asks the posts below the oldest shown (below S when none
-    shows). A tap while the newest query runs asks the older posts at once, so it is never a tap that does nothing. When the lists query ended and the stored relay list names other write relays than before, the posts
-    query runs again (once more after the one running): the relays covered already page only their newest page.
-    Query ends are handled one after another, so each reads the coverage the one before left. A batch of other
-    authors' events (the home sync's) reaches the lists without a store read: only the author's posts and deletions
-    read their context, and a note a shown repost waits for (its author's stored kind 0 names the note the repost
-    draws; the store never hands a stored kind 0 to the lists again). Such a note below S, as a reposted note often
-    is, is drawn under the repost's strip as context, never as a row: the author's own note would show below S.
+    and the network path coming back; after that the end asks the posts below the oldest shown (below S when none
+    shows), also while the newest query runs, and goes on by itself when the path comes back. When the lists query ended
+    and the stored relay list names other write relays than before, the posts query runs again (once more after the one
+    running): the relays covered already page only their newest page. Query ends are handled one after another, so each
+    reads the coverage the one before left. A batch of other authors' events (the home sync's) reaches the lists without
+    a store read: only the author's posts and deletions read their context, and a note a shown repost waits for (its
+    author's stored kind 0 names the note the repost draws; the store never hands a stored kind 0 to the lists again).
+    Such a note below S, as a reposted note often is, is drawn under the repost's strip as context, never as a row: the
+    author's own note would show below S.
   - *Known limits.* "Any relay covers" hides what only a lagging relay holds (Home's limit, now on profiles), and a
     relay that holds none of the author's posts covers everything it was asked: its empty, complete answer claims
-    down to 0, so no gap row stands for a hole another relay's cut pages left (the end row still offers older posts
-    unless the query ended complete). A newest query's new posts wait behind the pill while the top shows, on every
-    reopen. The empty list's fill applies at once, held only in a momentum, also once its posts fill the screen and a
-    newer batch lands above the post being read: the open or the end row's tap asked for it, and holding a newer batch
-    under R11 in a list that cannot yet be scrolled would leave it waiting with no gesture to show it. Older posts a
-    relay streamed but never finished (no EOSE, or the profile closed first) claimed nothing, so on the next open they
-    wait below S until "Load older posts" asks again; nothing is lost. "No older posts found" never shows in mobile
-    data mode (every query ends partial there) or while a write relay the query asks never answers: the end row stays
-    "Load older posts".
+    down to 0, so a hole another relay's cut pages left is not asked for (older posts still load
+    unless the query ended complete). A hole that failed to load is not marked. The empty list's fill applies at once,
+    held only in a momentum, also once its posts fill the screen and a newer batch lands above the post being read: the
+    open or the end row's tap asked for it, and holding a newer batch under R11 in a list that cannot yet be scrolled
+    would leave it waiting with no gesture to show it. Older posts a relay streamed but never finished (no EOSE, or the
+    profile closed first) claimed nothing, so on the next open they wait below S until older posts are asked for again;
+    nothing is lost. "No older posts found" never shows in mobile data mode (every query ends partial there) or while a
+    write relay the query asks never answers: the end row waits for a tap after five pages that brought nothing.
 - **Header resolves.** The header asks the list's resolvers for the badge verdict of the address the newest kind 0
   names, the avatar (`.avatar`) and the banner (decoded as a media picture, `.media`: 1,320 px, 8 MiB), with the
   visible rows' jobs while the header is on screen; a kind 0 that is not stored is asked for like a row's. Mobile data
@@ -2169,37 +2175,33 @@ row opens a thread.
   a stored profile; extreme pictures; mobile data mode's load button; a newer, shorter bio; the tab), "more" and
   "less" (an open bio keeps its height through a newer profile), and the end row in every state, at 320, 375 and 402
   pt from the default to the largest accessibility Dynamic Type size, and the home rows' resolver cases at the
-  accessibility sizes. `ProfileSourceTests` and `ProfileGapSourceTests` cover the source's rules one by one (the gap
-  rows, the empty list's fill, the end row's states); `ProfileTimelineModelTests` and
+  accessibility sizes. `ProfileSourceTests` and `ProfileEndTests` cover the source's rules one by one (older posts
+  and holes asked for near them, the empty list's fill, the end row's states); `ProfileTimelineModelTests` and
   `ProfileTimelineModelCoverageTests` and `ProfileTimelineModelQueryTests` cover the model on a fake sync (S, the four opens: nothing stored, a reopen
   after a partial page, offline, a newest query cut short above older stored posts; S falling, a shrinking coverage,
-  a gap row's tap, the relay list's change, the retries). The profile workload
-  (`ProfileWorkloadTests`, seeds 1-4) shows a profile list in the frame-stepped container while a seeded reader
+  a hole asked for near it, stored pages before the relays, a pull, the relay list's change, the retries). The profile
+  workload (`ProfileWorkloadTests`, seeds 1-4) shows a profile list in the frame-stepped container while a seeded reader
   reads, drags, flings, taps "more" and "less" (also with most of the header above the screen, so it changes above
-  the anchor, and asked during a momentum, so it waits for the momentum's end), the pill and the end row, with mobile
-  data mode on for a third of the run (the first in odd seeds, the middle one in even ones) and the header avatar's
-  load button tapped; a seeded feed brings newer posts, deletions, newer kind 0s and kind 3s and
-  the pages the end row asks for (one fails), and the coverage the model would read (`ProfileCoverage`), with real
-  claim bounds (a cut page claims from the second after its oldest post): holes appear below a stretch the coverage
-  gains above its top (posts shown above the coverage, a later page cut among them), with the hole's edge on screen
-  while the list is read and while it decelerates, gap rows are tapped (every second load fails), and even seeds open with nothing stored, the end row's load bringing the first page in three batches. The
-  home workload's resolvers look up the profile and bring the badge, the pictures and the previews. Every frame is
+  the anchor, and asked during a momentum, so it waits for the momentum's end), asks to see what waits and taps the end
+  row, with mobile data mode on for a third of the run (the first in odd seeds, the middle one in even ones) and the
+  header avatar's load button tapped; a seeded feed brings newer posts, deletions, newer kind 0s and kind 3s and
+  the pages the list asks for near its end (one fails); even seeds open with nothing stored, the end row's load bringing
+  the first page in three batches. The home workload's resolvers look up the profile and bring the badge, the pictures
+  and the previews. Every frame is
   checked like the home workload's (anchor within 1 pt, hold, R11, no undeclared height change, no resolver start
-  while the list moves), and at the end every gap row sits between the posts of its range and the older ones. Its
+  while the list moves). Its
   mutants must each fail: a header that grows on a resolve, a bio change not declared, a bio change applied during a
-  momentum, newer posts as top inserts, a gap row as a top insert, a gap row applied during a momentum, a gap row
-  that replaces the hole's posts, an end row whose state grows it, the empty list's load held as R11, a resolve that
-  grows a row, resolves while moving, the uncompensated container, R11 ignored and the container without end space
+  momentum, newer posts as top inserts, an end row whose state grows it, the empty list's load held as R11, a resolve
+  that grows a row, resolves while moving, the uncompensated container, R11 ignored and the container without end space
   (`endShrinkClamped`); the model's tests catch S rising,
-  no gap row below a cut newest query, a lists query that records coverage, a first frame without the gap rows known
-  then, and query ends handled side by side. Its pill taps include those whose removals leave less content below the screen's top than the
-  screen shows (the anchored post and the posts below it removed, near the end row), and so does its last showing of
-  what waits: the container keeps the offset with end space ("End of a list" in the Timeline table), and the workload
-  requires such a tap across its seeds.
+  a lists query that records coverage and query ends handled side by side. Its requests to show what waits include those
+  whose removals leave less content below the screen's top than the screen shows (the anchored post and the posts below
+  it removed, near the end row), and so does its last showing of what waits: the container keeps the offset with end
+  space ("End of a list" in the Timeline table), and the workload requires such a tap across its seeds.
 - **Local gate.** No profile mode. The profile list is the home source in the same container, which both gate modes
   already measure live; what is new (the header's boxes, the bio, the newer posts below the header, the end row's
-  pages, the gap rows, the empty list's load) is proven by the deterministic tests above. A live profile mode needs its own Debug-only replay feed,
-  launch path and UI test, and their names in the Release check: a change of its own.
+  pages, the empty list's load) is proven by the deterministic tests above. A live profile mode needs its own Debug-only
+  replay feed, launch path and UI test, and their names in the Release check: a change of its own.
 - **Home under a pushed profile.** Home's list stays in the navigation stack: leaving it for a profile pauses its
   applies and saves its reading position (as switching tabs does), and coming back shows the same list at the same
   place. A pushed profile is leaving Home for a follows swap that waits too: Home rebuilds under the profile, and
