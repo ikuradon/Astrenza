@@ -278,7 +278,7 @@ final class CollectionTimelineController: UIViewController {
         actions: TimelineRowActions(
           perform: { [weak self] action in self?.source.perform(action) },
           openAuthor: { [weak self] author in self?.openAuthor.handler(author) },
-          openMedia: { [weak self] item in self?.openMedia.handler(item) },
+          openMedia: { [weak self] item in self?.pictureTapped(item) },
           openNote: { [weak self] id in self?.openNote.handler(id) })
       )
       // The cell is exactly the measured height; keep the row at its top in any case.

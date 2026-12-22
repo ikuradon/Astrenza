@@ -98,21 +98,24 @@ extension CollectionTimelineController: TimelineGrowthHold {
     return GrowthHoldScrollState(decelerating: motion.decelerating, tracking: motion.tracking)
   }
 
-  /// Rule R11: a late insert's boundary, or a late removal's row, lies inside the collection view's bounds, which
-  /// reach under the translucent bars. The `r11Ignored` mutant reports every position off screen.
+  /// Rule R11: a late insert's boundary, or a late removal's row, shows below the ruler (by more than the point
+  /// `isAtTop` allows), down to the end of the list under the bottom bar. Not from the top of the collection view, which
+  /// reaches under the top bar: a post restored at the ruler would keep everything that arrives next to it above waiting
+  /// there, and nothing at or above the ruler moves the post being read. The `r11Ignored` mutant reports every position
+  /// off screen.
   func isOnScreen(_ position: TimelineLatePosition) -> Bool {
     guard mutant != .r11Ignored, let collectionView, layout.count == ids.count else { return false }
-    let bounds = collectionView.bounds
+    let (top, bottom) = (rulerY + 1, collectionView.bounds.maxY)
     guard let row = position.rowID else {
       // The top of the content (above the first row).
-      let top = ids.isEmpty ? 0 : layout.top(of: 0)
-      return top > bounds.minY && top < bounds.maxY
+      let first = ids.isEmpty ? 0 : layout.top(of: 0)
+      return first > top && first < bottom
     }
     guard let index = indexByID[row] else { return false }
     let frame = layout.frame(of: index)
     switch position {
-    case .below, .top: return frame.maxY > bounds.minY && frame.maxY < bounds.maxY
-    case .row: return frame.maxY > bounds.minY && frame.minY < bounds.maxY
+    case .below, .top: return frame.maxY > top && frame.maxY < bottom
+    case .row: return frame.maxY > top && frame.minY < bottom
     }
   }
 

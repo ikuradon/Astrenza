@@ -65,7 +65,7 @@ struct HomeRefreshTests {
   enum BandRefresh: String, CustomTestStringConvertible, Sendable {
     /// Nothing (also a refresh that failed).
     case empty
-    /// Only a post that lands between shown posts on screen, which waits under R11.
+    /// Only a post that lands between shown posts on screen.
     case lateOnly
 
     var testDescription: String { rawValue }
@@ -157,12 +157,11 @@ struct HomeRefreshTests {
     #expect(pulled.source.unreadCount == 0)
   }
 
-  /// A refresh that brings nothing, or only a post that waits under R11, ends at the list's top, and UIKit closes the
-  /// band. A top post from the live stream that arrives while it closes (about 100 ms after the end) waits until the
+  /// A refresh that brings nothing, or only a post that belongs below the newest one, ends at the list's top, and UIKit
+  /// closes the band. A top post from the live stream that arrives while it closes (about 100 ms after the end) waits until the
   /// list rests at its top, then lands above the post being read, compensated: the post rests where it rested before
-  /// the pull, and the pill counts the new post; a post that waits under R11 keeps waiting. Under the
-  /// `bandClosingNotHeld` mutant the post applies while the band closes, and UIKit's animation takes the list on to
-  /// its top over the compensation.
+  /// the pull, and the pill counts the new post. Under the `bandClosingNotHeld` mutant the post applies while the band
+  /// closes, and UIKit's animation takes the list on to its top over the compensation.
   @Test(arguments: [
     (BandRefresh.empty, nil), (.lateOnly, nil), (.empty, CollectionTimelineMutant.bandClosingNotHeld),
   ])
@@ -173,16 +172,16 @@ struct HomeRefreshTests {
     defer { pulled.sim.tearDown() }
     let sim = pulled.sim
     sim.begin("refresh ends at the top", moving: false)
-    if refresh == .lateOnly {
-      // Between the old top and the post below it, on screen: it waits (R11).
-      pulled.source.receive([Fix.event(Self.author, 2_950, content: "late")])
-    }
+    // Between the old top and the post below it, on screen: the pull shows it.
+    let late = Fix.event(Self.author, 2_950, content: "late")
+    if refresh == .lateOnly { pulled.source.receive([late]) }
     try await Self.endFetch(pulled)
     sim.step()
     sim.step()
     try #require(!pulled.control.isRefreshing, "the control kept spinning")
     try #require(sim.collectionView.refreshControl === pulled.control, "the control ended away from the list's top")
-    #expect(pulled.source.waitingLateCount == (refresh == .lateOnly ? 1 : 0), "\(sim.state())")
+    let shown = pulled.source.index(of: HomeTimelineSource.rowID(late.id))
+    #expect(shown == (refresh == .lateOnly ? 1 : nil), "\(sim.state())")
     let fresh = Fix.event(Self.author, 3_200, content: "newest " + Self.longText)
     let row = HomeTimelineSource.rowID(fresh.id)
     var landedAboveTop = false
@@ -201,7 +200,6 @@ struct HomeRefreshTests {
       #expect((sim.offset(of: row) ?? 0) < 0, "the new post is below the ruler")
       #expect(pulled.source.readingAnchor?.rowID == pulled.top)
       #expect(pulled.source.unreadCount == 1, "the pill counts \(pulled.source.unreadCount)")
-      #expect(pulled.source.waitingLateCount == (refresh == .lateOnly ? 1 : 0), "\(sim.state())")
       #expect(sim.violations.isEmpty, "\(sim.violations.map(\.description))")
     } else {
       #expect(landedAboveTop, "the mutant held the post")

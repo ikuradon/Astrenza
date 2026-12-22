@@ -262,14 +262,13 @@ final class HomeTimelineUITests: XCTestCase {
   }
 
   /// A refresh whose older post comes in a later batch (two relays answering apart): it lands between the newer post
-  /// and the old top, on screen, and waits (R11). The control still ends once the refresh's batches reached the list,
-  /// out of view (the newer post's insert scrolled the list away from the top), with nothing left turning: the pull
-  /// returns once the app is idle, where a control or spinner still running keeps it busy until XCUITest gives up
-  /// (60 s). The pill counts the newer post, not the waiting one. Dragged back to the top in six small steps, the top row
-  /// rests where the old top row did (a control still refreshing would hold it 60 pt lower), nothing is unread there, and
-  /// the waiting post still waits.
+  /// and the old top, and shows with it when the refresh ends. The control ends out of view (the posts' insert scrolled
+  /// the list away from the top) with nothing left turning: the pull returns once the app is idle, where a control or
+  /// spinner still running keeps it busy until XCUITest gives up (60 s). The pill counts both posts. Dragged back to the
+  /// top in small steps, the top row rests where the old top row did (a control still refreshing would hold it 60 pt
+  /// lower), and nothing is unread there.
   @MainActor
-  func testARefreshWhoseOlderPostWaitsStillEnds() {
+  func testARefreshInTwoPartsShowsBothAndEnds() {
     let app = launch("account-split-refresh")
     let list = app.descendants(matching: .any)["timeline.list"]
     XCTAssertTrue(list.waitForExistence(timeout: 10))
@@ -280,19 +279,16 @@ final class HomeTimelineUITests: XCTestCase {
       forDuration: 0.05, thenDragTo: list.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.8)),
       withVelocity: .fast, thenHoldForDuration: 0)
     XCTAssertLessThan(Date().timeIntervalSince(pulled), 30, "the app stayed busy after the refresh ended")
-    XCTAssertTrue(element(app, containing: "Synthetic note 1003").waitForExistence(timeout: 5))
+    XCTAssertTrue(element(app, containing: "Synthetic note 1002").waitForExistence(timeout: 5), "the older post waits")
     let pill = app.descendants(matching: .any)["timeline.unreadPill"]
     XCTAssertTrue(pill.waitForExistence(timeout: 5))
-    XCTAssertEqual(pill.label, "1 unread")
+    XCTAssertEqual(pill.label, "2 unread")
     attach(app, "home-split-refreshed")
-    let older = element(app, containing: "Synthetic note 1002")
-    XCTAssertFalse(older.exists, "the older post applied on screen")
-    // Back to the top in six small slow drags: the newer post's insert scrolled the list away from its top by its row's
-    // height less the band (about 230 pt on a 6.3-inch screen, where the six drags take the list about 330 pt; a
-    // narrower screen wraps the post onto more lines). Each drag pulls past the top less than a refresh needs, and the
-    // waiting position stays on screen. All six run, also once the top row rests: a
-    // control still refreshing would let a drag stop at the resting place mid-scroll, and the last one carries it past.
-    for _ in 0..<6 {
+    // Back to the top in small slow drags: the posts' insert scrolled the list away from its top by their rows' height
+    // less the band (about 520 pt on a 6.3-inch screen, where a drag takes the list about 55 pt). Each drag pulls past
+    // the top less than a refresh needs. All run, also once the top row rests: a control still refreshing would let a
+    // drag stop at the resting place mid-scroll, and the last one carries it past.
+    for _ in 0..<13 {
       list.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).press(
         forDuration: 0.05, thenDragTo: list.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.58)),
         withVelocity: .slow, thenHoldForDuration: 0.3)
@@ -302,9 +298,9 @@ final class HomeTimelineUITests: XCTestCase {
     attach(app, "home-split-top")
     XCTAssertEqual(
       topRowY(list), restingTop, accuracy: 1,
-      "after six drags the list does not rest at its top (a control still refreshing holds it 60 pt lower)")
+      "after the drags the list does not rest at its top (a control still refreshing holds it 60 pt lower)")
     XCTAssertTrue(pill.waitForNonExistence(timeout: 5), "a post stays unread at the newest post")
-    XCTAssertFalse(older.exists, "the older post applied on screen")
+    XCTAssertTrue(element(app, containing: "Synthetic note 1003").exists)
   }
 
   @MainActor

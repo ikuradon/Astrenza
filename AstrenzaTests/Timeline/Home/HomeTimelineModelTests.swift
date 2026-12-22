@@ -224,9 +224,8 @@ struct HomeTimelineModelTests {
   }
 
   /// A refresh whose posts come in two batches, newer first (two relays answer apart): the older post lands between
-  /// the newer one and the shown top, a late insert that waits on screen (R11). The refresh ends only once both
-  /// batches reached the source, though the last one's context read ends after the sync's refresh returned, and it
-  /// ends then although the older post waits: that post stays waiting, counted.
+  /// the newer one and the shown top, on screen. The refresh ends only once both batches reached the source, though the
+  /// last one's context read ends after the sync's refresh returned, and the older post shows then too.
   @Test func aRefreshEndsOnceTheBatchesItStoredReachedTheSource() async throws {
     let store = RecordingStore([note(alice, 100)])
     backend.timelineStore = store
@@ -261,7 +260,7 @@ struct HomeTimelineModelTests {
     #expect(source.materializer.post(older.id) != nil, "the refresh ended before its last batch reached the source")
     source.tick(now: 3)
     #expect(source.index(of: HomeTimelineSource.rowID(newer.id)) != nil)
-    #expect(source.waitingLateCount == 1, "the older post did not wait on screen")
+    #expect(source.index(of: HomeTimelineSource.rowID(older.id)) != nil, "the pull did not show the older post")
   }
 
   /// A pull while a restart's new sync waits for its discovery: the shown feed still lists the stopped sync, so the

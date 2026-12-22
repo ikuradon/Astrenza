@@ -19,8 +19,8 @@ enum FollowMotion {
 ///
 /// Whether it follows is decided where a move of the user's ends (a drag, a fling, the status bar, the pill, a pull to
 /// refresh whose band closed), never from the offset alone: a relaunch that restores the newest post rests at the top too
-/// and must not follow. It ends when the user moves the list, taps a load row, or the list leaves the screen or the app
-/// the foreground: hours later the list would otherwise skip and mark read what came in meanwhile.
+/// and must not follow. It ends when the user moves the list, taps a load row or a picture, or the list leaves the screen
+/// or the app the foreground: hours later the list would otherwise skip and mark read what came in meanwhile.
 extension CollectionTimelineController {
   /// The first row's top is at the ruler, or below it (a refresh band). UIKit can rest a bounce a fraction of a point off.
   var isAtTop: Bool { rulerY <= 1 }
@@ -67,5 +67,12 @@ extension CollectionTimelineController {
   func endFollowing() {
     followsTop = false
     movedByUser = false
+  }
+
+  /// A picture opens over the list, which does not leave the screen for it: posts that came in under it would scroll in
+  /// and count as read unseen.
+  func pictureTapped(_ item: MediaViewerItem) {
+    endFollowing()
+    openMedia.handler(item)
   }
 }

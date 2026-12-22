@@ -110,10 +110,10 @@ struct HomeUnreadTests {
     #expect(source.unreadCount == 0)
   }
 
-  /// While the list follows the newest post, its rows move with every new one: late posts that wait go in with it. At
-  /// rest elsewhere they keep waiting.
+  /// A list that follows the newest post shows everything new, also a post that arrives after a newer one. At rest
+  /// elsewhere such a post waits while its place is on screen.
   @Test(arguments: [true, false])
-  mutating func aFollowedPostBringsTheLatePostsThatWait(follows: Bool) {
+  mutating func aLatePostGoesInAtOnceWhereTheListFollows(follows: Bool) {
     let fixture = sourceWithThreeNew()
     let source = fixture.source
     let hold = FakeHold()
@@ -122,9 +122,6 @@ struct HomeUnreadTests {
     source.growthHold = hold
     let late = Fix.event(alice, 450)
     source.receive([late])
-    tick(source)
-    #expect(source.index(of: row(late)) == nil, "a late post alone moved the rows on screen")
-    source.receive([Fix.event(bob, 700)])
     tick(source)
     #expect((source.index(of: row(late)) != nil) == follows)
   }

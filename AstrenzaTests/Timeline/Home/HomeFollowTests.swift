@@ -91,12 +91,33 @@ struct HomeFollowTests {
     #expect(list.source.unreadCount == 1)
   }
 
+  /// The first minute after such a launch: the relays' posts come in batch after batch, some between posts that came
+  /// just before. Every one goes in above the restored post, under the top bar or beyond, and is unread.
+  @Test func everyBatchAfterALaunchAtTheTopGoesInAbove() throws {
+    let list = List(restoring: 3_000)
+    defer { list.sim.tearDown() }
+    list.sim.step(before: { EndSpaceTests.moveView(of: list.sim, down: 100) })
+    let restored = try #require(list.source.rowIDs.first)
+    list.source.receive([Fix.event(Self.author, 3_900)])
+    list.sim.step()
+    for second in stride(from: Int64(3_800), to: 3_000, by: -200) {
+      let post = Fix.event(Self.author, second)
+      list.source.receive([post])
+      list.sim.step()
+      #expect(list.source.index(of: HomeTimelineSource.rowID(post.id)) != nil, "the post of \(second) waits")
+    }
+    list.sim.idle(3)
+    #expect(list.source.unreadCount == 5)
+    #expect(abs(try #require(list.sim.offset(of: restored))) <= ContainerSimulation.threshold)
+  }
+
   enum Leaving: CaseIterable {
-    case scrollAway, background, anotherScreen
+    case scrollAway, background, anotherScreen, picture
   }
 
   @Test(arguments: Leaving.allCases)
   func leavingTheTopEndsFollowing(by way: Leaving) throws {
+    let picture = HomeMedia(url: "https://example.com/a.jpg", isVideo: false)
     let list = List()
     defer { list.sim.tearDown() }
     list.goToTheTop()
@@ -104,6 +125,7 @@ struct HomeFollowTests {
     case .scrollAway: list.drag(40)
     case .background: list.sim.controller.appDidEnterBackground()
     case .anotherScreen: list.sim.controller.viewWillDisappear(false)
+    case .picture: list.sim.controller.pictureTapped(try #require(MediaViewerItem(media: [picture], tapped: 0)))
     }
     let top = try #require(list.source.rowIDs.first)
     let before = try #require(list.sim.offset(of: top))

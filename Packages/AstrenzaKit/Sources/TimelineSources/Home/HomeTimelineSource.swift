@@ -281,13 +281,15 @@ public final class HomeTimelineSource: TimelineSource {
   public var showsWaitingRequested: Bool { changes.showsWaitingRequested }
   public var hasUnappliedChanges: Bool { !pending.isEmpty || changes.holdsStructure }
 
-  /// Pull-to-refresh: shows what waits and runs the fetch; `isRefreshing` stays true until the fetch returns.
+  /// Pull-to-refresh: shows what waits and runs the fetch; `isRefreshing` stays true until the fetch returns. What it
+  /// brought is what the user pulled for, so its late posts, between two shown ones, go in with it too.
   public func refresh() {
     showWaitingChanges()
     guard let refreshAction, !isRefreshing else { return }
     isRefreshing = true
     refreshTask = Task { [weak self] in
       await refreshAction()
+      self?.showWaitingChanges()
       self?.isRefreshing = false
     }
   }

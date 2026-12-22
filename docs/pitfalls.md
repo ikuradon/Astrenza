@@ -54,7 +54,8 @@ Every change that moves rows goes through the container's batches. The rules (de
   exception, the upper-half exception (below and 0002 "Gap load"): it keeps a load row's lower neighbour instead.
 - **R11: nothing on screen moves without a user action.** A late insert (between shown posts) or a removal whose
   position is on screen waits until it is off screen, a pull to refresh or a tap on the pill (except the load
-  that fills a profile list showing no post, 0002 "Profiles"). A post newer than every shown post is a top insert: it
+  that fills a profile list showing no post, 0002 "Profiles"). On screen starts at the ruler, never at the top of the
+  collection view, which reaches under the bar: after a launch at the newest post every batch lands there. A post newer than every shown post is a top insert: it
   applies at once above the anchor, compensated, even at the very top.
 - **Following the newest post is the one exception** (spec H6, 0002 "Following"): where a move of the user's ended at the
   very top of Home, the list scrolls to a top insert after its compensated batch. Never decide it from the offset: a
