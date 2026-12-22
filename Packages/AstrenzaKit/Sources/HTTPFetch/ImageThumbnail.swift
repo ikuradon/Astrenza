@@ -121,7 +121,8 @@ public struct PublicImageLoader: Sendable {
   public func image(at url: URL, filling side: Int) async throws(ImageLoadError) -> DecodedImage {
     let resource: HTTPSResource
     do {
-      resource = try await loader.load(url, accept: "image/*", maximumSize: Self.maximumSize)
+      resource = try await loader.load(
+        url, accept: "image/*", maximumSize: Self.maximumSize, redirects: PublicHTTPSLoader.pictureRedirects)
     } catch {
       throw .load(error)
     }

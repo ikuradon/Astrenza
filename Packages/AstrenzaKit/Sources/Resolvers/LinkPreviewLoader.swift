@@ -5,10 +5,11 @@ import ResolverCore
 import Sync
 
 /// Reads a link's page for its card (decision 0002, "Resolvers"): through the public loader (HTTPS, public hosts,
-/// redirects refused, no cookies), the first `maximumSize` bytes only, within `timeout`, HTML only, and nothing in it
+/// a few redirects followed, each checked, no cookies), the first `maximumSize` bytes only, within `timeout`, HTML only, and nothing in it
 /// runs: `OpenGraph` reads the title and the image from the bytes.
 public struct LinkPreviewLoader: Sendable {
-  public static let maximumSize = 256 * 1024
+  /// YouTube names its preview after some 830 KiB of scripts.
+  public static let maximumSize = 1024 * 1024
   public static let timeout: TimeInterval = 5
 
   public enum Outcome: Hashable, Sendable {
@@ -28,7 +29,9 @@ public struct LinkPreviewLoader: Sendable {
   public static func standard(userAgent: String) -> LinkPreviewLoader {
     let loader = PublicHTTPSLoader(userAgent: userAgent, timeout: timeout)
     return LinkPreviewLoader { url throws(HTTPSLoadError) in
-      try await loader.loadPrefix(url, accept: "text/html,application/xhtml+xml", maximumSize: maximumSize)
+      try await loader.loadPrefix(
+        url, accept: "text/html,application/xhtml+xml", maximumSize: maximumSize,
+        redirects: PublicHTTPSLoader.pictureRedirects)
     }
   }
 

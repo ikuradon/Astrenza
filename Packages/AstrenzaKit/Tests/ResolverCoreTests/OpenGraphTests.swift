@@ -64,10 +64,10 @@ struct OpenGraphTests {
     #expect(preview("<head><meta name=\"description\" <meta property=og:title content=late") == nil)
   }
 
-  /// The loader's whole 256 KiB of unterminated tags is scanned once, not once per tag (the time limit is a hang cap).
+  /// The loader's whole 1 MiB of unterminated tags is scanned once, not once per tag (the time limit is a hang cap).
   @Test(.hangCap)
   func aLargePageOfUnterminatedTagsIsScannedOnce() {
-    let size = 256 << 10
+    let size = 1 << 20
     for piece in ["<meta ", "<title>", "<meta content=\"", "<meta a=b "] {
       let html = String(repeating: piece, count: size / piece.utf8.count)
       #expect(preview("<head>" + html) == nil, "\(piece)")

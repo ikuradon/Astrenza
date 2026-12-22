@@ -94,8 +94,8 @@ struct ImageCacheTests {
 
   /// Avatars and emoji become small thumbnails, so their downloads are capped far below a media picture's, an emoji's
   /// (drawn the size of a glyph) below an avatar's.
-  @Test func anAvatarDownloadsAtMostOneMebibyteAndAnEmojiAQuarterOfOne() async throws {
-    let large = try png(width: 40, height: 40) + Data(count: 1 << 20)
+  @Test func anAvatarDownloadsAtMostFourMebibytesAndAnEmojiAQuarterOfOne() async throws {
+    let large = try png(width: 40, height: 40) + Data(count: 4 << 20)
     let medium = "https://img.example.com/m.png"
     let downloads = FakeDownloads([Self.avatar: large, medium: try png(width: 40, height: 40) + Data(count: 300 << 10)])
     let cache = ImageCache(pixelSizes: Self.sizes, directory: nil) { downloads.download($0, $1) }
@@ -104,7 +104,7 @@ struct ImageCacheTests {
     #expect(await cache.load(Self.avatar, .media))
     #expect(await cache.load(medium, .avatar))
     #expect(await cache.loadOutcome(medium, .emoji) == .refused)
-    #expect(ImageCache.maximumDownload(.avatar) == 1 << 20 && ImageCache.maximumDownload(.emoji) == 256 << 10)
+    #expect(ImageCache.maximumDownload(.avatar) == 4 << 20 && ImageCache.maximumDownload(.emoji) == 256 << 10)
     #expect(ImageCache.maximumDownload(.preview) == PublicImageLoader.maximumSize)
   }
 
