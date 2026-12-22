@@ -207,32 +207,20 @@ private struct ProfileHeaderAvatar: View {
 
   var body: some View {
     let display = ResolverDisplay.shared
-    let picture = header.profile?.picture.flatMap { display.image($0, .avatar) }
     let waiting =
       display.mobileData
       ? header.waitingForTap(ready: { display.image($0, $1) != nil }, loadable: HomeTimelineSource.isLoadable) : []
-    Circle()
-      .fill(
-        header.profile != nil
-          ? TimelineAuthorIdentity.publicKey(header.author).placeholderColor : Color.gray.opacity(0.25)
-      )
-      .overlay {
-        if let picture { Image(decorative: picture.cgImage, scale: 1).resizable().scaledToFill() }
-      }
+    HomeAvatarCircle(author: header.author, profile: header.profile, size: size, waiting: !waiting.isEmpty)
       .overlay {
         if !waiting.isEmpty {
           Button {
             for job in waiting { actions.perform(.load(job)) }
           } label: {
-            Image(systemName: "arrow.down.circle").font(.body).foregroundStyle(.secondary)
-              .frame(maxWidth: .infinity, maxHeight: .infinity)
-              .contentShape(Circle())
+            Color.clear.contentShape(Circle())
           }
           .buttonStyle(.plain)
           .accessibilityLabel("Load pictures")
         }
       }
-      .frame(width: size, height: size)
-      .clipShape(Circle())
   }
 }

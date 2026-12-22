@@ -35,13 +35,12 @@ struct HomePostRowContent: View {
 /// stored profile, a verdict or a loaded picture later changes what they draw, never their size) and the
 /// content-warning cover. The media frame is sized from `imeta dim`, else a single picture's loaded size, else a fixed
 /// aspect (`HomeMediaView`; a loaded picture is cropped into its box), the link card to its page's preview
-/// (`HomeLinkCard`) and the quote card to its note (`HomeQuoteCard`): a change of any is a declared height change of
-/// the row. The text is measured once, at first
-/// layout, clamped to `postLineLimit` lines, and never changes: its custom emoji are glyphs of one fixed size, loaded or
-/// not.
+/// (`HomeLinkCard`) and the quote card to its note (`HomeQuoteCard`), and the text changes when the name of a person it
+/// mentions arrives: a change of any is a declared height change of the row. Its custom emoji are glyphs of one fixed
+/// size, loaded or not.
 ///
-/// The avatar and the name line are buttons that open the author's profile; the text has none (decision 0002,
-/// "Profiles").
+/// The avatar and the name line are buttons that open the author's profile, the text one that opens the post
+/// (`HomePostText`).
 struct HomePostBlock: View {
   let post: HomePost
   /// The row the block is in: the post's own, or the repost that draws it.
@@ -71,6 +70,7 @@ struct HomePostBlock: View {
         .buttonStyle(.plain)
         .accessibilityIdentifier("row.name")
         HomePostBody(post: post, row: row)
+        HomeActionBar()
       }
     }
   }
@@ -89,8 +89,6 @@ struct HomeAvatar: View {
   @Environment(\.timelineRowActions) private var actions
 
   var body: some View {
-    let display = ResolverDisplay.shared
-    let picture = profile?.picture.flatMap { display.image($0, .avatar) }
     Button {
       if waiting.isEmpty {
         actions.openAuthor(author)
@@ -98,20 +96,7 @@ struct HomeAvatar: View {
         for job in waiting { actions.perform(.load(job)) }
       }
     } label: {
-      Circle()
-        .fill(profile != nil ? TimelineAuthorIdentity.publicKey(author).placeholderColor : Color.gray.opacity(0.25))
-        .overlay {
-          if let picture {
-            Image(decorative: picture.cgImage, scale: 1).resizable().scaledToFill()
-          }
-        }
-        .overlay {
-          if !waiting.isEmpty {
-            Image(systemName: "arrow.down.circle").font(.footnote).foregroundStyle(.secondary)
-          }
-        }
-        .frame(width: size, height: size)
-        .clipShape(Circle())
+      HomeAvatarCircle(author: author, profile: profile, size: size, waiting: !waiting.isEmpty)
         .contentShape(Circle())
     }
     .buttonStyle(.plain)
@@ -135,7 +120,9 @@ struct HomeRowTime: View {
 
   /// The time as the row shows it, also for an accessibility value.
   static func text(_ createdAt: Int64) -> Text {
-    Text(Date(timeIntervalSince1970: TimeInterval(createdAt)), format: .relative(presentation: .numeric))
+    Text(
+      Date(timeIntervalSince1970: TimeInterval(createdAt)),
+      format: .relative(presentation: .numeric, unitsStyle: .narrow))
   }
 }
 
@@ -180,7 +167,7 @@ private struct HomePostBody: View {
   let post: HomePost
   let row: EventID
   @ScaledMetric(relativeTo: .body) private var coverHeight = TimelineLayoutPolicy.contentWarningHeight
-  @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+  @Environment(\.timelineRowActions) private var actions
 
   var body: some View {
     VStack(alignment: .leading, spacing: 8) {
@@ -189,15 +176,8 @@ private struct HomePostBody: View {
         // A repost's row draws its strip and the note it reposts (`HomePostRowContent`), never a body of its own.
         EmptyView()
       case .text, .media:
-        if let warning = post.contentWarning {
-          RoundedRectangle(cornerRadius: 8)
-            .fill(Color.gray.opacity(0.15))
-            .frame(height: coverHeight)
-            .overlay {
-              Label(warning.isEmpty ? "Content warning" : "Content warning: \(warning)", systemImage: "eye.slash")
-                .font(.footnote)
-                .lineLimit(1)
-            }
+        if post.isCovered {
+          cover(post.contentWarning ?? "")
         } else {
           content
         }
@@ -205,18 +185,32 @@ private struct HomePostBody: View {
     }
   }
 
+  /// The content warning's cover: a tap reveals what it covers, a declared height change of the row.
+  private func cover(_ warning: String) -> some View {
+    Button {
+      actions.perform(.revealPost(row))
+    } label: {
+      RoundedRectangle(cornerRadius: 12)
+        .fill(Color(uiColor: .secondarySystemBackground))
+        .frame(height: coverHeight)
+        .overlay {
+          VStack(spacing: 4) {
+            Label(warning.isEmpty ? "Content warning" : "Content warning: \(warning)", systemImage: "eye.slash")
+              .foregroundStyle(.secondary)
+            Text("Show").fontWeight(.semibold).foregroundStyle(.tint)
+          }
+          .font(.footnote)
+          .lineLimit(1)
+          .padding(.horizontal, 12)
+        }
+    }
+    .buttonStyle(.plain)
+    .accessibilityIdentifier("row.reveal")
+  }
+
   @ViewBuilder private var content: some View {
-    if !post.text.isEmpty {
-      // In mobile data mode the avatar's load button loads the text's emoji too: the emoji are glyphs inside one
-      // `Text`, which has no per-glyph button, a clear button over the text would take every tap on it, and a visible
-      // one beside it would need room the row does not reserve.
-      let display = ResolverDisplay.shared
-      HomeRichText.text(HomeEmojiText.runs(post.text, emoji: post.emoji), style: .body, size: dynamicTypeSize) {
-        display.image($0, .emoji)
-      }
-      .font(.body)
-      .lineLimit(TimelineLayoutPolicy.postLineLimit)
-      .fixedSize(horizontal: false, vertical: true)
+    if !post.runs.isEmpty {
+      HomePostText(post: post).accessibilityIdentifier("row.text")
     }
     if case .media(let media) = post.body {
       HomeMediaView(post: post, media: media)

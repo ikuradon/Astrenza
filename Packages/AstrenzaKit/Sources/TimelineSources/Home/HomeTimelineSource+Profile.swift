@@ -91,7 +91,7 @@ extension HomeTimelineSource {
     switch action {
     case .expandBio(let open): profile?.actions?(.expandBio(open))
     case .showTab(let tab): profile?.actions?(.showTab(tab))
-    case .load, .revealQuote: break
+    case .load, .revealPost, .revealQuote: break
     }
   }
 

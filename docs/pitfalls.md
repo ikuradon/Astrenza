@@ -14,30 +14,35 @@ The owner's requirement, verbatim:
 Every change that moves rows goes through the container's batches. The rules (details in 0001 and 0002):
 
 - **Rows size to their content** (owner decision 2026-12-14, 0002 "Content-sized rows"). What is known when a row is
-  first measured is in that measure. A resolve that changes a shown row's height changes its layout
-  (`HomeRowLayout`) and is declared in the batch that applies it (`heightChanges[row] = nil`), measured and compensated
-  in that update, and held during a momentum like every height change. Every other resolve draws inside the sizes the
-  row has: text never rewraps (inline mentions and custom emoji are fixed-size images, because equal-width text still
-  broke lines differently), and a picture loading never resizes a box except as a declared layout change. Today the
-  link card (its page's preview, then its picture's size) and a single picture without `imeta dim` (its picture's size
-  once loaded, kept for the session, never read from the picture cache) size to what resolves; a picture with `dim`, a
-  video and a grid keep the size the event gives at the first measure, media under a content warning stay under its
-  one cover, and a quote card sizes to the note it draws (0002 "Quote cards"): one fixed line until the note is
-  stored, then its author line, its text up to six lines, its media and the line of its own quote, or under a content
-  warning one fixed line until a tap reveals the note. A repost draws a strip of one
+  first measured is in that measure. A resolve that changes a shown row's height changes its layout (`HomeRowLayout`)
+  and is declared in the batch that applies it (`heightChanges[row] = nil`), measured and compensated in that update,
+  and held during a momentum like every height change. Every other resolve draws inside the sizes the row has: a
+  custom emoji is a fixed-size image, loaded or not, so it never rewraps the text, and a picture loading never resizes
+  a box except as a declared layout change. Today the names of the people a text mentions (`HomeRowLayout.mentions`:
+  text, not a fixed-size image as in the synthetic rows, which could not be a link; the short key stands in until the
+  profile is stored), the link card (its page's preview, then its picture's size) and a single picture without `imeta
+  dim` (its picture's size once loaded, kept for the session, never read from the picture cache) size to what
+  resolves; a picture with `dim`, a video and a grid keep the size the event gives at the first measure, media under a
+  content warning stay under its one cover, and a quote card sizes to the note it draws (0002 "Quote cards"): one
+  fixed line until the note is stored, then its author line, its text up to six lines, its media and the line of its
+  own quote, or under a content warning one fixed line until a tap reveals the note. A repost draws a strip of one
   fixed line (the reposter and the repost's time), then its stored target as a full post, or a fixed placeholder until
   it is stored (0002 "Reposts"): the target's arrival, its layout changes and its deletion are declared changes of the
-  repost's row. A Dynamic Type or width change and a user-started expand are declared, compensated changes as before.
-- **Resolvers keep the height or declare the change.** A profile, a NIP-05 verdict, a picture, a custom emoji, and a
-  change between the states of a quote's small card or of a repost's placeholder (loading, deleted, an unsupported
-  kind, not found, failed, and mobile data mode's load button in the slot each reserves) change what a row draws, never
-  its size; a link page and its picture's size change the link card's layout, the size a single picture without `dim`
-  learns from its picture changes its media box's layout, a reposted note stored or deleted after it showed changes
-  what the repost draws under its strip, and a quoted note stored or deleted after it showed, its picture's learned
-  size and a tap's reveal change the quote card's layout, declared. No fetch
-  is made only to learn a size. No resolver job starts while the list moves. A new resolver gets a case in `HomeResolverLayoutTests` (it keeps the height to the pixel, or its
-  layout changes and the timeline declares it) and a path in the home workload's scripted resolvers; one that changes
-  height also gets a path in the home replay (`HomeReplayPreviews`), so the gate's real-data mode grows real rows.
+  repost's row. The post's own content warning is one cover of a fixed height until a tap reveals it, declared.
+  Whether a text folds at ten lines depends on the text, the width and the Dynamic Type size alone, so it is known in
+  the first measure once the names are. A Dynamic Type or width change and a user-started expand are declared,
+  compensated changes as before.
+- **Resolvers keep the height or declare the change.** A profile (except a name a text mentions), a
+  NIP-05 verdict, a picture, a custom emoji, and a change between the states of a quote's small card or of a repost's
+  placeholder (loading, deleted, an unsupported kind, not found, failed, and mobile data mode's load button in the
+  slot each reserves) change what a row draws, never its size; a link page and its picture's size change the link
+  card's layout, the size a single picture without `dim` learns from its picture changes its media box's layout, a
+  reposted note stored or deleted after it showed changes what the repost draws under its strip, and a quoted note
+  stored or deleted after it showed, its picture's learned size and a tap's reveal change the quote card's layout,
+  declared. No fetch is made only to learn a size. No resolver job starts while the list moves. A new resolver gets a
+  case in `HomeResolverLayoutTests` (it keeps the height to the pixel, or its layout changes and the timeline declares
+  it) and a path in the home workload's scripted resolvers; one that changes height also gets a path in the home
+  replay (`HomeReplayPreviews`), so the gate's real-data mode grows real rows.
 - **Compensate in the same update.** A height change, insert or removal above or inside the viewport carries its
   offset compensation in the same layout update, because a correction one frame later is a visible jump.
 - **The anchor is R6; use `AnchorPicker.topAnchor`, never a local rule.** The row at the top edge stays the anchor
@@ -156,6 +161,8 @@ Every change that moves rows goes through the container's batches. The rules (de
   compensated re-measure, and the workloads fail on any such change; the height cache stays pixel-exact, since float
   noise becomes a one-pixel change outside any batch.
 - **Key caches of drawn content by what they draw,** not by an identity that can draw differently.
+- **Links in a post's text are links of its attributed text inside a plain button** (`HomePostText`): SwiftUI gives a
+  tap on a link to the `OpenURLAction` and any other tap to the button, so neither needs a gesture.
 - **No gesture APIs anywhere in the app outside `Timeline/Probe`:** recognizers, `.onTapGesture`, `.gesture`,
   `.contextMenu`, `.swipeActions`, drag and drop, and views that bring their own (`.textSelection`, a `ScrollView`
   other than the naive list, `VideoPlayer`, `UITextView`). They can hold the list's pan back and look like a late

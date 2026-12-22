@@ -218,11 +218,19 @@ public struct HomePost: Hashable, Sendable, Identifiable {
   public let id: EventID
   public let author: PublicKey
   public let createdAt: Int64
-  /// The content without its media URLs (they become boxes); empty for a repost. Never changes: the row measures it
-  /// once.
+  /// The content without its media URLs (they become boxes) and the reference that became the quote card, as written;
+  /// empty for a repost. Never changes.
   public let text: String
+  /// `text` as the row draws it: links shortened, people and notes named, hashtags and emoji set apart.
+  public let runs: [HomeTextRun]
+  /// The people the text names, each once, `maximumMentions` at most, and the names of those whose profile is stored
+  /// (empty: a profile without a name). A name that arrives changes the text, so it is part of the row's layout.
+  public let mentions: [PublicKey]
+  public var mentionNames: [PublicKey: String] = [:]
   /// NIP-36: the text and media are covered by a fixed-height cover (its reason, which may be empty).
   public let contentWarning: String?
+  /// The user revealed what the content warning covers, in this row of this list (a tap, one way).
+  public var isRevealed = false
   public var body: Body
   /// The first link that is not media: a fixed-height preview card (not fetched yet).
   public let link: String?
@@ -245,12 +253,15 @@ public struct HomePost: Hashable, Sendable, Identifiable {
   public init(
     id: EventID, author: PublicKey, createdAt: Int64, text: String, contentWarning: String? = nil, body: Body = .text,
     link: String? = nil, quote: EventID? = nil, profile: HomeProfile? = nil, emoji: [String: String] = [:],
-    card: HomeCardNote? = nil
+    card: HomeCardNote? = nil, runs: [HomeTextRun]? = nil
   ) {
+    let runs = runs ?? HomeTextRun.runs(of: NoteContent(text, context: ContentContext(emoji: emoji)))
     self.id = id
     self.author = author
     self.createdAt = createdAt
     self.text = text
+    self.runs = runs
+    mentions = Self.mentions(in: runs)
     self.contentWarning = contentWarning
     self.body = body
     self.link = link
@@ -270,7 +281,7 @@ public struct HomePost: Hashable, Sendable, Identifiable {
         contentWarning: event.contentWarning.map { $0.reason ?? "" },
         body: parsed.media.isEmpty ? .text : .media(parsed.media), link: parsed.link, quote: parsed.quote,
         emoji: event.customEmojiByShortcode.mapValues(\.imageURL),
-        card: parsed.quote.map { HomeCardNote(id: $0, hints: parsed.quoteHints) })
+        card: parsed.quote.map { HomeCardNote(id: $0, hints: parsed.quoteHints) }, runs: parsed.runs)
     case 6:
       let repost = Repost(event: event)
       let card = repost?.target.map { target in
@@ -324,10 +335,11 @@ public struct HomePost: Hashable, Sendable, Identifiable {
   }
 }
 
-/// The parts of a note's content the row lays out, from the shared parse (`NoteContent`): the text without media
-/// URLs, the media boxes, the link card's URL and the quoted note.
+/// The parts of a note's content the row lays out, from the shared parse (`NoteContent`): the text and its runs, the
+/// media boxes, the link card's URL and the quoted note.
 struct HomeText {
   let text: String
+  let runs: [HomeTextRun]
   let media: [HomeMedia]
   let link: String?
   let quote: EventID?
@@ -338,6 +350,7 @@ struct HomeText {
   init(event: Event) {
     let content = NoteContent(event: event)
     text = content.displayText
+    runs = HomeTextRun.runs(of: content)
     media = content.media.map(HomeMedia.init)
     link = content.link
     quote = content.quote

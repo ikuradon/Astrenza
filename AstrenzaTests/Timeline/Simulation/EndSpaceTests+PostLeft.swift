@@ -17,14 +17,22 @@ extension EndSpaceTests {
   func postsLeftSetUp(
     _ shape: ClosingList, kept: Int, mutant: CollectionTimelineMutant?, offset: (_ keptHeight: CGFloat) -> CGFloat
   ) throws -> (setUp: ClosingSetUp, kept: [TimelineRowID]) {
-    let room = CGFloat(kept) * 73 + 40
-    let setUp = try closingSetUp(shape, postsAbove: true, mutant: mutant) { anchor, _ in anchor < -room }
+    var keptIDs: [TimelineRowID] = []
+    var target: CGFloat = 0
+    // By the heights the rows have in the list, so the test does not depend on how tall a short post is.
+    let setUp = try endSetUp(
+      postsAbove: true, mutant: mutant, fits: { _, _ in true },
+      placed: { setUp in
+        guard setUp.removed.count > kept + 1, let end = setUp.sim.controller.currentReference() else { return false }
+        keptIDs = setUp.removed.dropFirst().prefix(kept).map { HomeTimelineSource.rowID($0.id) }
+        let heights = keptIDs.compactMap { Self.height($0, in: setUp.sim) }
+        // Where the list ends up to 15 pt before the offset asked for, its end is as good: the same posts end above the
+        // ruler, by a little less.
+        let asked = offset(heights.reduce(CGFloat(0), +))
+        target = max(asked, end.offset)
+        return heights.count == kept && target < asked + 15
+      }, make: { closingSource(shape, events: $0) })
     let sim = setUp.sim
-    #expect(setUp.removed.count > kept + 1, "no post below the ones left")
-    let keptIDs = setUp.removed.dropFirst().prefix(kept).map { HomeTimelineSource.rowID($0.id) }
-    let heights = keptIDs.compactMap { Self.height($0, in: sim) }
-    try #require(heights.count == kept)
-    let target = offset(heights.reduce(CGFloat(0), +))
     Self.place(setUp, at: target)
     Self.deleteAndShow(setUp, alice: alice, events: Array(setUp.removed.dropFirst(kept + 1)))
     sim.idle(3)
@@ -34,7 +42,7 @@ extension EndSpaceTests {
     return (setUp, keptIDs)
   }
 
-  /// One or two posts left below the post being read end above the ruler at its top, 28 pt for the last of them, and
+  /// One or two posts left below the post being read end above the ruler at its top, 13 to 28 pt for the last of them, and
   /// the closing row would show alone: the post left nearest the ruler takes it, the closing row below it. The
   /// `postBelowAboveScreen` mutant leaves the first post left at the removed post's top, off screen.
   @Test(arguments: ClosingList.allCases, [1, 2])

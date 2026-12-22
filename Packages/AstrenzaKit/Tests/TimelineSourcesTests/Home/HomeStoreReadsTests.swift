@@ -159,6 +159,17 @@ struct HomeStoreReadsTests {
     #expect(shown.text == old.content)
   }
 
+  /// The people a text mentions come with their stored profiles, so a stored name is there in the row's first measure.
+  @Test func aBatchGetsTheStoredProfilesOfThePeopleItMentions() throws {
+    let mentioning = alice.sign(
+      createdAt: 100, kind: 1, content: "hi \(try NostrURI.uri(for: .npub(carol.publicKey)))")
+    let store = store([mentioning, profile(carol, 5, "Carol")])
+    var home = HomeMaterializer(authors: [alice.publicKey])
+    let page = try HomeStoreReads.firstPage(store, authors: [alice.publicKey])
+    _ = home.start(page.events, context: page.context, cut: page.cut)
+    #expect(home.post(mentioning.id)?.mentionNames == [carol.publicKey: "Carol"])
+  }
+
   /// A quote card's note comes with the batch as context, any kind (another kind shows as unsupported), with the
   /// deletion its author stored and the author's stored profile: the store never feeds a stored event again.
   @Test func aBatchGetsItsQuotedNotesWithTheirDeletionsAndAuthors() throws {

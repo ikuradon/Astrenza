@@ -45,7 +45,8 @@
       let repost = event(
         author: 9, at: start + 38 * 600 + 150, kind: 6,
         tags: [["e", reposted.id.hex], ["p", reposted.pubkey.hex]], content: "")
-      return profiles + notes + [repost, reposted, picture, quote] + account(replyingTo: notes[3])
+      return profiles + notes + [repost, reposted, picture, quote, links, long, covered]
+        + account(replyingTo: notes[3])
     }()
 
     /// The note the fixture's repost draws under its strip: by an author nobody here follows (no row of its own), its
@@ -65,6 +66,30 @@
     static let quote = event(
       author: 4, at: start + 36 * 600 + 300, kind: 1, tags: [["q", reposted.id.hex]],
       content: "A synthetic quote of a fixture note.")
+
+    /// A note whose text has every part a row sets apart: a mention of an author with a stored profile and of one
+    /// without, a hashtag, a reference to a note, and a link, which becomes the card.
+    static let links = event(
+      author: 6, at: start + 35 * 600 + 300, kind: 1, tags: [],
+      content: """
+        Thanks \(uri(.npub(FixtureData.key(5)))) and \(uri(.npub(FixtureData.key(124)))) for the walk! \
+        #synthetic #テスト
+        More at https://www.example.com/articles/a-long-path/2026/walks, and before it \(uri(.note(reposted.id))) \
+        there was \(uri(.note(picture.id))).
+        """)
+
+    /// A note longer than a row shows: it folds with "Read more".
+    static let long = event(
+      author: 7, at: start + 35 * 600 + 200, kind: 1, tags: [],
+      content: (1...14).map { "Paragraph \($0) of a long fixture note, with a few more words so that it wraps." }
+        .joined(separator: "\n"))
+
+    /// A note under a content warning.
+    static let covered = event(
+      author: 8, at: start + 35 * 600 + 100, kind: 1, tags: [["content-warning", "the end of a story"]],
+      content: "The fixture note under the content warning.")
+
+    private static func uri(_ entity: NIP19Entity) -> String { (try? NostrURI.uri(for: entity)) ?? "" }
 
     /// The account's own profile (a bio longer than the header's four lines), its contact list and its posts: more
     /// than a profile page, every tenth one a reply ("With replies" only).
