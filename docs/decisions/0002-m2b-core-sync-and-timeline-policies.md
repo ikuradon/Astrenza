@@ -351,10 +351,13 @@ with its pager, page caps, slot rules, AUTH stall and retention gate, and every 
   its own way (a profile reads its window with the posts' context) asks for no local result (`readsLocal: false`): no
   store read and no `.local`; the rest is the same.
 - **What a query reads back (`Sync.queryCoverage`).** Where a spec is covered now, within its window, read from the
-  store's confirmed claims: for each author the ranges any of the relays the planner picks for it now covers (Home's
-  rule, any relay counting), intersected over the authors; every recorded shape that implies the query counts, the home
-  sync's too. A search and a lookup have none. The claims of a query are written before its end goes out, so a read
-  after `.ended` holds them.
+  store's confirmed claims: for each author the ranges that every relay the planner picks for it now covers,
+  intersected over the authors. Not Home's rule (any relay): a relay that holds a person's few old posts covers all of
+  their time after one page, and what a busier relay's first pages left out would count as read and never be asked
+  for. A relay without any coverage of the author does not count, nor one the caller leaves out because it did not
+  answer (unless that leaves none); without a network path any relay's coverage counts, so what is stored shows. Every
+  recorded shape that implies the query counts, the home sync's too. A search and a lookup have none. The claims of a
+  query are written before its end goes out, so a read after `.ended` holds them.
 - **Sharing.** Identical running specs (equal `QuerySpec`, whose tag values and search text compare by their UTF-8
   bytes, as relays compare them) share one fetch; a spec whose fetch ended starts a new one,
   which its coverage now makes short. When the last stream of a fetch terminates, the fetch is cancelled: its requests
@@ -2124,25 +2127,27 @@ row opens a thread.
   also bring other authors' events for cards), read with context off the main actor; the queries give it only their
   ends.
   - *What shows.* The posts' coverage (`Sync.queryCoverage`: the posts shape on the planned relays, Home's claims
-    included, any relay counting) is read when the lists are built and again after each query ended (its claims are
-    written before the end goes out). The list keeps the union of every coverage it read since it opened: a retention
-    or a withdrawal that shrinks the coverage changes nothing on screen, so no shown row leaves, no post that showed
-    waits and no stretch that only lost its coverage counts as a hole. The shown floor S is the union's lowest
-    point; with nothing covered there is none and every stored post shows. S only falls: a claim below it lowers it
-    and the stored posts of the newly proven stretch append. Posts show from the second below S up: a range cut at its
+    included, where every relay that answers covers) is read when the lists are built and again after each query ended
+    (its claims are written before the end goes out); when a query gained nothing and relays stopped, it is read without
+    those, so a silent relay does not hold the list back. The shown floor S is the lowest point covered; with nothing
+    covered there is none and every stored post shows. S only falls: a claim below it lowers it and the stored posts of
+    the newly proven stretch append, while a coverage that shrinks (a retention, a relay that answers for the first
+    time) removes no shown row and makes no post that showed wait. What it no longer covers is a hole like any other. Posts show from the second below S up: a range cut at its
     limit claims from the second after its oldest fetched post (the cut second may hold more), so the posts of that
     second, which the reader saw arrive, show too, on every later open as well. The first frame shows the header, the
     newest stored page from there up and the end row; an
     older stored post (a repost target, a stretch retention cut) waits until S falls. A batch the store inserts shows
     when its post does, and while an older query runs, also when its post is at or below that query's upper end, so
     what the query brings shows as it arrives, not only after it ended: a post below the oldest shown one appends
-    above the end row, and one between shown posts (a later relay's) is a late insert under R11.
+    above the end row, and one between shown posts (a later relay's) is a late insert under R11. One relay's posts can
+    so show far below S, where another's are still missing.
   - *Holes.* The holes of the coverage between the newer of S and the oldest shown post and the top of the coverage:
     each lies below a stretch whose pages stopped before they reached down, so posts are proven to exist there. A
     profile marks none of them (an ordinary list has no gap markers): each is asked for once, by itself, when the reader
     comes within two screens of it, one at a time; what it brings is a late insert, and one that failed is asked again
-    after a pull. When a newest query cut short ends above stored posts shown below its lowest claim (nothing was
-    covered before), the hole reaches down to the newest of them older than the cut second. While an older query runs,
+    after a pull. When posts show below S (one relay's, or stored ones with nothing covered before), the hole below S
+    reaches down to the newest of them older than the cut second; it is asked for as far down as an older page, since a
+    query for the time between two such posts brings little. While an older query runs,
     nothing at or below the second it asks from counts as a hole.
   - *The empty list's first load.* A list that shows no post takes what its newest query brings as the end row's
     fill: every batch applies at once below the header, newer ones too, held only during a momentum, and the batch
@@ -2160,8 +2165,8 @@ row opens a thread.
     proved nothing and moves S nowhere.
   - *When.* Both queries start when the profile opens. Until a newest query ended without a failure, the end row's
     tap asks the newest again (it alone brings newer posts), and so do discovery finishing (no relay to ask before)
-    and the network path coming back; after that the end asks the posts below the oldest shown (below S when none
-    shows), also while the newest query runs, and goes on by itself when the path comes back. When the lists query ended
+    and the network path coming back; after that the end asks the posts below the oldest shown, or below S when that is
+    newer, also while the newest query runs, and goes on by itself when the path comes back. When the lists query ended
     and the stored relay list names other write relays than before, the posts query runs again (once more after the one
     running): the relays covered already page only their newest page. Query ends are handled one after another, so each
     reads the coverage the one before left. A batch of other authors' events (the home sync's) reaches the lists without
@@ -2169,10 +2174,8 @@ row opens a thread.
     author's stored kind 0 names the note the repost draws; the store never hands a stored kind 0 to the lists again).
     Such a note below S, as a reposted note often is, is drawn under the repost's strip as context, never as a row: the
     author's own note would show below S.
-  - *Known limits.* "Any relay covers" hides what only a lagging relay holds (Home's limit, now on profiles), and a
-    relay that holds none of the author's posts covers everything it was asked: its empty, complete answer claims
-    down to 0, so a hole another relay's cut pages left is not asked for (older posts still load
-    unless the query ended complete). A hole that failed to load is not marked. The empty list's fill applies at once,
+  - *Known limits.* What only a relay left out as silent holds is missing until it answers: then it is asked for near
+    the reader. A hole that failed to load is not marked. The empty list's fill applies at once,
     held only in a momentum, also once its posts fill the screen and a newer batch lands above the post being read: the
     open or the end row's tap asked for it, and holding a newer batch under R11 in a list that cannot yet be scrolled
     would leave it waiting with no gesture to show it. Older posts a relay streamed but never finished (no EOSE, or the

@@ -87,7 +87,8 @@ extension ProfileTimelineModel {
   }
 
   /// The next older posts: the next stored page while the store holds more than the lists read, else the relays are
-  /// asked for the posts older than the oldest one shown (below the floor when none shows). The posts a query brings
+  /// asked for the posts older than the oldest one shown, or below the floor when that is newer: posts one relay alone
+  /// brought may show further down, and what the others hold above them still misses. The posts a query brings
   /// show as they arrive, not only once every relay answered: those below the oldest shown post append above the end
   /// row, and one between shown posts (a later relay's) is a late insert (R11).
   func runOlder() async {
@@ -100,7 +101,7 @@ extension ProfileTimelineModel {
       olderRunning = false
       return updateEnd()
     }
-    let until = oldestShown ?? coverage.floor
+    let until = [oldestShown, coverage.shownFrom].compactMap { $0 }.max()
     olderUntil = until
     updateEnd()
     let end = await ended(Self.postsSpec(author, until: until), on: sync)
@@ -112,7 +113,8 @@ extension ProfileTimelineModel {
   }
 
   /// The reader came near a stretch between shown posts whose posts may be missing: it is asked for, after the ones
-  /// before it. What it brings lands like any late insert; when it fails, the next pull asks again.
+  /// before it. What it brings lands like any late insert; when it fails, the next pull asks again. Below the floor it
+  /// asks as far down as an older page: a relay's few posts there would else cut the others' into a query each.
   func loadHole(_ range: ClosedRange<Int64>) {
     holesToLoad.append(range)
     guard let sync, !holeRunning else { return }
@@ -120,7 +122,8 @@ extension ProfileTimelineModel {
     Task {
       while self.sync === sync, !holesToLoad.isEmpty {
         let next = holesToLoad.removeFirst()
-        let spec = Self.postsSpec(author, since: next.lowerBound, until: next.upperBound)
+        let since = next.upperBound < coverage.floor ?? .min ? ProfileCoverage.queryFloor : next.lowerBound
+        let spec = Self.postsSpec(author, since: since, until: next.upperBound)
         if let end = await ended(spec, on: sync), self.sync === sync { await handle(end, of: .hole) }
       }
       if self.sync === sync { holeRunning = false }
@@ -144,7 +147,7 @@ extension ProfileTimelineModel {
   /// too: they show now (`finish`), and their batch may still be on its way.
   func apply(_ end: QueryEnd, of load: Load) async {
     guard let sync, let feed else { return }
-    let change = coverage.take(await sync.queryCoverage(Self.postsSpec(author)))
+    let change = coverage.take(await covered(after: end, on: sync))
     let failure = ProfileCoverage.failure(end, grew: change.grew)
     if load == .newest, lists.contains(where: { $0.profile?.endFill != nil }) {
       await receiveStored(since: coverage.shownFrom, from: feed)
@@ -157,6 +160,16 @@ extension ProfileTimelineModel {
     guard self.feed === feed else { return }
     endsHandled += 1
     finish(load, end: end, failure: failure)
+  }
+
+  /// Where the relays that answer cover the author's posts. One that stays silent would hold the floor where its own
+  /// old coverage ends, so the relays that stopped are left out when nothing was gained with them.
+  private func covered(after end: QueryEnd, on sync: any AccountSync) async -> [ClosedRange<Int64>] {
+    let spec = Self.postsSpec(author)
+    let ranges = await sync.queryCoverage(spec, leavingOut: [])
+    let silent = ProfileCoverage.unanswered(end)
+    guard !silent.isEmpty, !coverage.grows(ranges) else { return ranges }
+    return await sync.queryCoverage(spec, leavingOut: silent)
   }
 
   /// The next stored page of a stretch, to both lists; what it leaves comes with the pages after it (`storedBelow`).

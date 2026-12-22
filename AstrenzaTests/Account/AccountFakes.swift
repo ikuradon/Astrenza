@@ -110,8 +110,10 @@ actor FakeSync: AccountSync {
   var otherAnswers: [QueryAnswer] = []
   /// The queries asked, in order.
   private(set) var queries: [(spec: QuerySpec, readsLocal: Bool)] = []
-  /// What `queryCoverage` answers.
+  /// What `queryCoverage` answers; when a silent relay is left out, `coveredByTheOthers` if set.
   var covered: [ClosedRange<Int64>] = []
+  var coveredByTheOthers: [ClosedRange<Int64>]?
+  func setCoveredByTheOthers(_ ranges: [ClosedRange<Int64>]) { coveredByTheOthers = ranges }
   private(set) var coverageReads = 0
   /// Where the answers' events are also written, as the sync's store would before it announces them.
   var answerStore: RecordingStore?
@@ -147,10 +149,10 @@ actor FakeSync: AccountSync {
     continuation.yield(.ended(answer.end))
   }
 
-  func queryCoverage(_ spec: QuerySpec) async -> [ClosedRange<Int64>] {
+  func queryCoverage(_ spec: QuerySpec, leavingOut: Set<RelayURL>) async -> [ClosedRange<Int64>] {
     coverageReads += 1
     if holdCoverage { await withCheckedContinuation { heldCoverage.append($0) } }
-    return covered
+    return leavingOut.isEmpty ? covered : coveredByTheOthers ?? covered
   }
 
   /// When set, each coverage read waits for `releaseCoverage()`.

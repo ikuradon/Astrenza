@@ -153,7 +153,7 @@ struct ProfileTimelineModelCoverageTests {
 
   /// Nothing covered, older posts stored (100, 200): every one shows. The newest query is cut: its posts (950, 900)
   /// arrive, and its claim starts at the second after its oldest post (901), since more posts may share that second.
-  /// 900 still shows, and the stretch from 201 up to the cut second is asked for as the reader comes near it.
+  /// 900 still shows, and the posts from the cut second down are asked for as the reader comes near it.
   @Test func whatACutNewestPageLeftOutIsAskedForNearIt() async throws {
     let (session, sync) = try await session(RecordingStore([note(100), note(200)]))
     let how = QueryEnd.partial([.stopped(FakeSync.pageRelay, .timeLimit)])
@@ -169,7 +169,7 @@ struct ProfileTimelineModelCoverageTests {
     let replies = try #require(model.replies)
     replies.readerComes(near: try #require(replies.row(at: 200)), now: clock.now)
     await eventually { model.endsHandled == 2 && replies.row(at: 500) != nil }
-    #expect(await sync.postQueries.last == ProfileTimelineModel.postsSpec(alice.publicKey, since: 201, until: 900))
+    #expect(await sync.postQueries.last == ProfileTimelineModel.postsSpec(alice.publicKey, until: 900))
     #expect(rows(model) == ["950", "900", "500", "200", "100"])
   }
 
@@ -223,6 +223,42 @@ struct ProfileTimelineModelCoverageTests {
   }
 
   // MARK: Relays
+
+  /// At the open only a relay with a few old posts answered. A pull reaches the other one, whose newest pages end above
+  /// them: what it holds between is asked for as the reader comes near.
+  @Test func whatARelayThatAnswersLaterLeftOutIsAskedFor() async throws {
+    let (session, sync) = try await session(RecordingStore([]))
+    await sync.setPostAnswers([
+      Answer(events: [note(100)], coverage: [0...10_000], end: Self.unanswered),
+      Answer(events: [note(950), note(900)], coverage: [901...10_000]),
+      Answer(events: [note(500)], coverage: [0...10_000]),
+    ])
+    let model = ProfileTimelineModel(session: session, author: alice.publicKey)
+    let task = await running(model)
+    defer { task.cancel() }
+    await model.pulled()
+    #expect(rows(model) == ["950", "900", "100"])
+    let replies = try #require(model.replies)
+    replies.readerComes(near: try #require(replies.row(at: 100)), now: clock.now)
+    await eventually { model.endsHandled == 3 && replies.row(at: 500) != nil }
+    #expect(rows(model) == ["950", "900", "500", "100"])
+  }
+
+  /// One of two relays stays silent, its old coverage above the posts asked for: the older posts of the other show, and
+  /// the end row names no failure.
+  @Test func aSilentRelayDoesNotHoldTheOlderPostsBack() async throws {
+    let (session, sync) = try await session(RecordingStore([note(400), note(500)]))
+    await sync.setCovered([400...10_000])
+    await sync.setCoveredByTheOthers([200...10_000])
+    await sync.setPostAnswers([Answer(), Answer(events: [note(300)], end: Self.unanswered)])
+    let model = ProfileTimelineModel(session: session, author: alice.publicKey)
+    let task = await running(model)
+    defer { task.cancel() }
+    model.shown?.readerComes()
+    await eventually { model.endsHandled == 2 && !model.olderRunning }
+    #expect(rows(model) == ["500", "400", "300"])
+    #expect(model.coverage.floor == 200 && model.failure == nil)
+  }
 
   /// The lists query brings a relay list naming other write relays: the newest posts are asked again. The same relays
   /// ask nothing more.

@@ -1,4 +1,5 @@
 import Foundation
+import RelayCore
 import StoreCore
 import SyncCore
 
@@ -8,11 +9,12 @@ import SyncCore
 /// workload does the same with its own.
 public struct ProfileCoverage {
   /// The shown floor S: the lowest covered point. The author's stored posts older than the second below it wait until
-  /// it falls; `nil` while nothing is covered (every stored post shows). It only falls: a retention or a withdrawal
-  /// that shrinks the coverage never raises it, so no shown post leaves for it and no post that showed would wait.
+  /// it falls; `nil` while nothing is covered (every stored post shows). It only falls: a coverage that shrinks (a
+  /// retention, a relay that answers for the first time) never raises it, so no shown post leaves for it and no post
+  /// that showed would wait.
   public private(set) var floor: Int64?
-  /// The covered ranges this list has read, merged: a range read once stays, so a coverage that shrinks later makes no
-  /// hole the list shows (nothing proved posts missing there).
+  /// The covered ranges read last. What an earlier read held and this one lacks is a hole: a relay that did not answer
+  /// then and does now may hold posts there.
   private(set) var covered: [ClosedRange<Int64>] = []
   /// The `profileFloorRises` mutant.
   let mutant: HomeTimelineMutant?
@@ -33,9 +35,9 @@ public struct ProfileCoverage {
   public mutating func take(_ ranges: [ClosedRange<Int64>]) -> Change {
     let read = ClosedRange.merged(ranges)
     var change = Change()
-    change.grew = read.contains { !GapReport.subtract(covered, from: $0).isEmpty }
-    covered = ClosedRange.merged(covered + read)
-    guard let lowest = covered.first?.lowerBound else { return change }
+    change.grew = grows(read)
+    covered = read
+    guard let lowest = read.first?.lowerBound else { return change }
     guard let floor else {
       self.floor = lowest
       return change
@@ -47,6 +49,11 @@ public struct ProfileCoverage {
       self.floor = readLowest
     }
     return change
+  }
+
+  /// Whether `ranges` cover a second the last read did not.
+  public func grows(_ ranges: [ClosedRange<Int64>]) -> Bool {
+    ranges.contains { !GapReport.subtract(covered, from: $0).isEmpty }
   }
 
   /// The oldest second shown above `floor`: the second below it too. A query range cut short claims from the second
@@ -91,6 +98,16 @@ public struct ProfileCoverage {
 
   /// The oldest second a profile's queries page.
   public static let queryFloor: Int64 = 0
+
+  /// The relays that stopped before they answered a query. One cut by its page count did answer.
+  public static func unanswered(_ end: QueryEnd) -> Set<RelayURL> {
+    guard case .partial(let reasons) = end else { return [] }
+    return Set(
+      reasons.compactMap { reason in
+        guard case .stopped(let relay, let stop) = reason, stop != .stalled(.pageBudget) else { return nil }
+        return relay
+      })
+  }
 
   /// Why a query of the author's posts failed, for the end row; `nil` when it did not:
   /// it ended complete, or brought coverage (`grew`) though partial. Without a network path it failed whatever it

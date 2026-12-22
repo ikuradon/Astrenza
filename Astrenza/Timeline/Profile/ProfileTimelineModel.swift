@@ -168,7 +168,7 @@ final class ProfileTimelineModel {
     let stored = (try? await feed.lists()) ?? []
     _ = header.ingest(stored)
     writeRelays = QueryPlanner.writeRelays(of: author, lists: stored)
-    _ = coverage.take(await sync.queryCoverage(Self.postsSpec(author)))
+    _ = coverage.take(await sync.queryCoverage(Self.postsSpec(author), leavingOut: []))
     do {
       let page = try await feed.posts(since: coverage.shownFrom)
       noteRead(page)

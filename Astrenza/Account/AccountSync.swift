@@ -1,4 +1,5 @@
 import NostrKit
+import RelayCore
 import RelayPool
 import Resolvers
 import Store
@@ -37,8 +38,8 @@ protocol AccountSync: AnyObject, Sendable {
   /// A query of the query layer (decision 0002, "Query layer"): what the store writes for it and its end; with
   /// `readsLocal` false no local result.
   func query(_ spec: QuerySpec, readsLocal: Bool) async -> AsyncStream<QueryUpdate>
-  /// Where the query is covered now (`Sync.queryCoverage`).
-  func queryCoverage(_ spec: QuerySpec) async -> [ClosedRange<Int64>]
+  /// Where the query is covered now, without what the relays in `leavingOut` lack (`Sync.queryCoverage`).
+  func queryCoverage(_ spec: QuerySpec, leavingOut: Set<RelayURL>) async -> [ClosedRange<Int64>]
   /// Every batch of events the store inserts from now on (the home timeline's feed after its first page), with the
   /// marks sent before it. An empty batch marks the end of what a `refresh()` or `fillGap` stored: it comes after those
   /// batches, before the call returns its number; the n-th one listed is mark `marksBefore + n`.

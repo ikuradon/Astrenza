@@ -306,7 +306,7 @@ import TimelineSources
     }
 
     /// Every query is covered: the store holds all there is.
-    func queryCoverage(_ spec: QuerySpec) -> [ClosedRange<Int64>] {
+    func queryCoverage(_ spec: QuerySpec, leavingOut: Set<RelayURL>) -> [ClosedRange<Int64>] {
       [spec.since...(spec.until ?? .max)]
     }
 

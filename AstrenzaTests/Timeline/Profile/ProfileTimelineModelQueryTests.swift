@@ -119,7 +119,7 @@ struct ProfileTimelineModelQueryTests {
 
   /// A reopen covered from 400, the newest query running; an older query asks below 400 and its 300 and 200 show. The
   /// newest query ends first: the stretch the older query still loads is not asked for a second time. It ends cut,
-  /// claiming 301 up: what it left out, from 201 to its cut second, is asked for as the reader comes near.
+  /// claiming 301 up: what it left out, from its cut second down, is asked for as the reader comes near.
   @Test func aStretchAnOlderQueryStillLoadsIsAskedForOnlyOnceItEndedShort() async throws {
     let store = RecordingStore((4...6).map { note(Int64($0) * 100) })
     let (session, sync) = try await harness.session(store)
@@ -147,7 +147,7 @@ struct ProfileTimelineModelQueryTests {
     await eventually { model.endsHandled == 2 && !model.olderRunning }
     shown.readerComes(near: try #require(shown.row(at: 200)))
     await eventually { model.endsHandled == 3 }
-    #expect(await sync.postQueries.last == ProfileTimelineModel.postsSpec(alice, since: 201, until: 300))
+    #expect(await sync.postQueries.last == ProfileTimelineModel.postsSpec(alice, until: 300))
     #expect(harness.rows(model) == ["600", "500", "400", "300", "200"], "a row marks the stretch")
   }
 

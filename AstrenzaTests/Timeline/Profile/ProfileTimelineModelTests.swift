@@ -161,10 +161,10 @@ struct ProfileTimelineModelTests {
     shown.tick(now: 2)
     #expect(end(shown) == .loading)
 
-    // Answered, the list's end asks the older posts, and discovery or the path ask nothing more.
+    // Answered down to 150, the list's end asks the posts below that, and discovery or the path ask nothing more.
     shown.readerComes()
     await eventually { model.endsHandled == 5 && !model.olderRunning }
-    #expect(await sync.postQueries.map(\.until) == [nil, nil, nil, nil, 100])
+    #expect(await sync.postQueries.map(\.until) == [nil, nil, nil, nil, 149])
     await sync.publish { $0.paused = .networkPathDown }
     await sync.publish { $0.paused = nil }
     await sync.statesSettled()
