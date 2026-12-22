@@ -2350,7 +2350,8 @@ for an account without a usable stored result.
 - The planned image proxy also returns a picture's dimensions, so a post without NIP-92 `dim` can get a box of the
   picture's real aspect before it is shown, instead of growing to it when the picture loads (owner idea 2026-12-12, a
   later milestone).
-- Display rules on the content parser (owner approval 2026-12-12; the step after M2b-P, nothing built in M2b-P): media
+- Display rules on the content parser (owner approval 2026-12-12; built, with a mention as text whose late name is a
+  declared height change instead of a fixed-width box, see docs/spec.md, "A post in a list"): media
   URLs stay out of the text (as now); the link that became the card stays in the text shortened (host and a short path
   with an ellipsis), tappable, with the card; the `note` or `nevent` that became the quote card leaves the text; other
   `note` and `nevent` become a short `note1abc…` link; `npub` and `nprofile` become `@name` in a fixed-width box that

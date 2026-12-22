@@ -51,6 +51,15 @@ timelines or columns come, a timeline the user pins as one behaves like Home.
 - A quote is a card with its author, up to six lines of text and its media. A tap opens the quoted post's detail.
 - A content warning covers text and media until it is tapped.
 - `nostr:` links without tags work too. A mention shows the person's name and opens their profile.
+- In the text, web links are shortened and open in the browser, also the one that became the card. Media URLs and the
+  note that became the quote card leave the text; a further note shows as a short link that opens it. Hashtags are
+  coloured and do nothing yet.
+
+**Chosen here:** a link shows its host and the start of its path, 32 characters at most, never a user name written
+before the host. A person whose profile is not stored yet shows as a short key; their name replaces it when it arrives,
+which may wrap that text again but moves no post being read. A name in a text is cut after 30 characters. Links to
+articles (`naddr`) are short text without a tap. Someone without a picture gets a colour of their own, from their key,
+and the first letter of their name. A revealed content warning stays open until the list is built again.
 
 ### Post detail
 
