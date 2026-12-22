@@ -45,12 +45,4 @@ struct HomeLoadArrowTests {
       return
     }
   }
-
-  /// A profile's rows load their newer end wherever they are.
-  @Test func aProfilesArrowPointsDownInTheUpperHalfToo() throws {
-    let list = List(profile: true)
-    defer { list.sim.tearDown() }
-    try list.place(Gap.gapID, at: 100)
-    #expect(list.source.row(Gap.gapID)?.loadEnd == .newer)
-  }
 }

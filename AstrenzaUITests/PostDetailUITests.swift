@@ -21,20 +21,86 @@ final class PostDetailUITests: XCTestCase {
   }
 
   @MainActor
-  func testAPostOpensFromHomeWithItsConversationAndGoesBack() throws {
+  private func launch() -> XCUIApplication {
     let app = XCUIApplication()
     app.launchArguments += ["-AstrenzaAccountFixture", "account"]
     app.launch()
-    let home = app.descendants(matching: .any)["timeline.list"]
-    XCTAssertTrue(home.waitForExistence(timeout: 10))
     XCTAssertTrue(element(app, containing: "Synthetic note 39").waitForExistence(timeout: 10))
+    return app
+  }
+
+  /// Scrolls Home down, slowly and by its edge, until `element` is wholly between the bars.
+  @MainActor
+  private func show(_ element: XCUIElement, in app: XCUIApplication) {
+    let home = app.descendants(matching: .any)["timeline.list"]
     let bar = app.navigationBars.firstMatch.frame.maxY
-    let tabs = app.tabBars.firstMatch.frame.minY
+    let tabs = app.tabBars.firstMatch.frame.minY - 10
+    for _ in 0..<20 {
+      if element.exists, element.frame.minY > bar, element.frame.maxY < tabs { return }
+      home.coordinate(withNormalizedOffset: CGVector(dx: 0.02, dy: 0.7)).press(
+        forDuration: 0.05, thenDragTo: home.coordinate(withNormalizedOffset: CGVector(dx: 0.02, dy: 0.45)),
+        withVelocity: .slow, thenHoldForDuration: 0.3)
+    }
+    XCTFail("\(element) never showed")
+  }
+
+  /// A folded text opens its post in full, with one action bar; a link in it takes its own tap there.
+  @MainActor
+  func testALongTextOpensInFull() {
+    let app = launch()
+    let more = app.staticTexts["Read more"].firstMatch
+    show(more, in: app)
+    let last = "Paragraph 14 of a long fixture note"
+    more.tap()
+    let post = app.descendants(matching: .any)["post.opened"]
+    XCTAssertTrue(post.waitForExistence(timeout: 10), "no post opened")
+    XCTAssertTrue(post.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", last)).count > 0)
+    XCTAssertFalse(post.staticTexts["Read more"].exists)
+    XCTAssertEqual(post.buttons.matching(NSPredicate(format: "label == 'Reply'")).count, 1)
+    sleep(1)
+    attach(app, "long-post")
+  }
+
+  @MainActor
+  func testAPersonNamedInTheOpenedPostOpensTheirProfile() {
+    let app = launch()
+    let text = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Thanks @'")).firstMatch
+    show(text, in: app)
+    // The end of the last line, beside the links.
+    text.coordinate(withNormalizedOffset: CGVector(dx: 0.97, dy: 0.95)).tap()
+    let post = app.descendants(matching: .any)["post.opened"]
+    XCTAssertTrue(post.waitForExistence(timeout: 10), "no post opened")
+    sleep(1)
+    attach(app, "links-post")
+    let name = app.links["@Example Author 5"].firstMatch
+    XCTAssertTrue(name.waitForExistence(timeout: 5), "the opened post has no link")
+    name.tap()
+    XCTAssertTrue(app.descendants(matching: .any)["profile.header"].waitForExistence(timeout: 10))
+  }
+
+  /// A picture without a tap of its own beside it: an empty place of the post opens it, the action buttons do nothing.
+  @MainActor
+  func testAnEmptyPlaceOfAPostOpensItAndItsActionButtonsDoNot() {
+    let app = launch()
+    let media = app.buttons["row.media"].firstMatch
+    show(media, in: app)
+    // The buttons do nothing yet, also not open the post.
+    let reply = app.buttons.matching(NSPredicate(format: "label == 'Reply'")).firstMatch
+    reply.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+    let post = app.descendants(matching: .any)["post.opened"]
+    XCTAssertFalse(post.waitForExistence(timeout: 2), "an action button opened the post")
+    // Under the avatar, left of the picture.
+    media.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: -30, dy: 60)).tap()
+    XCTAssertTrue(post.waitForExistence(timeout: 10), "no post opened")
+  }
+
+  @MainActor
+  func testAPostOpensFromHomeWithItsConversationAndGoesBack() throws {
+    let app = launch()
+    let home = app.descendants(matching: .any)["timeline.list"]
     // The quote card draws the fixture note a conversation is around.
     let quoted = home.buttons.matching(identifier: "row.quote.note").firstMatch
-    for _ in 0..<6 where !(quoted.exists && quoted.frame.minY > bar && quoted.frame.maxY < tabs) {
-      home.swipeUp(velocity: .slow)
-    }
+    show(quoted, in: app)
     let before = quoted.frame.minY
     attach(app, "home")
     quoted.tap()

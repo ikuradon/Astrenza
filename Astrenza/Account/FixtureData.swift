@@ -1,6 +1,7 @@
 #if DEBUG
   import Foundation
   import NostrKit
+  import RelayCore
   import RelayPool
   import Sync
   import SyncCore
