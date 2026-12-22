@@ -54,7 +54,8 @@ final class PostDetailUITests: XCTestCase {
     more.tap()
     let post = app.descendants(matching: .any)["post.opened"]
     XCTAssertTrue(post.waitForExistence(timeout: 10), "no post opened")
-    XCTAssertTrue(post.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", last)).count > 0)
+    let end = post.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", last)).firstMatch
+    XCTAssertTrue(end.exists)
     XCTAssertFalse(post.staticTexts["Read more"].exists)
     XCTAssertEqual(post.buttons.matching(NSPredicate(format: "label == 'Reply'")).count, 1)
     sleep(1)
