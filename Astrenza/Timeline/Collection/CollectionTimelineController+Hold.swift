@@ -57,6 +57,7 @@ extension CollectionTimelineController: TimelineGrowthHold {
     trimEndSpace()
     // A rebuild held during the hold applies once the list no longer coasts, before the store's batch.
     if let heldRebuild, !momentum.isHolding, !isDecelerating { rebuild(to: heldRebuild) }
+    showLoadEnds()
     return release
   }
 

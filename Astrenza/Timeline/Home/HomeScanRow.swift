@@ -1,3 +1,4 @@
+import HomeTimeline
 import SwiftUI
 import TimelineSources
 import TimelineSpikeKit
@@ -8,6 +9,8 @@ import TimelineSpikeKit
 struct HomeScanRowContent: View {
   let id: TimelineRowID
   let scan: HomeScan
+  /// The end a tap loads where the row is now (`TimelineRowModel.loadEnd`).
+  let end: HomeLoadEnd
   @Environment(\.timelineGapAction) private var action
   @ScaledMetric(relativeTo: .body) private var height = TimelineLayoutPolicy.homeGapRowHeight
 
@@ -20,7 +23,7 @@ struct HomeScanRowContent: View {
           if scan.load == .loading {
             ProgressView().controlSize(.small)
           } else {
-            Image(systemName: "arrow.up.and.down.circle")
+            Image(systemName: end.arrow)
           }
           Text(verbatim: scan.label)
         }

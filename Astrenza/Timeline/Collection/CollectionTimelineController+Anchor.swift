@@ -203,6 +203,7 @@ extension CollectionTimelineController {
     // the reading position is reported: the list not restored yet is no reading position.
     if source.pendingRestore != nil, structural || !source.pendingRestoreHolds { applyPendingRestore() }
     reportReadingAnchor()
+    showLoadEnds()
     endRefreshingWhenShown()
   }
 
@@ -341,6 +342,7 @@ extension CollectionTimelineController: UICollectionViewDelegate {
     trimEndSpace()
     ensureMeasured()
     reportReadingAnchor()
+    showLoadEnds()
     trackScrollDirection(scrollView)
   }
 

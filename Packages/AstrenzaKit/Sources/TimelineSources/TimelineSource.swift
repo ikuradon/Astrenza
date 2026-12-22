@@ -43,6 +43,9 @@ public final class TimelineRowModel: Identifiable {
   /// Replaced only by a resolve that keeps the row's height (`resolve(_:)`).
   public private(set) var content: TimelineRowContent
   public private(set) var state: RowResolveState
+  /// The end a tap on this load row loads where the row is now, which its arrow shows. Set by the list as the row moves
+  /// (`CollectionTimelineController.showLoadEnds()`), never read by a source: the tap brings its own.
+  public var loadEnd = HomeLoadEnd.newer
 
   public init(id: TimelineRowID, content: TimelineRowContent, state: RowResolveState = RowResolveState()) {
     self.id = id

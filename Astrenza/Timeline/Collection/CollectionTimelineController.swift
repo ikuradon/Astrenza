@@ -168,6 +168,7 @@ final class CollectionTimelineController: UIViewController {
     }
     applyPendingRestore()
     ensureMeasured()
+    showLoadEnds()
   }
 
   override func viewIsAppearing(_ animated: Bool) {

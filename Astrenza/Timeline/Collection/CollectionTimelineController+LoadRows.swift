@@ -3,8 +3,8 @@ import TimelineSources
 import TimelineSpikeKit
 import UIKit
 
-/// Load rows (the scan row and gap rows): the end a tap loads, by the half-screen rule (decision 0002, "Gap load"), and
-/// the row the list keeps in place when an older end's posts land below the row.
+/// Load rows (the scan row and gap rows): the end a tap loads and the arrow that shows it, by the half-screen rule
+/// (decision 0002, "Gap load"), and the row the list keeps in place when an older end's posts land below the row.
 extension CollectionTimelineController {
   /// A tap on load row `id`: the end comes from where the row is at the tap (`LoadEnd.at(row:viewport:)` over the row's
   /// layout frame and the area between the insets, both in layout coordinates, so the checker's replay of the same
@@ -16,6 +16,7 @@ extension CollectionTimelineController {
   func loadRowTapped(_ id: TimelineRowID) {
     restoredReferenceEnded(.touch)
     endTapToken(.otherTap)
+    showLoadEnds()
     guard var tap = loadTap(id) else {
       source.loadGap(id, end: .newer)
       return
@@ -26,6 +27,19 @@ extension CollectionTimelineController {
     }
     source.loadRowTapped(tap)
     source.loadGap(id, end: accepts ? tap.end : .newer)
+  }
+
+  /// Points the arrow of every load row on screen at the end its tap loads now. From the same call as the tap
+  /// (`loadTap(_:)`), whenever the rows or the offset moved and once per frame, so the arrow never shows another end than
+  /// the tap takes; it changes what the row draws, never its height.
+  func showLoadEnds() {
+    guard let collectionView, layout.count == ids.count else { return }
+    let offset = collectionView.contentOffset.y
+    for index in layout.indices(from: offset, to: offset + collectionView.bounds.height) {
+      guard let row = source.row(ids[index]), !row.content.isPost else { continue }
+      let end = source.acceptsOlderEnd(for: row.id) ? loadTap(row.id)?.end ?? .newer : .newer
+      if row.loadEnd != end { row.loadEnd = end }
+    }
   }
 
   /// The tap on row `id` as the list sees it now; `nil` while the row is not laid out.
