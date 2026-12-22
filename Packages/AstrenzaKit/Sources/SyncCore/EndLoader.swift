@@ -8,7 +8,8 @@ import AstrenzaCore
 ///   is asked again), and the second below `askedDownTo` after it, so every slice ends strictly below the last and none
 ///   repeats: `askedDownTo` moves to a slice's lower end whatever its relays brought (posts, nothing, holes, a cut), and
 ///   stays for a failed slice and one that asked nobody. L is the second of the 100th stored post below T, when the
-///   store holds 100 within the span strictly below T. A slice whose lower end is the oldest second a slice asks
+///   store holds 100 within the span strictly below T. A slice also takes what is missing above its T at the list's end
+///   when the list says so (`missing`), as much of it as a day holds: its lower end stays where it is. A slice whose lower end is the oldest second a slice asks
 ///   (`EndSliceRequest.oldest`) ends the loader there (`reachedOldest`), a stop that is no failure.
 /// - The span starts at an hour, doubles after a slice with fewer than `fewPosts` posts, halves after a cut one, at most
 ///   a day.
@@ -79,9 +80,12 @@ public struct EndLoader: Hashable, Sendable {
   }
 
   /// The next slice, from the second of the lowest post shown (`lowest`) for the first, and `L` (`hundredth`) when the
-  /// store holds 100 posts within the span strictly below `T`. `tapped`: the user tapped the end row for it. Nil once
-  /// the oldest second was asked (`reachedOldest`). Never a trap, whatever the numbers.
-  public mutating func nextSlice(lowest: Int64, hundredth: Int64? = nil, tapped: Bool = false) -> EndSliceRequest? {
+  /// store holds 100 posts within the span strictly below `T`. `missing`: the newest second of a gap at the list's end,
+  /// which this slice takes along. `tapped`: the user tapped the end row for it. Nil once the oldest second was
+  /// asked (`reachedOldest`). Never a trap, whatever the numbers.
+  public mutating func nextSlice(
+    lowest: Int64, hundredth: Int64? = nil, missing: Int64? = nil, tapped: Bool = false
+  ) -> EndSliceRequest? {
     let oldest = EndSliceRequest.oldest
     var through = max(oldest, lowest)
     if let asked = askedDownTo {
@@ -99,6 +103,10 @@ public struct EndLoader: Hashable, Sendable {
     #endif
     var lower = max(oldest, through - span)
     if let hundredth, hundredth > lower, hundredth < through { lower = hundredth }
+    if let missing, missing > through {
+      let (longest, overflow) = lower.addingReportingOverflow(EndSliceRequest.longest)
+      through = max(through, min(missing, overflow ? .max : longest))
+    }
     state = .asking
     return EndSliceRequest(through: through, span: through - lower, tapped: tapped)
   }

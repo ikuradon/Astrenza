@@ -46,6 +46,9 @@ Pull to refresh fetches the newest posts and keeps the place.
   loading, a tap to load on mobile data, why it failed, or that no post was found back to a date. One tap brings about a
   screenful. A slow relay holds the others' posts back for three seconds at most. Offline, the list goes on as long as
   most relays had answered for that time before.
+- Home ends in one row. Where posts are missing at the very end of the list, as after a first launch, no gap marker
+  stands above that row: the load of older posts brings the missing ones too. What it could not get has its marker once
+  older posts stand below it; until then the last row says that some relays did not answer.
 - Posts of one person that the device holds from much further back (a visited profile) appear only when the list has come
   down to their time, so Home never shows one person's past as everybody's.
 

@@ -1251,13 +1251,23 @@ covered and answered without a request.
   read from the store like any page. The floor starts a day below the post the list opened at and falls with every
   slice asked. It keeps the list whole: the store can hold one author's much older posts (a profile the user visited),
   which would stand where every other author's are missing, so a stored post below the floor waits. The first slice
-  starts at the home floor or the opened post, whichever is older: above both, a hole has its gap row. Down to the home
-  floor nothing is asked, so the stored posts above it show offline and in mobile data mode too. What a slice
-  brought shows after three seconds even when a relay has not answered yet. The end row is always the last row, one
-  fixed height, and says what goes on: loading, a tap to load (mobile data), a failure's reason, no posts found back
+  starts at the home floor or the opened post, whichever is older: above both, a hole between two posts has its gap
+  row. Down to the home floor nothing is asked, so the stored posts above it show offline and in mobile data mode too.
+  What a slice brought shows after three seconds even when a relay has not answered yet. The end row is always the last
+  row, one fixed height, and says what goes on: loading, a tap to load (mobile data), a failure's reason, no posts found back
   to a date, nothing older. One tap goes on until it brought 20 posts, since a slice can hold very few.
+- **Posts missing at the end** (`HomeTimelineSource.isAtEnd`). A gap row sits at its range's oldest end, so a first
+  launch, whose newest pages stop above the window's start, would show one right above the end row, and the slices would
+  start below it. A gap with no post below it (nor, before the first slice, unread stored posts) has no row: the first
+  slice, and the first of each tap, reaches up to its newest second, at most a day in all, with its lower end where it
+  would be without it. Only where the relays may be asked (a free path, or a tap on a costly one): elsewhere a slice goes
+  on only to what the relays answered before, and the hole would stop it. Not every slice takes the gap along, or one
+  silent relay would be waited for each time. What the slices could not bring gets its gap row once older posts stand
+  below it (the posts of a slice still running do not count: the gap grows by it when the same relay misses it too), and
+  the end row says "Some relays did not answer" until then. A row on screen whose gap comes to the end stays, tappable,
+  until it is off screen.
 - **No post moves.** A page lands between the last post and the end row, and its batch names every row below that post
-  (the end row, a gap row at the end) as filled, so when one of them is the anchor the post above it stays. A list that
+  (the end row, a gap row still there) as filled, so when one of them is the anchor the post above it stays. A list that
   showed only its end row opens at its first posts.
 
 - **The home floor** (`SyncMachine.homeFloor`, `SyncState.homeFloor`): the newest of the authors' gap starts
@@ -1268,7 +1278,8 @@ covered and answered without a request.
   to ask (`noRelay`) and waits for a tap.
 - **A slice** is `[max(T − span, L), T]`, `T` included: the second of the lowest post shown for the first slice (the
   posts sharing it below that post are asked again), then the second below `askedDownTo`, the lower end of the last
-  slice that moved it, so every slice ends strictly below the last and no second is asked twice. A slice moves it
+  slice that moved it, so every slice ends strictly below the last and no second is asked twice. (A slice that
+  takes posts missing at the end along has their newest second as `T`; its lower end stays.) A slice moves it
   whatever its relays brought (posts, nothing, holes, a cut); a failed slice, one that waits and one that asked nobody
   leave it. `L` is the second of the hundredth stored post strictly between the slice's lower end and `T`, when the
   store holds 100 there. The span starts at an hour, doubles after a slice with fewer than 50 posts, halves after a cut

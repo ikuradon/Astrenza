@@ -24,9 +24,8 @@ struct HomeEndContainerTests {
     let source = HomeTimelineSource(authors: [HomeEndContainerTests.alice])
     private(set) var reads: [HomeOlderRequest] = []
 
-    init(shown: [Event], gaps: [ClosedRange<Int64>] = []) {
+    init(shown: [Event]) {
       source.loadsOlderPosts(read: { [weak self] in self?.reads.append($0) }, ask: { _ in })
-      source.showGaps(gaps)
       source.start(
         HomeStoreWindow(
           read: HomeWindowRead(newest: shown, tailUnloaded: !shown.isEmpty), place: shown.first?.createdAt))
@@ -66,12 +65,9 @@ struct HomeEndContainerTests {
     #expect(left <= 2 && left > 1.8, "read \(left) screens before the end")
   }
 
-  /// The end row, and a gap row above it, on screen: the page lands above both, and no post on screen moves.
-  @Test(arguments: [false, true])
-  func aPageThatLandsOnScreenMovesNoPost(besideAGap: Bool) throws {
-    let shown = Self.posts(0..<20)
-    let gap: ClosedRange<Int64> = (Self.newest - 5_000)...(Self.newest - 185)
-    let list = List(shown: shown, gaps: besideAGap ? [gap] : [])
+  /// The end row on screen: the page lands above it, and no post on screen moves.
+  @Test func aPageThatLandsOnScreenMovesNoPost() throws {
+    let list = List(shown: Self.posts(0..<20))
     let sim = ContainerSimulation(home: list.source)
     defer { sim.tearDown() }
     sim.idle(2)
@@ -79,7 +75,6 @@ struct HomeEndContainerTests {
     sim.idle(2)
     let rows = sim.visibleRows().map(\.rowID)
     try #require(rows.contains(HomeTimelineSource.gapRowID), "the end row is not on screen")
-    try #require(rows.contains { HomeGap.lowerBound(of: $0) != nil } == besideAGap)
     let before = rows.filter { list.source.post($0) != nil }.map { ($0, sim.offset(of: $0)) }
     try #require(!before.isEmpty)
     sim.begin("page", moving: false)

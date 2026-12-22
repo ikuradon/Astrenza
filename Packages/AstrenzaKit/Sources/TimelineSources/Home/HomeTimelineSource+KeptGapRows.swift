@@ -17,11 +17,12 @@ extension HomeTimelineSource {
   /// row that just ended is the user's own, and so is a scan row's fill that lands now.
   func rowsKept(_ gaps: [Int64: HomeGap], shown: Set<Int64>, scanLands: Bool) -> Set<Int64> {
     guard !scanLands, let hold = growthHold else { return [] }
+    let left = gaps.values.map(\.range) + gapsAtEnd()
     return shown.filter { lower in
       let id = gapRowID(lowerBound: lower)
       guard gaps[lower] == nil, !endedGapLoads.contains(lower), case .homeGap(let row) = modelsByID[id]?.content
       else { return false }
-      return gaps.values.contains { $0.range.overlaps(row.range) } && hold.isOnScreen(.row(id))
+      return left.contains { $0.overlaps(row.range) } && hold.isOnScreen(.row(id))
     }
   }
 
