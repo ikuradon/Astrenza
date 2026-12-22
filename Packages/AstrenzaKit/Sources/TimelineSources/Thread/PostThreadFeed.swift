@@ -80,9 +80,10 @@ public actor PostThreadFeed {
       asked = replies.map(\.id)
       read.formUnion(asked)
     }
-    for case let (_, parent)? in read.compactMap({ notes[$0] }).map(PostThread.references)
-    where notes[parent.id] == nil {
-      notes[parent.id] = try store.event(id: parent.id)
+    for id in read {
+      guard let reply = notes[id], let parent = PostThread.references(of: reply)?.parent.id, notes[parent] == nil
+      else { continue }
+      notes[parent] = try store.event(id: parent)
     }
   }
 }

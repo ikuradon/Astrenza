@@ -96,27 +96,17 @@ actor FakeSync: AccountSync {
     return NoteLookupResult(failed: Set(ids))
   }
 
-  /// How a query of the fake ends: the events stored (to the stored-events subscribers) before its end, the coverage
-  /// `queryCoverage` answers from then on (`nil`: unchanged), and the end.
-  struct QueryAnswer: Sendable {
-    var events: [Event] = []
-    var coverage: [ClosedRange<Int64>]?
-    var end: QueryEnd = .complete
-  }
-
   /// What the next queries of posts (kind 1 asked) and of anything else (a profile's lists) answer, in order; none
   /// left: complete, nothing stored, the coverage unchanged.
   var postAnswers: [QueryAnswer] = []
   var otherAnswers: [QueryAnswer] = []
   /// What a relay holds: a posts query by tags brings what matches it of these, instead of the next answer.
   var relayPosts: [Event]?
-  func setRelayPosts(_ posts: [Event]) { relayPosts = posts }
   /// The queries asked, in order.
   private(set) var queries: [(spec: QuerySpec, readsLocal: Bool)] = []
   /// What `queryCoverage` answers; when a silent relay is left out, `coveredByTheOthers` if set.
   var covered: [ClosedRange<Int64>] = []
   var coveredByTheOthers: [ClosedRange<Int64>]?
-  func setCoveredByTheOthers(_ ranges: [ClosedRange<Int64>]) { coveredByTheOthers = ranges }
   private(set) var coverageReads = 0
   /// Where the answers' events are also written, as the sync's store would before it announces them.
   var answerStore: RecordingStore?
@@ -176,9 +166,6 @@ actor FakeSync: AccountSync {
   /// The posts queries asked (kind 1 among their kinds).
   var postQueries: [QuerySpec] { queries.map(\.spec).filter { $0.kinds.contains(1) } }
 
-  func setPostAnswers(_ answers: [QueryAnswer]) { postAnswers = answers }
-  func setOtherAnswers(_ answers: [QueryAnswer]) { otherAnswers = answers }
-  func setCovered(_ ranges: [ClosedRange<Int64>]) { covered = ranges }
   func setHoldQueries(_ hold: Bool) { holdQueries = hold }
 
   func finishQueries() {

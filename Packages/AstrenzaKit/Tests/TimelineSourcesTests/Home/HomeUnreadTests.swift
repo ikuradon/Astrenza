@@ -126,6 +126,28 @@ struct HomeUnreadTests {
     #expect((source.index(of: row(late)) != nil) == follows)
   }
 
+  /// A pull brings the newest posts of one relay, then older ones of another, which belong between them: all show when it
+  /// ended, though the list is at its top with every place on screen.
+  @Test mutating func aPullShowsTheLatePostsItBrought() async {
+    let source = sourceWithThreeNew().source
+    let hold = FakeHold()
+    hold.onScreen = true
+    source.growthHold = hold
+    let (newest, late) = (Fix.event(alice, 900), Fix.event(bob, 850))
+    let gate = AsyncGate()
+    source.refreshAction = { await gate.wait() }
+    source.refresh()
+    for post in [newest, late] {
+      source.receive([post])
+      tick(source)
+    }
+    #expect(source.index(of: row(late)) == nil)
+    gate.open()
+    while source.isRefreshing { await Task.yield() }
+    tick(source)
+    #expect(source.rowIDs.prefix(2) == [row(newest), row(late)])
+  }
+
   /// At the top of the list by the user's action nothing is left unread, and the newest post is the position saved.
   @Test mutating func reachingTheNewestPostReadsEverything() {
     let fixture = sourceWithThreeNew()

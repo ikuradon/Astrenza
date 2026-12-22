@@ -260,30 +260,6 @@ struct HomeTimelineSourceTests {
     #expect(!source.isRefreshing)
   }
 
-  /// A pull brings the newest posts of one relay, then older ones of another, which belong between them: all show when it
-  /// ended, though the list is at its top with every place on screen.
-  @Test func aPullShowsTheLatePostsItBrought() async {
-    let old = Fix.event(alice, 100)
-    let (source, recorder) = makeSource([old])
-    let hold = FakeHold()
-    hold.onScreen = true
-    source.growthHold = hold
-    recorder.tick(source)
-    let (newest, late) = (Fix.event(alice, 300), Fix.event(bob, 200))
-    let gate = AsyncGate()
-    source.refreshAction = { await gate.wait() }
-    source.refresh()
-    for post in [newest, late] {
-      source.receive([post])
-      recorder.tick(source)
-    }
-    #expect(source.rowIDs == ids([newest, old]))
-    gate.open()
-    while source.isRefreshing { await Task.yield() }
-    recorder.tick(source)
-    #expect(source.rowIDs == ids([newest, late, old]))
-  }
-
   /// The model reads the sync's mobile data mode before it attaches the resolvers: they must hear it before the rows'
   /// first window, or they start that window's media and previews on mobile data.
   @Test func resolversAttachedAfterMobileDataModeHearItBeforeTheFirstWindow() {
@@ -384,7 +360,7 @@ final class SourceBatchRecorder {
 
 /// Opens once; waiters before that wait.
 @MainActor
-private final class AsyncGate {
+final class AsyncGate {
   private var isOpen = false
   private var waiters: [CheckedContinuation<Void, Never>] = []
 
