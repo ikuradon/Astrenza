@@ -96,8 +96,9 @@ extension HomeWorkloadSimulation {
     // A quarter down, under the post the list keeps in place: the older end, and the upper-half exception keeps the
     // row's lower neighbour.
     scanTap(.older, exception: true) { visible in visible / 4 }
-    // The row the list keeps in place: its top just above the ruler, so the older end keeps its lower neighbour.
-    scanTap(.older) { _ in -10 }
+    // The row the list keeps in place: its top just above the ruler, so the older end keeps its lower neighbour, here
+    // by the usual rule, since a touch in the tap's frame ends the tap's token.
+    scanTap(.older, touching: true) { _ in -10 }
   }
 
   /// A post stored late with a time inside the span: no row, nor a late insert waiting; the span's counts are read
@@ -139,8 +140,10 @@ extension HomeWorkloadSimulation {
   /// until its read applied: the end it loaded is the one `LoadEnd.at` names for the row's frame at the tap, and its
   /// posts lie on that side of the row (between the row's neighbours when the stretches merged and the row left). An
   /// older end tapped at the top of the screen keeps the row as the row kept in place; one tapped below it (`exception`)
-  /// keeps the row's lower neighbour by the upper-half exception (`checkScanException`).
-  private func scanTap(_ expected: HomeLoadEnd, exception: Bool = false, place: (CGFloat) -> CGFloat) {
+  /// keeps the row's lower neighbour by the upper-half exception (`checkScanException`). `touching`: `fillOfScanTap`.
+  private func scanTap(
+    _ expected: HomeLoadEnd, exception: Bool = false, touching: Bool = false, place: (CGFloat) -> CGFloat
+  ) {
     let id = HomeTimelineSource.scanRowID
     guard source.index(of: id) != nil else {
       sim.record(.workloadMissing, "no scan row left for the \(expected.rawValue) tap")
@@ -164,22 +167,12 @@ extension HomeWorkloadSimulation {
     let holdsBefore = sim.olderEndHolds
     let kept = sim.controller.compensationReference()?.id
     let neighbour = neighbours.below.flatMap { below in sim.offset(of: below).map { (id: below, offset: $0) } }
-    var loaded: HomeLoadEnd?
-    var fill: TimelineApplyBatch?
-    let observer = source.addApplyObserver { batch in
-      if batch.filledGaps.contains(id) { (loaded, fill) = (batch.end(of: id), batch) }
-    }
-    defer { source.removeApplyObserver(observer) }
-    frame { sim.controller.loadRowTapped(id) }
-    var waited = 0
-    while fill == nil, waited < 5 {
-      frame()
-      waited += 1
-    }
+    let (fill, waited) = fillOfScanTap(touching: touching)
     if exception { checkScanException(fill, kept: kept, neighbour: neighbour) }
     frames(5 - waited)
-    tally.scanEnds.append(loaded?.rawValue ?? "none")
-    guard let loaded else {
+    let end = fill?.end(of: id)
+    tally.scanEnds.append(end?.rawValue ?? "none")
+    guard let loaded = end else {
       sim.record(.scanMissed, "the scan row's \(expected.rawValue) tap applied nothing")
       return
     }
@@ -190,6 +183,32 @@ extension HomeWorkloadSimulation {
       sim.record(.workloadMissing, "the older tap's row was not the row the list kept in place")
     }
     checkSides(of: scanPosts.subtracting(postsBefore), loaded: loaded, neighbours: neighbours)
+  }
+
+  /// Taps the scan row through the list and reads still, up to five frames, until its fill applied: that batch and the
+  /// frames waited for it. `touching`: a finger is on the list for the rest of the tap's frame, which ends the tap's
+  /// token before the fill.
+  private func fillOfScanTap(touching: Bool) -> (fill: TimelineApplyBatch?, waited: Int) {
+    let id = HomeTimelineSource.scanRowID
+    var fill: TimelineApplyBatch?
+    let observer = source.addApplyObserver { batch in
+      if batch.filledGaps.contains(id) { fill = batch }
+    }
+    defer { source.removeApplyObserver(observer) }
+    frame {
+      sim.controller.loadRowTapped(id)
+      sim.momentum.isTracking = touching
+    }
+    sim.momentum.isTracking = false
+    if touching, sim.controller.tapToken != nil {
+      sim.record(.workloadMissing, "the touch did not end the scan tap's token")
+    }
+    var waited = 0
+    while fill == nil, waited < 5 {
+      frame()
+      waited += 1
+    }
+    return (fill, waited)
   }
 
   /// The upper-half exception on the scan row, read right after the frame that applied its fill: the row was not the

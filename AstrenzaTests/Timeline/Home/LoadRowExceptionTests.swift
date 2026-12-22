@@ -56,14 +56,9 @@ struct LoadRowExceptionTests {
     let heard: [TapTokenEnd]
     /// Batches the frame judge saw keep the lower neighbour by the exception.
     let exceptionHolds: Int
+    /// The list applied the fill once, by the exception, and kept the gap row's lower neighbour, as the source heard it.
+    let tookException: Bool
     let violations: [SimulationViolation]
-
-    /// The usual rule applied after `reason` ended the token: the post at the top stayed, the source heard that end,
-    /// and no batch took the exception.
-    func isUsual(after reason: TapTokenEnd) -> Bool {
-      abs(anchorMoved) <= ContainerSimulation.threshold && heard == [reason] && exceptionHolds == 0
-        && violations.isEmpty
-    }
   }
 
   /// The gap row a quarter down the screen under the post the list keeps in place, tapped through the list (an
@@ -100,7 +95,9 @@ struct LoadRowExceptionTests {
     return Outcome(
       anchorMoved: try #require(list.sim.offset(of: anchor)) - anchorBefore,
       neighbourMoved: try #require(list.sim.offset(of: neighbour)) - neighbourBefore, heard: heard.ends,
-      exceptionHolds: list.sim.exceptionHolds, violations: list.sim.violations)
+      exceptionHolds: list.sim.exceptionHolds,
+      tookException: heard.fills.count == 1 && heard.fills.allSatisfy { $0.exception && $0.kept == neighbour },
+      violations: list.sim.violations)
   }
 
   /// `reason`'s event, as the list meets it.
@@ -185,16 +182,19 @@ struct LoadRowExceptionTests {
     #expect(abs(outcome.anchorMoved) <= ContainerSimulation.threshold, "the post kept moved \(outcome.anchorMoved) pt")
     #expect(outcome.neighbourMoved > ContainerSimulation.threshold, "the lower neighbour stayed")
     #expect(outcome.heard == [reason], "the source heard \(outcome.heard)")
-    #expect(outcome.exceptionHolds == 0)
+    #expect(outcome.exceptionHolds == 0 && !outcome.tookException)
     #expect(outcome.violations.isEmpty, "\(outcome.violations.prefix(3))")
   }
 
   /// Every `tokenSurvives` mutant (the list drops that one end) fails its own case: the fill takes the exception, and
-  /// the post at the top moves up by the posts.
+  /// the post at the top moves up by the posts. Not judged by that move after a restore: the list still holds the
+  /// restored post, the one at the top here, and its next change puts it back. The app never has both, since a load
+  /// row's tap ends that hold before it creates the token.
   @Test func everyEndsMutantFailsItsOwnCase() throws {
     for reason in TapTokenEnd.allCases {
       let outcome = try run(reason, surviving: reason)
-      #expect(!outcome.isUsual(after: reason), "the list that keeps its token after \(reason) passed")
+      #expect(outcome.tookException, "the list that keeps its token after \(reason) took no exception")
+      guard reason != .restore else { continue }
       #expect(outcome.anchorMoved < -ContainerSimulation.threshold, "\(reason): the post kept did not move up")
     }
   }
@@ -206,7 +206,6 @@ struct LoadRowExceptionTests {
       [CollectionTimelineMutant.exceptionAfterTouch, .exceptionAfterScroll, .exceptionAfterInsetChange]))
   func theMutantsThatKeepTheTokenTakeTheException(reason: TapTokenEnd, mutant: CollectionTimelineMutant) throws {
     let outcome = try run(reason, mutant: mutant)
-    #expect(!outcome.isUsual(after: reason), "the \(mutant) mutant passed")
-    #expect(outcome.exceptionHolds == 1, "the \(mutant) mutant took no exception")
+    #expect(outcome.exceptionHolds == 1 && outcome.tookException, "the \(mutant) mutant took no exception")
   }
 }

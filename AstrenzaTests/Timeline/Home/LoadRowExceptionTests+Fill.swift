@@ -150,8 +150,11 @@ extension LoadRowExceptionTests {
     let inserted = Set(fills.first?.insertedIDs ?? [])
     #expect(fills.first?.tapTokenRow == gap, "the fill carries no token")
     #expect(
-      !inserted.contains(HomeTimelineSource.rowID(first.id)), "the top insert stored with the end shares the fill")
-    #expect(!inserted.contains(HomeTimelineSource.rowID(second.id)), "the top insert of the fill's tick shares it")
+      inserted.contains(HomeTimelineSource.rowID(first.id)) == (homeMutant == .exceptionInMixedBatch),
+      "only the mixed batch's fill brings the top insert stored with the end")
+    #expect(
+      inserted.contains(HomeTimelineSource.rowID(second.id)) == (homeMutant == .exceptionAfterTwoTicks),
+      "only the two ticks' fill brings the top insert of its tick")
     guard homeMutant == nil else { return }
     #expect(list.sim.exceptionHolds == 1)
     let neighbourMoved = try #require(list.sim.offset(of: neighbour)) - neighbourBefore

@@ -165,7 +165,8 @@ struct ScanRowTests {
     }
 
     /// Taps row `id` through the list and reads still until the read applied; returns the end the fill's batch named.
-    func tap(_ id: TimelineRowID) -> HomeLoadEnd? {
+    /// `touching`: a finger is on the list for the rest of the tap's frame, which ends the tap's token before the fill.
+    func tap(_ id: TimelineRowID, touching: Bool = false) -> HomeLoadEnd? {
       var end: HomeLoadEnd?
       let observer = source.addApplyObserver { batch in
         let scan = HomeTimelineSource.scanRowID
@@ -173,7 +174,11 @@ struct ScanRowTests {
       }
       defer { source.removeApplyObserver(observer) }
       sim.begin("tap", moving: false)
-      sim.step { self.sim.controller.loadRowTapped(id) }
+      sim.step {
+        self.sim.controller.loadRowTapped(id)
+        self.sim.momentum.isTracking = touching
+      }
+      sim.momentum.isTracking = false
       sim.idle(4)
       return end
     }
@@ -245,11 +250,12 @@ struct ScanRowTests {
   }
 
   /// The scan row as the row the list keeps in place, and the read that empties the span: the stretches merge and the
-  /// row leaves in the fill's batch, and the row's lower neighbour stays within 1 pt with the posts above it. The
-  /// `olderEndKeepsAbove` mutant keeps the post above the row instead, and the post being read moves down by the
-  /// posts loaded.
-  @Test(arguments: [nil, CollectionTimelineMutant.olderEndKeepsAbove])
-  func theScanRowLeavingInTheFillKeepsItsLowerNeighbour(mutant: CollectionTimelineMutant?) throws {
+  /// row leaves in the fill's batch, and the row's lower neighbour stays within 1 pt with the posts above it: by the
+  /// upper-half exception, and by the usual rule once a touch ended the tap's token. The `olderEndKeepsAbove` mutant
+  /// breaks the usual rule: it keeps the post above the row instead, and the post being read moves down by the posts
+  /// loaded.
+  @Test(arguments: zip([false, true, true], [nil, nil, CollectionTimelineMutant.olderEndKeepsAbove]))
+  func theScanRowLeavingInTheFillKeepsItsLowerNeighbour(touching: Bool, mutant: CollectionTimelineMutant?) throws {
     let window = Window(span: 30, mutant: mutant)
     defer { window.sim.tearDown() }
     let scan = HomeTimelineSource.scanRowID
@@ -259,9 +265,10 @@ struct ScanRowTests {
     let neighbour = window.source.rowIDs[scanIndex + 1]
     let before = try #require(window.sim.offset(of: neighbour))
 
-    let end = window.tap(scan)
+    let end = window.tap(scan, touching: touching)
 
     #expect(end == .older)
+    if touching { #expect(window.sim.controller.tapToken == nil, "the touch did not end the tap's token") }
     #expect(window.index(scan) == nil, "the scan row did not leave")
     #expect(window.loaded.count == 30)
     let after = try #require(window.sim.offset(of: neighbour))
