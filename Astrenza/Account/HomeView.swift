@@ -69,6 +69,7 @@ struct HomeView: View {
     .navigationBarTitleDisplayMode(.inline)
     .onAppear { model.appeared() }
     .onDisappear { model.disappeared() }
+    .task { await model.savePositionWhileShown() }
     // The reading position is saved when the app leaves the foreground (UX-2); a follows swap that waits rebuilds the
     // timeline once the app is in the background.
     .onChange(of: scenePhase) { _, phase in

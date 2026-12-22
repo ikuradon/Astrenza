@@ -708,9 +708,10 @@ Also adopted for the timeline: resolves (profiles, quotes, emoji), not only meas
   it in both start-up orders, and save a held post that shrank while the deletion below it waits; the
   `substituteOffScreen` mutant saves the offset where none of the post shows, and the `heldOffScreen` mutant the held
   post's restored offset.
-- **When.** When the scene leaves the foreground (inactive or background), when Home disappears, and before a
-  restarted run (another account, or the same one again) replaces the timeline. There is no timer: a process killed
-  while in the foreground loses the moves made since the last save.
+- **When.** When the scene leaves the foreground (inactive or background), when Home disappears, before a restarted
+  run (another account, or the same one again) replaces the timeline, and every five seconds while Home is on screen,
+  when it changed: none of the others runs for a process that ends in the foreground (a crash), and the next launch
+  would come back to the place of the last time Home was left.
 - **Restore.** At launch Home reads a window around the saved post (decision 0005, section 6), in one call of the
   feed, each read its own transaction: the page at and below it (100 posts, the saved post included), the posts above
   it (500, oldest first from it), and, when those did not reach the newest post, the newest page (100) with the stored

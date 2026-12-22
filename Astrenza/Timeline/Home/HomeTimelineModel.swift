@@ -377,7 +377,8 @@ extension HomeTimelineModel {
   }
 
   /// Saves the reading position of the timeline shown now (decision 0002, UX-2), off the main actor: when Home leaves
-  /// the screen, when the app leaves the foreground, and before a rebuilt or restarted timeline replaces it.
+  /// the screen, when the app leaves the foreground, before a rebuilt or restarted timeline replaces it, and every few
+  /// seconds in between (`savePositionWhileShown`).
   func savePosition() {
     guard let feed = shown?.feed, let position = source?.savedPosition else { return }
     Task { await feed.save(position) }
