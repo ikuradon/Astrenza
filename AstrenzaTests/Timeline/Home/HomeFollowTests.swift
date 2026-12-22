@@ -24,9 +24,10 @@ struct HomeFollowTests {
     let sim: ContainerSimulation
     private var second: Int64 = 3_000
 
-    init(restoring second: Int64? = nil) {
+    init(restoring second: Int64? = nil, firstLaunch: Bool = false) {
       let page = (1...30).map { Fix.event(HomeFollowTests.author, Int64($0) * 100) }
       source = HomeTimelineSource(authors: [HomeFollowTests.author])
+      source.opensAtNewest = firstLaunch
       source.start(page, cut: false)
       if let saved = page.first(where: { $0.createdAt == second }) {
         let order = HomeOrder(createdAt: saved.createdAt, id: saved.id)
@@ -88,6 +89,20 @@ struct HomeFollowTests {
     list.arrive()
     list.sim.idle(3)
     #expect(abs(try #require(list.sim.offset(of: top))) <= ContainerSimulation.threshold)
+    #expect(list.source.unreadCount == 1)
+  }
+
+  /// An account's first launch: the slower relays' posts come in above the first ones, and the newest stays on screen
+  /// until the user scrolls.
+  @Test func aFirstLaunchStaysAtTheNewestPostUntilTheUserScrolls() throws {
+    let list = List(firstLaunch: true)
+    defer { list.sim.tearDown() }
+    #expect(list.follows(list.arrive()))
+    list.sim.idle(5)
+    #expect(list.follows(list.arrive()))
+    list.drag(40)
+    list.arrive()
+    list.sim.idle(3)
     #expect(list.source.unreadCount == 1)
   }
 

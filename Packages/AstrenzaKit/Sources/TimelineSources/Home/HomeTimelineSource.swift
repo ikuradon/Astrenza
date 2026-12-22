@@ -44,6 +44,8 @@ public final class HomeTimelineSource: TimelineSource {
   @ObservationIgnored public weak var rowPlacement: (any TimelineRowPlacement)?
   /// Anchor to restore when its row shows (a relaunch, `restore(_:)`), cleared by `didRestore()`.
   public private(set) var pendingRestore: TimelineAnchor?
+  /// Set before the list shows, by who opens it knowing that no place was saved.
+  @ObservationIgnored public var opensAtNewest = false
   @ObservationIgnored public private(set) var pendingRestoreHolds = false
   /// The relaunch restore `pendingRestore` came from, to pick its post again (`retargetGoneRestore()`).
   @ObservationIgnored var restoreRequest: HomeRestore?

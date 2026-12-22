@@ -875,7 +875,9 @@ Also adopted for the timeline: resolves (profiles, quotes, emoji), not only meas
   - *When it starts.* When a move of the user's has ended with the first row at the ruler: a drag, a fling, the pill, a
     tap on the status bar, a pull to refresh once its band closed (`settleFollow`, at the start of every momentum poll).
     Never from the offset alone: a relaunch that restores the newest post rests at the top too, and keeps it. A pull
-    that brought posts leaves the list below them (they keep the place), so it does not follow.
+    that brought posts leaves the list below them (they keep the place), so it does not follow. The one start without
+    a move of the user's is an account's first launch, which has no place to come back to (`opensAtNewest`): the slower
+    relays' posts come in above the first ones, and the list would otherwise open some sixty posts below the newest.
   - *When it ends.* When the user scrolls away or taps a load row, when Home leaves the screen, and when the app goes to
     the background: hours later the list would otherwise skip, and mark read, everything that came in meanwhile.
   - *How.* The top insert applies as always, above the anchor and compensated, and the list then scrolls to its top

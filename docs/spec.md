@@ -35,6 +35,8 @@ Pull to refresh fetches the newest posts and keeps the place.
   are left out of its count once the reader is above them.
 - Late posts that belong between two posts on screen go in once that place is off screen, at a pull to refresh, when the
   pill is tapped, or together with a new post while the list follows; the app shows no count for them.
+- An account's first launch has no place to come back to: it opens at the newest post and follows until the user
+  scrolls.
 - At the top everything counts as read, also posts the user skipped on the way (as after the pill's tap).
 - Following also stops when Home leaves the screen, the app goes to the background or a gap marker is tapped, so posts
   that arrive meanwhile stay unread above the place. A pull that brings posts keeps the place and does not follow; one

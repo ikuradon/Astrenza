@@ -232,6 +232,8 @@ final class HomeTimelineModel {
       if rebuild {
         guard mayReplaceShown, read != nil else { return .kept }
       }
+      // Not after a failed read: a place may be saved.
+      run.source.opensAtNewest = shown == nil && read.map { $0.1 == nil } ?? false
       fill(
         run, with: read ?? (HomeStoreWindow(read: HomeWindowRead(newest: [], tailUnloaded: false)), nil),
         first: first, replacing: previous, resolvers: inputs.resolvers)
