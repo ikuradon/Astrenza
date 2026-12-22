@@ -193,7 +193,7 @@ Read-only npub accounts (M2b) have no signer, so AUTH cannot complete: the state
   (store migration v2: a new table only, no existing table changes), outside the event tables. They need no migration
   of their own when a field is added (a missing field takes its default).
   Defaults: outbox budget 20, mobile data budget 8 (both confirmed by the S1 measurement), redundancy 2, resume
-  budget 4, socket cap 24, 4 resume groups, resume time limit 30 s and gap fill time limit 120 s, mobile data mode automatic (R7),
+  budget 4, socket cap 24, 4 resume groups, resume time limit 30 s, gap fill time limit 120 s and end slice time limit 15 s, mobile data mode automatic (R7),
   outbox mode, and the eight bootstrap relays of R10 (directory.yabu.me, the second index relay, included). Saving
   refuses budgets out of order, an empty or oversized bootstrap list, unusable or duplicate relays (a port outside
   1-65535 or not a number is unusable, as in every route), a list of only index relays, and a list whose relays other than the index
@@ -1292,7 +1292,8 @@ covered and answered without a request.
   lower end and ends at now.
 - **What a slice pages.** Its missing pieces on the plan's relays over the confirmed coverage with the live streams'
   time ("Gap load", `GapPieces`, newest first), as one gap fill: one planned REQ per relay at a time, never beside a
-  load the user asked for or a retention ("Other work first"), one page count (`gapPages`) and one time limit per relay, the
+  load the user asked for or a retention ("Other work first"), one page count (`gapPages`) and one time limit per relay
+  (`sliceTimeLimit`, 15 s: the reader waits at the end of the list, and the next slice waits for this one), the
   check at every request, deadlines at every dispatch, the queue's waiting pieces counted for a one-slot relay's stream
   (cancelled once, sent again once after the last piece). A slice that stops ends: it never sends a cancelled request
   again, so no request of it goes out beyond its pager's page count, and only an answer that ended with EOSE counts as

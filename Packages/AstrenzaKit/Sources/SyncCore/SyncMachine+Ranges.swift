@@ -112,7 +112,10 @@ extension SyncMachine {
       learned: status?.learned ?? LearnedLimits(), knownCap: pageCaps.cap(relay: relay, now: now),
       splitKindClasses: true, maxPages: maxPages, serial: serial)
     nextRange += 1
-    let limit = plan.purpose == .resume ? config.resumeTimeLimit : config.gapTimeLimit
+    let forSlice = !plan.fills.isEmpty && sliceFills.isSuperset(of: plan.fills)
+    let limit =
+      plan.purpose == .resume
+      ? config.resumeTimeLimit : forSlice ? min(config.sliceTimeLimit, config.gapTimeLimit) : config.gapTimeLimit
     var range = SyncRange(
       id: nextRange, relay: relay, purpose: plan.purpose, authors: plan.authors, since: plan.since, until: plan.until,
       pager: pager, fills: plan.fills, queue: plan.queue)

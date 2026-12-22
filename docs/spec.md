@@ -44,8 +44,9 @@ Pull to refresh fetches the newest posts and keeps the place.
 - The place is saved every few seconds while Home is on screen, not only on leaving, so a crash loses little.
 - The next older posts load when the reader is about two screens from the end. The last row says what is going on:
   loading, a tap to load on mobile data, why it failed, or that no post was found back to a date. One tap brings about a
-  screenful. A slow relay holds the others' posts back for three seconds at most. Offline, the list goes on as long as
-  most relays had answered for that time before.
+  screenful. A slow relay holds the others' posts back for three seconds at most, and one that never answers the next
+  load for fifteen; it is then left out for a while. Offline, the list goes on as long as most relays had answered for
+  that time before.
 - Home ends in one row. Where posts are missing at the very end of the list, as after a first launch, no gap marker
   stands above that row: the load of older posts brings the missing ones too. What it could not get has its marker once
   older posts stand below it; until then the last row says that some relays did not answer.
