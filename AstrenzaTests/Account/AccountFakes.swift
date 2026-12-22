@@ -108,6 +108,9 @@ actor FakeSync: AccountSync {
   /// left: complete, nothing stored, the coverage unchanged.
   var postAnswers: [QueryAnswer] = []
   var otherAnswers: [QueryAnswer] = []
+  /// What a relay holds: a posts query by tags brings what matches it of these, instead of the next answer.
+  var relayPosts: [Event]?
+  func setRelayPosts(_ posts: [Event]) { relayPosts = posts }
   /// The queries asked, in order.
   private(set) var queries: [(spec: QuerySpec, readsLocal: Bool)] = []
   /// What `queryCoverage` answers; when a silent relay is left out, `coveredByTheOthers` if set.
@@ -131,15 +134,19 @@ actor FakeSync: AccountSync {
   func query(_ spec: QuerySpec, readsLocal: Bool) -> AsyncStream<QueryUpdate> {
     queries.append((spec, readsLocal))
     let (stream, continuation) = AsyncStream.makeStream(of: QueryUpdate.self)
-    let posts = spec.kinds.contains(1)
-    Task { await self.answer(posts: posts, continuation) }
+    Task { await self.answer(spec, continuation) }
     return stream
   }
 
-  private func answer(posts: Bool, _ continuation: AsyncStream<QueryUpdate>.Continuation) async {
+  private func answer(_ spec: QuerySpec, _ continuation: AsyncStream<QueryUpdate>.Continuation) async {
     if holdQueries { await withCheckedContinuation { heldQueries.append($0) } }
+    let posts = spec.kinds.contains(1)
     var answer = QueryAnswer()
-    if posts, !postAnswers.isEmpty { answer = postAnswers.removeFirst() }
+    if posts, let relayPosts, !spec.tags.isEmpty {
+      answer.events = relayPosts.filter(Filter(kinds: spec.kinds, tagValues: spec.tags).matches)
+    } else if posts, !postAnswers.isEmpty {
+      answer = postAnswers.removeFirst()
+    }
     if !posts, !otherAnswers.isEmpty { answer = otherAnswers.removeFirst() }
     if !answer.events.isEmpty {
       answerStore?.add(answer.events)

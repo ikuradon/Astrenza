@@ -29,8 +29,8 @@ struct PostDetailModelTests {
       content: "reply \(second)")
   }
 
-  /// The stored post shows while relays are asked. Its replies are asked for where its author reads, then the replies
-  /// to those; a parent no relay had keeps a place that says so.
+  /// The stored post shows while relays are asked. Its replies are asked for where its author reads, and the rest of the
+  /// conversation; a parent no relay had keeps a place that says so.
   @Test func theRelaysAreAskedForTheRepliesAndTheParentsNotStored() async throws {
     let root = alice.sign(createdAt: 100, kind: 1, content: "the start")
     let opened = reply(200, to: root, root: root)
@@ -38,7 +38,7 @@ struct PostDetailModelTests {
     let (session, sync) = try await session(store)
     let answer = reply(300, to: opened, root: root)
     let nested = reply(400, to: answer, root: root)
-    await sync.setPostAnswers([FakeSync.QueryAnswer(events: [answer]), FakeSync.QueryAnswer(events: [nested])])
+    await sync.setRelayPosts([answer, nested])
     await sync.setHoldQueries(true)
     let model = PostDetailModel(session: session, post: opened.id)
     let run = Task { await model.run() }
@@ -52,10 +52,26 @@ struct PostDetailModelTests {
     #expect(model.source.thread?.parents == [PostThread.Entry(id: root.id, missing: .failed)])
     #expect(!model.unanswered)
     let asked = await sync.postQueries
-    #expect(asked.prefix(2).map(\.tags) == [["e": [opened.id.hex]], ["e": [answer.id.hex]]])
+    #expect(Set(asked.prefix(2).map(\.tags)) == [["e": [opened.id.hex]], ["e": [root.id.hex]]])
     #expect(asked.allSatisfy { $0.recipients == [bob.publicKey] && $0.authors.isEmpty })
     let lookups = await sync.noteLookups
     #expect(lookups.map(\.ids) == [[root.id]] && lookups.allSatisfy(\.tapped))
+  }
+
+  /// Two people went on answering each other below a post in the middle of a conversation: the whole exchange shows,
+  /// however long, and so do the posts above it.
+  @Test func aLongExchangeBelowAReplyShowsToItsEnd() async throws {
+    var posts = [alice.sign(createdAt: 100, kind: 1, content: "the start")]
+    for second in 1...12 { posts.append(reply(100 + Int64(second), to: posts[second - 1], root: posts[0])) }
+    let opened = posts[3]
+    let (session, sync) = try await session(RecordingStore([posts[0], opened]))
+    await sync.setRelayPosts(posts)
+    let model = PostDetailModel(session: session, post: opened.id)
+    let run = Task { await model.run() }
+    defer { run.cancel() }
+    await eventually { await !sync.postQueries.isEmpty && !model.asking }
+    #expect(model.source.thread?.replies.map(\.id) == posts[4...].map(\.id))
+    #expect(model.source.thread?.parents == posts[..<3].map { PostThread.Entry(id: $0.id) })
   }
 
   /// Four parents: the two nearest stay, the others are counted until the tap. Three all show.

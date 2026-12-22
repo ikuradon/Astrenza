@@ -37,6 +37,11 @@ public final class PostThreadSource {
   /// The author of the opened post, once it is stored: who the replies are written to.
   public var openedAuthor: PublicKey? { (read?.opened).flatMap { read?.notes[$0]?.pubkey } }
 
+  /// The start of the conversation the opened post says it is in; `nil` for a post that answers none.
+  public var conversationStart: EventID? {
+    (read?.opened).flatMap { read?.notes[$0] }.flatMap(PostThread.references)?.root?.id
+  }
+
   /// The notes whose replies belong below the opened post: that post, stored or not, then its stored replies.
   public var answerable: [EventID] {
     guard let thread else { return [] }

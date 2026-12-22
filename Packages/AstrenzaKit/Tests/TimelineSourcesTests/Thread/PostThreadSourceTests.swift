@@ -60,6 +60,18 @@ struct PostThreadSourceTests {
     #expect(source.openedAuthor == Self.bob.publicKey)
   }
 
+  /// Some clients name a quoted post with a plain `e` tag, so the quote is no reply; an answer to it that names the
+  /// quoted post as its start shows below it, and nothing waits for the stored quote.
+  @Test func anAnswerToAStoredQuoteOfThePostShowsAsItsReply() async throws {
+    let opened = note(100)
+    let quote = note(200, [["e", opened.id.hex], ["q", opened.id.hex]], by: Self.bob)
+    let answer = reply(300, to: quote, root: opened)
+    let source = PostThreadSource()
+    source.take(try await PostThreadFeed(store: SharedStore([opened, quote, answer])).read(opened.id))
+    #expect(source.thread?.replies == [PostThread.Entry(id: answer.id)])
+    #expect(source.thread?.wanted.isEmpty == true)
+  }
+
   @Test func aRepostOpensThePostItReposts() async throws {
     let original = note(100)
     let answer = reply(300, to: original, root: original)

@@ -169,9 +169,12 @@ final class PostDetailModel {
     }
   }
 
-  /// Asks for the replies to the post, then for the replies to those. A reply in the middle of a conversation is named
-  /// only by the answers to it, so each round's replies are asked for in the next. When the author's relay list was
-  /// not stored, everything is asked again once it came: the replies are where the author reads.
+  /// Asks for the replies to the post, then for the replies to those. In the middle of a conversation the first round
+  /// asks for the replies to its start too: every reply names that, so a long exchange below the post and the posts
+  /// above it come at once, not one after another. In a query of their own, or a busy conversation would take the pages
+  /// of the post's own replies. Notes that do not name the start are named only by the answers to them, so each round's
+  /// replies are asked for in the next. When the author's relay list was not stored, everything is asked again once it
+  /// came: the replies are where the author reads.
   private func askForReplies(_ sync: any AccountSync) async {
     async let learned = learnRelays(sync)
     var waitsForRelays = true
@@ -180,15 +183,25 @@ final class PostDetailModel {
       let ids = Array(source.answerable.filter { !asked.contains($0) }.prefix(Self.repliesAsked))
       guard !ids.isEmpty else { break }
       asked.formUnion(ids)
-      let end = await ended(Self.repliesSpec(to: ids, author: source.openedAuthor), on: sync)
+      let author = source.openedAuthor
+      let isFirst = ids.contains { $0 == source.thread?.opened.id }
+      async let whole = isFirst ? conversation(author: author, on: sync) : nil
+      let end = await ended(Self.repliesSpec(to: ids, author: author), on: sync)
+      _ = await whole
       guard isCurrent(sync), let end else { return }
-      if ids.contains(where: { $0 == source.thread?.opened.id }) { unanswered = Self.isUnanswered(end) }
+      if isFirst { unanswered = Self.isUnanswered(end) }
       await reload()
       if waitsForRelays {
         waitsForRelays = false
         if await learned { asked = [] }
       }
     }
+  }
+
+  /// Asks for what names the start of the conversation the post is in; nothing for a post that starts one.
+  private func conversation(author: PublicKey?, on sync: any AccountSync) async -> QueryEnd? {
+    guard let start = source.conversationStart else { return nil }
+    return await ended(Self.repliesSpec(to: [start], author: author), on: sync)
   }
 
   /// Fetches the post's author's relay list when the store has none that names a relay the author reads; whether it

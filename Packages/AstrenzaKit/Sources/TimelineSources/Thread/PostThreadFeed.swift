@@ -64,7 +64,8 @@ public actor PostThreadFeed {
   }
 
   /// The replies, then the replies to them, and so on: a reply to a reply names the start of the conversation and the
-  /// note it answers, which is not the opened post when that one is a reply itself.
+  /// note it answers, which is not the opened post when that one is a reply itself. A stored note they answer that is
+  /// no reply here (it only quotes the opened post) is read too: its place would else say it is loading for ever.
   private func readReplies(to opened: EventID, into notes: inout [EventID: Event]) throws {
     var read: Set<EventID> = [opened]
     var asked = [opened]
@@ -78,6 +79,10 @@ public actor PostThreadFeed {
       for reply in replies { notes[reply.id] = reply }
       asked = replies.map(\.id)
       read.formUnion(asked)
+    }
+    for case let (_, parent)? in read.compactMap({ notes[$0] }).map(PostThread.references)
+    where notes[parent.id] == nil {
+      notes[parent.id] = try store.event(id: parent.id)
     }
   }
 }
