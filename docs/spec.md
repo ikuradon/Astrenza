@@ -62,7 +62,7 @@ row without a post to show (someone who only replies, on "Posts") the last row w
 - Avatar, name and time on one line, then the text, media, link card and quote, then the action buttons (reply, repost,
   react, zap, share), which do nothing yet.
 - Text longer than 10 lines folds at 10 with "Read more". A tap on the text or on "Read more" opens the post's detail;
-  nothing expands in the list. So does a tap on an empty place of the post, which is how a picture without a text opens.
+  nothing expands in the list.
 - The avatar and the name open the profile. A picture opens full screen.
 - Pictures keep their shape, up to a height limit. Very tall ones are cropped in the centre with a badge. Several
   pictures form a grid; from five on, the fourth tile says "+N".
@@ -78,7 +78,9 @@ row without a post to show (someone who only replies, on "Posts") the last row w
 before the host. A person whose profile is not stored yet shows as a short key; their name replaces it when it arrives,
 which may wrap that text again but moves no post being read. A name in a text is cut after 30 characters. Links to
 articles (`naddr`) are short text without a tap. Someone without a picture gets a colour of their own, from their key,
-and the first letter of their name. A revealed content warning stays open until the list is built again.
+and the first letter of their name. A revealed content warning stays open until the list is built again. A tap on
+an empty place of a post opens its detail too, which is how a picture without a text gets there, and one on an empty
+place of a quote card the quoted post's.
 
 ### Post detail
 
