@@ -267,7 +267,8 @@ extension SyncMachine {
       case _ where answered.contains(relay): endSlices.backoffs[relay] = nil
       // Every slice would wait for it again until its time ran out. Only while another relay answers: with none, the
       // network may be what is silent, and a tap then asks all of them again.
-      case .stopped(.stalled(.silent))? where !answered.isEmpty: backOff(relay, relayDelay: nil)
+      case .stopped(.stalled(.silent))? where !answered.isEmpty, .cutByTime? where !answered.isEmpty:
+        backOff(relay, relayDelay: nil)
       default: break
       }
     }

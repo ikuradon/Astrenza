@@ -8,7 +8,8 @@ import TimelineRows
 ///   already stored sit above it, when that end lies in a loaded stretch of the window; else at the lower edge of the
 ///   lowest stretch its range overlaps (`gapPlacement`), and not at all when it overlaps none. It appears and goes away
 ///   like a late insert and a late removal (R11, held during a momentum). The gaps known when the first page applies
-///   apply with it, so a restored position keeps the rows it was saved among.
+///   apply with it, so a restored position keeps the rows it was saved among. A gap with no post below it has no row
+///   where the list loads older posts: the end loads it (`isAtEnd`).
 /// - Tapping it loads the part of its range inside the stretch it shows in, from the end the tap asks for (the
 ///   half-screen rule, `gapLoadRequested`); the row shows its loading state at the same height. A newer end loads that
 ///   whole part, and the posts it brings apply at once, held only during a momentum, where their order puts them: above
@@ -116,10 +117,10 @@ extension HomeTimelineSource {
   }
 
   /// The gap rows to show now, by lower bound: the reported gaps, and the ones loading (a load keeps its row until it
-  /// ended), without those that overlap no loaded stretch (`gapPlacement`).
+  /// ended), without those that overlap no loaded stretch (`gapPlacement`) and those the end loads (`isAtEnd`).
   func visibleGaps() -> [Int64: HomeGap] {
     var gaps: [Int64: HomeGap] = [:]
-    for range in reportedGaps {
+    for range in reportedGaps where !isAtEnd(range) {
       let load: HomeGap.Load =
         loadingGaps[range.lowerBound] != nil
         ? .loading
@@ -266,7 +267,7 @@ extension HomeTimelineSource {
       if !waiting { changes.waitLate(.removeGap(id), request: nil, time: now) }
       return
     }
-    let replaced = gaps.values.contains { $0.range.overlaps(current.range) }
+    let replaced = (gaps.values.map(\.range) + gapsAtEnd()).contains { $0.overlaps(current.range) }
     if replaced || (endedGapLoads.contains(current.range.lowerBound) && !isLastRow(id)) {
       guard !(growthHold?.holdsStructure() ?? false) else { return }
       work.gapRemovals.append(id)

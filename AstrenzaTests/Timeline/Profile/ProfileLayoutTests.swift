@@ -143,7 +143,8 @@ struct ProfileLayoutTests {
   @Test(arguments: sizes, widths)
   func theEndRowKeepsItsHeightInEveryState(size: DynamicTypeSize, width: CGFloat) {
     let states: [TimelineEnd] = [
-      .loading, .more, .failed(String(repeating: "A reason long enough to wrap twice on a phone ", count: 4)),
+      .loading, .loadingPartly, .more,
+      .failed(String(repeating: "A reason long enough to wrap twice on a phone ", count: 4)),
       .exhausted, .quiet(downTo: 1_700_000_000, partly: true),
     ]
     let heights = states.map { Self.height(.end($0), width: width, size: size) }

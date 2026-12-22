@@ -17,7 +17,7 @@ struct TimelineEndRowContent: View {
       VStack(spacing: 2) {
         HStack(spacing: 6) {
           switch end {
-          case .loading: ProgressView().controlSize(.small)
+          case .loading, .loadingPartly: ProgressView().controlSize(.small)
           case .more, .quiet: Image(systemName: "arrow.down.circle")
           case .failed, .exhausted: Image(systemName: "arrow.clockwise")
           }

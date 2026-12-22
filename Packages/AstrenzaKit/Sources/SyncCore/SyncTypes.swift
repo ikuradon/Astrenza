@@ -31,6 +31,9 @@ public struct SyncConfig: Hashable, Sendable {
   public var resumeTimeLimit = Interval.seconds(30)
   /// How long a gap fill may page per relay: one limit for every piece it pages there.
   public var gapTimeLimit = Interval.seconds(120)
+  /// How long a slice of the home timeline's end may page per relay: the reader waits at the end of the list for it,
+  /// and the next slice waits for its slowest relay.
+  public var sliceTimeLimit = Interval.seconds(15)
   /// How long a query range may page before it stops with what it fetched.
   public var queryTimeLimit = Interval.seconds(10)
   /// Pages a relay may get after its resume for the seconds before its live stream went out (`pageUpToLive`). On a

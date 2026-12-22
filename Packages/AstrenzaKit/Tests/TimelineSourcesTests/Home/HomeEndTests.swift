@@ -89,6 +89,14 @@ struct HomeEndTests {
       return end
     }
 
+    /// Where the gap rows stand among the rows.
+    var gapPlaces: [Int] { source.rowIDs.indices.filter { HomeGap.lowerBound(of: source.rowIDs[$0]) != nil } }
+
+    /// The gap rows and the end row, in order.
+    var loadRows: [TimelineRowID] {
+      source.rowIDs.filter { $0 == HomeTimelineSource.gapRowID || HomeGap.lowerBound(of: $0) != nil }
+    }
+
     /// The seconds of the posts shown, newest first.
     var posts: [Int64] { source.rowIDs.compactMap { source.post($0)?.createdAt } }
   }

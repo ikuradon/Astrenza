@@ -5,6 +5,8 @@ import Foundation
 public enum TimelineEnd: Hashable, Sendable {
   /// Older posts load by themselves as the reader comes near.
   case loading
+  /// They load by themselves, and some relays did not answer for the posts just above.
+  case loadingPartly
   /// Older posts load on a tap (Home on mobile data, a list whose last loads brought nothing it shows).
   case more
   /// Loading stopped, with the reason; a tap tries again.
@@ -15,11 +17,11 @@ public enum TimelineEnd: Hashable, Sendable {
   /// Nothing older was found; a tap looks again.
   case exhausted
 
-  public var isTappable: Bool { self != .loading }
+  public var isTappable: Bool { self != .loading && self != .loadingPartly }
 
   public var label: String {
     switch self {
-    case .loading: String(localized: "Loading posts…")
+    case .loading, .loadingPartly: String(localized: "Loading posts…")
     case .more, .failed: String(localized: "Load older posts")
     case .quiet(let second, _):
       String(
@@ -30,10 +32,13 @@ public enum TimelineEnd: Hashable, Sendable {
     }
   }
 
+  static var partlyReason: String { String(localized: "Some relays did not answer") }
+
   /// The line under the label; `nil` leaves it blank.
   public var reason: String? {
     switch self {
     case .failed(let reason): reason
+    case .loadingPartly: Self.partlyReason
     case .quiet(_, partly: true): String(localized: "Some relays did not answer. Tap to look further back.")
     case .quiet(_, partly: false): String(localized: "Tap to look further back.")
     case .loading, .more, .exhausted: nil

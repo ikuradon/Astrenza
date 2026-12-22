@@ -48,6 +48,27 @@ struct SyncMachineEndSliceAnsweredBeforeTests {
     #expect(alone.step(tapped: true)?.outcome == .failed(.stalled(.silent)))
   }
 
+  /// The transport reports a silent relay only later: until then the slice waits for it, at most fifteen seconds, and
+  /// the next one goes on without it.
+  @Test func aRelayThatNeverAnswersHoldsOneSliceForFifteenSeconds() throws {
+    var world = EndWorld([0: [Fix.relayA], 1: [Fix.relayB]])
+    world.driver.autoAnswer = false
+    #expect(world.step() == nil)
+    while let (id, _) = world.driver.pending.first(where: { $0.value.relay == Fix.relayA }) { world.driver.answer(id) }
+    world.advance(14)
+    SyncMachineEndSliceRuleTests.fireDue(&world)
+    #expect(world.take(1) == nil)
+    world.advance(1)
+    SyncMachineEndSliceRuleTests.fireDue(&world)
+    #expect(world.take(1)?.outcome == .answered(holes: true, cut: true))
+
+    world.driver.autoAnswer = true
+    let sent = world.driver.commands.count
+    #expect(world.step()?.outcome == .answered(holes: true, cut: false))
+    #expect(!world.fetches(to: Fix.relayA, after: sent).isEmpty)
+    #expect(world.fetches(to: Fix.relayB, after: sent).isEmpty, "the next slice waits for the silent relay again")
+  }
+
   @Test func offlineASliceHalfTheRelaysCompletedBeforeIsReadFromTheStore() throws {
     var world = Self.world()
     world.driver.send(.networkPath(available: false))
