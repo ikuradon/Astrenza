@@ -63,14 +63,34 @@ extension CollectionTimelineController {
     tapToken?.tracking = tracking
   }
 
-  /// The upper-half exception for `batch`, or `nil` for the usual rule: the reference is the tapped row's lower neighbour
-  /// (the nearest row below it that stays: not removed in the batch, nor another row it fills) at its offset, when
+  /// How the list anchors the fill of its live tap token: by the upper-half exception, or by the usual rule with why.
+  enum TokenFillAnchoring {
+    case exception(Reference)
+    case usual(TapTokenUsual)
+
+    /// The row the exception keeps in place.
+    var reference: Reference? {
+      if case .exception(let reference) = self { return reference }
+      return nil
+    }
+
+    var usual: TapTokenUsual? {
+      if case .usual(let why) = self { return why }
+      return nil
+    }
+  }
+
+  /// The upper-half exception for `batch` (`nil`: no fill of the live token's row): the reference is the tapped row's lower
+  /// neighbour (the nearest row below it that stays: not removed in the batch, nor another row it fills) at its offset, when
   /// 1. the batch is the fill of the live token's tap (it carries the token and the row, from the older end),
   /// 2. nothing ended the token since the tap (`endTapToken(_:)`),
   /// 3. the batch applies that fill and nothing else (the source applies it in a tick of its own, and labels only that
   ///    batch; it declares no height change and carries no scroll request),
-  /// 4. the lower neighbour exists and is at least partly on screen (between the ruler and the bottom inset).
-  func upperHalfException(_ batch: TimelineApplyBatch) -> Reference? {
+  /// 4. the lower neighbour exists and is at least partly on screen (between the ruler and the bottom inset),
+  /// 5. unread posts would not lie on both sides of the reader there, which only the source can tell
+  ///    (`TimelineSource.unreadOnBothSides(keeping:)`).
+  /// Else the usual rule.
+  func upperHalfException(_ batch: TimelineApplyBatch) -> TokenFillAnchoring? {
     guard let token = tapToken, batch.filledGaps.contains(token.rowID), let index = indexByID[token.rowID] else {
       return nil
     }
@@ -78,13 +98,16 @@ extension CollectionTimelineController {
     if !unlabelled {
       guard batch.tapToken == token.id, batch.tapTokenRow == token.rowID, batch.end(of: token.rowID) == .older,
         batch.heightChanges.isEmpty, batch.scrollRequests.isEmpty
-      else { return nil }
+      else { return .usual(.otherChanges) }
     }
     let skipped = Set(batch.removedIDs).union(batch.filledGaps).union(batch.insertedIDs)
     var below = index + 1
     while below < ids.count && skipped.contains(ids[below]) { below += 1 }
-    guard below < ids.count, mutant == .exceptionNeighbourOffScreen || isPartlyOnScreen(below) else { return nil }
-    return Reference(id: ids[below], offset: layout.top(of: below) - rulerY)
+    guard below < ids.count, mutant == .exceptionNeighbourOffScreen || isPartlyOnScreen(below) else {
+      return .usual(.noRowBelow)
+    }
+    guard !source.unreadOnBothSides(keeping: ids[below]) else { return .usual(.unreadOnBothSides) }
+    return .exception(Reference(id: ids[below], offset: layout.top(of: below) - rulerY))
   }
 
   /// Row `index` shows more than the picker's tolerance of itself between the ruler and the bottom inset.
@@ -107,12 +130,13 @@ extension CollectionTimelineController {
     endTapToken(.rebuild)
   }
 
-  /// The fill of a tap token the batch applies, told to the source's trace with the row the list kept, and whether by
-  /// the upper-half exception.
-  func reportTapTokenFill(_ batch: TimelineApplyBatch, kept: TimelineRowID?, exception: Bool) {
+  /// The fill of a tap token the batch applies, told to the source's trace with the row the list kept, and why under the
+  /// usual rule (`nil`: by the upper-half exception).
+  func reportTapTokenFill(_ batch: TimelineApplyBatch, kept: TimelineRowID?, anchoring: TokenFillAnchoring?) {
     let token = batch.tapToken ?? tapToken.flatMap { batch.filledGaps.contains($0.rowID) ? $0.id : nil }
     guard let token else { return }
-    log("tapTokenFill", rows: kept.map { [$0] }, detail: exception ? "exception" : "usual")
-    source.tapTokenFillApplied(token, kept: kept, exception: exception)
+    let usual = anchoring == nil ? TapTokenUsual.otherChanges : anchoring?.usual
+    log("tapTokenFill", rows: kept.map { [$0] }, detail: usual?.rawValue ?? "exception")
+    source.tapTokenFillApplied(token, kept: kept, usual: usual)
   }
 }

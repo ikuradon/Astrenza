@@ -138,9 +138,17 @@ public protocol TimelineSource: AnyObject {
   /// The list's tap token `token` ended (decision 0002, "Gap load, Anchoring": the upper-half exception), with why: no
   /// fill applies under it from now on.
   func tapTokenEnded(_ token: Int, reason: TapTokenEnd)
-  /// The list applied the fill of tap token `token`, keeping `kept` in place: by the upper-half exception (`exception`),
-  /// or by the usual rule where the exception's conditions did not hold.
-  func tapTokenFillApplied(_ token: Int, kept: TimelineRowID?, exception: Bool)
+  /// The list applied the fill of tap token `token`, keeping `kept` in place: by the upper-half exception (`usual` is
+  /// `nil`), or by the usual rule, with why.
+  func tapTokenFillApplied(_ token: Int, kept: TimelineRowID?, usual: TapTokenUsual?)
+  /// Whether unread posts would lie both above and below the reader if the list kept `kept`, the row below the posts a
+  /// load row's fill brought: the upper-half exception does not run then. Asked while the list applies the fill's batch,
+  /// which this source already applied.
+  func unreadOnBothSides(keeping kept: TimelineRowID) -> Bool
+  /// The list reports the reading position; `kept`: right after a fill whose posts landed above that row, which the list
+  /// kept in place (`nil`: any other report). The posts moved, not the reader, so the report says which side of the
+  /// unread range they are on. The side holds for this report only.
+  func reportReadingAnchor(_ anchor: TimelineAnchor, afterFillKeeping kept: TimelineRowID?)
   /// A tap inside a row that the source handles (a real source's load buttons); the synthetic one has none.
   func perform(_ action: TimelineRowAction)
   /// A refresh is still running (a real source's fetch, until what it stored has reached the source): the refresh
@@ -222,6 +230,17 @@ public enum TapTokenEnd: String, Sendable, Codable, CaseIterable {
   case otherTap
 }
 
+/// Why the fill of a tap token that nothing ended applied under the usual rule, not the upper-half exception (decision
+/// 0002, "Gap load, Anchoring").
+public enum TapTokenUsual: String, Sendable, Codable, CaseIterable {
+  /// The batch applied something else with the fill.
+  case otherChanges
+  /// No row below the tapped one that stays shows on screen.
+  case noRowBelow
+  /// Unread posts would lie both above and below the reader (`TimelineSource.unreadOnBothSides(keeping:)`).
+  case unreadOnBothSides
+}
+
 /// Why the list's restored row stopped holding (`TimelineSource.restoredReferenceEnded(_:)`). Only `touch` and
 /// `userScroll` are the user's: the others move the list, or take the restored row away, without the user doing
 /// anything.
@@ -267,7 +286,11 @@ extension TimelineSource {
   public func acceptsOlderEnd(for id: TimelineRowID) -> Bool { false }
   public func loadRowTapped(_ tap: TimelineLoadTap) {}
   public func tapTokenEnded(_ token: Int, reason: TapTokenEnd) {}
-  public func tapTokenFillApplied(_ token: Int, kept: TimelineRowID?, exception: Bool) {}
+  public func tapTokenFillApplied(_ token: Int, kept: TimelineRowID?, usual: TapTokenUsual?) {}
+  public func unreadOnBothSides(keeping kept: TimelineRowID) -> Bool { false }
+  public func reportReadingAnchor(_ anchor: TimelineAnchor, afterFillKeeping kept: TimelineRowID?) {
+    readingAnchor = anchor
+  }
 
   /// The user tapped the load row `id`, which loads its newer end.
   public func loadGap(_ id: TimelineRowID) {

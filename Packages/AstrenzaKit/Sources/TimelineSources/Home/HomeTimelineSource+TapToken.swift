@@ -22,6 +22,9 @@ struct HomeTapTokens {
   var pending: Int?
   var fill: HomeTokenFill?
   var label: (token: Int, row: TimelineRowID)?
+  /// The row the list kept in place below a fill's posts, while it reports the reading position after that fill
+  /// (`reportReadingAnchor(_:afterFillKeeping:)`), with or without a token.
+  var kept: TimelineRowID?
   /// This tick gave a waiting fill back to the usual path: no fill waits for a tick of its own again in it, so nothing
   /// that keeps arriving can starve it.
   var waived = false
@@ -47,8 +50,8 @@ extension HomeTimelineSource {
   }
 
   /// The list applied the fill of tap token `token`: told to the replay's trace with the row it kept.
-  public func tapTokenFillApplied(_ token: Int, kept: TimelineRowID?, exception: Bool) {
-    tapTokenFillHeard?(token, kept, exception, currentTime)
+  public func tapTokenFillApplied(_ token: Int, kept: TimelineRowID?, usual: TapTokenUsual?) {
+    tapTokenFillHeard?(token, kept, usual, currentTime)
   }
 
   /// Whether a fill of tap token `token` is the live token's, so it applies in a tick of its own.

@@ -1,6 +1,15 @@
 import HomeTimeline
 import NostrKit
 
+/// Where the posts a load row's fill brought put the reader, when the list kept the row below them in place (decision
+/// 0002, "Unread badge"): the reader did not scroll, so the post read last says nothing about the side they are on.
+enum HomeFillEntry {
+  /// The kept place is at or below the unread range's lower end: the reader's page is connected to it from below.
+  case below
+  /// The kept place lies strictly inside the range: unread posts stay on both sides of the reader.
+  case inside
+}
+
 /// The one count behind the unread badge and "N new" (decision 0002, UX-2 "Reading position and unread badge"). The
 /// read marker is the newest post that was the reading position; every post newer than it, shown or held, is unread
 /// ("↑ N"), and the top posts that arrived since "N new" was last acknowledged are the new ones among them, so "N new"
@@ -21,6 +30,9 @@ struct HomeUnread: Sendable {
   /// The post that was the reading position last, or a restore placed the list at: which side the reader enters the
   /// range from.
   private(set) var lastRead: HomeOrder?
+  /// The post a fill made the reading position inside the range without moving an end (`HomeFillEntry.inside`): reported
+  /// again, it still moves none.
+  private var placedInside: HomeOrder?
   /// Top posts not shown yet (held, or released in the current tick), all unread: a deletion of one before it shows
   /// takes it out of the count.
   private(set) var unshown: Set<EventID> = []
@@ -60,15 +72,22 @@ struct HomeUnread: Sendable {
   /// A post was the reading position (decision 0002, "Unread badge"). Inside the range, the end on the side the reader
   /// came from moves to it: reading up from below it, the lower end; reading down from above it (the posts a newer-end
   /// load brought, or the posts below the scan row), the upper end; with no post read or placed before, the lower end.
+  /// `entry`: this report follows a fill, not a scroll; from below it moves the lower end whichever post was read last
+  /// (the posts between that end and the upper one were never shown), and inside it moves neither end.
   /// Newer than the marker, the marker moves up to it; when that moves the marker from below
   /// `spanEdge` (the top stretch's lower edge, while a span lies below it) to at or above it, the range becomes the posts
   /// between the marker's old place and that edge, and a range before it ends (its posts count as read). Returns
   /// whether the range changed. `fromBelowOnly`: the `rangeShrinksFromBelowOnly` mutant moves the lower end whichever
   /// side the reader came from.
-  mutating func read(_ order: HomeOrder, spanEdge: HomeOrder?, fromBelowOnly: Bool = false) -> Bool {
+  mutating func read(
+    _ order: HomeOrder, spanEdge: HomeOrder?, entry: HomeFillEntry? = nil, fromBelowOnly: Bool = false
+  ) -> Bool {
+    let movesNoEnd = entry == .inside || (entry == nil && placedInside == order)
+    placedInside = movesNoEnd ? order : nil
     defer { lastRead = order }
     if let range, range.contains(order) {
-      let fromAbove = !fromBelowOnly && lastRead.map { $0 < order } == true
+      guard !movesNoEnd else { return false }
+      let fromAbove = entry == nil && !fromBelowOnly && lastRead.map { $0 < order } == true
       setRange(
         fromAbove
           ? HomeUnreadRange(upper: order, lower: range.lower) : HomeUnreadRange(upper: range.upper, lower: order))

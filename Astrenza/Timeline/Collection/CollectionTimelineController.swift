@@ -80,6 +80,8 @@ final class CollectionTimelineController: UIViewController {
   var runningEndReservation: EndReservation?
   /// The last upper-half tap on a load row, until something ends it (`CollectionTimelineController+TapToken`).
   var tapToken: CollectionTapToken?
+  /// The row kept in place below the posts of the fill `apply(_:)` applies now; `nil` outside that call.
+  var keptBelowFill: TimelineRowID?
   /// Test seam: the reason `endTapToken(_:)` drops (the `tokenSurvives` mutants of the container simulation). `nil` in
   /// the app.
   var survivingTapTokenEnd: TapTokenEnd?

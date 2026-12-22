@@ -197,7 +197,8 @@ final class AnchorChain {
 
   /// Decision 0002, "Gap load, Anchoring": the tapped row's lower neighbour when the batch is the fill of the list's live
   /// tap token alone, from the older end, and that neighbour shows at least partly between the ruler and the bottom
-  /// inset. Whether the token is live is the container's (`tapToken`): the exception's own tests judge when it ends.
+  /// inset, unless unread posts lie on both sides of it (`unreadOnBothSides(of:skipping:in:)`). Whether the token is live is the
+  /// container's (`tapToken`): the exception's own tests judge when it ends.
   private func upperHalfException(
     _ applied: TimelineApplyBatch, removed: Set<TimelineRowID>, in layout: LayoutSnapshot
   ) -> TimelineRowID? {
@@ -205,11 +206,23 @@ final class AnchorChain {
       controller.tapToken?.rowID == row, applied.filledGaps.contains(row), applied.end(of: row) == .older,
       applied.heightChanges.isEmpty, applied.scrollRequests.isEmpty,
       let below = layout.nearestRow(to: row, below: true, skipping: removed),
-      let offset = layout.offset(of: below), let frame = layout.frame(of: below)
+      let offset = layout.offset(of: below), let frame = layout.frame(of: below),
+      !unreadOnBothSides(of: below, skipping: removed, in: layout)
     else { return nil }
     let visible = Double(layout.bounds.height - layout.insets.top - layout.insets.bottom)
     let shown = min(offset + Double(frame.height), visible) - max(offset, 0)
     return shown > ProbeViewport.visibilityTolerance ? below : nil
+  }
+
+  /// The post at or next below `row` lies strictly inside the home source's unread range: judged from the range itself,
+  /// not by the source's own answer (`unreadOnBothSides(keeping:)`), so a list or a source that breaks the rule is seen.
+  private func unreadOnBothSides(
+    of row: TimelineRowID, skipping removed: Set<TimelineRowID>, in layout: LayoutSnapshot
+  ) -> Bool {
+    guard let home = controller.source as? HomeTimelineSource, let range = home.unread.range else { return false }
+    let below = [row] + layout.rows(from: row, below: true, skipping: removed)
+    guard let post = below.lazy.compactMap({ home.order($0) }).first else { return false }
+    return range.upper < post && post < range.lower
   }
 
   /// Decision 0002, "Removed anchor": the row that takes the place of `base`, removed at `offset` from the ruler, and

@@ -171,8 +171,12 @@ extension CollectionTimelineController {
     let structural = !batch.insertedIDs.isEmpty || !batch.removedIDs.isEmpty
     logBatch(batch)
     // The upper-half exception (`upperHalfException`) before the usual rules, which hold wherever it does not.
-    let exception = upperHalfException(batch)
-    let filledRow = exception ?? referenceBelowFilledRow(batch) ?? referenceAboveFilledGap(batch)
+    let tokenFill = upperHalfException(batch)
+    let belowFill = tokenFill?.reference ?? referenceBelowFilledRow(batch)
+    // The posts landed above the row kept, so the reading position this batch reports says which side they came from.
+    keptBelowFill = belowFill?.id
+    defer { keptBelowFill = nil }
+    let filledRow = belowFill ?? referenceAboveFilledGap(batch)
     let reference = filledRow ?? referenceSurviving(batch.removedIDs)
     let kept = (reference ?? compensationReference())?.id
     let measuresGrowth = batch.heightChanges.values.contains { $0 == nil }
@@ -193,7 +197,7 @@ extension CollectionTimelineController {
     // scroll request moved the content on purpose, so the pick is fresh then.
     ensureMeasured(holding: structural && batch.scrollRequests.isEmpty ? reference?.id : nil)
     // Told once the batch is laid out and measured, so the trace reads the rows where the batch left them.
-    reportTapTokenFill(batch, kept: kept, exception: exception != nil)
+    reportTapTokenFill(batch, kept: kept, anchoring: tokenFill)
     // A restore whose row this batch brought (a relaunch whose first page applies in the source's first tick), or a
     // jump the source requested with this batch (jump to newest), lands before the frame that shows it, and before
     // the reading position is reported: the list not restored yet is no reading position.

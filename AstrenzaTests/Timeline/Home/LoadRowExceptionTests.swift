@@ -29,7 +29,10 @@ struct LoadRowExceptionTests {
   struct HeardFill {
     let token: Int
     let kept: TimelineRowID?
-    let exception: Bool
+    /// Why the fill applied under the usual rule (`nil`: by the exception).
+    let usual: TapTokenUsual?
+
+    var exception: Bool { usual == nil }
   }
 
   /// What the source heard of the list's tap tokens.
@@ -40,8 +43,8 @@ struct LoadRowExceptionTests {
 
     init(_ source: HomeTimelineSource) {
       source.tapTokenEndHeard = { [weak self] _, reason, _ in self?.ends.append(reason) }
-      source.tapTokenFillHeard = { [weak self] token, kept, exception, _ in
-        self?.fills.append(HeardFill(token: token, kept: kept, exception: exception))
+      source.tapTokenFillHeard = { [weak self] token, kept, usual, _ in
+        self?.fills.append(HeardFill(token: token, kept: kept, usual: usual))
       }
     }
   }

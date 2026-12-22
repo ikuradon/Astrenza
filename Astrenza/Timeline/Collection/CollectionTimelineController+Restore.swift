@@ -70,7 +70,8 @@ extension CollectionTimelineController {
 
   /// Reports the compensation reference as the reading position: the restored row at its saved offset while
   /// it holds (so a relaunch before the user acts restores the same saved position, TL-1 b), else the top
-  /// anchor. Nothing while a relaunch restore is still pending.
+  /// anchor. Nothing while a relaunch restore is still pending. While a batch applies a fill whose posts landed above the
+  /// row the list kept, the report names that row (`keptBelowFill`): the posts moved, the reader did not scroll.
   func reportReadingAnchor() {
     // While a relaunch restore waits for its row, the list shows a position nobody read (its top, before the restore
     // lands): reporting it would read every post above the saved one (UX-2).
@@ -78,7 +79,7 @@ extension CollectionTimelineController {
       let reference = compensationReference()
     else { return }
     let anchor = TimelineAnchor(rowID: reference.id, offset: reference.offset)
-    if source.readingAnchor != anchor { source.readingAnchor = anchor }
+    if source.readingAnchor != anchor { source.reportReadingAnchor(anchor, afterFillKeeping: keptBelowFill) }
   }
 }
 

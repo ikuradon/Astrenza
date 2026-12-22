@@ -164,6 +164,14 @@ public enum HomeTimelineMutant: String, Sendable {
   /// A rebuilt list takes over the gap loads with their tap tokens and the live token of the list it replaces: the
   /// rebuilt list's fill of a load the replaced list's tap started carries that token.
   case tokenSurvivesRebuild
+  /// The reading position a fill made is read as if the reader had scrolled to it: a reader who came to the load row
+  /// from the posts above it reads the whole unread range above the fill's posts at once.
+  case fillReadAsAScroll
+  /// The upper-half exception runs with unread posts on both sides of the reader: one end of the unread range moves over
+  /// posts that were never shown.
+  case exceptionWithUnreadOnBothSides
+  /// The upper-half exception never runs while an unread range exists, also when the reader's page is connected to it.
+  case noExceptionWithARange
 
   #if DEBUG
     /// The break of the window's reads this mutant is (`HomeWindowMutant`), if any.

@@ -119,9 +119,9 @@ public final class HomeTimelineSource: TimelineSource {
   @ObservationIgnored public var loadRowTapHeard: (@MainActor (TimelineLoadTap, Double) -> Void)?
   /// Hears every end of a tap token (`tapTokenEnded`), with the time of the source's last tick: the replay's trace.
   @ObservationIgnored public var tapTokenEndHeard: (@MainActor (Int, TapTokenEnd, Double) -> Void)?
-  /// Hears every applied fill of a tap token, the row the list kept and whether by the upper-half exception, with the
-  /// time of the tick that applied it: the replay's trace.
-  @ObservationIgnored public var tapTokenFillHeard: (@MainActor (Int, TimelineRowID?, Bool, Double) -> Void)?
+  /// Hears every applied fill of a tap token, the row the list kept and why under the usual rule (`nil`: by the
+  /// upper-half exception), with the time of the tick that applied it: the replay's trace.
+  @ObservationIgnored public var tapTokenFillHeard: (@MainActor (Int, TimelineRowID?, TapTokenUsual?, Double) -> Void)?
   /// The list's tap token as this source knows it (`HomeTimelineSource+TapToken.swift`).
   @ObservationIgnored var tapTokens = HomeTapTokens()
   /// Hears the ranges of the gap rows on screen whenever they change (`tellGapsOnScreen`): the app's model, or a

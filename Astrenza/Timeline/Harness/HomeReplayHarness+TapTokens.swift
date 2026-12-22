@@ -37,12 +37,13 @@ import TimelineSources
   }
 
   /// The fill of a token the list applied, at the source's tick time: the row it kept, whether by the upper-half
-  /// exception, and the layout around it.
+  /// exception, why under the usual rule (`TapTokenUsual`), and the layout around it.
   struct SpikeTapTokenFill: Codable, Sendable {
     let token: Int
     let tickTime: Double
     let kept: String?
     let exception: Bool
+    let usual: String?
     var layout: SpikeTapTokenLayout?
   }
 
@@ -73,10 +74,10 @@ import TimelineSources
       source.tapTokenEndHeard = { [weak self] token, reason, time in
         self?.tokens.record?.ends.append(SpikeTapTokenEnd(token: token, reason: reason.rawValue, tickTime: time))
       }
-      source.tapTokenFillHeard = { [weak self] token, kept, exception, time in
+      source.tapTokenFillHeard = { [weak self] token, kept, usual, time in
         guard let self, self.tokens.record != nil else { return }
         var fill = SpikeTapTokenFill(
-          token: token, tickTime: time, kept: kept?.rawValue, exception: exception)
+          token: token, tickTime: time, kept: kept?.rawValue, exception: usual == nil, usual: usual?.rawValue)
         fill.layout = kept.flatMap { self.tokenLayout(kept: $0) }
         self.tokens.record?.fills.append(fill)
       }

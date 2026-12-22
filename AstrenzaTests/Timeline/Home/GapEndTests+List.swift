@@ -20,7 +20,7 @@ extension GapEndTests {
 
   /// A home list (or a profile list) of 40 newer and 40 older posts with the gap row between them, in the container,
   /// its gap loads answered by the test. `newer` replaces the newer page (from the 40 it would have), and `extraGaps`
-  /// shows more gap rows.
+  /// shows more gap rows. `saved`: a relaunch at that position, whose unread range the list counts among its posts.
   @MainActor
   final class GapList {
     let source: HomeTimelineSource
@@ -28,10 +28,12 @@ extension GapEndTests {
     /// The gap loads the source asked for, and the batches it applied.
     private(set) var requests: [Request] = []
     private(set) var batches: [TimelineApplyBatch] = []
+    /// The posts the store holds: the pages, and what the test delivered since.
+    private(set) var stored: [Event]
 
     init(
       profile: Bool = false, homeMutant: HomeTimelineMutant? = nil, mutant: CollectionTimelineMutant? = nil,
-      extraGaps: [ClosedRange<Int64>] = [], newer page: ([Event]) -> [Event] = { $0 }
+      extraGaps: [ClosedRange<Int64>] = [], saved: HomeSavedPosition? = nil, newer page: ([Event]) -> [Event] = { $0 }
     ) {
       let author = GapEndTests.alice
       let other = profile ? author : GapEndTests.bob
@@ -50,7 +52,12 @@ extension GapEndTests {
         source.showGaps(gaps)
         source.start(shown, cut: false)
       }
+      if let saved {
+        let post = shown.first { $0.id == saved.post }
+        source.restore(HomeRestore(saved: saved, order: post.map { ScanRowTests.Window.order($0) }))
+      }
       self.source = source
+      stored = shown
       sim = ContainerSimulation(home: source, mutant: mutant)
       // R11 as the home source labels it, as in the home workload: a late insert is one the source calls late or one
       // between rows a batch kept, every removal can be late, and what a gap load brings or takes is the tap's own.
@@ -66,6 +73,11 @@ extension GapEndTests {
         self?.requests.append(Request(id: id, range: range, end: end))
       }
       source.addApplyObserver { [weak self] batch in self?.batches.append(batch) }
+      source.rangeCountRequested = { [weak self] request in
+        guard let self else { return }
+        let count = self.stored.filter { request.range.contains(ScanRowTests.Window.order($0)) }.count
+        self.source.rangeCounted(count, for: request)
+      }
       sim.idle(3)
     }
 
@@ -155,6 +167,7 @@ extension GapEndTests {
 
     /// The store hands the source `events` in one frame, then a frame passes.
     func deliver(_ events: [Event]) {
+      stored += events
       sim.step { self.source.receive(events) }
       sim.step()
     }
