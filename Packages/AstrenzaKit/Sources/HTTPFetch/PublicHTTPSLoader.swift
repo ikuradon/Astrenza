@@ -27,10 +27,13 @@ public struct HTTPSResource: Sendable, Hashable {
   public let body: Data
   /// The `Content-Type` without parameters, lower-cased (`image/png`), when the server sent one.
   public let mediaType: String?
+  /// The address that answered: the last redirect's target, when the load followed one.
+  public let url: URL?
 
-  public init(body: Data, mediaType: String?) {
+  public init(body: Data, mediaType: String?, url: URL? = nil) {
     self.body = body
     self.mediaType = mediaType
+    self.url = url
   }
 }
 
@@ -240,7 +243,7 @@ public final class PublicHTTPSLoader: Sendable {
       body.append(byte)
     }
     let mediaType = http.mimeType?.lowercased()
-    return .resource(HTTPSResource(body: body, mediaType: mediaType))
+    return .resource(HTTPSResource(body: body, mediaType: mediaType, url: request.url))
   }
 }
 

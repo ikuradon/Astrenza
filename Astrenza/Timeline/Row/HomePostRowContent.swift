@@ -281,7 +281,8 @@ private struct HomeLinkCard: View {
     let layout = HomeTimelineSource.layout(of: post).link ?? .plain
     VStack(alignment: .leading, spacing: 0) {
       if case .large(let aspect, _, _) = layout, let image = post.resolved.linkPreview?.image {
-        HomeLinkPicture(url: image, aspect: aspect, open: open)
+        HomeLinkPicture(
+          url: image, aspect: aspect, picturesReady: post.resolved.picturesReady, open: open)
       }
       HStack(alignment: .top, spacing: 0) {
         Button(action: open) {
@@ -344,6 +345,8 @@ private struct HomeLinkCard: View {
 private struct HomeLinkPicture: View {
   let url: String
   let aspect: Int
+  /// See `HomeAvatarCircle.picturesReady`.
+  let picturesReady: Int
   let open: () -> Void
   @Environment(\.timelineRowActions) private var actions
 

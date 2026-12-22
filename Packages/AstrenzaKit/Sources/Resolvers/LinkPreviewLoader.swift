@@ -46,7 +46,8 @@ public struct LinkPreviewLoader: Sendable {
       return Self.isTransient(error) ? .failed : .read(nil)
     }
     guard let type = page.mediaType, type == "text/html" || type == "application/xhtml+xml" else { return .read(nil) }
-    return .read(OpenGraph.preview(html: Array(page.body), pageURL: url))
+    // A relative image is the answering page's, not a shortened link's.
+    return .read(OpenGraph.preview(html: Array(page.body), pageURL: page.url?.absoluteString ?? url))
   }
 
   static func isTransient(_ error: HTTPSLoadError) -> Bool {

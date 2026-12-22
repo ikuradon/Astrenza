@@ -233,12 +233,11 @@ final class HomeTimelineModel {
         guard mayReplaceShown, read != nil else { return .kept }
       }
       // Not after a failed read: a place may be saved.
-      run.source.opensAtNewest = shown == nil && read.map { $0.1 == nil } ?? false
-      fill(
-        run, with: read ?? (HomeStoreWindow(read: HomeWindowRead(newest: [], tailUnloaded: false)), nil),
-        first: first, replacing: previous, resolvers: inputs.resolvers)
+      run.source.opensAtNewest = shown == nil && read?.isFirst == true
+      let window = read?.window ?? HomeStoreWindow(read: HomeWindowRead(newest: [], tailUnloaded: false))
+      fill(run, with: (window, read?.restore), first: first, replacing: previous, resolvers: inputs.resolvers)
       #if DEBUG
-        if let read { HomeWindowTiming.applied(started: readStarted, read: readEnded, window: read.0) }
+        if let read { HomeWindowTiming.applied(started: readStarted, read: readEnded, window: read.window) }
       #endif
       return .ready(first)
     }
@@ -324,7 +323,7 @@ final class HomeTimelineModel {
 
   /// The window around the saved reading position with the position to restore (`placing`: a rebuild's restore of
   /// what the list shows while a fallback holds, read around instead); `nil` when it cannot be read.
-  private func firstWindow(_ feed: HomeFeed, placing: HomeRestore?) async -> (HomeStoreWindow, HomeRestore?)? {
+  private func firstWindow(_ feed: HomeFeed, placing: HomeRestore?) async -> HomeOpening? {
     do {
       return try await feed.restoringWindow(placing: placing)
     } catch {

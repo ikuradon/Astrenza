@@ -212,6 +212,20 @@ struct HomeTimelineModelRequestTests {
     #expect(second?.pendingRestore == first.readingAnchor)
   }
 
+  /// A position that cannot be read may exist: the launch does not follow, which would mark everything read.
+  @Test func aLaunchWhosePositionCannotBeReadIsNoFirstLaunch() async throws {
+    struct Unreadable: HomePositionStore {
+      func homePosition() throws -> HomeSavedPosition? { throw CancellationError() }
+      func saveHomePosition(_ position: HomeSavedPosition) throws {}
+    }
+    backend.positions = Unreadable()
+    backend.timelineStore = RecordingStore([note(alice, 300)])
+    let (session, _) = try await homeSession()
+    let (task, shown) = await running(HomeTimelineModel(session: session))
+    defer { task.cancel() }
+    #expect(try #require(shown).opensAtNewest == false)
+  }
+
   /// While Home stays on screen the reading position is saved at every step it changed in, and only then.
   @Test func theReadingPositionIsSavedWhileHomeStaysOnScreen() async throws {
     let positions = HeldHomePosition()

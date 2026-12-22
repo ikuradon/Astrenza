@@ -165,7 +165,7 @@ struct PublicHTTPSLoaderTests {
     let loader = Self.loader(StubResolver(overrides: ["loopback.example.com": [.v4([127, 0, 0, 1])]]))
     let picture = try await loader.load(
       try Self.url("https://moved.example.com/a"), accept: "image/*", maximumSize: 1024, redirects: 2)
-    #expect(picture.mediaType == "image/png")
+    #expect(picture.mediaType == "image/png" && picture.url?.host() == "img.example.com")
     let refused: [(String, HTTPSLoadError)] = [
       ("local", .notAPublicHost), ("rebound", .notAPublicHost), ("plain", .notHTTPS), ("loop", .redirectRefused),
     ]
