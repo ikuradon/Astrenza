@@ -1242,7 +1242,8 @@ covered and answered without a request.
   read from the store like any page. The floor starts a day below the post the list opened at and falls with every
   slice asked. It keeps the list whole: the store can hold one author's much older posts (a profile the user visited),
   which would stand where every other author's are missing, so a stored post below the floor waits. The first slice
-  starts at the home floor or the opened post, whichever is older: above both, a hole has its gap row. What a slice
+  starts at the home floor or the opened post, whichever is older: above both, a hole has its gap row. Down to the home
+  floor nothing is asked, so the stored posts above it show offline and in mobile data mode too. What a slice
   brought shows after three seconds even when a relay has not answered yet. The end row is always the last row, one
   fixed height, and says what goes on: loading, a tap to load (mobile data), a failure's reason, no posts found back
   to a date, nothing older. One tap goes on until it brought 20 posts, since a slice can hold very few.

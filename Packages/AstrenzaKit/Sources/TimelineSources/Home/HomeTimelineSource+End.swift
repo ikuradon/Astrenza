@@ -68,8 +68,9 @@ public struct HomeEndConditions: Hashable, Sendable {
 ///
 /// The end's floor keeps the list whole: the store can hold a few authors' much older posts (a profile the user
 /// visited), and shown early they would stand where everyone else's posts are missing. It starts a day below the post
-/// the list opened at and falls with every slice asked. The first slice starts where the window's gaps are reported
-/// from (`SyncState.homeFloor`) or at that post, whichever is older: above both, a hole has its gap row.
+/// the list opened at, goes on to where the window's gaps are reported from (`SyncState.homeFloor`) when that is older,
+/// and falls with every slice asked. The first slice starts there or at that post, whichever is older: above both, a
+/// hole has its gap row.
 extension HomeTimelineSource {
   /// Makes the list load older posts, with an end row below its posts. Call it before the first page.
   public func loadsOlderPosts(
@@ -149,6 +150,9 @@ extension HomeTimelineSource {
       end?.wanted = 0
       return
     }
+    // Down to there every hole has its gap row, so what the store holds shows before any relay is asked: offline and
+    // on mobile data the first slice, which starts at `homeFloor`, only waits.
+    if let floor = state.floor, homeFloor < floor { return lowerEnd(to: homeFloor) }
     guard
       state.wanted > 0
         || state.loader.asksByItself(

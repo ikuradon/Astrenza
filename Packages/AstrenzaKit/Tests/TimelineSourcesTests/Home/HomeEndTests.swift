@@ -141,6 +141,19 @@ struct HomeEndTests {
     #expect(list.posts == [Self.newest, old])
   }
 
+  /// The relays answered days for every author: what the store holds of them shows without asking, offline too.
+  @Test func offlineTheStoredPostsShowDownToWhereTheRelaysAnswered() throws {
+    let stored = (0..<96).map { Self.newest - Int64($0) * 3_600 }
+    let list = try List(stored)
+    list.set {
+      $0.homeFloor = Self.newest - 4 * 86_400
+      $0.pathAvailable = false
+    }
+    list.hold.distance = 0
+    list.ticks(10)
+    #expect(list.posts == stored)
+  }
+
   /// The sync answers a slice it may not send for on mobile data by saying so; the end then waits for a tap.
   @Test func onMobileDataOlderPostsWaitForATap() throws {
     let list = try List([Self.newest])
