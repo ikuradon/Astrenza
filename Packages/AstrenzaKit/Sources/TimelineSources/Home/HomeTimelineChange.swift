@@ -184,6 +184,9 @@ public enum HomeTimelineMutant: String, Sendable {
   /// The reader's place is judged by the read cursors as a scan read left them, while the scan row still hides the
   /// posts it brought: the last page leaves no edge, a newer end's page moves it down, and posts nobody saw are read.
   case readerJudgedByLoadedEdge
+  /// A gap row an older-end scan fill moves comes back under its next id also when a gap that lands in the same batch
+  /// takes its place: it shows beside its replacement until the next tick, where its going moves the post being read.
+  case replacedGapRowComesBack
 
   #if DEBUG
     /// The break of the window's reads this mutant is (`HomeWindowMutant`), if any.

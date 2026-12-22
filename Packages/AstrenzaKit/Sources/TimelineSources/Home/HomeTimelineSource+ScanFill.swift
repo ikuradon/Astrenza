@@ -63,9 +63,19 @@ extension HomeTimelineSource {
   }
 
   /// The gap rows the scan fill moves, after its posts landed: each comes back where it sorts now under its next id,
-  /// named as filled with the scan row.
+  /// named as filled with the scan row. A row queued to leave in this batch because another gap takes its place
+  /// (`queueGone`, `queueReplacedGapRows`) left with the others and does not come back: under its next id nothing would
+  /// remove it here, and it would show beside its replacement until the next tick. The `replacedGapRowComesBack` mutant
+  /// brings it back.
   func moveGapRows(_ work: inout HomeTickWork, _ builder: inout HomeBatchBuilder) {
+    guard !work.movingGaps.isEmpty else { return }
+    let gaps = visibleGaps().values
     for (id, gap) in work.movingGaps {
+      let replaced = work.gapRemovals.contains(id) && gaps.contains { $0.range.overlaps(gap.range) }
+      if replaced, mutant != .replacedGapRowComesBack {
+        work.movedGapIDs.append(id)
+        continue
+      }
       guard let lower = HomeGap.lowerBound(of: id), let key = gapKey(gap) else { continue }
       gapGenerations[lower, default: 0] += 1
       insertGapRow(gap, at: landingIndex(key, from: 0), &builder)
