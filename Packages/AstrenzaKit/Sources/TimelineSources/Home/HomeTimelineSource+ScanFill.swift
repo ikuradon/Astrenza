@@ -6,14 +6,26 @@ extension HomeTimelineSource {
   /// The scan fills that returned since the last tick, as one fill of this tick: their posts, the scan row, for a
   /// newer-end page the gap rows at the top stretch's lower edge, the gap rows an older-end page moves, and the gaps
   /// whose rows the pages make show.
-  func takeScanFills(_ updates: [HomeUpdate], fill: inout HomeHeldWork) {
-    guard !span.fills.isEmpty else { return }
+  ///
+  /// The live tap token's fill does not join this tick's: it waits for a tick of its own (`applyTokenFill`).
+  func takeScanFills(_ updates: [HomeUpdate], fill shared: inout HomeHeldWork) {
+    guard let first = span.fills.first else { return }
+    guard holdsScanFillForItsTick(first), let token = first.token else {
+      return takeScanFills(updates, into: &shared)
+    }
+    var own = HomeHeldWork(ids: [])
+    takeScanFills(updates, into: &own)
+    tapTokens.fill = .scan(token: token, work: own)
+  }
+
+  private func takeScanFills(_ updates: [HomeUpdate], into fill: inout HomeHeldWork) {
     for update in updates { fill.ids += update.loaded }
     for scan in span.fills {
       fill.scanEnd = scan.end
       for gap in [Self.scanRowID] + scan.edgeGaps + scan.moved where !fill.gaps.contains(gap) { fill.gaps.append(gap) }
       fill.movedGaps += scan.moved
       fill.exposedGaps += scan.exposed
+      if let token = scan.token { fill.tokens.append(token) }
     }
     span.fills = []
   }
@@ -22,6 +34,12 @@ extension HomeTimelineSource {
   /// posts, the fills' posts, the gap rows the scan fill moves and those its page makes show. The
   /// `scanKeyPinnedAtTopEdge` mutant settles after the top posts.
   func insertTopAndFill(_ work: inout HomeTickWork, _ builder: inout HomeBatchBuilder) {
+    // The posts of the scan read land now: the row, the badge and the reader's place follow the span left after them, and
+    // the gaps reported among them meanwhile land too.
+    if work.filledGaps.contains(Self.scanRowID) {
+      span.waiting = nil
+      work.exposedGaps = span.exposedGaps.union(work.exposedGaps).sorted()
+    }
     if mutant != .scanKeyPinnedAtTopEdge { settleScanFill(&work, &builder) }
     insertTop(work.top, &builder)
     if mutant == .scanKeyPinnedAtTopEdge { settleScanFill(&work, &builder) }
@@ -45,9 +63,19 @@ extension HomeTimelineSource {
   }
 
   /// The gap rows the scan fill moves, after its posts landed: each comes back where it sorts now under its next id,
-  /// named as filled with the scan row.
+  /// named as filled with the scan row. A row queued to leave in this batch because another gap takes its place
+  /// (`queueGone`, `queueReplacedGapRows`) left with the others and does not come back: under its next id nothing would
+  /// remove it here, and it would show beside its replacement until the next tick. The `replacedGapRowComesBack` mutant
+  /// brings it back.
   func moveGapRows(_ work: inout HomeTickWork, _ builder: inout HomeBatchBuilder) {
+    guard !work.movingGaps.isEmpty else { return }
+    let gaps = visibleGaps().values
     for (id, gap) in work.movingGaps {
+      let replaced = work.gapRemovals.contains(id) && gaps.contains { $0.range.overlaps(gap.range) }
+      if replaced, mutant != .replacedGapRowComesBack {
+        work.movedGapIDs.append(id)
+        continue
+      }
       guard let lower = HomeGap.lowerBound(of: id), let key = gapKey(gap) else { continue }
       gapGenerations[lower, default: 0] += 1
       insertGapRow(gap, at: landingIndex(key, from: 0), &builder)

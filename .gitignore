@@ -22,5 +22,9 @@ xcuserdata/
 Packages/*/.swiftpm/
 Package.resolved.orig
 
+# Python bytecode the scripts and their tests write
+__pycache__/
+*.pyc
+
 # Local signing settings (your development team); see Config/Local.xcconfig.example
 Config/Local.xcconfig

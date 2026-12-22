@@ -4,9 +4,10 @@ import NostrKit
 #if DEBUG
   extension HomeReplayTrace {
     /// The relaunch's notes a trace holds: more than the window reads above the saved post (the 500 above it and the
-    /// newest page of 100) by more than one scan page (100), so the relaunch shows the scan row with a span to count,
-    /// and a tap on its newer end leaves posts for a tap on its older end, wherever the saved post was.
-    public static let relaunchInsertCount = 750
+    /// newest page of 100) by more than three scan pages (300), so the relaunch shows the scan row with a span to
+    /// count, and a tap on its newer end and two on its older end (one under the upper-half exception, one with the row
+    /// kept in place) each find posts left, wherever the saved post was.
+    public static let relaunchInsertCount = 950
 
     /// The relaunch's notes parsed: at most `relaunchInsertCount`, each a kind 1 note by one of `authors`, once, none
     /// of `held` (every other event of the trace, the spare top inserts included), newer than every event of `held`

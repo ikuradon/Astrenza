@@ -23,11 +23,12 @@ struct CollectionTimelineList: View {
   @Environment(\.timelineOpenAuthor) private var openAuthor
   @Environment(\.timelineOpenMedia) private var openMedia
   @State private var scrollDirection = TimelineScrollDirection()
+  @State private var overlayTarget = TimelineOverlayTarget()
 
   var body: some View {
     CollectionTimelineRepresentable(
       source: source, dynamicTypeSize: dynamicTypeSize, activation: activation, openAuthor: openAuthor,
-      openMedia: openMedia, scrollDirection: scrollDirection
+      openMedia: openMedia, scrollDirection: scrollDirection, overlayTarget: overlayTarget
     )
     .accessibilityIdentifier("timeline.list")
     .overlay(alignment: .top) {
@@ -35,8 +36,7 @@ struct CollectionTimelineList: View {
         newCount: source.newPostsCount, waitingCount: source.waitingLateCount, authors: source.newPostAuthors,
         hidden: scrollDirection.isScrollingDown
       ) {
-        source.acknowledgeNewPosts()
-        source.showWaitingChanges()
+        overlayTarget.list?.pendingPillTapped()
       }
     }
     .overlay(alignment: .topTrailing) {
@@ -44,7 +44,7 @@ struct CollectionTimelineList: View {
         unread: TimelineUnreadBadge.shownCount(unread: source.unreadCount, new: source.newPostsCount),
         hidden: scrollDirection.isScrollingDown
       ) {
-        source.jumpToNewest()
+        overlayTarget.list?.unreadBadgeTapped()
       }
     }
   }
@@ -57,12 +57,14 @@ private struct CollectionTimelineRepresentable: UIViewControllerRepresentable {
   let openAuthor: TimelineOpenAuthor
   let openMedia: TimelineOpenMedia
   let scrollDirection: TimelineScrollDirection
+  let overlayTarget: TimelineOverlayTarget
 
   func makeUIViewController(context: Context) -> CollectionTimelineController {
     let controller = CollectionTimelineController(
       source: source, dynamicTypeSize: dynamicTypeSize, activation: activation,
       mutant: CollectionTimelineMutant.fromLaunchArguments())
     controller.scrollDirection = scrollDirection
+    overlayTarget.list = controller
     controller.openAuthor = openAuthor
     controller.openMedia = openMedia
     return controller
@@ -72,6 +74,10 @@ private struct CollectionTimelineRepresentable: UIViewControllerRepresentable {
     controller.update(dynamicTypeSize: dynamicTypeSize, activation: activation)
     controller.openAuthor = openAuthor
     controller.openMedia = openMedia
+  }
+
+  static func dismantleUIViewController(_ controller: CollectionTimelineController, coordinator: ()) {
+    controller.listDismantled()
   }
 }
 
@@ -195,6 +201,29 @@ enum CollectionTimelineMutant: String, Sendable {
   case showsUnaligned
   /// Both checks judge the requested offset (`endCheckUnaligned` and `showsUnaligned`).
   case placementUnaligned
+  /// A touch that begins after an upper-half tap on a load row leaves its tap token live: the tap's fill keeps the row's
+  /// lower neighbour in place although the user touched the list in between.
+  case exceptionAfterTouch
+  /// A scroll after the tap (a touch and the list tracking it) leaves the token live.
+  case exceptionAfterScroll
+  /// An inset or offset change after the tap that is not the list's own compensation leaves the token live.
+  case exceptionAfterInsetChange
+  /// A newer-end tap creates a token too, and the list takes the exception for any fill of the tapped row, unlabelled:
+  /// the newer end's posts push the post being read up instead of landing below the post above the row.
+  case exceptionOnNewerEnd
+  /// The exception is taken with the lower neighbour off screen: the kept row is one the reader does not see, and the
+  /// post they read moves.
+  case exceptionNeighbourOffScreen
+  /// A fling (its touch, its drag and its deceleration) leaves the token live, and the exception is taken for the tapped
+  /// row's fill whatever its batch's label: a fill held during the momentum applies with everything else at its end,
+  /// under the exception.
+  case exceptionOnHeldFill
+  /// The tap's own touch, still read as tracking at the next poll, ends the token: the exception never runs after a tap
+  /// that UIKit reports as tracking.
+  case ownTouchClearsToken
+  /// Only the upper-half exception names the row it kept with the reading position after a fill: under the usual rule a
+  /// load row at the top keeps its lower neighbour, and the new reading position is read as if the reader had scrolled.
+  case keptRowOnlyByException
 
   /// The mutant that changes the anchor compensation, if this one does.
   var compensationMutant: CollectionTimelineMutant? {
@@ -205,7 +234,9 @@ enum CollectionTimelineMutant: String, Sendable {
       .staleContentSize, .refreshEndsBeforeRows, .bandClosingNotHeld, .bandReturnFromOffset, .closingIgnoresBounceEnd,
       .partialBandNotHeld, .endShrinkClamped, .endSpaceTrimWhileDecelerating, .survivorAboveScreen,
       .closingRowAboveScreen, .closingRowInBand, .postBelowAboveScreen, .endShowsNoPost, .restoreOffScreen,
-      .endCheckUnaligned, .showsUnaligned, .placementUnaligned:
+      .endCheckUnaligned, .showsUnaligned, .placementUnaligned, .exceptionAfterTouch, .exceptionAfterScroll,
+      .exceptionAfterInsetChange, .exceptionOnNewerEnd, .exceptionNeighbourOffScreen, .exceptionOnHeldFill,
+      .ownTouchClearsToken, .keptRowOnlyByException:
       nil
     }
   }

@@ -10,15 +10,22 @@ extension CollectionTimelineController {
   /// layout frame and the area between the insets, both in layout coordinates, so the checker's replay of the same
   /// numbers agrees to the bit). The tap is the user's: the restored row stops holding at the tap itself, since a short
   /// tap on a button may never show as tracking in a frame. A source that loads only the newer end for the row gets the
-  /// newer end.
+  /// newer end. The last tap's token ends at any tap (`otherTap`), and a tap on the older end of a row whose source
+  /// accepts it creates the new one (the upper-half exception, `CollectionTimelineController+TapToken`); the
+  /// `exceptionOnNewerEnd` mutant creates one for either end.
   func loadRowTapped(_ id: TimelineRowID) {
     restoredReferenceEnded(.touch)
-    guard let tap = loadTap(id) else {
+    endTapToken(.otherTap)
+    guard var tap = loadTap(id) else {
       source.loadGap(id, end: .newer)
       return
     }
+    let accepts = source.acceptsOlderEnd(for: id)
+    if accepts && (tap.end == .older || mutant == .exceptionOnNewerEnd) {
+      tap = tap.with(token: beginTapToken(for: id))
+    }
     source.loadRowTapped(tap)
-    source.loadGap(id, end: source.acceptsOlderEnd(for: id) ? tap.end : .newer)
+    source.loadGap(id, end: accepts ? tap.end : .newer)
   }
 
   /// The tap on row `id` as the list sees it now; `nil` while the row is not laid out.

@@ -10,7 +10,9 @@ import UIKit
 /// `currentReference()` picks it. Every change the container makes keeps one row in place, picked from the layout that
 /// change meets the way the container picks it: a measurement keeps the reference (the row a structural batch held, the
 /// restored row, else R6's pick); a batch keeps R6's pick, or, when it fills that gap row, the nearest row above it the
-/// batch keeps, or, when it removes that row, the next row below it the batch keeps (else above) at the removed row's
+/// batch keeps, or, when it is the fill of the list's live tap token alone (the upper-half exception: labelled with the
+/// token, from the older end, no declared height change, no scroll request), the tapped row's lower neighbour when that
+/// is at least partly on screen, or, when it removes that row, the next row below it the batch keeps (else above) at the removed row's
 /// top, unless no post is left below it or the rows left there would all end at or above the ruler
 /// (`survivorOfRemoval`); a restore puts its row at its saved offset, or a relaunch restore whose row would show none
 /// of itself there at the ruler. Every change, and a change of the bars' inset, is then checked against the layout it
@@ -75,6 +77,9 @@ final class AnchorChain {
   private(set) var gapAnchorHolds = 0
   /// Batches that filled the load row they would have kept from its older end, so that the row below it was kept.
   private(set) var olderEndHolds = 0
+  /// Batches that applied the fill of the list's live tap token alone, so that the tapped row's lower neighbour was
+  /// kept (the upper-half exception).
+  private(set) var exceptionHolds = 0
   /// Frames that ended on another row than they began with.
   private(set) var handoffs = 0
 
@@ -162,6 +167,9 @@ final class AnchorChain {
     {
       olderEndHolds += 1
       keep(below, in: layout)
+    } else if let below = upperHalfException(applied, removed: removed.union(filled), in: layout) {
+      exceptionHolds += 1
+      keep(below, in: layout)
     } else if let base, filled.contains(base),
       let above = layout.nearestRow(to: base, below: false, skipping: removed.union(filled))
     {
@@ -185,6 +193,36 @@ final class AnchorChain {
     lastLayout = layout
     let structural = !applied.insertedIDs.isEmpty || !applied.removedIDs.isEmpty
     heldByBatch = structural && applied.scrollRequests.isEmpty ? kept?.id : nil
+  }
+
+  /// Decision 0002, "Gap load, Anchoring": the tapped row's lower neighbour when the batch is the fill of the list's live
+  /// tap token alone, from the older end, and that neighbour shows at least partly between the ruler and the bottom
+  /// inset, unless unread posts lie on both sides of it (`unreadOnBothSides(of:skipping:in:)`). Whether the token is live is the
+  /// container's (`tapToken`): the exception's own tests judge when it ends.
+  private func upperHalfException(
+    _ applied: TimelineApplyBatch, removed: Set<TimelineRowID>, in layout: LayoutSnapshot
+  ) -> TimelineRowID? {
+    guard let token = applied.tapToken, let row = applied.tapTokenRow, controller.tapToken?.id == token,
+      controller.tapToken?.rowID == row, applied.filledGaps.contains(row), applied.end(of: row) == .older,
+      applied.heightChanges.isEmpty, applied.scrollRequests.isEmpty,
+      let below = layout.nearestRow(to: row, below: true, skipping: removed),
+      let offset = layout.offset(of: below), let frame = layout.frame(of: below),
+      !unreadOnBothSides(of: below, skipping: removed, in: layout)
+    else { return nil }
+    let visible = Double(layout.bounds.height - layout.insets.top - layout.insets.bottom)
+    let shown = min(offset + Double(frame.height), visible) - max(offset, 0)
+    return shown > ProbeViewport.visibilityTolerance ? below : nil
+  }
+
+  /// The post at or next below `row` lies strictly inside the home source's unread range: judged from the range itself,
+  /// not by the source's own answer (`unreadOnBothSides(keeping:)`), so a list or a source that breaks the rule is seen.
+  private func unreadOnBothSides(
+    of row: TimelineRowID, skipping removed: Set<TimelineRowID>, in layout: LayoutSnapshot
+  ) -> Bool {
+    guard let home = controller.source as? HomeTimelineSource, let range = home.unread.range else { return false }
+    let below = [row] + layout.rows(from: row, below: true, skipping: removed)
+    guard let post = below.lazy.compactMap({ home.order($0) }).first else { return false }
+    return range.upper < post && post < range.lower
   }
 
   /// Decision 0002, "Removed anchor": the row that takes the place of `base`, removed at `offset` from the ruler, and

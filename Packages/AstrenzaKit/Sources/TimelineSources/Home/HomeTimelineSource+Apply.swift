@@ -229,7 +229,7 @@ struct HomeBatchBuilder {
 
 extension HomeTimelineSource {
   /// The tick's batch: its rows and changes, the rows it fills, the end a scan fill loaded for the scan row and the gap
-  /// rows it moved, and the gap rows whose older-end loads it applies. The `gapOlderKeepsAbove` mutant names no end for
+  /// rows it moved, the gap rows whose older-end loads it applies, and the live tap token whose fill it applies alone. The `gapOlderKeepsAbove` mutant names no end for
   /// those gap rows, so the list keeps the row above one it would keep.
   func applyBatch(_ work: HomeTickWork, _ builder: HomeBatchBuilder, now: Double) -> TimelineApplyBatch {
     var batch = TimelineApplyBatch(
@@ -240,6 +240,13 @@ extension HomeTimelineSource {
       for id in [Self.scanRowID] + work.movedGapIDs + work.exposedGapIDs { batch.filledEnds[id] = end }
     }
     for id in work.olderGaps where mutant != .gapOlderKeepsAbove { batch.filledEnds[id] = .older }
+    let spent = spendTokens(work.tokens)
+    if let label = tapTokens.label {
+      tapTokens.label = nil
+      (batch.tapToken, batch.tapTokenRow) = (label.token, label.row)
+    } else {
+      batch.sharedTapToken = spent
+    }
     // A bounded list's older page lands above its end row.
     if updates == .bounded, !work.appended.isEmpty { batch.filledGaps.append(Self.gapRowID) }
     return batch

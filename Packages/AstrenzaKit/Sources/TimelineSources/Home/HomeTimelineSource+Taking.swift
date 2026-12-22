@@ -98,4 +98,25 @@ extension HomeTimelineSource {
       }
     }
   }
+
+  /// What the hold releases in this tick (`TimelineChangeOwner.releaseHeld`): held growths, gap loads, top inserts.
+  func takeReleased(_ work: inout HomeTickWork, now: Double) {
+    for item in changes.releaseHeld(growthHold, now: now) {
+      if let id = item.work.growth {
+        work.resolved.insert(id)
+        work.releasedGrowth.append(id)
+      } else if !item.work.gaps.isEmpty {
+        work.fill += item.work.ids
+        for gap in item.work.gaps { work.filled(gap) }
+        work.exposedGaps += item.work.exposedGaps
+        work.olderGaps += item.work.olderGaps
+        work.tokens += item.work.tokens
+        guard mutant != .scanHeldFillLosesEnd else { continue }
+        if let end = item.work.scanEnd { work.scanFill = end }
+        work.movedGaps += item.work.movedGaps
+      } else {
+        work.top += item.work.ids
+      }
+    }
+  }
 }

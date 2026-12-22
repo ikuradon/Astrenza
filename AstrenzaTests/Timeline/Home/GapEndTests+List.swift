@@ -19,7 +19,8 @@ extension GapEndTests {
   }
 
   /// A home list (or a profile list) of 40 newer and 40 older posts with the gap row between them, in the container,
-  /// its gap loads answered by the test.
+  /// its gap loads answered by the test. `newer` replaces the newer page (from the 40 it would have), and `extraGaps`
+  /// shows more gap rows. `saved`: a relaunch at that position, whose unread range the list counts among its posts.
   @MainActor
   final class GapList {
     let source: HomeTimelineSource
@@ -27,27 +28,36 @@ extension GapEndTests {
     /// The gap loads the source asked for, and the batches it applied.
     private(set) var requests: [Request] = []
     private(set) var batches: [TimelineApplyBatch] = []
+    /// The posts the store holds: the pages, and what the test delivered since.
+    private(set) var stored: [Event]
 
     init(
-      profile: Bool = false, homeMutant: HomeTimelineMutant? = nil, mutant: CollectionTimelineMutant? = nil
+      profile: Bool = false, homeMutant: HomeTimelineMutant? = nil, mutant: CollectionTimelineMutant? = nil,
+      extraGaps: [ClosedRange<Int64>] = [], saved: HomeSavedPosition? = nil, newer page: ([Event]) -> [Event] = { $0 }
     ) {
       let author = GapEndTests.alice
       let other = profile ? author : GapEndTests.bob
-      let newer: [Event] = GapEndTests.page(from: 100_000, author, other)
+      let newer: [Event] = page(GapEndTests.page(from: 100_000, author, other))
       let older: [Event] = GapEndTests.page(from: 50_000, author, other)
-      let page: [Event] = newer + older
+      let shown: [Event] = newer + older
+      let gaps = [GapEndTests.gap] + extraGaps
       let source =
         profile
         ? HomeTimelineSource(profile: ProfileHeader(author: author), tab: .replies, mutant: homeMutant)
         : HomeTimelineSource(authors: [GapEndTests.alice, GapEndTests.bob], mutant: homeMutant)
       if profile {
-        source.start(page, cut: false)
-        source.showGaps([GapEndTests.gap])
+        source.start(shown, cut: false)
+        source.showGaps(gaps)
       } else {
-        source.showGaps([GapEndTests.gap])
-        source.start(page, cut: false)
+        source.showGaps(gaps)
+        source.start(shown, cut: false)
+      }
+      if let saved {
+        let post = shown.first { $0.id == saved.post }
+        source.restore(HomeRestore(saved: saved, order: post.map { ScanRowTests.Window.order($0) }))
       }
       self.source = source
+      stored = shown
       sim = ContainerSimulation(home: source, mutant: mutant)
       // R11 as the home source labels it, as in the home workload: a late insert is one the source calls late or one
       // between rows a batch kept, every removal can be late, and what a gap load brings or takes is the tap's own.
@@ -57,12 +67,17 @@ extension GapEndTests {
       sim.isAskedChange = { [unowned source] batch, id in
         guard !batch.filledGaps.isEmpty else { return false }
         if HomeGap.lowerBound(of: id) != nil { return true }
-        return source.post(id).map { GapEndTests.gap.contains($0.createdAt) } ?? false
+        return source.post(id).map { post in gaps.contains { $0.contains(post.createdAt) } } ?? false
       }
       source.gapLoadRequested = { [weak self] id, range, end in
         self?.requests.append(Request(id: id, range: range, end: end))
       }
       source.addApplyObserver { [weak self] batch in self?.batches.append(batch) }
+      source.rangeCountRequested = { [weak self] request in
+        guard let self else { return }
+        let count = self.stored.filter { request.range.contains(ScanRowTests.Window.order($0)) }.count
+        self.source.rangeCounted(count, for: request)
+      }
       sim.idle(3)
     }
 
@@ -142,8 +157,17 @@ extension GapEndTests {
       sim.step { self.sim.controller.loadRowTapped(GapEndTests.gapID) }
     }
 
+    /// A finger rests on the list for a frame and lifts, without scrolling it.
+    func touch() {
+      sim.momentum.isTracking = true
+      sim.step()
+      sim.momentum.isTracking = false
+      sim.step()
+    }
+
     /// The store hands the source `events` in one frame, then a frame passes.
     func deliver(_ events: [Event]) {
+      stored += events
       sim.step { self.source.receive(events) }
       sim.step()
     }

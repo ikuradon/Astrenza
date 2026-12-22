@@ -114,9 +114,16 @@ public final class HomeTimelineSource: TimelineSource {
   @ObservationIgnored public var spanCountsRequested: (@MainActor (HomeSpanCountRequest) -> Void)?
   /// Reads the unread range's count (`HomeFeed.rangeCount`) for `rangeCounted`: the app's model, or a workload.
   @ObservationIgnored public var rangeCountRequested: (@MainActor (HomeRangeCountRequest) -> Void)?
-  /// Hears every load row tap with the frames the list decided its end on, and the time of the source's last tick:
-  /// the replay's trace.
+  /// Hears every load row tap with the frames the list decided its end on and its tap token, and the time of the
+  /// source's last tick: the replay's trace.
   @ObservationIgnored public var loadRowTapHeard: (@MainActor (TimelineLoadTap, Double) -> Void)?
+  /// Hears every end of a tap token (`tapTokenEnded`), with the time of the source's last tick: the replay's trace.
+  @ObservationIgnored public var tapTokenEndHeard: (@MainActor (Int, TapTokenEnd, Double) -> Void)?
+  /// Hears every applied fill of a tap token, the row the list kept and why under the usual rule (`nil`: by the
+  /// upper-half exception), with the time of the tick that applied it: the replay's trace.
+  @ObservationIgnored public var tapTokenFillHeard: (@MainActor (Int, TimelineRowID?, TapTokenUsual?, Double) -> Void)?
+  /// The list's tap token as this source knows it (`HomeTimelineSource+TapToken.swift`).
+  @ObservationIgnored var tapTokens = HomeTapTokens()
   /// Hears the ranges of the gap rows on screen whenever they change (`tellGapsOnScreen`): the app's model, or a
   /// workload. The sync's automatic backfill leaves those rows to the user.
   @ObservationIgnored public var gapsOnScreenChanged: (@MainActor ([ClosedRange<Int64>]) -> Void)?
@@ -309,26 +316,6 @@ public final class HomeTimelineSource: TimelineSource {
 
   // MARK: Tick
 
-  /// What the hold releases in this tick (`TimelineChangeOwner.releaseHeld`): held growths, gap loads, top inserts.
-  private func takeReleased(_ work: inout HomeTickWork, now: Double) {
-    for item in changes.releaseHeld(growthHold, now: now) {
-      if let id = item.work.growth {
-        work.resolved.insert(id)
-        work.releasedGrowth.append(id)
-      } else if !item.work.gaps.isEmpty {
-        work.fill += item.work.ids
-        for gap in item.work.gaps { work.filled(gap) }
-        work.exposedGaps += item.work.exposedGaps
-        work.olderGaps += item.work.olderGaps
-        guard mutant != .scanHeldFillLosesEnd else { continue }
-        if let end = item.work.scanEnd { work.scanFill = end }
-        work.movedGaps += item.work.movedGaps
-      } else {
-        work.top += item.work.ids
-      }
-    }
-  }
-
   /// Applies what the materializer produced since the last tick, as one batch: resolves (one that changes its row's
   /// height declared, and held during a momentum), then top inserts and gap loads (released by the hold or not held),
   /// then the late changes R11 releases, then gap rows, then appends below the last row.
@@ -347,6 +334,8 @@ public final class HomeTimelineSource: TimelineSource {
     var work = HomeTickWork()
     takeReleased(&work, now: now)
     var fresh = HomeHeldWork(ids: [])
+    // The live tap token's fill that waited for a tick of its own applies alone; what else arrived waits a tick.
+    if let fill = takeTokenFill(work, fresh: &fresh) { return applyTokenFill(fill, now: now) }
     takePending(&work, fill: &fresh, now: now)
     holdGrowth(&work, now: now)
     finishGapLoads(into: &fresh)
@@ -379,8 +368,13 @@ public final class HomeTimelineSource: TimelineSource {
     retargetGoneRestore()
     recount()
     let batch = applyBatch(work, builder, now: now)
-    for (_, handler) in observers.sorted(by: { $0.key < $1.key }) { handler(batch) }
+    notifyObservers(batch)
     resolverState.pictureResolved = []
     feedResolvers(changed: batch)
+  }
+
+  /// Hands `batch` to every apply observer, in the order they registered.
+  func notifyObservers(_ batch: TimelineApplyBatch) {
+    for (_, handler) in observers.sorted(by: { $0.key < $1.key }) { handler(batch) }
   }
 }

@@ -55,8 +55,10 @@ extension AnchorProbe {
       heightChangeApplied: changes.layoutChanged, frame: updateIndex, outOfCycle: outOfCycle,
       touching: finger.isTouching, rows: rows, changedRows: changes.rows, changedOrders: changedOrders,
       anchorOrders: anchorOrders, appliedRequests: changes.requests, batchApplied: changes.batchApplied)
-    if kind == .relaunchRestore, let list = listViewport?(), list.maxY > list.minY {
-      // The restore is judged against the list's contemporaneous ruler and visible region.
+    let area = kind == .relaunchRestore ? listViewport?() : phase.spec.listArea?()
+    if let list = area, list.maxY > list.minY {
+      // The restore is judged against the list's contemporaneous ruler and visible region, and a tap token's fill
+      // against a change of them.
       sample.rulerY = Double(list.rulerY)
       sample.listViewport = list.probeViewport
     }

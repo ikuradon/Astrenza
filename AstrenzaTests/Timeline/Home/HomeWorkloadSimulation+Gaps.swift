@@ -18,7 +18,10 @@ import UIKit
 /// by the source or tapped through the list). A tap through the list picks the end by the half-screen rule (decision
 /// 0002, "Gap load"): mid-screen, below the middle, the newer end; as the row kept in place, in the upper half, the
 /// older end, whose posts apply in one batch when the load ended, named as the older end's, so that the list keeps the
-/// row's lower neighbour where it was (on the seed whose slice lands between the row and the post above it). Every
+/// row's lower neighbour where it was (on the seed whose slice lands between the row and the post above it); a quarter
+/// down the screen, under the post the list keeps in place, the older end too, whose fill keeps the row's lower
+/// neighbour by the upper-half exception, since nothing ends the tap's token before it (decision 0002, "Gap load,
+/// Anchoring"). Every
 /// seed also loads the gap row at the bottom of the history, first with relay A dropping its connection under the load
 /// (the row comes back tappable with a reason), then again.
 extension HomeWorkloadSimulation {
@@ -33,9 +36,12 @@ extension HomeWorkloadSimulation {
     case below
     /// Where `anchor` puts it, tapped through the list: the upper half, so the older end.
     case anchorTapped
+    /// Its top a quarter down the screen, under the post the list keeps in place, tapped through the list: the older
+    /// end, under the upper-half exception.
+    case upperHalfTapped
 
     /// The tap goes through the list, which picks the end by where the row is; else the source loads the newer end.
-    var throughList: Bool { self == .onScreen || self == .anchorTapped }
+    var throughList: Bool { self == .onScreen || self == .anchorTapped || self == .upperHalfTapped }
     /// The row is the row the list keeps in place when its load applies.
     var isKept: Bool { self == .anchor || self == .anchorTapped }
   }
@@ -137,6 +143,17 @@ extension HomeWorkloadSimulation {
     let older: Bool = started.end != .newer
     if position.throughList { checkTapEnd(id, older: older, at: position) }
     tally.gapLoads += 1
+    let applied: AppliedGapLoad? = awaitGapLoad(of: id, dropping: dropping)
+    if position.isKept, !dropping { checkKept(id, applied, older: older, at: position) }
+    if position == .upperHalfTapped { checkException(id, applied) }
+    frames(10)
+    checkGapLoadEnd(id, dropping: dropping)
+    if dropping { awaitRelayA() }
+  }
+
+  /// Frames until the load of gap row `id` ended (relay A reachable again ten frames in when it dropped); the first
+  /// batch that filled the row.
+  private func awaitGapLoad(of id: TimelineRowID, dropping: Bool) -> AppliedGapLoad? {
     var waited = 0
     var applied: AppliedGapLoad?
     let lower: Int64 = HomeGap.lowerBound(of: id) ?? 0
@@ -146,10 +163,7 @@ extension HomeWorkloadSimulation {
       waited += 1
       if dropping, waited == 10 { world.reachable(HomeWorldPlan.relays[0]) }
     }
-    if position.isKept, !dropping { checkKept(id, applied, older: older, at: position) }
-    frames(10)
-    checkGapLoadEnd(id, dropping: dropping)
-    if dropping { awaitRelayA() }
+    return applied
   }
 
   /// The first batch that filled a gap row in a frame: the row the list kept in place before it, the rows right above
@@ -212,6 +226,23 @@ extension HomeWorkloadSimulation {
     checkStayed(applied.neighbour)
   }
 
+  /// The older end of gap row `id` tapped a quarter down the screen, read right after the frame that applied its fill:
+  /// the row was not the row the list kept in place before that frame, and the fill's batch carried the tap's token
+  /// and named the older end (the exercise's preconditions, recorded as missing when they did not hold); the row's lower
+  /// neighbour stayed within 1 pt.
+  private func checkException(_ id: TimelineRowID, _ applied: AppliedGapLoad?) {
+    guard let applied, applied.kept != id, applied.neighbour != nil else {
+      sim.record(.workloadMissing, "gap-upperHalfTapped: \(id.rawValue) was the row kept, or had no lower neighbour")
+      return
+    }
+    guard applied.batch.tapToken != nil, applied.batch.tapTokenRow == id, applied.batch.end(of: id) == .older else {
+      sim.record(.workloadMissing, "gap-upperHalfTapped: \(id.rawValue)'s fill carried no token")
+      return
+    }
+    tally.gapExceptions += 1
+    checkStayed(applied.neighbour)
+  }
+
   /// Relay A resumes once its connection is open again; what it brings settles first.
   private func awaitRelayA() {
     var reconnecting = 0
@@ -243,7 +274,7 @@ extension HomeWorkloadSimulation {
   private func checkTapEnd(_ id: TimelineRowID, older: Bool, at position: GapPosition) {
     let end: String = older ? "older" : "newer"
     tally.gapTapEnds.append(end)
-    if older != (position == .anchorTapped) {
+    if older != (position == .anchorTapped || position == .upperHalfTapped) {
       sim.record(.gapLoadMissed, "\(id.rawValue) at \(position.rawValue) loaded the \(end) end")
     }
   }
@@ -281,6 +312,7 @@ extension HomeWorkloadSimulation {
         switch position {
         case .onScreen: top - visible / 2
         case .anchor, .anchorTapped: top - 10
+        case .upperHalfTapped: top - visible / 4
         case .above: top + height + 300
         case .below: top - visible - 300
         }

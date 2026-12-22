@@ -114,9 +114,10 @@ struct GapEndTests {
   }
 
   /// The gap row a quarter down the screen, under the post the list keeps in place: an upper-half tap loads the older
-  /// end, and when it ends (with a newer post stored in the same frame, a top insert in the same batch) that post stays
-  /// within 1 pt; the posts land below it, pushing the gap row's lower neighbour down.
-  @Test func anUpperHalfTapUnderAPostKeepsThatPost() throws {
+  /// end, a touch after the tap ends its token, and when the load ends (with a newer post stored in the same frame, a
+  /// top insert in the same batch) that post stays within 1 pt; the posts land below it, pushing the gap row's lower
+  /// neighbour down.
+  @Test func anUpperHalfTapUnderAPostKeepsThatPostAfterATouch() throws {
     let list = GapList()
     defer { list.sim.tearDown() }
     try #require(try list.place(.upperHalf) == .older, "the row a quarter down is not in the upper half")
@@ -126,6 +127,8 @@ struct GapEndTests {
 
     list.tap()
     #expect(list.requests.first?.end == .older(span: 3_600))
+    list.touch()
+    #expect(list.sim.controller.tapToken == nil, "the touch did not end the tap's token")
     let counted = list.batches.count
     list.deliver(Array(Self.olderPosts[..<6]))
     list.deliver(Array(Self.olderPosts[6...]))

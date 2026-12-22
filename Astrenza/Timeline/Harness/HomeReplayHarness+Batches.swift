@@ -13,6 +13,7 @@ import TimelineSources
     /// Every applied batch: tells the probe what changed in this frame, logs the workload (like the synthetic gate) and
     /// counts what the trace brought.
     func batchApplied(_ batch: TimelineApplyBatch) {
+      noteTokenBatch(batch)
       if batch.changesLayout { probe.noteLayoutChange(rows: batch.layoutChangedRows) }
       probe.noteBatchApplied(requests: batch.requestIDs)
       if probe.isPhaseActive { phaseBatches += 1 }
@@ -35,6 +36,7 @@ import TimelineSources
         scroll: Double(batch.scrollDelta), requests: batch.requestIDs, filledGap: batch.filledGap?.rawValue,
         decelerating: decelerating)
       entry.filledEnd = batch.filledGap.map { batch.end(of: $0).rawValue }
+      entry.tapToken = batch.tapToken
       if !growths.mediaFrames.isEmpty { entry.mediaFrames = growths.mediaFrames }
       if !media.isEmpty {
         entry.mediaGrown = media

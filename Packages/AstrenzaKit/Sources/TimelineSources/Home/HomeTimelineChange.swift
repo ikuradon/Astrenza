@@ -152,6 +152,41 @@ public enum HomeTimelineMutant: String, Sendable {
   /// The batch that applies an older-end gap load names no end for its gap row: when that row is the one the list keeps
   /// in place, the list keeps the row above it, and the post being read below the row moves down.
   case gapOlderKeepsAbove
+  /// The live tap token's fill applies with the rest of its tick (a top insert, a resolve), and the batch still carries
+  /// the token: the list takes the upper-half exception for a batch that is not the fill alone.
+  case exceptionInMixedBatch
+  /// The live tap token's fill waits for a tick of its own, but in that tick what else arrived applies with it, and the
+  /// batch still carries the token: a resolve that arrives in the fill's tick shares its batch.
+  case exceptionAfterTwoTicks
+  /// A profile list's gap row accepts its older end: an upper-half tap creates a tap token and its fill's batch carries
+  /// the list's older end and the token, so the profile list takes the upper-half exception.
+  case profileFillTakesException
+  /// A rebuilt list takes over the gap loads with their tap tokens and the live token of the list it replaces: the
+  /// rebuilt list's fill of a load the replaced list's tap started carries that token.
+  case tokenSurvivesRebuild
+  /// The reading position a fill made is read as if the reader had scrolled to it: a reader who came to the load row
+  /// from the posts above it reads the whole unread range above the fill's posts at once.
+  case fillReadAsAScroll
+  /// The upper-half exception runs with unread posts on both sides of the reader: one end of the unread range moves over
+  /// posts that were never shown.
+  case exceptionWithUnreadOnBothSides
+  /// The upper-half exception never runs while an unread range exists, also when the reader's page is connected to it.
+  case noExceptionWithARange
+  /// A tick that gives a waiting fill back to the usual path lets no other fill wait for a tick of its own: the latest
+  /// tap's fill, ready in that tick, applies with the one whose token it ended.
+  case givenBackWaivesEveryFill
+  /// The scan row and the badge show an older-end read's counts from its answer on, while its posts wait for their tick:
+  /// the badge drops by posts nobody read, and the row takes a second tap.
+  case waitingScanShowsItsCounts
+  /// A gap reported in the place of a fill that has not landed yet is a late insert, or takes another shown row's place at
+  /// once: its row applies before the fill, or waits under R11 after it.
+  case waitingFillsGapsLate
+  /// The reader's place is judged by the read cursors as a scan read left them, while the scan row still hides the
+  /// posts it brought: the last page leaves no edge, a newer end's page moves it down, and posts nobody saw are read.
+  case readerJudgedByLoadedEdge
+  /// A gap row an older-end scan fill moves comes back under its next id also when a gap that lands in the same batch
+  /// takes its place: it shows beside its replacement until the next tick, where its going moves the post being read.
+  case replacedGapRowComesBack
 
   #if DEBUG
     /// The break of the window's reads this mutant is (`HomeWindowMutant`), if any.
@@ -184,6 +219,8 @@ public struct HomeHeldWork: TimelineHeldWork {
   var exposedGaps: [Int64] = []
   /// The gap rows among `gaps` whose loads loaded their older end (`HomeOlderGapLoad`).
   var olderGaps: [TimelineRowID] = []
+  /// The tap tokens of the older-end loads whose posts these are.
+  var tokens: [Int] = []
 
   static func growth(of id: EventID) -> HomeHeldWork { HomeHeldWork(ids: [], growth: id) }
 

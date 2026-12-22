@@ -104,6 +104,8 @@ struct SpikePhaseReport: Codable, Sendable {
     var loadTaps: [SpikeLoadTap]?
     /// Home replay, scan steps: what the scan row's read applied.
     var scanLoad: SpikeScanLoadEvidence?
+    /// Home replay, scan steps: the tap tokens the list ended and the fills it applied under one.
+    var tapTokens: SpikeTapTokenRecord?
     /// Home replay, fling: the row of the spare top insert this attempt stored in its coast (`HomeReplayCoast`: every
     /// attempt after the first, none in the first).
     var coastInsert: String?

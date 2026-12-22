@@ -32,6 +32,8 @@ extension HomeWorkloadSimulation {
     var relaunchSpan = 0
     /// Scan row taps by the end they loaded, and the posts they brought.
     var scanEnds: [String] = []
+    /// Scan row fills that kept the row's lower neighbour by the upper-half exception.
+    var scanExceptions = 0
     var scanned = 0
     /// Gap loads (UX-3): taps, loads that ended failed (tappable with a reason), gap rows a load closed, and where the
     /// middle gap row was.
@@ -45,6 +47,8 @@ extension HomeWorkloadSimulation {
     var gapTapEnds: [String] = []
     /// The ends of the middle gap's loads that applied with the gap row as the row the list keeps in place.
     var gapAnchoredEnds: [String] = []
+    /// Middle gap fills that kept the row's lower neighbour by the upper-half exception.
+    var gapExceptions = 0
     /// The backfill exercise: where the gap row was, the middle gap rows it loaded, and the most late changes waiting
     /// at once, beyond those before the return, while the list decelerated through the backfill.
     var backfillPositions: [String] = []
@@ -88,12 +92,12 @@ extension HomeWorkloadSimulation {
         + "deletion exercises \(deletionExercises), newest removal exercises \(newestRemovalExercises), "
         + "jumps \(jumps) (held \(jumpHeld)), restore error \(restoreError.map { ContainerSimulation.format($0) } ?? "none") "
         + "pinned \(restorePinnedFrames) frames, unread \(restoredUnread) after it, gap loads \(gapLoads) (posts \(filled), failed \(gapFailures), closed \(gapRowsClosed)) "
-        + "at \(gapPositions.joined(separator: "/")) (tapped \(gapTapEnds.joined(separator: "/")), kept \(gapAnchoredEnds.joined(separator: "/"))), growths \(growths) (above \(growthsAboveAnchor), held \(growthsHeld)) "
+        + "at \(gapPositions.joined(separator: "/")) (tapped \(gapTapEnds.joined(separator: "/")), kept \(gapAnchoredEnds.joined(separator: "/")), exceptions \(gapExceptions)), growths \(growths) (above \(growthsAboveAnchor), held \(growthsHeld)) "
         + "media \(mediaGrowths) (above \(mediaGrowthsAboveAnchor), held \(mediaGrowthsHeld)) "
         + "reposts \(repostGrowths) (above \(repostGrowthsAboveAnchor), held \(repostGrowthsHeld), looked up \(repostsLookedUp)), "
         + "quotes \(quoteGrowths) (above \(quoteGrowthsAboveAnchor), held \(quoteGrowthsHeld), looked up \(quotesLookedUp)), reveals \(quoteReveals), "
         + "links \(linkGrowths) (held \(linkGrowthsHeld)), "
-        + "end shrinks \(endShrinks), span \(relaunchSpan) scans \(scanEnds.joined(separator: "/")) (posts \(scanned))"
+        + "end shrinks \(endShrinks), span \(relaunchSpan) scans \(scanEnds.joined(separator: "/")) (posts \(scanned), exceptions \(scanExceptions))"
         + (backfillPositions.isEmpty
           ? ""
           : ", backfill at \(backfillPositions.joined(separator: "/")) (loaded \(backfillLoaded), held \(backfillHeld))")
@@ -107,6 +111,7 @@ extension HomeWorkloadSimulation.Tally {
     gapPositions += seed.gapPositions
     gapTapEnds += seed.gapTapEnds
     gapAnchoredEnds += seed.gapAnchoredEnds
+    gapExceptions += seed.gapExceptions
     heldTop += seed.heldTop
     waitingFrames += seed.waitingFrames
     lateWaited += seed.lateWaited

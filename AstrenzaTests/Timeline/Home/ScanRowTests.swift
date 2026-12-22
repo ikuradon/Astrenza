@@ -39,139 +39,10 @@ struct ScanRowTests {
     var end: HomeLoadEnd { self == .top || self == .upperHalf ? .older : .newer }
   }
 
-  /// A window of 20 newest posts, a span of `span` posts and 60 posts around the saved one, 100 s apart, by alice and
-  /// bob, of several heights; the scan row's reads answered from those posts at once.
-  @MainActor
-  final class Window {
-    let posts: [Event]
-    let newest: [Event]
-    let around: [Event]
-    let source: HomeTimelineSource
-    let sim: ContainerSimulation
-    /// The posts the scan reads brought.
-    private(set) var loaded: [TimelineRowID] = []
-
-    init(span: Int, gap: Bool = false, mutant: CollectionTimelineMutant? = nil) {
-      let count = 80 + span
-      let posts = (1...count).map {
-        Fix.event(
-          $0 % 2 == 0 ? ScanRowTests.alice : ScanRowTests.bob, Int64($0) * 100,
-          content: "post \($0) " + String(repeating: "word ", count: 4 + ($0 * 7) % 40))
-      }
-      let newest = Array(posts[(count - 20)...].reversed())
-      let around = Array(posts[..<60].reversed())
-      let source = HomeTimelineSource(authors: [ScanRowTests.alice, ScanRowTests.bob])
-      source.start(
-        HomeStoreWindow(read: HomeWindowRead(newest: newest, around: around, spanTotal: span, tailUnloaded: false)))
-      if gap, let edge = newest.last {
-        // A relay's gap from inside the span up into the newest page: shown clipped at the top stretch's lower edge.
-        // Its oldest end lies below the newer end's first page (the 100 newest of the span), so the row stays clipped
-        // there after that page, and inside the older end's first page (the 100 oldest), which grows the lower stretch
-        // over it: the gap then reaches into the lower stretch, and its row belongs at its oldest end.
-        let lowest = posts[count - 20 - HomeStoreReads.pageLimit - 1].createdAt
-        source.showGaps([(lowest + 50)...(edge.createdAt + 300)])
-      }
-      self.posts = posts
-      self.newest = newest
-      self.around = around
-      self.source = source
-      sim = ContainerSimulation(home: source, mutant: mutant)
-      // R11 as the home source labels it, as in the home workload: a late insert is one the source calls late or one
-      // between rows a batch kept, every removal can be late, and what a scan fill brings or takes is the tap's own.
-      sim.isLateInsert = { [unowned source] in source.lateInsertedIDs.contains($0) }
-      sim.isLateRemoval = { _ in true }
-      sim.judgesLateInsertsByPosition = true
-      sim.isAskedChange = { [weak self] batch, id in
-        guard let self, batch.filledGaps.contains(HomeTimelineSource.scanRowID) else { return false }
-        return batch.filledGaps.contains(id) || loaded.contains(id)
-      }
-      source.scanLoadRequested = { [weak self] request in self?.answer(request) }
-      source.spanCountsRequested = { [weak self] request in
-        guard let self else { return }
-        let total = self.between(request.above, request.below).count
-        self.source.spanCounted(HomeSpanCounts(total: total, unread: 0), for: request)
-      }
-      sim.idle(3)
-    }
-
-    private func order(_ event: Event) -> HomeOrder { HomeOrder(createdAt: event.createdAt, id: event.id) }
-
-    /// The posts strictly between two read cursors, newest first.
-    private func between(_ above: HomeOrder, _ below: HomeOrder) -> [Event] {
-      posts.reversed().filter { above < order($0) && order($0) < below }
-    }
-
-    private func answer(_ request: HomeScanRequest) {
-      let span = between(request.above, request.below)
-      let limit = HomeStoreReads.pageLimit
-      let page = Array(request.end == .newer ? span.prefix(limit) : span.suffix(limit))
-      var read = HomeScanRead(request: request, page: page, reachedEnd: page.count < HomeStoreReads.pageLimit)
-      read.remaining = span.count - page.count
-      loaded += page.map { HomeTimelineSource.rowID($0.id) }
-      source.scanLoaded(read)
-    }
-
-    /// One pixel of the list's screen.
-    var pixel: Double { 1 / Double(max(1, sim.collectionView.traitCollection.displayScale)) }
-
-    /// Scrolls, finger down, until row `id`'s top is `offset` below the ruler.
-    func place(_ id: TimelineRowID, at offset: CGFloat) throws {
-      sim.momentum.isTracking = true
-      for _ in 0..<100 {
-        let now = try #require(sim.offset(of: id), "\(id.rawValue) is not laid out")
-        let delta = now - offset
-        guard delta != 0 else { break }
-        sim.step(scroll: max(-600, min(600, delta)))
-      }
-      sim.momentum.isTracking = false
-      sim.idle(3)
-      let landed = try #require(sim.offset(of: id))
-      try #require(abs(landed - offset) < 0.01, "\(id.rawValue) placed at \(landed), not \(offset)")
-    }
-
-    /// Scrolls, finger down, by whole pixels until `distance` of the tap the list would read now lies in `0..<pixel`,
-    /// and returns that tap. The place is judged in the list's own viewport (`loadTap`, between the insets) and with
-    /// the row's height as the list has it then: a row far below the screen has the layout's estimate until it is
-    /// measured on its way in, so a place worked out from its height before the scroll misses.
-    func place(_ id: TimelineRowID, by distance: (TimelineLoadTap) -> Double) throws -> TimelineLoadTap {
-      sim.momentum.isTracking = true
-      for _ in 0..<100 {
-        let tap = try #require(sim.controller.loadTap(id), "\(id.rawValue) is not laid out")
-        let now = distance(tap)
-        guard now < 0 || now >= pixel else { break }
-        sim.step(scroll: CGFloat(max(-600, min(600, (now / pixel).rounded(.down) * pixel))))
-      }
-      sim.momentum.isTracking = false
-      sim.idle(3)
-      let tap = try #require(sim.controller.loadTap(id))
-      let landed = distance(tap)
-      try #require(landed >= 0 && landed < pixel, "\(id.rawValue) placed \(landed) pt off")
-      return tap
-    }
-
-    /// Taps row `id` through the list and reads still until the read applied; returns the end the fill's batch named.
-    func tap(_ id: TimelineRowID) -> HomeLoadEnd? {
-      var end: HomeLoadEnd?
-      let observer = source.addApplyObserver { batch in
-        let scan = HomeTimelineSource.scanRowID
-        if batch.filledGaps.contains(scan) { end = batch.end(of: scan) }
-      }
-      defer { source.removeApplyObserver(observer) }
-      sim.begin("tap", moving: false)
-      sim.step { self.sim.controller.loadRowTapped(id) }
-      sim.idle(4)
-      return end
-    }
-
-    func index(_ id: TimelineRowID) -> Int? { source.rowIDs.firstIndex(of: id) }
-
-    /// The row the list's R6 rule keeps in place now.
-    var anchor: TimelineRowID? { sim.controller.compensationReference()?.id }
-  }
-
   /// A tap from each place loads the end it names; the newer end's posts land above the row, the older end's below
-  /// it; the post at the top of the screen stays within 1 pt, or the row's lower neighbour when the row is the one the
-  /// list keeps in place. The `endByEntryEdge` mutant decides by the row's top and loads the older end from the lower
+  /// it; the post at the top of the screen stays within 1 pt for the newer end, and the row's lower neighbour for the
+  /// older end: as the row the list keeps in place, or by the upper-half exception, since nothing ended the tap's token
+  /// before its fill. The `endByEntryEdge` mutant decides by the row's top and loads the older end from the lower
   /// half.
   @Test(arguments: Place.allCases, [nil, CollectionTimelineMutant.endByEntryEdge])
   func aTapLoadsTheEndItsPlaceNamesAndKeepsThePostBeingRead(
@@ -200,7 +71,7 @@ struct ScanRowTests {
     let lowerNeighbour = window.source.rowIDs[scanIndex + 1]
     let anchor = try #require(window.anchor)
     try #require((anchor == scan) == (place == .top), "the row the list keeps in place is \(anchor.rawValue)")
-    let kept = place == .top ? lowerNeighbour : anchor
+    let kept = place.end == .older ? lowerNeighbour : anchor
     let before = try #require(window.sim.offset(of: kept))
 
     let end = window.tap(scan)
@@ -229,11 +100,12 @@ struct ScanRowTests {
   }
 
   /// The scan row as the row the list keeps in place, and the read that empties the span: the stretches merge and the
-  /// row leaves in the fill's batch, and the row's lower neighbour stays within 1 pt with the posts above it. The
-  /// `olderEndKeepsAbove` mutant keeps the post above the row instead, and the post being read moves down by the
-  /// posts loaded.
-  @Test(arguments: [nil, CollectionTimelineMutant.olderEndKeepsAbove])
-  func theScanRowLeavingInTheFillKeepsItsLowerNeighbour(mutant: CollectionTimelineMutant?) throws {
+  /// row leaves in the fill's batch, and the row's lower neighbour stays within 1 pt with the posts above it: by the
+  /// upper-half exception, and by the usual rule once a touch ended the tap's token. The `olderEndKeepsAbove` mutant
+  /// breaks the usual rule: it keeps the post above the row instead, and the post being read moves down by the posts
+  /// loaded.
+  @Test(arguments: zip([false, true, true], [nil, nil, CollectionTimelineMutant.olderEndKeepsAbove]))
+  func theScanRowLeavingInTheFillKeepsItsLowerNeighbour(touching: Bool, mutant: CollectionTimelineMutant?) throws {
     let window = Window(span: 30, mutant: mutant)
     defer { window.sim.tearDown() }
     let scan = HomeTimelineSource.scanRowID
@@ -242,10 +114,17 @@ struct ScanRowTests {
     let scanIndex = try #require(window.index(scan))
     let neighbour = window.source.rowIDs[scanIndex + 1]
     let before = try #require(window.sim.offset(of: neighbour))
+    let heard = LoadRowExceptionTests.Heard(window.source)
 
-    let end = window.tap(scan)
+    let end = window.tap(scan, touching: touching)
 
     #expect(end == .older)
+    if touching {
+      #expect(heard.ends == [.touch] && heard.fills.isEmpty, "the touch did not end the tap's token")
+    } else {
+      #expect(heard.ends.isEmpty && heard.fills.count == 1, "the fill applied without its token")
+      #expect(heard.fills.first?.exception == true && heard.fills.first?.kept == neighbour, "no exception ran")
+    }
     #expect(window.index(scan) == nil, "the scan row did not leave")
     #expect(window.loaded.count == 30)
     let after = try #require(window.sim.offset(of: neighbour))
