@@ -11,7 +11,7 @@ building, open to change).
 ## First release: the owner reads with it every day
 
 Read-only: an npub or a NIP-05 address opens an account, no key is asked for. It is done when Home, a post's detail and
-a profile all work on real relays on the owner's iPhone. Action buttons are there and do nothing yet.
+a profile all work on real relays on the owner's iPhone.
 
 ### Home
 
@@ -66,7 +66,7 @@ row without a post to show (someone who only replies, on "Posts") the last row w
 ### A post in a list
 
 - Avatar, name and time on one line, then the text, media, link card and quote, then the action buttons (reply, repost,
-  react, zap, share), which do nothing yet.
+  react, zap, share; see "Writing").
 - Text longer than 10 lines folds at 10 with "Read more". A tap on the text or on "Read more" opens the post's detail;
   nothing expands in the list.
 - The avatar and the name open the profile. A picture opens full screen.
@@ -116,13 +116,47 @@ and "With replies". Opened from any avatar or name, and as a tab for the account
 - On mobile data, pictures not stored yet load on a tap.
 - Tabs: Home, Profile, Settings. Settings show the relays' state and the people whose posts cannot be read.
 
+## Writing
+
+The first part of what comes after the first release. An account opened with an npub stays read-only.
+
+### Signing in
+
+- The entry field also takes an `nsec`; the account it belongs to opens and can write. Settings let a read-only account
+  add its key, and remove it again.
+- The key is kept in the device's Keychain, never synchronised, never shown, logged, copied or put into the store. It is
+  read only while something is signed.
+
+### Posting
+
+| # | Behaviour |
+| --- | --- |
+| W1 | **A button on Home opens the composer**: a sheet with the text, the account's avatar, and Post. An empty text cannot be posted. |
+| W2 | **Reply** opens it with the answered post above the text. The people of the conversation are told (`p` tags), and the reply names its root and its parent (NIP-10). |
+| W3 | **The heart reacts at once** and fills; a second tap takes the reaction back. |
+| W4 | **Repost** asks once ("Repost"), then shows as done; a tap on it again offers to take it back. |
+| W5 | **A post of one's own can be deleted**, after a question. It leaves every list at once. |
+| W6 | **What was written shows at once** and is sent in the background, also after a relaunch, until a relay took it. A post no relay took says so, with Try again and Discard. |
+| W7 | **Nothing written is lost.** Closing the composer with a text keeps it as the draft of that place (a new post, or a reply to that post). |
+
+**Chosen here:**
+
+- A post goes to the account's own write relays; a reply, a reaction, a repost and a delete also to two read relays of
+  each person they are for, twenty relays in all at most. Without a relay list of its own, the account cannot write yet,
+  and the app says so.
+- A post counts as sent once one relay took it; the others are tried for three days.
+- Hashtags and mentions in a text get their tags, a mention tells the person. A text that holds a private key is refused.
+- A reaction is "+". Zaps stay a button that does nothing.
+- Share offers the post's `nostr:` address, on read-only accounts too. The other buttons of a read-only account say that
+  it needs its key.
+- Relays that want to know who is reading or writing (AUTH): the account's own relays are answered without a question,
+  any other relay after asking once.
+
 ## After the first release
 
 In this order unless daily use says otherwise. Each starts from a short look at what the owner wants then.
 
-1. **Writing:** post, reply, repost, quote, react, delete, follow. Swipe left or right on a post, long press for quick
-   actions. The composer uses the same text parser as the timeline. Signing stays off until the "M3 entry blockers" in
-   decision 0002 are fixed.
+1. **Writing**, below: post, reply, react, repost, delete first; then quote, follow, swipes and long press.
 2. **Mutes:** people, words, hashtags, regular expressions, timed. Kept on the device, public and private NIP-51 lists
    read.
 3. **Several accounts** with fast switching; tabs the user can reorder (Mentions, DMs and Search join them).
