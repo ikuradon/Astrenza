@@ -254,7 +254,8 @@ extension SyncMachine {
   }
 
   /// The relays that closed one of the slice's requests (CLOSED with any reason, also one the transport sent again and
-  /// that then went on) or rate-limited it back off; one that answered and did neither leaves its back-off.
+  /// that then went on) or rate-limited it back off, and so does one that stayed silent while another answered; one that
+  /// answered and did none of that leaves its back-off.
   private mutating func noteBackoffs(_ running: RunningSlice, answered: Set<RelayURL>) {
     let ends = gapStops.ends(of: running.fill)
     let limits = gapStops.rateLimits(of: running.fill)
@@ -264,13 +265,16 @@ extension SyncMachine {
       case .closed?, .rateLimited?: backOff(relay, relayDelay: limits[relay]?.relayDelay)
       case _ where limits[relay] != nil || closes.contains(relay): backOff(relay, relayDelay: limits[relay]?.relayDelay)
       case _ where answered.contains(relay): endSlices.backoffs[relay] = nil
+      // Every slice would wait for it again until its time ran out. Only while another relay answers: with none, the
+      // network may be what is silent, and a tap then asks all of them again.
+      case .stopped(.stalled(.silent))? where !answered.isEmpty: backOff(relay, relayDelay: nil)
       default: break
       }
     }
   }
 
-  /// The relay closed or rate-limited a slice's request: it is left out of the next slices for a while, longer each time
-  /// in a row, or for the delay a `rate-limited` relay gave when that is longer.
+  /// The relay closed, rate-limited or never answered a slice's request: it is left out of the next slices for a while,
+  /// longer each time in a row, or for the delay a `rate-limited` relay gave when that is longer.
   mutating func backOff(_ relay: RelayURL, relayDelay: Interval?) {
     let strikes = (endSlices.backoffs[relay]?.strikes ?? 0) + 1
     endSlices.backoffs[relay] = EndBackoff(strikes: strikes, relayDelay: relayDelay, now: now)

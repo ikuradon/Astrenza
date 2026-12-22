@@ -1310,7 +1310,8 @@ covered and answered without a request.
   backed off even when the request sent again is answered) or rate-limits it (a refusal, or a `rate-limited` CLOSED the
   transport answers by sending again) is left out of the next slices: 30 seconds, doubled per back-off in a row, at most
   15 minutes, or the relay's own delay when that is longer, up to an hour (a relay's number is untrusted); the end
-  saturates and never wraps; time is the machine's input. An AUTH challenge alone, or an AUTH question that opens
+  saturates and never wraps; time is the machine's input. A relay that stays silent until a slice's time limit while
+  another relay answered it backs off the same way, or every page at the end would wait for it. An AUTH challenge alone, or an AUTH question that opens
   without a CLOSED, is no back-off. On a read-only session an `auth-required` CLOSED cannot be answered: the request
   ends refused, the relay backs off and is listed as one that cannot serve the account (taken out of the plan). An
   answer ends the run of back-offs. Its authors' part of each slice it misses is a hole. A slice never shares a request
