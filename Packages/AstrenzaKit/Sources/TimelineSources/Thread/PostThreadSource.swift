@@ -21,7 +21,7 @@ public final class PostThreadSource {
   @ObservationIgnored private let links: HomeLinkMemory?
   @ObservationIgnored private let pictureReady: (String, ImageUse) -> Bool
   /// Where the rows' needs go; `nil`: rows show stored profiles only.
-  @ObservationIgnored public var resolverFeed: (any HomeResolverFeed)?
+  @ObservationIgnored public var resolverFeed: (any HomeResolverFeed)? { didSet { windowChanged() } }
   @ObservationIgnored private var requests = HomeResolveWindow()
   @ObservationIgnored private var onScreen: Set<EventID> = []
   @ObservationIgnored private var windowWaits = false
@@ -42,10 +42,10 @@ public final class PostThreadSource {
   /// The author of the opened post, once it is stored: who the replies are written to.
   public var openedAuthor: PublicKey? { (read?.opened).flatMap { read?.notes[$0]?.pubkey } }
 
-  /// The stored notes of the conversation the replies may answer: the opened post, then its replies.
+  /// The notes whose replies belong below the opened post: that post, stored or not, then its stored replies.
   public var answerable: [EventID] {
     guard let thread else { return [] }
-    return ([thread.opened] + thread.replies).map(\.id).filter { read?.notes[$0] != nil }
+    return [thread.opened.id] + thread.replies.map(\.id).filter { read?.notes[$0] != nil }
   }
 
   // MARK: The store
@@ -130,6 +130,17 @@ public final class PostThreadSource {
   }
 
   // MARK: Resolvers
+
+  /// The resolvers take no job while the list moves, so a fling loads nothing it only passes.
+  public func moving(_ moves: Bool) {
+    resolverFeed?.send(.moving(moves))
+  }
+
+  /// Mobile data mode changed: the rows' jobs go out again, since the ones it held back were dropped.
+  public func setMobileData(_ on: Bool) {
+    resolverFeed?.send(.mobileData(on))
+    windowChanged()
+  }
 
   /// What the resolvers brought: a badge, a picture, a link's page, or how a card's lookup ended.
   public func receive(resolved results: [ResolveResult]) {

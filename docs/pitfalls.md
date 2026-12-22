@@ -151,9 +151,11 @@ Every change that moves rows goes through the container's batches. The rules (de
 - **No gesture APIs anywhere in the app outside `Timeline/Probe`:** recognizers, `.onTapGesture`, `.gesture`,
   `.contextMenu`, `.swipeActions`, drag and drop, and views that bring their own (`.textSelection`, a `ScrollView`
   other than the naive list, `VideoPlayer`, `UITextView`). They can hold the list's pan back and look like a late
-  UIKit pan begin. `scripts/tests/test_gesture_sources.py` fails on them (the app and `TimelineSources`). A media box
-  opens the full-screen viewer through a plain `Button`; the viewer is an overlay above the tabs, not a cover, so the
-  list stays mounted and opening or closing it sends nothing to the source.
+  UIKit pan begin. The post detail (`Timeline/Detail/PostDetailView.swift`) is the exception: a screen of its own, whose
+  scroll view and row tap touch no list the probe judges. `scripts/tests/test_gesture_sources.py` fails on any other
+  use (the app and `TimelineSources`). A media box opens the full-screen viewer through a plain `Button`; the viewer is
+  an overlay above the tabs, not a cover, so the list stays mounted and opening or closing it sends nothing to the
+  source.
 - **Do not swap the container for a SwiftUI list** without passing the probe: ScrollView and List failed anchoring and
   stalled after height changes (0001).
 

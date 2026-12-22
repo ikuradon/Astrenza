@@ -176,11 +176,17 @@ private struct HomeNameLine: View {
   }
 }
 
-private struct HomePostBody: View {
+extension EnvironmentValues {
+  /// The post's text is drawn whole and larger: the opened post of a detail (`PostDetailOpenedPost`).
+  @Entry var postTextUnfolded = false
+}
+
+struct HomePostBody: View {
   let post: HomePost
   let row: EventID
   @ScaledMetric(relativeTo: .body) private var coverHeight = TimelineLayoutPolicy.contentWarningHeight
   @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+  @Environment(\.postTextUnfolded) private var unfolded
 
   var body: some View {
     VStack(alignment: .leading, spacing: 8) {
@@ -211,11 +217,13 @@ private struct HomePostBody: View {
       // `Text`, which has no per-glyph button, a clear button over the text would take every tap on it, and a visible
       // one beside it would need room the row does not reserve.
       let display = ResolverDisplay.shared
-      HomeRichText.text(HomeEmojiText.runs(post.text, emoji: post.emoji), style: .body, size: dynamicTypeSize) {
+      HomeRichText.text(
+        HomeEmojiText.runs(post.text, emoji: post.emoji), style: unfolded ? .title3 : .body, size: dynamicTypeSize
+      ) {
         display.image($0, .emoji)
       }
-      .font(.body)
-      .lineLimit(TimelineLayoutPolicy.postLineLimit)
+      .font(unfolded ? .title3 : .body)
+      .lineLimit(unfolded ? nil : TimelineLayoutPolicy.postLineLimit)
       .fixedSize(horizontal: false, vertical: true)
     }
     if case .media(let media) = post.body {

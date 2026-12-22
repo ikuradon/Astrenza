@@ -29,9 +29,16 @@ FORBIDDEN = re.compile(
     r"\.contextMenu\b|\.swipeActions\b|\.onDrag\b|\.draggable\b|\.dropDestination\b|\.onDrop\b|"
     r"\.textSelection\(|\bScrollView\s*[({]|\bVideoPlayer\b|\bUITextView\b"
 )
-# The naive negative-control list is itself a SwiftUI scroll view (the list, not a scroll view nested in a row).
-LIST_VIEWS = {os.path.join("Astrenza", "Timeline", "Naive", "NaiveTimelineList.swift")}
-LIST_VIEW_ONLY = re.compile(r"\bScrollView\s*[({]")
+NAIVE_LIST = os.path.join("Astrenza", "Timeline", "Naive", "NaiveTimelineList.swift")
+POST_DETAIL = os.path.join("Astrenza", "Timeline", "Detail", "PostDetailView.swift")
+# What a file may use although it is forbidden elsewhere. The naive negative-control list is itself a SwiftUI scroll
+# view (the list, not a scroll view nested in a row). So is the post detail, a screen of its own over the timeline: no
+# list whose pan the probe judges is on it, so its scroll view, and the tap that opens a post anywhere on its row, hold
+# no measured pan back.
+ALLOWED = {
+    NAIVE_LIST: re.compile(r"\bScrollView\s*[({]"),
+    POST_DETAIL: re.compile(r"\bScrollView\s*[({]|\bonTapGesture\b"),
+}
 
 
 def swift_sources():
@@ -54,7 +61,7 @@ def findings(sources):
                 code = line.split("//", 1)[0]
                 if not FORBIDDEN.search(code):
                     continue
-                if relative in LIST_VIEWS and not FORBIDDEN.search(LIST_VIEW_ONLY.sub("", code)):
+                if relative in ALLOWED and not FORBIDDEN.search(ALLOWED[relative].sub("", code)):
                     continue
                 found.append((relative, number, line.strip()))
     return found
@@ -111,16 +118,17 @@ class GestureSourceTests(unittest.TestCase):
             probe = [(os.path.join("Astrenza", "Timeline", "Probe", "0.swift"), sources[0][1])]
             self.assertEqual(findings(probe), [])
 
-    def test_only_the_list_view_may_be_a_scroll_view(self):
-        """The negative-control list is a SwiftUI scroll view; anything else in it is still caught, and a scroll view
-        anywhere else is caught. `UIScrollView` (the list's own type) and a name in a string are not uses."""
+    def test_only_the_naive_list_and_the_post_detail_may_be_a_scroll_view(self):
+        """The negative-control list is a SwiftUI scroll view and the post detail one with a tap on its rows; anything
+        else in them is still caught, and either is caught anywhere else. `UIScrollView` (the list's own type) and a
+        name in a string are not uses."""
         with tempfile.TemporaryDirectory() as directory:
             path = os.path.join(directory, "list.swift")
             with open(path, "w", encoding="utf-8") as handle:
                 handle.write('ScrollView {\n  row.onTapGesture { }\n}\nlet name = "SwiftUI ScrollView"\n')
                 handle.write("extension UIScrollView: Source {}\n")
-            list_view = next(iter(LIST_VIEWS))
-            self.assertEqual([line for _, _, line in findings([(list_view, path)])], ["row.onTapGesture { }"])
+            self.assertEqual([line for _, _, line in findings([(NAIVE_LIST, path)])], ["row.onTapGesture { }"])
+            self.assertEqual(findings([(POST_DETAIL, path)]), [])
             other = os.path.join("Astrenza", "Timeline", "Row", "list.swift")
             self.assertEqual(
                 [line for _, _, line in findings([(other, path)])], ["ScrollView {", "row.onTapGesture { }"]

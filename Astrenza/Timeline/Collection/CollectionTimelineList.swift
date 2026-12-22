@@ -22,13 +22,14 @@ struct CollectionTimelineList: View {
   @Environment(\.timelineRowActivation) private var activation
   @Environment(\.timelineOpenAuthor) private var openAuthor
   @Environment(\.timelineOpenMedia) private var openMedia
+  @Environment(\.timelineOpenNote) private var openNote
   @State private var scrollDirection = TimelineScrollDirection()
   @State private var overlayTarget = TimelineOverlayTarget()
 
   var body: some View {
     CollectionTimelineRepresentable(
       source: source, dynamicTypeSize: dynamicTypeSize, activation: activation, openAuthor: openAuthor,
-      openMedia: openMedia, scrollDirection: scrollDirection, overlayTarget: overlayTarget
+      openMedia: openMedia, openNote: openNote, scrollDirection: scrollDirection, overlayTarget: overlayTarget
     )
     .accessibilityIdentifier("timeline.list")
     .overlay(alignment: .top) {
@@ -56,6 +57,7 @@ private struct CollectionTimelineRepresentable: UIViewControllerRepresentable {
   let activation: TimelineRowActivation
   let openAuthor: TimelineOpenAuthor
   let openMedia: TimelineOpenMedia
+  let openNote: TimelineOpenNote
   let scrollDirection: TimelineScrollDirection
   let overlayTarget: TimelineOverlayTarget
 
@@ -67,6 +69,7 @@ private struct CollectionTimelineRepresentable: UIViewControllerRepresentable {
     overlayTarget.list = controller
     controller.openAuthor = openAuthor
     controller.openMedia = openMedia
+    controller.openNote = openNote
     return controller
   }
 
@@ -74,6 +77,7 @@ private struct CollectionTimelineRepresentable: UIViewControllerRepresentable {
     controller.update(dynamicTypeSize: dynamicTypeSize, activation: activation)
     controller.openAuthor = openAuthor
     controller.openMedia = openMedia
+    controller.openNote = openNote
   }
 
   static func dismantleUIViewController(_ controller: CollectionTimelineController, coordinator: ()) {

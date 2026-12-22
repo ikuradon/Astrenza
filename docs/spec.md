@@ -62,7 +62,11 @@ timelines or columns come, a timeline the user pins as one behaves like Home.
 - Any post in it opens its own detail, and any author their profile.
 
 **Chosen here:** the screen opens with the opened post at the top edge and its parents above it, reachable by scrolling
-up. A parent that arrives late may move the list a little in this release; the 1 pt rule is Home's.
+up. A parent that arrives late may move the list a little in this release; the 1 pt rule is Home's. When parents
+collapse, the two nearest stay. Replies are indented up to four levels, deeper ones no further. A deleted post keeps a
+place only when it is above the opened post or somebody answered it. A repost opens the post it reposts. Replies are
+asked from the account's own relays and from those the post's author reads, about 500 a relay and 1,000 in all. A quote
+of the post is not listed as a reply.
 
 ### Profile
 
