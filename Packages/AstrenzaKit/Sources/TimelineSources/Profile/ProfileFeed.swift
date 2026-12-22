@@ -12,6 +12,8 @@ public actor ProfileFeed {
   let author: PublicKey
   private var knownProfiles: Set<PublicKey> = []
 
+  static let pageLimit = 100
+
   public init(store: any EventStore & Sendable, author: PublicKey) {
     self.store = store
     self.author = author
@@ -25,17 +27,18 @@ public actor ProfileFeed {
     return try store.events(matching: Filter(authors: [author], kinds: [0, 3, RelayLists.relayListKind]))
   }
 
-  /// The author's stored notes and reposts from `since` (inclusive; `nil`: no lower bound) down from `until`
-  /// (inclusive; `nil`: the newest), at most the list's row cap, with their context.
-  public func posts(since: Int64?, until: Int64?) throws -> HomeStorePage {
+  /// The next stored page of the author's notes and reposts, with their context: from `since` (inclusive; `nil`: no
+  /// lower bound) down from `until` (inclusive; `nil`: the newest), below the post `below` when one is given; `cut`
+  /// when more may follow its last post.
+  public func posts(since: Int64?, until: Int64? = nil, below: TimelineCursor? = nil) throws -> HomeStorePage {
     dispatchPrecondition(condition: .notOnQueue(.main))
-    let page = try store.timelineEvents(
-      matching: Filter(
-        authors: [author], kinds: [1, 6], since: since, until: until, limit: HomeMaterializer.defaultRowCap))
+    let page = try store.timelinePage(
+      matching: Filter(authors: [author], kinds: [1, 6], since: since, until: until), from: below, direction: .older,
+      inclusive: false, limit: Self.pageLimit)
     learnProfiles(page)
     let context = try HomeStoreReads.context(for: page, in: store) { knownProfiles.contains($0) }
     learnProfiles(context)
-    return HomeStorePage(events: page, context: context, cut: false)
+    return HomeStorePage(events: page, context: context, cut: page.count == Self.pageLimit)
   }
 
   /// The context of a batch the sync stored (`HomeStoreReads.context`).

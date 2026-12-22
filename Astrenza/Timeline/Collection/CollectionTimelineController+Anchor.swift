@@ -176,7 +176,7 @@ extension CollectionTimelineController {
     // The posts landed above the row kept, so the reading position this batch reports says which side they came from.
     keptBelowFill = (mutant == .keptRowOnlyByException ? tokenFill?.reference : belowFill)?.id
     defer { keptBelowFill = nil }
-    let filledRow = belowFill ?? referenceAboveFilledGap(batch)
+    let filledRow = belowFill ?? referenceOpening(batch) ?? referenceAboveFilledGap(batch)
     let reference = filledRow ?? referenceSurviving(batch.removedIDs)
     let kept = (reference ?? compensationReference())?.id
     let measuresGrowth = batch.heightChanges.values.contains { $0 == nil }
@@ -264,6 +264,13 @@ extension CollectionTimelineController {
         collectionView.insertItems(at: inserted)
       }
     }
+  }
+
+  /// The first posts of a list that showed only its end row open at the top, where that row stood: kept in place, the
+  /// end row would push them above the screen.
+  private func referenceOpening(_ batch: TimelineApplyBatch) -> Reference? {
+    guard ids == [HomeTimelineSource.gapRowID], let first = batch.rowIDs.first, first != ids[0] else { return nil }
+    return Reference(id: first, offset: layout.top(of: 0) - rulerY)
   }
 
   /// A gap load whose gap row is the row the list keeps in place (decision 0002, "Gap load"): the nearest row above the

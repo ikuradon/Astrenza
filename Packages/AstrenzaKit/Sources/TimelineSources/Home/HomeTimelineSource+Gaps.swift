@@ -48,14 +48,14 @@ extension HomeTimelineSource {
   /// The user tapped load row `id`. The scan row loads the next page of the span from `end`; a gap row loads the part
   /// of its range inside the stretch it shows in, unless a load of it runs: all of it from the newer end, or from the
   /// older end the slice of its span from that part's oldest end (`HomeOlderGapLoad`), where the row accepts it
-  /// (`acceptsOlderEnd(for:)`; a profile list's gap row loads its newer end whatever the list picked); a bounded list's
-  /// end row loads the next older page. The tap is the user's action: a fallback restore holds no more.
+  /// (`acceptsOlderEnd(for:)`; a profile list's gap row loads its newer end whatever the list picked); the end
+  /// row tries to load older posts again. The tap is the user's action: a fallback restore holds no more.
   public func loadGap(_ id: TimelineRowID, end: HomeLoadEnd) {
     let token = tapTokens.pending
     tapTokens.pending = nil
     if id == Self.scanRowID { return loadScan(end: end, token: token) }
     releaseHeldPosition()
-    if updates == .bounded, id == Self.gapRowID { return loadOlder() }
+    if id == Self.gapRowID { return updates == .bounded ? loadOlder() : tapEnd() }
     guard let lower = HomeGap.lowerBound(of: id), loadingGaps[lower] == nil,
       let gap = visibleGaps()[lower], let loads = gapPlacement(gap.range)?.loads, let gapLoadRequested
     else { return }
@@ -66,11 +66,9 @@ extension HomeTimelineSource {
   }
 
   /// Which end a tap on row `id` may load (decision 0002, "Gap load"): either for the scan row and a gap row of a live
-  /// list; the newer end for a profile list's every row (but for a gap row under the `profileFillTakesException`
-  /// mutant).
+  /// list; the newer end for a profile list's every row.
   public func acceptsOlderEnd(for id: TimelineRowID) -> Bool {
-    if updates == .bounded, mutant == .profileFillTakesException { return HomeGap.lowerBound(of: id) != nil }
-    return updates == .live && (id == Self.scanRowID || HomeGap.lowerBound(of: id) != nil)
+    updates == .live && (id == Self.scanRowID || HomeGap.lowerBound(of: id) != nil)
   }
 
   /// The load of gap row `id` ended, and what it stored reached this source (`receive`): `failure` is why it failed or
@@ -181,7 +179,7 @@ extension HomeTimelineSource {
       && !span.exposedGaps.contains(lower) && !reserved.contains(lower)
     {
       guard let gap = gaps[lower] else { continue }
-      queueNew(gap, holds: holds, &work, now: now)
+      queueNew(gap, &work, now: now)
     }
     for lower in shown.sorted() {
       let id = gapRowID(lowerBound: lower)
@@ -208,12 +206,11 @@ extension HomeTimelineSource {
   }
 
   /// A gap not shown yet: into an empty list at once, else waiting under R11 below the row above its place.
-  private func queueNew(_ gap: HomeGap, holds: Bool, _ work: inout HomeTickWork, now: Double) {
+  private func queueNew(_ gap: HomeGap, _ work: inout HomeTickWork, now: Double) {
     let lower = gap.range.lowerBound
-    let broken = updates == .bounded ? mutant : nil
-    if rows.isEmpty || (broken == .profileGapTopInsert && !holds) || (broken == .profileGapIgnoresHold && holds) {
+    if rows.isEmpty {
       work.gapInserts.append(lower)
-    } else if broken != .profileGapTopInsert, let key = gapKey(gap) {
+    } else if let key = gapKey(gap) {
       changes.waitLate(.insertGap(lower, after: rowAbove(key)), request: nil, time: now)
     }
   }
@@ -300,15 +297,6 @@ extension HomeTimelineSource {
     for lower in work.gapInserts + work.carriedInserts {
       guard let gap = gaps[lower], let key = gapKey(gap) else { continue }
       insertGapRow(gap, at: landingIndex(key, from: 0), &builder)
-    }
-  }
-
-  /// The `profileGapReplacesPosts` mutant: the shown posts of a new gap row's range leave as it applies.
-  func removePostsOfGap(_ gap: HomeGap, _ builder: inout HomeBatchBuilder) {
-    guard updates == .bounded, mutant == .profileGapReplacesPosts else { return }
-    for row in rows {
-      guard let post = self.post(row.id), gap.range.contains(post.createdAt) else { continue }
-      removeRow(row.id, &builder)
     }
   }
 

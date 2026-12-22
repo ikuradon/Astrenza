@@ -207,6 +207,8 @@ import TimelineSources
 
     func startHome() {
       FixtureData.home(&state, now: Date())
+      state.homeFloor = FixtureTimeline.start
+      state.meteredPath = false
       if offline { state.paused = .networkPathDown }
       publish()
       if launchMode == .swap, swap == nil {
@@ -265,6 +267,18 @@ import TimelineSources
     /// The fixture has no relays to fill a gap from: the fill ends at once, with nothing stored.
     func fillGap(_ range: ClosedRange<Int64>, end: GapEnd) async -> GapFillResult {
       GapFillResult(stops: [], gaps: state.gaps, mark: mark(), asked: range)
+    }
+
+    /// Two days of posts lie below the stored ones, a second away; nothing older.
+    func loadOlder(through: Int64, span: Int64, tapped: Bool, below: TimelineCursor?) async -> EndSliceResult {
+      let slice = (through - span)...through
+      guard !offline else { return EndSliceResult(slice: slice, outcome: .waiting(.offline)) }
+      try? await Task.sleep(for: .seconds(1))
+      let posts = FixtureTimeline.older(in: slice)
+      stored(posts)
+      return EndSliceResult(
+        slice: slice, outcome: .answered(holes: false, cut: false), askedDownTo: slice.lowerBound, sent: true,
+        posts: posts.count, mark: mark())
     }
 
     private func stored(_ posts: [Event]) {

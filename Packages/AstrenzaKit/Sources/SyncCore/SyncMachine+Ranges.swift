@@ -211,6 +211,9 @@ extension SyncMachine {
     let reachedTop = settle(range, how, &output)
     // A resume page that recorded no coverage up to its upper end: nothing more is paged up to the stream for now.
     if range.purpose == .resume, !reachedTop { relays[range.relay]?.resumeShort = true }
+    // The stream yielded its slots to a fill (the end's slices, one after another while the user scrolls): what it
+    // missed is paged with a new follow-up budget, as after any other request it yielded to (`slotWanted`).
+    if range.purpose == .gap, relays[range.relay]?.liveWanted == true { relays[range.relay]?.followUps = 0 }
     liveAfterRanges(range.relay, &output)
     // After the stream's check: the fill's next piece, waiting, kept the stream from going out between two pieces.
     pieceEnded(range, how, &output)

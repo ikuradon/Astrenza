@@ -18,28 +18,6 @@ public enum ProfileListTab: String, CaseIterable, Hashable, Sendable {
   }
 }
 
-/// The last row of a profile list: what a tap on it does now. A fixed height whatever its state, so a tap and its end
-/// change no height.
-public enum ProfileEnd: Hashable, Sendable {
-  /// A page is being fetched (the first one when the profile opens, or an older one).
-  case loading
-  /// "Load older posts".
-  case more
-  /// The last page failed (no relay to ask, none answered): its reason; a tap tries again.
-  case failed(String)
-  /// The last page brought nothing older; a tap tries again.
-  case exhausted
-  /// The list holds its most posts (`HomeMaterializer.defaultRowCap`): no older page is shown.
-  case capped
-
-  public var isTappable: Bool {
-    switch self {
-    case .more, .failed, .exhausted: true
-    case .loading, .capped: false
-    }
-  }
-}
-
 /// What the header row of a profile list draws (`ProfileHeaderRowContent`).
 public struct ProfileHeaderRow: Hashable, Sendable {
   public internal(set) var header: ProfileHeader
@@ -64,7 +42,14 @@ public struct ProfileBio: Hashable, Sendable {
 /// last tick.
 public struct ProfileListState {
   var row: ProfileHeaderRow
-  var end: ProfileEnd = .loading
+  /// What the model says of loading older posts.
+  var end: TimelineEnd = .loading
+  /// Older pages in a row that brought no row, and the rows the list had when the one that runs was asked.
+  var fruitless = 0
+  var rowsAtLoad: Int?
+  /// The stretches between shown posts whose posts may be missing, and the newest second of each asked for.
+  var holes: [ClosedRange<Int64>] = []
+  var askedHoles: Set<Int64> = []
   /// The header and the end row were inserted (the first tick).
   var shown = false
   var headerChanged = false
@@ -75,6 +60,13 @@ public struct ProfileListState {
   public internal(set) var endFill: ProfileEndFill?
   /// Where a tap in the header or on the end row goes (the profile's model).
   public var actions: ((ProfileListAction) -> Void)?
+
+  static let fruitlessPages = 5
+
+  /// What the end row says: older posts that load by themselves are loading, whether or not a page runs now.
+  var shownEnd: TimelineEnd {
+    end == .more && fruitless < Self.fruitlessPages ? .loading : end
+  }
 
   public static let headerRowID = TimelineRowID("profile-header")
   /// The header sorts before every post: newer than any time, the lowest id.
@@ -100,9 +92,12 @@ enum ProfileBioChange: Hashable, Sendable {
   case close
 }
 
-/// A tap in a profile list that its model handles: it reaches both lists (the bio's state) or the screen (the tab).
+/// What a profile list asks its model for: a tap that reaches both lists (the bio's state) or the screen (the tab), or
+/// posts to load.
 public enum ProfileListAction: Hashable, Sendable {
   case expandBio(Bool)
   case showTab(ProfileListTab)
   case loadOlder
+  /// The reader came near a stretch whose posts may be missing.
+  case loadHole(ClosedRange<Int64>)
 }

@@ -10,7 +10,7 @@ import TimelineSpikeKit
 @testable import TimelineSources
 
 /// A profile's lists on the session's sync (decision 0002, "Profiles"): the stored posts at once down to the shown
-/// floor, batches above it, older posts from the end row, the retries of a failed newest query, the bio's state on
+/// floor, batches above it, older posts near the end, a pull, the retries of a failed newest query, the bio's state on
 /// both lists, the store read off the main actor.
 @MainActor @Suite(.hangCap)
 struct ProfileTimelineModelTests {
@@ -44,8 +44,8 @@ struct ProfileTimelineModelTests {
     return (source?.rowIDs ?? []).compactMap { source?.post($0)?.createdAt }
   }
 
-  func end(_ source: HomeTimelineSource?) -> ProfileEnd? {
-    guard case .profileEnd(let end) = source?.row(end)?.content else { return nil }
+  func end(_ source: HomeTimelineSource?) -> TimelineEnd? {
+    guard case .end(let end) = source?.row(end)?.content else { return nil }
     return end
   }
 
@@ -67,7 +67,7 @@ struct ProfileTimelineModelTests {
     #expect(model.coverage.floor == 300)
     #expect(shownPosts(model.shown) == [600, 500, 400, 300])
     #expect(model.shown?.rowIDs.first == header && model.shown?.rowIDs.last == end)
-    #expect(end(model.shown) == .more)
+    #expect(end(model.shown) == .loading, "older posts load by themselves")
     #expect(store.reads.allSatisfy { !$0.onMain }, "a store read ran on the main thread")
 
     // A batch the store inserts shows at or above the floor only.
@@ -98,9 +98,9 @@ struct ProfileTimelineModelTests {
     #expect(row.header.profile?.name == "Alice of the example")
   }
 
-  /// The end row asks for the posts older than the oldest one shown; the coverage its end brings lowers the floor, and
-  /// the stored posts it proves append.
-  @Test func theEndRowAsksForOlderPostsAndTheFloorFalls() async throws {
+  /// Near the end the posts older than the oldest one shown are asked for; the coverage that brings lowers the floor,
+  /// and the stored posts it proves append.
+  @Test func olderPostsAreAskedForNearTheEndAndTheFloorFalls() async throws {
     let (session, sync) = try await session(RecordingStore((1...6).map { note(Int64($0) * 100) }))
     await sync.setCovered([400...10_000])
     await sync.setPostAnswers([FakeSync.QueryAnswer(), FakeSync.QueryAnswer(coverage: [0...10_000])])
@@ -109,7 +109,7 @@ struct ProfileTimelineModelTests {
     defer { task.cancel() }
     let shown = try #require(model.shown)
     #expect(shownPosts(shown) == [600, 500, 400])
-    shown.loadGap(end)
+    shown.readerComes()
     await eventually { model.endsHandled == 2 && !model.olderRunning }
     #expect(await sync.postQueries.map(\.until) == [nil, 400])
     #expect(model.coverage.floor == 0)
@@ -159,10 +159,10 @@ struct ProfileTimelineModelTests {
     #expect(await sync.postQueries.map(\.until) == [nil, nil, nil, nil])
     #expect(model.newestAnswered)
     shown.tick(now: 2)
-    #expect(end(shown) == .more)
+    #expect(end(shown) == .loading)
 
-    // Answered, the end row's tap asks the older posts, and discovery or the path ask nothing more.
-    shown.loadGap(end)
+    // Answered, the list's end asks the older posts, and discovery or the path ask nothing more.
+    shown.readerComes()
     await eventually { model.endsHandled == 5 && !model.olderRunning }
     #expect(await sync.postQueries.map(\.until) == [nil, nil, nil, nil, 100])
     await sync.publish { $0.paused = .networkPathDown }
@@ -182,7 +182,7 @@ struct ProfileTimelineModelTests {
     defer { task.cancel() }
     #expect(shownPosts(model.shown) == [600, 500, 400])
     let shown = try #require(model.shown)
-    shown.loadGap(end)
+    shown.readerComes()
     await eventually { model.endsHandled == 2 && !model.olderRunning }
     #expect(await sync.postQueries.map(\.until) == [nil, 400])
     #expect(model.coverage.floor == 400)

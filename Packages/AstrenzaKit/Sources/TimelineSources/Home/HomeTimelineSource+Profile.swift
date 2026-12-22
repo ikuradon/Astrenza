@@ -19,11 +19,10 @@ extension HomeTimelineSource {
   /// A profile list of `header`'s author: its header first, its end row last, the replies left out unless `tab` lists
   /// them.
   public convenience init(
-    profile header: ProfileHeader, tab: ProfileListTab, rowCap: Int = HomeMaterializer.defaultRowCap,
-    mutant: HomeTimelineMutant? = nil, host: HomeSourceHost
+    profile header: ProfileHeader, tab: ProfileListTab, mutant: HomeTimelineMutant? = nil, host: HomeSourceHost
   ) {
     self.init(
-      materializer: HomeMaterializer(authors: [header.author], rowCap: rowCap, includesReplies: tab.includesReplies),
+      materializer: HomeMaterializer(authors: [header.author], rowCap: .max, includesReplies: tab.includesReplies),
       updates: .bounded, screen: TimelineScreen(countsUnread: false),
       profile: ProfileListState(row: ProfileHeaderRow(header: header, tab: tab)), diagnosticsName: "profile",
       mutant: mutant, host: host)
@@ -48,11 +47,24 @@ extension HomeTimelineSource {
     profile = state
   }
 
-  /// The end row's state; it shows in the next tick.
-  public func setEnd(_ end: ProfileEnd) {
-    guard var state = profile, state.end != end, state.end != .capped else { return }
-    state.end = end
-    state.endChanged = true
+  /// What loading older posts is doing; the end row says it in the next tick.
+  public func setEnd(_ end: TimelineEnd) {
+    changeProfile { $0.end = end }
+  }
+
+  /// The stretches between shown posts whose posts may be missing (`ProfileCoverage.holes`), each asked for once as the
+  /// reader comes near it; `again`: also those asked before (a pull to refresh).
+  public func setHoles(_ holes: [ClosedRange<Int64>], again: Bool = false) {
+    profile?.holes = holes
+    if again { profile?.askedHoles = [] }
+  }
+
+  /// Applies `change` to the list's state, noting whether what the end row says changed.
+  private func changeProfile(_ change: (inout ProfileListState) -> Void) {
+    guard var state = profile else { return }
+    let before = state.shownEnd
+    change(&state)
+    if state.shownEnd != before { state.endChanged = true }
     profile = state
   }
 
@@ -112,7 +124,34 @@ extension HomeTimelineSource {
 
   /// The end row's tap: the model fetches the next older page.
   func loadOlder() {
-    guard let state = profile, state.end.isTappable else { return }
+    guard let state = profile, state.shownEnd.isTappable else { return }
+    changeProfile { $0.fruitless = 0 }
+    state.actions?(.loadOlder)
+  }
+
+  /// What the reader comes near loads, once the tick's rows are laid out: a hole between shown posts, and older posts
+  /// at the end. Older pages that bring nothing this list shows (an author who only replies, on "Posts") stop loading
+  /// by themselves after `ProfileListState.fruitlessPages`, or one screen would read a whole history.
+  func stepProfile() {
+    guard let state = profile, state.shown, pendingRestore == nil else { return }
+    for hole in state.holes where !state.askedHoles.contains(hole.upperBound) {
+      let below = landingIndex(HomeRowKey(HomeGapKeys.key(hole.upperBound)), from: 0)
+      guard below < rows.count, isNear(rows[below].id) else { continue }
+      profile?.askedHoles.insert(hole.upperBound)
+      state.actions?(.loadHole(hole))
+    }
+    guard state.end == .more else { return }
+    if let before = state.rowsAtLoad {
+      changeProfile {
+        $0.rowsAtLoad = nil
+        $0.fruitless = rows.count > before ? 0 : $0.fruitless + 1
+      }
+    }
+    guard let state = profile, state.shownEnd == .loading, isNear(Self.gapRowID) else { return }
+    changeProfile {
+      $0.rowsAtLoad = rows.count
+      $0.end = .loading
+    }
     state.actions?(.loadOlder)
   }
 
@@ -136,7 +175,7 @@ extension HomeTimelineSource {
     guard var state = profile else { return }
     if work.profileInsert {
       let header = TimelineRowModel(id: ProfileListState.headerRowID, content: .profileHeader(state.row))
-      let end = TimelineRowModel(id: Self.gapRowID, content: .profileEnd(state.end))
+      let end = TimelineRowModel(id: Self.gapRowID, content: .end(state.shownEnd))
       rows.insert(header, at: 0)
       rows.append(end)
       for model in [header, end] {
@@ -163,19 +202,11 @@ extension HomeTimelineSource {
       state.headerChanged = false
     }
     if state.endChanged, let model = modelsByID[Self.gapRowID] {
-      model.resolve(.profileEnd(state.end))
+      model.resolve(.end(state.shownEnd))
       if mutant == .profileEndGrows { model.update { $0.extraHeight += 20 } }
       builder.updated.insert(Self.gapRowID)
       state.endChanged = false
     }
-    profile = state
-  }
-
-  /// The window closed at the row cap: no older post shows any more.
-  func profileCapped() {
-    guard var state = profile, state.end != .capped else { return }
-    state.end = .capped
-    state.endChanged = true
     profile = state
   }
 

@@ -12,8 +12,8 @@ import TimelineSpikeKit
 
 /// What a profile shows from the coverage of the author's posts (decision 0002, "Profiles"), on the session's sync:
 /// the four opens (nothing stored; a reopen after a partial page; offline; a newest page cut short above older stored
-/// posts), the floor that only falls, the gap rows and their taps, and the newest posts asked again when the author's
-/// relays changed.
+/// posts), the floor that only falls, the stretches that may miss posts, asked for as the reader comes near and marked
+/// by no row, and the newest posts asked again when the author's relays changed.
 @MainActor @Suite(.hangCap)
 struct ProfileTimelineModelCoverageTests {
   let backend = FakeBackend()
@@ -48,20 +48,19 @@ struct ProfileTimelineModelCoverageTests {
     return task
   }
 
-  /// The rows of "With replies" after a tick: posts by their time, gap rows as `gap <lower bound>`.
+  /// The rows of "With replies" after a tick: posts by their time, a gap row (a profile has none) by its id.
   func rows(_ model: ProfileTimelineModel) -> [String] {
     guard let list = model.replies else { return [] }
     clock.now += 1.0 / 60
     list.tick(now: clock.now)
     return list.rowIDs.compactMap { id in
       if id == header || id == end { return nil }
-      if let post = list.post(id) { return "\(post.createdAt)" }
-      return HomeGap.lowerBound(of: id).map { "gap \($0)" }
+      return list.post(id).map { "\($0.createdAt)" } ?? id.rawValue
     }
   }
 
-  func end(_ model: ProfileTimelineModel) -> ProfileEnd? {
-    guard case .profileEnd(let end) = model.replies?.row(end)?.content else { return nil }
+  func end(_ model: ProfileTimelineModel) -> TimelineEnd? {
+    guard case .end(let end) = model.replies?.row(end)?.content else { return nil }
     return end
   }
 
@@ -69,7 +68,7 @@ struct ProfileTimelineModelCoverageTests {
 
   /// Nothing stored, nothing covered: the header and the end row's loading state; each batch of the newest query
   /// applies at once below the header, newer ones too, while the end row's position is on screen; then the floor is
-  /// what the query claimed, and the end row offers older posts. The mutant holds the newer batch under R11.
+  /// what the query claimed, and older posts load by themselves. The mutant holds the newer batch under R11.
   @Test(arguments: [nil, HomeTimelineMutant.profileEmptyLoadLate])
   func aFirstOpenWithNothingStoredFillsTheEndRow(_ mutant: HomeTimelineMutant?) async throws {
     let store = RecordingStore([])
@@ -102,14 +101,15 @@ struct ProfileTimelineModelCoverageTests {
     #expect(model.coverage.floor == 150)
     _ = rows(model)
     if mutant == nil { #expect(rows(model) == ["500", "400", "300", "200"]) }
-    #expect(end(model) == .more)
+    #expect(end(model) == .loading)
   }
 
-  /// A reopen: the stored posts the last visit covered (1000...2000) show at once with "Load older posts". The newest
-  /// query claims 2500...now: its posts are late inserts below the header, and the hole between gets a gap row at its
-  /// oldest end, a late insert too, all waiting while on screen. A claim that reaches the old coverage leaves no hole.
+  /// A reopen: the stored posts the last visit covered (1000...2000) show at once. The newest query's posts show below
+  /// the header when it ended, on screen too: the reader opened the profile for them. What lies between its claim
+  /// (2500...now) and the old coverage is asked for as the reader comes near, with no row that marks it. A claim that
+  /// reaches the old coverage leaves nothing to ask.
   @Test(arguments: [false, true])
-  func aReopenAfterAPartialPageShowsAtOnceAndGetsTheHolesGapRow(_ reaches: Bool) async throws {
+  func aReopenShowsTheNewestPostsAndAsksForWhatLiesBetween(_ reaches: Bool) async throws {
     let (session, sync) = try await session(RecordingStore([note(1100), note(1500), note(1900)]))
     await sync.setCovered([1000...2000])
     await sync.setHoldQueries(true)
@@ -120,53 +120,57 @@ struct ProfileTimelineModelCoverageTests {
     defer { task.cancel() }
     await eventually { model.replies != nil }
     let hold = FakeHold()
+    hold.onScreen = true
     model.replies?.growthHold = hold
     #expect(rows(model) == ["1900", "1500", "1100"])
-    #expect(end(model) == .more)
-    hold.onScreen = true
     await sync.finishQueries()
     await eventually { model.endsHandled == 1 }
-    await eventually { model.replies?.materializer.order.count == 5 }
-    #expect(rows(model) == ["1900", "1500", "1100"], "a late insert applied on screen")
-    hold.onScreen = false
-    let expected =
-      reaches ? ["2900", "2800", "1900", "1500", "1100"] : ["2900", "2800", "gap 2001", "1900", "1500", "1100"]
-    #expect(rows(model) == expected)
+    #expect(rows(model) == ["2900", "2800", "1900", "1500", "1100"])
     #expect(model.coverage.floor == 1000)
+    let replies = try #require(model.replies)
+    replies.readerComes(near: try #require(replies.row(at: 1900)), now: clock.now)
+    if reaches {
+      #expect(model.holesToLoad.isEmpty && !model.holeRunning)
+    } else {
+      await eventually { model.endsHandled == 2 }
+      let hole = ProfileTimelineModel.postsSpec(alice.publicKey, since: 2001, until: 2499)
+      #expect(await sync.postQueries.last == hole)
+    }
   }
 
-  /// Offline: the stored posts down to the floor and the gap rows of the coverage's holes show at once; the newest
-  /// query ends at once, and the end row says why. Nothing above the coverage's top is proven: no gap row there.
-  @Test func offlineTheStoredPostsAndTheHolesShowAndTheEndRowSaysWhy() async throws {
+  /// Offline: the stored posts down to the floor show at once; the newest query ends at once, and the end row says why.
+  @Test func offlineTheStoredPostsShowAndTheEndRowSaysWhy() async throws {
     let (session, sync) = try await session(RecordingStore([note(150), note(450), note(500)]))
     await sync.setCovered([100...200, 400...600])
     await sync.setPostAnswers([Answer(end: .partial([.paused(.networkPathDown)]))])
     let model = ProfileTimelineModel(session: session, author: alice.publicKey)
     let task = await running(model)
     defer { task.cancel() }
-    #expect(rows(model) == ["500", "450", "gap 201", "150"])
+    #expect(rows(model) == ["500", "450", "150"])
     #expect(end(model) == .failed("No connection"))
     #expect(!model.newestAnswered)
   }
 
   /// Nothing covered, older posts stored (100, 200): every one shows. The newest query is cut: its posts (950, 900)
   /// arrive, and its claim starts at the second after its oldest post (901), since more posts may share that second.
-  /// The floor is 901, 900 still shows, and a gap row stands from 201 up to the cut second, above the next older shown
-  /// post; the posts below stay. A completed newest query (its claim reaches 0) adds no row. The mutant adds none.
-  @Test(arguments: [(false, nil), (true, nil), (false, HomeTimelineMutant.profileNoCutGap)])
-  func aCutNewestPageAboveOlderShownPostsLeavesAGapRow(_ completes: Bool, _ mutant: HomeTimelineMutant?) async throws {
+  /// 900 still shows, and the stretch from 201 up to the cut second is asked for as the reader comes near it.
+  @Test func whatACutNewestPageLeftOutIsAskedForNearIt() async throws {
     let (session, sync) = try await session(RecordingStore([note(100), note(200)]))
-    let claim: ClosedRange<Int64> = completes ? 0...10_000 : 901...10_000
-    let how: QueryEnd = completes ? .complete : .partial([.stopped(FakeSync.pageRelay, .timeLimit)])
-    await sync.setPostAnswers([Answer(events: [note(950), note(900)], coverage: [claim], end: how)])
-    let model = ProfileTimelineModel(session: session, author: alice.publicKey, mutant: mutant)
+    let how = QueryEnd.partial([.stopped(FakeSync.pageRelay, .timeLimit)])
+    await sync.setPostAnswers([
+      Answer(events: [note(950), note(900)], coverage: [901...10_000], end: how),
+      Answer(events: [note(500)], coverage: [201...10_000]),
+    ])
+    let model = ProfileTimelineModel(session: session, author: alice.publicKey)
     let task = await running(model)
     defer { task.cancel() }
-    await eventually { model.replies?.materializer.order.count == 4 }
-    let gap = !completes && mutant == nil
-    #expect(rows(model) == ["950", "900"] + (gap ? ["gap 201"] : []) + ["200", "100"])
-    #expect(model.coverage.floor == claim.lowerBound)
-    #expect(end(model) == (completes ? .exhausted : .more))
+    #expect(rows(model) == ["950", "900", "200", "100"])
+    #expect(model.coverage.floor == 901)
+    let replies = try #require(model.replies)
+    replies.readerComes(near: try #require(replies.row(at: 200)), now: clock.now)
+    await eventually { model.endsHandled == 2 && replies.row(at: 500) != nil }
+    #expect(await sync.postQueries.last == ProfileTimelineModel.postsSpec(alice.publicKey, since: 201, until: 900))
+    #expect(rows(model) == ["950", "900", "500", "200", "100"])
   }
 
   // MARK: The floor
@@ -188,14 +192,13 @@ struct ProfileTimelineModelCoverageTests {
     await sync.store([marker])
     await eventually { model.replies?.materializer.post(marker.id) != nil }
     #expect(rows(model) == ["700", "600", "500", "400", "300"])
-    model.shown?.loadGap(end)
+    model.shown?.readerComes()
     await eventually { model.endsHandled == 2 && !model.olderRunning }
     #expect(rows(model) == ["700", "600", "500", "400", "300", "200", "100"])
   }
 
-  /// A coverage that shrinks (retention, a withdrawal) never raises the floor: no shown post leaves, no gap row stands
-  /// for the stretch it no longer covers (nothing proved posts missing there), and a post stored later in it still
-  /// shows. The mutant raises the floor.
+  /// A coverage that shrinks (retention, a withdrawal) never raises the floor: no shown post leaves, and a post stored
+  /// later in it still shows. The mutant raises the floor.
   @Test(arguments: [nil, HomeTimelineMutant.profileFloorRises])
   func aShrinkingCoverageRemovesNoRowAndKeepsTheFloor(_ mutant: HomeTimelineMutant?) async throws {
     let store = RecordingStore((3...6).map { note(Int64($0) * 100) })
@@ -205,9 +208,9 @@ struct ProfileTimelineModelCoverageTests {
     let model = ProfileTimelineModel(session: session, author: alice.publicKey, mutant: mutant)
     let task = await running(model)
     defer { task.cancel() }
-    model.shown?.loadGap(end)
+    model.shown?.readerComes()
     await eventually { model.endsHandled == 2 && !model.olderRunning }
-    #expect(rows(model) == ["600", "500", "400", "300"], "a stretch only no longer covered got a gap row")
+    #expect(rows(model) == ["600", "500", "400", "300"])
     let later = note(350)
     store.add([later])
     await sync.store([later])
@@ -219,23 +222,7 @@ struct ProfileTimelineModelCoverageTests {
     #expect(shows == (mutant == nil), "floor \(String(describing: model.coverage.floor))")
   }
 
-  // MARK: Gap rows and relays
-
-  /// A gap row's tap asks its range; the posts it brings show, and the row leaves once the coverage closes the hole.
-  @Test func aGapRowsTapAsksItsRange() async throws {
-    let (session, sync) = try await session(RecordingStore([note(150), note(450), note(500)]))
-    await sync.setCovered([100...200, 400...600])
-    await sync.setPostAnswers([Answer(), Answer(events: [note(300)], coverage: [100...600])])
-    let model = ProfileTimelineModel(session: session, author: alice.publicKey)
-    let task = await running(model)
-    defer { task.cancel() }
-    #expect(rows(model) == ["500", "450", "gap 201", "150"])
-    model.replies?.loadGap(HomeGap.rowID(lowerBound: 201))
-    await eventually { model.endsHandled == 2 && model.replies?.materializer.order.count == 4 }
-    #expect(await sync.postQueries.last == ProfileTimelineModel.postsSpec(alice.publicKey, since: 201, until: 399))
-    _ = rows(model)
-    #expect(rows(model) == ["500", "450", "300", "150"])
-  }
+  // MARK: Relays
 
   /// The lists query brings a relay list naming other write relays: the newest posts are asked again. The same relays
   /// ask nothing more.

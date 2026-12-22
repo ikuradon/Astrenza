@@ -45,7 +45,7 @@ struct HomeWindowShapeTests {
     #expect(home.shape.top.lower == order(page[2]))
     #expect(home.shape.lowest == home.shape.top)
     #expect(home.shape.tail.state == .unloaded && home.closed)
-    #expect(home.shape.tail.appendFloor == nil && home.shape.tail.loader == .idle)
+    #expect(home.shape.tail.appendFloor == nil)
   }
 
   /// A first page whose oldest posts their authors deleted moves the cursor past them; the accepted bounds stay at
@@ -242,19 +242,32 @@ struct HomeWindowShapeTests {
     #expect(later.tailTouched && later.isEmpty && home.order.count == 3)
   }
 
-  /// The append floor: with none, appends are accepted down to any time; with one, a post below it closes the tail.
-  @Test func theAppendFloorClosesTheTailOnlyWhenSet() {
+  /// The append floor: with none, appends are accepted down to any time; with one, a post below it gets no row and
+  /// leaves the tail as it is, until a read lowers the floor. The read brings what arrived meanwhile above its own
+  /// floor, and posts below that wait on.
+  @Test func aPostBelowTheAppendFloorWaitsForTheReadThatLowersIt() {
     var open = HomeMaterializer(authors: [alice.publicKey])
     _ = open.start([note(alice, 900)], cut: false)
     #expect(open.ingest([note(alice, 10)]).appended.count == 1)
-    var floored = HomeMaterializer(authors: [alice.publicKey])
-    _ = floored.start([note(alice, 900)], cut: false)
-    floored.setAppendFloor(500)
-    let above = note(alice, 500)
-    let under = note(alice, 499)
-    let update = floored.ingest([above, under])
-    #expect(update.appended == [above.id] && update.appendsGap && update.tailTouched)
-    #expect(floored.closed && floored.post(under.id) == nil)
+    let beganOpen = open.beginRead(of: .tail, floor: 5)
+    #expect(!beganOpen, "nothing below an exhausted tail without a floor is unread")
+    var home = HomeMaterializer(authors: [alice.publicKey])
+    _ = home.start([note(alice, 900)], cut: false)
+    home.setAppendFloor(500)
+    let (above, under) = (note(alice, 500), note(alice, 499))
+    let update = home.ingest([above, under])
+    #expect(update.appended == [above.id] && !update.appendsGap && update.tailTouched)
+    #expect(!home.closed && home.post(under.id) == nil)
+    let beganSame = home.beginRead(of: .tail, floor: 500)
+    let began = home.beginRead(of: .tail, floor: 300)
+    #expect(!beganSame && began)
+    let (parked, older) = (note(alice, 400), note(alice, 299))
+    #expect(home.ingest([parked, older]).isEmpty)
+    let loaded = home.applyRead(of: .tail, page: [under], reachedEnd: true)
+    #expect(loaded.loaded == [under.id, parked.id])
+    #expect(!home.closed && home.shape.tail.appendFloor == 300 && home.post(older.id) == nil)
+    let last = note(alice, 300)
+    #expect(home.ingest([last]).appended == [last.id])
   }
 
   /// A read starts only on a part that is unloaded and not already being read.

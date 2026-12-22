@@ -68,6 +68,10 @@ actor FakeSync: AccountSync {
     return GapFillResult(stops: [], gaps: state.gaps, mark: marks)
   }
 
+  /// The slices of the end asked, and the posts the relays hold: each slice stores the ones in it.
+  var slices: [ClosedRange<Int64>] = []
+  var olderPosts: [Event] = []
+
   func finishRefresh() {
     for waiter in heldRefreshes { waiter.resume() }
     heldRefreshes = []
@@ -310,17 +314,6 @@ private final class Dropped: Sendable {
   init(_ action: @escaping @Sendable () -> Void) { self.action = action }
 
   deinit { action() }
-}
-
-struct FakeNIP05: NIP05Resolving {
-  var answer: Result<PublicKey, NIP05LookupError> = .success(FixtureData.account)
-
-  func resolve(_ address: NIP05Address) async throws(NIP05LookupError) -> NIP05Resolution {
-    switch answer {
-    case .success(let key): NIP05Resolution(address: address, publicKey: key, relays: [])
-    case .failure(let error): throw error
-    }
-  }
 }
 
 /// Accounts in memory: the syncs it made, the settings saved, and a network path stream the test feeds.

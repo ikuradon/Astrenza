@@ -113,6 +113,14 @@ extension CollectionTimelineController: TimelineGrowthHold {
     }
   }
 
+  /// How far below the visible content the row begins, in screens (negative once its top shows).
+  func screens(to row: TimelineRowID) -> Double? {
+    guard let collectionView, layout.count == ids.count, let index = indexByID[row] else { return nil }
+    let visible = collectionView.bounds.height - barInsets.top - barInsets.bottom
+    guard visible > 0 else { return nil }
+    return Double((layout.top(of: index) - rulerY - visible) / visible)
+  }
+
   /// The row's layout frame intersects the visible region widened by `growthHoldMargin`.
   private func isInHoldBand(_ id: TimelineRowID) -> Bool {
     guard let collectionView, layout.count == ids.count, let index = indexByID[id] else { return false }

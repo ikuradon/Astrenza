@@ -72,7 +72,7 @@ public struct HomeUpdate: Hashable, Sendable {
 public struct HomeMaterializer: Sendable {
   public let authors: Set<PublicKey>
   /// Rows of the window before it closes with a gap row.
-  public let rowCap: Int
+  public var rowCap: Int
   /// Notes that reply to another note (NIP-10) are posts; false: they are left out (a profile's "Posts" tab, decision
   /// 0002 "Profiles"). Reposts are never replies.
   public let includesReplies: Bool

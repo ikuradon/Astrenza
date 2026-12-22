@@ -136,6 +136,7 @@ extension HomeTimelineSource {
     noteSpanEdges()
     pending.append(update)
     unread.started(newest: materializer.order.first)
+    startEnd(at: window.place)
   }
 
   /// The scan row's model now: its count (the `rowShowsUnread` mutant shows the span's unread posts) and its load; while

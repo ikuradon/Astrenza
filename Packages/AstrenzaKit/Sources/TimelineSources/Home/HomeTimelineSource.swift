@@ -13,8 +13,7 @@ import TimelineRows
 /// - a post landing between shown posts is a late insert, and a stored deletion of a shown post is a late removal,
 ///   both waiting under rule R11 while their position is on screen; a deletion of a post that still waits leaves it
 ///   out of what applies;
-/// - an older post below the last row is appended at once (not held, decision 0002 "Hold"), and so is the gap row
-///   that closes the window;
+/// - an older post below the last row is appended at once (not held, decision 0002 "Hold"), above the end row;
 /// - a profile, or a stored note a quote card shows, is a content-only resolve: it changes no height (UX-2 counts:
 ///   `HomeUnread`); a link card's or a media box's layout change, and a repost's target stored or deleted after it
 ///   showed, is a declared height change (decision 0002, "Content-sized rows").
@@ -130,6 +129,10 @@ public final class HomeTimelineSource: TimelineSource {
   /// The ranges it last heard.
   @ObservationIgnored var toldGapsOnScreen: [ClosedRange<Int64>] = []
 
+  /// Loading older posts (`loadsOlderPosts(read:ask:)`, `HomeTimelineSource+End.swift`); `nil`: the list ends where the
+  /// first page and the arrivals below it do.
+  @ObservationIgnored var end: HomeEndState?
+
   // Resolvers (decision 0002, "Resolvers"; `HomeTimelineSource+Resolvers.swift`).
   /// Where the rows' jobs, the list's motion and mobile data mode go; none: nothing is resolved but stored profiles. A
   /// feed hears the mode first (`setMobileData`), before any window.
@@ -208,6 +211,7 @@ public final class HomeTimelineSource: TimelineSource {
     update.appendsGap = materializer.closed
     pending.append(update)
     unread.started(newest: materializer.order.first)
+    startEnd(at: events.first?.createdAt)
   }
 
   /// Events the store inserted (the sync's `storedEvents()`), and apart from them the context read for them
@@ -278,6 +282,7 @@ public final class HomeTimelineSource: TimelineSource {
 
   public var newPostAuthors: [TimelineAuthorIdentity] { changes.newPostAuthors }
   public var waitingLateCount: Int { changes.waitingLateCount }
+  public var showsPill: Bool { screen.countsUnread }
   public func acknowledgeNewPosts() {
     unread.acknowledge()
     changes.acknowledgeNewPosts()
@@ -325,6 +330,7 @@ public final class HomeTimelineSource: TimelineSource {
       tellGapsOnScreen()
       requestSpanCounts()
       requestRangeCount()
+      loadNearby()
       #if DEBUG
         tickEnded?()
       #endif
@@ -348,7 +354,7 @@ public final class HomeTimelineSource: TimelineSource {
         structurePending: !work.top.isEmpty || !work.fill.isEmpty || changes.holdsStructure
       ) { indexByID[$0] != nil } + work.removedAtOnce.map { ($0, nil) }
     let jumps = jumpRequested && !changes.holdsStructure
-    guard !work.isEmpty || !late.isEmpty || jumps || scanRowPending else {
+    guard !work.isEmpty || !late.isEmpty || jumps || scanRowPending || endRowPending else {
       retargetGoneRestore()
       recount()
       feedResolvers(changed: nil)

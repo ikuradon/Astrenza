@@ -35,7 +35,7 @@ struct ProfileSourceTests {
     let (source, recorder) = makeSource(page)
     #expect(source.rowIDs == [header] + ids([page[1], page[0]]) + [end])
     #expect(recorder.batches.count == 1)
-    guard case .profileEnd(.loading) = source.row(end)?.content else {
+    guard case .end(.loading) = source.row(end)?.content else {
       Issue.record("the end row shows loading until the first page ended")
       return
     }
@@ -160,11 +160,11 @@ struct ProfileSourceTests {
     let (source, recorder) = makeSource(page)
     let older = [Fix.event(alice, 200), Fix.event(alice, 100)]
     source.receive(older)
-    source.setEnd(.more)
+    source.setEnd(.exhausted)
     recorder.tick(source)
     #expect(source.rowIDs == [header] + ids(page + older) + [end])
     #expect(recorder.batches.last?.filledGaps == [end])
-    guard case .profileEnd(.more) = source.row(end)?.content else {
+    guard case .end(.exhausted) = source.row(end)?.content else {
       Issue.record("the end row did not change")
       return
     }
