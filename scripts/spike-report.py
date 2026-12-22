@@ -241,7 +241,7 @@ HOME_EXCEPTION_REQUIREMENT = "the scan row's upper-half tap kept its lower neigh
 HOME_CLEARED_REQUIREMENT = "an inset change ended the scan row's tap token before its fill"
 # Why the list ends a tap token (`TapTokenEnd`).
 TAP_TOKEN_ENDS = {"touch", "tracking", "deceleration", "scrollRequest", "scrollToTop", "restore", "jump",
-                  "foreignOffset", "rebuild", "layoutReset", "leftScreen", "otherTap"}
+                  "showWaiting", "foreignOffset", "rebuild", "layoutReset", "leftScreen", "otherTap"}
 # Points a gap row's height may differ by while it loads, fails or shows its range loaded (the same height).
 GAP_ROW_HEIGHT_TOLERANCE = 0.5
 # The requirements each home replay step registers, in order (`HomeReplayStep.swift` and the harness's phases): a

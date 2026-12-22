@@ -215,8 +215,11 @@ public enum TapTokenEnd: String, Sendable, Codable, CaseIterable {
   case scrollToTop
   /// A relaunch restore placed its row.
   case restore
-  /// A jump (to the newest post, or a restore that holds no row) placed its row.
+  /// The user tapped the unread badge (at the tap: the jump places its row a tick or more later), or a restore that holds
+  /// no row placed its row.
   case jump
+  /// The user tapped the pill, which shows the changes waiting under rule R11.
+  case showWaiting
   /// The offset or the insets changed by something other than the list's own compensation: an inset change, UIKit
   /// clamping the offset.
   case foreignOffset

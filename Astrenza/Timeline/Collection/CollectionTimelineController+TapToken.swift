@@ -80,7 +80,7 @@ extension CollectionTimelineController {
     }
   }
 
-  /// The upper-half exception for `batch` (`nil`: no fill of the live token's row): the reference is the tapped row's lower
+  /// The upper-half exception for `batch` (`nil`: not the live token's fill): the reference is the tapped row's lower
   /// neighbour (the nearest row below it that stays: not removed in the batch, nor another row it fills) at its offset, when
   /// 1. the batch is the fill of the live token's tap (it carries the token and the row, from the older end),
   /// 2. nothing ended the token since the tap (`endTapToken(_:)`),
@@ -91,10 +91,10 @@ extension CollectionTimelineController {
   ///    (`TimelineSource.unreadOnBothSides(keeping:)`).
   /// Else the usual rule.
   func upperHalfException(_ batch: TimelineApplyBatch) -> TokenFillAnchoring? {
-    guard let token = tapToken, batch.filledGaps.contains(token.rowID), let index = indexByID[token.rowID] else {
-      return nil
-    }
     let unlabelled = mutant == .exceptionOnNewerEnd || mutant == .exceptionOnHeldFill
+    guard let token = tapToken, let index = indexByID[token.rowID],
+      unlabelled ? batch.filledGaps.contains(token.rowID) : batch.appliesFill(ofToken: token.id)
+    else { return nil }
     if !unlabelled {
       guard batch.tapToken == token.id, batch.tapTokenRow == token.rowID, batch.end(of: token.rowID) == .older,
         batch.heightChanges.isEmpty, batch.scrollRequests.isEmpty
@@ -131,10 +131,11 @@ extension CollectionTimelineController {
   }
 
   /// The fill of a tap token the batch applies, told to the source's trace with the row the list kept, and why under the
-  /// usual rule (`nil`: by the upper-half exception).
+  /// usual rule (`nil`: by the upper-half exception). The token's life ends with its fill, without a reason of
+  /// `TapTokenEnd`: nothing the reader did ended it.
   func reportTapTokenFill(_ batch: TimelineApplyBatch, kept: TimelineRowID?, anchoring: TokenFillAnchoring?) {
-    let token = batch.tapToken ?? tapToken.flatMap { batch.filledGaps.contains($0.rowID) ? $0.id : nil }
-    guard let token else { return }
+    guard let token = batch.tapToken ?? batch.sharedTapToken else { return }
+    if tapToken?.id == token { tapToken = nil }
     let usual = anchoring == nil ? TapTokenUsual.otherChanges : anchoring?.usual
     log("tapTokenFill", rows: kept.map { [$0] }, detail: usual?.rawValue ?? "exception")
     source.tapTokenFillApplied(token, kept: kept, usual: usual)

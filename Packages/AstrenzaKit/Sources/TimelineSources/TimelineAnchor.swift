@@ -107,6 +107,9 @@ public struct TimelineApplyBatch: Sendable {
   /// is spent as with a fill alone.
   public internal(set) var sharedTapToken: Int?
 
+  /// Whether this batch applies the fill of the list's tap token `token`, alone or with other changes.
+  public func appliesFill(ofToken token: Int) -> Bool { tapToken == token || sharedTapToken == token }
+
   /// The end the load of row `id` loaded in this batch (the newer end unless `filledEnds` says otherwise).
   public func end(of id: TimelineRowID) -> HomeLoadEnd {
     filledEnds[id] ?? .newer

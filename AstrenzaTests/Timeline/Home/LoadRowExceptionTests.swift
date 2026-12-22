@@ -106,7 +106,7 @@ struct LoadRowExceptionTests {
   /// `reason`'s event, as the list meets it.
   private func act(_ reason: TapTokenEnd, on list: List) throws {
     switch reason {
-    case .touch, .tracking, .deceleration, .scrollToTop, .leftScreen, .otherTap:
+    case .touch, .tracking, .deceleration, .scrollToTop, .showWaiting, .leftScreen, .otherTap:
       actAsTheUser(reason, on: list)
     case .scrollRequest, .restore, .jump, .foreignOffset, .rebuild, .layoutReset:
       try actAsTheApp(reason, on: list)
@@ -137,6 +137,9 @@ struct LoadRowExceptionTests {
     case .scrollToTop:
       _ = controller.scrollViewShouldScrollToTop(sim.collectionView)
       sim.idle(2)
+    case .showWaiting:
+      sim.step(userAction: true) { controller.pendingPillTapped() }
+      sim.idle(2)
     case .leftScreen:
       controller.viewWillDisappear(false)
       sim.idle(2)
@@ -159,7 +162,8 @@ struct LoadRowExceptionTests {
       controller.apply(batch)
       sim.idle(2)
     case .restore, .jump:
-      // The post kept in place, restored where it is.
+      // The post kept in place, restored where it is; for a jump, one that is not the unread badge's, whose tap ends the
+      // token before the jump places its row (`anOverlayTapEndsTheTokenAtTheTap`).
       let reference = try #require(controller.compensationReference())
       list.source.requestRestore(
         TimelineAnchor(rowID: reference.id, offset: reference.offset), holdsPosition: reason == .restore)

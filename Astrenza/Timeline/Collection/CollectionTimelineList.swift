@@ -23,11 +23,12 @@ struct CollectionTimelineList: View {
   @Environment(\.timelineOpenAuthor) private var openAuthor
   @Environment(\.timelineOpenMedia) private var openMedia
   @State private var scrollDirection = TimelineScrollDirection()
+  @State private var overlayTarget = TimelineOverlayTarget()
 
   var body: some View {
     CollectionTimelineRepresentable(
       source: source, dynamicTypeSize: dynamicTypeSize, activation: activation, openAuthor: openAuthor,
-      openMedia: openMedia, scrollDirection: scrollDirection
+      openMedia: openMedia, scrollDirection: scrollDirection, overlayTarget: overlayTarget
     )
     .accessibilityIdentifier("timeline.list")
     .overlay(alignment: .top) {
@@ -35,8 +36,7 @@ struct CollectionTimelineList: View {
         newCount: source.newPostsCount, waitingCount: source.waitingLateCount, authors: source.newPostAuthors,
         hidden: scrollDirection.isScrollingDown
       ) {
-        source.acknowledgeNewPosts()
-        source.showWaitingChanges()
+        overlayTarget.list?.pendingPillTapped()
       }
     }
     .overlay(alignment: .topTrailing) {
@@ -44,7 +44,7 @@ struct CollectionTimelineList: View {
         unread: TimelineUnreadBadge.shownCount(unread: source.unreadCount, new: source.newPostsCount),
         hidden: scrollDirection.isScrollingDown
       ) {
-        source.jumpToNewest()
+        overlayTarget.list?.unreadBadgeTapped()
       }
     }
   }
@@ -57,12 +57,14 @@ private struct CollectionTimelineRepresentable: UIViewControllerRepresentable {
   let openAuthor: TimelineOpenAuthor
   let openMedia: TimelineOpenMedia
   let scrollDirection: TimelineScrollDirection
+  let overlayTarget: TimelineOverlayTarget
 
   func makeUIViewController(context: Context) -> CollectionTimelineController {
     let controller = CollectionTimelineController(
       source: source, dynamicTypeSize: dynamicTypeSize, activation: activation,
       mutant: CollectionTimelineMutant.fromLaunchArguments())
     controller.scrollDirection = scrollDirection
+    overlayTarget.list = controller
     controller.openAuthor = openAuthor
     controller.openMedia = openMedia
     return controller
