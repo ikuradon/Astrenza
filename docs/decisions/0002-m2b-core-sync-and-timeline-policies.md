@@ -820,8 +820,12 @@ Also adopted for the timeline: resolves (profiles, quotes, emoji), not only meas
   one range cannot say so once a post between them is read: the next other post read, or a relaunch, whose restore
   reports the saved post, moves one end to the reader, and the posts never shown on that side count as read, also in the
   saved state. A fill is one way there (under the usual rule, with the load row itself at the top; the exception does not
-  run then), a jump into the range another. The exact fix is to store several unread stretches instead of one; until
-  then the restore keeps its rule.
+  run then), a jump into the range another. A gap row at the top is a third: a row that is no post says no
+  side, so when a gap row stands at the top right after the upper-half exception (one the page moved among its posts)
+  and the reader scrolls down, the next post moves the upper end, and the unread posts above count as read, as they do
+  for a reader who comes down from above to the same rows
+  (`aScrollFromAMovedGapRowMovesTheUpperEndLikeAScrollFromAbove`). The exact fix is to store several unread stretches
+  instead of one; until then the restore keeps its rule.
   The reader's place is judged by the span **as the list shows it** (`shownSpan`). A scan read moves the read cursors at
   its answer, and its last page merges the stretches, but the scan row stands and hides the posts until the batch that
   lands them: the next tick, a tick of the fill's own, or a momentum's end. From the answer to that batch the span
@@ -925,7 +929,10 @@ Also adopted for the timeline: resolves (profiles, quotes, emoji), not only meas
   list keeps in place, the first row below the scan row that stays keeps its place, as for the scan row. Until the
   fill applies (held during a momentum) the row sorts where it shows, so what lands meanwhile lands in order around it;
   in the tick that applies the fill, it leaves before anything lands (the tick's top inserts included) and comes back
-  after the fill's posts.
+  after the fill's posts. It does not come back when another gap takes its place in that batch: under its next id
+  it would show beside its replacement until the next tick, and its going would then move the post being read (the
+  mutant `replacedGapRowComesBack`). A moved row whose gap is gone with nothing in its place does come back, and waits
+  to leave under R11 like every such row.
   Rows stay in timeline order after every tick, since every insert is placed by order among the shown rows: a row
   whose place a change moves while it stands where it was would put the next insert on the wrong side of it. So the
   scan row sorts right above the lower stretch's upper read cursor, not below the top stretch's lower edge where it
