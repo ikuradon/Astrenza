@@ -182,7 +182,7 @@ Decided by the owner on 2026-12-07 and recorded in plan 4.5:
 | Repost whose target is not stored yet | Fixed-height placeholder |
 | Media without `dim` | 4:3 image, 16:9 video, aspect-fill (for an image, replaced by rows sized to content, owner decision 2026-12-14: decision 0002, "Media boxes") |
 | Gallery grid | 2:1 / 3:2 / 1:1 boxes by count (replaced after the recheck with real content by a 16:9 grid by count and orientation: decision 0002, "Layout policy on real events") |
-| New posts while at the top | Keep the anchor, show an "N new" pill |
+| New posts while at the top | Keep the anchor, show an "N new" pill (superseded: the list follows once the user went to the top, decision 0002 "Following") |
 | Mute added by the user | Dim at once, collapse on the next refresh |
 | Visible-row growth during a fling | Held until the list stops, then applied with compensation (spike fallback) |
 | Any row growth during a fling (M2) | Held while the list decelerates, for all rows, and applied with compensation in the first frame after it stops or a touch begins; rows scrolled into view mid-fling show their pre-growth state until then |

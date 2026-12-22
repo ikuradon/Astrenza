@@ -176,3 +176,9 @@ final class HomeWindowWorld {
     return problems
   }
 }
+
+extension HomeTimelineSource {
+  /// Every post kept unread, the unread range's included wherever the reader is. The pill's `unreadCount` leaves the
+  /// range out once it lies below the reader, so it cannot tell a post kept unread there from one that was lost.
+  var keptUnread: Int { unread.unreadCount + spanUnreadCount + unread.rangeCount }
+}

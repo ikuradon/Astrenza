@@ -81,7 +81,7 @@ struct HomeUnreadAfterFillTests {
     read(Self.scan, source)
     read(row(801), source)
     #expect(source.unread.range == range(801, 550))
-    #expect(source.unreadCount == 99 + 250)
+    #expect(source.keptUnread == 99 + 250)
     return source
   }
 
@@ -95,25 +95,25 @@ struct HomeUnreadAfterFillTests {
     let source = try readUpPastTheScanRow(mutant: mutant)
     tapScan(source)
     #expect(!source.unreadOnBothSides(keeping: row(550)))
-    #expect(source.unreadCount == 99 + 250, "the fill read posts")
+    #expect(source.keptUnread == 99 + 250, "the fill read posts")
     report(row(555), keeping: row(550), source)
     if mutant != nil {
-      #expect(source.unreadCount == 99 + 4, "the mutant kept the range above the reader")
+      #expect(source.keptUnread == 99 + 4, "the mutant kept the range above the reader")
       return
     }
     #expect(source.unread.range == range(801, 555))
-    #expect(source.unreadCount == 99 + 245)
+    #expect(source.keptUnread == 99 + 245)
     read(556...650, source)
-    #expect(source.unreadCount == 99 + 150)
+    #expect(source.keptUnread == 99 + 150)
     let position = try #require(source.savedPosition)
     #expect(position.post == all[900 - 650].id)
     #expect(position.unreadRange == range(801, 650))
     let relaunched = try world.open(saved: position)
     read(row(650), relaunched)
-    #expect(relaunched.unreadCount == 99 + 150)
+    #expect(relaunched.keptUnread == 99 + 150)
     read(row(651), relaunched)
     #expect(relaunched.unread.range == range(801, 651))
-    #expect(relaunched.unreadCount == 99 + 149)
+    #expect(relaunched.keptUnread == 99 + 149)
     #expect(try world.windowProblems(source).isEmpty)
   }
 
@@ -134,7 +134,7 @@ struct HomeUnreadAfterFillTests {
       return
     }
     #expect(source.unread.range == range(701, 555))
-    #expect(source.unreadCount == 99 + 145)
+    #expect(source.keptUnread == 99 + 145)
     #expect(try world.windowProblems(source).isEmpty)
   }
 
@@ -151,7 +151,7 @@ struct HomeUnreadAfterFillTests {
     #expect(!source.unreadOnBothSides(keeping: row(650)))
     report(row(655), keeping: row(650), source)
     #expect(source.unread.range == range(801, 655))
-    #expect(source.unreadCount == 99 + 145)
+    #expect(source.keptUnread == 99 + 145)
     #expect(try world.windowProblems(source).isEmpty)
   }
 
@@ -167,7 +167,7 @@ struct HomeUnreadAfterFillTests {
     report(row(555), keeping: row(550), source)
     #expect(source.unread.range == nil)
     #expect(source.unread.marker == order(555))
-    #expect(source.unreadCount == 345)
+    #expect(source.keptUnread == 345)
     #expect(try world.windowProblems(source).isEmpty)
   }
 
@@ -207,7 +207,7 @@ struct HomeUnreadAfterFillTests {
     guard mutant == nil else { return }
     read(row(801), source)
     #expect(source.unread.range == range(801, 550))
-    #expect(source.unreadCount == 99 + 250)
+    #expect(source.keptUnread == 99 + 250)
     #expect(try world.windowProblems(source).isEmpty)
   }
 
@@ -223,7 +223,7 @@ struct HomeUnreadAfterFillTests {
     #expect(source.unread.range == range(801, 550))
     read(row(655), source)
     #expect(source.unread.range == range(801, 550))
-    #expect(source.unreadCount == 99 + 250)
+    #expect(source.keptUnread == 99 + 250)
     #expect(source.savedPosition?.post == all[900 - 655].id)
   }
 

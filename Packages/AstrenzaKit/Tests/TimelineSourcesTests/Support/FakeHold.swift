@@ -21,6 +21,8 @@ final class FakeHold: TimelineGrowthHold {
   /// How many screens below the reader every row is (`nil`: no list geometry).
   var distance: Double?
   func screens(to row: TimelineRowID) -> Double? { distance }
+  /// The list rests at its top and scrolls to new posts.
+  var isFollowing = false
   /// A jump ends the deceleration (the next poll reports the momentum's end).
   func stopMomentum() { decelerating = false }
   /// The rows the resolvers serve (none: no list geometry).

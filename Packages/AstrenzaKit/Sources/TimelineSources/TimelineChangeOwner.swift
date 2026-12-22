@@ -50,20 +50,17 @@ public struct WaitingLateChange<Change: TimelineLateChange> {
   let position: TimelineLatePosition
 }
 
-/// Who wrote a row, for the new posts pill's avatars: the synthetic generator's author number, or a real author's
-/// public key.
+/// Who wrote a row, for the placeholder colour of the avatar: the synthetic generator's author number, or a real
+/// author's public key.
 public enum TimelineAuthorIdentity: Hashable, Sendable {
   case synthetic(Int)
   case publicKey(PublicKey)
-
-  /// The most authors of new posts the pill shows (`TimelinePendingPill`) and the change owner keeps.
-  public static let maximumNewPostAuthors = 3
 }
 
 /// The one owner of a source's waiting work (decision 0002: "held late inserts and removals have one owner on the
-/// source side, which asks the list for positions, like the growth hold"): the momentum hold's held changes, the late
-/// inserts and removals waiting under rule R11, and the "N new" count with its authors. A source keeps one and calls
-/// it from its tick; the rules live here, so every source applies them the same way.
+/// source side, which asks the list for positions, like the growth hold"): the momentum hold's held changes, and the
+/// late inserts and removals waiting under rule R11. A source keeps one and calls it from its tick; the rules live
+/// here, so every source applies them the same way.
 ///
 /// Momentum hold (plan 4.5 c, decision 0002 "Hold"): what the list holds (`TimelineGrowthHold.holds(_:)`,
 /// `holdsStructure()`) waits here and is released, in hold order and logged as one release, in the first tick after
@@ -98,15 +95,8 @@ public final class TimelineChangeOwner<Work: TimelineHeldWork, Late: TimelineLat
   @ObservationIgnored public private(set) var lateLog = LateChangeLog()
   /// Rows removed in this tick and where late inserts below them moved (`retargetLateInserts`).
   @ObservationIgnored private var lateRetargets: [TimelineRowID: TimelineRowID?] = [:]
-  /// Rows that waiting late changes would insert or remove ("N waiting").
+  /// Rows that waiting late changes would insert or remove.
   public private(set) var waitingLateCount = 0
-
-  // MARK: New posts
-
-  /// Posts inserted above the reading position and not acknowledged ("N new"): counted when they arrive, held or not.
-  public private(set) var newPostsCount = 0
-  /// Authors of the shown new posts, newest first, each once, at most `TimelineAuthorIdentity.maximumNewPostAuthors`.
-  public private(set) var newPostAuthors: [TimelineAuthorIdentity] = []
 
   public init() {}
 
@@ -265,30 +255,5 @@ public final class TimelineChangeOwner<Work: TimelineHeldWork, Late: TimelineLat
   private func updateWaitingLateCount() {
     let count = waitingLate.reduce(0) { $0 + ($1.change.insertedCount ?? 1) }
     if waitingLateCount != count { waitingLateCount = count }
-  }
-
-  // MARK: New posts
-
-  /// Counts posts newer than the newest shown post when they arrive (held or not).
-  public func countNewPosts(_ count: Int) {
-    newPostsCount += count
-  }
-
-  /// Counted posts that will never be shown (deleted while their top insert was held).
-  func uncountNewPosts(_ count: Int) {
-    newPostsCount = max(0, newPostsCount - count)
-  }
-
-  /// Authors of posts just inserted above all others, newest first: they go before the ones noted earlier; each
-  /// author once, at most `TimelineAuthorIdentity.maximumNewPostAuthors`.
-  public func noteNewPostAuthors(_ authors: [TimelineAuthorIdentity]) {
-    var seen = Set<TimelineAuthorIdentity>()
-    let merged = (authors + newPostAuthors).filter { seen.insert($0).inserted }
-    newPostAuthors = Array(merged.prefix(TimelineAuthorIdentity.maximumNewPostAuthors))
-  }
-
-  public func acknowledgeNewPosts() {
-    newPostsCount = 0
-    newPostAuthors = []
   }
 }

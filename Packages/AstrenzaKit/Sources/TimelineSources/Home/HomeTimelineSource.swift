@@ -9,7 +9,7 @@ import TimelineRows
 /// The home timeline on real data (decision 0002, M2b-6b): a `TimelineSource` over the materializer
 /// (`HomeMaterializer`), fed the first page from the store and then every batch the store inserts. Changes apply
 /// once per display frame, under the same rules as every source (`TimelineChangeOwner`):
-/// - a post newer than every accepted post is a top insert, held during a momentum and counted in "N new";
+/// - a post newer than every accepted post is a top insert, held during a momentum and counted as unread;
 /// - a post landing between shown posts is a late insert, and a stored deletion of a shown post is a late removal,
 ///   both waiting under rule R11 while their position is on screen; a deletion of a post that still waits leaves it
 ///   out of what applies;
@@ -31,13 +31,11 @@ public final class HomeTimelineSource: TimelineSource {
       read(readingAnchor)
     }
   }
-  /// The count behind the unread badge and "N new" (`HomeUnread`).
+  /// The count behind the pill (`HomeUnread`).
   @ObservationIgnored var unread = HomeUnread()
-  /// Posts above the read marker, shown or held (the unread badge, "↑ N").
+  /// The unread posts above the reader, shown or held (the pill, "↑ N").
   public private(set) var unreadCount = 0
-  /// The unread posts that arrived as top posts since "N new" was last acknowledged.
-  public private(set) var newPostsCount = 0
-  /// The unread badge was tapped: the next tick that holds no top insert jumps to the newest post.
+  /// The pill was tapped: the next tick that holds no top insert jumps to the newest post.
   @ObservationIgnored var jumpRequested = false
   /// The post to save for the last reading position the list reported: the post itself, or for a row that is not saved
   /// (a gap row) the post `placedPost(near:)` picked then.
@@ -267,27 +265,18 @@ public final class HomeTimelineSource: TimelineSource {
   }
   public func didApplyScroll(_ id: Int) {}
 
-  /// Counts again (`HomeUnread.recount`) and publishes the counts, with the span's and the unread range's; with
-  /// nothing new, the pill's avatars go too. A screen that counts no unread posts counts nothing.
+  /// Counts again (`HomeUnread.recount`) and publishes the count, with the span's and the unread range's. A screen that
+  /// counts no unread posts counts nothing.
   func recount() {
     guard screen.countsUnread else { return }
     unread.recount(rows.lazy.map { self.order($0.id) })
-    let count = unread.unreadCount + spanUnreadCount + unread.rangeCount
+    let count = unread.unreadCount + spanUnreadCount + unread.rangeCountAbove
     if unreadCount != count { unreadCount = count }
-    if newPostsCount != unread.newCount { newPostsCount = unread.newCount }
-    if unread.newCount == 0, !changes.newPostAuthors.isEmpty { changes.acknowledgeNewPosts() }
   }
 
-  // MARK: New posts, R11 and refresh
+  // MARK: R11 and refresh
 
-  public var newPostAuthors: [TimelineAuthorIdentity] { changes.newPostAuthors }
   public var waitingLateCount: Int { changes.waitingLateCount }
-  public var showsPill: Bool { screen.countsUnread }
-  public func acknowledgeNewPosts() {
-    unread.acknowledge()
-    changes.acknowledgeNewPosts()
-    recount()
-  }
   public func showWaitingChanges() { changes.showWaitingChanges() }
   public var showsWaitingRequested: Bool { changes.showsWaitingRequested }
   public var hasUnappliedChanges: Bool { !pending.isEmpty || changes.holdsStructure }
@@ -348,6 +337,8 @@ public final class HomeTimelineSource: TimelineSource {
     queueFill(fresh, &work, now: now)
     queueGapRows(&work, now: now)
     retargetWaitingInserts(now: now)
+    // The list follows the new posts, so its rows move in this batch anyway: late posts it holds back go in with them.
+    if !work.top.isEmpty, growthHold?.isFollowing == true { changes.showWaitingChanges() }
     let late =
       changes.releaseLateChanges(
         now: now, hold: growthHold,

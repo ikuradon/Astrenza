@@ -10,10 +10,10 @@ import UIKit
 /// gap loads in the store (one batch), and a Dynamic Type or width rebuild in the controller (`heldRebuild`,
 /// in the same tick, before the batch). Rows scrolled into view mid-fling show their pre-growth state until
 /// then; a fling that reaches the top stops at the rows it had, and held top inserts then apply above the
-/// anchor.
+/// anchor, and scroll in where the list follows (`+Follow`).
 ///
 /// Not held (accepted by the owner, decision 0002): an older page appended below the last row (none exists in
-/// the spike), the "N new" count (no layout: the store counts a top insert on arrival, held or not), and,
+/// the spike), the unread count (no layout: the source counts a top insert on arrival, held or not), and,
 /// because it changes no height a row was shown with, the first measurement of a row that comes within a screen
 /// of the viewport (`ensureMeasured()`), which replaces the layout's estimate before the row is on screen and
 /// only for rows never measured; measured rows are re-measured only while the list rests (`measureAhead()`).
@@ -45,6 +45,7 @@ extension CollectionTimelineController: TimelineGrowthHold {
     }
     trackedAtLastPoll = motion.tracking
     pollTapToken(decelerating: motion.decelerating, tracking: motion.tracking)
+    settleFollow(decelerating: motion.decelerating, tracking: motion.tracking)
     // A late change dropped without a batch ends a pending refresh here (its next tick).
     endRefreshingWhenShown()
     // The latch's own bound ends a closing band whose list rests, whatever UIKit reported: the app sent to the
@@ -57,6 +58,8 @@ extension CollectionTimelineController: TimelineGrowthHold {
     trimEndSpace()
     // A rebuild held during the hold applies once the list no longer coasts, before the store's batch.
     if let heldRebuild, !momentum.isHolding, !isDecelerating { rebuild(to: heldRebuild) }
+    followNewest()
+    showLoadEnds()
     return release
   }
 

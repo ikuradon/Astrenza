@@ -13,7 +13,7 @@ public enum HomeTimelineMutant: String, Sendable {
   case boundsFollowDeletions
   /// A card shrinks by 40 pt when its lookup ends "not found", announced as content-only.
   case notFoundCardShrinks
-  /// The read marker does not follow the reading position: the unread badge and "N new" ignore reading up.
+  /// The read marker does not follow the reading position: the unread count ignores reading up.
   case unreadIgnoresReading
   /// A relaunch restores the post right below the saved one, at the saved offset.
   case restoreOffByOne

@@ -18,8 +18,8 @@ import TimelineSources
   /// a refresh stores its posts in two batches, newer first, as two relays answering apart do) or
   /// `account-late-refresh` (one confirmed, and a refresh ends with nothing stored, its posts coming from the live
   /// stream 100 ms later) or `account-bounce-refresh` (the same, with a 0.3 s refresh, which ends during the pull's
-  /// bounce) or `account-early-refresh` (as `account-late-refresh`, and two posts stored 0.45 s in). A launch runs
-  /// discovery first in these modes; in `account-snapshot` it starts from a stored discovery result whose background
+  /// bounce) or `account-live` (the same, its posts coming 3 s after the refresh) or `account-early-refresh` (as
+  /// `account-late-refresh`, and two posts stored 0.45 s in). A launch runs discovery first in these modes; in `account-snapshot` it starts from a stored discovery result whose background
   /// discovery never ends, in `account-no-snapshot` it has none and its discovery never ends (the loading card stays),
   /// and in `account-swap` the background discovery ends `FixtureTimeline.swapSeconds` after the home sync started with
   /// one more follow, whose stored posts are newer than every other (`FixtureTimeline.swapped`).
@@ -146,9 +146,9 @@ import TimelineSources
   /// A sync that answers at once with the synthetic states of `FixtureData`, or whose discovery stays on the account's
   /// lists. A refresh takes five seconds, then stores the next synthetic posts (`FixtureTimeline.refreshed`) in one
   /// batch, or in two a second apart, newer first (`splitRefresh`), and marks their end as the sync does (an empty
-  /// batch). With `lateRefresh` it takes that long, marks its end first with nothing stored, and stores its posts
-  /// `FixtureTimeline.lateRefreshDelay` later, as the live stream brings a post just after a refresh found nothing (its
-  /// first run storing its early posts before it waits).
+  /// batch). With `lateRefresh` it takes that long, marks its end first with nothing stored, and stores its posts its
+  /// `delay` later, as the live stream brings a post after a refresh found nothing (its first run storing its early posts
+  /// before it waits).
   actor FixtureSync: AccountSync {
     private let account: PublicKey
     private let store: FixtureEventStore
@@ -238,10 +238,10 @@ import TimelineSources
       try? await Task.sleep(for: lateRefresh?.length ?? FixtureTimeline.refreshLength)
       refreshes += 1
       let posts = FixtureTimeline.refreshed(refreshes)
-      if lateRefresh != nil {
+      if let lateRefresh {
         let number = mark()
         Task {
-          try? await Task.sleep(for: FixtureTimeline.lateRefreshDelay)
+          try? await Task.sleep(for: lateRefresh.delay)
           self.stored(posts)
         }
         return number

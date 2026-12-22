@@ -11,10 +11,10 @@ extension TimelineStore {
   /// What happened to each tagged late change.
   var lateLog: LateChangeLog { changes.lateLog }
 
-  /// Rows that late inserts and removals waiting under rule R11 would insert or remove ("N waiting").
+  /// Rows that late inserts and removals waiting under rule R11 would insert or remove.
   var waitingLateCount: Int { changes.waitingLateCount }
 
-  /// The user asks to see every waiting late change (indicator tap, pull-to-refresh): they apply in the next tick
+  /// The user asks to see every waiting late change (pull-to-refresh): they apply in the next tick
   /// whose batch is not held by a momentum, compensated so the post being read does not move.
   func showWaitingChanges() {
     changes.showWaitingChanges()

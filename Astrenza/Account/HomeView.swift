@@ -1,7 +1,7 @@
 import SwiftUI
 import Sync
 
-/// The Home tab: the home timeline (`HomeTimelineModel`), with "N new" and pull-to-refresh. The sync's status lives in
+/// The Home tab: the home timeline (`HomeTimelineModel`), with the unread pill and pull-to-refresh. The sync's status lives in
 /// the diagnostics (toolbar); a sync problem, a pause or a store that cannot be read shows in a banner over the bottom
 /// of the timeline, an overlay that changes no row's layout (decision 0002, M2b-6b).
 struct HomeView: View {
@@ -61,6 +61,7 @@ struct HomeView: View {
     .navigationBarTitleDisplayMode(.inline)
     .onAppear { model.appeared() }
     .onDisappear { model.disappeared() }
+    .task { await model.savePositionWhileShown() }
     // The reading position is saved when the app leaves the foreground (UX-2); a follows swap that waits rebuilds the
     // timeline once the app is in the background.
     .onChange(of: scenePhase) { _, phase in

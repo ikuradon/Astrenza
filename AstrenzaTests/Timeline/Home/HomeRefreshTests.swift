@@ -97,7 +97,7 @@ struct HomeRefreshTests {
     // refreshing. A control ended at the top would take the list back to the content's top over the new posts.
     #expect(sim.collectionView.refreshControl !== pulled.control, "the control ended at the list's top")
     #expect(sim.collectionView.contentOffset.y >= -sim.collectionView.adjustedContentInset.top, "\(sim.state())")
-    #expect(pulled.source.newPostsCount == 2, "the pill counts \(pulled.source.newPostsCount)")
+    #expect(pulled.source.unreadCount == 2, "the pill counts \(pulled.source.unreadCount)")
     #expect(pulled.source.readingAnchor?.rowID == pulled.top)
     for post in fresh {
       let row = HomeTimelineSource.rowID(post.id)
@@ -138,7 +138,7 @@ struct HomeRefreshTests {
     #expect(abs(offset - pulled.spinning) <= ContainerSimulation.threshold, "the post moved: \(sim.state())")
     #expect(sim.collectionView.refreshControl !== pulled.control, "the control ended at the list's top")
     #expect(pulled.source.readingAnchor?.rowID == older)
-    #expect(pulled.source.newPostsCount == 1, "the pill counts \(pulled.source.newPostsCount)")
+    #expect(pulled.source.unreadCount == 1, "the pill counts \(pulled.source.unreadCount)")
     #expect(sim.violations.isEmpty, "\(sim.violations.map(\.description))")
   }
 
@@ -154,7 +154,7 @@ struct HomeRefreshTests {
     #expect(abs(offset - pulled.spinning) <= ContainerSimulation.threshold, "\(sim.state())")
     sim.step()
     #expect(!pulled.control.isRefreshing, "the control kept spinning")
-    #expect(pulled.source.newPostsCount == 0)
+    #expect(pulled.source.unreadCount == 0)
   }
 
   /// A refresh that brings nothing, or only a post that waits under R11, ends at the list's top, and UIKit closes the
@@ -200,7 +200,7 @@ struct HomeRefreshTests {
       #expect(rested, "the post being read moved: \(sim.state())")
       #expect((sim.offset(of: row) ?? 0) < 0, "the new post is below the ruler")
       #expect(pulled.source.readingAnchor?.rowID == pulled.top)
-      #expect(pulled.source.newPostsCount == 1, "the pill counts \(pulled.source.newPostsCount)")
+      #expect(pulled.source.unreadCount == 1, "the pill counts \(pulled.source.unreadCount)")
       #expect(pulled.source.waitingLateCount == (refresh == .lateOnly ? 1 : 0), "\(sim.state())")
       #expect(sim.violations.isEmpty, "\(sim.violations.map(\.description))")
     } else {
@@ -234,7 +234,7 @@ struct HomeRefreshTests {
     sim.idle(5)
     #expect(pulled.source.index(of: HomeTimelineSource.rowID(fresh[0].id)) != nil, "the held rows did not land")
     #expect(!pulled.control.isRefreshing, "the control kept spinning")
-    #expect(pulled.source.newPostsCount == 2)
+    #expect(pulled.source.unreadCount == 2)
     #expect(sim.violations.isEmpty, "\(sim.violations.map(\.description))")
   }
 

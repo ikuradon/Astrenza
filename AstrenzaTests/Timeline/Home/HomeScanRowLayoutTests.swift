@@ -26,7 +26,13 @@ struct HomeScanRowLayoutTests {
       cache.measure(TimelineRowModel(id: HomeTimelineSource.scanRowID, content: .homeScan($0)))
     }
     let gap = HomeGap(range: 100...200, load: .idle)
-    let gapHeight = cache.measure(TimelineRowModel(id: HomeGap.rowID(lowerBound: 100), content: .homeGap(gap)))
+    let gapHeights = [HomeLoadEnd.newer, .older].map { end in
+      let row = TimelineRowModel(id: HomeGap.rowID(lowerBound: 100), content: .homeGap(gap))
+      row.loadEnd = end
+      return cache.measure(row)
+    }
+    let gapHeight = gapHeights[0]
+    #expect(Set(gapHeights).count == 1, "the arrow changes the gap row's height: \(gapHeights)")
     #expect(Set(heights) == [gapHeight], "width \(width), \(size): \(zip(Self.states, heights).map { "\($0) \($1)" })")
   }
 

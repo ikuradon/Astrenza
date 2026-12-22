@@ -18,9 +18,9 @@ extension HomeWindowUnreadTests {
     let position = saved(801, range: HomeUnreadRange(upper: order(801), lower: order(550)))
     let source = try world.open(saved: position)
     #expect(source.heldPosition == position)
-    #expect(source.unreadCount == 99 + 250)
+    #expect(source.keptUnread == 99 + 250)
     read(row(800), source)
-    #expect(source.unreadCount == 99 + 250)
+    #expect(source.keptUnread == 99 + 250)
     #expect(source.unread.range == position.unreadRange)
     #expect(source.savedPosition == position)
 
@@ -36,12 +36,12 @@ extension HomeWindowUnreadTests {
     tick(rebuilt)
     #expect(rebuilt.unread.range == position.unreadRange)
     #expect(rebuilt.savedPosition == position)
-    #expect(rebuilt.unreadCount == 99 + 250)
+    #expect(rebuilt.keptUnread == 99 + 250)
 
     source.restoredReferenceEnded(.touch)
     tick(source)
     #expect(source.unread.range == HomeUnreadRange(upper: order(800), lower: order(550)))
-    #expect(source.unreadCount == 99 + 249)
+    #expect(source.keptUnread == 99 + 249)
     #expect(try world.windowProblems(source).isEmpty)
   }
 
@@ -68,7 +68,7 @@ extension HomeWindowUnreadTests {
     world.answer(rebuilt)
     tick(rebuilt)
     read(row(800), rebuilt)
-    #expect(rebuilt.unreadCount == 99 + 250)
+    #expect(rebuilt.keptUnread == 99 + 250)
     #expect(rebuilt.unread.range == position.unreadRange)
     #expect(rebuilt.savedPosition == position)
     rebuilt.restoredReferenceEnded(.touch)
@@ -80,11 +80,11 @@ extension HomeWindowUnreadTests {
   mutating func aTakenOverFallbackKeepsTheSideTheReaderEntersFrom(restores: Bool, mutant: HomeTimelineMutant?) throws {
     let rebuilt = try takeOverAFallbackInsideTheRange(restores: restores, mutant: mutant)
     if mutant != nil {
-      #expect(rebuilt.unreadCount == 99, "the mutant moved the upper end: the check proves nothing")
+      #expect(rebuilt.keptUnread == 99, "the mutant moved the upper end: the check proves nothing")
       return
     }
     #expect(rebuilt.unread.range == HomeUnreadRange(upper: order(800), lower: order(550)))
-    #expect(rebuilt.unreadCount == 99 + 249)
+    #expect(rebuilt.keptUnread == 99 + 249)
     #expect(rebuilt.savedPosition?.unreadRange == rebuilt.unread.range)
     #expect(try world.windowProblems(rebuilt).isEmpty)
   }

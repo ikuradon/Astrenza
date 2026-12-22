@@ -12,10 +12,7 @@ import TimelineSpikeKit
 ///   committed): heights of changed rows are re-measured, inserts and removals are applied without
 ///   animation, and `contentOffset` is shifted so the anchor row keeps its offset from the ruler.
 ///
-/// The new and waiting posts pill (`TimelinePendingPill`) overlays the list (no layout change): its tap acknowledges
-/// the new posts and shows the late inserts and removals waiting under rule R11, compensated so the post being read
-/// does not move. It hides while the user scrolls the list down. The unread badge (`TimelineUnreadBadge`) overlays the
-/// top right the same way; its tap jumps to the newest post.
+/// The unread pill (`TimelineUnreadPill`) overlays the top right (no layout change): its tap goes to the newest post.
 struct CollectionTimelineList: View {
   let source: any TimelineSource
   @Environment(\.dynamicTypeSize) private var dynamicTypeSize
@@ -31,22 +28,9 @@ struct CollectionTimelineList: View {
       openMedia: openMedia, scrollDirection: scrollDirection, overlayTarget: overlayTarget
     )
     .accessibilityIdentifier("timeline.list")
-    .overlay(alignment: .top) {
-      if source.showsPill {
-        TimelinePendingPill(
-          newCount: source.newPostsCount, waitingCount: source.waitingLateCount, authors: source.newPostAuthors,
-          hidden: scrollDirection.isScrollingDown
-        ) {
-          overlayTarget.list?.pendingPillTapped()
-        }
-      }
-    }
     .overlay(alignment: .topTrailing) {
-      TimelineUnreadBadge(
-        unread: TimelineUnreadBadge.shownCount(unread: source.unreadCount, new: source.newPostsCount),
-        hidden: scrollDirection.isScrollingDown
-      ) {
-        overlayTarget.list?.unreadBadgeTapped()
+      TimelineUnreadPill(unread: source.unreadCount, hidden: scrollDirection.isScrollingDown) {
+        overlayTarget.list?.unreadPillTapped()
       }
     }
   }

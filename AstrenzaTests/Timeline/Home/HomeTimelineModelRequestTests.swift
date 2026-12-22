@@ -188,6 +188,28 @@ struct HomeTimelineModelRequestTests {
     #expect(try positions.homePosition() == saved)
   }
 
+  /// While Home stays on screen the reading position is saved at every step it changed in, and only then.
+  @Test func theReadingPositionIsSavedWhileHomeStaysOnScreen() async throws {
+    let positions = HeldHomePosition()
+    backend.positions = positions
+    let read = note(bob, 200)
+    backend.timelineStore = RecordingStore([note(alice, 300), read, note(alice, 100)])
+    let (session, _) = try await homeSession()
+    let model = HomeTimelineModel(session: session)
+    let (task, shown) = await running(model)
+    defer { task.cancel() }
+    let source = try #require(shown)
+    source.readingAnchor = TimelineAnchor(rowID: HomeTimelineSource.rowID(read.id), offset: -12)
+    var steps = 0
+    await model.savePositionWhileShown {
+      steps += 1
+      if steps > 3 { throw CancellationError() }
+    }
+    await eventually { positions.log.contains("saved") }
+    #expect(try positions.homePosition() == source.savedPosition)
+    #expect(positions.log.filter { $0 == "saving" }.count == 1, "an unchanged position was written again")
+  }
+
   /// Another tab shown and Home shown again: the timeline keeps its source, so the list and its reading position stay,
   /// and the sync is neither restarted nor asked to start again. Leaving saves the reading position.
   @Test func leavingHomeForAnotherTabKeepsTheTimelineAndTheSync() async throws {

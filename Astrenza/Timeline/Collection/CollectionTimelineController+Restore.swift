@@ -50,6 +50,10 @@ extension CollectionTimelineController {
     ensureMeasured()
     place()
     if holds { restoredReference = placed }
+    // A restored place never follows, also at the top (a relaunch); the pill's jump is the user's move there.
+    endFollowing()
+    movedByUser = jumpsToNewest && !holds
+    jumpsToNewest = false
     if placed != Reference(id: anchor.rowID, offset: anchor.offset) {
       log("restoreShowsAPost", delta: placed.offset - anchor.offset, rows: [placed.id])
     }

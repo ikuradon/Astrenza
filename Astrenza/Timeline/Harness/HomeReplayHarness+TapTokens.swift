@@ -187,7 +187,7 @@ import TimelineSources
         let list = ProbeGeometry.listScrollView(in: window, viewport: viewport)?.delegate
           as? CollectionTimelineController
       else { return "no list whose unread badge the reader taps" }
-      list.unreadBadgeTapped()
+      list.unreadPillTapped()
       let jumped = await wait(timeout: 3) {
         guard let newest = source.rowIDs.first(where: { source.post($0) != nil }) else { return false }
         return source.pendingRestore == nil && source.readingAnchor?.rowID == newest && source.unreadCount == 0
