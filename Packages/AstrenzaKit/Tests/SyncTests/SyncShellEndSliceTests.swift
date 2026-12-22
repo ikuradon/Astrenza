@@ -12,7 +12,7 @@ import Testing
 
 /// A slice of the end of the home timeline on the sync shell (decision 0002, "End slices"): `loadOlder` asks the relays
 /// for it and returns once it ended, after what it stored, with the posts the store holds in it; the home floor is
-/// published; a slice the sync's stop cuts off moves nothing, and one asked beside a resume ends busy.
+/// published; a slice the sync's stop cuts off moves nothing, and one asked beside a resume waits for it.
 @Suite(.serialized, .hangCap)
 struct SyncShellEndSliceTests {
   typealias Fix = SyncFixtures
@@ -46,7 +46,7 @@ struct SyncShellEndSliceTests {
   }
 
   /// Relay A stops answering once the start's pages ended: the slice runs until the sync stops, and then says only
-  /// that. (A relay silent from the start would keep the start's resume running, and the slice would end busy.)
+  /// that. (A relay silent from the start would keep the start's resume running, and the slice would wait for it.)
   @Test func aSliceTheSyncStopsMovesNothing() async throws {
     let bed = try SyncWorld.make()
     await bed.discoverAndStart()
@@ -59,15 +59,51 @@ struct SyncShellEndSliceTests {
     #expect(result.askedDownTo == nil)
   }
 
-  /// Relay A never answers, so the start's resume keeps running: a slice asked then returns at once, busy, having sent
-  /// nothing and moved nothing.
-  @Test func aSliceAskedWhileTheStartsResumeRunsEndsBusy() async throws {
+  /// Relay A holds its answers, so the start's resume keeps running: a slice asked then sends nothing, waits for the
+  /// resume, and is asked once it ended.
+  @Test func aSliceAskedWhileTheStartsResumeRunsWaitsForIt() async throws {
     let bed = try SyncWorld.make(configure: [Fix.relayA: { $0.neverAnswer = true }])
     await bed.discoverAndStart()
-    let result = await bed.sync.loadOlder(through: Self.through, span: 3600, tapped: true)
-    #expect(result.outcome == .waiting(.busy))
-    #expect(!result.sent)
-    #expect(result.askedDownTo == nil)
+    #expect(await bed.state.resuming)
+    let slice = Task { await bed.sync.loadOlder(through: Self.through, span: 3600, tapped: true) }
+    guard await spin(until: { await bed.sync.machine?.endSlices.count == 1 }) else { return }
+    await bed.settle()
+    #expect(await bed.sync.machine?.isLoadingOlder == false, "the slice does not page beside the resume")
+    await bed.answerHeld(on: Fix.relayA)
+    guard await spin(until: { await bed.sync.machine?.endSlices.count == 2 }) else { return }
+    await bed.settle()
+    let result = await slice.value
+    #expect(result.outcome == .answered(holes: false, cut: false), "\(result.outcome)")
+    #expect(result.askedDownTo == Self.through - 3600)
+  }
+
+  /// Relay A has one slot, so its stream makes way for the first slice and pages the seconds it was away afterwards.
+  /// The next slice, asked while that page runs, is answered too, without a pause of the end.
+  @Test func aSliceAskedWhileAOneSlotRelaysStreamCatchesUpIsAnswered() async throws {
+    let bed = try SyncWorld.make(configure: [Fix.relayA: { $0.maxSubscriptions = 1 }])
+    bed.fetcher.set(RelayInformationDocument(maxSubscriptions: 1), for: Fix.relayA)
+    await bed.discoverAndStart()
+    let hold = { bed.network.state.withLock { $0.relays[Fix.relayA]?.config.neverAnswer = true } }
+    hold()
+    let first = Task { await bed.sync.loadOlder(through: Self.through, span: 3600, tapped: true) }
+    guard await spin(until: { await bed.sync.machine?.endSlices.count == 1 }) else { return }
+    await bed.settle()
+    await bed.advance(by: .seconds(5))
+    while await bed.sync.machine?.isLoadingOlder == true {
+      let answers = bed.network.answerHeld(on: Fix.relayA)
+      hold()
+      await bed.deliver(answers)
+      await bed.settle()
+    }
+    #expect(await first.value.outcome == .answered(holes: false, cut: false))
+    #expect(await bed.state.resuming, "the page for the stream's seconds runs")
+    let second = Task { await bed.sync.loadOlder(through: Self.through - 3601, span: 3600, tapped: true) }
+    guard await spin(until: { await bed.sync.machine?.endSlices.count == 2 }) else { return }
+    await bed.answerHeld(on: Fix.relayA)
+    guard await spin(until: { await bed.sync.machine?.endSlices.count == 3 }) else { return }
+    await bed.settle()
+    let result = await second.value
+    #expect(result.outcome == .answered(holes: false, cut: false), "\(result.outcome)")
   }
 
   /// The list shows a post at the slice's upper second: the slice asks that second again, and counts only the posts

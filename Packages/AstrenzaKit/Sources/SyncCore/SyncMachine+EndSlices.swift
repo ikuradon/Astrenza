@@ -55,8 +55,9 @@ extension SyncMachine {
     }
   }
 
-  /// A resume pages, waits for the resume budget, or waits for retention.
-  var resumeRuns: Bool {
+  /// A resume pages, waits for the resume budget, or waits for retention. A slice asked meanwhile may end busy; the
+  /// shell asks it again once this is false (`Sync.loadOlder`).
+  public var resumeRuns: Bool {
     isResuming || held.contains { $0.purpose == .resume }
   }
 

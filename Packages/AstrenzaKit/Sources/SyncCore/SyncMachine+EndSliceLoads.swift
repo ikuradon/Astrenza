@@ -20,16 +20,25 @@ extension SyncMachine {
   }
 
   /// A running slice goes on only while nothing it must give way to runs: an untapped one stops once the path is costly
-  /// or mobile data mode is on, any one once other work runs or waits on a relay it needs (`busy(for:)`). Run before a
-  /// replan, so the slice is stopped, not answered by the parts the new plan leaves it.
+  /// or mobile data mode is on, any one once other work runs or waits on a relay it still has work on (`busy(for:)`,
+  /// `relaysLeft(of:)`). Not on every relay it asked: where its part ended, a one-slot relay's stream goes out again,
+  /// and the page for the seconds it was away would stop the slice everywhere else. Run before a replan, so the slice
+  /// is stopped, not answered by the parts the new plan leaves it.
   mutating func stopSlicesThatMayNotGoOn(_ output: inout [SyncCommand]) {
     for running in endSlices.running where running.stoppedFor == nil && isFilling(running.fill) {
       if let wait = costWait(for: running) {
         stopSlice(running.fill, for: wait, &output)
-      } else if busy(for: running.asked) {
+      } else if busy(for: relaysLeft(of: running.fill)) {
         stopSlice(running.fill, for: .busy, &output)
       }
     }
+  }
+
+  /// The relays where the fill still pages, holds a piece for retention or has one waiting.
+  private func relaysLeft(of fill: Int) -> Set<RelayURL> {
+    Set(ranges.values.filter { $0.fills.contains(fill) }.map(\.relay))
+      .union(held.filter { $0.fills.contains(fill) }.map(\.relay))
+      .union(fillQueues.values.filter { !$0.waiting.isEmpty && $0.fills.contains(fill) }.map(\.relay))
   }
 
   /// Stops slice fill `fill` for `wait`: its ranges end keeping what their answered pages proved, its held pieces and
