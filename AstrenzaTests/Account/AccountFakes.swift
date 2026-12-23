@@ -125,11 +125,6 @@ actor FakeSync: AccountSync {
     heldFills = []
   }
 
-  func setHoldFills(_ hold: Bool) { holdFills = hold }
-  func setHoldNextStates(_ hold: Bool) { holdNextStates = hold }
-
-  func setAuthors(_ authors: [PublicKey]?) { self.authors = authors }
-  func setHoldRefreshes(_ hold: Bool) { holdRefreshes = hold }
   func homeAuthors() -> [PublicKey]? { authors }
   func lookUpProfiles(_ authors: [PublicKey]) -> Set<PublicKey> { [] }
   /// The note lookups asked for, with whether a tap allowed the full plan; every note fails.
@@ -145,8 +140,8 @@ actor FakeSync: AccountSync {
   var otherAnswers: [QueryAnswer] = []
   /// What a relay holds: a posts query by tags brings what matches it of these, instead of the next answer.
   var relayPosts: [Event]?
-  /// How the next posts queries by tags end; none left: complete.
-  var tagEnds: [QueryEnd] = []
+  /// The account's own relays as Mentions asks them, one relay a query.
+  var inbox: [RelayURL: InboxRelay] = [:]
   /// The queries asked, in order.
   private(set) var queries: [(spec: QuerySpec, readsLocal: Bool)] = []
   /// What `queryCoverage` answers; when a silent relay is left out, `coveredByTheOthers` if set.
@@ -155,7 +150,6 @@ actor FakeSync: AccountSync {
   private(set) var coverageReads = 0
   /// Where the answers' events are also written, as the sync's store would before it announces them.
   var answerStore: RecordingStore?
-  func setAnswerStore(_ store: RecordingStore) { answerStore = store }
   /// When set, each query waits for `finishQueries()` before it answers.
   var holdQueries = false
   private var heldQueries: [CheckedContinuation<Void, Never>] = []
@@ -179,13 +173,17 @@ actor FakeSync: AccountSync {
   }
 
   private func answer(_ spec: QuerySpec, _ continuation: AsyncStream<QueryUpdate>.Continuation) async {
-    if holdQueries { await withCheckedContinuation { heldQueries.append($0) } }
+    let relay = spec.asksAgain ? spec.relays?.first : nil
+    if holdQueries || relay.map({ inbox[$0]?.isSlow ?? false }) ?? false {
+      await withCheckedContinuation { heldQueries.append($0) }
+    }
     let posts = spec.kinds.contains(1)
     var answer = QueryAnswer()
-    if posts, let relayPosts, !spec.tags.isEmpty {
+    if let relay {
+      answer = inboxAnswer(spec, relay)
+    } else if posts, let relayPosts, !spec.tags.isEmpty {
       let filter = Filter(kinds: spec.kinds, tagValues: spec.tags, since: spec.since, until: spec.until)
       answer.events = relayPosts.filter(filter.matches)
-      if !tagEnds.isEmpty { answer.end = tagEnds.removeFirst() }
     } else if posts, !postAnswers.isEmpty {
       answer = postAnswers.removeFirst()
     }
@@ -199,6 +197,7 @@ actor FakeSync: AccountSync {
   }
 
   func queryCoverage(_ spec: QuerySpec, leavingOut: Set<RelayURL>) async -> [ClosedRange<Int64>] {
+    if spec.asksAgain, let relay = spec.relays?.first { return inboxCoverage(spec, relay) }
     coverageReads += 1
     if holdCoverage { await withCheckedContinuation { heldCoverage.append($0) } }
     return leavingOut.isEmpty ? covered : coveredByTheOthers ?? covered
@@ -208,17 +207,11 @@ actor FakeSync: AccountSync {
   var holdCoverage = false
   private var heldCoverage: [CheckedContinuation<Void, Never>] = []
   var heldCoverageCount: Int { heldCoverage.count }
-  func setHoldCoverage(_ hold: Bool) { holdCoverage = hold }
   func releaseCoverage() {
     holdCoverage = false
     for waiter in heldCoverage { waiter.resume() }
     heldCoverage = []
   }
-
-  /// The posts queries asked (kind 1 among their kinds).
-  var postQueries: [QuerySpec] { queries.map(\.spec).filter { $0.kinds.contains(1) } }
-
-  func setHoldQueries(_ hold: Bool) { holdQueries = hold }
 
   func finishQueries() {
     holdQueries = false

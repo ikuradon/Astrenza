@@ -36,7 +36,8 @@ extension SyncMachine {
       return kept?.since == interval.since ? nil : .unstored(range.relay)
     case .fetchedTops(let stop):
       let tops = CoverageRecorder.fetchedTops(
-        relay: range.relay, pager: range.pager, since: range.since, until: range.until)
+        relay: range.relay, pager: range.pager, since: range.since, until: range.until,
+        passesFullSeconds: range.plan.passesFullSeconds)
       for top in tops {
         guard queryMutant == .cutRangeDropsTags else {
           _ = record(top)

@@ -4,21 +4,15 @@ import Store
 import StoreCore
 import Synchronization
 
-/// Where an account stands with its mentions, kept on the device.
+/// Where an account stands with its mentions, kept on the device. What its relays were asked for is not in it: that is
+/// the store's coverage of each relay.
 struct MentionMarks: Codable, Sendable, Equatable {
   /// The newest entry the tab showed: the badge counts those above it.
   var seen: TimelineCursor?
-  /// Until when the account's relays were asked for new entries, whole. Not the newest stored one: Home stores the
-  /// follows' replies too.
-  var checked: Int64?
-  /// From when on they were asked, without a stretch left out. What the store holds from before is not all there is.
-  var floor: Int64?
 
-  init(seen: TimelineCursor? = nil, checked: Int64? = nil, floor: Int64? = nil) {
-    (self.seen, self.checked, self.floor) = (seen, checked, floor)
-  }
+  init(seen: TimelineCursor? = nil) { self.seen = seen }
 
-  private enum CodingKeys: String, CodingKey { case seenAt, seenID, checked, floor }
+  private enum CodingKeys: String, CodingKey { case seenAt, seenID }
 
   init(from decoder: any Decoder) throws {
     let values = try decoder.container(keyedBy: CodingKeys.self)
@@ -27,16 +21,12 @@ struct MentionMarks: Codable, Sendable, Equatable {
     {
       seen = TimelineCursor(createdAt: time, id: id)
     }
-    checked = try values.decodeIfPresent(Int64.self, forKey: .checked)
-    floor = try values.decodeIfPresent(Int64.self, forKey: .floor)
   }
 
   func encode(to encoder: any Encoder) throws {
     var values = encoder.container(keyedBy: CodingKeys.self)
     try values.encodeIfPresent(seen?.createdAt, forKey: .seenAt)
     try values.encodeIfPresent(seen?.id.hex, forKey: .seenID)
-    try values.encodeIfPresent(checked, forKey: .checked)
-    try values.encodeIfPresent(floor, forKey: .floor)
   }
 }
 
@@ -69,6 +59,7 @@ final class MemoryMentionMarks: MentionMarkStore {
 
   func mentionMarks(of account: PublicKey) -> MentionMarks? { marks.withLock { $0[account] } }
   func saveMentionMarks(_ marks: MentionMarks, of account: PublicKey) { self.marks.withLock { $0[account] = marks } }
+  func removeAll(of account: PublicKey) { marks.withLock { $0[account] = nil } }
 }
 
 /// Reads and writes the marks off the main actor, in the order they were handed over.
@@ -83,6 +74,6 @@ actor MentionMarkKeeper {
 
   func load() throws -> MentionMarks { try store.mentionMarks(of: account) ?? MentionMarks() }
 
-  /// A mark that could not be written is asked, or counted, again at the next launch.
+  /// A mark that could not be written is counted again at the next launch.
   func save(_ marks: MentionMarks) { try? store.saveMentionMarks(marks, of: account) }
 }

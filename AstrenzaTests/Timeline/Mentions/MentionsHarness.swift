@@ -12,20 +12,17 @@ import TimelineSpikeKit
 @testable import Astrenza
 @testable import TimelineSources
 
-/// The model of Mentions on the session's fake sync, whose one relay holds `setRelayPosts`, at a time the test sets.
+/// The model of Mentions on the session's fake sync and its relays (`FakeSync.InboxRelay`), at a time the test sets.
 @MainActor
 final class MentionsHarness {
   static let day: Int64 = 86_400
   static let relays = (0..<9).compactMap { RelayURL("wss://inbox-\($0).example.com") }
-  static let unanswered = QueryEnd.partial([.noRelay])
-  static let cut = QueryEnd.partial([.stopped(FakeSync.pageRelay, .stalled(.pageBudget))])
 
   let me = TestSigner(label: "mentions-model-me")
   let alice = TestSigner(label: "mentions-model-alice")
   let bob = TestSigner(label: "mentions-model-bob")
   let backend = FakeBackend()
   let store: RecordingStore
-  let marks: MemoryMentionMarks
   let session: AccountSession
   private let clock = Clock()
   private var frame = 0.0
@@ -33,14 +30,19 @@ final class MentionsHarness {
   init(stored: [Event] = [], marks: MentionMarks? = nil) throws {
     store = RecordingStore(stored)
     let account = me.publicKey
-    self.marks = MemoryMentionMarks(marks.map { [account: $0] } ?? [:])
+    if let marks { backend.marks.saveMentionMarks(marks, of: account) }
     backend.timelineStore = store
     session = try AccountSession(account: me.publicKey, backend: backend)
   }
 
-  var saved: MentionMarks { marks.mentionMarks(of: me.publicKey) ?? MentionMarks() }
+  var saved: MentionMarks { backend.marks.mentionMarks(of: me.publicKey) ?? MentionMarks() }
 
   static func ago(_ seconds: Int64) -> Int64 { 1_800_000_000 - seconds }
+
+  /// What one relay holds; one it did not say anything about holds nothing.
+  static func holds(_ posts: [Event], _ sync: FakeSync, on relay: RelayURL = relays[0]) async {
+    await sync.setInbox(relay) { $0.posts = posts }
+  }
 
   static func mention(_ second: Int64, by author: TestSigner, of person: TestSigner) -> Event {
     author.sign(createdAt: second, kind: 1, tags: [["p", person.publicKey.hex]], content: "note \(second)")
@@ -54,7 +56,7 @@ final class MentionsHarness {
   }
 
   /// A session whose relays are known, and the model for it, not running yet.
-  func launch(relays: [RelayURL] = MentionsHarness.relays, mobileData: Bool = false) async throws -> (
+  func launch(relays: [RelayURL] = [MentionsHarness.relays[0]], mobileData: Bool = false) async throws -> (
     MentionsTimelineModel, FakeSync
   ) {
     await session.start()
@@ -70,13 +72,13 @@ final class MentionsHarness {
       $0.discovery.account = summary
       $0.mobileData = mobileData
     }
-    return (MentionsTimelineModel(session: session, marks: marks, clock: { [clock] in clock.now }), sync)
+    return (MentionsTimelineModel(session: session, patience: .zero, clock: { [clock] in clock.now }), sync)
   }
 
   /// Runs the model until the look of its launch ended.
-  func running(_ model: MentionsTimelineModel, _ sync: FakeSync) async -> Task<Void, Never> {
+  func running(_ model: MentionsTimelineModel, _ sync: FakeSync, questions: Int = 1) async -> Task<Void, Never> {
     let task = Task { await model.run() }
-    await settled(model, sync, questions: 1)
+    await settled(model, sync, questions: questions)
     return task
   }
 

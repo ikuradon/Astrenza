@@ -1,5 +1,6 @@
 import DebugTimelineWorld
 import HomeTimeline
+import NostrKit
 import Testing
 
 @testable import Astrenza
@@ -208,10 +209,15 @@ extension AccountTabsModelTests {
   /// A mute dims what every open screen shows of the person, and later rules take it back.
   @Test func aMuteReachesEveryOpenScreen() async throws {
     let question = TestSigner(label: "tabs-bob").sign(createdAt: 50, kind: 1, content: "his")
-    let note = alice.sign(createdAt: 100, kind: 1, tags: [["e", question.id.hex, "", "root"]], content: "hers")
+    let tags: [NostrKit.Tag] = [["e", question.id.hex, "", "root"], ["p", FixtureData.account.hex]]
+    let note = alice.sign(createdAt: 100, kind: 1, tags: tags, content: "hers")
+    backend.marks.saveMentionMarks(MentionMarks(seen: .above(second: 0)), of: FixtureData.account)
     backend.timelineStore = RecordingStore([question, note])
     let (tabs, _) = try await tabs()
-    let runs = [Task { await tabs.runHome() }, Task { await tabs.runPushed() }, Task { await tabs.runMutes() }]
+    let runs = [
+      Task { await tabs.runHome() }, Task { await tabs.runMentions() }, Task { await tabs.runPushed() },
+      Task { await tabs.runMutes() },
+    ]
     defer { for run in runs { run.cancel() } }
     tabs.open(alice.publicKey, on: .home)
     let profile = try #require(tabs.homePath.last.flatMap(tabs.model(for:)))
@@ -222,16 +228,16 @@ extension AccountTabsModelTests {
       return
     }
     func mutes() -> [HomeMute?] {
-      let lists = [tabs.home.source, profile.replies]
+      let lists = [tabs.home.source, tabs.mentions.source, profile.replies]
       // A row dims once a frame drew it.
       for list in lists { list?.tick(now: 3) }
       return lists.map { $0?.materializer.post(note.id)?.mute } + [detail.source.post(note.id)?.mute]
     }
-    await eventually { mutes() == Array(repeating: HomeMute.none, count: 3) }
+    await eventually { mutes() == Array(repeating: HomeMute.none, count: 4) }
     let model = tabs.session.mutes
     try model.mute(.person, alice.publicKey.hex, for: .day)
-    await eventually { mutes() == Array(repeating: HomeMute.dimmed, count: 3) }
+    await eventually { mutes() == Array(repeating: HomeMute.dimmed, count: 4) }
     for item in model.items { model.remove(item) }
-    await eventually { mutes() == Array(repeating: HomeMute.none, count: 3) }
+    await eventually { mutes() == Array(repeating: HomeMute.none, count: 4) }
   }
 }

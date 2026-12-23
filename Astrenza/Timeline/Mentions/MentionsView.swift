@@ -5,6 +5,9 @@ import TimelineSources
 /// tab's does (`ProfileView`).
 struct MentionsView: View {
   let model: MentionsTimelineModel
+  /// A post or a profile opened from the list is on top of it.
+  let isCovered: Bool
+  @State private var wasCovered = false
 
   var body: some View {
     Group {
@@ -39,13 +42,17 @@ struct MentionsView: View {
     }
     .navigationTitle("Mentions")
     .navigationBarTitleDisplayMode(.inline)
-    .onAppear { model.appeared() }
+    .onAppear {
+      model.appeared(back: wasCovered)
+      wasCovered = false
+    }
     .onDisappear { model.disappeared() }
+    .onChange(of: isCovered) { _, isCovered in if isCovered { wasCovered = true } }
   }
 
-  /// No entry, and nothing that may bring one is loading: the end row says so.
+  /// No entry, and no relay has an older one: until then the end row says what is going on.
   private func isEmpty(_ source: HomeTimelineSource) -> Bool {
     guard source.rows.count == 1, case .end(let end) = source.rows.first?.content else { return false }
-    return end != .loading
+    return end == .exhausted
   }
 }

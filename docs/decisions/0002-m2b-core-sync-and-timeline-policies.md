@@ -319,8 +319,10 @@ with its pager, page caps, slot rules, AUTH stall and retention gate, and every 
   first stays a hole. A
   range cut short (out of pages or time, a saturated second, a relay that went away or silent, a pause) keeps the top
   its pages fetched per author, as a gap fill does, since a query is a user's read. That top is recorded under the
-  query's filter with only its authors narrowed, so its kinds and tags stay. A cut query without authors claims nothing,
-  since the tops are per author. A refusal, an `auth` hint, an AUTH
+  query's filter with only its authors narrowed, so its kinds and tags stay. A cut query without authors claims the top
+  every one of its pieces fetched, for the filter as a whole. Mentions pick their windows from the coverage themselves
+  and ask again for some time below it (`QuerySpec.asksAgain`): for them a saturated second counts as fetched, since
+  anybody can fill one. A refusal, an `auth` hint, an AUTH
   question and a relay that cannot serve the account claim nothing. An event the store did not write cuts the claim
   above it. A relay's `max_limit` or message size changing under a range restarts it with the new limits
   (`limitsRestarts`), so no page is judged against a limit the relay lowered. A replaced session pages the range again

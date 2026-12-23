@@ -123,6 +123,8 @@ public struct ProfileCoverage {
       default: false
       }
     }
-    return stopped ? String(localized: "No relay answered") : nil
+    return stopped ? noAnswer : nil
   }
+
+  public static let noAnswer = String(localized: "No relay answered")
 }

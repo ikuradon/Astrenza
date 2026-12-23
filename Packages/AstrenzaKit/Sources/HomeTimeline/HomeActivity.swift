@@ -60,11 +60,15 @@ extension Character {
 
 extension HomePost {
   /// The row of `event`; with `showsActivity` a reaction (kind 7) or a repost (kind 6) is one about the account's post
-  /// (`Body.activity`), and without it as Home draws it. A relay the event names is no hint for that post: anybody can
-  /// react, and would choose where the app connects.
+  /// (`Body.activity`), and without it as Home draws it. With it no relay the event names is a hint for the note in its
+  /// card: anybody can write to the account, and would choose where the app connects.
   public init?(event: Event, showsActivity: Bool) {
     guard showsActivity, event.kind == 6 || event.kind == 7 else {
       self.init(event: event)
+      if showsActivity, let card {
+        let hints = NoteHints(author: card.hints.author, referencing: card.hints.referencing)
+        self.card = HomeCardNote(id: card.id, hints: hints, state: card.state)
+      }
       return
     }
     guard let activity = HomeActivity(event: event), let target = HomeActivity.target(of: event) else { return nil }

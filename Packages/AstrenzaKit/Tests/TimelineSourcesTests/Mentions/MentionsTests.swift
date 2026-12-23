@@ -130,6 +130,30 @@ struct MentionsTests {
     #expect(source.rowIDs == [HomeTimelineSource.gapRowID])
   }
 
+  /// A quoted note that arrives after the row shows with its author's name, though the profile was stored before and never
+  /// comes again.
+  @Test func aQuotedNoteThatComesLaterHasItsAuthorsName() async throws {
+    let profile = Self.bob.sign(createdAt: 10, kind: 0, content: #"{"name":"Bob"}"#)
+    let quoted = Self.note(100, by: Self.bob)
+    let quote = Self.note(200, by: Self.alice, to: [Self.me], tags: [["q", quoted.id.hex]])
+    let store = Store([profile, quote])
+    let feed = MentionsFeed(store: store, account: Self.me.publicKey)
+    let source = Self.source(try await feed.page(below: nil))
+    store.add([quoted])
+    let batch = try await feed.judged([quoted])
+    source.receive(batch.events, context: batch.context, muted: batch.muted)
+    source.tick(now: 2)
+    #expect(source.post(HomeTimelineSource.rowID(quote.id))?.card?.post?.profile?.name == "Bob")
+  }
+
+  /// Anybody can write to the account: no relay they name is one to look a note up on.
+  @Test func nobodyWhoWritesPicksARelay() throws {
+    let quote = Self.note(
+      200, by: Self.alice, tags: [["q", Self.note(100, by: Self.bob).id.hex, "wss://theirs.example.com"]])
+    #expect(HomePost(event: quote)?.card?.hints.explicit == ["wss://theirs.example.com"])
+    #expect(try #require(HomePost(event: quote, showsActivity: true)?.card).hints.explicit == [])
+  }
+
   /// A page of events that name the account and do not count is not the end of the list.
   @Test func aPageReadsPastWhatDoesNotCount() async throws {
     let mine = Self.note(100, by: Self.me)

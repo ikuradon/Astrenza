@@ -1,10 +1,11 @@
 import HomeTimeline
 import NostrKit
 import RelayCore
+import StoreCore
 import SyncCore
 import TimelineSources
 
-/// How far before the last time a look for new entries starts: an event can reach a relay long after its date (a client
+/// How far below what a relay was asked for a look asks again: an event can reach a relay long after its date (a client
 /// that was offline, a relay that was down).
 enum MentionLook: Int, Comparable {
   /// Opening the tab or the app, and every minute on screen.
@@ -17,92 +18,121 @@ enum MentionLook: Int, Comparable {
   static func < (lhs: Self, rhs: Self) -> Bool { lhs.rawValue < rhs.rawValue }
 }
 
-/// What the relays' answers to one question are worth together.
+/// What asking for a stretch of time came to, on one relay or on all.
 enum MentionAnswer: Equatable {
-  /// A relay answered it whole.
-  case whole
-  /// A relay holds more of it than it was asked for.
-  case cut
-  /// None answered, with what the end row says.
+  /// It was asked for from its newest second down to this one.
+  case asked(downTo: Int64)
+  /// No answer, with what the end row says.
   case silent(String)
-
-  init(_ end: QueryEnd, relays: [RelayURL]) {
-    let nobody = Self.silent(ProfileCoverage.failure(end, grew: false) ?? String(localized: "No relay answered"))
-    guard case .partial(let reasons) = end else {
-      self = .whole
-      return
-    }
-    var without: Set<RelayURL> = []
-    var isCut = false
-    for reason in reasons {
-      switch reason {
-      case .stopped(_, .stalled(.pageBudget)), .stopped(_, .stalled(.saturatedSecond)): isCut = true
-      case .stopped(let relay, _), .unstored(let relay): without.insert(relay)
-      case .paused, .noRelay, .search:
-        self = nobody
-        return
-      case .mobileData: continue
-      }
-    }
-    self = isCut ? .cut : without.count < relays.count ? .whole : nobody
-  }
 }
 
-/// Only the account's own relays are asked, each of them: others write there. A query that names nobody it reads claims
-/// no coverage, so what was asked is told by times (`MentionMarks`), and a question that brought too much is asked again
-/// in shorter pieces, the newest first.
+/// Only the account's own relays are asked, each of them: others write there. What a relay was asked for is in the
+/// store's coverage of that relay, so one that is slow, down or not asked on mobile data is asked later for what it was
+/// not asked for, however far the others are, and a question that was cut goes on where it stopped.
 extension MentionsTimelineModel {
   static let relayLimit = 8
   static let mobileRelayLimit = 3
-  /// Pages one relay may send for a question, and questions a look asks at most.
-  private static let lookPages = 10
+  /// Pages one question may take, and the questions for a look and for a stretch of older entries, on each relay.
+  private static let pages = 10
   private static let lookQuestions = 12
-  /// The same for older entries, and how far back the first question goes; each next one doubles it.
-  private static let olderPages = 4
-  private static let olderQuestions = 6
+  private static let olderQuestions = 4
+  /// Stretches of older entries one load asks for while none brings an entry; each is twice as long as the one before.
+  private static let olderStretches = 6
   static let firstOlderSpan: Int64 = 7 * 86_400
-  /// A minute with more than the pages hold is passed: nobody reads it all, and it must not stop the rest.
-  private static let shortest: Int64 = 60
-  /// Before Nostr: a question that would end earlier asks for everything.
+  /// Before Nostr: a stretch that would end earlier asks for everything.
   private static let beginning: Int64 = 1_577_836_800
 
   // MARK: Relays
 
-  /// The relays to ask, and what waits for them: a relay new to this run is asked as at a launch.
+  /// The relays to ask, and what waits for them: one that was not asked before is asked as at a launch.
   func follow(_ sync: any AccountSync) async {
-    var known: Set<RelayURL> = []
     var (wasReady, wasSettled) = (false, false)
     for await state in await sync.states() {
       guard self.sync === sync else { return }
       let limit = state.mobileData ? Self.mobileRelayLimit : Self.relayLimit
+      let known = Set(relays)
       relays = Array((state.discovery.account?.inboxRelays ?? []).prefix(limit))
       let ready = state.paused == nil && !relays.isEmpty
       // Until then the end row loads: without a relay to ask, or the network, it would say so for a moment.
       let settled = !relays.isEmpty || state.paused != nil || state.discovery.phase == .finished
       let hasNew = !known.isSuperset(of: relays)
-      if hasNew {
-        known.formUnion(relays)
-        owed = .deep
-      }
+      if hasNew { owed = .deep }
       if (ready && !wasReady) || (settled && !wasSettled), !olderRunning { source?.setEnd(.more) }
+      if settled, !ready { looked() }
       // Not at every state: a relay that does not answer changes the state too.
       if ready, hasNew || !wasReady, let owed { Task { await look(owed) } }
       (wasReady, wasSettled) = (ready, settled)
     }
   }
 
-  /// How the relays answered one question; `nil` when the run ended first. What it brings comes as the store's batches.
-  private func ask(since: Int64, until: Int64, pages: Int, of sync: any AccountSync) async -> MentionAnswer? {
+  /// Asks every relay for what it was not asked for of `window`. Returns down to where all of those have it that
+  /// answered: all relays, or, once one has, those within `patience`. The others go on, and what they bring shows when
+  /// it comes. `nil`: the run ended.
+  private func ask(
+    for window: ClosedRange<Int64>, lead: Int64, questions: Int, of sync: any AccountSync
+  ) async -> MentionAnswer? {
     let relays = relays
     guard !relays.isEmpty else { return .silent(String(localized: "No relay to ask")) }
-    var spec = QuerySpec(
-      authors: [], kinds: [1, 6, 7], tags: ["p": [session.account.hex]], until: until, since: since, pages: pages,
-      recordsCoverage: false)
-    spec.relays = relays
-    for await case .ended(let end) in await sync.query(spec, readsLocal: false) {
-      return self.sync === sync ? MentionAnswer(end, relays: relays) : nil
+    let (answers, answer) = AsyncStream.makeStream(of: MentionAnswer?.self)
+    for relay in relays {
+      let before = lines[relay]
+      lines[relay] = Task {
+        await before?.value
+        answer.yield(await self.ask(relay, for: window, lead: lead, questions: questions, of: sync))
+      }
     }
-    return nil
+    var (heard, reached, silent) = (0, Int64?.none, String?.none)
+    var deadline: Task<Void, Never>?
+    for await one in answers {
+      heard += 1
+      switch one {
+      case .asked(let second):
+        reached = max(reached ?? second, second)
+        deadline =
+          deadline
+          ?? Task { [patience] in
+            try? await Task.sleep(for: patience)
+            answer.finish()
+          }
+      case .silent(let reason): silent = silent ?? reason
+      case nil: break
+      }
+      if heard == relays.count { break }
+    }
+    deadline?.cancel()
+    guard self.sync === sync else { return nil }
+    return reached.map { .asked(downTo: $0) } ?? .silent(silent ?? ProfileCoverage.noAnswer)
+  }
+
+  /// Asks one relay for what it was not asked for of `window`, the newest first, and again for the `lead` below each
+  /// stretch it was asked for. What it sends comes as the store's batches.
+  private func ask(
+    _ relay: RelayURL, for window: ClosedRange<Int64>, lead: Int64, questions: Int, of sync: any AccountSync
+  ) async -> MentionAnswer? {
+    var spec = QuerySpec(authors: [], kinds: [1, 6, 7], tags: ["p": [session.account.hex]], pages: Self.pages)
+    spec.relays = [relay]
+    spec.asksAgain = true
+    (spec.since, spec.until) = (window.lowerBound, window.upperBound)
+    var asked = await sync.queryCoverage(spec, leavingOut: []).compactMap { range in
+      range.upperBound - lead < range.lowerBound ? nil : range.lowerBound...(range.upperBound - lead)
+    }
+    for _ in 0..<questions {
+      guard let hole = GapReport.subtract(asked, from: window).last else { break }
+      (spec.since, spec.until) = (hole.lowerBound, hole.upperBound)
+      var end: QueryEnd?
+      for await case .ended(let ended) in await sync.query(spec, readsLocal: false) {
+        end = ended
+        break
+      }
+      guard let end, self.sync === sync else { return nil }
+      // Its pages are in its coverage, down to where they stopped, unless it did not answer.
+      guard let top = await sync.queryCoverage(spec, leavingOut: []).last, top.upperBound == hole.upperBound else {
+        guard hole.upperBound == window.upperBound else { break }
+        return .silent(ProfileCoverage.failure(end, grew: false) ?? ProfileCoverage.noAnswer)
+      }
+      asked = ClosedRange.merged(asked + [top])
+    }
+    return .asked(downTo: GapReport.subtract(asked, from: window).last.map { $0.upperBound + 1 } ?? window.lowerBound)
   }
 
   // MARK: New entries
@@ -120,36 +150,15 @@ extension MentionsTimelineModel {
     }
     looking = task
     await task.value
+    if self.feed === feed, looking == nil { looked() }
   }
 
+  /// Down to where the list goes, and at least to what the tab showed last: the badge counts from there.
   private func look(_ look: MentionLook, showsLate: Bool, feed: MentionsFeed, sync: any AccountSync) async {
-    let start = clock()
-    var since = began - MentionLook.deep.lead
-    if let checked = marks.checked {
-      since = (look == .recent ? max(checked, reached ?? checked) : checked) - look.lead
-    }
     source?.beginEndFill()
-    var (top, span, answer) = (start, start - since + 1, MentionAnswer.cut)
-    for _ in 0..<Self.lookQuestions where top >= since {
-      let bottom = max(since, top - span + 1)
-      guard let next = await ask(since: bottom, until: top, pages: Self.lookPages, of: sync) else { return }
-      answer = next
-      if case .silent = answer { break }
-      if answer == .cut, span > Self.shortest {
-        span = max(Self.shortest, span / 4)
-      } else {
-        (top, span) = (bottom - 1, span * 2)
-      }
-    }
-    if case .silent = answer {
-      owed = max(owed ?? look, look)
-    } else if top < since {
-      floor = min(floor, since)
-      shownFrom = min(shownFrom, floor)
-      change { ($0.checked, $0.floor) = (start, floor) }
-    } else {
-      reached = start
-    }
+    let now = max(clock(), floor)
+    let answer = await ask(for: floor...now, lead: look.lead, questions: Self.lookQuestions, of: sync)
+    if case .silent = answer { owed = max(owed ?? look, look) }
     await readNewest(feed)
     guard self.feed === feed else { return }
     source?.endFillEnded()
@@ -172,29 +181,22 @@ extension MentionsTimelineModel {
   /// The next stored entries; when all down to the floor show, the relays are asked below it, and then the stored ones
   /// down to there. When no relay answers, whatever else the store holds shows: more may come between it later.
   private func older(_ feed: MentionsFeed, _ sync: any AccountSync) async -> TimelineEnd {
-    if moreStored { return await readOn(feed) ? .more : .failed(Self.readProblem) }
-    guard floor > 0 else { return .exhausted }
-    for _ in 0..<Self.olderQuestions {
+    if moreStored { return await readOn(feed) == nil ? .failed(Self.readProblem) : .more }
+    for _ in 0..<Self.olderStretches where floor > 0 {
       let since = floor - olderSpan > Self.beginning ? floor - olderSpan : 0
-      guard let answer = await ask(since: since, until: floor - 1, pages: Self.olderPages, of: sync) else {
-        return .more
-      }
-      if case .silent(let reason) = answer {
+      switch await ask(for: since...(floor - 1), lead: 0, questions: Self.olderQuestions, of: sync) {
+      case nil: return .more
+      case .silent(let reason):
         shownFrom = 0
-        return await readOn(feed) && moreStored ? .more : .failed(reason)
+        return await readOn(feed) != nil && moreStored ? .more : .failed(reason)
+      case .asked(let second):
+        if second == since { olderSpan *= 2 }
+        floor = second
+        shownFrom = min(shownFrom, floor)
+        guard let brought = await readOn(feed) else { return .failed(Self.readProblem) }
+        if brought > 0 || moreStored { return floor > 0 || moreStored ? .more : .exhausted }
       }
-      if answer == .cut, olderSpan > Self.shortest {
-        olderSpan = max(Self.shortest, olderSpan / 8)
-        continue
-      }
-      olderSpan *= 2
-      floor = since
-      // Not kept while nothing above it was asked for: the next launch would take that for asked as well.
-      if marks.checked != nil { change { $0.floor = floor } }
-      shownFrom = min(shownFrom, floor)
-      guard await readOn(feed) else { return .failed(Self.readProblem) }
-      return floor > 0 || moreStored ? .more : .exhausted
     }
-    return .more
+    return floor > 0 ? .more : .exhausted
   }
 }

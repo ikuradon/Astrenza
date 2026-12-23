@@ -33,16 +33,16 @@ public actor MentionsFeed {
       cut = read.count == Self.pageLimit
       entries += try members(read)
     }
-    return try complete(entries, with: [], cut: cut)
+    return try complete(entries, with: [], contextOf: entries, cut: cut)
   }
 
-  /// The entries of a batch the sync stored. Everything else of it goes with their context: a profile, a deletion or
-  /// the account's post may be what a shown row waits for, and none of it may become a row.
+  /// The entries of a batch the sync stored. Everything else of it goes with their context, and with its own: a profile,
+  /// a deletion or a quoted note may be what a shown row waits for, and none of it may become a row.
   public func judged(_ batch: [Event]) throws -> HomeStorePage {
     dispatchPrecondition(condition: .notOnQueue(.main))
     let entries = try members(batch)
     let ids = Set(entries.map(\.id))
-    return try complete(entries, with: batch.filter { !ids.contains($0.id) }, cut: false)
+    return try complete(entries, with: batch.filter { !ids.contains($0.id) }, contextOf: batch, cut: false)
   }
 
   /// New rules, for what the list holds and for every later read (`HomeFeed.judge`).
@@ -105,9 +105,11 @@ public actor MentionsFeed {
     }
   }
 
-  private func complete(_ entries: [Event], with others: [Event], cut: Bool) throws -> HomeStorePage {
+  private func complete(
+    _ entries: [Event], with others: [Event], contextOf shown: [Event], cut: Bool
+  ) throws -> HomeStorePage {
     learnProfiles(others)
-    let context = try HomeStoreReads.context(for: entries, in: store, activity: true) { knownProfiles.contains($0) }
+    let context = try HomeStoreReads.context(for: shown, in: store, activity: true) { knownProfiles.contains($0) }
     learnProfiles(context)
     var page = HomeStorePage(events: entries, context: others + context, cut: cut)
     page.muted = mutes.verdict(onMentions: entries + page.context)

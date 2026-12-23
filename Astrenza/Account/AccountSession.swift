@@ -125,6 +125,8 @@ final class AccountSession {
       resolvers: backend.makeResolvers(for: sync))
   }
 
+  func mentionMarks() throws -> any MentionMarkStore { try backend.mentionMarks(for: account) }
+
   /// A pull to refresh in any list: mutes that ended by now end at once, and the account's list from other apps is asked
   /// for again. Returns the rules now; a newer list reaches the timelines through `mutes.updates()`.
   @discardableResult

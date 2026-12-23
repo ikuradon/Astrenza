@@ -9,8 +9,8 @@ import TimelineSources
 import TimelineSpikeKit
 
 /// What others wrote to the account or did with its posts (docs/spec.md, "Mentions"), and how many of it are new.
-/// `run()` shows what the store holds, follows what it inserts, asks the account's own relays for what they hold since
-/// the last time (`MentionsTimelineModel+Queries`), and returns when the task is cancelled or the sync stops. It runs
+/// `run()` shows what the store holds, follows what it inserts, asks the account's own relays for what they were not
+/// asked for yet (`MentionsTimelineModel+Queries`), and returns when the task is cancelled or the sync stops. It runs
 /// while its tab is hidden too, since the tab's badge counts; only the list then applies nothing.
 ///
 /// The store does not say what is missing: it holds the replies of the people Home follows from long before anybody
@@ -25,10 +25,13 @@ final class MentionsTimelineModel {
   /// Set when the store could not be read: the list shows what it has, and the screen says so.
   var problem: String?
   @ObservationIgnored let session: AccountSession
-  @ObservationIgnored private let keeper: MentionMarkKeeper
+  /// One for all runs: what an earlier one saved is written before a later one reads.
+  @ObservationIgnored private var keeper: MentionMarkKeeper?
   /// Unix seconds now, and how long the tab waits on screen before it asks again.
   @ObservationIgnored let clock: @MainActor () -> Int64
   @ObservationIgnored private let pause: Duration
+  /// How long the relays that did not answer yet are waited for once one has.
+  @ObservationIgnored let patience: Duration
   @ObservationIgnored private(set) var marks = MentionMarks()
   @ObservationIgnored var feed: MentionsFeed?
   @ObservationIgnored var sync: (any AccountSync)?
@@ -47,17 +50,17 @@ final class MentionsTimelineModel {
   @ObservationIgnored private var readingStored = false
   @ObservationIgnored private var parked: [Event] = []
 
-  // What the relays were asked.
-  /// When the run began: an account that was never asked for is asked from before it.
-  @ObservationIgnored var began: Int64 = 0
-  /// As `MentionMarks.floor`, also while nothing above it was asked for yet, when it is not kept.
+  // What the relays are asked.
+  /// How far down the list goes, and the relays are asked for what it shows.
   @ObservationIgnored var floor: Int64 = 0
   @ObservationIgnored var relays: [RelayURL] = []
+  /// What each relay is asked, one question at a time.
+  @ObservationIgnored var lines: [RelayURL: Task<Void, Never>] = [:]
   /// The look for new entries that waits for its turn, for a relay or for the network, and the one that runs.
   @ObservationIgnored var owed: MentionLook?
   @ObservationIgnored var looking: Task<Void, Never>?
-  /// When new entries were asked for last, though not all of them came.
-  @ObservationIgnored var reached: Int64?
+  /// The run's first look has not ended: what it brings may be older than what shows by then, and is as new.
+  @ObservationIgnored private var isFirstLook = true
   @ObservationIgnored var olderRunning = false
   @ObservationIgnored var olderSpan = MentionsTimelineModel.firstOlderSpan
 
@@ -65,12 +68,12 @@ final class MentionsTimelineModel {
   static let readProblem = String(localized: "Mentions could not read this device's store.")
 
   init(
-    session: AccountSession, marks: any MentionMarkStore, pause: Duration = .seconds(60),
+    session: AccountSession, pause: Duration = .seconds(60), patience: Duration = .seconds(3),
     clock: @escaping @MainActor () -> Int64 = { Int64(Date().timeIntervalSince1970) }
   ) {
     self.session = session
-    keeper = MentionMarkKeeper(store: marks, account: session.account)
     self.pause = pause
+    self.patience = patience
     self.clock = clock
   }
 
@@ -83,7 +86,7 @@ final class MentionsTimelineModel {
   func run() async {
     source?.stop()
     (source, feed, sync, problem, newestShown) = (nil, nil, nil, nil, nil)
-    (relays, owed, looking, reached, olderRunning) = ([], nil, nil, nil, false)
+    (relays, lines, owed, looking, isFirstLook, olderRunning) = ([], [:], nil, nil, true, false)
     (readingStored, parked, olderSpan) = (false, [], Self.firstOlderSpan)
     let rules: MuteRules
     let inputs: ProfileTimelineInputs
@@ -92,11 +95,14 @@ final class MentionsTimelineModel {
     do {
       guard let read = try await session.profileInputs() else { return }
       inputs = read
+      let keeper = try keeper ?? MentionMarkKeeper(store: session.mentionMarks(), account: session.account)
+      self.keeper = keeper
       marks = try await keeper.load()
-      began = clock()
+      let now = clock()
       // Nobody starts with everything they ever got as new.
-      if marks.seen == nil { change { $0.seen = .above(second: began) } }
-      floor = marks.floor ?? began - MentionLook.deep.lead
+      if marks.seen == nil { save(.above(second: now)) }
+      // The badge counts all that is new, so the list goes down to there as well.
+      floor = min(now - MentionLook.deep.lead, marks.seen?.createdAt ?? now)
       shownFrom = floor
       rules = session.mutes.rules
       feed = MentionsFeed(store: inputs.store, account: session.account, mutes: rules)
@@ -174,23 +180,23 @@ final class MentionsTimelineModel {
     readDown = page.cut ? page.events.last.map { TimelineCursor($0) } ?? readDown : .below(second: shownFrom)
   }
 
-  /// The next stored entries, down to `shownFrom`. False when the store cannot be read.
-  func readOn(_ feed: MentionsFeed) async -> Bool {
+  /// The next stored entries, down to `shownFrom`, and how many came. `nil` when the store cannot be read.
+  func readOn(_ feed: MentionsFeed) async -> Int? {
     readingStored = true
     let page = try? await feed.page(below: readDown, since: shownFrom)
-    guard self.feed === feed else { return false }
+    guard self.feed === feed else { return nil }
     readingStored = false
     let waiting = parked
     parked = []
     guard let page else {
       problem = Self.readProblem
-      return false
+      return nil
     }
     noteRead(page)
     source?.receive(page.events, context: page.context, muted: page.muted)
     let missed = waiting.filter(isRead)
     if !missed.isEmpty { await show(missed) }
-    return true
+    return page.events.count + missed.count
   }
 
   /// The newest stored entries again: a look's end may be heard before the batches it stored.
@@ -201,11 +207,9 @@ final class MentionsTimelineModel {
 
   // MARK: Marks and badge
 
-  func change(_ change: (inout MentionMarks) -> Void) {
-    let before = marks
-    change(&marks)
-    guard marks != before else { return }
-    Task { [keeper, marks] in await keeper.save(marks) }
+  private func save(_ seen: TimelineCursor) {
+    marks.seen = seen
+    Task { [keeper, marks] in await keeper?.save(marks) }
   }
 
   func count() async {
@@ -220,14 +224,20 @@ final class MentionsTimelineModel {
   /// The tab shows its newest entry. One dated later than now is seen only up to now, or it would hide what comes until
   /// its time.
   private func markSeen() {
-    guard isOnScreen, let newestShown, let seen = marks.seen else { return }
+    guard isOnScreen, !isFirstLook, let newestShown, let seen = marks.seen else { return }
     let now = clock()
     let newest =
       newestShown.createdAt > now
       ? TimelineCursor.above(second: now) : TimelineCursor(createdAt: newestShown.createdAt, id: newestShown.id)
     guard newest.lists(before: seen) else { return }
-    change { $0.seen = newest }
+    save(newest)
     Task { await count() }
+  }
+
+  /// A look ended, or cannot be had now.
+  func looked() {
+    isFirstLook = false
+    markSeen()
   }
 
   // MARK: What the app says
@@ -243,10 +253,11 @@ final class MentionsTimelineModel {
     }
   }
 
-  /// The tab opened. A list left at its newest entry opens at the newest again, not where that entry is now.
-  func appeared() {
+  /// The tab shows the list: `back` from a post or a profile opened from it, where it was left, or else opened. Then a
+  /// list left at its newest entry opens at the newest again, not where that entry is now.
+  func appeared(back: Bool = false) {
     isOnScreen = true
-    if newestShown != nil { source?.jumpToNewest() } else { source?.showWaitingChanges() }
+    if newestShown != nil, !back { source?.jumpToNewest() } else { source?.showWaitingChanges() }
     source?.start()
     asking?.cancel()
     asking = Task { [weak self, pause] in

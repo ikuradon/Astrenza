@@ -56,6 +56,7 @@ final class FakeBackend: AccountBackend {
     if currentAccount == account { currentAccount = nil }
     texts.removeAll(of: account)
     muted.removeAll(of: account)
+    marks.removeAll(of: account)
     removed.append(account)
     events.append("remove")
   }
@@ -80,6 +81,9 @@ final class FakeBackend: AccountBackend {
     if failMutes { throw CocoaError(.fileWriteOutOfSpace) }
     return muted
   }
+
+  let marks = MemoryMentionMarks()
+  func mentionMarks(for account: PublicKey) throws -> any MentionMarkStore { marks }
 
   func settings(for account: PublicKey) -> SyncSettings { saved[account] ?? SyncSettings() }
 

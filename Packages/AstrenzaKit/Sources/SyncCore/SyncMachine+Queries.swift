@@ -124,7 +124,7 @@ extension SyncMachine {
     // Nothing is claimed above now. A lookup claims nothing: its version may come from a device whose clock is ahead.
     let upper = records ? min(spec.until ?? unixNow, unixNow) : spec.until ?? unixNow
     guard spec.since <= upper else { return [] }
-    let coverage = records ? coverage : ShapeCoverage()
+    let coverage = records && !spec.asksAgain ? coverage : ShapeCoverage()
     var byTop: [Int64: [PublicKey]] = [:]
     let readers: [PublicKey?] = authors.isEmpty ? [nil] : authors.map(Optional.some)
     for author in readers {
@@ -145,7 +145,7 @@ extension SyncMachine {
       filter.since = spec.since
       return QueryRangePlan(
         query: id, relay: relay, filter: filter, since: spec.since, until: top, pages: spec.pages,
-        pageLimit: pageLimit, recordsCoverage: records)
+        pageLimit: pageLimit, recordsCoverage: records, passesFullSeconds: spec.asksAgain)
     }
   }
 
@@ -168,7 +168,9 @@ extension SyncMachine {
     let pager = RangePager(
       relay: relay, filter: plan.filter, until: plan.until, pageLimit: plan.pageLimit, limits: limits,
       learned: status?.learned ?? LearnedLimits(), knownCap: pageCaps.cap(relay: relay, now: now),
-      splitKindClasses: true, maxPages: plan.pages)
+      // One piece when the coverage picks the next window: a cut question then always keeps what it fetched, also while
+      // a piece without events was not done.
+      splitKindClasses: !plan.passesFullSeconds, maxPages: plan.pages)
     queries.nextRange += 1
     var range = QueryRange(id: queries.nextRange, query: plan.query, plan: plan, pager: pager)
     range.restarts = restarts
