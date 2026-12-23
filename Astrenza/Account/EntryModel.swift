@@ -17,6 +17,8 @@ final class EntryModel {
     case resolving
     case discovering
     case listed(AccountListEntry)
+    /// Confirmed: the account opens once the one before it was left, which may take some seconds.
+    case opening
     case failed(EntryProblem)
   }
 
@@ -28,6 +30,7 @@ final class EntryModel {
     case found(AccountSummary)
     /// The account is on this device already.
     case listed(AccountListEntry)
+    case opening
     case failed(EntryProblem)
   }
 
@@ -76,6 +79,7 @@ final class EntryModel {
     case .editing: return .editing
     case .resolving: return .resolving
     case .listed(let entry): return .listed(entry)
+    case .opening: return .opening
     case .failed(let problem): return .failed(problem)
     case .discovering:
       guard let state = session?.state.discovery else { return .discovering(nil) }
@@ -100,9 +104,12 @@ final class EntryModel {
     guard key != nil || !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return false }
     switch stage {
     case .editing, .failed: return true
-    case .resolving, .discovering, .listed: return false
+    case .resolving, .discovering, .listed, .opening: return false
     }
   }
+
+  /// Nothing can be entered or cancelled any more.
+  var isOpening: Bool { stage == .opening }
 
   /// The paste button's strings: the first one replaces the field.
   func paste(_ strings: [String]) {
@@ -170,7 +177,7 @@ final class EntryModel {
     guard case .found = status, let session else { return }
     let key = readOnly ? nil : key
     // Handed over before the first wait: a second tap finds nothing to confirm.
-    (self.session, self.key, stage) = (nil, nil, .editing)
+    (self.session, self.key, stage) = (nil, nil, .opening)
     if let key {
       do {
         try await session.writer.addKey(key)
@@ -181,10 +188,16 @@ final class EntryModel {
     }
     keyRefused = false
     await confirmed(session)
+    if isOpening { stage = .editing }
   }
 
   private func open(_ entry: AccountListEntry, with key: SecretKey?) async {
-    (self.key, stage) = (nil, .editing)
+    guard backend.accounts.contains(entry.account) else {
+      // It was removed meanwhile: a key saved now would stay without an account that shows or removes it.
+      stage = .editing
+      return await lookUp()
+    }
+    (self.key, stage) = (nil, .opening)
     if let key {
       do {
         // Through the writer of the account shown, whose running session can write at once.
@@ -200,6 +213,7 @@ final class EntryModel {
     }
     keyRefused = false
     await openListed(entry.account)
+    if isOpening { stage = .editing }
   }
 
   /// A changed entry drops the private key, the lookup and the discovery it started, and that account's store unless it

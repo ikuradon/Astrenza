@@ -114,7 +114,65 @@ struct AppModelAccountsTests {
     #expect(backend.doubled.isEmpty)
   }
 
+  /// Its screens are gone, so nothing else could say it.
+  @Test func aTapThatFailsAfterItsAccountWasLeftIsTold() async throws {
+    try backend.base.keys.save(FixtureData.writerKey, for: second)
+    let model = await launched()
+    await model.switchTo(second)
+    let writer = try #require(model.tabs?.session.writer)
+    await eventually { model.tabs?.session.homeStarts == 1 }
+    let follow = Task { await writer.setFollowing(Self.alice.publicKey, true) }
+    await eventually { backend.heldFollows != nil }
+    await model.switchTo(first)
+    #expect(model.tabs?.session.account == first && model.problem == nil)
+    backend.releaseFollows()
+    await follow.value
+    await eventually { model.problem != nil }
+    let name = try #require(model.accounts.first { $0.account == second }).title
+    #expect(model.problem == .notDone(.followListUnknown, account: name))
+  }
+
   // MARK: Adding
+
+  /// Looked up or cancelled a second time, it would run two syncs or lose the store it runs on.
+  @Test func aConfirmedAccountWaitsForTheChangeBeforeItAndCannotBeCancelled() async throws {
+    let model = await launched()
+    backend.holdsStops = first
+    await model.switchTo(second)
+    let back = Task { await model.switchTo(first) }
+    await eventually { model.changing == first }
+    let new = FixtureData.key(204)
+    model.add()
+    model.entry.text = try NIP19Entity.npub(new).bech32()
+    await model.entry.lookUp()
+    await eventually { if case .found = model.entry.status { true } else { false } }
+    let confirmation = Task { await model.entry.confirm() }
+    await eventually { model.entry.status == .opening }
+    #expect(!model.entry.canLookUp)
+    model.cancelAdding()
+    #expect(model.isAdding && model.entry.isOpening)
+    backend.releaseStops()
+    await back.value
+    await confirmation.value
+    #expect(model.tabs?.session.account == new && !model.isAdding && model.entry.status == .editing)
+    #expect(backend.base.discarded.isEmpty && backend.doubled.isEmpty)
+  }
+
+  @Test func aKeyForAnAccountRemovedMeanwhileIsNotSavedForNobody() async throws {
+    let model = await launched()
+    model.add()
+    model.entry.text = FixtureData.writerNsec
+    await model.entry.lookUp()
+    await model.remove(second)
+    await model.entry.confirm()
+    #expect(try !backend.base.keys.hasKey(for: second))
+    // It is looked up as a new one, with its key.
+    #expect(model.isAdding && model.entry.keyAccount == second)
+    await eventually { if case .found = model.entry.status { true } else { false } }
+    await model.entry.confirm()
+    #expect(model.tabs?.session.account == second && model.tabs?.session.writer.canWrite == true)
+    #expect(backend.doubled.isEmpty)
+  }
 
   @Test func addingLeavesTheAccountShownAloneUntilItIsConfirmed() async throws {
     let model = await launched()
@@ -172,6 +230,21 @@ struct AppModelAccountsTests {
     #expect(model.tabs == nil && backend.currentAccount == nil && model.accounts.isEmpty)
     #expect(backend.base.removed == [third, first, second])
     #expect(backend.events[third] == [.made, .sends, .stopped] && backend.doubled.isEmpty)
+  }
+
+  /// Until the next one can open, the screens shown keep their store.
+  @Test func theAccountShownIsRemovedOnceTheNextIsFree() async throws {
+    let model = await launched()
+    backend.holdsStops = first
+    await model.switchTo(third)
+    await eventually { !backend.heldStops.isEmpty }
+    let removal = Task { await model.remove(third) }
+    await eventually { model.changing == third }
+    #expect(model.tabs?.session.account == third && backend.base.removed.isEmpty)
+    backend.releaseStops()
+    await removal.value
+    #expect(model.tabs?.session.account == first && backend.base.removed == [third])
+    #expect(backend.doubled.isEmpty)
   }
 
   @Test func aRemovalTheKeychainRefusesKeepsEverything() async throws {

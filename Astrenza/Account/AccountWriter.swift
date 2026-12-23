@@ -281,6 +281,9 @@ final class AccountWriter {
     laterProblem = nil
   }
 
+  /// What was not told yet: the account was left meanwhile, and its screens are gone.
+  var untold: WriteProblem? { problem ?? laterProblem }
+
   private func tell(_ new: WriteProblem) {
     if composing == nil, sharing == nil { problem = new } else { laterProblem = new }
   }

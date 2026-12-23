@@ -14,10 +14,9 @@ final class AccountPictures {
   @ObservationIgnored private var loading: Set<String> = []
 
   /// Each on its own: a host that does not answer holds no other picture back.
-  func load(_ urls: [String]) {
+  func load(_ urls: [String], mayDownload: Bool) {
     for url in urls where loaded[url] == nil && loading.insert(url).inserted {
       Task {
-        let mayDownload = !ResolverDisplay.shared.mobileData
         if await ImageCache.app.loadOutcome(url, .avatar, mayDownload: mayDownload) == .ready {
           loaded[url] = ImageCache.app.image(url, .avatar)
         }

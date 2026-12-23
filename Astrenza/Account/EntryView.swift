@@ -35,13 +35,16 @@ struct EntryView: View {
             "An npub or a NIP-05 address opens an account to read. With its private key (nsec) it can also write; the "
               + "key is kept in this device's Keychain and never shown.")
         }
+        .disabled(model.isOpening)
         statusSection
       }
       .navigationTitle("Add an account")
       .toolbar {
         if let cancel {
           ToolbarItem(placement: .cancellationAction) {
-            Button("Cancel", role: .cancel, action: cancel).accessibilityIdentifier("entry.cancel")
+            Button("Cancel", role: .cancel, action: cancel)
+              .disabled(model.isOpening)
+              .accessibilityIdentifier("entry.cancel")
           }
         }
       }
@@ -112,6 +115,8 @@ struct EntryView: View {
         }
       }
     case .listed(let entry): listedSection(entry)
+    case .opening:
+      Section { EntryStatusCard("Opening the account…") }
     }
   }
 

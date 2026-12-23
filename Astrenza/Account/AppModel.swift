@@ -9,9 +9,11 @@ import Sync
 @MainActor @Observable
 final class AppModel {
   /// What a change could not do; an alert says it once.
-  enum Problem {
+  enum Problem: Equatable {
     case notOpened
     case keyNotRemoved
+    /// A tap failed after its account was left, with the account's name: nothing else is there to say it.
+    case notDone(WriteProblem, account: String)
   }
 
   /// The account shown, and all its screens' models; nil: the entry screen.
@@ -83,7 +85,12 @@ final class AppModel {
   /// Opens the entry screen over the account shown, which goes on.
   func add() { isAdding = true }
 
+  /// Does nothing once the account was confirmed: it is being opened.
   func cancelAdding() {
+    if !entry.isOpening { closeEntry() }
+  }
+
+  private func closeEntry() {
     isAdding = false
     entry.clear()
   }
@@ -116,7 +123,10 @@ final class AppModel {
     // An account may have come or gone meanwhile.
     guard refresh == refreshes, read.map(\.account) == backend.accounts else { return }
     accounts = read
-    pictures.load(read.compactMap(\.picture))
+    // Whether the network is mobile data is known once Home's sync runs.
+    let session = tabs?.session
+    let mayDownload = session.map { $0.homeStarts > 0 && !$0.state.mobileData } ?? false
+    pictures.load(read.compactMap(\.picture), mayDownload: mayDownload)
   }
 
   // MARK: - The entry screen
@@ -127,13 +137,13 @@ final class AppModel {
     await change { [self] in
       await leaveShown()
       show(AccountTabsModel(session: session), launches: false)
-      cancelAdding()
+      closeEntry()
     }
   }
 
   /// It named an account of this device.
   private func openListed(_ account: PublicKey) async {
-    cancelAdding()
+    closeEntry()
     await switchTo(account)
   }
 
@@ -175,6 +185,9 @@ final class AppModel {
     await left.savePlace()
     closing[account] = Task {
       await left.leave()
+      if let failed = left.session.writer.untold, problem == nil {
+        problem = .notDone(failed, account: (accounts.first { $0.account == account }?.title) ?? "")
+      }
       closing[account] = nil
       send(for: account)
     }
@@ -220,6 +233,9 @@ final class AppModel {
     let listed = backend.accounts
     let index = listed.firstIndex(of: account) ?? 0
     var next = Array(listed[(index + 1)...] + listed[..<index])
+    // First of all: it may wait for relays, and the screens of an account without a store would lose what is typed.
+    let waiting = next.first
+    if let waiting { await free(waiting) }
     // For a Keychain that refuses. What a tap is still carrying out goes with the account.
     await removed.savePlace()
     await removed.session.stop()
@@ -232,7 +248,9 @@ final class AppModel {
       guard let opened = makeTabs(candidate) else { continue }
       // Where the user asked for it.
       if candidate == account { opened.selection = .settings }
-      return show(opened, launches: true)
+      show(opened, launches: true)
+      if let waiting { send(for: waiting) }
+      return
     }
     tabs = nil
   }

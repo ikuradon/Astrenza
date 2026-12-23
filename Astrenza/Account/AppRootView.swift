@@ -36,6 +36,7 @@ private struct AppScreen: View {
     }
     .sheet(isPresented: Binding(get: { app.isAdding }, set: { if !$0 { app.cancelAdding() } })) {
       EntryView(model: app.entry, pictures: app.pictures) { app.cancelAdding() }
+        .interactiveDismissDisabled(app.entry.isOpening)
     }
     .alert(
       app.removing.map { Text("Remove \($0.title)?") } ?? Text(verbatim: ""),
@@ -63,6 +64,7 @@ extension AppModel.Problem {
     switch self {
     case .notOpened: "The account was not opened"
     case .keyNotRemoved: "The account was not removed"
+    case .notDone(_, let account): "Nothing was sent from \(account)"
     }
   }
 
@@ -71,6 +73,7 @@ extension AppModel.Problem {
     case .notOpened: "Its storage on this device could not be opened."
     case .keyNotRemoved:
       "Its key could not be removed from this device's Keychain, so nothing was deleted. Unlock the device and try again."
+    case .notDone(let problem, _): "\(problem.message)"
     }
   }
 }

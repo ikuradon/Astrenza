@@ -50,6 +50,7 @@ struct HomeView: View {
     .onDisappear { tabs.homeDisappeared() }
     // The switcher shows the account's name and picture, also once its first profile arrived.
     .task(id: session.state.discovery.account) { await app.refreshAccounts() }
+    .task(id: session.homeStarts) { await app.refreshAccounts() }
     .task { await model.savePositionWhileShown() }
     // The reading position is saved when the app leaves the foreground (UX-2); a follows swap that waits rebuilds the
     // timeline once the app is in the background.

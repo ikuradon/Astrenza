@@ -121,7 +121,7 @@ final class AccountTabsModel {
   /// Home left the screen. With its account it saves nothing any more: that save is not waited for, and could come after
   /// the account opened again.
   func homeDisappeared() {
-    if !isLeft { home.disappeared() }
+    if isLeft { home.source?.stop() } else { home.disappeared() }
   }
 
   // MARK: Pushed screens

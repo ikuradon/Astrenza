@@ -41,6 +41,12 @@ actor ListedSync: AccountSync {
     sending?.resume()
   }
 
+  /// The relays say nothing of the follow list.
+  func followList() async -> FollowListAnswer {
+    await backend.asksForFollows(account)
+    return .unknown
+  }
+
   func startHome() {}
   func refresh() -> Int { 0 }
   func fillGap(_ range: ClosedRange<Int64>, end: GapEnd) -> GapFillResult { GapFillResult(stops: [], gaps: []) }
@@ -77,6 +83,8 @@ final class AccountsBackend: AccountBackend {
   /// Whose syncs stop only once `releaseStops()` lets them.
   var holdsStops: PublicKey?
   private(set) var heldStops: [CheckedContinuation<Void, Never>] = []
+  /// The question for a follow list that waits until `releaseFollows()`.
+  private(set) var heldFollows: CheckedContinuation<Void, Never>?
   private var running: Set<PublicKey> = []
   private var positions: [PublicKey: MemoryHomePosition] = [:]
 
@@ -100,6 +108,13 @@ final class AccountsBackend: AccountBackend {
     holdsStops = nil
     for waiter in heldStops { waiter.resume() }
     heldStops = []
+  }
+
+  func asksForFollows(_ account: PublicKey) async { await withCheckedContinuation { heldFollows = $0 } }
+
+  func releaseFollows() {
+    heldFollows?.resume()
+    heldFollows = nil
   }
 
   func positionStore(for account: PublicKey) throws -> any HomePositionStore {
