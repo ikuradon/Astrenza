@@ -59,11 +59,14 @@ struct LiveAccountListTests {
       _ = try store.insert(try #require(VerifiedEvent(verifying: post)), outbox: entry, dropping: [])
     }
     try store.saveDraft("not posted", at: .reply(to: profile.id), account: alice.publicKey)
+    try store.save(
+      OutgoingMessage(id: "message", isHandedOver: false, sealed: Data("sealed".utf8)), settings: Data(),
+      name: "messages", account: alice.publicKey)
     #expect(
       await backend.entry(for: alice.publicKey)
         == AccountListEntry(
           account: alice.publicKey, name: "Alice", picture: "https://example.com/alice.png", canWrite: true, waiting: 2,
-          failed: 1, drafts: 1))
+          failed: 1, drafts: 1, messages: 1))
     #expect(await backend.entry(for: bob.publicKey) == AccountListEntry(account: bob.publicKey, canWrite: true))
   }
 

@@ -13,9 +13,10 @@ public enum PublishPlanner {
   public static let relayLimit = 20
 
   /// The people the event is for: the keys of its `p` tags, each once, without its author. None for what the account
-  /// says of itself: a follow list names people without being for them.
+  /// says of itself: a follow list names people without being for them. None for a wrapped message either, which must
+  /// not go where people read posts (`MessageRoutes`).
   public static func people(of event: Event) -> [PublicKey] {
-    guard AccountRecord(rawValue: event.kind) == nil else { return [] }
+    guard AccountRecord(rawValue: event.kind) == nil, event.kind != MessageRoutes.wrapKind else { return [] }
     var seen: Set<PublicKey> = [event.pubkey]
     return event.tags(named: "p").compactMap { $0.value.flatMap(PublicKey.init(hex:)) }
       .filter { seen.insert($0).inserted }

@@ -73,6 +73,8 @@ extension MessagesModel {
       isReady = state.paused == nil && state.discovery.phase == .finished
       if !isReady, state.paused != nil, end == .loading { end = .more }
       guard isReady else { continue }
+      if !wasReady { Task { await deliver() } }
+      follow(state.outbox)
       let hasNew = !known.isSuperset(of: inbox + readRelays)
       if hasNew { owed = .deep }
       // Not at every state: a relay that does not answer changes the state too.

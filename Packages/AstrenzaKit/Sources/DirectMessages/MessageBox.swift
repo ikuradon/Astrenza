@@ -15,15 +15,22 @@ import Store
 public actor MessageBox {
   /// The first characters of a text, for the list.
   static let previewLength = 200
-  private static let settingsName = "messages"
+  static let settingsName = "messages"
 
-  /// A message in memory. `event`: what it is read from again.
+  /// What a message's text is read from.
+  enum Source: Hashable {
+    case event(EventID)
+    /// What the account wrote, until its own copy came back.
+    case outgoing
+  }
+
+  /// A message in memory.
   struct Entry {
     let place: MessagePlace
     let author: PublicKey
     let preview: String
     let isOld: Bool
-    let event: EventID
+    var source: Source
   }
 
   /// What is kept of a message, sealed: the message as it was sent, and the time it is shown at.
@@ -47,9 +54,14 @@ public actor MessageBox {
   let vault: MessageVault
   let now: @Sendable () -> Int64
   /// Oldest first.
-  private(set) var conversations: [Conversation: [Entry]] = [:]
+  var conversations: [Conversation: [Entry]] = [:]
   /// One message may come in several wraps.
-  private var known: Set<EventID> = []
+  var known: Set<EventID> = []
+  /// What the account wrote and is not done with yet, by the message's id (`MessageBox+Sending`).
+  var outgoing: [EventID: Outgoing] = [:]
+  /// Those being brought on their way now, and those with something new to look at meanwhile.
+  var busy: Set<EventID> = []
+  var owed: Set<EventID> = []
   var marks: Marks
   private var isLoaded = false
   /// What is on screen: nothing new there is unread.
@@ -79,12 +91,13 @@ public actor MessageBox {
     var stale: [EventID] = []
     try store.forEachSealedMessage { event, sealed in
       if let (message, time) = message(in: sealed, of: event) {
-        add(message, at: time, from: event)
+        add(message, at: time, from: .event(event))
       } else {
         stale.append(event)
       }
     }
     try store.forgetOpened(stale)
+    try loadOutgoing()
     isLoaded = true
   }
 
@@ -95,7 +108,7 @@ public actor MessageBox {
     return (message, kept.time)
   }
 
-  private func unsealed<Value: Decodable>(_ sealed: Data, as name: String) -> Value? {
+  func unsealed<Value: Decodable>(_ sealed: Data, as name: String) -> Value? {
     vault.open(sealed, as: name).flatMap { try? JSONDecoder().decode(Value.self, from: $0) }
   }
 
@@ -111,11 +124,14 @@ public actor MessageBox {
 
   /// False: it is known already.
   @discardableResult
-  func add(_ message: DirectMessage, at time: Int64, from event: EventID) -> Bool {
-    guard known.insert(message.id).inserted else { return false }
+  func add(_ message: DirectMessage, at time: Int64, from source: Source) -> Bool {
+    guard known.insert(message.id).inserted else {
+      if case .event = source { copyCame(back: message, as: source) }
+      return false
+    }
     let entry = Entry(
       place: MessagePlace(time: time, id: message.id), author: message.author, preview: Self.preview(message.text),
-      isOld: message.isOld, event: event)
+      isOld: message.isOld, source: source)
     var entries = conversations[message.conversation] ?? []
     entries.insert(entry, at: entries.partitioningIndex { $0.place > entry.place })
     conversations[message.conversation] = entries
@@ -154,7 +170,7 @@ public actor MessageBox {
   /// stay above everything for good.
   private func keep(_ message: DirectMessage, from event: EventID) throws -> OpenedMessage {
     let time = min(message.event.createdAt, now())
-    if add(message, at: time, from: event) { note(message, at: time) }
+    if add(message, at: time, from: .event(event)) { note(message, at: time) }
     let kept = Kept(time: time, event: message.json)
     return OpenedMessage(event: event, result: .sealed(try sealed(kept, as: event.hex)))
   }
@@ -181,8 +197,9 @@ public actor MessageBox {
       else { return nil }
       return ConversationSummary(
         conversation: conversation,
-        last: ShownMessage(author: last.author, text: last.preview, place: last.place, isOld: last.isOld),
-        isUnread: marks.unread[conversation.name] != nil, isAnswered: entries.contains { $0.author == account })
+        last: shown(last, text: last.preview), isUnread: marks.unread[conversation.name] != nil,
+        isAnswered: entries.contains { $0.author == account },
+        hasFailed: outgoing.values.contains { $0.message.conversation == conversation && $0.hasFailed })
     }.sorted { $0.last.place > $1.last.place }
   }
 
@@ -197,13 +214,22 @@ public actor MessageBox {
     let entries = (conversations[conversation] ?? []).filter { !muted.contains($0.author) }
     let shown = try entries.suffix(count).compactMap { entry -> ShownMessage? in
       guard let text = try text(of: entry) else { return nil }
-      return ShownMessage(author: entry.author, text: text, place: entry.place, isOld: entry.isOld)
+      return self.shown(entry, text: text)
     }
     return (shown, entries.count > count)
   }
 
+  private func shown(_ entry: Entry, text: String) -> ShownMessage {
+    ShownMessage(
+      author: entry.author, text: text, place: entry.place, isOld: entry.isOld,
+      delivery: outgoing[entry.place.id]?.delivery ?? .sent)
+  }
+
   private func text(of entry: Entry) throws -> String? {
-    try store.sealedMessage(of: entry.event).flatMap { message(in: $0, of: entry.event) }?.0.text
+    switch entry.source {
+    case .event(let event): try store.sealedMessage(of: event).flatMap { message(in: $0, of: event) }?.0.text
+    case .outgoing: outgoing[entry.place.id]?.message.text
+    }
   }
 
   /// The conversation on screen, or nil: everything in it is read.

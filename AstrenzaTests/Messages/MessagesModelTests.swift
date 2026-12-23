@@ -1,8 +1,10 @@
 import Compose
+import DirectMessages
 import HomeTimeline
 import NostrKit
 import NostrTestSupport
 import RelayCore
+import Store
 import StoreCore
 import Sync
 import SyncCore
@@ -81,7 +83,7 @@ struct MessagesModelTests {
       try await world.wrap("from bob", from: world.bob, sent: -40),
     ])
     await world.model.openedAll()
-    #expect(world.model.requests.map(\.last.text) == ["from bob", "from alice"])
+    #expect(world.model.requests.map(\.last.text) == ["from alice", "from bob"])
     #expect(world.model.conversations.isEmpty && world.model.unread == 0)
 
     follow(world.bob, in: world)
@@ -159,8 +161,48 @@ struct MessagesModelTests {
     defer { task.cancel() }
     #expect(world.texts == ["hello"])
     await world.session.mutes.load()
-    #expect(try world.session.mutes.mute(.person, world.alice.publicKey.hex, for: .always))
+    #expect(try world.session.mutes.mute(.person, world.alice.publicKey.hex, for: .forGood))
     await world.model.refresh()
     #expect(world.model.summaries.isEmpty)
+  }
+
+  /// It shows at once, waits, and is sent once a relay of the person took it; the account's own copy goes after it.
+  /// Nothing of it is among the posts Settings lists as not sent.
+  @Test func aMessageIsSentToWhereThePersonTakesThem() async throws {
+    let world = try World()
+    let sync = try await world.launch()
+    let (alice, me) = (world.alice.publicKey, world.me.publicKey)
+    await sync.setMessageRelays(of: alice, [World.reads])
+    let task = await world.running(sync)
+    defer { task.cancel() }
+    let conversation = Conversation([alice], without: me)
+    #expect(await world.model.send("hello", to: conversation))
+    #expect(world.texts == ["hello"])
+    await eventually { (try? world.store.outbox(account: me).count) == 1 }
+    #expect(world.model.conversations.first?.last.delivery == .waiting)
+    #expect(world.session.writer.unsent.isEmpty)
+
+    try await sync.finishWraps(for: alice, refused: true)
+    await eventually { world.model.conversations.first?.hasFailed == true }
+    #expect(world.session.writer.notSent.isEmpty)
+
+    try await sync.finishWraps(for: alice)
+    await eventually { world.model.conversations.first?.last.delivery == .sent }
+    await eventually {
+      (try? world.store.outbox(account: me))?.compactMap { MessageRoutes.receiver(of: $0.event) } == [me]
+    }
+  }
+
+  @Test func aReadOnlyAccountWritesNoMessage() async throws {
+    let world = try World()
+    try world.backend.keys.remove(for: world.me.publicKey)
+    let sync = try await world.launch()
+    let task = Task { await world.model.run() }
+    defer { task.cancel() }
+    await eventually { world.model.isLoaded }
+    let conversation = Conversation([world.alice.publicKey], without: world.me.publicKey)
+    #expect(await !world.model.send("hello", to: conversation))
+    #expect(world.session.writer.problem == .readOnly && world.model.summaries.isEmpty)
+    await sync.stop()
   }
 }

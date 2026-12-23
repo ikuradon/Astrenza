@@ -13,7 +13,7 @@ import TimelineSources
 
 /// What the account screens need from the sync shell. `Sync` is the production one; the unit tests and the UI test
 /// fixture use their own.
-protocol AccountSync: AnyObject, Sendable {
+protocol AccountSync: MessageCarrier {
   func discover() async
   /// The account screen's start: the stored discovery snapshot is the result at once and discovery runs again in the
   /// background once the home sync started; without a usable snapshot, `discover()` (decision 0002, M2b-L).
@@ -47,11 +47,9 @@ protocol AccountSync: AnyObject, Sendable {
   /// marks sent before it. An empty batch marks the end of what a `refresh()` or `fillGap` stored: it comes after those
   /// batches, before the call returns its number; the n-th one listed is mark `marksBefore + n`.
   func storedEventsCountingMarks() async -> StoredEvents
-  /// Stores a signed event of the account, so every list shows it, and sends it until a relay took it.
+  /// Stores a signed event of the account, so every list shows it, and sends it until a relay took it. One no relay
+  /// took starts over, or is dropped (`retry`, `discard`); wrapped messages go the same way (`MessageCarrier`).
   func publish(_ event: Event) async throws
-  /// An event no relay took starts over, or is dropped.
-  func retry(_ id: EventID) async
-  func discard(_ id: EventID) async
   /// Only sends what the account wrote, for an account that is not shown: no discovery, no home sync, nothing else read.
   /// Returns once nothing is left that it could send, or after `stop()`.
   func sendOutbox() async
@@ -81,6 +79,8 @@ extension Sync: AccountSync {}
 extension AccountSync {
   /// A sync without an outbox: the account reads only.
   func publish(_ event: Event) async throws { throw PublishError.stopped }
+  func publish(wraps: [Event]) async throws { throw PublishError.stopped }
+  func lookUpMessageRelays(of people: [PublicKey]) async -> [PublicKey: [RelayURL]] { [:] }
   func retry(_ id: EventID) async {}
   func discard(_ id: EventID) async {}
   func sendOutbox() async {}
@@ -166,6 +166,8 @@ struct AccountListEntry: Identifiable, Hashable, Sendable {
   var waiting = 0
   var failed = 0
   var drafts = 0
+  /// Its direct messages that not everybody got yet.
+  var messages = 0
   var id: PublicKey { account }
 }
 

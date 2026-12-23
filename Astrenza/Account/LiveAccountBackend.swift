@@ -1,5 +1,6 @@
 import AccountKeys
 import AstrenzaCore
+import Compose
 import DirectMessages
 import Foundation
 import NostrKit
@@ -9,6 +10,7 @@ import Resolvers
 import Store
 import StoreCore
 import Sync
+import SyncCore
 import TimelineSources
 
 /// The production accounts: one GRDB store per account in Application Support (kept out of backups), the current
@@ -105,7 +107,14 @@ final class LiveAccountBackend: AccountBackend {
       let profile = try? store.events(matching: Filter(authors: [account], kinds: [0], limit: 1)).first
       let metadata = profile.flatMap(ProfileMetadata.init(event:))
       (entry.name, entry.picture) = (metadata?.shownName, metadata?.picture)
-      let written = (try? store.outbox(account: account)) ?? []
+      let outbox = (try? store.outbox(account: account)) ?? []
+      let (written, wraps) = (
+        outbox.filter { $0.event.kind != GiftWrap.kind }, outbox.filter { $0.event.kind == GiftWrap.kind }
+      )
+      // The account's own copy of a message is made once somebody else has it.
+      entry.messages =
+        wraps.count { $0.status != .sent && MessageRoutes.receiver(of: $0.event) != account }
+        + ((try? store.outgoingMessages())?.count { !$0.isHandedOver } ?? 0)
       entry.waiting = written.count { $0.status == .waiting }
       entry.failed = written.count { $0.status == .failed }
       // A draft of pictures alone has no text in the store.

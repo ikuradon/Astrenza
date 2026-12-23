@@ -120,8 +120,9 @@ final class AccountWriter {
   }
 
   /// Only a change is written: every row's action bar reads this, and the sync's state changes several times a second.
+  /// A message says itself that it was not sent, in its conversation: here it would be somebody's key and no more.
   func follow(_ outbox: [EventID: OutboxItem]) {
-    let shown = outbox.filter { $0.value.status != .sent }
+    let shown = outbox.filter { $0.value.status != .sent && $0.value.kind != GiftWrap.kind }
     if shown != unsent { unsent = shown }
   }
 

@@ -1,5 +1,6 @@
 import Compose
 import NostrKit
+import RelayCore
 
 /// A message's place among the others: by time, and by id within a second.
 public struct MessagePlace: Hashable, Comparable, Sendable {
@@ -9,6 +10,27 @@ public struct MessagePlace: Hashable, Comparable, Sendable {
   public static func < (lhs: Self, rhs: Self) -> Bool { (lhs.time, lhs.id) < (rhs.time, rhs.id) }
 }
 
+/// Why somebody did not get a message.
+public enum MessageFailure: Hashable, Sendable {
+  /// They name no relay for messages: nobody can write to them.
+  case takesNone
+  /// Nobody who would know where they take messages answered.
+  case noAnswer
+  /// The account's key, or what holds it, did not seal it.
+  case notSigned
+  /// None of their relays took it. What one of them said is its own words.
+  case refused(RelayURL?, String?)
+}
+
+/// Where a message of the account stands.
+public enum MessageDelivery: Hashable, Sendable {
+  /// A relay of everybody it is for took it. Every message of somebody else says so too.
+  case sent
+  case waiting
+  /// These people did not get it, and will not without another try. `nobodyGotIt`: no one else did either.
+  case failed([PublicKey], MessageFailure, nobodyGotIt: Bool)
+}
+
 /// A message as a conversation shows it.
 public struct ShownMessage: Hashable, Sendable, Identifiable {
   public let author: PublicKey
@@ -16,6 +38,7 @@ public struct ShownMessage: Hashable, Sendable, Identifiable {
   public let place: MessagePlace
   /// Of the old kind (NIP-04): others can see who wrote to whom and when.
   public let isOld: Bool
+  public let delivery: MessageDelivery
 
   public var id: EventID { place.id }
   public var time: Int64 { place.time }
@@ -30,6 +53,8 @@ public struct ConversationSummary: Hashable, Sendable, Identifiable {
   public let isUnread: Bool
   /// The account wrote in it.
   public let isAnswered: Bool
+  /// Somebody did not get something the account wrote here.
+  public let hasFailed: Bool
 
   public var id: Conversation { conversation }
 }

@@ -271,11 +271,15 @@ var targets: [Target] = [
   targets += [
     .target(
       name: "DirectMessages",
-      dependencies: ["AccountKeys", "Compose", "ContentParser", "NostrCrypto", "NostrKit", "Store"]),
+      dependencies: [
+        "AccountKeys", "Compose", "ContentParser", "NostrCrypto", "NostrKit", "RelayCore", "Store", "StoreCore",
+        "SyncCore",
+      ]),
     .testTarget(
       name: "DirectMessagesTests",
       dependencies: [
-        "DirectMessages", "AccountKeys", "Compose", "NostrCrypto", "NostrKit", "NostrTestSupport", "Store", "StoreCore",
+        "DirectMessages", "AccountKeys", "Compose", "NostrCrypto", "NostrKit", "NostrTestSupport", "RelayCore", "Store",
+        "StoreCore", "SyncCore",
       ]),
   ]
 #endif

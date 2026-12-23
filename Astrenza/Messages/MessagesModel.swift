@@ -55,6 +55,8 @@ final class MessagesModel {
   @ObservationIgnored var owed: MessageLook?
   @ObservationIgnored var looking: Task<Void, Never>?
   @ObservationIgnored var olderLoading: Task<Void, Never>?
+  /// How the outbox's wrapped messages stand.
+  @ObservationIgnored var onTheirWay: [EventID: OutboxEntry.Status] = [:]
   @ObservationIgnored private var opening: Task<Void, Never>?
   /// Something may have come that nobody looked at.
   @ObservationIgnored private var hasUnopened = false
@@ -96,6 +98,7 @@ final class MessagesModel {
 
   func run() async {
     (sync, owed, looking, olderLoading, isReady) = (nil, nil, nil, nil, false)
+    onTheirWay = [:]
     (lines, olderSpan, end, opened) = (RelayLines(patience: patience), Self.firstOlderSpan, .loading, 0)
     let inputs: ProfileTimelineInputs
     do {
@@ -171,12 +174,16 @@ final class MessagesModel {
       return
     }
     openWaiting()
-    Task { await look(.recent) }
+    Task {
+      await deliver()
+      await look(.recent)
+    }
   }
 
   /// The list or a conversation is on screen, until the task is cancelled.
   func watch(every pause: Duration) async {
     while !Task.isCancelled {
+      await deliver()
       await look(.recent)
       try? await Task.sleep(for: pause)
     }

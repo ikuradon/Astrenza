@@ -21,6 +21,21 @@ public struct OpenedMessage: Hashable, Sendable {
   }
 }
 
+/// A message the account wrote, until its own copy came back.
+public struct OutgoingMessage: Hashable, Sendable {
+  /// A name of the caller's that says nothing of the message.
+  public let id: String
+  /// The outbox has all of it.
+  public let isHandedOver: Bool
+  public let sealed: Data
+
+  public init(id: String, isHandedOver: Bool, sealed: Data) {
+    self.id = id
+    self.isHandedOver = isHandedOver
+    self.sealed = sealed
+  }
+}
+
 // Direct messages (migration v4): the wraps (kind 1059) and the older kind 4 are events like all others; what was
 // decrypted of them is a cache beside them, sealed.
 extension GRDBStore {
@@ -57,9 +72,35 @@ extension GRDBStore {
             SELECT id, ?, ? FROM event WHERE id = ?
             """, arguments: [problem, sealed, message.event.hex])
       }
+      try Self.save(settings: value, name: name, account: account, in: db)
+    }
+  }
+
+  private static func save(settings value: Data, name: String, account: PublicKey, in db: Database) throws {
+    try db.execute(
+      sql: "INSERT OR REPLACE INTO account_settings (account, name, value) VALUES (?, ?, ?)",
+      arguments: [account.hex, name, value])
+  }
+
+  /// Keeps what the account wrote, and the settings group `name` with it (its draft is gone), in one write.
+  public func save(_ message: OutgoingMessage, settings value: Data, name: String, account: PublicKey) throws {
+    try database.write { db in
       try db.execute(
-        sql: "INSERT OR REPLACE INTO account_settings (account, name, value) VALUES (?, ?, ?)",
-        arguments: [account.hex, name, value])
+        sql: "INSERT OR REPLACE INTO message_outgoing (id, handed_over, sealed) VALUES (?, ?, ?)",
+        arguments: [message.id, message.isHandedOver, message.sealed])
+      try Self.save(settings: value, name: name, account: account, in: db)
+    }
+  }
+
+  public func removeOutgoing(_ id: String) throws {
+    try database.write { try $0.execute(sql: "DELETE FROM message_outgoing WHERE id = ?", arguments: [id]) }
+  }
+
+  public func outgoingMessages() throws -> [OutgoingMessage] {
+    try database.read { db in
+      try Row.fetchAll(db, sql: "SELECT id, handed_over, sealed FROM message_outgoing").map {
+        OutgoingMessage(id: $0["id"], isHandedOver: $0["handed_over"], sealed: $0["sealed"])
+      }
     }
   }
 

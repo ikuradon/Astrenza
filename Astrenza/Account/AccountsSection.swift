@@ -57,13 +57,17 @@ extension AccountListEntry {
     var sentences = [
       String(
         localized: """
-          Its key, posts, drafts, mutes and settings are deleted from this device. Nothing is deleted from the relays.
+          Its key, posts, messages, drafts, mutes and settings are deleted from this device. Nothing is deleted from \
+          the relays.
           """)
     ]
     let unsent = waiting + failed
     let lost = [
       unsent == 0
         ? nil : unsent == 1 ? String(localized: "1 unsent post") : String(localized: "\(unsent) unsent posts"),
+      messages == 0
+        ? nil
+        : messages == 1 ? String(localized: "1 unsent message") : String(localized: "\(messages) unsent messages"),
       drafts == 0 ? nil : drafts == 1 ? String(localized: "1 draft") : String(localized: "\(drafts) drafts"),
     ].compactMap(\.self)
     if !lost.isEmpty { sentences.append(String(localized: "Lost with it: \(lost.formatted(.list(type: .and))).")) }

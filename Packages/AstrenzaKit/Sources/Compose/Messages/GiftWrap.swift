@@ -1,11 +1,12 @@
 import NostrCrypto
 import NostrKit
+import SyncCore
 
 /// How a message travels (NIP-17, NIP-59): encrypted to one person in a seal the writer signs, and the seal encrypted
 /// again in a wrap signed by a key made for it alone. A relay sees a stranger's event for that person, and neither who
 /// wrote it nor when.
 public enum GiftWrap {
-  public static let kind = 1059
+  public static let kind = MessageRoutes.wrapKind
   public static let sealKind = 13
   /// How far the times of seal and wrap are set back at most: two days, as NIP-59 has it. Whoever asks a relay for
   /// what is new asks this much further back.

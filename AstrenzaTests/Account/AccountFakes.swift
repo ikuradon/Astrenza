@@ -151,8 +151,9 @@ actor FakeSync: AccountSync {
   private(set) var coverageReads = 0
   /// Where the answers' events are also written, as the sync's store would before it announces them.
   var answerStore: RecordingStore?
-  /// The store the account's messages are opened from, written likewise.
+  /// The store the account's messages are opened from, written likewise, and where people take messages.
   var messageStore: GRDBStore?
+  var messageRelays: [PublicKey: [RelayURL]] = [:]
   /// When set, each query waits for `finishQueries()` before it answers.
   var holdQueries = false
   private var heldQueries: [CheckedContinuation<Void, Never>] = []

@@ -33,6 +33,7 @@ final class MessagesHarness {
   let model: MessagesModel
   private let clock = Clock()
 
+  @MainActor
   private final class Clock {
     var now = MessagesHarness.now
   }
