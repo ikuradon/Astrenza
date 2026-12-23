@@ -155,7 +155,7 @@ struct HomeRowTime: View {
 
 /// The fixed-height name line: the stored profile's name (its custom emoji as fixed glyphs), else the short key; the
 /// NIP-05 badge in a slot of a fixed width, empty until the address is verified; the time.
-private struct HomeNameLine: View {
+struct HomeNameLine: View {
   let author: PublicKey
   let profile: HomeProfile?
   /// See `HomeAvatarCircle.picturesReady`: the name draws its custom emoji.

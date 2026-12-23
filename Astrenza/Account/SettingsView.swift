@@ -10,6 +10,7 @@ struct SettingsView: View {
 
   var body: some View {
     Form {
+      PrivateKeySection(writer: model.session.writer)
       budgetSection
       modeSection
       mobileDataSection
@@ -28,6 +29,8 @@ struct SettingsView: View {
       Section {
         NavigationLink("Relay diagnostics") { DiagnosticsView(session: model.session) }
         Button("Use another account", role: .destructive) { Task { await useAnotherAccount() } }
+      } footer: {
+        Text("This account's posts, and its private key when it has one, stay on this device.")
       }
     }
     .navigationTitle("Settings")

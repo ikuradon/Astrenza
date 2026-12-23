@@ -58,6 +58,7 @@ struct AccountTabs: View {
     }
     .environment(\.timelineOpenMedia, TimelineOpenMedia { [viewer] in viewer.item = $0 })
     .overlay { MediaViewerOverlay(presenter: viewer) }
+    .presentsWriting(of: tabs.session.writer) { tabs.selection = .settings }
     // Each home sync gets its timeline and the profiles: a restart with new settings starts another, and all are
     // built again. The key is `homeRunKey` alone: adding the selection would restart the runs on every tab switch.
     .task(id: tabs.homeRunKey) {

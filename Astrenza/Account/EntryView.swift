@@ -3,7 +3,8 @@ import NostrKit
 import SwiftUI
 import Sync
 
-/// The read-only entry: an npub or a NIP-05 address, the account it names, and the confirmation. No QR code.
+/// The entry: an npub, a private key or a NIP-05 address, the account it names, and the confirmation. A private key is
+/// never on the screen: whole, it leaves the field for the model; before that, dots stand for it. No QR code.
 struct EntryView: View {
   @Bindable var model: EntryModel
 
@@ -11,13 +12,11 @@ struct EntryView: View {
     NavigationStack {
       Form {
         Section {
-          TextField("npub or NIP-05 (name@example.com)", text: $model.text)
-            .textInputAutocapitalization(.never)
-            .autocorrectionDisabled()
-            .keyboardType(.asciiCapable)
-            .submitLabel(.search)
-            .onSubmit { Task { await model.lookUp() } }
-            .accessibilityIdentifier("entry.field")
+          if let account = model.keyAccount {
+            EnteredKeyRow(account: account) { model.clearKey() }
+          } else {
+            field.id(model.keysTaken)
+          }
           HStack {
             PasteButton(payloadType: String.self) { strings in
               Task { @MainActor in model.paste(strings) }
@@ -29,11 +28,43 @@ struct EntryView: View {
               .accessibilityIdentifier("entry.lookUp")
           }
         } footer: {
-          Text("Astrenza reads this account's follows without its key. Nothing is posted.")
+          Text(
+            "An npub or a NIP-05 address opens an account to read. With its private key (nsec) it can also write; the "
+              + "key is kept in this device's Keychain and never shown.")
         }
         statusSection
       }
       .navigationTitle("Add an account")
+    }
+  }
+
+  private var field: some View {
+    TextField(
+      "npub, nsec or NIP-05 address", text: $model.text, prompt: Text(verbatim: "npub, nsec or name@example.com")
+    )
+    .textInputAutocapitalization(.never)
+    .autocorrectionDisabled()
+    .keyboardType(.asciiCapable)
+    .submitLabel(.search)
+    .onSubmit { Task { await model.lookUp() } }
+    .accessibilityValue(model.hidesText ? Text("Private key, hidden") : Text(verbatim: model.text))
+    .accessibilityIdentifier("entry.field")
+    .privacySensitive()
+    // Covered, not made a secure field or masked: either one ends the typing after "nsec1".
+    .overlay {
+      if model.hidesText {
+        Color(.secondarySystemGroupedBackground)
+          .overlay(alignment: .leading) {
+            Text(verbatim: String(repeating: "•", count: min(model.text.count, 12)))
+              .lineLimit(1)
+              .padding(.trailing, 44)
+          }
+          .allowsHitTesting(false)
+          .accessibilityHidden(true)
+      }
+    }
+    .overlay(alignment: .trailing) {
+      if model.hidesText { ClearKeyButton { model.text = "" } }
     }
   }
 
@@ -56,11 +87,69 @@ struct EntryView: View {
     case .found(let account):
       Section {
         AccountPreview(account: account)
-        Button("Start read-only with this account") { Task { await model.confirm() } }
-          .bold()
-          .accessibilityIdentifier("entry.confirm")
+        if model.keyRefused {
+          Label(
+            "The key could not be saved in this device's Keychain. Try again, or open the account read-only.",
+            systemImage: "exclamationmark.triangle"
+          )
+          .foregroundStyle(.red)
+          .accessibilityIdentifier("entry.keyRefused")
+        }
+        Button(model.opensWriting ? "Read and write with this account" : "Start read-only with this account") {
+          Task { await model.confirm() }
+        }
+        .bold()
+        .accessibilityIdentifier("entry.confirm")
+        if model.keyRefused {
+          Button("Start read-only with this account") { Task { await model.confirm(readOnly: true) } }
+            .accessibilityIdentifier("entry.confirmReadOnly")
+        }
       }
     }
+  }
+}
+
+/// Stands where the field was once a whole private key was entered: whose it is, and a way to forget it.
+private struct EnteredKeyRow: View {
+  let account: PublicKey
+  let clear: () -> Void
+
+  var body: some View {
+    HStack {
+      // Not a label: at the large text sizes it wraps both lines under its icon.
+      HStack(spacing: 12) {
+        Image(systemName: "key.fill")
+          .foregroundStyle(.tint)
+          .accessibilityHidden(true)
+        VStack(alignment: .leading, spacing: 2) {
+          Text("Private key entered")
+          Text(verbatim: AccountPreview.shortKey(account))
+            .font(.caption.monospaced())
+            .foregroundStyle(.secondary)
+        }
+      }
+      .accessibilityElement(children: .combine)
+      .accessibilityIdentifier("entry.key")
+      Spacer()
+      ClearKeyButton(action: clear)
+    }
+  }
+}
+
+/// Forgets what was entered of a private key.
+private struct ClearKeyButton: View {
+  let action: () -> Void
+
+  var body: some View {
+    Button(action: action) {
+      Label("Clear the private key", systemImage: "xmark.circle.fill")
+        .labelStyle(.iconOnly)
+        .foregroundStyle(Color.secondary)
+        .frame(minWidth: 44, minHeight: 44, alignment: .trailing)
+        .contentShape(.rect)
+    }
+    .buttonStyle(.borderless)
+    .accessibilityIdentifier("entry.clearKey")
   }
 }
 

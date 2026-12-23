@@ -3,7 +3,8 @@ import Sync
 
 /// The Home tab: the home timeline (`HomeTimelineModel`), with the unread pill and pull-to-refresh. The sync's status lives in
 /// the diagnostics (toolbar); a sync problem, a pause or a store that cannot be read shows in a banner over the bottom
-/// of the timeline, an overlay that changes no row's layout (decision 0002, M2b-6b).
+/// of the timeline, an overlay that changes no row's layout (decision 0002, M2b-6b). The button that opens the composer
+/// is beside it (`HomeBottomBar`).
 struct HomeView: View {
   let session: AccountSession
   let model: HomeTimelineModel
@@ -29,23 +30,7 @@ struct HomeView: View {
       }
     }
     .overlay(alignment: .bottom) {
-      if let problem = Self.banner(session: session, status: status, model: model) {
-        NavigationLink {
-          DiagnosticsView(session: session)
-        } label: {
-          Label(problem, systemImage: "exclamationmark.triangle")
-            .font(.callout)
-            .lineLimit(2)
-            .padding(.horizontal, 14)
-            .padding(.vertical, 10)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(.thickMaterial, in: .rect(cornerRadius: 12))
-        }
-        .tint(.primary)
-        .padding(.horizontal, 12)
-        .padding(.bottom, 8)
-        .accessibilityIdentifier("home.problem")
-      }
+      HomeBottomBar(session: session, problem: Self.banner(session: session, status: status, model: model))
     }
     .toolbar {
       ToolbarItem(placement: .topBarTrailing) {

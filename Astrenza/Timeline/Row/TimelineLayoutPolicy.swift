@@ -42,6 +42,9 @@ enum TimelineLayoutPolicy {
   static let gapRowHeight: CGFloat = 48
   /// A home gap row (UX-3): its range line and a line reserved for why its last load failed.
   static let homeGapRowHeight: CGFloat = 52
+  /// Blank room below the last row of a list, part of its fixed height: at the end of Home the button that opens the
+  /// composer and a banner lie over it, not over the row's own button.
+  static let endRowRoom: CGFloat = 72
   /// A profile header (decision 0002, "Profiles"): the banner's aspect (width / height), the avatar, the name line
   /// with its badge slot, the address line, the bio's lines before "more", the line of "more" and the follow count, and
   /// the tab bar.

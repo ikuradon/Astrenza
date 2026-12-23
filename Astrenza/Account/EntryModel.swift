@@ -1,10 +1,13 @@
+import NostrCrypto
 import NostrKit
 import Observation
 import Sync
 import SyncCore
 
-/// The entry screen: one field for an npub or a NIP-05 address, a lookup that runs discovery for the account it names,
-/// and the confirmation that starts the read-only account. Nothing here logs the entry or the address.
+/// The entry screen: one field for an npub, a private key or a NIP-05 address, a lookup that runs discovery for the
+/// account it names, and the confirmation that starts the account, which can write when a key was entered. The key is
+/// taken out of the field as soon as it is whole, and saved only with the confirmation. Nothing here logs the entry, the
+/// key or the address.
 @MainActor @Observable
 final class EntryModel {
   enum Stage: Equatable {
@@ -25,9 +28,22 @@ final class EntryModel {
 
   var text = "" {
     didSet {
-      if text != oldValue { reset() }
+      guard text != oldValue else { return }
+      reset()
+      guard let entered = AccountEntry.privateKey(text) else { return }
+      text = ""
+      // After the field was emptied, which drops the key of the entry before.
+      key = entered
+      keysTaken += 1
     }
   }
+  /// The private key entered, until the account is confirmed or the entry changes.
+  private var key: SecretKey?
+  /// Whole keys taken out of the field so far. Each one ends the field it was typed in: the same one shown again would
+  /// still have the key in it.
+  private(set) var keysTaken = 0
+  /// The Keychain did not take the key: the account can still be opened read-only.
+  private(set) var keyRefused = false
   private(set) var stage = Stage.editing
   private(set) var session: AccountSession?
   /// Counts lookups and edits: a lookup that answers after a newer one began, or after the entry changed, is dropped.
@@ -57,8 +73,17 @@ final class EntryModel {
     }
   }
 
+  /// The account the private key entered belongs to; the key itself is not for the screen.
+  var keyAccount: PublicKey? { key?.publicKey }
+
+  /// The field holds the start of a private key, or a damaged one: it is not shown.
+  var hidesText: Bool { AccountEntry.beginsPrivateKey(text) }
+
+  /// The account opened now can write: its key was entered, or is on the device from before.
+  var opensWriting: Bool { key != nil || session?.writer.canWrite == true }
+
   var canLookUp: Bool {
-    guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return false }
+    guard key != nil || !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return false }
     switch stage {
     case .editing, .failed: return true
     case .resolving, .discovering: return false
@@ -71,15 +96,22 @@ final class EntryModel {
     text = first.trimmingCharacters(in: .whitespacesAndNewlines)
   }
 
+  /// Forgets the private key entered, and what was looked up for it.
+  func clearKey() { reset() }
+
   /// Resolves the entry, then runs discovery for the account on its own store.
   func lookUp() async {
     guard canLookUp else { return }
     lookups += 1
     let lookup = lookups
+    guard !hidesText else {
+      stage = .failed(.damagedKey)
+      return
+    }
     stage = .resolving
     let account: PublicKey
     do {
-      account = try await backend.resolve(text)
+      account = if let key { key.publicKey } else { try await backend.resolve(text) }
     } catch {
       if lookup == lookups { stage = .failed(EntryProblem(error)) }
       return
@@ -102,19 +134,32 @@ final class EntryModel {
     await session.start()
   }
 
-  /// "Start read-only with this account": hands the discovered session over to the app.
-  func confirm() async {
+  /// Hands the discovered session over to the app, after its key was saved. When the Keychain refuses the key, the
+  /// account stays here, to try again or to open it `readOnly`.
+  func confirm(readOnly: Bool = false) async {
     guard case .found = status, let session else { return }
-    self.session = nil
-    stage = .editing
+    let key = readOnly ? nil : key
+    // Handed over before the first wait: a second tap finds nothing to confirm.
+    (self.session, self.key, stage) = (nil, nil, .editing)
+    if let key {
+      do {
+        try await session.writer.addKey(key)
+      } catch {
+        (self.session, self.key, stage, keyRefused) = (session, key, .discovering, true)
+        return
+      }
+    }
+    keyRefused = false
     await confirmed(session)
   }
 
-  /// A changed entry drops the lookup and the discovery it started, and that account's store unless it was confirmed
-  /// before.
+  /// A changed entry drops the private key, the lookup and the discovery it started, and that account's store unless it
+  /// was confirmed before.
   private func reset() {
     lookups += 1
     stage = .editing
+    key = nil
+    keyRefused = false
     if let session {
       self.session = nil
       let earlier = discarding
@@ -130,6 +175,8 @@ final class EntryModel {
 /// Why a lookup failed, worded without the entry or the address (they are never echoed or logged).
 enum EntryProblem: Hashable, Sendable {
   case unrecognised
+  /// An entry that begins as a private key does and is no valid one.
+  case damagedKey
   case lookup(NIP05LookupError)
   case storeUnavailable
 
@@ -142,7 +189,8 @@ enum EntryProblem: Hashable, Sendable {
 
   var message: String {
     switch self {
-    case .unrecognised: "Enter an npub, or a NIP-05 address such as name@example.com."
+    case .unrecognised: "Enter an npub, an nsec, or a NIP-05 address such as name@example.com."
+    case .damagedKey: "This private key is not complete or has a mistake in it. Copy it again."
     case .lookup(let error): Self.message(error)
     case .storeUnavailable: "The account's storage on this device could not be opened."
     }

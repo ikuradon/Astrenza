@@ -1,5 +1,6 @@
 import AccountKeys
 import Compose
+import ContentParser
 import Foundation
 import NostrCrypto
 import NostrKit
@@ -32,6 +33,8 @@ final class AccountWriter {
   @ObservationIgnored private let now: () -> Int64
   /// Posts with a tap being carried out: a second one meanwhile does nothing, or a quick double tap would send two.
   @ObservationIgnored private var busy: Set<EventID> = []
+  /// The sync was given what signs for the account.
+  @ObservationIgnored private var syncSigns = false
 
   init(
     account: PublicKey, activity: OwnActivityModel, backend: any AccountBackend,
@@ -57,17 +60,29 @@ final class AccountWriter {
   func addKey(_ key: SecretKey) async throws(AccountKeyError) {
     try backend.keys.save(key, for: account)
     refreshKey()
-    await sync?.setSigner(signer)
+    await handOverSigner()
   }
 
   /// Forgets the key: the account is read-only again. What was signed before is still sent.
   func removeKey() async throws(AccountKeyError) {
     try backend.keys.remove(for: account)
     refreshKey()
-    await sync?.setSigner(nil)
+    await handOverSigner()
+  }
+
+  /// The app came to the front: the Keychain that could not be asked on a locked device answers now.
+  func appBecameActive() async {
+    refreshKey()
+    if canWrite != syncSigns { await handOverSigner() }
   }
 
   private var signer: (any EventSigner)? { try? backend.keys.signer(for: account) }
+
+  private func handOverSigner() async {
+    let signer = signer
+    syncSigns = signer != nil
+    await sync?.setSigner(signer)
+  }
 
   // MARK: - The sync
 
@@ -75,7 +90,7 @@ final class AccountWriter {
   func attach(_ sync: any AccountSync) async {
     self.sync = sync
     refreshKey()
-    await sync.setSigner(signer)
+    await handOverSigner()
   }
 
   /// Only a change is written: every row's action bar reads this, and the sync's state changes several times a second.
@@ -111,9 +126,9 @@ final class AccountWriter {
     (try? backend.drafts(for: account).draft(at: place, account: account)) ?? ""
   }
 
-  /// An empty text removes the draft.
+  /// An empty text removes the draft. Private keys are left out of it: they never go into the store.
   func saveDraft(_ text: String, at place: DraftPlace) {
-    try? backend.drafts(for: account).saveDraft(text, at: place, account: account)
+    try? backend.drafts(for: account).saveDraft(DraftTags.withoutPrivateKeys(text), at: place, account: account)
   }
 
   // MARK: - Taps on a post
@@ -190,9 +205,16 @@ final class AccountWriter {
   }
 
   private func stored(_ id: EventID) async throws(WriteProblem) -> Event {
-    guard let store = try? backend.timelineStore(for: account) else { throw .notStored }
-    guard let event = await Task.detached(operation: { try? store.event(id: id) }).value else { throw .notStored }
+    guard let event = await read({ try $0.event(id: id) }) else { throw .notStored }
     return event
+  }
+
+  /// Reads the account's store off the main actor; nil when it has none or cannot be read.
+  func read<Value: Sendable>(
+    _ body: @escaping @Sendable (any EventStore & Sendable) throws -> Value?
+  ) async -> Value? {
+    guard let store = try? backend.timelineStore(for: account) else { return nil }
+    return await Task.detached { try? body(store) }.value
   }
 
   /// Signs what `compose` builds and hands it to the sync. What comes back from the signer must be exactly the draft,
@@ -236,6 +258,8 @@ enum WriteProblem: Error, Hashable {
   /// The post is not on this device any more, or the new one could not be stored.
   case notStored
   case notReady
+
+  var title: String { self == .readOnly ? "Read-only account" : "Nothing was sent" }
 
   var message: String {
     switch self {
