@@ -154,7 +154,7 @@ struct PostDetailView: View {
       }
       .padding(.top, 12)
       // The action buttons under a post bring room of their own.
-      .padding(.bottom, post == nil ? 12 : TimelineLayoutPolicy.postBottomPadding)
+      .padding(.bottom, post.map { $0.mute == .collapsed } ?? true ? 12 : TimelineLayoutPolicy.postBottomPadding)
       .frame(maxWidth: .infinity, alignment: .leading)
     }
     .padding(.horizontal, 16)

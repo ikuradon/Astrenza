@@ -7,8 +7,8 @@ import TimelineSources
 
 /// A quote card (decision 0002, "Quote cards"), sized to the note it draws (`HomeQuoteLayout`): a bordered card at the
 /// column's width, its form from the row's layout, never from the picture cache.
-/// - The small card, one status line of a fixed height (loading, not found, couldn't load, deleted, an unsupported
-///   kind) beside the slot of mobile data mode's load button, reserved in every state: a change between them draws
+/// - The small card, one status line of a fixed height (loading, not found, couldn't load, deleted, muted, an
+///   unsupported kind) beside the slot of mobile data mode's load button, reserved in every state: a change between them draws
 ///   inside the same size.
 /// - The note: its author line of a fixed height (a mini avatar, the name, the `@handle` and the note's time; the handle
 ///   truncates first, then the name), its text up to `quoteLineLimit` lines then an ellipsis (measured once, its emoji
@@ -16,6 +16,7 @@ import TimelineSources
 ///   its own quote, which is never looked up.
 /// - The note's content warning: the author line and one fixed line with the warning and "Show"; the tap reveals the
 ///   note in this row, a declared height change of the row (`TimelineRowAction.revealQuote`).
+/// - A note muted while the card drew it: the card keeps its size, with "Muted" in place of what it drew.
 ///
 /// The note's arrival, its deletion after it showed, its picture's learned size and the reveal change the row's layout,
 /// declared; a profile, a loaded picture or the time passing changes what the card draws, never its size. Plain
@@ -30,6 +31,7 @@ struct HomeQuoteCard: View {
   @ScaledMetric(relativeTo: .footnote) private var spacing = TimelineLayoutPolicy.quoteCardSpacing
 
   var body: some View {
+    let isHidden = post.card?.isDimmed == true
     VStack(alignment: .leading, spacing: 0) {
       if let quoted = post.quotedPost, let card = post.card {
         let covered = quoted.isCovered(revealed: card.revealed)
@@ -44,10 +46,18 @@ struct HomeQuoteCard: View {
         HomeQuoteSmallCard(content: content)
       }
     }
+    .opacity(isHidden ? 0 : 1)
+    .allowsHitTesting(!isHidden)
+    .accessibilityHidden(isHidden)
+    .overlay {
+      if isHidden {
+        Label("Muted", systemImage: "speaker.slash").font(.footnote).foregroundStyle(.secondary).lineLimit(1)
+      }
+    }
     .padding(padding)
     .frame(maxWidth: .infinity, alignment: .leading)
     .background {
-      if let quoted = post.quotedPost { HomeOpensNote(id: quoted.id, hasText: !quoted.runs.isEmpty) }
+      if let quoted = post.quotedPost, !isHidden { HomeOpensNote(id: quoted.id, hasText: !quoted.runs.isEmpty) }
     }
     .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color.gray.opacity(0.3)))
     .accessibilityElement(children: .contain)

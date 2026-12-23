@@ -145,12 +145,12 @@ struct AccountWriterTests {
     #expect(activity.follows == [other] && writer.problem == nil && writer.changingFollow == nil)
   }
 
-  private struct SwappingKeys: AccountKeyStore, EventSigner {
+  private struct SwappingKeys: AccountKeyStore, EventSigner, SelfDecrypter {
     var publicKey: PublicKey { AccountWriterTests.account }
 
     func save(_ key: SecretKey, for account: PublicKey) {}
     func hasKey(for account: PublicKey) -> Bool { true }
-    func signer(for account: PublicKey) -> (any EventSigner)? { self }
+    func signer(for account: PublicKey) -> (any EventSigner & SelfDecrypter)? { self }
     func remove(for account: PublicKey) {}
 
     func sign(_ draft: EventDraft) async throws -> Event {
@@ -158,5 +158,7 @@ struct AccountWriterTests {
       other.content = "something else"
       return try AccountWriterTests.signer.accountKey.sign(other)
     }
+
+    func decryptOwn(_ payload: String) async throws -> String { throw AccountKeyError.noKey }
   }
 }

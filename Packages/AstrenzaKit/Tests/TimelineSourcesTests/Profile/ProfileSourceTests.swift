@@ -202,6 +202,50 @@ struct ProfileSourceTests {
     let shown = source.headerJobs(in: TimelineResolveWindow(visible: [header], ahead: []))
     #expect(shown.visible == [.profile(alice)])
   }
+
+  // MARK: Mutes
+
+  /// On the profile of a muted person their posts stay, each one line until a tap shows it; the row's change of height is
+  /// declared. On another's, a repost of a muted post is left out.
+  @Test func mutedPostsCollapseOnTheirAuthorsProfileOnly() throws {
+    let bob = Fix.key(2)
+    let post = Fix.event(alice, 100)
+    let repost = Fix.event(alice, 200, kind: 6, tags: [["e", Fix.event(bob, 50).id.hex], ["p", bob.hex]])
+    func list(muting person: PublicKey) -> (HomeTimelineSource, ProfileRecorder) {
+      let rules = MuteRules([MuteItem(kind: .person, value: person.hex)], account: nil, at: 0, version: 1)
+      let source = HomeTimelineSource(
+        profile: ProfileHeader(author: alice), tab: .replies, mutes: rules, host: .manual())
+      let recorder = ProfileRecorder()
+      source.addApplyObserver { recorder.batches.append($0) }
+      let events = [post, repost]
+      let context = [Fix.event(bob, 50)]
+      source.start(events, context: context, cut: false, muted: rules.verdict(on: events + context))
+      recorder.tick(source)
+      return (source, recorder)
+    }
+
+    let (own, recorder) = list(muting: alice)
+    let row = HomeTimelineSource.rowID(post.id)
+    #expect(own.rowIDs == [header] + ids([repost, post]) + [end])
+    #expect(own.post(row)?.mute == .collapsed)
+    own.perform(.revealPost(post.id))
+    recorder.tick(own)
+    #expect(own.post(row)?.mute == .revealed)
+    #expect(recorder.batches.last?.heightChanges.keys.contains(row) == true)
+
+    let (other, _) = list(muting: bob)
+    #expect(other.rowIDs == [header] + ids([post]) + [end])
+  }
+
+  @Test func theOlderPostsOfAPersonMutedOnTheirProfileAreOneLineEach() {
+    let (source, recorder) = makeSource([Fix.event(alice, 200)])
+    let rules = MuteRules([MuteItem(kind: .person, value: alice.hex)], account: nil, at: 0, version: 1)
+    source.setMutes(rules)
+    let older = Fix.event(alice, 100)
+    source.receive([older], muted: rules.verdict(on: [older]))
+    recorder.tick(source)
+    #expect(source.post(HomeTimelineSource.rowID(older.id))?.mute == .collapsed)
+  }
 }
 
 @MainActor

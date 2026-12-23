@@ -29,12 +29,13 @@ final class PostDetailUITests: XCTestCase {
     return app
   }
 
-  /// Scrolls Home down, slowly and by its edge, until `element` is wholly between the bars.
+  /// Scrolls Home down, slowly and by its edge, until `element` is wholly between the bar and the button that opens the
+  /// composer, which would take a tap meant for what lies under it.
   @MainActor
   private func show(_ element: XCUIElement, in app: XCUIApplication) {
     let home = app.descendants(matching: .any)["timeline.list"]
     let bar = app.navigationBars.firstMatch.frame.maxY
-    let tabs = app.tabBars.firstMatch.frame.minY - 10
+    let tabs = app.buttons["home.compose"].frame.minY - 10
     for _ in 0..<20 {
       if element.exists, element.frame.minY > bar, element.frame.maxY < tabs { return }
       home.coordinate(withNormalizedOffset: CGVector(dx: 0.02, dy: 0.7)).press(

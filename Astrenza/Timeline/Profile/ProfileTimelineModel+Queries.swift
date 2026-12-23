@@ -61,8 +61,10 @@ extension ProfileTimelineModel {
   }
 
   /// A pull: the newest posts and the author's lists again; every stretch that may miss posts is asked for again as the
-  /// reader comes near it. It ends once the newest posts are in the lists.
+  /// reader comes near it. It ends once the newest posts are in the lists. The mutes reach both lists, the one pulled by
+  /// itself.
   func pulled() async {
+    for list in lists where list !== shown { await list.pullMutes() }
     for list in lists { list.setHoles(holes, again: true) }
     Task { await runLists() }
     if newestRunning {
@@ -180,7 +182,7 @@ extension ProfileTimelineModel {
       let page = try await feed.posts(since: since, until: until, below: below)
       guard self.feed === feed else { return }
       noteRead(page)
-      for list in lists { list.receive(page.events, context: page.context) }
+      for list in lists { list.receive(page.events, context: page.context, muted: page.muted) }
     } catch {
       // Not read again by itself: the tap on the end row tries the next page.
       (problem, storedBelow) = (Self.readProblem, nil)
@@ -190,7 +192,7 @@ extension ProfileTimelineModel {
   /// The stored posts from the newest shown one up.
   private func receiveNewest(since: Int64, from feed: ProfileFeed) async {
     guard let page = try? await feed.posts(since: since), self.feed === feed else { return }
-    for list in lists { list.receive(page.events, context: page.context) }
+    for list in lists { list.receive(page.events, context: page.context, muted: page.muted) }
   }
 
   /// How a load ended. The newest posts show now: the reader asked for them by opening the profile or by a pull.
@@ -249,7 +251,8 @@ extension ProfileTimelineModel {
     }
   }
 
-  /// The oldest post the lists hold ("With replies" holds every post "Posts" does).
-  var oldestShown: Int64? { replies?.materializer.order.last?.createdAt }
-  private var newestShown: Int64? { replies?.materializer.order.first?.createdAt }
+  /// The oldest post the lists hold ("With replies" holds every post "Posts" does), or left out for a mute: a stretch
+  /// of muted posts is not asked for again.
+  var oldestShown: Int64? { replies?.materializer.oldestRead?.createdAt }
+  private var newestShown: Int64? { replies?.materializer.newestRead?.createdAt }
 }

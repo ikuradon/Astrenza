@@ -98,6 +98,18 @@
       return [try? FixtureData.writerKey.sign(draft)].compactMap(\.self)
     }()
 
+    /// The mute list of the account that writes, by another app: nothing in it is in the fixture's posts. The private part
+    /// is `[["word","surprise"],["t","finale"]]`, encrypted by the account's key to itself (NIP-44).
+    static let muteList: [Event] = {
+      let content =
+        "AgcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHITtjyn55tO6dnpU+BGnHpqKFfIyJKVFeF3v+G+dQiA52l5iHp4A6Ooog06lK+6pG"
+        + "uHZiwKF6/r7Xbb4GjZmp2gAajLLmyQhjM5VLupvYGgFSr7mLofgC1adkwvIUYNAtZ4w="
+      let draft = EventDraft(
+        kind: 10_000, content: content,
+        tags: [["p", FixtureData.key(130).hex], ["word", "spoiler"], ["t", "spoilers"]], createdAt: start)
+      return [try? FixtureData.writerKey.sign(draft)].compactMap(\.self)
+    }()
+
     private static func uri(_ entity: NIP19Entity) -> String { (try? NostrURI.uri(for: entity)) ?? "" }
 
     /// The account's own profile (a bio longer than the header's four lines), its contact list and its posts: more

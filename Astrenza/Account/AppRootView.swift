@@ -66,7 +66,8 @@ struct AccountTabs: View {
       async let home: Void = tabs.runHome()
       async let profile: Void = tabs.runProfile()
       async let pushed: Void = tabs.runPushed()
-      _ = await (home, profile, pushed)
+      async let mutes: Void = tabs.runMutes()
+      _ = await (home, profile, pushed, mutes)
     }
   }
 }

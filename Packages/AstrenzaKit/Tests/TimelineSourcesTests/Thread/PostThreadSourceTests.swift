@@ -164,4 +164,44 @@ struct PostThreadSourceTests {
     source.take(try await feed.read(covered.id))
     #expect(source.post(covered.id)?.isCovered == false, "reading the store again covered it")
   }
+
+  // MARK: Mutes
+
+  private func mutes(_ people: TestSigner..., version: Int = 1) -> MuteRules {
+    MuteRules(
+      people.map { MuteItem(kind: .person, value: $0.publicKey.hex) }, account: nil, at: 0, version: version)
+  }
+
+  /// A muted reply keeps its place, since others may answer it. The post the detail was opened for shows, muted or not.
+  @Test func aMutedPostCollapsesInAConversationUntilATapShowsIt() async throws {
+    let opened = note(100)
+    let answer = reply(200, to: opened, root: opened)
+    let feed = PostThreadFeed(store: SharedStore([opened, answer]))
+    let source = PostThreadSource(mutes: mutes(Self.alice, Self.bob))
+    source.take(try await feed.read(opened.id, mutes: source.mutes))
+    #expect(source.post(opened.id)?.mute == HomeMute.none)
+    #expect(source.post(answer.id)?.mute == .collapsed)
+    source.perform(.revealPost(answer.id))
+    #expect(source.post(answer.id)?.mute == .revealed)
+    // The next read of the conversation does not close it again.
+    source.take(try await feed.read(opened.id, mutes: source.mutes))
+    #expect(source.post(answer.id)?.mute == .revealed)
+  }
+
+  @Test func aNewMuteDimsAReplyAndThePullCollapsesIt() async throws {
+    let opened = note(100)
+    let answer = reply(200, to: opened, root: opened)
+    let feed = PostThreadFeed(store: SharedStore([opened, answer]))
+    let source = PostThreadSource()
+    source.take(try await feed.read(opened.id))
+    source.setMutes(mutes(Self.bob))
+    source.take(try await feed.read(opened.id, mutes: source.mutes))
+    #expect(source.post(answer.id)?.mute == .dimmed)
+    source.settleMutes()
+    #expect(source.post(answer.id)?.mute == .collapsed)
+    source.setMutes(mutes(version: 2))
+    source.take(try await feed.read(opened.id, mutes: source.mutes))
+    source.settleMutes()
+    #expect(source.post(answer.id)?.mute == HomeMute.none)
+  }
 }

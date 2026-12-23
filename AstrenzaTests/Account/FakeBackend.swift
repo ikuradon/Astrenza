@@ -50,6 +50,13 @@ final class FakeBackend: AccountBackend {
 
   func drafts(for account: PublicKey) throws -> any ComposerDrafts { texts }
 
+  let muted = MemoryDeviceMutes()
+  var failMutes = false
+  func mutes(for account: PublicKey) throws -> any DeviceMutes {
+    if failMutes { throw CocoaError(.fileWriteOutOfSpace) }
+    return muted
+  }
+
   func settings(for account: PublicKey) -> SyncSettings { saved[account] ?? SyncSettings() }
 
   func save(_ settings: SyncSettings, for account: PublicKey) throws {

@@ -40,6 +40,7 @@ import TimelineSources
     var currentAccount: PublicKey?
     let keys: any AccountKeyStore = InMemoryAccountKeyStore()
     private let texts = MemoryComposerDrafts()
+    private let muted = MemoryDeviceMutes()
     private var saved: [PublicKey: SyncSettings] = [:]
     let lifecycle: any ApplicationLifecycleSource = FixtureLifecycle()
     private let holdsDiscovery: Bool
@@ -134,12 +135,13 @@ import TimelineSources
     private func store(for account: PublicKey) -> FixtureEventStore {
       if let store = stores[account] { return store }
       let store = FixtureEventStore(FixtureTimeline.stored + (launch == .swap ? FixtureTimeline.swapped : []))
-      if account == FixtureData.writerKey.publicKey { store.add(FixtureTimeline.written) }
+      if account == FixtureData.writerKey.publicKey { store.add(FixtureTimeline.written + FixtureTimeline.muteList) }
       stores[account] = store
       return store
     }
 
     func drafts(for account: PublicKey) throws -> any ComposerDrafts { texts }
+    func mutes(for account: PublicKey) throws -> any DeviceMutes { muted }
 
     func discardUnconfirmed(_ account: PublicKey) {}
 

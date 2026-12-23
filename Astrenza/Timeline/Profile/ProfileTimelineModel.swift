@@ -101,12 +101,15 @@ final class ProfileTimelineModel {
       problem = Self.readProblem
       return
     }
-    let feed = ProfileFeed(store: inputs.store, author: author)
+    let rules = session.mutes.rules
+    let feed = ProfileFeed(store: inputs.store, author: author, mutes: rules)
     let (header, page) = await readStored(feed, sync: inputs.sync)
     guard !Task.isCancelled else { return }
-    let posts = makeList(.posts, header: header, page: page)
-    let replies = makeList(.replies, header: header, page: page)
+    let posts = makeList(.posts, header: header, page: page, feed: feed, mutes: rules)
+    let replies = makeList(.replies, header: header, page: page, feed: feed, mutes: rules)
     (self.posts, self.replies, self.feed, self.sync) = (posts, replies, feed, inputs.sync)
+    // They may have changed during the reads.
+    if session.mutes.rules.version > rules.version { setMutes(session.mutes.rules) }
     // The first frame shows the end row loading while the newest query runs (and fills an empty list).
     let began = beginNewest()
     updateEnd()
@@ -150,16 +153,17 @@ final class ProfileTimelineModel {
     guard !events.isEmpty || !targets.isEmpty else { return }
     let shown =
       events.filter { event in (event.pubkey == author && [1, 5, 6].contains(event.kind)) || waited(event) } + targets
-    var context: [Event] = []
+    var judged: HomeStorePage?
     if !shown.isEmpty {
       do {
-        context = try await feed.context(for: shown)
+        judged = try await feed.judged(shown)
       } catch {
         problem = Self.readProblem
+        judged = HomeStorePage(events: shown, context: [], cut: false)
       }
     }
     guard self.feed === feed else { return }
-    for list in lists { list.receive(events, context: targets + context) }
+    for list in lists { list.receive(events, context: targets + (judged?.context ?? []), muted: judged?.muted) }
   }
 
   /// What the lists start with: the header from the stored lists, and the stored posts down to the shown floor.
@@ -185,17 +189,26 @@ final class ProfileTimelineModel {
   }
 
   /// One tab's list, with the stored posts in its first frame.
-  private func makeList(_ listTab: ProfileListTab, header: ProfileHeader, page: HomeStorePage) -> HomeTimelineSource {
+  private func makeList(
+    _ listTab: ProfileListTab, header: ProfileHeader, page: HomeStorePage, feed: ProfileFeed, mutes rules: MuteRules
+  ) -> HomeTimelineSource {
     let list = HomeTimelineSource(
-      profile: header, tab: listTab, account: session.account, mutant: mutant, host: .display())
+      profile: header, tab: listTab, account: session.account, mutes: rules, mutant: mutant, host: .display())
     list.links = session.links
+    list.mutes.judge = { try? await feed.judge($0) }
+    list.mutes.atPull = { [session] in session.refreshMutes() }
     list.setTab(tab)
     list.profile?.actions = { [weak self] in self?.perform($0) }
     // In a task of its own: a list that leaves the screen cancels its pull, not the query.
     list.refreshAction = { [weak self] in await Task { await self?.pulled() }.value }
-    list.start(page.events, context: page.context, cut: false)
+    list.start(page.events, context: page.context, cut: false, muted: page.muted)
     list.setHoles(coverage.holes(shown: page.events.map(\.createdAt)))
     return list
+  }
+
+  /// The account's mutes changed: what shows dims now, the rest follows at the next pull (`HomeTimelineSource+Mutes`).
+  func setMutes(_ rules: MuteRules) {
+    for list in lists { list.setMutes(rules) }
   }
 
   // MARK: Actions

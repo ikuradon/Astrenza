@@ -40,6 +40,8 @@ final class AccountWriter {
 
   /// What the account reacted to and reposted, a tap being carried out included.
   @ObservationIgnored let activity: OwnActivityModel
+  /// What the account mutes. Not written anywhere but on this device, so a read-only account mutes too.
+  @ObservationIgnored let mutes: MuteModel
   @ObservationIgnored private let backend: any AccountBackend
   @ObservationIgnored private var sync: (any AccountSync)?
   @ObservationIgnored private let now: () -> Int64
@@ -58,6 +60,7 @@ final class AccountWriter {
     self.activity = activity
     self.backend = backend
     self.now = now
+    mutes = MuteModel(account: account, source: AccountMutes(account: account, backend: backend), now: now)
     refreshKey()
   }
 
@@ -73,21 +76,26 @@ final class AccountWriter {
   /// Keeps the account's key, which must be this account's, and lets it write from now on.
   func addKey(_ key: SecretKey) async throws(AccountKeyError) {
     try backend.keys.save(key, for: account)
-    refreshKey()
-    await handOverSigner()
+    await keyChanged()
   }
 
   /// Forgets the key: the account is read-only again. What was signed before is still sent.
   func removeKey() async throws(AccountKeyError) {
     try backend.keys.remove(for: account)
+    await keyChanged()
+  }
+
+  private func keyChanged() async {
     refreshKey()
     await handOverSigner()
+    await mutes.keyChanged()
   }
 
   /// The app came to the front: the Keychain that could not be asked on a locked device answers now.
   func appBecameActive() async {
     refreshKey()
     if canWrite != syncSigns { await handOverSigner() }
+    await mutes.appBecameActive()
   }
 
   private var signer: (any EventSigner)? { try? backend.keys.signer(for: account) }
@@ -353,44 +361,4 @@ struct ComposerRequest: Identifiable, Hashable {
 extension EnvironmentValues {
   /// The account's writer, for the action buttons and the composer; nil in lists without an account.
   @Entry var accountWriter: AccountWriter?
-}
-
-/// Why something was not written, in the words the user reads. Nothing here ever holds the text or the key.
-enum WriteProblem: Error, Hashable {
-  case readOnly
-  case refused(ComposeRefusal)
-  /// The key could not be read, or the signature is not what was asked for.
-  case notSigned
-  case noWriteRelays
-  /// The post is not on this device any more, or the new one could not be stored.
-  case notStored
-  case notReady
-  /// Too few of the account's relays said what its newest follow list is.
-  case followListUnknown
-
-  var title: String { self == .readOnly ? "Read-only account" : "Nothing was sent" }
-
-  var message: String {
-    switch self {
-    case .readOnly: "This account is read-only. Add its private key in Settings to write."
-    case .refused(let refusal): Self.message(refusal)
-    case .notSigned: "The post could not be signed. Unlock the device and try again."
-    case .noWriteRelays: "The account's own relay list was not found, so there is no relay to post to."
-    case .notStored: "This could not be saved on the device. Nothing was sent."
-    case .notReady: "The app is still busy with this account. Try again in a moment."
-    case .followListUnknown:
-      "Your relays did not say what your newest follow list is, so it was not changed. Try again later."
-    }
-  }
-
-  private static func message(_ refusal: ComposeRefusal) -> String {
-    switch refusal {
-    case .empty: "There is no text to post."
-    case .containsPrivateKey: "The text contains a private key. It was not posted."
-    case .tooLong: "The text is too long to post."
-    case .unsupportedKind: "This kind of post cannot be answered yet."
-    case .protected: "Its author does not allow this post to be reposted."
-    case .notOwnEvent: "Only your own posts can be deleted."
-    }
-  }
 }

@@ -1,0 +1,203 @@
+import HomeTimeline
+import NostrKit
+import SwiftUI
+import TimelineSources
+
+/// The settings' "Mutes": what this device mutes, to remove and to add to, and the account's list from other apps, to
+/// read only. People are muted from a post's menu or their profile.
+struct MutesView: View {
+  let writer: AccountWriter
+  /// The names of the people in the lists whose profile is stored.
+  @State private var names: [PublicKey: String] = [:]
+
+  private var mutes: MuteModel { writer.mutes }
+  private var people: Set<PublicKey> {
+    Set((mutes.items + mutes.publicItems + mutes.privateItems).compactMap(\.person))
+  }
+
+  var body: some View {
+    Form {
+      Section {
+        ForEach(mutes.items, id: \.self) { item in
+          MuteRow(item: item, names: names) {
+            Button("Remove", systemImage: "minus.circle.fill", role: .destructive) { mutes.remove(item) }
+              .labelStyle(.iconOnly)
+              .buttonStyle(.borderless)
+              .accessibilityIdentifier("mutes.remove")
+          }
+        }
+      } header: {
+        Text("On this device")
+      } footer: {
+        Text(
+          "Mute people from the menu of a post or on their profile. Posts leave your lists, or come back, at the next "
+            + "refresh.")
+      }
+      NewMuteSection(mutes: mutes)
+      listed
+    }
+    .navigationTitle("Mutes")
+    .navigationBarTitleDisplayMode(.inline)
+    .task(id: people) { names = await writer.names(of: people) }
+  }
+
+  private var listed: some View {
+    Section {
+      if mutes.publicItems.isEmpty, mutes.privateItems.isEmpty, !mutes.isPrivatePartUnread {
+        Text("Nothing").foregroundStyle(.secondary)
+      }
+      ForEach(mutes.publicItems, id: \.self) { MuteRow(item: $0, names: names) { EmptyView() } }
+      ForEach(mutes.privateItems, id: \.self) { item in
+        MuteRow(item: item, names: names) {
+          Image(systemName: "lock.fill").foregroundStyle(.secondary).accessibilityLabel("Private")
+        }
+      }
+      if mutes.isPrivatePartUnread {
+        Label(
+          writer.canWrite
+            ? "The private part of this list could not be read."
+            : "This list has a private part. Reading it needs the account's private key.",
+          systemImage: "lock"
+        )
+        .foregroundStyle(.secondary)
+        .accessibilityIdentifier("mutes.privateUnread")
+      }
+    } header: {
+      Text("From your Nostr mute list")
+    } footer: {
+      Text("Written by your other apps. Astrenza applies this list and never changes it.")
+    }
+  }
+}
+
+/// One muted person, word, hashtag, pattern or conversation, and when it ends.
+private struct MuteRow<Trailing: View>: View {
+  let item: MuteItem
+  let names: [PublicKey: String]
+  @ViewBuilder let trailing: Trailing
+
+  var body: some View {
+    HStack {
+      VStack(alignment: .leading, spacing: 2) {
+        Text(verbatim: value).lineLimit(1)
+        Text(verbatim: detail).font(.footnote).foregroundStyle(.secondary)
+      }
+      .frame(maxWidth: .infinity, alignment: .leading)
+      .accessibilityElement(children: .combine)
+      .accessibilityIdentifier("mutes.item")
+      trailing
+    }
+  }
+
+  private var value: String {
+    switch item.kind {
+    case .person: item.person.map { names[$0] ?? HomeKeyLabel.short($0) } ?? ""
+    case .conversation: EventID(hex: item.value).map(HomeKeyLabel.short) ?? ""
+    case .hashtag: NotSentSection.line("#\(item.value)")
+    case .word, .regex: NotSentSection.line(item.value)
+    }
+  }
+
+  private var detail: String {
+    guard let until = item.until else { return item.kind.title }
+    let end = Date(timeIntervalSince1970: TimeInterval(until)).formatted(date: .abbreviated, time: .shortened)
+    return String(localized: "\(item.kind.title), until \(end)")
+  }
+}
+
+/// A word, a hashtag or a pattern to mute, and for how long.
+private struct NewMuteSection: View {
+  let mutes: MuteModel
+  @State private var kind = MuteItem.Kind.word
+  @State private var entry = ""
+  @State private var length = MuteLength.forGood
+  @State private var refusal: MuteRefusal?
+
+  var body: some View {
+    Section("Add") {
+      Picker("Kind", selection: $kind) {
+        ForEach([MuteItem.Kind.word, .hashtag, .regex], id: \.self) { Text($0.title).tag($0) }
+      }
+      .pickerStyle(.segmented)
+      TextField(kind.example, text: $entry)
+        .textInputAutocapitalization(.never)
+        .autocorrectionDisabled()
+        .submitLabel(.done)
+        .onSubmit(add)
+        .accessibilityLabel(kind.title)
+        .accessibilityIdentifier("mutes.entry")
+      if let refusal {
+        Label(refusal.message, systemImage: "xmark.octagon")
+          .foregroundStyle(.red)
+          .accessibilityElement(children: .combine)
+          .accessibilityIdentifier("mutes.refusal")
+      }
+      Picker("How long", selection: $length) {
+        ForEach(MuteLength.allCases, id: \.self) { Text($0.title).tag($0) }
+      }
+      Button("Mute", action: add)
+        .disabled(entry.isEmpty)
+        .accessibilityIdentifier("mutes.add")
+    }
+    .onChange(of: entry) { _, new in if !new.isEmpty { refusal = nil } }
+    .onChange(of: kind) { refusal = nil }
+  }
+
+  private func add() {
+    do throws(MuteRefusal) {
+      if try mutes.mute(kind, entry, for: length) { entry = "" }
+      refusal = nil
+    } catch {
+      refusal = error
+    }
+  }
+}
+
+extension MuteItem {
+  fileprivate var person: PublicKey? { kind == .person ? PublicKey(hex: value) : nil }
+}
+
+extension MuteItem.Kind {
+  fileprivate var title: String {
+    switch self {
+    case .person: String(localized: "Person")
+    case .word: String(localized: "Word")
+    case .hashtag: String(localized: "Hashtag")
+    case .regex: String(localized: "Pattern")
+    case .conversation: String(localized: "Conversation")
+    }
+  }
+
+  fileprivate var example: String {
+    switch self {
+    case .hashtag: String(localized: "#hashtag")
+    case .regex: String(localized: "Regular expression")
+    case .person, .word, .conversation: String(localized: "A word or several")
+    }
+  }
+}
+
+extension MuteRefusal {
+  fileprivate var message: String {
+    switch self {
+    case .empty: String(localized: "There is nothing to mute.")
+    case .hashtagWithSpaces: String(localized: "A hashtag has no spaces.")
+    case .invalidPattern: String(localized: "This is not a valid regular expression.")
+    case .matchesEverything: String(localized: "This pattern would mute every post.")
+    }
+  }
+}
+
+extension AccountWriter {
+  /// The names of the people whose profile is stored, each on one line.
+  fileprivate func names(of people: Set<PublicKey>) async -> [PublicKey: String] {
+    guard !people.isEmpty else { return [:] }
+    let profiles = await read { store in try store.events(matching: Filter(authors: Array(people), kinds: [0])) }
+    var names: [PublicKey: String] = [:]
+    // The newest first: the oldest is overwritten.
+    for event in (profiles ?? []).reversed() {
+      names[event.pubkey] = ProfileMetadata(event: event).flatMap { HomeProfile($0).name }.map(NotSentSection.line)
+    }
+    return names
+  }
+}

@@ -4,7 +4,9 @@ import PackageDescription
 
 let crypto: [Target.Dependency] = [
   .product(name: "P256K", package: "swift-secp256k1"),
-  .product(name: "Crypto", package: "swift-crypto"),
+  // It brings the module `Crypto` along. Named beside it, the product `Crypto` is a framework without a binary in
+  // Xcode's build of the app, which then does not link.
+  .product(name: "CryptoExtras", package: "swift-crypto"),
 ]
 
 // Pure targets: Foundation, Dispatch, Synchronization, Observation and the two crypto packages only, no Apple-only
@@ -14,7 +16,8 @@ var products: [Product] = [
   .library(name: "AstrenzaCore", targets: ["AstrenzaCore"]),
   // Nostr protocol types and codecs: pure, no I/O (decision 0002, R1).
   .library(name: "NostrKit", targets: ["NostrKit"]),
-  // Event ids, BIP-340 signature verification, and the private key an account signs with (decision 0006).
+  // Event ids, BIP-340 signature verification, and the private key an account signs with and reads its own encrypted
+  // lists with (decision 0006).
   .library(name: "NostrCrypto", targets: ["NostrCrypto"]),
   // Pure relay state machines (connection, REQ planning, responses, paging, AUTH); sans-I/O (R1).
   .library(name: "RelayCore", targets: ["RelayCore"]),
@@ -71,7 +74,7 @@ var targets: [Target] = [
   .target(name: "NostrCrypto", dependencies: ["NostrKit"] + crypto),
   .testTarget(
     name: "NostrCryptoTests",
-    dependencies: ["NostrCrypto", "NostrKit", "NostrTestSupport", .product(name: "Crypto", package: "swift-crypto")],
+    dependencies: ["NostrCrypto", "NostrKit", "NostrTestSupport"] + crypto,
     exclude: ["Fixtures"]),
   .target(name: "RelayCore", dependencies: ["AstrenzaCore", "NostrKit"]),
   .testTarget(name: "RelayCoreTests", dependencies: ["RelayCore", "AstrenzaCore", "NostrKit", "NostrTestSupport"]),

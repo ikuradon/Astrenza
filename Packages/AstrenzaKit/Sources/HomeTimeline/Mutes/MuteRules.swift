@@ -1,0 +1,120 @@
+import NostrKit
+
+/// Something the user does not want to read (docs/spec.md, "Mutes"): kept on the device, or read from the account's
+/// NIP-51 mute list.
+public struct MuteItem: Hashable, Sendable {
+  public enum Kind: String, Hashable, Sendable, Codable {
+    /// A public key in hexadecimal digits.
+    case person
+    case word
+    /// Without its "#".
+    case hashtag
+    /// A regular expression over the text of a post.
+    case regex
+    /// An event id in hexadecimal digits: that post, and what is written under it.
+    case conversation
+  }
+
+  public let kind: Kind
+  public let value: String
+  /// The end of the mute (Unix seconds); nil: it stays until it is removed.
+  public var until: Int64?
+
+  public init(kind: Kind, value: String, until: Int64? = nil) {
+    self.kind = kind
+    self.value = value
+    self.until = until
+  }
+
+  public func hasEnded(at time: Int64) -> Bool { until.map { $0 <= time } ?? false }
+}
+
+/// The mutes of an account at one moment, compiled into one test. It says which events are muted and never why; the
+/// verdict is not stored, and the events stay in the store (decision 0005).
+public struct MuteRules: Sendable {
+  public static let none = MuteRules([], account: nil, at: 0, version: 0)
+
+  /// Grows with every compiled set, so a batch that was judged by an older one can be told.
+  public let version: Int
+  /// The muted people, never the account itself.
+  public let people: Set<PublicKey>
+  private let account: PublicKey?
+  private let conversations: Set<EventID>
+  private let words: [MutedWord]
+  private let hashtags: [[Unicode.Scalar]]
+  private let patterns: [MutePattern]
+
+  /// `time`: items that ended by then are left out.
+  public init(_ items: [MuteItem], account: PublicKey?, at time: Int64, version: Int) {
+    self.version = version
+    self.account = account
+    var values: [MuteItem.Kind: [String]] = [:]
+    for item in items where !item.hasEnded(at: time) { values[item.kind, default: []].append(item.value) }
+    people = Set((values[.person] ?? []).compactMap(PublicKey.init(hex:))).filter { $0 != account }
+    conversations = Set((values[.conversation] ?? []).compactMap(EventID.init(hex:)))
+    words = (values[.word] ?? []).compactMap(MutedWord.init)
+    hashtags = (values[.hashtag] ?? []).map { MuteText($0).scalars }.filter { !$0.isEmpty }
+    patterns = (values[.regex] ?? []).compactMap { try? MutePattern($0) }
+  }
+
+  /// The ids of the muted ones. A repost (kind 6) counts as muted for who reposted, for the author and the post it
+  /// names, never for the content it carries: whoever draws it asks about the stored post as well. Events of the account
+  /// itself are never muted, except a repost of something muted. Only posts and reposts are: a muted person's profile and
+  /// deletions still count.
+  public func muted(among events: [Event]) -> Set<EventID> {
+    var muted: Set<EventID> = []
+    var read: [Event] = []
+    for event in events {
+      if let repost = Repost(event: event) {
+        if isMuted(repost, by: event.pubkey) { muted.insert(event.id) }
+      } else if event.kind == 1, event.pubkey != account {
+        if isMutedUnread(event) { muted.insert(event.id) } else { read.append(event) }
+      }
+    }
+    if !words.isEmpty || !hashtags.isEmpty { muted.formUnion(read.filter(mentionsMuted).map(\.id)) }
+    for pattern in patterns { muted.formUnion(Self.found(pattern, in: read)) }
+    return muted
+  }
+
+  private func isMuted(_ repost: Repost, by reposter: PublicKey) -> Bool {
+    people.contains(reposter) || repost.targetAuthor.map(people.contains) == true
+      || (repost.target?.id).map(conversations.contains) == true
+  }
+
+  /// Muted for its author or its conversation.
+  private func isMutedUnread(_ event: Event) -> Bool {
+    if people.contains(event.pubkey) || conversations.contains(event.id) { return true }
+    guard !conversations.isEmpty, let answered = event.replyReferences else { return false }
+    return conversations.contains(answered.parent.id) || (answered.root?.id).map(conversations.contains) == true
+  }
+
+  private func mentionsMuted(_ event: Event) -> Bool {
+    let text = MuteText(event.content)
+    if words.contains(where: { $0.isIn(text) }) || hashtags.contains(where: text.has(hashtag:)) { return true }
+    guard !hashtags.isEmpty else { return false }
+    return event.tags(named: "t").prefix(Self.maximumTags).contains { tag in
+      guard let name = tag.value, name.utf8.count <= Self.maximumTagLength else { return false }
+      return hashtags.contains(MuteText(name).scalars)
+    }
+  }
+
+  /// The posts the pattern is in. One that takes too long to search is not muted, and after some of them the pattern is
+  /// given up for the rest, so that nobody can write posts that stop the app over and over in one read.
+  private static func found(_ pattern: MutePattern, in events: [Event]) -> [EventID] {
+    var found: [EventID] = []
+    var stopped = 0
+    for event in events where stopped < maximumStopped {
+      switch pattern.search(event.content) {
+      case .found: found.append(event.id)
+      case .notFound: continue
+      case .stopped: stopped += 1
+      }
+    }
+    return found
+  }
+
+  private static let maximumStopped = 3
+  /// Hashtags looked at in a post's tags, and their length in bytes: far more than anybody writes.
+  private static let maximumTags = 500
+  private static let maximumTagLength = 512
+}

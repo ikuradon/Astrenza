@@ -1,7 +1,9 @@
 import DebugTimelineWorld
+import HomeTimeline
 import Testing
 
 @testable import Astrenza
+@testable import TimelineSources
 
 extension AccountTabsModel {
   /// The model of a pushed profile.
@@ -201,5 +203,35 @@ extension AccountTabsModelTests {
     #expect(await sync.postQueries.count == 2)
     #expect(await sync.count("startHome") == 1)
     #expect(tabs.pushedRunCount == 1)
+  }
+
+  /// A mute dims what every open screen shows of the person, and later rules take it back.
+  @Test func aMuteReachesEveryOpenScreen() async throws {
+    let question = TestSigner(label: "tabs-bob").sign(createdAt: 50, kind: 1, content: "his")
+    let note = alice.sign(createdAt: 100, kind: 1, tags: [["e", question.id.hex, "", "root"]], content: "hers")
+    backend.timelineStore = RecordingStore([question, note])
+    let (tabs, _) = try await tabs()
+    let runs = [Task { await tabs.runHome() }, Task { await tabs.runPushed() }, Task { await tabs.runMutes() }]
+    defer { for run in runs { run.cancel() } }
+    tabs.open(alice.publicKey, on: .home)
+    let profile = try #require(tabs.homePath.last.flatMap(tabs.model(for:)))
+    // Not hers: a post opened by name always shows.
+    tabs.open(post: question.id, on: .home)
+    guard case .post(let detail) = try #require(tabs.homePath.last.flatMap(tabs.screen(for:))) else {
+      Issue.record("no detail was pushed")
+      return
+    }
+    func mutes() -> [HomeMute?] {
+      let lists = [tabs.home.source, profile.replies]
+      // A row dims once a frame drew it.
+      for list in lists { list?.tick(now: 3) }
+      return lists.map { $0?.materializer.post(note.id)?.mute } + [detail.source.post(note.id)?.mute]
+    }
+    await eventually { mutes() == Array(repeating: HomeMute.none, count: 3) }
+    let model = tabs.session.mutes
+    try model.mute(.person, alice.publicKey.hex, for: .day)
+    await eventually { mutes() == Array(repeating: HomeMute.dimmed, count: 3) }
+    for item in model.items { model.remove(item) }
+    await eventually { mutes() == Array(repeating: HomeMute.none, count: 3) }
   }
 }

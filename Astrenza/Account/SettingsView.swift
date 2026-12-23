@@ -28,6 +28,8 @@ struct SettingsView: View {
         Section { Text(error).foregroundStyle(.red) }
       }
       Section {
+        NavigationLink("Mutes") { MutesView(writer: model.session.writer) }
+          .accessibilityIdentifier("settings.mutes")
         NavigationLink("Relay diagnostics") { DiagnosticsView(session: model.session) }
         Button("Use another account", role: .destructive) { Task { await useAnotherAccount() } }
       } footer: {

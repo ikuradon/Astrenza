@@ -45,7 +45,9 @@ final class PostDetailModel {
   init(session: AccountSession, post: EventID) {
     self.session = session
     named = post
-    source = PostThreadSource(links: session.links) { ResolverDisplay.shared.image($0, $1) != nil }
+    source = PostThreadSource(links: session.links, mutes: session.mutes.rules) {
+      ResolverDisplay.shared.image($0, $1) != nil
+    }
   }
 
   /// The parents shown and how many are collapsed above them.
@@ -120,11 +122,17 @@ final class PostDetailModel {
     }
   }
 
+  /// The account's mutes changed: what shows dims now, and collapses at the next pull.
+  func setMutes(_ rules: MuteRules) {
+    source.setMutes(rules)
+    Task { await reload() }
+  }
+
   /// Reads the conversation from the store again.
   private func reload() async {
     guard let feed else { return }
     do {
-      source.take(try await feed.read(named))
+      source.take(try await feed.read(named, mutes: source.mutes))
       problem = nil
     } catch {
       problem = Self.readProblem
@@ -135,9 +143,16 @@ final class PostDetailModel {
 
   // MARK: Relays
 
-  /// Pull to refresh. In a task of its own: SwiftUI cancels the refresh action's when the screen draws again.
+  /// Pull to refresh: the mutes as of now, then the relays. In a task of its own: SwiftUI cancels the refresh action's
+  /// when the screen draws again.
   func refresh() async {
-    await Task { await ask() }.value
+    await Task {
+      let rules = session.refreshMutes()
+      if rules.version > source.mutes.version { source.setMutes(rules) }
+      await reload()
+      source.settleMutes()
+      await ask()
+    }.value
   }
 
   /// Asks the relays for what the conversation lacks, once at a time.

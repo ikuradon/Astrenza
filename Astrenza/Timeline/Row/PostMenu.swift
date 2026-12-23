@@ -1,6 +1,7 @@
 import HomeTimeline
 import NostrKit
 import SwiftUI
+import TimelineSources
 import UIKit
 
 /// What a long press on a post offers (docs/spec.md, W10): the actions of the buttons under it, and what has no button.
@@ -42,7 +43,15 @@ struct PostMenuItem {
         Task { await writer.share(id, by: post.author) }
       },
     ]
-    guard post.author == writer.account else { return [write, take] }
+    guard post.author == writer.account else {
+      let name = NotSentSection.line(post.profile?.name ?? HomeKeyLabel.short(post.author))
+      let isMuted = writer.mutes.isMuted(post.author)
+      let mute = PostMenuItem(
+        title: isMuted ? String(localized: "Unmute @\(name)") : String(localized: "Mute @\(name)"),
+        symbol: isMuted ? "speaker.wave.2" : "speaker.slash"
+      ) { writer.mutes.tapped(post.author, name: name) }
+      return [write, take, [mute]]
+    }
     let delete = PostMenuItem(title: String(localized: "Delete post"), symbol: "trash", isDestructive: true) {
       writer.deleting = id
     }

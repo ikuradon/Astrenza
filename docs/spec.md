@@ -202,19 +202,50 @@ The first thing after the first release. An account opened with an npub stays re
   well: posts that relay shows only after AUTH are then read from other relays, or their authors are listed in Settings.
   The question is a banner at the bottom of Home, one relay at a time, and waits as long as it takes.
 
+## Mutes
+
+- People, words, hashtags and regular expressions can be muted, each for 1 day, for 1 week or for good. What is muted
+  here stays on this device and is never published. A read-only account can mute too.
+- The account's mute list from other apps (NIP-51: people, words, hashtags and conversations, its public and its private
+  part) is read and applied as well, and never changed.
+- A person is muted from the menu of a post or on their profile, the rest in Settings under "Mutes", which lists
+  everything that is muted and removes what was muted here.
+- What is muted leaves every list. Nothing on screen moves for it (H9): a new mute dims the posts shown, and they leave at
+  the next pull or launch. Posts of a mute that ended or was removed come back then.
+
+**Chosen here:**
+
+- Of a post's text the first 16,384 characters are searched.
+- A word is found without regard to case and width. Where it begins or ends with a letter or digit of a script written
+  with spaces, it must begin or end a word there: "art" is not found in "start", but "AI" is in "生成AIは". Japanese,
+  Chinese, Korean and Thai words are found anywhere.
+- A hashtag is found in a post's tags and as "#tag" in its text, without regard to case, and not as the start of a longer
+  one.
+- A regular expression searches the text as it was written, without regard to case. One that is not valid or would mute
+  every post is refused. One that takes too long on a post does not mute that post; after three such posts it mutes
+  nothing more in that load.
+- A muted conversation, which only other apps' lists have so far, covers the post and the replies to it.
+- A repost of something muted is left out, the account's own too. The account's own posts are never muted, and nobody can
+  mute themselves.
+- A quote card of a muted post says "Muted". In a conversation and on a muted person's own profile a muted post is one
+  line, which a tap opens. A post opened by name always shows.
+- The list from other apps is read at launch and at a pull. Its private part needs the account's key: without it, and on
+  a locked device until it is unlocked, only the public part counts, and Settings say so.
+- Somebody that list mutes cannot be unmuted here. The app says so.
+- Posts muted for anything but their author still count in the unread pill until they are loaded.
+- A gap marker counts muted people like everybody else, so a tap on one can bring nothing to see.
+
 ## After the first release
 
 In this order unless daily use says otherwise. Each starts from a short look at what the owner wants then.
 
 1. **Writing**, above. What is left of it: an editor for the account's profile and relays, pictures in a post.
-2. **Mutes:** people, words, hashtags, regular expressions, timed. Kept on the device, public and private NIP-51 lists
-   read.
-3. **Several accounts** with fast switching; tabs the user can reorder (Mentions, DMs and Search join them).
-4. **NIP-46 signing**, **direct messages** (NIP-17), **zaps** (NIP-57, NIP-47).
-5. **Timelines the user defines:** hashtag, search, media only, links only, reposts only, someone else's Home; later a
+2. **Several accounts** with fast switching; tabs the user can reorder (Mentions, DMs and Search join them).
+3. **NIP-46 signing**, **direct messages** (NIP-17), **zaps** (NIP-57, NIP-47).
+4. **Timelines the user defines:** hashtag, search, media only, links only, reposts only, someone else's Home; later a
    query language and columns.
-6. **Own relays only**, a mode that reads everything from the account's own relays and nothing else.
-7. **Ideas to research first:** an image proxy the user can host (compression per network, sizes, blurhash, link
+5. **Own relays only**, a mode that reads everything from the account's own relays and nothing else.
+6. **Ideas to research first:** an image proxy the user can host (compression per network, sizes, blurhash, link
    previews), on-device spam and language detection, Negentropy and COUNT to sync faster, generated default avatars
    (stellarid), pinned posts on profiles.
 

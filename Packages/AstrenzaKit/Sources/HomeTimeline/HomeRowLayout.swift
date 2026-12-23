@@ -21,10 +21,13 @@ public struct HomeRowLayout: Hashable, Sendable {
   public var mentions: [PublicKey: String]
   /// The post's content warning covers its text, media and cards: a tap reveals them.
   public var isCovered: Bool
+  /// A muted post's one line of a fixed height stands for all of it: a tap shows the post.
+  public var isCollapsed: Bool
 
   public init(
     link: HomeLinkCardLayout? = nil, media: HomeMediaLayout? = nil, repost: HomeRepostLayout? = nil,
-    quote: HomeQuoteLayout? = nil, mentions: [PublicKey: String] = [:], isCovered: Bool = false
+    quote: HomeQuoteLayout? = nil, mentions: [PublicKey: String] = [:], isCovered: Bool = false,
+    isCollapsed: Bool = false
   ) {
     self.link = link
     self.media = media
@@ -32,14 +35,15 @@ public struct HomeRowLayout: Hashable, Sendable {
     self.quote = quote
     self.mentions = mentions
     self.isCovered = isCovered
+    self.isCollapsed = isCollapsed
   }
 }
 
 /// What a quote card draws (decision 0002, "Quote cards"). The quoted note's text, its author line and the line of its
 /// own quote are fixed for its id, so only these forms and its media's layout can change once it shows.
 public enum HomeQuoteLayout: Hashable, Sendable {
-  /// One line of a fixed height: the note is not stored (loading, not found, failed), was deleted by its author, or is
-  /// a kind the card does not draw.
+  /// One line of a fixed height: the note is not stored (loading, not found, failed), was deleted by its author, is a
+  /// kind the card does not draw, or is muted.
   case small
   /// The note's author line and its content warning's line with the reveal button.
   case covered
@@ -51,7 +55,7 @@ public enum HomeQuoteLayout: Hashable, Sendable {
 /// for its id, so only its own layout (its link card, media and quote card) can change once it shows.
 public indirect enum HomeRepostLayout: Hashable, Sendable {
   /// One placeholder of a fixed height: the target is not stored (loading, not found, failed), was deleted by its
-  /// author, or is a kind the row does not draw.
+  /// author, is a kind the row does not draw, or is muted.
   case placeholder
   /// The stored target as a full post, at its own layout.
   case post(HomeRowLayout)
@@ -86,7 +90,8 @@ extension HomePost {
   /// The row's layout (`HomeRowLayout`). `loadable` says whether a picture URL may be asked for at all: a picture
   /// that may not gives the card no picture.
   public func rowLayout(loadable: (String) -> Bool) -> HomeRowLayout {
-    HomeRowLayout(
+    guard mute != .collapsed else { return HomeRowLayout(isCollapsed: true) }
+    return HomeRowLayout(
       link: linkCardLayout(loadable: loadable), media: mediaLayout, repost: repostLayout(loadable: loadable),
       quote: quoteLayout, mentions: drawnMentionNames, isCovered: isCovered)
   }

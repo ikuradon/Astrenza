@@ -109,6 +109,8 @@ final class LiveAccountBackend: AccountBackend {
 
   func drafts(for account: PublicKey) throws -> any ComposerDrafts { try store(for: account) }
 
+  func mutes(for account: PublicKey) throws -> any DeviceMutes { try store(for: account) }
+
   func networkPaths() -> AsyncStream<NetworkPathStatus> {
     SystemNetworkPathSource().statuses()
   }

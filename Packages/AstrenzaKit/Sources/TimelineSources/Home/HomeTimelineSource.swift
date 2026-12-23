@@ -69,6 +69,8 @@ public final class HomeTimelineSource: TimelineSource {
   @ObservationIgnored var indexByID: [TimelineRowID: Int] = [:]
   @ObservationIgnored private var observers: [Int: @MainActor (TimelineApplyBatch) -> Void] = [:]
   @ObservationIgnored private var nextObserverID = 0
+  /// The rules that say which posts are muted (`HomeTimelineSource+Mutes.swift`).
+  @ObservationIgnored public var mutes: HomeMutes
   /// What the source takes from the app that shows it: its frames, their clock, a layout constant (`HomeSourceHost`).
   @ObservationIgnored let host: HomeSourceHost
   @ObservationIgnored public private(set) var currentTime: Double
@@ -165,15 +167,17 @@ public final class HomeTimelineSource: TimelineSource {
   /// The account whose list it is: a post it wrote is never unread, and one it deletes leaves at once.
   let account: PublicKey?
 
-  /// The home timeline of `authors`: live, counting unread posts, those by `account` left out.
+  /// The home timeline of `authors`: live, counting unread posts, those by `account` left out. `mutes`: the same as
+  /// its feed's.
   public convenience init(
     authors: Set<PublicKey>, account: PublicKey? = nil, diagnosticsName: String = "home",
-    rowCap: Int = HomeMaterializer.defaultRowCap, mutant: HomeTimelineMutant? = nil, host: HomeSourceHost
+    rowCap: Int = HomeMaterializer.defaultRowCap, mutes: MuteRules = .none, mutant: HomeTimelineMutant? = nil,
+    host: HomeSourceHost
   ) {
     self.init(
       materializer: HomeMaterializer(authors: authors, rowCap: rowCap), updates: .live,
       screen: TimelineScreen(countsUnread: true), account: account, profile: nil, diagnosticsName: diagnosticsName,
-      mutant: mutant, host: host)
+      mutes: mutes, mutant: mutant, host: host)
   }
 
   /// A bounded list comes with its end row (in `profile`), which asks for its older pages, and only a bounded list has
@@ -181,7 +185,8 @@ public final class HomeTimelineSource: TimelineSource {
   /// boundary between two shown rows, which the top insert rule does not handle.
   init(
     materializer: HomeMaterializer, updates: TimelineUpdates, screen: TimelineScreen, account: PublicKey?,
-    profile: ProfileListState?, diagnosticsName: String, mutant: HomeTimelineMutant?, host: HomeSourceHost
+    profile: ProfileListState?, diagnosticsName: String, mutes: MuteRules = .none, mutant: HomeTimelineMutant?,
+    host: HomeSourceHost
   ) {
     precondition((updates == .bounded) == (profile != nil), "a bounded list has the end row and a header, a live none")
     self.diagnosticsName = diagnosticsName
@@ -191,6 +196,7 @@ public final class HomeTimelineSource: TimelineSource {
     self.screen = screen
     self.account = account
     self.profile = profile
+    self.mutes = HomeMutes(rules: mutes)
     #if DEBUG
       self.materializer.boundsFollowDeletions = mutant == .boundsFollowDeletions
       self.materializer.windowMutant = mutant?.windowMutant
@@ -204,10 +210,10 @@ public final class HomeTimelineSource: TimelineSource {
 
   /// The first page from the store (`HomeStoreReads.firstPage`): its posts, and apart from them the stored deletions,
   /// profiles and the quoted and reposted notes they need (never shown as posts). `cut`: the page reached its limit.
-  /// Its rows apply in the next tick, appended to the empty list.
-  public func start(_ events: [Event], context: [Event] = [], cut: Bool) {
+  /// `muted`: the verdict on all of them. Its rows apply in the next tick, appended to the empty list.
+  public func start(_ events: [Event], context: [Event] = [], cut: Bool, muted: HomeMuteVerdict? = nil) {
     var update = HomeUpdate()
-    update.appended = materializer.start(events, context: context, cut: cut).compactMap {
+    update.appended = materializer.start(events, context: context, cut: cut, muted: ruling(muted)).compactMap {
       if case .post(let id) = $0 { return id }
       return nil
     }
@@ -215,17 +221,28 @@ public final class HomeTimelineSource: TimelineSource {
     pending.append(update)
     unread.started(newest: materializer.order.first)
     startEnd(at: events.first?.createdAt)
+    check(muted)
   }
 
   /// Events the store inserted (the sync's `storedEvents()`), and apart from them the context read for them
-  /// (`HomeStoreReads.context`); they apply in the next tick.
-  public func receive(_ events: [Event], context: [Event] = []) {
+  /// (`HomeStoreReads.context`); they apply in the next tick. `muted`: the verdict on all of them; `nil`: nothing here
+  /// can be muted.
+  public func receive(_ events: [Event], context: [Event] = [], muted: HomeMuteVerdict? = nil) {
     if hasHeader { ingestHeader(context + events) }
-    let update = materializer.ingest(events, context: context)
+    let update = materializer.ingest(events, context: context, muted: ruling(muted))
     // A batch that touched the span changes no row, but the span's counts are read again.
     if update.spanTouched { spanTouched() }
     if touchesRange(events) { unread.rangeTouched() }
     if !update.isEmpty { pending.append(update) }
+    check(muted)
+  }
+
+  /// Posts whose content changed: their rows follow in the next tick, a change of layout declared.
+  func resolved(_ posts: [EventID]) {
+    guard !posts.isEmpty else { return }
+    var update = HomeUpdate()
+    update.resolved = posts
+    pending.append(update)
   }
 
   // MARK: Lookup
@@ -270,11 +287,14 @@ public final class HomeTimelineSource: TimelineSource {
   }
   public func didApplyScroll(_ id: Int) {}
 
-  /// Counts again (`HomeUnread.recount`) and publishes the count, with the span's and the unread range's. A screen that
-  /// counts no unread posts counts nothing.
+  /// Counts again (`HomeUnread.recount`) and publishes the count, with the span's and the unread range's; not the
+  /// account's own posts, nor muted ones. A screen that counts no unread posts counts nothing.
   func recount() {
     guard screen.countsUnread else { return }
-    unread.recount(rows.lazy.map { self.wroteRow($0.id) ? nil : self.order($0.id) })
+    unread.recount(
+      rows.lazy.map { row in
+        self.order(row.id).flatMap { self.wroteRow(row.id) || self.materializer.leaves($0.id) ? nil : $0 }
+      })
     let count = unread.unreadCount + spanUnreadCount + unread.rangeCountAbove
     if unreadCount != count { unreadCount = count }
   }
@@ -287,12 +307,14 @@ public final class HomeTimelineSource: TimelineSource {
   public var hasUnappliedChanges: Bool { !pending.isEmpty || changes.holdsStructure }
 
   /// Pull-to-refresh: shows what waits and runs the fetch; `isRefreshing` stays true until the fetch returns. What it
-  /// brought is what the user pulled for, so its late posts, between two shown ones, go in with it too.
+  /// brought is what the user pulled for, so its late posts, between two shown ones, go in with it too. So do the mutes
+  /// (`pullMutes()`).
   public func refresh() {
     showWaitingChanges()
-    guard let refreshAction, !isRefreshing else { return }
+    guard let refreshAction, !isRefreshing else { return settleMutes() }
     isRefreshing = true
     refreshTask = Task { [weak self] in
+      await self?.pullMutes()
       await refreshAction()
       self?.showWaitingChanges()
       self?.isRefreshing = false

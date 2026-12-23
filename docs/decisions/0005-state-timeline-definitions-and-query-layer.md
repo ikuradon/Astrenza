@@ -45,10 +45,10 @@ will hold:
 | Which relay sent an event (a routing hint, not proof) | `event_seen` |
 | What each relay answered: the filter shapes sent and the completed ranges | `filter_shape`, `coverage` |
 | Reading position (anchor) and read marker per timeline | `timeline_anchor`, `read_marker` |
-| Settings | `account_settings` (named JSON blobs; `sync` today) |
+| Settings | `account_settings` (named JSON blobs; `sync` and `mutes` today) |
 | Relay limits learned from refusals (disposable: losing them only means learning again) | `learned_limit` |
 | When a replaceable kind of an author was last checked on a relay (disposable, like `learned_limit`) | a new table, added with the query layer (a schema change) |
-| Mutes | kind 10000 events in `event` (NIP-51); local-only items: owner decision 1 |
+| Mutes | kind 10000 events in `event` (NIP-51); those made on this device: `account_settings`, name `mutes` (owner decision 1) |
 | An author's relays found through their NIP-05 address (route source `nip05`), which no stored event holds | not stored on `main` (the discovery result in memory); see "How today's code maps", 3 |
 | Events the user signed and has not yet sent (plan 5.4, with signing) | stored as pending events |
 | AUTH answers remembered per relay and account (R13, with signing) | the account's settings |
@@ -247,12 +247,13 @@ The names are illustrative; the shape is the decision.
 | Thread | `ids: threadOf(focused)` and `kinds: [1], tags: [e: rootOf(focused)]`, relays (query layer) | `.all` | `.thread(focused:)`, bounded |
 | Home, media only / links only / reposts only | Home's source | `.hasMedia` / `.hasLink` / `.kinds([6])` | as Home |
 
-**Mutes are the same mechanism, negated, applied at read time.** The account's mutes compile to one predicate
-(`authorIn`, `textContains` for words, `hashtag`, `regex`, `language`, `spamScore`, `thread`). Every window build
-applies `.and([definition.predicate, .not(mutes)])`, and the same mute predicate is evaluated for each event a row draws
-inside it (a repost target, a quote, a parent): a muted one keeps its reserved box and draws "muted" at the same size.
-For a repost, the predicates read the stored target, not the kind 6 event's content. In a thread and on a muted author's
-profile, which the user opened by name, muted posts show as fixed-height collapsed rows ("muted", tap to show; a
+**Mutes are applied at read time.** The account's mutes compile to one value, `MuteRules` (people, words, hashtags,
+regular expressions, conversations), which says of stored events which are muted. The definitions above have no
+predicates in code yet, so it stands beside them. `MuteModel` compiles it from the device's items and the account's
+kind 10000 list, whose private items are decrypted into memory only, when either changes, at launch and at a pull to
+refresh. Every window build leaves out what the rules mute, and asks them about each event a row draws inside it (a
+repost target, a quote, a parent): a muted quote's card says "Muted". For a repost, the rules read the tags and the
+stored target, not the kind 6 event's content. In a thread and on a muted author's profile, which the user opened by name, muted posts show as fixed-height collapsed rows ("muted", tap to show; a
 declared, user-started height change); everywhere else they are left out (owner decision 8). A mute never rewrites or
 deletes stored events, so unmuting needs no refetch, and a mute verdict is never stored. A mute change does not rebuild
 a shown window: the rows it affects dim at once at the same size (window state) and collapse on the next pull to refresh
@@ -262,8 +263,10 @@ leaving a screen (owner decision 5).
 
 **Unread counts keep decision 0002's single count.** The unread pill counts the posts newer
 than the read marker that the window shows or holds; deleted posts are not
-counted (the materializer applies deletions, the store does not), and muted posts are not counted (dimmed rows stop
-counting when the mute is made). When the window was cut above the anchor (section 6), the posts between its two
+counted (the materializer applies deletions, the store does not), and muted posts the window read are not counted
+(dimmed rows stop counting when the mute is made). A count read from the store alone leaves out muted people only; from
+the unread range's the other muted posts the window read are taken off. When
+the window was cut above the anchor (section 6), the posts between its two
 pages count too, read from the store: a capped count of the span's posts newer than the marker, read again after every
 change to the span or move of the marker across it, never incremented. Passing the scan row reads none of them: when
 the marker moves across the span they become the unread range beside the marker (decision 0002, "Unread badge"), read
@@ -317,7 +320,9 @@ not, so a page of posts their authors deleted still moves the cursor. The tail i
 the anchor reached its limit, else exhausted. A stored post is classified against this shape: inside the span (between
 its read cursors, tested first, so a top stretch whose posts were all deleted changes nothing), no row, and the span's
 counts are read again; newer than the top edge, a top insert; inside a stretch, a late insert (R11);
-older than the lowest stretch, appended while the tail is exhausted, else no row (the tail becomes unloaded). A
+older than the lowest stretch, appended while the tail is exhausted, else no row (the tail becomes unloaded). One
+between the oldest post accepted and the lowest read cursor (the posts read last were deleted or muted) is appended
+either way: the next read starts below the cursor and would never return it. A
 deletion of a post the window does not hold, with a span, reads the counts again too.
 
 **Reads while the sync stores.** The window's reads are separate transactions while the sync keeps storing, and no
@@ -406,8 +411,7 @@ Read on `main`, which includes the profile screen (the "Profiles" entry of 0002)
   path, and stays.
 - No timeline is stored: only the anchor and the read marker per timeline (`HomeReadingPosition.swift`).
 - `HomeMaterializer` and `HomeTimelineSource` already build Home's rows from store reads plus announced batches; the
-  profile screen reuses them for one author. They are the seed of the materializer, which will also apply
-  the mute predicate (it applies none today; mutes do not exist yet).
+  profile screen reuses them for one author. They are the seed of the materializer, which also applies the mutes.
 - Kind 0 lookups (`ProfileLookups`) write to the store only. The coverage tables already take any filter shape, so
   the query layer needs no schema change for coverage.
 - Muted events stay in the store and the materializer applies the verdict (decision 0002, "Store").

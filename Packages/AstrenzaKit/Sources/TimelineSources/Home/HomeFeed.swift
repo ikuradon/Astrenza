@@ -22,21 +22,25 @@ public actor HomeFeed {
   /// The account: what it wrote itself is not unread.
   private let account: PublicKey?
   private let positions: (any HomePositionStore)?
+  /// Every read is judged by these, here off the main actor: a mute may be a regular expression over a whole post.
+  private var mutes: MuteRules
   private var knownProfiles: Set<PublicKey> = []
 
   public init(
     store: any EventStore & Sendable, authors: [PublicKey], account: PublicKey? = nil,
-    positions: (any HomePositionStore)? = nil
+    mutes: MuteRules = .none, positions: (any HomePositionStore)? = nil
   ) {
     self.store = store
     self.authors = authors
     self.account = account
+    self.mutes = mutes
     self.positions = positions
   }
 
   public func firstPage() throws -> HomeStorePage {
     dispatchPrecondition(condition: .notOnQueue(.main))
-    let page = try HomeStoreReads.firstPage(store, authors: authors)
+    var page = try HomeStoreReads.firstPage(store, authors: authors)
+    page.muted = mutes.verdict(on: page.events + page.context)
     learnProfiles(page.context)
     return page
   }
@@ -52,22 +56,30 @@ public actor HomeFeed {
     dispatchPrecondition(condition: .notOnQueue(.main))
     if let placing {
       let window = try HomeStoreReads.window(
-        store, authors: authors, account: account, around: placing.through, marker: placing.marker)
-      learnProfiles(window.read.context)
-      return HomeOpening(window: window, restore: placing, isFirst: false)
+        store, authors: authors, account: account, muted: mutes.people, around: placing.through,
+        marker: placing.marker)
+      return HomeOpening(window: judged(window), restore: placing, isFirst: false)
     }
     let saved = Result { try positions?.homePosition() }
     let first = try HomeStoreReads.restoringWindow(
-      store, authors: authors, account: account, saved: try? saved.get())
-    learnProfiles(first.window.read.context)
+      store, authors: authors, account: account, muted: mutes.people, saved: try? saved.get())
     let isFirst = if case .success(nil) = saved { true } else { false }
-    return HomeOpening(window: first.window, restore: first.restore, isFirst: isFirst)
+    return HomeOpening(window: judged(first.window), restore: first.restore, isFirst: isFirst)
+  }
+
+  private func judged(_ window: HomeStoreWindow) -> HomeStoreWindow {
+    var window = window
+    window.read.muted = mutes.verdict(on: window.posts + window.read.context)
+    learnProfiles(window.read.context)
+    return window
   }
 
   /// A tap on the scan row: its page and the span's counts after it, in one call (`HomeStoreReads.scan`).
   public func scan(_ request: HomeScanRequest) throws -> HomeScanRead {
     dispatchPrecondition(condition: .notOnQueue(.main))
-    let read = try HomeStoreReads.scan(store, authors: authors, account: account, request: request)
+    var read = try HomeStoreReads.scan(
+      store, authors: authors, account: account, muted: mutes.people, request: request)
+    read.muted = mutes.verdict(on: read.page + read.context)
     learnProfiles(read.context)
     return read
   }
@@ -75,7 +87,8 @@ public actor HomeFeed {
   /// The next page at the end of the list (`HomeStoreReads.older`).
   public func older(_ request: HomeOlderRequest) throws -> HomeOlderPage {
     dispatchPrecondition(condition: .notOnQueue(.main))
-    let page = try HomeStoreReads.older(store, authors: authors, request: request) { knownProfiles.contains($0) }
+    var page = try HomeStoreReads.older(store, authors: authors, request: request) { knownProfiles.contains($0) }
+    page.muted = mutes.verdict(on: page.events + page.context)
     learnProfiles(page.context)
     return page
   }
@@ -83,13 +96,15 @@ public actor HomeFeed {
   /// The span's counts read again (`HomeStoreReads.spanCounts`).
   public func spanCounts(_ request: HomeSpanCountRequest) throws -> HomeSpanCounts {
     dispatchPrecondition(condition: .notOnQueue(.main))
-    return try HomeStoreReads.spanCounts(store, authors: authors, account: account, request: request)
+    return try HomeStoreReads.spanCounts(
+      store, authors: authors, account: account, muted: mutes.people, request: request)
   }
 
   /// The unread range's count (`HomeStoreReads.rangeCount`).
   public func rangeCount(_ request: HomeRangeCountRequest) throws -> Int {
     dispatchPrecondition(condition: .notOnQueue(.main))
-    return try HomeStoreReads.rangeCount(store, authors: authors, account: account, request: request)
+    return try HomeStoreReads.rangeCount(
+      store, authors: authors, account: account, muted: mutes.people, request: request)
   }
 
   /// Saves the reading position. A position that cannot be saved leaves the one saved before.
@@ -105,6 +120,22 @@ public actor HomeFeed {
     let context = try HomeStoreReads.context(for: batch, in: store) { knownProfiles.contains($0) }
     learnProfiles(context)
     return context
+  }
+
+  /// A batch with its context and the verdict on both. When it throws, the batch shows with neither, as judged by no
+  /// rules, so the list judges again (`HomeTimelineSource.check`).
+  public func judged(_ batch: [Event]) throws -> HomeStorePage {
+    let context = try context(for: batch)
+    var page = HomeStorePage(events: batch, context: context, cut: false)
+    page.muted = mutes.verdict(on: batch + context)
+    return page
+  }
+
+  /// New rules, for what the list holds (`HomeStoreReads.judge`) and for every later read.
+  public func judge(_ request: HomeMuteRequest) throws -> HomeMuteAnswer {
+    dispatchPrecondition(condition: .notOnQueue(.main))
+    mutes = request.rules
+    return try HomeStoreReads.judge(request, in: store)
   }
 
   private func learnProfiles(_ events: [Event]) {

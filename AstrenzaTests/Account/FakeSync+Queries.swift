@@ -1,4 +1,5 @@
 import NostrKit
+import Sync
 import SyncCore
 
 @testable import Astrenza
@@ -11,6 +12,14 @@ extension FakeSync {
     var events: [Event] = []
     var coverage: [ClosedRange<Int64>]?
     var end: QueryEnd = .complete
+  }
+
+  func setMuteListAnswer(_ answer: @escaping @Sendable () -> Void) { muteListAnswer = answer }
+
+  func answerMuteList(_ spec: QuerySpec) -> AsyncStream<QueryUpdate> {
+    muteListQueries.append(spec)
+    muteListAnswer?()
+    return AsyncStream { $0.yield(.ended(.complete)) }
   }
 
   func setPostAnswers(_ answers: [QueryAnswer]) { postAnswers = answers }
