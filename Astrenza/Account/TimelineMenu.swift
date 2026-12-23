@@ -146,6 +146,7 @@ struct TimelineSortRow: View {
   private let detail: String
   private let symbol: String
   private let action: () -> Void
+  @ScaledMetric private var iconWidth: CGFloat = 26
 
   init(
     _ title: String, detail: String, symbol: String, action: @escaping () -> Void
@@ -155,13 +156,15 @@ struct TimelineSortRow: View {
 
   var body: some View {
     Button(action: action) {
-      Label {
+      // Not a `Label`, as in `TimelineRow`.
+      HStack(spacing: 16) {
+        Image(systemName: symbol)
+          .frame(width: iconWidth)
+          .accessibilityHidden(true)
         VStack(alignment: .leading, spacing: 2) {
           Text(verbatim: title)
           Text(verbatim: detail).font(.footnote).foregroundStyle(.secondary)
         }
-      } icon: {
-        Image(systemName: symbol)
       }
     }
   }

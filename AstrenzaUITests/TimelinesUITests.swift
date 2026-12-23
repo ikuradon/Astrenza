@@ -99,9 +99,11 @@ final class TimelinesUITests: XCTestCase {
     attach(app, "timelines-person")
     title.tap()
     app.collectionViews.buttons["Home"].firstMatch.tap()
+    XCTAssertTrue(post(in: app, "Someone else's note").waitForNonExistence(timeout: 5))
     XCTAssertTrue(post(in: app, "Synthetic note 39").waitForExistence(timeout: 5))
-    XCTAssertFalse(post(in: app, "Someone else's note").exists)
 
+    app.tabBars.buttons["Search"].tap()
+    app.navigationBars.buttons.element(boundBy: 0).tap()
     search("#synthetic\n", in: app)
     add("hashtag", in: app)
     XCTAssertTrue(post(in: app, "Tagged note 19").waitForExistence(timeout: 5))
