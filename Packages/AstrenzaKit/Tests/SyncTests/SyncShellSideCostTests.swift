@@ -30,7 +30,7 @@ struct SyncShellSideCostTests {
     }
   }
 
-  static let writers = (0..<40).map { RelayURL("wss://writers-\($0).example.com") }
+  static let writers = (0..<40).map { RelayURL("wss://\($0).writers.example.com") }
 
   static func world(mobileData: Bool) throws -> SyncTestBed {
     var settings = Fix.settings
