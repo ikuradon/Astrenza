@@ -4,8 +4,8 @@ import TimelineSources
 import UIKit
 
 /// A post's text (docs/spec.md, "A post in a list"): a tap on a link opens the browser, on a person their profile, on a
-/// referenced note that note, and anywhere else the post itself. `length` is the one place that says how much of the
-/// text shows.
+/// referenced note that note, on a hashtag its list, and anywhere else the post itself. `length` is the one place that
+/// says how much of the text shows.
 ///
 /// Whether the text folds is known in the first measure and depends only on the text, the width and the Dynamic Type
 /// size, so a row never changes its height because of it.
@@ -113,6 +113,7 @@ struct HomePostText: View {
     case .web: break
     case .author(let key): actions.openAuthor(key)
     case .note(let id): actions.openNote(id)
+    case .hashtag(let hashtag): actions.openHashtag(hashtag)
     }
   }
 }

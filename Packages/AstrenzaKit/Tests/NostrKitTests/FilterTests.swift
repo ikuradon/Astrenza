@@ -69,6 +69,19 @@ struct FilterTests {
     #expect(try Filter().jsonBytes().utf8String == "{}")
   }
 
+  /// NIP-50: a stored event never matches a search by its other fields, though a relay may answer it with one that has
+  /// them.
+  @Test func aSearchIsForTheRelayToMatch() throws {
+    let filter = Filter(kinds: [1], until: 2000, limit: 5, search: "two \"words\"")
+    #expect(
+      try filter.jsonBytes().utf8String
+        == #"{"kinds":[1],"until":2000,"limit":5,"search":"two \"words\""}"#)
+    #expect(try Filter(json: filter.jsonBytes()) == filter)
+    #expect(!filter.matches(Self.event))
+    #expect(filter.admits(Self.event))
+    #expect(!Filter(kinds: [0], search: "words").admits(Self.event))
+  }
+
   @Test func roundTrips() throws {
     let filter = Filter(
       authors: [Synthetic.pubkeyA, Synthetic.pubkeyB], kinds: [0], tagValues: ["t": ["日本"]], since: 0, limit: 0)
@@ -81,7 +94,7 @@ struct FilterTests {
   }
 
   @Test(arguments: [
-    "{\"search\":\"x\"}", "{\"#ee\":[\"x\"]}", "{\"ids\":[\"ABC\"]}", "{\"kinds\":[1.5]}", "{\"kinds\":[70000]}",
+    "{\"search\":1}", "{\"#ee\":[\"x\"]}", "{\"ids\":[\"ABC\"]}", "{\"kinds\":[1.5]}", "{\"kinds\":[70000]}",
     "{\"limit\":-1}", "{\"since\":\"1\"}", "{\"#e\":[1]}", "[]", "{\"authors\":\"x\"}",
   ])
   func rejectsInvalidFilters(_ text: String) {

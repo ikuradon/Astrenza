@@ -44,6 +44,21 @@ extension HomeTimelineSource {
       profile: ProfileListState(row: nil), diagnosticsName: "mentions", mutes: mutes, mutant: mutant, host: host)
   }
 
+  /// The list of anyone's posts with a hashtag (docs/spec.md, "Search and hashtags"). Which events have it is the
+  /// caller's to say (`PostListSubject`).
+  public convenience init(
+    hashtag: String, account: PublicKey? = nil, mutes: MuteRules = .none, mutant: HomeTimelineMutant? = nil,
+    host: HomeSourceHost
+  ) {
+    var materializer = HomeMaterializer(authors: nil, rowCap: .max)
+    // Whoever opens a muted hashtag came to look at it, as with a muted person's profile.
+    materializer.collapsesMuted = mutes.isMuted(hashtag: hashtag)
+    self.init(
+      materializer: materializer, updates: .bounded, screen: TimelineScreen(countsUnread: false), account: account,
+      profile: ProfileListState(row: nil, hashtag: hashtag), diagnosticsName: "hashtag", mutes: mutes, mutant: mutant,
+      host: host)
+  }
+
   /// The screen shows a header above the rows.
   var hasHeader: Bool { profile?.row != nil }
 

@@ -16,11 +16,14 @@ import TimelineSpikeKit
 /// stretch whose posts may be missing (a hole of the coverage) it asks for that stretch, and no row marks it. The
 /// newest posts show once their query ended, and at a pull. Only the list shown applies its changes, once per display
 /// frame, while the screen is on screen; the other waits, and shows with the header where it was in the list left.
+///
+/// A hashtag's list (docs/spec.md, "Search and hashtags") is the same with one list, no header, and no author whose
+/// profile and relays would be asked for: its posts come from the account's own read relays.
 @MainActor @Observable
 final class ProfileTimelineModel {
-  let author: PublicKey
+  let subject: PostListSubject
   private(set) var tab = ProfileListTab.posts
-  /// `nil` until the run built them.
+  /// `nil` until the run built them; a hashtag has one list, `posts`.
   private(set) var posts: HomeTimelineSource?
   private(set) var replies: HomeTimelineSource?
   /// Set when the store could not be read: the list shows what it has, and the screen says so.
@@ -61,26 +64,27 @@ final class ProfileTimelineModel {
   @ObservationIgnored var endsHandled = 0
   @ObservationIgnored var refreshing: Task<Void, Never>?
 
-  static let readProblem = ProfileTimelineModel.text("The profile could not read this device's store.")
+  static let readProblem = String(localized: "The posts could not be read from this device's store.")
 
-  init(session: AccountSession, author: PublicKey, mutant: HomeTimelineMutant? = nil) {
+  init(session: AccountSession, subject: PostListSubject, mutant: HomeTimelineMutant? = nil) {
     self.session = session
-    self.author = author
+    self.subject = subject
     self.mutant = mutant
     coverage = ProfileCoverage(mutant: mutant)
+  }
+
+  convenience init(session: AccountSession, author: PublicKey, mutant: HomeTimelineMutant? = nil) {
+    self.init(session: session, subject: .author(author), mutant: mutant)
+  }
+
+  /// Whose profile it is; `nil` for a hashtag's list.
+  var author: PublicKey? {
+    if case .author(let author) = subject { author } else { nil }
   }
 
   /// The list shown.
   var shown: HomeTimelineSource? { tab == .posts ? posts : replies }
   var lists: [HomeTimelineSource] { [posts, replies].compactMap(\.self) }
-
-  /// The author's posts with their deletions (decision 0002, "Profiles"), from `since` up to `until` (the newest when
-  /// `nil`): the query whose coverage decides what the lists show.
-  static func postsSpec(_ author: PublicKey, since: Int64 = ProfileCoverage.queryFloor, until: Int64? = nil)
-    -> QuerySpec
-  {
-    QuerySpec(authors: [author], kinds: [1, 5, 6], until: until, since: since)
-  }
 
   /// The header's profile and follow count and the author's relay list: one page, no coverage (a lookup).
   static func listsSpec(_ author: PublicKey) -> QuerySpec {
@@ -102,20 +106,21 @@ final class ProfileTimelineModel {
       return
     }
     let rules = session.mutes.rules
-    let feed = ProfileFeed(store: inputs.store, author: author, mutes: rules)
+    let feed = ProfileFeed(store: inputs.store, subject: subject, mutes: rules)
     let (header, page) = await readStored(feed, sync: inputs.sync)
     guard !Task.isCancelled else { return }
-    let posts = makeList(.posts, header: header, page: page, feed: feed, mutes: rules)
-    let replies = makeList(.replies, header: header, page: page, feed: feed, mutes: rules)
-    (self.posts, self.replies, self.feed, self.sync) = (posts, replies, feed, inputs.sync)
+    let made = (author == nil ? [.posts] : ProfileListTab.allCases).map {
+      makeList($0, header: header, page: page, feed: feed, mutes: rules)
+    }
+    (posts, replies, self.feed, sync) = (made[0], made.dropFirst().first, feed, inputs.sync)
     // They may have changed during the reads.
     if session.mutes.rules.version > rules.version { setMutes(session.mutes.rules) }
     // The first frame shows the end row loading while the newest query runs (and fills an empty list).
     let began = beginNewest()
     updateEnd()
     if visible { shown?.start() }
-    let resolved = ProfileResolvers.connect(inputs.resolvers, to: [posts, replies])
-    let mode = ProfileResolvers.follow(inputs.sync, into: [posts, replies])
+    let resolved = ProfileResolvers.connect(inputs.resolvers, to: made)
+    let mode = ProfileResolvers.follow(inputs.sync, into: made)
     defer {
       mode.cancel()
       resolved?.end()
@@ -130,29 +135,30 @@ final class ProfileTimelineModel {
     }
     for await batch in inputs.events where !batch.isEmpty { await show(batch) }
     // Its own lists only: a run started again (a new sync) may have built the next ones before this one ended.
-    for list in [posts, replies] { list.stop() }
+    for list in made { list.stop() }
   }
 
-  /// A batch the store inserted: the author's posts the coverage shows (`ProfileCoverage.shows`) or an older query
-  /// running asks, not those below what the lists read of the store (they come with the next page), and everything else
-  /// (profiles, contact lists, deletions, other authors' notes a card may show) as it is. Only the author's posts and
-  /// deletions, and the notes a shown card (a quote's, a repost's) waits for, read context from the store: the lists
-  /// take no other author's post, and the Profile tab sees every batch of the home sync. A waited note's author's
-  /// stored kind 0 names its card: a stored event is not fed again. A waited note below the floor (a quoted or reposted
-  /// note is often older than the post) fills its cards as context, never as a post: the author's own note would become
-  /// a row below the floor.
+  /// A batch the store inserted: the subject's posts the coverage shows (`ProfileCoverage.shows`) or an older query
+  /// running asks, not those below what the lists read of the store (they come with the next page), and everything that
+  /// is no post (profiles, contact lists, deletions) as it is. Only the subject's posts and deletions, and the notes a
+  /// shown card (a quote's, a repost's) waits for, read context from the store: the Profile tab sees every batch of the
+  /// home sync. A waited note's author's stored kind 0 names its card: a stored event is not fed again. A waited note
+  /// that is no row here (another author's, or one below the floor: a quoted or reposted note is often older than the
+  /// post) fills its cards as context, never as a post.
   private func show(_ batch: [Event]) async {
     guard let feed else { return }
     let (coverage, olderUntil, read) = (coverage, olderUntil, storedBelow?.createdAt ?? .min)
     func shows(_ time: Int64) -> Bool {
       time >= read && (coverage.shows(time) || olderUntil.map { time <= $0 } == true)
     }
-    func waited(_ event: Event) -> Bool { lists.contains { $0.materializer.waitsForCard(event.id) } }
-    let events = batch.filter { !($0.kind == 1 || $0.kind == 6) || shows($0.createdAt) }
-    let targets = batch.filter { ($0.kind == 1 || $0.kind == 6) && !shows($0.createdAt) && waited($0) }
+    func isPost(_ event: Event) -> Bool { event.kind == 1 || event.kind == 6 }
+    let events = batch.filter { !isPost($0) || (subject.holds($0) && shows($0.createdAt)) }
+    let listed = Set(events.map(\.id))
+    let targets = batch.filter { event in
+      !listed.contains(event.id) && lists.contains { $0.materializer.waitsForCard(event.id) }
+    }
     guard !events.isEmpty || !targets.isEmpty else { return }
-    let shown =
-      events.filter { event in (event.pubkey == author && [1, 5, 6].contains(event.kind)) || waited(event) } + targets
+    let shown = events.filter { isPost($0) || ($0.kind == 5 && subject.holds($0)) } + targets
     var judged: HomeStorePage?
     if !shown.isEmpty {
       do {
@@ -167,12 +173,14 @@ final class ProfileTimelineModel {
   }
 
   /// What the lists start with: the header from the stored lists, and the stored posts down to the shown floor.
-  private func readStored(_ feed: ProfileFeed, sync: any AccountSync) async -> (ProfileHeader, HomeStorePage) {
-    var header = ProfileHeader(author: author)
-    let stored = (try? await feed.lists()) ?? []
-    _ = header.ingest(stored)
-    writeRelays = QueryPlanner.writeRelays(of: author, lists: stored)
-    _ = coverage.take(await sync.queryCoverage(Self.postsSpec(author), leavingOut: []))
+  private func readStored(_ feed: ProfileFeed, sync: any AccountSync) async -> (ProfileHeader?, HomeStorePage) {
+    var header = author.map { ProfileHeader(author: $0) }
+    if let author {
+      let stored = (try? await feed.lists()) ?? []
+      _ = header?.ingest(stored)
+      writeRelays = QueryPlanner.writeRelays(of: author, lists: stored)
+    }
+    _ = coverage.take(await sync.queryCoverage(subject.spec(), leavingOut: []))
     do {
       let page = try await feed.posts(since: coverage.shownFrom)
       noteRead(page)
@@ -188,12 +196,22 @@ final class ProfileTimelineModel {
     storedBelow = page.cut ? page.events.last.map { TimelineCursor($0) } : nil
   }
 
-  /// One tab's list, with the stored posts in its first frame.
+  /// One tab's list, or the hashtag's, with the stored posts in its first frame.
   private func makeList(
-    _ listTab: ProfileListTab, header: ProfileHeader, page: HomeStorePage, feed: ProfileFeed, mutes rules: MuteRules
+    _ listTab: ProfileListTab, header: ProfileHeader?, page: HomeStorePage, feed: ProfileFeed, mutes rules: MuteRules
   ) -> HomeTimelineSource {
-    let list = HomeTimelineSource(
-      profile: header, tab: listTab, account: session.account, mutes: rules, mutant: mutant, host: .display())
+    let list: HomeTimelineSource
+    switch subject {
+    case .author(let author):
+      list = HomeTimelineSource(
+        profile: header ?? ProfileHeader(author: author), tab: listTab, account: session.account, mutes: rules,
+        mutant: mutant, host: .display())
+    case .hashtag(let hashtag):
+      list = HomeTimelineSource(
+        hashtag: hashtag, account: session.account, mutes: rules, mutant: mutant, host: .display())
+      // The newest come from the relays right after the stored ones showed: until that query ended, they are on top.
+      list.opensAtNewest = true
+    }
     list.links = session.links
     list.mutes.judge = { try? await feed.judge($0) }
     list.mutes.atPull = { [session] in session.refreshMutes() }
@@ -260,6 +278,4 @@ final class ProfileTimelineModel {
     visible = false
     for list in lists { list.stop() }
   }
-
-  private static func text(_ key: String.LocalizationValue) -> String { String(localized: key) }
 }

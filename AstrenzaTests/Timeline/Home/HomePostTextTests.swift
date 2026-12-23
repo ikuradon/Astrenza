@@ -54,13 +54,16 @@ struct HomePostTextTests {
     #expect(named < unknown)
   }
 
-  @Test func onlyWebLinksPeopleAndNotesOpen() throws {
+  @Test func onlyWebLinksPeopleNotesAndHashtagsOpen() throws {
     let id = HomeFixtures.event(Self.author, 1).id
     let web = try #require(URL(string: "HTTPS://example.com/page"))
     #expect(HomeTextLink(web) == .web(web))
     #expect(HomeTextLink.url(of: .mention(Self.friend)).flatMap(HomeTextLink.init) == .author(Self.friend))
     #expect(HomeTextLink.url(of: .note(id)).flatMap(HomeTextLink.init) == .note(id))
-    for other in ["tel:123", "javascript:alert(1)", "file:///etc/hosts", "nostr:nothing", "example.com"] {
+    for (written, tag) in [("#Nostr", "nostr"), ("＃テスト", "テスト"), ("#50%", "50%")] {
+      #expect(HomeTextLink.url(of: .hashtag(written)).flatMap(HomeTextLink.init) == .hashtag(tag))
+    }
+    for other in ["hashtag:", "tel:123", "javascript:alert(1)", "file:///etc/hosts", "nostr:nothing", "example.com"] {
       #expect(HomeTextLink(try #require(URL(string: other))) == nil, "\(other)")
     }
   }

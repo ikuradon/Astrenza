@@ -113,6 +113,8 @@ protocol AccountBackend: AnyObject {
   var currentAccount: PublicKey? { get set }
   /// The accounts of this device, in the order they were added.
   var accounts: [PublicKey] { get }
+  /// The names of the tabs in the user's order, one for all accounts (`TabOrder`); empty: the default.
+  var tabOrder: [String] { get set }
   /// What the list of accounts says of one, from what is stored.
   func entry(for account: PublicKey) async -> AccountListEntry
   /// Takes the account off this device: its key, then its place on the list, then its store with everything in it.

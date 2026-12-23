@@ -57,12 +57,23 @@ extension FakeSync {
     return AsyncStream { $0.yield(.ended(.complete)) }
   }
 
+  func homeAuthors() -> [PublicKey]? { authors }
+
+  static let pageRelay = RelayURL("wss://relay.example.com")
+
+  func setRelayProfiles(_ profiles: [Event]) { profileLookups.held = profiles }
+  func lookUpProfiles(_ authors: [PublicKey]) -> Set<PublicKey> {
+    profileLookups.asked.append(authors)
+    let found = profileLookups.held.filter { authors.contains($0.pubkey) }
+    if !found.isEmpty { store(found) }
+    return Set(found.map(\.pubkey))
+  }
+
   /// The posts queries asked (kind 1 among their kinds).
   var postQueries: [QuerySpec] { queries.map(\.spec).filter { $0.kinds.contains(1) } }
 
   func setHoldFills(_ hold: Bool) { holdFills = hold }
   func setHoldNextStates(_ hold: Bool) { holdNextStates = hold }
-  func homeAuthors() -> [PublicKey]? { authors }
   func writeRelays() -> [RelayURL] { ownRelays }
   func setWriteRelays(_ relays: [RelayURL]) { ownRelays = relays }
   func setAuthors(_ authors: [PublicKey]?) { self.authors = authors }
@@ -70,6 +81,7 @@ extension FakeSync {
   func setPostAnswers(_ answers: [QueryAnswer]) { postAnswers = answers }
   func setOtherAnswers(_ answers: [QueryAnswer]) { otherAnswers = answers }
   func setRelayPosts(_ posts: [Event]) { relayPosts = posts }
+  func setSearchFinds(_ finds: [[Event]]) { searchFinds = finds }
   func setAnswerStore(_ store: RecordingStore) { answerStore = store }
   func setHoldQueries(_ hold: Bool) { holdQueries = hold }
   func setHoldCoverage(_ hold: Bool) { holdCoverage = hold }

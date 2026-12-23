@@ -82,6 +82,13 @@ final class LiveAccountBackend: AccountBackend {
     }
   }
 
+  static let tabOrderKey = "tabOrder"
+
+  var tabOrder: [String] {
+    get { defaults.stringArray(forKey: Self.tabOrderKey) ?? [] }
+    set { defaults.set(newValue.isEmpty ? nil : newValue, forKey: Self.tabOrderKey) }
+  }
+
   var accounts: [PublicKey] {
     var accounts = (defaults.stringArray(forKey: Self.confirmedAccountsKey) ?? []).compactMap(PublicKey.init(hex:))
     if let current = currentAccount, !accounts.contains(current) { accounts.append(current) }

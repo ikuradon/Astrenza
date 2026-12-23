@@ -13,17 +13,21 @@ struct TimelineRowActions: Sendable {
   let openMedia: @MainActor @Sendable (MediaViewerItem) -> Void
   /// A tap that opens a post's detail: a post's text, a link to a note, a quote card's note.
   let openNote: @MainActor @Sendable (EventID) -> Void
+  /// A tap on a hashtag, in lower case: the list of the posts that have it.
+  let openHashtag: @MainActor @Sendable (String) -> Void
 
   init(
     perform: @escaping @MainActor @Sendable (TimelineRowAction) -> Void,
     openAuthor: @escaping @MainActor @Sendable (PublicKey) -> Void,
     openMedia: @escaping @MainActor @Sendable (MediaViewerItem) -> Void = { _ in },
-    openNote: @escaping @MainActor @Sendable (EventID) -> Void = { _ in }
+    openNote: @escaping @MainActor @Sendable (EventID) -> Void = { _ in },
+    openHashtag: @escaping @MainActor @Sendable (String) -> Void = { _ in }
   ) {
     self.perform = perform
     self.openAuthor = openAuthor
     self.openMedia = openMedia
     self.openNote = openNote
+    self.openHashtag = openHashtag
   }
 
   static let none = TimelineRowActions(perform: { _ in }, openAuthor: { _ in })
@@ -42,6 +46,13 @@ struct TimelineOpenNote: Sendable {
   let handler: @MainActor @Sendable (EventID) -> Void
 
   static let none = TimelineOpenNote { _ in }
+}
+
+/// How the screen around a list opens a hashtag's list (it owns the navigation stack); a list without one opens nothing.
+struct TimelineOpenHashtag: Sendable {
+  let handler: @MainActor @Sendable (String) -> Void
+
+  static let none = TimelineOpenHashtag { _ in }
 }
 
 /// How the app shows a post's pictures full screen (`MediaViewerOverlay`); a list without one opens nothing.
@@ -76,4 +87,5 @@ extension EnvironmentValues {
   @Entry var timelineOpenAuthor = TimelineOpenAuthor.none
   @Entry var timelineOpenMedia = TimelineOpenMedia.none
   @Entry var timelineOpenNote = TimelineOpenNote.none
+  @Entry var timelineOpenHashtag = TimelineOpenHashtag.none
 }

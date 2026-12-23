@@ -17,6 +17,7 @@ final class FakeBackend: AccountBackend {
     didSet { if let currentAccount, !accounts.contains(currentAccount) { accounts.append(currentAccount) } }
   }
   var accounts: [PublicKey] = []
+  var tabOrder: [String] = []
   /// What `entry(for:)` says; an account without one here is listed by its key alone.
   var entries: [PublicKey: AccountListEntry] = [:]
   private(set) var removed: [PublicKey] = []

@@ -20,6 +20,7 @@ struct CollectionTimelineList: View {
   @Environment(\.timelineOpenAuthor) private var openAuthor
   @Environment(\.timelineOpenMedia) private var openMedia
   @Environment(\.timelineOpenNote) private var openNote
+  @Environment(\.timelineOpenHashtag) private var openHashtag
   @Environment(\.accountWriter) private var writer
   @State private var scrollDirection = TimelineScrollDirection()
   @State private var overlayTarget = TimelineOverlayTarget()
@@ -27,8 +28,8 @@ struct CollectionTimelineList: View {
   var body: some View {
     CollectionTimelineRepresentable(
       source: source, dynamicTypeSize: dynamicTypeSize, activation: activation, openAuthor: openAuthor,
-      openMedia: openMedia, openNote: openNote, writer: writer, scrollDirection: scrollDirection,
-      overlayTarget: overlayTarget
+      openMedia: openMedia, openNote: openNote, openHashtag: openHashtag, writer: writer,
+      scrollDirection: scrollDirection, overlayTarget: overlayTarget
     )
     .accessibilityIdentifier("timeline.list")
     .overlay(alignment: .topTrailing) {
@@ -46,6 +47,7 @@ private struct CollectionTimelineRepresentable: UIViewControllerRepresentable {
   let openAuthor: TimelineOpenAuthor
   let openMedia: TimelineOpenMedia
   let openNote: TimelineOpenNote
+  let openHashtag: TimelineOpenHashtag
   let writer: AccountWriter?
   let scrollDirection: TimelineScrollDirection
   let overlayTarget: TimelineOverlayTarget
@@ -59,6 +61,7 @@ private struct CollectionTimelineRepresentable: UIViewControllerRepresentable {
     controller.openAuthor = openAuthor
     controller.openMedia = openMedia
     controller.openNote = openNote
+    controller.openHashtag = openHashtag
     controller.writer = writer
     return controller
   }
@@ -68,6 +71,7 @@ private struct CollectionTimelineRepresentable: UIViewControllerRepresentable {
     controller.openAuthor = openAuthor
     controller.openMedia = openMedia
     controller.openNote = openNote
+    controller.openHashtag = openHashtag
     controller.writer = writer
   }
 

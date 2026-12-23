@@ -72,7 +72,7 @@
     /// A note whose text has every part a row sets apart: a mention of an author with a stored profile and of one
     /// without, a hashtag, a reference to a note, and a link, which becomes the card.
     static let links = event(
-      author: 6, at: start + 35 * 600 + 300, kind: 1, tags: [],
+      author: 6, at: start + 35 * 600 + 300, kind: 1, tags: [["t", "synthetic"], ["t", "テスト"]],
       content: """
         Thanks \(uri(.npub(FixtureData.key(5)))) and \(uri(.npub(FixtureData.key(124)))) for the walk! \
         #synthetic #テスト
@@ -90,6 +90,16 @@
     static let covered = event(
       author: 8, at: start + 35 * 600 + 100, kind: 1, tags: [["content-warning", "the end of a story"]],
       content: "The fixture note under the content warning.")
+
+    /// What a search on relays finds and the device does not have, in the relay's order.
+    static let onlyOnRelays = [
+      event(
+        author: 126, at: start - 3 * 86_400, kind: 1, tags: [],
+        content: "A walk along the synthetic river, found on a relay."),
+      event(
+        author: 127, at: start - 86_400, kind: 1, tags: [["t", "synthetic"]],
+        content: "Another walk a relay found, newer than the one above it. #synthetic"),
+    ]
 
     /// The post of the account that writes, right below the newest note.
     static let written: [Event] = {

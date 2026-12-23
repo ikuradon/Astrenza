@@ -328,3 +328,19 @@ extension SettingsModelTests {
     #expect(model.problems == ["not a usable relay: wss://relay.example.com/\u{FFFD}"])
   }
 }
+
+extension SettingsModelTests {
+  /// The relay for searches is entered on the search screen, while the settings are open behind another tab.
+  @Test func savingKeepsTheRelayForSearches() async throws {
+    let model = try await model()
+    var settings = model.session.settings
+    settings.searchRelay = "wss://search.example.com"
+    try await model.session.apply(settings)
+    #expect(!model.hasChanges)
+    model.draft.mobileDataMode = .on
+    await model.save()
+    #expect(model.session.settings.searchRelay == "wss://search.example.com")
+    #expect(model.session.settings.mobileDataMode == .on)
+    #expect(backend.syncs.count == 1)
+  }
+}

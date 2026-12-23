@@ -28,6 +28,7 @@ final class AppModel {
   var removing: AccountListEntry?
   var problem: Problem?
   @ObservationIgnored private let backend: any AccountBackend
+  let tabOrder: TabOrder
   @ObservationIgnored let pictures = AccountPictures()
   /// One for the app: what an entry drops must be gone before the next one looks the same account up.
   @ObservationIgnored private(set) lazy var entry = EntryModel(
@@ -44,6 +45,7 @@ final class AppModel {
 
   init(backend: any AccountBackend) {
     self.backend = backend
+    tabOrder = TabOrder(backend: backend)
     let listed = backend.accounts
     accounts = listed.map { AccountListEntry(account: $0) }
     // One whose store cannot be opened leaves the place to the next.

@@ -45,8 +45,6 @@ public enum QueryPartialReason: Hashable, Sendable {
   case paused(PauseReason)
   /// Mobile data mode limited the relays asked and the page size (R7).
   case mobileData
-  /// A NIP-50 search: no filter carries it yet, so nothing was asked, and it would record nothing (decision 0005).
-  case search
 }
 
 /// The query layer's pagers (decision 0005, section 2), held by `SyncMachine` so they share its sessions' state, its

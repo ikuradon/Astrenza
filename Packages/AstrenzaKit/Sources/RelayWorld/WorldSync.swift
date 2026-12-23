@@ -156,6 +156,7 @@ import SyncCore
       case .paused(let reason): "paused \(reason)"
       case .routeCannotServe(let relay, let reason): "cannot serve \(relay) \(reason)"
       case .queryEnded(let id, let end): "\(id) ended \(end)"
+      case .queryFound(let id, let relay, let events): "\(id) found \(events.count) on \(relay)"
       }
     }
 

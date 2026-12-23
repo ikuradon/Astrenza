@@ -56,6 +56,7 @@ actor GatedSync: AccountSync {
 final class GatedBackend: AccountBackend {
   var currentAccount: PublicKey?
   let accounts: [PublicKey] = []
+  var tabOrder: [String] = []
   private(set) var syncs: [GatedSync] = []
   let lifecycle: any ApplicationLifecycleSource = FixtureLifecycle()
   let keys: any AccountKeyStore = InMemoryAccountKeyStore()

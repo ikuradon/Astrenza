@@ -1,0 +1,271 @@
+import HomeTimeline
+import NostrKit
+import RelayCore
+import SwiftUI
+import SyncCore
+import TimelineSources
+
+/// What stands between the lists of a search.
+struct SearchHeader: View {
+  let title: LocalizedStringKey
+
+  init(_ title: LocalizedStringKey) { self.title = title }
+
+  var body: some View {
+    Text(title)
+      .font(.subheadline.weight(.semibold))
+      .foregroundStyle(.secondary)
+      .padding(.horizontal, 16)
+      .padding(.top, 20)
+      .padding(.bottom, 4)
+      .accessibilityAddTraits(.isHeader)
+  }
+}
+
+struct SearchNotice: View {
+  let text: String
+  let symbol: String?
+
+  init(_ text: String, symbol: String? = nil) { (self.text, self.symbol) = (text, symbol) }
+
+  var body: some View {
+    HStack(alignment: .firstTextBaseline, spacing: 8) {
+      if let symbol { Image(systemName: symbol).accessibilityHidden(true) }
+      Text(verbatim: text).fixedSize(horizontal: false, vertical: true)
+    }
+    .font(.subheadline)
+    .foregroundStyle(.secondary)
+    .frame(maxWidth: .infinity, alignment: .leading)
+    .padding(.horizontal, 16)
+    .padding(.vertical, 10)
+    .accessibilityElement(children: .combine)
+  }
+}
+
+/// What the text names by itself: a tap opens it, as the keyboard's search key does.
+struct SearchOpenRow: View {
+  /// Not a key, whose Markdown would make a link of an address, with a tap of its own.
+  let title: String
+  var detail: String?
+  let symbol: String
+  var isRunning = false
+  let open: () -> Void
+
+  init(
+    _ title: String.LocalizationValue, detail: String? = nil, symbol: String, isRunning: Bool = false,
+    open: @escaping () -> Void
+  ) {
+    (self.title, self.detail, self.symbol) = (String(localized: title), detail, symbol)
+    (self.isRunning, self.open) = (isRunning, open)
+  }
+
+  var body: some View {
+    VStack(spacing: 0) {
+      row
+      Divider()
+    }
+  }
+
+  private var row: some View {
+    Button(action: open) {
+      HStack(spacing: 12) {
+        Image(systemName: symbol).font(.title3).foregroundStyle(.tint).accessibilityHidden(true)
+        VStack(alignment: .leading, spacing: 2) {
+          Text(verbatim: title)
+          if let detail { Text(verbatim: detail).font(.subheadline).foregroundStyle(.secondary) }
+        }
+        .multilineTextAlignment(.leading)
+        Spacer(minLength: 0)
+        if isRunning {
+          ProgressView()
+        } else {
+          Image(systemName: "chevron.forward").imageScale(.small).foregroundStyle(.tertiary).accessibilityHidden(true)
+        }
+      }
+      .padding(16)
+      .contentShape(.rect)
+    }
+    .buttonStyle(.plain)
+    .accessibilityIdentifier("search.open")
+  }
+}
+
+struct SearchMoreRow: View {
+  let title: LocalizedStringKey
+  let show: () -> Void
+
+  init(_ title: LocalizedStringKey, show: @escaping () -> Void) { (self.title, self.show) = (title, show) }
+
+  var body: some View {
+    Button(action: show) {
+      Text(title)
+        .foregroundStyle(.tint)
+        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+        .padding(.horizontal, 16)
+        .contentShape(.rect)
+    }
+    .buttonStyle(.plain)
+  }
+}
+
+/// Somebody found: the address is what their profile says, so it has no badge here; "Following" tells the one the account
+/// follows from another who took the same name.
+struct SearchPersonRow: View {
+  let person: SearchPerson
+  let picturesReady: Int
+  let open: () -> Void
+  @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+  @ScaledMetric(relativeTo: .body) private var size = 40.0
+
+  var body: some View {
+    Button(action: open) {
+      HStack(spacing: 12) {
+        HomeAvatarCircle(author: person.id, profile: person.profile, picturesReady: picturesReady, size: size)
+        VStack(alignment: .leading, spacing: 2) {
+          name.font(.headline)
+          Text(verbatim: person.profile.nip05.map { NotSentSection.line("\($0)") } ?? HomeKeyLabel.short(person.id))
+            .font(.subheadline)
+            .foregroundStyle(.secondary)
+          if person.isFollowed { Text("Following").font(.caption).foregroundStyle(.secondary) }
+        }
+        .lineLimit(1)
+        Spacer(minLength: 0)
+      }
+      .padding(.horizontal, 16)
+      .padding(.vertical, 8)
+      .contentShape(.rect)
+    }
+    .buttonStyle(.plain)
+    .accessibilityElement(children: .combine)
+    .accessibilityIdentifier("search.person")
+  }
+
+  private var name: Text {
+    guard let shown = person.profile.name else { return Text(verbatim: HomeKeyLabel.short(person.id)) }
+    return HomeRichText.text(
+      HomeEmojiText.runs(shown, emoji: person.profile.emoji), style: .headline, size: dynamicTypeSize
+    ) { ResolverDisplay.shared.image($0, .emoji) }
+  }
+}
+
+/// Asking relays for the words: who gets them, the button, and what came of it. Without a relay that searches, the
+/// place to enter one.
+struct SearchRelaySection: View {
+  @Bindable var model: SearchModel
+
+  var body: some View {
+    SearchHeader("On relays")
+    switch model.asking {
+    case .notAsked:
+      if !model.isAskable {
+        SearchNotice(String(localized: "This could be a key, so no relay is asked for it."))
+      } else if let relays = model.relays {
+        askButton("Search on relays")
+        SearchNotice(Self.destination(relays)).accessibilityIdentifier("search.destination")
+        if relays.source == .device {
+          SearchMoreRow("Forget this relay") { Task { await model.forgetRelay() } }
+            .accessibilityIdentifier("search.forgetRelay")
+        }
+      } else {
+        SearchRelayEntry(model: model)
+      }
+    case .running(let relays):
+      HStack(spacing: 8) {
+        ProgressView()
+        Text("Asking \(Self.hosts(relays))…").foregroundStyle(.secondary)
+      }
+      .font(.subheadline)
+      .padding(16)
+      .accessibilityElement(children: .combine)
+    case .ended(let relays, let unanswered):
+      SearchNotice(Self.result(relays, unanswered: unanswered, isEmpty: model.source.found.isEmpty))
+        .accessibilityIdentifier("search.answered")
+      if unanswered { askButton("Ask again") }
+    }
+  }
+
+  private func askButton(_ title: LocalizedStringKey) -> some View {
+    Button {
+      model.askRelays()
+    } label: {
+      // Not a `Label`: a list gives its symbol a column of its own, and a large text breaks inside a word beside it.
+      HStack(spacing: 8) {
+        Image(systemName: "antenna.radiowaves.left.and.right").accessibilityHidden(true)
+        Text(title).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
+      }
+    }
+    .buttonStyle(.bordered)
+    .disabled(!model.isReady)
+    .padding(.horizontal, 16)
+    .padding(.vertical, 6)
+    .accessibilityIdentifier("search.askRelays")
+  }
+
+  private static func hosts(_ relays: SearchRelays) -> String {
+    ListFormatter.localizedString(byJoining: relays.relays.map(\.shownHost))
+  }
+
+  static func destination(_ relays: SearchRelays) -> String {
+    let hosts = hosts(relays)
+    return switch relays.source {
+    case .list: String(localized: "Your words go to \(hosts), from your account's search relays.")
+    case .device: String(localized: "Your words go to \(hosts), the relay you entered.")
+    case .readRelays: String(localized: "Your words go to \(hosts), among the relays you read from.")
+    }
+  }
+
+  private static func result(_ relays: SearchRelays, unanswered: Bool, isEmpty: Bool) -> String {
+    let hosts = hosts(relays)
+    return switch (isEmpty, unanswered) {
+    case (false, false): String(localized: "Found on \(hosts):")
+    case (false, true): String(localized: "Found on \(hosts). Not every relay answered in full.")
+    case (true, false): String(localized: "Nothing more was found on \(hosts).")
+    case (true, true): String(localized: "Nothing more was found. Not every relay answered: \(hosts).")
+    }
+  }
+}
+
+private struct SearchRelayEntry: View {
+  @Bindable var model: SearchModel
+  @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+  var body: some View {
+    SearchNotice(
+      String(
+        localized: """
+          None of your relays is known to search. Enter one that does: it gets the words you search for, once you tap \
+          "Search on relays". Astrenza has none of its own.
+          """)
+    )
+    .accessibilityIdentifier("search.noRelay")
+    if let refusal = model.relayRefusal {
+      SearchNotice(refusal, symbol: "xmark.octagon")
+        .foregroundStyle(.red)
+        .accessibilityIdentifier("search.relayRefusal")
+    }
+    let layout =
+      dynamicTypeSize.isAccessibilitySize
+      ? AnyLayout(VStackLayout(alignment: .leading)) : AnyLayout(HStackLayout())
+    layout {
+      TextField("wss://relay.example.com", text: $model.newRelay)
+        .textInputAutocapitalization(.never)
+        .autocorrectionDisabled()
+        .keyboardType(.URL)
+        .submitLabel(.done)
+        .onSubmit { add() }
+        .textFieldStyle(.roundedBorder)
+        .accessibilityLabel("Relay for searches")
+        .accessibilityIdentifier("search.newRelay")
+        // As the search field: it ends with a private key typed in it.
+        .id(model.keysTaken)
+      Button("Add", action: add)
+        .buttonStyle(.bordered)
+        .disabled(model.newRelay.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+        .accessibilityIdentifier("search.addRelay")
+    }
+    .padding(.horizontal, 16)
+    .padding(.vertical, 6)
+  }
+
+  private func add() { Task { await model.addRelay() } }
+}

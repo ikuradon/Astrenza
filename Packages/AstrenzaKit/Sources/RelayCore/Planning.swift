@@ -28,6 +28,9 @@ public enum RelayClass: String, Hashable, Comparable, Sendable {
   case writeOnly = "write-only"
 
   public static func < (lhs: RelayClass, rhs: RelayClass) -> Bool { lhs.rawValue < rhs.rawValue }
+
+  /// Whether such a relay does not serve a read with these filters.
+  func refuses(_ filters: [Filter]) -> Bool { self != .searchOnly || filters.contains { $0.search == nil } }
 }
 
 /// Limits learned from a relay's refusals (decision 0002, "Transport"); persisted per relay by the shell. Every entry
@@ -151,8 +154,10 @@ public enum RequestPlanner {
       guard let kinds = filter.kinds, !kinds.isEmpty else { throw .filterWithoutKinds }
       if operation != .req, !directMessageKinds.isDisjoint(with: kinds) { throw .dmKindsInNegentropyOrCount }
     }
-    if let relayClass = learned.classes.min() { throw .relayClass(relayClass) }
-    for filter in filters where learned.isRefused(filter.shape) { throw .refusedShape(filter.shape) }
+    if let relayClass = learned.classes.filter({ $0.refuses(filters) }).min() { throw .relayClass(relayClass) }
+    for filter in filters where filter.search == nil && learned.isRefused(filter.shape) {
+      throw .refusedShape(filter.shape)
+    }
   }
 
   /// Validates, normalises (sorted lists for a stable identity, `limit` clamped to `max_limit`), optionally splits
