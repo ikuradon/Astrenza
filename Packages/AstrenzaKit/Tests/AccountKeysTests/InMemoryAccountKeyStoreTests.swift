@@ -20,6 +20,18 @@ struct InMemoryAccountKeyStoreTests {
     await #expect(throws: AccountKeyError.noKey) { try await signer.sign(draft) }
   }
 
+  @Test func decryptsOnlyWhatTheAccountEncryptedToItselfAndUntilItsKeyIsRemoved() async throws {
+    let store = InMemoryAccountKeyStore()
+    try store.save(alice.accountKey, for: alice.publicKey)
+    let signer = try #require(store.signer(for: alice.publicKey))
+    let list = try alice.encryptedToSelf("[]")
+    #expect(try await signer.decryptOwn(list) == "[]")
+    let foreign = try bob.encryptedToSelf("[]")
+    await #expect(throws: DecryptionError.invalidMAC) { try await signer.decryptOwn(foreign) }
+    store.remove(for: alice.publicKey)
+    await #expect(throws: AccountKeyError.noKey) { try await signer.decryptOwn(list) }
+  }
+
   @Test func refusesTheKeyOfAnotherAccount() {
     let store = InMemoryAccountKeyStore()
     #expect(throws: AccountKeyError.wrongAccount) { try store.save(bob.accountKey, for: alice.publicKey) }

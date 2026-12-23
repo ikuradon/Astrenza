@@ -27,7 +27,7 @@ struct AccountKeyStoreTests {
     return try #require(result as? [[String: Any]])
   }
 
-  @Test func keepsSignsWithReplacesAndRemovesAKey() async throws {
+  @Test func keepsSignsAndDecryptsWithReplacesAndRemovesAKey() async throws {
     let store = KeychainKeyStore(service: service)
     defer { try? store.remove(for: alice.publicKey) }
     #expect(try !store.hasKey(for: alice.publicKey))
@@ -36,6 +36,8 @@ struct AccountKeyStoreTests {
     try store.save(alice.accountKey, for: alice.publicKey)
     let signer = try #require(try store.signer(for: alice.publicKey))
     #expect(draft.isSigned(as: try await signer.sign(draft), by: alice.publicKey))
+    let list = try alice.encryptedToSelf("[]")
+    #expect(try await signer.decryptOwn(list) == "[]")
     #expect(try !store.hasKey(for: bob.publicKey))
 
     try store.save(alice.accountKey, for: alice.publicKey)
@@ -49,6 +51,7 @@ struct AccountKeyStoreTests {
     #expect(try items().isEmpty)
     #expect(try !store.hasKey(for: alice.publicKey))
     await #expect(throws: AccountKeyError.noKey) { try await signer.sign(draft) }
+    await #expect(throws: AccountKeyError.noKey) { try await signer.decryptOwn(list) }
     try store.remove(for: alice.publicKey)
   }
 

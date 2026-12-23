@@ -33,3 +33,13 @@ public protocol EventSigner: Sendable {
   var publicKey: PublicKey { get }
   func sign(_ draft: EventDraft) async throws -> Event
 }
+
+/// Reads what one account encrypted to itself, such as the private part of its mute list (NIP-51), wherever its key is.
+/// Like signing, it may take as long as a person needs, or fail: with a `DecryptionError` when the text cannot be read,
+/// with the key store's or the signer's own error when the key cannot be asked.
+public protocol SelfDecrypter: Sendable {
+  var publicKey: PublicKey { get }
+  /// The text of `payload` (NIP-44, or NIP-04 from older clients). Hand it only the content of an event the account
+  /// signed, once that is verified.
+  func decryptOwn(_ payload: String) async throws -> String
+}

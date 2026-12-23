@@ -39,7 +39,11 @@ SEED_PREFIX = "astrenza-test-key:"
 
 # Public specification vectors (R12: exempt). Hex values compare case-insensitively.
 BIP340_CSV = "Packages/AstrenzaKit/Tests/NostrCryptoTests/Fixtures/bip340-test-vectors.csv"
-BIP340_CSV_SHA256 = "34c9d1d9c3a88d524bc80778540dc43f8306ec249a7485293063c376db851c2d"
+VECTOR_FILES = {
+    BIP340_CSV: "34c9d1d9c3a88d524bc80778540dc43f8306ec249a7485293063c376db851c2d",
+    "Packages/AstrenzaKit/Tests/NostrCryptoTests/Fixtures/nip44-vectors.json":
+        "d0a3c812ca58d3d4f1140e9090c497455fcd637e9bb34d788b76ba62f22cfc15",
+}
 SPEC_HEX = {
     # NIP-19 examples (npub, nsec, nprofile).
     "3bf0c63fcb93463407af97a5e5ee64fa883d107ef9e558472c4eb9aaaefa459d": "NIP-19 example",
@@ -278,12 +282,11 @@ def scan(paths):
     test_keys = {test_public_key(label) for label in found["labels"]}
 
     allowed = set(SPEC_HEX) | test_keys
-    csv_path = os.path.join(ROOT, BIP340_CSV)
-    if os.path.exists(csv_path):
-        with open(csv_path, "rb") as handle:
-            if hashlib.sha256(handle.read()).hexdigest() == BIP340_CSV_SHA256:
-                with open(csv_path, encoding="utf-8") as text:
-                    allowed |= {value.lower() for value in HEX64.findall(text.read())}
+    for vectors, sha256 in VECTOR_FILES.items():
+        vectors_path = os.path.join(ROOT, vectors)
+        if os.path.exists(vectors_path) and file_sha256(vectors_path) == sha256:
+            with open(vectors_path, encoding="utf-8") as text:
+                allowed |= {value.lower() for value in HEX64.findall(text.read())}
 
     event_ids = set()
     for event in found["events"]:
@@ -303,9 +306,9 @@ def scan(paths):
 
     for path, text in texts.items():
         relative = os.path.relpath(path, ROOT)
-        is_vector_file = os.path.normpath(relative) == os.path.normpath(BIP340_CSV)
-        if is_vector_file and BIP340_CSV_SHA256 != file_sha256(path):
-            findings.append((relative, "BIP-340 vectors differ from the official file"))
+        recorded = VECTOR_FILES.get(os.path.normpath(relative))
+        if recorded and recorded != file_sha256(path):
+            findings.append((relative, "vectors differ from the recorded file"))
         findings += [(relative, message) for message in value_findings([text] + strings[path], allowed)]
     return sorted(set(findings))
 

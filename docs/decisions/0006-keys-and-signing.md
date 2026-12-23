@@ -19,6 +19,25 @@ Date: 2026-12-23.
   may take as long as a person needs, or fail, and its accounts have no private key on the device. What any signer
   returns is checked with `EventDraft.isSigned(as:by:)` before it is stored or sent.
 - **What is signed is built in one pure place** (`Compose`): the tags, and what is refused.
+- **What the account encrypted to itself is read the same way** ("Reading what the account encrypted", below): the key
+  store's signer is also a `SelfDecrypter`, which takes a payload and gives its text.
+
+## Reading what the account encrypted
+
+The private part of a NIP-51 list, such as the mute list, is the content of the account's own event, encrypted by the
+account to itself. `SelfDecrypter.decryptOwn(_:)` reads it. `KeychainSigner` takes the key from the Keychain for the
+call, as for a signature; a remote signer answers over the network, so it is async and can fail.
+
+- `SecretKey.decrypt(_:from:)` takes NIP-44 version 2 and, by its `?iv=`, the NIP-04 older clients wrote. The arithmetic
+  is libsecp256k1's, everything else swift-crypto's (`Crypto` and `CryptoExtras`, decision 0003).
+- **Reading only.** The app has no function that encrypts: it edits no such list yet, and one written back wrongly loses
+  entries nobody else can see. The tests encrypt with `NostrTestSupport`, which the app does not link.
+- The payload is untrusted: its length, base64, version, MAC (before anything is decrypted, in constant time), padding
+  and UTF-8 are checked, and a `DecryptionError` names the step that failed and nothing of the text or the key.
+- NIP-04 has no MAC. Here the text comes out of an event the account signed, whose signature was verified, and that
+  covers it; it would not cover a message from somebody else.
+- NIP-44 has allowed texts of 64 KiB and more since June 2026, with a longer length in front. They are read: a list of
+  some 900 people is that long. The limit is ours, a text of 1 MiB, as the NIP leaves it to the reader.
 
 ## What never happens with a key
 
@@ -43,8 +62,8 @@ Date: 2026-12-23.
 
 ## Known limits
 
-- The bytes are zeroed when a `SecretKey` is freed. The text it was typed as, the decoder's copies and the data the
-  Keychain hands over are ordinary memory until it is used again.
+- The bytes are zeroed when a `SecretKey` is freed. The text it was typed as, the decoder's copies, the data the
+  Keychain hands over and the copy a decryption computes with are ordinary memory until it is used again.
 - iOS keeps Keychain items when an app is deleted. After installing the app again, an account whose key was not removed
   in the settings can write again without entering it.
 

@@ -25,7 +25,7 @@ final class LockableKeyStore: AccountKeyStore {
     return keys.hasKey(for: account)
   }
 
-  func signer(for account: PublicKey) throws(AccountKeyError) -> (any EventSigner)? {
+  func signer(for account: PublicKey) throws(AccountKeyError) -> (any EventSigner & SelfDecrypter)? {
     try check()
     return keys.signer(for: account)
   }

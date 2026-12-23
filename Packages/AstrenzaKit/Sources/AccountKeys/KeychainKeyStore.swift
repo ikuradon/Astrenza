@@ -39,7 +39,7 @@
       }
     }
 
-    public func signer(for account: PublicKey) throws(AccountKeyError) -> (any EventSigner)? {
+    public func signer(for account: PublicKey) throws(AccountKeyError) -> (any EventSigner & SelfDecrypter)? {
       try hasKey(for: account) ? KeychainSigner(publicKey: account, store: self) : nil
     }
 
@@ -48,7 +48,7 @@
       guard status == errSecSuccess || status == errSecItemNotFound else { throw .keychain(status) }
     }
 
-    /// The account's key; only `KeychainSigner` asks for it, and drops it once the event is signed.
+    /// The account's key; only `KeychainSigner` asks for it, and drops it once it is used.
     fileprivate func key(of account: PublicKey) throws(AccountKeyError) -> SecretKey {
       var result: CFTypeRef?
       let query = item(of: account).merging([kSecReturnData: true]) { $1 }
@@ -71,13 +71,18 @@
     }
   }
 
-  /// Signs with the key the Keychain holds for the account, read for each event and dropped after it.
-  public struct KeychainSigner: EventSigner {
+  /// Signs, and decrypts what the account encrypted to itself, with the key the Keychain holds for it, read each time and
+  /// dropped after it.
+  public struct KeychainSigner: EventSigner, SelfDecrypter {
     public let publicKey: PublicKey
     fileprivate let store: KeychainKeyStore
 
     public func sign(_ draft: EventDraft) async throws -> Event {
       try store.key(of: publicKey).sign(draft)
+    }
+
+    public func decryptOwn(_ payload: String) async throws -> String {
+      try store.key(of: publicKey).decrypt(payload, from: publicKey)
     }
   }
 #endif
