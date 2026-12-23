@@ -23,10 +23,16 @@ final class AccountWriter {
   var problem: WriteProblem?
   /// What the composer is open for; nil while it is closed.
   var composing: ComposerRequest?
+  /// The post the user is asked about: whether to delete it, or to discard it although no relay has it.
+  var deleting: EventID?
+  var discarding: EventID?
+  /// What the share sheet is open for.
+  var sharing: SharedAddress?
   /// The account's posts no relay took, or not yet, by id: only those a row or a list has something to say about.
   private(set) var unsent: [EventID: OutboxItem] = [:]
 
-  @ObservationIgnored private let activity: OwnActivityModel
+  /// What the account reacted to and reposted, a tap being carried out included.
+  @ObservationIgnored let activity: OwnActivityModel
   @ObservationIgnored private let backend: any AccountBackend
   @ObservationIgnored private var sync: (any AccountSync)?
   @ObservationIgnored private let now: () -> Int64
@@ -123,7 +129,9 @@ final class AccountWriter {
   /// The heart: reacts, or takes every reaction of the account to the post back.
   func toggleReaction(to post: EventID) async {
     await tap(post) { [self] () async throws(WriteProblem) in
-      if activity.isReacted(post) { return try await takeBack(activity.reactions(to: post)) }
+      let isReacted = activity.isReacted(post)
+      activity.expect(.reacted(!isReacted), of: post)
+      if isReacted { return try await takeBack(activity.reactions(to: post)) }
       let event = try await stored(post)
       let hint = await sync?.relayHint(for: event.pubkey)
       try await publish { createdAt throws(ComposeRefusal) in
@@ -135,6 +143,7 @@ final class AccountWriter {
   func repost(_ post: EventID) async {
     await tap(post) { [self] () async throws(WriteProblem) in
       guard !activity.isReposted(post) else { return }
+      activity.expect(.reposted(true), of: post)
       let event = try await stored(post)
       let hint = await sync?.relayHint(for: event.pubkey)
       try await publish { createdAt throws(ComposeRefusal) in
@@ -144,7 +153,10 @@ final class AccountWriter {
   }
 
   func undoRepost(of post: EventID) async {
-    await tap(post) { [self] () async throws(WriteProblem) in try await takeBack(activity.reposts(of: post)) }
+    await tap(post) { [self] () async throws(WriteProblem) in
+      activity.expect(.reposted(false), of: post)
+      try await takeBack(activity.reposts(of: post))
+    }
   }
 
   /// Deletes a post of the account.
@@ -160,6 +172,26 @@ final class AccountWriter {
 
   func discard(_ id: EventID) async { await sync?.discard(id) }
 
+  /// What no relay took, the newest first.
+  var notSent: [NotSent] {
+    unsent.filter { $0.value.status == .failed }.map { NotSent(id: $0.key, item: $0.value) }
+      .sorted { ($0.item.createdAt, $0.id) > ($1.item.createdAt, $1.id) }
+  }
+
+  /// The text of a post, or of the post a reaction, a repost or a deletion is about while it is stored.
+  func text(about id: EventID) async -> String? {
+    guard let event = try? await stored(id) else { return nil }
+    guard event.kind != 1 else { return event.content }
+    let named = event.tags.last { $0.name == "e" }?.value.flatMap(EventID.init(hex:))
+    guard let named else { return nil }
+    return (try? await stored(named))?.content
+  }
+
+  /// Opens the share sheet.
+  func share(_ post: EventID, by author: PublicKey) async {
+    sharing = SharedAddress(text: await address(of: post, by: author))
+  }
+
   /// The `nostr:` address to share a post with; no key is needed for it.
   func address(of post: EventID, by author: PublicKey, kind: Int = 1) async -> String {
     let hint = await sync?.relayHint(for: author)
@@ -174,7 +206,10 @@ final class AccountWriter {
       return
     }
     guard busy.insert(post).inserted else { return }
-    defer { busy.remove(post) }
+    defer {
+      busy.remove(post)
+      activity.settle(post)
+    }
     do {
       try await work()
     } catch {
@@ -220,6 +255,12 @@ final class AccountWriter {
     // Before the store's own word of it arrives, so the button the user tapped changes at once.
     activity.apply([event])
   }
+}
+
+/// Something no relay took.
+struct NotSent: Identifiable, Hashable {
+  let id: EventID
+  let item: OutboxItem
 }
 
 /// What the composer writes: a new post, or a reply to one.

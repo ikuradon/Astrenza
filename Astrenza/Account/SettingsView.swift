@@ -10,6 +10,7 @@ struct SettingsView: View {
 
   var body: some View {
     Form {
+      NotSentSection(writer: model.session.writer)
       budgetSection
       modeSection
       mobileDataSection

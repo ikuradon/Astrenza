@@ -79,15 +79,16 @@ final class PostDetailUITests: XCTestCase {
     XCTAssertTrue(app.descendants(matching: .any)["profile.header"].waitForExistence(timeout: 10))
   }
 
-  /// A picture without a tap of its own beside it: an empty place of the post opens it, the action buttons do nothing.
+  /// A picture without a tap of its own beside it: an empty place of the post opens it, a tap on an action button does
+  /// not.
   @MainActor
   func testAnEmptyPlaceOfAPostOpensItAndItsActionButtonsDoNot() {
     let app = launch()
     let media = app.buttons["row.media"].firstMatch
     show(media, in: app)
-    // The buttons do nothing yet, also not open the post.
-    let reply = app.buttons.matching(NSPredicate(format: "label == 'Reply'")).firstMatch
-    reply.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+    // The zap does nothing yet, also not open the post.
+    let zap = app.buttons.matching(NSPredicate(format: "label == 'Zap'")).firstMatch
+    zap.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
     let post = app.descendants(matching: .any)["post.opened"]
     XCTAssertFalse(post.waitForExistence(timeout: 2), "an action button opened the post")
     // Under the avatar, left of the picture.
