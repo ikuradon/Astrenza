@@ -25,8 +25,11 @@
       var account = FixtureData.writerKey
       /// What it does with an event of a kind.
       var answer: @Sendable (Int) -> Answer = { _ in .signs(after: .zero) }
-      /// What it does when it is asked to decrypt something.
+      /// What it does when it is asked to decrypt something the account encrypted to itself.
       var reading = Answer.signs(after: .zero)
+      /// The same for what somebody else wrote: it says no so many times first, like one that is not told yet that
+      /// this app may read messages.
+      var refusedReads = 0
       /// It says nothing at all.
       var isSilent = false
       var asked: [String] = []
@@ -62,6 +65,7 @@
     func isSilent(_ isSilent: Bool) { state.withLock { $0.isSilent = isSilent } }
     func answers(_ answer: @escaping @Sendable (Int) -> Answer) { state.withLock { $0.answer = answer } }
     func reads(_ answer: Answer) { state.withLock { $0.reading = answer } }
+    func refuses(reads count: Int) { state.withLock { $0.refusedReads = count } }
 
     /// Its user scanned the app's code, or opened its address on this phone.
     func scan(_ invitation: URL) {
@@ -122,24 +126,40 @@
       guard event.kind == Self.kind, let text = try? Self.own.decryptNIP44(event.content, from: event.pubkey),
         let request = try? JSONDecoder().decode(Request.self, from: Data(text.utf8))
       else { return }
-      let (account, answer, reading, isSilent) = state.withLock { state in
+      let (account, answer, isSilent) = state.withLock { state in
         state.asked.append(request.method)
-        return (state.account, state.answer, state.reading, state.isSilent)
+        return (state.account, state.answer, state.isSilent)
       }
       guard !isSilent else { return }
       let client = event.pubkey
       switch request.method {
       case "connect": say(["id": request.id, "result": "ack"], to: client)
       case "get_public_key": say(["id": request.id, "result": account.publicKey.hex], to: client)
-      case "nip44_decrypt", "nip04_decrypt":
-        let text = request.params.last.flatMap { try? account.decrypt($0, from: account.publicKey) }
-        act(reading, text ?? "", for: request.id, of: client)
+      case "nip44_encrypt", "nip44_decrypt", "nip04_decrypt":
+        cipher(request, with: account, of: client)
       case "sign_event":
         guard let draft = request.params.first.flatMap(Self.draft), let signed = try? account.sign(draft) else {
           return
         }
         act(answer(draft.kind), signed.rawJSONString, for: request.id, of: client)
       default: say(["id": request.id, "error": "unknown method"], to: client)
+      }
+    }
+
+    private func cipher(_ request: Request, with account: SecretKey, of client: PublicKey) {
+      let encrypts = request.method == "nip44_encrypt"
+      guard let person = request.params.first.flatMap(PublicKey.init(hex:)), let text = request.params.last,
+        let result = try? encrypts ? account.encryptNIP44(text, to: person) : account.decrypt(text, from: person)
+      else { return say(["id": request.id, "error": "invalid payload"], to: client) }
+      act(encrypts ? .signs(after: .zero) : reads(of: person, account), result, for: request.id, of: client)
+    }
+
+    private func reads(of person: PublicKey, _ account: SecretKey) -> Answer {
+      state.withLock { state in
+        if person == account.publicKey { return state.reading }
+        guard state.refusedReads > 0 else { return .signs(after: .zero) }
+        state.refusedReads -= 1
+        return .refuses("not allowed: nip44_decrypt")
       }
     }
 

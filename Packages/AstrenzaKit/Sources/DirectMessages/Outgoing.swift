@@ -48,6 +48,11 @@ struct Outgoing {
   /// The people nobody made a wrap for yet.
   var missing: [PublicKey] { people.filter { record.wraps[$0.hex] == nil && record.failures[$0.hex] == nil } }
 
+  /// Whether an event is the account's own wrap of it.
+  func isCopy(_ event: EventID) -> Bool {
+    record.copy?.id == event.hex || record.wraps[message.author.hex]?.id == event.hex
+  }
+
   /// A relay of somebody took it.
   var isTaken: Bool {
     people.contains { if case .sent = standing(of: $0) { true } else { false } }

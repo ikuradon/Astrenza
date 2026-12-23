@@ -21,15 +21,24 @@ struct MessagesView: View {
   let chooseRelays: () -> Void
   @State private var isWritingNew = false
   @Environment(\.openConversation) private var open
+  @Environment(\.showSettings) private var showSettings
 
   private var canWrite: Bool { model.session.writer.canWrite }
   private var isEmpty: Bool { model.conversations.isEmpty && model.requests.isEmpty }
+  /// The signer does not want to be asked: older messages would stay closed too.
+  private var isStopped: Bool {
+    switch model.signerNotice {
+    case .refused, .silent, .unreachable: true
+    case .left, nil: false
+    }
+  }
 
   var body: some View {
     List {
       if canWrite, model.reach == .nowhere {
         MessageRelaysRow(choose: chooseRelays)
       }
+      if let notice = model.signerNotice { SignerNoticeRow(notice: notice, model: model) }
       if !model.requests.isEmpty {
         Button(action: openRequests) {
           HStack {
@@ -44,10 +53,12 @@ struct MessagesView: View {
         .accessibilityIdentifier("messages.requests")
       }
       ForEach(model.conversations) { ConversationRow(summary: $0, model: model) }
-      if model.isLoaded, canWrite { OlderMessagesRow(model: model) }
+      if model.signerReads, model.signerNotice == nil, !isEmpty { SignerAsksRow() }
+      if model.isLoaded, canWrite, !isStopped { OlderMessagesRow(model: model) }
     }
     .listStyle(.plain)
-    .overlay { if isEmpty { nothing.allowsHitTesting(false) } }
+    // Pulling goes on through it, but for the one with a button.
+    .overlay { if isEmpty { nothing.allowsHitTesting(!canWrite) } }
     .overlay(alignment: .bottom) {
       if let problem = model.problem {
         BottomBanner(problem, systemImage: "exclamationmark.triangle")
@@ -75,13 +86,32 @@ struct MessagesView: View {
 
   @ViewBuilder private var nothing: some View {
     if !canWrite {
-      ContentUnavailableView(
-        "Read-only account", systemImage: "lock",
-        description: Text(
-          "Messages are encrypted for your private key, and it is not on this device. Add it in Settings to read and "
-            + "write them.")
-      )
+      ContentUnavailableView {
+        Label("Read-only account", systemImage: "lock")
+      } description: {
+        Text(
+          "Messages are encrypted for your private key, and it is not on this device. Add it in Settings, or connect a "
+            + "signer there, to read and write them.")
+      } actions: {
+        if let showSettings {
+          Button("Open Settings", action: showSettings.handler)
+            .buttonStyle(.bordered)
+            .accessibilityIdentifier("messages.openSettings")
+        }
+      }
+      // Or its button would be named so too.
+      .accessibilityElement(children: .contain)
       .accessibilityIdentifier("messages.readOnly")
+    } else if model.signerNotice != nil {
+      // The row says why nothing is here.
+      EmptyView()
+    } else if model.signerReads {
+      ContentUnavailableView {
+        ProgressView()
+      } description: {
+        Text("Your signer opens your messages, one after the other.")
+      }
+      .accessibilityIdentifier("messages.signerReads")
     } else if model.isLoaded, model.end != .loading {
       ContentUnavailableView("No messages yet", systemImage: "envelope")
         .accessibilityIdentifier("messages.empty")

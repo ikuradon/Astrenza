@@ -50,7 +50,7 @@ struct AccountTabsModelTests {
     await eventually { tabs.home.source != nil }
     let source = try #require(tabs.home.source)
     for _ in 0..<3 {
-      tabs.selection = .settings
+      tabs.selection = .search
       tabs.home.disappeared()
       #expect(tabs.homeRunKey == key)
       tabs.selection = .home
@@ -74,7 +74,7 @@ struct AccountTabsModelTests {
     let key = tabs.homeRunKey
     var settings = session.settings
     settings.outboxBudget = 12
-    tabs.selection = .settings
+    tabs.selection = .search
     try await session.apply(settings)
     let second = try #require(backend.lastSync)
     await second.setAuthors([alice.publicKey])
@@ -134,7 +134,7 @@ struct AccountTabsModelTests {
     await eventually { model.shown != nil && model.endsHandled == 1 && !model.newestRunning }
     let source = try #require(model.shown)
     for _ in 0..<3 {
-      tabs.selection = .settings
+      tabs.selection = .search
       model.disappeared()
       tabs.selection = .home
       model.appeared()

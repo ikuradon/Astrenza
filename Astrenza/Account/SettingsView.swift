@@ -8,6 +8,7 @@ import Sync
 struct SettingsView: View {
   let app: AppModel
   @Bindable var model: SettingsModel
+  @Environment(\.dismiss) private var dismiss
 
   var body: some View {
     Form {
@@ -47,23 +48,30 @@ struct SettingsView: View {
             .accessibilityIdentifier("settings.pictureServer")
         }
         NavigationLink("Relay diagnostics") { DiagnosticsView(session: model.session) }
+          .accessibilityIdentifier("settings.diagnostics")
       }
     }
     .navigationTitle("Settings")
+    .navigationBarTitleDisplayMode(.inline)
     .signerBanner(model.session.writer.remote)
     .sheet(item: Bindable(model.privateKey).connecting) { SignerConnectView(model: $0) }
     .task { await app.refreshAccounts() }
     .toolbar {
+      ToolbarItem(placement: .topBarLeading) {
+        Button("Done") { dismiss() }
+          .accessibilityIdentifier("settings.done")
+      }
       ToolbarItem(placement: .confirmationAction) {
         Button("Save") { Task { await model.save() } }
           .disabled(!model.canSave)
           .accessibilityHint(model.saveHint ?? "")
           .accessibilityIdentifier("settings.save")
       }
-      ToolbarItem(placement: .cancellationAction) {
-        Button("Revert") { model.revert() }
-          .disabled(!model.hasChanges)
-          .accessibilityIdentifier("settings.revert")
+      if model.hasChanges {
+        ToolbarItem(placement: .topBarTrailing) {
+          Button("Revert") { model.revert() }
+            .accessibilityIdentifier("settings.revert")
+        }
       }
     }
   }

@@ -1,6 +1,7 @@
 import Compose
 import DirectMessages
 import Foundation
+import NostrCrypto
 import NostrKit
 import Observation
 import RelayCore
@@ -13,7 +14,7 @@ import TimelineSources
 /// for of its relays (`MessagesModel+Relays`), and the opening of what they send, a few at a time in the background.
 ///
 /// `run()` runs while the tab is hidden too, since the tab's badge counts, and returns when the task is cancelled or
-/// the sync stops. Without the account's private key it asks no relay and opens nothing.
+/// the sync stops. Without the account's private key or a remote signer it asks no relay and opens nothing.
 @MainActor @Observable
 final class MessagesModel {
   /// Where others reach the account (its kind 10050).
@@ -33,6 +34,9 @@ final class MessagesModel {
   var end = TimelineEnd.loading
   /// Set when this device's store or Keychain could not be read.
   private(set) var problem: String?
+  /// What a remote signer left closed, and that it is being asked (`MessagesModel+Signer`).
+  var signerNotice: SignerNotice?
+  var signerReads = false
   /// Counts the changes of the box: a conversation on screen reads it again after each.
   private(set) var changes = 0
 
@@ -169,17 +173,27 @@ final class MessagesModel {
     hasUnopened = true
     guard opening == nil, !isClosed, let box, let cipher = session.writer.cipher else { return }
     opening = Task(priority: .utility) {
-      var looked = 0
+      await whileSignerReads { await openAll(in: box, by: cipher) }
+      opening = nil
+    }
+  }
+
+  /// Returns why the key or the signer could not be asked.
+  private func openAll(in box: MessageBox, by cipher: any AccountSigner) async -> (any Error)? {
+    var looked = 0
+    do {
       while hasUnopened, looked < Self.openLimit {
         hasUnopened = false
-        while looked < Self.openLimit, let count = try? await box.openNext(by: cipher), count > 0 {
+        while looked < Self.openLimit {
+          let count = try await box.openNext(by: cipher)
+          guard count > 0 else { break }
           looked += count
           opened += count
           await refresh()
         }
       }
-      opening = nil
-    }
+    } catch { return error }
+    return nil
   }
 
   /// Returns once everything that came was looked at.
@@ -215,7 +229,7 @@ final class MessagesModel {
     await opening?.value
     while let delivery = deliveries.values.first { await delivery.value }
     await box?.close()
-    (box, summaries, isLoaded) = (nil, [], false)
+    (box, summaries, isLoaded, signerNotice) = (nil, [], false, nil)
     changes += 1
   }
 

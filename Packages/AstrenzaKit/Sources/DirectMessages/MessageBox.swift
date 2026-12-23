@@ -49,6 +49,9 @@ public actor MessageBox {
     var unread: [String: [String: Int64]] = [:]
     /// Texts written and not sent.
     var drafts: [String: String] = [:]
+    /// Events a remote signer did not open, by their id in hex, and that it is not asked any more (`SignerReading`).
+    var refused: [String]?
+    var stopped: SignerReading.Stop?
   }
 
   public nonisolated let account: PublicKey
@@ -65,6 +68,7 @@ public actor MessageBox {
   var busy: Set<EventID> = []
   var owed: Set<EventID> = []
   var marks: Marks
+  var questions = SignerQuestions()
   private var isLoaded = false
   private var isClosed = false
   /// What is on screen: nothing new there is unread.
@@ -190,15 +194,16 @@ extension MessageBox {
   /// Opens the next events nobody looked at, `count` at most and the newest first, and returns how many it looked at.
   /// Anybody can send thousands, so the caller asks again as often as it wants to. Throws what the key or the signer
   /// says when it cannot be asked: what was opened before is kept, and the rest is opened later, as when the task is
-  /// cancelled.
+  /// cancelled. A signer that is somewhere else is asked about one event, and not about every one (`askNext`).
   public func openNext(_ count: Int = 20, by cipher: any AccountSigner) async throws -> Int {
+    guard !cipher.mayTakeLong else { return try await askNext(cipher) ? 1 : 0 }
     let events = try store.unopenedMessages(account: account, limit: count)
     var found: [(event: EventID, message: Result<DirectMessage, MessageProblem>)] = []
     var failure: (any Error)?
     for event in events {
       do {
         try Task.checkCancellation()
-        found.append((event.id, .success(try await GiftWrap.open(event, by: cipher))))
+        found.append((event.id, .success(try await message(in: event, by: cipher))))
       } catch let problem as MessageProblem {
         found.append((event.id, .failure(problem)))
       } catch {
@@ -211,10 +216,20 @@ extension MessageBox {
     return events.count
   }
 
+  /// Nobody decrypts the account's own copy of what it wrote on this device: a signer would be asked twice for each.
+  func message(in event: Event, by cipher: any AccountSigner) async throws -> DirectMessage {
+    if let own = outgoing.values.first(where: { $0.isCopy(event.id) }) { return own.message }
+    return try await GiftWrap.open(event, by: cipher)
+  }
+
   /// In one step with the write: a message shows only once its text can be read.
-  private func takeIn(_ found: [(event: EventID, message: Result<DirectMessage, MessageProblem>)]) throws {
+  func takeIn(_ found: [(event: EventID, message: Result<DirectMessage, MessageProblem>)]) throws {
     guard !found.isEmpty else { return }
     let before = (conversations, known, marks)
+    if let refused = marks.refused {
+      let left = refused.filter { id in !found.contains { $0.event.hex == id } }
+      marks.refused = left.isEmpty ? nil : left
+    }
     do {
       try save(
         found.map { event, message in

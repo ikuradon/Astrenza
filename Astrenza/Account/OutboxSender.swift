@@ -53,15 +53,15 @@ final class OutboxSender {
   /// The account's messages, when some of its own are not done with: one written right before the switch may not be
   /// sealed yet. Nil while the Keychain cannot be asked: the account's next run goes on with them.
   private func unsentMessages() async -> MessageBox? {
-    guard (try? backend.keys.signer(for: account)) != nil, let box = try? backend.messageBox(for: account),
+    guard cipher != nil, let box = try? backend.messageBox(for: account),
       (try? box.hasUnsent()) == true, (try? await box.load()) != nil
     else { return nil }
     return box
   }
 
   private func deliver(_ messages: MessageBox?) async {
-    guard let messages, stopping == nil, let signer = try? backend.keys.signer(for: account) else { return }
-    let delivering = Task { [sync] in await messages.deliver(by: signer, through: sync) }
+    guard let messages, stopping == nil, let cipher else { return }
+    let delivering = Task { [sync] in await messages.deliver(by: cipher, through: sync) }
     self.delivering = delivering
     await delivering.value
   }
@@ -98,6 +98,12 @@ final class OutboxSender {
         publicKey: account, keys: backend.keys, connections: backend.connections,
         environment: backend.signerEnvironment)
     }
+  }
+
+  /// What seals the account's messages: its key, or the connection to its signer that `run` made.
+  private var cipher: (any AccountSigner)? {
+    if let key = try? backend.keys.signer(for: account) { return key }
+    return remote
   }
 
   /// Mobile data mode first, as for the account shown (`AccountSession`).

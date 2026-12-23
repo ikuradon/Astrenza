@@ -110,8 +110,8 @@ final class ProfileUITests: XCTestCase {
     let read = try XCTUnwrap(topPost(profile), "no post wholly in the profile's list")
     attach(app, "pushed-before")
     for round in 1...2 {
-      app.tabBars.buttons["Settings"].tap()
-      XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: 10))
+      app.tabBars.buttons["Mentions"].tap()
+      XCTAssertTrue(app.navigationBars["Mentions"].waitForExistence(timeout: 10))
       app.tabBars.buttons["Home"].tap()
       let shown = element(app, containing: read.prefix)
       XCTAssertTrue(shown.waitForExistence(timeout: 5), "round \(round): \(read.prefix) is gone")
@@ -124,14 +124,15 @@ final class ProfileUITests: XCTestCase {
     XCTAssertFalse(app.buttons["profile.more"].exists)
   }
 
-  /// The Profile tab sits between Search and Settings and shows the account's profile: its name, its posts without
-  /// replies, and with replies on the other tab. Settings and back keeps the post being read in place.
+  /// The Profile tab is the last of the five and shows the account's profile: its name, its posts without replies, and
+  /// with replies on the other tab. Another tab and back, or the settings from its gear, keep the post being read in
+  /// place.
   @MainActor
   func testTheProfileTabShowsTheAccountsProfileAndKeepsItsPlace() throws {
     let app = launch()
     XCTAssertTrue(app.descendants(matching: .any)["timeline.list"].waitForExistence(timeout: 10))
     let tabs = app.tabBars.buttons.allElementsBoundByIndex.map(\.label)
-    XCTAssertEqual(tabs, ["Home", "Mentions", "Search", "Profile", "Settings"])
+    XCTAssertEqual(tabs, ["Home", "Mentions", "Messages", "Search", "Profile"])
     app.tabBars.buttons["Profile"].tap()
     let header = app.descendants(matching: .any)["profile.header"]
     XCTAssertTrue(header.waitForExistence(timeout: 10))
@@ -150,13 +151,17 @@ final class ProfileUITests: XCTestCase {
     sleep(2)
     let read = try XCTUnwrap(topPost(replies, prefix: "Synthetic "), "no post wholly in the profile's list")
     for round in 1...2 {
-      app.tabBars.buttons["Settings"].tap()
-      XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: 10))
+      app.tabBars.buttons["Mentions"].tap()
+      XCTAssertTrue(app.navigationBars["Mentions"].waitForExistence(timeout: 10))
       app.tabBars.buttons["Profile"].tap()
       let shown = element(app, containing: read.prefix)
       XCTAssertTrue(shown.waitForExistence(timeout: 5), "round \(round): \(read.prefix) is gone")
       XCTAssertEqual(shown.frame.minY, read.minY, accuracy: 1, "round \(round): \(read.prefix) moved")
     }
+    app.buttons["profile.settings"].tap()
+    XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: 10))
+    app.closeSettings()
+    XCTAssertEqual(element(app, containing: read.prefix).frame.minY, read.minY, accuracy: 1)
     XCTAssertTrue(posts.exists || replies.exists)
   }
 

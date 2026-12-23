@@ -110,6 +110,7 @@ struct ConversationView: View {
   }
 
   private var people: MessagePeople { model.messages.people }
+  private var remote: RemoteSignerModel { model.messages.session.writer.remote }
 
   // MARK: - Parts
 
@@ -149,6 +150,8 @@ struct ConversationView: View {
 
   private var bottom: some View {
     VStack(spacing: 8) {
+      // Above the field, not over it as on other screens.
+      if remote.wantsBanner { SignerBanner(remote: remote).padding(.horizontal, 12) }
       if model.held > 0 {
         Button {
           Task { await model.showNewest() }
@@ -167,13 +170,16 @@ struct ConversationView: View {
       if model.canWrite {
         MessageField(model: model)
       } else {
-        Label("This account is read-only. Reading and writing messages needs its private key.", systemImage: "lock")
-          .font(.footnote)
-          .foregroundStyle(.secondary)
-          .frame(maxWidth: .infinity)
-          .padding(12)
-          .background(.bar)
-          .accessibilityIdentifier("conversation.readOnly")
+        Label(
+          "This account is read-only. Reading and writing messages needs its private key or a signer.",
+          systemImage: "lock"
+        )
+        .font(.footnote)
+        .foregroundStyle(.secondary)
+        .frame(maxWidth: .infinity)
+        .padding(12)
+        .background(.bar)
+        .accessibilityIdentifier("conversation.readOnly")
       }
     }
   }

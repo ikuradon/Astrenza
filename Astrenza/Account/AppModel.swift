@@ -252,8 +252,6 @@ final class AppModel {
     for candidate in next {
       await free(candidate)
       guard let opened = makeTabs(candidate) else { continue }
-      // Where the user asked for it.
-      if candidate == account { opened.selection = .settings }
       show(opened, launches: true)
       if let waiting { send(for: waiting) }
       return

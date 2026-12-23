@@ -139,8 +139,11 @@ extension MessagesModel {
 
   private var olderRuns: Bool { olderLoading != nil }
 
-  /// Older ones load by themselves where the list ends, but not a stranger's thousands, and not on mobile data.
-  var loadsAlone: Bool { !isOnMobileData && opened < Self.loadsAloneLimit }
+  /// Older ones load by themselves where the list ends, but not a stranger's thousands, not on mobile data, and not when
+  /// a signer's user may have to confirm each.
+  var loadsAlone: Bool {
+    !isOnMobileData && opened < Self.loadsAloneLimit && session.writer.signing == .key
+  }
 
   /// The next older stretch, longer each time, until one brought something or there is none left. Whoever asks while it
   /// runs waits for the same.

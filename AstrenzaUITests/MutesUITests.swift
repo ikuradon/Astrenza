@@ -30,9 +30,8 @@ final class MutesUITests: XCTestCase {
       withVelocity: .fast, thenHoldForDuration: 0)
     XCTAssertTrue(post.waitForNonExistence(timeout: 10))
 
-    app.tabBars.buttons["Settings"].tap()
+    app.openSettings()
     let row = app.descendants(matching: .any)["settings.mutes"].firstMatch
-    XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: 5))
     for _ in 0..<8 where !row.exists || !row.isHittable { app.swipeUp() }
     row.tap()
     XCTAssertTrue(item(app, "Example Author 5").waitForExistence(timeout: 5))

@@ -172,6 +172,8 @@ struct MessageRow: View {
     switch why {
     case .takesNone: String(localized: "\(names) named no relays for messages, so there is nowhere to send it.")
     case .noAnswer: String(localized: "No relay could say where \(names) takes messages.")
+    case .notSigned where model.messages.session.writer.signing == .remote:
+      String(localized: "Your signer did not allow it, or did not answer.")
     case .notSigned: String(localized: "It could not be signed with your key.")
     case .refused(let relay?, let words?):
       String(localized: "\(relay.shownHost) says: \(NotSentSection.line(words))")

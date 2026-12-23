@@ -190,7 +190,7 @@ final class AccountScreensUITests: XCTestCase {
   func testSettingsValidateTheBootstrapRelaysAndDiagnosticsOpen() {
     let app = launch("account")
     XCTAssertTrue(app.descendants(matching: .any)["timeline.list"].waitForExistence(timeout: 10))
-    app.tabBars.buttons["Settings"].tap()
+    app.openSettings()
     XCTAssertTrue(element(app, containing: "Relay budget").waitForExistence(timeout: 10))
     attach(app, "settings")
     let newRelay = app.textFields["settings.newRelay"]
@@ -206,7 +206,7 @@ final class AccountScreensUITests: XCTestCase {
     XCTAssertTrue(problem.isHittable, "the keyboard covers the reason")
     // Return puts the keyboard away (the entry is refused again); on a short screen the diagnostics link is below.
     newRelay.typeText("\n")
-    let diagnostics = app.buttons["Relay diagnostics"]
+    let diagnostics = app.buttons["settings.diagnostics"]
     scroll(app, to: diagnostics)
     diagnostics.tap()
     XCTAssertTrue(element(app, containing: "Newest events").waitForExistence(timeout: 10))
@@ -302,7 +302,7 @@ extension AccountScreensUITests {
   func testRemovingAnAccountAsksFirst() {
     let app = launch("account-two")
     XCTAssertTrue(app.buttons["home.accounts"].waitForExistence(timeout: 10))
-    app.tabBars.buttons["Settings"].tap()
+    app.openSettings()
     let accounts = app.descendants(matching: .any).matching(identifier: "settings.account")
     let remove = app.buttons.matching(identifier: "settings.removeAccount")
       .matching(NSPredicate(format: "label CONTAINS %@", Self.second)).firstMatch

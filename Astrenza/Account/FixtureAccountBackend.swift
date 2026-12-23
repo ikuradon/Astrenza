@@ -9,6 +9,7 @@ import TimelineSources
   import RelayCore
   import RelayPool
   import RemoteSigner
+  import SignerCore
   import Store
   import StoreCore
   import Sync
@@ -30,7 +31,8 @@ import TimelineSources
   /// In `account-writer` the account's key is on the device, and one of the posts is its own: what it writes is stored
   /// and shown, and goes nowhere. In `account-writer-refused` no relay takes anything of it, that post included, until it
   /// is tried again, and then it waits. In `account-writer-question` two relays also ask who is reading.
-  /// In `account-writer-messages` it has direct messages too (`FixtureMessages`).
+  /// In `account-writer-messages` it has direct messages too (`FixtureMessages`). In `account-signer-messages` its key is
+  /// with the remote signer instead, which says no to the first three questions about a message.
   /// A remote signer (`FixtureSigner`) that holds the same key takes the app's code in every mode, as an app on this phone
   /// would. It signs a post after three seconds, and wants a page opened before it signs a reaction.
   /// In `account-two` the account that writes is on the device beside the one shown.
@@ -81,10 +83,20 @@ import TimelineSources
       splitRefresh: Bool = false, lateRefresh: FixtureTimeline.LateRefresh? = nil, launch: FixtureLaunch = .discover,
       asksWhoReads: Bool = false, searches: Bool = true, messages: FixtureMessages? = nil, positionFile: URL? = nil
     ) {
-      let account = confirmed ? (writes ? FixtureData.writerKey.publicKey : FixtureData.account) : nil
+      // Whoever has messages has the key for them, here or with the signer.
+      let isWriter = writes || messages != nil
+      let account = confirmed ? (isWriter ? FixtureData.writerKey.publicKey : FixtureData.account) : nil
       currentAccount = account
       if let account { accounts = [account] }
-      if writes { try? keys.save(FixtureData.writerKey, for: FixtureData.writerKey.publicKey) }
+      if writes {
+        try? keys.save(FixtureData.writerKey, for: FixtureData.writerKey.publicKey)
+      } else if isWriter {
+        let connection = SignerConnection(
+          clientKey: .oneTime(), signer: FixtureSigner.own.publicKey,
+          relays: [RelayURL("wss://signer-relay.example.com")])
+        try? connections.save(connection, for: FixtureData.writerKey.publicKey)
+        signer.refuses(reads: 3)
+      }
       self.refuses = refuses
       self.holdsDiscovery = holdsDiscovery
       self.offline = offline
@@ -102,8 +114,8 @@ import TimelineSources
         default: .signs(after: .zero)
         }
       }
-      // Long enough to open the mutes meanwhile.
-      signer.reads(.signs(after: .seconds(25)))
+      // Long enough to open the mutes meanwhile. What the account wrote to others would take as long, each time.
+      if messages == nil { signer.reads(.signs(after: .seconds(25))) }
     }
 
     static func fromLaunchArguments(_ arguments: [String] = ProcessInfo.processInfo.arguments) -> FixtureAccountBackend?
@@ -119,7 +131,7 @@ import TimelineSources
         lateRefresh: FixtureTimeline.lateRefreshes[mode],
         launch: FixtureLaunch(mode: mode), asksWhoReads: mode == "account-writer-question",
         searches: mode != "account-no-search",
-        messages: mode == "account-writer-messages" ? FixtureMessages() : nil,
+        messages: ["account-writer-messages", "account-signer-messages"].contains(mode) ? FixtureMessages() : nil,
         positionFile: positionFile(arguments))
       if mode == "account-two" {
         try? backend.keys.save(FixtureData.writerKey, for: FixtureData.writerKey.publicKey)

@@ -4,6 +4,7 @@ import NostrCrypto
 import NostrKit
 import NostrTestSupport
 import RelayCore
+import SignerCore
 import Store
 import StoreCore
 import Sync
@@ -38,12 +39,22 @@ final class MessagesHarness {
     var now = MessagesHarness.now
   }
 
-  /// `namesInbox`: the account's kind 10050 is on this device.
-  init(namesInbox: Bool = true) throws {
+  var signer: FixtureSigner { backend.remoteSigner }
+
+  /// `namesInbox`: the account's kind 10050 is on this device. `hasSigner`: its key is with a remote signer instead.
+  init(namesInbox: Bool = true, hasSigner: Bool = false) throws {
     store = try GRDBStore()
     backend.timelineStore = store
     backend.messageStore = store
-    try backend.keys.save(me.accountKey, for: me.publicKey)
+    if hasSigner {
+      backend.remoteSigner.signs(with: me.accountKey)
+      let connection = SignerConnection(
+        clientKey: TestSigner(label: "messages-model-client").accountKey, signer: FixtureSigner.own.publicKey,
+        relays: [RelayURL("wss://relay.example.com/signer")])
+      try backend.connections.save(connection, for: me.publicKey)
+    } else {
+      try backend.keys.save(me.accountKey, for: me.publicKey)
+    }
     session = try AccountSession(account: me.publicKey, backend: backend)
     model = MessagesModel(session: session, patience: .zero, clock: { [clock] in clock.now })
     if namesInbox { try keep([list(of: me, Self.inbox)]) }

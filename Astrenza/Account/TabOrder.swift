@@ -9,7 +9,6 @@ extension AccountTabsModel.Tab {
     case .messages: "Messages"
     case .search: "Search"
     case .profile: "Profile"
-    case .settings: "Settings"
     }
   }
 
@@ -20,13 +19,12 @@ extension AccountTabsModel.Tab {
     case .messages: "envelope"
     case .search: "magnifyingglass"
     case .profile: "person.crop.circle"
-    case .settings: "gearshape"
     }
   }
 }
 
-/// The order of the tabs, one for the whole app (docs/spec.md, "Tabs"). Every tab is in it: none can be hidden, so
-/// Settings, where the order is changed, is always there.
+/// The order of the tabs, one for the whole app (docs/spec.md, "Tabs"). Every tab is in it: none can be hidden, so Home,
+/// where the settings are opened, is always there.
 @MainActor @Observable
 final class TabOrder {
   typealias Tab = AccountTabsModel.Tab

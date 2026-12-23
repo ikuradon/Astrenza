@@ -112,6 +112,37 @@ struct RemoteSignerTests {
     #expect(await events.next() == .condition(.answers))
   }
 
+  /// Direct messages: what it encrypts, the person reads, and the other way round.
+  @Test func encryptsForAPersonAndReadsWhatTheyWrote() async throws {
+    let bed = SignerTestBed()
+    let signer = bed.signer()
+    let sent = try await signer.encrypt("hello", to: stranger.publicKey)
+    #expect(try stranger.accountKey.decryptNIP44(sent, from: account.publicKey) == "hello")
+    let answer = try stranger.accountKey.encryptNIP44("hi", to: account.publicKey)
+    #expect(try await signer.decrypt(answer, from: stranger.publicKey) == "hi")
+    #expect(bed.network.asked == ["nip44_encrypt", "nip44_decrypt"])
+  }
+
+  /// A text no key opens is one thing, a signer that says no another: only the first is a verdict about the text.
+  /// Nobody is asked about what is no encrypted text at all.
+  @Test func aDamagedTextIsNotARefusal() async throws {
+    let bed = SignerTestBed()
+    let signer = bed.signer()
+    await #expect(throws: DecryptionError.self) { try await signer.decrypt("hello", from: stranger.publicKey) }
+    #expect(bed.network.asked.isEmpty)
+    let foreign = try stranger.accountKey.encryptNIP44("hi", to: own.publicKey)
+    await #expect(throws: DecryptionError.notReadByTheSigner) {
+      try await signer.decrypt(foreign, from: stranger.publicKey)
+    }
+    bed.network.change { $0.refusals = ["nip44_decrypt": "no permission", "nip44_encrypt": "no permission"] }
+    await #expect(throws: SignerFailure.refused("no permission")) {
+      try await signer.decrypt(foreign, from: stranger.publicKey)
+    }
+    await #expect(throws: SignerFailure.refused("no permission")) {
+      try await signer.encrypt("hello", to: stranger.publicKey)
+    }
+  }
+
   /// The relay drops while the signer's user decides: its answer went to nobody.
   @Test func asksAgainAfterAReconnect() async throws {
     let bed = SignerTestBed()

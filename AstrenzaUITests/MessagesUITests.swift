@@ -8,9 +8,11 @@ final class MessagesUITests: XCTestCase {
   }
 
   @MainActor
-  private func launch(_ arguments: [String] = [], opening tab: String = "Messages") -> XCUIApplication {
+  private func launch(
+    _ arguments: [String] = [], with fixture: String = "account-writer-messages", opening tab: String = "Messages"
+  ) -> XCUIApplication {
     let app = XCUIApplication()
-    app.launchArguments += ["-AstrenzaAccountFixture", "account-writer-messages"] + arguments
+    app.launchArguments += ["-AstrenzaAccountFixture", fixture] + arguments
     app.launch()
     let button = app.tabBars.buttons[tab]
     XCTAssertTrue(button.waitForExistence(timeout: 10))
@@ -69,7 +71,8 @@ final class MessagesUITests: XCTestCase {
     let app = launch()
     let row = app.buttons["messages.conversation"].firstMatch
     XCTAssertTrue(row.waitForExistence(timeout: 10))
-    app.tabBars.buttons["Settings"].tap()
+    app.tabBars.buttons["Home"].tap()
+    app.openSettings()
     let remove = app.buttons["settings.removeKey"]
     XCTAssertTrue(remove.waitForExistence(timeout: 5))
     remove.tap()
@@ -80,10 +83,13 @@ final class MessagesUITests: XCTestCase {
     attach(app, "remove-key")
     confirm.tap()
     XCTAssertTrue(app.secureTextFields["settings.key"].waitForExistence(timeout: 5))
+    app.closeSettings()
     app.tabBars.buttons["Messages"].tap()
     XCTAssertTrue(app.descendants(matching: .any)["messages.readOnly"].waitForExistence(timeout: 5))
     XCTAssertFalse(row.exists)
     attach(app, "messages-without-key")
+    app.buttons["messages.openSettings"].tap()
+    XCTAssertTrue(app.secureTextFields["settings.key"].waitForExistence(timeout: 5))
   }
 
   /// It opens at the newest message; what is read stays where it is while an answer comes, and while older ones load.
@@ -269,5 +275,51 @@ final class MessagesUITests: XCTestCase {
     attachment.name = name
     attachment.lifetime = .keepAlways
     add(attachment)
+  }
+}
+
+// MARK: - With a remote signer
+
+extension MessagesUITests {
+  /// With a remote signer that does not allow it yet: it is asked about three messages, then only when the user wants
+  /// it, and opens them all. What the account writes is sealed there too.
+  @MainActor
+  func testMessagesWithARemoteSigner() {
+    let app = launch(with: "account-signer-messages")
+    let notice = app.descendants(matching: .any)["messages.signer"].firstMatch
+    XCTAssertTrue(notice.waitForExistence(timeout: 15))
+    XCTAssertFalse(app.buttons["messages.conversation"].exists)
+    attach(app, "messages-signer")
+    attachDark(app, "messages-signer-dark")
+    app.buttons["messages.openSettings"].tap()
+    XCTAssertTrue(app.descendants(matching: .any)["settings.signer"].waitForExistence(timeout: 5))
+    attach(app, "messages-signer-settings")
+    app.closeSettings()
+
+    app.buttons["messages.askSigner"].tap()
+    let rows = app.buttons.matching(identifier: "messages.conversation")
+    XCTAssertTrue(rows.firstMatch.waitForExistence(timeout: 15))
+    XCTAssertFalse(notice.exists)
+    attach(app, "messages-signer-reads")
+    openFriend(app)
+    write("Sealed by a remote signer.", in: app)
+    XCTAssertTrue(message("A synthetic answer.", in: app).waitForExistence(timeout: 30))
+    attach(app, "conversation-signer")
+  }
+
+  /// How that looks with a very large text.
+  @MainActor
+  func testTheSignersNoticeAtALargeTextSize() {
+    let size = ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXL"]
+    let app = launch(size, with: "account-signer-messages")
+    XCTAssertTrue(app.descendants(matching: .any)["messages.signer"].firstMatch.waitForExistence(timeout: 15))
+    attach(app, "messages-signer-large")
+    let ask = app.buttons["messages.askSigner"]
+    for _ in 0..<3 where !ask.isHittable { app.swipeUp() }
+    attach(app, "messages-signer-large-end")
+    app.tabBars.buttons["Home"].tap()
+    attach(app, "home-large")
+    app.openSettings()
+    attach(app, "settings-large")
   }
 }

@@ -4,6 +4,7 @@ import Foundation
 import NostrCrypto
 import NostrKit
 import RelayCore
+import SignerCore
 import Store
 import StoreCore
 import SyncCore
@@ -136,28 +137,34 @@ extension MessageBox {
       return
     }
     let reachable = missing.filter { relays[$0]?.isEmpty == false }
+    let isLate = time - message.event.createdAt > Self.patience
     // One person nobody knows anything about does not hold up a group.
-    let goesOn = !reachable.isEmpty || time - message.event.createdAt > Self.patience
+    let goesOn = !reachable.isEmpty || isLate
     var wraps: [String: Outgoing.Wrap] = [:]
-    var isRefused = false
+    var notSigned: [PublicKey] = []
     do {
       for person in reachable { wraps[person.hex] = try await wrapped(message, for: person, by: signer) }
-    } catch AccountKeyError.keychain {
-      // A locked device: the key is there again once it is unlocked.
-      return
+    } catch  where !Task.isCancelled && !Self.waits(after: error, isLate: isLate) {
+      notSigned = reachable.filter { wraps[$0.hex] == nil }
     } catch {
-      guard !Task.isCancelled else { return }
-      isRefused = true
+      // Those left are sealed the next time. What was made is kept: a signer's user may have confirmed each.
     }
     try change(id) { record in
       for person in missing where relays[person]?.isEmpty ?? goesOn {
         record.failures[person.hex] = relays[person] == nil ? .noAnswer : .takesNone
       }
-      guard !isRefused else {
-        for person in reachable { record.failures[person.hex] = .notSigned }
-        return
-      }
+      for person in notSigned { record.failures[person.hex] = .notSigned }
       record.wraps.merge(wraps) { known, _ in known }
+    }
+  }
+
+  /// Whether nobody could be asked for the account's key, so that nothing was refused: a locked device has it again once
+  /// it is unlocked, and a signer that cannot be reached may be back within the day.
+  private static func waits(after error: any Error, isLate: Bool) -> Bool {
+    switch error {
+    case AccountKeyError.keychain: true
+    case SignerFailure.unreachable, SignerFailure.ended: !isLate
+    default: false
     }
   }
 
@@ -192,9 +199,14 @@ extension MessageBox {
     try readOutbox(for: &outgoing)
     guard let message = outgoing[id], message.isTaken, !message.message.conversation.people.isEmpty else { return }
     if message.record.copy == nil {
-      guard let signer else { return }
-      let copy = try await wrapped(message.message, for: account, by: signer)
-      try change(id) { $0.copy = copy }
+      guard let signer, message.record.failures[account.hex] == nil else { return }
+      do {
+        let copy = try await wrapped(message.message, for: account, by: signer)
+        try change(id) { $0.copy = copy }
+      } catch let failure as SignerFailure where !Self.waits(after: failure, isLate: false) {
+        // Not asked at every step from now on. The message stays readable on this device.
+        try change(id) { $0.failures[account.hex] = .notSigned }
+      }
     }
     guard let copy = outgoing[id]?.record.copy?.event else { return }
     try await carrier.publish(wrap: try Event(json: copy))

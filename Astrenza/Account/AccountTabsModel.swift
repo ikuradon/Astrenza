@@ -19,6 +19,9 @@ struct PushedRoute: Hashable {
 
   let target: Target
   let number: Int
+
+  /// The screen has a place of its own for the remote signer's banner.
+  var hasSignerBanner: Bool { if case .conversation = target { true } else { false } }
 }
 
 /// The model of a pushed screen.
@@ -63,10 +66,11 @@ final class AccountTabsModel {
     case messages
     case search
     case profile
-    case settings
   }
 
   var selection = Tab.home
+  /// The settings are open, in a sheet over the tabs. Their model stays when it closes, with every change not saved yet.
+  var isShowingSettings = false
   /// The screens pushed on each tab's navigation stack.
   var homePath: [PushedRoute] = [] { didSet { dropPopped() } }
   var mentionsPath: [PushedRoute] = [] { didSet { dropPopped() } }
@@ -210,6 +214,7 @@ final class AccountTabsModel {
 
   /// Where the account takes messages: the same editor as in Settings.
   func openMessageRelays() { push(.messageRelays, .messageRelays(settings.messageRelays), on: .messages) }
+
   /// Pushes a hashtag's list on `tab`'s stack. A tap on the hashtag whose list is shown does nothing.
   func open(hashtag: String, on tab: Tab) {
     guard top(of: tab) != .hashtag(hashtag) else { return }
@@ -236,10 +241,9 @@ final class AccountTabsModel {
     self[keyPath: Self.path(of: tab)].append(route)
   }
 
-  /// Settings push nothing.
   private static func path(of tab: Tab) -> ReferenceWritableKeyPath<AccountTabsModel, [PushedRoute]> {
     switch tab {
-    case .home, .settings: \.homePath
+    case .home: \.homePath
     case .mentions: \.mentionsPath
     case .messages: \.messagesPath
     case .search: \.searchPath
