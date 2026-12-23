@@ -32,6 +32,17 @@ public struct RequestMachine: Hashable, Sendable {
     /// When the relay sent EOSE for the current send; a concurrency refusal after the stream stayed open from here for
     /// `RequestConfig.concurrencyRefusalsForgivenAfter` starts the count over.
     var servedAt: Instant?
+    /// Events taken since the last send, counted for a search alone (`searchLimit`).
+    var taken = 0
+
+    /// A search (NIP-50) and nothing else: what its refusal says is about searching, not about the relay's posts.
+    var isSearch: Bool { !filters.isEmpty && filters.allSatisfy { $0.search != nil } }
+    /// The most events of one send a search takes. Any post may answer one, so only their number bounds what a relay
+    /// can fill the store with. `nil`: no search, or one without a limit.
+    var searchLimit: Int? {
+      let limits = filters.compactMap(\.limit)
+      return isSearch && limits.count == filters.count ? limits.reduce(0, +) : nil
+    }
   }
 
   struct Request: Hashable, Sendable {
@@ -58,8 +69,8 @@ public struct RequestMachine: Hashable, Sendable {
   var subscriptions: [String: Subscription] = [:]
   var requests: [RequestID: Request] = [:]
   var publishes: [EventID: Publish] = [:]
-  /// The relay refused a read on this connection with `auth-required`. One that wants AUTH for writes alone goes on
-  /// serving reads, whatever becomes of the AUTH.
+  /// The relay refused a read on this connection with `auth-required`. One that wants AUTH for writes or searches alone
+  /// goes on serving reads, whatever becomes of the AUTH.
   public internal(set) var readsNeedAuth = false
   var probeID: String?
   var sequence = 0
@@ -234,6 +245,7 @@ public struct RequestMachine: Hashable, Sendable {
 
   private mutating func send(_ subscription: Subscription, now: Instant, _ commands: inout [RequestCommand]) {
     subscriptions[subscription.id]?.phase = .active
+    subscriptions[subscription.id]?.taken = 0
     peakActive = max(peakActive, activeCount)
     switch subscription.operation {
     case .count: commands.append(.send(.count(subscriptionID: subscription.id, filters: subscription.filters)))

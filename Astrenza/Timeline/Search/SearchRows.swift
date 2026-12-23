@@ -256,6 +256,8 @@ private struct SearchRelayEntry: View {
         .textFieldStyle(.roundedBorder)
         .accessibilityLabel("Relay for searches")
         .accessibilityIdentifier("search.newRelay")
+        // As the search field: it ends with a private key typed in it.
+        .id(model.keysTaken)
       Button("Add", action: add)
         .buttonStyle(.bordered)
         .disabled(model.newRelay.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)

@@ -58,7 +58,16 @@ extension FakeSync {
   }
 
   func homeAuthors() -> [PublicKey]? { authors }
-  func lookUpProfiles(_ authors: [PublicKey]) -> Set<PublicKey> { [] }
+
+  static let pageRelay = RelayURL("wss://relay.example.com")
+
+  func setRelayProfiles(_ profiles: [Event]) { profileLookups.held = profiles }
+  func lookUpProfiles(_ authors: [PublicKey]) -> Set<PublicKey> {
+    profileLookups.asked.append(authors)
+    let found = profileLookups.held.filter { authors.contains($0.pubkey) }
+    if !found.isEmpty { store(found) }
+    return Set(found.map(\.pubkey))
+  }
 
   /// The posts queries asked (kind 1 among their kinds).
   var postQueries: [QuerySpec] { queries.map(\.spec).filter { $0.kinds.contains(1) } }

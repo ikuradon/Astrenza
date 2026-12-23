@@ -40,19 +40,27 @@ struct SearchTermTests {
     #expect(SearchTerm(text) == SearchWords(text).map(SearchTerm.words))
   }
 
-  /// Whole or begun, alone or among other words.
+  /// Whole or a piece of one, alone, among other words or right after a letter.
   @Test(arguments: [
     secret, "nostr:\(secret)", secret.uppercased(), "nsec1", "my key is \(secret)", "see (\(secret))",
-    "look nsec1qqqq", "ncryptsec1qqqq",
+    "look nsec1qqqq", "ncryptsec1qqqq", "\"nsec1qqqq", "key:nsec1qqqq", "(nsec1qqqq", "\"ncryptsec1qqqq",
+    "key:ncryptsec1qqqq", "秘密鍵\(secret.prefix(40))", "秘密鍵ncryptsec1\(secret.suffix(30))",
   ])
   func aPrivateKeyIsRefused(_ text: String) {
     #expect(SearchTerm(text) == .privateKey)
   }
 
-  /// 64 hexadecimal digits may be a key as well: no relay hears them.
-  @Test func hexadecimalKeysStayOnThisDevice() throws {
-    let key = Self.alice.publicKey.hex
-    #expect(try SearchTerm.askable(#require(SearchWords("who is \(key)"))) == nil)
-    #expect(try SearchTerm.askable(#require(SearchWords("  two\n words "))) == "two words")
+  /// 64 hexadecimal digits may be a key as well: no relay hears them, neither as words nor as a hashtag, and no domain
+  /// as the name before it, however much is typed before them.
+  @Test(arguments: ["who is KEY", "#KEY", "KEY@example.com", String(repeating: "word ", count: 60) + "KEY"])
+  func hexadecimalKeysStayOnThisDevice(_ text: String) {
+    let text = text.replacing("KEY", with: Self.alice.publicKey.hex)
+    #expect(SearchTerm(text) == SearchWords(text).map(SearchTerm.words))
+    #expect(SearchTerm.askable(text) == nil)
+  }
+
+  @Test func onlyWordsAreAskable() {
+    #expect(SearchTerm.askable("  two\n words ") == "two words")
+    #expect(SearchTerm.askable("#nostr") == nil && SearchTerm.askable("") == nil)
   }
 }

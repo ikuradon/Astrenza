@@ -48,7 +48,8 @@ struct QuerySearchTests {
     let range = try #require(driver.machine.queries.ranges.keys.first)
     driver.send(.timer(.query(range)))
     #expect(Self.found(driver) == [[notes[1].id, notes[0].id], [notes[2].id]])
-    #expect(QueryFixtures.ended(driver) == .partial([.stopped(Fix.relayA, .timeLimit)]))
+    #expect(
+      QueryFixtures.ended(driver) == .partial([.unstored(Fix.relayB), .stopped(Fix.relayA, .timeLimit)]))
     #expect(driver.submitted(.fetch).count == 2, "no relay is asked for a second page")
     #expect(driver.recorded.isEmpty)
   }

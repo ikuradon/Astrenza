@@ -38,27 +38,27 @@ final class SearchModel {
   private(set) var term = SearchTerm.empty
   /// A private key was in the field.
   private(set) var keyRefused = false
-  /// Private keys taken out of the field so far. Each one ends the field it was typed in: the same one shown again would
+  /// Private keys taken out of a field so far. Each one ends the field it was typed in: the same one shown again would
   /// still have the key in it.
-  private(set) var keysTaken = 0
+  var keysTaken = 0
   let source: SearchSource
   /// The account's sync runs, so relays can be asked.
   private(set) var isReady = false
-  /// This device's store is read for the words.
-  private(set) var isReading = false
+  /// This device's store is read for the words, and more may show.
+  var isReading = false
   /// More people than the first few.
   var showsEveryone = false
   var asking = Asking.notAsked
   private(set) var lookup: Lookup?
   /// Set when the store could not be read.
-  private(set) var problem: String?
+  var problem: String?
   /// The relay being entered, and why the last one was not taken.
   var newRelay = "" { didSet { if newRelay != oldValue { relayRefusal = nil } } }
   var relayRefusal: String?
   /// Pushes a screen on the tab's stack (`AccountTabsModel`).
   @ObservationIgnored var open: (Target) -> Void = { _ in }
   /// The stored posts go on below this one.
-  private var below: TimelineCursor?
+  var below: TimelineCursor?
   /// The account's search list (kind 10007).
   private(set) var searchList: Event?
   @ObservationIgnored let session: AccountSession
@@ -66,7 +66,17 @@ final class SearchModel {
   @ObservationIgnored private let pause: Duration
   @ObservationIgnored private(set) var feed: SearchFeed?
   @ObservationIgnored private(set) var sync: (any AccountSync)?
-  @ObservationIgnored private(set) var reading: Task<Void, Never>?
+  /// Nothing can be read until the next run: this one could not start.
+  @ObservationIgnored private(set) var hasNoStore = false
+  /// The words whose results are listed.
+  @ObservationIgnored var listed: SearchWords?
+  /// Reads the people and the first posts, then the store on until the page is full: what the relays find waits for the
+  /// former alone.
+  @ObservationIgnored var reading: Task<Void, Never>?
+  @ObservationIgnored var filling: Task<Void, Never>?
+  /// The tab shows, and in this run of the sync the profiles of the people followed are asked for already.
+  @ObservationIgnored private var isOnScreen = false
+  @ObservationIgnored private var asksForFollows = false
   /// What the domain of an address, or the relays, are asked now.
   @ObservationIgnored var question: Task<Void, Never>?
 
@@ -141,75 +151,6 @@ final class SearchModel {
     }
   }
 
-  // MARK: This device
-
-  /// The words looked for on this device: an address may be one of a stored profile.
-  private var words: SearchWords? {
-    switch term {
-    case .words(let words), .address(_, let words): words
-    case .empty, .privateKey, .person, .post, .hashtag: nil
-    }
-  }
-
-  private func read(after pause: Duration? = nil) {
-    reading?.cancel()
-    guard let words else {
-      startOver()
-      isReading = false
-      return
-    }
-    isReading = true
-    reading = Task {
-      if let pause { try? await Task.sleep(for: pause) }
-      // Without a feed the run has not begun: it reads.
-      guard !Task.isCancelled, let feed else { return }
-      await read(words, from: feed)
-    }
-  }
-
-  private func startOver() {
-    source.clear()
-    (below, showsEveryone) = (nil, false)
-  }
-
-  private func read(_ words: SearchWords, from feed: SearchFeed) async {
-    do {
-      var follows = Set(await sync?.homeAuthors() ?? [])
-      follows.remove(session.account)
-      let people = try await feed.people(words, follows: follows)
-      guard !Task.isCancelled else { return }
-      startOver()
-      source.show(people: people)
-      if case .words = term { try await readPosts(words, from: feed) }
-      problem = nil
-    } catch {
-      guard !Task.isCancelled else { return }
-      problem = Self.readProblem
-    }
-    if !Task.isCancelled { isReading = false }
-  }
-
-  private func readPosts(_ words: SearchWords, from feed: SearchFeed) async throws {
-    let posts = try await feed.posts(words, below: below)
-    guard !Task.isCancelled else { return }
-    source.append(stored: posts.page)
-    below = posts.next
-  }
-
-  /// More stored posts have the words than show.
-  var hasMore: Bool { below != nil }
-
-  func showMore() {
-    guard let words, let feed, hasMore, !isReading else { return }
-    isReading = true
-    reading = Task {
-      do { try await readPosts(words, from: feed) } catch { if !Task.isCancelled { problem = Self.readProblem } }
-      if !Task.isCancelled { isReading = false }
-    }
-  }
-
-  private static let readProblem = String(localized: "This device's store could not be searched.")
-
   // MARK: Run
 
   /// Serves the screen on the sync running now until the task is cancelled; after a restart it searches again for what
@@ -217,13 +158,14 @@ final class SearchModel {
   func run() async {
     question?.cancel()
     (sync, feed, asking, lookup, isReady) = (nil, nil, .notAsked, nil, false)
+    (hasNoStore, asksForFollows) = (false, false)
     let inputs: ProfileTimelineInputs
     do {
-      guard let read = try await session.profileInputs() else { return }
+      guard let read = try await session.profileInputs() else { return endReading() }
       inputs = read
     } catch {
       problem = Self.readProblem
-      return
+      return endReading()
     }
     let rules = session.mutes.rules
     source.setMutes(rules)
@@ -231,17 +173,21 @@ final class SearchModel {
     searchList = try? await feed.searchList(of: session.account)
     let first = await HomeTimelineModel.firstState(inputs.sync)
     guard !Task.isCancelled else { return }
-    (self.feed, sync, isReady) = (feed, inputs.sync, true)
+    (self.feed, sync, isReady, problem) = (feed, inputs.sync, true, nil)
     if session.mutes.rules.version > rules.version { setMutes(session.mutes.rules) }
     if words != nil { read() }
+    let follows = Task { await self.lookUpFollows() }
     let resolvers = source.connect(inputs.resolvers, mobileData: first.mobileData)
     let mode = Task { await self.follow(inputs.sync, mobileData: first.mobileData) }
     defer {
       mode.cancel()
+      follows.cancel()
       resolvers?.end()
     }
     for await batch in inputs.events where !batch.isEmpty { await take(batch, feed) }
   }
+
+  private func endReading() { (hasNoStore, isReading) = (true, false) }
 
   private func follow(_ sync: any AccountSync, mobileData: Bool) async {
     var before = mobileData
@@ -255,19 +201,68 @@ final class SearchModel {
   /// come with the next search.
   private func take(_ batch: [Event], _ feed: SearchFeed) async {
     await feed.learn(batch)
+    if batch.contains(where: { $0.kind == 0 }) { await readPeople(from: feed) }
     if batch.contains(where: { $0.kind == RelayLists.searchListKind && $0.pubkey == session.account }) {
       searchList = (try? await feed.searchList(of: session.account)) ?? searchList
     }
     let concerns = source.concerns(batch)
     guard !concerns.isEmpty, let page = try? await feed.judged(concerns) else { return }
     source.receive(page)
+    judgeAgain(after: page)
   }
+
+  // MARK: Mutes
 
   /// The account's mutes changed: what shows dims where it is, and the next search leaves it out.
   func setMutes(_ rules: MuteRules) {
     source.setMutes(rules)
+    judge()
+  }
+
+  /// The rules may have changed while the page was read: what it brought is judged by those now.
+  func judgeAgain(after page: HomeStorePage) {
+    if source.isOutdated(page) { judge() }
+  }
+
+  private func judge() {
     guard let feed else { return }
     let request = source.muteRequest
     Task { if let answer = try? await feed.judge(request) { source.receive(answer) } }
+  }
+
+  // MARK: People the account follows
+
+  /// The tab shows.
+  func appeared() {
+    isOnScreen = true
+    Task { await lookUpFollows() }
+  }
+
+  func disappeared() { isOnScreen = false }
+
+  /// Finding somebody already known is what the search is used for most, but the store has the profiles of those alone
+  /// whose posts were drawn. The others' are asked for once a run, when the tab shows, one piece after another, so the
+  /// lookups of the rows on screen wait for one request at most. What comes shows as every batch does.
+  private func lookUpFollows() async {
+    guard isOnScreen, !asksForFollows, let sync, let feed else { return }
+    asksForFollows = true
+    guard await Self.isLive(sync), let missing = try? await feed.unnamed(among: await sync.homeAuthors() ?? []) else {
+      return
+    }
+    for start in stride(from: 0, to: missing.count, by: Self.followsPiece) {
+      // The relays may be gone meanwhile (the app left the foreground): nobody would be asked.
+      guard await Self.isLive(sync), self.sync === sync else { return }
+      _ = await sync.lookUpProfiles(Array(missing[start...].prefix(Self.followsPiece)))
+    }
+  }
+
+  static let followsPiece = 50
+
+  /// Waits until a relay of the home plan is read. Before that nobody could be asked. `false`: the sync stopped.
+  private static func isLive(_ sync: any AccountSync) async -> Bool {
+    for await state in await sync.states() where state.relays.values.contains(where: { $0.liveSince != nil }) {
+      return true
+    }
+    return false
   }
 }

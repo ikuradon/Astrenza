@@ -308,8 +308,9 @@ with its pager, page caps, slot rules, AUTH stall and retention gate, and every 
   relay map), then the home plan's relays for that author, then the account's own read relays; a query without authors
   reads the own read relays. In "own relays" mode every query reads only the own read relays (owner decision 9).
   Index relays, relays that cannot serve the account and degraded relays are left out; open relays come first. At most
-  3 relays per author or per query without authors (2 in mobile data mode), pages of 50 events (20 in mobile data mode), and a query in mobile data
-  mode says so when it ends.
+  3 relays per author or recipient (2 in mobile data mode), and 8 of the own read relays (3) for a query that names
+  nobody, a hashtag's or the mentions': what one of them alone holds would else never show. Pages hold 50 events (20 in
+  mobile data mode), and a query in mobile data mode says so when it ends.
 - **What is paged.** On each relay a query pages from the top of the newest stretch of its window (its floor up to its
   `until`, never past now) that the relay's coverage lacks, down to its floor, newest first, with the relay's current
   limits, at most `pages` pages and for at most 10 s (`queryTimeLimit`). Paging only the newest hole would let a query
@@ -340,7 +341,9 @@ with its pager, page caps, slot rules, AUTH stall and retention gate, and every 
   `search` field, so a recorded search would claim its other fields as covered. It asks only the relays its spec names
   (`SearchRelays`), each once for one page, whose order is the relay's; what each found comes as `.found`, in that order,
   once it is stored. Its answers are checked like any other's, except that no event is held against the search text. What
-  a relay says to a search teaches nothing about its limits for other requests.
+  a relay says to a search teaches nothing about its limits for other requests, and nothing about what else it serves:
+  a search it wants AUTH for ends alone when there is none, and the relay stays a route. Events past the request's limit
+  are dropped, since any post may answer a search.
 - **A lookup records nothing.** A query whose spec says it records no coverage (`recordsCoverage: false`: a profile's
   lists, kinds 0, 3 and 10002) records no shape and no claim and pages from the top of its window whatever the
   coverage says: a replaceable lookup is not coverage (decision 0005, section 2), and a claim would let the next open
@@ -947,6 +950,8 @@ Also adopted for the timeline: resolves (profiles, quotes, emoji), not only meas
     that brought posts leaves the list below them (they keep the place), so it does not follow. The one start without
     a move of the user's is an account's first launch, which has no place to come back to (`opensAtNewest`): the slower
     relays' posts come in above the first ones, and the list would otherwise open some sixty posts below the newest.
+    A hashtag's list and Mentions open the same way, but only until their first question for the newest ended and what
+    it brought is in (`HomeTimelineSource.opened()`).
   - *When it ends.* When the user scrolls away, taps a load row or opens a picture full screen, when Home leaves the
     screen, and when the app goes to the background: hours later the list would otherwise skip, and mark read,
     everything that came in meanwhile.
@@ -957,7 +962,7 @@ Also adopted for the timeline: resolves (profiles, quotes, emoji), not only meas
     screen, or with Reduce Motion, the list jumps.
   - *Never* while a finger is on the list, it decelerates or a pull spins: the posts apply above and the list goes up
     once that ended at the top.
-  - Only a source that counts unread posts follows (`TimelineSource.followsNewest`): a profile's lists do not.
+  - Only a source that counts unread posts follows (`TimelineSource.followsNewest`): no other list does.
 - **Checks.** The real-data workload checks the count in every frame (with no restored
   row holding, no post at or below the reading position unread outside the unread range), taps the badge mid-fling
   with a held top insert, and relaunches into a new source and container from the same store, read as the app reads it,
@@ -1547,7 +1552,10 @@ each a declared height change of the row ("Content-sized rows").
   (the relay budget stays the sync's), never asks an index relay, and ends after 15 s with its requests cancelled, so a
   one-slot relay busy with a page cannot hold it. What it brings is stored like any kind 0 and reaches the row from the
   store, through the materializer. An author counts as found only when the stored kind 0 is a profile (a JSON object):
-  one that is not shows nothing, and is asked for again only after the wait of a failed job.
+  one that is not shows nothing, and is asked for again only after the wait of a failed job. The Search tab asks the
+  same way for the people followed who have none stored, 50 at a time and once per run of the sync, from when a relay of
+  the home plan is read. Index relays are left out there too: one lookup of a whole follow list is the heavy fetching
+  that gets a client blocked.
 - **Quote and repost cards (`HomeCardNote`).** A kind 1 note's quote card (the first event its `q` tags quote, else
   its first `nostr:note` or `nevent`, see "Content parser") and a kind 6 repost's target each get a card with the note's
   id, its hints and a state: loading (the placeholder), the note, not found, or failed. The note draws its text, "Deleted
@@ -2534,7 +2542,7 @@ for an account without a usable stored result.
 - Decided with "Writing", for AUTH with a signer:
   - Which relays are the account's own comes from its newest stored kind 10002, read and write entries, else from the discovery result (`RelayPool.setOwnRelays`), not from the role a session was opened with.
   - The answers are kept per account in `account_settings` (`auth-answers`); an answer given in this run comes before the stored one.
-  - A relay whose AUTH the user or the relay refused is a route that cannot serve the account, as without a signer: its authors are read elsewhere or listed. Only a refused read makes it one; a relay that wants AUTH for writes alone goes on serving reads, also while its question is open.
+  - A relay whose AUTH the user or the relay refused is a route that cannot serve the account, as without a signer: its authors are read elsewhere or listed. Only a refused read makes it one; a relay that wants AUTH for writes or searches alone goes on serving reads, also while its question is open.
   - `OK false` with `rate-limited:` or `error:` for the AUTH event refuses nobody: it fails the round for now, as a timeout does, and the relay stays a route. After any other `OK false` everything sent later on that connection ends as refused too.
   - At a launch from the snapshot the outbox starts after the home plan opened its sessions: one the outbox opens itself may not ask the user, so a reply would end as refused at a relay that Home reads and that could have asked.
   - A signer that is set makes every relay that could not serve the account usable again. The pool reports it in order with those refusals (`PoolEvent.signerReady`), so none that was still on its way is missed.

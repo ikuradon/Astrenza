@@ -10,7 +10,8 @@ public struct SearchPerson: Identifiable, Hashable, Sendable {
   public let isFollowed: Bool
 }
 
-/// Posts a search found, newest first, with what showing them needs. `next`: more may be stored below; `nil`: none.
+/// Posts a search found, newest first, with what showing them needs. `next`: the store is read down to there, and holds
+/// more below; `nil`: all of it is read.
 public struct SearchPosts: Sendable {
   public var page: HomeStorePage
   public var next: TimelineCursor?
@@ -33,8 +34,10 @@ public actor SearchFeed {
 
   /// Stored events read at once.
   static let step = 500
+  /// Steps of one read: what was found among them shows before the store is read on, and another read gets its turn.
+  static let stepLimit = 4
   /// Posts of one page.
-  static let pageLimit = 20
+  public static let pageLimit = 20
   static let peopleLimit = 50
 
   public init(store: any EventStore & Sendable, mutes: MuteRules = .none) {
@@ -88,6 +91,13 @@ public actor SearchFeed {
       texts: texts)
   }
 
+  /// Those of `follows` without a stored profile: no search finds them by name.
+  public func unnamed(among follows: [PublicKey]) throws -> [PublicKey] {
+    dispatchPrecondition(condition: .notOnQueue(.main))
+    let known = try known()
+    return follows.filter { known[$0] == nil }
+  }
+
   /// The profiles among what the store inserted.
   public func learn(_ batch: [Event]) {
     guard var people else { return }
@@ -104,24 +114,28 @@ public actor SearchFeed {
 
   // MARK: Posts
 
-  /// The next stored posts whose text holds all the words, below `below` (`nil`: from the newest).
-  public func posts(_ words: SearchWords, below: TimelineCursor? = nil) throws -> SearchPosts {
+  /// The next stored posts whose text holds all the words, below `below` (`nil`: from the newest): `limit` at most, and
+  /// those of a few steps down the store, which may be none.
+  public func posts(
+    _ words: SearchWords, below: TimelineCursor? = nil, limit: Int = pageLimit
+  ) throws -> SearchPosts {
     dispatchPrecondition(condition: .notOnQueue(.main))
     var events: [Event] = []
     var context: [Event] = []
     var muted: Set<EventID> = []
-    var (cursor, more) = (below, true)
-    while more, events.count < Self.pageLimit {
+    var (cursor, more, steps) = (below, true, 0)
+    while more, events.count < limit, steps < Self.stepLimit {
       try Task.checkCancellation()
       let read = try store.timelinePage(
         matching: Filter(kinds: [1]), from: cursor, direction: .older, inclusive: false, limit: Self.step)
       more = read.count == Self.step
+      steps += 1
       var holding: [Event] = []
       for event in read {
         cursor = TimelineCursor(event)
         guard words.areIn([FoldedText(event.content)]) else { continue }
         holding.append(event)
-        guard events.count + holding.count < Self.pageLimit else {
+        guard events.count + holding.count < limit else {
           more = true
           break
         }

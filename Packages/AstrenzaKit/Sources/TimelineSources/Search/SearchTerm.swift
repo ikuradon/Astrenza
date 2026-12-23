@@ -6,7 +6,7 @@ import NostrKit
 /// What the text in the search field asks for (docs/spec.md, "Search and hashtags").
 public enum SearchTerm: Hashable, Sendable {
   case empty
-  /// It holds a private key or begins as one: refused, not looked for anywhere and not kept.
+  /// It holds a private key or a piece of one: refused, not looked for anywhere and not kept.
   case privateKey
   case person(PublicKey)
   case post(EventID, NoteHints)
@@ -18,12 +18,12 @@ public enum SearchTerm: Hashable, Sendable {
 
   public init(_ text: String) {
     let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
-    guard let words = SearchWords(text) else {
-      self = .empty
+    guard !DraftTags.containsPrivateKeyPiece(inWords: text) else {
+      self = .privateKey
       return
     }
-    guard !Self.holdsPrivateKey(text) else {
-      self = .privateKey
+    guard let words = SearchWords(text) else {
+      self = .empty
       return
     }
     switch Self.entity(text) {
@@ -32,7 +32,10 @@ public enum SearchTerm: Hashable, Sendable {
     case .note(let id): self = .post(id, NoteHints())
     case .nevent(let pointer): self = .post(pointer.id, NoteHints(explicit: pointer.relays, author: pointer.author))
     case .naddr, nil:
-      if text.contains("@"), let address = NIP05Address(text) {
+      if Self.couldBeKey(text) {
+        // Neither a hashtag, which relays are asked for, nor an address, whose domain is.
+        self = .words(words)
+      } else if text.contains("@"), let address = NIP05Address(text) {
         // A bare domain is an address too, but "node.js" is a word.
         self = .address(address, words)
       } else if let hashtag = Self.hashtag(text) {
@@ -55,24 +58,21 @@ public enum SearchTerm: Hashable, Sendable {
     return hashtag.tagValue
   }
 
-  /// A whole private key anywhere, or a word that begins as one, also an encrypted one (NIP-49): the rest of it may
-  /// have been lost in the copy.
-  private static func holdsPrivateKey(_ text: String) -> Bool {
-    if DraftTags.containsPrivateKey(text) { return true }
-    return text.lowercased().split(whereSeparator: \.isWhitespace).contains { word in
-      let word = word.hasPrefix(NostrURI.scheme) ? word.dropFirst(NostrURI.scheme.count) : word
-      return word.hasPrefix("nsec1") || word.hasPrefix("ncryptsec1")
+  /// 64 hexadecimal digits in a row may be a private key as well as a public one, and nothing tells which. Asked of the
+  /// whole text as typed: `SearchWords` keeps only the start of a long one.
+  private static func couldBeKey(_ text: String) -> Bool {
+    var digits = 0
+    for byte in text.utf8 {
+      digits = Character(Unicode.Scalar(byte)).isHexDigit ? digits + 1 : 0
+      if digits == 64 { return true }
     }
+    return false
   }
 
-  /// The words of a search that may go to a relay; `nil` when they stay on this device: 64 hexadecimal digits in a row
-  /// may be a private key as well as a public one, and nothing tells which.
-  public static func askable(_ words: SearchWords) -> String? {
-    var digits = 0
-    for byte in words.text.utf8 {
-      digits = Character(Unicode.Scalar(byte)).isHexDigit ? digits + 1 : 0
-      if digits == 64 { return nil }
-    }
+  /// What a relay may be asked for when `text` is in the field; `nil` when it stays on this device: it is no words, or
+  /// could be a key.
+  public static func askable(_ text: String) -> String? {
+    guard case .words(let words) = SearchTerm(text), !couldBeKey(text) else { return nil }
     return words.text
   }
 }

@@ -18,16 +18,16 @@ struct SearchModelTests {
   let bob = TestSigner(label: "search-model-bob")
   let searching = FixtureData.relays[1]
 
-  private func note(_ second: Int64, _ text: String, by author: TestSigner? = nil) -> Event {
+  func note(_ second: Int64, _ text: String, by author: TestSigner? = nil) -> Event {
     (author ?? alice).sign(createdAt: second, kind: 1, content: text)
   }
 
-  private func profile(_ name: String, of person: TestSigner) -> Event {
+  func profile(_ name: String, of person: TestSigner) -> Event {
     person.sign(createdAt: 1, kind: 0, content: #"{"name":"\#(name)"}"#)
   }
 
   /// A model that runs over `stored`; one of the account's read relays searches when `searches`.
-  private func running(_ stored: [Event], searches: Bool = true) async throws -> Running {
+  func running(_ stored: [Event], searches: Bool = true) async throws -> Running {
     let store = RecordingStore(stored)
     backend.timelineStore = store
     let session = try AccountSession(account: FixtureData.account, backend: backend)
@@ -45,7 +45,7 @@ struct SearchModelTests {
     return Running(model: model, sync: sync, task: task)
   }
 
-  private struct Running {
+  struct Running {
     let model: SearchModel
     let sync: FakeSync
     let task: Task<Void, Never>
@@ -101,15 +101,17 @@ struct SearchModelTests {
     #expect(!model.keyRefused)
   }
 
-  /// 64 hexadecimal digits may be a private key: they are looked for here and go to no relay.
-  @Test func whatCouldBeAKeyStaysOnThisDevice() async throws {
+  /// 64 hexadecimal digits may be a private key: they are looked for here and go to no relay and no domain.
+  @Test(arguments: ["", "#", "word "], ["", "@example.com"])
+  func whatCouldBeAKeyStaysOnThisDevice(before: String, after: String) async throws {
     let run = try await running([])
     defer { run.task.cancel() }
     let (model, sync) = (run.model, run.sync)
-    model.text = String(repeating: "0f", count: 32)
+    model.open = { Issue.record("opened \($0)") }
+    model.text = before + String(repeating: "0f", count: 32) + after
     model.submit()
     await eventually { !model.isReading }
-    #expect(!model.isAskable && model.asking == .notAsked)
+    #expect(!model.isAskable && model.asking == .notAsked && model.lookup == nil)
     #expect(await sync.queries.isEmpty)
   }
 
@@ -122,9 +124,15 @@ struct SearchModelTests {
     model.text = "walk"
     model.submit()
     #expect(model.asking == .notAsked)
-    model.newRelay = "search.example.com"
+    for refused in ["search.example.com", "ws://search.example.com", "wss://purplepag.es"] {
+      model.newRelay = refused
+      await model.addRelay()
+      #expect(model.relays == nil && model.relayRefusal != nil && model.newRelay == refused)
+    }
+    // A key pasted there is not kept, not even in the field.
+    model.newRelay = "wss://\(FixtureData.writerNsec)"
     await model.addRelay()
-    #expect(model.relays == nil && model.relayRefusal != nil)
+    #expect(model.relays == nil && model.relayRefusal != nil && model.newRelay.isEmpty && model.keysTaken == 1)
     model.newRelay = " wss://search.example.com "
     await model.addRelay()
     #expect(model.relays?.relays == [RelayURL("wss://search.example.com")] && model.relays?.source == .device)

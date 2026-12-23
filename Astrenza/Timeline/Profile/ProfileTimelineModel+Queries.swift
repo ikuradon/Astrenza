@@ -205,6 +205,7 @@ extension ProfileTimelineModel {
       for list in lists {
         list.endFillEnded()
         list.showWaitingChanges()
+        list.opened()
       }
     case .older:
       (olderRunning, olderUntil) = (false, nil)

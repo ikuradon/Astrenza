@@ -36,6 +36,8 @@ struct SearchView: View {
         .onChange(of: model.term) { scroll.scrollTo(Self.top, anchor: .top) }
       }
     }
+    .onAppear { model.appeared() }
+    .onDisappear { model.disappeared() }
     .environment(\.timelineRowActions, actions)
     .navigationTitle("Search")
     .navigationBarTitleDisplayMode(.inline)
@@ -138,14 +140,16 @@ struct SearchView: View {
     SearchHeader("On this device")
     posts(source.stored)
     if model.isReading {
-      ProgressView().frame(maxWidth: .infinity).padding(16)
+      // As high as the line that may take its place, so what is below stays where it is.
+      noneStored.hidden().overlay { ProgressView() }
     } else if model.hasMore {
       SearchMoreRow("Show more posts") { model.showMore() }.accessibilityIdentifier("search.more")
-    } else if source.stored.isEmpty {
-      SearchNotice(String(localized: "No post on this device has these words."))
-        .accessibilityIdentifier("search.noneStored")
+    } else if source.stored.isEmpty, model.problem == nil {
+      noneStored.accessibilityIdentifier("search.noneStored")
     }
   }
+
+  private var noneStored: some View { SearchNotice(String(localized: "No post on this device has these words.")) }
 
   private func posts(_ ids: [EventID]) -> some View {
     ForEach(ids, id: \.self) { id in

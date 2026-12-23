@@ -133,6 +133,9 @@ actor FakeSync: AccountSync {
     return NoteLookupResult(failed: Set(ids))
   }
 
+  /// The authors whose profiles were asked for, one entry a lookup, and the profiles the relays hold.
+  var profileLookups = (asked: [[PublicKey]](), held: [Event]())
+
   /// What the next queries of posts (kind 1 asked) and of anything else (a profile's lists) answer, in order; none
   /// left: complete, nothing stored, the coverage unchanged.
   var postAnswers: [QueryAnswer] = []
@@ -220,8 +223,6 @@ actor FakeSync: AccountSync {
     for waiter in heldQueries { waiter.resume() }
     heldQueries = []
   }
-
-  static let pageRelay = RelayURL("wss://relay.example.com")
 
   func storedEventsCountingMarks() -> StoredEvents {
     let (stream, continuation) = AsyncStream.makeStream(of: [Event].self)

@@ -68,6 +68,20 @@ struct SearchFeedTests {
     #expect(second.next == nil)
   }
 
+  /// A read ends after a few steps with what it found, and the next one goes on from there: nobody waits for the whole
+  /// store to see the first posts.
+  @Test func aFewPostsComeBeforeTheWholeStoreIsRead() async throws {
+    let far = SearchFeed.step * SearchFeed.stepLimit
+    let first = Self.note(20_000, "tea now")
+    let last = Self.note(100, "tea long ago")
+    let feed = SearchFeed(
+      store: Store([first] + (0..<far).map { Self.note(Int64(10_000 - $0), "synthetic post \($0)") } + [last]))
+    let found = try await feed.posts(Self.words("tea"))
+    #expect(found.page.events == [first])
+    let rest = try await feed.posts(Self.words("tea"), below: #require(found.next), limit: 19)
+    #expect(rest.page.events == [last] && rest.next == nil)
+  }
+
   /// Neither what the account muted nor what its author deleted shows, wherever it was found.
   @Test func mutedAndDeletedPostsAreLeftOut() async throws {
     let posts = [

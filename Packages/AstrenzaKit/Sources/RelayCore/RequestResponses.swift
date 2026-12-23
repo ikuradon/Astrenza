@@ -28,6 +28,11 @@ extension RequestMachine {
       commands.append(.diagnostic(.eventOutsideFilter(subscriptionID: id, event.id)))
       return
     }
+    if let limit = subscription.searchLimit {
+      // Past its limit nothing counts, not as progress either.
+      guard subscription.taken < limit else { return }
+      subscriptions[id]?.taken += 1
+    }
     subscriptions[id]?.answered = true
     if !subscription.eoseReceived, !subscription.idleTimedOut {
       // Relay progress restarts the idle timeout.
@@ -106,7 +111,8 @@ extension RequestMachine {
         commands.append(.diagnostic(.closed(subscriptionID: id, reason)))
         end(id, .closed(reason), &commands)
       } else {
-        readsNeedAuth = true
+        // A search alone does not say so: when the AUTH fails, only the search ends, and the relay goes on being read.
+        if !subscription.isSearch { readsNeedAuth = true }
         subscriptions[id]?.phase = .awaitingAuth
         commands.append(.closedAndRetried(subscription.request, reason))
         commands.append(.authRequired)

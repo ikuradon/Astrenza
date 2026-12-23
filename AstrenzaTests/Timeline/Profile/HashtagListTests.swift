@@ -39,6 +39,7 @@ struct HashtagListTests {
       return list.rowIDs.compactMap { list.post($0)?.createdAt }
     }
     #expect(shown() == [600, 500])
+    #expect(!list.opensAtNewest, "the list goes on following after its newest posts came")
     #expect(await sync.queries.map(\.spec) == [PostListSubject.hashtag("walks").spec()])
 
     await sync.store([note(700, nil), note(650, "walks")])

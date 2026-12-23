@@ -49,6 +49,9 @@ public final class SearchSource: PostRowsSource {
     return page.events.map(\.id).filter { materializer.post($0) != nil && listed.insert($0).inserted }
   }
 
+  /// The page was read under other mutes than those now: what it brought is judged again (`muteRequest`).
+  public func isOutdated(_ page: HomeStorePage) -> Bool { page.muted.version != mutes.version }
+
   // MARK: The store
 
   /// What of a batch the store inserted says something about a post that shows: a profile, a deletion, or a note that a

@@ -59,7 +59,8 @@ Pull to refresh fetches the newest posts and keeps the place.
 ### Every other list
 
 A profile, a hashtag and the like are ordinary lists: they open at the newest posts, load older ones by themselves at
-the bottom, and refresh on a pull. No restored place, gap markers, pill or following. When custom timelines or columns
+the bottom, and refresh on a pull. No restored place, gap markers, pill or following: once the newest posts came, a new
+one goes in above and what is being read stays where it is. When custom timelines or columns
 come, a timeline the user pins as one behaves like Home. What a search finds is listed as "Search and hashtags" says.
 
 **Chosen here:** a profile shows what is stored at once and puts the newest posts in on top when they arrived. Posts
@@ -385,7 +386,8 @@ The first thing after the first release. An account opened with an npub stays re
   - `#word` opens the hashtag's list;
   - anything else shows people first, then posts.
 - **People** are found at once and without a network, by name, display name and NIP-05 address among the profiles on this
-  device. Those the account follows come first.
+  device. Those the account follows come first; when the tab shows, the profiles of theirs that the device lacks are
+  fetched in the background, and a search takes them in as they come.
 - **Posts on this device** are those whose text has all the words, without regard to case, newest first.
 - **Relays** get the words only when the reader asks: with "Search on relays" or the keyboard's search key, never while
   typing. The screen says which relays they go to. Asked are those of the account's own search list (NIP-51, kind 10007),
@@ -393,9 +395,10 @@ The first thing after the first release. An account opened with an npub stays re
   which is kept with the account's settings on this device. The app presets no relay for it.
 - What relays find is listed below what the device has, each relay's in its order; what comes later comes at the end. It
   is there as long as the search is.
-- A private key is refused: it leaves the field at once and is looked for nowhere.
+- A private key, an encrypted one too, or a piece of one is refused: it leaves the field at once and is looked for
+  nowhere.
 - **A tap on a hashtag** in a post opens the list of the posts that have it, on the same tab. It is an ordinary list (see
-  "Every other list") of what the account's own read relays have, by anyone.
+  "Every other list") of what the account's own read relays have, by anyone. Up to 8 are asked, or 3 on mobile data.
 - What is muted is left out of both.
 
 **Chosen here:**
@@ -405,13 +408,19 @@ The first thing after the first release. An account opened with an npub stays re
 - Each word may be part of a longer one, since many scripts write none apart. For posts only the text is searched, not
   the author or the tags. Five people show, up to 50 on a tap, and 20 posts at a time.
 - All stored posts are read for a search, without an index: among 100,000 the first posts found show at once, and it takes
-  about 1.5 seconds on a Mac to say that none has the words.
+  about 1.5 seconds on a Mac to say that none has the words. What relays find does not wait for that.
+- The profiles of the people followed are asked for from the relays Home reads them from, 50 people at a time and once
+  each time the sync starts. Who is not found is found once a post of theirs was seen.
 - A NIP-05 address beside a name found has no badge: it is what that person says of themselves. "Following" marks the one
   the account follows, whoever else took the name.
 - A relay entered on this device goes before the read relays that say they search. Up to three relays are asked, two on
   mobile data, each once for one answer. The private part of the search list is not read.
 - 64 hexadecimal digits in a row may be a private key as well as a public one. They are looked for on this device and sent
-  to no relay.
+  to no relay, whatever is typed around them: such a text is no hashtag and no address.
+- A relay that refuses a search, or wants to know who asks, is still read for everything else. Of a search it may send as
+  many posts as were asked for; more are dropped.
+- The address of a relay for searches starts with `wss://`, as for the account's own relays. A private key typed there
+  leaves the field too.
 - A post found in both places is listed once, where it showed first. A mute dims what is listed; the next search leaves it
   out. A muted person can still be found by name.
 - New posts do not come into the results. The same search again finds them.

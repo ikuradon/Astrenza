@@ -209,7 +209,7 @@ final class ProfileTimelineModel {
     case .hashtag(let hashtag):
       list = HomeTimelineSource(
         hashtag: hashtag, account: session.account, mutes: rules, mutant: mutant, host: .display())
-      // The newest come from the relays right after the stored ones showed: until the reader scrolls, they are on top.
+      // The newest come from the relays right after the stored ones showed: until that query ended, they are on top.
       list.opensAtNewest = true
     }
     list.links = session.links

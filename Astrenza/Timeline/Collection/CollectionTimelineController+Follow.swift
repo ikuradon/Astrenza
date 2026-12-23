@@ -19,7 +19,8 @@ enum FollowMotion {
 ///
 /// Whether it follows is decided where a move of the user's ends (a drag, a fling, the status bar, the pill, a pull to
 /// refresh whose band closed), never from the offset alone: a relaunch that restores the newest post rests at the top too
-/// and must not follow. The one start without a move is a first launch (`opensAtNewest`). It ends when the user moves the
+/// and must not follow. The one start without a move is a list that opens at its newest post (`opensAtNewest`): Home at a
+/// first launch, and any other list, which stops once what it opened with came. Following ends when the user moves the
 /// list, taps a load row or a picture, or the list leaves the screen or the app the foreground: hours later the list
 /// would otherwise skip and mark read what came in meanwhile.
 extension CollectionTimelineController {
@@ -49,7 +50,9 @@ extension CollectionTimelineController {
   /// guarded like its return to the top after a refresh (`momentum.beginClosing()`): what arrives meanwhile waits for its
   /// end instead of being compensated under it. Farther than a screen it jumps: the rows on the way are not measured.
   func followNewest() {
-    guard isFollowing, !isAtTop, source.pendingRestore == nil, let collectionView else { return }
+    guard isFollowing else { return }
+    defer { if !source.followsNewest, !source.opensAtNewest { followsTop = false } }
+    guard !isAtTop, source.pendingRestore == nil, let collectionView else { return }
     source.reachedNewest()
     log("follow", delta: -rulerY)
     let top = -barInsets.top
