@@ -2,8 +2,8 @@ import Crypto
 import CryptoExtras
 import Foundation
 
-/// NIP-44 version 2, the reading half. `SecretKey.decrypt(_:from:)` is the way in; the steps are visible in the package
-/// for the test support, which writes the payloads the tests read.
+/// NIP-44 version 2. `SecretKey.encryptNIP44(_:to:)` and `SecretKey.decrypt(_:from:)` are the ways in; the steps are
+/// visible in the package for the tests, which check them against the published vectors.
 package enum NIP44 {
   package struct MessageKeys {
     package let cipher: SymmetricKey
@@ -14,6 +14,9 @@ package enum NIP44 {
   package static let version: UInt8 = 2
   /// Texts of this many bytes and more have their length in four bytes after two zeros, shorter ones in two.
   package static let extendedLength = 65_536
+  /// The longest text encrypted, in bytes: what `SecretKey.maximumPayloadLength` can hold, so this app reads all it
+  /// writes.
+  package static let maximumTextLength = 1_048_576
   private static let nonceCount = 32
   private static let macCount = 32
 
@@ -38,6 +41,22 @@ package enum NIP44 {
     return chunk * ((length - 1) / chunk + 1)
   }
 
+  /// `nonce` has 32 random bytes that are used once. Only the published vectors choose them: everybody else comes
+  /// through `SecretKey.encryptNIP44(_:to:)`.
+  package static func encrypt(
+    _ text: String, conversationKey: SymmetricKey, nonce: [UInt8]
+  ) throws(EncryptionError) -> String {
+    let text = Array(text.utf8)
+    precondition(nonce.count == nonceCount, "a NIP-44 nonce has 32 bytes")
+    guard (1...maximumTextLength).contains(text.count) else { throw .invalidLength }
+    let keys = messageKeys(conversationKey, nonce: nonce)
+    guard let stream = try? Insecure.ChaCha20CTR.Nonce(data: keys.nonce),
+      let ciphertext = try? Insecure.ChaCha20CTR.encrypt(pad(text), using: keys.cipher, nonce: stream)
+    else { throw .invalidLength }
+    let mac = HMAC<Crypto.SHA256>.authenticationCode(for: nonce + ciphertext, using: keys.mac)
+    return Data([version] + nonce + ciphertext + mac).base64EncodedString()
+  }
+
   static func decrypt(_ payload: String, conversationKey: SymmetricKey) throws(DecryptionError) -> String {
     guard payload.utf8.first != UInt8(ascii: "#") else { throw .unsupportedVersion }
     guard (132...SecretKey.maximumPayloadLength).contains(payload.utf8.count) else { throw .invalidLength }
@@ -56,6 +75,13 @@ package enum NIP44 {
         authenticated.dropFirst(nonceCount), using: keys.cipher, nonce: nonce)
     else { throw .invalidLength }
     return try unpad([UInt8](padded))
+  }
+
+  /// The text behind its length, and zeros up to the padded length.
+  private static func pad(_ text: [UInt8]) -> [UInt8] {
+    let length = withUnsafeBytes(of: UInt32(text.count).bigEndian, Array.init)
+    let prefix = text.count < extendedLength ? Array(length.suffix(2)) : [0, 0] + length
+    return prefix + text + [UInt8](repeating: 0, count: paddedLength(text.count) - text.count)
   }
 
   private static func unpad(_ padded: [UInt8]) throws(DecryptionError) -> String {

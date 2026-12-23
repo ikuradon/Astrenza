@@ -22,10 +22,9 @@ public enum DecryptionError: Error, Hashable, Sendable {
   case invalidText
 }
 
-/// Reading only: nothing in the app encrypts (decision 0006).
 extension SecretKey {
-  /// The longest payload read, in characters: a NIP-44 text of 1 MiB, a list of some 14,000 people. NIP-44 allows 4 GB
-  /// and leaves the limit to the reader.
+  /// The longest payload read, in characters: a NIP-44 text of `NIP44.maximumTextLength`, 1 MiB, a list of some 14,000
+  /// people. NIP-44 allows 4 GB and leaves the limit to the reader.
   static let maximumPayloadLength = 1_398_196
 
   /// The text of `payload`, which this key and `other` share: NIP-44, or NIP-04 when it ends in `?iv=`. For what an

@@ -30,14 +30,25 @@ call, as for a signature; a remote signer answers over the network, so it is asy
 
 - `SecretKey.decrypt(_:from:)` takes NIP-44 version 2 and, by its `?iv=`, the NIP-04 older clients wrote. The arithmetic
   is libsecp256k1's, everything else swift-crypto's (`Crypto` and `CryptoExtras`, decision 0003).
-- **Reading only.** The app has no function that encrypts: it edits no such list yet, and one written back wrongly loses
-  entries nobody else can see. The tests encrypt with `NostrTestSupport`, which the app does not link.
+- **Lists are only read.** `SelfDecrypter` has no function that encrypts, and nothing in the app writes such a list: one
+  written back wrongly loses entries nobody else can see. The app can encrypt otherwise ("Encrypting", below); changing
+  a private list still needs a decision of its own.
 - The payload is untrusted: its length, base64, version, MAC (before anything is decrypted, in constant time), padding
   and UTF-8 are checked, and a `DecryptionError` names the step that failed and nothing of the text or the key.
 - NIP-04 has no MAC. Here the text comes out of an event the account signed, whose signature was verified, and that
   covers it; it would not cover a message from somebody else.
 - NIP-44 has allowed texts of 64 KiB and more since June 2026, with a longer length in front. They are read: a list of
   some 900 people is that long. The limit is ours, a text of 1 MiB, as the NIP leaves it to the reader.
+
+## Encrypting
+
+`SecretKey.encryptNIP44(_:to:)` writes a NIP-44 version 2 payload to one other key. What a remote signer is asked goes
+through it, and direct messages will.
+
+- The nonce is 32 fresh random bytes for each call. No caller outside the package can choose it: two texts under one
+  nonce give both away. Inside the package only the tests do, for the published vectors.
+- A text has 1 byte to 1 MiB, the limit of the reading half, so the app can read all it writes.
+- Nothing writes NIP-04: it has no MAC, and what is in it can be changed on the way.
 
 ## What never happens with a key
 
