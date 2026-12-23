@@ -33,6 +33,8 @@ final class AccountWriter {
   var reposting: EventID?
   /// The person whose follow is being changed: their relays are asked for the newest list first, which takes a moment.
   private(set) var changingFollow: PublicKey?
+  /// The editor of the account's profile is open.
+  var isEditingProfile = false
   /// What the share sheet is open for.
   var sharing: SharedAddress?
   /// The account's posts no relay took, or not yet, by id: only those a row or a list has something to say about.
@@ -43,12 +45,12 @@ final class AccountWriter {
   /// What the account mutes. Not written anywhere but on this device, so a read-only account mutes too.
   @ObservationIgnored let mutes: MuteModel
   @ObservationIgnored private let backend: any AccountBackend
-  @ObservationIgnored private var sync: (any AccountSync)?
+  @ObservationIgnored private(set) var sync: (any AccountSync)?
   @ObservationIgnored private let now: () -> Int64
   /// Posts with a tap being carried out: a second one meanwhile does nothing, or a quick double tap would send two.
   @ObservationIgnored private var busy: Set<EventID> = []
   /// What `finishTaps` waits for.
-  @ObservationIgnored private let taps = OpenTaps()
+  @ObservationIgnored let taps = OpenTaps()
   /// The time of the last event written.
   @ObservationIgnored private var lastWritten: Int64 = 0
   /// The sync was given what signs for the account.
@@ -209,8 +211,7 @@ final class AccountWriter {
     await tap(post) { [self] () async throws(WriteProblem) in try await takeBack([post]) }
   }
 
-  /// Follows the person, or no longer. Never from the list this device holds alone: the list is replaced as a whole, and
-  /// an old one would take back every follow made since with another app.
+  /// Follows the person, or no longer, on the newest list (`newest`).
   func setFollowing(_ person: PublicKey, _ follows: Bool) async {
     guard canWrite else { return tell(.readOnly) }
     guard changingFollow == nil else {
@@ -220,13 +221,7 @@ final class AccountWriter {
     changingFollow = person
     defer { changingFollow = nil }
     await carryOut { () async throws(WriteProblem) in
-      guard let sync else { throw .notReady }
-      let list: Event?
-      switch await sync.followList() {
-      case .newest(let newest): list = newest
-      case .none: list = nil
-      case .unknown: throw .followListUnknown
-      }
+      let list = try await newest(.follows)
       if let list { activity.apply([list]) }
       try await publish { createdAt in .followList(list, following: person, follows, createdAt: createdAt) }
     }
@@ -275,7 +270,7 @@ final class AccountWriter {
 
   // MARK: - Signing and handing over
 
-  /// The composer or the share sheet closed.
+  /// The composer, the profile's editor or the share sheet closed.
   func sheetClosed() {
     if let laterProblem { problem = laterProblem }
     laterProblem = nil
@@ -284,8 +279,8 @@ final class AccountWriter {
   /// What was not told yet: the account was left meanwhile, and its screens are gone.
   var untold: WriteProblem? { problem ?? laterProblem }
 
-  private func tell(_ new: WriteProblem) {
-    if composing == nil, sharing == nil { problem = new } else { laterProblem = new }
+  func tell(_ new: WriteProblem) {
+    if composing == nil, sharing == nil, !isEditingProfile { problem = new } else { laterProblem = new }
   }
 
   /// `confirmed`: the user answered a question for it, so it is never dropped without a word while an earlier tap on the
@@ -310,8 +305,8 @@ final class AccountWriter {
   }
 
   /// The account is left: returns once every tap being carried out, a follow being changed and a post being published
-  /// are stored or were told. None begins any more. It waits for no relay but those a follow change asks for the newest
-  /// list, as long as `Sync.followList` does: seconds.
+  /// are stored or were told. None begins any more. It waits for no relay but those a change of the follow list, the
+  /// profile or the relay list asks for the newest one, as long as `Sync.newest` does: seconds.
   func finishTaps() async { await taps.close() }
 
   private func takeBack(_ ids: [EventID]) async throws(WriteProblem) {
@@ -338,7 +333,7 @@ final class AccountWriter {
 
   /// Signs what `compose` builds and hands it to the sync; nil: there is nothing to write. What comes back from the
   /// signer must be exactly the draft, by this account, or nothing is stored or sent.
-  private func publish(_ compose: (Int64) throws(ComposeRefusal) -> EventDraft?) async throws(WriteProblem) {
+  func publish(_ compose: (Int64) throws(ComposeRefusal) -> EventDraft?) async throws(WriteProblem) {
     guard let signer else { throw .readOnly }
     guard let sync else { throw .notReady }
     let built: EventDraft?

@@ -6,6 +6,7 @@ import NostrTestSupport
 import RelayCore
 import StoreCore
 import Sync
+import SyncCore
 import Testing
 import TimelineSources
 
@@ -138,17 +139,17 @@ struct AccountWriterTests {
     let newest = Self.signer.sign(
       createdAt: 1_700_000_050, kind: 3, tags: [["p", other.hex, "", "Other"], ["t", "kept"]], content: "kept")
     await writer.setFollowing(person, true)
-    #expect(writer.problem == .followListUnknown)
+    #expect(writer.problem == .newestUnknown(.follows, silent: []))
     #expect(await sync.published.isEmpty)
 
     writer.problem = nil
-    await sync.setFollowList(.newest(newest))
+    await sync.setNewest(.follows, .newest(newest))
     await writer.setFollowing(person, true)
     let list = try #require(await sync.published.first)
     #expect(list.kind == 3 && list.content == "kept" && list.tags == newest.tags + [["p", person.hex]])
     #expect(activity.follows == [person, other])
 
-    await sync.setFollowList(.newest(list))
+    await sync.setNewest(.follows, .newest(list))
     await writer.setFollowing(person, true)
     #expect(await sync.published.count == 1, "a list that changes nothing was sent")
     await writer.setFollowing(person, false)

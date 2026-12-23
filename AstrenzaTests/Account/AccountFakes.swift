@@ -53,11 +53,10 @@ actor FakeSync: AccountSync {
 
   func failPublishing(with error: PublishError?) { publishFailure = error }
 
-  /// What the relays say the newest follow list is.
-  var newestFollowList = FollowListAnswer.unknown
+  /// What the relays say the account's newest profile, follow list and relay list are.
+  private var newestRecords: [AccountRecord: NewestRecord] = [:]
 
-  func followList() -> FollowListAnswer { newestFollowList }
-  func setFollowList(_ answer: FollowListAnswer) { newestFollowList = answer }
+  private(set) var asked: Set<AccountRecord> = []
 
   /// What the sync signs with now, and the answers to its relays' questions.
   private(set) var signer: (any EventSigner)?
@@ -344,6 +343,15 @@ actor FakeSync: AccountSync {
   }
 
   func count(_ call: String) -> Int { calls.filter { $0 == call }.count }
+}
+
+extension FakeSync {
+  func newest(_ record: AccountRecord) -> NewestRecord {
+    asked.insert(record)
+    return newestRecords[record] ?? .unknown(silent: [])
+  }
+
+  func setNewest(_ record: AccountRecord, _ answer: NewestRecord) { newestRecords[record] = answer }
 }
 
 /// A `states()` consumer: the newest state it has not taken, and its request for the next one while it waits.

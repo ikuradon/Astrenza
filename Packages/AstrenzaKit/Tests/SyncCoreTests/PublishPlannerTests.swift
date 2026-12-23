@@ -83,4 +83,27 @@ struct PublishPlannerTests {
         "wss://own.example.com", "wss://hint-0.example.com", "wss://hint-1.example.com",
       ])
   }
+
+  /// Others look for the list on the relays of the old one, a new device on the index relays. The first list goes to
+  /// the relays it names itself.
+  @Test func aRelayListGoesToTheRelaysOfTheOldAndTheNewListAndToTheIndexRelays() {
+    let old = Self.list(Self.account, [(Self.url("old"), "write"), (Self.url("kept"), nil), (Self.url("in"), "read")])
+    let new = Self.list(Self.account, at: 200, [(Self.url("kept"), nil), (Self.url("new"), "write")])
+    let indexes = BootstrapRelays.indexes
+    let named = [RelayURL(Self.url("kept")), RelayURL(Self.url("new"))]
+    #expect(
+      PublishPlanner.relays(for: new, lists: [old], indexes: indexes) == named + indexes + [RelayURL(Self.url("old"))])
+    #expect(PublishPlanner.relays(for: new, lists: [], indexes: indexes) == named + indexes)
+  }
+
+  /// A profile is looked for where a follow list is; a person a tag of it names is told nothing.
+  @Test func aProfileGoesToTheOwnRelaysAndTheIndexRelays() {
+    let profile = Self.account.sign(
+      createdAt: 200, kind: 0, tags: [["p", Self.people[0].publicKey.hex]], content: "{}")
+    let relays = PublishPlanner.relays(
+      for: profile, lists: [Self.own(), Self.reads(0)], indexes: BootstrapRelays.indexes)
+    #expect(relays == [RelayURL(Self.url("own-0"))] + BootstrapRelays.indexes)
+    let many = PublishPlanner.relays(for: profile, lists: [Self.own(25)], indexes: BootstrapRelays.indexes)
+    #expect(many.count == 22 && many.suffix(2) == BootstrapRelays.indexes[...], "a long list left the index relays out")
+  }
 }

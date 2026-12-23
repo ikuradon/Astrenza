@@ -176,8 +176,8 @@ The first thing after the first release. An account opened with an npub stays re
 **Chosen here:**
 
 - A post goes to the account's own write relays; a reply, a reaction, a repost and a delete also to two read relays of
-  each person they are for, twenty relays in all at most. Without a relay list of its own, the account cannot write yet,
-  and the app says so.
+  each person they are for, twenty relays in all at most. Without a relay list of its own, the account cannot write yet:
+  the app says so and leads to Settings, where the list is made ("Profile and relays").
 - A post counts as sent once one relay took it; the others are tried for three days. It is sent while the app is open;
   what is left goes on at the next launch.
 - A post says that no relay took it once every relay refused it for good, or after three days.
@@ -202,9 +202,10 @@ The first thing after the first release. An account opened with an npub stays re
   author. Without a text it is not posted: that is a repost.
 - A follow list is changed only when at least half of the account's write relays (the first five are asked, also in
   "My relays only") said what the newest one is; a first list is written only when every write relay and every index
-  relay answered that there is none. Names, other tags and the content that other apps keep in it stay. It goes to the
-  account's write relays and to the index relays. Home shows
-  the new person's posts, or leaves out the old one's, once their relays are found: after some seconds, up to a minute.
+  relay answered that there is none. When it is not changed, the app names the relays that did not answer. Names, other
+  tags and the content that other apps keep in it stay. It goes to the account's write relays and to the index relays.
+  Home shows the new person's posts, or leaves out the old one's, once their relays are found: after some seconds, up to
+  a minute.
 - Unfollowing asks first. The button on a profile says "Follow" until the account's list is known.
 - A swipe that would repost asks, as the button does. A short swipe does nothing, and the sign beside the row shows what
   lifting the finger will do. In lists only, not in a post's detail; on a pushed screen a swipe to the right goes back.
@@ -221,6 +222,49 @@ The first thing after the first release. An account opened with an npub stays re
   a relay Home reads from after asking once, and any other relay never, without a question. The answer is kept, a no as
   well: posts that relay shows only after AUTH are then read from other relays, or their authors are listed in Settings.
   The question is a banner at the bottom of Home, one relay at a time, and waits as long as it takes.
+
+### Profile and relays
+
+- **Edit profile**, a button on the account's own profile, opens a sheet with the name, a text about the account, the
+  addresses of the picture and the header image, the website, the NIP-05 address and the lightning address. Save
+  publishes them.
+- **Your relays**, in Settings, lists the account's own relays (NIP-65), each for reading, for writing or for both. A
+  relay is added by its address or removed, and Save publishes the whole as one change. An account without a list makes
+  its first one here, and can write from then on.
+- Nothing that other apps keep in the profile or in the relay list is lost, and nothing they changed meanwhile: only what
+  the user changed is written, on top of the newest one.
+- A save that fails changes nothing. The screen stays open with everything typed, and says why.
+
+**Chosen here:**
+
+- Both are changed under the rule of the follow list: the newest one is asked from the relays before every save, and
+  without their answer nothing is changed. An account without a known relay to write to is looked for on every bootstrap
+  relay; its first relay list is saved only when each of them answered that there is none. The app names those that did
+  not.
+- A relay list whose write relays are gone can still be replaced. When too few of them answer, the bootstrap relays are
+  asked too, and the newest list found counts once every index relay answered, or half of the bootstrap and index
+  relays. For the profile and the follow list only the write relays count: when they are gone, the app leads to "Your
+  relays".
+- A profile goes where the follow list goes. A relay list goes to the write relays of the list before it and of the new
+  one, and to the index relays.
+- A relay the new list adds for writing gets the account's profile and follow list as they are, or others would find no
+  name there. Both are asked for before the save, from the relays that are left; without an answer the ones on this
+  device go there.
+- Home and Mentions move to the new relays by themselves: after some seconds, up to a minute. A post that no relay took
+  yet is sent to them too, by the next launch if the app was closed before.
+- A profile that is not readable as a whole is not changed: what is in it could not be kept.
+- A profile that has a display name shows it as a field of its own, above the name, since the app shows it first.
+- Addresses in the profile are `https` ones of public hosts. A name has up to 100 characters, the text about the account
+  4,000, an address 1,000. The verified address (NIP-05) needs its "@". Only fields the user changed are checked.
+- Relays that are added are `wss` addresses of public hosts, up to 20 in the list; an index relay is refused, since no
+  post can be sent there. A list needs at least one relay to write to and one to read from. When two apps change the same
+  relay, what was chosen here counts.
+- A private key in any of these fields is refused, and never shown again in the reason. So is a damaged one: `nsec1` and
+  20 more characters of a key in the name or the text, any word that begins with `nsec1` in an address.
+- An address that was typed and not added yet is added by Save.
+- Changed relays that are not saved yet stay when another tab or the Settings tab is tapped. Leaving the account or
+  closing the app loses them.
+- A read-only account sees its relays and cannot change them; "Edit profile" says that the key is missing.
 
 ## Mutes
 
@@ -289,7 +333,7 @@ The first thing after the first release. An account opened with an npub stays re
 
 In this order unless daily use says otherwise. Each starts from a short look at what the owner wants then.
 
-1. **Writing**, above. What is left of it: an editor for the account's profile and relays, pictures in a post.
+1. **Writing**, above. What is left of it: pictures in a post.
 2. **Tabs the user can reorder** (DMs and Search join them).
 3. **NIP-46 signing**, **direct messages** (NIP-17), **zaps** (NIP-57, NIP-47).
 4. **Timelines the user defines:** hashtag, search, media only, links only, reposts only, someone else's Home; later a

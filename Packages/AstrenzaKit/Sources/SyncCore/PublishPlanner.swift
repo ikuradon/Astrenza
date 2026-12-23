@@ -12,10 +12,10 @@ public enum PublishPlanner {
   public static let relaysPerPerson = 2
   public static let relayLimit = 20
 
-  /// The people the event is for: the keys of its `p` tags, each once, without its author. None for a follow list,
-  /// which names people without being for them.
+  /// The people the event is for: the keys of its `p` tags, each once, without its author. None for what the account
+  /// says of itself: a follow list names people without being for them.
   public static func people(of event: Event) -> [PublicKey] {
-    guard event.kind != RelayLists.contactListKind else { return [] }
+    guard AccountRecord(rawValue: event.kind) == nil else { return [] }
     var seen: Set<PublicKey> = [event.pubkey]
     return event.tags(named: "p").compactMap { $0.value.flatMap(PublicKey.init(hex:)) }
       .filter { seen.insert($0).inserted }
@@ -31,13 +31,20 @@ public enum PublishPlanner {
   /// The relays of `event`, in the order they are tried. `lists`: the stored kind 10002 of its author and its people.
   /// `keeping`: relays it goes to already, or must go to (those that may hold what it deletes); they come after the
   /// account's own. Without `reachingPeople`, only these two (while a person's list is still asked for). `indexes`: the
-  /// index relays, for a follow list only. A new device looks for it there, and would take an old one for the newest.
+  /// index relays, for a profile, a follow list and a relay list only. A new device looks for them there, and would take
+  /// an old one for the newest. A relay list goes to the write relays it names and to those of the list before it,
+  /// where others would go on reading the old one: each list has the limit for itself.
   public static func relays(
     for event: Event, lists: [Event], keeping: [RelayURL] = [], reachingPeople: Bool = true, indexes: [RelayURL] = []
   ) -> [RelayURL] {
-    let own = writeRelays(of: event.pubkey, lists: lists)
-    let first = event.kind == RelayLists.contactListKind ? own + indexes : own
-    var chosen = Array(RouteDiscovery.unique(first + keeping).prefix(relayLimit))
+    let own = writeRelays(of: event.pubkey, lists: lists).prefix(relayLimit)
+    if event.kind == RelayLists.relayListKind {
+      let new = writeRelays(of: event.pubkey, lists: [event])
+      return RouteDiscovery.unique(new.prefix(relayLimit) + indexes + own + keeping)
+    }
+    // The index relays beside the limit: a long list of write relays must not leave them out.
+    let indexes = AccountRecord(rawValue: event.kind) == nil ? [] : indexes
+    var chosen = Array(RouteDiscovery.unique(own + indexes + keeping).prefix(relayLimit + indexes.count))
     guard reachingPeople else { return chosen }
     let newest = RouteDiscovery.newest(lists, kind: RelayLists.relayListKind)
     let candidates = people(of: event).map { person in
