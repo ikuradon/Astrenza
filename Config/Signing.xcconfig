@@ -4,8 +4,8 @@
 // the repository: copy Config/Local.xcconfig.example to Config/Local.xcconfig and put your own team in it. Without it,
 // simulator builds still work and a device build asks for a team.
 //
-// The make targets and CI turn signing off on the xcodebuild command line (CODE_SIGNING_ALLOWED=NO), so they need no
-// team.
+// The make targets and CI need no team: on the xcodebuild command line they sign simulator builds ad hoc, which the
+// Keychain needs, and turn signing off for the others (SIGNING in the Makefile).
 
 CODE_SIGN_STYLE = Automatic
 

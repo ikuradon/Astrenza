@@ -1,7 +1,7 @@
 import NostrKit
 
 /// The tags a draft is posted with, from the same parse the timeline shows (decision 0002, "Content parser"), so what
-/// is posted and how it is shown never disagree. No signing and no posting: this only builds tags.
+/// is posted and how it is shown never disagree. `Compose` builds the events around them.
 public enum DraftTags {
   public enum Outcome: Hashable, Sendable {
     case tags([Tag])
@@ -9,8 +9,8 @@ public enum DraftTags {
   }
 
   /// Which references also get a tag. A mention or quote is found from the content alone whether or not it has one, so
-  /// a `p` tag only notifies the person and a `q` tag only marks the note as quoted. Whether the composer adds them is
-  /// a later owner decision: every caller says so, and neither has a default.
+  /// a `p` tag only notifies the person and a `q` tag only marks the note as quoted. Every caller says so, and neither
+  /// has a default; `Compose` asks for both (docs/spec.md, "Posting").
   public struct ReferenceTags: Hashable, Sendable {
     /// `p` for every `npub` and `nprofile`.
     public var mentions: Bool

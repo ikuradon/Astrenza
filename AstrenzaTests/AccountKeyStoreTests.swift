@@ -1,0 +1,84 @@
+import AccountKeys
+import DebugTimelineWorld
+import Foundation
+import NostrCrypto
+import NostrKit
+import Security
+import Testing
+
+/// The keys' Keychain, in the simulator's: package tests run on a developer's Mac, where the code is not even compiled.
+/// Throwaway keys only, under a service name of the test's own, removed at its end.
+struct AccountKeyStoreTests {
+  private let alice = TestSigner(label: "keychain-alice")
+  private let bob = TestSigner(label: "keychain-bob")
+  private let service = "io.github.ikuradon.astrenza.tests.\(UUID().uuidString)"
+  private let draft = EventDraft(kind: 1, content: "hello", createdAt: 1_700_000_000)
+
+  /// Every item under the test's service name, those the iCloud Keychain would carry included.
+  private func items() throws -> [[String: Any]] {
+    let query: [CFString: Any] = [
+      kSecClass: kSecClassGenericPassword, kSecAttrService: service, kSecMatchLimit: kSecMatchLimitAll,
+      kSecAttrSynchronizable: kSecAttrSynchronizableAny, kSecReturnAttributes: true,
+    ]
+    var result: CFTypeRef?
+    let status = SecItemCopyMatching(query as CFDictionary, &result)
+    if status == errSecItemNotFound { return [] }
+    try #require(status == errSecSuccess, "the Keychain answered \(status)")
+    return try #require(result as? [[String: Any]])
+  }
+
+  @Test func keepsSignsWithReplacesAndRemovesAKey() async throws {
+    let store = KeychainKeyStore(service: service)
+    defer { try? store.remove(for: alice.publicKey) }
+    #expect(try !store.hasKey(for: alice.publicKey))
+    #expect(try store.signer(for: alice.publicKey) == nil)
+
+    try store.save(alice.accountKey, for: alice.publicKey)
+    let signer = try #require(try store.signer(for: alice.publicKey))
+    #expect(draft.isSigned(as: try await signer.sign(draft), by: alice.publicKey))
+    #expect(try !store.hasKey(for: bob.publicKey))
+
+    try store.save(alice.accountKey, for: alice.publicKey)
+    let kept = try items()
+    #expect(kept.count == 1)
+    #expect(
+      kept.first?[kSecAttrAccessible as String] as? String == kSecAttrAccessibleWhenUnlockedThisDeviceOnly as String)
+    #expect(kept.first?[kSecAttrSynchronizable as String] as? Bool != true)
+
+    try store.remove(for: alice.publicKey)
+    #expect(try items().isEmpty)
+    #expect(try !store.hasKey(for: alice.publicKey))
+    await #expect(throws: AccountKeyError.noKey) { try await signer.sign(draft) }
+    try store.remove(for: alice.publicKey)
+  }
+
+  @Test func theKeyOfAnotherAccountIsRefusedAndReplacesNothing() async throws {
+    let store = KeychainKeyStore(service: service)
+    defer { try? store.remove(for: alice.publicKey) }
+    try store.save(alice.accountKey, for: alice.publicKey)
+    #expect(throws: AccountKeyError.wrongAccount) { try store.save(bob.accountKey, for: alice.publicKey) }
+    let signer = try #require(try store.signer(for: alice.publicKey))
+    #expect(draft.isSigned(as: try await signer.sign(draft), by: alice.publicKey))
+  }
+
+  /// An item that holds no key of the account signs nothing, and saving the key again repairs it, with the protection
+  /// a key has.
+  @Test func aDamagedItemSignsNothingUntilTheKeyIsSavedAgain() async throws {
+    let store = KeychainKeyStore(service: service)
+    defer { try? store.remove(for: alice.publicKey) }
+    let damaged: [CFString: Any] = [
+      kSecClass: kSecClassGenericPassword, kSecAttrService: service, kSecAttrAccount: alice.publicKey.hex,
+      kSecValueData: Data("damaged".utf8), kSecAttrAccessible: kSecAttrAccessibleAfterFirstUnlock,
+    ]
+    try #require(SecItemAdd(damaged as CFDictionary, nil) == errSecSuccess)
+    let signer = try #require(try store.signer(for: alice.publicKey))
+    await #expect(throws: AccountKeyError.keychain(errSecDecode)) { try await signer.sign(draft) }
+
+    try store.save(alice.accountKey, for: alice.publicKey)
+    #expect(draft.isSigned(as: try await signer.sign(draft), by: alice.publicKey))
+    let kept = try items()
+    #expect(kept.count == 1)
+    #expect(
+      kept.first?[kSecAttrAccessible as String] as? String == kSecAttrAccessibleWhenUnlockedThisDeviceOnly as String)
+  }
+}

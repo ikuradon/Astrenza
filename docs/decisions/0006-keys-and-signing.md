@@ -1,0 +1,57 @@
+# 0006: Keys and signing
+
+Status: accepted (docs/spec.md, "Writing"; plan 5.5 with the differences named below).
+Date: 2026-12-23.
+
+## Decision
+
+- **A private key is a `SecretKey`** (`NostrCrypto`), and nothing else holds one. It is made from an `nsec` by
+  `SecretKey(nsec:)`, the one place that decodes an `nsec`: `NIP19Entity`, `nostr:` links and the content parser keep
+  refusing them. It signs whole events (`sign(_:)`: BIP-340 over the NIP-01 id, with fresh auxiliary randomness), not
+  bytes. libsecp256k1 does the arithmetic (decision 0003).
+- **It is kept in the device's Keychain** (`AccountKeys`, `KeychainKeyStore`): one generic password item per account
+  under a service name of its own, `kSecAttrAccessibleWhenUnlockedThisDeviceOnly`, never synchronizable, in the app's
+  own access group. Saving again changes the item in place. A key is saved only for the account it belongs to.
+- **It is read for each event and dropped after it** (`KeychainSigner`). No screen, model or sync holds a key; they
+  hold an `EventSigner`, which knows only the public key and how to sign.
+- **`EventSigner` is the only way to a signature.** A remote signer (NIP-46) implements the same protocol later: it
+  may take as long as a person needs, or fail, and its accounts have no private key on the device. What any signer
+  returns is checked with `EventDraft.isSigned(as:by:)` before it is stored or sent.
+- **What is signed is built in one pure place** (`Compose`): the tags, and what is refused.
+
+## What never happens with a key
+
+- It is never shown, copied, exported or logged. `SecretKey` has no `Codable`, no text form and no bytes outside the
+  package; printed, dumped or mirrored it says `SecretKey(hidden)`. `SecretKey(nsec:)` gives nil without a reason, so
+  no error can carry what was typed.
+- It never goes into the store, the settings or a file, and no other device can read it, not even from a backup of this
+  one.
+- It never goes into an event: a text or tag that holds an `nsec` is refused (`DraftTags`). A key written as 64
+  hexadecimal characters cannot be told from an event id and is not recognised.
+- No package test touches a developer's own keychain: the Keychain code compiles for iOS only, and the app's unit tests
+  run it in the simulator with throwaway keys under a service name of their own.
+
+## Why
+
+- **Only while unlocked**, where the plan had "after first unlock": an event is signed when the person writes it, with
+  the device in their hand. What is sent later in the background is signed already.
+- **This device only, never synchronised:** a key cannot be changed once it has leaked, so it goes where its owner puts
+  it and nowhere else. A new phone asks for it again.
+- **The Keychain, not the Secure Enclave:** the Enclave has no secp256k1.
+- **A key of its own type, not a string or bytes:** those are logged, compared and passed around by accident.
+
+## Known limits
+
+- The bytes are zeroed when a `SecretKey` is freed. The text it was typed as, the decoder's copies and the data the
+  Keychain hands over are ordinary memory until it is used again.
+- iOS keeps Keychain items when an app is deleted. After installing the app again, an account whose key was not removed
+  in the settings can write again without entering it.
+
+## Signing the simulator's app
+
+The Keychain answers an app without an identity `errSecMissingEntitlement`, and the `make` targets built everything
+with signing off. They now sign simulator builds ad hoc (`CODE_SIGN_IDENTITY=-`, with an empty `DEVELOPMENT_TEAM`), so
+Xcode gives the app its `application-identifier`. That needs no certificate, account or team: on a machine without any,
+CI's included, Xcode puts a placeholder where the team would be. Device builds from `make` and the Release check stay
+unsigned, and signing for a device from Xcode through `Config/Local.xcconfig` is as before. Entitlements written by hand
+or passed through the linker would have been a second place that says who the app is.

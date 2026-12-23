@@ -2,7 +2,7 @@ import P256K
 
 /// BIP-340 Schnorr verification over secp256k1 (libsecp256k1 through swift-secp256k1).
 ///
-/// Verification only: this module has no signing API, so nothing that links it can sign.
+/// Verification only: signing needs a `SecretKey`, which signs whole events and nothing else.
 public enum Schnorr {
   /// True when `signature` (64 bytes) is a valid BIP-340 signature of `message` (any length, 32 bytes for Nostr ids)
   /// by the x-only public key `publicKey` (32 bytes). Wrong lengths, a key that is not on the curve and a signature

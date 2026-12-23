@@ -75,8 +75,8 @@ public struct AddressPointer: Hashable, Sendable {
   }
 }
 
-/// A NIP-19 bech32 entity. Private keys (`nsec`) are deliberately not supported: key handling arrives with the signer
-/// (plan M3), and decoding one here would put a secret in a value type that is logged and passed around freely.
+/// A NIP-19 bech32 entity. Private keys (`nsec`) are deliberately not supported: decoding one here would put a secret in
+/// a value type that is logged and passed around freely. Only `SecretKey(nsec:)` in `NostrCrypto` reads one.
 public enum NIP19Entity: Hashable, Sendable {
   case npub(PublicKey)
   case note(EventID)

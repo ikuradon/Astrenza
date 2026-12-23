@@ -146,6 +146,10 @@ The first part of what comes after the first release. An account opened with an 
   and the app says so.
 - A post counts as sent once one relay took it; the others are tried for three days.
 - Hashtags and mentions in a text get their tags, a mention tells the person. A text that holds a private key is refused.
+- A text is posted as written, up to 16,384 bytes (about 5,400 Japanese characters) and 500 links, mentions and
+  hashtags; a longer one is refused and stays in the composer.
+- A reply tells the answered post's author, the people its text names and, up to 50 people in all, those the answered
+  post named. A post its author marked as protected (NIP-70) cannot be reposted.
 - A reaction is "+". Zaps stay a button that does nothing.
 - Share offers the post's `nostr:` address, on read-only accounts too. The other buttons of a read-only account say that
   it needs its key.

@@ -58,16 +58,9 @@ public struct PostThread: Hashable, Sendable {
     wanted = builder.wanted
   }
 
-  /// The note `event` answers and the start of its conversation (NIP-10). `nil` for a note that answers none: also one
-  /// that quotes the note its only unmarked `e` tag names (a `q` tag names it too), which some clients write.
+  /// The note `event` answers and the start of its conversation (`Event.replyReferences`).
   public static func references(of event: Event) -> (root: EventReference?, parent: EventReference)? {
-    guard event.kind == 1 else { return nil }
-    let references = event.threadReferences
-    guard let parent = references.reply else { return nil }
-    if parent.marker == nil {
-      for case .event(let quoted, _, _) in event.quotes where quoted == parent.id { return nil }
-    }
-    return (references.root, parent)
+    event.replyReferences
   }
 }
 
