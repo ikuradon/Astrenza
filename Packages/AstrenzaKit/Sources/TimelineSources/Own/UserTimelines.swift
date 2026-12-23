@@ -7,7 +7,13 @@ public struct UserTimeline: Hashable, Sendable, Identifiable {
   private var fields: [String: StoredValue]
 
   public init(_ condition: HomeCondition, id: String = UUID().uuidString.lowercased()) {
-    fields = ["id": .string(id), "kind": .string(condition.rawValue)]
+    fields = ["id": .string(id)]
+    switch condition {
+    case .media: fields["kind"] = .string("media")
+    case .links: fields["kind"] = .string("links")
+    case .reposts: fields["kind"] = .string("reposts")
+    case .words(let words): (fields["kind"], fields["words"]) = (.string("words"), .string(words.text))
+    }
   }
 
   /// `nil` for something without an id: nothing can name it.
@@ -27,7 +33,15 @@ public struct UserTimeline: Hashable, Sendable, Identifiable {
   }
 
   /// What it shows of Home; `nil` for a kind this version does not know.
-  public var condition: HomeCondition? { HomeCondition(rawValue: text("kind")) }
+  public var condition: HomeCondition? {
+    switch text("kind") {
+    case "media": .media
+    case "links": .links
+    case "reposts": .reposts
+    case "words": SearchWords(text("words")).map(HomeCondition.words)
+    default: nil
+    }
+  }
 
   /// Where its reading position is kept (`StoredHomePosition`).
   public var place: String { "timeline-\(id)" }

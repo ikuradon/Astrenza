@@ -322,8 +322,9 @@ The first thing after the first release. An account opened with an npub stays re
 - "Edit timelines" adds, names, orders and deletes them. A timeline is Home narrowed to one of:
   - **media**: posts with a picture or a video;
   - **links**: posts with a web link that is neither;
-  - **reposts**: reposts only.
-- A repost counts as what it reposts for media and links.
+  - **reposts**: reposts only;
+  - **words**: posts whose text has all the words typed, as the search on this device finds them.
+- A repost counts as what it reposts for media, links and words.
 - A timeline behaves like Home (H1 to H9): each comes back to its own place, follows at its own top, and has its own pill
   and gap markers. The pill counts only what the timeline shows.
 - Each account has its own timelines. They and their places stay on this device. A deleted timeline's place goes with it,
@@ -340,8 +341,10 @@ The first thing after the first release. An account opened with an npub stays re
   Home. After five pages from them without a post to show, the last row waits for a tap, which asks for up to five more.
 - Where Home has several gaps between two posts the timeline shows, it has one marker for them all, and a tap fills from
   the side being read as in Home. What is fetched is Home's, so a tap can bring nothing that fits.
-- A repost of a post the device does not have is left out of media and links, and out of the pill's count, until that post
+- A repost of a post the device does not have is left out of media, links and words, and out of the pill's count, until that post
   was looked up. It then goes in like any late post.
+- A timeline's words cannot be changed; another one is added instead. A text that is or could be a private key leaves the
+  field and is not kept, 64 hexadecimal digits in a row included.
 - A timeline of a sort this version does not know, made by a later one, is kept and not shown.
 
 ## Mutes

@@ -46,4 +46,17 @@ struct HomeConditionTests {
     #expect(HomeCondition.reposts.judge(repost) == .fits)
     #expect(HomeCondition.media.judge(Self.note("", kind: 6)) == .doesNotFit, "it names no post")
   }
+
+  /// As the search on this device finds them.
+  @Test(arguments: [
+    ("Fresh Coffee beans", true), ("coffeehouse, BEANS", true), ("beans only", false), ("", false),
+  ])
+  func wordsAreInTheText(text: String, fits: Bool) throws {
+    let words = HomeCondition.words(try #require(SearchWords(" coffee  Beans ")))
+    let post = Self.note(text, [["t", "coffee"]])
+    #expect(words.judge(post) == (fits ? .fits : .doesNotFit))
+    let repost = Self.note("coffee beans", [["e", post.id.hex]], kind: 6)
+    #expect(words.judge(repost, target: post) == (fits ? .fits : .doesNotFit), "not the copy the repost carries")
+    #expect(words.judge(repost) == .unknown)
+  }
 }

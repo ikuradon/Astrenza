@@ -50,7 +50,12 @@ extension View {
 /// The user's own timelines, to add, name, drag into order and delete.
 private struct TimelinesEditor: View {
   @Bindable var timelines: TimelinesModel
+  @State private var entersWords = false
   @Environment(\.dismiss) private var dismiss
+
+  private static let conditions: [(name: String, condition: HomeCondition)] = [
+    ("media", .media), ("links", .links), ("reposts", .reposts),
+  ]
 
   var body: some View {
     NavigationStack {
@@ -63,21 +68,17 @@ private struct TimelinesEditor: View {
           }
         }
         Section {
-          ForEach(HomeCondition.allCases, id: \.self) { condition in
-            Button {
+          ForEach(Self.conditions, id: \.name) { name, condition in
+            TimelineSortRow(condition.title, detail: condition.detail, symbol: condition.symbol) {
               timelines.add(condition)
-            } label: {
-              Label {
-                VStack(alignment: .leading, spacing: 2) {
-                  Text(condition.title)
-                  Text(condition.detail).font(.footnote).foregroundStyle(.secondary)
-                }
-              } icon: {
-                Image(systemName: condition.symbol)
-              }
             }
-            .accessibilityIdentifier("timelines.add.\(condition.rawValue)")
+            .accessibilityIdentifier("timelines.add.\(name)")
           }
+          TimelineSortRow(
+            String(localized: "Words"), detail: String(localized: "Posts with the words you choose"),
+            symbol: "text.magnifyingglass"
+          ) { entersWords = true }
+          .accessibilityIdentifier("timelines.add.words")
         } header: {
           Text("Add")
         } footer: {
@@ -88,6 +89,7 @@ private struct TimelinesEditor: View {
       .environment(\.editMode, .constant(.active))
       .navigationTitle("Timelines")
       .navigationBarTitleDisplayMode(.inline)
+      .navigationDestination(isPresented: $entersWords) { TimelineWordsView(timelines: timelines) }
       .toolbar {
         ToolbarItem(placement: .confirmationAction) {
           Button("Done") { dismiss() }.accessibilityIdentifier("timelines.done")
@@ -97,6 +99,33 @@ private struct TimelinesEditor: View {
         Button("OK", role: .cancel) {}
       } message: {
         Text("This device's storage could not be written.")
+      }
+    }
+  }
+}
+
+/// A sort of timeline to add.
+struct TimelineSortRow: View {
+  private let title: String
+  private let detail: String
+  private let symbol: String
+  private let action: () -> Void
+
+  init(
+    _ title: String, detail: String, symbol: String, action: @escaping () -> Void
+  ) {
+    (self.title, self.detail, self.symbol, self.action) = (title, detail, symbol, action)
+  }
+
+  var body: some View {
+    Button(action: action) {
+      Label {
+        VStack(alignment: .leading, spacing: 2) {
+          Text(verbatim: title)
+          Text(verbatim: detail).font(.footnote).foregroundStyle(.secondary)
+        }
+      } icon: {
+        Image(systemName: symbol)
       }
     }
   }
@@ -115,11 +144,17 @@ private struct TimelineRow: View {
       Image(systemName: timeline.symbol)
         .foregroundStyle(.tint)
         .accessibilityHidden(true)
-      TextField(timeline.kindTitle, text: $name)
-        .focused($isNaming)
-        .submitLabel(.done)
-        .accessibilityLabel("Name of the timeline \(timeline.kindTitle)")
-        .accessibilityIdentifier("timelines.name")
+      VStack(alignment: .leading, spacing: 2) {
+        TextField(timeline.kindTitle, text: $name)
+          .focused($isNaming)
+          .submitLabel(.done)
+          .accessibilityLabel("Name of the timeline \(timeline.kindTitle)")
+          .accessibilityIdentifier("timelines.name")
+        // What a name of its own hides.
+        if !timeline.name.isEmpty {
+          Text(verbatim: timeline.detail).font(.footnote).foregroundStyle(.secondary)
+        }
+      }
     }
     .onAppear { name = timeline.name }
     .onChange(of: isNaming) { if !isNaming { save() } }
@@ -138,6 +173,7 @@ extension TimelinesModel {
 extension UserTimeline {
   var title: String { name.isEmpty ? kindTitle : name }
   fileprivate var kindTitle: String { condition?.title ?? "" }
+  fileprivate var detail: String { condition?.detail ?? "" }
   fileprivate var symbol: String { condition?.symbol ?? "" }
 }
 
@@ -147,6 +183,7 @@ extension HomeCondition {
     case .media: String(localized: "Media")
     case .links: String(localized: "Links")
     case .reposts: String(localized: "Reposts")
+    case .words(let words): words.text
     }
   }
 
@@ -155,6 +192,7 @@ extension HomeCondition {
     case .media: String(localized: "Posts with a picture or a video")
     case .links: String(localized: "Posts with a link to a web page")
     case .reposts: String(localized: "What people reposted")
+    case .words(let words): String(localized: "Posts with “\(words.text)”")
     }
   }
 
@@ -163,6 +201,7 @@ extension HomeCondition {
     case .media: "photo"
     case .links: "link"
     case .reposts: "arrow.2.squarepath"
+    case .words: "text.magnifyingglass"
     }
   }
 }

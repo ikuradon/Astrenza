@@ -28,6 +28,17 @@ struct UserTimelinesTests {
     #expect(try written == JSONSerialization.jsonObject(with: expected) as? NSDictionary)
   }
 
+  /// Words that are none, from a damaged or later version, are a kind of their own: Home itself would show for them.
+  @Test func wordsAreKept() throws {
+    let words = HomeCondition.words(try #require(SearchWords("two  Words")))
+    var timelines = UserTimelines()
+    timelines.add(UserTimeline(words, id: "a"))
+    timelines = try UserTimelines(stored: timelines.storedForm())
+    #expect(timelines.listed.map(\.condition) == [words])
+    let none = try UserTimelines(stored: Data(#"{"timelines":[{"id":"a","kind":"words","words":" "}]}"#.utf8))
+    #expect(none.listed.isEmpty)
+  }
+
   @Test func deletingTheShownOneShowsHome() throws {
     var timelines = UserTimelines()
     timelines.add(UserTimeline(.media, id: "a"))

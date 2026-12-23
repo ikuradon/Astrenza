@@ -47,7 +47,7 @@ struct SearchTermTests {
     "key:ncryptsec1qqqq", "秘密鍵\(secret.prefix(40))", "秘密鍵ncryptsec1\(secret.suffix(30))",
   ])
   func aPrivateKeyIsRefused(_ text: String) {
-    #expect(SearchTerm(text) == .privateKey)
+    #expect(SearchTerm(text) == .privateKey && SearchTerm.refusesToKeep(text))
   }
 
   /// 64 hexadecimal digits may be a key as well: no relay hears them, neither as words nor as a hashtag, and no domain
@@ -57,6 +57,7 @@ struct SearchTermTests {
     let text = text.replacing("KEY", with: Self.alice.publicKey.hex)
     #expect(SearchTerm(text) == SearchWords(text).map(SearchTerm.words))
     #expect(SearchTerm.askable(text) == nil)
+    #expect(SearchTerm.refusesToKeep(text), "nor is it stored as the words of a timeline")
   }
 
   @Test func onlyWordsAreAskable() {

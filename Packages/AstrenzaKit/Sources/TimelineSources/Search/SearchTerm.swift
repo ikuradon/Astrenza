@@ -75,4 +75,7 @@ public enum SearchTerm: Hashable, Sendable {
     guard case .words(let words) = SearchTerm(text), !couldBeKey(text) else { return nil }
     return words.text
   }
+
+  /// `text` is kept nowhere: it holds a private key or a piece of one, or could be one.
+  public static func refusesToKeep(_ text: String) -> Bool { SearchTerm(text) == .privateKey || couldBeKey(text) }
 }
