@@ -71,6 +71,7 @@ struct TimelineRowView: View {
       ProfileHeaderRowContent(row: header)
     case .end(let end):
       TimelineEndRowContent(id: row.id, end: end)
+        .padding(.bottom, row.hasRoomBelow ? TimelineLayoutPolicy.endRowRoom : 0)
     }
   }
 }
