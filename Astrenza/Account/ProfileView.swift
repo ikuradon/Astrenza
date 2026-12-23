@@ -1,5 +1,6 @@
 import NostrKit
 import SwiftUI
+import TimelineSources
 
 /// A profile screen (decision 0002, "Profiles"): the list shown (`ProfileTimelineModel.shown`), its header first. The
 /// models, the Profile tab's and the pushed ones, live and run with the tabs (`AccountTabsModel`), not with the
@@ -8,6 +9,7 @@ import SwiftUI
 struct ProfileView: View {
   let model: ProfileTimelineModel
   @Environment(\.timelineOpenAuthor) private var openAuthor
+  @Environment(\.accountWriter) private var writer
 
   var body: some View {
     Group {
@@ -42,7 +44,31 @@ struct ProfileView: View {
     )
     .navigationTitle("Profile")
     .navigationBarTitleDisplayMode(.inline)
+    .toolbar {
+      if let writer, writer.account != model.author {
+        ToolbarItem(placement: .topBarTrailing) { menu(writer) }
+      }
+    }
     .onAppear { model.appeared() }
     .onDisappear { model.disappeared() }
+  }
+
+  private func menu(_ writer: AccountWriter) -> some View {
+    let isMuted = writer.mutes.isMuted(model.author)
+    return Menu("More", systemImage: "ellipsis") {
+      Button(
+        isMuted ? "Unmute this person" : "Mute this person", systemImage: isMuted ? "speaker.wave.2" : "speaker.slash"
+      ) { writer.mutes.tapped(model.author, name: name) }
+    }
+    .accessibilityIdentifier("profile.menu")
+  }
+
+  /// The name the header shows. Read at the tap: the profile may arrive after the menu was made.
+  private var name: String {
+    let row = model.shown?.row(ProfileListState.headerRowID)
+    guard case .profileHeader(let shown) = row?.content, let name = shown.header.profile?.name else {
+      return HomeKeyLabel.short(model.author)
+    }
+    return NotSentSection.line(name)
   }
 }

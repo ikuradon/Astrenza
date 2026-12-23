@@ -120,6 +120,8 @@ protocol AccountBackend: AnyObject {
   var keys: any AccountKeyStore { get }
   /// The texts written and not posted (docs/spec.md, W7).
   func drafts(for account: PublicKey) throws -> any ComposerDrafts
+  /// The mutes made on this device (docs/spec.md, "Mutes").
+  func mutes(for account: PublicKey) throws -> any DeviceMutes
   var lifecycle: any ApplicationLifecycleSource { get }
   func networkPaths() -> AsyncStream<NetworkPathStatus>
   /// The resolvers of a home timeline on `sync` (decision 0002, "Resolvers"); nil: rows show stored profiles only.

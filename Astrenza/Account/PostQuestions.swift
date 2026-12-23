@@ -1,8 +1,9 @@
 import NostrKit
 import SwiftUI
+import TimelineSources
 
-/// What a tap or a swipe on a post asks or opens: whether to repost, delete or discard it, and the share sheet
-/// (`presentsWriting` shows them).
+/// What a tap or a swipe on a post asks or opens: whether to repost, delete or discard it, for how long to mute its
+/// author, and the share sheet (`presentsWriting` shows them).
 struct PostQuestions: ViewModifier {
   @Bindable var writer: AccountWriter
 
@@ -37,6 +38,7 @@ struct PostQuestions: ViewModifier {
           ? Text("No relay took it. What it deleted is shown again the next time the app opens.")
           : Text("No relay took it. Its text will be lost.")
       }
+      .modifier(MuteQuestions(mutes: writer.mutes))
       .sheet(item: $writer.sharing, onDismiss: writer.sheetClosed) { address in
         ShareSheet(text: address.text) { writer.sharing = nil }
           .presentationDetents([.medium, .large])
@@ -51,6 +53,54 @@ struct PostQuestions: ViewModifier {
       writer[keyPath: value] != nil
     } set: { isSet in
       if !isSet { writer[keyPath: value] = nil }
+    }
+  }
+}
+
+/// For how long to mute a person, why this app cannot unmute one, and that a mute could not be saved.
+private struct MuteQuestions: ViewModifier {
+  @Bindable var mutes: MuteModel
+
+  func body(content: Content) -> some View {
+    content
+      .alert(
+        mutes.question.map(title) ?? "",
+        isPresented: Binding(get: { mutes.question != nil }, set: { if !$0 { mutes.question = nil } }),
+        presenting: mutes.question
+      ) { question in
+        if question.isListed {
+          Button("OK", role: .cancel) {}
+        } else {
+          ForEach(MuteLength.allCases, id: \.self) { length in
+            Button(length.title) { _ = try? mutes.mute(.person, question.person.hex, for: length) }
+          }
+          Button("Cancel", role: .cancel) {}
+        }
+      } message: { question in
+        question.isListed
+          ? Text(
+            "Your Nostr mute list, which other apps write, mutes them. Astrenza never changes it: unmute them there.")
+          : Text("Their posts leave your lists at the next refresh. Only this device knows.")
+      }
+      .alert("The mutes were not changed", isPresented: $mutes.couldNotSave) {
+        Button("OK", role: .cancel) {}
+      } message: {
+        Text("They could not be saved on this device. Try again.")
+      }
+  }
+
+  private func title(_ question: MuteQuestion) -> String {
+    question.isListed
+      ? String(localized: "@\(question.name) stays muted") : String(localized: "Mute @\(question.name)?")
+  }
+}
+
+extension MuteLength {
+  var title: String {
+    switch self {
+    case .day: String(localized: "For 1 day")
+    case .week: String(localized: "For 1 week")
+    case .forGood: String(localized: "For good")
     }
   }
 }

@@ -1,4 +1,5 @@
 import Foundation
+import HomeTimeline
 import NostrKit
 import Observation
 import RelayCore
@@ -6,6 +7,7 @@ import RelayPool
 import Resolvers
 import StoreCore
 import Sync
+import SyncCore
 import TimelineSources
 
 /// One account's sync while the app shows it: the stored discovery snapshot or discovery first, then the home sync once
@@ -40,6 +42,10 @@ final class AccountSession {
   let ownActivity: OwnActivityModel
   /// What the account writes: signed here, sent by the sync running now.
   let writer: AccountWriter
+  /// What the account mutes, for every timeline and the settings.
+  var mutes: MuteModel { writer.mutes }
+  /// The question for the account's mute list that runs.
+  @ObservationIgnored private var muteListQuery: Task<Void, Never>?
   /// Counts restarts: a restart that resumes after a newer one began, or after `stop()`, does nothing more.
   @ObservationIgnored private var restarts = 0
 
@@ -57,6 +63,7 @@ final class AccountSession {
   /// `snapshot`, starts from the stored discovery snapshot when there is a usable one (the account screen).
   func start(snapshot: Bool = false) async {
     let sync = sync
+    Task { [mutes] in await mutes.load() }
     let states = await sync.states()
     guard isCurrent(sync) else { return }
     await writer.attach(sync)
@@ -91,11 +98,12 @@ final class AccountSession {
 
   /// What the Home timeline reads for the home sync running now: the sync, its authors, the store, and the events the
   /// store inserts from now on (subscribed before anything is read, so nothing stored in between is missed). `nil` when
-  /// the session stopped or a restart replaced the sync meanwhile.
+  /// the session stopped or a restart replaced the sync meanwhile. The mutes are read by then (`mutes.rules`).
   func timelineInputs() async throws -> HomeTimelineInputs? {
     let sync = sync
     let stored = await sync.storedEventsCountingMarks()
     let authors = await sync.homeAuthors()
+    await mutes.load()
     guard isCurrent(sync), let authors else { return nil }
     return HomeTimelineInputs(
       sync: sync, authors: authors, events: stored.events, marksBefore: stored.marksBefore,
@@ -105,19 +113,41 @@ final class AccountSession {
 
   /// What a profile or a post's detail reads for the sync running now (decision 0002, "Profiles"): the sync, the
   /// store, the events the store inserts from now on (subscribed before anything is read) and resolvers of its own.
-  /// `nil` when the session stopped or a restart replaced the sync meanwhile.
+  /// `nil` when the session stopped or a restart replaced the sync meanwhile. The mutes are read by then
+  /// (`mutes.rules`).
   func profileInputs() async throws -> ProfileTimelineInputs? {
     let sync = sync
     let stored = await sync.storedEventsCountingMarks()
+    await mutes.load()
     guard isCurrent(sync) else { return nil }
     return ProfileTimelineInputs(
       sync: sync, events: stored.events, store: try backend.timelineStore(for: account),
       resolvers: backend.makeResolvers(for: sync))
   }
 
+  /// A pull to refresh in any list: mutes that ended by now end at once, and the account's list from other apps is asked
+  /// for again. A newer one reaches the timelines through `mutes.updates()`.
+  func refreshMutes() {
+    mutes.recompile()
+    askForMuteList()
+  }
+
+  /// Nothing else asks for the list (NIP-51, kind 10000). The store keeps the newest, whatever a relay sends.
+  private func askForMuteList() {
+    let sync = sync
+    let spec = QuerySpec(authors: [account], kinds: [MuteItem.listKind], pages: 1, recordsCoverage: false)
+    muteListQuery?.cancel()
+    muteListQuery = Task { [weak self] in
+      for await case .ended in await sync.query(spec, readsLocal: false) { break }
+      guard let self, !Task.isCancelled, isCurrent(sync) else { return }
+      await mutes.readList()
+    }
+  }
+
   func stop() async {
     guard !stopped else { return }
     stopped = true
+    muteListQuery?.cancel()
     for task in tasks { task.cancel() }
     tasks = []
     await sync.stop()
@@ -213,6 +243,7 @@ final class AccountSession {
     guard isCurrent(sync) else { return }
     await sync.startHome()
     homeStarts += 1
+    askForMuteList()
   }
 
   /// The action buttons follow what the account does, from before the home sync stores anything. A store that cannot be

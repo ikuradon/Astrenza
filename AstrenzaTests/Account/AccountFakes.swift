@@ -1,4 +1,5 @@
 import Foundation
+import HomeTimeline
 import NostrCrypto
 import NostrKit
 import RelayCore
@@ -146,7 +147,12 @@ actor FakeSync: AccountSync {
     heldQueries.removeFirst(min(count, heldQueries.count))
   }
 
+  /// The questions for the account's mute list, apart from the other queries, and what the store holds once one ended.
+  var muteListQueries: [QuerySpec] = []
+  var muteListAnswer: (@Sendable () -> Void)?
+
   func query(_ spec: QuerySpec, readsLocal: Bool) -> AsyncStream<QueryUpdate> {
+    if spec.kinds == [MuteItem.listKind] { return answerMuteList(spec) }
     queries.append((spec, readsLocal))
     let (stream, continuation) = AsyncStream.makeStream(of: QueryUpdate.self)
     Task { await self.answer(spec, continuation) }

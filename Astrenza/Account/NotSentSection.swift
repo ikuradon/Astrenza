@@ -20,6 +20,11 @@ struct NotSentSection: View {
       }
     }
   }
+
+  /// Text of somebody else's on one line, without the characters that would reorder what is around it.
+  static func line(_ text: String) -> String {
+    RelayURL.displayForm(of: text.prefix(300).split(whereSeparator: \.isWhitespace).joined(separator: " "))
+  }
 }
 
 private struct NotSentRow: View {
@@ -51,7 +56,7 @@ private struct NotSentRow: View {
     }
     .accessibilityElement(children: .contain)
     .accessibilityIdentifier("settings.notSent")
-    .task(id: notSent.id) { text = await writer.text(about: notSent.id).map(Self.line) }
+    .task(id: notSent.id) { text = await writer.text(about: notSent.id).map(NotSentSection.line) }
   }
 
   private func discard() { Task { await writer.discard(notSent.id) } }
@@ -70,11 +75,6 @@ private struct NotSentRow: View {
     guard let relay = notSent.item.relay, let reason = notSent.item.reason else {
       return String(localized: "No relay answered.")
     }
-    return Self.line("\(relay.string): \(reason)")
-  }
-
-  /// Text of somebody else's on one line, without the characters that would reorder what is around it.
-  private static func line(_ text: String) -> String {
-    RelayURL.displayForm(of: text.prefix(300).split(whereSeparator: \.isWhitespace).joined(separator: " "))
+    return NotSentSection.line("\(relay.string): \(reason)")
   }
 }

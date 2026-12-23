@@ -70,6 +70,7 @@ final class GatedBackend: AccountBackend {
   }
 
   func drafts(for account: PublicKey) throws -> any ComposerDrafts { MemoryComposerDrafts() }
+  func mutes(for account: PublicKey) throws -> any DeviceMutes { MemoryDeviceMutes() }
   func discardUnconfirmed(_ account: PublicKey) {}
   func networkPaths() -> AsyncStream<NetworkPathStatus> { AsyncStream { _ in } }
   func timelineStore(for account: PublicKey) throws -> any EventStore & Sendable { InMemoryStore() }
