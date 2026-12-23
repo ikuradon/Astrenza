@@ -84,6 +84,95 @@ final class TimelinesUITests: XCTestCase {
     XCTAssertEqual(title.value as? String, "Home")
   }
 
+  /// Each is added from its own list and shown at once, with posts Home does not have; the app opens again where the
+  /// hashtag was left.
+  @MainActor
+  func testAHashtagAndSomebodysHomeTakeHomesPlace() {
+    var app = launch("fresh")
+    var title = app.buttons["home.timeline"]
+    XCTAssertTrue(post(in: app, "Synthetic note 39").waitForExistence(timeout: 10))
+    search("author 5", in: app)
+    app.descendants(matching: .any)["search.person"].firstMatch.tap()
+    add("profile", in: app)
+    XCTAssertTrue(post(in: app, "Someone else's note 19").waitForExistence(timeout: 5))
+    XCTAssertEqual(title.value as? String, "Example Author 5’s Home")
+    attach(app, "timelines-person")
+    title.tap()
+    app.collectionViews.buttons["Home"].firstMatch.tap()
+    XCTAssertTrue(post(in: app, "Synthetic note 39").waitForExistence(timeout: 5))
+    XCTAssertFalse(post(in: app, "Someone else's note").exists)
+
+    search("#synthetic\n", in: app)
+    add("hashtag", in: app)
+    XCTAssertTrue(post(in: app, "Tagged note 19").waitForExistence(timeout: 5))
+    XCTAssertEqual(title.value as? String, "#synthetic")
+    XCTAssertFalse(post(in: app, "Synthetic note").exists)
+    attach(app, "timelines-hashtag")
+    app.swipeUp(velocity: .slow)
+    let read = text(in: app, "Tagged note 14 ")
+    XCTAssertTrue(read.isHittable)
+    let place = read.frame.minY
+    app.tabBars.buttons["Settings"].tap()
+    app.terminate()
+
+    app = launch("kept")
+    title = app.buttons["home.timeline"]
+    XCTAssertTrue(text(in: app, "Tagged note 14 ").waitForExistence(timeout: 10))
+    XCTAssertEqual(text(in: app, "Tagged note 14 ").frame.minY, place, accuracy: 1)
+    XCTAssertEqual(title.value as? String, "#synthetic")
+    app.terminate()
+    showItAllLargeAndDark()
+  }
+
+  @MainActor
+  private func showItAllLargeAndDark() {
+    let app = launch("kept", size: "UICTContentSizeCategoryAccessibilityXL", appearance: .dark)
+    let title = app.buttons["home.timeline"]
+    XCTAssertTrue(post(in: app, "Tagged note").waitForExistence(timeout: 10))
+    attach(app, "timelines-hashtag-large-dark")
+    title.tap()
+    attach(app, "timelines-both-menu-large-dark")
+    app.buttons["timelines.edit"].tap()
+    XCTAssertTrue(app.textFields["timelines.name"].waitForExistence(timeout: 5))
+    attach(app, "timelines-both-editor-large-dark")
+    let person = app.buttons["timelines.add.person"]
+    for _ in 0..<6 where !person.isHittable { app.swipeUp(velocity: .slow) }
+    attach(app, "timelines-both-sorts-large-dark")
+    person.tap()
+    let field = app.textFields["timelines.person"]
+    XCTAssertTrue(field.waitForExistence(timeout: 5))
+    field.typeText("nobody")
+    app.buttons["timelines.person.add"].tap()
+    XCTAssertTrue(app.staticTexts["timelines.problem"].waitForExistence(timeout: 5))
+    attach(app, "timelines-person-large-dark")
+  }
+
+  @MainActor
+  private func search(_ text: String, in app: XCUIApplication) {
+    app.tabBars.buttons["Search"].tap()
+    let field = app.textFields["search.field"]
+    XCTAssertTrue(field.waitForExistence(timeout: 5))
+    if app.buttons["search.clear"].exists { app.buttons["search.clear"].tap() }
+    field.tap()
+    field.typeText(text)
+  }
+
+  /// "Add to timelines" in the menu of the `list` on screen, then "Show it".
+  @MainActor
+  private func add(_ list: String, in app: XCUIApplication) {
+    let menu = app.buttons["\(list).menu"]
+    XCTAssertTrue(menu.waitForExistence(timeout: 5))
+    menu.tap()
+    let add = app.buttons["\(list).addTimeline"]
+    XCTAssertTrue(add.waitForExistence(timeout: 5))
+    attach(app, "timelines-\(list)-menu")
+    add.tap()
+    let show = app.alerts.buttons["Show it"]
+    XCTAssertTrue(show.waitForExistence(timeout: 5))
+    attach(app, "timelines-\(list)-added")
+    show.tap()
+  }
+
   @MainActor
   private func addMedia(_ app: XCUIApplication, _ title: XCUIElement) {
     title.tap()

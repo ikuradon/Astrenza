@@ -2,6 +2,7 @@ import Dispatch
 import HomeTimeline
 import NostrKit
 import StoreCore
+import SyncCore
 
 /// What Home opens with (`HomeFeed.restoringWindow(placing:)`).
 public struct HomeOpening: Sendable {
@@ -26,26 +27,32 @@ public actor HomeFeed {
   private var mutes: MuteRules
   /// What a timeline the user defined shows of Home; `nil`: Home, all of it.
   private let condition: HomeCondition?
+  /// The timeline is everybody's posts with this hashtag instead.
+  private let hashtag: String?
   /// The numbers of the last counts asked for: a longer walk that a newer one overtook ends.
   private var (lastSpanCount, lastRangeCount) = (0, 0)
   private var knownProfiles: Set<PublicKey> = []
 
   public init(
     store: any EventStore & Sendable, authors: [PublicKey], account: PublicKey? = nil,
-    mutes: MuteRules = .none, condition: HomeCondition? = nil, positions: (any HomePositionStore)? = nil
+    mutes: MuteRules = .none, condition: HomeCondition? = nil, hashtag: String? = nil,
+    positions: (any HomePositionStore)? = nil
   ) {
     self.store = store
     self.authors = authors
     self.account = account
     self.mutes = mutes
     self.condition = condition
+    self.hashtag = hashtag
     self.positions = positions
   }
 
   private var narrowed: HomeNarrowReads? {
-    condition.map {
-      HomeNarrowReads(store: store, authors: authors, account: account, mutes: mutes, condition: $0)
-    }
+    let posts = hashtag.map { TimelineSubject.hashtag($0).filter(authors: []) }
+    guard condition != nil || posts != nil else { return nil }
+    return HomeNarrowReads(
+      store: store, posts: posts ?? Filter(authors: authors, kinds: [1, 6]), account: account, mutes: mutes,
+      condition: condition)
   }
 
   public func firstPage() throws -> HomeStorePage {
@@ -179,7 +186,8 @@ public actor HomeFeed {
   /// A batch whose context could not be read: it shows without, as judged by no rules, so the list judges again
   /// (`HomeTimelineSource.check`). Whether its posts fit a condition cannot be told then: they come at the next launch.
   public nonisolated func unread(_ batch: [Event]) -> HomeStorePage {
-    let events = condition == nil ? batch : batch.filter { $0.kind != 1 && $0.kind != 6 }
+    let isWhole = condition == nil && hashtag == nil
+    let events = isWhole ? batch : batch.filter { $0.kind != 1 && $0.kind != 6 }
     return HomeStorePage(events: events, context: [], cut: false)
   }
 

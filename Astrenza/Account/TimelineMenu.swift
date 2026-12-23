@@ -83,6 +83,7 @@ private struct TimelinesEditor: View {
           Text("Each shows some of the posts of Home and keeps its own place. They stay on this device.")
         }
         Section {
+          row(of: .hashtag)
           row(of: .person)
         } footer: {
           Text(
@@ -232,7 +233,7 @@ extension UserTimeline {
     switch sort {
     case .home(let condition): condition.symbol
     case .own(.home): TimelineEntry.person.symbol
-    case .own(.hashtag): "number"
+    case .own(.hashtag): TimelineEntry.hashtag.symbol
     case nil: ""
     }
   }

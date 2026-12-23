@@ -14,8 +14,8 @@ actor FakeOwnTimeline: OwnTimelineSync {
 
   init(_ subject: TimelineSubject, account: FakeSync) { (self.subject, self.account) = (subject, account) }
 
-  /// Whom it shows is known, or changed.
-  func find(_ people: [PublicKey]) async {
+  /// Whom it shows is known (`nil`: anybody), or changed.
+  func find(_ people: [PublicKey]?) async {
     let changed = self.people != nil
     self.people = people
     await own.publish {

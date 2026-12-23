@@ -63,6 +63,9 @@ public struct UserTimeline: Hashable, Sendable, Identifiable {
   /// Whose posts it shows, when they are not Home's.
   public var subject: TimelineSubject? { if case .own(let subject) = sort { subject } else { nil } }
 
+  /// The hashtag whose posts it shows, by anyone.
+  public var hashtag: String? { if case .hashtag(let hashtag) = subject { hashtag } else { nil } }
+
   /// Where its reading position is kept (`StoredHomePosition`).
   public var place: String { "timeline-\(id)" }
 

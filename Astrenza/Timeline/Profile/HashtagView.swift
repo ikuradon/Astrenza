@@ -1,4 +1,5 @@
 import SwiftUI
+import SyncCore
 import TimelineSources
 
 /// A hashtag's list (docs/spec.md, "Search and hashtags"), the posts of anyone that have it. The model lives and runs
@@ -6,6 +7,7 @@ import TimelineSources
 struct HashtagView: View {
   let model: ProfileTimelineModel
   let hashtag: String
+  let timelines: TimelinesModel
 
   var body: some View {
     Group {
@@ -29,6 +31,19 @@ struct HashtagView: View {
     }
     .navigationTitle(Text(verbatim: title))
     .navigationBarTitleDisplayMode(.inline)
+    .toolbar {
+      ToolbarItem(placement: .topBarTrailing) {
+        let isTimeline = timelines.shows(.hashtag(hashtag))
+        Menu("More", systemImage: "ellipsis") {
+          Button(
+            isTimeline ? "This is in timelines" : "Add to timelines", systemImage: "rectangle.stack.badge.plus"
+          ) { timelines.addAndAnnounce(.hashtag(hashtag)) }
+          .disabled(isTimeline)
+          .accessibilityIdentifier("hashtag.addTimeline")
+        }
+        .accessibilityIdentifier("hashtag.menu")
+      }
+    }
     .onAppear { model.appeared() }
     .onDisappear { model.disappeared() }
   }

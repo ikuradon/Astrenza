@@ -137,8 +137,8 @@ final class HomeTimelineModel {
     guard !Task.isCancelled else { return nil }
     let rules = session.mutes.rules
     let feed = HomeFeed(
-      store: inputs.store, authors: inputs.authors, account: session.account, mutes: rules,
-      condition: timeline?.condition, positions: inputs.positions)
+      store: inputs.store, authors: inputs.authors ?? [], account: session.account, mutes: rules,
+      condition: timeline?.condition, hashtag: timeline?.hashtag, positions: inputs.positions)
     let marks = HomeFeedMarks(before: inputs.marksBefore)
     let source = makeSource(inputs, feed: feed, marks: marks, mutes: rules)
     let run = HomeShownRun(source: source, feed: feed, marks: marks, swaps: swaps, sync: inputs.sync)
@@ -288,8 +288,8 @@ final class HomeTimelineModel {
     _ inputs: HomeTimelineInputs, feed: HomeFeed, marks: HomeFeedMarks, mutes rules: MuteRules
   ) -> HomeTimelineSource {
     let source = HomeTimelineSource(
-      authors: Set(inputs.authors), account: session.account, mutes: rules, host: .display())
-    if timeline?.condition != nil { source.narrows() }
+      authors: inputs.authors.map(Set.init), account: session.account, mutes: rules, host: .display())
+    if timeline?.condition != nil || timeline?.hashtag != nil { source.narrows() }
     if let subject = timeline?.listSubject { source.isAbout(subject) }
     source.links = session.links
     source.mutes.judge = { try? await feed.judge($0) }

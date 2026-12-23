@@ -1,0 +1,74 @@
+import HomeTimeline
+import NostrKit
+import Testing
+
+@testable import TimelineSources
+
+private typealias Fix = HomeFixtures
+
+/// A hashtag in Home's place (docs/spec.md, "Timelines"): Home's list over everybody's posts with it. The store holds
+/// Home's posts and those of other lists too.
+@MainActor @Suite(.hangCap)
+struct HomeHashtagTests {
+  typealias List = HomeNarrowTests.List
+  static let (alice, stranger, newest) = (HomeNarrowTests.alice, HomeNarrowTests.stranger, HomeNarrowTests.newest)
+
+  static func tagged(_ second: Int64, by author: PublicKey = stranger) -> Event {
+    Fix.event(author, second, tags: [["t", "nostr"]])
+  }
+
+  @Test func itShowsAnybodysPostsWithItAndNothingElse() async throws {
+    let post = Self.tagged(Self.newest - 10)
+    let list = try await List(
+      [
+        post, Self.tagged(Self.newest - 20, by: Self.alice), HomeNarrowTests.text(Self.newest),
+        HomeNarrowTests.repost(Self.newest - 1, of: post),
+      ], condition: nil, hashtag: "nostr")
+    #expect(list.posts == [Self.newest - 10, Self.newest - 20])
+    let own = Self.tagged(Self.newest + 2, by: Self.alice)
+    try await list.deliver([Self.tagged(Self.newest + 1), own, HomeNarrowTests.text(Self.newest + 3)])
+    #expect(list.posts.prefix(2) == [Self.newest + 2, Self.newest + 1])
+    #expect(list.source.unreadCount == 1, "the account's own post is not unread")
+    list.hold.distance = 0
+    await list.settle()
+    let request = try #require(list.asked.last)
+    try await list.answer([Self.tagged(request.through - 1)])
+    #expect(list.posts.last == request.through - 1)
+  }
+
+  @Test func itOpensWhereItWasLeftAndCountsOnlyItsPosts() async throws {
+    let saved = Self.tagged(Self.newest - 50_000)
+    let above = (1...900).flatMap { index -> [Event] in
+      let second = saved.createdAt + Int64(index) * 10
+      return [Self.tagged(second), HomeNarrowTests.text(second + 1)]
+    }
+    let place = HomeSavedPosition(post: saved.id, offset: 0, marker: saved.homeOrder)
+    let list = try await List([saved] + above, condition: nil, hashtag: "nostr", saved: place)
+    #expect(list.posts.contains(saved.createdAt))
+    #expect(list.source.unreadCount == 900)
+    #expect(try #require(list.source.materializer.shape.span?.total) + list.posts.count == 901)
+  }
+
+  /// Muted posts leave Home. Whoever opens the timeline of a muted hashtag came to look at it, as with its own list.
+  @Test func aMutedHashtagsPostsAreOneLineEach() async throws {
+    let rules = MuteRules([MuteItem(kind: .hashtag, value: "nostr")], account: nil, at: 0, version: 1)
+    let list = try await List([Self.tagged(Self.newest)], condition: nil, hashtag: "nostr", mutes: rules)
+    try await list.deliver([Self.tagged(Self.newest + 1)])
+    #expect(list.posts == [Self.newest + 1, Self.newest])
+    #expect(list.source.rowIDs.compactMap { list.source.post($0)?.mute } == [HomeMute.collapsed, .collapsed])
+  }
+
+  /// So with the Home of somebody muted: the others' posts are there, theirs are one line.
+  @Test func aMutedPersonsOwnPostsAreOneLineInTheirHome() async throws {
+    let rules = MuteRules([MuteItem(kind: .person, value: Self.stranger.hex)], account: nil, at: 0, version: 1)
+    let people = [Self.alice, Self.stranger]
+    let store = HomeNarrowTests.Events()
+    store.add([Fix.event(Self.alice, 20), Fix.event(Self.stranger, 10)])
+    let feed = HomeFeed(store: store, authors: people, mutes: rules)
+    let source = HomeTimelineSource(authors: Set(people), mutes: rules, host: .manual())
+    source.isAbout(.author(Self.stranger))
+    source.start(try await feed.restoringWindow().window)
+    source.tick(now: 1)
+    #expect(source.rowIDs.compactMap { source.post($0)?.mute } == [HomeMute.none, .collapsed])
+  }
+}

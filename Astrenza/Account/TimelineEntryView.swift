@@ -8,6 +8,7 @@ import TimelineSources
 /// The sorts of timelines "Edit timelines" has to ask something for.
 enum TimelineEntry: String, Identifiable {
   case words
+  case hashtag
   case person
 
   var id: Self { self }
@@ -15,6 +16,7 @@ enum TimelineEntry: String, Identifiable {
   var title: String {
     switch self {
     case .words: String(localized: "Words")
+    case .hashtag: String(localized: "Hashtag")
     case .person: String(localized: "Someone’s Home")
     }
   }
@@ -22,6 +24,7 @@ enum TimelineEntry: String, Identifiable {
   var detail: String {
     switch self {
     case .words: String(localized: "Posts with the words you choose")
+    case .hashtag: String(localized: "Everybody’s posts with a hashtag")
     case .person: String(localized: "Posts of the people somebody follows")
     }
   }
@@ -29,6 +32,7 @@ enum TimelineEntry: String, Identifiable {
   var symbol: String {
     switch self {
     case .words: "text.magnifyingglass"
+    case .hashtag: "number"
     case .person: "person.crop.circle"
     }
   }
@@ -36,6 +40,7 @@ enum TimelineEntry: String, Identifiable {
   fileprivate var prompt: String {
     switch self {
     case .words: String(localized: "Words")
+    case .hashtag: String(localized: "#hashtag")
     case .person: String(localized: "npub or name@example.com")
     }
   }
@@ -47,6 +52,12 @@ enum TimelineEntry: String, Identifiable {
         localized: """
           Shows the posts of Home whose text has all of these words. Capital letters make no difference, and a word \
           may be part of a longer one.
+          """)
+    case .hashtag:
+      String(
+        localized: """
+          Shows everybody’s posts with this hashtag on the relays you read from. You can also add it from the menu of \
+          the hashtag’s list.
           """)
     case .person:
       String(
@@ -119,10 +130,19 @@ struct TimelineEntryView: View {
     .onChange(of: text) { entered() }
   }
 
+  /// The one hashtag typed, with its "#" or without.
+  private var hashtag: String? {
+    let word = text.trimmingCharacters(in: .whitespacesAndNewlines)
+    let isMarked = word.hasPrefix("#") || word.hasPrefix("＃")
+    guard case .hashtag(let hashtag) = SearchTerm(isMarked ? word : "#\(word)") else { return nil }
+    return hashtag
+  }
+
   /// There is something to add. Whom a person's entry names is told only by a tap.
   private var isEntered: Bool {
     switch entry {
     case .words: SearchWords(text) != nil
+    case .hashtag: hashtag != nil
     case .person: !text.allSatisfy(\.isWhitespace)
     }
   }
@@ -141,6 +161,7 @@ struct TimelineEntryView: View {
     guard isEntered, lookup == nil, !SearchTerm.refusesToKeep(text) else { return }
     switch entry {
     case .words: if let words = SearchWords(text) { finish(.home(.words(words))) }
+    case .hashtag: if let hashtag { finish(.own(.hashtag(hashtag))) }
     case .person: addPerson()
     }
   }

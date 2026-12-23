@@ -325,6 +325,8 @@ The first thing after the first release. An account opened with an npub stays re
   - **links**: posts with a web link that is neither;
   - **reposts**: reposts only;
   - **words**: posts whose text has all the words typed, as the search on this device finds them;
+  - **a hashtag**: everybody's posts with it on the account's own read relays, as the hashtag's list has them. Also "Add to
+    timelines" in the menu of that list;
   - **someone else's Home**: the posts and reposts of the people that person follows, from the relays those write to.
     Also "Add their Home to timelines" in the menu of a profile.
 - A repost counts as what it reposts for media, links and words.
@@ -338,7 +340,8 @@ The first thing after the first release. An account opened with an npub stays re
 **Chosen here:**
 
 - A new timeline is named after what it shows until the user names it, and there can be several of one sort. Adding one
-  does not show it. Deleting asks nothing, since no post goes with it; when the shown one is deleted, Home shows.
+  does not show it; one added from a profile or a hashtag's list says where it is and offers to show it, and is added
+  once. Deleting asks nothing, since no post goes with it; when the shown one is deleted, Home shows.
 - A timeline that was never opened starts at its newest post and follows, as an account's first launch does.
 - Only the shown timeline is kept up to date. Another one takes in what came meanwhile when it is chosen, above the place
   where it was left. One with posts of its own then asks the relays for them; its streams end when it is left.
@@ -359,7 +362,10 @@ The first thing after the first release. An account opened with an npub stays re
   timelines" says so. Their list is asked for when the timeline opens and at a pull, but not again within 15 minutes.
 - For a followed person without a relay list the domain of their verified address is not asked, as it is for the people
   the account follows itself.
-- The timeline of somebody muted has their posts as single lines, as their profile does.
+- A hashtag reads the first 8 of the account's read relays, 3 on mobile data, and what is missing on any of them is a
+  gap, since anybody may have written anywhere. A rare one is read a day at a time, so its last row soon waits for a tap
+  as described above. An author's deletion of a post cannot be asked for by its hashtag.
+- The timeline of somebody or of a hashtag that is muted has the muted posts as single lines, as their own list does.
 - A timeline of a sort this version does not know, made by a later one, is kept and not shown.
 
 ## Mutes

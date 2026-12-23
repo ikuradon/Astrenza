@@ -109,7 +109,7 @@ final class AccountSession {
     let stored = await sync.storedEventsCountingMarks()
     let authors = if let own { await own.authors() } else { await sync.homeAuthors() }
     await mutes.load()
-    guard isCurrent(sync), let authors else { return nil }
+    guard isCurrent(sync), authors != nil || timeline?.hashtag != nil else { return nil }
     return HomeTimelineInputs(
       sync: own ?? sync, authors: authors, events: stored.events, marksBefore: stored.marksBefore,
       store: try backend.timelineStore(for: account),
@@ -316,7 +316,8 @@ struct HomeTimelineInputs: Sendable {
   /// The sync whose stored events `events` lists: a pull refreshes this one, whose refresh marks the end of what it
   /// stored in `events`, also while a restart's new sync waits for its discovery.
   let sync: any TimelinePosts
-  let authors: [PublicKey]
+  /// `nil`: anybody's posts with the timeline's hashtag.
+  let authors: [PublicKey]?
   let events: AsyncStream<[Event]>
   /// The refresh marks the sync sent before `events` (`StoredEvents.marksBefore`).
   let marksBefore: Int

@@ -122,6 +122,46 @@ struct TimelineSwitchTests {
     #expect(other.listed.isEmpty, "another account has its own")
   }
 
+  // MARK: A hashtag
+
+  /// Anybody's posts with it, on a timeline that is Home in everything else; what it stored stays out of Home.
+  @Test func aHashtagTakesHomesPlaceAndItsPostsStayOutOfHome() async throws {
+    let bob = TestSigner(label: "switch-bob")
+    let tagged = { (second: Int64) in bob.sign(createdAt: second, kind: 1, tags: [["t", "nostr"]], content: "tagged") }
+    let store = RecordingStore([note(1_000), tagged(900), tagged(700)])
+    backend.timelineStore = store
+    let (tabs, sync) = try await tabs()
+    tabs.timelines.addAndAnnounce(.hashtag("nostr"))
+    tabs.timelines.addAndAnnounce(.hashtag("nostr"))
+    #expect(tabs.timelines.listed.count == 1)
+    tabs.timelines.show(tabs.timelines.listed.first?.id)
+    #expect(tabs.timelines.title == "#nostr")
+    let run = Task { await tabs.runHome() }
+    defer { run.cancel() }
+    await eventually { await sync.opened.count == 1 }
+    let own = try #require(await sync.opened.first)
+    await own.find(nil)
+    let list = try await list(tabs)
+    #expect(posts(list) == [900, 700])
+    let live = [tagged(1_200), note(1_300)]
+    store.add(live)
+    await sync.store(live)
+    await eventually {
+      list.tick(now: 2)
+      return posts(list) == [1_200, 900, 700]
+    }
+    list.readingAnchor = TimelineAnchor(rowID: HomeTimelineSource.rowID(tagged(700).id), offset: -5)
+
+    tabs.timelines.show(nil)
+    let home = try await self.list(tabs, after: list)
+    #expect(posts(home) == [1_300, 1_000])
+    #expect(await own.isClosed)
+    tabs.timelines.show(tabs.timelines.listed.first?.id)
+    await eventually { await sync.opened.count == 2 }
+    await sync.opened.last?.find(nil)
+    #expect(try await self.list(tabs, after: home).pendingRestore == list.readingAnchor)
+  }
+
   // MARK: Somebody else's Home
 
   /// Bob, whom the account does not follow, follows Alice, whom it does, and Carol. What the second sync stored stays

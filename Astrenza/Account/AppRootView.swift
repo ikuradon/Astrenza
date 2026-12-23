@@ -167,7 +167,8 @@ extension View {
           switch tabs.screen(for: route) {
           case .profile(let model): ProfileView(model: model, timelines: tabs.timelines)
           case .post(let model): PostDetailView(model: model)
-          case .hashtag(let model, let hashtag): HashtagView(model: model, hashtag: hashtag)
+          case .hashtag(let model, let hashtag):
+            HashtagView(model: model, hashtag: hashtag, timelines: tabs.timelines)
           case nil: EmptyView()
           }
         }
