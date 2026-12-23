@@ -26,6 +26,14 @@ public struct HomeMuteVerdict: Hashable, Sendable {
   }
 }
 
+/// A post read and left out for a mute.
+public struct HomeHiddenPost: Hashable, Sendable {
+  public let order: HomeOrder
+  public let author: PublicKey
+
+  init(_ post: HomePost) { (order, author) = (post.order, post.author) }
+}
+
 extension MuteRules {
   public func verdict(on events: [Event]) -> HomeMuteVerdict {
     HomeMuteVerdict(ids: muted(among: events), version: version)
@@ -54,8 +62,28 @@ extension HomeMaterializer {
   public var heldNotes: [EventID] { Set(posts.keys).union(targets.keys).sorted() }
 
   /// The newest and the oldest post this list read, those it leaves out for a mute included.
-  public var newestRead: HomeOrder? { [hidden.values.min(), order.first].compactMap(\.self).min() }
-  public var oldestRead: HomeOrder? { [hidden.values.max(), order.last].compactMap(\.self).max() }
+  public var newestRead: HomeOrder? { [hidden.values.map(\.order).min(), order.first].compactMap(\.self).min() }
+  public var oldestRead: HomeOrder? { [hidden.values.map(\.order).max(), order.last].compactMap(\.self).max() }
+
+  /// Every post read that a mute leaves out, also one whose row waits to go; not those their authors deleted.
+  public var leftOut: [HomeHiddenPost] {
+    hidden.filter { deletions[$0]?.contains($1.author) != true }.map(\.value)
+      + posts.filter { leaves($0.key) }.map { HomeHiddenPost($0.value) }
+  }
+
+  /// `muted` are the muted ones among `events`, whatever was known of these before: a note no row or card shows is
+  /// judged only when it is read again. `nil`: nobody judged them, so what is known stands.
+  mutating func take(_ muted: Set<EventID>?, on events: [Event]) {
+    guard let muted else { return }
+    if !mutedNotes.isEmpty { for event in events { mutedNotes.remove(event.id) } }
+    mutedNotes.formUnion(muted)
+  }
+
+  /// A verdict by older rules than the last: it counts only for the notes this list does not hold, which it leaves out
+  /// rather than show and take away again. The others were judged since.
+  public mutating func presume(_ muted: Set<EventID>) {
+    mutedNotes.formUnion(muted.filter { posts[$0] == nil && targets[$0] == nil })
+  }
 
   /// `post` as this list takes it: collapsed when it is muted, or `nil` where muted posts are left out.
   mutating func taken(_ post: HomePost) -> HomePost? {
@@ -63,7 +91,7 @@ extension HomeMaterializer {
     hidden[post.id] = nil
     guard isMuted(post) else { return post }
     guard collapsesMuted else {
-      hidden[post.id] = post.order
+      hidden[post.id] = HomeHiddenPost(post)
       return nil
     }
     post.mute = .collapsed
@@ -73,7 +101,7 @@ extension HomeMaterializer {
   /// A muted post without a row goes: it is no accepted post any more. Not `removed`, which is for good.
   mutating func hide(_ id: EventID) -> HomeOrder? {
     guard leaves(id), let post = posts.removeValue(forKey: id) else { return nil }
-    hidden[id] = post.order
+    hidden[id] = HomeHiddenPost(post)
     if let index = order.firstIndex(of: post.order) { order.remove(at: index) }
     for note in [post.card?.id, post.repostedPost?.card?.id].compactMap(\.self) {
       waitingCards[note]?.remove(id)

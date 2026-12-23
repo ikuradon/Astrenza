@@ -24,13 +24,29 @@ extension HomeTimelineSource {
   /// The mutes changed. What shows dims once it was judged; it leaves, and posts come back, at the next pull.
   public func setMutes(_ rules: MuteRules) {
     mutes.rules = rules
+    // What loads on the profile of a person muted now is one line each already. Only a pull ends that.
+    if mutesOwner { materializer.collapsesMuted = true }
     judgeHeld()
   }
 
-  /// A verdict of other rules than the list has now came with its events (rules set while a read ran): everything held is
+  /// The person whose profile this list is on is muted.
+  private var mutesOwner: Bool { (profile?.row.header.author).map(mutes.rules.people.contains) ?? false }
+
+  /// The verdict that came with some events, as the materializer takes it: one by the rules the list has now replaces
+  /// what was known of them, one by other rules (set while a read ran) does not.
+  func ruling(_ verdict: HomeMuteVerdict?) -> Set<EventID>? {
+    guard let verdict, verdict.version != mutes.rules.version else { return verdict?.ids }
+    materializer.presume(verdict.ids)
+    return nil
+  }
+
+  /// Every read's events were taken with their verdict. One by other rules than the list has now: everything held is
   /// judged again. Here, for every read alike, not where each is made.
   func check(_ verdict: HomeMuteVerdict?) {
-    if let verdict, verdict.version != mutes.rules.version { judgeHeld() }
+    guard let verdict else { return }
+    // The posts it left out no longer count (`requestRangeCount()`).
+    if !verdict.ids.isEmpty { unread.rangeTouched() }
+    if verdict.version != mutes.rules.version { judgeHeld() }
   }
 
   private func judgeHeld() {
@@ -66,12 +82,15 @@ extension HomeTimelineSource {
   /// not shown; the one shown pulls (`refresh()`).
   public func pullMutes() async {
     if let rules = mutes.atPull?(), rules.version > mutes.rules.version { mutes.rules = rules }
-    // It judges everything, by the newest rules.
-    mutes.judging?.cancel()
-    if let author = profile?.row.header.author {
-      materializer.collapsesMuted = mutes.rules.people.contains(author)
-    }
-    await judge(hidden: materializer.hidden.keys.sorted())
+    // It judges everything, by the newest rules: again when they changed meanwhile, since only a pull judges what is
+    // hidden.
+    var judged: Int
+    repeat {
+      judged = mutes.rules.version
+      mutes.judging?.cancel()
+      if profile != nil { materializer.collapsesMuted = mutesOwner }
+      await judge(hidden: materializer.hidden.keys.sorted())
+    } while !Task.isCancelled && judged != mutes.rules.version
     settleMutes()
   }
 

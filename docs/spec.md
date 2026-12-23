@@ -253,6 +253,7 @@ The first thing after the first release. An account opened with an npub stays re
   a locked device until it is unlocked, only the public part counts, and Settings say so.
 - Somebody that list mutes cannot be unmuted here. The app says so.
 - Posts muted for anything but their author still count in the unread pill until they are loaded.
+- A gap marker counts muted people like everybody else, so a tap on one can bring nothing to see.
 
 ## After the first release
 

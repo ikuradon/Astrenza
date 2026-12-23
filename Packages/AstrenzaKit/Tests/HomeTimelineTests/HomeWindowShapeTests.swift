@@ -66,8 +66,8 @@ struct HomeWindowShapeTests {
     }
   }
 
-  /// The tail faces the oldest accepted post, not the cursor past it: a post between them is appended at once while
-  /// the tail is exhausted, and gets no row while it is unloaded.
+  /// The tail faces the oldest accepted post, not the cursor past it: a post between them is appended at once, also
+  /// while the tail is unloaded, whose next read starts below the cursor and would never find it.
   @Test(arguments: [false, true])
   func aPostBetweenTheOldestShownAndTheCursorLandsInTheTail(cut: Bool) {
     var home = HomeMaterializer(authors: [alice.publicKey, bob.publicKey])
@@ -77,8 +77,8 @@ struct HomeWindowShapeTests {
     let between = note(alice, 200)
     let update = home.ingest([between])
     #expect(update.late.isEmpty)
-    #expect(update.appended == (cut ? [] : [between.id]))
-    #expect(update.tailTouched == cut)
+    #expect(update.appended == [between.id] && !update.tailTouched)
+    #expect(home.shape.top.lower == order(gone) && home.closed == cut)
   }
 
   /// A page of only author-deleted posts read below an unloaded tail moves the tail's cursor, so the next read starts

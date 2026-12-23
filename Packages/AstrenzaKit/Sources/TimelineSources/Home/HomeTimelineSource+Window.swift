@@ -205,7 +205,7 @@ extension HomeTimelineSource {
     let hidden = Set(reportedGaps.map(\.lowerBound)).subtracting(visibleGaps().keys)
     let update = materializer.applyRead(
       of: .span, page: read.page, context: read.context, reachedEnd: read.reachedEnd, remaining: read.remaining,
-      muted: read.muted.ids)
+      muted: ruling(read.muted))
     let exposed =
       mutant == .scanExposedGapsLate
       ? [] : visibleGaps().keys.filter { hidden.contains($0) && indexByID[gapRowID(lowerBound: $0)] == nil }.sorted()
@@ -289,7 +289,11 @@ extension HomeTimelineSource {
 
   /// Asks for the unread range's count when the range changed or a batch touched it, once per tick.
   func requestRangeCount() {
-    guard let rangeCountRequested, let request = unread.takeRangeCountRequest() else { return }
+    guard let rangeCountRequested, var request = unread.takeRangeCountRequest() else { return }
+    // The store's count leaves out the account and the muted people itself, and reads no text for the other mutes.
+    request.leftOut = materializer.leftOut.count { post in
+      request.range.contains(post.order) && post.author != account && !mutes.rules.people.contains(post.author)
+    }
     rangeCountRequested(request)
   }
 

@@ -85,8 +85,7 @@ extension HomeMaterializer {
 
   /// A stored post the sync delivered: a top insert, a late insert, appended below an exhausted tail (until the row
   /// cap closes it), or no row: in the span, below an unloaded tail or below the append floor it is left to the read of
-  /// that part, and parked while one runs. A muted one gets none either where they are left out (`taken`); one that
-  /// comes back was read already, so it is never left to a read again.
+  /// that part, and parked while one runs. A muted one gets none either where they are left out (`taken`).
   mutating func accept(_ event: Event, bounds: Bounds, batch: [EventID: Event], _ update: inout HomeUpdate) {
     guard posts[event.id] == nil, !removed.contains(event.id), includesReplies || !Self.isReply(event),
       let post = HomePost(event: event)
@@ -108,19 +107,22 @@ extension HomeMaterializer {
     }
   }
 
-  /// A post below the lowest stretch (`accept`).
+  /// A post below the oldest accepted one (`accept`). It is left to the next read of the tail only when that read would
+  /// find it: not above the read cursor, which can be far below the oldest post shown (the posts read last were muted or
+  /// deleted), and not when it was read already and comes back from a mute.
   private mutating func acceptBelow(
     _ event: Event, _ post: HomePost, batch: [EventID: Event], _ update: inout HomeUpdate
   ) {
-    let returns = hidden[event.id] != nil
+    let aboveCursor = shape.lowest.lower.map { !($0 < post.order) } ?? false
+    let isRead = aboveCursor || hidden[event.id] != nil
     let belowFloor = shape.tail.appendFloor.map { post.createdAt < $0 } ?? false
-    guard returns || (!closed && !belowFloor) else {
+    guard isRead || (!closed && !belowFloor) else {
       update.tailTouched = true
       park(event, batch: batch, in: .tail)
       return
     }
     guard let post = taken(post) else { return }
-    guard returns || order.count < rowCap else {
+    guard isRead || order.count < rowCap else {
       shape.tail.state = .unloaded
       update.appendsGap = true
       update.tailTouched = true
@@ -180,7 +182,7 @@ extension HomeMaterializer {
   public mutating func start(_ read: HomeWindowRead) -> [HomeRow] {
     var update = HomeUpdate()
     var resolved = Set<EventID>()
-    mutedNotes.formUnion(read.muted.ids)
+    take(read.muted.ids, on: read.newest + read.around + read.context)
     let batch = applyContext(read.context + read.newest + read.around, &update, &resolved)
     for event in candidates(read.newest + read.around) { load(event, batch: batch, &update) }
     let newestEdge = readCursor(read.newest, toward: .older)
@@ -252,10 +254,10 @@ extension HomeMaterializer {
   /// read's cursor moves past every post the page returned, accepted or not, and every parked post it loaded.
   public mutating func applyRead(
     of part: HomeWindowPart, page: [Event], context: [Event] = [], reachedEnd: Bool, remaining: Int = 0,
-    muted: Set<EventID> = []
+    muted: Set<EventID>? = nil
   ) -> HomeUpdate {
     var update = HomeUpdate()
-    mutedNotes.formUnion(muted)
+    take(muted, on: page + context)
     guard let read = shape.read(of: part) else { return update }
     shape.setRead(nil, of: part)
     var resolved = Set<EventID>()
