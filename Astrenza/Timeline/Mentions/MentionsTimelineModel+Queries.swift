@@ -30,8 +30,6 @@ enum MentionAnswer: Equatable {
 /// store's coverage of that relay, so one that is slow, down or not asked on mobile data is asked later for what it was
 /// not asked for, however far the others are, and a question that was cut goes on where it stopped.
 extension MentionsTimelineModel {
-  static let relayLimit = 8
-  static let mobileRelayLimit = 3
   /// Pages one question may take, and the questions for a look and for a stretch of older entries, on each relay.
   private static let pages = 10
   private static let lookQuestions = 12
@@ -49,7 +47,7 @@ extension MentionsTimelineModel {
     var (wasReady, wasSettled) = (false, false)
     for await state in await sync.states() {
       guard self.sync === sync else { return }
-      let limit = state.mobileData ? Self.mobileRelayLimit : Self.relayLimit
+      let limit = state.mobileData ? QueryPlanner.mobileDataOwnRelayLimit : QueryPlanner.ownRelayLimit
       let known = Set(relays)
       relays = Array((state.discovery.account?.inboxRelays ?? []).prefix(limit))
       let ready = state.paused == nil && !relays.isEmpty

@@ -121,8 +121,9 @@ public protocol TimelineSource: AnyObject {
   func jumpToNewest()
   /// Whether the list follows the newest post while the user rests at its top (Home; no other list does).
   var followsNewest: Bool { get }
-  /// The list opens without a place to come back to (an account's first launch): it follows the newest post from the
-  /// start, until the user moves it.
+  /// The list opens without a place to come back to (an account's first launch, a list that is no Home): it follows the
+  /// newest post from the start, until the user moves it. One that does not follow (`followsNewest`) stops when this
+  /// ends.
   var opensAtNewest: Bool { get }
   /// The user went to the top of the list, or the list followed a new post there: every post counts as read.
   func reachedNewest()

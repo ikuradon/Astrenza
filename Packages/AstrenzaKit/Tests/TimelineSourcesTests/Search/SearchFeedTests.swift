@@ -1,0 +1,156 @@
+import Foundation
+import HomeTimeline
+import NostrKit
+import NostrTestSupport
+import StoreCore
+import Testing
+
+@testable import TimelineSources
+
+/// What a search finds in the store, and what its screen keeps of it (docs/spec.md, "Search and hashtags").
+@MainActor @Suite(.hangCap)
+struct SearchFeedTests {
+  typealias Store = PostThreadSourceTests.SharedStore
+  nonisolated static let me = TestSigner(label: "search-me")
+  nonisolated static let alice = TestSigner(label: "search-alice")
+  nonisolated static let bob = TestSigner(label: "search-bob")
+  nonisolated static let carol = TestSigner(label: "search-carol")
+
+  static func note(_ second: Int64, _ text: String, by author: TestSigner = alice) -> Event {
+    author.sign(createdAt: second, kind: 1, content: text)
+  }
+
+  static func profile(_ second: Int64, _ content: String, by author: TestSigner) -> Event {
+    author.sign(createdAt: second, kind: 0, content: content)
+  }
+
+  static func words(_ text: String) throws -> SearchWords { try #require(SearchWords(text)) }
+
+  // MARK: People
+
+  /// By name, display name or address, without case or width; the followed first, then whose name begins so.
+  @Test func peopleAreFoundByWhatTheyAreCalled() async throws {
+    let feed = SearchFeed(
+      store: Store([
+        Self.profile(100, #"{"name":"old name"}"#, by: Self.alice),
+        Self.profile(200, #"{"name":"al","display_name":"Ａｌｉｃｅ Example"}"#, by: Self.alice),
+        Self.profile(100, #"{"name":"not alice"}"#, by: Self.bob),
+        Self.profile(100, #"{"name":"carol","nip05":"alice@example.com"}"#, by: Self.carol),
+      ]))
+    func found(_ text: String, follows: Set<PublicKey> = []) async throws -> [PublicKey] {
+      try await feed.people(Self.words(text), follows: follows).map(\.id)
+    }
+    #expect(Set(try await found("ALICE").prefix(2)) == [Self.alice.publicKey, Self.carol.publicKey])
+    #expect(try await found("alice", follows: [Self.bob.publicKey]).first == Self.bob.publicKey)
+    #expect(Set(try await found("@alice exam")) == [Self.alice.publicKey, Self.carol.publicKey])
+    #expect(try await found("old").isEmpty, "a newer profile replaced it")
+
+    await feed.learn([Self.profile(300, #"{"name":"dora"}"#, by: Self.carol)])
+    #expect(try await found("dora") == [Self.carol.publicKey])
+    #expect(try await found("example.com").isEmpty)
+  }
+
+  // MARK: Posts
+
+  /// Posts that hold every word, newest first, page by page over the steps the store is read in, each once.
+  @Test func postsAreFoundThroughTheWholeStore() async throws {
+    let far = SearchFeed.step * 2 + 40
+    var events = (0..<far).map { Self.note(Int64(10_000 - $0), "synthetic post \($0)") }
+    let matching = (0..<30).map { Self.note(Int64(2_000 - $0), "Tea in KYOTO, no. \($0)", by: Self.bob) }
+    events +=
+      matching + [Self.note(20_000, "Kyoto alone"), Self.bob.sign(createdAt: 20_001, kind: 7, content: "tea kyoto")]
+    let feed = SearchFeed(store: Store(events))
+    let first = try await feed.posts(Self.words("kyoto tea"))
+    #expect(first.page.events == Array(matching.prefix(SearchFeed.pageLimit)))
+    let next = try #require(first.next)
+    let second = try await feed.posts(Self.words("kyoto tea"), below: next)
+    #expect(second.page.events == Array(matching.dropFirst(SearchFeed.pageLimit)))
+    #expect(second.next == nil)
+  }
+
+  /// A read ends after a few steps with what it found, and the next one goes on from there: nobody waits for the whole
+  /// store to see the first posts.
+  @Test func aFewPostsComeBeforeTheWholeStoreIsRead() async throws {
+    let far = SearchFeed.step * SearchFeed.stepLimit
+    let first = Self.note(20_000, "tea now")
+    let last = Self.note(100, "tea long ago")
+    let feed = SearchFeed(
+      store: Store([first] + (0..<far).map { Self.note(Int64(10_000 - $0), "synthetic post \($0)") } + [last]))
+    let found = try await feed.posts(Self.words("tea"))
+    #expect(found.page.events == [first])
+    let next: TimelineCursor = try #require(found.next)
+    let rest = try await feed.posts(Self.words("tea"), below: next, limit: 19)
+    #expect(rest.page.events == [last] && rest.next == nil)
+  }
+
+  /// Neither what the account muted nor what its author deleted shows, wherever it was found.
+  @Test func mutedAndDeletedPostsAreLeftOut() async throws {
+    let posts = [
+      Self.note(400, "word from somebody muted", by: Self.bob), Self.note(300, "word with spoiler"),
+      Self.note(200, "word taken back"), Self.note(100, "word that stays"),
+    ]
+    let deletion = Self.alice.sign(createdAt: 500, kind: 5, tags: [["e", posts[2].id.hex]], content: "")
+    let rules = MuteRules(
+      [MuteItem(kind: .person, value: Self.bob.publicKey.hex), MuteItem(kind: .word, value: "spoiler")],
+      account: Self.me.publicKey, at: 0, version: 1)
+    let feed = SearchFeed(store: Store(posts + [deletion]), mutes: rules)
+    #expect(try await feed.posts(Self.words("word")).page.events == [posts[3]])
+    #expect(try await feed.shown(posts).events == [posts[3]], "a relay's finds")
+  }
+
+  /// Relays' finds stay in the order they came, a later relay's below, a post listed already only once; what is muted
+  /// afterwards dims where it is.
+  @Test func laterFindsAppend() async throws {
+    let posts = (1...4).map { Self.note(Int64($0) * 100, "word \($0)", by: $0 == 2 ? Self.bob : Self.alice) }
+    let feed = SearchFeed(store: Store(posts))
+    let source = SearchSource()
+    source.append(stored: try await feed.shown([posts[3]]))
+    source.append(found: try await feed.shown([posts[0], posts[3], posts[1]]))
+    source.append(found: try await feed.shown([posts[2], posts[0]]))
+    #expect(source.stored == [posts[3].id])
+    #expect(source.found == [posts[0], posts[1], posts[2]].map(\.id))
+
+    source.setMutes(
+      MuteRules(
+        [MuteItem(kind: .person, value: Self.bob.publicKey.hex)], account: Self.me.publicKey, at: 0, version: 1))
+    source.receive(try await feed.judge(source.muteRequest))
+    #expect(source.post(posts[1].id)?.mute == .dimmed)
+    #expect(source.post(posts[0].id)?.mute == HomeMute.none)
+
+    source.clear()
+    #expect(source.found.isEmpty && source.post(posts[0].id) == nil)
+  }
+
+  // MARK: A hashtag's list
+
+  /// The stored posts with the tag as NIP-24 has it written, whoever wrote them; no other post of a page or a batch.
+  @Test func aHashtagListsItsPosts() async throws {
+    let tagged = Self.alice.sign(createdAt: 300, kind: 1, tags: [["t", "nostr"]], content: "about #Nostr")
+    let other = Self.bob.sign(createdAt: 200, kind: 1, tags: [["t", "other"]], content: "about #other")
+    let subject = PostListSubject.hashtag("nostr")
+    let feed = ProfileFeed(store: Store([tagged, other]), subject: subject)
+    let page = try await feed.posts(since: nil)
+    #expect(page.events == [tagged])
+    #expect(subject.holds(tagged) && !subject.holds(other))
+    let source = HomeTimelineSource(hashtag: "nostr", host: .manual())
+    source.start(page.events, context: page.context, cut: false, muted: page.muted)
+    source.tick(now: 1)
+    #expect(source.rows.map(\.id) == [HomeTimelineSource.rowID(tagged.id), HomeTimelineSource.gapRowID])
+  }
+
+  /// Whoever opens a muted hashtag came to look at it: its posts are there, each as one line.
+  @Test func aMutedHashtagStillOpens() async throws {
+    let tagged = Self.alice.sign(createdAt: 300, kind: 1, tags: [["t", "nostr"]], content: "about #Nostr")
+    let rules = MuteRules(
+      [MuteItem(kind: .hashtag, value: "Nostr")], account: Self.me.publicKey, at: 0, version: 1)
+    let page = try await ProfileFeed(store: Store([tagged]), subject: .hashtag("nostr"), mutes: rules).posts(since: nil)
+    let source = HomeTimelineSource(hashtag: "nostr", mutes: rules, host: .manual())
+    source.start(page.events, context: page.context, cut: false, muted: page.muted)
+    source.tick(now: 1)
+    guard case .post(let post)? = source.rows.first?.content else {
+      Issue.record("no post")
+      return
+    }
+    #expect(post.mute == .collapsed)
+  }
+}

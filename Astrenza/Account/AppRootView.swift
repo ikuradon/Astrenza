@@ -87,31 +87,12 @@ struct AccountTabs: View {
 
   var body: some View {
     TabView(selection: $tabs.selection) {
-      Tab("Home", systemImage: "house", value: AccountTabsModel.Tab.home) {
-        NavigationStack(path: $tabs.homePath) {
-          HomeView(app: app, tabs: tabs)
-            .pushedScreens(tabs, on: .home)
-        }
+      ForEach(app.tabOrder.tabs, id: \.self) { tab in
+        Tab(tab.title, systemImage: tab.symbol, value: tab) { screen(of: tab) }
+          .badge(badge(of: tab).map { Text(verbatim: $0) })
+          // The badge alone is not read out.
+          .accessibilityValue(badge(of: tab).map { spoken($0, of: tab) } ?? Text(verbatim: ""))
       }
-      Tab("Mentions", systemImage: "at", value: AccountTabsModel.Tab.mentions) {
-        NavigationStack(path: $tabs.mentionsPath) {
-          MentionsView(model: tabs.mentions, isCovered: !tabs.mentionsPath.isEmpty)
-            .pushedScreens(tabs, on: .mentions)
-        }
-      }
-      .badge(tabs.mentions.badge.map { Text(verbatim: $0) })
-      // The badge alone is not read out.
-      .accessibilityValue(tabs.mentions.badge.map { Text("\($0) new") } ?? Text(verbatim: ""))
-      Tab("Profile", systemImage: "person.crop.circle", value: AccountTabsModel.Tab.profile) {
-        NavigationStack(path: $tabs.profilePath) {
-          ProfileView(model: tabs.profile)
-            .pushedScreens(tabs, on: .profile)
-        }
-      }
-      Tab("Settings", systemImage: "gearshape", value: AccountTabsModel.Tab.settings) {
-        NavigationStack { SettingsView(app: app, model: tabs.settings) }
-      }
-      .badge(tabs.session.writer.notSent.count)
     }
     .environment(\.timelineOpenMedia, TimelineOpenMedia { [viewer] in viewer.item = $0 })
     .overlay { MediaViewerOverlay(presenter: viewer) }
@@ -124,17 +105,59 @@ struct AccountTabs: View {
     .task(id: tabs.homeRunKey) {
       async let home: Void = tabs.runHome()
       async let mentions: Void = tabs.runMentions()
+      async let search: Void = tabs.runSearch()
       async let profile: Void = tabs.runProfile()
       async let pushed: Void = tabs.runPushed()
       async let mutes: Void = tabs.runMutes()
-      _ = await (home, mentions, profile, pushed, mutes)
+      _ = await (home, mentions, search, profile, pushed, mutes)
     }
+  }
+
+  @ViewBuilder private func screen(of tab: AccountTabsModel.Tab) -> some View {
+    switch tab {
+    case .home:
+      NavigationStack(path: $tabs.homePath) {
+        HomeView(app: app, tabs: tabs)
+          .pushedScreens(tabs, on: .home)
+      }
+    case .mentions:
+      NavigationStack(path: $tabs.mentionsPath) {
+        MentionsView(model: tabs.mentions, isCovered: !tabs.mentionsPath.isEmpty)
+          .pushedScreens(tabs, on: .mentions)
+      }
+    case .search:
+      NavigationStack(path: $tabs.searchPath) {
+        SearchView(model: tabs.search)
+          .pushedScreens(tabs, on: .search)
+      }
+    case .profile:
+      NavigationStack(path: $tabs.profilePath) {
+        ProfileView(model: tabs.profile)
+          .pushedScreens(tabs, on: .profile)
+      }
+    case .settings:
+      NavigationStack { SettingsView(app: app, model: tabs.settings) }
+    }
+  }
+
+  private func badge(of tab: AccountTabsModel.Tab) -> String? {
+    switch tab {
+    case .mentions: return tabs.mentions.badge
+    case .settings:
+      let notSent = tabs.session.writer.notSent.count
+      return notSent > 0 ? "\(notSent)" : nil
+    case .home, .search, .profile: return nil
+    }
+  }
+
+  private func spoken(_ badge: String, of tab: AccountTabsModel.Tab) -> Text {
+    tab == .settings ? Text("\(badge) not sent") : Text("\(badge) new")
   }
 }
 
 extension View {
-  /// A row's author opens their profile on `tab`'s navigation stack and a post its detail, and a pushed screen opens
-  /// more the same way.
+  /// A row's author opens their profile on `tab`'s navigation stack, a post its detail and a hashtag its list, and a
+  /// pushed screen opens more the same way.
   func pushedScreens(_ tabs: AccountTabsModel, on tab: AccountTabsModel.Tab) -> some View {
     opensScreens(tabs, on: tab)
       // Home has a place for it beside its button.
@@ -144,6 +167,7 @@ extension View {
           switch tabs.screen(for: route) {
           case .profile(let model): ProfileView(model: model)
           case .post(let model): PostDetailView(model: model)
+          case .hashtag(let model, let hashtag): HashtagView(model: model, hashtag: hashtag)
           case nil: EmptyView()
           }
         }
@@ -155,5 +179,6 @@ extension View {
   private func opensScreens(_ tabs: AccountTabsModel, on tab: AccountTabsModel.Tab) -> some View {
     environment(\.timelineOpenAuthor, TimelineOpenAuthor { tabs.open($0, on: tab) })
       .environment(\.timelineOpenNote, TimelineOpenNote { tabs.open(post: $0, on: tab) })
+      .environment(\.timelineOpenHashtag, TimelineOpenHashtag { tabs.open(hashtag: $0, on: tab) })
   }
 }

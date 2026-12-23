@@ -133,7 +133,7 @@ struct ProfileTimelineModelCoverageTests {
       #expect(model.holesToLoad.isEmpty && !model.holeRunning)
     } else {
       await eventually { model.endsHandled == 2 }
-      let hole = ProfileTimelineModel.postsSpec(alice.publicKey, since: 2001, until: 2499)
+      let hole = PostListSubject.author(alice.publicKey).spec(since: 2001, until: 2499)
       #expect(await sync.postQueries.last == hole)
     }
   }
@@ -169,7 +169,7 @@ struct ProfileTimelineModelCoverageTests {
     let replies = try #require(model.replies)
     replies.readerComes(near: try #require(replies.row(at: 200)), now: clock.now)
     await eventually { model.endsHandled == 2 && replies.row(at: 500) != nil }
-    #expect(await sync.postQueries.last == ProfileTimelineModel.postsSpec(alice.publicKey, until: 900))
+    #expect(await sync.postQueries.last == PostListSubject.author(alice.publicKey).spec(until: 900))
     #expect(rows(model) == ["950", "900", "500", "200", "100"])
   }
 

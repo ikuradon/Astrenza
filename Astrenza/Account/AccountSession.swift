@@ -128,6 +128,9 @@ final class AccountSession {
 
   func mentionMarks() throws -> any MentionMarkStore { try backend.mentionMarks(for: account) }
 
+  /// Whom a NIP-05 address names, asked from its domain.
+  func lookUp(address: String) async throws(AccountEntry.Failure) -> PublicKey { try await backend.resolve(address) }
+
   /// A pull to refresh in any list: mutes that ended by now end at once, and the account's list from other apps is asked
   /// for again. Returns the rules now; a newer list reaches the timelines through `mutes.updates()`.
   @discardableResult
@@ -136,11 +139,11 @@ final class AccountSession {
     return mutes.recompile()
   }
 
-  /// Nothing else asks for the mute list (NIP-51, kind 10000) and the picture servers (kind 10063). The store keeps the
-  /// newest of each, whatever a relay sends.
+  /// Nothing else asks for the mute list (NIP-51, kind 10000), the relays the account searches on (kind 10007) and the
+  /// picture servers (kind 10063). The store keeps the newest of each, whatever a relay sends.
   private func askForOwnLists(isPull: Bool = false) {
     let sync = sync
-    let kinds = [MuteItem.listKind, PictureServer.listKind]
+    let kinds = [MuteItem.listKind, RelayLists.searchListKind, PictureServer.listKind]
     let spec = QuerySpec(authors: [account], kinds: kinds, pages: 1, recordsCoverage: false)
     ownListsQuery?.cancel()
     ownListsQuery = Task { [weak self] in
@@ -161,14 +164,14 @@ final class AccountSession {
     await sync.stop()
   }
 
-  /// Saves the settings. A changed mobile data mode applies at once; any other change restarts the sync with them
-  /// (from the stored discovery snapshot with discovery in the background, else discovery first; then the home sync if
-  /// it ran).
+  /// Saves the settings. A changed mobile data mode applies at once, and the sync does not read the relay searches go
+  /// to; any other change restarts the sync with them (from the stored discovery snapshot with discovery in the
+  /// background, else discovery first; then the home sync if it ran).
   func apply(_ new: SyncSettings) async throws {
     try backend.save(new, for: account)
-    var sameMode = new
-    sameMode.mobileDataMode = settings.mobileDataMode
-    let restart = sameMode != settings
+    var unread = new
+    (unread.mobileDataMode, unread.searchRelay) = (settings.mobileDataMode, settings.searchRelay)
+    let restart = unread != settings
     settings = new
     if restart {
       await restartSync()

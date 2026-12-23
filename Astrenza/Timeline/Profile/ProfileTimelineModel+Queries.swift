@@ -50,7 +50,7 @@ extension ProfileTimelineModel {
       newestRunning = false
       return
     }
-    let end = await ended(Self.postsSpec(author), on: sync)
+    let end = await ended(subject.spec(), on: sync)
     newestRunning = false
     guard let end, self.sync === sync else { return }
     await handle(end, of: .newest)
@@ -77,7 +77,8 @@ extension ProfileTimelineModel {
   /// The author's lists. When the relay list they store names other write relays than before, the newest posts are
   /// asked again: the relays covered already page only their newest page.
   func runLists() async {
-    guard let sync, let feed, await ended(Self.listsSpec(author), on: sync) != nil, self.feed === feed else { return }
+    guard let sync, let feed, let author, await ended(Self.listsSpec(author), on: sync) != nil, self.feed === feed
+    else { return }
     let relays = QueryPlanner.writeRelays(of: author, lists: (try? await feed.lists()) ?? [])
     guard relays != writeRelays, self.feed === feed else { return }
     writeRelays = relays
@@ -106,7 +107,7 @@ extension ProfileTimelineModel {
     let until = [oldestShown, coverage.shownFrom].compactMap { $0 }.max()
     olderUntil = until
     updateEnd()
-    let end = await ended(Self.postsSpec(author, until: until), on: sync)
+    let end = await ended(subject.spec(until: until), on: sync)
     guard let end, self.sync === sync else {
       (olderRunning, olderUntil) = (false, nil)
       return
@@ -125,7 +126,7 @@ extension ProfileTimelineModel {
       while self.sync === sync, !holesToLoad.isEmpty {
         let next = holesToLoad.removeFirst()
         let since = next.upperBound < coverage.floor ?? .min ? ProfileCoverage.queryFloor : next.lowerBound
-        let spec = Self.postsSpec(author, since: since, until: next.upperBound)
+        let spec = subject.spec(since: since, until: next.upperBound)
         if let end = await ended(spec, on: sync), self.sync === sync { await handle(end, of: .hole) }
       }
       if self.sync === sync { holeRunning = false }
@@ -167,7 +168,7 @@ extension ProfileTimelineModel {
   /// Where the relays that answer cover the author's posts. One that stays silent would hold the floor where its own
   /// old coverage ends, so the relays that stopped are left out when nothing was gained with them.
   private func covered(after end: QueryEnd, on sync: any AccountSync) async -> [ClosedRange<Int64>] {
-    let spec = Self.postsSpec(author)
+    let spec = subject.spec()
     let ranges = await sync.queryCoverage(spec, leavingOut: [])
     let silent = ProfileCoverage.unanswered(end)
     guard !silent.isEmpty, !coverage.grows(ranges) else { return ranges }
@@ -204,6 +205,7 @@ extension ProfileTimelineModel {
       for list in lists {
         list.endFillEnded()
         list.showWaitingChanges()
+        list.opened()
       }
     case .older:
       (olderRunning, olderUntil) = (false, nil)
@@ -217,7 +219,7 @@ extension ProfileTimelineModel {
   /// The stretches between the lists' posts whose posts may be missing. While an older query runs, none at or below the
   /// second it asks from: the posts it brought show before it claims their stretch, and that stretch is still loading.
   private var holes: [ClosedRange<Int64>] {
-    coverage.holes(shown: replies?.materializer.order.map(\.createdAt) ?? []).filter { hole in
+    coverage.holes(shown: whole?.materializer.order.map(\.createdAt) ?? []).filter { hole in
       olderUntil.map { hole.lowerBound > $0 } ?? true
     }
   }
@@ -251,8 +253,10 @@ extension ProfileTimelineModel {
     }
   }
 
-  /// The oldest post the lists hold ("With replies" holds every post "Posts" does), or left out for a mute: a stretch
-  /// of muted posts is not asked for again.
-  var oldestShown: Int64? { replies?.materializer.oldestRead?.createdAt }
-  private var newestShown: Int64? { replies?.materializer.newestRead?.createdAt }
+  /// The list that holds every post: "With replies" those of "Posts" too, or a hashtag's one.
+  private var whole: HomeTimelineSource? { lists.last }
+
+  /// The oldest post the lists hold, or left out for a mute: a stretch of muted posts is not asked for again.
+  var oldestShown: Int64? { whole?.materializer.oldestRead?.createdAt }
+  private var newestShown: Int64? { whole?.materializer.newestRead?.createdAt }
 }

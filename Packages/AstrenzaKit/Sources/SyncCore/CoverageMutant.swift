@@ -22,7 +22,7 @@ enum CoverageMutant: Hashable, Sendable, CaseIterable {
   case shortPageCompletes
   /// A query range is planned without the relay's `max_limit` and ignores limits that change under it.
   case pageLimitOverMaxLimit
-  /// A search is paged as its other fields and records their shape.
+  /// A search records the shape of its other fields.
   case searchRecorded
   /// A query that records no coverage (a lookup of replaceable events) is planned over the coverage and records its
   /// shape and claims.

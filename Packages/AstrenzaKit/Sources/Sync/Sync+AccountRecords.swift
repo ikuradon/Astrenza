@@ -112,7 +112,7 @@ extension Sync {
       switch reason {
       case .stopped(let relay, _): silent.insert(relay)
       case .mobileData: continue
-      case .noRelay, .paused, .search, .unstored: return nil
+      case .noRelay, .paused, .unstored: return nil
       }
     }
     return relays.filter(silent.contains)

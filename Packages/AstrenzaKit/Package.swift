@@ -116,7 +116,9 @@ var targets: [Target] = [
   .testTarget(name: "TimelineRowsTests", dependencies: ["TimelineRows"]),
   .target(
     name: "TimelineSources",
-    dependencies: ["HomeTimeline", "NostrKit", "RelayCore", "ResolverCore", "StoreCore", "SyncCore", "TimelineRows"]),
+    dependencies: [
+      "ContentParser", "HomeTimeline", "NostrKit", "RelayCore", "ResolverCore", "StoreCore", "SyncCore", "TimelineRows",
+    ]),
   .testTarget(
     name: "TimelineSourcesTests",
     dependencies: [

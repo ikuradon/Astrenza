@@ -129,6 +129,10 @@ final class AccountsBackend: AccountBackend {
     set { base.currentAccount = newValue }
   }
   var accounts: [PublicKey] { base.accounts }
+  var tabOrder: [String] {
+    get { base.tabOrder }
+    set { base.tabOrder = newValue }
+  }
   var keys: any AccountKeyStore { base.keys }
   var connections: any SignerConnectionStore { base.connections }
   var signerEnvironment: SignerEnvironment { base.signerEnvironment }

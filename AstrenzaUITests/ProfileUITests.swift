@@ -124,14 +124,14 @@ final class ProfileUITests: XCTestCase {
     XCTAssertFalse(app.buttons["profile.more"].exists)
   }
 
-  /// The Profile tab sits between Mentions and Settings and shows the account's profile: its name, its posts without
+  /// The Profile tab sits between Search and Settings and shows the account's profile: its name, its posts without
   /// replies, and with replies on the other tab. Settings and back keeps the post being read in place.
   @MainActor
   func testTheProfileTabShowsTheAccountsProfileAndKeepsItsPlace() throws {
     let app = launch()
     XCTAssertTrue(app.descendants(matching: .any)["timeline.list"].waitForExistence(timeout: 10))
     let tabs = app.tabBars.buttons.allElementsBoundByIndex.map(\.label)
-    XCTAssertEqual(tabs, ["Home", "Mentions", "Profile", "Settings"])
+    XCTAssertEqual(tabs, ["Home", "Mentions", "Search", "Profile", "Settings"])
     app.tabBars.buttons["Profile"].tap()
     let header = app.descendants(matching: .any)["profile.header"]
     XCTAssertTrue(header.waitForExistence(timeout: 10))

@@ -302,6 +302,8 @@ public enum SyncReport: Hashable, Sendable {
   case undecodableCoverageShape(String)
   /// A query ended (status only: what it brought reached the store).
   case queryEnded(QueryID, QueryEnd)
+  /// What a relay found for a search and the store holds, in the relay's order; before the query's end.
+  case queryFound(QueryID, RelayURL, [Event])
 }
 
 /// One relay of the plan.

@@ -32,12 +32,14 @@ struct MentionsTimelineModelTests {
     defer { task.cancel() }
     await eventually { model.source != nil }
     #expect(world.rows(model) == stored.prefix(100).map(\.createdAt))
+    #expect(model.source?.opensAtNewest == true)
     await eventually { await sync.heldQueryCount == 1 }
     await sync.finishQueries()
     await world.settled(model, sync, questions: 1)
 
     await world.loadOlder(model)
     #expect(world.rows(model) == stored.map(\.createdAt))
+    #expect(model.source?.opensAtNewest == false, "the list goes on following after the first look")
     #expect(await sync.postQueries.count == 1)
 
     await world.loadOlder(model)

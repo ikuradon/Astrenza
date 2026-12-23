@@ -23,6 +23,8 @@ final class PostDetailModel {
   /// The user opened the "N earlier posts".
   var showsEarlier = false
   @ObservationIgnored private let session: AccountSession
+  /// Where the address that named the post says it is (NIP-19).
+  @ObservationIgnored private let hints: NoteHints?
   /// Kept over a restart of the sync: the store stays, and its reads go on counting.
   @ObservationIgnored private var feed: PostThreadFeed?
   @ObservationIgnored private var sync: (any AccountSync)?
@@ -42,8 +44,9 @@ final class PostDetailModel {
   /// Notes in one lookup, as the resolvers' batches.
   static let lookupBatch = 50
 
-  init(session: AccountSession, post: EventID) {
+  init(session: AccountSession, post: EventID, hints: NoteHints? = nil) {
     self.session = session
+    self.hints = hints
     named = post
     source = PostThreadSource(links: session.links, mutes: session.mutes.rules) {
       ResolverDisplay.shared.image($0, $1) != nil
@@ -85,7 +88,7 @@ final class PostDetailModel {
     await reload()
     let first = await HomeTimelineModel.firstState(sync)
     guard !Task.isCancelled else { return }
-    let resolvers = connect(inputs, mobileData: first.mobileData)
+    let resolvers = source.connect(inputs.resolvers, mobileData: first.mobileData)
     let states = Task { await self.follow(sync, from: first) }
     let ask = Task { await self.ask() }
     defer {
@@ -97,19 +100,6 @@ final class PostDetailModel {
       source.noteDeletions(in: batch)
       await reload()
     }
-  }
-
-  /// The screen's own resolvers (decision 0002, "Resolvers"): it tells them mobile data mode before the first row, which
-  /// would otherwise download its pictures.
-  private func connect(_ inputs: ProfileTimelineInputs, mobileData: Bool) -> ResolversFeed? {
-    guard let resolvers = inputs.resolvers else { return nil }
-    let feed = ResolversFeed(resolvers)
-    feed.send(.mobileData(mobileData))
-    source.resolverFeed = feed
-    feed.results = Task { [weak source] in
-      for await results in await resolvers.results() { source?.receive(resolved: results) }
-    }
-    return feed
   }
 
   /// Mobile data mode reaches the resolvers, and the relays are asked again when the network comes back.
@@ -180,7 +170,9 @@ final class PostDetailModel {
       sought.formUnion(ids)
       source.lookupBegan(ids)
       // As a tap, which mobile data mode allows the full plan: the user opened this conversation.
-      let result = await sync.lookUpNotes(ids, hints: wanted.filter { ids.contains($0.key) }, tapped: true)
+      var known = wanted.filter { ids.contains($0.key) }
+      if known[named] != nil, let hints { known[named] = hints }
+      let result = await sync.lookUpNotes(ids, hints: known, tapped: true)
       guard isCurrent(sync) else { return }
       await reload()
       source.lookupEnded(result)
@@ -244,8 +236,9 @@ final class PostDetailModel {
     return nil
   }
 
-  private static func isUnanswered(_ end: QueryEnd) -> Bool {
-    guard case .partial(let reasons) = end else { return false }
+  /// Some relay asked said nothing; `nil`: the query never ended.
+  static func isUnanswered(_ end: QueryEnd?) -> Bool {
+    guard case .partial(let reasons) = end else { return end == nil }
     return reasons.contains { $0 != .mobileData }
   }
 

@@ -203,6 +203,10 @@ actor StoreWriter: PoolEventStore {
     send(.ended(end), to: number)
   }
 
+  func sendFound(_ events: [Event], to number: Int) {
+    send(.found(events), to: number)
+  }
+
   func removeQueryFeed(_ number: Int) {
     queryFeeds[number] = nil
   }

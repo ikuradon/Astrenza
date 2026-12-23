@@ -28,6 +28,7 @@ import TimelineSources
     private let launchMode: FixtureLaunch
     private let refuses: Bool
     private let asksWhoReads: Bool
+    private let searches: Bool
     private var follows = FixtureData.follows
     private var swap: Task<Void, Never>?
     private var state = SyncState()
@@ -40,7 +41,7 @@ import TimelineSources
     init(
       account: PublicKey, store: FixtureEventStore, holdsDiscovery: Bool = false, offline: Bool = false,
       splitRefresh: Bool = false, lateRefresh: FixtureTimeline.LateRefresh? = nil, launch: FixtureLaunch = .discover,
-      refuses: Bool = false, asksWhoReads: Bool = false
+      refuses: Bool = false, asksWhoReads: Bool = false, searches: Bool = true
     ) {
       self.account = account
       self.store = store
@@ -51,6 +52,7 @@ import TimelineSources
       launchMode = launch
       self.refuses = refuses
       self.asksWhoReads = asksWhoReads
+      self.searches = searches
     }
 
     func launch() {
@@ -83,6 +85,7 @@ import TimelineSources
       FixtureData.home(&state, now: Date())
       state.homeFloor = FixtureTimeline.start
       state.meteredPath = false
+      state.relays[FixtureData.relays[0]]?.searches = searches
       if offline { state.paused = .networkPathDown }
       if refuses { for post in FixtureTimeline.written { list(post, .refused) } }
       if asksWhoReads {
@@ -217,9 +220,17 @@ import TimelineSources
       return NoteLookupResult(found: found, notFound: Set(ids).subtracting(found))
     }
 
-    /// The store holds every fixture post already: a query asks nothing and ends complete at once.
+    /// The store holds every fixture post already: a query asks nothing and ends complete at once. A search finds what
+    /// only a relay holds.
     func query(_ spec: QuerySpec, readsLocal: Bool) -> AsyncStream<QueryUpdate> {
       let (stream, continuation) = AsyncStream.makeStream(of: QueryUpdate.self)
+      if let words = spec.search {
+        let found = FixtureTimeline.onlyOnRelays.filter { $0.content.localizedCaseInsensitiveContains(words) }
+        store.add(found)
+        continuation.yield(.found(found))
+        continuation.yield(.ended(.complete))
+        return stream
+      }
       let filter = Filter(
         authors: spec.authors.isEmpty ? nil : spec.authors, kinds: spec.kinds, tagValues: spec.tags)
       if readsLocal, let local = try? store.events(matching: filter) { continuation.yield(.local(local)) }

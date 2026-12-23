@@ -3,40 +3,41 @@ import HomeTimeline
 import NostrKit
 import StoreCore
 
-/// A profile's store reads (decision 0002, "Profiles"), off the main actor like Home's (`HomeFeed`): the header's
-/// stored kind 0 and kind 3 with the author's relay list, the author's stored posts down to what coverage proves, and
-/// the context of every batch. It keeps the
-/// authors whose stored profile it already read, so a batch does not read them again.
+/// The store reads of a profile (decision 0002, "Profiles") or a hashtag's list, off the main actor like Home's
+/// (`HomeFeed`): the header's stored kind 0 and kind 3 with the author's relay list, the stored posts down to what
+/// coverage proves, and the context of every batch. It keeps the authors whose stored profile it already read, so a
+/// batch does not read them again.
 public actor ProfileFeed {
   private let store: any EventStore & Sendable
-  let author: PublicKey
+  private let subject: PostListSubject
   private var mutes: MuteRules
   private var knownProfiles: Set<PublicKey> = []
 
   static let pageLimit = 100
 
-  public init(store: any EventStore & Sendable, author: PublicKey, mutes: MuteRules = .none) {
+  public init(store: any EventStore & Sendable, subject: PostListSubject, mutes: MuteRules = .none) {
     self.store = store
-    self.author = author
+    self.subject = subject
     self.mutes = mutes
   }
 
   /// The author's stored kind 0 and kind 3 (the header) and kind 10002 (the relays the profile's queries read). Not
   /// learned as known: only the header takes them, so the first read's context still brings the kind 0 to the lists'
-  /// rows.
+  /// rows. None for a hashtag.
   public func lists() throws -> [Event] {
     dispatchPrecondition(condition: .notOnQueue(.main))
+    guard case .author(let author) = subject else { return [] }
     return try store.events(matching: Filter(authors: [author], kinds: [0, 3, RelayLists.relayListKind]))
   }
 
-  /// The next stored page of the author's notes and reposts, with their context: from `since` (inclusive; `nil`: no
-  /// lower bound) down from `until` (inclusive; `nil`: the newest), below the post `below` when one is given; `cut`
-  /// when more may follow its last post.
+  /// The next stored page of the author's notes and reposts, or of the hashtag's notes, with their context: from
+  /// `since` (inclusive; `nil`: no lower bound) down from `until` (inclusive; `nil`: the newest), below the post `below`
+  /// when one is given; `cut` when more may follow its last post.
   public func posts(since: Int64?, until: Int64? = nil, below: TimelineCursor? = nil) throws -> HomeStorePage {
     dispatchPrecondition(condition: .notOnQueue(.main))
     let page = try store.timelinePage(
-      matching: Filter(authors: [author], kinds: [1, 6], since: since, until: until), from: below, direction: .older,
-      inclusive: false, limit: Self.pageLimit)
+      matching: subject.filter(since: since, until: until), from: below, direction: .older, inclusive: false,
+      limit: Self.pageLimit)
     learnProfiles(page)
     let context = try HomeStoreReads.context(for: page, in: store) { knownProfiles.contains($0) }
     learnProfiles(context)

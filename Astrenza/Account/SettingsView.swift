@@ -36,6 +36,8 @@ struct SettingsView: View {
         Section { Text(error).foregroundStyle(.red) }
       }
       Section {
+        NavigationLink("Tabs") { TabOrderView(order: app.tabOrder) }
+          .accessibilityIdentifier("settings.tabs")
         NavigationLink("Mutes") { MutesView(writer: model.session.writer) }
           .accessibilityIdentifier("settings.mutes")
         if model.session.writer.canWrite {

@@ -203,8 +203,13 @@ import RelayCore
     }
 
     /// Stored events for the filters, newest first (ties by lower id first, NIP-01), each filter limited by its `limit`, the
-    /// relay's `max_limit` and the silent cap; and whether every filter got everything it matched.
+    /// relay's `max_limit` and the silent cap; and whether every filter got everything it matched. A search (NIP-50)
+    /// alone: the events holding its text, in the order they were stored, which stands for the relay's own ranking.
     public func stored(matching filters: [Filter]) -> ([Event], Bool) {
+      if let filter = filters.first, let text = filter.search {
+        let found = events.filter { filter.admits($0) && $0.content.contains(text) }
+        return (Array(found.prefix(filter.limit ?? config.defaultLimit)), false)
+      }
       var chosen: [EventID: Event] = [:]
       var complete = true
       for filter in filters {

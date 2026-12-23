@@ -167,6 +167,8 @@ public struct RelayDiagnostics: Hashable, Sendable {
   public var sessionRefused = false
   /// Its NIP-11 document.
   public var information = InformationState.notAsked
+  /// The document says that it searches (NIP-50).
+  public var searches = false
 
   public init() {}
 
