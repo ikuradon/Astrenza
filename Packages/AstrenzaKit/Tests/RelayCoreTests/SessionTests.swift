@@ -12,8 +12,8 @@ struct SessionTests {
 
   static func session(policy: ConnectionPolicy = .keep, own: Bool = true, signer: Bool = true) -> RelaySession {
     RelaySession(
-      relay: relay, policy: policy, auth: AuthContext(isOwnRelay: own, hasSigner: signer), random: SeededRandom(seed: 1)
-    )
+      relay: relay, account: account.publicKey, policy: policy, auth: AuthContext(isOwnRelay: own, hasSigner: signer),
+      random: SeededRandom(seed: 1))
   }
 
   static func sent(_ commands: [SessionCommand]) -> [ClientMessage] {
@@ -123,7 +123,8 @@ struct SessionTests {
 
   @Test func theAuthTimeoutsAreConfigured() {
     var session = RelaySession(
-      relay: Self.relay, policy: .keep, auth: AuthContext(isOwnRelay: true, hasSigner: true),
+      relay: Self.relay, account: Self.account.publicKey, policy: .keep,
+      auth: AuthContext(isOwnRelay: true, hasSigner: true),
       random: SeededRandom(seed: 1), authConfig: AuthConfig(timeout: .seconds(7), signingTimeout: .seconds(40)))
     _ = session.handle(.foreground, now: .zero)
     _ = session.handle(.opened, now: .zero)

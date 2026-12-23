@@ -43,7 +43,7 @@ struct AuthRoundTests {
   }
 
   static func signing(_ challenge: String, context: AuthContext = own) -> AuthMachine {
-    var machine = AuthMachine(relay: relay, context: context)
+    var machine = AuthMachine(relay: relay, account: AuthTests.account, context: context)
     _ = machine.handle(.challenge(challenge), now: .zero)
     _ = machine.handle(.refused, now: .zero)
     return machine
@@ -136,14 +136,14 @@ struct AuthRoundTests {
   }
 
   @Test func theTemplateCarriesTheWallTimeOnTheMonotonicClock() throws {
-    var machine = AuthMachine(relay: Self.relay, context: Self.own)
+    var machine = AuthMachine(relay: Self.relay, account: AuthTests.account, context: Self.own)
     _ = machine.handle(.challenge("c"), now: .seconds(10), unixTime: 1_700_000_000)
     let request = try #require(AuthTests.request(machine.handle(.refused, now: .seconds(25))))
     #expect(request.template.createdAt == 1_700_000_015)
   }
 
   @Test func signingHasItsOwnLongerTimeout() throws {
-    var machine = AuthMachine(relay: Self.relay, context: Self.own)
+    var machine = AuthMachine(relay: Self.relay, account: AuthTests.account, context: Self.own)
     machine.signingTimeout = .seconds(300)
     _ = machine.handle(.challenge("c"), now: .zero)
     #expect(machine.handle(.refused, now: .seconds(1)).contains(.scheduleTimeout(at: .seconds(301))))
@@ -187,7 +187,9 @@ struct AuthRoundTests {
     // A relay dropped from the own list, with no remembered answer: the round in progress stops.
     var machine = Self.signing("c")
     let dropped = AuthContext(isOwnRelay: false, hasSigner: true)
-    #expect(Self.plain(machine.handle(.updateContext(dropped), now: .zero)) == [.fail("AUTH no longer permitted")])
+    #expect(
+      Self.plain(machine.handle(.updateContext(dropped), now: .zero))
+        == AuthTests.refusal("AUTH no longer permitted", relay: Self.relay))
     #expect(machine.phase == .idle)
     let prompt = AuthTests.prompt(relay: Self.relay)
     #expect(Self.plain(machine.handle(.refused, now: .zero)) == [.askUser(prompt)])
@@ -199,7 +201,9 @@ struct AuthRoundTests {
     var revoked = Self.signing("c", context: allowed)
     let denied = AuthContext(isOwnRelay: false, rememberedAnswer: .deny, hasSigner: true)
     _ = revoked.handle(.updateContext(denied), now: .zero)
-    #expect(Self.plain(revoked.handle(.refused, now: .zero)) == [.fail("AUTH not permitted for this relay")])
+    #expect(
+      Self.plain(revoked.handle(.refused, now: .zero))
+        == AuthTests.refusal("AUTH not permitted for this relay", relay: Self.relay))
     // A signer added to a read-only account.
     var readOnly = Self.signing("c", context: AuthContext(isOwnRelay: true, hasSigner: false))
     #expect(readOnly.phase == .cannotServe)
@@ -211,9 +215,9 @@ struct AuthRoundTests {
   /// answer to a question from an earlier connection is only remembered (it never signs on a later connection).
   @Test func aSecondQuestionOnlyAfterTheFirstIsAnsweredOrWithdrawn() {
     let other = AuthContext(isOwnRelay: false, hasSigner: true)
-    var machine = AuthMachine(relay: Self.relay, context: other)
+    var machine = AuthMachine(relay: Self.relay, account: AuthTests.account, context: other)
     _ = machine.handle(.challenge("c1"), now: .zero)
-    let first = AuthTests.prompt(0, relay: Self.relay)
+    let first = AuthTests.prompt(relay: Self.relay)
     #expect(Self.plain(machine.handle(.refused, now: .zero)) == [.askUser(first)])
     #expect(Self.plain(machine.handle(.refused, now: .zero)).isEmpty, "one question at a time")
     // The connection drops with the question open: it stays open, but its answer would only be remembered.
@@ -223,9 +227,11 @@ struct AuthRoundTests {
     #expect(Self.plain(machine.handle(.updateContext(Self.own), now: .zero)) == [.withdrawPrompt(first)])
     _ = machine.handle(.challenge("c2"), now: .zero)
     #expect(Self.signs(machine.handle(.refused, now: .zero)) == ["c2"])
-    #expect(Self.plain(machine.handle(.updateContext(other), now: .zero)) == [.fail("AUTH no longer permitted")])
+    #expect(
+      Self.plain(machine.handle(.updateContext(other), now: .zero))
+        == AuthTests.refusal("AUTH no longer permitted", relay: Self.relay))
     // The first question was withdrawn, so this connection may ask its own.
-    let second = AuthTests.prompt(1, relay: Self.relay)
+    let second = AuthTests.prompt(1, number: 2, relay: Self.relay)
     #expect(Self.plain(machine.handle(.refused, now: .zero)) == [.askUser(second)])
     // A late answer to the withdrawn question is only remembered; the open one is answered for real.
     #expect(
@@ -238,19 +244,21 @@ struct AuthRoundTests {
   /// Gate probe (A4): the question from an earlier connection is withdrawn before the new connection asks, and its
   /// answer never signs on the new connection.
   @Test func anAnswerToAQuestionFromAnEarlierConnectionNeverSigns() {
-    var machine = AuthMachine(relay: Self.relay, context: AuthContext(isOwnRelay: false, hasSigner: true))
+    var machine = AuthMachine(
+      relay: Self.relay, account: AuthTests.account, context: AuthContext(isOwnRelay: false, hasSigner: true))
     _ = machine.handle(.challenge("c1"), now: .zero)
-    let first = AuthTests.prompt(0, relay: Self.relay)
+    let first = AuthTests.prompt(relay: Self.relay)
     _ = machine.handle(.refused, now: .zero)
     _ = machine.handle(.disconnected, now: .zero)
     _ = machine.handle(.challenge("c2"), now: .zero)
-    let second = AuthTests.prompt(1, relay: Self.relay)
+    let second = AuthTests.prompt(1, number: 2, relay: Self.relay)
     #expect(Self.plain(machine.handle(.refused, now: .zero)) == [.withdrawPrompt(first), .askUser(second)])
     #expect(
       Self.plain(machine.handle(.userAnswered(first, .allow), now: .zero)) == [.rememberAnswer(Self.relay, .allow)])
     #expect(machine.phase == .askingUser && machine.prompt == second)
     // With no refusal on the new connection, the old answer only remembers.
-    var quiet = AuthMachine(relay: Self.relay, context: AuthContext(isOwnRelay: false, hasSigner: true))
+    var quiet = AuthMachine(
+      relay: Self.relay, account: AuthTests.account, context: AuthContext(isOwnRelay: false, hasSigner: true))
     _ = quiet.handle(.challenge("c1"), now: .zero)
     _ = quiet.handle(.refused, now: .zero)
     _ = quiet.handle(.disconnected, now: .zero)
@@ -265,7 +273,7 @@ struct AuthRoundTests {
       relay: Self.relay, account: account, context: AuthContext(isOwnRelay: false, hasSigner: true))
     #expect(
       Self.plain(machine.handle(.refused, now: .zero)) == [
-        .askUser(AuthPrompt(relay: Self.relay, account: account, connection: 0))
+        .askUser(AuthPrompt(relay: Self.relay, account: account, connection: 0, number: 1))
       ])
   }
 }

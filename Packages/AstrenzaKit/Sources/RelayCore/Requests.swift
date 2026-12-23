@@ -97,6 +97,8 @@ public enum RequestTimer: Hashable, Sendable {
   case eoseIdle(subscriptionID: String)
   /// The earliest queued item that waits for a rate-limit delay.
   case retry
+  /// The relay's OK for the event on its way.
+  case publishAnswer
 }
 
 public enum RequestInput: Hashable, Sendable {
@@ -187,6 +189,12 @@ public struct RequestConfig: Hashable, Sendable {
   /// whole refusal ladder (1 + 2 + 4 + 8 s), so the ladder alone can never reset it; a relay that keeps a stream open
   /// for a minute each time gets at most one REQ a minute.
   public var concurrencyRefusalsForgivenAfter: Interval = .seconds(60)
+  /// How long the relay may take to answer an event before it counts as not taken.
+  public var publishTimeout: Interval = .seconds(30)
+  /// How often one event may fail to get through (the connection dropped before its OK or could not be made, or the
+  /// relay limited the rate) before it is reported as not taken. Whoever sent it decides when to try again: a relay
+  /// that drops every connection would otherwise be sent the same events for ever.
+  public var publishAttempts = 3
   /// Prefix of the subscription ids this machine generates.
   public var subscriptionPrefix = "rc-"
 

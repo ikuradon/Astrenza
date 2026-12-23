@@ -9,9 +9,11 @@ struct AuthSignerTests {
   static let relay = AuthRoundTests.relay
   static let ownWithoutSigner = AuthContext(isOwnRelay: true, hasSigner: false)
   static let other = AuthContext(isOwnRelay: false, hasSigner: true)
-  static let cannotServe: [AuthMachine.Command] = [
-    .routeCannotServe(relay, reason: "AUTH required without a signer"), .fail("AUTH needs a signer"),
-  ]
+  static let cannotServe = cannotServe(relay)
+
+  static func cannotServe(_ relay: RelayURL) -> [AuthMachine.Command] {
+    [.routeCannotServe(relay, reason: "AUTH required without a signer"), .fail("AUTH needs a signer")]
+  }
 
   /// Gate probe (A1): the signer is removed while signing, own-relay permission stays.
   @Test func removingTheSignerWhileSigningEndsTheRound() throws {
@@ -24,11 +26,11 @@ struct AuthSignerTests {
     #expect(AuthRoundTests.plain(machine.handle(.challenge("c2"), now: .zero)).isEmpty)
     #expect(AuthRoundTests.plain(machine.handle(AuthTests.answer(request), now: .zero)).isEmpty)
     #expect(machine.authEventIDs.isEmpty)
-    #expect(AuthRoundTests.plain(machine.handle(.refused, now: .zero)) == [.fail("AUTH needs a signer")])
+    #expect(AuthRoundTests.plain(machine.handle(.refused, now: .zero)) == Self.cannotServe)
   }
 
   @Test func removingTheSignerWhileWaitingForAChallengeEndsTheRound() {
-    var machine = AuthMachine(relay: Self.relay, context: AuthRoundTests.own)
+    var machine = AuthMachine(relay: Self.relay, account: AuthTests.account, context: AuthRoundTests.own)
     _ = machine.handle(.refused, now: .zero)
     #expect(machine.phase == .awaitingChallenge)
     #expect(AuthRoundTests.plain(machine.handle(.updateContext(Self.ownWithoutSigner), now: .zero)) == Self.cannotServe)
@@ -37,7 +39,7 @@ struct AuthSignerTests {
 
   /// Gate probe (A3): the signer is removed while the prompt is open.
   @Test func removingTheSignerWhileThePromptIsOpenWithdrawsIt() {
-    var machine = AuthMachine(relay: Self.relay, context: Self.other)
+    var machine = AuthMachine(relay: Self.relay, account: AuthTests.account, context: Self.other)
     _ = machine.handle(.challenge("c"), now: .zero)
     let prompt = AuthTests.prompt(relay: Self.relay)
     #expect(AuthRoundTests.plain(machine.handle(.refused, now: .zero)) == [.askUser(prompt)])

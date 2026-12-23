@@ -32,6 +32,10 @@ public enum SessionInput: Hashable, Sendable {
   case authSigningFailed(AuthAttempt, String)
   /// Own relays, the remembered answer or the signer changed for this relay and account.
   case authContext(AuthContext)
+  /// Another signer of the account took the old one's place (`AuthMachine.Input.signerReplaced`).
+  case authSignerReplaced
+  /// The user tries again: a failed AUTH round no longer blocks this connection (`AuthMachine.Input.retry`).
+  case authRetry
 }
 
 /// Connection health as the pool and diagnostics see it.
@@ -87,7 +91,7 @@ public struct RelaySession: Hashable, Sendable {
   private var unixTime: Int64?
 
   public init(
-    relay: RelayURL, account: PublicKey? = nil, policy: ConnectionPolicy, auth context: AuthContext,
+    relay: RelayURL, account: PublicKey, policy: ConnectionPolicy, auth context: AuthContext,
     random: SeededRandom,
     connectionConfig: ConnectionConfig = ConnectionConfig(), requestConfig: RequestConfig = RequestConfig(),
     authConfig: AuthConfig = AuthConfig()
@@ -97,6 +101,10 @@ public struct RelaySession: Hashable, Sendable {
     requests = RequestMachine(config: requestConfig)
     auth = AuthMachine(relay: relay, account: account, context: context, config: authConfig)
   }
+
+  /// The user is asked about AUTH and reads wait for the answer: no read completes here meanwhile. False while only an
+  /// event to send waits.
+  public var readsWaitForAnswer: Bool { auth.phase == .askingUser && requests.readsNeedAuth }
 
   /// `unixTime` is the wall time (Unix seconds) at `now`, for the AUTH event's `created_at`.
   public mutating func handle(_ input: SessionInput, now: Instant, unixTime: Int64? = nil) -> [SessionCommand] {
@@ -146,6 +154,8 @@ public struct RelaySession: Hashable, Sendable {
     case .authSigned(let attempt, let event): .signed(attempt, event)
     case .authSigningFailed(let attempt, let reason): .signingFailed(attempt, reason)
     case .authContext(let context): .updateContext(context)
+    case .authSignerReplaced: .signerReplaced
+    case .authRetry: .retry
     case .timer(.auth): .timeout
     default: nil
     }
@@ -253,6 +263,8 @@ public struct RelaySession: Hashable, Sendable {
 
   private mutating func authenticate(_ input: AuthMachine.Input, _ now: Instant, _ output: inout [SessionCommand]) {
     for command in auth.handle(input, now: now, unixTime: unixTime) {
+      // A relay may want AUTH for writes alone: only a refused read makes it one that cannot serve the account.
+      if case .routeCannotServe = command, !requests.readsNeedAuth { continue }
       if let external = Self.external(command) {
         output.append(external)
         continue

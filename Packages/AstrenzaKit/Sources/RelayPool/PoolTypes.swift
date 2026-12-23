@@ -21,9 +21,10 @@ public struct SessionKey: Hashable, Comparable, Sendable, CustomStringConvertibl
   public var description: String { "\(relay) for \(account.hex.prefix(8))" }
 }
 
-/// Why the account uses a relay; it sets the connection policy and whether AUTH may run without asking (R13).
+/// Why the account uses a relay; it sets the connection policy. Whether AUTH may run without asking (R13) follows the
+/// account's own relays (`RelayPool.setOwnRelays`), whatever the role, and the role only until the pool was told them.
 public enum RelayRole: Hashable, Sendable {
-  /// The account's own NIP-65 relays: kept open, and they authenticate without asking.
+  /// The account's own NIP-65 relays: kept open.
   case own
   /// Outbox relays of followed authors: lazy.
   case outbox
@@ -39,6 +40,10 @@ public enum RelayRole: Hashable, Sendable {
 public struct AuthQuestionID: Hashable, Comparable, Sendable, CustomStringConvertible {
   public let value: UInt64
 
+  public init(value: UInt64) {
+    self.value = value
+  }
+
   public static func < (lhs: AuthQuestionID, rhs: AuthQuestionID) -> Bool { lhs.value < rhs.value }
   public var description: String { "question #\(value)" }
 }
@@ -48,6 +53,12 @@ public struct AuthQuestion: Hashable, Sendable {
   public let id: AuthQuestionID
   public let relay: RelayURL
   public let account: PublicKey
+
+  public init(id: AuthQuestionID, relay: RelayURL, account: PublicKey) {
+    self.id = id
+    self.relay = relay
+    self.account = account
+  }
 }
 
 /// What happened on a session's socket, for relay diagnostics.
@@ -67,7 +78,7 @@ public enum ConnectionNote: Hashable, Sendable {
 /// session's other output.
 public struct SessionStatus: Hashable, Sendable {
   public let phase: ConnectionMachine.Phase
-  /// The AUTH machine asks the user (S3a): nothing there can complete meanwhile.
+  /// The AUTH machine asks the user (S3a) and reads wait for the answer: none there can complete meanwhile.
   public let authQuestionOpen: Bool
   public let limits: EffectiveLimits
   public let learned: LearnedLimits
@@ -88,7 +99,7 @@ public struct SessionStatus: Hashable, Sendable {
 
   public init(_ session: RelaySession) {
     self.init(
-      phase: session.connection.phase, authQuestionOpen: session.auth.phase == .askingUser,
+      phase: session.connection.phase, authQuestionOpen: session.readsWaitForAnswer,
       limits: session.requests.limits, learned: session.requests.learned, failures: session.connection.failures)
   }
 }
@@ -112,7 +123,8 @@ public struct SessionLimits: Hashable, Sendable {
 
 /// Something the shell dropped on purpose, so tests and diagnostics can see the routing rules at work.
 public enum PoolDrop: Hashable, Sendable {
-  /// An answer for a question that is no longer open (withdrawn, already answered, or never asked).
+  /// An answer that counts for nothing: the question was answered already, was never asked or was withdrawn too long
+  /// ago, or it is a yes to a question older than the last one answered for that relay and account.
   case answerWithoutQuestion(AuthQuestionID)
   /// A signer result for a session that was closed (or replaced) while it signed.
   case signerResultWithoutSession(SessionKey)
@@ -142,7 +154,9 @@ public enum PoolEvent: Hashable, Sendable {
   case rateLimited(SessionKey, RequestID, RateLimit)
   /// The relay closed a chunk of a request and the transport sends it again (`RequestCommand.closedAndRetried`).
   case closedAndRetried(SessionKey, RequestID, RelayReason)
-  /// A relay's answer to an event sent with `RelayPool.publish`: whether it took it, and its reason (NIP-01 `OK`).
+  /// The one answer to an event sent with `RelayPool.publish`: whether the relay took it, and its reason (NIP-01
+  /// `OK`). Not taken is also how an event ends that did not get through (`RequestConfig.publishAttempts`; reason
+  /// `error:`) or whose AUTH failed (`auth-required:`): whoever sent it decides when to try again.
   case published(SessionKey, EventID, accepted: Bool, reason: RelayReason)
   case diagnostic(SessionKey, RelayDiagnostic)
   case health(SessionKey, ConnectionHealth)
@@ -151,9 +165,11 @@ public enum PoolEvent: Hashable, Sendable {
   case information(RelayURL, RelayInformationDocument?)
   case authQuestion(AuthQuestion)
   case authQuestionWithdrawn(AuthQuestionID)
-  /// Remember this answer for the session's relay and account (the app persists it, M3).
+  /// Remember this answer for the session's relay and account (`Sync` saves it; `openSession` takes it back).
   case authAnswerRemembered(SessionKey, AuthAnswer)
   case authenticated(SessionKey)
+  /// The account has a signer from here on: every `routeCannotServe` for want of one was reported before this.
+  case signerReady(PublicKey)
   case routeCannotServe(SessionKey, reason: String)
   /// Most relays fail at once (our network), or that ended.
   case outage(Bool)

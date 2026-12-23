@@ -45,6 +45,8 @@ public struct RequestMachine: Hashable, Sendable {
     var sequence: Int
     var phase: Phase
     var authReplayed = false
+    /// Times it did not get through (`RequestConfig.publishAttempts`).
+    var failures = 0
   }
 
   public let config: RequestConfig
@@ -56,6 +58,9 @@ public struct RequestMachine: Hashable, Sendable {
   var subscriptions: [String: Subscription] = [:]
   var requests: [RequestID: Request] = [:]
   var publishes: [EventID: Publish] = [:]
+  /// The relay refused a read on this connection with `auth-required`. One that wants AUTH for writes alone goes on
+  /// serving reads, whatever becomes of the AUTH.
+  public internal(set) var readsNeedAuth = false
   var probeID: String?
   var sequence = 0
   var subscriptionNumber = 0
@@ -120,6 +125,8 @@ public struct RequestMachine: Hashable, Sendable {
     case .cancel(let id): cancel(id, &commands)
     case .publish(let event) where closedForGood:
       commands.append(.published(event.id, accepted: false, reason: RelayReason("error: relay closed for good")))
+    // The event is on its way already: its one answer comes.
+    case .publish(let event) where publishes[event.id] != nil: break
     case .publish(let event):
       sequence += 1
       publishes[event.id] = Publish(event: event, sequence: sequence, phase: .queued(notBefore: nil))
@@ -186,7 +193,9 @@ public struct RequestMachine: Hashable, Sendable {
 
   // MARK: - Dispatch
 
-  /// Sends queued publishes and as many queued subscriptions as free slots allow, oldest first.
+  /// Sends the oldest queued publish and as many queued subscriptions as free slots allow, oldest first. Events go out
+  /// one at a time, the next after the relay answered: the first one brings the refusal that starts AUTH, and the
+  /// others wait for it instead of filling a connection the relay may drop after a few messages.
   mutating func dispatch(now: Instant, _ commands: inout [RequestCommand]) {
     var earliestWait: Instant?
     let blocked = blockedUntil
@@ -197,10 +206,12 @@ public struct RequestMachine: Hashable, Sendable {
       return false
     }
     if connected {
-      for publish in publishes.values.sorted(by: { $0.sequence < $1.sequence }) {
-        guard case .queued(let notBefore) = publish.phase, ready(notBefore, "EVENT") else { continue }
+      if let publish = publishes.values.min(by: { $0.sequence < $1.sequence }),
+        case .queued(let notBefore) = publish.phase, ready(notBefore, "EVENT")
+      {
         publishes[publish.event.id]?.phase = .active
         commands.append(.send(.event(publish.event)))
+        commands.append(.schedule(.publishAnswer, at: now + config.publishTimeout))
       }
       let queued = subscriptions.values.filter { if case .queued = $0.phase { true } else { false } }
       for subscription in queued.sorted(by: { $0.sequence < $1.sequence }) {
@@ -257,6 +268,10 @@ public struct RequestMachine: Hashable, Sendable {
   private mutating func fired(_ timer: RequestTimer, now: Instant, _ commands: inout [RequestCommand]) {
     switch timer {
     case .retry: retryAt = nil
+    case .publishAnswer:
+      if let publish = publishes.values.first(where: { $0.phase == .active }) {
+        endPublish(publish.event.id, RelayReason("error: the relay did not answer"), &commands)
+      }
     case .eoseIdle(let id):
       guard let subscription = subscriptions[id], subscription.phase == .active, !subscription.eoseReceived else {
         return

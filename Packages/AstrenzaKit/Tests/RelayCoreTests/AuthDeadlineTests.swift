@@ -14,7 +14,7 @@ struct AuthDeadlineTests {
 
   /// Gate probe (A5): ten rotations 119 s apart with a silent signer.
   @Test func aRotatingChallengeDoesNotMoveTheSigningDeadline() {
-    var machine = AuthMachine(relay: Self.relay, context: AuthRoundTests.own)
+    var machine = AuthMachine(relay: Self.relay, account: AuthTests.account, context: AuthRoundTests.own)
     _ = machine.handle(.challenge("c0"), now: .zero)
     #expect(Self.timeouts(machine.handle(.refused, now: .zero)) == [.seconds(120)])
     let rotated = machine.handle(.challenge("c1"), now: .seconds(119))
@@ -37,7 +37,9 @@ struct AuthDeadlineTests {
   }
 
   @Test func reSignsAreBoundedPerConnection() {
-    var machine = AuthMachine(relay: Self.relay, context: AuthRoundTests.own, config: AuthConfig(maxSigningAttempts: 3))
+    var machine = AuthMachine(
+      relay: Self.relay, account: AuthTests.account, context: AuthRoundTests.own,
+      config: AuthConfig(maxSigningAttempts: 3))
     _ = machine.handle(.challenge("c0"), now: .zero)
     var signs = AuthRoundTests.signs(machine.handle(.refused, now: .zero)).count
     var failures: [AuthMachine.Command] = []
@@ -56,7 +58,8 @@ struct AuthDeadlineTests {
 
   @Test func theAttemptBoundIsConfiguredThroughTheSession() {
     let session = RelaySession(
-      relay: Self.relay, policy: .keep, auth: AuthRoundTests.own, random: SeededRandom(seed: 1),
+      relay: Self.relay, account: AuthTests.account, policy: .keep, auth: AuthRoundTests.own,
+      random: SeededRandom(seed: 1),
       authConfig: AuthConfig(maxSigningAttempts: 5))
     #expect(session.auth.maxSigningAttempts == 5)
     #expect(AuthConfig().maxSigningAttempts == 3)

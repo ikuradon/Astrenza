@@ -140,7 +140,7 @@ struct TraceReplayer {
   }
 
   mutating func run() async throws -> [String] {
-    if trace.signer { await bed.pool.attachSigner(TestAuthSigner(trace.account)) }
+    if trace.signer { await bed.pool.setSigner(TestAuthSigner(trace.account), for: trace.account.publicKey) }
     key = await bed.pool.openSession(relay: trace.relay, account: trace.account.publicKey, role: trace.role)
     await bed.pool.drain()
     for (index, step) in trace.steps.enumerated() {
@@ -356,6 +356,7 @@ enum TraceOutput {
     case .authQuestionWithdrawn: "auth_question_withdrawn"
     case .authAnswerRemembered(_, let answer): "auth_answer_remembered \(answer)"
     case .authenticated: "authenticated"
+    case .signerReady: "signer_ready"
     case .routeCannotServe(_, let reason): "route_cannot_serve \(reason)"
     case .dropped(let drop): "dropped \(drop)"
     default: nil

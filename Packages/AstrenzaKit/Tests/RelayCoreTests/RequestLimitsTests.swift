@@ -68,8 +68,9 @@ struct RequestLimitsTests {
     #expect(RequestHarness.sent(later).isEmpty)
     // A REQ is another message type and goes out.
     #expect(RequestHarness.reqIDs(harness.send(RequestMachineTests.fetch("a"))) == ["rc-f1"])
-    let resent = RequestHarness.sent(harness.advance(to: .seconds(10)))
-    #expect(resent == [.event(first), .event(second)])
+    #expect(RequestHarness.sent(harness.advance(to: .seconds(10))) == [.event(first)])
+    let accepted = harness.receive(.ok(eventID: first.id, accepted: true, reason: RelayReason("")))
+    #expect(RequestHarness.sent(accepted) == [.event(second)])
   }
 
   @Test func tooManySubscriptionsLowersTheCapAndRetriesUnderIt() {

@@ -49,4 +49,27 @@ struct PublishScenarioTests {
     }
     #expect(world.records.violations.isEmpty, "seed \(seed): \(world.records.violations)")
   }
+
+  /// A relay that wants AUTH and drops each connection after a few messages: with room for one event between the AUTH and
+  /// the drop, every event gets through; without room for the AUTH, each is reported as not taken instead of being
+  /// sent and dropped for ever.
+  @Test(arguments: [1, 3], [1, 2, 3] as [UInt64])
+  func aRelayThatDropsAfterAFewMessagesGetsNoEventForEver(messages: Int, seed: UInt64) {
+    var config = FakeRelayConfig(url: Pool.url(0))
+    config.authRequiredForWrites = true
+    config.challengeOnConnect = true
+    config.dropAfterMessages = messages
+    var world = World(seed: seed, relays: [WorldRelaySetup(config: config)])
+    world.broadcast(.foreground)
+    let events = (0..<5).map {
+      Self.account.sign(createdAt: World.epoch + Int64($0), kind: 1, content: "synthetic queued \($0)")
+    }
+    for event in events { world.input(.publish(event), to: config.url) }
+    world.run(for: .minutes(20))
+    for event in events {
+      #expect(world.records.published[event.id] == [messages == 3], "\(world.records.published[event.id] ?? [])")
+    }
+    let sent = world.records.log.count { $0.contains(" \(config.url.string) > [\"EVENT\"") }
+    #expect(sent <= 3 * events.count, "\(sent) sends")
+  }
 }

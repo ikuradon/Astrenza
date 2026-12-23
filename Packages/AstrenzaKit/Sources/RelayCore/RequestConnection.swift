@@ -13,6 +13,9 @@ extension RequestMachine {
       where subscription.mode == .fetch {
         end(subscription.id, .interrupted, &commands)
       }
+      for publish in publishes.values.sorted(by: { $0.sequence < $1.sequence }) {
+        publishFailed(publish.event.id, RelayReason("error: the relay could not be reached"), &commands)
+      }
     default:
       closedForGood = true
       if connected { disconnected(&commands) }
@@ -29,6 +32,7 @@ extension RequestMachine {
 
   mutating func disconnected(_ commands: inout [RequestCommand]) {
     connected = false
+    readsNeedAuth = false
     probeID = nil
     for subscription in subscriptions.values.sorted(by: { $0.sequence < $1.sequence }) {
       switch subscription.phase {
@@ -52,10 +56,28 @@ extension RequestMachine {
       subscriptions[subscription.id]?.concurrencyRefusals = 0
       subscriptions[subscription.id]?.servedAt = nil
     }
-    for (id, publish) in publishes where publish.phase != .queued(notBefore: nil) {
+    for publish in publishes.values where publish.phase != .queued(notBefore: nil) {
+      let id = publish.event.id
       publishes[id]?.phase = .queued(notBefore: nil)
       publishes[id]?.authReplayed = false
+      if publish.phase == .active { commands.append(.cancel(.publishAnswer)) }
+      // Only the event sent on this connection; one that waited out a rate limit was not on its way.
+      guard publish.phase == .active || publish.phase == .awaitingAuth else { continue }
+      publishFailed(id, RelayReason("error: the connection closed before the relay answered"), &commands)
     }
+  }
+
+  /// The event did not get through this time: it is tried again, or ends once it failed too often.
+  mutating func publishFailed(_ id: EventID, _ reason: RelayReason, _ commands: inout [RequestCommand]) {
+    publishes[id]?.failures += 1
+    guard let publish = publishes[id], publish.failures >= config.publishAttempts else { return }
+    endPublish(id, reason, &commands)
+  }
+
+  /// The event leaves the queue as not taken.
+  mutating func endPublish(_ id: EventID, _ reason: RelayReason, _ commands: inout [RequestCommand]) {
+    publishes[id] = nil
+    commands.append(.published(id, accepted: false, reason: reason))
   }
 
   mutating func replayAfterAuth() {
@@ -75,8 +97,7 @@ extension RequestMachine {
       end(subscription.id, .refused(reason), &commands)
     }
     for publish in publishes.values.sorted(by: { $0.sequence < $1.sequence }) where publish.phase == .awaitingAuth {
-      publishes[publish.event.id] = nil
-      commands.append(.published(publish.event.id, accepted: false, reason: RelayReason("auth-required: \(reason)")))
+      endPublish(publish.event.id, RelayReason("auth-required: \(reason)"), &commands)
     }
   }
 }
