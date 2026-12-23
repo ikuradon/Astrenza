@@ -39,7 +39,7 @@
       }
     }
 
-    public func signer(for account: PublicKey) throws(AccountKeyError) -> (any EventSigner & SelfDecrypter)? {
+    public func signer(for account: PublicKey) throws(AccountKeyError) -> (any AccountSigner)? {
       try hasKey(for: account) ? KeychainSigner(publicKey: account, store: self) : nil
     }
 
@@ -71,9 +71,8 @@
     }
   }
 
-  /// Signs, and decrypts what the account encrypted to itself, with the key the Keychain holds for it, read each time and
-  /// dropped after it.
-  public struct KeychainSigner: EventSigner, SelfDecrypter {
+  /// Signs, encrypts and decrypts with the key the Keychain holds for the account, read each time and dropped after it.
+  public struct KeychainSigner: AccountSigner {
     public let publicKey: PublicKey
     fileprivate let store: KeychainKeyStore
 
@@ -83,6 +82,14 @@
 
     public func decryptOwn(_ payload: String) async throws -> String {
       try store.key(of: publicKey).decrypt(payload, from: publicKey)
+    }
+
+    public func encrypt(_ text: String, to person: PublicKey) async throws -> String {
+      try store.key(of: publicKey).encryptNIP44(text, to: person)
+    }
+
+    public func decrypt(_ payload: String, from person: PublicKey) async throws -> String {
+      try store.key(of: publicKey).decrypt(payload, from: person)
     }
   }
 #endif

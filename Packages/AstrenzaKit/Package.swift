@@ -31,8 +31,8 @@ var products: [Product] = [
   // A note's content split once into text, web URLs, nostr: references, hashtags and custom emoji, and the tags a
   // draft is posted with from the same parse (decision 0002, "Content parser"); pure.
   .library(name: "ContentParser", targets: ["ContentParser"]),
-  // The events the app writes, before they are signed: post, reply, reaction, repost, deletion; and a post's address to
-  // share. Pure.
+  // The events the app writes, before they are signed: post, reply, reaction, repost, deletion; a post's address to
+  // share; and direct messages, sealed, wrapped and opened. Pure.
   .library(name: "Compose", targets: ["Compose"]),
   // When the resolvers fetch (the rows' needs, the list's motion, mobile data mode), NIP-05 verdicts with their expiry,
   // and the Open Graph reader of link previews (decision 0002, "Resolvers"); pure, sans-I/O.

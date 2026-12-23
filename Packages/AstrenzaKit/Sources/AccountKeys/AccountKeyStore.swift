@@ -10,9 +10,9 @@ public protocol AccountKeyStore: Sendable {
   func save(_ key: SecretKey, for account: PublicKey) throws(AccountKeyError)
   /// Whether a key is kept for the account, without reading it. An error is no "no": the store could not be asked.
   func hasKey(for account: PublicKey) throws(AccountKeyError) -> Bool
-  /// What signs for the account and reads what it encrypted to itself; nil when no key is kept for it. It reads the key
+  /// What signs for the account, reads what it encrypted to itself, and writes and reads its messages; nil when no key is kept for it. It reads the key
   /// again every time, so one removed meanwhile signs and decrypts nothing more.
-  func signer(for account: PublicKey) throws(AccountKeyError) -> (any EventSigner & SelfDecrypter)?
+  func signer(for account: PublicKey) throws(AccountKeyError) -> (any AccountSigner)?
   /// Forgets the account's key; nothing happens when none is kept.
   func remove(for account: PublicKey) throws(AccountKeyError)
 }
@@ -39,7 +39,7 @@ public final class InMemoryAccountKeyStore: AccountKeyStore {
 
   public func hasKey(for account: PublicKey) -> Bool { key(for: account) != nil }
 
-  public func signer(for account: PublicKey) -> (any EventSigner & SelfDecrypter)? {
+  public func signer(for account: PublicKey) -> (any AccountSigner)? {
     hasKey(for: account) ? Signer(publicKey: account, store: self) : nil
   }
 
@@ -49,13 +49,21 @@ public final class InMemoryAccountKeyStore: AccountKeyStore {
 
   private func key(for account: PublicKey) -> SecretKey? { keys.withLock { $0[account] } }
 
-  private struct Signer: EventSigner, SelfDecrypter {
+  private struct Signer: AccountSigner {
     let publicKey: PublicKey
     let store: InMemoryAccountKeyStore
 
     func sign(_ draft: EventDraft) async throws -> Event { try key().sign(draft) }
 
     func decryptOwn(_ payload: String) async throws -> String { try key().decrypt(payload, from: publicKey) }
+
+    func encrypt(_ text: String, to person: PublicKey) async throws -> String {
+      try key().encryptNIP44(text, to: person)
+    }
+
+    func decrypt(_ payload: String, from person: PublicKey) async throws -> String {
+      try key().decrypt(payload, from: person)
+    }
 
     private func key() throws(AccountKeyError) -> SecretKey {
       guard let key = store.key(for: publicKey) else { throw .noKey }
