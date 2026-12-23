@@ -53,6 +53,8 @@ actor FakeSync: AccountSync {
 
   func failPublishing(with error: PublishError?) { publishFailure = error }
 
+  var ownRelays = [pageRelay]
+
   /// What the relays say the account's newest profile, follow list and relay list are.
   private var newestRecords: [AccountRecord: NewestRecord] = [:]
 
@@ -124,7 +126,6 @@ actor FakeSync: AccountSync {
     heldFills = []
   }
 
-  func homeAuthors() -> [PublicKey]? { authors }
   func lookUpProfiles(_ authors: [PublicKey]) -> Set<PublicKey> { [] }
   /// The note lookups asked for, with whether a tap allowed the full plan; every note fails.
   private(set) var noteLookups: [(ids: [EventID], tapped: Bool)] = []
@@ -164,7 +165,7 @@ actor FakeSync: AccountSync {
   var muteListAnswer: (@Sendable () -> Void)?
 
   func query(_ spec: QuerySpec, readsLocal: Bool) -> AsyncStream<QueryUpdate> {
-    if spec.kinds == [MuteItem.listKind] { return answerMuteList(spec) }
+    if spec.kinds.contains(MuteItem.listKind) { return answerMuteList(spec) }
     queries.append((spec, readsLocal))
     let (stream, continuation) = AsyncStream.makeStream(of: QueryUpdate.self)
     Task { await self.answer(spec, continuation) }

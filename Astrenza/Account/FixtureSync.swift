@@ -167,6 +167,8 @@ import TimelineSources
       if refuses { list(event, .refused) }
     }
 
+    func writeRelays() -> [RelayURL] { FixtureData.relays }
+
     /// The fixture's own store is all the relays there are.
     func newest(_ record: AccountRecord) -> NewestRecord {
       let stored = try? store.events(matching: Filter(authors: [account], kinds: [record.rawValue], limit: 1))

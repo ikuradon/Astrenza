@@ -158,6 +158,9 @@ public final class ImageCache: Sendable {
     keep(image, Key(url: url, use: use))
   }
 
+  /// Keeps on the disk the bytes this device put at `url` itself, so they are not downloaded to be shown.
+  public func store(_ data: Data, for url: String) async { await disk?.store(data, for: url) }
+
   private func keep(_ image: DecodedImage, _ key: Key) {
     let cost = max(1, image.pixelWidth * image.pixelHeight * 4)
     memory.withLock { $0.insert(image, for: key, cost: cost) }

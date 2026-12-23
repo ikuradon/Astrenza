@@ -38,6 +38,10 @@ struct SettingsView: View {
       Section {
         NavigationLink("Mutes") { MutesView(writer: model.session.writer) }
           .accessibilityIdentifier("settings.mutes")
+        if model.session.writer.canWrite {
+          NavigationLink("Picture server") { PictureServerView(writer: model.session.writer) }
+            .accessibilityIdentifier("settings.pictureServer")
+        }
         NavigationLink("Relay diagnostics") { DiagnosticsView(session: model.session) }
       }
     }

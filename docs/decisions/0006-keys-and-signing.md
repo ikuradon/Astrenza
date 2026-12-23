@@ -19,6 +19,10 @@ Date: 2026-12-23.
   may take as long as a person needs, or fail, and its accounts have no private key on the device. What any signer
   returns is checked with `EventDraft.isSigned(as:by:)` before it is stored or sent.
 - **What is signed is built in one pure place** (`Compose`): the tags, and what is refused.
+- **The permission for an upload is signed like a post, and is none.** A Blossom server takes a picture with a signed
+  kind 24242 event (`EventDraft.uploadAuthorization`). It names one file by its hash, one server and an end five minutes
+  away, so whoever gets hold of it can do nothing else with it. It goes into that request's header, never into the store
+  or to a relay.
 - **What the account encrypted to itself is read the same way** ("Reading what the account encrypted", below): the key
   store's signer is also a `SelfDecrypter`, which takes a payload and gives its text.
 
