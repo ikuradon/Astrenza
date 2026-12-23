@@ -218,6 +218,8 @@ final class ProfileTimelineModel {
     case .expandBio(let open): for list in lists { list.setBioOpen(open) }
     case .showTab(let tab): show(tab)
     case .loadHole(let range): loadHole(range)
+    // Only a list without a header says so.
+    case .showsNewest: break
     case .loadOlder:
       // Until the newest posts were answered, the newest again: they alone bring newer posts. While the newest runs
       // the older posts are asked at once (the tap must not wait behind it).

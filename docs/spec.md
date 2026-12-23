@@ -117,7 +117,7 @@ and "With replies". Opened from any avatar or name, and as a tab for the account
 - Reads each person's posts from the relays they write to (outbox), 20 relays at most, 8 on mobile data.
 - Opens at once from what is stored, and looks for changed follows and relay lists in the background.
 - On mobile data, pictures not stored yet load on a tap.
-- Tabs: Home, Profile, Settings. They are those of the account shown. Settings show the accounts, the relays' state and
+- Tabs: Home, Mentions, Profile, Settings. They are those of the account shown. Settings show the accounts, the relays' state and
   the people whose posts cannot be read.
 
 ## Writing
@@ -255,12 +255,42 @@ The first thing after the first release. An account opened with an npub stays re
 - Posts muted for anything but their author still count in the unread pill until they are loaded.
 - A gap marker counts muted people like everybody else, so a tap on one can bring nothing to see.
 
+## Mentions
+
+- A tab lists what others wrote to the account or did with its posts, newest first: replies, mentions, quotes, reposts
+  and reactions. It is an ordinary list (see "Every other list").
+- Replies, mentions and quotes are full posts with their buttons. A reaction and a repost are each a row of their own,
+  never merged: who it was, the heart or the emoji, and the account's post as a small card. A tap opens that post, one
+  on the name or the picture the profile.
+- A badge on the tab says how many came since the tab last showed its newest entry.
+- The account's own posts, and people, words and conversations that are muted, are neither listed nor counted.
+
+**Chosen here:**
+
+- A reaction or a repost counts only when it is about a post of the account, not when it is about another post of the
+  conversation. A dislike ("-") is left out.
+- Only the account's own read relays are asked, where others send what is meant for it: up to 8, or 3 on mobile data.
+  They are asked at launch, when the app comes back or the tab opens, on a pull, and every minute while the tab is on
+  screen. Nothing is asked for an account that is not shown.
+- What each relay was asked for is kept, so one that was down, slow or left out on mobile data is asked later for what it
+  was not asked for, however long that took. Once one relay answered, the others hold a pull and the end of the list back
+  for three seconds at most.
+- Something can reach a relay long after its date, so a launch and a pull also ask again for the last three days asked
+  for, the others for ten minutes. It takes its place in the list, and the badge does not count it.
+- The badge says "99+" past 99, and starts at nothing for an account that is new on the device.
+- When no relay answers, the list goes on with what the device holds and its last row says so.
+- The tab opens at the newest entry when it was left there, and else where it was left. Coming back from a post opened in
+  it moves nothing.
+- A relay that somebody names in what they write to the account is not asked for the post they quote.
+- A reaction, a repost or a reply that was taken back can stay: the relays are not asked for deletions.
+- A quote that does not name the account (without a `p` tag) is not found.
+
 ## After the first release
 
 In this order unless daily use says otherwise. Each starts from a short look at what the owner wants then.
 
 1. **Writing**, above. What is left of it: an editor for the account's profile and relays, pictures in a post.
-2. **Tabs the user can reorder** (Mentions, DMs and Search join them).
+2. **Tabs the user can reorder** (DMs and Search join them).
 3. **NIP-46 signing**, **direct messages** (NIP-17), **zaps** (NIP-57, NIP-47).
 4. **Timelines the user defines:** hashtag, search, media only, links only, reposts only, someone else's Home; later a
    query language and columns.

@@ -83,15 +83,21 @@ public struct CoverageRecorder: Hashable, Sendable {
   /// bound, each under a shape naming only them: a piece that lost its answer costs its own authors, not the relay's.
   /// Nothing when a piece's relay hinted `auth` (NIP-67). `dropped` and `unproven`: authors a piece stopped naming
   /// before it ended (a gap fill's authors its coverage holds by now), with the bound the piece proved for them then,
-  /// or none; they count as that piece's authors with that bound.
+  /// or none; they count as that piece's authors with that bound. A filter without authors (a query by tags alone) is
+  /// covered as a whole, down to the highest bound of all pieces. `passesFullSeconds`: `QuerySpec.asksAgain`.
   static func fetchedTops(
     relay: RelayURL, pager: RangePager, since: Int64, until: Int64, dropped: [PublicKey: Int64] = [:],
-    unproven: Set<PublicKey> = []
+    unproven: Set<PublicKey> = [], passesFullSeconds: Bool = false
   ) -> [CoverageInterval] {
     let pieces = pager.pieces
     // An `auth` hint: what the relay sent an unauthenticated reader may be filtered, so nothing is complete.
     guard !pieces.isEmpty, !pieces.contains(where: \.authHinted) else { return [] }
     let authors = pager.filter.authors ?? []
+    if authors.isEmpty {
+      let bounds = pieces.compactMap { provenBound(of: $0, since: since, passesFullSeconds: passesFullSeconds) }
+      guard bounds.count == pieces.count, let start = bounds.max(), start <= until else { return [] }
+      return [CoverageInterval(relay: relay, shape: pager.filter.shape, since: start, until: until)]
+    }
     var lower = dropped.mapValues { max(since, $0) }
     var unanswered = unproven
     for piece in pieces {
@@ -120,13 +126,15 @@ public struct CoverageRecorder: Hashable, Sendable {
 
   /// The lowest second down to which a piece's pages proved its range for its authors: `since` once it finished,
   /// else one above its oldest event and above any saturated second; none before a page of it ended with EOSE.
-  static func provenBound(of piece: PagerMachine, since: Int64) -> Int64? {
+  /// `passesFullSeconds`: a saturated second counts as fetched, or paging would never get below it.
+  static func provenBound(of piece: PagerMachine, since: Int64, passesFullSeconds: Bool = false) -> Int64? {
     var bound: Int64?
     if piece.status == .done {
       bound = since
     } else if let oldest = piece.oldest {
-      bound = oldest + 1
+      bound = passesFullSeconds && piece.saturatedSeconds.contains(oldest) ? max(oldest, since) : oldest + 1
     }
+    guard !passesFullSeconds else { return bound }
     if let fetched = bound, let saturated = piece.saturatedSeconds.max() { bound = max(fetched, saturated + 1) }
     return bound
   }

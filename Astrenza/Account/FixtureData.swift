@@ -31,6 +31,7 @@
     static func summary(_ account: PublicKey) -> AccountSummary {
       var result = DiscoveryResult(account: account)
       result.follows = follows
+      result.ownReadRelays = relays
       result.profile = Event(
         id: fixed(EventID(hex: String(repeating: "a", count: 64))), pubkey: account, createdAt: 1_800_000_000,
         kind: 0, tags: [], content: #"{"name":"Example Reader"}"#,

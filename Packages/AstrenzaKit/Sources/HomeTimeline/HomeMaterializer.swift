@@ -80,6 +80,9 @@ public struct HomeMaterializer: Sendable {
   /// Notes that reply to another note (NIP-10) are posts; false: they are left out (a profile's "Posts" tab, decision
   /// 0002 "Profiles"). Reposts are never replies.
   public let includesReplies: Bool
+  /// The account whose posts the rows are about (Mentions): reposts and reactions are rows of their own
+  /// (`HomePost.Body.activity`). `nil`: reactions are ignored, and a repost shows the post.
+  public let activityAccount: PublicKey?
   /// Accepted posts, in timeline order.
   public internal(set) var order: [HomeOrder] = []
   /// The window's stretches, its span and its tail, with their read cursors (`HomeWindowShape`).
@@ -129,10 +132,12 @@ public struct HomeMaterializer: Sendable {
 
   public static let defaultRowCap = 500
 
-  public init(authors: Set<PublicKey>?, rowCap: Int = Self.defaultRowCap, includesReplies: Bool = true) {
-    self.authors = authors
-    self.rowCap = rowCap
-    self.includesReplies = includesReplies
+  public init(
+    authors: Set<PublicKey>?, rowCap: Int = Self.defaultRowCap, includesReplies: Bool = true,
+    activityAccount: PublicKey? = nil
+  ) {
+    (self.authors, self.rowCap, self.includesReplies) = (authors, rowCap, includesReplies)
+    self.activityAccount = activityAccount
   }
 
   /// The post as shown now (its latest profile and reposted note); `nil` when it was never accepted or was removed.
@@ -213,7 +218,7 @@ public struct HomeMaterializer: Sendable {
 
   /// The notes and reposts of the home authors among `events`, in timeline order.
   func candidates(_ events: [Event]) -> [Event] {
-    events.filter { ($0.kind == 1 || $0.kind == 6) && (authors?.contains($0.pubkey) ?? true) }.sorted {
+    events.filter { isRow($0.kind) && (authors?.contains($0.pubkey) ?? true) }.sorted {
       HomeOrder(createdAt: $0.createdAt, id: $0.id) < HomeOrder(createdAt: $1.createdAt, id: $1.id)
     }
   }
@@ -317,7 +322,8 @@ public struct HomeMaterializer: Sendable {
       posts[id] = updated
       resolved.insert(id)
       // A row dimmed already waits for the pull.
-      if updated.repostTarget == event.id, updated.mute == .none, leaves(id) { update.muted.append(id) }
+      let isAbout = updated.repostTarget == event.id || updated.activity != nil
+      if isAbout, updated.mute == .none, leaves(id) { update.muted.append(id) }
     }
   }
 

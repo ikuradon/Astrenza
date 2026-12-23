@@ -93,6 +93,8 @@ public struct AccountSummary: Hashable, Sendable {
   public let nip05: String?
   public let followCount: Int
   public let ownReadRelays: [RelayURL]
+  /// Where others write to the account: its read relays, and without a relay list those Home reads the account from.
+  public let inboxRelays: [RelayURL]
   /// How many follows got their route from each source.
   public let routeSources: [RouteSource: Int]
 
@@ -104,6 +106,7 @@ public struct AccountSummary: Hashable, Sendable {
     nip05 = metadata?.nip05
     followCount = result.follows.count
     ownReadRelays = result.ownReadRelays
+    inboxRelays = ownReadRelays.isEmpty ? result.routes[result.account]?.relays ?? [] : ownReadRelays
     routeSources = Dictionary(grouping: result.follows.compactMap { result.routes[$0] }, by: \.source)
       .mapValues(\.count)
   }

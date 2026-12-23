@@ -43,7 +43,9 @@ struct TimelineRowView: View {
 
   /// The action buttons under a post bring room of their own.
   private var bottomPadding: CGFloat {
-    if case .post(let post) = row.content, post.mute != .collapsed { return TimelineLayoutPolicy.postBottomPadding }
+    if case .post(let post) = row.content, post.mute != .collapsed, post.activity == nil {
+      return TimelineLayoutPolicy.postBottomPadding
+    }
     return 12
   }
 

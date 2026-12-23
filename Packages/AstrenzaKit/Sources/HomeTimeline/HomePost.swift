@@ -218,6 +218,8 @@ public struct HomePost: Hashable, Sendable, Identifiable {
     /// 0002, "Reposts"); `nil` until it is stored, and for every other state of `card` (the placeholder). Never the
     /// event embedded in the repost's content. A kind 1 is never a repost, so the nesting is one level.
     indirect case repost(target: EventID?, targetAuthor: PublicKey?, post: HomePost?)
+    /// What somebody did with the account's post, which `card` shows: only in a list of such rows (Mentions).
+    case activity(HomeActivity)
   }
 
   public let id: EventID

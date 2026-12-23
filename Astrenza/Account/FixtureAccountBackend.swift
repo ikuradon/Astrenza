@@ -45,6 +45,7 @@ import TimelineSources
     let keys: any AccountKeyStore = InMemoryAccountKeyStore()
     private let texts = MemoryComposerDrafts()
     private let muted = MemoryDeviceMutes()
+    private let marks = MemoryMentionMarks()
     private var saved: [PublicKey: SyncSettings] = [:]
     let lifecycle: any ApplicationLifecycleSource = FixtureLifecycle()
     private let holdsDiscovery: Bool
@@ -130,6 +131,7 @@ import TimelineSources
       saved[account] = nil
       texts.removeAll(of: account)
       muted.removeAll(of: account)
+      marks.removeAll(of: account)
     }
 
     func resolve(_ entry: String) async throws(AccountEntry.Failure) -> PublicKey {
@@ -166,12 +168,16 @@ import TimelineSources
       if let store = stores[account] { return store }
       let store = FixtureEventStore(FixtureTimeline.stored + (launch == .swap ? FixtureTimeline.swapped : []))
       if account == FixtureData.writerKey.publicKey { store.add(FixtureTimeline.written + FixtureTimeline.muteList) }
+      let now = Int64(Date.now.timeIntervalSince1970)
+      store.add(FixtureTimeline.mentions(of: account, now: now))
+      marks.saveMentionMarks(FixtureTimeline.mentionMarks(now: now), of: account)
       stores[account] = store
       return store
     }
 
     func drafts(for account: PublicKey) throws -> any ComposerDrafts { texts }
     func mutes(for account: PublicKey) throws -> any DeviceMutes { muted }
+    func mentionMarks(for account: PublicKey) throws -> any MentionMarkStore { marks }
 
     func discardUnconfirmed(_ account: PublicKey) {}
 

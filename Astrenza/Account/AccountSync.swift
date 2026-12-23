@@ -135,6 +135,8 @@ protocol AccountBackend: AnyObject {
   func drafts(for account: PublicKey) throws -> any ComposerDrafts
   /// The mutes made on this device (docs/spec.md, "Mutes").
   func mutes(for account: PublicKey) throws -> any DeviceMutes
+  /// Where the account stands with its mentions (docs/spec.md, "Mentions").
+  func mentionMarks(for account: PublicKey) throws -> any MentionMarkStore
   var lifecycle: any ApplicationLifecycleSource { get }
   func networkPaths() -> AsyncStream<NetworkPathStatus>
   /// The resolvers of a home timeline on `sync` (decision 0002, "Resolvers"); nil: rows show stored profiles only.

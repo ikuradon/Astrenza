@@ -88,7 +88,7 @@ extension HomeMaterializer {
   /// that part, and parked while one runs. A muted one gets none either where they are left out (`taken`).
   mutating func accept(_ event: Event, bounds: Bounds, batch: [EventID: Event], _ update: inout HomeUpdate) {
     guard posts[event.id] == nil, !removed.contains(event.id), includesReplies || !Self.isReply(event),
-      let post = HomePost(event: event)
+      let post = HomePost(event: event, showsActivity: activityAccount != nil)
     else { return }
     if deletions[event.id]?.contains(event.pubkey) == true {
       removed.insert(event.id)
@@ -283,7 +283,7 @@ extension HomeMaterializer {
   /// list leaves out, or deleted by its author.
   private mutating func load(_ event: Event, batch: [EventID: Event], _ update: inout HomeUpdate) {
     guard posts[event.id] == nil, !removed.contains(event.id), includesReplies || !Self.isReply(event),
-      let post = HomePost(event: event)
+      let post = HomePost(event: event, showsActivity: activityAccount != nil)
     else { return }
     guard deletions[event.id]?.contains(event.pubkey) != true else {
       removed.insert(event.id)

@@ -35,8 +35,8 @@ enum PushedScreen {
   }
 }
 
-/// The account's tabs, in a fixed order (Home, Profile, Settings): the tab shown, each tab's pushed screens, and the
-/// Home, Profile and Settings models, made once for the session and kept while the account is open, so another tab and
+/// The account's tabs, in a fixed order (Home, Mentions, Profile, Settings): the tab shown, each tab's pushed screens,
+/// and their models, made once for the session and kept while the account is open, so another tab and
 /// back keeps Home's timeline and the account's profile, their lists and their pending changes. The models of the
 /// pushed profiles and posts live here too, as long as their route is on a stack: a screen pushed over one, or another tab, does
 /// not end it. Every model runs once per home sync (`homeRunKey`), never because the tab shown changed.
@@ -44,6 +44,7 @@ enum PushedScreen {
 final class AccountTabsModel {
   enum Tab: Hashable {
     case home
+    case mentions
     case profile
     case settings
   }
@@ -51,8 +52,10 @@ final class AccountTabsModel {
   var selection = Tab.home
   /// The profiles and posts pushed on each tab's navigation stack.
   var homePath: [PushedRoute] = [] { didSet { dropPopped() } }
+  var mentionsPath: [PushedRoute] = [] { didSet { dropPopped() } }
   var profilePath: [PushedRoute] = [] { didSet { dropPopped() } }
   let home: HomeTimelineModel
+  let mentions: MentionsTimelineModel
   /// The account's own profile (decision 0002, "Profiles").
   let profile: ProfileTimelineModel
   let settings: SettingsModel
@@ -72,6 +75,7 @@ final class AccountTabsModel {
   init(session: AccountSession) {
     self.session = session
     home = HomeTimelineModel(session: session)
+    mentions = MentionsTimelineModel(session: session)
     profile = ProfileTimelineModel(session: session, author: session.account)
     settings = SettingsModel(session: session)
   }
@@ -94,10 +98,17 @@ final class AccountTabsModel {
     await profile.run()
   }
 
+  /// Runs Mentions with Home's run, also while another tab is shown: its badge counts.
+  func runMentions() async {
+    guard session.homeStarts > 0 else { return }
+    await mentions.run()
+  }
+
   /// Hands every change of the account's mutes to what is open, until the task is cancelled.
   func runMutes() async {
     for await rules in session.mutes.updates() {
       home.setMutes(rules)
+      mentions.setMutes(rules)
       profile.setMutes(rules)
       for screen in pushed.values { screen.setMutes(rules) }
     }
@@ -133,7 +144,7 @@ final class AccountTabsModel {
 
   /// Pushes `post`'s detail on `tab`'s stack, with a model of its own. A second tap before the screen came does nothing.
   func open(post: EventID, on tab: Tab) {
-    guard (tab == .profile ? profilePath : homePath).last?.target != .post(post) else { return }
+    guard self[keyPath: Self.path(of: tab)].last?.target != .post(post) else { return }
     push(.post(post), .post(PostDetailModel(session: session, post: post)), on: tab)
   }
 
@@ -142,7 +153,16 @@ final class AccountTabsModel {
     let route = PushedRoute(target: target, number: routes)
     pushed[route.number] = screen
     if pushedRun != nil { startRun(route.number) }
-    if tab == .profile { profilePath.append(route) } else { homePath.append(route) }
+    self[keyPath: Self.path(of: tab)].append(route)
+  }
+
+  /// Settings push nothing.
+  private static func path(of tab: Tab) -> ReferenceWritableKeyPath<AccountTabsModel, [PushedRoute]> {
+    switch tab {
+    case .home, .settings: \.homePath
+    case .mentions: \.mentionsPath
+    case .profile: \.profilePath
+    }
   }
 
   /// The model of a pushed screen while its route is on a stack.
@@ -177,7 +197,7 @@ final class AccountTabsModel {
 
   /// A route popped off its stack ends its model and its run.
   private func dropPopped() {
-    let shown = Set((homePath + profilePath).map(\.number))
+    let shown = Set((homePath + mentionsPath + profilePath).map(\.number))
     for number in pushed.keys.sorted() where !shown.contains(number) {
       pushed[number] = nil
       pushedRuns.removeValue(forKey: number)?.cancel()

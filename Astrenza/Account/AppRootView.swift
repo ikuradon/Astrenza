@@ -83,6 +83,7 @@ struct AccountTabs: View {
   @Bindable var tabs: AccountTabsModel
   /// The full-screen picture viewer, an overlay above the tabs (`MediaViewerOverlay`).
   @State private var viewer = MediaViewerPresenter()
+  @Environment(\.scenePhase) private var scenePhase
 
   var body: some View {
     TabView(selection: $tabs.selection) {
@@ -92,6 +93,15 @@ struct AccountTabs: View {
             .pushedScreens(tabs, on: .home)
         }
       }
+      Tab("Mentions", systemImage: "at", value: AccountTabsModel.Tab.mentions) {
+        NavigationStack(path: $tabs.mentionsPath) {
+          MentionsView(model: tabs.mentions, isCovered: !tabs.mentionsPath.isEmpty)
+            .pushedScreens(tabs, on: .mentions)
+        }
+      }
+      .badge(tabs.mentions.badge.map { Text(verbatim: $0) })
+      // The badge alone is not read out.
+      .accessibilityValue(tabs.mentions.badge.map { Text("\($0) new") } ?? Text(verbatim: ""))
       Tab("Profile", systemImage: "person.crop.circle", value: AccountTabsModel.Tab.profile) {
         NavigationStack(path: $tabs.profilePath) {
           ProfileView(model: tabs.profile)
@@ -106,14 +116,18 @@ struct AccountTabs: View {
     .environment(\.timelineOpenMedia, TimelineOpenMedia { [viewer] in viewer.item = $0 })
     .overlay { MediaViewerOverlay(presenter: viewer) }
     .presentsWriting(of: tabs.session.writer) { tabs.selection = .settings }
-    // Each home sync gets its timeline and the profiles: a restart with new settings starts another, and all are
+    .onChange(of: scenePhase) { _, phase in
+      if phase == .active { tabs.mentions.appBecameActive() }
+    }
+    // Each home sync gets its timeline, its mentions and the profiles: a restart with new settings starts another, and all are
     // built again. The key is `homeRunKey` alone: adding the selection would restart the runs on every tab switch.
     .task(id: tabs.homeRunKey) {
       async let home: Void = tabs.runHome()
+      async let mentions: Void = tabs.runMentions()
       async let profile: Void = tabs.runProfile()
       async let pushed: Void = tabs.runPushed()
       async let mutes: Void = tabs.runMutes()
-      _ = await (home, profile, pushed, mutes)
+      _ = await (home, mentions, profile, pushed, mutes)
     }
   }
 }

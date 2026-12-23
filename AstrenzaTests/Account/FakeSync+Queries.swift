@@ -1,4 +1,6 @@
 import NostrKit
+import RelayCore
+import StoreCore
 import Sync
 import SyncCore
 
@@ -14,6 +16,39 @@ extension FakeSync {
     var end: QueryEnd = .complete
   }
 
+  /// One of the account's own relays: what it holds and what it was asked for.
+  struct InboxRelay: Sendable {
+    var posts: [Event] = []
+    /// Events one question brings at most.
+    var limit = 1_000
+    var isDown = false
+    /// Each question waits as with `holdQueries`.
+    var isSlow = false
+    var covered: [ClosedRange<Int64>] = []
+  }
+
+  func setInbox(_ relay: RelayURL, _ change: @Sendable (inout InboxRelay) -> Void) {
+    change(&inbox[relay, default: InboxRelay()])
+  }
+
+  /// As the sync's: the newest first, and the coverage of what it brought when it was cut.
+  func inboxAnswer(_ spec: QuerySpec, _ url: RelayURL) -> QueryAnswer {
+    let relay = inbox[url, default: InboxRelay()]
+    guard !relay.isDown else { return QueryAnswer(end: .partial([.stopped(url, .stalled(.unreachable))])) }
+    let filter = Filter(kinds: spec.kinds, tagValues: spec.tags, since: spec.since, until: spec.until)
+    let matching = relay.posts.filter(filter.matches).sorted(by: Event.listedBefore)
+    let sent = Array(matching.prefix(relay.limit))
+    let isCut = sent.count < matching.count
+    let since = isCut ? (sent.last?.createdAt ?? spec.since) + 1 : spec.since
+    inbox[url, default: InboxRelay()].covered = ClosedRange.merged(relay.covered + [since...(spec.until ?? since)])
+    return QueryAnswer(events: sent, end: isCut ? .partial([.stopped(url, .stalled(.pageBudget))]) : .complete)
+  }
+
+  func inboxCoverage(_ spec: QuerySpec, _ url: RelayURL) -> [ClosedRange<Int64>] {
+    let window = spec.since...(spec.until ?? .max)
+    return (inbox[url]?.covered ?? []).filter { $0.overlaps(window) }.map { $0.clamped(to: window) }
+  }
+
   func setMuteListAnswer(_ answer: @escaping @Sendable () -> Void) { muteListAnswer = answer }
 
   func answerMuteList(_ spec: QuerySpec) -> AsyncStream<QueryUpdate> {
@@ -22,9 +57,19 @@ extension FakeSync {
     return AsyncStream { $0.yield(.ended(.complete)) }
   }
 
+  /// The posts queries asked (kind 1 among their kinds).
+  var postQueries: [QuerySpec] { queries.map(\.spec).filter { $0.kinds.contains(1) } }
+
+  func setHoldFills(_ hold: Bool) { holdFills = hold }
+  func setHoldNextStates(_ hold: Bool) { holdNextStates = hold }
+  func setAuthors(_ authors: [PublicKey]?) { self.authors = authors }
+  func setHoldRefreshes(_ hold: Bool) { holdRefreshes = hold }
   func setPostAnswers(_ answers: [QueryAnswer]) { postAnswers = answers }
   func setOtherAnswers(_ answers: [QueryAnswer]) { otherAnswers = answers }
   func setRelayPosts(_ posts: [Event]) { relayPosts = posts }
+  func setAnswerStore(_ store: RecordingStore) { answerStore = store }
+  func setHoldQueries(_ hold: Bool) { holdQueries = hold }
+  func setHoldCoverage(_ hold: Bool) { holdCoverage = hold }
   func setCovered(_ ranges: [ClosedRange<Int64>]) { covered = ranges }
   func setCoveredByTheOthers(_ ranges: [ClosedRange<Int64>]) { coveredByTheOthers = ranges }
 }

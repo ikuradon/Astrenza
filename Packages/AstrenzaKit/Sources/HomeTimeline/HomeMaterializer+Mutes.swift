@@ -38,6 +38,11 @@ extension MuteRules {
   public func verdict(on events: [Event]) -> HomeMuteVerdict {
     HomeMuteVerdict(ids: muted(among: events), version: version)
   }
+
+  /// `muted(amongMentions:)`.
+  public func verdict(onMentions events: [Event]) -> HomeMuteVerdict {
+    HomeMuteVerdict(ids: muted(amongMentions: events), version: version)
+  }
 }
 
 /// The mutes in the materializer. It judges nothing: the caller hands it verdicts beside the events, and it looks ids
@@ -49,8 +54,18 @@ extension MuteRules {
 extension HomeMaterializer {
   func isMuted(_ post: HomePost) -> Bool {
     guard post.id != alwaysShown else { return false }
-    return mutedNotes.contains(post.id) || post.repostTarget.map(mutedNotes.contains) == true
+    return mutedNotes.contains(post.id) || post.repostTarget.map(mutedNotes.contains) == true || isAboutAnother(post)
   }
+
+  /// A row about a post its tags called the account's, stored since and somebody else's: it leaves as a muted one does.
+  private func isAboutAnother(_ post: HomePost) -> Bool {
+    guard let activityAccount, post.activity != nil, let note = post.card.flatMap({ targets[$0.id] }) else {
+      return false
+    }
+    return note.author != activityAccount
+  }
+
+  func isRow(_ kind: Int) -> Bool { kind == 1 || kind == 6 || (kind == 7 && activityAccount != nil) }
 
   /// An accepted post this list leaves out as soon as its row may go.
   public func leaves(_ id: EventID) -> Bool {

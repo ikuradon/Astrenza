@@ -60,9 +60,13 @@ struct PostMenuItem {
 }
 
 extension HomePost {
-  /// The post a row draws: its own, or the stored one a repost shows; nil while that is missing.
+  /// The post a row draws: its own, or the stored one a repost shows; nil while that is missing, and for what somebody
+  /// did with a post of the account: nobody replies to a reaction.
   var drawn: HomePost? {
-    if case .repost(_, _, let post) = body { return post }
-    return self
+    switch body {
+    case .repost(_, _, let post): post
+    case .activity: nil
+    case .text, .media: self
+    }
   }
 }

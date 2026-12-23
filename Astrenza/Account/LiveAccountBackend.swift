@@ -162,6 +162,8 @@ final class LiveAccountBackend: AccountBackend {
 
   func mutes(for account: PublicKey) throws -> any DeviceMutes { try store(for: account) }
 
+  func mentionMarks(for account: PublicKey) throws -> any MentionMarkStore { try store(for: account) }
+
   func networkPaths() -> AsyncStream<NetworkPathStatus> {
     paths.statuses()
   }
