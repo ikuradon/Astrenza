@@ -66,6 +66,7 @@ final class FakeBackend: AccountBackend {
     texts.removeAll(of: account)
     muted.removeAll(of: account)
     marks.removeAll(of: account)
+    userTimelines.removeAll(of: account)
     removed.append(account)
     events.append("remove")
   }
@@ -90,6 +91,9 @@ final class FakeBackend: AccountBackend {
     if failMutes { throw CocoaError(.fileWriteOutOfSpace) }
     return muted
   }
+
+  let userTimelines = MemoryUserTimelines()
+  func timelines(for account: PublicKey) throws -> any UserTimelineStore { userTimelines }
 
   let pictures = FixturePictures(name: "FakeBackend-\(UUID().uuidString)")
   func pictures(for account: PublicKey) throws -> PostPictures { try pictures.pictures(of: account) }

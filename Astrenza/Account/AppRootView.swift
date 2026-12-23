@@ -142,6 +142,7 @@ struct AccountTabs: View {
         HomeView(app: app, tabs: tabs)
           .pushedScreens(tabs, on: .home)
       }
+      .editsTimelines(tabs.timelines)
     case .mentions:
       NavigationStack(path: $tabs.mentionsPath) {
         MentionsView(model: tabs.mentions, isCovered: !tabs.mentionsPath.isEmpty)

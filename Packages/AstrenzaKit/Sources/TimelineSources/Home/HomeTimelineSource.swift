@@ -134,6 +134,8 @@ public final class HomeTimelineSource: TimelineSource {
   /// Loading older posts (`loadsOlderPosts(read:ask:)`, `HomeTimelineSource+End.swift`); `nil`: the list ends where the
   /// first page and the arrivals below it do.
   @ObservationIgnored var end: HomeEndState?
+  /// A timeline with a condition (`narrows()`, `HomeTimelineSource+Narrow.swift`); `nil`: Home itself.
+  @ObservationIgnored var narrow: HomeNarrowState?
 
   // Resolvers (decision 0002, "Resolvers"; `HomeTimelineSource+Resolvers.swift`).
   /// Where the rows' jobs, the list's motion and mobile data mode go; none: nothing is resolved but stored profiles. A
@@ -235,14 +237,6 @@ public final class HomeTimelineSource: TimelineSource {
     if touchesRange(events) { unread.rangeTouched() }
     if !update.isEmpty { pending.append(update) }
     check(muted)
-  }
-
-  /// Posts whose content changed: their rows follow in the next tick, a change of layout declared.
-  func resolved(_ posts: [EventID]) {
-    guard !posts.isEmpty else { return }
-    var update = HomeUpdate()
-    update.resolved = posts
-    pending.append(update)
   }
 
   // MARK: Lookup
@@ -355,6 +349,7 @@ public final class HomeTimelineSource: TimelineSource {
     }
     currentTime = now
     changes.beginTick()
+    joinGaps()
     var work = HomeTickWork()
     takeReleased(&work, now: now)
     var fresh = HomeHeldWork(ids: [])

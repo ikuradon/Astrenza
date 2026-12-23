@@ -77,7 +77,12 @@ final class AccountTabsModel {
   var messagesPath: [PushedRoute] = [] { didSet { dropPopped() } }
   var searchPath: [PushedRoute] = [] { didSet { dropPopped() } }
   var profilePath: [PushedRoute] = [] { didSet { dropPopped() } }
-  let home: HomeTimelineModel
+  /// Home, or the user's own timeline shown in its place (`AccountTabsModel+Timelines.swift`).
+  var home: HomeTimelineModel
+  let timelines: TimelinesModel
+  @ObservationIgnored var homeRun: Task<Void, Never>?
+  /// The place of the timeline left last is being saved.
+  @ObservationIgnored var placeSaved: Task<Void, Never>?
   let mentions: MentionsTimelineModel
   let messages: MessagesModel
   let search: SearchModel
@@ -99,13 +104,15 @@ final class AccountTabsModel {
 
   init(session: AccountSession) {
     self.session = session
-    home = HomeTimelineModel(session: session)
+    timelines = session.makeTimelines()
+    home = HomeTimelineModel(session: session, timeline: timelines.shown)
     mentions = MentionsTimelineModel(session: session)
     messages = MessagesModel(session: session)
     search = SearchModel(session: session)
     profile = ProfileTimelineModel(session: session, author: session.account)
     settings = SettingsModel(session: session)
     search.open = { [weak self] in self?.open($0) }
+    timelines.changed = { [weak self] in self?.showChosenTimeline() }
   }
 
   /// What starts a new run of Home's timeline: a home sync started (a restart with new settings starts another).
@@ -126,7 +133,7 @@ final class AccountTabsModel {
   func runHome() async {
     guard session.homeStarts > 0 else { return }
     homeRuns += 1
-    await home.run()
+    await runShownTimeline()
   }
 
   /// Runs the account's profile for the sync running now, until the task is cancelled (with Home's run: a restart
@@ -170,6 +177,7 @@ final class AccountTabsModel {
   /// Saves Home's place for the last time, while its list is still there: the account opens at it again.
   func savePlace() async {
     isLeft = true
+    await placeSaved?.value
     await home.savePositionNow()
   }
 

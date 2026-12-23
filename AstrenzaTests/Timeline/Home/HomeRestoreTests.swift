@@ -67,15 +67,15 @@ struct HomeRestoreTests {
     let reopened = try GRDBStore(path: file)
     let positions = StoredHomePosition(store: reopened, account: alice)
     #expect(try positions.homePosition() == saved)
-    let state = try reopened.readState(account: alice, timeline: StoredHomePosition.timeline)
+    let state = try reopened.readState(account: alice, timeline: StoredHomePosition.home)
     #expect(state.marker?.id == page[4].id)
     #expect(state.unreadRange?.upper.id == page[3].id && state.unreadRange?.lower.id == page[0].id)
-    #expect(try reopened.anchor(account: alice, timeline: StoredHomePosition.timeline)?.eventID == page[3].id)
+    #expect(try reopened.anchor(account: alice, timeline: StoredHomePosition.home)?.eventID == page[3].id)
 
     let jumped = HomeSavedPosition(post: page[4].id, offset: 0, marker: order(page[4]))
     try positions.saveHomePosition(jumped)
     #expect(try positions.homePosition() == jumped)
-    #expect(try reopened.readState(account: alice, timeline: StoredHomePosition.timeline).unreadRange == nil)
+    #expect(try reopened.readState(account: alice, timeline: StoredHomePosition.home).unreadRange == nil)
 
     try positions.saveHomePosition(HomeSavedPosition(post: page[2].id, offset: 5))
     #expect(try positions.homePosition() == HomeSavedPosition(post: page[2].id, offset: 5, marker: order(page[4])))

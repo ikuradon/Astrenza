@@ -185,8 +185,11 @@ extension HomeMaterializer {
     take(read.muted.ids, on: read.newest + read.around + read.context)
     let batch = applyContext(read.context + read.newest + read.around, &update, &resolved)
     for event in candidates(read.newest + read.around) { load(event, batch: batch, &update) }
-    let newestEdge = readCursor(read.newest, toward: .older)
-    let around = (readCursor(read.around, toward: .newer), readCursor(read.around, toward: .older))
+    let newestEdge = read.edges?.newest ?? readCursor(read.newest, toward: .older)
+    let around = (
+      read.edges?.upper ?? readCursor(read.around, toward: .newer),
+      read.edges?.lowest ?? readCursor(read.around, toward: .older)
+    )
     if read.spanTotal > 0, newestEdge != nil, let upper = around.0 {
       shape.top.lower = newestEdge
       shape.split = HomeWindowShape.Split(
@@ -252,9 +255,10 @@ extension HomeMaterializer {
   /// page; 0 merges the stretches. Every post of the page and every parked post inside the range the read covered is
   /// loaded once, each parked one with the notes of its batch; the others are dropped (the store keeps them). The
   /// read's cursor moves past every post the page returned, accepted or not, and every parked post it loaded.
+  /// `readTo`: the last post read, where the page leaves out posts a timeline's condition does not show.
   public mutating func applyRead(
     of part: HomeWindowPart, page: [Event], context: [Event] = [], reachedEnd: Bool, remaining: Int = 0,
-    muted: Set<EventID>? = nil
+    muted: Set<EventID>? = nil, readTo: HomeOrder? = nil
   ) -> HomeUpdate {
     var update = HomeUpdate()
     take(muted, on: page + context)
@@ -264,7 +268,8 @@ extension HomeMaterializer {
     var batch = applyContext(context + page, &update, &resolved)
     let toward: HomeLoadEnd = read.end == .newer ? .older : .newer
     let merges = part == .span && remaining <= 0
-    let covers = coverage(of: part, read, edge: readCursor(page, toward: toward), whole: reachedEnd || merges)
+    let covers = coverage(
+      of: part, read, edge: readTo ?? readCursor(page, toward: toward), whole: reachedEnd || merges)
     var events = candidates(page)
     let returned = Set(events.map(\.id))
     for parked in parkedPosts(read) where !returned.contains(parked.event.id) && covers(parked.event.order) {
@@ -272,7 +277,8 @@ extension HomeMaterializer {
       batch.merge(parked.notes) { first, _ in first }
     }
     for event in candidates(events) { load(event, batch: batch, &update) }
-    let edge = readCursor(events, toward: toward)
+    let edges = [readTo, readCursor(events, toward: toward)].compactMap(\.self)
+    let edge = toward == .older ? edges.max() : edges.min()
     if part == .tail, let floor = read.floor { shape.tail.appendFloor = floor }
     move(part, end: read.end, edge: edge, remaining: remaining, reachedEnd: reachedEnd)
     finish(&update, resolved)

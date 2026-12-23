@@ -102,7 +102,8 @@ final class AccountSession {
   /// What the Home timeline reads for the home sync running now: the sync, its authors, the store, and the events the
   /// store inserts from now on (subscribed before anything is read, so nothing stored in between is missed). `nil` when
   /// the session stopped or a restart replaced the sync meanwhile. The mutes are read by then (`mutes.rules`).
-  func timelineInputs() async throws -> HomeTimelineInputs? {
+  /// `timeline`: the user's own one in Home's place, which has its own reading position.
+  func timelineInputs(for timeline: UserTimeline? = nil) async throws -> HomeTimelineInputs? {
     let sync = sync
     let stored = await sync.storedEventsCountingMarks()
     let authors = await sync.homeAuthors()
@@ -111,7 +112,9 @@ final class AccountSession {
     return HomeTimelineInputs(
       sync: sync, authors: authors, events: stored.events, marksBefore: stored.marksBefore,
       store: try backend.timelineStore(for: account),
-      positions: try backend.positionStore(for: account), resolvers: backend.makeResolvers(for: sync))
+      positions: try timeline.map { try backend.timelines(for: account).position(in: $0.place, of: account) }
+        ?? backend.positionStore(for: account),
+      resolvers: backend.makeResolvers(for: sync))
   }
 
   /// What a profile or a post's detail reads for the sync running now (decision 0002, "Profiles"): the sync, the
@@ -137,6 +140,11 @@ final class AccountSession {
     guard let box = try? messageBox() else { return [:] }
     return await Task.detached { (try? box.problems()) ?? [:] }.value
   }
+
+  func makeTimelines() -> TimelinesModel {
+    TimelinesModel(account: account, store: try? backend.timelines(for: account))
+  }
+
   /// Whom a NIP-05 address names, asked from its domain.
   func lookUp(address: String) async throws(AccountEntry.Failure) -> PublicKey { try await backend.resolve(address) }
 

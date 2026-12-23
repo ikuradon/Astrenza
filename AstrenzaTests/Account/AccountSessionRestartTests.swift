@@ -83,6 +83,7 @@ final class GatedBackend: AccountBackend {
   func networkPaths() -> AsyncStream<NetworkPathStatus> { AsyncStream { _ in } }
   func timelineStore(for account: PublicKey) throws -> any EventStore & Sendable { InMemoryStore() }
   func positionStore(for account: PublicKey) throws -> any HomePositionStore { MemoryHomePosition() }
+  func timelines(for account: PublicKey) throws -> any UserTimelineStore { MemoryUserTimelines() }
 }
 
 @MainActor @Suite(.hangCap)

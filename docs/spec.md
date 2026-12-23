@@ -60,8 +60,8 @@ Pull to refresh fetches the newest posts and keeps the place.
 
 A profile, a hashtag and the like are ordinary lists: they open at the newest posts, load older ones by themselves at
 the bottom, and refresh on a pull. No restored place, gap markers, pill or following: once the newest posts came, a new
-one goes in above and what is being read stays where it is. When custom timelines or columns
-come, a timeline the user pins as one behaves like Home. What a search finds is listed as "Search and hashtags" says.
+one goes in above and what is being read stays where it is. The timelines the user makes behave like Home instead (see
+"Timelines"). What a search finds is listed as "Search and hashtags" says.
 
 **Chosen here:** a profile shows what is stored at once and puts the newest posts in on top when they arrived. Posts
 that may be missing between two shown ones load by themselves as the reader comes near, unmarked. After five pages in a
@@ -353,6 +353,35 @@ The first thing after the first release. An account opened with an npub stays re
   Leaving the account or closing the app loses them.
 - A read-only account sees its relays and cannot change them; "Edit profile" says that a key or a signer is missing.
 
+## Timelines
+
+- Home's title is a menu of Home and the user's own timelines, the shown one ticked. Choosing one shows it in the Home tab
+  in place of Home. The app opens again on the one that was shown.
+- "Edit timelines" adds, names, orders and deletes them. A timeline is Home narrowed to one of:
+  - **media**: posts with a picture or a video;
+  - **links**: posts with a web link that is neither;
+  - **reposts**: reposts only.
+- A repost counts as what it reposts for media and links.
+- A timeline behaves like Home (H1 to H9): each comes back to its own place, follows at its own top, and has its own pill
+  and gap markers. The pill counts only what the timeline shows.
+- Each account has its own timelines. They and their places stay on this device. A deleted timeline's place goes with it,
+  and a removed account's timelines and places go with the account.
+
+**Chosen here:**
+
+- A new timeline is named after what it shows until the user names it, and there can be several of one sort. Adding one
+  does not show it. Deleting asks nothing, since no post goes with it; when the shown one is deleted, Home shows.
+- A timeline that was never opened starts at its newest post and follows, as an account's first launch does.
+- Only the shown timeline is kept up to date. Another one takes in what came meanwhile when it is chosen, above the place
+  where it was left.
+- Older posts are read from the device until a screenful fits or nothing is left there, then the relays are asked as for
+  Home. After five pages from them without a post to show, the last row waits for a tap, which asks for up to five more.
+- Where Home has several gaps between two posts the timeline shows, it has one marker for them all, and a tap fills from
+  the side being read as in Home. What is fetched is Home's, so a tap can bring nothing that fits.
+- A repost of a post the device does not have is left out of media and links, and out of the pill's count, until that post
+  was looked up. It then goes in like any late post.
+- A timeline of a sort this version does not know, made by a later one, is kept and not shown.
+
 ## Mutes
 
 - People, words, hashtags and regular expressions can be muted, each for 1 day, for 1 week or for good. What is muted
@@ -577,8 +606,8 @@ In this order unless daily use says otherwise. Each starts from a short look at 
 2. **Search, hashtags and tabs the user can reorder**, above.
 3. **Direct messages** (NIP-17), above, with a key or a remote signer: done but for files and reactions. **Zaps** (NIP-57,
    NIP-47).
-4. **Timelines the user defines:** hashtag, search, media only, links only, reposts only, someone else's Home; later a
-   query language and columns.
+4. **More sorts of timelines**, see "Timelines": a hashtag, a search, someone else's Home; later a query language and
+   columns.
 5. **Own relays only**, a mode that reads everything from the account's own relays and nothing else.
 6. **Ideas to research first:** an image proxy the user can host (compression per network, sizes, blurhash, link
    previews), on-device spam and language detection, Negentropy and COUNT to sync faster, generated default avatars

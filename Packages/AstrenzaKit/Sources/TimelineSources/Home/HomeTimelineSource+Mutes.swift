@@ -76,6 +76,14 @@ extension HomeTimelineSource {
     }
   }
 
+  /// Posts whose content changed: their rows follow in the next tick, a change of layout declared.
+  func resolved(_ posts: [EventID]) {
+    guard !posts.isEmpty else { return }
+    var update = HomeUpdate()
+    update.resolved = posts
+    pending.append(update)
+  }
+
   /// The post a row draws now, which is behind the materializer's until a tick applied what changed.
   private func drawnPost(_ id: EventID) -> HomePost? {
     guard case .post(let post) = modelsByID[Self.rowID(id)]?.content else { return nil }

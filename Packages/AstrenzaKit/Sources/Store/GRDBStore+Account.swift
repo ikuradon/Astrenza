@@ -66,6 +66,17 @@ extension GRDBStore {
     return TimelineAnchor(eventID: try Self.eventID(row["event_id"]), offset: row["offset_points"])
   }
 
+  /// Forgets where the account was in a timeline that is gone: its anchor and its read state.
+  public func deletePlace(account: PublicKey, timeline: String) throws {
+    try database.write { db in
+      try db.execute(
+        sql: "DELETE FROM timeline_anchor WHERE account = ? AND timeline = ?", arguments: [account.hex, timeline])
+      for part in ["", Self.unreadUpper, Self.unreadLower] {
+        try Self.write(nil, account: account, timeline: timeline + part, in: db)
+      }
+    }
+  }
+
   static func eventID(_ hex: String) throws -> EventID {
     guard let id = EventID(hex: hex) else { throw GRDBStoreError.undecodable("event id \(hex)") }
     return id
