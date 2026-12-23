@@ -217,6 +217,9 @@ Read-only npub accounts (M2b) have no signer, so AUTH cannot complete: the state
   because the usual media hosts send to their CDN (without it none of their pictures showed): the loader reads the
   target from the answer and asks for it as for a new URL, with the HTTPS and host checks above, in the same deadline.
   NIP-05 (which forbids redirects) and NIP-11 documents follow none.
+  A picture of a post is uploaded by the same loader (`HTTPSUpload`, a `PUT`) under the same checks: no
+  redirect is followed, the server's answer is read up to 64 KiB, and the deadline is 120 s, because the file is up to
+  5 MB and the network may be slow.
   Errors carry no text. Images decode as thumbnails sized for the box that shows them (ImageIO), never the full image:
   an image drawn to fill a square box (an avatar) is decoded so that its shorter side covers the box, since fitting
   its longer side into the box would leave filling to scale it up, and its longer side is at most 4 times the box's

@@ -29,35 +29,43 @@ extension EventDraft {
   /// hundreds does not call them all again.
   public static let peopleLimit = 50
 
-  /// A post (kind 1). The text is posted as written.
-  public static func note(_ text: String, createdAt: Int64) throws(ComposeRefusal) -> EventDraft {
-    EventDraft(kind: 1, content: text, tags: try tags(of: text), createdAt: createdAt)
+  /// A post (kind 1). The text is posted as written, the pictures' addresses below it.
+  public static func note(
+    _ text: String, pictures: [UploadedPicture] = [], createdAt: Int64
+  ) throws(ComposeRefusal) -> EventDraft {
+    let content = content(text, pictures)
+    return EventDraft(kind: 1, content: content, tags: try tags(of: content, pictures), createdAt: createdAt)
   }
 
   /// A reply to a note (NIP-10): marked `e` tags for the start of the conversation and for `parent`, one only when
   /// they are the same note, and `p` tags for the parent's author, the people the text names and those the parent
   /// named, each once and never `account` itself.
   public static func reply(
-    _ text: String, to parent: Event, seenOn relay: RelayURL? = nil, by account: PublicKey, createdAt: Int64
+    _ text: String, pictures: [UploadedPicture] = [], to parent: Event, seenOn relay: RelayURL? = nil,
+    by account: PublicKey, createdAt: Int64
   ) throws(ComposeRefusal) -> EventDraft {
     guard parent.kind == 1 else { throw .unsupportedKind(parent.kind) }
-    let written = try tags(of: text)
+    let content = content(text, pictures)
+    let written = try tags(of: content, pictures)
     let tags =
       conversation(of: parent, seenOn: relay)
       + people(of: parent, named: written.filter { $0.name == "p" }, by: account)
       + written.filter { $0.name != "p" }
-    return EventDraft(kind: 1, content: text, tags: tags, createdAt: createdAt)
+    return EventDraft(kind: 1, content: content, tags: tags, createdAt: createdAt)
   }
 
-  /// A post with `event` as its quote card (NIP-18): the text, then the quoted event's address on a line of its own,
-  /// where other apps look for it. Its author is told.
+  /// A post with `event` as its quote card (NIP-18): the text and the pictures, then the quoted event's address on a
+  /// line of its own, where other apps look for it. Its author is told.
   public static func quote(
-    _ text: String, of event: Event, seenOn relay: RelayURL? = nil, by account: PublicKey, createdAt: Int64
+    _ text: String, pictures: [UploadedPicture] = [], of event: Event, seenOn relay: RelayURL? = nil,
+    by account: PublicKey, createdAt: Int64
   ) throws(ComposeRefusal) -> EventDraft {
-    guard !text.allSatisfy(\.isWhitespace) else { throw .empty }
+    let content = content(text, pictures)
+    guard !content.allSatisfy(\.isWhitespace) else { throw .empty }
     let address = NostrURI.address(
       of: event.id, author: event.pubkey, kind: event.kind, seenOn: relay.map { [$0] } ?? [])
-    var draft = try note(text + "\n" + address, createdAt: createdAt)
+    let quoting = content + "\n" + address
+    var draft = EventDraft(kind: 1, content: quoting, tags: try tags(of: quoting, pictures), createdAt: createdAt)
     if event.pubkey != account, !draft.tags.contains(where: { $0.name == "p" && $0.value == event.pubkey.hex }) {
       draft.tags.insert(["p", event.pubkey.hex], at: 0)
     }
@@ -104,13 +112,15 @@ extension EventDraft {
 
   // MARK: Tags
 
-  /// The tags the text itself asks for: mentions (each tells the person), quotes and hashtags.
-  private static func tags(of text: String) throws(ComposeRefusal) -> [Tag] {
+  /// The tags the text itself asks for: mentions (each tells the person), quotes and hashtags, and what is known of the
+  /// pictures in it.
+  private static func tags(of text: String, _ pictures: [UploadedPicture]) throws(ComposeRefusal) -> [Tag] {
     guard !text.allSatisfy(\.isWhitespace) else { throw .empty }
-    switch DraftTags.tags(for: text, emoji: [:], media: [], references: .init(mentions: true, quotes: true)) {
+    let media = pictures.compactMap(\.attachment)
+    switch DraftTags.tags(for: text, emoji: [:], media: media, references: .init(mentions: true, quotes: true)) {
     case .refused(.containsPrivateKey): throw .containsPrivateKey
     case .tags(let tags):
-      guard DraftTags.content(of: text, emoji: [:], media: []).isComplete else { throw .tooLong }
+      guard DraftTags.content(of: text, emoji: [:], media: media).isComplete else { throw .tooLong }
       return tags
     }
   }
