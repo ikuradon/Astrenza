@@ -11,21 +11,14 @@ struct AppModelTests {
   @Test func withoutAnAccountTheEntryScreenShows() async {
     let model = AppModel(backend: backend)
     await model.launch()
-    guard case .entry = model.screen else {
-      Issue.record("expected the entry screen")
-      return
-    }
+    #expect(model.tabs == nil)
     #expect(backend.syncs.isEmpty)
   }
 
   @Test func theRememberedAccountOpensAndStartsItsHomeSync() async throws {
     backend.currentAccount = FixtureData.account
     let model = AppModel(backend: backend)
-    guard case .account(let session) = model.screen else {
-      Issue.record("expected the account screen")
-      return
-    }
-    #expect(session.account == FixtureData.account)
+    #expect(model.tabs?.session.account == FixtureData.account)
     await model.launch()
     await model.launch()
     let sync = try #require(backend.lastSync)
@@ -37,10 +30,7 @@ struct AppModelTests {
 
   @Test func aConfirmedEntryIsRememberedAndItsHomeSyncStarts() async throws {
     let model = AppModel(backend: backend)
-    guard case .entry(let entry) = model.screen else {
-      Issue.record("expected the entry screen")
-      return
-    }
+    let entry = model.entry
     entry.text = "reader@example.com"
     await entry.lookUp()
     let sync = try #require(backend.lastSync)
@@ -48,26 +38,14 @@ struct AppModelTests {
     await eventually { if case .found = entry.status { true } else { false } }
     await entry.confirm()
     #expect(backend.currentAccount == FixtureData.account)
-    guard case .account(let session) = model.screen else {
-      Issue.record("expected the account screen")
-      return
-    }
-    #expect(session.account == FixtureData.account)
-    #expect(await sync.count("startHome") == 1)
+    #expect(model.tabs?.session.account == FixtureData.account)
+    await eventually { await sync.count("startHome") == 1 }
     #expect(backend.syncs.count == 1)
   }
 
-  @Test func usingAnotherAccountStopsTheSyncAndForgetsTheAccount() async throws {
-    backend.currentAccount = FixtureData.account
-    let model = AppModel(backend: backend)
-    await model.launch()
-    let sync = try #require(backend.lastSync)
-    await model.useAnotherAccount()
-    #expect(await sync.count("stop") == 1)
-    #expect(backend.currentAccount == nil)
-    guard case .entry = model.screen else {
-      Issue.record("expected the entry screen")
-      return
-    }
+  /// Before there was a list of accounts, "Use another account" left none open.
+  @Test func withoutARememberedAccountTheFirstOfTheListOpens() {
+    backend.accounts = [FixtureData.key(7), FixtureData.account]
+    #expect(AppModel(backend: backend).tabs?.session.account == FixtureData.key(7))
   }
 }

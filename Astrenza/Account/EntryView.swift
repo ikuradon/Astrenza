@@ -7,6 +7,8 @@ import Sync
 /// never on the screen: whole, it leaves the field for the model; before that, dots stand for it. No QR code.
 struct EntryView: View {
   @Bindable var model: EntryModel
+  /// Closes the screen; nil while there is no account to go back to.
+  var cancel: (() -> Void)?
 
   var body: some View {
     NavigationStack {
@@ -35,6 +37,13 @@ struct EntryView: View {
         statusSection
       }
       .navigationTitle("Add an account")
+      .toolbar {
+        if let cancel {
+          ToolbarItem(placement: .cancellationAction) {
+            Button("Cancel", role: .cancel, action: cancel).accessibilityIdentifier("entry.cancel")
+          }
+        }
+      }
     }
   }
 
@@ -86,14 +95,10 @@ struct EntryView: View {
       }
     case .found(let account):
       Section {
-        AccountPreview(account: account)
+        AccountPreview(
+          name: account.name, picture: account.pictureURL, key: account.publicKey, follows: account.followCount)
         if model.keyRefused {
-          Label(
-            "The key could not be saved in this device's Keychain. Try again, or open the account read-only.",
-            systemImage: "exclamationmark.triangle"
-          )
-          .foregroundStyle(.red)
-          .accessibilityIdentifier("entry.keyRefused")
+          keyProblem("The key could not be saved in this device's Keychain. Try again, or open the account read-only.")
         }
         Button(model.opensWriting ? "Read and write with this account" : "Start read-only with this account") {
           Task { await model.confirm() }
@@ -105,7 +110,35 @@ struct EntryView: View {
             .accessibilityIdentifier("entry.confirmReadOnly")
         }
       }
+    case .listed(let entry): listedSection(entry)
     }
+  }
+
+  /// The account is on this device: nothing is looked up, and a key entered for it can still be added.
+  private func listedSection(_ entry: AccountListEntry) -> some View {
+    Section {
+      AccountPreview(name: entry.name, picture: entry.picture, key: entry.account)
+      if model.keyRefused {
+        keyProblem("The key could not be saved in this device's Keychain. Try again, or open the account without it.")
+      }
+      Button(model.keyAccount == nil ? "Open this account" : "Save the key and open this account") {
+        Task { await model.confirm() }
+      }
+      .bold()
+      .accessibilityIdentifier("entry.open")
+      if model.keyRefused {
+        Button("Open without the key") { Task { await model.confirm(readOnly: true) } }
+          .accessibilityIdentifier("entry.openWithoutKey")
+      }
+    } header: {
+      Text("This account is on this device already").accessibilityIdentifier("entry.listed")
+    }
+  }
+
+  private func keyProblem(_ text: LocalizedStringKey) -> some View {
+    Label(text, systemImage: "exclamationmark.triangle")
+      .foregroundStyle(.red)
+      .accessibilityIdentifier("entry.keyRefused")
   }
 }
 
@@ -192,23 +225,28 @@ struct EntryStatusCard: View {
   }
 }
 
-/// Name, avatar and follow count of the account found.
+/// Name, avatar and key of the account found, and how many it follows when that was looked up.
 struct AccountPreview: View {
-  let account: AccountSummary
+  let name: String?
+  let picture: String?
+  let key: PublicKey
+  var follows: Int?
 
   var body: some View {
     HStack(spacing: 12) {
-      Avatar(url: account.pictureURL.flatMap(Self.avatarURL), name: account.name)
+      Avatar(url: picture.flatMap(Self.avatarURL), name: name)
       VStack(alignment: .leading, spacing: 2) {
-        Text(account.name ?? "No name")
+        Text(name ?? "No name")
           .font(.headline)
           .accessibilityIdentifier("entry.name")
-        Text(Self.shortKey(account.publicKey))
+        Text(Self.shortKey(key))
           .font(.caption.monospaced())
           .foregroundStyle(.secondary)
-        Text("Follows \(account.followCount)")
-          .font(.subheadline)
-          .accessibilityIdentifier("entry.follows")
+        if let follows {
+          Text("Follows \(follows)")
+            .font(.subheadline)
+            .accessibilityIdentifier("entry.follows")
+        }
       }
     }
   }

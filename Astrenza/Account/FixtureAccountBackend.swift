@@ -28,6 +28,7 @@ import TimelineSources
   /// In `account-writer` the account's key is on the device, and one of the posts is its own: what it writes is stored
   /// and shown, and goes nowhere. In `account-writer-refused` no relay takes anything of it, that post included, until it
   /// is tried again, and then it waits. In `account-writer-question` two relays also ask who is reading.
+  /// In `account-two` the account that writes is on the device beside the one shown.
   /// The reading position is kept in memory, or with `-AstrenzaFixturePositions fresh` (a new file) or `kept` (the file
   /// of the launch before) in the account store's tables in a file, as the app keeps it: a relaunch restores it.
   /// The NIP-05 address `reader@example.com` names the fixture account; any other address is unknown.
@@ -84,13 +85,18 @@ import TimelineSources
         return nil
       }
       let mode = arguments[index + 1]
-      return FixtureAccountBackend(
+      let backend = FixtureAccountBackend(
         confirmed: mode.hasPrefix("account"), writes: mode.hasPrefix("account-writer"),
         refuses: mode == "account-writer-refused", holdsDiscovery: mode == "entry-pending",
         offline: mode == "account-offline", splitRefresh: mode == "account-split-refresh",
         lateRefresh: FixtureTimeline.lateRefreshes[mode],
         launch: FixtureLaunch(mode: mode), asksWhoReads: mode == "account-writer-question",
         positionFile: positionFile(arguments))
+      if mode == "account-two" {
+        try? backend.keys.save(FixtureData.writerKey, for: FixtureData.writerKey.publicKey)
+        backend.accounts.append(FixtureData.writerKey.publicKey)
+      }
+      return backend
     }
 
     /// The positions file `-AstrenzaFixturePositions` names: `fresh` removes the one of the launch before.

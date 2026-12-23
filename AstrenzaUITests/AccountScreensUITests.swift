@@ -218,6 +218,126 @@ final class AccountScreensUITests: XCTestCase {
   }
 }
 
+// MARK: - Several accounts
+
+extension AccountScreensUITests {
+  /// The second account of `account-two`: it has no profile, so its key stands for its name.
+  private static let second = "npub10xlxvlh"
+
+  @MainActor
+  private func switchAccount(_ app: XCUIApplication, to name: String, attached: String? = nil) {
+    app.buttons["home.accounts"].tap()
+    let account = app.buttons.matching(
+      NSPredicate(format: "label CONTAINS %@ AND identifier != %@", name, "home.accounts")
+    ).firstMatch
+    XCTAssertTrue(account.waitForExistence(timeout: 5))
+    if let attached { attach(app, attached) }
+    account.tap()
+    XCTAssertTrue(
+      app.buttons["home.accounts"].wait(for: \.shownName, toContain: name, timeout: 5), "\(name) is not shown")
+    XCTAssertTrue(app.descendants(matching: .any)["timeline.list"].waitForExistence(timeout: 10))
+  }
+
+  /// The other account opens at its own place, and the first one comes back to the post that was being read.
+  @MainActor
+  func testSwitchingToAnotherAccountAndBackKeepsThePlace() throws {
+    let app = launch("account-two")
+    let list = app.descendants(matching: .any)["timeline.list"]
+    XCTAssertTrue(list.waitForExistence(timeout: 10))
+    let first = app.buttons["home.accounts"].shownName
+    let newest = element(app, containing: "Synthetic note 39:")
+    XCTAssertTrue(newest.waitForExistence(timeout: 5))
+    attach(app, "accounts-home")
+    list.swipeUp()
+    list.swipeUp(velocity: .slow)
+    XCTAssertFalse(newest.isHittable)
+    let read = try XCTUnwrap(postRead(list))
+    switchAccount(app, to: Self.second, attached: "accounts-menu")
+    XCTAssertTrue(newest.waitForExistence(timeout: 5))
+    XCTAssertTrue(newest.isHittable, "the other account opened at the first one's place")
+    attach(app, "accounts-second")
+    switchAccount(app, to: first)
+    let post = element(app, containing: read.text)
+    XCTAssertTrue(post.waitForExistence(timeout: 5))
+    XCTAssertEqual(post.frame.minY, read.minY, accuracy: 1)
+  }
+
+  /// The topmost post wholly in the list: the start of its text, and where that is.
+  @MainActor
+  private func postRead(_ list: XCUIElement) -> (text: String, minY: CGFloat)? {
+    let texts = list.descendants(matching: .staticText)
+      .matching(NSPredicate(format: "label BEGINSWITH %@", "Synthetic note ")).allElementsBoundByIndex
+    let top = texts.map { ($0.label, $0.frame) }.filter { list.frame.contains($0.1) && $0.1.minY > 120 }
+      .min { $0.1.minY < $1.1.minY }
+    guard let top, let colon = top.0.firstIndex(of: ":") else { return nil }
+    return (String(top.0[...colon]), top.1.minY)
+  }
+
+  /// Adding one is a sheet over the account shown; one that is on the device is not looked up again.
+  @MainActor
+  func testAnAccountOfThisDeviceIsOpenedFromTheEntrySheet() {
+    let app = launch("account-two")
+    XCTAssertTrue(app.buttons["home.accounts"].waitForExistence(timeout: 10))
+    app.buttons["home.accounts"].tap()
+    app.buttons["Add an account"].tap()
+    let field = app.textFields["entry.field"]
+    XCTAssertTrue(field.waitForExistence(timeout: 5))
+    attach(app, "accounts-entry")
+    app.buttons["entry.cancel"].tap()
+    XCTAssertTrue(field.waitForNonExistence(timeout: 5))
+    app.buttons["home.accounts"].tap()
+    app.buttons["Add an account"].tap()
+    XCTAssertTrue(field.waitForExistence(timeout: 5))
+    field.tap()
+    field.typeText("npub10xlxvlhemja6c4dqv22uapctqupfhlxm9h8z3k2e72q4k9hcz7vqpkge6d\n")
+    let open = app.buttons["entry.open"]
+    XCTAssertTrue(open.waitForExistence(timeout: 5))
+    attach(app, "accounts-entry-listed")
+    open.tap()
+    XCTAssertTrue(field.waitForNonExistence(timeout: 5))
+    XCTAssertTrue(app.buttons["home.accounts"].wait(for: \.shownName, toContain: Self.second, timeout: 5))
+  }
+
+  @MainActor
+  func testRemovingAnAccountAsksFirst() {
+    let app = launch("account-two")
+    XCTAssertTrue(app.buttons["home.accounts"].waitForExistence(timeout: 10))
+    app.tabBars.buttons["Settings"].tap()
+    let accounts = app.descendants(matching: .any).matching(identifier: "settings.account")
+    let remove = app.buttons.matching(identifier: "settings.removeAccount")
+      .matching(NSPredicate(format: "label CONTAINS %@", Self.second)).firstMatch
+    XCTAssertTrue(remove.waitForExistence(timeout: 5))
+    scroll(app, to: app.buttons["settings.addAccount"])
+    XCTAssertEqual(accounts.count, 2)
+    attach(app, "accounts-settings")
+    remove.tap()
+    let question = app.alerts.firstMatch
+    XCTAssertTrue(question.waitForExistence(timeout: 5))
+    attach(app, "accounts-remove")
+    question.buttons["Cancel"].tap()
+    XCTAssertEqual(accounts.count, 2)
+    remove.tap()
+    question.buttons["Remove"].tap()
+    XCTAssertTrue(remove.waitForNonExistence(timeout: 5))
+    XCTAssertEqual(accounts.count, 1)
+  }
+}
+
+extension XCUIElement {
+  /// The account the switcher says is shown.
+  fileprivate var shownName: String { value as? String ?? "" }
+
+  /// Waits until the text at `path` holds `part`.
+  fileprivate func wait(for path: KeyPath<XCUIElement, String>, toContain part: String, timeout: TimeInterval) -> Bool {
+    let deadline = Date().addingTimeInterval(timeout)
+    while Date() < deadline {
+      if exists, self[keyPath: path].contains(part) { return true }
+      RunLoop.current.run(until: Date().addingTimeInterval(0.1))
+    }
+    return false
+  }
+}
+
 /// A band of rows drawn in a screenshot: its extent.
 struct InkLine: CustomStringConvertible {
   let minX: CGFloat

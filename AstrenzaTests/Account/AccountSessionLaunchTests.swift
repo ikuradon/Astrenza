@@ -30,10 +30,7 @@ struct AccountSessionLaunchTests {
   func launched() async throws -> Launched {
     backend.currentAccount = FixtureData.account
     let model = AppModel(backend: backend)
-    guard case .account(let session) = model.screen else {
-      Issue.record("expected the account screen")
-      throw CancellationError()
-    }
+    let session = try #require(model.tabs?.session)
     await model.launch()
     return Launched(model: model, session: session, sync: try #require(backend.lastSync))
   }

@@ -2,16 +2,18 @@ import RelayCore
 import SwiftUI
 import Sync
 
-/// The sync settings: the two budgets, the read mode, mobile data mode and the bootstrap relays, checked as they are
-/// edited (`SettingsModel`). Saving goes through the session, which decides what a change restarts.
+/// The settings of the account shown: its key, and how it syncs (the two budgets, the read mode, mobile data mode and the
+/// bootstrap relays, checked as they are edited, `SettingsModel`), saved through the session, which decides what a change
+/// restarts. And the accounts of this device.
 struct SettingsView: View {
+  let app: AppModel
   @Bindable var model: SettingsModel
-  let useAnotherAccount: () async -> Void
 
   var body: some View {
     Form {
       NotSentSection(writer: model.session.writer)
       PrivateKeySection(writer: model.session.writer)
+      AccountsSection(app: app)
       budgetSection
       modeSection
       mobileDataSection
@@ -31,12 +33,10 @@ struct SettingsView: View {
         NavigationLink("Mutes") { MutesView(writer: model.session.writer) }
           .accessibilityIdentifier("settings.mutes")
         NavigationLink("Relay diagnostics") { DiagnosticsView(session: model.session) }
-        Button("Use another account", role: .destructive) { Task { await useAnotherAccount() } }
-      } footer: {
-        Text("This account's posts, and its private key when it has one, stay on this device.")
       }
     }
     .navigationTitle("Settings")
+    .task { await app.refreshAccounts() }
     .toolbar {
       ToolbarItem(placement: .confirmationAction) {
         Button("Save") { Task { await model.save() } }

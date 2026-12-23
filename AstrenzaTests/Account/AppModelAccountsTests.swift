@@ -1,0 +1,191 @@
+import DebugTimelineWorld
+import NostrKit
+import Sync
+import Testing
+
+@testable import Astrenza
+@testable import TimelineSources
+
+/// Several accounts on one device: switching, adding and removing. An account has one sync at a time, whatever is tapped.
+@MainActor @Suite(.hangCap)
+struct AppModelAccountsTests {
+  static let alice = TestSigner(label: "accounts-alice")
+  static let notes = [100, 200, 300].map { alice.sign(createdAt: $0, kind: 1, content: "note \($0)") }
+
+  let first = FixtureData.key(201)
+  /// The one whose private key is known.
+  let second = FixtureData.writerKey.publicKey
+  let third = FixtureData.key(203)
+  let backend = AccountsBackend(author: alice.publicKey)
+
+  init() {
+    backend.base.timelineStore = RecordingStore(Self.notes)
+    backend.base.accounts = [first, second, third]
+    backend.currentAccount = first
+  }
+
+  private func launched() async -> AppModel {
+    let model = AppModel(backend: backend) { [backend] account, _ in backend.makeSender(account) }
+    await model.launch()
+    return model
+  }
+
+  /// Runs Home of the account shown, as its view does.
+  private func home(of model: AppModel) async throws -> HomeTimelineSource {
+    let tabs = try #require(model.tabs)
+    tabs.home.startFrames = { _ in }
+    let run = HomeRunDriver(tabs: tabs)
+    await eventually { tabs.home.source != nil }
+    run.stop()
+    return try #require(tabs.home.source)
+  }
+
+  private func place(_ note: Int, _ offset: Double) -> TimelineAnchor {
+    TimelineAnchor(rowID: HomeTimelineSource.rowID(Self.notes[note].id), offset: offset)
+  }
+
+  // MARK: Switching
+
+  @Test func eachAccountComesBackToItsOwnPlace() async throws {
+    let model = await launched()
+    let left = try #require(model.tabs)
+    try await home(of: model).readingAnchor = place(1, -12)
+    await model.switchTo(second)
+    #expect(model.tabs?.session.account == second && backend.currentAccount == second)
+    // The view of the account left goes only now, and its list may have moved.
+    left.home.source?.readingAnchor = place(0, 0)
+    left.homeDisappeared()
+    let other = try await home(of: model)
+    #expect(other.pendingRestore == nil)
+    other.readingAnchor = place(2, -5)
+    await model.switchTo(first)
+    #expect(try await home(of: model).pendingRestore == place(1, -12))
+    // Back at once, before the other one showed anything.
+    await model.switchTo(second)
+    await model.switchTo(first)
+    #expect(try await home(of: model).pendingRestore == place(1, -12))
+    await model.switchTo(second)
+    #expect(try await home(of: model).pendingRestore == place(2, -5))
+    #expect(backend.log.doubled.isEmpty)
+  }
+
+  @Test func theAccountTappedLastIsTheOneShown() async throws {
+    let model = await launched()
+    await model.switchTo(second)
+    await model.switchTo(third)
+    await eventually { backend.senders[second] != nil }
+    let sender = try #require(backend.senders[second])
+    sender.holdsStop = true
+    let tap = Task { await model.switchTo(second) }
+    await eventually { sender.heldStops > 0 }
+    let later = Task { await model.switchTo(first) }
+    // It was tapped by the time this goes on.
+    await Task.yield()
+    #expect(model.tabs?.session.account == third)
+    sender.releaseStops()
+    for tap in [tap, later] { await tap.value }
+    #expect(model.tabs?.session.account == first)
+    // The one given up goes on sending.
+    #expect(backend.log.events(of: second).last == .sends)
+    #expect(backend.log.doubled.isEmpty)
+  }
+
+  @Test func anAccountIsStoppedBeforeItSendsAndItsSenderBeforeItOpens() async throws {
+    let model = await launched()
+    await model.switchTo(second)
+    await eventually { [log = backend.log] in log.events(of: first).last == .sends }
+    await model.switchTo(first)
+    #expect(backend.log.events(of: first) == [.opened, .stopped, .sends, .sent, .opened])
+    #expect(backend.log.doubled.isEmpty)
+  }
+
+  @Test func onlyAccountsWithSomethingWaitingSendAtLaunch() async {
+    backend.base.entries = [
+      first: AccountListEntry(account: first, waiting: 1), third: AccountListEntry(account: third, waiting: 2),
+      second: AccountListEntry(account: second, failed: 1),
+    ]
+    _ = await launched()
+    #expect(Set(backend.senders.keys) == [third])
+  }
+
+  // MARK: Adding
+
+  @Test func addingLeavesTheAccountShownAloneUntilItIsConfirmed() async throws {
+    let model = await launched()
+    let shown = try #require(model.tabs)
+    let new = FixtureData.key(204)
+    model.add()
+    model.entry.text = try NIP19Entity.npub(new).bech32()
+    await model.entry.lookUp()
+    #expect(backend.log.events(of: new) == [.opened])
+    model.cancelAdding()
+    await eventually { [base = backend.base] in base.discarded == [new] }
+    #expect(backend.log.events(of: new) == [.opened, .stopped])
+    #expect(!model.isAdding && model.entry.text.isEmpty)
+    #expect(model.tabs === shown && backend.log.events(of: first) == [.opened])
+
+    model.add()
+    model.entry.text = try NIP19Entity.npub(new).bech32()
+    await model.entry.lookUp()
+    await eventually { if case .found = model.entry.status { true } else { false } }
+    await model.entry.confirm()
+    #expect(model.tabs?.session.account == new && !model.isAdding)
+    #expect(backend.accounts == [first, second, third, new] && model.accounts.map(\.account) == backend.accounts)
+    #expect(backend.log.doubled.isEmpty)
+  }
+
+  /// Looking it up would run a second sync on its store.
+  @Test(arguments: [true, false])
+  func anAccountOfThisDeviceIsOpenedWithTheKeyEntered(isShown: Bool) async throws {
+    let model = await launched()
+    if isShown { await model.switchTo(second) }
+    let shown = model.tabs
+    let before = backend.log.events(of: second)
+    model.add()
+    model.entry.text = FixtureData.writerNsec
+    await model.entry.lookUp()
+    #expect(model.entry.status == .listed(AccountListEntry(account: second)))
+    #expect(backend.log.events(of: second) == before)
+    await model.entry.confirm()
+    #expect(!model.isAdding && model.tabs?.session.account == second)
+    #expect(model.tabs?.session.writer.canWrite == true)
+    #expect((model.tabs === shown) == isShown)
+    #expect(backend.log.doubled.isEmpty)
+  }
+
+  // MARK: Removing
+
+  @Test func removingTheAccountShownOpensTheNextUntilNoneIsLeft() async throws {
+    let model = await launched()
+    await model.remove(third)
+    #expect(model.tabs?.session.account == first && model.accounts.map(\.account) == [first, second])
+    await model.remove(first)
+    #expect(model.tabs?.session.account == second && backend.currentAccount == second)
+    #expect(backend.log.events(of: first) == [.opened, .stopped])
+    await model.remove(second)
+    #expect(model.tabs == nil && backend.currentAccount == nil && model.accounts.isEmpty)
+    #expect(backend.base.removed == [third, first, second])
+  }
+
+  @Test func aRemovalTheKeychainRefusesKeepsEverything() async throws {
+    backend.base.keys = LockableKeyStore(locked: true)
+    let model = await launched()
+    try await home(of: model).readingAnchor = place(1, -12)
+    await model.remove(first)
+    #expect(model.problem == .keyNotRemoved)
+    #expect(model.tabs?.session.account == first && model.tabs?.selection == .settings)
+    #expect(backend.currentAccount == first && backend.accounts == [first, second, third])
+    #expect(try await home(of: model).pendingRestore == place(1, -12))
+    await model.remove(second)
+    #expect(model.accounts.map(\.account) == [first, second, third])
+    #expect(backend.base.removed.isEmpty && backend.log.doubled.isEmpty)
+  }
+
+  @Test func theQuestionBeforeARemovalNamesWhatIsLost() async throws {
+    let model = await launched()
+    #expect(!AccountListEntry(account: first).removalWarning.contains("Lost with it"))
+    backend.base.entries[second] = AccountListEntry(account: second, waiting: 1, failed: 2, drafts: 1)
+    await model.askToRemove(second)
+    #expect(try #require(model.removing).removalWarning.contains("3 unsent posts and 1 draft"))
+  }
+}

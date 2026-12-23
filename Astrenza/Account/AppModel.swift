@@ -1,56 +1,262 @@
+import AccountKeys
 import NostrKit
 import Observation
 import Sync
 
-/// The app's account state: the entry screen until an account is confirmed, then that account's session. The
-/// confirmed account is remembered, so the next launch opens it: Home from the stored discovery snapshot at once, with
-/// discovery in the background, or discovery first when there is no usable snapshot (decision 0002, M2b-L).
+/// The accounts of this device: the tabs of the one shown, or the entry screen while there is none. The one place that
+/// starts an account's session or its outbox sender, so that no account ever has two syncs: one opens only once nothing
+/// else of it runs (`free`). The changes, a switch, an account added or removed, run one after another.
 @MainActor @Observable
 final class AppModel {
-  enum Screen {
-    case entry(EntryModel)
-    case account(AccountSession)
+  /// What a change could not do; an alert says it once.
+  enum Problem {
+    case notOpened
+    case keyNotRemoved
   }
 
-  private(set) var screen: Screen
-  @ObservationIgnored let backend: any AccountBackend
+  /// The account shown, and all its screens' models; nil: the entry screen.
+  private(set) var tabs: AccountTabsModel?
+  /// The accounts as the switcher and the settings list them.
+  private(set) var accounts: [AccountListEntry]
+  /// The entry screen is open over the account shown, to add another.
+  private(set) var isAdding = false
+  /// The account the user is asked about, whether to remove it, with what it has not sent.
+  var removing: AccountListEntry?
+  var problem: Problem?
+  @ObservationIgnored private let backend: any AccountBackend
+  @ObservationIgnored let pictures = AccountPictures()
+  /// One for the app: what an entry drops must be gone before the next one looks the same account up.
+  @ObservationIgnored private(set) lazy var entry = EntryModel(
+    backend: backend, shownWriter: { [weak self] in self?.tabs?.session.writer },
+    openListed: { [weak self] in await self?.openListed($0) }, confirmed: { [weak self] in await self?.open($0) })
+  @ObservationIgnored private let makeSender: @MainActor (PublicKey, any AccountBackend) throws -> any OutboxSending
   @ObservationIgnored private var launched = false
+  /// The account tapped last: a switch that finds another one here gives way to it.
+  @ObservationIgnored private var wanted: PublicKey?
+  @ObservationIgnored private var lastChange: Task<Void, Never>?
+  /// The accounts left whose session has not stopped yet, and those whose outbox is being sent.
+  @ObservationIgnored private var closing: [PublicKey: Task<Void, Never>] = [:]
+  @ObservationIgnored private var senders: [PublicKey: any OutboxSending] = [:]
+  @ObservationIgnored private var refreshes = 0
 
-  init(backend: any AccountBackend) {
-    self.backend = backend
-    // A placeholder until every property is set; `makeEntry` needs `self`.
-    screen = .entry(EntryModel(backend: backend) { _ in })
-    if let account = backend.currentAccount, let session = try? AccountSession(account: account, backend: backend) {
-      screen = .account(session)
-    } else {
-      screen = .entry(makeEntry())
+  /// `makeSender`: tests watch the senders through it.
+  init(
+    backend: any AccountBackend,
+    makeSender: @escaping @MainActor (PublicKey, any AccountBackend) throws -> any OutboxSending = {
+      try OutboxSender(account: $0, backend: $1)
     }
+  ) {
+    self.backend = backend
+    self.makeSender = makeSender
+    let listed = backend.accounts
+    accounts = listed.map { AccountListEntry(account: $0) }
+    // One whose store cannot be opened leaves the place to the next.
+    for account in [backend.currentAccount].compactMap(\.self) + listed where tabs == nil { tabs = makeTabs(account) }
   }
 
-  /// Starts the remembered account's session (once; the root view calls it when it appears).
+  /// Starts the session of the account the app opens with (once; the root view calls it when it appears), then sends
+  /// what the other accounts have waiting.
   func launch() async {
     guard !launched else { return }
     launched = true
-    guard case .account(let session) = screen else { return }
-    await session.start(snapshot: true)
+    if let tabs { await Self.start(tabs.session, launches: true) }
+    await refreshAccounts()
+    await change { [self] in
+      for entry in accounts where entry.waiting > 0 { send(for: entry.account) }
+    }
+  }
+
+  // MARK: - Changes
+
+  /// Shows another account of this device, as a launch does.
+  func switchTo(_ account: PublicKey) async {
+    wanted = account
+    await change { [self] in
+      guard wanted == account, tabs?.session.account != account, backend.accounts.contains(account) else { return }
+      await free(account)
+      // Another account was tapped meanwhile.
+      guard wanted == account else { return send(for: account) }
+      guard let next = makeTabs(account) else {
+        problem = .notOpened
+        return
+      }
+      await leaveShown()
+      show(next, launches: true)
+    }
+  }
+
+  /// Opens the entry screen over the account shown, which goes on.
+  func add() { isAdding = true }
+
+  func cancelAdding() {
+    isAdding = false
+    entry.clear()
+  }
+
+  /// Asks before removing the account, with what would be lost now.
+  func askToRemove(_ account: PublicKey) async { removing = await backend.entry(for: account) }
+
+  /// Takes the account off this device. The one shown makes place for the next on the list, or for the entry screen.
+  func remove(_ account: PublicKey) async {
+    await change { [self] in
+      guard backend.accounts.contains(account) else { return }
+      if let tabs, tabs.session.account == account {
+        await removeShown(tabs)
+      } else {
+        await free(account)
+        if !takeOff(account) { send(for: account) }
+      }
+      accounts.removeAll { !backend.accounts.contains($0.account) }
+    }
+    await refreshAccounts()
+  }
+
+  /// Reads again what the list says of each account.
+  func refreshAccounts() async {
+    refreshes += 1
+    let refresh = refreshes
+    var read: [AccountListEntry] = []
+    for account in backend.accounts { read.append(await backend.entry(for: account)) }
+    // An account may have come or gone meanwhile.
+    guard refresh == refreshes, read.map(\.account) == backend.accounts else { return }
+    accounts = read
+    pictures.load(read.compactMap(\.picture))
+  }
+
+  // MARK: - The entry screen
+
+  /// It confirmed a new account, whose session runs since the lookup.
+  private func open(_ session: AccountSession) async {
+    wanted = session.account
+    await change { [self] in
+      await leaveShown()
+      show(AccountTabsModel(session: session), launches: false)
+      cancelAdding()
+    }
+  }
+
+  /// It named an account of this device.
+  private func openListed(_ account: PublicKey) async {
+    cancelAdding()
+    await switchTo(account)
+  }
+
+  // MARK: - Opening and leaving
+
+  private func change(_ work: @escaping () async -> Void) async {
+    let earlier = lastChange
+    let change = Task {
+      await earlier?.value
+      await work()
+    }
+    lastChange = change
+    await change.value
+  }
+
+  private func makeTabs(_ account: PublicKey) -> AccountTabsModel? {
+    (try? AccountSession(account: account, backend: backend)).map(AccountTabsModel.init)
+  }
+
+  private func show(_ next: AccountTabsModel, launches: Bool) {
+    let account = next.session.account
+    tabs = next
+    backend.currentAccount = account
+    if !accounts.contains(where: { $0.account == account }) { accounts.append(AccountListEntry(account: account)) }
+    // The next change does not wait for it.
+    Task { await Self.start(next.session, launches: launches) }
+  }
+
+  private static func start(_ session: AccountSession, launches: Bool) async {
+    if launches { await session.start(snapshot: true) }
     await session.startHome()
   }
 
-  /// The entry screen confirmed an account: remember it and start its home sync on the session that discovered it.
-  func open(_ session: AccountSession) async {
-    backend.currentAccount = session.account
-    screen = .account(session)
-    await session.startHome()
+  /// Leaves the account shown. Its place is saved when this returns; the rest goes on behind the next screen, because a
+  /// tap being carried out may wait for relays.
+  private func leaveShown() async {
+    guard let left = tabs else { return }
+    let account = left.session.account
+    await left.savePlace()
+    closing[account] = Task {
+      await left.leave()
+      closing[account] = nil
+      send(for: account)
+    }
   }
 
-  /// Stops the account's sync and goes back to the entry screen. Its store stays on the device.
-  func useAnotherAccount() async {
-    if case .account(let session) = screen { await session.stop() }
-    backend.currentAccount = nil
-    screen = .entry(makeEntry())
+  /// Returns once nothing of the account runs: not the session it was left with, not its sender.
+  private func free(_ account: PublicKey) async {
+    while true {
+      if let closing = closing[account] {
+        await closing.value
+      } else if let sender = senders[account] {
+        await sender.stop()
+        ended(sender, for: account)
+      } else {
+        return
+      }
+    }
   }
 
-  private func makeEntry() -> EntryModel {
-    EntryModel(backend: backend) { [weak self] session in await self?.open(session) }
+  /// Sends what an account not shown has written. Only from a change or at the end of leaving one: elsewhere it could
+  /// come between `free` and the session that waited for it.
+  private func send(for account: PublicKey) {
+    guard tabs?.session.account != account, closing[account] == nil, senders[account] == nil,
+      backend.accounts.contains(account), let sender = try? makeSender(account, backend)
+    else { return }
+    senders[account] = sender
+    Task {
+      await sender.run()
+      await sender.stop()
+      ended(sender, for: account)
+    }
+  }
+
+  private func ended(_ sender: any OutboxSending, for account: PublicKey) {
+    if senders[account] === sender { senders[account] = nil }
+  }
+
+  // MARK: - Removing
+
+  private func removeShown(_ removed: AccountTabsModel) async {
+    let account = removed.session.account
+    let listed = backend.accounts
+    let index = listed.firstIndex(of: account) ?? 0
+    var next = Array(listed[(index + 1)...] + listed[..<index])
+    // For a Keychain that refuses. What a tap is still carrying out goes with the account.
+    await removed.savePlace()
+    await removed.session.stop()
+    // Before the account goes: a crash in between must not open it again.
+    backend.currentAccount = next.first
+    let isRemoved = takeOff(account)
+    if !isRemoved { next.insert(account, at: 0) }
+    for candidate in next {
+      await free(candidate)
+      guard let opened = makeTabs(candidate) else { continue }
+      // Where the user asked for it.
+      if candidate == account { opened.selection = .settings }
+      return show(opened, launches: true)
+    }
+    tabs = nil
+  }
+
+  /// False when the Keychain kept its key: then nothing is deleted.
+  private func takeOff(_ account: PublicKey) -> Bool {
+    do {
+      try backend.removeAccount(account)
+      return true
+    } catch {
+      problem = .keyNotRemoved
+      return false
+    }
   }
 }
+
+/// `OutboxSender`, or what a test puts in its place.
+@MainActor
+protocol OutboxSending: AnyObject {
+  func run() async
+  func stop() async
+}
+
+extension OutboxSender: OutboxSending {}

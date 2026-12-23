@@ -66,6 +66,8 @@ final class AccountTabsModel {
   /// Counts `runPushed()` calls; `nil` while none runs.
   @ObservationIgnored private var pushedRun: Int?
   @ObservationIgnored private var pushedRunsStarted = 0
+  /// The account is being left: Home's place was taken for the last time.
+  @ObservationIgnored private var isLeft = false
 
   init(session: AccountSession) {
     self.session = session
@@ -99,6 +101,27 @@ final class AccountTabsModel {
       profile.setMutes(rules)
       for screen in pushed.values { screen.setMutes(rules) }
     }
+  }
+
+  // MARK: Leaving the account
+
+  /// Saves Home's place for the last time, while its list is still there: the account opens at it again.
+  func savePlace() async {
+    isLeft = true
+    await home.savePositionNow()
+  }
+
+  /// Returns once what the taps do is stored and the sync has stopped.
+  func leave() async {
+    await session.writer.finishTaps()
+    await session.stop()
+    home.source?.stop()
+  }
+
+  /// Home left the screen. With its account it saves nothing any more: that save is not waited for, and could come after
+  /// the account opened again.
+  func homeDisappeared() {
+    if !isLeft { home.disappeared() }
   }
 
   // MARK: Pushed screens

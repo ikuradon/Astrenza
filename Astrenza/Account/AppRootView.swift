@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// The entry screen, or the account's tabs once an account is confirmed.
+/// The tabs of the account shown, or the entry screen while there is none.
 struct AppRootView: View {
   let makeBackend: @MainActor () -> any AccountBackend
   /// Made once, when the view first appears: making it opens the remembered account's store and sync.
@@ -8,15 +8,7 @@ struct AppRootView: View {
 
   var body: some View {
     Group {
-      switch model?.screen {
-      case nil:
-        ProgressView()
-      case .entry(let entry):
-        EntryView(model: entry)
-      case .account(let session):
-        AccountTabs(session: session) { await model?.useAnotherAccount() }
-          .id(ObjectIdentifier(session))
-      }
+      if let model { AppScreen(app: model) } else { ProgressView() }
     }
     .task {
       guard model == nil else { return }
@@ -27,22 +19,73 @@ struct AppRootView: View {
   }
 }
 
+/// What belongs to no account: the entry sheet over the one shown, the question before one is removed, and what a change
+/// of accounts could not do.
+private struct AppScreen: View {
+  let app: AppModel
+
+  var body: some View {
+    Group {
+      if let tabs = app.tabs {
+        AccountTabs(app: app, tabs: tabs)
+          // Another account is another screen: nothing a view keeps, a key being typed included, goes over to it.
+          .id(ObjectIdentifier(tabs))
+      } else {
+        EntryView(model: app.entry)
+      }
+    }
+    .sheet(isPresented: Binding(get: { app.isAdding }, set: { if !$0 { app.cancelAdding() } })) {
+      EntryView(model: app.entry) { app.cancelAdding() }
+    }
+    .alert(
+      app.removing.map { Text("Remove \($0.title)?") } ?? Text(verbatim: ""),
+      isPresented: Binding(get: { app.removing != nil }, set: { if !$0 { app.removing = nil } }),
+      presenting: app.removing
+    ) { entry in
+      Button("Remove", role: .destructive) { Task { await app.remove(entry.account) } }
+      Button("Cancel", role: .cancel) {}
+    } message: { entry in
+      Text(verbatim: entry.removalWarning)
+    }
+    .alert(
+      app.problem?.title ?? "",
+      isPresented: Binding(get: { app.problem != nil }, set: { if !$0 { app.problem = nil } }), presenting: app.problem
+    ) { _ in
+      Button("OK", role: .cancel) {}
+    } message: {
+      Text($0.message)
+    }
+  }
+}
+
+extension AppModel.Problem {
+  fileprivate var title: LocalizedStringKey {
+    switch self {
+    case .notOpened: "The account was not opened"
+    case .keyNotRemoved: "The account was not removed"
+    }
+  }
+
+  fileprivate var message: LocalizedStringKey {
+    switch self {
+    case .notOpened: "Its storage on this device could not be opened."
+    case .keyNotRemoved:
+      "Its key could not be removed from this device's Keychain, so nothing was deleted. Unlock the device and try again."
+    }
+  }
+}
+
 struct AccountTabs: View {
-  let useAnotherAccount: () async -> Void
-  @State private var tabs: AccountTabsModel
+  let app: AppModel
+  @Bindable var tabs: AccountTabsModel
   /// The full-screen picture viewer, an overlay above the tabs (`MediaViewerOverlay`).
   @State private var viewer = MediaViewerPresenter()
-
-  init(session: AccountSession, useAnotherAccount: @escaping () async -> Void) {
-    self.useAnotherAccount = useAnotherAccount
-    _tabs = State(initialValue: AccountTabsModel(session: session))
-  }
 
   var body: some View {
     TabView(selection: $tabs.selection) {
       Tab("Home", systemImage: "house", value: AccountTabsModel.Tab.home) {
         NavigationStack(path: $tabs.homePath) {
-          HomeView(session: tabs.session, model: tabs.home)
+          HomeView(app: app, tabs: tabs)
             .pushedScreens(tabs, on: .home)
         }
       }
@@ -53,7 +96,7 @@ struct AccountTabs: View {
         }
       }
       Tab("Settings", systemImage: "gearshape", value: AccountTabsModel.Tab.settings) {
-        NavigationStack { SettingsView(model: tabs.settings, useAnotherAccount: useAnotherAccount) }
+        NavigationStack { SettingsView(app: app, model: tabs.settings) }
       }
       .badge(tabs.session.writer.notSent.count)
     }

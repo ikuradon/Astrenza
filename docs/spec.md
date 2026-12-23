@@ -117,7 +117,8 @@ and "With replies". Opened from any avatar or name, and as a tab for the account
 - Reads each person's posts from the relays they write to (outbox), 20 relays at most, 8 on mobile data.
 - Opens at once from what is stored, and looks for changed follows and relay lists in the background.
 - On mobile data, pictures not stored yet load on a tap.
-- Tabs: Home, Profile, Settings. Settings show the relays' state and the people whose posts cannot be read.
+- Tabs: Home, Profile, Settings. They are those of the account shown. Settings show the accounts, the relays' state and
+  the people whose posts cannot be read.
 
 ## Writing
 
@@ -129,14 +130,33 @@ The first thing after the first release. An account opened with an npub stays re
   add its key, and remove it again.
 - The key is kept in the device's Keychain, never synchronised, never shown, logged, copied or put into the store. It is
   read only while something is signed.
+- **Several accounts** stay on the device, one shown at a time. The account's picture at the top left of Home is a menu
+  that lists them, switches between them and adds one. Settings list them too, add one and remove one.
+- A switch opens the other account as a launch does, without a relaunch: Home at its own last place (H1), then the newest
+  posts (H2, H3).
+- An account that is not shown has no connection, except to finish sending what it wrote.
+- Removing an account asks first and names its unsent posts and its drafts. Its key, posts, drafts, mutes and settings
+  are deleted from this device, and nothing from the relays.
+- One account's key, relays, drafts, mutes and settings never reach another.
 
 **Chosen here:**
 
 - A whole private key leaves the entry field at once: the screen then says that one was entered, for which account, with a
   button to forget it. While it is typed, or when it is damaged, dots stand for it. It is saved only when the account is
   confirmed, and another entry drops it. When the Keychain refuses it, the account can still be opened read-only.
-- "Use another account" leaves the account's posts and its key on the device: opened again, with its npub too, it can
-  write. Only "Remove private key" in Settings, after a question, deletes the key.
+- Only "Remove private key" in Settings and removing the account delete the key, each after a question.
+- An account is added in a sheet over the one shown, which goes on meanwhile. Cancel drops the lookup and what it stored.
+- An account that is on the device already is not looked up again: the entry screen says so and offers to open it. A key
+  entered for it is saved first.
+- A switch shows Home; the screens that were pushed are not kept. When a second account is tapped during a switch, the
+  one tapped last is shown.
+- What a tap is still doing when its account is left, such as a follow waiting for the relays, is finished behind the
+  next account's screen. Going back to the account waits for it.
+- What an account wrote is sent while another one is shown, and after a launch too.
+- In the menu, accounts with the same name also show their keys.
+- Removing the account shown opens the next one on the list, or the entry screen when none is left. When the Keychain
+  does not let go of the key, nothing is deleted and the app says so.
+- When the last account used cannot be opened at a launch, the first on the list that can is.
 
 ### Posting
 
@@ -239,7 +259,7 @@ The first thing after the first release. An account opened with an npub stays re
 In this order unless daily use says otherwise. Each starts from a short look at what the owner wants then.
 
 1. **Writing**, above. What is left of it: an editor for the account's profile and relays, pictures in a post.
-2. **Several accounts** with fast switching; tabs the user can reorder (Mentions, DMs and Search join them).
+2. **Tabs the user can reorder** (Mentions, DMs and Search join them).
 3. **NIP-46 signing**, **direct messages** (NIP-17), **zaps** (NIP-57, NIP-47).
 4. **Timelines the user defines:** hashtag, search, media only, links only, reposts only, someone else's Home; later a
    query language and columns.
