@@ -57,7 +57,9 @@ final class FakeBackend: AccountBackend {
   }
 
   func removeAccount(_ account: PublicKey) throws(AccountKeyError) {
+    try zaps.connections.remove(for: account)
     try forgetCredentials(of: account)
+    fixtureZaps.records.removeAll(of: account)
     accounts.removeAll { $0 == account }
     if currentAccount == account { currentAccount = nil }
     texts.removeAll(of: account)
@@ -93,6 +95,15 @@ final class FakeBackend: AccountBackend {
 
   let marks = MemoryMentionMarks()
   func mentionMarks(for account: PublicKey) throws -> any MentionMarkStore { marks }
+
+  /// The address servers, the wallet and the records of its accounts' zaps.
+  let fixtureZaps = FixtureZaps()
+  var zaps: ZapParts { fixtureZaps.parts }
+  var failZapRecords = false
+  func zapRecords(for account: PublicKey) throws -> any AccountRecords {
+    if failZapRecords { throw CocoaError(.fileReadUnknown) }
+    return fixtureZaps.records
+  }
 
   func settings(for account: PublicKey) -> SyncSettings { saved[account] ?? SyncSettings() }
 

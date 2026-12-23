@@ -2,7 +2,7 @@ import NostrCrypto
 import NostrKit
 
 /// A zap as its receipt tells it (NIP-57, kind 9735): who paid whom how much, with which words, for which post. It is
-/// the receiver's address server that says so; what the receipt says counts only once `counts(for:signedBy:)` holds.
+/// the receiver's address server that says so; what the receipt says counts only once `counts(for:)` holds.
 public struct ZapReceipt: Hashable, Sendable {
   public static let kind = 9_735
   /// The signed wish to zap (kind 9734), which goes to the address server and to no relay.

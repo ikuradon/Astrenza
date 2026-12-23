@@ -1,7 +1,9 @@
+import AccountKeys
 import Foundation
 import NostrKit
 import Sync
 import Testing
+import WalletCore
 
 @testable import Astrenza
 
@@ -14,9 +16,11 @@ struct LiveAccountBackendTests {
   let kept = FixtureData.key(4)
 
   let keys = LockableKeyStore(locked: false)
+  let wallets = InMemoryWalletConnectionStore()
 
   func backend() throws -> LiveAccountBackend {
-    LiveAccountBackend(defaults: try #require(UserDefaults(suiteName: suite)), directory: directory, keys: keys)
+    LiveAccountBackend(
+      defaults: try #require(UserDefaults(suiteName: suite)), directory: directory, keys: keys, wallets: wallets)
   }
 
   func files() -> [String] {
@@ -70,6 +74,23 @@ struct LiveAccountBackendTests {
     let values = try URL(filePath: directory.path(percentEncoded: false), directoryHint: .isDirectory)
       .resourceValues(forKeys: [.isExcludedFromBackupKey])
     #expect(values.isExcludedFromBackup == true)
+  }
+
+  /// The wallet goes with the account, not with its private key; what is kept of zaps survives a launch and goes too.
+  @Test func anAccountTakesItsWalletAlong() throws {
+    defer { cleanUp() }
+    let first = try backend()
+    first.currentAccount = kept
+    try wallets.save(WalletConnection(FixtureWallet.address), for: kept)
+    try ZapBook(records: first.zapRecords(for: kept), account: kept).save(limit: 100)
+    try first.forgetCredentials(of: kept)
+    #expect(wallets.connection(for: kept) != nil)
+
+    let next = try backend()
+    #expect(try ZapBook(records: next.zapRecords(for: kept), account: kept).limit() == 100)
+    try next.removeAccount(kept)
+    #expect(wallets.connection(for: kept) == nil && files(of: kept).isEmpty)
+    #expect(throws: AccountNotListed.self) { try next.zapRecords(for: kept) }
   }
 
   /// R7: the tap on a card's load button reaches the sync's note lookup as tapped, which runs the full plan in mobile

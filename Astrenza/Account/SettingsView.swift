@@ -44,6 +44,7 @@ struct SettingsView: View {
           NavigationLink("Picture server") { PictureServerView(writer: model.session.writer) }
             .accessibilityIdentifier("settings.pictureServer")
         }
+        ZapSettingsLink(writer: model.session.writer)
         NavigationLink("Relay diagnostics") { DiagnosticsView(session: model.session) }
       }
     }

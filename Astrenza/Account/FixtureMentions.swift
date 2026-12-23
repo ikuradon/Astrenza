@@ -23,7 +23,7 @@
         event(
           author: 131, at: now - 100_000, kind: 1, tags: [["p", account.hex]],
           content: "A synthetic mention of \(hello)."),
-      ]
+      ] + receivedZaps(of: account, for: post, now: now)
     }
 
     /// Mentions were read a day ago: three entries came since.

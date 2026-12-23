@@ -35,6 +35,7 @@ import TimelineSources
   /// The first of its relays searches; in `account-no-search` none does.
   /// The reading position is kept in memory, or with `-AstrenzaFixturePositions fresh` (a new file) or `kept` (the file
   /// of the launch before) in the account store's tables in a file, as the app keeps it: a relaunch restores it.
+  /// Zaps go to servers and a wallet in memory (`FixtureZaps`).
   /// Its pictures go to a server in memory; `FixturePictures` says how one gets into the composer.
   /// The NIP-05 address `reader@example.com` names the fixture account; any other address is unknown.
   @MainActor
@@ -56,6 +57,8 @@ import TimelineSources
     private let texts = MemoryComposerDrafts()
     private let muted = MemoryDeviceMutes()
     private let marks = MemoryMentionMarks()
+    private let fixtureZaps = FixtureZaps()
+    var zaps: ZapParts { fixtureZaps.parts }
     private let pictures = FixturePictures()
     private var saved: [PublicKey: SyncSettings] = [:]
     let lifecycle: any ApplicationLifecycleSource = FixtureLifecycle()
@@ -98,6 +101,8 @@ import TimelineSources
         default: .signs(after: .zero)
         }
       }
+      // The wallet needs a moment to pay, and does not say what became of 500 sats.
+      fixtureZaps.wallet.ends(after: .seconds(2)) { $0 == 500 ? .unknown(.silent) : .paid }
       // Long enough to open the mutes meanwhile.
       signer.reads(.signs(after: .seconds(25)))
     }
@@ -146,7 +151,9 @@ import TimelineSources
     }
 
     func removeAccount(_ account: PublicKey) throws(AccountKeyError) {
+      try zaps.connections.remove(for: account)
       try forgetCredentials(of: account)
+      fixtureZaps.records.removeAll(of: account)
       accounts.removeAll { $0 == account }
       if currentAccount == account { currentAccount = nil }
       stores[account] = nil
@@ -193,7 +200,7 @@ import TimelineSources
       let store = FixtureEventStore(FixtureTimeline.stored + (launch == .swap ? FixtureTimeline.swapped : []))
       if account == FixtureData.writerKey.publicKey { store.add(FixtureTimeline.written + FixtureTimeline.muteList) }
       let now = Int64(Date.now.timeIntervalSince1970)
-      store.add(FixtureTimeline.mentions(of: account, now: now))
+      store.add(FixtureTimeline.mentions(of: account, now: now) + FixtureTimeline.zaps)
       marks.saveMentionMarks(FixtureTimeline.mentionMarks(now: now), of: account)
       stores[account] = store
       return store
@@ -202,6 +209,7 @@ import TimelineSources
     func drafts(for account: PublicKey) throws -> any ComposerDrafts { texts }
     func mutes(for account: PublicKey) throws -> any DeviceMutes { muted }
     func mentionMarks(for account: PublicKey) throws -> any MentionMarkStore { marks }
+    func zapRecords(for account: PublicKey) throws -> any AccountRecords { fixtureZaps.records }
     func pictures(for account: PublicKey) throws -> PostPictures { try pictures.pictures(of: account) }
 
     func discardUnconfirmed(_ account: PublicKey) {}

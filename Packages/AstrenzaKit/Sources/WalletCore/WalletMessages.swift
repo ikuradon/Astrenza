@@ -56,6 +56,10 @@ public struct WalletInformation: Hashable, Sendable {
   public let isTestNetwork: Bool
   /// Whether this connection may pay; true when the wallet does not say.
   public let mayPay: Bool
+
+  public init(name: String?, isTestNetwork: Bool, mayPay: Bool) {
+    (self.name, self.isTestNetwork, self.mayPay) = (name, isTestNetwork, mayPay)
+  }
 }
 
 /// What a wallet knows of a payment.

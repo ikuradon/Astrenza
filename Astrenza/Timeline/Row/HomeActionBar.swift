@@ -1,5 +1,6 @@
 import NostrKit
 import SwiftUI
+import ZapCore
 
 /// The action buttons under a post: reply, repost, react, zap, share (docs/spec.md, "A post in a list" and "Writing").
 /// A post of the account's own has a menu in the zap's place, since nobody zaps themselves, and one no relay took says
@@ -57,12 +58,12 @@ private struct HomeActionButtons: View {
           }
         } else {
           Button {
+            writer?.zap(author, for: post)
           } label: {
             HomeActionIcon(symbol: "bolt", height: height)
           }
-          .disabled(true)
+          .disabled(!ZapFeature.isOn)
           .accessibilityLabel("Zap")
-          .accessibilityHint("Not available yet")
           .accessibilityIdentifier("row.action.zap")
         }
       }

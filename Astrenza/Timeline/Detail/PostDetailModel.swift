@@ -4,6 +4,7 @@ import Observation
 import Sync
 import SyncCore
 import TimelineSources
+import ZapCore
 
 /// A post's detail: `run()` shows the conversation the store holds (`PostThreadFeed`), then asks the relays for what is
 /// missing: the posts above it by id, its replies by the tags that name it, and the replies to those. Everything they
@@ -18,6 +19,8 @@ final class PostDetailModel {
   private(set) var asking = false
   /// The relays asked for the replies did not all answer, so none shown does not mean there is none.
   private(set) var unanswered = false
+  /// What the post got in zaps, once a receipt was found that counts.
+  private(set) var zaps: ZapTotal?
   /// Set when the store could not be read.
   private(set) var problem: String?
   /// The user opened the "N earlier posts".
@@ -156,10 +159,12 @@ final class PostDetailModel {
     if source.openedAuthor == nil { await findMissing(sync) }
     async let above: Void = findMissing(sync)
     async let below: Void = askForReplies(sync)
+    async let zaps: Void = askForZaps(sync)
     _ = await (above, below)
     // The replies may answer posts that are not stored.
     await findMissing(sync)
     if number == asks { asking = false }
+    await zaps
   }
 
   /// Looks up the posts the conversation names and the store lacks, then those they name in turn, up to its start.
@@ -243,4 +248,34 @@ final class PostDetailModel {
   }
 
   private func isCurrent(_ sync: any AccountSync) -> Bool { self.sync === sync && !Task.isCancelled }
+}
+
+/// The post's zaps (docs/spec.md, "Zaps"): the receipts the store and the relays have, of which only those count that
+/// the server of the author's address signed.
+extension PostDetailModel {
+  static func zapsSpec(of post: EventID, author: PublicKey) -> QuerySpec {
+    // No coverage, as for the replies.
+    var spec = QuerySpec(
+      authors: [], kinds: [ZapReceipt.kind], tags: ["e": [post.hex]], pages: replyPages, recordsCoverage: false)
+    spec.recipients = [author]
+    return spec
+  }
+
+  private func askForZaps(_ sync: any AccountSync) async {
+    guard ZapFeature.isOn, let author = source.openedAuthor, let post = source.thread?.opened.id else { return }
+    await countZaps(of: post, by: author)
+    guard await ended(Self.zapsSpec(of: post, author: author), on: sync) != nil, isCurrent(sync) else { return }
+    await countZaps(of: post, by: author)
+  }
+
+  /// The author's server is asked for its key only when there is a receipt to check.
+  private func countZaps(of post: EventID, by author: PublicKey) async {
+    let filter = Filter(kinds: [ZapReceipt.kind], tagValues: ["e": [post.hex]])
+    let receipts = await session.writer.read {
+      try $0.events(matching: filter).compactMap(ZapReceipt.init).filter { $0.post == post && $0.recipient == author }
+    }
+    guard let receipts, !receipts.isEmpty, let receiver = await session.zapReceiver(of: author) else { return }
+    let total = await Task.detached { ZapTotal(receipts.filter { $0.counts(for: receiver) }) }.value
+    if total.amount > 0, total != zaps { zaps = total }
+  }
 }

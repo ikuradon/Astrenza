@@ -8,7 +8,8 @@ import UIKit
 /// What somebody did with a post of the account (docs/spec.md, "Mentions"): the sign of it in the avatar's column, who
 /// and when on one line, and the account's post as a small card. Every part has one height in every state
 /// (`TimelineLayoutPolicy.activityLineHeight`, `activityCardHeight`): a profile, a picture or the post itself that
-/// arrives later draws inside it. The line opens the person's profile, everything else the post.
+/// arrives later draws inside it. A zap says how much and its comment above the card, all of it known from the first
+/// frame, and has no card when it is for the person. The line opens the person's profile, everything else the post.
 struct HomeActivityRow: View {
   let post: HomePost
   let activity: HomeActivity
@@ -18,7 +19,11 @@ struct HomeActivityRow: View {
       HomeActivitySign(activity: activity)
       VStack(alignment: .leading, spacing: 6) {
         HomeActivityLine(post: post)
-        HomeActivityCard(post: post, spoken: Self.spoken(post, activity))
+        if case .zap(let satoshis, let comment) = activity {
+          HomeZapText(
+            satoshis: satoshis, comment: comment, spoken: post.card == nil ? Self.spoken(post, activity) : nil)
+        }
+        if post.card != nil { HomeActivityCard(post: post, spoken: Self.spoken(post, activity)) }
       }
     }
     .background {
@@ -35,13 +40,36 @@ struct HomeActivityRow: View {
       case .reaction(HomeActivity.heart, _): String(localized: "\(name) reacted with a heart to your post")
       case .reaction(let content, _):
         String(localized: "\(name) reacted with \(content.trimmingCharacters(in: [":"])) to your post")
+      case .zap(let satoshis, _) where post.card == nil:
+        String(localized: "\(name) zapped you \(ZapText.sats(satoshis))")
+      case .zap(let satoshis, _): String(localized: "\(name) zapped your post with \(ZapText.sats(satoshis))")
       }
     guard let quoted = post.quotedPost, !quoted.isCovered(revealed: false), !quoted.runs.isEmpty else { return did }
     return "\(did): \(quoted.runs.map { HomeRichText.label($0, names: quoted.mentionNames) }.joined())"
   }
 }
 
-/// The sign of a repost, a like, or the emoji somebody reacted with. A custom emoji is a picture: grey until it loaded.
+/// How much somebody zapped, and what they wrote with it.
+private struct HomeZapText: View {
+  let satoshis: Int64
+  let comment: String?
+  /// What VoiceOver says of the row when no card does.
+  let spoken: String?
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 2) {
+      Text(verbatim: ZapText.sats(satoshis))
+        .fontWeight(.semibold)
+        .accessibilityLabel(spoken ?? ZapText.sats(satoshis))
+        .accessibilityIdentifier("row.zap.amount")
+      if let comment { Text(verbatim: comment).lineLimit(3).accessibilityIdentifier("row.zap.comment") }
+    }
+    .font(.subheadline)
+  }
+}
+
+/// The sign of a repost, a zap, a like, or the emoji somebody reacted with. A custom emoji is a picture: grey until it
+/// loaded.
 private struct HomeActivitySign: View {
   let activity: HomeActivity
   @ScaledMetric(relativeTo: .body) private var column = TimelineLayoutPolicy.avatarSize
@@ -60,6 +88,8 @@ private struct HomeActivitySign: View {
     switch activity {
     case .repost:
       Image(systemName: "arrow.2.squarepath").foregroundStyle(.green)
+    case .zap:
+      Image(systemName: "bolt.fill").foregroundStyle(.orange)
     case .reaction(_, let url?):
       if let picture = ResolverDisplay.shared.image(url, .emoji) {
         Image(decorative: picture.cgImage, scale: 1).resizable().scaledToFit().frame(width: size, height: size)

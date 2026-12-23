@@ -63,6 +63,8 @@ final class GatedBackend: AccountBackend {
   let keys: any AccountKeyStore = InMemoryAccountKeyStore()
   let connections: any SignerConnectionStore = InMemorySignerConnectionStore()
   let signerEnvironment = FixtureSigner().environment
+  let zaps = FixtureZaps().parts
+  func zapRecords(for account: PublicKey) throws -> any AccountRecords { MemoryAccountRecords() }
 
   func entry(for account: PublicKey) async -> AccountListEntry { AccountListEntry(account: account) }
   func removeAccount(_ account: PublicKey) {}

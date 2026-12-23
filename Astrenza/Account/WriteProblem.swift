@@ -33,6 +33,8 @@ enum WriteProblem: Error, Hashable {
   case notUploaded(PictureUploadProblem, server: String)
   /// The signer allowed the upload so late, twice, that the permission was about to end.
   case permissionLate
+  /// A zap whose sheet was closed meanwhile.
+  case zap(ZapProblem)
 
   /// Settings hold what is missing: the key, or relays that answer.
   var isForSettings: Bool {
@@ -43,7 +45,13 @@ enum WriteProblem: Error, Hashable {
     }
   }
 
-  var title: String { self == .readOnly ? "Read-only account" : "Nothing was sent" }
+  var title: String {
+    switch self {
+    case .readOnly: "Read-only account"
+    case .zap(let problem): problem.title
+    default: "Nothing was sent"
+    }
+  }
 
   var message: String {
     switch self {
@@ -68,6 +76,7 @@ enum WriteProblem: Error, Hashable {
       "Your pictures go to \(name) now. Tap Post again to send them there."
     case .notUploaded(let problem, let server): problem.message(server) + " Nothing was posted."
     case .permissionLate: "Your signer took too long to allow the upload. Nothing was posted. Try again."
+    case .zap(let problem): problem.message
     }
   }
 

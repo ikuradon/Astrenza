@@ -10,6 +10,7 @@ import StoreCore
 import Sync
 import SyncCore
 import TimelineSources
+import ZapCore
 
 /// One account's sync while the app shows it: the stored discovery snapshot or discovery first, then the home sync once
 /// it is asked for. It follows the app's lifecycle and the network path, and sets mobile data mode from the path and the
@@ -45,6 +46,8 @@ final class AccountSession {
   let writer: AccountWriter
   /// What the account mutes, for every timeline and the settings.
   var mutes: MuteModel { writer.mutes }
+  /// The keys that sign people's zap receipts, by their address: asked once per launch (`AccountSession+Zaps`).
+  @ObservationIgnored var receiptKeys: [LightningAddress: PublicKey] = [:]
   /// The question for the account's own lists that runs.
   @ObservationIgnored private var ownListsQuery: Task<Void, Never>?
   /// Counts restarts: a restart that resumes after a newer one began, or after `stop()`, does nothing more.
@@ -161,6 +164,7 @@ final class AccountSession {
     tasks = []
     // First: the sync may wait for a signature.
     await writer.remote.close()
+    await writer.wallet.close()
     await sync.stop()
   }
 

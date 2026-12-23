@@ -7,6 +7,7 @@ import RelayCore
 import Security
 import SignerCore
 import Testing
+import WalletCore
 
 /// The keys' Keychain, in the simulator's: package tests run on a developer's Mac, where the code is not even compiled.
 /// Throwaway keys only, under a service name of the test's own, removed at its end.
@@ -101,6 +102,27 @@ struct AccountKeyStoreTests {
     #expect(kept.count == 1)
     #expect(
       kept.first?[kSecAttrAccessible as String] as? String == kSecAttrAccessibleWhenUnlockedThisDeviceOnly as String)
+    try store.remove(for: alice.publicKey)
+    #expect(try items().isEmpty)
+  }
+
+  /// So is the connection to a wallet, whose key can spend money.
+  @Test func aConnectionToAWalletIsKeptLikeAKeyAndRemoved() throws {
+    let store = KeychainWalletConnectionStore(service: service)
+    defer { try? store.remove(for: alice.publicKey) }
+    #expect(try store.connection(for: alice.publicKey) == nil)
+    let secret = String(repeating: "0", count: 63) + "5"
+    let address = "nostr+walletconnect://\(bob.publicKey.hex)?relay=wss://relay.example.com/one&secret=\(secret)"
+    var connection = try WalletConnection(address)
+    connection.name = "Example Wallet"
+    try store.save(connection, for: alice.publicKey)
+    let read = try #require(try store.connection(for: alice.publicKey))
+    #expect(read.wallet == bob.publicKey && read.name == "Example Wallet" && read.relays == connection.relays)
+    let kept = try items()
+    #expect(kept.count == 1)
+    #expect(
+      kept.first?[kSecAttrAccessible as String] as? String == kSecAttrAccessibleWhenUnlockedThisDeviceOnly as String)
+    #expect(kept.first?[kSecAttrSynchronizable as String] as? Bool != true)
     try store.remove(for: alice.publicKey)
     #expect(try items().isEmpty)
   }
