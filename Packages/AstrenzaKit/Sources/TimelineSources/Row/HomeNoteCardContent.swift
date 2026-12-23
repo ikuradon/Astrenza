@@ -24,23 +24,31 @@ public struct HomeNoteCardContent: Equatable {
   public internal(set) var load: EventID?
 
   /// A repost's placeholder: its target's state, never the repost's body (which carries the note as a post only for a
-  /// stored kind 1 not deleted, drawn instead of the placeholder).
-  public static func repost(_ post: HomePost, targetAuthor: PublicKey?, mobileData: Bool) -> HomeNoteCardContent {
+  /// stored kind 1 not deleted, drawn instead of the placeholder). `ownRelaysOnly`: nobody but the account's own relays
+  /// was asked for the note ("My relays only"), which the card then says.
+  public static func repost(
+    _ post: HomePost, targetAuthor: PublicKey?, mobileData: Bool, ownRelaysOnly: Bool = false
+  ) -> HomeNoteCardContent {
     HomeNoteCardContent(
-      card: post.card, namedAuthor: targetAuthor, placeholder: "Loading note", mobileData: mobileData)
+      card: post.card, namedAuthor: targetAuthor, placeholder: "Loading note", mobileData: mobileData,
+      ownRelaysOnly: ownRelaysOnly)
   }
 
   /// A quote's card.
-  public static func quote(_ post: HomePost, mobileData: Bool) -> HomeNoteCardContent {
-    HomeNoteCardContent(card: post.card, namedAuthor: nil, placeholder: "Quoted note", mobileData: mobileData)
+  public static func quote(_ post: HomePost, mobileData: Bool, ownRelaysOnly: Bool = false) -> HomeNoteCardContent {
+    HomeNoteCardContent(
+      card: post.card, namedAuthor: nil, placeholder: "Quoted note", mobileData: mobileData,
+      ownRelaysOnly: ownRelaysOnly)
   }
 
   /// The card of the account's post that somebody reacted to or reposted.
-  public static func activity(_ post: HomePost, mobileData: Bool) -> HomeNoteCardContent {
-    HomeNoteCardContent(card: post.card, namedAuthor: nil, placeholder: "Your post", mobileData: mobileData)
+  public static func activity(_ post: HomePost, mobileData: Bool, ownRelaysOnly: Bool = false) -> HomeNoteCardContent {
+    HomeNoteCardContent(
+      card: post.card, namedAuthor: nil, placeholder: "Your post", mobileData: mobileData,
+      ownRelaysOnly: ownRelaysOnly)
   }
 
-  init(card: HomeCardNote?, namedAuthor: PublicKey?, placeholder: String, mobileData: Bool) {
+  init(card: HomeCardNote?, namedAuthor: PublicKey?, placeholder: String, mobileData: Bool, ownRelaysOnly: Bool) {
     let note = card?.note
     let named = card?.state == .muted ? nil : namedAuthor
     title = note.map { $0.profile?.name ?? HomeKeyLabel.short($0.author) } ?? named.map(HomeKeyLabel.short)
@@ -49,7 +57,7 @@ public struct HomeNoteCardContent: Equatable {
     } else {
       text = nil
     }
-    status = Self.status(of: card?.state, placeholder: placeholder)
+    status = Self.status(of: card?.state, placeholder: placeholder, ownRelaysOnly: ownRelaysOnly)
     if mobileData, let card, card.state == .notFound || card.state == .failed {
       load = card.id
     } else {
@@ -57,14 +65,15 @@ public struct HomeNoteCardContent: Equatable {
     }
   }
 
-  private static func status(of state: HomeCardNote.State?, placeholder: String) -> Status {
+  private static func status(of state: HomeCardNote.State?, placeholder: String, ownRelaysOnly: Bool) -> Status {
     switch state {
     case .note(let note):
       if note.isDeleted { return Status(text: "Deleted note", symbol: "trash") }
       if !note.isSupported { return Status(text: "Unsupported note (kind \(note.kind))", symbol: "doc") }
       let warning = note.contentWarning ?? ""
       return Status(text: warning.isEmpty ? "Content warning" : "Content warning: \(warning)", symbol: "eye.slash")
-    case .notFound: return Status(text: "Note not found", symbol: "questionmark.circle")
+    case .notFound:
+      return Status(text: ownRelaysOnly ? "Not found on your relays" : "Note not found", symbol: "questionmark.circle")
     case .failed: return Status(text: "Couldn't load note", symbol: "exclamationmark.triangle")
     case .muted: return Status(text: "Muted", symbol: "speaker.slash")
     case .loading, nil: return Status(text: placeholder, symbol: "quote.opening")

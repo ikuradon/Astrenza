@@ -136,7 +136,9 @@ private struct HomeActivityCard: View {
   @Environment(\.timelineRowActions) private var actions
 
   var body: some View {
-    let content = HomeNoteCardContent.activity(post, mobileData: ResolverDisplay.shared.mobileData)
+    let display = ResolverDisplay.shared
+    let content = HomeNoteCardContent.activity(
+      post, mobileData: display.mobileData, ownRelaysOnly: display.ownRelaysOnly)
     HStack(spacing: 8) {
       Button {
         if let card = post.card { actions.openNote(card.id) }

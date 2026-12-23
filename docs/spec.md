@@ -123,6 +123,37 @@ and "With replies". Opened from any avatar or name, and as a tab for the account
 - Settings are a sheet over the tabs, not a tab: an iPhone shows five. They open from the menu of the account's picture on
   Home, its last entry, and from the gear at the top right of the account's own profile. They show the accounts, the
   relays' state and the people whose posts cannot be read.
+- **My relays only**, in Settings under "Read from": everything is read from the account's own read relays, those of its
+  relay list (NIP-65), and no other relay is asked. Read-only accounts have it too. It holds for every screen: Home, a
+  profile, a post with its conversation, quoted posts, hashtags, Mentions and whatever comes later. What is no reading,
+  or cannot be read there:
+  - An account's own relay list has to be found once. A device that does not know it asks the bootstrap relays for it,
+    and for nothing else.
+  - A search goes to the relays the user sends it to.
+  - Messages come from the relays the account named for them, and a remote signer is met on its own relay.
+  - **Writing is not reading**: a post goes to the account's write relays, and a reply, a reaction or a message also to
+    where its receiver reads. Nobody would see it otherwise.
+- With it, people who never publish to those relays are missing. The setting says so before it is saved, with the number
+  of followed people of whom nothing from the last 30 days was found there, and "Relay diagnostics" lists them. A post
+  that cannot be found says in its place that only the account's own relays were asked.
+- Switching it keeps the place in Home and shows what is stored; what came from other relays before stays. A gap or an
+  end is judged by the account's own relays alone: what they do not have leaves no marker.
+- An account without a relay list cannot turn it on, and the setting says why.
+
+**Chosen here, for "My relays only":**
+
+- Where somebody reads or takes messages is asked of the account's own read relays too. When they do not know it, a
+  reply goes to the account's write relays alone, also when its text names another relay, and a message is not sent and
+  says why.
+- Before one of the account's own lists changes, its write relays are asked for the newest one, or what another app
+  changed would be lost. No bootstrap and no index relay is: where the app asks those otherwise, the account's read
+  relays are asked instead. A changed list still goes to the index relays, where others look for it.
+- Up to eight of the own read relays are asked for a post or a list, or three on mobile data.
+- Each of them is asked for everybody. A marker stands for what one of them still has to send, also when another one
+  had nothing there; one that cannot be reached makes no new marker.
+- The number counts posts and reposts of the last 30 days. It is looked for when the setting or the diagnostics are open,
+  not on mobile data, and is left out when a relay did not answer.
+- Pictures, link previews and verified addresses come from web servers, which are no relays: they load as before.
 
 ## Writing
 
@@ -608,8 +639,7 @@ In this order unless daily use says otherwise. Each starts from a short look at 
    NIP-47).
 4. **More sorts of timelines**, see "Timelines": a hashtag, a search, someone else's Home; later a query language and
    columns.
-5. **Own relays only**, a mode that reads everything from the account's own relays and nothing else.
-6. **Ideas to research first:** an image proxy the user can host (compression per network, sizes, blurhash, link
+5. **Ideas to research first:** an image proxy the user can host (compression per network, sizes, blurhash, link
    previews), on-device spam and language detection, Negentropy and COUNT to sync faster, generated default avatars
    (stellarid), pinned posts on profiles.
 

@@ -43,6 +43,8 @@ final class AccountSession {
   @ObservationIgnored let links = HomeLinkMemory()
   /// What the account reacted to and reposted, for the action buttons of every list and a post's detail.
   let ownActivity: OwnActivityModel
+  /// Whom "My relays only" leaves out, once a screen asked.
+  let unseen = UnseenFollows()
   /// What the account writes: signed here, sent by the sync running now.
   let writer: AccountWriter
   /// What the account mutes, for every timeline and the settings.
@@ -129,6 +131,12 @@ final class AccountSession {
     return ProfileTimelineInputs(
       sync: sync, events: stored.events, store: try backend.timelineStore(for: account),
       resolvers: backend.makeResolvers(for: sync))
+  }
+
+  /// Once the account's relays are known.
+  func lookForUnseenFollows() {
+    guard !stopped, let account = state.discovery.account else { return }
+    unseen.look(with: sync, account: account)
   }
 
   func mentionMarks() throws -> any MentionMarkStore { try backend.mentionMarks(for: account) }
@@ -268,6 +276,7 @@ final class AccountSession {
   private func startHomeIfReady() async {
     guard wantsHome, !homeStarted, !stopped, state.discovery.phase == .finished else { return }
     homeStarted = true
+    ResolverDisplay.shared.ownRelaysOnly = settings.mode == .ownRelays
     followsChanges = state.discovery.followsChanges
     let sync = sync
     await followOwnActivity(sync)

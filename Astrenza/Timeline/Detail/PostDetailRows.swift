@@ -170,6 +170,8 @@ struct PostMissingRow: View {
   private var text: Text {
     switch missing {
     case .loading: Text("Loading post")
+    case .notFound where ResolverDisplay.shared.ownRelaysOnly:
+      Text("This post could not be found. Only your own relays were asked.")
     case .notFound: Text("This post could not be found")
     case .failed: Text("This post could not be loaded. Pull down to try again.")
     case .deleted: Text("This post was deleted")

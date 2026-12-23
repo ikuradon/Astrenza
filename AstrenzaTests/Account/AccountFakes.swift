@@ -61,6 +61,13 @@ actor FakeSync: AccountSync {
 
   private(set) var asked: Set<AccountRecord> = []
 
+  /// What `unseenFollows()` answers, and how often it was asked.
+  var unseen: (people: [PublicKey]?, asked: Int) = (nil, 0)
+  func unseenFollows() -> [PublicKey]? {
+    unseen.asked += 1
+    return unseen.people
+  }
+
   /// What the sync signs with now, and the answers to its relays' questions.
   private(set) var signer: (any EventSigner)?
   var signingAccount: PublicKey? { signer?.publicKey }

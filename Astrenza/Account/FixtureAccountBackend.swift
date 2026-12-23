@@ -190,7 +190,8 @@ import TimelineSources
       FixtureSync(
         account: account, store: store(for: account), holdsDiscovery: holdsDiscovery, offline: offline,
         splitRefresh: splitRefresh, lateRefresh: lateRefresh, launch: launch, refuses: refuses,
-        asksWhoReads: asksWhoReads, searches: searches, messages: messages)
+        asksWhoReads: asksWhoReads, searches: searches, messages: messages,
+        readsOwnRelays: settings.mode == .ownRelays)
     }
 
     func timelineStore(for account: PublicKey) throws -> any EventStore & Sendable { store(for: account) }
