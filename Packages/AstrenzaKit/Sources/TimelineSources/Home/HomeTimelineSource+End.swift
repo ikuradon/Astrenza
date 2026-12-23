@@ -190,9 +190,10 @@ extension HomeTimelineSource {
     guard end?.reading == request.number else { return }
     end?.reading = nil
     var update = materializer.applyRead(
-      of: .tail, page: page.events, context: page.context, reachedEnd: page.reachedEnd)
+      of: .tail, page: page.events, context: page.context, reachedEnd: page.reachedEnd, muted: page.muted.ids)
     (update.appended, update.loaded) = (update.loaded, [])
     if !update.isEmpty { pending.append(update) }
+    check(page.muted)
   }
 
   public func olderFailed(_ reason: String, for request: HomeOlderRequest) {

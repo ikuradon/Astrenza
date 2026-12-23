@@ -157,6 +157,8 @@ public struct HomeCardNote: Hashable, Sendable {
     case notFound
     /// The lookup ended otherwise: a refusal, a timeout, no relay to ask.
     case failed
+    /// The stored note is muted: the card says only that.
+    case muted
   }
 
   /// The note the card shows.
@@ -166,6 +168,9 @@ public struct HomeCardNote: Hashable, Sendable {
   public var state: State
   /// The user revealed the content warning of the quoted note in this row of this list (a tap, one way).
   public var revealed = false
+  /// The note was muted while the card drew it: the card keeps its box, with "Muted" in place of the note, until the
+  /// next pull to refresh.
+  public var isDimmed = false
   private var quoted: QuotedPost?
 
   public init(id: EventID, hints: NoteHints = NoteHints(), state: State = .loading) {
@@ -231,6 +236,8 @@ public struct HomePost: Hashable, Sendable, Identifiable {
   public let contentWarning: String?
   /// The user revealed what the content warning covers, in this row of this list (a tap, one way).
   public var isRevealed = false
+  /// How the mutes show in the row.
+  public var mute = HomeMute.none
   public var body: Body
   /// The first link that is not media: a fixed-height preview card (not fetched yet).
   public let link: String?

@@ -10,13 +10,15 @@ import StoreCore
 public actor ProfileFeed {
   private let store: any EventStore & Sendable
   let author: PublicKey
+  private var mutes: MuteRules
   private var knownProfiles: Set<PublicKey> = []
 
   static let pageLimit = 100
 
-  public init(store: any EventStore & Sendable, author: PublicKey) {
+  public init(store: any EventStore & Sendable, author: PublicKey, mutes: MuteRules = .none) {
     self.store = store
     self.author = author
+    self.mutes = mutes
   }
 
   /// The author's stored kind 0 and kind 3 (the header) and kind 10002 (the relays the profile's queries read). Not
@@ -38,7 +40,9 @@ public actor ProfileFeed {
     learnProfiles(page)
     let context = try HomeStoreReads.context(for: page, in: store) { knownProfiles.contains($0) }
     learnProfiles(context)
-    return HomeStorePage(events: page, context: context, cut: page.count == Self.pageLimit)
+    var result = HomeStorePage(events: page, context: context, cut: page.count == Self.pageLimit)
+    result.muted = mutes.verdict(on: page + context)
+    return result
   }
 
   /// The context of a batch the sync stored (`HomeStoreReads.context`).
@@ -48,6 +52,21 @@ public actor ProfileFeed {
     let context = try HomeStoreReads.context(for: batch, in: store) { knownProfiles.contains($0) }
     learnProfiles(context)
     return context
+  }
+
+  /// A batch with its context and the verdict on both (`HomeFeed.judged`).
+  public func judged(_ batch: [Event]) throws -> HomeStorePage {
+    let context = try context(for: batch)
+    var page = HomeStorePage(events: batch, context: context, cut: false)
+    page.muted = mutes.verdict(on: batch + context)
+    return page
+  }
+
+  /// New rules, for what a list holds and for every later read (`HomeFeed.judge`).
+  public func judge(_ request: HomeMuteRequest) throws -> HomeMuteAnswer {
+    dispatchPrecondition(condition: .notOnQueue(.main))
+    mutes = request.rules
+    return try HomeStoreReads.judge(request, in: store)
   }
 
   private func learnProfiles(_ events: [Event]) {

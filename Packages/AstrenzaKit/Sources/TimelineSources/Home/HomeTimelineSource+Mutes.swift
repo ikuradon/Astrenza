@@ -1,0 +1,97 @@
+import HomeTimeline
+import NostrKit
+import TimelineRows
+
+/// The mutes of a list (docs/spec.md, "Mutes"): the rules it was given last, and who judges by them.
+public struct HomeMutes {
+  public internal(set) var rules: MuteRules
+  /// Reads and judges off the main actor (`HomeFeed.judge`, `ProfileFeed.judge`); `nil` when the store cannot be read.
+  /// Without it a list takes only the verdicts its events come with.
+  public var judge: (@MainActor (HomeMuteRequest) async -> HomeMuteAnswer?)?
+  /// The rules as of now, for a pull to refresh: mutes end by time, and nothing else says so.
+  public var atPull: (@MainActor () -> MuteRules)?
+  var judging: Task<Void, Never>?
+
+  init(rules: MuteRules) { self.rules = rules }
+}
+
+/// - A verdict comes with the events it is about, so a muted post never gets a row or a place in the unread count.
+/// - New rules judge what the list holds again: a shown post dims at the height it has, one that waits to be shown is
+///   left out at once.
+/// - A pull to refresh takes the dimmed rows away, as removals the user asked for, and brings back what is no longer
+///   muted, read from the store again: the list keeps no events.
+extension HomeTimelineSource {
+  /// The mutes changed. What shows dims once it was judged; it leaves, and posts come back, at the next pull.
+  public func setMutes(_ rules: MuteRules) {
+    mutes.rules = rules
+    judgeHeld()
+  }
+
+  /// A verdict of other rules than the list has now came with its events (rules set while a read ran): everything held is
+  /// judged again. Here, for every read alike, not where each is made.
+  func check(_ verdict: HomeMuteVerdict?) {
+    if let verdict, verdict.version != mutes.rules.version { judgeHeld() }
+  }
+
+  private func judgeHeld() {
+    mutes.judging?.cancel()
+    mutes.judging = Task { [weak self] in await self?.judge(hidden: []) }
+  }
+
+  private func judge(hidden: [EventID]) async {
+    guard !Task.isCancelled, let judge = mutes.judge else { return }
+    let request = HomeMuteRequest(
+      rules: mutes.rules, held: materializer.heldNotes, hidden: hidden, returnsMuted: materializer.collapsesMuted)
+    guard let answer = await judge(request), request.rules.version == mutes.rules.version else { return }
+    let change = materializer.judged(answer.muted, among: answer.judged) { drawnPost($0) }
+    for id in change.left { unread.leftUnshown(id) }
+    resolved(change.changed)
+    // Their counts leave the muted people out.
+    spanTouched()
+    unread.rangeTouched()
+    if !answer.returning.isEmpty {
+      receive(
+        answer.returning, context: answer.context,
+        muted: HomeMuteVerdict(ids: answer.muted, version: request.rules.version))
+    }
+  }
+
+  /// The post a row draws now, which is behind the materializer's until a tick applied what changed.
+  private func drawnPost(_ id: EventID) -> HomePost? {
+    guard case .post(let post) = modelsByID[Self.rowID(id)]?.content else { return nil }
+    return post
+  }
+
+  /// A pull to refresh: the list becomes what the mutes say now. A profile with two lists calls it for the one that is
+  /// not shown; the one shown pulls (`refresh()`).
+  public func pullMutes() async {
+    if let rules = mutes.atPull?(), rules.version > mutes.rules.version { mutes.rules = rules }
+    // It judges everything, by the newest rules.
+    mutes.judging?.cancel()
+    if let author = profile?.row.header.author {
+      materializer.collapsesMuted = mutes.rules.people.contains(author)
+    }
+    await judge(hidden: materializer.hidden.keys.sorted())
+    settleMutes()
+  }
+
+  /// Everything as judged last: the muted rows leave (a momentum holds that, as every removal), cards and collapsed rows
+  /// change their height, declared.
+  func settleMutes() {
+    let settled = materializer.settleMutes()
+    resolved(settled.changed)
+    for id in settled.leaving { leave(id, asked: true) }
+  }
+
+  /// The muted post `id` goes: at once when it has no row, else as a removal, which waits under R11 unless the user
+  /// asked for it.
+  func leave(_ id: EventID, asked: Bool) {
+    let removal = HomeLateChange.remove(Self.rowID(id))
+    unread.leftUnshown(id)
+    if indexByID[Self.rowID(id)] == nil {
+      materializer.removalApplied(id)
+    } else if !changes.waitingLate.contains(where: { $0.change == removal }) {
+      changes.waitLate(removal, request: nil, asked: asked, time: currentTime)
+    }
+  }
+}

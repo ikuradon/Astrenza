@@ -32,6 +32,8 @@ final class HomeTimelineModel {
   /// Set when the store could not be read: the timeline shows what it has, and Home says so.
   private(set) var problem: String?
   @ObservationIgnored private let session: AccountSession
+  /// The account's mutes now.
+  @ObservationIgnored let mutes: @MainActor () -> MuteRules
   /// Home is on screen: the source applies its changes once per display frame only then.
   @ObservationIgnored private var visible = false
   /// The app is in the background: Home is not on screen, whatever the tab shows.
@@ -54,7 +56,7 @@ final class HomeTimelineModel {
   var marks: HomeFeedMarks? { shown?.marks }
   /// A run is waiting for the reading position to be saved. Only tests read it: they wait until a new run waits for the
   /// save instead of waiting for some time.
-  @ObservationIgnored private(set) var waitsForSave = false
+  @ObservationIgnored var waitsForSave = false
   /// Waits for the next display frame while a rebuild waits for the shown list to come to rest (tests step it).
   @ObservationIgnored var nextFrame: @MainActor () async -> Void = { try? await Task.sleep(for: .milliseconds(16)) }
   /// The display time a rebuilt list's first page applies at (tests set the simulation's clock).
@@ -80,8 +82,9 @@ final class HomeTimelineModel {
 
   static let readProblem = "The timeline could not read this device's store. Relaunch the app to try again."
 
-  init(session: AccountSession) {
+  init(session: AccountSession, mutes: @escaping @MainActor () -> MuteRules = { .none }) {
     self.session = session
+    self.mutes = mutes
   }
 
   func run() async {
@@ -123,11 +126,12 @@ final class HomeTimelineModel {
     let swaps = session.followsSwaps
     guard let inputs = await readInputs() else { return kept.map(keep) }
     guard !Task.isCancelled else { return nil }
+    let rules = mutes()
     let feed = HomeFeed(
-      store: inputs.store, authors: inputs.authors, account: session.account, positions: inputs.positions)
+      store: inputs.store, authors: inputs.authors, account: session.account, mutes: rules, positions: inputs.positions)
     let marks = HomeFeedMarks(before: inputs.marksBefore)
-    let run = HomeShownRun(
-      source: makeSource(inputs, feed: feed, marks: marks), feed: feed, marks: marks, swaps: swaps, sync: inputs.sync)
+    let source = makeSource(inputs, feed: feed, marks: marks, mutes: rules)
+    let run = HomeShownRun(source: source, feed: feed, marks: marks, swaps: swaps, sync: inputs.sync)
     switch await build(run, replacing: previous, inputs: inputs, rebuild: kept != nil) {
     case .ready(let first):
       present(run, replacing: previous, rebuilt: kept != nil, inputs: inputs, first: first)
@@ -157,6 +161,7 @@ final class HomeTimelineModel {
     previous?.end()
     shown = run
     source = run.source
+    judgeAgainIfChanged(run.source)
     swapsTaken = max(swapsTaken, run.swaps)
     takenByPull = false
     if rebuilt { problem = nil }
@@ -172,22 +177,22 @@ final class HomeTimelineModel {
     }
   }
 
-  /// Hands the store's batches to the run's source, with their context; an empty batch is a refresh mark.
+  /// Hands the store's batches to the run's source, with their context and the verdict of the mutes; an empty batch is
+  /// a refresh mark.
   private func feed(_ events: AsyncStream<[Event]>, into run: HomeShownRun) async {
     for await batch in events {
       if batch.isEmpty {
         run.marks.markRead()
         continue
       }
-      let context: [Event]
+      var read = HomeStorePage(events: batch, context: [], cut: false)
       do {
-        context = try await run.feed.context(for: batch)
+        read = try await run.feed.judged(batch)
       } catch {
         problem = Self.readProblem
-        context = []
       }
       guard !Task.isCancelled else { return }
-      run.source.receive(batch, context: context)
+      run.source.receive(batch, context: read.context, muted: read.muted)
     }
   }
 
@@ -289,9 +294,14 @@ final class HomeTimelineModel {
   /// never took it over, its mark counts another sync's batches, and its gaps are that sync's. The scan row's page and
   /// the span's counts are read from the feed's store, never fetched: the posts between the window's stretches are
   /// stored already.
-  private func makeSource(_ inputs: HomeTimelineInputs, feed: HomeFeed, marks: HomeFeedMarks) -> HomeTimelineSource {
-    let source = HomeTimelineSource(authors: Set(inputs.authors), account: session.account, host: .display())
+  private func makeSource(
+    _ inputs: HomeTimelineInputs, feed: HomeFeed, marks: HomeFeedMarks, mutes rules: MuteRules
+  ) -> HomeTimelineSource {
+    let source = HomeTimelineSource(
+      authors: Set(inputs.authors), account: session.account, mutes: rules, host: .display())
     source.links = session.links
+    source.mutes.judge = { try? await feed.judge($0) }
+    source.mutes.atPull = mutes
     source.refreshAction = { [weak self, sync = inputs.sync] in
       self?.takeSwaps(byPull: true)
       let mark = await sync.refresh()
@@ -377,21 +387,5 @@ extension HomeTimelineModel {
     guard swapsTaken != session.followsSwaps else { return }
     swapsTaken = session.followsSwaps
     wake?.yield()
-  }
-
-  /// Saves the reading position of the timeline shown now (decision 0002, UX-2), off the main actor: when Home leaves
-  /// the screen, when the app leaves the foreground, before a rebuilt or restarted timeline replaces it, and every few
-  /// seconds in between (`savePositionWhileShown`).
-  func savePosition() {
-    guard let feed = shown?.feed, let position = source?.savedPosition else { return }
-    Task { await feed.save(position) }
-  }
-
-  /// `savePosition()`, returning once it is saved.
-  private func savePositionNow() async {
-    guard let feed = shown?.feed, let position = source?.savedPosition else { return }
-    waitsForSave = true
-    defer { waitsForSave = false }
-    await feed.save(position)
   }
 }

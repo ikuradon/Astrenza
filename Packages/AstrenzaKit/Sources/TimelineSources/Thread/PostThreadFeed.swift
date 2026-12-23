@@ -13,6 +13,8 @@ public struct PostThreadRead: Sendable {
   public let notes: [EventID: Event]
   /// The deletions naming them, their authors' profiles and the notes their cards show.
   public let context: [Event]
+  /// The muted ones among both.
+  public let muted: HomeMuteVerdict
 }
 
 /// A post detail's store reads, off the main actor like Home's (`HomeFeed`). Every read reads the whole conversation:
@@ -32,7 +34,7 @@ public actor PostThreadFeed {
   }
 
   /// The conversation around `id`; around the post it reposts when it is a repost.
-  public func read(_ id: EventID) throws -> PostThreadRead {
+  public func read(_ id: EventID, mutes: MuteRules = .none) throws -> PostThreadRead {
     dispatchPrecondition(condition: .notOnQueue(.main))
     let named = try store.event(id: id)
     let opened = named.flatMap(HomePost.init(event:))?.repostTarget ?? id
@@ -42,7 +44,8 @@ public actor PostThreadFeed {
     reads += 1
     let events = notes.values.sorted(by: Event.listedBefore)
     let context = try HomeStoreReads.context(for: events, in: store) { _ in false }
-    return PostThreadRead(number: reads, opened: opened, notes: notes, context: context)
+    return PostThreadRead(
+      number: reads, opened: opened, notes: notes, context: context, muted: mutes.verdict(on: events + context))
   }
 
   /// The stored relay lists of `author` (kind 10002 and the older one in kind 3): the relays it reads replies from.

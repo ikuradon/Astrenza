@@ -126,8 +126,9 @@ extension HomePost {
   /// A repost's: its strip's (the reposter's profile, avatar and name emoji; the strip has no badge), then the jobs of
   /// the post it draws, or while it draws none its target's lookup or the stored note's author. `ready` says whether a
   /// picture is in the image cache's memory; `loadable` whether a URL may be asked for at all (HTTPS, a public host as
-  /// written).
+  /// written). None for a muted post, until a tap shows it.
   public func resolveJobs(ready: (String, ImageUse) -> Bool, loadable: (String) -> Bool) -> [ResolveJob] {
+    guard mute == .none || mute == .revealed else { return [] }
     func wanted(_ url: String, _ use: ImageUse) -> ResolveJob? {
       loadable(url) && !ready(url, use) ? .image(url, use) : nil
     }
@@ -160,7 +161,7 @@ extension HomePost {
   /// title). A card without its note shows no author's name: a profile that arrived would have no note to reach, and
   /// the author a repost's tag names is untrusted. A quote's small card shows none either.
   private func cardJobs(_ wanted: (String, ImageUse) -> ResolveJob?, loadable: (String) -> Bool) -> [ResolveJob] {
-    guard let card else { return [] }
+    guard let card, card.state != .muted, !card.isDimmed else { return [] }
     guard let note = card.note else { return [.note(card.id)] }
     if let quoted = card.post {
       let author = quoted.profileJobs(wanted, badge: false)

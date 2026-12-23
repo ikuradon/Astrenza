@@ -5,8 +5,8 @@ import ResolverCore
 public enum TimelineRowAction: Hashable, Sendable {
   /// A load button in mobile data mode (R7): the job starts on the resolvers of the list the row is in.
   case load(ResolveJob)
-  /// The reveal of what a content warning covers, in the row of this post (a note's own, or the note a repost draws): a
-  /// user-started height change of that row, declared.
+  /// The reveal of what a content warning covers, in the row of this post (a note's own, or the note a repost draws), or
+  /// of the post a muted row stands for: a user-started height change of that row, declared.
   case revealPost(EventID)
   /// A quote card's reveal of its note's content warning, in the row of this post (a note's own quote, or the quote of
   /// the note a repost draws): a user-started height change of that row, declared.

@@ -27,11 +27,14 @@ extension HomeMaterializer {
 
   // MARK: Reveal
 
-  /// The user revealed the content warning of row `id`'s note, or of the note its repost draws: the row draws the note
-  /// from now on in this list (one way). Returns the row when it changed.
+  /// The user tapped what stands for row `id`'s post: the line of a collapsed muted post, or the content warning of its
+  /// note or of the note its repost draws. One tap opens one of them, for good in this list: a muted post under a content
+  /// warning shows the warning first. Returns the row when it changed.
   public mutating func revealPost(of id: EventID) -> [EventID] {
     guard !isRemoved(id), var post = posts[id] else { return [] }
-    if case .repost(let target, let targetAuthor, var shown?) = post.body, shown.isCovered {
+    if post.mute == .collapsed {
+      post.mute = .revealed
+    } else if case .repost(let target, let targetAuthor, var shown?) = post.body, shown.isCovered {
       shown.isRevealed = true
       post.body = .repost(target: target, targetAuthor: targetAuthor, post: shown)
     } else if post.isCovered {
@@ -55,5 +58,29 @@ extension HomeMaterializer {
     guard changed else { return [] }
     posts[id] = post
     return [id]
+  }
+}
+
+// MARK: Lookups
+extension HomeMaterializer {
+  /// A by-id lookup ended without these notes (decision 0002, "Resolvers"): the cards that wait for them show "not
+  /// found" (every relay asked answered without it) or "failed" (any other end), in the card's placeholder (a quote's
+  /// small card, a repost's placeholder). A note stored later still fills them. The end is kept for posts accepted
+  /// later, until the note is stored. Returns the posts whose card changed, in timeline order.
+  public mutating func notesEnded(notFound: Set<EventID>, failed: Set<EventID>) -> [EventID] {
+    var changed = Set<EventID>()
+    let ends: [(Set<EventID>, HomeCardNote.State)] = [(notFound, .notFound), (failed.subtracting(notFound), .failed)]
+    for (ids, state) in ends {
+      for id in ids where targets[id] == nil {
+        cardEnds[id] = state
+        for postID in waitingCards[id] ?? [] {
+          let updated = posts[postID]?.updatingShown { post in
+            if post.card?.id == id { post.card?.state = state }
+          }
+          if updated == true { changed.insert(postID) }
+        }
+      }
+    }
+    return changed.filter { !isRemoved($0) }.sorted { order(of: $0) < order(of: $1) }
   }
 }

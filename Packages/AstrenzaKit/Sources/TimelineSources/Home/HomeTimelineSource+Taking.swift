@@ -20,6 +20,7 @@ extension HomeTimelineSource {
   private func take(
     _ update: HomeUpdate, fillsEnd: Bool, _ work: inout HomeTickWork, fill: inout HomeHeldWork, now: Double
   ) {
+    for id in update.muted { leave(id, asked: false) }
     // A top post a deletion removed before it showed (held, or released in this tick) is never shown: it no longer
     // counts.
     for id in update.removed { unread.leftUnshown(id) }
@@ -79,8 +80,8 @@ extension HomeTimelineSource {
   }
 
   /// Every waiting late insert moves below the shown row now right above where it lands (rows shown since it was
-  /// queued may sit between), so R11 judges the boundary it will apply at; one whose post was deleted ends, and so does
-  /// a gap row the sync no longer reports.
+  /// queued may sit between), so R11 judges the boundary it will apply at; one whose post was deleted ends, and so do
+  /// a gap row the sync no longer reports and the removal of a post that is no longer muted.
   func retargetWaitingInserts(now: Double) {
     guard !changes.waitingLate.isEmpty else { return }
     let gaps = visibleGaps()
@@ -95,8 +96,11 @@ extension HomeTimelineSource {
       case .removeGap(let id):
         // A gap the sync reports again stays.
         return HomeGap.lowerBound(of: id).flatMap { gaps[$0] } == nil ? change : nil
-      case .remove:
-        return change
+      case .remove(let row):
+        guard let id = EventID(hex: row.rawValue), materializer.post(id) != nil, !materializer.leaves(id) else {
+          return change
+        }
+        return nil
       }
     }
   }

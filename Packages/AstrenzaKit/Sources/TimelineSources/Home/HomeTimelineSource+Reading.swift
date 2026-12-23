@@ -114,9 +114,9 @@ extension HomeTimelineSource {
   }
 
   /// The post a row shows, if it is saved as a reading position: shown and still stored (not a gap row, nor a post
-  /// whose deletion waits under R11, which a relaunch would not show).
+  /// whose deletion waits under R11 or that is muted now, which a relaunch would not show).
   func savablePost(_ id: TimelineRowID) -> EventID? {
-    guard let order = order(id), materializer.post(order.id) != nil else { return nil }
+    guard let order = order(id), materializer.post(order.id) != nil, !materializer.leaves(order.id) else { return nil }
     return order.id
   }
 

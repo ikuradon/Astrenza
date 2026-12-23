@@ -24,8 +24,8 @@ enum HomeStoreReads {
   /// The window of a launch with the saved reading position `saved` (`nil`: none), and the restore to request once it
   /// applied: the saved post's order is read from the store (`nil` when the store no longer holds it).
   static func restoringWindow(
-    _ store: any EventStore, authors: [PublicKey], account: PublicKey? = nil, saved: HomeSavedPosition?,
-    now: Int64 = HomeStoreReads.now()
+    _ store: any EventStore, authors: [PublicKey], account: PublicKey? = nil, muted: Set<PublicKey> = [],
+    saved: HomeSavedPosition?, now: Int64 = HomeStoreReads.now()
   ) throws -> (window: HomeStoreWindow, restore: HomeRestore?) {
     let restore = saved.map { saved in
       HomeRestore(
@@ -33,7 +33,8 @@ enum HomeStoreReads {
         order: (try? store.event(id: saved.post)).flatMap { $0 }.map { HomeOrder(createdAt: $0.createdAt, id: $0.id) })
     }
     let window = try window(
-      store, authors: authors, account: account, around: restore?.through, marker: restore?.marker, now: now)
+      store, authors: authors, account: account, muted: muted, around: restore?.through, marker: restore?.marker,
+      now: now)
     return (window, restore)
   }
 
@@ -54,12 +55,12 @@ enum HomeStoreReads {
   /// read its own transaction, the counts after the pages: the page at and below the cursor (`pageLimit`, inclusive),
   /// the posts above it (`aboveLimit`, exclusive), and when those did not reach the newest post, the newest page and the
   /// stored posts strictly between the two pages counted (`spanTotal`, and of them those newer than `marker` that
-  /// `account` did not write, `spanUnread`), capped at `countCap`. A count of 0 (the pages touch or overlap) makes one
+  /// neither `account` nor a `muted` person wrote, `spanUnread`), capped at `countCap`. A count of 0 (the pages touch or overlap) makes one
   /// stretch. Below the cursor (else the newest post) the window reaches `belowReach`, counted from `now` when that
   /// post is dated later. No author: nothing is read (a read with no author walks the whole time index).
   static func window(
-    _ store: any EventStore, authors: [PublicKey], account: PublicKey? = nil, around cursor: HomeOrder?,
-    marker: HomeOrder?, now: Int64 = HomeStoreReads.now()
+    _ store: any EventStore, authors: [PublicKey], account: PublicKey? = nil, muted: Set<PublicKey> = [],
+    around cursor: HomeOrder?, marker: HomeOrder?, now: Int64 = HomeStoreReads.now()
   ) throws -> HomeStoreWindow {
     guard let cursor, !authors.isEmpty else {
       let first = try firstPage(store, authors: authors)
@@ -86,7 +87,8 @@ enum HomeStoreReads {
         matching: home, from: nil, direction: .older, inclusive: false, limit: pageLimit)
       if let oldest = newest.last {
         let span = TimelineRange(upper: TimelineCursor(oldest), lower: TimelineCursor(upper))
-        let counts = try spanCounts(store, authors: authors, account: account, span: span, marker: marker)
+        let counts = try spanCounts(
+          store, authors: authors, others: others(authors, account, muted), span: span, marker: marker)
         (read.newest, read.around, read.spanTotal) = (newest, read.newest, counts.total)
         spanUnread = counts.unread
       }
@@ -121,7 +123,8 @@ enum HomeStoreReads {
   /// page has no upper bound: with fewer posts left it returns shown posts beyond the edge), then the span's counts
   /// read again between the edges the page leaves, and the page's context.
   static func scan(
-    _ store: any EventStore, authors: [PublicKey], account: PublicKey? = nil, request: HomeScanRequest
+    _ store: any EventStore, authors: [PublicKey], account: PublicKey? = nil, muted: Set<PublicKey> = [],
+    request: HomeScanRequest
   ) throws -> HomeScanRead {
     guard !authors.isEmpty else { return HomeScanRead(request: request, page: [], reachedEnd: true) }
     let home = homeFilter(authors)
@@ -142,7 +145,8 @@ enum HomeStoreReads {
       range = TimelineRange(upper: above, lower: page.last.map(TimelineCursor.init) ?? below)
       page.reverse()
     }
-    let counts = try spanCounts(store, authors: authors, account: account, span: range, marker: request.marker)
+    let counts = try spanCounts(
+      store, authors: authors, others: others(authors, account, muted), span: range, marker: request.marker)
     var result = HomeScanRead(request: request, page: page, reachedEnd: page.count < pageLimit)
     (result.remaining, result.spanUnread) = (counts.total, counts.unread)
     result.context = try context(for: page, in: store) { _ in false }
@@ -151,22 +155,25 @@ enum HomeStoreReads {
 
   /// The span's two counts again (a batch or a deletion touched it).
   static func spanCounts(
-    _ store: any EventStore, authors: [PublicKey], account: PublicKey? = nil, request: HomeSpanCountRequest
+    _ store: any EventStore, authors: [PublicKey], account: PublicKey? = nil, muted: Set<PublicKey> = [],
+    request: HomeSpanCountRequest
   ) throws -> HomeSpanCounts {
     guard !authors.isEmpty else { return HomeSpanCounts(total: 0, unread: 0) }
     let span = TimelineRange(
       upper: TimelineCursor(createdAt: request.above.createdAt, id: request.above.id),
       lower: TimelineCursor(createdAt: request.below.createdAt, id: request.below.id))
-    return try spanCounts(store, authors: authors, account: account, span: span, marker: request.marker)
+    return try spanCounts(
+      store, authors: authors, others: others(authors, account, muted), span: span, marker: request.marker)
   }
 
-  /// The unread range's stored posts that their authors did not delete, the account's own left out, wherever the window
-  /// has them (rows, the span or the tail): one count capped at `countCap`.
+  /// The unread range's stored posts that their authors did not delete, the account's own and those by `muted` people
+  /// left out, wherever the window has them (rows, the span or the tail): one count capped at `countCap`.
   static func rangeCount(
-    _ store: any EventStore, authors: [PublicKey], account: PublicKey? = nil, request: HomeRangeCountRequest
+    _ store: any EventStore, authors: [PublicKey], account: PublicKey? = nil, muted: Set<PublicKey> = [],
+    request: HomeRangeCountRequest
   ) throws -> Int {
     let cursor = { (order: HomeOrder) in TimelineCursor(createdAt: order.createdAt, id: order.id) }
-    let others = authors.filter { $0 != account }
+    let others = others(authors, account, muted)
     guard !others.isEmpty,
       let range = UnreadRange(upper: cursor(request.range.upper), lower: cursor(request.range.lower))
     else { return 0 }
@@ -175,18 +182,25 @@ enum HomeStoreReads {
   }
 
   /// The stored posts strictly inside `span` that their authors did not delete, and of them those newer than
-  /// `marker` that the account did not write (none without a marker), each capped at `countCap`.
+  /// `marker` that one of `others` wrote (none without a marker), each capped at `countCap`. The total counts what the
+  /// span's pages will read, muted posts included, so it reaches 0 when they are done.
   private static func spanCounts(
-    _ store: any EventStore, authors: [PublicKey], account: PublicKey?, span: TimelineRange, marker: HomeOrder?
+    _ store: any EventStore, authors: [PublicKey], others: [PublicKey], span: TimelineRange, marker: HomeOrder?
   ) throws -> HomeSpanCounts {
     let total = try store.timelineCount(
       matching: homeFilter(authors), between: span, newerThan: nil, unreadRange: nil, cap: countCap)
-    let others = authors.filter { $0 != account }
     guard let marker, total > 0, !others.isEmpty else { return HomeSpanCounts(total: total, unread: 0) }
     let unread = try store.timelineCount(
       matching: homeFilter(others), between: span,
       newerThan: TimelineCursor(createdAt: marker.createdAt, id: marker.id), unreadRange: nil, cap: countCap)
     return HomeSpanCounts(total: total, unread: unread)
+  }
+
+  /// The authors whose posts count as unread. A count reads no text, so what is muted for its words still counts here.
+  private static func others(
+    _ authors: [PublicKey], _ account: PublicKey?, _ muted: Set<PublicKey>
+  ) -> [PublicKey] {
+    authors.filter { $0 != account && !muted.contains($0) }
   }
 
   private static func homeFilter(_ authors: [PublicKey]) -> Filter {
@@ -230,6 +244,8 @@ public struct HomeStorePage: Sendable {
   public let events: [Event]
   public let context: [Event]
   public let cut: Bool
+  /// The muted ones among both.
+  public var muted = HomeMuteVerdict.none
 
   public init(events: [Event], context: [Event], cut: Bool) {
     self.events = events

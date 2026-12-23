@@ -19,14 +19,18 @@ extension HomeTimelineSource {
   /// A profile list of `header`'s author: its header first, its end row last, the replies left out unless `tab` lists
   /// them. `account`: the account that reads it.
   public convenience init(
-    profile header: ProfileHeader, tab: ProfileListTab, account: PublicKey? = nil, mutant: HomeTimelineMutant? = nil,
-    host: HomeSourceHost
+    profile header: ProfileHeader, tab: ProfileListTab, account: PublicKey? = nil, mutes: MuteRules = .none,
+    mutant: HomeTimelineMutant? = nil, host: HomeSourceHost
   ) {
+    var materializer = HomeMaterializer(
+      authors: [header.author], rowCap: .max, includesReplies: tab.includesReplies)
+    // A muted person's own profile keeps their posts: whoever opens it came to look at them.
+    materializer.collapsesMuted = mutes.people.contains(header.author)
     self.init(
-      materializer: HomeMaterializer(authors: [header.author], rowCap: .max, includesReplies: tab.includesReplies),
+      materializer: materializer,
       updates: .bounded, screen: TimelineScreen(countsUnread: false), account: account,
       profile: ProfileListState(row: ProfileHeaderRow(header: header, tab: tab)), diagnosticsName: "profile",
-      mutant: mutant, host: host)
+      mutes: mutes, mutant: mutant, host: host)
   }
 
   /// The screen shows a header above the rows.

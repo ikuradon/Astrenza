@@ -35,7 +35,9 @@ extension HomeMaterializer {
         return Bounds(newest: order.first, spanAbove: above, spanBelow: below, oldest: order.last)
       }
     #endif
-    return Bounds(newest: newestAccepted, spanAbove: above, spanBelow: below, oldest: tailEdge(below: below))
+    // With every post read left out, a closed window still tells newer posts from those below it by its cursor.
+    let newest = newestAccepted ?? (closed ? shape.top.lower : nil)
+    return Bounds(newest: newest, spanAbove: above, spanBelow: below, oldest: tailEdge(below: below))
   }
 
   /// The oldest accepted post, which the tail faces; with a span, never above the lower stretch's upper cursor (a
@@ -83,7 +85,8 @@ extension HomeMaterializer {
 
   /// A stored post the sync delivered: a top insert, a late insert, appended below an exhausted tail (until the row
   /// cap closes it), or no row: in the span, below an unloaded tail or below the append floor it is left to the read of
-  /// that part, and parked while one runs.
+  /// that part, and parked while one runs. A muted one gets none either where they are left out (`taken`); one that
+  /// comes back was read already, so it is never left to a read again.
   mutating func accept(_ event: Event, bounds: Bounds, batch: [EventID: Event], _ update: inout HomeUpdate) {
     guard posts[event.id] == nil, !removed.contains(event.id), includesReplies || !Self.isReply(event),
       let post = HomePost(event: event)
@@ -92,28 +95,39 @@ extension HomeMaterializer {
       removed.insert(event.id)
       return
     }
-    switch placement(of: post.order, bounds) {
-    case .top: update.top.append(admit(post, batch: batch))
-    case .late: update.late.append(admit(post, batch: batch))
+    let place = placement(of: post.order, bounds)
+    switch place {
+    case .top, .late:
+      guard let post = taken(post) else { return }
+      let id = admit(post, batch: batch)
+      if case .top = place { update.top.append(id) } else { update.late.append(id) }
     case .span:
       update.spanTouched = true
       park(event, batch: batch, in: .span)
-    case .tail:
-      let belowFloor = shape.tail.appendFloor.map { post.createdAt < $0 } ?? false
-      guard !closed, !belowFloor else {
-        update.tailTouched = true
-        park(event, batch: batch, in: .tail)
-        return
-      }
-      guard order.count < rowCap else {
-        shape.tail.state = .unloaded
-        update.appendsGap = true
-        update.tailTouched = true
-        return
-      }
-      update.appended.append(admit(post, batch: batch))
-      if shape.lowest.lower.map({ $0 < post.order }) ?? true { shape.setLowestLower(post.order) }
+    case .tail: acceptBelow(event, post, batch: batch, &update)
     }
+  }
+
+  /// A post below the lowest stretch (`accept`).
+  private mutating func acceptBelow(
+    _ event: Event, _ post: HomePost, batch: [EventID: Event], _ update: inout HomeUpdate
+  ) {
+    let returns = hidden[event.id] != nil
+    let belowFloor = shape.tail.appendFloor.map { post.createdAt < $0 } ?? false
+    guard returns || (!closed && !belowFloor) else {
+      update.tailTouched = true
+      park(event, batch: batch, in: .tail)
+      return
+    }
+    guard let post = taken(post) else { return }
+    guard returns || order.count < rowCap else {
+      shape.tail.state = .unloaded
+      update.appendsGap = true
+      update.tailTouched = true
+      return
+    }
+    update.appended.append(admit(post, batch: batch))
+    if shape.lowest.lower.map({ $0 < post.order }) ?? true { shape.setLowestLower(post.order) }
   }
 
   /// Takes `post` as accepted, with its author's known profile, the resolver results known for it and its cards.
@@ -166,6 +180,7 @@ extension HomeMaterializer {
   public mutating func start(_ read: HomeWindowRead) -> [HomeRow] {
     var update = HomeUpdate()
     var resolved = Set<EventID>()
+    mutedNotes.formUnion(read.muted.ids)
     let batch = applyContext(read.context + read.newest + read.around, &update, &resolved)
     for event in candidates(read.newest + read.around) { load(event, batch: batch, &update) }
     let newestEdge = readCursor(read.newest, toward: .older)
@@ -236,9 +251,11 @@ extension HomeMaterializer {
   /// loaded once, each parked one with the notes of its batch; the others are dropped (the store keeps them). The
   /// read's cursor moves past every post the page returned, accepted or not, and every parked post it loaded.
   public mutating func applyRead(
-    of part: HomeWindowPart, page: [Event], context: [Event] = [], reachedEnd: Bool, remaining: Int = 0
+    of part: HomeWindowPart, page: [Event], context: [Event] = [], reachedEnd: Bool, remaining: Int = 0,
+    muted: Set<EventID> = []
   ) -> HomeUpdate {
     var update = HomeUpdate()
+    mutedNotes.formUnion(muted)
     guard let read = shape.read(of: part) else { return update }
     shape.setRead(nil, of: part)
     var resolved = Set<EventID>()
@@ -260,8 +277,8 @@ extension HomeMaterializer {
     return update
   }
 
-  /// A post a read loaded: accepted wherever it lands, unless it is shown already, removed, a reply the list leaves
-  /// out, or deleted by its author.
+  /// A post a read loaded: accepted wherever it lands, unless it is shown already, removed, a reply or a muted post the
+  /// list leaves out, or deleted by its author.
   private mutating func load(_ event: Event, batch: [EventID: Event], _ update: inout HomeUpdate) {
     guard posts[event.id] == nil, !removed.contains(event.id), includesReplies || !Self.isReply(event),
       let post = HomePost(event: event)
@@ -270,7 +287,7 @@ extension HomeMaterializer {
       removed.insert(event.id)
       return
     }
-    update.loaded.append(admit(post, batch: batch))
+    if let post = taken(post) { update.loaded.append(admit(post, batch: batch)) }
   }
 
   /// Whether `read` of `part`, which returned posts up to `edge`, covered a post: inside the part, and up to the edge
