@@ -52,6 +52,9 @@ Pull to refresh fetches the newest posts and keeps the place.
   older posts stand below it; until then the last row says that some relays did not answer.
 - Posts of one person that the device holds from much further back (a visited profile) appear only when the list has come
   down to their time, so Home never shows one person's past as everybody's.
+- The account's own posts, replies and reposts are in Home like those of the people it follows, whether or not it
+  follows itself, also what it wrote with another app. They never count as unread, a stretch where only they are missing
+  gets no gap marker, and a post the account deletes leaves at once, also while it is on screen.
 
 ### Every other list
 

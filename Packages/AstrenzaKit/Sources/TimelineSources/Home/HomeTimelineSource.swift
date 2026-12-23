@@ -162,24 +162,26 @@ public final class HomeTimelineSource: TimelineSource {
   let updates: TimelineUpdates
   /// What the screen adds: whether it counts unread posts.
   let screen: TimelineScreen
+  /// The account whose list it is: a post it wrote is never unread, and one it deletes leaves at once.
+  let account: PublicKey?
 
-  /// The home timeline of `authors`: live, counting unread posts.
+  /// The home timeline of `authors`: live, counting unread posts, those by `account` left out.
   public convenience init(
-    authors: Set<PublicKey>, diagnosticsName: String = "home", rowCap: Int = HomeMaterializer.defaultRowCap,
-    mutant: HomeTimelineMutant? = nil, host: HomeSourceHost
+    authors: Set<PublicKey>, account: PublicKey? = nil, diagnosticsName: String = "home",
+    rowCap: Int = HomeMaterializer.defaultRowCap, mutant: HomeTimelineMutant? = nil, host: HomeSourceHost
   ) {
     self.init(
       materializer: HomeMaterializer(authors: authors, rowCap: rowCap), updates: .live,
-      screen: TimelineScreen(countsUnread: true), profile: nil, diagnosticsName: diagnosticsName, mutant: mutant,
-      host: host)
+      screen: TimelineScreen(countsUnread: true), account: account, profile: nil, diagnosticsName: diagnosticsName,
+      mutant: mutant, host: host)
   }
 
   /// A bounded list comes with its end row (in `profile`), which asks for its older pages, and only a bounded list has
   /// a header. Why not a live list with a header: its newer posts would land between the header and the first post, a
   /// boundary between two shown rows, which the top insert rule does not handle.
   init(
-    materializer: HomeMaterializer, updates: TimelineUpdates, screen: TimelineScreen, profile: ProfileListState?,
-    diagnosticsName: String, mutant: HomeTimelineMutant?, host: HomeSourceHost
+    materializer: HomeMaterializer, updates: TimelineUpdates, screen: TimelineScreen, account: PublicKey?,
+    profile: ProfileListState?, diagnosticsName: String, mutant: HomeTimelineMutant?, host: HomeSourceHost
   ) {
     precondition((updates == .bounded) == (profile != nil), "a bounded list has the end row and a header, a live none")
     self.diagnosticsName = diagnosticsName
@@ -187,6 +189,7 @@ public final class HomeTimelineSource: TimelineSource {
     self.materializer = materializer
     self.updates = updates
     self.screen = screen
+    self.account = account
     self.profile = profile
     #if DEBUG
       self.materializer.boundsFollowDeletions = mutant == .boundsFollowDeletions
@@ -271,7 +274,7 @@ public final class HomeTimelineSource: TimelineSource {
   /// counts no unread posts counts nothing.
   func recount() {
     guard screen.countsUnread else { return }
-    unread.recount(rows.lazy.map { self.order($0.id) })
+    unread.recount(rows.lazy.map { self.wroteRow($0.id) ? nil : self.order($0.id) })
     let count = unread.unreadCount + spanUnreadCount + unread.rangeCountAbove
     if unreadCount != count { unreadCount = count }
   }

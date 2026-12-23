@@ -123,7 +123,8 @@ final class HomeTimelineModel {
     let swaps = session.followsSwaps
     guard let inputs = await readInputs() else { return kept.map(keep) }
     guard !Task.isCancelled else { return nil }
-    let feed = HomeFeed(store: inputs.store, authors: inputs.authors, positions: inputs.positions)
+    let feed = HomeFeed(
+      store: inputs.store, authors: inputs.authors, account: session.account, positions: inputs.positions)
     let marks = HomeFeedMarks(before: inputs.marksBefore)
     let run = HomeShownRun(
       source: makeSource(inputs, feed: feed, marks: marks), feed: feed, marks: marks, swaps: swaps, sync: inputs.sync)
@@ -289,7 +290,7 @@ final class HomeTimelineModel {
   /// the span's counts are read from the feed's store, never fetched: the posts between the window's stretches are
   /// stored already.
   private func makeSource(_ inputs: HomeTimelineInputs, feed: HomeFeed, marks: HomeFeedMarks) -> HomeTimelineSource {
-    let source = HomeTimelineSource(authors: Set(inputs.authors), host: .display())
+    let source = HomeTimelineSource(authors: Set(inputs.authors), account: session.account, host: .display())
     source.links = session.links
     source.refreshAction = { [weak self, sync = inputs.sync] in
       self?.takeSwaps(byPull: true)

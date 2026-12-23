@@ -24,14 +24,16 @@ enum HomeStoreReads {
   /// The window of a launch with the saved reading position `saved` (`nil`: none), and the restore to request once it
   /// applied: the saved post's order is read from the store (`nil` when the store no longer holds it).
   static func restoringWindow(
-    _ store: any EventStore, authors: [PublicKey], saved: HomeSavedPosition?, now: Int64 = HomeStoreReads.now()
+    _ store: any EventStore, authors: [PublicKey], account: PublicKey? = nil, saved: HomeSavedPosition?,
+    now: Int64 = HomeStoreReads.now()
   ) throws -> (window: HomeStoreWindow, restore: HomeRestore?) {
     let restore = saved.map { saved in
       HomeRestore(
         saved: saved,
         order: (try? store.event(id: saved.post)).flatMap { $0 }.map { HomeOrder(createdAt: $0.createdAt, id: $0.id) })
     }
-    let window = try window(store, authors: authors, around: restore?.through, marker: restore?.marker, now: now)
+    let window = try window(
+      store, authors: authors, account: account, around: restore?.through, marker: restore?.marker, now: now)
     return (window, restore)
   }
 
@@ -51,13 +53,13 @@ enum HomeStoreReads {
   /// The window around `cursor` (the saved post's order, else the read marker's; `nil`: the newest page alone), each
   /// read its own transaction, the counts after the pages: the page at and below the cursor (`pageLimit`, inclusive),
   /// the posts above it (`aboveLimit`, exclusive), and when those did not reach the newest post, the newest page and the
-  /// stored posts strictly between the two pages counted (`spanTotal`, and of them those newer than `marker`,
-  /// `spanUnread`), capped at `countCap`. A count of 0 (the pages touch or overlap) makes one stretch. Below the cursor
-  /// (else the newest post) the window reaches `belowReach`, counted from `now` when that post is dated later. No
-  /// author: nothing is read (a read with no author walks the whole time index).
+  /// stored posts strictly between the two pages counted (`spanTotal`, and of them those newer than `marker` that
+  /// `account` did not write, `spanUnread`), capped at `countCap`. A count of 0 (the pages touch or overlap) makes one
+  /// stretch. Below the cursor (else the newest post) the window reaches `belowReach`, counted from `now` when that
+  /// post is dated later. No author: nothing is read (a read with no author walks the whole time index).
   static func window(
-    _ store: any EventStore, authors: [PublicKey], around cursor: HomeOrder?, marker: HomeOrder?,
-    now: Int64 = HomeStoreReads.now()
+    _ store: any EventStore, authors: [PublicKey], account: PublicKey? = nil, around cursor: HomeOrder?,
+    marker: HomeOrder?, now: Int64 = HomeStoreReads.now()
   ) throws -> HomeStoreWindow {
     guard let cursor, !authors.isEmpty else {
       let first = try firstPage(store, authors: authors)
@@ -84,7 +86,7 @@ enum HomeStoreReads {
         matching: home, from: nil, direction: .older, inclusive: false, limit: pageLimit)
       if let oldest = newest.last {
         let span = TimelineRange(upper: TimelineCursor(oldest), lower: TimelineCursor(upper))
-        let counts = try spanCounts(store, home: home, span: span, marker: marker)
+        let counts = try spanCounts(store, authors: authors, account: account, span: span, marker: marker)
         (read.newest, read.around, read.spanTotal) = (newest, read.newest, counts.total)
         spanUnread = counts.unread
       }
@@ -118,7 +120,9 @@ enum HomeStoreReads {
   /// A tap on the scan row: a page of the span from `request.end` (`pageLimit` posts), cut at the span's far edge (a
   /// page has no upper bound: with fewer posts left it returns shown posts beyond the edge), then the span's counts
   /// read again between the edges the page leaves, and the page's context.
-  static func scan(_ store: any EventStore, authors: [PublicKey], request: HomeScanRequest) throws -> HomeScanRead {
+  static func scan(
+    _ store: any EventStore, authors: [PublicKey], account: PublicKey? = nil, request: HomeScanRequest
+  ) throws -> HomeScanRead {
     guard !authors.isEmpty else { return HomeScanRead(request: request, page: [], reachedEnd: true) }
     let home = homeFilter(authors)
     let above = TimelineCursor(createdAt: request.above.createdAt, id: request.above.id)
@@ -138,7 +142,7 @@ enum HomeStoreReads {
       range = TimelineRange(upper: above, lower: page.last.map(TimelineCursor.init) ?? below)
       page.reverse()
     }
-    let counts = try spanCounts(store, home: home, span: range, marker: request.marker)
+    let counts = try spanCounts(store, authors: authors, account: account, span: range, marker: request.marker)
     var result = HomeScanRead(request: request, page: page, reachedEnd: page.count < pageLimit)
     (result.remaining, result.spanUnread) = (counts.total, counts.unread)
     result.context = try context(for: page, in: store) { _ in false }
@@ -147,39 +151,41 @@ enum HomeStoreReads {
 
   /// The span's two counts again (a batch or a deletion touched it).
   static func spanCounts(
-    _ store: any EventStore, authors: [PublicKey], request: HomeSpanCountRequest
+    _ store: any EventStore, authors: [PublicKey], account: PublicKey? = nil, request: HomeSpanCountRequest
   ) throws -> HomeSpanCounts {
     guard !authors.isEmpty else { return HomeSpanCounts(total: 0, unread: 0) }
     let span = TimelineRange(
       upper: TimelineCursor(createdAt: request.above.createdAt, id: request.above.id),
       lower: TimelineCursor(createdAt: request.below.createdAt, id: request.below.id))
-    return try spanCounts(store, home: homeFilter(authors), span: span, marker: request.marker)
+    return try spanCounts(store, authors: authors, account: account, span: span, marker: request.marker)
   }
 
-  /// The unread range's stored posts that their authors did not delete, wherever the window has them (rows, the span or
-  /// the tail): one count capped at `countCap`.
+  /// The unread range's stored posts that their authors did not delete, the account's own left out, wherever the window
+  /// has them (rows, the span or the tail): one count capped at `countCap`.
   static func rangeCount(
-    _ store: any EventStore, authors: [PublicKey], request: HomeRangeCountRequest
+    _ store: any EventStore, authors: [PublicKey], account: PublicKey? = nil, request: HomeRangeCountRequest
   ) throws -> Int {
     let cursor = { (order: HomeOrder) in TimelineCursor(createdAt: order.createdAt, id: order.id) }
-    guard !authors.isEmpty,
+    let others = authors.filter { $0 != account }
+    guard !others.isEmpty,
       let range = UnreadRange(upper: cursor(request.range.upper), lower: cursor(request.range.lower))
     else { return 0 }
     return try store.timelineCount(
-      matching: homeFilter(authors), between: TimelineRange(), newerThan: nil, unreadRange: range, cap: countCap)
+      matching: homeFilter(others), between: TimelineRange(), newerThan: nil, unreadRange: range, cap: countCap)
   }
 
   /// The stored posts strictly inside `span` that their authors did not delete, and of them those newer than
-  /// `marker` (none without a marker), each capped at `countCap`.
+  /// `marker` that the account did not write (none without a marker), each capped at `countCap`.
   private static func spanCounts(
-    _ store: any EventStore, home: Filter, span: TimelineRange, marker: HomeOrder?
+    _ store: any EventStore, authors: [PublicKey], account: PublicKey?, span: TimelineRange, marker: HomeOrder?
   ) throws -> HomeSpanCounts {
     let total = try store.timelineCount(
-      matching: home, between: span, newerThan: nil, unreadRange: nil, cap: countCap)
-    guard let marker, total > 0 else { return HomeSpanCounts(total: total, unread: 0) }
+      matching: homeFilter(authors), between: span, newerThan: nil, unreadRange: nil, cap: countCap)
+    let others = authors.filter { $0 != account }
+    guard let marker, total > 0, !others.isEmpty else { return HomeSpanCounts(total: total, unread: 0) }
     let unread = try store.timelineCount(
-      matching: home, between: span, newerThan: TimelineCursor(createdAt: marker.createdAt, id: marker.id),
-      unreadRange: nil, cap: countCap)
+      matching: homeFilter(others), between: span,
+      newerThan: TimelineCursor(createdAt: marker.createdAt, id: marker.id), unreadRange: nil, cap: countCap)
     return HomeSpanCounts(total: total, unread: unread)
   }
 
