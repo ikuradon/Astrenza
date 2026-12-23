@@ -1,14 +1,18 @@
+import Compose
 import HomeTimeline
 import NostrKit
 import Observation
 import TimelineSources
 
-/// A profile or a post's detail pushed on a tab's navigation stack, and the push's number (the same author or post
+/// A profile, a post's detail or a screen of the messages pushed on a tab's navigation stack, and the push's number (the same author or post
 /// pushed twice is two screens, each with its model).
 struct PushedRoute: Hashable {
   enum Target: Hashable {
     case profile(PublicKey)
     case post(EventID)
+    case conversation(Conversation)
+    case messageRequests
+    case messageRelays
   }
 
   let target: Target
@@ -19,11 +23,16 @@ struct PushedRoute: Hashable {
 enum PushedScreen {
   case profile(ProfileTimelineModel)
   case post(PostDetailModel)
+  case conversation(ConversationModel)
+  /// Screens over what lives with the tabs: they run nothing of their own.
+  case messageRequests(MessagesModel)
+  case messageRelays(OwnRelaysModel)
 
   @MainActor func run() async {
     switch self {
     case .profile(let model): await model.run()
     case .post(let model): await model.run()
+    case .conversation, .messageRequests, .messageRelays: break
     }
   }
 
@@ -31,11 +40,13 @@ enum PushedScreen {
     switch self {
     case .profile(let model): model.setMutes(rules)
     case .post(let model): model.setMutes(rules)
+    // The messages were read again without the people muted.
+    case .conversation, .messageRequests, .messageRelays: break
     }
   }
 }
 
-/// The account's tabs, in a fixed order (Home, Mentions, Profile, Settings): the tab shown, each tab's pushed screens,
+/// The account's tabs, in a fixed order (Home, Mentions, Messages, Profile, Settings): the tab shown, each tab's pushed screens,
 /// and their models, made once for the session and kept while the account is open, so another tab and
 /// back keeps Home's timeline and the account's profile, their lists and their pending changes. The models of the
 /// pushed profiles and posts live here too, as long as their route is on a stack: a screen pushed over one, or another tab, does
@@ -45,6 +56,7 @@ final class AccountTabsModel {
   enum Tab: Hashable {
     case home
     case mentions
+    case messages
     case profile
     case settings
   }
@@ -53,6 +65,7 @@ final class AccountTabsModel {
   /// The profiles and posts pushed on each tab's navigation stack.
   var homePath: [PushedRoute] = [] { didSet { dropPopped() } }
   var mentionsPath: [PushedRoute] = [] { didSet { dropPopped() } }
+  var messagesPath: [PushedRoute] = [] { didSet { dropPopped() } }
   var profilePath: [PushedRoute] = [] { didSet { dropPopped() } }
   let home: HomeTimelineModel
   let mentions: MentionsTimelineModel
@@ -157,6 +170,18 @@ final class AccountTabsModel {
     push(.post(post), .post(PostDetailModel(session: session, post: post)), on: tab)
   }
 
+  /// Pushes a conversation on `tab`'s stack. A second tap before the screen came does nothing.
+  func open(_ conversation: Conversation, on tab: Tab) {
+    guard self[keyPath: Self.path(of: tab)].last?.target != .conversation(conversation) else { return }
+    push(
+      .conversation(conversation), .conversation(ConversationModel(conversation, messages: messages)), on: tab)
+  }
+
+  func openMessageRequests() { push(.messageRequests, .messageRequests(messages), on: .messages) }
+
+  /// Where the account takes messages: the same editor as in Settings.
+  func openMessageRelays() { push(.messageRelays, .messageRelays(settings.messageRelays), on: .messages) }
+
   private func push(_ target: PushedRoute.Target, _ screen: PushedScreen, on tab: Tab) {
     routes += 1
     let route = PushedRoute(target: target, number: routes)
@@ -170,6 +195,7 @@ final class AccountTabsModel {
     switch tab {
     case .home, .settings: \.homePath
     case .mentions: \.mentionsPath
+    case .messages: \.messagesPath
     case .profile: \.profilePath
     }
   }
@@ -206,7 +232,7 @@ final class AccountTabsModel {
 
   /// A route popped off its stack ends its model and its run.
   private func dropPopped() {
-    let shown = Set((homePath + mentionsPath + profilePath).map(\.number))
+    let shown = Set((homePath + mentionsPath + messagesPath + profilePath).map(\.number))
     for number in pushed.keys.sorted() where !shown.contains(number) {
       pushed[number] = nil
       pushedRuns.removeValue(forKey: number)?.cancel()

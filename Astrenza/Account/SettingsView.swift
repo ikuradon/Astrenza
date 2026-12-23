@@ -16,8 +16,10 @@ struct SettingsView: View {
       Section {
         NavigationLink("Your relays") { OwnRelaysView(model: model.ownRelays) }
           .accessibilityIdentifier("settings.ownRelays")
+        NavigationLink("Message relays") { OwnRelaysView(model: model.messageRelays) }
+          .accessibilityIdentifier("settings.messageRelays")
       } footer: {
-        Text("Where you post, and where others reach you. Every app you use reads this list.")
+        Text("Where you post, where others reach you, and where they send you messages. Every app you use reads this.")
       }
       AccountsSection(app: app)
       budgetSection

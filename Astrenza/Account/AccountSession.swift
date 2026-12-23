@@ -1,3 +1,4 @@
+import Compose
 import DirectMessages
 import Foundation
 import HomeTimeline
@@ -130,6 +131,12 @@ final class AccountSession {
   func mentionMarks() throws -> any MentionMarkStore { try backend.mentionMarks(for: account) }
 
   func messageBox() throws -> MessageBox { try backend.messageBox(for: account) }
+
+  /// How many events held no message that could be shown, by why, for the diagnostics.
+  func messageProblems() async -> [MessageProblem: Int] {
+    guard let box = try? messageBox() else { return [:] }
+    return await Task.detached { (try? box.problems()) ?? [:] }.value
+  }
 
   /// A pull to refresh in any list: mutes that ended by now end at once, and the account's list from other apps is asked
   /// for again. Returns the rules now; a newer list reaches the timelines through `mutes.updates()`.

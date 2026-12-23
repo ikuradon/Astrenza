@@ -1,0 +1,241 @@
+import Compose
+import DirectMessages
+import NostrKit
+import SwiftUI
+import TimelineSources
+
+/// Opens a conversation on the stack of the tab it was tapped on.
+struct OpenConversation {
+  let handler: (Conversation) -> Void
+}
+
+extension EnvironmentValues {
+  /// Nil in lists without an account.
+  @Entry var openConversation: OpenConversation?
+}
+
+/// The Messages tab (docs/spec.md, "Direct messages"). Its model lives and runs with the session, not with the screen.
+struct MessagesView: View {
+  let model: MessagesModel
+  let openRequests: () -> Void
+  let chooseRelays: () -> Void
+  @State private var isWritingNew = false
+  @Environment(\.openConversation) private var open
+
+  private var canWrite: Bool { model.session.writer.canWrite }
+  private var isEmpty: Bool { model.conversations.isEmpty && model.requests.isEmpty }
+
+  var body: some View {
+    List {
+      if canWrite, model.reach == .nowhere {
+        MessageRelaysRow(choose: chooseRelays)
+      }
+      if !model.requests.isEmpty {
+        Button(action: openRequests) {
+          HStack {
+            Label("Requests", systemImage: "tray")
+            Spacer(minLength: 8)
+            Text("\(model.requests.count)").foregroundStyle(.secondary)
+            Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
+          }
+          .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("messages.requests")
+      }
+      ForEach(model.conversations) { ConversationRow(summary: $0, model: model) }
+      if model.isLoaded, canWrite { OlderMessagesRow(model: model) }
+    }
+    .listStyle(.plain)
+    .overlay { if isEmpty { nothing.allowsHitTesting(false) } }
+    .overlay(alignment: .bottom) {
+      if let problem = model.problem {
+        BottomBanner(problem, systemImage: "exclamationmark.triangle")
+          .padding(.horizontal, 12)
+          .padding(.bottom, 8)
+          .accessibilityIdentifier("messages.problem")
+      }
+    }
+    .refreshable { await model.pull() }
+    .navigationTitle("Messages")
+    .navigationBarTitleDisplayMode(.inline)
+    .toolbar {
+      if canWrite {
+        ToolbarItem(placement: .topBarTrailing) {
+          Button("New message", systemImage: "square.and.pencil") { isWritingNew = true }
+            .accessibilityIdentifier("messages.new")
+        }
+      }
+    }
+    .sheet(isPresented: $isWritingNew) {
+      NewMessageView(messages: model) { open?.handler($0) }
+    }
+    .task { await model.watch(every: .seconds(60)) }
+  }
+
+  @ViewBuilder private var nothing: some View {
+    if !canWrite {
+      ContentUnavailableView(
+        "Read-only account", systemImage: "lock",
+        description: Text("Messages are encrypted for your private key. Add it in Settings to read and write them.")
+      )
+      .accessibilityIdentifier("messages.readOnly")
+    } else if model.isLoaded, model.end != .loading {
+      ContentUnavailableView("No messages yet", systemImage: "envelope")
+        .accessibilityIdentifier("messages.empty")
+    } else if model.problem == nil {
+      ProgressView()
+    }
+  }
+}
+
+/// Conversations with people the account does not follow and never wrote to.
+struct MessageRequestsView: View {
+  let model: MessagesModel
+
+  var body: some View {
+    List {
+      Section {
+        ForEach(model.requests) { ConversationRow(summary: $0, model: model) }
+      } header: {
+        Text("From people you do not follow. Answering moves a conversation to the others.")
+          .font(.footnote)
+          .textCase(nil)
+          .foregroundStyle(.secondary)
+      }
+    }
+    .listStyle(.plain)
+    .overlay { if model.requests.isEmpty { ContentUnavailableView("No requests", systemImage: "tray") } }
+    .navigationTitle("Requests")
+    .navigationBarTitleDisplayMode(.inline)
+  }
+}
+
+/// One conversation: who it is with, its last message and when that was, and a dot when something is new.
+private struct ConversationRow: View {
+  let summary: ConversationSummary
+  let model: MessagesModel
+  @ScaledMetric(relativeTo: .body) private var avatar = 48.0
+  @Environment(\.openConversation) private var open
+  @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+  var body: some View {
+    let last = summary.last
+    let isOwn = last.author == model.session.account
+    Button {
+      open?.handler(summary.conversation)
+    } label: {
+      HStack(alignment: .top, spacing: 12) {
+        MessageAvatar(
+          conversation: summary.conversation, account: model.session.account, people: model.people,
+          size: min(avatar, 72))
+        VStack(alignment: .leading, spacing: 2) {
+          header(last)
+          HStack(alignment: .top, spacing: 8) {
+            Text(verbatim: isOwn ? String(localized: "You: \(last.text)") : last.text)
+              .font(.subheadline)
+              .foregroundStyle(summary.isUnread ? .primary : .secondary)
+              .lineLimit(2)
+              .frame(maxWidth: .infinity, alignment: .leading)
+            if summary.isUnread {
+              Circle().fill(.tint).frame(width: 10, height: 10).padding(.top, 5)
+                .accessibilityLabel("Unread")
+            }
+          }
+          if summary.hasFailed {
+            Label("Not sent", systemImage: "exclamationmark.circle").font(.footnote).foregroundStyle(.red)
+          } else if last.delivery == .waiting {
+            Text("Sending…").font(.footnote).foregroundStyle(.secondary)
+          }
+        }
+      }
+      .contentShape(.rect)
+    }
+    .buttonStyle(.plain)
+    .accessibilityElement(children: .combine)
+    .accessibilityAddTraits(.isButton)
+    .accessibilityIdentifier("messages.conversation")
+  }
+
+  /// The time under the name at the largest sizes, where the name would have no room beside it.
+  private func header(_ last: ShownMessage) -> some View {
+    let layout =
+      dynamicTypeSize.isAccessibilitySize
+      ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2))
+      : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 8))
+    return layout {
+      Text(verbatim: model.people.title(of: summary.conversation))
+        .font(.headline)
+        .fontWeight(summary.isUnread ? .bold : .semibold)
+        .lineLimit(1)
+        .frame(maxWidth: .infinity, alignment: .leading)
+      HomeRowTime(createdAt: last.time)
+    }
+  }
+}
+
+/// The account named no relay for messages, so nobody can write to it.
+private struct MessageRelaysRow: View {
+  let choose: () -> Void
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 8) {
+      Label("Nobody can write to you yet", systemImage: "envelope.badge.shield.half.filled").font(.headline)
+      Text("Messages reach you on relays you choose for them. You have not chosen any.")
+        .font(.subheadline)
+        .foregroundStyle(.secondary)
+      Button("Choose relays", action: choose)
+        .buttonStyle(.borderedProminent)
+        .accessibilityIdentifier("messages.chooseRelays")
+    }
+    .padding(.vertical, 6)
+    .accessibilityElement(children: .contain)
+    .accessibilityIdentifier("messages.unreachable")
+  }
+}
+
+/// The last row: older messages load by themselves when it comes on screen, or on a tap (`MessagesModel.loadsAlone`).
+struct OlderMessagesRow: View {
+  let model: MessagesModel
+  /// Whether it is, for a list that makes all its rows at once.
+  var isInSight = true
+
+  private struct Look: Equatable {
+    let end: TimelineEnd
+    let isInSight: Bool
+  }
+
+  var body: some View {
+    Button {
+      Task { await model.loadOlder() }
+    } label: {
+      VStack(spacing: 2) {
+        HStack(spacing: 6) {
+          if model.end == .loading { ProgressView().controlSize(.small) }
+          Text(label)
+        }
+        .font(.callout.weight(.medium))
+        .foregroundStyle(model.end.isTappable ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
+        // A blank line keeps the reason's place.
+        Text(verbatim: model.end.reason ?? " ").font(.caption).foregroundStyle(.secondary)
+      }
+      .frame(maxWidth: .infinity, minHeight: 44)
+      .contentShape(.rect)
+    }
+    .buttonStyle(.plain)
+    .disabled(!model.end.isTappable)
+    .listRowSeparator(.hidden, edges: .bottom)
+    .accessibilityIdentifier("messages.older")
+    .task(id: Look(end: model.end, isInSight: isInSight)) {
+      if isInSight, model.end == .more, model.loadsAlone { await model.loadOlder() }
+    }
+  }
+
+  private var label: LocalizedStringKey {
+    switch model.end {
+    case .loading, .loadingPartly: "Loading messages…"
+    case .more, .failed, .quiet: "Load older messages"
+    case .exhausted: "No older messages found"
+    }
+  }
+}

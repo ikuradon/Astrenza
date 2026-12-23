@@ -1,0 +1,206 @@
+import Compose
+import DirectMessages
+import NostrKit
+import SwiftUI
+import TimelineSources
+
+/// One conversation (docs/spec.md, "Direct messages"): its messages as bubbles, the newest at the bottom, and the field
+/// to write in under them.
+///
+/// A SwiftUI scroll view, not the timeline's container: this list grows at the bottom only while the reader is there, and
+/// at the top only while it rests (`ConversationModel`), by a height that is then added to how far it is scrolled. Its
+/// rows are not lazy: heights that are guessed until a row shows would move what is read.
+struct ConversationView: View {
+  @Bindable var model: ConversationModel
+  @State private var position = ScrollPosition(edge: .bottom)
+  @State private var scrolled = Scrolled()
+  /// The oldest message shown is less than two screens away.
+  @State private var isNearTop = false
+  @State private var isResting = true
+  @Environment(\.scenePhase) private var scenePhase
+  @Environment(\.timelineOpenAuthor) private var openAuthor
+
+  /// How far the list is scrolled, and the height of its content and the oldest message that is for. Not observed:
+  /// nothing draws them.
+  @MainActor private final class Scrolled {
+    var top: CGFloat = 0
+    var height: CGFloat = 0
+    var first: EventID?
+  }
+
+  private struct Place: Equatable {
+    let isAtEnd: Bool
+    let isNearTop: Bool
+  }
+
+  var body: some View {
+    ScrollView {
+      VStack(spacing: 0) {
+        top
+        ForEach(Array(model.shown.enumerated()), id: \.element.id) { index, message in
+          MessageRow(message: message, before: index > 0 ? model.shown[index - 1] : nil, model: model)
+        }
+      }
+      .padding(.horizontal, 12)
+      .padding(.bottom, 8)
+      .onGeometryChange(for: CGFloat.self) {
+        $0.size.height
+      } action: { height in
+        // A default scroll anchor does not do this: it lets go once the list was scrolled. Never under a finger: it
+        // would end the drag, and leave a keyboard that follows it half open.
+        let first = model.shown.first?.id
+        if isResting, model.isAtEnd {
+          position.scrollTo(edge: .bottom)
+        } else if isResting, first != scrolled.first {
+          position.scrollTo(y: scrolled.top + height - scrolled.height)
+        }
+        (scrolled.first, scrolled.height) = (first, height)
+      }
+    }
+    .defaultScrollAnchor(.bottom)
+    .defaultScrollAnchor(.top, for: .alignment)
+    .scrollPosition($position)
+    .scrollDismissesKeyboard(.interactively)
+    .onScrollGeometryChange(for: Place.self) { geometry in
+      Place(
+        isAtEnd: geometry.visibleRect.maxY >= geometry.contentSize.height - 40,
+        isNearTop: geometry.visibleRect.minY < 2 * geometry.containerSize.height)
+    } action: { _, place in
+      isNearTop = place.isNearTop
+      Task { await model.moved(toEnd: place.isAtEnd) }
+    }
+    .onScrollGeometryChange(for: CGFloat.self) {
+      $0.contentOffset.y + $0.contentInsets.top
+    } action: { _, top in
+      scrolled.top = top
+    }
+    // The keyboard, or a longer text in the field, covers no message that was in sight at the bottom.
+    .onScrollGeometryChange(for: CGFloat.self) {
+      $0.visibleRect.height
+    } action: { _, _ in
+      if isResting, model.isAtEnd { position.scrollTo(edge: .bottom) }
+    }
+    .onScrollPhaseChange { _, phase in
+      isResting = phase == .idle
+      Task { await model.moving(phase != .idle) }
+    }
+    .onChange(of: model.jumps) { position.scrollTo(edge: .bottom) }
+    .accessibilityIdentifier("conversation")
+    .overlay { if !model.isLoaded { ProgressView() } }
+    .safeAreaInset(edge: .bottom, spacing: 0) { bottom }
+    .navigationTitle(Text(verbatim: people.title(of: model.conversation)))
+    .navigationBarTitleDisplayMode(.inline)
+    .toolbar { ToolbarItem(placement: .topBarTrailing) { peopleButton } }
+    .toolbar(.hidden, for: .tabBar)
+    .task { await model.run() }
+    .task(id: model.messages.changes) { await model.read() }
+    // While the person pauses, so that a crash loses little.
+    .task(id: model.text) {
+      try? await Task.sleep(for: .seconds(1))
+      if !Task.isCancelled { await model.keepDraft() }
+    }
+    .onChange(of: scenePhase) { _, phase in
+      if phase != .active { Task { await model.keepDraft() } }
+    }
+    .onAppear {
+      isResting = true
+      people.show(model.conversation.people)
+    }
+    .onDisappear { Task { await model.disappeared() } }
+  }
+
+  private var people: MessagePeople { model.messages.people }
+
+  // MARK: - Parts
+
+  /// Above the oldest message: loading, or a tap for more.
+  @ViewBuilder private var top: some View {
+    if model.isLoaded {
+      if model.hasOlder {
+        ProgressView().controlSize(.small).frame(maxWidth: .infinity, minHeight: 44)
+          .task(id: isNearTop && isResting ? model.shown.count : 0) {
+            if isNearTop, isResting { await model.showOlder() }
+          }
+      } else if model.canWrite {
+        OlderMessagesRow(model: model.messages, isInSight: isNearTop)
+      }
+    }
+  }
+
+  /// Who it is with: one person's profile, or everybody of a group.
+  @ViewBuilder private var peopleButton: some View {
+    let everybody = model.conversation.people
+    if model.conversation.isGroup {
+      Menu("People", systemImage: "person.2") {
+        ForEach(everybody, id: \.self) { person in
+          Button {
+            openAuthor.handler(person)
+          } label: {
+            Text(verbatim: people.name(of: person))
+          }
+        }
+      }
+      .accessibilityIdentifier("conversation.people")
+    } else if let person = everybody.first {
+      Button("Profile", systemImage: "person.crop.circle") { openAuthor.handler(person) }
+        .accessibilityIdentifier("conversation.profile")
+    }
+  }
+
+  private var bottom: some View {
+    VStack(spacing: 8) {
+      if model.held > 0 {
+        Button {
+          Task { await model.showNewest() }
+        } label: {
+          Label(
+            model.held == 1 ? "1 new message" : "\(model.held) new messages", systemImage: "arrow.down"
+          )
+          .font(.callout.weight(.medium))
+          .padding(.horizontal, 14)
+          .padding(.vertical, 8)
+          .background(.regularMaterial, in: .capsule)
+          .shadow(color: .black.opacity(0.15), radius: 4, y: 2)
+        }
+        .accessibilityIdentifier("conversation.newest")
+      }
+      if model.canWrite {
+        MessageField(model: model)
+      } else {
+        Label("This account is read-only. Writing needs its private key.", systemImage: "lock")
+          .font(.footnote)
+          .foregroundStyle(.secondary)
+          .frame(maxWidth: .infinity)
+          .padding(12)
+          .background(.bar)
+          .accessibilityIdentifier("conversation.readOnly")
+      }
+    }
+  }
+}
+
+/// The field a message is written in, and its send button.
+private struct MessageField: View {
+  @Bindable var model: ConversationModel
+
+  var body: some View {
+    HStack(alignment: .bottom, spacing: 8) {
+      TextField("Message", text: $model.text, axis: .vertical)
+        .lineLimit(1...6)
+        .padding(.horizontal, 14)
+        .padding(.vertical, 9)
+        .background(.fill.tertiary, in: .rect(cornerRadius: 20))
+        .accessibilityIdentifier("conversation.text")
+      Button("Send", systemImage: "arrow.up.circle.fill") { Task { await model.send() } }
+        .labelStyle(.iconOnly)
+        .font(.system(size: 32))
+        .symbolRenderingMode(.hierarchical)
+        .frame(width: 44, height: 40)
+        .disabled(!model.canSend)
+        .accessibilityIdentifier("conversation.send")
+    }
+    .padding(.horizontal, 12)
+    .padding(.vertical, 8)
+    .background(.bar)
+  }
+}

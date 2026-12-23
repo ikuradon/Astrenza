@@ -1,0 +1,96 @@
+import Compose
+import DirectMessages
+import HomeTimeline
+import NostrKit
+import Observation
+import StoreCore
+import TimelineSources
+
+/// The names and pictures of the people messages are with: what is stored of their profiles, and one lookup for those
+/// nothing is stored of. Only for people a screen shows: anybody can write, and each would be a lookup.
+@MainActor @Observable
+final class MessagePeople {
+  private(set) var profiles: [PublicKey: HomeProfile] = [:]
+  let pictures = AccountPictures()
+  @ObservationIgnored private let session: AccountSession
+  @ObservationIgnored private var asked: Set<PublicKey> = []
+  @ObservationIgnored private var waiting: [PublicKey] = []
+  /// Those nothing was found of.
+  @ObservationIgnored private var nameless: Set<PublicKey> = []
+  @ObservationIgnored private var loading: Task<Void, Never>?
+  /// What asks for the profiles this device lacks, once it can.
+  @ObservationIgnored private var sync: (any AccountSync)?
+
+  init(session: AccountSession) { self.session = session }
+
+  /// A person's name on one line, else their short key.
+  func name(of person: PublicKey) -> String {
+    profiles[person]?.name.map(NotSentSection.line) ?? HomeKeyLabel.short(person)
+  }
+
+  /// Everybody in it, or the first two of a larger group and how many more.
+  func title(of conversation: Conversation) -> String {
+    let people = conversation.people
+    guard !people.isEmpty else { return String(localized: "Notes to yourself") }
+    guard people.count > 3 else { return people.map(name).formatted(.list(type: .and)) }
+    return String(localized: "\(name(of: people[0])), \(name(of: people[1])) and \(people.count - 2) others")
+  }
+
+  /// A screen shows these people. The rows of a list ask one after another: one lookup for all.
+  func show(_ people: [PublicKey]) {
+    let new = people.filter { asked.insert($0).inserted }
+    guard !new.isEmpty else { return }
+    waiting += new
+    guard loading == nil else { return }
+    loading = Task {
+      while !waiting.isEmpty {
+        try? await Task.sleep(for: .milliseconds(50))
+        let next = waiting
+        waiting = []
+        await load(next)
+      }
+      loading = nil
+    }
+  }
+
+  private func load(_ people: [PublicKey]) async {
+    await read(people)
+    let missing = people.filter { profiles[$0] == nil }
+    guard !missing.isEmpty else { return }
+    // Asked again when a screen shows them the next time, or once there are relays to ask.
+    asked.subtract(missing)
+    nameless.formUnion(missing)
+    if let sync { await read(Array(await sync.lookUpProfiles(missing))) }
+  }
+
+  /// The relays can be asked: also for those shown before.
+  func look(with sync: any AccountSync) {
+    self.sync = sync
+    let missing = Array(nameless)
+    nameless = []
+    show(missing)
+  }
+
+  private func read(_ people: [PublicKey]) async {
+    guard !people.isEmpty else { return }
+    let stored = await session.writer.read { store in
+      Dictionary(
+        try store.events(matching: Filter(authors: people, kinds: [0])).compactMap { event in
+          ProfileMetadata(event: event).map { (event.pubkey, HomeProfile($0)) }
+        }
+      ) { newest, _ in newest }
+    }
+    for (person, profile) in stored ?? [:] where profiles[person] != profile { profiles[person] = profile }
+    loadPictures()
+  }
+
+  private func loadPictures() {
+    pictures.load(profiles.values.compactMap(\.picture), mayDownload: !session.state.mobileData)
+  }
+
+  /// A profile of somebody shown changed, or came at last.
+  func received(_ batch: [Event]) async {
+    await read(
+      batch.filter { $0.kind == 0 && (asked.contains($0.pubkey) || nameless.contains($0.pubkey)) }.map(\.pubkey))
+  }
+}

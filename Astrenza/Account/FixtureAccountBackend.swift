@@ -2,6 +2,7 @@ import TimelineSources
 
 #if DEBUG
   import AccountKeys
+  import DirectMessages
   import Foundation
   import NostrCrypto
   import NostrKit
@@ -28,6 +29,7 @@ import TimelineSources
   /// In `account-writer` the account's key is on the device, and one of the posts is its own: what it writes is stored
   /// and shown, and goes nowhere. In `account-writer-refused` no relay takes anything of it, that post included, until it
   /// is tried again, and then it waits. In `account-writer-question` two relays also ask who is reading.
+  /// In `account-writer-messages` it has direct messages too (`FixtureMessages`).
   /// In `account-two` the account that writes is on the device beside the one shown.
   /// The reading position is kept in memory, or with `-AstrenzaFixturePositions fresh` (a new file) or `kept` (the file
   /// of the launch before) in the account store's tables in a file, as the app keeps it: a relaunch restores it.
@@ -48,6 +50,7 @@ import TimelineSources
     private let muted = MemoryDeviceMutes()
     private let marks = MemoryMentionMarks()
     private let pictures = FixturePictures()
+    private let messages: FixtureMessages?
     private var saved: [PublicKey: SyncSettings] = [:]
     let lifecycle: any ApplicationLifecycleSource = FixtureLifecycle()
     private let holdsDiscovery: Bool
@@ -66,7 +69,7 @@ import TimelineSources
     init(
       confirmed: Bool, writes: Bool = false, refuses: Bool = false, holdsDiscovery: Bool = false, offline: Bool = false,
       splitRefresh: Bool = false, lateRefresh: FixtureTimeline.LateRefresh? = nil, launch: FixtureLaunch = .discover,
-      asksWhoReads: Bool = false, positionFile: URL? = nil
+      asksWhoReads: Bool = false, messages: FixtureMessages? = nil, positionFile: URL? = nil
     ) {
       let account = confirmed ? (writes ? FixtureData.writerKey.publicKey : FixtureData.account) : nil
       currentAccount = account
@@ -79,6 +82,7 @@ import TimelineSources
       self.lateRefresh = lateRefresh
       self.launch = launch
       self.asksWhoReads = asksWhoReads
+      self.messages = messages
       self.positionFile = positionFile
     }
 
@@ -94,6 +98,7 @@ import TimelineSources
         offline: mode == "account-offline", splitRefresh: mode == "account-split-refresh",
         lateRefresh: FixtureTimeline.lateRefreshes[mode],
         launch: FixtureLaunch(mode: mode), asksWhoReads: mode == "account-writer-question",
+        messages: mode == "account-writer-messages" ? FixtureMessages() : nil,
         positionFile: positionFile(arguments))
       if mode == "account-two" {
         try? backend.keys.save(FixtureData.writerKey, for: FixtureData.writerKey.publicKey)
@@ -149,7 +154,7 @@ import TimelineSources
       FixtureSync(
         account: account, store: store(for: account), holdsDiscovery: holdsDiscovery, offline: offline,
         splitRefresh: splitRefresh, lateRefresh: lateRefresh, launch: launch, refuses: refuses,
-        asksWhoReads: asksWhoReads)
+        asksWhoReads: asksWhoReads, messages: messages)
     }
 
     func timelineStore(for account: PublicKey) throws -> any EventStore & Sendable { store(for: account) }
@@ -171,6 +176,7 @@ import TimelineSources
       if let store = stores[account] { return store }
       let store = FixtureEventStore(FixtureTimeline.stored + (launch == .swap ? FixtureTimeline.swapped : []))
       if account == FixtureData.writerKey.publicKey { store.add(FixtureTimeline.written + FixtureTimeline.muteList) }
+      if let messages { store.add(messages.records()) }
       let now = Int64(Date.now.timeIntervalSince1970)
       store.add(FixtureTimeline.mentions(of: account, now: now))
       marks.saveMentionMarks(FixtureTimeline.mentionMarks(now: now), of: account)
@@ -181,6 +187,11 @@ import TimelineSources
     func drafts(for account: PublicKey) throws -> any ComposerDrafts { texts }
     func mutes(for account: PublicKey) throws -> any DeviceMutes { muted }
     func mentionMarks(for account: PublicKey) throws -> any MentionMarkStore { marks }
+    func messageBox(for account: PublicKey) throws -> MessageBox {
+      MessageBox(
+        account: account, store: try messages?.store ?? GRDBStore(),
+        vault: (messages?.vaults ?? InMemoryVaultStore()).vault(for: account))
+    }
     func pictures(for account: PublicKey) throws -> PostPictures { try pictures.pictures(of: account) }
 
     func discardUnconfirmed(_ account: PublicKey) {}

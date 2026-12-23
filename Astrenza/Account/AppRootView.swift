@@ -102,6 +102,16 @@ struct AccountTabs: View {
       .badge(tabs.mentions.badge.map { Text(verbatim: $0) })
       // The badge alone is not read out.
       .accessibilityValue(tabs.mentions.badge.map { Text("\($0) new") } ?? Text(verbatim: ""))
+      Tab("Messages", systemImage: "envelope", value: AccountTabsModel.Tab.messages) {
+        NavigationStack(path: $tabs.messagesPath) {
+          MessagesView(
+            model: tabs.messages, openRequests: tabs.openMessageRequests, chooseRelays: tabs.openMessageRelays
+          )
+          .pushedScreens(tabs, on: .messages)
+        }
+      }
+      .badge(tabs.messages.unread)
+      .accessibilityValue(tabs.messages.unread > 0 ? Text("\(tabs.messages.unread) new") : Text(verbatim: ""))
       Tab("Profile", systemImage: "person.crop.circle", value: AccountTabsModel.Tab.profile) {
         NavigationStack(path: $tabs.profilePath) {
           ProfileView(model: tabs.profile)
@@ -145,6 +155,9 @@ extension View {
           switch tabs.screen(for: route) {
           case .profile(let model): ProfileView(model: model)
           case .post(let model): PostDetailView(model: model)
+          case .conversation(let model): ConversationView(model: model)
+          case .messageRequests(let model): MessageRequestsView(model: model)
+          case .messageRelays(let model): OwnRelaysView(model: model)
           case nil: EmptyView()
           }
         }
@@ -155,5 +168,6 @@ extension View {
   private func opensScreens(_ tabs: AccountTabsModel, on tab: AccountTabsModel.Tab) -> some View {
     environment(\.timelineOpenAuthor, TimelineOpenAuthor { tabs.open($0, on: tab) })
       .environment(\.timelineOpenNote, TimelineOpenNote { tabs.open(post: $0, on: tab) })
+      .environment(\.openConversation, OpenConversation { tabs.open($0, on: tab) })
   }
 }

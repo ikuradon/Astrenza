@@ -48,6 +48,7 @@ will hold:
 | Settings | `account_settings` (named JSON blobs; `sync` and `mutes` today) |
 | Relay limits learned from refusals (disposable: losing them only means learning again) | `learned_limit` |
 | When a replaceable kind of an author was last checked on a relay (disposable, like `learned_limit`) | a new table, added with the query layer (a schema change) |
+| Direct messages | the wraps and older messages in `event` (kinds 1059 and 4); decrypted: `message`, on their way: `message_outgoing`, unread marks and drafts: `account_settings`, name `messages`, all three sealed (decision 0006) |
 | Mutes | kind 10000 events in `event` (NIP-51); those made on this device: `account_settings`, name `mutes` (owner decision 1) |
 | An author's relays found through their NIP-05 address (route source `nip05`), which no stored event holds | not stored on `main` (the discovery result in memory); see "How today's code maps", 3 |
 | Events the user signed and has not yet sent (plan 5.4, with signing) | stored as pending events |

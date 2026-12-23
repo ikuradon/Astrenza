@@ -5,8 +5,8 @@ An app gesture recognizer, a failure requirement or a SwiftUI gesture on the tim
 back and look exactly like a late UIKit pan begin. `AstrenzaTests/TimelineGestureTests` checks the recognizers
 the list and its cells actually have; this keeps any new gesture API in the app's code from coming in silently.
 The probe's passive finger observer and its pan recorder (a target on UIKit's pan, no recognizer of its own)
-are the only users, in `Astrenza/Timeline/Probe`, beside two of the app's own (decision 0008): the swipe on a post,
-one pan nothing waits for, and the post's menu in its detail, which is a screen of its own. The timeline logic the app uses from the package
+are the only users, in `Astrenza/Timeline/Probe`, beside three of the app's own (decision 0008): the swipe on a post,
+one pan nothing waits for, and the menus of the post in its detail and of a message, which are screens of their own. The timeline logic the app uses from the package
 (`TimelineSources`) is scanned too: it imports no UI framework, but a gesture behind `#if canImport(SwiftUI)` would
 still build there.
 """
@@ -32,10 +32,12 @@ FORBIDDEN = re.compile(
 )
 NAIVE_LIST = os.path.join("Astrenza", "Timeline", "Naive", "NaiveTimelineList.swift")
 POST_DETAIL = os.path.join("Astrenza", "Timeline", "Detail", "PostDetailView.swift")
+CONVERSATION = os.path.join("Astrenza", "Messages", "ConversationView.swift")
+MESSAGE_ROW = os.path.join("Astrenza", "Messages", "MessageRow.swift")
 # What a file may use although it is forbidden elsewhere. The naive negative-control list is itself a SwiftUI scroll
-# view (the list, not a scroll view nested in a row). So is the post detail, a screen of its own over the timeline: no
-# list whose pan the probe judges is on it.
-LIST_VIEWS = {NAIVE_LIST, POST_DETAIL}
+# view (the list, not a scroll view nested in a row). So are the post detail and a conversation, screens of their own: no
+# list whose pan the probe judges is on them.
+LIST_VIEWS = {NAIVE_LIST, POST_DETAIL, CONVERSATION}
 LIST_VIEW_ONLY = re.compile(r"\bScrollView\s*[({]")
 # The other uses a file may make: the swipe's recognizer without any failure requirement, and the detail's menu.
 ALLOWED = {
@@ -43,6 +45,7 @@ ALLOWED = {
         r"UIPanGestureRecognizer|UIGestureRecognizer(Delegate)?\b|addGestureRecognizer|gestureRecognizerShouldBegin"
     ),
     POST_DETAIL: re.compile(r"\.contextMenu\b"),
+    MESSAGE_ROW: re.compile(r"\.contextMenu\b"),
 }
 
 

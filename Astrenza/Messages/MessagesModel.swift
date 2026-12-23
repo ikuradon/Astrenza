@@ -37,6 +37,7 @@ final class MessagesModel {
   private(set) var changes = 0
 
   @ObservationIgnored let session: AccountSession
+  @ObservationIgnored let people: MessagePeople
   /// One for all runs: it is read from the store once.
   @ObservationIgnored private(set) var box: MessageBox?
   @ObservationIgnored let clock: @MainActor () -> Int64
@@ -73,6 +74,7 @@ final class MessagesModel {
     clock: @escaping @MainActor () -> Int64 = { Int64(Date().timeIntervalSince1970) }
   ) {
     self.session = session
+    people = MessagePeople(session: session)
     self.patience = patience
     lines = RelayLines(patience: patience)
     self.clock = clock
@@ -127,11 +129,17 @@ final class MessagesModel {
   }
 
   private func received(_ batch: [Event]) async {
+    await people.received(batch)
     if batch.contains(where: { $0.kind == GiftWrap.kind || $0.kind == DirectMessage.oldKind }) { openWaiting() }
     if batch.contains(where: { $0.kind == RelayLists.messageRelayKind && $0.pubkey == session.account }) {
       await readReach()
       await lookAtNewRelays()
     }
+  }
+
+  /// The conversation on screen with its newest message in sight, or nil: what is in it is read.
+  func show(_ conversation: Conversation?) async {
+    if (try? await box?.show(conversation)) == true { await refresh() }
   }
 
   func refresh() async {

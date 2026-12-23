@@ -47,12 +47,32 @@ call, as for a signature; a remote signer answers over the network, so it is asy
 ## Encrypting
 
 `SecretKey.encryptNIP44(_:to:)` writes a NIP-44 version 2 payload to one other key. What a remote signer is asked goes
-through it, and direct messages will.
+through it, and direct messages do ("Messages to and from others").
 
 - The nonce is 32 fresh random bytes for each call. No caller outside the package can choose it: two texts under one
   nonce give both away. Inside the package only the tests do, for the published vectors.
 - A text has 1 byte to 1 MiB, the limit of the reading half, so the app can read all it writes.
 - Nothing writes NIP-04: it has no MAC, and what is in it can be changed on the way.
+
+## Messages to and from others
+
+A direct message (NIP-17) is encrypted twice: in a seal (kind 13) with the account's key, and in a wrap (kind 1059) with a
+key made for that wrap alone. `Compose` builds and opens both (`GiftWrap`), `DirectMessages` keeps and sends them.
+
+- **`MessageCipher` is a protocol of its own** beside `SelfDecrypter`: one text to or from one person for each call,
+  async and throwing, since a remote signer answers each over the network. An answer that a payload is damaged is a
+  `DecryptionError` and final; any other error means that nobody could be asked, and the message is opened later.
+- **The seal says who wrote a message.** Its signature is verified before the text in it is decrypted, and the message
+  must name the seal's signer as its writer. The wrap's signature only says that the wrap is whole.
+- **The account signs the seal**, checked as every signed event is. The wrap's key is made in `GiftWrap.wrap`, signs once
+  and is gone.
+- **NIP-04 is read only as a kind 4 event**, whose signature was verified and covers the payload. In a wrap it is refused:
+  nothing there would show a change.
+- **What was decrypted is sealed again** before it is written (`MessageVault`, ChaCha20-Poly1305), under the name of its
+  row, so that no row opens in another's place. The key is 32 random bytes in the Keychain, one for each account, as
+  strictly kept as the account's own. It is not derived from the account's key, which a remote signer never gives.
+  Removing the account removes it first of all; without it the cache is made again from the wraps, and what was written
+  and not handed over is lost.
 
 ## What never happens with a key
 

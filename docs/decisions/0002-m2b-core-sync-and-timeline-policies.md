@@ -455,6 +455,18 @@ How an event the account wrote gets to the relays (spec, "Writing", W6). `Publis
   and the account's next sync tries at once. Which relays are answered without a question does not change. An account
   never has two syncs: the sender has stopped before the account opens, and the session before its sender starts.
 
+**Wrapped messages** (kind 1059, spec "Direct messages") go the same way (`Sync.publish(wraps:)`, `MessageRoutes`),
+but for this:
+
+- A wrap's author is a key used once, so its entry names the account it belongs to (`OutboxEntry.account`).
+- Its relays are those of its receiver's newest kind 10050, up to five, and no others: no write relay of the account, no
+  index relay, no hint. An account's own copy goes to its read relays while it has no such list.
+- It is announced like every stored event, and is never listed among the posts that were not sent: the conversation says
+  so.
+- What the messages wait for is above the sync: `MessageBox` looks up the receivers, seals, wraps and hands over, keeping
+  each step before the next. The sync knows no key and no text.
+- Relays of the account's own kind 10050 are its own for AUTH: many hand wraps only to their receiver.
+
 ### Timeline
 
 | # | Decision |

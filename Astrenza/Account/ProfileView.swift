@@ -1,3 +1,4 @@
+import Compose
 import NostrKit
 import SwiftUI
 import TimelineSources
@@ -10,6 +11,7 @@ struct ProfileView: View {
   let model: ProfileTimelineModel
   @Environment(\.timelineOpenAuthor) private var openAuthor
   @Environment(\.accountWriter) private var writer
+  @Environment(\.openConversation) private var openConversation
 
   var body: some View {
     Group {
@@ -56,6 +58,12 @@ struct ProfileView: View {
   private func menu(_ writer: AccountWriter) -> some View {
     let isMuted = writer.mutes.isMuted(model.author)
     return Menu("More", systemImage: "ellipsis") {
+      if writer.canWrite, let openConversation {
+        Button("Message", systemImage: "envelope") {
+          openConversation.handler(Conversation([model.author], without: writer.account))
+        }
+        .accessibilityIdentifier("profile.message")
+      }
       Button(
         isMuted ? "Unmute this person" : "Mute this person", systemImage: isMuted ? "speaker.wave.2" : "speaker.slash"
       ) { writer.mutes.tapped(model.author, name: name) }

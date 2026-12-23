@@ -232,11 +232,13 @@ public actor MessageBox {
     }
   }
 
-  /// The conversation on screen, or nil: everything in it is read.
-  public func show(_ conversation: Conversation?) throws {
+  /// The conversation on screen, or nil: everything in it is read. True when something in it was new.
+  @discardableResult
+  public func show(_ conversation: Conversation?) throws -> Bool {
     onScreen = conversation
-    guard let conversation, marks.unread.removeValue(forKey: conversation.name) != nil else { return }
+    guard let conversation, marks.unread.removeValue(forKey: conversation.name) != nil else { return false }
     try save()
+    return true
   }
 
   /// How many events gave no message, by why.
