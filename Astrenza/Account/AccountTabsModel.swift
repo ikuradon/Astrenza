@@ -56,6 +56,7 @@ final class AccountTabsModel {
   var profilePath: [PushedRoute] = [] { didSet { dropPopped() } }
   let home: HomeTimelineModel
   let mentions: MentionsTimelineModel
+  let messages: MessagesModel
   /// The account's own profile (decision 0002, "Profiles").
   let profile: ProfileTimelineModel
   let settings: SettingsModel
@@ -76,6 +77,7 @@ final class AccountTabsModel {
     self.session = session
     home = HomeTimelineModel(session: session)
     mentions = MentionsTimelineModel(session: session)
+    messages = MessagesModel(session: session)
     profile = ProfileTimelineModel(session: session, author: session.account)
     settings = SettingsModel(session: session)
   }
@@ -104,11 +106,18 @@ final class AccountTabsModel {
     await mentions.run()
   }
 
+  /// Runs the messages with Home's run, also while another tab is shown: their badge counts.
+  func runMessages() async {
+    guard session.homeStarts > 0 else { return }
+    await messages.run()
+  }
+
   /// Hands every change of the account's mutes to what is open, until the task is cancelled.
   func runMutes() async {
     for await rules in session.mutes.updates() {
       home.setMutes(rules)
       mentions.setMutes(rules)
+      await messages.refresh()
       profile.setMutes(rules)
       for screen in pushed.values { screen.setMutes(rules) }
     }

@@ -92,7 +92,8 @@ extension Sync {
   // MARK: - Own relays
 
   /// Tells the pool the account's own relays: every relay of its newest stored kind 10002, for reading or writing, else
-  /// the own read relays of the discovery result in use. A relay taken off the list stays the account's own until the
+  /// the own read relays of the discovery result in use, and those it takes direct messages on, which hand them to
+  /// nobody else (NIP-17). A relay taken off the list stays the account's own until the
   /// new list got there (`moving`: entries the outbox is about to get), or one that wants AUTH would never get it, and
   /// others would go on reading the old one there.
   func updateOwnRelays(moving: [OutboxEntry] = []) async {
@@ -103,8 +104,10 @@ extension Sync {
       } else {
         discoveryResult?.ownReadRelays ?? []
       }
+    let messages = Filter(authors: [account], kinds: [RelayLists.messageRelayKind], limit: 1)
+    let inbox = ((try? store.events(matching: messages)) ?? []).flatMap(MessageRoutes.relays(in:))
     outboxWork.listGoesTo = relaysWithoutList(moving)
-    await pool.setOwnRelays(outboxWork.listGoesTo.union(own), for: account)
+    await pool.setOwnRelays(outboxWork.listGoesTo.union(own + inbox), for: account)
   }
 
   /// After each input of the outbox: a relay that took the new relay list, or refused it, is not kept for it any more.
@@ -119,9 +122,10 @@ extension Sync {
       .filter { !BootstrapRelays.isIndex($0) }
   }
 
-  /// The account's relay list may have changed with these events (they are stored already).
+  /// The account's relay lists may have changed with these events (they are stored already).
   func relayListsReceived(_ events: [Event]) async {
-    guard events.contains(where: { $0.kind == RelayLists.relayListKind && $0.pubkey == account }) else { return }
+    let kinds = [RelayLists.relayListKind, RelayLists.messageRelayKind]
+    guard events.contains(where: { kinds.contains($0.kind) && $0.pubkey == account }) else { return }
     await updateOwnRelays()
   }
 }

@@ -262,6 +262,24 @@ var targets: [Target] = [
   ]
 #endif
 
+// Direct messages opened, kept sealed beside their events, and written. The GRDB store and the vault make it Apple-only
+// (R2); what a message is and how it is wrapped is pure, in Compose.
+#if !os(Linux)
+  products += [
+    .library(name: "DirectMessages", targets: ["DirectMessages"])
+  ]
+  targets += [
+    .target(
+      name: "DirectMessages",
+      dependencies: ["AccountKeys", "Compose", "ContentParser", "NostrCrypto", "NostrKit", "Store"]),
+    .testTarget(
+      name: "DirectMessagesTests",
+      dependencies: [
+        "DirectMessages", "AccountKeys", "Compose", "NostrCrypto", "NostrKit", "NostrTestSupport", "Store", "StoreCore",
+      ]),
+  ]
+#endif
+
 // The sync shell runs SyncCore over RelayPool and the GRDB store, so it is Apple-only like both (R2).
 #if !os(Linux)
   products += [

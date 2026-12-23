@@ -16,6 +16,13 @@ public struct RelayListEntry: Hashable, Sendable {
 public enum RelayLists {
   public static let relayListKind = 10_002
   public static let contactListKind = 3
+  /// Where a person takes direct messages (NIP-17).
+  public static let messageRelayKind = 10_050
+
+  /// The `relay` tags of a kind 10050, in its order. Other kinds have none.
+  public static func messageRelays(in event: Event) -> [String] {
+    event.kind == messageRelayKind ? event.tags(named: "relay").compactMap(\.value) : []
+  }
 
   /// The `r` tags of a kind 10002 event: no marker means read and write, `read` or `write` one of them. A tag with
   /// another marker or without a URL is left out. Other kinds have no entries.

@@ -20,7 +20,7 @@ public struct Conversation: Hashable, Sendable {
 }
 
 /// Why an event gives no message. It says nothing of who wrote it or what is in it, so it can be counted and shown.
-public enum MessageProblem: Error, Hashable, Sendable {
+public enum MessageProblem: Error, Hashable, CaseIterable, Sendable {
   /// It does not decrypt with the account's key, or what comes out is no event: damaged, or meant for another key.
   case unreadable
   /// The message inside names another writer than the one who sealed it, or the seal's signature is wrong.

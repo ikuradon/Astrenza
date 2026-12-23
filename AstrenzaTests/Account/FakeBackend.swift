@@ -1,11 +1,14 @@
 import AccountKeys
+import DirectMessages
 import Foundation
 import NostrKit
 import RelayCore
 import RelayPool
+import Store
 import StoreCore
 import Sync
 import SyncCore
+import Synchronization
 
 @testable import Astrenza
 @testable import TimelineSources
@@ -84,6 +87,24 @@ final class FakeBackend: AccountBackend {
 
   let pictures = FixturePictures(name: "FakeBackend-\(UUID().uuidString)")
   func pictures(for account: PublicKey) throws -> PostPictures { try pictures.pictures(of: account) }
+
+  /// The store and the vaults of the accounts' messages.
+  var messageStore: GRDBStore?
+  let vaults = InMemoryVaultStore()
+  /// As a Keychain that refuses, on a locked device.
+  var failMessages = false
+  func messageBox(for account: PublicKey) throws -> MessageBox {
+    if failMessages { throw AccountKeyError.keychain(-25308) }
+    let clock = messageClock
+    return MessageBox(account: account, store: try messageStore ?? GRDBStore(), vault: vaults.vault(for: account)) {
+      clock.time.withLock { $0 }
+    }
+  }
+  let messageClock = MessageClock()
+
+  final class MessageClock: Sendable {
+    let time = Mutex<Int64>(1_800_000_000)
+  }
 
   let marks = MemoryMentionMarks()
   func mentionMarks(for account: PublicKey) throws -> any MentionMarkStore { marks }

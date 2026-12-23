@@ -31,7 +31,7 @@ public enum PublishPlanner {
   /// The relays of `event`, in the order they are tried. `lists`: the stored kind 10002 of its author and its people.
   /// `keeping`: relays it goes to already, or must go to (those that may hold what it deletes); they come after the
   /// account's own. Without `reachingPeople`, only these two (while a person's list is still asked for). `indexes`: the
-  /// index relays, for a profile, a follow list and a relay list only. A new device looks for them there, and would take
+  /// index relays, for what the account says of itself only (`AccountRecord`). A new device looks for them there, and would take
   /// an old one for the newest. A relay list goes to the write relays it names and to those of the list before it,
   /// where others would go on reading the old one: each list has the limit for itself.
   public static func relays(

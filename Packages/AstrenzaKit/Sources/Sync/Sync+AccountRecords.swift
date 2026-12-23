@@ -120,9 +120,11 @@ extension Sync {
 
   /// The account changed its follow list or its relay list, or discarded one no relay took: Home and Mentions move to
   /// what counts now through a discovery in the background. One that is running read the old list, so another follows it.
-  /// What waits to be sent goes to the relays of a new relay list as well.
+  /// What waits to be sent goes to the relays of a new relay list as well. The relays for its messages are none of
+  /// discovery's; they only authenticate as its own.
   func recordChanged(_ record: AccountRecord) async {
-    guard record != .profile else { return }
+    if record == .messageRelays { await updateOwnRelays() }
+    guard record == .follows || record == .relays else { return }
     if record == .relays { await moveOutbox() }
     backgroundDiscoveryPending = true
     await startPendingDiscovery()

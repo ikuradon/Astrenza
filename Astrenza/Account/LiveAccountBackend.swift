@@ -1,5 +1,6 @@
 import AccountKeys
 import AstrenzaCore
+import DirectMessages
 import Foundation
 import NostrKit
 import Pictures
@@ -30,17 +31,19 @@ final class LiveAccountBackend: AccountBackend {
   private let paths: any NetworkPathSource
   let lifecycle: any ApplicationLifecycleSource = SystemApplicationLifecycleSource()
   let keys: any AccountKeyStore
+  private let vaults: any VaultStore
 
   /// `environment`: the sockets and the clocks of the syncs.
   init(
     defaults: UserDefaults = .standard, directory: URL = LiveAccountBackend.defaultDirectory,
-    keys: any AccountKeyStore = KeychainKeyStore(),
+    keys: any AccountKeyStore = KeychainKeyStore(), vaults: any VaultStore = KeychainVaultStore(),
     environment: @escaping (GRDBStore) -> SyncEnvironment = { .live(store: $0) },
     paths: any NetworkPathSource = SystemNetworkPathSource()
   ) {
     self.defaults = defaults
     self.directory = directory
     self.keys = keys
+    self.vaults = vaults
     self.environment = environment
     self.paths = paths
     removeUnconfirmedStores()
@@ -127,7 +130,8 @@ final class LiveAccountBackend: AccountBackend {
     deleteStore(of: account)
   }
 
-  /// Closed first, so that whoever still holds the store gets errors instead of writing into a deleted file.
+  /// The vault's key goes with what it sealed; one a refusing Keychain leaves opens nothing any more. The store is closed
+  /// first, so that whoever still holds the store gets errors instead of writing into a deleted file.
   private func deleteStore(of account: PublicKey) {
     lookedUp.remove(account)
     try? stores.removeValue(forKey: account)?.close()
@@ -136,6 +140,7 @@ final class LiveAccountBackend: AccountBackend {
         at: directory.appending(path: "\(account.hex).sqlite\(suffix)", directoryHint: .notDirectory))
     }
     try? FileManager.default.removeItem(at: pictureDirectory(of: account))
+    try? vaults.remove(for: account)
   }
 
   func resolve(_ entry: String) async throws(AccountEntry.Failure) -> PublicKey {
@@ -169,6 +174,10 @@ final class LiveAccountBackend: AccountBackend {
   func mutes(for account: PublicKey) throws -> any DeviceMutes { try store(for: account) }
 
   func mentionMarks(for account: PublicKey) throws -> any MentionMarkStore { try store(for: account) }
+
+  func messageBox(for account: PublicKey) throws -> MessageBox {
+    MessageBox(account: account, store: try store(for: account), vault: try vaults.vault(for: account))
+  }
 
   /// Opening the store first refuses an account that was removed, and keeps the directory out of backups.
   func pictures(for account: PublicKey) throws -> PostPictures {
@@ -218,6 +227,7 @@ final class LiveAccountBackend: AccountBackend {
         !listed.contains(hex)
       else { continue }
       try? FileManager.default.removeItem(at: directory.appending(path: name))
+      if let account = PublicKey(hex: hex) { try? vaults.remove(for: account) }
     }
   }
 }

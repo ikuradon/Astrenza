@@ -1,5 +1,6 @@
 import NostrKit
 import RelayCore
+import Store
 import StoreCore
 import Sync
 import SyncCore
@@ -35,7 +36,9 @@ extension FakeSync {
   func inboxAnswer(_ spec: QuerySpec, _ url: RelayURL) -> QueryAnswer {
     let relay = inbox[url, default: InboxRelay()]
     guard !relay.isDown else { return QueryAnswer(end: .partial([.stopped(url, .stalled(.unreachable))])) }
-    let filter = Filter(kinds: spec.kinds, tagValues: spec.tags, since: spec.since, until: spec.until)
+    let filter = Filter(
+      authors: spec.authors.isEmpty ? nil : spec.authors, kinds: spec.kinds, tagValues: spec.tags, since: spec.since,
+      until: spec.until)
     let matching = relay.posts.filter(filter.matches).sorted(by: Event.listedBefore)
     let sent = Array(matching.prefix(relay.limit))
     let isCut = sent.count < matching.count
@@ -71,6 +74,7 @@ extension FakeSync {
   func setOtherAnswers(_ answers: [QueryAnswer]) { otherAnswers = answers }
   func setRelayPosts(_ posts: [Event]) { relayPosts = posts }
   func setAnswerStore(_ store: RecordingStore) { answerStore = store }
+  func setMessageStore(_ store: GRDBStore) { messageStore = store }
   func setHoldQueries(_ hold: Bool) { holdQueries = hold }
   func setHoldCoverage(_ hold: Bool) { holdCoverage = hold }
   func setCovered(_ ranges: [ClosedRange<Int64>]) { covered = ranges }

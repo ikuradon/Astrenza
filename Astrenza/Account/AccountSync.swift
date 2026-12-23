@@ -1,4 +1,5 @@
 import AccountKeys
+import DirectMessages
 import NostrCrypto
 import NostrKit
 import RelayCore
@@ -142,6 +143,9 @@ protocol AccountBackend: AnyObject {
   func pictures(for account: PublicKey) throws -> PostPictures
   /// Where the account stands with its mentions (docs/spec.md, "Mentions").
   func mentionMarks(for account: PublicKey) throws -> any MentionMarkStore
+  /// The account's direct messages (docs/spec.md, "Direct messages"), a new one at each call. A Keychain that cannot be
+  /// asked throws.
+  func messageBox(for account: PublicKey) throws -> MessageBox
   var lifecycle: any ApplicationLifecycleSource { get }
   func networkPaths() -> AsyncStream<NetworkPathStatus>
   /// The resolvers of a home timeline on `sync` (decision 0002, "Resolvers"); nil: rows show stored profiles only.
@@ -177,6 +181,11 @@ extension GRDBStore: ComposerDrafts {}
 extension AccountBackend {
   /// Backends without files (test fakes) keep and send no pictures.
   func pictures(for account: PublicKey) throws -> PostPictures { throw AccountNotListed() }
+
+  /// Backends without files keep messages in memory, for the box alone.
+  func messageBox(for account: PublicKey) throws -> MessageBox {
+    MessageBox(account: account, store: try GRDBStore(), vault: InMemoryVaultStore().vault(for: account))
+  }
 
   /// Backends without network loads (the fixture account, test fakes) resolve nothing.
   func makeResolvers(for sync: any AccountSync) -> Resolvers? { nil }

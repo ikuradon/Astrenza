@@ -1,3 +1,4 @@
+import DirectMessages
 import Foundation
 import HomeTimeline
 import NostrKit
@@ -128,6 +129,8 @@ final class AccountSession {
 
   func mentionMarks() throws -> any MentionMarkStore { try backend.mentionMarks(for: account) }
 
+  func messageBox() throws -> MessageBox { try backend.messageBox(for: account) }
+
   /// A pull to refresh in any list: mutes that ended by now end at once, and the account's list from other apps is asked
   /// for again. Returns the rules now; a newer list reaches the timelines through `mutes.updates()`.
   @discardableResult
@@ -136,11 +139,11 @@ final class AccountSession {
     return mutes.recompile()
   }
 
-  /// Nothing else asks for the mute list (NIP-51, kind 10000) and the picture servers (kind 10063). The store keeps the
-  /// newest of each, whatever a relay sends.
+  /// Nothing else asks for the mute list (NIP-51, kind 10000), the picture servers (kind 10063) and the relays for
+  /// messages (kind 10050). The store keeps the newest of each, whatever a relay sends.
   private func askForOwnLists() {
     let sync = sync
-    let kinds = [MuteItem.listKind, PictureServer.listKind]
+    let kinds = [MuteItem.listKind, PictureServer.listKind, RelayLists.messageRelayKind]
     let spec = QuerySpec(authors: [account], kinds: kinds, pages: 1, recordsCoverage: false)
     ownListsQuery?.cancel()
     ownListsQuery = Task { [weak self] in

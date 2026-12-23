@@ -117,17 +117,20 @@ struct AccountTabs: View {
     .overlay { MediaViewerOverlay(presenter: viewer) }
     .presentsWriting(of: tabs.session.writer) { tabs.selection = .settings }
     .onChange(of: scenePhase) { _, phase in
-      if phase == .active { tabs.mentions.appBecameActive() }
+      guard phase == .active else { return }
+      tabs.mentions.appBecameActive()
+      tabs.messages.appBecameActive()
     }
     // Each home sync gets its timeline, its mentions and the profiles: a restart with new settings starts another, and all are
     // built again. The key is `homeRunKey` alone: adding the selection would restart the runs on every tab switch.
     .task(id: tabs.homeRunKey) {
       async let home: Void = tabs.runHome()
       async let mentions: Void = tabs.runMentions()
+      async let messages: Void = tabs.runMessages()
       async let profile: Void = tabs.runProfile()
       async let pushed: Void = tabs.runPushed()
       async let mutes: Void = tabs.runMutes()
-      _ = await (home, mentions, profile, pushed, mutes)
+      _ = await (home, mentions, messages, profile, pushed, mutes)
     }
   }
 }

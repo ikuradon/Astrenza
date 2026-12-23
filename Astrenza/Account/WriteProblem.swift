@@ -69,6 +69,7 @@ enum WriteProblem: Error, Hashable {
     case .profile: "profile"
     case .follows: "follow list"
     case .relays: "relay list"
+    case .messageRelays: "list of message relays"
     }
   }
 
