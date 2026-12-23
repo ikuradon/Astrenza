@@ -4,7 +4,8 @@ import Sync
 /// The Home tab: the home timeline (`HomeTimelineModel`), with the unread pill and pull-to-refresh. The sync's status lives in
 /// the diagnostics (toolbar); a sync problem, a pause or a store that cannot be read shows in a banner over the bottom
 /// of the timeline, an overlay that changes no row's layout (decision 0002, M2b-6b). The button that opens the composer
-/// is beside it (`HomeBottomBar`), the accounts are at the top left (`AccountSwitcher`).
+/// is beside it (`HomeBottomBar`), the accounts are at the top left (`AccountSwitcher`), and the title is the menu of the
+/// timelines that show in Home's place (`TimelineMenu`).
 struct HomeView: View {
   let app: AppModel
   let tabs: AccountTabsModel
@@ -35,6 +36,7 @@ struct HomeView: View {
     }
     .toolbar {
       ToolbarItem(placement: .topBarLeading) { AccountSwitcher(app: app) }
+      ToolbarItem(placement: .principal) { TimelineMenu(timelines: tabs.timelines) }
       ToolbarItem(placement: .topBarTrailing) {
         NavigationLink {
           DiagnosticsView(session: session)
@@ -44,14 +46,14 @@ struct HomeView: View {
         .accessibilityIdentifier("home.diagnostics")
       }
     }
-    .navigationTitle("Home")
+    .navigationTitle(tabs.timelines.title)
     .navigationBarTitleDisplayMode(.inline)
     .onAppear { model.appeared() }
     .onDisappear { tabs.homeDisappeared() }
     // The switcher shows the account's name and picture, also once its first profile arrived.
     .task(id: session.state.discovery.account) { await app.refreshAccounts() }
     .task(id: session.homeStarts) { await app.refreshAccounts() }
-    .task { await model.savePositionWhileShown() }
+    .task(id: ObjectIdentifier(model)) { await model.savePositionWhileShown() }
     // The reading position is saved when the app leaves the foreground (UX-2); a follows swap that waits rebuilds the
     // timeline once the app is in the background.
     .onChange(of: scenePhase) { _, phase in

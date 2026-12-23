@@ -1,0 +1,124 @@
+import DebugTimelineWorld
+import Foundation
+import HomeTimeline
+import NostrKit
+import Testing
+import TimelineRows
+
+@testable import Astrenza
+@testable import TimelineSources
+
+/// The user's own timelines in Home's place (docs/spec.md, "Timelines"): one list at a time over the same sync, each
+/// opening where it was left.
+@MainActor @Suite(.hangCap)
+struct TimelineSwitchTests {
+  let backend = FakeBackend()
+  let alice = TestSigner(label: "switch-alice")
+
+  private func note(_ second: Int64, _ text: String = "words") -> Event {
+    alice.sign(createdAt: second, kind: 1, content: "\(text) \(second)")
+  }
+  private func picture(_ second: Int64) -> Event { note(second, "https://example.com/a.jpg") }
+
+  private func tabs() async throws -> (AccountTabsModel, FakeSync) {
+    let session = try AccountSession(account: FixtureData.account, backend: backend)
+    await session.start()
+    let sync = try #require(backend.lastSync)
+    await sync.setAuthors([alice.publicKey])
+    await sync.finishDiscovery()
+    await session.startHome()
+    await eventually { session.homeStarts == 1 }
+    return (AccountTabsModel(session: session), sync)
+  }
+
+  /// The list the Home tab shows once it is another than `left`, its first rows applied.
+  private func list(_ tabs: AccountTabsModel, after left: HomeTimelineSource? = nil) async throws -> HomeTimelineSource
+  {
+    await eventually { tabs.home.source != nil && tabs.home.source !== left }
+    let source = try #require(tabs.home.source)
+    source.tick(now: 1)
+    return source
+  }
+
+  private func posts(_ source: HomeTimelineSource) -> [Int64] {
+    source.rowIDs.compactMap { source.post($0)?.createdAt }
+  }
+
+  @Test func aChosenTimelineTakesHomesPlaceAndHomeOpensWhereItWasLeft() async throws {
+    let store = RecordingStore([note(1_000), picture(900), note(800), picture(700)])
+    backend.timelineStore = store
+    let (tabs, sync) = try await tabs()
+    let run = Task { await tabs.runHome() }
+    defer { run.cancel() }
+    let home = try await list(tabs)
+    #expect(posts(home) == [1_000, 900, 800, 700])
+    home.readingAnchor = TimelineAnchor(rowID: HomeTimelineSource.rowID(note(800).id), offset: -12)
+
+    tabs.timelines.add(.media)
+    let media = try #require(tabs.timelines.listed.first)
+    #expect(tabs.home.timeline == nil, "adding one does not leave Home")
+    tabs.timelines.show(media.id)
+    #expect(tabs.home.timeline?.id == media.id)
+    let pictures = try await list(tabs, after: home)
+    #expect(posts(pictures) == [900, 700])
+    let arrived = [note(1_100), picture(1_200)]
+    store.add(arrived)
+    await sync.store(arrived)
+    await eventually {
+      pictures.tick(now: 2)
+      return posts(pictures) == [1_200, 900, 700]
+    }
+    #expect(home.rows.count { $0.content.isPost } == 4, "the list that was left was fed on")
+
+    tabs.timelines.show(nil)
+    let back = try await list(tabs, after: pictures)
+    #expect(posts(back) == [1_200, 1_100, 1_000, 900, 800, 700])
+    #expect(back.pendingRestore == home.readingAnchor && home.readingAnchor?.offset == -12)
+    #expect(tabs.homeRuns == 1 && backend.syncs.count == 1)
+  }
+
+  /// Back on Home before its place was saved: it is read after the save, or Home would open where it was before.
+  @Test func switchingBackAtOnceWaitsForThePlace() async throws {
+    let places = HeldHomePosition()
+    (backend.positions, backend.timelineStore) = (places, RecordingStore([note(1_000), note(800)]))
+    let (tabs, _) = try await tabs()
+    let run = Task { await tabs.runHome() }
+    defer { run.cancel() }
+    let home = try await list(tabs)
+    home.readingAnchor = TimelineAnchor(rowID: HomeTimelineSource.rowID(note(800).id), offset: 0)
+    tabs.timelines.add(.links)
+    places.setHolding(true)
+    defer { places.setHolding(false) }
+    tabs.timelines.show(tabs.timelines.listed.first?.id)
+    tabs.timelines.show(nil)
+    await eventually { places.log == ["read", "saving"] }
+    places.setHolding(false)
+    let back = try await list(tabs, after: home)
+    #expect(places.log.prefix(4) == ["read", "saving", "saved", "read"])
+    #expect(back.pendingRestore == home.readingAnchor)
+  }
+
+  @Test func theAppOpensOnTheTimelineShownAndADeletedOnesPlaceGoes() async throws {
+    backend.timelineStore = RecordingStore([note(1_000), picture(900)])
+    let (first, _) = try await tabs()
+    first.timelines.add(.reposts)
+    first.timelines.add(.media)
+    let media = try #require(first.timelines.listed.last)
+    first.timelines.show(media.id)
+
+    let (tabs, _) = try await tabs()
+    #expect(tabs.home.timeline?.id == media.id)
+    let run = Task { await tabs.runHome() }
+    defer { run.cancel() }
+    let pictures = try await list(tabs)
+    #expect(posts(pictures) == [900])
+    pictures.readingAnchor = TimelineAnchor(rowID: HomeTimelineSource.rowID(picture(900).id), offset: 0)
+    #expect(backend.userTimelines.places(of: FixtureData.account) == [media.place])
+    tabs.timelines.delete(at: [1])
+    #expect(tabs.home.timeline == nil && tabs.timelines.listed.count == 1)
+    #expect(posts(try await list(tabs, after: pictures)) == [1_000, 900])
+    await eventually { backend.userTimelines.places(of: FixtureData.account).isEmpty }
+    let other = TimelinesModel(account: alice.publicKey, store: backend.userTimelines)
+    #expect(other.listed.isEmpty, "another account has its own")
+  }
+}

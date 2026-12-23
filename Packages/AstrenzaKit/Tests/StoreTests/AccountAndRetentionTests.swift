@@ -30,6 +30,20 @@ struct ReadMarkerAndAnchorTests {
     #expect(try store.anchor(account: Self.account, timeline: "home") == moved, "a save replaces")
   }
 
+  @Test func aDeletedTimelinesPlaceIsForgotten() throws {
+    let store = try GRDBStore()
+    let cursor = { (second: Int64) in TimelineCursor(createdAt: second, id: Self.note.id) }
+    let state = TimelineReadState(marker: cursor(30), unreadRange: UnreadRange(upper: cursor(20), lower: cursor(10)))
+    for timeline in ["home", "timeline-a"] {
+      try store.saveAnchor(.init(eventID: Self.note.id, offset: 1), account: Self.account, timeline: timeline)
+      try store.saveReadState(state, account: Self.account, timeline: timeline)
+    }
+    try store.deletePlace(account: Self.account, timeline: "timeline-a")
+    #expect(try store.anchor(account: Self.account, timeline: "timeline-a") == nil)
+    #expect(try store.readState(account: Self.account, timeline: "timeline-a") == TimelineReadState())
+    #expect(try store.readState(account: Self.account, timeline: "home") == state)
+  }
+
   /// Learned limits survive a relaunch through wall-clock times: the monotonic clock starts again, and an entry
   /// learned more than a lifetime ago (by the wall clock) expires.
   @Test func learnedLimitsRoundTripThroughWallClockTimes() throws {

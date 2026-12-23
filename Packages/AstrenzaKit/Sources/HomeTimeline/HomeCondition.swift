@@ -1,0 +1,56 @@
+import ContentParser
+import NostrKit
+
+/// What a timeline the user defined shows of Home (docs/spec.md, "Timelines"). It is Home's own list with fewer rows, so
+/// every read, batch and count of it asks here, and a count is always what the list shows.
+public enum HomeCondition: String, Hashable, Sendable, CaseIterable {
+  /// Posts with a picture or a video.
+  case media
+  /// Posts with a web link that is neither.
+  case links
+  /// Reposts only.
+  case reposts
+
+  /// The kinds the store is asked for: where they say it all, no other post is read.
+  public var kinds: [Int] { self == .reposts ? [6] : [1, 6] }
+
+  public enum Verdict: Hashable, Sendable {
+    case fits
+    case doesNotFit
+    /// A repost of a post that is not stored: nobody can say yet.
+    case unknown
+  }
+
+  /// Whether the list shows `event`. A repost counts as its stored post, `target`, never as the copy in its own content,
+  /// whose signature nobody checked (decision 0005).
+  public func judge(_ event: Event, target: Event? = nil) -> Verdict {
+    switch (event.kind, self) {
+    case (6, .reposts): return .fits
+    case (1, .media), (1, .links): return shows(event) ? .fits : .doesNotFit
+    case (6, _):
+      if let target { return target.kind == 1 && shows(target) ? .fits : .doesNotFit }
+      return Repost(event: event)?.target == nil ? .doesNotFit : .unknown
+    default: return .doesNotFit
+    }
+  }
+
+  /// Judged by the parts the row draws, so the two never disagree.
+  private func shows(_ event: Event) -> Bool {
+    guard Self.mayHaveLink(event) else { return false }
+    let content = NoteContent(event: event)
+    return self == .media ? content.hasMedia : content.hasLink
+  }
+
+  /// Most posts have no link: they are not split into parts for it. An `imeta` tag brings a picture the text does not
+  /// name.
+  private static func mayHaveLink(_ event: Event) -> Bool {
+    if event.tags.contains(where: { $0.name == "imeta" }) { return true }
+    let text = event.content.utf8
+    var rest = text[...]
+    while let colon = rest.firstIndex(of: UInt8(ascii: ":")) {
+      rest = rest[text.index(after: colon)...]
+      if rest.starts(with: "//".utf8) { return true }
+    }
+    return false
+  }
+}

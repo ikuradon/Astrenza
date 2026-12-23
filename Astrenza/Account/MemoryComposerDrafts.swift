@@ -3,6 +3,7 @@
   import NostrKit
   import Store
   import Synchronization
+  import TimelineSources
 
   /// Drafts in memory, for the fixture accounts and the tests.
   final class MemoryComposerDrafts: ComposerDrafts {
@@ -28,5 +29,37 @@
     func muteItems(of account: PublicKey) -> Data? { items.withLock { $0[account] } }
     func saveMuteItems(_ items: Data, of account: PublicKey) { self.items.withLock { $0[account] = items } }
     func removeAll(of account: PublicKey) { items.withLock { $0[account] = nil } }
+  }
+
+  /// The accounts' own timelines and their places in memory, for the fixture accounts and the tests.
+  final class MemoryUserTimelines: UserTimelineStore {
+    private struct Account {
+      var timelines: Data?
+      var places: [String: MemoryHomePosition] = [:]
+    }
+
+    private let accounts = Mutex<[PublicKey: Account]>([:])
+
+    func userTimelines(of account: PublicKey) -> Data? { accounts.withLock { $0[account]?.timelines } }
+
+    func saveUserTimelines(_ timelines: Data, of account: PublicKey) {
+      accounts.withLock { $0[account, default: Account()].timelines = timelines }
+    }
+
+    func position(in place: String, of account: PublicKey) -> any HomePositionStore {
+      accounts.withLock { accounts in
+        let position = accounts[account]?.places[place] ?? MemoryHomePosition()
+        accounts[account, default: Account()].places[place] = position
+        return position
+      }
+    }
+
+    func deletePlace(_ place: String, of account: PublicKey) {
+      accounts.withLock { $0[account]?.places[place] = nil }
+    }
+
+    func places(of account: PublicKey) -> [String] { accounts.withLock { $0[account]?.places.keys.sorted() ?? [] } }
+
+    func removeAll(of account: PublicKey) { accounts.withLock { $0[account] = nil } }
   }
 #endif

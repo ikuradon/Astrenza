@@ -6,10 +6,19 @@ import TimelineSources
 extension HomeTimelineModel {
   /// Saves the reading position of the timeline shown now (decision 0002, UX-2), off the main actor: when Home leaves
   /// the screen, when the app leaves the foreground, before a rebuilt or restarted timeline replaces it, and every few
-  /// seconds in between (`savePositionWhileShown`).
-  func savePosition() {
-    guard let feed = shown?.feed, let position = source?.savedPosition else { return }
-    Task { await feed.save(position) }
+  /// seconds in between (`savePositionWhileShown`). Returns the save that runs.
+  @discardableResult
+  func savePosition() -> Task<Void, Never>? {
+    guard let feed = shown?.feed, let position = source?.savedPosition else { return nil }
+    return Task { await feed.save(position) }
+  }
+
+  /// Another timeline takes this one's place in the Home tab: its place is saved, and what it still reads ends, so the
+  /// save never waits for a long read. Returns the save.
+  func leave() -> Task<Void, Never>? {
+    let save = savePosition()
+    if let feed = shown?.feed { Task { await feed.leave() } }
+    return save
   }
 
   /// `savePosition()`, returning once it is saved.
