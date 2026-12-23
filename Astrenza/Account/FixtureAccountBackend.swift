@@ -48,6 +48,7 @@ import TimelineSources
     let keys: any AccountKeyStore = InMemoryAccountKeyStore()
     private let texts = MemoryComposerDrafts()
     private let muted = MemoryDeviceMutes()
+    private let userTimelines = MemoryUserTimelines()
     private let marks = MemoryMentionMarks()
     private let pictures = FixturePictures()
     private var saved: [PublicKey: SyncSettings] = [:]
@@ -137,6 +138,7 @@ import TimelineSources
       saved[account] = nil
       texts.removeAll(of: account)
       muted.removeAll(of: account)
+      userTimelines.removeAll(of: account)
       marks.removeAll(of: account)
       pictures.removeAll(of: account)
     }
@@ -160,16 +162,21 @@ import TimelineSources
 
     /// In memory (a relaunch of the UI test app starts without a saved position), or in the positions file.
     func positionStore(for account: PublicKey) throws -> any HomePositionStore {
-      if let positionFile {
-        let database = try positionDatabase ?? GRDBStore(path: positionFile.path(percentEncoded: false))
-        positionDatabase = database
-        return StoredHomePosition(store: database, account: account)
-      }
+      if let database = try positionsInFile() { return StoredHomePosition(store: database, account: account) }
       if let position = positions[account] { return position }
       let position = MemoryHomePosition()
       positions[account] = position
       return position
     }
+
+    private func positionsInFile() throws -> GRDBStore? {
+      guard positionDatabase == nil, let positionFile else { return positionDatabase }
+      positionDatabase = try GRDBStore(path: positionFile.path(percentEncoded: false))
+      return positionDatabase
+    }
+
+    /// Kept where the positions are.
+    func timelines(for account: PublicKey) throws -> any UserTimelineStore { try positionsInFile() ?? userTimelines }
 
     private func store(for account: PublicKey) -> FixtureEventStore {
       if let store = stores[account] { return store }

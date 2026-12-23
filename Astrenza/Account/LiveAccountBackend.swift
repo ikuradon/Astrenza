@@ -171,6 +171,8 @@ final class LiveAccountBackend: AccountBackend {
     StoredHomePosition(store: try store(for: account), account: account)
   }
 
+  func timelines(for account: PublicKey) throws -> any UserTimelineStore { try store(for: account) }
+
   func drafts(for account: PublicKey) throws -> any ComposerDrafts { try store(for: account) }
 
   func mutes(for account: PublicKey) throws -> any DeviceMutes { try store(for: account) }

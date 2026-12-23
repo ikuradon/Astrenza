@@ -1,0 +1,41 @@
+import TimelineSources
+
+// MARK: - The timeline in the Home tab
+
+/// Home and the user's own timelines share the Home tab: one has a model at a time, the others are places in the store.
+extension AccountTabsModel {
+  /// Runs the timeline shown, and the next one when another is chosen, until the task is cancelled.
+  func runShownTimeline() async {
+    var shown: HomeTimelineModel?
+    while !Task.isCancelled, shown !== home {
+      // The place left last may be the one this timeline opens at.
+      await placeSaved?.value
+      let model = home
+      shown = model
+      let run = Task { await model.run() }
+      homeRun = run
+      await withTaskCancellationHandler {
+        await run.value
+      } onCancel: {
+        run.cancel()
+      }
+    }
+  }
+
+  /// Another timeline was chosen, or the one shown was deleted. What the sync stored for the list that goes is in the
+  /// store, where the next one reads it. Returns the save of the place it was left at.
+  func showChosenTimeline() -> Task<Void, Never>? {
+    guard home.timeline?.id != timelines.shown?.id else { return placeSaved }
+    let left = home
+    let next = HomeTimelineModel(session: session, timeline: timelines.shown)
+    let (earlier, save) = (placeSaved, left.savePosition())
+    placeSaved = Task {
+      await earlier?.value
+      await save?.value
+    }
+    left.isReplaced(by: next)
+    home = next
+    homeRun?.cancel()
+    return placeSaved
+  }
+}
