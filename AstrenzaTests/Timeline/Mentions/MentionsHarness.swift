@@ -16,7 +16,7 @@ import TimelineSpikeKit
 @MainActor
 final class MentionsHarness {
   static let day: Int64 = 86_400
-  static let relays = (0..<9).compactMap { RelayURL("wss://inbox-\($0).example.com") }
+  static let relays = (0..<9).compactMap { RelayURL("wss://relay.example.com/inbox-\($0)") }
 
   let me = TestSigner(label: "mentions-model-me")
   let alice = TestSigner(label: "mentions-model-alice")
