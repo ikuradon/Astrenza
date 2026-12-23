@@ -6,6 +6,12 @@ import UIKit
 /// A long press on a post opens its menu (`PostMenuItem`). UIKit's own menu for a list: its recognizers hold neither the
 /// list's pan nor a tap back.
 extension CollectionTimelineController {
+  func collectionView(
+    _ collectionView: UICollectionView, didEndDisplaying cell: UICollectionViewCell, forItemAt indexPath: IndexPath
+  ) {
+    swipe?.cellLeft(cell)
+  }
+
   /// The post the row draws; nil for a gap, a header, or a repost whose post is not stored yet.
   func drawnPost(_ id: TimelineRowID) -> HomePost? {
     guard case .post(let post) = source.row(id)?.content else { return nil }

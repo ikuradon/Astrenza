@@ -373,7 +373,7 @@ extension Sync {
     return PublishPlanner.people(of: event).filter { !known.contains($0) }
   }
 
-  private var indexRelays: [RelayURL] { settings.bootstrap.filter(BootstrapRelays.isIndex) }
+  var indexRelays: [RelayURL] { settings.bootstrap.filter(BootstrapRelays.isIndex) }
 
   /// The stored kind 10002 of these people.
   private func relayLists(of people: [PublicKey]) throws -> [Event] {

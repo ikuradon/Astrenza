@@ -180,9 +180,10 @@ The first thing after the first release. An account opened with an npub stays re
 - A reply shows up to five lines of the post it answers, or its content warning, and the name of its author.
 - A quote ends with the quoted post's `nostr:` address on a line of its own, where other apps look for it, and tells its
   author. Without a text it is not posted: that is a repost.
-- A follow list is changed only when at least half of the account's write relays (three are asked) said what the newest one
-  is; a first list is written only when all of them, and the search for the account, found none. Names, other tags and
-  the content that other apps keep in it stay. It goes to the account's write relays and to the index relays. Home shows
+- A follow list is changed only when at least half of the account's write relays (the first five are asked, also in
+  "My relays only") said what the newest one is; a first list is written only when every write relay and every index
+  relay answered that there is none. Names, other tags and the content that other apps keep in it stay. It goes to the
+  account's write relays and to the index relays. Home shows
   the new person's posts, or leaves out the old one's, once their relays are found: after some seconds, up to a minute.
 - Unfollowing asks first. The button on a profile says "Follow" until the account's list is known.
 - A swipe that would repost asks, as the button does. A short swipe does nothing, and the sign beside the row shows what

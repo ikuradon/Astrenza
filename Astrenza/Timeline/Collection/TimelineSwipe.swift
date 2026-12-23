@@ -84,7 +84,8 @@ final class TimelineSwipe: NSObject, UIGestureRecognizerDelegate {
     switch pan.state {
     case .began: begin(pan, in: view)
     case .changed: follow(pan.translation(in: view).x, in: view)
-    case .ended: end(performs: true)
+    // Where the finger rested, the row may have left meanwhile.
+    case .ended: end(performs: swiped.map { isShown($0, in: view) } ?? false)
     default: end(performs: false)
     }
   }
@@ -105,10 +106,7 @@ final class TimelineSwipe: NSObject, UIGestureRecognizerDelegate {
 
   private func follow(_ x: CGFloat, in view: UICollectionView) {
     guard var swiped, let list else { return }
-    // The row left the list or its cell draws another one by now: the swipe is over.
-    guard let index = view.indexPath(for: swiped.cell), list.ids.indices.contains(index.item),
-      list.ids[index.item] == swiped.row
-    else { return end(performs: false) }
+    guard isShown(swiped, in: view) else { return end(performs: false) }
     let toTheRight = x > 0 && (list.navigationController?.viewControllers.count ?? 1) <= 1
     let offset = x < 0 || toTheRight ? x : 0
     swiped.cell.contentView.layer.sublayerTransform = CATransform3DMakeTranslation(offset, 0, 0)
@@ -117,6 +115,19 @@ final class TimelineSwipe: NSObject, UIGestureRecognizerDelegate {
     swiped.action = action
     show(swiped, movedBy: offset)
     self.swiped = swiped
+  }
+
+  /// False: the row left the list, or its cell draws another one by now, and the swipe is over.
+  private func isShown(_ swiped: Swiped, in view: UICollectionView) -> Bool {
+    guard let list, let index = view.indexPath(for: swiped.cell), list.ids.indices.contains(index.item) else {
+      return false
+    }
+    return list.ids[index.item] == swiped.row
+  }
+
+  /// The list takes the cell off the screen, to draw another row with it.
+  func cellLeft(_ cell: UICollectionViewCell) {
+    if swiped?.cell === cell { end(performs: false) }
   }
 
   /// The sign stands in the room the row left, grey until lifting the finger does something.
