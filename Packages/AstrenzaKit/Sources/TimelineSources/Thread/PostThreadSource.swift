@@ -12,6 +12,8 @@ public final class PostThreadSource {
   /// `nil` until the store was read.
   public private(set) var thread: PostThread?
   private var materializer = HomeMaterializer(authors: nil, rowCap: .max)
+  /// The rules the next read is judged by (`PostThreadFeed.read`).
+  @ObservationIgnored public private(set) var mutes: MuteRules
   @ObservationIgnored private var read: PostThreadRead?
   @ObservationIgnored private var lookups: [EventID: PostThread.Missing] = [:]
   /// The people drawn, the authors and those a text names: a newer profile of one changes a row.
@@ -25,9 +27,15 @@ public final class PostThreadSource {
   @ObservationIgnored private var windowWaits = false
 
   /// `links`: the link pages and picture sizes the account's other lists learned (`HomeLinkMemory`).
-  public init(links: HomeLinkMemory? = nil, pictureReady: @escaping (String, ImageUse) -> Bool = { _, _ in false }) {
+  public init(
+    links: HomeLinkMemory? = nil, mutes: MuteRules = .none,
+    pictureReady: @escaping (String, ImageUse) -> Bool = { _, _ in false }
+  ) {
     self.links = links
+    self.mutes = mutes
     self.pictureReady = pictureReady
+    // A conversation keeps the place of a muted note: what answers it stands below it.
+    materializer.collapsesMuted = true
     if let links { _ = materializer.apply(links.known) }
   }
 
@@ -53,7 +61,11 @@ public final class PostThreadSource {
   public func take(_ read: PostThreadRead) {
     guard read.number > self.read?.number ?? 0 else { return }
     self.read = read
-    _ = materializer.ingest(Array(read.notes.values), context: read.context)
+    materializer.alwaysShown = read.opened
+    let events = Array(read.notes.values)
+    let drawn = materializer
+    _ = materializer.judged(read.muted.ids, among: Set((events + read.context).map(\.id))) { drawn.post($0) }
+    _ = materializer.ingest(events, context: read.context, muted: read.muted.ids)
     let posts = read.notes.keys.compactMap(materializer.post)
     let named = posts.flatMap { $0.mentions + ($0.quotedPost?.mentions ?? []) }
     people = Set(read.notes.values.map(\.pubkey) + read.context.map(\.pubkey) + named)
@@ -88,6 +100,15 @@ public final class PostThreadSource {
         lookups[id] = .deleted
       }
     }
+  }
+
+  /// The mutes changed: the caller reads the conversation again, and that read dims what shows.
+  public func setMutes(_ rules: MuteRules) { mutes = rules }
+
+  /// A pull to refresh, once the conversation was read by the rules now: dimmed notes collapse, and those no longer
+  /// muted show.
+  public func settleMutes() {
+    if !materializer.settleMutes().changed.isEmpty { windowChanged() }
   }
 
   private func arrange() {

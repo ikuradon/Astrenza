@@ -26,6 +26,8 @@ public struct HomeUpdate: Hashable, Sendable {
   /// Accepted posts whose content changed (an author's profile, a card's note); a change of a row's layout among them
   /// (a repost's stored target, a quote card's note, `HomeRowLayout`) is a declared height change.
   public var resolved: [EventID] = []
+  /// Reposts whose target was stored after them and is muted: they never draw it, and leave like a removed post.
+  public var muted: [EventID] = []
   /// Posts a read of an unloaded part brought (`applyRead(of:page:context:reachedEnd:remaining:)`), newest first: they
   /// join the stretch next to the end the read loaded.
   public var loaded: [EventID] = []
@@ -40,7 +42,7 @@ public struct HomeUpdate: Hashable, Sendable {
   /// The update changes no row (`spanTouched` and `tailTouched` change none).
   public var isEmpty: Bool {
     top.isEmpty && late.isEmpty && appended.isEmpty && !appendsGap && removed.isEmpty && resolved.isEmpty
-      && loaded.isEmpty
+      && loaded.isEmpty && muted.isEmpty
   }
 }
 
@@ -106,15 +108,24 @@ public struct HomeMaterializer: Sendable {
   /// Authors of stored deletion requests, by the id they name.
   var deletions: [EventID: Set<PublicKey>] = [:]
   var removed: Set<EventID> = []
+  // Mutes (`HomeMaterializer+Mutes.swift`).
+  /// Muted posts are rows of one line (a conversation, a muted person's own profile), not left out.
+  public var collapsesMuted = false
+  /// The post that shows whatever is muted: the one a detail was opened for.
+  public var alwaysShown: EventID?
+  /// The notes judged muted, as last judged.
+  var mutedNotes: Set<EventID> = []
+  /// The posts read and left out for a mute.
+  public internal(set) var hidden: [EventID: HomeOrder] = [:]
   var profiles: [PublicKey: (order: HomeOrder, profile: HomeProfile)] = [:]
   /// Accepted posts by the note their card waits for (a quote, a repost's target, the quote of a repost's target).
-  private var waitingCards: [EventID: Set<EventID>] = [:]
+  var waitingCards: [EventID: Set<EventID>] = [:]
   /// Stored notes that cards show, by id.
-  private var targets: [EventID: HomeRepostedNote] = [:]
+  var targets: [EventID: HomeRepostedNote] = [:]
   /// The stored kind 1 notes among `targets` that their authors did not delete, as posts: what a repost draws.
   private var targetPosts: [EventID: HomePost] = [:]
   /// How the last lookup of a note no card shows ended, for posts accepted later (memory only, like the verdicts).
-  private var cardEnds: [EventID: HomeCardNote.State] = [:]
+  var cardEnds: [EventID: HomeCardNote.State] = [:]
 
   public static let defaultRowCap = 500
 
@@ -134,11 +145,11 @@ public struct HomeMaterializer: Sendable {
 
   public func isRemoved(_ id: EventID) -> Bool { removed.contains(id) }
 
-  /// The source applied the removal of post `id` (its row left the list), or found it never had a row: the newest
-  /// bound no longer holds it. With no post left to hold it, it falls back to the oldest bound, so a newer post is
-  /// still a top insert.
+  /// The source applied the removal of post `id` (its row left the list), or found it never had a row, whether its
+  /// author deleted it or a mute leaves it out: the newest bound no longer holds it. With no post left to hold it, it
+  /// falls back to the oldest bound, so a newer post is still a top insert.
   public mutating func removalApplied(_ id: EventID) {
-    guard let key = lingering.removeValue(forKey: id), key == newestAccepted else { return }
+    guard let key = lingering.removeValue(forKey: id) ?? hide(id), key == newestAccepted else { return }
     newestAccepted = ([order.first].compactMap { $0 } + lingering.values).min() ?? oldestAccepted
   }
 
@@ -151,8 +162,10 @@ public struct HomeMaterializer: Sendable {
   ///
   /// The page is the window's first read: the stretch's lower read cursor is the oldest post it returned, accepted or
   /// not, or the last post appended when the row cap closed the window inside it.
-  public mutating func start(_ page: [Event], context: [Event] = [], cut: Bool) -> [HomeRow] {
-    let update = ingest(page, context: context)
+  public mutating func start(
+    _ page: [Event], context: [Event] = [], cut: Bool, muted: Set<EventID> = []
+  ) -> [HomeRow] {
+    let update = ingest(page, context: context, muted: muted)
     if cut { shape.tail.state = .unloaded }
     shape.top.lower = update.appendsGap ? oldestAccepted : readCursor(page, toward: .older) ?? oldestAccepted
     let rows = (update.top + update.late + update.appended).sorted { order(of: $0) < order(of: $1) }
@@ -164,8 +177,12 @@ public struct HomeMaterializer: Sendable {
   /// profiles and the notes cards show). Context is applied as deletions, profiles and cards only, never as a post: a
   /// card's note by a home author can be far older than the window, and shown as a row of its own it would sit out of
   /// place and move the window's older bound, so later older pages would wait as late inserts. Deletions apply first,
-  /// then profiles, then the notes of cards, then posts (whose cards take a note of the same ingest).
-  public mutating func ingest(_ events: [Event], context: [Event] = []) -> HomeUpdate {
+  /// then profiles, then the notes of cards, then posts (whose cards take a note of the same ingest). `muted`: the
+  /// muted ones among all of them.
+  public mutating func ingest(
+    _ events: [Event], context: [Event] = [], muted: Set<EventID> = []
+  ) -> HomeUpdate {
+    mutedNotes.formUnion(muted)
     var update = HomeUpdate()
     var resolved = Set<EventID>()
     let batch = applyContext(
@@ -190,7 +207,7 @@ public struct HomeMaterializer: Sendable {
     }
     for event in all where event.kind == 0 { applyProfile(event, &resolved) }
     let batch = Dictionary(all.lazy.filter { $0.kind != 0 && $0.kind != 5 }.map { ($0.id, $0) }) { first, _ in first }
-    for event in all where waitingCards[event.id] != nil { applyNote(event, batch: batch, &resolved) }
+    for event in all where waitingCards[event.id] != nil { applyNote(event, batch: batch, &update, &resolved) }
     return batch
   }
 
@@ -288,7 +305,9 @@ public struct HomeMaterializer: Sendable {
   }
 
   /// A stored note that accepted posts' cards wait for: they show it.
-  private mutating func applyNote(_ event: Event, batch: [EventID: Event], _ resolved: inout Set<EventID>) {
+  private mutating func applyNote(
+    _ event: Event, batch: [EventID: Event], _ update: inout HomeUpdate, _ resolved: inout Set<EventID>
+  ) {
     storeNote(event)
     guard let note = targets[event.id], let waiting = waitingCards.removeValue(forKey: event.id) else { return }
     for id in waiting.sorted() {
@@ -297,6 +316,8 @@ public struct HomeMaterializer: Sendable {
       }
       posts[id] = updated
       resolved.insert(id)
+      // A row dimmed already waits for the pull.
+      if updated.repostTarget == event.id, updated.mute == .none, leaves(id) { update.muted.append(id) }
     }
   }
 
@@ -331,13 +352,15 @@ public struct HomeMaterializer: Sendable {
 
   /// The post with its card showing `note` and its author's known profile. A repost draws the note as a post when it
   /// is a kind 1 not deleted (`shownTarget`), else its placeholder; a quote card draws it as its `post`
-  /// (`quotedPost`), else its small card.
-  private mutating func filled(_ post: HomePost, with note: HomeRepostedNote, batch: [EventID: Event]) -> HomePost {
+  /// (`quotedPost`), else its small card. A muted note is never drawn (`withholds`): the card says so.
+  mutating func filled(_ post: HomePost, with note: HomeRepostedNote, batch: [EventID: Event]) -> HomePost {
     var post = post
     let shown = withProfile(note)
-    post.card?.state = .note(shown)
     guard let card = post.card else { return post }
-    let drawable = shown.isSupported && !shown.isDeleted
+    let withheld = !shown.isDeleted && withholds(card.id, in: post)
+    post.card?.state = withheld ? .muted : .note(shown)
+    post.card?.isDimmed = false
+    let drawable = shown.isSupported && !shown.isDeleted && !withheld
     if case .repost(let target, let targetAuthor, _) = post.body {
       let drawn = drawable ? shownTarget(card.id, of: post.id, batch) : nil
       post.body = .repost(target: target, targetAuthor: targetAuthor, post: drawn)
@@ -367,29 +390,5 @@ public struct HomeMaterializer: Sendable {
     var note = note
     note.profile = profiles[note.author]?.profile
     return note
-  }
-}
-
-// MARK: Lookups
-extension HomeMaterializer {
-  /// A by-id lookup ended without these notes (decision 0002, "Resolvers"): the cards that wait for them show "not
-  /// found" (every relay asked answered without it) or "failed" (any other end), in the card's placeholder (a quote's
-  /// small card, a repost's placeholder). A note stored later still fills them. The end is kept for posts accepted
-  /// later, until the note is stored. Returns the posts whose card changed, in timeline order.
-  public mutating func notesEnded(notFound: Set<EventID>, failed: Set<EventID>) -> [EventID] {
-    var changed = Set<EventID>()
-    let ends: [(Set<EventID>, HomeCardNote.State)] = [(notFound, .notFound), (failed.subtracting(notFound), .failed)]
-    for (ids, state) in ends {
-      for id in ids where targets[id] == nil {
-        cardEnds[id] = state
-        for postID in waitingCards[id] ?? [] {
-          let updated = posts[postID]?.updatingShown { post in
-            if post.card?.id == id { post.card?.state = state }
-          }
-          if updated == true { changed.insert(postID) }
-        }
-      }
-    }
-    return changed.filter { !isRemoved($0) }.sorted { order(of: $0) < order(of: $1) }
   }
 }

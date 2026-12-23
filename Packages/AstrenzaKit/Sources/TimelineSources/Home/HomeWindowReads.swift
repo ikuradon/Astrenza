@@ -49,6 +49,8 @@ public struct HomeScanRead: Sendable {
   /// The span's stored posts left after the page (0: the stretches merge), and of them those newer than the marker.
   public var remaining = 0
   public var spanUnread = 0
+  /// The muted ones among the page and its context.
+  public var muted = HomeMuteVerdict.none
 
   public init(request: HomeScanRequest, page: [Event], reachedEnd: Bool) {
     self.request = request
@@ -117,6 +119,8 @@ public struct HomeOlderPage: Sendable {
   public var events: [Event]
   public var context: [Event]
   public var reachedEnd: Bool
+  /// The muted ones among the page and its context.
+  public var muted = HomeMuteVerdict.none
 
   public init(events: [Event], context: [Event], reachedEnd: Bool) {
     self.events = events

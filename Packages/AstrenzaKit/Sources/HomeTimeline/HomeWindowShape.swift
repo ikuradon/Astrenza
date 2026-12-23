@@ -134,6 +134,8 @@ public struct HomeWindowRead: Sendable {
   public var context: [Event]
   /// The read below the saved post reached its limit: the store holds older posts below it.
   public var tailUnloaded: Bool
+  /// The muted ones among all of these events.
+  public var muted = HomeMuteVerdict.none
 
   public init(newest: [Event], around: [Event] = [], spanTotal: Int = 0, context: [Event] = [], tailUnloaded: Bool) {
     self.newest = newest

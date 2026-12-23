@@ -137,6 +137,7 @@ extension HomeTimelineSource {
     pending.append(update)
     unread.started(newest: materializer.order.first)
     startEnd(at: window.place)
+    check(window.read.muted)
   }
 
   /// The scan row's model now: its count (the `rowShowsUnread` mutant shows the span's unread posts) and its load; while
@@ -203,7 +204,8 @@ extension HomeTimelineSource {
     let shown = ([Self.scanRowID] + edge).compactMap { id in sortKey(id).map { (id, $0) } }
     let hidden = Set(reportedGaps.map(\.lowerBound)).subtracting(visibleGaps().keys)
     let update = materializer.applyRead(
-      of: .span, page: read.page, context: read.context, reachedEnd: read.reachedEnd, remaining: read.remaining)
+      of: .span, page: read.page, context: read.context, reachedEnd: read.reachedEnd, remaining: read.remaining,
+      muted: read.muted.ids)
     let exposed =
       mutant == .scanExposedGapsLate
       ? [] : visibleGaps().keys.filter { hidden.contains($0) && indexByID[gapRowID(lowerBound: $0)] == nil }.sorted()
@@ -224,6 +226,7 @@ extension HomeTimelineSource {
     span.readToken = nil
     noteSpanEdges()
     pending.append(update)
+    check(read.muted)
   }
 
   /// The scan read could not read the store: the row shows why and can be tapped again.

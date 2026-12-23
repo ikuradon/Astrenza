@@ -9,11 +9,20 @@ import TimelineSpikeKit
 /// A home post's row (decision 0002, M2b-6b layout policy, "Resolvers", "Content-sized rows" and "Reposts"): a note's
 /// block (`HomePostBlock`), or a repost's strip above the block of the note it reposts, or above a placeholder of a fixed
 /// height until that note is stored (`HomeRepostPlaceholder`). The note's arrival, and its deletion after it showed, are
-/// declared height changes of the row (`HomeRowLayout.repost`).
+/// declared height changes of the row (`HomeRowLayout.repost`). A muted post is one line (`HomeMutedRow`), or dims at the
+/// height it has when it was muted after it showed.
 struct HomePostRowContent: View {
   let post: HomePost
 
   var body: some View {
+    if post.mute == .collapsed {
+      HomeMutedRow(row: post.id)
+    } else {
+      content.opacity(post.mute == .dimmed ? 0.35 : 1)
+    }
+  }
+
+  @ViewBuilder private var content: some View {
     if case .repost(_, let targetAuthor, let target) = post.body {
       VStack(alignment: .leading, spacing: TimelineLayoutPolicy.repostStripSpacing) {
         HomeRepostStrip(post: post)

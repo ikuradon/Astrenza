@@ -3,8 +3,8 @@ import NostrKit
 
 /// What a quote's small card or a repost's placeholder draws (decision 0002, "Resolvers", "Reposts" and "Quote cards"),
 /// read from the card's state only: its author and text, or the line that shows instead of the text (a deletion, a
-/// content warning, an unsupported kind, loading, not found, couldn't load), and whether mobile data mode's load button
-/// shows. `HomeQuoteSmallCard` and `HomeRepostPlaceholder` draw it in their fixed frames; the button's slot is reserved
+/// mute, a content warning, an unsupported kind, loading, not found, couldn't load), and whether mobile data mode's
+/// load button shows. `HomeQuoteSmallCard` and `HomeRepostPlaceholder` draw it in their fixed frames; the button's slot is reserved
 /// there in every state, whatever this says.
 public struct HomeNoteCardContent: Equatable {
   public struct Status: Equatable {
@@ -13,7 +13,7 @@ public struct HomeNoteCardContent: Equatable {
   }
 
   /// The first line: the note's author (its name, else the short key), or until the note is stored the author a
-  /// repost names; `nil` for a quote whose note is not stored.
+  /// repost names; `nil` for a quote whose note is not stored, and for a muted note.
   public internal(set) var title: String?
   /// The note's text: a kind 1 its author did not delete, without a content warning.
   public internal(set) var text: String?
@@ -37,7 +37,8 @@ public struct HomeNoteCardContent: Equatable {
 
   init(card: HomeCardNote?, namedAuthor: PublicKey?, placeholder: String, mobileData: Bool) {
     let note = card?.note
-    title = note.map { $0.profile?.name ?? HomeKeyLabel.short($0.author) } ?? namedAuthor.map(HomeKeyLabel.short)
+    let named = card?.state == .muted ? nil : namedAuthor
+    title = note.map { $0.profile?.name ?? HomeKeyLabel.short($0.author) } ?? named.map(HomeKeyLabel.short)
     if let note, note.isSupported, !note.isDeleted, note.contentWarning == nil {
       text = note.text
     } else {
@@ -60,6 +61,7 @@ public struct HomeNoteCardContent: Equatable {
       return Status(text: warning.isEmpty ? "Content warning" : "Content warning: \(warning)", symbol: "eye.slash")
     case .notFound: return Status(text: "Note not found", symbol: "questionmark.circle")
     case .failed: return Status(text: "Couldn't load note", symbol: "exclamationmark.triangle")
+    case .muted: return Status(text: "Muted", symbol: "speaker.slash")
     case .loading, nil: return Status(text: placeholder, symbol: "quote.opening")
     }
   }
