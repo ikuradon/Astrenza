@@ -15,10 +15,15 @@ extension EventDraft {
     func names(_ tag: Tag) -> Bool { tag.name == "p" && tag.value.flatMap(PublicKey.init(hex:)) == person }
     let tags = list?.tags ?? []
     guard tags.contains(where: names) != follows else { return nil }
-    let (later, overflows) = (list?.createdAt ?? 0).addingReportingOverflow(1)
     return EventDraft(
       kind: RelayLists.contactListKind, content: list?.content ?? "",
       tags: follows ? tags + [["p", person.hex]] : tags.filter { !names($0) },
-      createdAt: overflows ? createdAt : max(createdAt, later))
+      createdAt: time(createdAt, after: list))
+  }
+
+  /// Later than the event it replaces.
+  static func time(_ createdAt: Int64, after newest: Event?) -> Int64 {
+    let (later, overflows) = (newest?.createdAt ?? 0).addingReportingOverflow(1)
+    return overflows ? createdAt : max(createdAt, later)
   }
 }

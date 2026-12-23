@@ -170,9 +170,9 @@ import TimelineSources
     func writeRelays() -> [RelayURL] { FixtureData.relays }
 
     /// The fixture's own store is all the relays there are.
-    func followList() -> FollowListAnswer {
-      let lists = try? store.events(matching: Filter(authors: [account], kinds: [3], limit: 1))
-      return lists?.first.map(FollowListAnswer.newest) ?? .none
+    func newest(_ record: AccountRecord) -> NewestRecord {
+      let stored = try? store.events(matching: Filter(authors: [account], kinds: [record.rawValue], limit: 1))
+      return stored?.first.map(NewestRecord.newest) ?? .none
     }
 
     func retry(_ id: EventID) {

@@ -107,16 +107,21 @@ struct SyncShellSendOutboxTests {
     #expect(Outbox.holds(Fix.relayB, reply, in: shown))
   }
 
-  /// One post no relay took before, and one whose only relay the user said no to: both are the user's to look at.
+  /// One post no relay took before, and one whose only relay left the user said no to: both are the user's to look at.
   @Test func whatNoRelayTookDoesNotKeepItRunning() async throws {
     let bed = try Outbox.world(own: { $0.authRequiredForWrites = true })
     let account = Fix.account.publicKey
     let asking = RelayURL("wss://asks.example.com")
     bed.network.add(Fix.relay(asking) { $0.authRequiredForWrites = true })
     try bed.store.save([asking: .deny], account: account)
+    // The account's only write relay, which refused both: a waiting post would get another one its list names.
+    let list = Fix.account.sign(createdAt: Fix.now - 50, kind: 10_002, tags: [["r", Fix.own.string]], content: "")
+    _ = try bed.store.insert([try #require(VerifiedEvent(verifying: list))], from: nil)
     let failed = OutboxRelay(relay: Fix.own, progress: .refused, reason: "blocked: no")
-    for (post, relay) in [(Outbox.post("refused"), failed), (Outbox.post("denied"), OutboxRelay(relay: asking))] {
-      let entry = OutboxEntry(event: post, createdAt: Fix.now, relays: [relay], isPlanned: true)
+    for (post, relays) in [
+      (Outbox.post("refused"), [failed]), (Outbox.post("denied"), [failed, OutboxRelay(relay: asking)]),
+    ] {
+      let entry = OutboxEntry(event: post, createdAt: Fix.now, relays: relays, isPlanned: true)
       _ = try bed.store.insert(try #require(VerifiedEvent(verifying: post)), outbox: entry, dropping: [])
     }
     await bed.sync.setSigner(SyncShellAuthTests.Signer())

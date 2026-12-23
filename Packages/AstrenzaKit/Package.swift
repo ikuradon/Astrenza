@@ -90,7 +90,7 @@ var targets: [Target] = [
     dependencies: ["SyncCore", "AstrenzaCore", "NostrKit", "RelayCore", "StoreCore", "NostrTestSupport"]),
   .target(name: "ContentParser", dependencies: ["NostrKit"]),
   .testTarget(name: "ContentParserTests", dependencies: ["ContentParser", "NostrKit", "NostrTestSupport"]),
-  .target(name: "Compose", dependencies: ["ContentParser", "NostrCrypto", "NostrKit", "RelayCore"]),
+  .target(name: "Compose", dependencies: ["ContentParser", "NostrCrypto", "NostrKit", "RelayCore", "SyncCore"]),
   .testTarget(
     name: "ComposeTests",
     dependencies: ["Compose", "HomeTimeline", "NostrCrypto", "NostrKit", "NostrTestSupport", "RelayCore"]),

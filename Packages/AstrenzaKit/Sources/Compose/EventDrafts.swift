@@ -18,6 +18,11 @@ public enum ComposeRefusal: Error, Hashable, Sendable {
   case protected
   /// A deletion of someone else's event, which every relay would ignore.
   case notOwnEvent
+  /// The account's newest profile is not one JSON object: what other apps keep in it would be lost.
+  case unreadableProfile
+  /// A relay list without a relay the app can write to, or without one it can read from.
+  case noWriteRelay
+  case noReadRelay
 }
 
 /// The events the app writes, before they are signed. Pure: the time and the relay a post was seen on are passed in.

@@ -414,6 +414,18 @@ How an event the account wrote gets to the relays (spec, "Writing", W6). `Publis
   names, from their newest kind 10002, else the relays the `p` tags name; 20 in all. The people are served in rounds, so
   the limit cuts everybody's second relay before anybody's first. Index relays are left out: they hold relay lists.
   Without an own write relay `publish` throws, and nothing is stored.
+- **What the account says of itself** (`AccountRecord`: its profile, follow list and relay list) goes to its own write
+  relays and to the index relays, and to nobody its tags name. A relay list needs no list before it: it goes to the write
+  relays it names, to the index relays and to the write relays of the stored list, where others would go on reading the
+  old one. Each of those stays the account's own for AUTH until it took or refused the new list. The index relays come on
+  top of the limit of 20. Each record is replaced as a whole, so the app asks for the newest one first (`Sync.newest`)
+  and writes nothing without an answer. An answer the store could not write is none.
+- **After a new relay list** a discovery in the background moves Home and Mentions to it, and every event no relay took
+  yet gets the new write relays beside those it has: at once, and again when a run restores the outbox, since the one
+  that took the list may have ended first. The stored profile and follow list get entries of their own for the write
+  relays the list added, stored before `publish` returns; the events go as they were signed. A relay that has them
+  already stands in the entry as `taken`: it counts as sent, so it is never listed as unsent, and Discard cannot delete
+  the event.
 - **Lists the store lacks** are asked from the index relays once per event, for 5 seconds. The account's own relays do
   not wait for it.
 - **Each relay is tried on its own.** `OK true` and `duplicate:` are done. `blocked:`, `invalid:`, `restricted:`, `pow:`,

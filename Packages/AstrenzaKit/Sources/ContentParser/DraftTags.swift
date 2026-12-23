@@ -119,6 +119,17 @@ public enum DraftTags {
   /// so a key is never read into memory as one. A false match only asks the user to look again.
   public static func containsPrivateKey(_ draft: String) -> Bool { privateKey(in: draft) != nil }
 
+  /// A text the account shows as its own, such as its name, holds a private key or a piece of one: `nsec1` and at least
+  /// 20 bech32 characters, as a damaged one leaves. Fewer may be a text about such keys.
+  public static func containsPrivateKeyPiece(_ text: String) -> Bool { privateKey(in: text, atLeast: 20) != nil }
+
+  /// The same for a text typed where an address belongs: any word of it that begins as a private key does. No address
+  /// has one, so nothing of it needs to follow.
+  public static func containsPrivateKeyPiece(inAddress text: String) -> Bool {
+    text.lowercased().split { !$0.isLetter && !$0.isNumber }.contains { $0.hasPrefix("nsec1") }
+      || containsPrivateKeyPiece(text)
+  }
+
   /// The draft without what `containsPrivateKey` finds: a draft is kept in the store, where a key never goes.
   public static func withoutPrivateKeys(_ draft: String) -> String {
     var kept = draft
@@ -129,15 +140,15 @@ public enum DraftTags {
     return kept
   }
 
-  /// Where the first one is, in UTF-8 bytes.
-  private static func privateKey(in draft: String) -> Range<Int>? {
+  /// Where the first one is, in UTF-8 bytes. `length`: the bech32 characters it has at least; a whole key has 58.
+  private static func privateKey(in draft: String, atLeast length: Int = 58) -> Range<Int>? {
     let bytes = Array(draft.utf8)
     let prefix = Array("nsec1".utf8)
     var index = 0
-    while index + prefix.count + 58 <= bytes.count {
+    while index + prefix.count + length <= bytes.count {
       if bytes[index..<index + prefix.count].map(\.asciiLowercased).elementsEqual(prefix) {
         let data = bytes[(index + prefix.count)...].prefix { bech32Bytes.contains($0.asciiLowercased) }
-        if data.count >= 58 { return index..<data.endIndex }
+        if data.count >= length { return index..<data.endIndex }
       }
       index += 1
     }

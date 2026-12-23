@@ -25,10 +25,19 @@ struct ProfileHeaderRowContent: View {
   @State private var boxHeight: CGFloat = 0
 
   private var header: ProfileHeader { row.header }
+  /// Beside the avatar of an accessibility text size the button would leave the name room for a letter.
+  private var buttonIsOnBanner: Bool { dynamicTypeSize.isAccessibilitySize }
 
   var body: some View {
     VStack(alignment: .leading, spacing: 8) {
       ProfileBanner(url: header.profile?.banner, picturesReady: header.picturesReady)
+        .overlay(alignment: .bottomTrailing) {
+          if buttonIsOnBanner {
+            ProfileHeaderButton(person: header.author)
+              .background(.regularMaterial, in: .capsule)
+              .padding(8)
+          }
+        }
       HStack(alignment: .center, spacing: 12) {
         ProfileHeaderAvatar(header: header)
         VStack(alignment: .leading, spacing: 2) {
@@ -40,7 +49,7 @@ struct ProfileHeaderRowContent: View {
             .frame(height: addressHeight)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        ProfileFollowButton(person: header.author)
+        if !buttonIsOnBanner { ProfileHeaderButton(person: header.author) }
       }
       bio
       moreLine
@@ -183,8 +192,40 @@ struct ProfileHeaderRowContent: View {
   }
 }
 
-/// Follows the profile's person, or no longer, after a question. Lower than the avatar beside it in every state and text
-/// size, so it never changes the header's height; an account's own profile has none.
+/// The header's one button: follow on somebody's profile, edit on the account's own. Lower than the avatar beside it in
+/// every state and text size, so it never changes the header's height.
+private struct ProfileHeaderButton: View {
+  let person: PublicKey
+  @Environment(\.accountWriter) private var writer
+
+  var body: some View {
+    if let writer, writer.account == person {
+      Button("Edit profile") { writer.editProfile() }
+        .buttonStyle(ProfileButtonStyle(isProminent: false))
+        .accessibilityIdentifier("profile.edit")
+    } else {
+      ProfileFollowButton(person: person)
+    }
+  }
+}
+
+private struct ProfileButtonStyle: ButtonStyle {
+  let isProminent: Bool
+
+  func makeBody(configuration: Configuration) -> some View {
+    configuration.label
+      .font(.subheadline.weight(.semibold))
+      .padding(.horizontal, 14)
+      .frame(height: 34)
+      .foregroundStyle(isProminent ? AnyShapeStyle(.white) : AnyShapeStyle(.primary))
+      .background(isProminent ? AnyShapeStyle(.tint) : AnyShapeStyle(Color.gray.opacity(0.2)), in: .capsule)
+      .opacity(configuration.isPressed ? 0.6 : 1)
+      .dynamicTypeSize(...DynamicTypeSize.xxLarge)
+      .fixedSize()
+  }
+}
+
+/// Follows the profile's person, or no longer, after a question.
 private struct ProfileFollowButton: View {
   let person: PublicKey
   @Environment(\.accountWriter) private var writer
@@ -205,16 +246,9 @@ private struct ProfileFollowButton: View {
             Text(follows ? "Following" : "Follow")
           }
         }
-        .font(.subheadline.weight(.semibold))
-        .padding(.horizontal, 14)
-        .frame(height: 34)
-        .foregroundStyle(follows ? AnyShapeStyle(.primary) : AnyShapeStyle(.white))
-        .background(follows ? AnyShapeStyle(Color.gray.opacity(0.2)) : AnyShapeStyle(.tint), in: .capsule)
       }
-      .buttonStyle(.plain)
+      .buttonStyle(ProfileButtonStyle(isProminent: !follows))
       .disabled(writer.changingFollow != nil)
-      .dynamicTypeSize(...DynamicTypeSize.xxLarge)
-      .fixedSize()
       .accessibilityLabel(follows ? "Following" : "Follow")
       .accessibilityIdentifier("profile.follow")
       .confirmationDialog("Follow", isPresented: $asks, titleVisibility: .hidden) {
