@@ -1,4 +1,5 @@
 import NostrKit
+import StoreCore
 
 /// What the account did, from its own stored events: the posts it reacted to and reposted, with the events that say so,
 /// which a deletion names to take them back, and the people it follows. Pure: the caller feeds stored events in any order, as
