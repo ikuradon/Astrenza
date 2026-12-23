@@ -20,6 +20,8 @@ final class AppModel {
   private(set) var accounts: [AccountListEntry]
   /// The entry screen is open over the account shown, to add another.
   private(set) var isAdding = false
+  /// The account a switch or a removal is about, until it is done: it may wait some seconds for a follow being changed.
+  private(set) var changing: PublicKey?
   /// The account the user is asked about, whether to remove it, with what it has not sent.
   var removing: AccountListEntry?
   var problem: Problem?
@@ -29,40 +31,31 @@ final class AppModel {
   @ObservationIgnored private(set) lazy var entry = EntryModel(
     backend: backend, shownWriter: { [weak self] in self?.tabs?.session.writer },
     openListed: { [weak self] in await self?.openListed($0) }, confirmed: { [weak self] in await self?.open($0) })
-  @ObservationIgnored private let makeSender: @MainActor (PublicKey, any AccountBackend) throws -> any OutboxSending
   @ObservationIgnored private var launched = false
   /// The account tapped last: a switch that finds another one here gives way to it.
   @ObservationIgnored private var wanted: PublicKey?
   @ObservationIgnored private var lastChange: Task<Void, Never>?
   /// The accounts left whose session has not stopped yet, and those whose outbox is being sent.
   @ObservationIgnored private var closing: [PublicKey: Task<Void, Never>] = [:]
-  @ObservationIgnored private var senders: [PublicKey: any OutboxSending] = [:]
+  @ObservationIgnored private var senders: [PublicKey: OutboxSender] = [:]
   @ObservationIgnored private var refreshes = 0
 
-  /// `makeSender`: tests watch the senders through it.
-  init(
-    backend: any AccountBackend,
-    makeSender: @escaping @MainActor (PublicKey, any AccountBackend) throws -> any OutboxSending = {
-      try OutboxSender(account: $0, backend: $1)
-    }
-  ) {
+  init(backend: any AccountBackend) {
     self.backend = backend
-    self.makeSender = makeSender
     let listed = backend.accounts
     accounts = listed.map { AccountListEntry(account: $0) }
     // One whose store cannot be opened leaves the place to the next.
     for account in [backend.currentAccount].compactMap(\.self) + listed where tabs == nil { tabs = makeTabs(account) }
   }
 
-  /// Starts the session of the account the app opens with (once; the root view calls it when it appears), then sends
-  /// what the other accounts have waiting.
+  /// Starts the session of the account the app opens with (once; the root view calls it when it appears), then the
+  /// senders of the others: one with nothing to send opens no connection and ends.
   func launch() async {
     guard !launched else { return }
     launched = true
     if let tabs { await Self.start(tabs.session, launches: true) }
-    await refreshAccounts()
     await change { [self] in
-      for entry in accounts where entry.waiting > 0 { send(for: entry.account) }
+      for account in backend.accounts { send(for: account) }
     }
   }
 
@@ -73,6 +66,8 @@ final class AppModel {
     wanted = account
     await change { [self] in
       guard wanted == account, tabs?.session.account != account, backend.accounts.contains(account) else { return }
+      changing = account
+      defer { changing = nil }
       await free(account)
       // Another account was tapped meanwhile.
       guard wanted == account else { return send(for: account) }
@@ -100,6 +95,8 @@ final class AppModel {
   func remove(_ account: PublicKey) async {
     await change { [self] in
       guard backend.accounts.contains(account) else { return }
+      changing = account
+      defer { changing = nil }
       if let tabs, tabs.session.account == account {
         await removeShown(tabs)
       } else {
@@ -108,7 +105,6 @@ final class AppModel {
       }
       accounts.removeAll { !backend.accounts.contains($0.account) }
     }
-    await refreshAccounts()
   }
 
   /// Reads again what the list says of each account.
@@ -202,17 +198,18 @@ final class AppModel {
   /// come between `free` and the session that waited for it.
   private func send(for account: PublicKey) {
     guard tabs?.session.account != account, closing[account] == nil, senders[account] == nil,
-      backend.accounts.contains(account), let sender = try? makeSender(account, backend)
+      backend.accounts.contains(account), let sender = try? OutboxSender(account: account, backend: backend)
     else { return }
     senders[account] = sender
     Task {
       await sender.run()
+      // One stopped before it ran returns at once, its sync still stopping.
       await sender.stop()
       ended(sender, for: account)
     }
   }
 
-  private func ended(_ sender: any OutboxSending, for account: PublicKey) {
+  private func ended(_ sender: OutboxSender, for account: PublicKey) {
     if senders[account] === sender { senders[account] = nil }
   }
 
@@ -251,12 +248,3 @@ final class AppModel {
     }
   }
 }
-
-/// `OutboxSender`, or what a test puts in its place.
-@MainActor
-protocol OutboxSending: AnyObject {
-  func run() async
-  func stop() async
-}
-
-extension OutboxSender: OutboxSending {}

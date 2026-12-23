@@ -28,12 +28,22 @@ struct AccountSwitcher: View {
     } label: {
       if let entry = app.accounts.first(where: { $0.account == shown.wrappedValue }) {
         AccountPicture(entry: entry, pictures: app.pictures, size: 32)
+          .overlay { if app.changing != nil { waiting } }
+          // Most switches are done before it shows.
+          .animation(.default.delay(0.3), value: app.changing)
           .accessibilityElement()
           .accessibilityLabel("Accounts")
           .accessibilityValue(Text(verbatim: entry.title))
       }
     }
     .accessibilityIdentifier("home.accounts")
+  }
+
+  private var waiting: some View {
+    ZStack {
+      Circle().fill(.black.opacity(0.4))
+      ProgressView().controlSize(.small).tint(.white)
+    }
   }
 
   private var shown: Binding<PublicKey?> {

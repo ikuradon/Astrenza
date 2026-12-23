@@ -6,55 +6,21 @@ import RelayPool
 import StoreCore
 import Sync
 import SyncCore
-import Synchronization
 
 @testable import Astrenza
 @testable import TimelineSources
 
-/// What the syncs and the outbox senders of several accounts did, in order.
-final class AccountsLog: Sendable {
-  enum Event: Equatable {
-    case opened
-    case stopped
-    case sends
-    case sent
-  }
-
-  private let events = Mutex<[(account: PublicKey, event: Event)]>([])
-
-  func add(_ event: Event, _ account: PublicKey) { events.withLock { $0.append((account, event)) } }
-
-  func events(of account: PublicKey) -> [Event] {
-    events.withLock { $0.filter { $0.account == account }.map(\.event) }
-  }
-
-  /// The accounts for which something began before what ran for it had stopped.
-  var doubled: Set<PublicKey> {
-    events.withLock { events in
-      var (running, doubled) = (Set<PublicKey>(), Set<PublicKey>())
-      for (account, event) in events {
-        switch event {
-        case .opened, .sends: if !running.insert(account).inserted { doubled.insert(account) }
-        case .stopped, .sent: running.remove(account)
-        }
-      }
-      return doubled
-    }
-  }
-}
-
-/// A sync whose discovery finishes at once, with one author to read.
+/// A sync whose discovery finishes at once, with one author to read. As a sender's it has something to send until it is
+/// stopped.
 actor ListedSync: AccountSync {
   private let account: PublicKey
-  private let author: PublicKey
-  private let log: AccountsLog
+  private let backend: AccountsBackend
   private var subscribers: [AsyncStream<SyncState>.Continuation] = []
   private var state = SyncState()
+  private var sending: CheckedContinuation<Void, Never>?
+  private var isStopped = false
 
-  init(account: PublicKey, author: PublicKey, log: AccountsLog) {
-    (self.account, self.author, self.log) = (account, author, log)
-    log.add(.opened, account)
-  }
+  init(account: PublicKey, backend: AccountsBackend) { (self.account, self.backend) = (account, backend) }
 
   func launch() { discover() }
   func discover() {
@@ -63,15 +29,26 @@ actor ListedSync: AccountSync {
     for subscriber in subscribers { subscriber.yield(state) }
   }
 
+  func sendOutbox() async {
+    await backend.sends(account)
+    if !isStopped { await withCheckedContinuation { sending = $0 } }
+  }
+
+  func stop() async {
+    guard !isStopped else { return }
+    isStopped = true
+    await backend.stops(account)
+    sending?.resume()
+  }
+
   func startHome() {}
   func refresh() -> Int { 0 }
   func fillGap(_ range: ClosedRange<Int64>, end: GapEnd) -> GapFillResult { GapFillResult(stops: [], gaps: []) }
-  func homeAuthors() -> [PublicKey]? { [author] }
+  func homeAuthors() async -> [PublicKey]? { [backend.author] }
   func lookUpProfiles(_ authors: [PublicKey]) -> Set<PublicKey> { [] }
   func query(_ spec: QuerySpec, readsLocal: Bool) -> AsyncStream<QueryUpdate> { AsyncStream { $0.finish() } }
   func queryCoverage(_ spec: QuerySpec, leavingOut: Set<RelayURL>) -> [ClosedRange<Int64>] { [] }
   func storedEventsCountingMarks() -> StoredEvents { StoredEvents(events: AsyncStream { _ in }, marksBefore: 0) }
-  func stop() { log.add(.stopped, account) }
   func setNetworkPath(_ status: NetworkPathStatus) {}
   func setMobileData(_ on: Bool) {}
   func states() -> AsyncStream<SyncState> {
@@ -83,60 +60,46 @@ actor ListedSync: AccountSync {
   func follow(lifecycle source: some ApplicationLifecycleSource) -> Task<Void, Never> { Task {} }
 }
 
-/// Sends until it is stopped, and its `stop()` can be made to wait.
-@MainActor
-final class ListedSender: OutboxSending {
-  private let account: PublicKey
-  private let log: AccountsLog
-  private var isStopped = false
-  private var running: CheckedContinuation<Void, Never>?
-  private var stopping: [CheckedContinuation<Void, Never>] = []
-  var holdsStop = false
-  var heldStops: Int { stopping.count }
-
-  init(account: PublicKey, log: AccountsLog) {
-    (self.account, self.log) = (account, log)
-    log.add(.sends, account)
-  }
-
-  func run() async {
-    if !isStopped { await withCheckedContinuation { running = $0 } }
-  }
-
-  func stop() async {
-    if holdsStop { await withCheckedContinuation { stopping.append($0) } }
-    guard !isStopped else { return }
-    isStopped = true
-    log.add(.sent, account)
-    running?.resume()
-  }
-
-  func releaseStops() {
-    holdsStop = false
-    for waiter in stopping { waiter.resume() }
-    stopping = []
-  }
-}
-
-/// `FakeBackend` for several accounts: each has its own place, and its syncs and senders are logged.
+/// `FakeBackend` for several accounts: each has its own place, and what its syncs do is noted, in order.
 @MainActor
 final class AccountsBackend: AccountBackend {
+  enum Event {
+    case made
+    case sends
+    case stopped
+  }
+
   let base = FakeBackend()
-  let log = AccountsLog()
   let author: PublicKey
-  private(set) var senders: [PublicKey: ListedSender] = [:]
+  private(set) var events: [PublicKey: [Event]] = [:]
+  /// The accounts a sync was made for before the last one had stopped.
+  private(set) var doubled: Set<PublicKey> = []
+  /// Whose syncs stop only once `releaseStops()` lets them.
+  var holdsStops: PublicKey?
+  private(set) var heldStops: [CheckedContinuation<Void, Never>] = []
+  private var running: Set<PublicKey> = []
   private var positions: [PublicKey: MemoryHomePosition] = [:]
 
   init(author: PublicKey) { self.author = author }
 
-  func makeSender(_ account: PublicKey) -> ListedSender {
-    let sender = ListedSender(account: account, log: log)
-    senders[account] = sender
-    return sender
+  func makeSync(account: PublicKey, settings: SyncSettings) throws -> any AccountSync {
+    if !running.insert(account).inserted { doubled.insert(account) }
+    events[account, default: []].append(.made)
+    return ListedSync(account: account, backend: self)
   }
 
-  func makeSync(account: PublicKey, settings: SyncSettings) throws -> any AccountSync {
-    ListedSync(account: account, author: author, log: log)
+  func sends(_ account: PublicKey) { events[account, default: []].append(.sends) }
+
+  func stops(_ account: PublicKey) async {
+    if holdsStops == account { await withCheckedContinuation { heldStops.append($0) } }
+    running.remove(account)
+    events[account, default: []].append(.stopped)
+  }
+
+  func releaseStops() {
+    holdsStops = nil
+    for waiter in heldStops { waiter.resume() }
+    heldStops = []
   }
 
   func positionStore(for account: PublicKey) throws -> any HomePositionStore {

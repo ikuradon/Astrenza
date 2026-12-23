@@ -24,9 +24,11 @@ struct AppModelAccountsTests {
     backend.currentAccount = first
   }
 
+  /// The app with the first account shown and the others' senders running.
   private func launched() async -> AppModel {
-    let model = AppModel(backend: backend) { [backend] account, _ in backend.makeSender(account) }
+    let model = AppModel(backend: backend)
     await model.launch()
+    await eventually { backend.events[second]?.last == .sends && backend.events[third]?.last == .sends }
     return model
   }
 
@@ -66,46 +68,50 @@ struct AppModelAccountsTests {
     #expect(try await home(of: model).pendingRestore == place(1, -12))
     await model.switchTo(second)
     #expect(try await home(of: model).pendingRestore == place(2, -5))
-    #expect(backend.log.doubled.isEmpty)
+    #expect(backend.doubled.isEmpty)
   }
 
   @Test func theAccountTappedLastIsTheOneShown() async throws {
     let model = await launched()
-    await model.switchTo(second)
-    await model.switchTo(third)
-    await eventually { backend.senders[second] != nil }
-    let sender = try #require(backend.senders[second])
-    sender.holdsStop = true
+    backend.holdsStops = second
     let tap = Task { await model.switchTo(second) }
-    await eventually { sender.heldStops > 0 }
-    let later = Task { await model.switchTo(first) }
+    await eventually { !backend.heldStops.isEmpty }
+    #expect(model.tabs?.session.account == first && model.changing == second)
+    let later = Task { await model.switchTo(third) }
     // It was tapped by the time this goes on.
     await Task.yield()
-    #expect(model.tabs?.session.account == third)
-    sender.releaseStops()
+    backend.releaseStops()
     for tap in [tap, later] { await tap.value }
-    #expect(model.tabs?.session.account == first)
+    #expect(model.tabs?.session.account == third && model.changing == nil)
     // The one given up goes on sending.
-    #expect(backend.log.events(of: second).last == .sends)
-    #expect(backend.log.doubled.isEmpty)
+    await eventually { backend.events[second] == [.made, .sends, .stopped, .made, .sends] }
+    #expect(backend.doubled.isEmpty)
   }
 
   @Test func anAccountIsStoppedBeforeItSendsAndItsSenderBeforeItOpens() async throws {
     let model = await launched()
     await model.switchTo(second)
-    await eventually { [log = backend.log] in log.events(of: first).last == .sends }
+    #expect(backend.events[second] == [.made, .sends, .stopped, .made])
+    await eventually { backend.events[first] == [.made, .stopped, .made, .sends] }
     await model.switchTo(first)
-    #expect(backend.log.events(of: first) == [.opened, .stopped, .sends, .sent, .opened])
-    #expect(backend.log.doubled.isEmpty)
+    #expect(backend.events[first] == [.made, .stopped, .made, .sends, .stopped, .made])
+    #expect(backend.doubled.isEmpty)
   }
 
-  @Test func onlyAccountsWithSomethingWaitingSendAtLaunch() async {
-    backend.base.entries = [
-      first: AccountListEntry(account: first, waiting: 1), third: AccountListEntry(account: third, waiting: 2),
-      second: AccountListEntry(account: second, failed: 1),
-    ]
-    _ = await launched()
-    #expect(Set(backend.senders.keys) == [third])
+  /// An account left while its sync takes long to stop, as during a change of a follow, holds nobody up.
+  @Test func theNextAccountShowsBeforeTheOneLeftHasStopped() async throws {
+    let model = await launched()
+    backend.holdsStops = first
+    await model.switchTo(second)
+    #expect(model.tabs?.session.account == second)
+    await eventually { !backend.heldStops.isEmpty }
+    let back = Task { await model.switchTo(first) }
+    await eventually { model.changing == first }
+    #expect(model.tabs?.session.account == second)
+    backend.releaseStops()
+    await back.value
+    #expect(model.tabs?.session.account == first)
+    #expect(backend.doubled.isEmpty)
   }
 
   // MARK: Adding
@@ -117,12 +123,12 @@ struct AppModelAccountsTests {
     model.add()
     model.entry.text = try NIP19Entity.npub(new).bech32()
     await model.entry.lookUp()
-    #expect(backend.log.events(of: new) == [.opened])
+    #expect(backend.events[new] == [.made])
     model.cancelAdding()
-    await eventually { [base = backend.base] in base.discarded == [new] }
-    #expect(backend.log.events(of: new) == [.opened, .stopped])
+    await eventually { backend.base.discarded == [new] }
+    #expect(backend.events[new] == [.made, .stopped])
     #expect(!model.isAdding && model.entry.text.isEmpty)
-    #expect(model.tabs === shown && backend.log.events(of: first) == [.opened])
+    #expect(model.tabs === shown && backend.events[first] == [.made])
 
     model.add()
     model.entry.text = try NIP19Entity.npub(new).bech32()
@@ -131,7 +137,7 @@ struct AppModelAccountsTests {
     await model.entry.confirm()
     #expect(model.tabs?.session.account == new && !model.isAdding)
     #expect(backend.accounts == [first, second, third, new] && model.accounts.map(\.account) == backend.accounts)
-    #expect(backend.log.doubled.isEmpty)
+    #expect(backend.doubled.isEmpty)
   }
 
   /// Looking it up would run a second sync on its store.
@@ -140,17 +146,17 @@ struct AppModelAccountsTests {
     let model = await launched()
     if isShown { await model.switchTo(second) }
     let shown = model.tabs
-    let before = backend.log.events(of: second)
+    let before = backend.events[second]
     model.add()
     model.entry.text = FixtureData.writerNsec
     await model.entry.lookUp()
     #expect(model.entry.status == .listed(AccountListEntry(account: second)))
-    #expect(backend.log.events(of: second) == before)
+    #expect(backend.events[second] == before)
     await model.entry.confirm()
     #expect(!model.isAdding && model.tabs?.session.account == second)
     #expect(model.tabs?.session.writer.canWrite == true)
     #expect((model.tabs === shown) == isShown)
-    #expect(backend.log.doubled.isEmpty)
+    #expect(backend.doubled.isEmpty)
   }
 
   // MARK: Removing
@@ -161,10 +167,11 @@ struct AppModelAccountsTests {
     #expect(model.tabs?.session.account == first && model.accounts.map(\.account) == [first, second])
     await model.remove(first)
     #expect(model.tabs?.session.account == second && backend.currentAccount == second)
-    #expect(backend.log.events(of: first) == [.opened, .stopped])
+    #expect(backend.events[first] == [.made, .stopped])
     await model.remove(second)
     #expect(model.tabs == nil && backend.currentAccount == nil && model.accounts.isEmpty)
     #expect(backend.base.removed == [third, first, second])
+    #expect(backend.events[third] == [.made, .sends, .stopped] && backend.doubled.isEmpty)
   }
 
   @Test func aRemovalTheKeychainRefusesKeepsEverything() async throws {
@@ -178,7 +185,7 @@ struct AppModelAccountsTests {
     #expect(try await home(of: model).pendingRestore == place(1, -12))
     await model.remove(second)
     #expect(model.accounts.map(\.account) == [first, second, third])
-    #expect(backend.base.removed.isEmpty && backend.log.doubled.isEmpty)
+    #expect(backend.base.removed.isEmpty && backend.doubled.isEmpty)
   }
 
   @Test func theQuestionBeforeARemovalNamesWhatIsLost() async throws {

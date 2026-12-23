@@ -8,9 +8,7 @@ struct AccountsSection: View {
   var body: some View {
     Section {
       ForEach(app.accounts) { entry in
-        AccountRow(entry: entry, pictures: app.pictures, isShown: entry.account == app.tabs?.session.account) {
-          Task { await app.askToRemove(entry.account) }
-        }
+        AccountRow(entry: entry, app: app)
       }
       Button("Add an account") { app.add() }
         .accessibilityIdentifier("settings.addAccount")
@@ -24,15 +22,13 @@ struct AccountsSection: View {
 
 private struct AccountRow: View {
   let entry: AccountListEntry
-  let pictures: AccountPictures
-  let isShown: Bool
-  let remove: () -> Void
+  let app: AppModel
   @ScaledMetric(relativeTo: .body) private var size = 40.0
 
   var body: some View {
     HStack(spacing: 12) {
       HStack(spacing: 12) {
-        AccountPicture(entry: entry, pictures: pictures, size: size)
+        AccountPicture(entry: entry, pictures: app.pictures, size: size)
         VStack(alignment: .leading, spacing: 2) {
           Text(verbatim: entry.title).lineLimit(1)
           Text(verbatim: AccountPreview.shortKey(entry.account))
@@ -41,18 +37,24 @@ private struct AccountRow: View {
           if !entry.canWrite { Text("Read-only").font(.caption).foregroundStyle(.secondary) }
         }
         Spacer(minLength: 0)
-        if isShown {
+        if entry.account == app.tabs?.session.account {
           Image(systemName: "checkmark").foregroundStyle(.tint).accessibilityLabel("Shown now")
         }
       }
       .accessibilityElement(children: .combine)
       .accessibilityIdentifier("settings.account")
-      // A borderless button: in a form, a plain one makes the whole row its tap target.
-      Button(role: .destructive, action: remove) {
-        Label("Remove \(entry.title)", systemImage: "minus.circle.fill").labelStyle(.iconOnly)
+      if app.changing == entry.account {
+        ProgressView()
+      } else {
+        // A borderless button: in a form, a plain one makes the whole row its tap target.
+        Button(role: .destructive) {
+          Task { await app.askToRemove(entry.account) }
+        } label: {
+          Label("Remove \(entry.title)", systemImage: "minus.circle.fill").labelStyle(.iconOnly)
+        }
+        .buttonStyle(.borderless)
+        .accessibilityIdentifier("settings.removeAccount")
       }
-      .buttonStyle(.borderless)
-      .accessibilityIdentifier("settings.removeAccount")
     }
   }
 }

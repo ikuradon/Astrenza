@@ -151,7 +151,7 @@ The first thing after the first release. An account opened with an npub stays re
 - A switch shows Home; the screens that were pushed are not kept. When a second account is tapped during a switch, the
   one tapped last is shown.
 - What a tap is still doing when its account is left, such as a follow waiting for the relays, is finished behind the
-  next account's screen. Going back to the account waits for it.
+  next account's screen. Going back to the account waits for it, with a spinner on the picture.
 - What an account wrote is sent while another one is shown, and after a launch too.
 - In the menu, accounts with the same name also show their keys.
 - Removing the account shown opens the next one on the list, or the entry screen when none is left. When the Keychain
