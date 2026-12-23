@@ -51,16 +51,20 @@ struct OutboxWork {
     case publish(VerifiedEvent, call: Int)
     case retry(EventID, call: Int)
     case discard(EventID, call: Int)
+    case sendAll(call: Int)
     case input(OutboxMachine.Input)
   }
 
   /// The entries of an earlier run were read from the store.
   var isRestored = false
-  /// The `publish`, `retry` and `discard` calls waiting for their turn, by number.
+  /// The `publish`, `retry`, `discard` and `sendOutbox` calls waiting for their turn, by number.
   var calls: [Int: CheckedContinuation<Void, any Error>] = [:]
   /// The `publish` call being carried out: `stop()` leaves it to say itself whether its event was stored.
   var running: Int?
   var lastCall = 0
+  /// The account is not shown (`sendOutbox`): the user can be asked nothing. Its calls wait here until all is sent.
+  var isUnattended = false
+  var senders: [Int] = []
   /// The lookups of relay lists, and the entry each is for.
   var lists = ProfileLookups(kind: RelayLists.relayListKind, prefix: "outbox-lists-")
   var listsFor: [Int: EventID] = [:]
@@ -102,7 +106,7 @@ extension Sync {
 
   /// Queues the call's work and waits until it was done. The queue is handled by a pump of its own: a caller that
   /// started the pump would return only once everything queued behind it was handled as well.
-  private func outboxCall(_ work: (Int) -> OutboxWork.Item) async throws {
+  func outboxCall(_ work: (Int) -> OutboxWork.Item) async throws {
     guard !stopped else { throw PublishError.stopped }
     outboxWork.lastCall += 1
     let number = outboxWork.lastCall
@@ -111,7 +115,7 @@ extension Sync {
     try await withCheckedThrowingContinuation { outboxWork.calls[number] = $0 }
   }
 
-  private func answer(_ call: Int, _ result: Result<Void, PublishError> = .success(())) {
+  func answer(_ call: Int, _ result: Result<Void, PublishError> = .success(())) {
     outboxWork.calls.removeValue(forKey: call)?.resume(with: result.mapError { $0 })
   }
 
@@ -145,6 +149,11 @@ extension Sync {
         try? await discard([entry], deletion: localDeletion(of: entry.event))
       }
       answer(call)
+    case .sendAll(let call):
+      outboxWork.isUnattended = true
+      outboxWork.senders.append(call)
+      await restoreOutbox()
+      answerSenders()
     case .input(let input): await feedOutbox(input)
     }
   }
@@ -251,6 +260,7 @@ extension Sync {
     guard !stopped else { return }
     state.outbox = outbox.entries.mapValues(OutboxItem.init)
     await releaseQuerySessions()
+    answerSenders()
   }
 
   /// Runs the command, and returns what the machine learns from it at once.

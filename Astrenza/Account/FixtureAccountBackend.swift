@@ -114,14 +114,22 @@ import TimelineSources
     }
 
     func entry(for account: PublicKey) async -> AccountListEntry {
-      AccountListEntry(account: account, canWrite: (try? keys.hasKey(for: account)) ?? false)
+      let profile = try? store(for: account).events(matching: Filter(authors: [account], kinds: [0], limit: 1)).first
+      let metadata = profile.flatMap(ProfileMetadata.init(event:))
+      return AccountListEntry(
+        account: account, name: metadata?.shownName, picture: metadata?.picture,
+        canWrite: (try? keys.hasKey(for: account)) ?? false, drafts: texts.count(of: account))
     }
 
     func removeAccount(_ account: PublicKey) throws(AccountKeyError) {
       try keys.remove(for: account)
       accounts.removeAll { $0 == account }
+      if currentAccount == account { currentAccount = nil }
       stores[account] = nil
       positions[account] = nil
+      saved[account] = nil
+      texts.removeAll(of: account)
+      muted.removeAll(of: account)
     }
 
     func resolve(_ entry: String) async throws(AccountEntry.Failure) -> PublicKey {
