@@ -13,14 +13,24 @@ import SyncCore
 /// Accounts in memory: the syncs it made, the settings saved, and a network path stream the test feeds.
 @MainActor
 final class FakeBackend: AccountBackend {
-  var currentAccount: PublicKey?
+  var currentAccount: PublicKey? {
+    didSet { if let currentAccount, !accounts.contains(currentAccount) { accounts.append(currentAccount) } }
+  }
+  var accounts: [PublicKey] = []
+  /// What `entry(for:)` says; an account without one here is listed by its key alone.
+  var entries: [PublicKey: AccountListEntry] = [:]
+  private(set) var removed: [PublicKey] = []
   var keys: any AccountKeyStore = InMemoryAccountKeyStore()
   var texts = MemoryComposerDrafts()
   var nip05 = FakeNIP05()
   var saved: [PublicKey: SyncSettings] = [:]
   var failSaving = false
   var failMakingSync = false
+  /// The next syncs send their outbox until `FakeSync.finishOutbox()`, as one whose relays do not answer.
+  var holdOutboxes = false
   private(set) var syncs: [FakeSync] = []
+  /// The account of each sync of `syncs`.
+  private(set) var syncAccounts: [PublicKey] = []
   private(set) var discarded: [PublicKey] = []
   /// The store the Home timeline reads (`timelineStore(for:)`).
   var timelineStore: any EventStore & Sendable = InMemoryStore()
@@ -35,6 +45,20 @@ final class FakeBackend: AccountBackend {
   var holdLookups = false
   private var heldLookups: [CheckedContinuation<Void, Never>] = []
   var heldLookupCount: Int { heldLookups.count }
+
+  func entry(for account: PublicKey) async -> AccountListEntry {
+    entries[account] ?? AccountListEntry(account: account)
+  }
+
+  func removeAccount(_ account: PublicKey) throws(AccountKeyError) {
+    try keys.remove(for: account)
+    accounts.removeAll { $0 == account }
+    if currentAccount == account { currentAccount = nil }
+    texts.removeAll(of: account)
+    muted.removeAll(of: account)
+    removed.append(account)
+    events.append("remove")
+  }
 
   func resolve(_ entry: String) async throws(AccountEntry.Failure) -> PublicKey {
     let answer = nip05
@@ -67,8 +91,9 @@ final class FakeBackend: AccountBackend {
   func makeSync(account: PublicKey, settings: SyncSettings) throws -> any AccountSync {
     events.append("make")
     if failMakingSync { throw CocoaError(.fileReadUnknown) }
-    let sync = FakeSync()
+    let sync = FakeSync(holdsOutbox: holdOutboxes)
     syncs.append(sync)
+    syncAccounts.append(account)
     return sync
   }
 

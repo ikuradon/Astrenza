@@ -51,6 +51,9 @@ protocol AccountSync: AnyObject, Sendable {
   /// An event no relay took starts over, or is dropped.
   func retry(_ id: EventID) async
   func discard(_ id: EventID) async
+  /// Only sends what the account wrote, for an account that is not shown: no discovery, no home sync, nothing else read.
+  /// Returns once nothing is left that it could send, or after `stop()`.
+  func sendOutbox() async
   /// A relay others find the author's posts on.
   func relayHint(for author: PublicKey) async -> RelayURL?
   /// The account's newest follow list, asked from its relays now, for a change to it.
@@ -77,6 +80,7 @@ extension AccountSync {
   func publish(_ event: Event) async throws { throw PublishError.stopped }
   func retry(_ id: EventID) async {}
   func discard(_ id: EventID) async {}
+  func sendOutbox() async {}
   func relayHint(for author: PublicKey) async -> RelayURL? { nil }
   func followList() async -> FollowListAnswer { .unknown }
   func setSigner(_ signer: (any EventSigner)?) async {}
@@ -97,12 +101,21 @@ extension AccountSync {
   }
 }
 
-/// Where the accounts live: the current account, one store per account (its settings with it), the NIP-05 lookups,
-/// the syncs, and the lifecycle and network path sources they follow.
+/// Where the accounts live: the list of accounts and the current one, one store per account (its settings with it), the
+/// NIP-05 lookups, the syncs, and the lifecycle and network path sources they follow. A store is opened for an account on
+/// the list or one a sync was made for (the entry screen looks it up); for any other one, `AccountNotListed`.
 @MainActor
 protocol AccountBackend: AnyObject {
-  /// The account the app opens with; nil until one was confirmed on the entry screen.
+  /// The account the app opens with; nil until one was confirmed on the entry screen. Setting one puts it on the list.
   var currentAccount: PublicKey? { get set }
+  /// The accounts of this device, in the order they were added.
+  var accounts: [PublicKey] { get }
+  /// What the list of accounts says of one, from what is stored.
+  func entry(for account: PublicKey) async -> AccountListEntry
+  /// Takes the account off this device: its key, then its place on the list, then its store with everything in it.
+  /// Nothing happens when the Keychain refuses. Its session and its outbox sender must have stopped. No account is the
+  /// current one after it was removed.
+  func removeAccount(_ account: PublicKey) throws(AccountKeyError)
   /// The key an entry names (an npub, an nprofile or a NIP-05 address).
   func resolve(_ entry: String) async throws(AccountEntry.Failure) -> PublicKey
   /// The account's saved sync settings, or the defaults.
@@ -126,6 +139,23 @@ protocol AccountBackend: AnyObject {
   func networkPaths() -> AsyncStream<NetworkPathStatus>
   /// The resolvers of a home timeline on `sync` (decision 0002, "Resolvers"); nil: rows show stored profiles only.
   func makeResolvers(for sync: any AccountSync) -> Resolvers?
+}
+
+/// The account is neither on the list nor being looked up: it was removed, and its store is not made again.
+struct AccountNotListed: Error {}
+
+/// An account of this device as the list of accounts shows it.
+struct AccountListEntry: Identifiable, Hashable, Sendable {
+  let account: PublicKey
+  var name: String?
+  var picture: String?
+  /// Its key is on this device.
+  var canWrite = false
+  /// What it wrote and no relay took yet, what no relay took at all, and the texts not posted.
+  var waiting = 0
+  var failed = 0
+  var drafts = 0
+  var id: PublicKey { account }
 }
 
 /// Where a text that was not posted stays, one per place and account.

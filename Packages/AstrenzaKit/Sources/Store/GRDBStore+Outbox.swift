@@ -107,11 +107,13 @@ public enum DraftPlace: Hashable, Sendable {
   /// The settings group the draft is kept in.
   var settingsName: String {
     switch self {
-    case .newPost: "draft/new"
-    case .reply(let id): "draft/reply/" + id.hex
-    case .quote(let id): "draft/quote/" + id.hex
+    case .newPost: Self.settingsPrefix + "new"
+    case .reply(let id): Self.settingsPrefix + "reply/" + id.hex
+    case .quote(let id): Self.settingsPrefix + "quote/" + id.hex
     }
   }
+
+  static let settingsPrefix = "draft/"
 }
 
 // The composer's drafts, one `account_settings` row per account and place.
@@ -130,6 +132,15 @@ extension GRDBStore {
   public func draft(at place: DraftPlace, account: PublicKey) throws -> String? {
     try accountSettings(name: place.settingsName, account: account)
       .map { try JSONDecoder().decode(Draft.self, from: $0).text }
+  }
+
+  /// How many drafts are kept, whatever their places.
+  public func draftCount(account: PublicKey) throws -> Int {
+    try database.read { db in
+      try Int.fetchOne(
+        db, sql: "SELECT COUNT(*) FROM account_settings WHERE account = ? AND name LIKE ?",
+        arguments: [account.hex, DraftPlace.settingsPrefix + "%"]) ?? 0
+    }
   }
 
   public func removeDraft(at place: DraftPlace, account: PublicKey) throws {

@@ -10,24 +10,38 @@ import Sync
 import TimelineSources
 
 /// The production accounts: one GRDB store per account in Application Support (kept out of backups), the current
-/// account and every account once confirmed in the user defaults, the sync over URLSession, and the system lifecycle
-/// and network path. Only a confirmed account keeps its store: a lookup that was not confirmed deletes its own, and the
-/// stores a lookup left behind (the app quit during it) are deleted at the next launch.
+/// account and the list of accounts in the user defaults, the sync over URLSession, and the system lifecycle and network
+/// path. Only an account on the list keeps its store: a lookup that was not confirmed deletes its own, and so does
+/// removing an account. What the app left behind when it quit during either is deleted at the next launch.
 @MainActor
 final class LiveAccountBackend: AccountBackend {
   static let currentAccountKey = "currentAccount"
+  /// The list of accounts, in the order they were added. Earlier versions kept the accounts ever confirmed under it.
   static let confirmedAccountsKey = "confirmedAccounts"
 
   private let defaults: UserDefaults
   private let directory: URL
   private let resolver = URLSessionNIP05Resolver(userAgent: RelayPoolConfiguration(seed: 0).userAgent)
   private var stores: [PublicKey: GRDBStore] = [:]
+  /// Accounts a sync was made for before they were on the list: the entry screen looks them up.
+  private var lookedUp: Set<PublicKey> = []
+  private let environment: (GRDBStore) -> SyncEnvironment
+  private let paths: any NetworkPathSource
   let lifecycle: any ApplicationLifecycleSource = SystemApplicationLifecycleSource()
-  let keys: any AccountKeyStore = KeychainKeyStore()
+  let keys: any AccountKeyStore
 
-  init(defaults: UserDefaults = .standard, directory: URL = LiveAccountBackend.defaultDirectory) {
+  /// `environment`: the sockets and the clocks of the syncs.
+  init(
+    defaults: UserDefaults = .standard, directory: URL = LiveAccountBackend.defaultDirectory,
+    keys: any AccountKeyStore = KeychainKeyStore(),
+    environment: @escaping (GRDBStore) -> SyncEnvironment = { .live(store: $0) },
+    paths: any NetworkPathSource = SystemNetworkPathSource()
+  ) {
     self.defaults = defaults
     self.directory = directory
+    self.keys = keys
+    self.environment = environment
+    self.paths = paths
     removeUnconfirmedStores()
   }
 
@@ -61,25 +75,61 @@ final class LiveAccountBackend: AccountBackend {
   var currentAccount: PublicKey? {
     get { defaults.string(forKey: Self.currentAccountKey).flatMap(PublicKey.init(hex:)) }
     set {
+      let known = accounts
+      keep(newValue.map { known.contains($0) ? known : known + [$0] } ?? known)
       defaults.set(newValue?.hex, forKey: Self.currentAccountKey)
-      if let newValue {
-        defaults.set(Array(confirmedAccounts.union([newValue.hex])).sorted(), forKey: Self.confirmedAccountsKey)
-      }
     }
   }
 
-  /// The hex keys of the accounts ever confirmed (the current one among them): their stores stay on the device.
-  var confirmedAccounts: Set<String> {
-    var accounts = Set(defaults.stringArray(forKey: Self.confirmedAccountsKey) ?? [])
-    if let current = defaults.string(forKey: Self.currentAccountKey) { accounts.insert(current) }
+  var accounts: [PublicKey] {
+    var accounts = (defaults.stringArray(forKey: Self.confirmedAccountsKey) ?? []).compactMap(PublicKey.init(hex:))
+    if let current = currentAccount, !accounts.contains(current) { accounts.append(current) }
     return accounts
+  }
+
+  private func keep(_ accounts: [PublicKey]) {
+    defaults.set(accounts.map(\.hex), forKey: Self.confirmedAccountsKey)
+  }
+
+  func entry(for account: PublicKey) async -> AccountListEntry {
+    let (keys, store) = (keys, try? store(for: account))
+    return await Task.detached {
+      var entry = AccountListEntry(account: account, canWrite: (try? keys.hasKey(for: account)) ?? false)
+      guard let store else { return entry }
+      let profile = try? store.events(matching: Filter(authors: [account], kinds: [0], limit: 1)).first
+      let metadata = profile.flatMap(ProfileMetadata.init(event:))
+      (entry.name, entry.picture) = (metadata?.shownName, metadata?.picture)
+      let written = (try? store.outbox(account: account)) ?? []
+      entry.waiting = written.count { $0.status == .waiting }
+      entry.failed = written.count { $0.status == .failed }
+      entry.drafts = (try? store.draftCount(account: account)) ?? 0
+      return entry
+    }.value
+  }
+
+  /// The list is what decides: from the moment the account is off it, a crash leaves only files the next launch deletes.
+  func removeAccount(_ account: PublicKey) throws(AccountKeyError) {
+    try keys.remove(for: account)
+    let others = accounts.filter { $0 != account }
+    if currentAccount == account { currentAccount = nil }
+    keep(others)
+    deleteStore(of: account)
   }
 
   /// Deletes the store of an account that was looked up but not confirmed. Its sync must have stopped.
   func discardUnconfirmed(_ account: PublicKey) {
-    guard !confirmedAccounts.contains(account.hex) else { return }
-    stores[account] = nil
-    removeStoreFiles(named: "\(account.hex).sqlite")
+    guard !accounts.contains(account) else { return }
+    deleteStore(of: account)
+  }
+
+  /// Closed first, so that whoever still holds the store gets errors instead of writing into a deleted file.
+  private func deleteStore(of account: PublicKey) {
+    lookedUp.remove(account)
+    try? stores.removeValue(forKey: account)?.close()
+    for suffix in ["", "-journal", "-wal", "-shm"] {
+      try? FileManager.default.removeItem(
+        at: directory.appending(path: "\(account.hex).sqlite\(suffix)", directoryHint: .notDirectory))
+    }
   }
 
   func resolve(_ entry: String) async throws(AccountEntry.Failure) -> PublicKey {
@@ -95,7 +145,8 @@ final class LiveAccountBackend: AccountBackend {
   }
 
   func makeSync(account: PublicKey, settings: SyncSettings) throws -> any AccountSync {
-    Sync(account: account, settings: settings, environment: .live(store: try store(for: account)))
+    if !accounts.contains(account) { lookedUp.insert(account) }
+    return Sync(account: account, settings: settings, environment: environment(try store(for: account)))
   }
 
   func timelineStore(for account: PublicKey) throws -> any EventStore & Sendable {
@@ -112,12 +163,14 @@ final class LiveAccountBackend: AccountBackend {
   func mutes(for account: PublicKey) throws -> any DeviceMutes { try store(for: account) }
 
   func networkPaths() -> AsyncStream<NetworkPathStatus> {
-    SystemNetworkPathSource().statuses()
+    paths.statuses()
   }
 
-  /// The account's store, opened once per launch.
+  /// The account's store, opened once per launch. Its file is made when missing, so only for an account on the list or
+  /// one being looked up: a read that comes after the account was removed must not bring an empty one back.
   func store(for account: PublicKey) throws -> GRDBStore {
     if let store = stores[account] { return store }
+    guard lookedUp.contains(account) || accounts.contains(account) else { throw AccountNotListed() }
     try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
     var excluded = URLResourceValues()
     excluded.isExcludedFromBackup = true
@@ -129,22 +182,16 @@ final class LiveAccountBackend: AccountBackend {
     return store
   }
 
-  /// The stores, with their journals, of the accounts not confirmed. Only files named for a key are touched.
+  /// The stores, with their journals, of the accounts not on the list. Only files named for a key are touched.
   private func removeUnconfirmedStores() {
     let names = (try? FileManager.default.contentsOfDirectory(atPath: directory.path(percentEncoded: false))) ?? []
-    let confirmed = confirmedAccounts
+    let listed = Set(accounts.map(\.hex))
     for name in names {
       let hex = String(name.prefix(64))
-      guard name.dropFirst(64).hasPrefix(".sqlite"), PublicKey(hex: hex)?.hex == hex, !confirmed.contains(hex) else {
+      guard name.dropFirst(64).hasPrefix(".sqlite"), PublicKey(hex: hex)?.hex == hex, !listed.contains(hex) else {
         continue
       }
       try? FileManager.default.removeItem(at: directory.appending(path: name, directoryHint: .notDirectory))
-    }
-  }
-
-  private func removeStoreFiles(named name: String) {
-    for suffix in ["", "-journal", "-wal", "-shm"] {
-      try? FileManager.default.removeItem(at: directory.appending(path: name + suffix, directoryHint: .notDirectory))
     }
   }
 }

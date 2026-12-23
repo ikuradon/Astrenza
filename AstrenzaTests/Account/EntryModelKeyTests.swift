@@ -88,4 +88,19 @@ struct EntryModelKeyTests {
     keys.unlock()
     #expect(try keys.hasKey(for: Self.account) == false)
   }
+
+  @Test func anAccountOfThisDeviceOpensWithoutTheKeyTheKeychainRefuses() async throws {
+    backend.accounts = [Self.account]
+    backend.keys = LockableKeyStore(locked: true)
+    var opened: [PublicKey] = []
+    let model = EntryModel(backend: backend, openListed: { opened.append($0) }, confirmed: { _ in })
+    model.text = Self.nsec
+    await model.lookUp()
+    await model.confirm()
+    #expect(model.keyRefused && opened.isEmpty)
+    #expect(model.status == .listed(AccountListEntry(account: Self.account)))
+    await model.confirm(readOnly: true)
+    #expect(opened == [Self.account])
+    #expect(backend.syncs.isEmpty)
+  }
 }

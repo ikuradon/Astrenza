@@ -7,14 +7,18 @@ import SyncCore
 
 /// The entry screen: one field for an npub, a private key or a NIP-05 address, a lookup that runs discovery for the
 /// account it names, and the confirmation that starts the account, which can write when a key was entered. The key is
-/// taken out of the field as soon as it is whole, and saved only with the confirmation. Nothing here logs the entry, the
-/// key or the address.
+/// taken out of the field as soon as it is whole, and saved only with the confirmation. An account of this device is not
+/// looked up again, which would be a second sync on its store: the screen offers to open it. Nothing here logs the entry,
+/// the key or the address.
 @MainActor @Observable
 final class EntryModel {
   enum Stage: Equatable {
     case editing
     case resolving
     case discovering
+    case listed(AccountListEntry)
+    /// Confirmed: the account opens once the one before it was left, which may take some seconds.
+    case opening
     case failed(EntryProblem)
   }
 
@@ -24,6 +28,9 @@ final class EntryModel {
     case resolving
     case discovering(DiscoveryMachine.Phase?)
     case found(AccountSummary)
+    /// The account is on this device already.
+    case listed(AccountListEntry)
+    case opening
     case failed(EntryProblem)
   }
 
@@ -52,10 +59,18 @@ final class EntryModel {
   /// Stops the dropped discoveries and then discards their stores; a new session waits for it.
   @ObservationIgnored private var discarding: Task<Void, Never>?
   @ObservationIgnored private let backend: any AccountBackend
+  @ObservationIgnored private let shownWriter: () -> AccountWriter?
+  @ObservationIgnored private let openListed: (PublicKey) async -> Void
   @ObservationIgnored private let confirmed: (AccountSession) async -> Void
 
-  init(backend: any AccountBackend, confirmed: @escaping (AccountSession) async -> Void) {
+  /// `shownWriter`: the writer of the account shown behind this screen. `openListed`: opens an account of this device.
+  init(
+    backend: any AccountBackend, shownWriter: @escaping () -> AccountWriter? = { nil },
+    openListed: @escaping (PublicKey) async -> Void = { _ in }, confirmed: @escaping (AccountSession) async -> Void
+  ) {
     self.backend = backend
+    self.shownWriter = shownWriter
+    self.openListed = openListed
     self.confirmed = confirmed
   }
 
@@ -63,6 +78,8 @@ final class EntryModel {
     switch stage {
     case .editing: return .editing
     case .resolving: return .resolving
+    case .listed(let entry): return .listed(entry)
+    case .opening: return .opening
     case .failed(let problem): return .failed(problem)
     case .discovering:
       guard let state = session?.state.discovery else { return .discovering(nil) }
@@ -87,9 +104,12 @@ final class EntryModel {
     guard key != nil || !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return false }
     switch stage {
     case .editing, .failed: return true
-    case .resolving, .discovering: return false
+    case .resolving, .discovering, .listed, .opening: return false
     }
   }
+
+  /// Nothing can be entered or cancelled any more.
+  var isOpening: Bool { stage == .opening }
 
   /// The paste button's strings: the first one replaces the field.
   func paste(_ strings: [String]) {
@@ -100,7 +120,13 @@ final class EntryModel {
   /// Forgets the private key entered, and what was looked up for it.
   func clearKey() { reset() }
 
-  /// Resolves the entry, then runs discovery for the account on its own store.
+  /// Forgets everything entered and looked up: the screen closes.
+  func clear() {
+    text = ""
+    reset()
+  }
+
+  /// Resolves the entry, then runs discovery for the account on its own store, unless it is on this device already.
   func lookUp() async {
     guard canLookUp else { return }
     lookups += 1
@@ -118,6 +144,15 @@ final class EntryModel {
       return
     }
     guard lookup == lookups else { return }
+    if backend.accounts.contains(account) {
+      let entry = await backend.entry(for: account)
+      if lookup == lookups { stage = .listed(entry) }
+    } else {
+      await discover(account, for: lookup)
+    }
+  }
+
+  private func discover(_ account: PublicKey, for lookup: Int) async {
     if let discarding {
       await discarding.value
       guard lookup == lookups else { return }
@@ -135,13 +170,14 @@ final class EntryModel {
     await session.start()
   }
 
-  /// Hands the discovered session over to the app, after its key was saved. When the Keychain refuses the key, the
-  /// account stays here, to try again or to open it `readOnly`.
+  /// Hands the discovered session over to the app, or has the account of this device opened, after its key was saved. When
+  /// the Keychain refuses the key, the account stays here, to try again or to open it `readOnly`: without this key.
   func confirm(readOnly: Bool = false) async {
+    if case .listed(let entry) = stage { return await open(entry, with: readOnly ? nil : key) }
     guard case .found = status, let session else { return }
     let key = readOnly ? nil : key
     // Handed over before the first wait: a second tap finds nothing to confirm.
-    (self.session, self.key, stage) = (nil, nil, .editing)
+    (self.session, self.key, stage) = (nil, nil, .opening)
     if let key {
       do {
         try await session.writer.addKey(key)
@@ -152,6 +188,32 @@ final class EntryModel {
     }
     keyRefused = false
     await confirmed(session)
+    if isOpening { stage = .editing }
+  }
+
+  private func open(_ entry: AccountListEntry, with key: SecretKey?) async {
+    guard backend.accounts.contains(entry.account) else {
+      // It was removed meanwhile: a key saved now would stay without an account that shows or removes it.
+      stage = .editing
+      return await lookUp()
+    }
+    (self.key, stage) = (nil, .opening)
+    if let key {
+      do {
+        // Through the writer of the account shown, whose running session can write at once.
+        if let writer = shownWriter(), writer.account == entry.account {
+          try await writer.addKey(key)
+        } else {
+          try backend.keys.save(key, for: entry.account)
+        }
+      } catch {
+        (self.key, stage, keyRefused) = (key, .listed(entry), true)
+        return
+      }
+    }
+    keyRefused = false
+    await openListed(entry.account)
+    if isOpening { stage = .editing }
   }
 
   /// A changed entry drops the private key, the lookup and the discovery it started, and that account's store unless it

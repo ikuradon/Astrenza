@@ -15,7 +15,8 @@ import StoreCore
 /// - Offline or in the background nothing is sent, and what was on its way is taken back without counting an attempt.
 ///   Back online, entries no relay took are tried at once. A send without a socket waits for one and costs no attempt
 ///   either.
-/// - While the relay asks the user something (AUTH), a send there waits for the answer up to `questionLimit`.
+/// - While the relay asks the user something (AUTH), a send there waits for the answer up to `questionLimit`. Where the
+///   user would have to answer and nobody can ask them (`unanswerable`), it is an attempt, and this run makes no other.
 ///
 /// Waits are kept as wall times, which survive a relaunch; the limits of a running send are monotonic.
 public struct OutboxMachine: Hashable, Sendable {
@@ -32,43 +33,6 @@ public struct OutboxMachine: Hashable, Sendable {
   public static let newSessions = 2
   /// The most of a relay's reason that is kept, in Unicode scalars: one character can be megabytes of marks.
   public static let reasonLimit = 200
-
-  public enum Input: Hashable, Sendable {
-    /// The stored entries of an earlier run.
-    case restored([OutboxEntry])
-    case added(OutboxEntry)
-    /// Every relay of the entry (the answer to `plan`): those it has keep their state.
-    case planned(EventID, [RelayURL])
-    case answered(RelayURL, EventID, accepted: Bool, reason: RelayReason)
-    /// A `send` found no socket.
-    case noSocket(RelayURL, EventID)
-    /// How a relay a send runs on stands: once when the send went to its session, then with every change.
-    case status(RelayURL, RelayStatus.Link, asksUser: Bool)
-    /// The shell closed the relay's session, whoever used it.
-    case sessionClosed(RelayURL)
-    /// The app is in the foreground with a network path.
-    case online(Bool)
-    /// Try again: a failed entry starts over.
-    case retry(EventID)
-    /// Entries the store no longer has (discarded, or deleted by a newer event): nothing of them is sent any more.
-    case dropped([EventID])
-    case timer
-  }
-
-  public enum Command: Hashable, Sendable {
-    /// Send the entry's event on the relay's session, or open one. Without a socket: `noSocket`.
-    case send(EventID, RelayURL)
-    /// The pool must not send the event there any more, nor again after a reconnect.
-    case withdraw(EventID, RelayURL)
-    /// Find the relays of the people the entry is for: `planned`.
-    case plan(EventID)
-    /// Store the entry's new state.
-    case save(OutboxEntry)
-    /// The entry is done.
-    case remove(EventID)
-    case scheduleTimer(at: Instant)
-    case cancelTimer
-  }
 
   private struct Send: Hashable, Sendable {
     let id: EventID
@@ -88,6 +52,8 @@ public struct OutboxMachine: Hashable, Sendable {
   private var standings: [RelayURL: Standing] = [:]
   /// Relays that had no socket, with the time they are tried again at the latest.
   private var socketWaits: [RelayURL: Instant] = [:]
+  /// Sends that need the user, whom this run cannot ask: a later one may.
+  private var unanswerable: Set<Send> = []
   /// Entries whose relays are being looked up.
   private var planning: Set<EventID> = []
   private var timer: Instant?
@@ -109,13 +75,22 @@ public struct OutboxMachine: Hashable, Sendable {
 
   public var waitsForSocket: Bool { !socketWaits.isEmpty }
 
+  /// Something may still go out in this run: an entry waits for its people's relays, or for a relay that does not need
+  /// the user. An entry no relay took has nothing left.
+  public var hasWork: Bool {
+    entries.values.contains { entry in
+      !entry.isPlanned || entry.relays.contains { $0.progress == .waiting && !needsUser(entry.id, on: $0.relay) }
+    }
+  }
+
   public func asksUser(_ relay: RelayURL) -> Bool { standings[relay]?.asksUser ?? false }
 
   public mutating func handle(_ input: Input, now: Instant, unixTime: Int64) -> [Command] {
     var commands: [Command] = []
     changed = []
     switch input {
-    case .answered, .noSocket, .status, .sessionClosed: heard(input, now: now, unixTime: unixTime, &commands)
+    case .answered, .unanswerable, .noSocket, .status, .sessionClosed:
+      heard(input, now: now, unixTime: unixTime, &commands)
     default: asked(input, unixTime: unixTime, &commands)
     }
     endLateSends(now: now, unixTime: unixTime, &commands)
@@ -132,6 +107,10 @@ public struct OutboxMachine: Hashable, Sendable {
 
   private func running(on relay: RelayURL) -> [Send] {
     sends.keys.filter { $0.relay == relay }.sorted(by: Self.before)
+  }
+
+  private func needsUser(_ id: EventID, on relay: RelayURL) -> Bool {
+    unanswerable.contains(Send(id: id, relay: relay))
   }
 
   private static func before(_ lhs: Send, _ rhs: Send) -> Bool { (lhs.relay, lhs.id) < (rhs.relay, rhs.id) }
@@ -170,6 +149,12 @@ extension OutboxMachine {
     switch input {
     case .answered(let relay, let id, let accepted, let reason):
       answered(Send(id: id, relay: relay), accepted: accepted, reason: reason, unixTime: unixTime)
+    case .unanswerable(let relay, let id, let reason):
+      let send = Send(id: id, relay: relay)
+      guard sends.removeValue(forKey: send) != nil else { return }
+      unanswerable.insert(send)
+      // No wait: the next try is another run's, which may be able to ask.
+      failed(send, reason: Self.shortened(reason), wait: 0, unixTime: unixTime)
     case .noSocket(let relay, let id):
       if sends.removeValue(forKey: Send(id: id, relay: relay)) != nil { socketWaits[relay] = now + Self.socketWait }
     case .status(let relay, let link, let asksUser):
@@ -221,7 +206,8 @@ extension OutboxMachine {
   }
 
   /// Refusals another try does not change. `auth-required` is one: it comes only once authentication is not possible
-  /// there or the user said no. A reason without a known prefix may be anything, so it is tried again.
+  /// there or the user said no (`unanswerable` otherwise). A reason without a known prefix may be anything, so it is
+  /// tried again.
   private static func isForGood(_ reason: RelayReason) -> Bool {
     switch reason.prefix {
     case .blocked, .invalid, .restricted, .pow, .mute, .unsupported, .authRequired: true
@@ -304,11 +290,12 @@ extension OutboxMachine {
   }
 
   /// An attempt that did not bring the event there. `reason`: the relay's words; without any, its last ones stay.
-  private mutating func failed(_ send: Send, reason: String?, unixTime: Int64) {
+  /// `wait`: the seconds to the next one, else what the attempts so far give.
+  private mutating func failed(_ send: Send, reason: String?, wait: Int64? = nil, unixTime: Int64) {
     update(send) {
       guard $0.progress == .waiting else { return }
       $0.attempts += 1
-      $0.notBefore = unixTime + Self.wait(after: $0.attempts)
+      $0.notBefore = unixTime + (wait ?? Self.wait(after: $0.attempts))
       if let reason { $0.reason = reason }
     }
   }
@@ -344,7 +331,7 @@ extension OutboxMachine {
       if !entry.isPlanned, planning.insert(entry.id).inserted { commands.append(.plan(entry.id)) }
       for relay in entry.relays where relay.progress == .waiting && Self.isDue(relay, unixTime: unixTime) {
         let send = Send(id: entry.id, relay: relay.relay)
-        guard sends[send] == nil, socketWaits[relay.relay] == nil else { continue }
+        guard sends[send] == nil, socketWaits[relay.relay] == nil, !unanswerable.contains(send) else { continue }
         sends[send] = now + (asksUser(relay.relay) ? Self.questionLimit : Self.answerLimit)
         if standings[relay.relay]?.link == .open { update(send) { $0.mayHold = true } }
         commands.append(.send(entry.id, relay.relay))
@@ -376,8 +363,9 @@ extension OutboxMachine {
     for entry in entries.values where entry.status != .failed {
       times.append(instant(entry.createdAt + Self.lifetime))
       guard online else { continue }
-      times += entry.relays.filter { $0.progress == .waiting && !isSending(entry.id, to: $0.relay) }
-        .map { socketWaits[$0.relay] ?? instant($0.notBefore) }
+      times += entry.relays.filter {
+        $0.progress == .waiting && !isSending(entry.id, to: $0.relay) && !needsUser(entry.id, on: $0.relay)
+      }.map { socketWaits[$0.relay] ?? instant($0.notBefore) }
     }
     let next = times.min()
     guard next != timer else { return }

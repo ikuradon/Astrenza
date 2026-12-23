@@ -431,6 +431,12 @@ How an event the account wrote gets to the relays (spec, "Writing", W6). `Publis
   and one whose send was cut off. A kind 5 for an entry no relay may hold is not sent: both are dropped. For one a relay may hold, the entry ends,
   and the kind 5 goes to the relays that may hold it as well as to its own. Discard removes an event no relay took. The
   timelines hear of an event dropped here by a kind 5 that is neither stored nor sent.
+- **An account that is not shown** sends through a sync of its own that runs nothing else (`Sync.sendOutbox`, the app's
+  `OutboxSender`): no discovery, no home plan, only the event's relays and the index relays for missing lists. It ends
+  when nothing is left that it could send; events no relay took do not keep it. Nobody can be asked there, so
+  `auth-required:` is final only where the user said no before. Anywhere else it is an attempt, the run makes no other,
+  and the account's next sync tries at once. Which relays are answered without a question does not change. An account
+  never has two syncs: the sender has stopped before the account opens, and the session before its sender starts.
 
 ### Timeline
 
