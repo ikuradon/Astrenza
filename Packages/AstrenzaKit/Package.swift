@@ -4,7 +4,8 @@ import PackageDescription
 
 let crypto: [Target.Dependency] = [
   .product(name: "P256K", package: "swift-secp256k1"),
-  .product(name: "Crypto", package: "swift-crypto"),
+  // It brings the module `Crypto` along. Named beside it, the product `Crypto` is a framework without a binary in
+  // Xcode's build of the app, which then does not link.
   .product(name: "CryptoExtras", package: "swift-crypto"),
 ]
 

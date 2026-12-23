@@ -24,6 +24,8 @@ GitHub).
   verifies messages of any length, so every BIP-340 vector runs through it.
 - swift-crypto gives the CryptoKit API on Linux too (backed by BoringSSL there, by CryptoKit on Apple platforms), so
   the pure targets stay testable in the Linux job (decision 0002, R2), unlike CryptoKit itself.
+- Our targets name the product `CryptoExtras` only; the module `Crypto` comes with it. With both products named, Xcode
+  makes `Crypto` a framework of its own and leaves the product of that name without a binary: the app does not link.
 - `CryptoExtras` runs on BoringSSL everywhere, so the app carries BoringSSL's code too and its first build takes longer.
   The alternatives were ciphers written by hand, which we do not do, and CommonCrypto, which has no ChaCha20 and is not
   on Linux.
