@@ -134,11 +134,16 @@ actor FakeSync: AccountSync {
     heldFills = []
   }
 
-  /// The note lookups asked for, with whether a tap allowed the full plan; every note fails.
+  /// The note lookups asked for, with whether a tap allowed the full plan; every note but `heldNotes` fails.
   private(set) var noteLookups: [(ids: [EventID], tapped: Bool)] = []
+  var heldNotes: [Event] = []
   func lookUpNotes(_ ids: [EventID], hints: [EventID: NoteHints], tapped: Bool) -> NoteLookupResult {
     noteLookups.append((ids, tapped))
-    return NoteLookupResult(failed: Set(ids))
+    let held = heldNotes.filter { ids.contains($0.id) }
+    answerStore?.add(held)
+    if !held.isEmpty { store(held) }
+    let found = Set(held.map(\.id))
+    return NoteLookupResult(found: found, failed: Set(ids).subtracting(found))
   }
 
   /// The authors whose profiles were asked for, one entry a lookup, and the profiles the relays hold.
@@ -167,6 +172,8 @@ actor FakeSync: AccountSync {
   var messageRelays: [PublicKey: [RelayURL]] = [:]
   /// When set, each query waits for `finishQueries()` before it answers.
   var holdQueries = false
+  /// The same for the queries that ask for no posts: a person's lists.
+  var holdListQueries = false
   /// Questions where people take messages wait for `releaseLookUps()`.
   var holdLookUps = false
   var heldLookUps: [CheckedContinuation<Void, Never>] = []
@@ -193,10 +200,10 @@ actor FakeSync: AccountSync {
   private func answer(_ spec: QuerySpec, _ continuation: AsyncStream<QueryUpdate>.Continuation) async {
     let relay = spec.asksAgain ? spec.relays?.first : nil
     if spec.search != nil { for found in searchFinds { continuation.yield(.found(found)) } }
-    if holdQueries || relay.map({ inbox[$0]?.isSlow ?? false }) ?? false {
+    let posts = spec.kinds.contains(1)
+    if holdQueries || (holdListQueries && !posts) || relay.map({ inbox[$0]?.isSlow ?? false }) ?? false {
       await withCheckedContinuation { heldQueries.append($0) }
     }
-    let posts = spec.kinds.contains(1)
     var answer = QueryAnswer()
     if let relay {
       answer = inboxAnswer(spec, relay)
@@ -233,7 +240,7 @@ actor FakeSync: AccountSync {
   }
 
   func finishQueries() {
-    holdQueries = false
+    (holdQueries, holdListQueries) = (false, false)
     for waiter in heldQueries { waiter.resume() }
     heldQueries = []
   }

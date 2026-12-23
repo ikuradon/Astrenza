@@ -122,6 +122,7 @@ extension HomeTimelineSource {
     switch action {
     case .expandBio(let open): profile?.actions?(.expandBio(open))
     case .showTab(let tab): profile?.actions?(.showTab(tab))
+    case .showPins: profile?.actions?(.showPins)
     case .load, .revealPost, .revealQuote: break
     }
   }
@@ -132,7 +133,9 @@ extension HomeTimelineSource {
   /// row is the anchor. Without it the first batch would append, and every later one, newer, would wait under R11
   /// below the header, on screen in a list that cannot scroll.
   public func beginEndFill() {
-    guard var state = profile, rows.allSatisfy({ order($0.id) == nil }), materializer.order.isEmpty else { return }
+    guard var state = profile, materializer.order.isEmpty,
+      rows.allSatisfy({ order($0.id) == nil || $0.id == Self.pinRowID })
+    else { return }
     state.endFill = .running
     profile = state
   }

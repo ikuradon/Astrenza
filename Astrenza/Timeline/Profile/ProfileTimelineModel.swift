@@ -63,6 +63,8 @@ final class ProfileTimelineModel {
   @ObservationIgnored var endsReceived = 0
   @ObservationIgnored var endsHandled = 0
   @ObservationIgnored var refreshing: Task<Void, Never>?
+  /// Pushes the other pinned posts on the stack this profile is on (`AccountTabsModel`).
+  @ObservationIgnored var openPins: () -> Void = {}
 
   static let readProblem = String(localized: "The posts could not be read from this device's store.")
 
@@ -86,9 +88,11 @@ final class ProfileTimelineModel {
   var shown: HomeTimelineSource? { tab == .posts ? posts : replies }
   var lists: [HomeTimelineSource] { [posts, replies].compactMap(\.self) }
 
-  /// The header's profile and follow count and the author's relay list: one page, no coverage (a lookup).
+  /// The header's profile and follow count, the author's relay list and their pinned posts: one page, no coverage (a
+  /// lookup).
   static func listsSpec(_ author: PublicKey) -> QuerySpec {
-    QuerySpec(authors: [author], kinds: [0, 3, RelayLists.relayListKind], pages: 1, recordsCoverage: false)
+    QuerySpec(
+      authors: [author], kinds: [0, 3, RelayLists.relayListKind, PinList.kind], pages: 1, recordsCoverage: false)
   }
 
   func run() async {
@@ -108,11 +112,13 @@ final class ProfileTimelineModel {
     let rules = session.mutes.rules
     let feed = ProfileFeed(store: inputs.store, subject: subject, mutes: rules)
     let (header, page) = await readStored(feed, sync: inputs.sync)
+    let pins = author == nil ? nil : try? await feed.pins()
     guard !Task.isCancelled else { return }
     let made = (author == nil ? [.posts] : ProfileListTab.allCases).map {
       makeList($0, header: header, page: page, feed: feed, mutes: rules)
     }
     (posts, replies, self.feed, sync) = (made[0], made.dropFirst().first, feed, inputs.sync)
+    if let pins { posts?.setPins(pins) }
     // They may have changed during the reads.
     if session.mutes.rules.version > rules.version { setMutes(session.mutes.rules) }
     // The first frame shows the end row loading while the newest query runs (and fills an empty list).
@@ -147,6 +153,8 @@ final class ProfileTimelineModel {
   /// post) fills its cards as context, never as a post.
   private func show(_ batch: [Event]) async {
     guard let feed else { return }
+    // First: a pinned post that was deleted makes way for the next one, and its row never says "deleted".
+    if changesPins(batch) { await readPins() }
     let (coverage, olderUntil, read) = (coverage, olderUntil, storedBelow?.createdAt ?? .min)
     func shows(_ time: Int64) -> Bool {
       time >= read && (coverage.shows(time) || olderUntil.map { time <= $0 } == true)
@@ -235,6 +243,7 @@ final class ProfileTimelineModel {
     switch action {
     case .expandBio(let open): for list in lists { list.setBioOpen(open) }
     case .showTab(let tab): show(tab)
+    case .showPins: openPins()
     case .loadHole(let range): loadHole(range)
     // Only a list without a header says so.
     case .showsNewest: break
@@ -267,7 +276,7 @@ final class ProfileTimelineModel {
   }
 
   /// What came while the screen was away goes in at once, below a header on screen too: nobody was reading, and the
-  /// account's own new post is what they come to see.
+  /// account's own new post is what they come to see. Not a pinned one, which would push down what they were reading.
   func appeared() {
     visible = true
     for list in lists { list.showWaitingChanges() }

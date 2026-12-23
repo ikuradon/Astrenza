@@ -1,8 +1,12 @@
 import HTTPFetch
+import HomeTimeline
+import NostrKit
 import RelayPool
 import ResolverCore
 import Resolvers
 import SwiftUI
+import SyncCore
+import TimelineSources
 
 extension PublicImageLoader {
   /// The app's one image loader: one session for every image from a profile or a note (decision 0002, "Loads from
@@ -61,7 +65,33 @@ final class ResolverDisplay {
   /// The account shown reads its own relays only: what was not found was asked nowhere else, and its place says so.
   var ownRelaysOnly = false
 
+  /// The avatars that could not be loaded, those mobile data mode holds back, and the people a relay has no profile of.
+  private var failed: Set<String> = []
+  private var held: Set<String> = []
+  private var unknown: Set<PublicKey> = []
+
   func image(_ url: String, _ use: ImageUse) -> DecodedImage? { images?.image(url, use) }
+
+  /// Whether somebody's planet stands for a picture that is not there: they have none, or it did not come. Not while it
+  /// or their profile (`nil`) may still arrive.
+  func standsIn(for person: PublicKey, _ profile: HomeProfile?) -> Bool {
+    guard let profile else { return unknown.contains(person) }
+    guard let picture = profile.picture, HomeTimelineSource.isLoadable(picture) else { return true }
+    return failed.contains(picture) || (mobileData && held.contains(picture))
+  }
+
+  /// An avatar's load ended. It may load later.
+  func ended(avatar url: String, _ outcome: ImageCache.Outcome) {
+    let (fails, holds) = (outcome == .failed || outcome == .refused, outcome == .notCached)
+    if failed.contains(url) != fails { failed.formSymmetricDifference([url]) }
+    if held.contains(url) != holds { held.formSymmetricDifference([url]) }
+  }
+
+  /// Profiles were looked up. One not found may be found later, and one nobody answered about stays as it was.
+  func lookedUp(_ result: ProfileLookupResult) {
+    if !result.notFound.isSubset(of: unknown) { unknown.formUnion(result.notFound) }
+    if !unknown.isDisjoint(with: result.found) { unknown.subtract(result.found) }
+  }
 }
 
 extension ImageCache {
@@ -73,7 +103,11 @@ extension ImageCache {
   ]
 
   /// The app's picture cache, over the app's one image loader.
-  static let app = ImageCache.standard(loader: PublicImageLoader.app.loader, pixelSizes: appPixelSizes)
+  static let app = ImageCache.standard(loader: PublicImageLoader.app.loader, pixelSizes: appPixelSizes) {
+    url, use, outcome in
+    guard use == .avatar else { return }
+    Task { @MainActor in ResolverDisplay.shared.ended(avatar: url, outcome) }
+  }
 }
 
 extension ResolverMemory {

@@ -293,7 +293,7 @@ extension Sync {
 
   private func finished(_ id: RequestID, relay: RelayURL, outcome: RequestOutcome) async {
     if ProfileLookups.isLookup(id) {
-      profileRequestFinished(id)
+      profileRequestFinished(id, outcome: outcome)
     } else if NoteLookups.isLookup(id) {
       await noteRequestFinished(id, outcome: outcome)
     } else if outboxWork.lists.asks(id) {

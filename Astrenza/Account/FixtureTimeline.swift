@@ -49,7 +49,10 @@
       let repost = event(
         author: 9, at: start + 38 * 600 + 150, kind: 6,
         tags: [["e", reposted.id.hex], ["p", reposted.pubkey.hex]], content: "")
-      return profiles + notes + [repost, reposted, picture, quote, links, long, covered] + conversation
+      // The author of the quote pinned it, and another post before it.
+      let pins = event(
+        author: 4, at: start, kind: PinList.kind, tags: [["e", notes[14].id.hex], ["e", quote.id.hex]], content: "")
+      return profiles + notes + [repost, reposted, picture, quote, links, long, covered, pins] + conversation
         + account(replyingTo: notes[3])
     }()
 

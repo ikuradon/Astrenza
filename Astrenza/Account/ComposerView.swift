@@ -30,7 +30,7 @@ struct ComposerView: View {
             .background(alignment: .topLeading) { PostThreadLine(above: false, below: true).padding(.top, -8) }
         }
         HStack(alignment: .top, spacing: 10) {
-          HomeAvatarCircle(author: model.writer.account, profile: model.profile, picturesReady: 0, size: avatar)
+          SheetAvatar(author: model.writer.account, profile: model.profile, size: avatar)
           VStack(alignment: .leading, spacing: 0) {
             if let name = answeredName {
               Text("Replying to \(name)")
@@ -204,7 +204,9 @@ private struct ComposerSubjectPost: View {
       case .missing: PostMissingRow(missing: .notFound)
       case .post(let post):
         HStack(alignment: .top, spacing: 10) {
-          HomeAvatarCircle(author: post.author, profile: post.profile, picturesReady: 0, size: avatar)
+          // Read once: a profile that is not stored does not come.
+          SheetAvatar(
+            author: post.author, profile: post.profile ?? HomeProfile(name: nil, picture: nil), size: avatar)
           VStack(alignment: .leading, spacing: 4) {
             HomeNameLine(
               author: post.author, profile: post.profile, picturesReady: 0, verified: false, createdAt: post.createdAt)

@@ -52,7 +52,7 @@ actor ListedSync: AccountSync {
   func refresh() -> Int { 0 }
   func fillGap(_ range: ClosedRange<Int64>, end: GapEnd) -> GapFillResult { GapFillResult(stops: [], gaps: []) }
   func homeAuthors() async -> [PublicKey]? { [backend.author] }
-  func lookUpProfiles(_ authors: [PublicKey]) -> Set<PublicKey> { [] }
+  func lookUpProfiles(_ authors: [PublicKey]) -> ProfileLookupResult { ProfileLookupResult() }
   func query(_ spec: QuerySpec, readsLocal: Bool) -> AsyncStream<QueryUpdate> { AsyncStream { $0.finish() } }
   func queryCoverage(_ spec: QuerySpec, leavingOut: Set<RelayURL>) -> [ClosedRange<Int64>] { [] }
   func storedEventsCountingMarks() -> StoredEvents { StoredEvents(events: AsyncStream { _ in }, marksBefore: 0) }

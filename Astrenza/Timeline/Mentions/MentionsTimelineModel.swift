@@ -161,7 +161,7 @@ final class MentionsTimelineModel {
     case .showsNewest(let newest):
       newestShown = newest
       markSeen()
-    case .expandBio, .showTab, .loadHole: break
+    case .expandBio, .showTab, .showPins, .loadHole: break
     }
   }
 

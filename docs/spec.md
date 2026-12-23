@@ -74,6 +74,9 @@ row without a post to show (someone who only replies, on "Posts") the last row w
 - Text longer than 10 lines folds at 10 with "Read more". A tap on the text or on "Read more" opens the post's detail;
   nothing expands in the list.
 - The avatar and the name open the profile. A picture opens full screen.
+- Someone without a picture, or whose picture cannot be loaded, has a planet for an avatar, the same one everywhere and
+  always: [stellarid](https://github.com/ikuradon/stellarid) draws it from the public key. The app draws it itself and
+  asks no server. While a picture is on its way the avatar is a plain colour, from the key too.
 - Pictures keep their shape, up to a height limit. Very tall ones are cropped in the centre with a badge. Several
   pictures form a grid; from five on, the fourth tile says "+N".
 - A repost shows who reposted and when, then the original as a full post. Reposts of one post are not merged.
@@ -87,10 +90,15 @@ row without a post to show (someone who only replies, on "Posts") the last row w
 **Chosen here:** a link shows its host and the start of its path, 32 characters at most, never a user name written
 before the host. A person whose profile is not stored yet shows as a short key; their name replaces it when it arrives,
 which may wrap that text again but moves no post being read. A name in a text is cut after 30 characters. Links to
-articles (`naddr`) are short text without a tap. Someone without a picture gets a colour of their own, from their key,
-and the first letter of their name. A revealed content warning stays open until the list is built again. A tap on
-an empty place of a post opens its detail too, which is how a picture without a text gets there, and one on an empty
-place of a quote card the quoted post's.
+articles (`naddr`) are short text without a tap. A revealed content warning stays open until the list is built again. A
+tap on an empty place of a post opens its detail too, which is how a picture without a text gets there, and one on an
+empty place of a quote card the quoted post's.
+
+The text a planet is drawn from is the public key in hexadecimal digits, in lower case: stellarid takes any text and
+says nothing about keys. The avatar is the middle of its picture, the planet and a rim of the sky around it, since moons
+and rings are lost at this size. The colour also stands while the profile is on its way, and gives way to the planet
+once a relay answered that it has none; while nobody answers, it stays. On mobile data an avatar that waits for a tap
+keeps its colour under the icon, and one without a tap of its own shows the planet. Planets are kept in memory only.
 
 ### Post detail
 
@@ -113,6 +121,23 @@ of the post is not listed as a reply.
 Header image, avatar, name, NIP-05 mark, a bio of up to four lines with "more", and the follow count. Below it "Posts"
 and "With replies". Opened from any avatar or name, and as a tab for the account itself.
 
+- The newest post the person pinned (NIP-51, kind 10001) stands above "Posts", marked "Pinned", a full post like the
+  others. It stays in its own place among them too. With more than one, "N more pinned" under it opens the others in a
+  list of their own, the newest pin first.
+- Only posts by the person themselves are shown. A pinned post that is not found takes no room and is not mentioned.
+- What is stored shows at once. The list of the pins is asked for with the person's profile, and a post the device lacks
+  by its id, like a quoted one, once for each opening and pull.
+- The app does not pin anything itself.
+
+**Chosen here:** the last entry of the list is the newest pin, as NIP-51 has it, and an entry named twice counts once.
+Of a long list the 21 newest are looked at: the one above the posts and up to 20 behind it. "N more" counts those that
+can be shown. Once the reader touched the profile, a pinned post waits until its place is off screen or for a pull, so
+nothing they read moves: the first one, another one in its place, and none at all. It does not go in with newer posts or
+on a return to the screen. Before that it goes in at once. A pull shows what it finds pinned, except a post that then
+has to be asked for by its id, which waits like any other. A pinned post its author deleted makes way for the next one
+at once. A muted one is left out, and on the profile of somebody muted it is one line, like their other posts. The list
+behind "N more pinned" follows the profile and has no pull of its own.
+
 ### Relays and data
 
 - Reads each person's posts from the relays they write to (outbox), 20 relays at most, 8 on mobile data.
@@ -122,7 +147,7 @@ and "With replies". Opened from any avatar or name, and as a tab for the account
   account shown.
 - Settings are a sheet over the tabs, not a tab: an iPhone shows five. They open from the menu of the account's picture on
   Home, its last entry, and from the gear at the top right of the account's own profile. They show the accounts, the
-  relays' state and the people whose posts cannot be read.
+  relays' state and the people whose posts cannot be read, and at the end the licences of the code by others in the app.
 - **My relays only**, in Settings under "Read from": everything is read from the account's own read relays, those of its
   relay list (NIP-65), and no other relay is asked. Read-only accounts have it too. It holds for every screen: Home, a
   profile, a post with its conversation, quoted posts, hashtags, Mentions and whatever comes later. What is no reading,
@@ -711,8 +736,7 @@ In this order unless daily use says otherwise. Each starts from a short look at 
 4. **More sorts of timelines**, see "Timelines": a hashtag, a search, someone else's Home; later a query language and
    columns.
 5. **Ideas to research first:** an image proxy the user can host (compression per network, sizes, blurhash, link
-   previews), on-device spam and language detection, Negentropy and COUNT to sync faster, generated default avatars
-   (stellarid), pinned posts on profiles.
+   previews), on-device spam and language detection, Negentropy and COUNT to sync faster.
 
 Not in v1: iPad columns, long-form posts, communities, push notifications through a server, comments (kind 1111),
 picture posts (kind 20), generic reposts (kind 16).

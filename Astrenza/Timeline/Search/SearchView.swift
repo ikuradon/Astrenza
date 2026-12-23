@@ -10,10 +10,6 @@ import TimelineSources
 struct SearchView: View {
   @Bindable var model: SearchModel
   @Environment(\.timelineOpenAuthor) private var openAuthor
-  @Environment(\.timelineOpenMedia) private var openMedia
-  @Environment(\.timelineOpenNote) private var openNote
-  @Environment(\.timelineOpenHashtag) private var openHashtag
-  @Environment(\.accountWriter) private var writer
 
   private var source: SearchSource { model.source }
 
@@ -38,19 +34,12 @@ struct SearchView: View {
     }
     .onAppear { model.appeared() }
     .onDisappear { model.disappeared() }
-    .environment(\.timelineRowActions, actions)
+    .listedPostActions(source)
     .navigationTitle("Search")
     .navigationBarTitleDisplayMode(.inline)
   }
 
   private static let top = "top"
-
-  private var actions: TimelineRowActions {
-    TimelineRowActions(
-      perform: { [source] in source.perform($0) }, openAuthor: { [openAuthor] in openAuthor.handler($0) },
-      openMedia: { [openMedia] in openMedia.handler($0) }, openNote: { [openNote] in openNote.handler($0) },
-      openHashtag: { [openHashtag] in openHashtag.handler($0) })
-  }
 
   @ViewBuilder private var results: some View {
     if let problem = model.problem { SearchNotice(problem, symbol: "exclamationmark.triangle") }
@@ -153,21 +142,7 @@ struct SearchView: View {
 
   private func posts(_ ids: [EventID]) -> some View {
     ForEach(ids, id: \.self) { id in
-      if let post = source.post(id) {
-        VStack(spacing: 0) {
-          HomePostRowContent(post: post)
-            .padding(.horizontal, 16)
-            .padding(.top, 12)
-            .padding(.bottom, post.mute == .collapsed ? 12 : TimelineLayoutPolicy.postBottomPadding)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .contextMenu { PostMenuButtons(post: post, writer: writer) }
-            .accessibilityElement(children: .contain)
-            .accessibilityIdentifier("search.post")
-          Divider()
-        }
-        .onAppear { source.appeared(id) }
-        .onDisappear { source.disappeared(id) }
-      }
+      if let post = source.post(id) { ListedPost(post: post, source: source, identifier: "search.post") }
     }
   }
 }

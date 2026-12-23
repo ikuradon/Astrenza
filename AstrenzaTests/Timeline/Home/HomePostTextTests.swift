@@ -68,12 +68,11 @@ struct HomePostTextTests {
     }
   }
 
-  /// People without a picture are told apart by colour, also those whose keys begin alike, and keep it.
+  /// People whose picture is on its way are told apart by colour, also those whose keys begin alike, and keep it.
   @Test func everyKeyHasAColourOfItsOwn() {
     let keys = (1...12).map(HomeFixtures.key)
     let colours = keys.map { TimelineAvatarPlaceholder.color(key: $0).resolve(in: EnvironmentValues()) }
     #expect(Set(colours).count == keys.count)
     #expect(colours == keys.map { TimelineAvatarPlaceholder.color(key: $0).resolve(in: EnvironmentValues()) })
-    #expect(HomeAvatarCircle.initial("  éa") == "É" && HomeAvatarCircle.initial(":)") == nil)
   }
 }

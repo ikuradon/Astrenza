@@ -256,6 +256,8 @@ public struct HomePost: Hashable, Sendable, Identifiable {
   /// post has none. A repost's `body` carries the note as a full post once it is a stored kind 1 not deleted, a quote's
   /// card its `post`.
   public var card: HomeCardNote?
+  /// The row of a profile's pinned post (`HomeMaterializer.pinRow`): how many more are pinned; `nil` for a post.
+  public var morePins: Int?
 
   public var order: HomeOrder { HomeOrder(createdAt: createdAt, id: id) }
 

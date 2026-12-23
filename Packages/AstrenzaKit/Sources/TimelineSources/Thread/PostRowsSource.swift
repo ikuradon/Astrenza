@@ -53,6 +53,17 @@ public class PostRowsSource {
   /// The mutes changed: the caller reads or judges again, and that dims what shows.
   public func setMutes(_ rules: MuteRules) { mutes = rules }
 
+  /// What the rules now are asked about: every note that shows.
+  public var muteRequest: HomeMuteRequest {
+    HomeMuteRequest(rules: mutes, held: materializer.heldNotes, hidden: [], returnsMuted: false)
+  }
+
+  /// A post muted after it showed dims where it is.
+  public func receive(_ answer: HomeMuteAnswer) {
+    let before = materializer
+    _ = materializer.judged(answer.muted, among: answer.judged) { before.post($0) }
+  }
+
   /// A pull to refresh, once everything was judged by the rules now: dimmed notes collapse or go, and those no longer
   /// muted show.
   public func settleMutes() {
@@ -67,7 +78,7 @@ public class PostRowsSource {
     case .load(let job): resolverFeed?.send(.tapped(job))
     case .revealPost(let id): revealed(materializer.revealPost(of: id))
     case .revealQuote(let id): revealed(materializer.revealQuote(of: id))
-    case .expandBio, .showTab: break
+    case .expandBio, .showTab, .showPins: break
     }
   }
 

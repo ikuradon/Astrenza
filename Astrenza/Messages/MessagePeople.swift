@@ -67,7 +67,10 @@ final class MessagePeople {
     // Asked again when a screen shows them the next time, or once there are relays to ask.
     asked.subtract(missing)
     nameless.formUnion(missing)
-    if let sync { await read(Array(await sync.lookUpProfiles(missing))) }
+    guard let sync else { return }
+    let result = await sync.lookUpProfiles(missing)
+    await read(Array(result.found))
+    ResolverDisplay.shared.lookedUp(result)
   }
 
   /// The relays can be asked: also for those shown before.

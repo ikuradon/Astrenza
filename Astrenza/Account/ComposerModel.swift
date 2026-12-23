@@ -91,10 +91,12 @@ final class ComposerModel {
 
   // MARK: - What is shown beside the text
 
-  /// Reads the account's profile and the answered or quoted post from the store.
+  /// Reads the account's profile and the answered or quoted post from the store, once: an account without a stored
+  /// profile has an empty one from here on.
   func readSurroundings() async {
     let account = writer.account
-    profile = await writer.read { try Self.profile(of: account, in: $0) }
+    profile =
+      await writer.read { try Self.profile(of: account, in: $0) } ?? HomeProfile(name: nil, picture: nil)
     let id: EventID
     switch place {
     case .newPost: return
