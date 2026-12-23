@@ -17,6 +17,21 @@ public struct HomeGap: Hashable, Sendable {
     /// The gap is gone because the sync lists its authors as unreachable (their relays are all down), this many of
     /// them, and the row waits to leave: their posts can't be loaded right now.
     case unreachable(Int)
+    /// The same in a hashtag's timeline, which is read from relays and not from people: this many of the account's.
+    case relaysUnreachable(Int)
+
+    /// "Posts from 2 people can't be loaded right now": the row leaves because their relays are all down. In a hashtag's
+    /// timeline it counts relays. `nil`: the row says something else.
+    public var unreachableLabel: String? {
+      switch self {
+      case .unreachable(1): String(localized: "Posts from 1 person can't be loaded right now")
+      case .unreachable(let people): String(localized: "Posts from \(people) people can't be loaded right now")
+      case .relaysUnreachable(1): String(localized: "Posts from 1 of your relays can't be loaded right now")
+      case .relaysUnreachable(let relays):
+        String(localized: "Posts from \(relays) of your relays can't be loaded right now")
+      case .idle, .loading, .failed, .loaded: nil
+      }
+    }
   }
 
   /// The missing range, in Unix seconds.

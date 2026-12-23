@@ -17,7 +17,11 @@ final class FakeHold: TimelineGrowthHold {
   var scrollState: GrowthHoldScrollState { GrowthHoldScrollState(decelerating: decelerating, tracking: tracking) }
   /// Rule R11: every late change's position is on screen (else off screen).
   var onScreen = false
-  func isOnScreen(_ position: TimelineLatePosition) -> Bool { onScreen }
+  /// The rows on screen while others are not.
+  var rowsOnScreen: Set<TimelineRowID> = []
+  func isOnScreen(_ position: TimelineLatePosition) -> Bool {
+    onScreen || position.rowID.map(rowsOnScreen.contains) ?? false
+  }
   /// How many screens below the reader every row is (`nil`: no list geometry).
   var distance: Double?
   func screens(to row: TimelineRowID) -> Double? { distance }

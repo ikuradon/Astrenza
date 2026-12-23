@@ -28,9 +28,13 @@ import TimelineRows
 ///   when one is the row the list keeps in place, the list keeps the nearest row above it that stays for a newer end,
 ///   below it for an older end.
 extension HomeTimelineSource {
-  /// The sync's gaps now (its `SyncState.gaps`), and the missing ranges of each author it lists as unreachable (its
-  /// `SyncState.unreachableGaps`): the rows follow in the next tick.
-  public func showGaps(_ gaps: [ClosedRange<Int64>], unreachable: [[ClosedRange<Int64>]] = []) {
+  /// The sync's gaps now (its `SyncState.gaps`), the missing ranges of each author it lists as unreachable (its
+  /// `SyncState.unreachableGaps`) and the gaps of relays it reached (`SyncState.reachedGaps`): the rows follow in the
+  /// next tick.
+  public func showGaps(
+    _ gaps: [ClosedRange<Int64>], unreachable: [[ClosedRange<Int64>]] = [], reached: [ClosedRange<Int64>]? = nil
+  ) {
+    parting.reached = reached
     report(gaps)
     unreachableGaps = unreachable
   }
@@ -274,8 +278,8 @@ extension HomeTimelineSource {
       work.filled(id)
       return
     }
-    let people = unreachableGaps.filter { $0.contains { $0.overlaps(current.range) } }.count
-    let load: HomeGap.Load = people > 0 ? .unreachable(people) : .loaded
+    let away = unreachableGaps.count { $0.contains { $0.overlaps(current.range) } }
+    let load = away > 0 ? unreachable(away) : .loaded
     if current.load != load { work.gapUpdates.append(HomeGap(range: current.range, load: load)) }
     if !waiting { changes.waitLate(.removeGap(id), request: nil, time: now) }
   }

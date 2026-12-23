@@ -86,6 +86,9 @@ struct StatusSummaryTests {
     let summary = DiagnosticsSummary(state)
     #expect(summary.reach == "Read from 2 of 3 read relays")
     #expect(summary.leftOut == [.init(relay: "wss://relay.example.net", reason: "cannot serve")])
+    // One it should read and does not reach is counted once.
+    state.leftOut[RelayURL("wss://relay.example.com")] = "unreachable for now"
+    #expect(DiagnosticsSummary(state).reach == "Read from 1 of 3 read relays")
   }
 
   @Test func withoutAPlanDiagnosticsAreEmpty() {

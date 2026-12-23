@@ -461,8 +461,9 @@ The first thing after the first release. An account opened with an npub stays re
   field and is not kept, 64 hexadecimal digits in a row included.
 - A timeline with posts of its own opens for the first time with the last six hours. What the device already has of its
   people from before, for Home or a profile, shows as the older posts load, so nothing stands where the others' posts are
-  missing. When it opens again with more people or other relays than last time, a gap marker stands right below the post
-  being read for what is missing from there up.
+  missing. When it opens again with more people or other relays than last time, a gap marker stands right above the post
+  being read for what is missing from there up, once a relay that has it is reached; when the reader is further up by
+  then, right above the screen. What only relays that cannot be reached have is marked as in Home, not beside that post.
 - Someone's Home has their own posts too, as Home has the account's. It is asked for by an npub or a verified address
   (NIP-05), and named after the person. This account's own Home cannot be added.
 - It reads 10 relays at most, 4 on mobile data, beside the 20 and 8 of Home, over the same connection where both read
@@ -476,10 +477,12 @@ The first thing after the first release. An account opened with an npub stays re
   asked for again when the app or the network comes back, and the others' posts then go in at once.
 - For a followed person without a relay list the domain of their verified address is not asked, as it is for the people
   the account follows itself.
-- A hashtag reads the first 8 of the account's read relays, 3 on mobile data, and what is missing on any of them is a
-  gap, since anybody may have written anywhere. A rare one is read a day at a time, so its last row soon waits for a tap
-  as described above. An author's deletion of a post cannot be asked for by its hashtag. Relay diagnostics say how many of
-  the account's read relays it is read from, and name the others with the reason.
+- A hashtag reads the first 8 of the account's read relays, 3 on mobile data. Anybody may have written anywhere, so what
+  each of them still has to send is a gap, also when the others have nothing there, and so is what one missed while it
+  was away, once it is back. One that cannot be reached makes no new marker. A marker that leaves because relays went away
+  counts relays, not people. A rare hashtag is read a day at a time, so its last row soon waits for a tap as described
+  above. An author's deletion of a post cannot be asked for by its hashtag. Relay diagnostics say how many of the
+  account's read relays it is read from now, and name the others with the reason.
 - The timeline of somebody or of a hashtag that is muted has the muted posts as single lines, as their own list does.
 - A timeline of a sort this version does not know, made by a later one, is kept and not shown.
 

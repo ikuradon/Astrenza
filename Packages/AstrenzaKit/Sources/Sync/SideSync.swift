@@ -115,6 +115,7 @@ struct SideSync {
       config.budget.mobileData = QueryPlanner.mobileDataOwnRelayLimit
       config.budget.redundancy = 1
       config.mode = .outbox
+      config.authorsAreRelays = true
       config.kinds = HashtagMask.kinds
     }
     return config

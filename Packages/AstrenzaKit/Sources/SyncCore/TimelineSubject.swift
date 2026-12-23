@@ -53,14 +53,22 @@ public struct HashtagMask: Hashable, Sendable {
     return name
   }
 
-  /// Those of `relays` the machine does not read, and why.
+  /// Those of `relays` the machine does not read or does not reach now, and why.
   public func leftOut(of relays: [RelayURL], by machine: SyncMachine) -> [RelayURL: String] {
-    let left = Set(relays).subtracting(machine.plan.relays)
+    let read = Set(machine.plan.relays)
+    let left = Set(relays).filter { !read.contains($0) || !machine.isReached($0) }
     return Dictionary(
       uniqueKeysWithValues: left.map { relay in
+        if read.contains(relay) { return (relay, Self.notReached(machine.statuses[relay])) }
         let reason = names[relay].flatMap { machine.plan.unrouted[$0] } ?? .outsideBudget
         return (relay, machine.cannotServe[relay] ?? reason.description)
       })
+  }
+
+  /// A relay the plan reads, and why nothing comes from it.
+  private static func notReached(_ status: RelayStatus?) -> String {
+    guard let status, status.link != .open else { return status == nil ? "not connected yet" : "waits for AUTH" }
+    return status.failures > 0 ? UnroutedReason.unreachable.description : "not connected yet"
   }
 
   /// What the store holds of the hashtag's coverage on these relays, as the machine reads it.
