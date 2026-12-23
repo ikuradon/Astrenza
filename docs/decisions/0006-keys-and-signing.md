@@ -72,24 +72,38 @@ screens, the writer and the sync learn one thing about it: `mayTakeLong`.
   is kept. A signature by another account later is not used, and the app says so.
 - **Asked again only where twice does no harm.** Relays do not keep these events, so an answer sent while the connection
   was down is lost. After a reconnect a request goes out again with the same id, three times at most; the first
-  valid answer counts. `connect` never does: its secret counts once. Whether it arrived shows by asking for the account.
+  valid answer counts. Each time is one event for all relays: a relay that comes back gets the next one only when it had
+  the last one, so two relays that drop together are one more time and not two. The older event is taken back from
+  the relays that have not taken it yet. `connect` never goes out again: its secret counts once. Whether it arrived
+  shows by asking for the account.
 - **Limits:** 120 seconds for an answer, 20 for what a signer answers by itself, 25 to reach a relay, 5 minutes for a page.
-- **Leaving closes the connection first,** before the sync stops: everything that waits for the signer ends then, so a
-  silent one holds up neither a switch nor the removal of an account. Nobody waits for it to decrypt the mute list.
+- **Leaving closes the connection before the sync stops:** everything that waits for the signer ends then. What a tap
+  began has 30 seconds behind the next account's screen first (`AccountWriter.finishTaps`). Going back to the account or
+  removing it ends that at once, so a silent signer holds up neither.
+- **The mute list's private part is one question at a time,** and nobody waits for it (`MuteModel`). A signer that said no
+  or nothing is asked again at a pull or the next launch only; one that was not reached, when the app comes to the front.
 - **The permission for an upload may get old while the signer's user decides.** One that took more than half of its five
   minutes is not used, and the signer is asked for another, once.
+- **What says nothing about the signer changes nothing in Settings:** no answer to `switch_relays`, which many signers do
+  not know, or to a request that may have been too long.
 - **The permissions asked for stand in one place** (`SignerPermissions`): the kinds the app signs, and decrypting. Whoever
-  teaches the app another kind adds it there.
+  teaches the app another kind adds it there. `nip44_encrypt` is not among them, since nothing uses it yet: direct
+  messages will add it.
 - **An `auth_url` is a page a stranger chose.** `https` and a public host only, one question at a time with the host in
   it, opened in the browser sheet over the app after a yes.
 - **A signer on this phone** is confirmed in its own app, with this one behind it. The system's time for expiring
-  activities (`ProcessInfo.performExpiringActivity`) keeps the connection open for some 30 seconds then. An answer that
-  comes later is asked for again when the app is back.
+  activities (`ProcessInfo.performExpiringActivity`) keeps the connection open for some 30 seconds then. A request whose
+  answer comes later goes out again when the app is back. A code cannot be asked for again, because the app does not
+  know its signer yet. It goes on waiting with the same code, and the screen says to open the signer again if it already
+  agreed: it then returns the same secret.
 - UIKit is used for two calls: `canOpenURL` and `open` for `nostrconnect://`, which SwiftUI's `openURL` cannot ask about.
   The scheme is named in `Config/Info.plist`, the one key Xcode cannot generate.
 
 Known limits: `logout` is not sent, so a connection that was dropped here stays on the signer's list until its user
-removes it. An account that is not shown cannot ask about a page while it finishes sending.
+removes it. An account that is not shown cannot ask about a page while it finishes sending. A follow list of more than
+some 800 people makes a request of more than 65,535 bytes, all that NIP-44 allowed before June 2026: older signers cannot
+read it, and some relays do not take it. There is no other way to ask, so the change fails, and the app says that the
+length may be why. The same holds for reading a very long private mute list.
 
 ## What never happens with a key
 

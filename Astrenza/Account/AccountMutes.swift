@@ -2,6 +2,7 @@ import Foundation
 import HomeTimeline
 import NostrCrypto
 import NostrKit
+import SignerCore
 import Store
 import StoreCore
 import TimelineSources
@@ -44,6 +45,14 @@ struct AccountMutes: MuteSource {
 
   func decrypt(_ content: String) async throws -> String? {
     if let key = try backend.keys.signer(for: account) { return try await key.decryptOwn(content) }
-    return try await remote?.signer?.decryptOwn(content)
+    do {
+      return try await remote?.signer?.decryptOwn(content)
+    } catch let failure as SignerFailure {
+      switch failure {
+      // Its user was not asked, or nobody waited for the answer.
+      case .unreachable, .notTaken, .ended: throw failure
+      default: throw MuteReadingRefused()
+      }
+    }
   }
 }

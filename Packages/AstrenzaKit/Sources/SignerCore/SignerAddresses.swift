@@ -8,16 +8,17 @@ public enum SignerRelays {
   /// More than this many are not used: each one is a connection that stays open.
   static let limit = 4
 
-  /// The relays of `texts` that may be used, each once: `wss` only and a public host (`RouteDiscovery.usableRelay`),
-  /// since they come from an address somebody wrote or from the signer.
+  /// The first relays of `texts` that may be used, each once: `wss` only and a public host
+  /// (`RouteDiscovery.usableRelay`), since they come from an address somebody wrote or from the signer. The rest of a
+  /// long list is not read.
   public static func usable(_ texts: [String]) -> [RelayURL] {
     var relays: [RelayURL] = []
-    for text in texts {
+    for text in texts where relays.count < limit {
       guard let relay = RouteDiscovery.usableRelay(text), relay.string.hasPrefix("wss://"), !relays.contains(relay)
       else { continue }
       relays.append(relay)
     }
-    return Array(relays.prefix(limit))
+    return relays
   }
 
   /// Where the app waits for a signer that scans its code: the first two of its bootstrap relays that are no index

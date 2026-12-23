@@ -58,6 +58,28 @@ struct SignerPairingTests {
     #expect(result.connection.clientKey.publicKey == client && result.connection.relays == [one])
   }
 
+  /// The signer agreed while the system had taken this app's connection away: opened again, it returns the same secret.
+  @Test func theSameCodeWorksAfterTheAppWasAway() async throws {
+    let bed = SignerTestBed()
+    let pairing = SignerPairing(invitationOn: [one], environment: bed.environment)
+    let paired = Task { try await pairing.pair() }
+    await eventually { bed.network.listening == [one] }
+    let invitation = try #require(pairing.invitation)
+    let address = invitation.address.dropFirst("nostrconnect://".count)
+    let client = try #require(PublicKey(hex: String(address.prefix(64))))
+    let query = try #require(address.split(separator: "?").last).split(separator: "&")
+    let secret = String(try #require(query.first { $0.hasPrefix("secret=") }).dropFirst(7))
+    bed.app.setForeground(false)
+    for _ in 0..<1000 { await Task.yield() }
+    bed.app.expire()
+    await eventually { bed.network.connected.isEmpty }
+    bed.network.publish([bed.network.signer.accepts(client, secret: secret)])
+    bed.app.setForeground(true)
+    await eventually { bed.network.listening == [one] }
+    bed.network.publish([bed.network.signer.accepts(client, secret: secret)])
+    #expect(try await paired.value.account == account.publicKey)
+  }
+
   @Test func leavingEndsTheWait() async throws {
     let bed = SignerTestBed()
     let pairing = SignerPairing(invitationOn: [one], environment: bed.environment)
@@ -146,6 +168,40 @@ struct RemoteSignerTests {
     await #expect(throws: SignerFailure.ended) { try await left.value }
     await #expect(throws: SignerFailure.ended) { try await signer.sign(draft) }
     await eventually { bed.network.connected.isEmpty }
+  }
+
+  /// It is there, although it says nothing to the question where it wants to be asked, or to one nobody wants to go on
+  /// with.
+  @Test func aQuestionTheSignerIgnoresSaysNothingAboutIt() async throws {
+    let bed = SignerTestBed()
+    bed.network.change { $0.ignored = "switch_relays" }
+    let signer = bed.signer()
+    await signer.check()
+    await eventually { bed.network.asked == ["get_public_key", "switch_relays"] }
+    await bed.host.advance(by: .seconds(21))
+    // Asked after that one ended: whatever it had to say was said.
+    #expect(draft.isSigned(as: try await signer.sign(draft), by: account.publicKey))
+    await signer.close()
+    var conditions: [SignerCondition] = []
+    for await case .condition(let condition) in signer.events { conditions.append(condition) }
+    #expect(conditions == [.answers])
+  }
+
+  /// "Not now" to the first page of all: the settings must not go on saying that the signer is being asked.
+  @Test func aPageNobodyWantsOpenedIsAnAnswerToo() async throws {
+    let bed = SignerTestBed()
+    bed.network.change { $0.page = "https://signer.example.com/allow" }
+    let signer = bed.signer()
+    let signed = Task { try await signer.sign(draft) }
+    var events = signer.events.makeAsyncIterator()
+    guard case .page(let page?) = await events.next() else {
+      Issue.record("no page")
+      return
+    }
+    await signer.answer(page, open: false)
+    await #expect(throws: SignerFailure.declined) { try await signed.value }
+    #expect(await events.next() == .page(nil))
+    #expect(await events.next() == .condition(.fails(.declined)))
   }
 
   @Test func followsTheSignerToItsNewRelays() async throws {

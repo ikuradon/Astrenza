@@ -120,6 +120,9 @@ extension SignerFailure {
     case .unreachable: "The relays of your signer could not be reached. Check the connection and try again."
     case .notTaken: "The relays of your signer did not take the request."
     case .silent: "Your signer did not answer. Open it, see whether it waits for you, and try again."
+    case .tooLong:
+      "Your signer did not answer. What it was asked about is very long, such as a list of many people, and not every "
+        + "signer and relay takes that."
     case .refused(let words?): "Your signer refused: \(words)"
     case .refused(nil): "Your signer refused."
     case .otherAccount:

@@ -125,6 +125,8 @@ actor SignerLink {
     } onCancel: {
       Task { await self.feed(.cancel(id)) }
     }
+    // Many signers do not know `switch_relays`, and some say nothing to it: that is no word on whether they are there.
+    if case .relays = call, case .failure = result { return try result.get() }
     note(result)
     return try result.get()
   }
@@ -163,7 +165,11 @@ actor SignerLink {
     // A no is an answer too. One that signs for another account stays that until it signs for this one again.
     case .success, .failure(.refused), .failure(.wrongAnswer), .failure(.unusablePage):
       if condition != .fails(.otherAccount) { note(.answers) }
-    case .failure(.ended), .failure(.declined): break
+    // It was there to name its page. After one that signs, this says nothing new.
+    case .failure(.declined):
+      if condition != .answers, condition != .fails(.otherAccount) { note(.fails(.declined)) }
+    // They say nothing of the signer.
+    case .failure(.ended), .failure(.tooLong): break
     case .failure(let failure): note(.fails(failure))
     }
   }
@@ -284,6 +290,8 @@ actor SignerLink {
   private func send(_ outgoing: SignerMachine.Outgoing, on relays: [RelayURL]) {
     if sent[outgoing.id]?.attempt != outgoing.attempt {
       guard let event = event(of: outgoing) else { return feed(.unsendable(outgoing.id)) }
+      // A relay that is away would still get the older one when it is back, a `connect` whose secret was used too.
+      if let older = sent[outgoing.id]?.event.id { withdraw(older) }
       sent[outgoing.id] = Sent(attempt: outgoing.attempt, event: event)
     }
     guard let event = sent[outgoing.id]?.event else { return }

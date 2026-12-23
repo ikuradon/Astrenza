@@ -272,11 +272,16 @@ final class AccountWriter {
 
   /// The account is left: returns once every tap being carried out, a follow being changed and a post being published
   /// are stored or were told. None begins any more. It waits for no relay but those a change of the follow list, the
-  /// profile or the relay list asks for the newest one, as long as `Sync.newest` does: seconds. Nor for a remote signer:
-  /// what it has not signed yet ends, and was told.
-  func finishTaps() async {
-    await remote.close()
+  /// profile or the relay list asks for the newest one, as long as `Sync.newest` does: seconds. A remote signer has
+  /// `limit` for what is left: then its connection closes, and what it has not signed ends and is told.
+  func finishTaps(limit: Duration = .seconds(30)) async {
+    let waiting = Task { [remote] in
+      try? await Task.sleep(for: limit)
+      if !Task.isCancelled { await remote.close() }
+    }
     await taps.close()
+    waiting.cancel()
+    await remote.close()
   }
 
   private func takeBack(_ ids: [EventID]) async throws(WriteProblem) {

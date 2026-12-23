@@ -26,6 +26,8 @@ import SignerCore
     public var secret: String?
     /// It hears everything and says nothing, like one that waits for its user.
     public var isSilent = false
+    /// The method it says nothing to.
+    public var ignored: String?
     /// It wants this page opened before it signs, and answers once `opensPage` was called.
     public var page: String?
     /// What it answers to `switch_relays`.
@@ -46,7 +48,7 @@ import SignerCore
         let request = try? JSONDecoder().decode(Request.self, from: Data(text.utf8))
       else { return [] }
       asked.append(Asked(method: request.method, params: request.params, client: event.pubkey))
-      guard !isSilent else { return [] }
+      guard !isSilent, request.method != ignored else { return [] }
       if let page, request.method == "sign_event" {
         held.append(event)
         return [reply(request.id, "auth_url", error: page, to: event.pubkey)]

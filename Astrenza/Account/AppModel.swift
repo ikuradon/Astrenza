@@ -38,7 +38,7 @@ final class AppModel {
   @ObservationIgnored private var wanted: PublicKey?
   @ObservationIgnored private var lastChange: Task<Void, Never>?
   /// The accounts left whose session has not stopped yet, and those whose outbox is being sent.
-  @ObservationIgnored private var closing: [PublicKey: Task<Void, Never>] = [:]
+  @ObservationIgnored private var closing: [PublicKey: (signer: RemoteSignerModel, end: Task<Void, Never>)] = [:]
   @ObservationIgnored private var senders: [PublicKey: OutboxSender] = [:]
   @ObservationIgnored private var refreshes = 0
 
@@ -183,7 +183,7 @@ final class AppModel {
     guard let left = tabs else { return }
     let account = left.session.account
     await left.savePlace()
-    closing[account] = Task {
+    let end = Task {
       await left.leave()
       if let failed = left.session.writer.untold, problem == nil {
         problem = .notDone(failed, account: (accounts.first { $0.account == account }?.title) ?? "")
@@ -191,13 +191,16 @@ final class AppModel {
       closing[account] = nil
       send(for: account)
     }
+    closing[account] = (left.session.writer.remote, end)
   }
 
-  /// Returns once nothing of the account runs: not the session it was left with, not its sender.
+  /// Returns once nothing of the account runs: not the session it was left with, not its sender. A remote signer that is
+  /// still waited for behind the next screen holds nobody up here: it may never answer.
   private func free(_ account: PublicKey) async {
     while true {
       if let closing = closing[account] {
-        await closing.value
+        await closing.signer.close()
+        await closing.end.value
       } else if let sender = senders[account] {
         await sender.stop()
         ended(sender, for: account)

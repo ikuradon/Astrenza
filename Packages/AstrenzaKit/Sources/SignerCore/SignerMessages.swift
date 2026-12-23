@@ -124,6 +124,8 @@ public enum SignerFailure: Error, Hashable, Sendable {
   case notTaken
   /// The request went out and nothing came back in time.
   case silent
+  /// The same, or no relay took it, for a request longer than every signer and relay takes: the length may be why.
+  case tooLong
   /// The signer said no, in its own words when it gave any.
   case refused(String?)
   /// It signs for another account than the one this connection was made for.

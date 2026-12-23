@@ -18,6 +18,9 @@ final class SignerPairingModel: Identifiable {
   private(set) var relays: [RelayURL] = []
   /// The page the signer wants opened, to ask the user about.
   private(set) var page: SignerPage?
+  /// The app was behind another one while nobody had answered the code. The system keeps the connection open for some
+  /// seconds only, and relays do not keep the answer of a signer that took longer; the same code works again.
+  private(set) var mayHaveMissedAnswer = false
   /// Why the last try connected nothing. It never repeats an address.
   private(set) var problem: String?
   /// A signer was taken: the screen closes.
@@ -28,6 +31,7 @@ final class SignerPairingModel: Identifiable {
   }
   @ObservationIgnored private let backend: any AccountBackend
   @ObservationIgnored private let connected: (PairedSigner) async -> String?
+  @ObservationIgnored private var wasBehind = false
   @ObservationIgnored private var pairing: SignerPairing?
   @ObservationIgnored private var task: Task<Void, Never>?
 
@@ -73,6 +77,11 @@ final class SignerPairingModel: Identifiable {
     }
   }
 
+  /// The app is behind another one, or in front again.
+  func moved(toBackground isBehind: Bool) {
+    if isBehind { wasBehind = address != nil } else if wasBehind { mayHaveMissedAnswer = address != nil }
+  }
+
   /// Nobody waits any more: the screen closed, or the entry changed.
   func stop() {
     task?.cancel()
@@ -95,7 +104,7 @@ final class SignerPairingModel: Identifiable {
   private func waitForSigner() async -> PairedSigner? {
     relays = SignerRelays.forInvitation(bootstrap: SyncSettings().bootstrapRelays)
     let pairing = SignerPairing(invitationOn: relays, environment: backend.signerEnvironment)
-    address = pairing.invitation?.address
+    (address, wasBehind, mayHaveMissedAnswer) = (pairing.invitation?.address, false, false)
     do throws(SignerFailure) {
       return try await pair(pairing)
     } catch {

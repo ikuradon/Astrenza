@@ -158,7 +158,9 @@ The first thing after the first release. An account opened with an npub stays re
 - A switch shows Home; the screens that were pushed are not kept. When a second account is tapped during a switch, the
   one tapped last is shown.
 - What a tap is still doing when its account is left, such as a follow waiting for the relays, is finished behind the
-  next account's screen. Going back to the account waits for it, with a spinner on the picture.
+  next account's screen. Going back to the account waits for it, with a spinner on the picture. A remote signer has 30
+  seconds for it, and no more time once the user goes back to the account or removes it; what it did not sign by then is
+  told as not done.
 - What an account wrote is sent while another one is shown, and after a launch too.
 - In the menu, accounts with the same name also show their keys.
 - Removing the account shown opens the next one on the list, or the entry screen when none is left. When the Keychain
@@ -166,10 +168,14 @@ The first thing after the first release. An account opened with an npub stays re
 - An account has its key here or a signer, not both. A key that is added takes the signer's place; an account whose key is
   here takes no signer.
 - The code is valid for one connection and is made anew whenever the screen opens or a signer failed. App and signer meet
-  on the first two of the app's bootstrap relays that are no index relays; the screen names them.
+  on the first two of the app's bootstrap relays that are no index relays; the screen names them. When the app was
+  behind another one and nobody has answered the code, the screen says: "If your signer already agreed, open it again."
+  The same code still works then.
 - A signer connected in Settings must sign for the account shown. Another one's is refused and nothing changes.
 - A signer has two minutes for an answer, five once it wants a page opened. The page opens only after a question that
   names its host, over the app, and only when its address is `https`. "Not now" ends what waited for it.
+- When a signer gives no answer to something very long, such as a follow list of more than some 800 people, the app says
+  that the length may be why: not every signer and relay takes that.
 - Cancel works while the signer is waited for: in the composer the text stays as the draft, in the profile's editor what
   was typed stays in the fields.
 - The signer is asked for its account once when the account opens, so Settings can say whether it answers. "Ask it
@@ -367,7 +373,8 @@ The first thing after the first release. An account opened with an npub stays re
   line, which a tap opens. A post opened by name always shows.
 - The list from other apps is read at launch and at a pull. Its private part needs the account's key: without it, and on
   a locked device until it is unlocked, only the public part counts, and Settings say so. A remote signer is asked to
-  decrypt it; until it has, the same holds.
+  decrypt it, one question at a time; until it has, the same holds. After a no, or no answer, it is asked again at the
+  next launch or pull; when it could not be reached, also when the app comes to the front.
 - Somebody that list mutes cannot be unmuted here. The app says so.
 - Posts muted for anything but their author still count in the unread pill until they are loaded.
 - A gap marker counts muted people like everybody else, so a tap on one can bring nothing to see.

@@ -9,6 +9,7 @@ import UIKit
 struct SignerConnectView: View {
   @Bindable var model: SignerPairingModel
   @Environment(\.dismiss) private var dismiss
+  @Environment(\.scenePhase) private var scenePhase
 
   var body: some View {
     NavigationStack {
@@ -41,6 +42,10 @@ struct SignerConnectView: View {
       }
     }
     .onAppear { model.start() }
+    .onChange(of: scenePhase) { _, phase in
+      // Not `inactive`: the Control Centre and a system question interrupt no connection.
+      if phase != .inactive { model.moved(toBackground: phase == .background) }
+    }
     .onChange(of: model.isDone) { _, isDone in
       if isDone { dismiss() }
     }
@@ -63,6 +68,12 @@ struct SignerConnectView: View {
           Text("Waiting for your signer")
         }
         .accessibilityElement(children: .combine)
+        if model.mayHaveMissedAnswer {
+          Text("If your signer already agreed, open it again.")
+            .font(.callout)
+            .multilineTextAlignment(.center)
+            .accessibilityIdentifier("signer.openAgain")
+        }
       }
       .frame(maxWidth: .infinity)
       .padding(.vertical, 8)

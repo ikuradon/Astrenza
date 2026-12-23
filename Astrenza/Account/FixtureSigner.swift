@@ -12,6 +12,7 @@
   /// number 2 and the account's the number 1, which everybody knows.
   final class FixtureSigner: WebSocketTransport, RelayInformationFetcher {
     enum Answer: Sendable {
+      /// Or decrypts.
       case signs(after: Duration)
       case wantsPage(String)
       case refuses(String)
@@ -24,6 +25,8 @@
       var account = FixtureData.writerKey
       /// What it does with an event of a kind.
       var answer: @Sendable (Int) -> Answer = { _ in .signs(after: .zero) }
+      /// What it does when it is asked to decrypt something.
+      var reading = Answer.signs(after: .zero)
       /// It says nothing at all.
       var isSilent = false
       var asked: [String] = []
@@ -58,6 +61,7 @@
     func signs(with key: SecretKey) { state.withLock { $0.account = key } }
     func isSilent(_ isSilent: Bool) { state.withLock { $0.isSilent = isSilent } }
     func answers(_ answer: @escaping @Sendable (Int) -> Answer) { state.withLock { $0.answer = answer } }
+    func reads(_ answer: Answer) { state.withLock { $0.reading = answer } }
 
     /// Its user scanned the app's code, or opened its address on this phone.
     func scan(_ invitation: URL) {
@@ -118,9 +122,9 @@
       guard event.kind == Self.kind, let text = try? Self.own.decryptNIP44(event.content, from: event.pubkey),
         let request = try? JSONDecoder().decode(Request.self, from: Data(text.utf8))
       else { return }
-      let (account, answer, isSilent) = state.withLock { state in
+      let (account, answer, reading, isSilent) = state.withLock { state in
         state.asked.append(request.method)
-        return (state.account, state.answer, state.isSilent)
+        return (state.account, state.answer, state.reading, state.isSilent)
       }
       guard !isSilent else { return }
       let client = event.pubkey
@@ -129,21 +133,19 @@
       case "get_public_key": say(["id": request.id, "result": account.publicKey.hex], to: client)
       case "nip44_decrypt", "nip04_decrypt":
         let text = request.params.last.flatMap { try? account.decrypt($0, from: account.publicKey) }
-        say(["id": request.id, "result": text ?? ""], to: client)
+        act(reading, text ?? "", for: request.id, of: client)
       case "sign_event":
-        guard let draft = request.params.first.flatMap(Self.draft) else { return }
-        sign(draft, with: account, answer(draft.kind), for: request.id, of: client)
+        guard let draft = request.params.first.flatMap(Self.draft), let signed = try? account.sign(draft) else {
+          return
+        }
+        act(answer(draft.kind), signed.rawJSONString, for: request.id, of: client)
       default: say(["id": request.id, "error": "unknown method"], to: client)
       }
     }
 
-    private func sign(
-      _ draft: EventDraft, with account: SecretKey, _ answer: Answer, for id: String, of client: PublicKey
-    ) {
+    private func act(_ answer: Answer, _ result: String, for id: String, of client: PublicKey) {
       switch answer {
-      case .signs(let delay):
-        guard let signed = try? account.sign(draft) else { return }
-        say(["id": id, "result": signed.rawJSONString], to: client, after: delay)
+      case .signs(let delay): say(["id": id, "result": result], to: client, after: delay)
       case .wantsPage(let page): say(["id": id, "result": "auth_url", "error": page], to: client)
       case .refuses(let words): say(["id": id, "error": words], to: client)
       case .nothing: break

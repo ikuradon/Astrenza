@@ -37,4 +37,73 @@ extension RemoteSignerAccountTests {
     // The one that was stopped, two for the picture, and the post.
     #expect(signer.asked.filter { $0 == "sign_event" }.count == 4)
   }
+
+  /// The next account shows at once, and the signer still has some seconds for the tap. Going back does not wait for one
+  /// that says nothing.
+  @Test func whatWasTappedRightBeforeASwitchIsStillSigned() async throws {
+    backend.timelineStore = FixtureEventStore([Self.post])
+    try Self.connect(in: backend)
+    backend.accounts = [Self.account, FixtureData.account]
+    backend.currentAccount = Self.account
+    let model = AppModel(backend: backend)
+    await model.launch()
+    let writer = try #require(model.tabs?.session.writer)
+    let sync = try #require(writer.sync as? FakeSync)
+    signer.answers { _ in .signs(after: .seconds(1)) }
+    let tap = Task { await writer.toggleReaction(to: Self.post.id) }
+    await eventually { signer.asked.contains("sign_event") }
+    await model.switchTo(FixtureData.account)
+    #expect(model.tabs?.session.account == FixtureData.account)
+    #expect(await sync.published.isEmpty)
+    await tap.value
+    #expect(await sync.published.map(\.kind) == [7])
+    await eventually { !signer.hasConnections }
+
+    await model.switchTo(Self.account)
+    let again = try #require(model.tabs?.session.writer)
+    signer.answers { _ in .nothing }
+    let unsigned = Task { await again.toggleReaction(to: Self.post.id) }
+    await eventually { signer.asked.filter { $0 == "sign_event" }.count == 2 }
+    await model.switchTo(FixtureData.account)
+    #expect(model.problem == nil)
+    await model.switchTo(Self.account)
+    await unsigned.value
+    #expect(model.tabs?.session.account == Self.account)
+    let name = try #require(model.accounts.first { $0.account == Self.account }).title
+    #expect(model.problem == .notDone(.signer(.ended), account: name))
+  }
+
+  /// Its user said no to the mute list: they are not asked again each time they look at the app, only when they pull.
+  @Test func aSignerThatRefusedTheMuteListIsAskedAgainOnlyAtAPull() async throws {
+    let content = try FixtureData.writerKey.encryptNIP44(#"[["word","secret"]]"#, to: Self.account)
+    let list = try FixtureData.writerKey.sign(
+      EventDraft(kind: 10_000, content: content, tags: [], createdAt: 1_700_000_000))
+    backend.timelineStore = FixtureEventStore([list])
+    try Self.connect(in: backend)
+    signer.reads(.refuses("no"))
+    let session = try AccountSession(account: Self.account, backend: backend)
+    await session.start()
+    await eventually { session.mutes.isPrivatePartUnread }
+    await session.mutes.appBecameActive()
+    #expect(signer.asked.filter { $0 == "nip44_decrypt" }.count == 1)
+    signer.reads(.signs(after: .zero))
+    session.refreshMutes()
+    await eventually { session.mutes.privateItems.map(\.value) == ["secret"] }
+    #expect(!session.mutes.isPrivatePartUnread)
+    await session.stop()
+  }
+
+  /// The signer agreed while this app was behind it for too long: the screen says what to do, and its code still works.
+  @Test func aCodeWithoutAnAnswerSaysToOpenTheSignerAgain() async throws {
+    let pairing = SignerPairingModel(backend: backend)
+    pairing.start()
+    await eventually { signer.hasConnections }
+    let address = try #require(pairing.address)
+    #expect(!pairing.mayHaveMissedAnswer)
+    pairing.moved(toBackground: true)
+    pairing.moved(toBackground: false)
+    #expect(pairing.mayHaveMissedAnswer && pairing.address == address)
+    signer.scan(try #require(URL(string: address)))
+    await eventually { pairing.isDone }
+  }
 }

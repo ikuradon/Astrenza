@@ -56,6 +56,25 @@ final class SignerUITests: XCTestCase {
     attach(app, "signer-light-disconnected")
   }
 
+  /// The private part of the mute list, which the signer decrypts after a while.
+  @MainActor
+  func testTheMutesSayThatTheSignerWasAsked() {
+    let app = launch()
+    connect(app, attached: "signer-mutes")
+    app.tabBars.buttons["Settings"].tap()
+    let mutes = app.buttons["settings.mutes"]
+    for _ in 0..<4 where !mutes.exists || !mutes.isHittable { app.swipeUp() }
+    mutes.tap()
+    let waiting = element(app, "mutes.privateUnread")
+    XCTAssertTrue(waiting.waitForExistence(timeout: 5))
+    XCTAssertTrue(waiting.label.contains("was asked"))
+    app.swipeUp()
+    attach(app, "signer-mutes-asked")
+    let item = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'surprise'")).firstMatch
+    XCTAssertTrue(item.waitForExistence(timeout: 40))
+    XCTAssertFalse(waiting.exists)
+  }
+
   /// The same screens in the dark and with a very large text.
   @MainActor
   func testTheSignersScreensInTheDarkWithALargeText() {
@@ -82,6 +101,14 @@ final class SignerUITests: XCTestCase {
     connect.tap()
     XCTAssertTrue(element(app, "signer.code").waitForExistence(timeout: 5))
     attach(app, "\(name)-code")
+    // Behind another app, as while the user looks for the signer.
+    XCUIDevice.shared.press(.home)
+    XCTAssertTrue(app.wait(for: .runningBackground, timeout: 10))
+    app.activate()
+    let again = element(app, "signer.openAgain")
+    XCTAssertTrue(again.waitForExistence(timeout: 5))
+    if !again.isHittable { app.swipeUp(velocity: .slow) }
+    attach(app, "\(name)-code-again")
     let open = app.buttons["signer.open"]
     for _ in 0..<4 where !open.exists || !open.isHittable { app.swipeUp() }
     attach(app, "\(name)-code-end")

@@ -94,6 +94,8 @@ import TimelineSources
         default: .signs(after: .zero)
         }
       }
+      // Long enough to open the mutes meanwhile.
+      signer.reads(.signs(after: .seconds(25)))
     }
 
     static func fromLaunchArguments(_ arguments: [String] = ProcessInfo.processInfo.arguments) -> FixtureAccountBackend?

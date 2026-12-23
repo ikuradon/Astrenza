@@ -148,6 +148,19 @@ struct SignerMachineTests {
     #expect(talk.ended[id] == .success(.signed(event)))
   }
 
+  /// The phone changes its network: both relays drop and come back, each time as one more attempt.
+  @Test func relaysThatDropTogetherAreOneMoreAttempt() throws {
+    var talk = Talk(relays: [one, two])
+    for relay in [one, two] { talk.feed(.served(relay)) }
+    talk.ask(.sign(draft))
+    for _ in 0..<3 {
+      for relay in [one, two] { talk.feed(.unserved(relay)) }
+      for relay in [one, two] { talk.feed(.served(relay)) }
+    }
+    #expect(talk.sent.map(\.outgoing.attempt) == [1, 2, 2, 3, 3])
+    #expect(talk.sent.map(\.relays) == [[one, two], [one], [two], [one], [two]])
+  }
+
   /// The secret of an address counts once: a second `connect` would be refused by the signer that took the first.
   @Test func neverConnectsTwice() throws {
     var talk = Talk()
@@ -176,6 +189,11 @@ struct SignerMachineTests {
     let silent = talk.ask(.sign(draft), "silent")
     try talk.expire()
     #expect(talk.failure(silent) == .silent && talk.now == .seconds(145))
+    let follows = EventDraft(
+      kind: 3, content: "", tags: Array(repeating: ["p", account.publicKey.hex], count: 1000), createdAt: 1)
+    let long = talk.ask(.sign(follows), "long")
+    try talk.expire()
+    #expect(talk.failure(long) == .tooLong)
     let refused = talk.ask(.sign(draft), "refused")
     try talk.answer("refused", nil, error: "not\nallowed")
     #expect(talk.failure(refused) == .refused("not\u{FFFD}allowed"))

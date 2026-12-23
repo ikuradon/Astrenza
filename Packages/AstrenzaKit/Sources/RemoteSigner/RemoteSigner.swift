@@ -50,14 +50,16 @@ public final class RemoteSigner: EventSigner, SelfDecrypter {
     return text
   }
 
-  /// Asks the signer which account it signs for, and then where it wants to be asked from now on. What comes of it is
-  /// in `events`.
+  /// Asks the signer which account it signs for, and then, which nobody waits for, where it wants to be asked from now
+  /// on. What comes of it is in `events`.
   public func check() async {
     guard case .account(let account)? = try? await link.ask(.account) else { return }
     guard account == publicKey else { return await link.note(.fails(.otherAccount)) }
     await link.note(.answers)
     // Many signers do not know the question, which changes nothing.
-    if case .relays(let relays)? = try? await link.ask(.relays) { await link.use(relays) }
+    Task { [link] in
+      if case .relays(let relays)? = try? await link.ask(.relays) { await link.use(relays) }
+    }
   }
 
   /// The user's answer about a page the signer wants opened. The request goes on waiting when they agreed.

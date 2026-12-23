@@ -82,7 +82,10 @@ public struct SignerMachine: Sendable {
     let sequence: Int
     var deadline: Instant
     var attempt = 0
-    var sentOn: Set<RelayURL> = []
+    /// The last attempt each relay got.
+    var sentOn: [RelayURL: Int] = [:]
+    /// Older signers and some relays do not take a text of this length (NIP-44 before June 2026).
+    var isLong = false
     var refusedBy: Set<RelayURL> = []
     /// The page the user has to be asked about.
     var page: SignerPage?
@@ -149,7 +152,7 @@ public struct SignerMachine: Sendable {
     case .ask(let id, let call): ask(id, call, now: now, &commands)
     case .cancel(let id): end(id, .failure(.ended), &commands)
     case .notTaken(let id, let relay): refuse(id, by: relay, &commands)
-    case .unsendable(let id): end(id, .failure(.notTaken), &commands)
+    case .unsendable(let id): end(id, .failure(.tooLong), &commands)
     case .answerPage(let page, let open): answer(page, open: open, now: now, &commands)
     default: break
     }
@@ -185,24 +188,26 @@ public struct SignerMachine: Sendable {
     for id in inOrder { send(id, on: [relay], now: now, &commands) }
   }
 
-  /// Sends the request to relays that began to serve this app, or serve it already. One that lost it since may have
-  /// lost the answer too, so it is asked again there.
+  /// Sends the request to relays that began to serve this app, or serve it already. One that had the current attempt was
+  /// lost since, and the answer may be lost with it, so the next attempt goes there. One that had an older attempt, or
+  /// none, gets the current one: a signer behind several relays is not asked once per relay.
   private mutating func send(
     _ id: SignerRequestID, on relays: Set<RelayURL>, now: Instant, _ commands: inout [Command]
   ) {
     guard var request = pending[id], let signer, !relays.isEmpty else { return }
-    let isRepeated = !request.sentOn.isDisjoint(with: relays)
+    let isRepeated = relays.contains { request.sentOn[$0] == request.attempt }
     guard !isRepeated || request.attempt < limits.attempts else { return }
     if request.attempt == 0 {
       request.deadline = now + (request.call.needsNobody ? limits.check : limits.answer)
     }
     if request.attempt == 0 || isRepeated { request.attempt += 1 }
-    request.sentOn.formUnion(relays)
-    pending[id] = request
+    for relay in relays { request.sentOn[relay] = request.attempt }
     let text =
       request.attempt == 1 || request.call.mayBeAskedAgain
       ? request.call.message(id: id.text, signer: signer)
       : SignerCall.account.message(id: Self.checkID(id), signer: signer)
+    request.isLong = text.utf8.count > Self.longText
+    pending[id] = request
     let outgoing = Outgoing(id: id, attempt: request.attempt, signer: signer, text: text)
     commands.append(.send(outgoing, on: relays.sorted()))
   }
@@ -211,9 +216,11 @@ public struct SignerMachine: Sendable {
   private static func checkID(_ id: SignerRequestID) -> String { id.text + "-check" }
 
   private mutating func refuse(_ id: SignerRequestID, by relay: RelayURL, _ commands: inout [Command]) {
-    guard pending[id] != nil else { return }
-    pending[id]?.refusedBy.insert(relay)
-    if pending[id]?.refusedBy.isSuperset(of: relays) == true { end(id, .failure(.notTaken), &commands) }
+    guard var request = pending[id] else { return }
+    request.refusedBy.insert(relay)
+    pending[id] = request
+    guard request.refusedBy.isSuperset(of: relays) else { return }
+    end(id, .failure(request.isLong ? .tooLong : .notTaken), &commands)
   }
 
   // MARK: - Answers
@@ -321,8 +328,10 @@ public struct SignerMachine: Sendable {
   private mutating func expire(now: Instant, _ commands: inout [Command]) {
     scheduled = nil
     guard !isPaused else { return }
-    for id in inOrder where pending[id].map({ $0.deadline <= now }) == true {
-      end(id, .failure(pending[id]?.attempt == 0 ? .unreachable : .silent), &commands)
+    for id in inOrder {
+      guard let request = pending[id], request.deadline <= now else { continue }
+      let isSent = request.attempt > 0
+      end(id, .failure(!isSent ? .unreachable : request.isLong ? .tooLong : .silent), &commands)
     }
   }
 
@@ -337,6 +346,8 @@ public struct SignerMachine: Sendable {
 extension SignerMachine {
   /// Requests and answers, both ephemeral.
   public static let kind = 24_133
+  /// The longest text NIP-44 allowed at first, in bytes.
+  static let longText = 65_535
 
   /// What this app listens for. No `since`: the signer's clock may be behind. A relay that keeps such events for a
   /// while gives an answer that came while this app was away.
