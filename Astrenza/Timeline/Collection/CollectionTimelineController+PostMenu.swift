@@ -1,5 +1,6 @@
 import HomeTimeline
 import TimelineSources
+import TimelineSpikeKit
 import UIKit
 
 /// A long press on a post opens its menu (`PostMenuItem`). UIKit's own menu for a list: its recognizers hold neither the

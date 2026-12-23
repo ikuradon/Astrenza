@@ -2,6 +2,7 @@ import HomeTimeline
 import NostrKit
 import SwiftUI
 import TimelineSources
+import TimelineSpikeKit
 import UIKit
 
 /// The swipes on a post (docs/spec.md, W10): right to reply, left to repost, further left to open the conversation. The
