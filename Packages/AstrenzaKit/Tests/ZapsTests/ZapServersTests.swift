@@ -55,7 +55,7 @@ private struct PublicResolver: HostResolving {
   func addresses(of host: String) async throws -> [HostAddress] { [.v4([203, 0, 113, 10])] }
 }
 
-@Suite(.serialized, .timeLimit(.minutes(20)))
+@Suite(.serialized, .hangCap)
 struct ZapServersTests {
   private let servers = ZapServers(
     loader: PublicHTTPSLoader(

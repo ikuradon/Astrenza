@@ -1,12 +1,13 @@
+import NostrTestSupport
 import XCTest
 
 /// Zaps (docs/spec.md, "Zaps") on the synthetic accounts: the address servers, the wallet and the invoices are made up
 /// in the app's own process (`FixtureZaps`). No network, and nothing here can be paid.
 final class ZapUITests: XCTestCase {
   private static let note = "Synthetic note 39"
-  /// As the fixture's wallet shows it: its key and the secret are the numbers 4 and 5.
+  /// As a wallet shows it. The fixture's takes any key; the secret is the number 5.
   private static let address =
-    "nostr+walletconnect://e493dbf1c10d80f3581e4904930b1404cc6c13900ee0758474fa94abe8c4cd13"
+    "nostr+walletconnect://\(TestSigner(label: "wallet-own").publicKey.hex)"
     + "?relay=wss%3A%2F%2Frelay.example.com%2Fwallet&secret=" + String(repeating: "0", count: 63) + "5"
 
   override func setUp() {

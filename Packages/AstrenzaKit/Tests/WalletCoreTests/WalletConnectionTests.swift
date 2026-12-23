@@ -11,7 +11,8 @@ struct WalletConnectionTests {
 
   @Test func readsTheAddressOfAWallet() throws {
     let connection = try WalletConnection(
-      " " + wallet.address(on: ["wss%3A%2F%2Frelay.example.com%2Fone", "ws://relay.example.com", "wss://10.0.0.1"])
+      " "
+        + wallet.address(on: ["wss%3A%2F%2Frelay.example.com%2Fone", "ws://relay.example.com", "wss%3A%2F%2F10.0.0.1"])
         + "&lud16=zoe@example.com\n")
     #expect(connection.wallet == wallet.own.publicKey && connection.clientKey.publicKey == wallet.client.publicKey)
     // Only what is encrypted and public.

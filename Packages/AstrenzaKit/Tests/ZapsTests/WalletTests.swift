@@ -72,7 +72,7 @@ private func payment() throws -> ZapPayment {
     wallet: TestSigner(label: "wallet-own").publicKey, startedAt: 1_700_000_000)
 }
 
-@Suite(.timeLimit(.minutes(20)))
+@Suite(.hangCap)
 struct WalletTests {
   @Test(arguments: ["nip44_v2 nip04", nil])
   func asksPaysAndLooksUpOverItsRelay(encryption: String?) async throws {
