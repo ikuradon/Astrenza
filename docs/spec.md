@@ -165,7 +165,9 @@ The first part of what comes after the first release. An account opened with an 
 - A post of one's own that no relay has after five seconds shows a small clock beside that menu. One no relay took says
   "Not sent" in place of the buttons, and Discard asks first, because the text is lost with it.
 - Settings list everything no relay took, reactions, reposts and deletions too, with what the relay said, Try again and
-  Discard. The Settings tab shows how many there are.
+  Discard. The Settings tab shows how many there are. Discarding a deletion asks too: what it deleted comes back.
+  Discarding something a relay may have without having said so sends a deletion request.
+- A post deleted with another app is not sent any more to the relays that did not have it yet.
 - The button that opens the composer is a round one at the bottom right of Home, and only there. On a read-only account it
   says what is missing and leads to Settings.
 - A draft is kept when the composer closes, when the app leaves the screen, and at every pause in the writing, so a crash

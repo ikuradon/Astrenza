@@ -22,8 +22,10 @@ extension Sync {
     case .start: await beginDiscovery()
     case .launch:
       await launchFromSnapshot()
-      // What an earlier run left goes on now: its relays are known, whatever discovery still finds.
-      await restoreOutbox()
+      // What an earlier run left goes on now: its relays are known, whatever discovery still finds. From a snapshot the
+      // home sync opens its relays first: a session the outbox opened may not ask the user about AUTH, and the event
+      // would end there as refused.
+      if discoveryResult == nil { await restoreOutbox() }
     case .ifDue: await discoverIfDue()
     case .placeWaiting: await placeWaitingDiscovery()
     }

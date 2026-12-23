@@ -62,9 +62,9 @@ struct EntryModelKeyTests {
   }
 
   /// It is hidden in the field, never looked up, and refused in words that do not repeat it.
-  @Test func aDamagedKeyIsRefusedWithoutRepeatingIt() async {
+  @Test(arguments: [String(nsec.dropLast(3)) + "qqq", "my key: \(nsec)"])
+  func aDamagedKeyIsRefusedWithoutRepeatingIt(damaged: String) async {
     let model = model()
-    let damaged = String(Self.nsec.dropLast(3)) + "qqq"
     model.text = damaged
     #expect(model.hidesText && model.keyAccount == nil)
     await model.lookUp()

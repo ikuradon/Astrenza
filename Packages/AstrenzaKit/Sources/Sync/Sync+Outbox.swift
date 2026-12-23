@@ -30,11 +30,14 @@ public struct OutboxItem: Hashable, Sendable {
   /// is the relay's own.
   public let relay: RelayURL?
   public let reason: String?
+  /// A relay may hold it, although none said so: only a deletion request takes it back.
+  public let mayBeHeld: Bool
 
   public init(_ entry: OutboxEntry) {
     kind = entry.event.kind
     createdAt = entry.event.createdAt
     status = entry.status
+    mayBeHeld = entry.relays.contains(where: \.mayHold)
     let refusal = entry.relays.first { $0.reason != nil }
     relay = refusal?.relay
     reason = refusal?.reason
@@ -194,6 +197,16 @@ extension Sync {
     !ids.isEmpty
       && deletion.tags.filter { $0.name == "e" || $0.name == "a" }
         .allSatisfy { $0.value.flatMap(EventID.init(hex:)).map(ids.contains) ?? false }
+  }
+
+  /// The account deleted these with another client: nothing more of them is sent. The request itself is that client's to
+  /// send, and one that names another request changes nothing.
+  func outboxReceived(_ events: [Event]) async {
+    let gone = events.filter { $0.kind == 5 && $0.pubkey == account }.flatMap(entries(namedBy:))
+      .filter { $0.event.kind != 5 }.map(\.id)
+    guard !gone.isEmpty else { return }
+    for id in gone { try? await writer.removeOutbox(id) }
+    await feedOutbox(.dropped(gone))
   }
 
   private func discard(_ entries: [OutboxEntry], deletion: Event) async throws {

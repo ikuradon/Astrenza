@@ -44,4 +44,25 @@ extension ProfileTimelineModelTests {
     #expect(shownPosts(shown) == [200, 100])
     #expect(await sync.postQueries.map(\.until) == [nil, nil])
   }
+
+  /// The account's own post, written on Home while its profile was left at the top.
+  @Test func whatCameWhileTheScreenWasAwayShowsWhenItIsBack() async throws {
+    let store = RecordingStore([note(300)])
+    let (session, sync) = try await session(store)
+    await sync.setCovered([0...10_000])
+    let model = ProfileTimelineModel(session: session, author: alice.publicKey)
+    let task = await running(model)
+    defer { task.cancel() }
+    let hold = FakeHold()
+    hold.onScreen = true
+    model.shown?.growthHold = hold
+    #expect(shownPosts(model.shown) == [300])
+    let own = note(700)
+    store.add([own])
+    await sync.store([own])
+    await eventually { model.shown?.materializer.post(own.id) != nil }
+    model.appeared()
+    #expect(shownPosts(model.shown) == [700, 300])
+    model.disappeared()
+  }
 }

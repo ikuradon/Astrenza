@@ -26,7 +26,7 @@ struct AuthDeadlineTests {
       signs += AuthRoundTests.signs(output).count
     }
     #expect(signs == 1, "no sign after the deadline")
-    #expect(machine.phase == .failed)
+    #expect(machine.phase == .failed(forNow: true))
     // The failure latches for this connection.
     #expect(
       AuthRoundTests.plain(machine.handle(.refused, now: .seconds(1300))) == [
@@ -52,7 +52,7 @@ struct AuthDeadlineTests {
     }
     #expect(signs == 3)
     #expect(failures == [.fail("AUTH re-signed too often on this connection", forNow: true)])
-    #expect(machine.phase == .failed)
+    #expect(machine.phase == .failed(forNow: true))
     _ = machine.handle(.disconnected, now: .seconds(10))
     _ = machine.handle(.challenge("fresh"), now: .seconds(10))
     #expect(AuthRoundTests.signs(machine.handle(.refused, now: .seconds(10))) == ["fresh"])

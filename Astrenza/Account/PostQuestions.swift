@@ -13,18 +13,25 @@ struct PostQuestions: ViewModifier {
       } message: { _ in
         Text("It disappears here at once, and the relays that have it are asked to delete it. Some may keep it.")
       }
-      .alert("Discard this post?", isPresented: isSet(\.discarding), presenting: writer.discarding) { post in
+      .alert(
+        isDeletion(writer.discarding) ? "Discard this deletion?" : "Discard this post?",
+        isPresented: isSet(\.discarding), presenting: writer.discarding
+      ) { post in
         Button("Discard", role: .destructive) { Task { await writer.discard(post) } }
         Button("Cancel", role: .cancel) {}
-      } message: { _ in
-        Text("No relay took it. Its text will be lost.")
+      } message: { post in
+        isDeletion(post)
+          ? Text("No relay took it. What it deleted is shown again the next time the app opens.")
+          : Text("No relay took it. Its text will be lost.")
       }
-      .sheet(item: $writer.sharing) { address in
+      .sheet(item: $writer.sharing, onDismiss: writer.sheetClosed) { address in
         ShareSheet(text: address.text) { writer.sharing = nil }
           .presentationDetents([.medium, .large])
           .ignoresSafeArea()
       }
   }
+
+  private func isDeletion(_ id: EventID?) -> Bool { id.flatMap { writer.unsent[$0]?.kind } == 5 }
 
   private func isSet<Value>(_ value: ReferenceWritableKeyPath<AccountWriter, Value?>) -> Binding<Bool> {
     Binding {

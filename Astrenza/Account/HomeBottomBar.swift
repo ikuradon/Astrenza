@@ -57,7 +57,8 @@ struct HomeBottomBar: View {
 /// A relay Home reads from asks who is reading (docs/spec.md, "Posting", AUTH). It waits as long as the person likes.
 private struct RelayQuestionBanner: View {
   let question: RelayQuestion
-  /// The next relay's question takes the place of an answered one: a second tap meant for the first must not answer it.
+  /// The next relay's question takes the place of an answered one: a second tap meant for the first must not answer it,
+  /// nor reach the post behind the banner.
   @State private var takesTaps = false
 
   var body: some View {
@@ -72,7 +73,6 @@ private struct RelayQuestionBanner: View {
       }
     }
     .bottomBannerStyle()
-    .allowsHitTesting(takesTaps)
     .task {
       try? await Task.sleep(for: .milliseconds(500))
       takesTaps = true
@@ -90,6 +90,7 @@ private struct RelayQuestionBanner: View {
 
   private func answer(_ title: LocalizedStringKey, _ answer: AuthAnswer) -> some View {
     Button {
+      guard takesTaps else { return }
       Task { await question.answer(answer) }
     } label: {
       Text(title).lineLimit(1).frame(maxWidth: .infinity, minHeight: 30)
