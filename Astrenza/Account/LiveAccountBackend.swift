@@ -63,9 +63,29 @@ final class LiveAccountBackend: AccountBackend {
     set {
       defaults.set(newValue?.hex, forKey: Self.currentAccountKey)
       if let newValue {
-        defaults.set(Array(confirmedAccounts.union([newValue.hex])).sorted(), forKey: Self.confirmedAccountsKey)
+        let known = accounts
+        if !known.contains(newValue) { store(known + [newValue]) }
       }
     }
+  }
+
+  var accounts: [PublicKey] {
+    var accounts = (defaults.stringArray(forKey: Self.confirmedAccountsKey) ?? []).compactMap(PublicKey.init(hex:))
+    if let current = currentAccount, !accounts.contains(current) { accounts.append(current) }
+    return accounts
+  }
+
+  private func store(_ accounts: [PublicKey]) {
+    defaults.set(accounts.map(\.hex), forKey: Self.confirmedAccountsKey)
+  }
+
+  func entry(for account: PublicKey) async -> AccountListEntry {
+    AccountListEntry(account: account, canWrite: (try? keys.hasKey(for: account)) ?? false)
+  }
+
+  func removeAccount(_ account: PublicKey) throws(AccountKeyError) {
+    try keys.remove(for: account)
+    store(accounts.filter { $0 != account })
   }
 
   /// The hex keys of the accounts ever confirmed (the current one among them): their stores stay on the device.

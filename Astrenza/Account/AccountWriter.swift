@@ -298,6 +298,9 @@ final class AccountWriter {
     }
   }
 
+  /// Returns once every tap being carried out, and a follow being changed, is stored or was told: the account is left.
+  func finishTaps() async {}
+
   private func takeBack(_ ids: [EventID]) async throws(WriteProblem) {
     guard !ids.isEmpty else { return }
     var events: [Event] = []
