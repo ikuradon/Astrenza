@@ -254,7 +254,7 @@ struct AppModelAccountsTests {
     try await home(of: model).readingAnchor = place(1, -12)
     await model.remove(first)
     #expect(model.problem == .keyNotRemoved)
-    #expect(model.tabs?.session.account == first && model.tabs?.selection == .settings)
+    #expect(model.tabs?.session.account == first)
     #expect(backend.currentAccount == first && backend.accounts == [first, second, third])
     #expect(try await home(of: model).pendingRestore == place(1, -12))
     await model.remove(second)

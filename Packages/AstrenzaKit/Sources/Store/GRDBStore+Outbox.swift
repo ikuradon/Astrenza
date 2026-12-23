@@ -16,7 +16,7 @@ extension GRDBStore: OutboxStore {
           VALUES (?, ?, ?, ?, ?, ?)
           """,
         arguments: [
-          entry.id.hex, entry.event.pubkey.hex, Data(entry.event.rawJSON), entry.createdAt, entry.isPlanned,
+          entry.id.hex, entry.account.hex, Data(entry.event.rawJSON), entry.createdAt, entry.isPlanned,
           try Self.encode(entry.relays),
         ])
       return result
@@ -59,7 +59,8 @@ extension GRDBStore: OutboxStore {
       guard let event = try? Self.decode(row["raw_json"]), let relays = try? Self.decodeRelays(row["relays"]) else {
         return nil
       }
-      return OutboxEntry(event: event, createdAt: row["created_at"], relays: relays, isPlanned: row["planned"])
+      return OutboxEntry(
+        event: event, createdAt: row["created_at"], relays: relays, isPlanned: row["planned"], account: account)
     }
   }
 

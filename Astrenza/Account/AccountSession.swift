@@ -1,3 +1,5 @@
+import Compose
+import DirectMessages
 import Foundation
 import HomeTimeline
 import NostrKit
@@ -131,6 +133,14 @@ final class AccountSession {
 
   func mentionMarks() throws -> any MentionMarkStore { try backend.mentionMarks(for: account) }
 
+  func messageBox() throws -> MessageBox { try backend.messageBox(for: account) }
+
+  /// How many events held no message that could be shown, by why, for the diagnostics.
+  func messageProblems() async -> [MessageProblem: Int] {
+    guard let box = try? messageBox() else { return [:] }
+    return await Task.detached { (try? box.problems()) ?? [:] }.value
+  }
+
   func makeTimelines() -> TimelinesModel {
     TimelinesModel(account: account, store: try? backend.timelines(for: account))
   }
@@ -146,11 +156,14 @@ final class AccountSession {
     return mutes.recompile()
   }
 
-  /// Nothing else asks for the mute list (NIP-51, kind 10000), the relays the account searches on (kind 10007) and the
-  /// picture servers (kind 10063). The store keeps the newest of each, whatever a relay sends.
+  /// Nothing else asks for the mute list (NIP-51, kind 10000), the relays the account searches on (kind 10007), the relays
+  /// for messages (kind 10050) and the picture servers (kind 10063). The store keeps the newest of each, whatever a relay
+  /// sends.
   private func askForOwnLists(isPull: Bool = false) {
     let sync = sync
-    let kinds = [MuteItem.listKind, RelayLists.searchListKind, PictureServer.listKind]
+    let kinds = [
+      MuteItem.listKind, RelayLists.searchListKind, RelayLists.messageRelayKind, PictureServer.listKind,
+    ]
     let spec = QuerySpec(authors: [account], kinds: kinds, pages: 1, recordsCoverage: false)
     ownListsQuery?.cancel()
     ownListsQuery = Task { [weak self] in

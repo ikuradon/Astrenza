@@ -127,11 +127,11 @@ final class SearchUITests: XCTestCase {
     attach(app, "search-relay-entered")
   }
 
-  /// Settings, dragged to the top of the list, is the first tab, and the list stays open.
+  /// Profile, dragged to the top of the list, is the first tab, and the list stays open.
   @MainActor
   func testTheTabsAreReordered() {
     let app = launch()
-    app.tabBars.buttons["Settings"].tap()
+    app.openSettings()
     let link = app.descendants(matching: .any)["settings.tabs"].firstMatch
     for _ in 0..<6 where !link.isHittable { app.swipeUp() }
     link.tap()
@@ -140,17 +140,15 @@ final class SearchUITests: XCTestCase {
     let handles = app.cells.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Reorder'"))
     XCTAssertEqual(handles.count, 5)
     handles.element(boundBy: 4).press(forDuration: 0.6, thenDragTo: handles.element(boundBy: 0))
-    let isFirst = NSPredicate { [app] _, _ in
-      MainActor.assumeIsolated {
-        let (settings, home) = (app.tabBars.buttons["Settings"], app.tabBars.buttons["Home"])
-        return settings.frame.minX < home.frame.minX
-      }
-    }
-    XCTAssertEqual(XCTWaiter.wait(for: [expectation(for: isFirst, evaluatedWith: nil)], timeout: 5), .completed)
+    XCTAssertTrue(app.buttons["tabs.restore"].wait(for: \.isEnabled, toEqual: true, timeout: 5))
     XCTAssertTrue(app.navigationBars["Tabs"].exists, "the list closed when the order changed")
-    XCTAssertTrue(app.tabBars.buttons["Settings"].isSelected)
     attach(app, "tabs-reordered")
-    app.tabBars.buttons["Home"].tap()
+    app.navigationBars["Tabs"].buttons.firstMatch.tap()
+    app.closeSettings()
+    let tabs = app.tabBars.buttons.allElementsBoundByIndex.map(\.label)
+    XCTAssertEqual(tabs, ["Profile", "Home", "Mentions", "Messages", "Search"])
+    XCTAssertTrue(app.tabBars.buttons["Home"].isSelected)
+    attach(app, "tabs-reordered-bar")
     XCTAssertTrue(app.descendants(matching: .any)["timeline.list"].waitForExistence(timeout: 5))
   }
 

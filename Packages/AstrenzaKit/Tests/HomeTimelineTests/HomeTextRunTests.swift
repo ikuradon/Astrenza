@@ -51,6 +51,16 @@ struct HomeTextRunTests {
     #expect(text.hasPrefix("read naddr1") && text.contains("…") && text.hasSuffix(" now") && text.count < 35)
   }
 
+  /// Nothing is drawn beside a message: the picture's link and the note stay in its text.
+  @Test func aMessageKeepsItsPicturesAndNotesAsLinks() throws {
+    let quoted = note(bob, 1, "quoted")
+    let picture = "https://example.com/a.png"
+    #expect(
+      HomeTextRun.runs(of: "look \(picture)\n\(try uri(.note(quoted.id)))") == [
+        .text("look "), .link(label: "example.com/a.png", url: picture), .text("\n"), .note(quoted.id),
+      ])
+  }
+
   @Test(arguments: [
     ("https://example.com", "example.com"), ("https://example.com/", "example.com"),
     ("https://www.example.com/a?b=c", "example.com/a?b=c"),

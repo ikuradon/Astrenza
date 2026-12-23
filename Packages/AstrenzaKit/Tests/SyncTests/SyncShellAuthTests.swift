@@ -74,6 +74,31 @@ struct SyncShellAuthTests {
     #expect(try bed.store.events(matching: Filter(authors: [Fix.authors[1].publicKey], kinds: [1])).count == 2)
   }
 
+  /// The relays of the account's kind 10050 hand its messages to nobody else, so they are its own: it says who it is
+  /// there without a question, once the list came from another relay.
+  @Test func aRelayForItsMessagesIsTheAccountsOwn() async throws {
+    let wrap = Fix.authors[0].sign(
+      createdAt: Fix.now - 100, kind: 1059, tags: [["p", Fix.account.publicKey.hex]], content: "sealed")
+    let bed = try Self.world()
+    bed.network.store([wrap], on: Fix.relayC)
+    bed.network.state.withLock { $0.relays[Fix.relayC]?.config.authRequiredForReads = true }
+    let list = Fix.account.sign(
+      createdAt: Fix.now - 50, kind: 10_050, tags: [["relay", Fix.relayC.string]], content: "")
+    bed.network.store([list], on: Fix.relayA)
+    await bed.sync.setSigner(Signer())
+    await bed.discoverAndStart()
+    #expect(await SyncShellAccountRecordTests.answer(bed, .messageRelays) == .newest(list))
+    var spec = QuerySpec(authors: [], kinds: [1059], tags: ["p": [Fix.account.publicKey.hex]])
+    spec.relays = [Fix.relayC]
+    spec.asksAgain = true
+    let updates = await bed.sync.query(spec, readsLocal: false)
+    await bed.settle()
+    withExtendedLifetime(updates) {}
+    #expect(try bed.store.event(id: wrap.id) == wrap)
+    #expect(Self.authenticated(bed, Fix.relayC))
+    #expect(await bed.state.authQuestions.map(\.relay) == [Fix.relayB])
+  }
+
   /// A no: the relay is listed as one that cannot serve the account, and its author as unreadable, as without a signer.
   @Test func aNoListsTheRelay() async throws {
     let (bed, question) = try await Self.asked()

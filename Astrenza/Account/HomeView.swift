@@ -35,7 +35,7 @@ struct HomeView: View {
       HomeBottomBar(session: session, problem: Self.banner(session: session, status: status, model: model))
     }
     .toolbar {
-      ToolbarItem(placement: .topBarLeading) { AccountSwitcher(app: app) }
+      ToolbarItem(placement: .topBarLeading) { AccountSwitcher(app: app, tabs: tabs) }
       ToolbarItem(placement: .principal) { TimelineMenu(timelines: tabs.timelines) }
       ToolbarItem(placement: .topBarTrailing) {
         NavigationLink {

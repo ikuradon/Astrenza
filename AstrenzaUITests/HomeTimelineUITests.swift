@@ -54,8 +54,9 @@ final class HomeTimelineUITests: XCTestCase {
     let unread = pill.exists ? pill.label : nil
     attach(app, "tabs-before")
     for round in 1...3 {
-      app.tabBars.buttons["Settings"].tap()
-      XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: 10))
+      // One without a timeline of its own.
+      app.tabBars.buttons["Messages"].tap()
+      XCTAssertTrue(app.navigationBars["Messages"].waitForExistence(timeout: 10))
       XCTAssertFalse(list.exists && list.isHittable, "round \(round): Home stayed on screen")
       app.tabBars.buttons["Home"].tap()
       XCTAssertTrue(list.waitForExistence(timeout: 10))

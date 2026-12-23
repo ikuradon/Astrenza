@@ -1,3 +1,4 @@
+import Compose
 import NostrKit
 import SwiftUI
 import TimelineSources
@@ -10,6 +11,8 @@ struct ProfileView: View {
   let model: ProfileTimelineModel
   @Environment(\.timelineOpenAuthor) private var openAuthor
   @Environment(\.accountWriter) private var writer
+  @Environment(\.openConversation) private var openConversation
+  @Environment(\.showSettings) private var showSettings
 
   var body: some View {
     Group {
@@ -34,8 +37,15 @@ struct ProfileView: View {
     .navigationTitle("Profile")
     .navigationBarTitleDisplayMode(.inline)
     .toolbar {
-      if let writer, let author = model.author, writer.account != author {
-        ToolbarItem(placement: .topBarTrailing) { menu(of: author, writer) }
+      if let writer, let author = model.author {
+        ToolbarItem(placement: .topBarTrailing) {
+          if writer.account != author {
+            menu(of: author, writer)
+          } else if let showSettings {
+            Button("Settings", systemImage: "gearshape", action: showSettings.handler)
+              .accessibilityIdentifier("profile.settings")
+          }
+        }
       }
     }
     .onAppear { model.appeared() }
@@ -45,6 +55,12 @@ struct ProfileView: View {
   private func menu(of author: PublicKey, _ writer: AccountWriter) -> some View {
     let isMuted = writer.mutes.isMuted(author)
     return Menu("More", systemImage: "ellipsis") {
+      if writer.canWrite, let openConversation {
+        Button("Message", systemImage: "envelope") {
+          openConversation.handler(Conversation([author], without: writer.account))
+        }
+        .accessibilityIdentifier("profile.message")
+      }
       Button(
         isMuted ? "Unmute this person" : "Mute this person", systemImage: isMuted ? "speaker.wave.2" : "speaker.slash"
       ) { writer.mutes.tapped(author, name: name(of: author)) }

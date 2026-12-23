@@ -1,4 +1,6 @@
 import AccountKeys
+import Compose
+import DirectMessages
 import FakeRelay
 import Foundation
 import NostrCrypto
@@ -51,6 +53,39 @@ struct OutboxSenderTests {
     #expect(await backend.entry(for: alice.publicKey).waiting == 1)
   }
 
+  /// A message written right before the switch is not sealed yet. The sender does that too: the person's relay gets the
+  /// message, and then the account's own one the copy for its other devices.
+  @Test func itSealsAndSendsTheMessagesLeft() async throws {
+    let files = LiveAccountBackendTests()
+    defer { files.cleanUp() }
+    let (theirs, own) = (RelayURL("wss://alice.example.com"), RelayURL("wss://bob.example.com"))
+    // Nobody can be asked here whether to sign in at another one's relay.
+    let network = AnsweringRelays([theirs, own], open: [theirs])
+    let backend = LiveAccountBackend(
+      defaults: try #require(UserDefaults(suiteName: files.suite)), directory: files.directory,
+      keys: InMemoryAccountKeyStore(), vaults: InMemoryVaultStore(), environment: network.environment, paths: WiFi())
+    backend.currentAccount = bob.publicKey
+    try backend.keys.save(bob.accountKey, for: bob.publicKey)
+    let now = Int64(Date.now.timeIntervalSince1970)
+    let lists = [
+      bob.sign(createdAt: now - 100, kind: 10_002, tags: [["r", own.string]], content: ""),
+      alice.sign(createdAt: now - 100, kind: 10_050, tags: [["relay", theirs.string]], content: ""),
+    ]
+    _ = try backend.store(for: bob.publicKey)
+      .insert(lists.map { try #require(VerifiedEvent(verifying: $0)) }, from: nil)
+    let box = try backend.messageBox(for: bob.publicKey)
+    try await box.load()
+    try await box.write("written on the way", to: Conversation([alice.publicKey], without: bob.publicKey))
+    await box.close()
+
+    try await OutboxSender(account: bob.publicKey, backend: backend).run()
+    let message = try #require(network.relay(theirs)?.events.first)
+    #expect(try await GiftWrap.open(message, by: alice).text == "written on the way")
+    let copy = try #require(network.relay(own)?.events.first)
+    #expect(try await GiftWrap.open(copy, by: bob).text == "written on the way")
+    #expect(await backend.entry(for: bob.publicKey).messages == 0)
+  }
+
   /// The signer comes before anything is sent, and the link's changes reach the sync as they do for the account shown.
   @Test func itFollowsTheLinkAndStopsWhenAsked() async throws {
     let backend = FakeBackend()
@@ -93,7 +128,7 @@ private struct WiFi: NetworkPathSource {
   func statuses() -> AsyncStream<NetworkPathStatus> { AsyncStream { $0.yield(.wifi) } }
 }
 
-/// Fake relays that answer by themselves, each wanting AUTH before it takes an event.
+/// Fake relays that answer by themselves, each wanting AUTH before it takes an event but for the `open` ones.
 private final class AnsweringRelays: WebSocketTransport, RelayInformationFetcher {
   private struct State {
     var relays: [RelayURL: FakeRelay] = [:]
@@ -117,11 +152,11 @@ private final class AnsweringRelays: WebSocketTransport, RelayInformationFetcher
 
   private let state: Mutex<State>
 
-  init(_ relays: [RelayURL]) {
+  init(_ relays: [RelayURL], open: Set<RelayURL> = []) {
     var state = State()
     for relay in relays {
       var config = FakeRelayConfig(url: relay)
-      config.authRequiredForWrites = true
+      config.authRequiredForWrites = !open.contains(relay)
       state.relays[relay] = FakeRelay(config: config)
     }
     self.state = Mutex(state)

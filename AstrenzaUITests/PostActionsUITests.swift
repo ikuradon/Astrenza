@@ -111,7 +111,19 @@ final class PostActionsUITests: XCTestCase {
     let heart = row(app, Self.note).buttons["row.action.react"]
     heart.tap()
     XCTAssertTrue(heart.wait(for: \.isSelected, toEqual: true, timeout: 5))
-    app.tabBars.buttons["Settings"].tap()
+    // The account's picture counts them, and says so.
+    let count = NSPredicate(format: "value CONTAINS '2 not sent'")
+    let picture = expectation(for: count, evaluatedWith: app.buttons["home.accounts"])
+    XCTAssertEqual(XCTWaiter.wait(for: [picture], timeout: 5), .completed)
+    attach(app, "not-sent-badge")
+    XCUIDevice.shared.appearance = .dark
+    Thread.sleep(forTimeInterval: 1)
+    attach(app, "not-sent-badge-dark")
+    XCUIDevice.shared.appearance = .light
+    app.buttons["home.accounts"].tap()
+    XCTAssertTrue(app.buttons["home.settings"].waitForExistence(timeout: 5))
+    attach(app, "not-sent-menu")
+    app.buttons["home.settings"].tap()
     let title = app.staticTexts["Reaction"]
     XCTAssertTrue(title.waitForExistence(timeout: 5))
     XCTAssertTrue(
@@ -119,7 +131,13 @@ final class PostActionsUITests: XCTestCase {
     // The newest first: the reaction's.
     app.buttons["Discard"].firstMatch.tap()
     XCTAssertTrue(title.waitForNonExistence(timeout: 5))
-    app.tabBars.buttons["Home"].tap()
+    // A question about one shows over the settings.
+    app.buttons["Discard"].firstMatch.tap()
+    let question = app.alerts["Discard this post?"]
+    XCTAssertTrue(question.waitForExistence(timeout: 5))
+    attach(app, "not-sent-question")
+    question.buttons["Cancel"].tap()
+    app.closeSettings()
     XCTAssertTrue(heart.wait(for: \.isSelected, toEqual: false, timeout: 5))
   }
 
@@ -224,5 +242,13 @@ final class PostActionsUITests: XCTestCase {
     post.buttons["row.action.share"].tap()
     let address = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'nostr:nevent1'"))
     XCTAssertTrue(address.firstMatch.waitForExistence(timeout: 10), "no share sheet with the post's address")
+  }
+
+  @MainActor
+  private func attach(_ app: XCUIApplication, _ name: String) {
+    let attachment = XCTAttachment(screenshot: app.screenshot())
+    attachment.name = name
+    attachment.lifetime = .keepAlways
+    add(attachment)
   }
 }

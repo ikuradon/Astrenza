@@ -96,7 +96,8 @@ struct PrivateKeySection: View {
           } message: {
             Text(
               "The account stays open and can only read. The key is deleted from this device: to write again you need "
-                + "your own copy of it.")
+                + "your own copy of it. Your messages leave this device too. With the key they can be read again, but "
+                + "not the drafts of messages, nor those that were not sent yet.")
           }
       } else {
         SecureField("nsec of this account", text: $model.entry)

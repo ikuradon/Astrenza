@@ -76,6 +76,7 @@ enum WriteProblem: Error, Hashable {
     case .profile: "profile"
     case .follows: "follow list"
     case .relays: "relay list"
+    case .messageRelays: "list of message relays"
     }
   }
 
@@ -99,6 +100,7 @@ enum WriteProblem: Error, Hashable {
     case .noWriteRelay: "At least one relay must be for writing, or you could not post. The relays were not saved."
     case .noReadRelay:
       "At least one relay must be for reading, or nobody could reach you. The relays were not saved."
+    case .noMessageRelay: "At least one relay must take your messages. The relays were not saved."
     }
   }
 }

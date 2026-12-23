@@ -23,6 +23,8 @@ public enum ComposeRefusal: Error, Hashable, Sendable {
   /// A relay list without a relay the app can write to, or without one it can read from.
   case noWriteRelay
   case noReadRelay
+  /// A list of relays for messages without one that can be used.
+  case noMessageRelay
 }
 
 /// The events the app writes, before they are signed. Pure: the time and the relay a post was seen on are passed in.

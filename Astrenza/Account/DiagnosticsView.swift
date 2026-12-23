@@ -1,3 +1,4 @@
+import Compose
 import SwiftUI
 import Sync
 
@@ -5,6 +6,7 @@ import Sync
 /// opened from Home.
 struct DiagnosticsView: View {
   let session: AccountSession
+  @State private var messageProblems: [MessageProblem: Int] = [:]
 
   var body: some View {
     let status = HomeStatus(session.state)
@@ -56,12 +58,32 @@ struct DiagnosticsView: View {
           }
         }
       }
+      if !messageProblems.isEmpty {
+        Section("Messages left out") {
+          ForEach(MessageProblem.allCases, id: \.self) { problem in
+            if let count = messageProblems[problem] { LabeledContent(problem.label, value: "\(count)") }
+          }
+        }
+      }
       if !summary.notes.isEmpty {
         Section("Notes") {
           ForEach(Array(summary.notes.enumerated()), id: \.offset) { Text($0.element).font(.callout) }
         }
       }
     }
+    .task { messageProblems = await session.messageProblems() }
     .navigationTitle("Relay diagnostics")
+  }
+}
+
+extension MessageProblem {
+  /// Nothing of who wrote or what: it is only counted.
+  fileprivate var label: LocalizedStringKey {
+    switch self {
+    case .unreadable: "Could not be decrypted"
+    case .wrongSender: "Sealed by somebody else than its writer"
+    case .foreign: "Not between you and its people"
+    case .unknownKind: "Files, reactions and other kinds"
+    }
   }
 }

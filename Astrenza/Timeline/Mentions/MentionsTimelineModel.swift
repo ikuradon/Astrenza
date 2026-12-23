@@ -31,7 +31,7 @@ final class MentionsTimelineModel {
   @ObservationIgnored let clock: @MainActor () -> Int64
   @ObservationIgnored private let pause: Duration
   /// How long the relays that did not answer yet are waited for once one has.
-  @ObservationIgnored let patience: Duration
+  @ObservationIgnored private let patience: Duration
   @ObservationIgnored private(set) var marks = MentionMarks()
   @ObservationIgnored var feed: MentionsFeed?
   @ObservationIgnored var sync: (any AccountSync)?
@@ -54,8 +54,7 @@ final class MentionsTimelineModel {
   /// How far down the list goes, and the relays are asked for what it shows.
   @ObservationIgnored var floor: Int64 = 0
   @ObservationIgnored var relays: [RelayURL] = []
-  /// What each relay is asked, one question at a time.
-  @ObservationIgnored var lines: [RelayURL: Task<Void, Never>] = [:]
+  @ObservationIgnored private(set) var lines: RelayLines
   /// The look for new entries that waits for its turn, for a relay or for the network, and the one that runs.
   @ObservationIgnored var owed: MentionLook?
   @ObservationIgnored var looking: Task<Void, Never>?
@@ -74,6 +73,7 @@ final class MentionsTimelineModel {
     self.session = session
     self.pause = pause
     self.patience = patience
+    lines = RelayLines(patience: patience)
     self.clock = clock
   }
 
@@ -86,7 +86,8 @@ final class MentionsTimelineModel {
   func run() async {
     source?.stop()
     (source, feed, sync, problem, newestShown) = (nil, nil, nil, nil, nil)
-    (relays, lines, owed, looking, isFirstLook, olderRunning) = ([], [:], nil, nil, true, false)
+    (relays, lines, owed, looking) = ([], RelayLines(patience: patience), nil, nil)
+    (isFirstLook, olderRunning) = (true, false)
     (readingStored, parked, olderSpan) = (false, [], Self.firstOlderSpan)
     let rules: MuteRules
     let inputs: ProfileTimelineInputs

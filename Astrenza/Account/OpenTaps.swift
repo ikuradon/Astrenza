@@ -13,6 +13,15 @@ final class OpenTaps {
     try await tap()
   }
 
+  /// Work a tap under way sets off, which goes on after it as a part of it.
+  func goOn(_ work: @escaping @MainActor () async -> Void) {
+    underWay += 1
+    Task {
+      await work()
+      ended()
+    }
+  }
+
   /// Returns once every tap under way has ended.
   func close() async {
     isClosed = true

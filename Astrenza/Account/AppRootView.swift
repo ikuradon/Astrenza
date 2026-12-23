@@ -19,8 +19,6 @@ struct AppRootView: View {
   }
 }
 
-/// What belongs to no account: the entry sheet over the one shown, the question before one is removed, and what a change
-/// of accounts could not do.
 private struct AppScreen: View {
   let app: AppModel
 
@@ -34,28 +32,42 @@ private struct AppScreen: View {
         EntryView(model: app.entry, pictures: app.pictures)
       }
     }
-    .sheet(isPresented: Binding(get: { app.isAdding }, set: { if !$0 { app.cancelAdding() } })) {
-      EntryView(model: app.entry, pictures: app.pictures) { app.cancelAdding() }
-        .interactiveDismissDisabled(app.entry.isOpening)
-    }
-    .alert(
-      app.removing.map { Text("Remove \($0.title)?") } ?? Text(verbatim: ""),
-      isPresented: Binding(get: { app.removing != nil }, set: { if !$0 { app.removing = nil } }),
-      presenting: app.removing
-    ) { entry in
-      Button("Remove", role: .destructive) { Task { await app.remove(entry.account) } }
-      Button("Cancel", role: .cancel) {}
-    } message: { entry in
-      Text(verbatim: entry.removalWarning)
-    }
-    .alert(
-      app.problem?.title ?? "",
-      isPresented: Binding(get: { app.problem != nil }, set: { if !$0 { app.problem = nil } }), presenting: app.problem
-    ) { _ in
-      Button("OK", role: .cancel) {}
-    } message: {
-      Text($0.message)
-    }
+    .modifier(AppDialogs(app: app, isCovered: app.tabs?.isShowingSettings == true))
+  }
+}
+
+/// What belongs to no account: the entry sheet over the one shown, the question before one is removed, and what a change
+/// of accounts could not do. Once over the tabs and once over the settings: nothing under an open sheet can show over it.
+private struct AppDialogs: ViewModifier {
+  let app: AppModel
+  /// The settings are open over this one.
+  var isCovered = false
+
+  func body(content: Content) -> some View {
+    content
+      .sheet(isPresented: Binding(get: { !isCovered && app.isAdding }, set: { if !$0 { app.cancelAdding() } })) {
+        EntryView(model: app.entry, pictures: app.pictures) { app.cancelAdding() }
+          .interactiveDismissDisabled(app.entry.isOpening)
+      }
+      .alert(
+        app.removing.map { Text("Remove \($0.title)?") } ?? Text(verbatim: ""),
+        isPresented: Binding(get: { !isCovered && app.removing != nil }, set: { if !$0 { app.removing = nil } }),
+        presenting: app.removing
+      ) { entry in
+        Button("Remove", role: .destructive) { Task { await app.remove(entry.account) } }
+        Button("Cancel", role: .cancel) {}
+      } message: { entry in
+        Text(verbatim: entry.removalWarning)
+      }
+      .alert(
+        app.problem?.title ?? "",
+        isPresented: Binding(get: { !isCovered && app.problem != nil }, set: { if !$0 { app.problem = nil } }),
+        presenting: app.problem
+      ) { _ in
+        Button("OK", role: .cancel) {}
+      } message: {
+        Text($0.message)
+      }
   }
 }
 
@@ -91,17 +103,26 @@ struct AccountTabs: View {
         Tab(tab.title, systemImage: tab.symbol, value: tab) { screen(of: tab) }
           .badge(badge(of: tab).map { Text(verbatim: $0) })
           // The badge alone is not read out.
-          .accessibilityValue(badge(of: tab).map { spoken($0, of: tab) } ?? Text(verbatim: ""))
+          .accessibilityValue(badge(of: tab).map { Text("\($0) new") } ?? Text(verbatim: ""))
       }
     }
     .environment(\.timelineOpenMedia, TimelineOpenMedia { [viewer] in viewer.item = $0 })
     .overlay { MediaViewerOverlay(presenter: viewer) }
-    .presentsWriting(of: tabs.session.writer) { tabs.selection = .settings }
+    .environment(\.showSettings, ShowSettings { [tabs] in tabs.isShowingSettings = true })
+    .presentsWriting(of: tabs.session.writer, isCovered: tabs.isShowingSettings) { tabs.isShowingSettings = true }
+    .sheet(isPresented: $tabs.isShowingSettings) {
+      NavigationStack { SettingsView(app: app, model: tabs.settings) }
+        .modifier(AppDialogs(app: app))
+        .modifier(WritingDialogs(writer: tabs.session.writer))
+    }
     .onChange(of: scenePhase) { _, phase in
-      if phase == .active { tabs.mentions.appBecameActive() }
+      guard phase == .active else { return }
+      tabs.mentions.appBecameActive()
+      tabs.messages.appBecameActive()
     }
     // Each home sync gets its timeline, its mentions and the profiles: a restart with new settings starts another, and all are
-    // built again. The key is `homeRunKey` alone: adding the selection would restart the runs on every tab switch.
+    // built again. The key is `homeRunKey` alone: adding the selection would restart the runs on every tab switch, and
+    // adding the key's changes Home's when only the messages need it.
     .task(id: tabs.homeRunKey) {
       async let home: Void = tabs.runHome()
       async let mentions: Void = tabs.runMentions()
@@ -111,6 +132,7 @@ struct AccountTabs: View {
       async let mutes: Void = tabs.runMutes()
       _ = await (home, mentions, search, profile, pushed, mutes)
     }
+    .task(id: tabs.messagesRunKey) { await tabs.runMessages() }
   }
 
   @ViewBuilder private func screen(of tab: AccountTabsModel.Tab) -> some View {
@@ -126,6 +148,13 @@ struct AccountTabs: View {
         MentionsView(model: tabs.mentions, isCovered: !tabs.mentionsPath.isEmpty)
           .pushedScreens(tabs, on: .mentions)
       }
+    case .messages:
+      NavigationStack(path: $tabs.messagesPath) {
+        MessagesView(
+          model: tabs.messages, openRequests: tabs.openMessageRequests, chooseRelays: tabs.openMessageRelays
+        )
+        .pushedScreens(tabs, on: .messages)
+      }
     case .search:
       NavigationStack(path: $tabs.searchPath) {
         SearchView(model: tabs.search)
@@ -136,24 +165,26 @@ struct AccountTabs: View {
         ProfileView(model: tabs.profile)
           .pushedScreens(tabs, on: .profile)
       }
-    case .settings:
-      NavigationStack { SettingsView(app: app, model: tabs.settings) }
     }
   }
 
   private func badge(of tab: AccountTabsModel.Tab) -> String? {
     switch tab {
     case .mentions: return tabs.mentions.badge
-    case .settings:
-      let notSent = tabs.session.writer.notSent.count
-      return notSent > 0 ? "\(notSent)" : nil
+    case .messages: return tabs.messages.unread > 0 ? "\(tabs.messages.unread)" : nil
     case .home, .search, .profile: return nil
     }
   }
+}
 
-  private func spoken(_ badge: String, of tab: AccountTabsModel.Tab) -> Text {
-    tab == .settings ? Text("\(badge) not sent") : Text("\(badge) new")
-  }
+/// Opens the account's settings, in a sheet over the tabs.
+struct ShowSettings {
+  let handler: @MainActor () -> Void
+}
+
+extension EnvironmentValues {
+  /// Nil in the settings themselves, and in lists without an account.
+  @Entry var showSettings: ShowSettings?
 }
 
 extension View {
@@ -168,18 +199,22 @@ extension View {
           switch tabs.screen(for: route) {
           case .profile(let model): ProfileView(model: model)
           case .post(let model): PostDetailView(model: model)
+          case .conversation(let model): ConversationView(model: model)
+          case .messageRequests(let model): MessageRequestsView(model: model)
+          case .messageRelays(let model): OwnRelaysView(model: model)
           case .hashtag(let model, let hashtag): HashtagView(model: model, hashtag: hashtag)
           case nil: EmptyView()
           }
         }
         .opensScreens(tabs, on: tab)
-        .signerBanner(tabs.session.writer.remote)
+        .signerBanner(route.hasSignerBanner ? nil : tabs.session.writer.remote)
       }
   }
 
   private func opensScreens(_ tabs: AccountTabsModel, on tab: AccountTabsModel.Tab) -> some View {
     environment(\.timelineOpenAuthor, TimelineOpenAuthor { tabs.open($0, on: tab) })
       .environment(\.timelineOpenNote, TimelineOpenNote { tabs.open(post: $0, on: tab) })
+      .environment(\.openConversation, OpenConversation { tabs.open($0, on: tab) })
       .environment(\.timelineOpenHashtag, TimelineOpenHashtag { tabs.open(hashtag: $0, on: tab) })
   }
 }

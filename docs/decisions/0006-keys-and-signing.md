@@ -47,17 +47,40 @@ call, as for a signature; a remote signer answers over the network, so it is asy
 ## Encrypting
 
 `SecretKey.encryptNIP44(_:to:)` writes a NIP-44 version 2 payload to one other key. What a remote signer is asked goes
-through it, and direct messages will.
+through it, and direct messages do ("Messages to and from others").
 
 - The nonce is 32 fresh random bytes for each call. No caller outside the package can choose it: two texts under one
   nonce give both away. Inside the package only the tests do, for the published vectors.
 - A text has 1 byte to 1 MiB, the limit of the reading half, so the app can read all it writes.
 - Nothing writes NIP-04: it has no MAC, and what is in it can be changed on the way.
 
+## Messages to and from others
+
+A direct message (NIP-17) is encrypted twice: in a seal (kind 13) with the account's key, and in a wrap (kind 1059) with a
+key made for that wrap alone. `Compose` builds and opens both (`GiftWrap`), `DirectMessages` keeps and sends them.
+
+- **`MessageCipher` is a protocol of its own** beside `SelfDecrypter`: one text to or from one person for each call,
+  async and throwing, since a remote signer answers each over the network. An answer that a payload is damaged is a
+  `DecryptionError` and final; any other error means that nobody could be asked, and the message is opened later.
+- **The seal says who wrote a message.** Its signature is verified before the text in it is decrypted, and the message
+  must name the seal's signer as its writer. The wrap's signature only says that the wrap is whole.
+- **The account signs the seal**, checked as every signed event is. The wrap's key is made in `GiftWrap.wrap`, signs once
+  and is gone.
+- **NIP-04 is read only as a kind 4 event**, whose signature was verified and covers the payload. In a wrap it is refused:
+  nothing there would show a change.
+- **What was decrypted is sealed again** before it is written (`MessageVault`, ChaCha20-Poly1305), under the name of its
+  row, so that no row opens in another's place. The key is 32 random bytes in the Keychain, one for each account, as
+  strictly kept as the account's own. It is not derived from the account's key, which a remote signer never gives.
+  When the account is removed it goes before the files, and when only the account's key is removed it goes before that,
+  with the cache: nothing decrypted outlives the key. Without it the cache is made again from the wraps, and what was
+  written and not handed over is lost.
+- **One box for an account at a time.** A box that was let go of (`MessageBox.close`) writes nothing any more, whoever
+  still holds it. So a remote signer's answer that comes after the account was left goes nowhere.
+
 ## Remote signers
 
-`RemoteSigner` is an `EventSigner` and a `SelfDecrypter` whose key is in another app or on another device (NIP-46). The
-screens, the writer and the sync learn one thing about it: `mayTakeLong`.
+`RemoteSigner` is an `EventSigner`, a `SelfDecrypter` and a `MessageCipher` whose key is in another app or on another
+device (NIP-46). The screens, the writer, the messages and the sync learn one thing about it: `mayTakeLong`.
 
 - **`SignerCore` decides, `RemoteSigner` runs it.** `SignerMachine` is a pure state machine: which answers count, what is
   asked again, when waiting ends. The shell has a `RelayPool` of its own: other relays than the account's sync, another
@@ -82,13 +105,22 @@ screens, the writer and the sync learn one thing about it: `mayTakeLong`.
   removing it ends that at once, so a silent signer holds up neither.
 - **The mute list's private part is one question at a time,** and nobody waits for it (`MuteModel`). A signer that said no
   or nothing is asked again at a pull or the next launch only; one that was not reached, when the app comes to the front.
+- **Messages are read one question at a time too** (`MessageBox.askNext`), because its user may have to confirm each. Three
+  in a row without an answer end it, and that is kept: the next launch does not start over, only the user's tap does. A
+  refusal is kept by the event's id beside the drafts, sealed like them; silence only in memory, and "not reached" is
+  neither. NIP-46 has no error codes, so `SignerFailure.saysUnreadable` looks for the words of a damaged text, and
+  anything it does not know is a refusal: a message given up by mistake would be lost, one asked about again is not. What
+  no key can open by its form alone is never sent to the signer.
+- **What a signer returns as encrypted is checked for its form** (NIP-44, version 2) before it is sent anywhere, or a
+  broken signer could give back the plain text.
+- **The wrap of a message is made here,** with a key for it alone. The signer encrypts and signs the seal only.
 - **The permission for an upload may get old while the signer's user decides.** One that took more than half of its five
   minutes is not used, and the signer is asked for another, once.
 - **What says nothing about the signer changes nothing in Settings:** no answer to `switch_relays`, which many signers do
   not know, or to a request that may have been too long.
-- **The permissions asked for stand in one place** (`SignerPermissions`): the kinds the app signs, and decrypting. Whoever
-  teaches the app another kind adds it there. `nip44_encrypt` is not among them, since nothing uses it yet: direct
-  messages will add it.
+- **The permissions asked for stand in one place** (`SignerPermissions`): the kinds the app signs, encrypting and
+  decrypting. Whoever teaches the app another kind adds it there. They are asked for once, when the signer is connected:
+  a connection made before a permission was added does not have it, and only another connection gets it.
 - **An `auth_url` is a page a stranger chose.** `https` and a public host only, one question at a time with the host in
   it, opened in the browser sheet over the app after a yes.
 - **A signer on this phone** is confirmed in its own app, with this one behind it. The system's time for expiring

@@ -1,4 +1,5 @@
 import AccountKeys
+import DirectMessages
 import NostrCrypto
 import NostrKit
 import RelayPool
@@ -16,6 +17,8 @@ final class OutboxSender {
   /// The account's remote signer, over a connection of this sender's own.
   private var remote: RemoteSigner?
   private var tasks: [Task<Void, Never>] = []
+  /// Seals the account's messages and hands them to the sync's outbox.
+  private var delivering: Task<Void, Never>?
   /// Stops the sync; whoever stops it again waits for the same end.
   private var stopping: Task<Void, Never>?
 
@@ -36,16 +39,42 @@ final class OutboxSender {
     tasks.append(await sync.follow(lifecycle: backend.lifecycle))
     let paths = backend.networkPaths()
     tasks.append(Task { [weak self] in for await path in paths { await self?.apply(path) } })
+    let messages = await unsentMessages()
+    await deliver(messages)
     await sync.sendOutbox()
+    if messages != nil {
+      // The account's own copies are made once somebody has the messages.
+      await deliver(messages)
+      await sync.sendOutbox()
+    }
     await stop()
+  }
+
+  /// The account's messages, when some of its own are not done with: one written right before the switch may not be
+  /// sealed yet. Nil while the Keychain cannot be asked: the account's next run goes on with them.
+  private func unsentMessages() async -> MessageBox? {
+    guard cipher != nil, let box = try? backend.messageBox(for: account),
+      (try? box.hasUnsent()) == true, (try? await box.load()) != nil
+    else { return nil }
+    return box
+  }
+
+  private func deliver(_ messages: MessageBox?) async {
+    guard let messages, stopping == nil, let cipher else { return }
+    let delivering = Task { [sync] in await messages.deliver(by: cipher, through: sync) }
+    self.delivering = delivering
+    await delivering.value
   }
 
   /// Returns once the sync has stopped: only then may another one be made for the account.
   func stop() async {
     let stopping =
       stopping
-      ?? Task { [sync, remote] in
-        // First: the sync may wait for a signature.
+      ?? Task { [sync, delivering, remote] in
+        // First, or people whose relays were being asked for would count as not reached.
+        delivering?.cancel()
+        await delivering?.value
+        // The sync may wait for a signature.
         await remote?.close()
         await sync.stop()
       }
@@ -69,6 +98,12 @@ final class OutboxSender {
         publicKey: account, keys: backend.keys, connections: backend.connections,
         environment: backend.signerEnvironment)
     }
+  }
+
+  /// What seals the account's messages: its key, or the connection to its signer that `run` made.
+  private var cipher: (any AccountSigner)? {
+    if let key = try? backend.keys.signer(for: account) { return key }
+    return remote
   }
 
   /// Mobile data mode first, as for the account shown (`AccountSession`).

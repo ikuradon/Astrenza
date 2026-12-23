@@ -6,6 +6,8 @@ import TimelineSources
 /// author, and the share sheet (`presentsWriting` shows them).
 struct PostQuestions: ViewModifier {
   @Bindable var writer: AccountWriter
+  /// The settings are open over it: they ask.
+  let isCovered: Bool
 
   func body(content: Content) -> some View {
     content
@@ -38,7 +40,7 @@ struct PostQuestions: ViewModifier {
           ? Text("No relay took it. What it deleted is shown again the next time the app opens.")
           : Text("No relay took it. Its text will be lost.")
       }
-      .modifier(MuteQuestions(mutes: writer.mutes))
+      .modifier(MuteQuestions(mutes: writer.mutes, isCovered: isCovered))
       .sheet(item: $writer.sharing, onDismiss: writer.sheetClosed) { address in
         ShareSheet(text: address.text) { writer.sharing = nil }
           .presentationDetents([.medium, .large])
@@ -50,7 +52,7 @@ struct PostQuestions: ViewModifier {
 
   private func isSet<Value>(_ value: ReferenceWritableKeyPath<AccountWriter, Value?>) -> Binding<Bool> {
     Binding {
-      writer[keyPath: value] != nil
+      !isCovered && writer[keyPath: value] != nil
     } set: { isSet in
       if !isSet { writer[keyPath: value] = nil }
     }
@@ -59,13 +61,14 @@ struct PostQuestions: ViewModifier {
 
 /// For how long to mute a person, why this app cannot unmute one, and that a mute could not be saved.
 private struct MuteQuestions: ViewModifier {
-  @Bindable var mutes: MuteModel
+  let mutes: MuteModel
+  let isCovered: Bool
 
   func body(content: Content) -> some View {
     content
       .alert(
         mutes.question.map(title) ?? "",
-        isPresented: Binding(get: { mutes.question != nil }, set: { if !$0 { mutes.question = nil } }),
+        isPresented: Binding(get: { !isCovered && mutes.question != nil }, set: { if !$0 { mutes.question = nil } }),
         presenting: mutes.question
       ) { question in
         if question.isListed {
@@ -82,7 +85,10 @@ private struct MuteQuestions: ViewModifier {
             "Your Nostr mute list, which other apps write, mutes them. Astrenza never changes it: unmute them there.")
           : Text("Their posts leave your lists at the next refresh. Only this device knows.")
       }
-      .alert("The mutes were not changed", isPresented: $mutes.couldNotSave) {
+      .alert(
+        "The mutes were not changed",
+        isPresented: Binding(get: { !isCovered && mutes.couldNotSave }, set: { if !$0 { mutes.couldNotSave = false } })
+      ) {
         Button("OK", role: .cancel) {}
       } message: {
         Text("They could not be saved on this device. Try again.")

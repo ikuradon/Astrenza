@@ -63,6 +63,8 @@ public actor RelayPool {
   var signerGenerations = 0
   /// Each account's own relays (`setOwnRelays`).
   var ownRelays: [PublicKey: Set<RelayURL>] = [:]
+  /// Those of them it takes direct messages on.
+  var messageRelays: [PublicKey: Set<RelayURL>] = [:]
   var questions = AuthQuestionBook()
   /// The AUTH answers given in this run: newer than the one a caller of `openSession` read before.
   var authAnswers: [SessionKey: GivenAuthAnswer] = [:]
@@ -119,6 +121,7 @@ public actor RelayPool {
     incarnations += 1
     let context = AuthContext(
       isOwnRelay: ownRelays[account]?.contains(relay) ?? role.isOwnRelay,
+      isMessageRelay: messageRelays[account]?.contains(relay) ?? false,
       rememberedAnswer: authAnswers[key]?.answer ?? rememberedAuthAnswer, hasSigner: signers[account] != nil,
       mayAsk: role != .discovery)
     let session = RelaySession(
