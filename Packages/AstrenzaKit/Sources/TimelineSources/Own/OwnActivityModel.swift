@@ -18,7 +18,14 @@ public final class OwnActivityModel {
     }
   }
 
+  /// What a tap on a post asks for, shown from the tap on (`expect`).
+  public enum Expectation: Hashable, Sendable {
+    case reacted(Bool)
+    case reposted(Bool)
+  }
+
   @ObservationIgnored private var activity: OwnActivity
+  @ObservationIgnored private var expected: [EventID: Expectation] = [:]
   @ObservationIgnored private var marks: [EventID: Marks] = [:]
 
   public init(account: PublicKey) {
@@ -38,6 +45,17 @@ public final class OwnActivityModel {
 
   /// The account's reposts a deletion names to take the repost back. Not observed: read at the tap.
   public func reposts(of post: EventID) -> [EventID] { activity.reposts(of: post) }
+
+  /// The button shows what the tap asked for at once, before the event is signed and stored, until `settle`.
+  public func expect(_ expectation: Expectation, of post: EventID) {
+    expected[post] = expectation
+    refresh([post])
+  }
+
+  /// The tap was carried out or failed: the button shows what the account's events say again.
+  public func settle(_ post: EventID) {
+    if expected.removeValue(forKey: post) != nil { refresh([post]) }
+  }
 
   /// Applies events of the account that are stored, or about to be; the same event may come again from the store.
   public func apply(_ events: [Event]) {
@@ -68,17 +86,26 @@ public final class OwnActivityModel {
 
   private func marks(of post: EventID) -> Marks {
     if let known = marks[post] { return known }
-    let new = Marks(reacted: activity.isReacted(post), reposted: activity.isReposted(post))
+    let (reacted, reposted) = shown(post)
+    let new = Marks(reacted: reacted, reposted: reposted)
     marks[post] = new
     return new
+  }
+
+  private func shown(_ post: EventID) -> (reacted: Bool, reposted: Bool) {
+    let (reacted, reposted) = (activity.isReacted(post), activity.isReposted(post))
+    return switch expected[post] {
+    case .reacted(let expected): (expected, reposted)
+    case .reposted(let expected): (reacted, expected)
+    case nil: (reacted, reposted)
+    }
   }
 
   /// Sets only what changed: setting an equal value would draw the row again.
   private func refresh(_ posts: some Sequence<EventID>) {
     for post in posts {
       guard let marks = marks[post] else { continue }
-      let reacted = activity.isReacted(post)
-      let reposted = activity.isReposted(post)
+      let (reacted, reposted) = shown(post)
       if marks.reacted != reacted { marks.reacted = reacted }
       if marks.reposted != reposted { marks.reposted = reposted }
     }

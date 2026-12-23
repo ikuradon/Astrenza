@@ -113,6 +113,24 @@ struct PostThreadSourceTests {
     #expect(source.thread?.replies.isEmpty == true)
   }
 
+  /// A post taken back before a relay had it leaves the store without a trace: its open detail says that it was deleted,
+  /// also after a pull asked the relays for it.
+  @Test func aPostTakenBackBeforeItWasSentSaysItWasDeleted() async throws {
+    let opened = note(100)
+    let source = PostThreadSource()
+    source.take(try await PostThreadFeed(store: SharedStore([opened])).read(opened.id))
+    let deletion = Self.alice.sign(createdAt: 200, kind: 5, tags: [["e", opened.id.hex]], content: "")
+    #expect(source.touches([deletion]))
+    source.noteDeletions(in: [deletion])
+    let after = PostThreadFeed(store: SharedStore([]))
+    _ = try await after.read(opened.id)
+    source.take(try await after.read(opened.id))
+    #expect(source.thread?.opened.missing == .deleted)
+    source.lookupBegan([opened.id])
+    source.lookupEnded(NoteLookupResult(notFound: [opened.id]))
+    #expect(source.thread?.opened.missing == .deleted)
+  }
+
   /// A person a post's text mentions is named once their profile is stored, as in Home.
   @Test func aMentionedPersonsNameArrives() async throws {
     let uri = try NostrURI.uri(for: .npub(Self.bob.publicKey))
