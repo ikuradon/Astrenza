@@ -16,4 +16,9 @@ struct GRDBStoreConformanceTests {
     var store = try GRDBStore()
     try StoreConformance.runReadState(name, on: &store)
   }
+
+  @Test func outboxConformance() throws {
+    var store = try GRDBStore()
+    try StoreConformance.runOutbox(on: &store)
+  }
 }

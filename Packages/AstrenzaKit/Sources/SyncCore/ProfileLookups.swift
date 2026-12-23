@@ -13,6 +13,9 @@ import RelayCore
 /// - A lookup ends when every request of it ended, however it ended; one that has no relay to ask ends at once.
 /// - A lookup ends at `deadline` at the latest, and its requests still running are cancelled: a request can wait
 ///   behind the live stream for the only slot of a one-slot relay, which frees only after a CLOSE.
+///
+/// The outbox looks up the relay lists of the people it writes to with the same bookkeeping (`init(kind:prefix:)`), on
+/// index relays and with a limit of its own (decision 0002, "Outbox").
 public struct ProfileLookups: Hashable, Sendable {
   public static let relaysPerAuthor = 2
   public static let requestPrefix = "profile-"
@@ -24,10 +27,21 @@ public struct ProfileLookups: Hashable, Sendable {
   private var relayOf: [RequestID: RelayURL] = [:]
   private var nextLookup = 0
   private var nextRequest = 0
+  private let kind: Int
+  private let prefix: String
 
-  public init() {}
+  public init(kind: Int = 0, prefix: String = requestPrefix) {
+    self.kind = kind
+    self.prefix = prefix
+  }
 
   public static func isLookup(_ id: RequestID) -> Bool { id.raw.hasPrefix(requestPrefix) }
+
+  /// The request belongs to this value's lookups, by its name.
+  public func asks(_ id: RequestID) -> Bool { id.raw.hasPrefix(prefix) }
+
+  /// The relays with a request running.
+  public var relays: Set<RelayURL> { Set(relayOf.values) }
 
   /// The relays to ask for each author, grouped by relay, in relay order.
   public static func assign(
@@ -52,10 +66,10 @@ public struct ProfileLookups: Hashable, Sendable {
     var requests: [(relay: RelayURL, spec: RequestSpec)] = []
     for (relay, authors) in assignment where !authors.isEmpty {
       nextRequest += 1
-      let id = RequestID("\(Self.requestPrefix)\(nextRequest)")
+      let id = RequestID("\(prefix)\(nextRequest)")
       lookupOf[id] = nextLookup
       relayOf[id] = relay
-      let filter = Filter(authors: authors, kinds: [0], limit: authors.count)
+      let filter = Filter(authors: authors, kinds: [kind], limit: authors.count)
       requests.append((relay, RequestSpec(id: id, mode: .fetch, filters: [filter])))
     }
     if !requests.isEmpty { running[nextLookup] = Set(requests.map(\.spec.id)) }

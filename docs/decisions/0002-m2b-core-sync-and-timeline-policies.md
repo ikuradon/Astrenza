@@ -395,6 +395,41 @@ with its pager, page caps, slot rules, AUTH stall and retention gate, and every 
 | R4, R5 | **NIP-77 (Negentropy) in M2c**, after REQ sync works: our own multi-round implementation (fingerprint mode included, not just one round of id lists), checked against fixtures from the reference implementation. Support is probed per relay (NIP-11 is wrong in both directions) and cached; the REQ path always stays. `NEG-ERR` (`blocked`) and `CLOSED` are treated as signals to retry or narrow the window, not as permanent; ids are deduplicated across rounds and fetched in small chunks (about 50 per `REQ {ids}`, never above the relay's limit); large `NEG-MSG` frames respect the relay's message size limit; a relay's sync cap learned from a refusal is persisted. The live REQ starts at the reconciliation start time. |
 | R14 | The modes are in v1. M2c may run in parallel with M3 and finishes before M8. |
 
+### Outbox
+
+How an event the account wrote gets to the relays (spec, "Writing", W6). `PublishPlanner` picks the relays and
+`OutboxMachine` says what is sent when, both pure; `Sync+Outbox` stores, connects and sends. The app hands
+`Sync.publish` a signed event: nothing below it knows a key.
+
+- **Stored first.** The event and its outbox entry (the signed JSON, the time, each relay's state) are written in one
+  transaction, and announced like a relay's event, before `publish` returns. The entry stays until the event is done, so
+  a relaunch goes on with it, from the stored relays, before discovery has finished. Retention keeps an event whose
+  entry is there.
+- **Relays.** The usable write relays of the account's newest kind 10002, then two read relays of each person a `p` tag
+  names, from their newest kind 10002, else the relays the `p` tags name; 20 in all. The people are served in rounds, so
+  the limit cuts everybody's second relay before anybody's first. Index relays are left out: they hold relay lists.
+  Without an own write relay `publish` throws, and nothing is stored.
+- **Lists the store lacks** are asked from the index relays once per event, for 5 seconds. The account's own relays do
+  not wait for it.
+- **Each relay is tried on its own.** `OK true` and `duplicate:` are done. `blocked:`, `invalid:`, `restricted:`, `pow:`,
+  `mute:`, `unsupported:` and `auth-required:` are final: another try gets the same answer, and the last one comes only
+  after authentication was not possible there. Anything else (`rate-limited:`, `error:`, unknown words, no answer in 30
+  seconds, a connection that failed) is tried again after 30 seconds, doubling up to 2 hours.
+- **Three days** after it was written, the relays still waiting are given up. An event at least one relay took leaves the
+  outbox then, or as soon as no relay waits. One that no relay took fails, and stays until Try again (three new days, and
+  the relays are planned again) or Discard.
+- **Offline or in the background nothing is sent**, and what was on its way is withdrawn from the pool without counting
+  an attempt. Back online, events no relay took are tried at once. While a relay asks the user about AUTH, a send there
+  waits up to 2 minutes instead of 30 seconds.
+- **Sockets.** An open session is used, whoever opened it. Otherwise the outbox opens one as a query does ("Query
+  layer"): within the socket cap, never in place of a session of the home plan or discovery, closed when nothing uses it,
+  two at a time (a relay waiting for the user's answer does not count). A send without a socket waits for one, which
+  costs no attempt.
+- **Taking back what is still here.** A relay may hold an event it took, one it got without answering, and one being sent
+  now. A kind 5 for an entry no relay may hold is not sent: both are dropped. For one a relay may hold, the entry ends,
+  and the kind 5 goes to the relays that may hold it as well as to its own. Discard removes an event no relay took. The
+  timelines hear of an event dropped here by a kind 5 that is neither stored nor sent.
+
 ### Timeline
 
 | # | Decision |

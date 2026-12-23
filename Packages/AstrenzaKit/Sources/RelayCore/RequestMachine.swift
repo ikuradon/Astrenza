@@ -90,7 +90,7 @@ public struct RequestMachine: Hashable, Sendable {
     var commands: [RequestCommand] = []
     expireLearned(now: now, &commands)
     switch input {
-    case .submit, .cancel, .publish, .probe: caller(input, &commands)
+    case .submit, .cancel, .publish, .withdraw, .probe: caller(input, &commands)
     case .connected, .disconnected, .connectAttemptFailed, .closedForGood: connection(input, &commands)
     case .received(let message): received(message, now: now, &commands)
     case .timer(let timer): fired(timer, now: now, &commands)
@@ -123,6 +123,7 @@ public struct RequestMachine: Hashable, Sendable {
     case .publish(let event):
       sequence += 1
       publishes[event.id] = Publish(event: event, sequence: sequence, phase: .queued(notBefore: nil))
+    case .withdraw(let id): publishes[id] = nil
     default: probe(&commands)
     }
   }

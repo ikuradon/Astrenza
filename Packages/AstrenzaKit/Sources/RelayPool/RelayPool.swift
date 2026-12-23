@@ -192,6 +192,12 @@ public actor RelayPool {
     return true
   }
 
+  /// The event is not sent to the session's relay any more, nor again after a reconnect. No `PoolEvent.published`
+  /// comes for it.
+  public func withdraw(_ event: EventID, on key: SessionKey) {
+    feed(.withdraw(event), to: key)
+  }
+
   public func cancel(_ request: RequestID, on key: SessionKey) {
     feed(.cancel(request), to: key)
   }

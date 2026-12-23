@@ -20,7 +20,10 @@ extension Sync {
   func perform(_ step: DiscoveryStep) async {
     switch step {
     case .start: await beginDiscovery()
-    case .launch: await launchFromSnapshot()
+    case .launch:
+      await launchFromSnapshot()
+      // What an earlier run left goes on now: its relays are known, whatever discovery still finds.
+      await restoreOutbox()
     case .ifDue: await discoverIfDue()
     case .placeWaiting: await placeWaitingDiscovery()
     }
