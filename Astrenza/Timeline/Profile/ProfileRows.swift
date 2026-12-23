@@ -39,6 +39,8 @@ struct ProfileHeaderRowContent: View {
             .lineLimit(1)
             .frame(height: addressHeight)
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        ProfileFollowButton(person: header.author)
       }
       bio
       moreLine
@@ -178,6 +180,51 @@ struct ProfileHeaderRowContent: View {
       }
     }
     .frame(height: tabsHeight)
+  }
+}
+
+/// Follows the profile's person, or no longer, after a question. Lower than the avatar beside it in every state and text
+/// size, so it never changes the header's height; an account's own profile has none.
+private struct ProfileFollowButton: View {
+  let person: PublicKey
+  @Environment(\.accountWriter) private var writer
+  @State private var asks = false
+
+  var body: some View {
+    if let writer, writer.account != person {
+      let follows = writer.activity.follows.contains(person)
+      Button {
+        if follows, writer.canWrite { asks = true } else { change(writer, to: true) }
+      } label: {
+        // Both words, so that the name beside it keeps its room when the button changes.
+        ZStack {
+          Text("Following").hidden()
+          if writer.changingFollow == person {
+            ProgressView().controlSize(.small)
+          } else {
+            Text(follows ? "Following" : "Follow")
+          }
+        }
+        .font(.subheadline.weight(.semibold))
+        .padding(.horizontal, 14)
+        .frame(height: 34)
+        .foregroundStyle(follows ? AnyShapeStyle(.primary) : AnyShapeStyle(.white))
+        .background(follows ? AnyShapeStyle(Color.gray.opacity(0.2)) : AnyShapeStyle(.tint), in: .capsule)
+      }
+      .buttonStyle(.plain)
+      .disabled(writer.changingFollow != nil)
+      .dynamicTypeSize(...DynamicTypeSize.xxLarge)
+      .fixedSize()
+      .accessibilityLabel(follows ? "Following" : "Follow")
+      .accessibilityIdentifier("profile.follow")
+      .confirmationDialog("Follow", isPresented: $asks, titleVisibility: .hidden) {
+        Button("Unfollow", role: .destructive) { change(writer, to: false) }
+      }
+    }
+  }
+
+  private func change(_ writer: AccountWriter, to follows: Bool) {
+    Task { await writer.setFollowing(person, follows) }
   }
 }
 

@@ -123,6 +123,88 @@ final class PostActionsUITests: XCTestCase {
     XCTAssertTrue(heart.wait(for: \.isSelected, toEqual: false, timeout: 5))
   }
 
+  /// A quote is written in the composer, over the post it shows, and is a post of its own.
+  @MainActor
+  func testAQuoteShowsThePostItIsAbout() {
+    let app = launch("account-writer")
+    row(app, Self.note).buttons["row.action.repost"].tap()
+    let quote = app.buttons["Quote"]
+    XCTAssertTrue(quote.waitForExistence(timeout: 5))
+    quote.tap()
+    let text = app.descendants(matching: .any)["composer.text"]
+    XCTAssertTrue(text.waitForExistence(timeout: 5))
+    let quoted = app.descendants(matching: .any)["composer.quoted"]
+    XCTAssertTrue(quoted.label.contains(Self.note), quoted.label)
+    XCTAssertGreaterThanOrEqual(quoted.frame.minY, text.frame.maxY)
+    text.typeText("Worth reading")
+    app.buttons["composer.post"].tap()
+    XCTAssertTrue(text.waitForNonExistence(timeout: 5))
+    XCTAssertTrue(row(app, "Worth reading").waitForExistence(timeout: 5))
+  }
+
+  /// Right to reply, left to repost, further left to the conversation; a short one does nothing, and the list scrolls as
+  /// before.
+  @MainActor
+  func testSwipesOnAPost() {
+    let app = launch("account-writer")
+    let post = row(app, Self.note)
+    let start = post.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.3))
+    func swipe(_ x: CGFloat) {
+      start.press(
+        forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: x, dy: 0)), withVelocity: .slow,
+        thenHoldForDuration: 0.1)
+    }
+    swipe(-40)
+    XCTAssertFalse(app.alerts.firstMatch.waitForExistence(timeout: 1), "a short swipe did something")
+
+    swipe(-110)
+    let question = app.alerts["Repost this post?"]
+    XCTAssertTrue(question.waitForExistence(timeout: 5))
+    question.buttons["Cancel"].tap()
+    XCTAssertTrue(question.waitForNonExistence(timeout: 5))
+
+    swipe(110)
+    let text = app.descendants(matching: .any)["composer.text"]
+    XCTAssertTrue(text.waitForExistence(timeout: 5))
+    XCTAssertTrue(app.descendants(matching: .any)["composer.answered"].label.contains(Self.note))
+    app.buttons["composer.cancel"].tap()
+    XCTAssertTrue(text.waitForNonExistence(timeout: 5))
+
+    let top = post.frame.minY
+    start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 20, dy: -200)))
+    XCTAssertLessThan(post.frame.minY, top - 100, "the list did not scroll")
+    app.swipeDown()
+
+    swipe(-185)
+    XCTAssertTrue(app.descendants(matching: .any)["post.opened"].waitForExistence(timeout: 5))
+  }
+
+  @MainActor
+  func testALongPressOpensThePostsMenu() {
+    let app = launch("account-writer")
+    let own = row(app, Self.own)
+    own.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.3)).press(forDuration: 1)
+    XCTAssertTrue(app.buttons["Delete post"].waitForExistence(timeout: 5))
+    app.buttons["React"].firstMatch.tap()
+    XCTAssertTrue(own.buttons["row.action.react"].wait(for: \.isSelected, toEqual: true, timeout: 5))
+  }
+
+  @MainActor
+  func testAPersonIsFollowedAndUnfollowedOnTheirProfile() {
+    let app = launch("account-writer")
+    row(app, Self.note).buttons["row.name"].tap()
+    let follow = app.buttons["profile.follow"]
+    XCTAssertTrue(follow.waitForExistence(timeout: 10))
+    XCTAssertEqual(follow.label, "Follow")
+    follow.tap()
+    XCTAssertTrue(follow.wait(for: \.label, toEqual: "Following", timeout: 5))
+    follow.tap()
+    let unfollow = app.buttons["Unfollow"]
+    XCTAssertTrue(unfollow.waitForExistence(timeout: 5))
+    unfollow.tap()
+    XCTAssertTrue(follow.wait(for: \.label, toEqual: "Follow", timeout: 5))
+  }
+
   @MainActor
   func testAReadOnlyAccountSaysWhyAndCanShare() {
     let app = launch("account")

@@ -1,13 +1,25 @@
 import NostrKit
 import SwiftUI
 
-/// What the buttons under a post ask or open: whether to delete or discard it, and the share sheet
+/// What a tap or a swipe on a post asks or opens: whether to repost, delete or discard it, and the share sheet
 /// (`presentsWriting` shows them).
 struct PostQuestions: ViewModifier {
   @Bindable var writer: AccountWriter
 
   func body(content: Content) -> some View {
     content
+      .alert(
+        writer.reposting.map(writer.activity.isReposted) == true ? "Take the repost back?" : "Repost this post?",
+        isPresented: isSet(\.reposting), presenting: writer.reposting
+      ) { post in
+        if writer.activity.isReposted(post) {
+          Button("Undo repost", role: .destructive) { Task { await writer.undoRepost(of: post) } }
+        } else {
+          Button("Repost") { Task { await writer.repost(post) } }
+        }
+        Button("Quote") { writer.compose(at: .quote(of: post)) }
+        Button("Cancel", role: .cancel) {}
+      }
       .alert("Delete this post?", isPresented: isSet(\.deleting), presenting: writer.deleting) { post in
         Button("Delete", role: .destructive) { Task { await writer.delete(post) } }
         Button("Cancel", role: .cancel) {}

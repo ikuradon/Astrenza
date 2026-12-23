@@ -97,7 +97,7 @@ private struct HomeActionIcon: View {
   }
 }
 
-/// Asks once, and offers to take the repost back once it is done.
+/// Asks once, and offers to take the repost back once it is done; a quote is written in the composer.
 private struct HomeRepostButton: View {
   let post: EventID
   let writer: AccountWriter?
@@ -121,6 +121,7 @@ private struct HomeRepostButton: View {
       } else {
         Button("Repost") { Task { await writer?.repost(post) } }
       }
+      Button("Quote") { writer?.compose(at: .quote(of: post)) }
     }
   }
 }

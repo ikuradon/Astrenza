@@ -4,8 +4,8 @@ import Store
 import SwiftUI
 import TimelineSources
 
-/// The composer (docs/spec.md, W1, W2 and W7): a sheet with the text and Post, and above the text the post a reply
-/// answers. However it closes, a text that was not posted stays as the draft of its place.
+/// The composer (docs/spec.md, W1, W2, W7 and W8): a sheet with the text and Post, above the text the post a reply
+/// answers, and below it the one a quote shows. However it closes, a text that was not posted stays as the draft of its place.
 struct ComposerView: View {
   @State private var model: ComposerModel
   @FocusState private var isWriting: Bool
@@ -20,7 +20,12 @@ struct ComposerView: View {
   var body: some View {
     NavigationStack {
       VStack(alignment: .leading, spacing: 0) {
-        if model.place != .newPost { ComposerAnsweredPost(answered: model.answered) }
+        if case .reply = model.place {
+          ComposerSubjectPost(subject: model.subject)
+            .accessibilityIdentifier("composer.answered")
+            .padding(.bottom, 16)
+            .background(alignment: .topLeading) { PostThreadLine(above: false, below: true).padding(.top, -8) }
+        }
         HStack(alignment: .top, spacing: 10) {
           HomeAvatarCircle(author: model.writer.account, profile: model.profile, picturesReady: 0, size: avatar)
           VStack(alignment: .leading, spacing: 0) {
@@ -34,6 +39,13 @@ struct ComposerView: View {
             editor
           }
         }
+        if case .quote = model.place {
+          ComposerSubjectPost(subject: model.subject)
+            .accessibilityIdentifier("composer.quoted")
+            .padding(12)
+            .overlay { RoundedRectangle(cornerRadius: 12).stroke(Color.gray.opacity(0.3)) }
+            .padding(.vertical, 12)
+        }
       }
       .padding([.horizontal, .top], 16)
       .safeAreaInset(edge: .bottom) {
@@ -44,7 +56,7 @@ struct ComposerView: View {
             .accessibilityIdentifier("composer.problem")
         }
       }
-      .navigationTitle(model.place == .newPost ? "New post" : "Reply")
+      .navigationTitle(title)
       .navigationBarTitleDisplayMode(.inline)
       .toolbar { buttons }
     }
@@ -97,7 +109,21 @@ struct ComposerView: View {
       .padding(.top, answeredName == nil ? -8 : 0)
   }
 
-  private var prompt: Text { model.place == .newPost ? Text("What's new?") : Text("Your reply") }
+  private var title: Text {
+    switch model.place {
+    case .newPost: Text("New post")
+    case .reply: Text("Reply")
+    case .quote: Text("Quote")
+    }
+  }
+
+  private var prompt: Text {
+    switch model.place {
+    case .newPost: Text("What's new?")
+    case .reply: Text("Your reply")
+    case .quote: Text("Your comment")
+    }
+  }
 
   @ToolbarContentBuilder private var buttons: some ToolbarContent {
     ToolbarItem(placement: .cancellationAction) {
@@ -122,14 +148,14 @@ struct ComposerView: View {
   }
 
   private var answeredName: String? {
-    guard case .post(let post) = model.answered else { return nil }
+    guard case .reply = model.place, case .post(let post) = model.subject else { return nil }
     return post.profile?.name ?? HomeKeyLabel.short(post.author)
   }
 }
 
-/// The post a reply answers: its author and the start of its text, to be read and not tapped.
-private struct ComposerAnsweredPost: View {
-  let answered: ComposerModel.Answered
+/// The post a reply answers or a quote shows: its author and the start of its text, to be read and not tapped.
+private struct ComposerSubjectPost: View {
+  let subject: ComposerModel.Subject
   @ScaledMetric(relativeTo: .body) private var avatar = TimelineLayoutPolicy.avatarSize
   @Environment(\.dynamicTypeSize) private var dynamicTypeSize
   @Environment(\.verticalSizeClass) private var verticalSizeClass
@@ -142,7 +168,7 @@ private struct ComposerAnsweredPost: View {
 
   var body: some View {
     Group {
-      switch answered {
+      switch subject {
       case .loading: PostMissingRow(missing: .loading)
       case .missing: PostMissingRow(missing: .notFound)
       case .post(let post):
@@ -157,12 +183,9 @@ private struct ComposerAnsweredPost: View {
         .frame(maxWidth: .infinity, alignment: .leading)
       }
     }
-    .padding(.bottom, 16)
-    .background(alignment: .topLeading) { PostThreadLine(above: false, below: true).padding(.top, -8) }
     // The links in its text would take a tap.
     .allowsHitTesting(false)
     .accessibilityElement(children: .combine)
-    .accessibilityIdentifier("composer.answered")
   }
 
   private func text(of post: HomePost) -> Text {

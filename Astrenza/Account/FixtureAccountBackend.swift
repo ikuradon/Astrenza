@@ -303,6 +303,12 @@ import TimelineSources
       if refuses { list(event, .refused) }
     }
 
+    /// The fixture's own store is all the relays there are.
+    func followList() -> FollowListAnswer {
+      let lists = try? store.events(matching: Filter(authors: [account], kinds: [3], limit: 1))
+      return lists?.first.map(FollowListAnswer.newest) ?? .none
+    }
+
     func retry(_ id: EventID) {
       if let event = try? store.event(id: id) { list(event, .waiting) }
     }

@@ -24,6 +24,7 @@ final class CollectionTimelineController: UIViewController {
   var openNote = TimelineOpenNote.none
   /// What the action buttons write with; the same one as long as the list lives.
   var writer: AccountWriter?
+  private(set) var swipe: TimelineSwipe?
 
   /// Row order the collection view shows; follows `source.rowIDs` batch by batch.
   var ids: [TimelineRowID] = []
@@ -139,6 +140,7 @@ final class CollectionTimelineController: UIViewController {
     collectionView.dataSource = self
     view.addSubview(collectionView)
     self.collectionView = collectionView
+    swipe = TimelineSwipe(list: self, in: collectionView)
 
     cellRegistration = UICollectionView.CellRegistration { [weak self] cell, _, id in
       self?.configure(cell, id: id)

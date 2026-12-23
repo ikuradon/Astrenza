@@ -118,6 +118,33 @@ struct AccountWriterTests {
     await #expect(throws: WriteProblem.noWriteRelays) { try await writer.post("hello") }
   }
 
+  /// The device's list is older than what the relays have: another app followed somebody since. The new list is made from
+  /// theirs, and without an answer nothing is written.
+  @Test func aFollowIsAddedToTheNewestList() async throws {
+    let writer = try await writer()
+    let person = Self.post.pubkey
+    let other = TestSigner(label: "writer-other").publicKey
+    let newest = Self.signer.sign(
+      createdAt: 1_700_000_050, kind: 3, tags: [["p", other.hex, "", "Other"], ["t", "kept"]], content: "kept")
+    await writer.setFollowing(person, true)
+    #expect(writer.problem == .followListUnknown)
+    #expect(await sync.published.isEmpty)
+
+    writer.problem = nil
+    await sync.setFollowList(.newest(newest))
+    await writer.setFollowing(person, true)
+    let list = try #require(await sync.published.first)
+    #expect(list.kind == 3 && list.content == "kept" && list.tags == newest.tags + [["p", person.hex]])
+    #expect(activity.follows == [person, other])
+
+    await sync.setFollowList(.newest(list))
+    await writer.setFollowing(person, true)
+    #expect(await sync.published.count == 1, "a list that changes nothing was sent")
+    await writer.setFollowing(person, false)
+    #expect(await sync.published.last?.tags == newest.tags)
+    #expect(activity.follows == [other] && writer.problem == nil && writer.changingFollow == nil)
+  }
+
   private struct SwappingKeys: AccountKeyStore, EventSigner {
     var publicKey: PublicKey { AccountWriterTests.account }
 

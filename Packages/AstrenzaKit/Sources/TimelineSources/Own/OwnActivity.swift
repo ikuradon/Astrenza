@@ -1,11 +1,12 @@
 import NostrKit
+import StoreCore
 
-/// What the account did to other posts, from its own stored events: the posts it reacted to and reposted, and the
-/// events that say so, which a deletion names to take them back. Pure: the caller feeds stored events in any order, as
+/// What the account did, from its own stored events: the posts it reacted to and reposted, with the events that say so,
+/// which a deletion names to take them back, and the people it follows. Pure: the caller feeds stored events in any order, as
 /// often as they come; only the account's own count.
 public struct OwnActivity: Sendable {
-  /// The kinds it reads: deletions, reposts (kinds 6 and 16) and reactions.
-  public static let kinds = [5, 6, 7, 16]
+  /// The kinds it reads: the follow list, deletions, reposts (kinds 6 and 16) and reactions.
+  public static let kinds = [RelayLists.contactListKind, 5, 6, 7, 16]
 
   public let account: PublicKey
 
@@ -20,6 +21,11 @@ public struct OwnActivity: Sendable {
   private var actsByPost: [EventID: [EventID]] = [:]
   /// Everything the account asked to delete, its other events included: a deletion may be stored before what it names.
   private var takenBack: Set<EventID> = []
+  /// The newest follow list.
+  private var followList: Event?
+
+  /// The people of the newest follow list.
+  public var follows: [PublicKey] { followList.map(RelayLists.follows(contactList:)) ?? [] }
 
   public init(account: PublicKey) {
     self.account = account
@@ -50,6 +56,8 @@ public struct OwnActivity: Sendable {
           takenBack.insert(id)
           if let act = acts[id] { changed.insert(act.post) }
         }
+      } else if event.kind == RelayLists.contactListKind {
+        keep(event)
       } else if let act = Self.act(of: event) {
         record(act, as: event.id)
         changed.insert(act.post)
@@ -61,7 +69,12 @@ public struct OwnActivity: Sendable {
   /// Takes over what another reading of the same account's events holds.
   mutating func merge(_ other: OwnActivity) {
     takenBack.formUnion(other.takenBack)
+    if let list = other.followList { keep(list) }
     for (id, act) in other.acts { record(act, as: id) }
+  }
+
+  private mutating func keep(_ list: Event) {
+    if followList.map({ ReplaceableKey.replaces(list, $0) }) ?? true { followList = list }
   }
 
   private mutating func record(_ act: Act, as id: EventID) {

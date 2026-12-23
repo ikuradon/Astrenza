@@ -6,15 +6,16 @@ import UIKit
 @testable import Astrenza
 @testable import TimelineSources
 
-/// The timeline list adds no gesture of its own (gate rule for a late pan begin, decision 0001): an app gesture
+/// The timeline list adds one gesture of its own, the swipe on a post (decision 0008), and nothing waits for it (gate
+/// rule for a late pan begin, decision 0001): an app gesture
 /// recognizer or failure requirement on the list or its cells could hold the list's pan back and look exactly like
 /// a late UIKit pan begin, so it must not come in silently.
 ///
 /// Failure requirements (`require(toFail:)`, a delegate's `shouldRequireFailureOf`) cannot be read back through
 /// public API. They are excluded instead by the recognizers themselves: every recognizer on the list, its cells
-/// and their subviews is the same as on a plain `UICollectionView` with `UIHostingConfiguration` cells built
-/// here, and none of them, nor its delegate, is a type of the app; so no app object can answer a delegate's
-/// failure question, and an app recognizer that another one would have to wait for does not exist.
+/// and their subviews is the same as on a plain `UICollectionView` with `UIHostingConfiguration` cells and a menu built
+/// here, but for the swipe's pan, whose delegate answers no failure question; so no app object can answer one, and an
+/// app recognizer that another one would have to wait for does not exist.
 /// A SwiftUI gesture in a row (`.onTapGesture`, `.gesture`) runs inside SwiftUI's own recognizers and adds no
 /// UIKit one, so this test cannot see it: `scripts/tests/test_gesture_sources.py` keeps the app's sources free of
 /// UIKit and SwiftUI gesture APIs outside the probe (checked: a tap gesture added to the cell content passes here
@@ -34,7 +35,14 @@ struct TimelineGestureTests {
     // The controller's own view (the list's container) has none.
     #expect(simulation.controller.view.gestureRecognizers ?? [] == [])
     // The list itself: exactly UIKit's own scroll, pan and selection recognizers, with UIKit's delegates.
-    #expect(Self.signature(of: list.gestureRecognizers) == Self.signature(of: plain.collectionView.gestureRecognizers))
+    let swipes = (list.gestureRecognizers ?? []).filter { $0.delegate is TimelineSwipe }
+    #expect(swipes.count == 1)
+    for question in [
+      "gestureRecognizer:shouldRequireFailureOfGestureRecognizer:",
+      "gestureRecognizer:shouldBeRequiredToFailByGestureRecognizer:",
+    ] { #expect(swipes.first?.delegate?.responds(to: Selector((question))) == false, "\(question)") }
+    let others = list.gestureRecognizers?.filter { !swipes.contains($0) }
+    #expect(Self.signature(of: others) == Self.signature(of: plain.collectionView.gestureRecognizers))
     #expect(Self.signature(of: list.gestureRecognizers).contains { $0.hasPrefix("UIScrollViewPanGestureRecognizer ") })
     // The list's other subviews (scroll indicators, refresh control).
     #expect(Self.nonCellSignature(list) == Self.nonCellSignature(plain.collectionView))
@@ -44,7 +52,7 @@ struct TimelineGestureTests {
       #expect(Self.subtreeSignature(cell) == plainCell)
     }
     // No recognizer and no delegate anywhere in the list is a type of the app.
-    for recognizer in Self.recognizers(in: simulation.controller.view) {
+    for recognizer in Self.recognizers(in: simulation.controller.view) where !swipes.contains(recognizer) {
       #expect(!Self.isAppObject(recognizer), "\(type(of: recognizer))")
       if let delegate = recognizer.delegate {
         #expect(!Self.isAppObject(delegate), "\(type(of: recognizer)) delegate \(type(of: delegate))")
@@ -144,7 +152,7 @@ struct TimelineGestureTests {
 /// `UIHostingConfiguration` cells of plain text, in a window of the same size: UIKit's and SwiftUI's own
 /// recognizers, the baseline the timeline list is compared with.
 @MainActor
-private final class PlainList: NSObject, UICollectionViewDataSource {
+private final class PlainList: NSObject, UICollectionViewDataSource, UICollectionViewDelegate {
   let window: UIWindow
   let collectionView: UICollectionView
   private let registration = UICollectionView.CellRegistration<UICollectionViewCell, Int> { cell, _, item in
@@ -171,6 +179,7 @@ private final class PlainList: NSObject, UICollectionViewDataSource {
     collectionView.alwaysBounceVertical = true
     collectionView.isPrefetchingEnabled = false
     collectionView.dataSource = self
+    collectionView.delegate = self
     collectionView.refreshControl = UIRefreshControl()
     controller.view.addSubview(collectionView)
     window.frame = CGRect(origin: .zero, size: ContainerSimulation.windowSize)
@@ -185,6 +194,10 @@ private final class PlainList: NSObject, UICollectionViewDataSource {
   }
 
   func collectionView(_ collectionView: UICollectionView, numberOfItemsInSection section: Int) -> Int { 40 }
+
+  func collectionView(
+    _ collectionView: UICollectionView, contextMenuConfigurationForItemsAt indexPaths: [IndexPath], point: CGPoint
+  ) -> UIContextMenuConfiguration? { nil }
 
   func collectionView(_ collectionView: UICollectionView, cellForItemAt indexPath: IndexPath) -> UICollectionViewCell {
     collectionView.dequeueConfiguredReusableCell(using: registration, for: indexPath, item: indexPath.item)

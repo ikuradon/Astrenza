@@ -28,6 +28,9 @@ public final class OwnActivityModel {
   @ObservationIgnored private var expected: [EventID: Expectation] = [:]
   @ObservationIgnored private var marks: [EventID: Marks] = [:]
 
+  /// The people the account follows, by its newest stored list.
+  public private(set) var follows: Set<PublicKey> = []
+
   public init(account: PublicKey) {
     activity = OwnActivity(account: account)
   }
@@ -60,6 +63,7 @@ public final class OwnActivityModel {
   /// Applies events of the account that are stored, or about to be; the same event may come again from the store.
   public func apply(_ events: [Event]) {
     refresh(activity.apply(events))
+    if events.contains(where: { $0.kind == RelayLists.contactListKind }) { refreshFollows() }
   }
 
   /// Reads the account's own events from the store, then follows `events`, the batches stored from now on, until the
@@ -70,6 +74,7 @@ public final class OwnActivityModel {
     stored.merge(activity)
     activity = stored
     refresh(marks.keys)
+    refreshFollows()
     for await batch in events { apply(batch) }
   }
 
@@ -99,6 +104,11 @@ public final class OwnActivityModel {
     case .reposted(let expected): (reacted, expected)
     case nil: (reacted, reposted)
     }
+  }
+
+  private func refreshFollows() {
+    let new = Set(activity.follows)
+    if new != follows { follows = new }
   }
 
   /// Sets only what changed: setting an equal value would draw the row again.

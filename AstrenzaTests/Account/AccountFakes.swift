@@ -52,6 +52,12 @@ actor FakeSync: AccountSync {
 
   func failPublishing(with error: PublishError?) { publishFailure = error }
 
+  /// What the relays say the newest follow list is.
+  var newestFollowList = FollowListAnswer.unknown
+
+  func followList() -> FollowListAnswer { newestFollowList }
+  func setFollowList(_ answer: FollowListAnswer) { newestFollowList = answer }
+
   /// The account the sync signs for now, and the answers to its relays' questions.
   private(set) var signingAccount: PublicKey?
   private(set) var authAnswers: [AuthQuestionID: AuthAnswer] = [:]

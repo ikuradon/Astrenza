@@ -130,6 +130,7 @@ extension Sync {
         let input = try await take(event)
         answer(call)
         if let input { await feedOutbox(input) }
+        if event.event.kind == RelayLists.contactListKind { await followListPublished() }
       } catch {
         answer(call, .failure(error))
       }
@@ -182,7 +183,8 @@ extension Sync {
     guard !PublishPlanner.writeRelays(of: account, lists: lists).isEmpty else { throw PublishError.noWriteRelays }
     let isPlanned = peopleWithoutList(event, lists: lists).isEmpty
     let holders = held.flatMap { outbox.holders(of: $0.id) }
-    let relays = PublishPlanner.relays(for: event, lists: lists, keeping: holders, reachingPeople: isPlanned)
+    let relays = PublishPlanner.relays(
+      for: event, lists: lists, keeping: holders, reachingPeople: isPlanned, indexes: indexRelays)
     return OutboxEntry(
       event: event, createdAt: unixNow, relays: relays.map { OutboxRelay(relay: $0) }, isPlanned: isPlanned)
   }
@@ -330,7 +332,7 @@ extension Sync {
     guard let event = outbox.entries[id]?.event else { return nil }
     let lists = (try? relayLists(of: PublishPlanner.people(of: event))) ?? []
     let missing = peopleWithoutList(event, lists: lists)
-    let indexes = missing.isEmpty ? [] : settings.bootstrap.filter(BootstrapRelays.isIndex)
+    let indexes = missing.isEmpty ? [] : indexRelays
     let (lookup, requests) = outboxWork.lists.start(indexes.map { ($0, missing) })
     outboxWork.listsFor[lookup] = id
     for (relay, spec) in requests {
@@ -361,7 +363,8 @@ extension Sync {
     guard let id = outboxWork.listsFor.removeValue(forKey: lookup), let entry = outbox.entries[id], outbox.online
     else { return nil }
     let lists = (try? relayLists(of: [account] + PublishPlanner.people(of: entry.event))) ?? []
-    let relays = PublishPlanner.relays(for: entry.event, lists: lists, keeping: entry.relays.map(\.relay))
+    let relays = PublishPlanner.relays(
+      for: entry.event, lists: lists, keeping: entry.relays.map(\.relay), indexes: indexRelays)
     return .planned(id, relays)
   }
 
@@ -369,6 +372,8 @@ extension Sync {
     let known = Set(lists.map(\.pubkey))
     return PublishPlanner.people(of: event).filter { !known.contains($0) }
   }
+
+  var indexRelays: [RelayURL] { settings.bootstrap.filter(BootstrapRelays.isIndex) }
 
   /// The stored kind 10002 of these people.
   private func relayLists(of people: [PublicKey]) throws -> [Event] {
