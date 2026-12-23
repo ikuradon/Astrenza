@@ -105,9 +105,9 @@ extension Sync {
         discoveryResult?.ownReadRelays ?? []
       }
     let messages = Filter(authors: [account], kinds: [RelayLists.messageRelayKind], limit: 1)
-    let inbox = ((try? store.events(matching: messages)) ?? []).flatMap(MessageRoutes.relays(in:))
+    let inbox = Set(((try? store.events(matching: messages)) ?? []).flatMap(MessageRoutes.relays(in:)))
     outboxWork.listGoesTo = relaysWithoutList(moving)
-    await pool.setOwnRelays(outboxWork.listGoesTo.union(own + inbox), for: account)
+    await pool.setOwnRelays(outboxWork.listGoesTo.union(own).union(inbox), messages: inbox, for: account)
   }
 
   /// After each input of the outbox: a relay that took the new relay list, or refused it, is not kept for it any more.

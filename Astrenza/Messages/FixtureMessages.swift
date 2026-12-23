@@ -16,6 +16,9 @@
     static let friendName = "Example Friend"
     /// In the long conversation: more than two pages of it (`ConversationModel.page`).
     static let count = 90
+    /// The stranger's: more than a bubble shows (`MessageText.start`).
+    static let longText =
+      (1...60).map { "Synthetic sentence \($0) of a long message." }.joined(separator: " ") + " The end of it."
 
     let store: GRDBStore
     let vaults = InMemoryVaultStore()
@@ -87,6 +90,7 @@
         try wrap("Shall we meet at noon?", from: FixtureData.writerKey, to: group, at: now - 90_000),
         try wrap("Noon is fine.", from: colleagues[0], to: [group[1], account], at: now - 89_000),
         try wrap("Fine with me too.", from: colleagues[1], to: [group[0], account], at: now - 88_000),
+        try wrap(Self.longText, from: stranger, at: now - 7_100),
         try wrap("Hello from a synthetic stranger.", from: stranger, at: now - 7_000),
       ]
     }

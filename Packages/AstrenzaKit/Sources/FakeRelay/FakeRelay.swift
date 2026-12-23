@@ -25,6 +25,8 @@ import RelayCore
     public var authRequiredForWrites = false
     /// Sends an AUTH challenge as soon as a connection opens.
     public var challengeOnConnect = false
+    /// Leaves direct messages (kinds 4 and 1059) out for a reader who did not authenticate, without a word.
+    public var withholdsMessages = false
     /// Every this-many-th REQ is closed with `rate-limited` and `rateLimitParams`.
     public var rateLimitEvery: Int?
     public var rateLimitParams: String?
@@ -194,7 +196,8 @@ import RelayCore
     }
 
     private func answer(_ id: String, _ filters: [Filter]) -> [RelayMessage] {
-      let (matched, complete) = stored(matching: filters)
+      var (matched, complete) = stored(matching: filters)
+      if config.withholdsMessages, authenticated.isEmpty { matched.removeAll { [4, 1059].contains($0.kind) } }
       let hints: [EOSEHint]? = config.sendsHints ? [complete ? .finish : .more] : nil
       let unasked = config.unaskedEvents.filter { event in !matched.contains { $0.id == event.id } }
       return (matched + unasked).map { .event(subscriptionID: id, event: $0) } + [

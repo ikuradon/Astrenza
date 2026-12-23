@@ -29,7 +29,9 @@ final class MessagesUITests: XCTestCase {
     XCTAssertEqual(rows.count, 2)
     XCTAssertTrue(rows.element(boundBy: 0).label.contains("Example Friend"), rows.element(boundBy: 0).label)
     XCTAssertTrue(rows.element(boundBy: 0).label.contains("Unread"), rows.element(boundBy: 0).label)
-    XCTAssertTrue(rows.element(boundBy: 1).label.contains("Fine with me too."), rows.element(boundBy: 1).label)
+    // A group's row says whose words these are.
+    let group = rows.element(boundBy: 1).label
+    XCTAssertTrue(group.contains("Example Colleague Two: Fine with me too."), group)
     attach(app, "messages")
     attachDark(app, "messages-dark")
 
@@ -38,7 +40,11 @@ final class MessagesUITests: XCTestCase {
     XCTAssertEqual(rows.count, 1)
     XCTAssertTrue(rows.firstMatch.label.contains("Hello from a synthetic stranger."), rows.firstMatch.label)
     attach(app, "messages-requests")
-    app.navigationBars.buttons.firstMatch.tap()
+    rows.firstMatch.tap()
+    readTheLongMessage(app)
+    back(app)
+    XCTAssertTrue(app.navigationBars["Requests"].waitForExistence(timeout: 5))
+    back(app)
 
     let choose = app.buttons["messages.chooseRelays"]
     XCTAssertTrue(choose.waitForExistence(timeout: 5))
@@ -55,6 +61,29 @@ final class MessagesUITests: XCTestCase {
     app.navigationBars.buttons.firstMatch.tap()
     XCTAssertTrue(rows.firstMatch.waitForExistence(timeout: 5))
     XCTAssertTrue(choose.waitForNonExistence(timeout: 5))
+  }
+
+  /// Without the key nothing of the messages is left to read, and the tab says what is missing.
+  @MainActor
+  func testNoMessagesWithoutTheKey() {
+    let app = launch()
+    let row = app.buttons["messages.conversation"].firstMatch
+    XCTAssertTrue(row.waitForExistence(timeout: 10))
+    app.tabBars.buttons["Settings"].tap()
+    let remove = app.buttons["settings.removeKey"]
+    XCTAssertTrue(remove.waitForExistence(timeout: 5))
+    remove.tap()
+    let confirm = app.buttons.matching(
+      NSPredicate(format: "label == %@ AND identifier != %@", "Remove private key", "settings.removeKey")
+    ).firstMatch
+    XCTAssertTrue(confirm.waitForExistence(timeout: 5))
+    attach(app, "remove-key")
+    confirm.tap()
+    XCTAssertTrue(app.secureTextFields["settings.key"].waitForExistence(timeout: 5))
+    app.tabBars.buttons["Messages"].tap()
+    XCTAssertTrue(app.descendants(matching: .any)["messages.readOnly"].waitForExistence(timeout: 5))
+    XCTAssertFalse(row.exists)
+    attach(app, "messages-without-key")
   }
 
   /// It opens at the newest message; what is read stays where it is while an answer comes, and while older ones load.
@@ -157,6 +186,22 @@ final class MessagesUITests: XCTestCase {
   }
 
   // MARK: - Steps
+
+  /// Its bubble shows the start, a sheet all of it.
+  @MainActor
+  private func readTheLongMessage(_ app: XCUIApplication) {
+    let more = app.buttons["message.more"]
+    XCTAssertTrue(more.waitForExistence(timeout: 5))
+    XCTAssertFalse(message("The end of it.", in: app).exists)
+    attach(app, "conversation-long")
+    more.tap()
+    let whole = app.descendants(matching: .any).matching(identifier: "message.whole")
+      .matching(NSPredicate(format: "label CONTAINS 'The end of it.' OR value CONTAINS 'The end of it.'")).firstMatch
+    XCTAssertTrue(whole.waitForExistence(timeout: 5))
+    attach(app, "message-whole")
+    app.buttons["message.done"].tap()
+    XCTAssertTrue(whole.waitForNonExistence(timeout: 5))
+  }
 
   @MainActor
   private func openFriend(_ app: XCUIApplication) {

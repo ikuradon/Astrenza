@@ -275,29 +275,25 @@ import TimelineSources
       return Dictionary(uniqueKeysWithValues: people.map { ($0, messages.takesMessages($0) ? relays : []) })
     }
 
-    func publish(wraps: [Event]) throws {
+    func publish(wrap: Event) throws {
       guard let messages else { throw PublishError.stopped }
-      for wrap in wraps {
-        guard let verified = VerifiedEvent(verifying: wrap) else { throw PublishError.notVerified }
-        let entry = OutboxEntry(
-          event: wrap, createdAt: wrap.createdAt, relays: [OutboxRelay(relay: FixtureData.relays[0])], isPlanned: true,
-          account: account)
-        _ = try messages.store.insert(verified, outbox: entry, dropping: [])
-        state.outbox[wrap.id] = OutboxItem(entry)
-      }
+      guard let verified = VerifiedEvent(verifying: wrap) else { throw PublishError.notVerified }
+      let entry = OutboxEntry(
+        event: wrap, createdAt: wrap.createdAt, relays: [OutboxRelay(relay: FixtureData.relays[0])], isPlanned: true,
+        account: account)
+      _ = try messages.store.insert(verified, outbox: entry, dropping: [])
+      state.outbox[wrap.id] = OutboxItem(entry)
       publish()
-      for subscriber in storedSubscribers { subscriber.yield(wraps) }
-      Task { await take(wraps, messages) }
+      for subscriber in storedSubscribers { subscriber.yield([wrap]) }
+      Task { await take(wrap, messages) }
     }
 
-    private func take(_ wraps: [Event], _ messages: FixtureMessages) async {
+    private func take(_ wrap: Event, _ messages: FixtureMessages) async {
       try? await Task.sleep(for: .seconds(1))
-      for wrap in wraps {
-        try? messages.store.removeOutbox(wrap.id)
-        state.outbox[wrap.id] = nil
-      }
+      try? messages.store.removeOutbox(wrap.id)
+      state.outbox[wrap.id] = nil
       publish()
-      guard wraps.contains(where: { MessageRoutes.receiver(of: $0) == messages.friend.publicKey }) else { return }
+      guard MessageRoutes.receiver(of: wrap) == messages.friend.publicKey else { return }
       await friendWrites("A synthetic answer.", after: .seconds(8))
     }
 

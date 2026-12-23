@@ -123,6 +123,8 @@ public enum RequestInput: Hashable, Sendable {
   case replayAfterAuth
   /// AUTH cannot complete: end the refused messages.
   case failAwaitingAuth(reason: String, forNow: Bool = false)
+  /// Whether reads of direct messages wait for AUTH from now on (`RequestMachine.holdsMessages`).
+  case holdMessages(Bool)
 }
 
 /// A relay's `rate-limited` answer to a request: the delay the relay gave (NIP-01 has none; a relay may add one, in

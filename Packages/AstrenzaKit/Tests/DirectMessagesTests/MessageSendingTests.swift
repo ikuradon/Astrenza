@@ -18,7 +18,9 @@ private actor Carrier: MessageCarrier {
   /// Where people take messages, as the relays say; who is missing here, nobody answers about.
   var relays: [PublicKey: [RelayURL]] = [BoxBed.alice.publicKey: [RelayURL("wss://alice.example.com")]]
   var isStopped = false
-  private(set) var retried: [EventID] = []
+  /// Lookups wait until they are cancelled.
+  var isSilent = false
+  private(set) var lookUps = 0
 
   struct Stopped: Error {}
 
@@ -26,23 +28,30 @@ private actor Carrier: MessageCarrier {
 
   func set(_ person: TestSigner, _ relays: [RelayURL]?) { self.relays[person.publicKey] = relays }
   func set(isStopped new: Bool) { isStopped = new }
+  func set(isSilent new: Bool) { isSilent = new }
 
-  func lookUpMessageRelays(of people: [PublicKey]) -> [PublicKey: [RelayURL]] {
-    relays.filter { people.contains($0.key) }
-  }
-
-  func publish(wraps: [Event]) throws {
-    if isStopped { throw Stopped() }
-    for wrap in wraps {
-      let verified = try #require(VerifiedEvent(verifying: wrap))
-      let entry = OutboxEntry(
-        event: wrap, createdAt: BoxBed.start, relays: [OutboxRelay(relay: RelayURL("wss://relay.example.com"))],
-        isPlanned: true, account: BoxBed.me.publicKey)
-      _ = try store.insert(verified, outbox: entry, dropping: [])
+  func lookUpMessageRelays(of people: [PublicKey]) async -> [PublicKey: [RelayURL]] {
+    lookUps += 1
+    if isSilent {
+      try? await Task.sleep(for: .seconds(3_600))
+      return [:]
     }
+    return relays.filter { people.contains($0.key) }
   }
 
-  func retry(_ id: EventID) { retried.append(id) }
+  /// The account's own copy goes out without a list of the account's.
+  func publish(wrap: Event) throws {
+    if isStopped { throw Stopped() }
+    let receiver = wrap.tags(named: "p").first?.value.flatMap(PublicKey.init(hex:))
+    guard receiver == BoxBed.me.publicKey || receiver.flatMap({ relays[$0] })?.isEmpty == false else {
+      throw NoMessageRelays()
+    }
+    let entry = OutboxEntry(
+      event: wrap, createdAt: BoxBed.start, relays: [OutboxRelay(relay: RelayURL("wss://relay.example.com"))],
+      isPlanned: true, account: BoxBed.me.publicKey)
+    _ = try store.insert(try #require(VerifiedEvent(verifying: wrap)), outbox: entry, dropping: [])
+  }
+
   func discard(_ id: EventID) { try? store.discardOutbox([id]) }
 
   /// The wraps that wait for a relay, by who they are for.
@@ -115,10 +124,9 @@ struct MessageSendingTests {
     await second.box.deliver(by: Bed.me, through: carrier)
 
     let third = try await bed.relaunched()
-    // Whoever took messages there takes none any more: only the wrap made before can go out now.
-    await carrier.set(Bed.alice, [])
     await carrier.set(isStopped: false)
-    await third.box.deliver(by: Bed.me, through: carrier)
+    // Without the key: only the wrap made before can go out now.
+    await third.box.deliver(by: nil, through: carrier)
     let wrap = try #require(try await carrier.waiting(for: Bed.alice).first)
 
     let fourth = try await bed.relaunched()
@@ -152,6 +160,8 @@ struct MessageSendingTests {
     #expect(try await carrier.waiting(for: Bed.alice).count == 1)
   }
 
+  /// What no relay took goes out again in a new wrap, since the date of the first one may be older by then than what the
+  /// person still asks for. The message in it is the same one.
   @Test func whatNoRelayTookIsTriedAgainOrDropped() async throws {
     let bed = try await Bed()
     let carrier = Carrier(bed.store)
@@ -163,13 +173,63 @@ struct MessageSendingTests {
     let refused = MessageFailure.refused(RelayURL("wss://relay.example.com"), "blocked: no")
     #expect(try await delivery(bed) == .failed([Bed.alice.publicKey], refused, nobodyGotIt: true))
     try await bed.box.retry(id, through: carrier)
-    #expect(await carrier.retried == [wrap.id])
+    await bed.box.deliver(by: Bed.me, through: carrier)
+    let again = try #require(try await carrier.waiting(for: Bed.alice).first)
+    #expect(again.id != wrap.id)
+    #expect(try await GiftWrap.open(again, by: Bed.alice).id == id)
+    #expect(try bed.store.outbox(account: Bed.me.publicKey).map(\.id) == [again.id])
 
+    try await carrier.refused(again)
+    await bed.box.deliver(by: Bed.me, through: carrier)
     try await bed.box.discard(id, through: carrier)
     #expect(await bed.box.summaries(without: []).isEmpty)
     #expect(try bed.store.outbox(account: Bed.me.publicKey).isEmpty)
-    let again = try await bed.relaunched()
-    #expect(await again.box.summaries(without: []).isEmpty)
+    #expect(try await bed.relaunched().box.summaries(without: []).isEmpty)
+  }
+
+  /// The person's list became empty after the message was wrapped for them: it does not say "Sending…" for ever.
+  @Test func aWrapWithNowhereToGoIsSaid() async throws {
+    let bed = try await Bed()
+    let carrier = Carrier(bed.store)
+    try await bed.box.write("hello", to: Self.toAlice)
+    await carrier.set(isStopped: true)
+    await bed.box.deliver(by: Bed.me, through: carrier)
+    await carrier.set(isStopped: false)
+    await carrier.set(Bed.alice, [])
+    await bed.box.deliver(by: Bed.me, through: carrier)
+    #expect(try await delivery(bed) == .failed([Bed.alice.publicKey], .takesNone, nobodyGotIt: true))
+  }
+
+  /// The question where people take messages was cut off, by a screen that closed or by a switch: nobody counts as not
+  /// reached, and the next call asks again at once.
+  @Test func aLookUpCutOffSaysNothingAboutAnybody() async throws {
+    let bed = try await Bed()
+    let carrier = Carrier(bed.store)
+    await carrier.set(isSilent: true)
+    try await bed.box.write("hello", to: Self.toAlice)
+    bed.clock.set(Bed.start + 100_000)
+    let cut = Task { await bed.box.deliver(by: Bed.me, through: carrier) }
+    while await carrier.lookUps == 0 { await Task.yield() }
+    cut.cancel()
+    await cut.value
+    #expect(try await delivery(bed) == .waiting)
+    await carrier.set(isSilent: false)
+    await bed.box.deliver(by: Bed.me, through: carrier)
+    #expect(try await carrier.waiting(for: Bed.alice).count == 1)
+  }
+
+  /// The account is left, or its key taken away: whoever still holds the box writes nothing any more.
+  @Test func aClosedBoxWritesNothing() async throws {
+    let bed = try await Bed()
+    try await bed.receive("came", at: Bed.start - 10)
+    await bed.box.close()
+    await #expect(throws: (any Error).self) { try await bed.box.saveDraft("late", of: Self.toAlice) }
+    await #expect(throws: (any Error).self) { try await bed.box.write("late", to: Self.toAlice) }
+    await #expect(throws: (any Error).self) { try await bed.box.openNext(by: Bed.me) }
+    let next = try await bed.relaunched()
+    #expect(await next.box.draft(of: Self.toAlice).isEmpty)
+    #expect(try bed.store.outgoingMessages().isEmpty)
+    #expect(try bed.store.unopenedMessages(account: Bed.me.publicKey, limit: 10).count == 1)
   }
 
   /// Everybody in a group gets a wrap of their own, and who could not get one is named.

@@ -15,16 +15,15 @@ struct Outgoing {
     case takesNone, noAnswer, notSigned
   }
 
-  /// What is kept, sealed: a relaunch goes on from it, with the same wraps, so nobody gets a message twice. People by
-  /// their key in hex.
+  /// What is kept, sealed: a relaunch goes on from it, with the same wraps, so nothing is sent twice. People by their
+  /// key in hex.
   struct Record: Codable, Hashable {
     let message: String
     var wraps: [String: Wrap] = [:]
-    /// The one for the account itself, for its other devices.
+    /// The one for the account itself, for its other devices. Made when somebody has the message, or its date could be
+    /// too old by then for those devices to ask for it.
     var copy: Wrap?
     var failures: [String: Reason] = [:]
-
-    var isHandedOver: Bool { !wraps.isEmpty && (Array(wraps.values) + [copy]).allSatisfy { $0?.event == nil } }
   }
 
   private enum Standing {

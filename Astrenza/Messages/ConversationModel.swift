@@ -32,6 +32,8 @@ final class ConversationModel {
   @ObservationIgnored private(set) var isAtEnd = true
   @ObservationIgnored private var isOnScreen = false
   @ObservationIgnored private var isMoving = false
+  /// The text kept for it was read: nothing is kept over it before.
+  @ObservationIgnored private var knowsDraft = false
   /// The number of the last read: one that ends after a later one began has nothing to say.
   @ObservationIgnored private var reads = 0
 
@@ -49,7 +51,6 @@ final class ConversationModel {
   /// While it is on screen: what comes shows and is read, and the relays are asked for more.
   func run() async {
     isOnScreen = true
-    if text.isEmpty, let box = messages.box { text = await box.draft(of: conversation) }
     await read()
     await messages.watch(every: .seconds(30))
   }
@@ -60,7 +61,17 @@ final class ConversationModel {
     await messages.show(nil)
   }
 
-  func keepDraft() async { try? await messages.box?.saveDraft(text, of: conversation) }
+  func keepDraft() async {
+    guard knowsDraft || !text.isEmpty else { return }
+    try? await messages.box?.saveDraft(text, of: conversation)
+  }
+
+  private func readDraft(from box: MessageBox) async {
+    guard !knowsDraft else { return }
+    let draft = await box.draft(of: conversation)
+    knowsDraft = true
+    if text.isEmpty { text = draft }
+  }
 
   func moved(toEnd isAtEnd: Bool) async {
     guard isAtEnd != self.isAtEnd else { return }
@@ -77,7 +88,12 @@ final class ConversationModel {
 
   /// Reads the messages again: something came, or the reader went on.
   func read() async {
-    guard let box = messages.box else { return }
+    guard let box = messages.box else {
+      // The key was taken away: nothing of it stays on the screen.
+      if !canWrite { shown = [] }
+      return
+    }
+    await readDraft(from: box)
     if isOnScreen { await messages.show(isAtEnd ? conversation : nil) }
     reads += 1
     let (read, wanted) = (reads, count + held)

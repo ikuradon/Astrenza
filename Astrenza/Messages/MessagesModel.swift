@@ -13,7 +13,7 @@ import TimelineSources
 /// for of its relays (`MessagesModel+Relays`), and the opening of what they send, a few at a time in the background.
 ///
 /// `run()` runs while the tab is hidden too, since the tab's badge counts, and returns when the task is cancelled or
-/// the sync stops.
+/// the sync stops. Without the account's private key it asks no relay and opens nothing.
 @MainActor @Observable
 final class MessagesModel {
   /// Where others reach the account (its kind 10050).
@@ -59,6 +59,13 @@ final class MessagesModel {
   /// How the outbox's wrapped messages stand.
   @ObservationIgnored var onTheirWay: [EventID: OutboxEntry.Status] = [:]
   @ObservationIgnored private var opening: Task<Void, Never>?
+  /// What is being sent, each on its own: a message does not wait for the relays another one's receiver is looked for on.
+  @ObservationIgnored private var deliveries: [Int: Task<Void, Never>] = [:]
+  @ObservationIgnored private var deliveriesStarted = 0
+  /// The box was let go of (`close`): nothing works with it until the next run.
+  @ObservationIgnored private var isClosed = false
+  /// For good: the account is being left.
+  @ObservationIgnored private var isLeft = false
   /// Something may have come that nobody looked at.
   @ObservationIgnored private var hasUnopened = false
   /// The events looked at in this run.
@@ -78,19 +85,20 @@ final class MessagesModel {
     self.patience = patience
     lines = RelayLines(patience: patience)
     self.clock = clock
+    session.writer.keyGoes = { [weak self] in await self?.close() }
   }
 
   // MARK: - What shows
 
-  /// Conversations with people the account follows, or that it wrote in.
+  /// Conversations the account or somebody it follows wrote in.
   var conversations: [ConversationSummary] { summaries.filter { !isRequest($0) } }
 
-  /// The others: anybody can write to anybody.
+  /// The others: anybody can write to anybody, and name whom they like as the others in a group.
   var requests: [ConversationSummary] { summaries.filter(isRequest) }
 
   private func isRequest(_ summary: ConversationSummary) -> Bool {
-    let people = summary.conversation.people
-    return !summary.isAnswered && !people.isEmpty && !people.contains(where: session.ownActivity.follows.contains)
+    !summary.conversation.people.isEmpty && !summary.writers.contains(session.account)
+      && summary.writers.isDisjoint(with: session.ownActivity.follows)
   }
 
   /// The tab's badge: conversations with something new. Requests have none.
@@ -104,10 +112,16 @@ final class MessagesModel {
     (lines, olderSpan, end, opened) = (RelayLines(patience: patience), Self.firstOlderSpan, .loading, 0)
     let inputs: ProfileTimelineInputs
     do {
-      guard let read = try await session.profileInputs() else { return }
+      guard let read = try await session.profileInputs(), !isLeft else { return }
+      guard session.writer.canWrite else {
+        problem = nil
+        return await close()
+      }
+      isClosed = false
       inputs = read
       let box = try box ?? session.messageBox()
       try await box.load()
+      guard !isClosed else { return await box.close() }
       self.box = box
       problem = nil
     } catch {
@@ -153,7 +167,7 @@ final class MessagesModel {
   /// left is opened after the next look, or when the app comes to the front.
   func openWaiting() {
     hasUnopened = true
-    guard opening == nil, let box, session.writer.canWrite, let cipher = session.writer.cipher else { return }
+    guard opening == nil, !isClosed, let box, let cipher = session.writer.cipher else { return }
     opening = Task(priority: .utility) {
       var looked = 0
       while hasUnopened, looked < Self.openLimit {
@@ -172,6 +186,37 @@ final class MessagesModel {
   func openedAll() async {
     openWaiting()
     await opening?.value
+  }
+
+  /// Brings what was written as far as it goes now. Without its relays known it would only learn that nobody answers.
+  /// A task of its own: a screen that asked for it and closes meanwhile does not cut it off.
+  func deliver() async {
+    guard isReady, !isClosed, let box, let sync else { return }
+    deliveriesStarted += 1
+    let number = deliveriesStarted
+    let delivery = Task {
+      await box.deliver(by: session.writer.cipher, through: sync)
+      await refresh()
+      deliveries[number] = nil
+    }
+    deliveries[number] = delivery
+    await delivery.value
+  }
+
+  /// Lets go of the box, and shows nothing of it any more. When this returns nothing opens, seals or sends with it, and
+  /// what a late screen still gives it is not written: another one may be made for the account, or what it kept be
+  /// deleted. `isLeft`: no run opens another one here.
+  func close(isLeft: Bool = false) async {
+    isClosed = true
+    if isLeft { self.isLeft = true }
+    (isReady, sync, owed) = (false, nil, nil)
+    opening?.cancel()
+    for delivery in deliveries.values { delivery.cancel() }
+    await opening?.value
+    while let delivery = deliveries.values.first { await delivery.value }
+    await box?.close()
+    (box, summaries, isLoaded) = (nil, [], false)
+    changes += 1
   }
 
   // MARK: - What the app says

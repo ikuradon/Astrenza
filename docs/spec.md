@@ -144,7 +144,9 @@ The first thing after the first release. An account opened with an npub stays re
 - A whole private key leaves the entry field at once: the screen then says that one was entered, for which account, with a
   button to forget it. While it is typed, or when it is damaged, dots stand for it. It is saved only when the account is
   confirmed, and another entry drops it. When the Keychain refuses it, the account can still be opened read-only.
-- Only "Remove private key" in Settings and removing the account delete the key, each after a question.
+- Only "Remove private key" in Settings and removing the account delete the key, each after a question. Without the key
+  the account's messages leave this device too, with their drafts and those that were not sent yet, and the question says
+  so. The encrypted ones that were received stay, so with the key they can be read again.
 - An account is added in a sheet over the one shown, which goes on meanwhile. Cancel drops the lookup and what it stored.
 - An account that is on the device already is not looked up again: the entry screen says so and offers to open it. A key
   entered for it is saved first.
@@ -152,7 +154,8 @@ The first thing after the first release. An account opened with an npub stays re
   one tapped last is shown.
 - What a tap is still doing when its account is left, such as a follow waiting for the relays, is finished behind the
   next account's screen. Going back to the account waits for it, with a spinner on the picture.
-- What an account wrote is sent while another one is shown, and after a launch too.
+- What an account wrote is sent while another one is shown, and after a launch too, a message written right before the
+  switch as well.
 - In the menu, accounts with the same name also show their keys.
 - Removing the account shown opens the next one on the list, or the entry screen when none is left. When the Keychain
   does not let go of the key, nothing is deleted and the app says so.
@@ -386,11 +389,13 @@ The first thing after the first release. An account opened with an npub stays re
   up waits behind a button that says how many.
 - A new message begins in the tab, with the name of somebody the account follows or has messages with, an npub or a
   NIP-05 address; or with "Message" on a person's profile.
-- **Requests.** Conversations with people the account does not follow and never wrote to are apart, behind a row
-  "Requests", without a badge. Answering moves one to the others. Muted people are left out.
-- **Messages are encrypted** (NIP-17): the relays see that something is for a person, and neither who wrote it, nor when,
-  nor what. Each goes to the relays that person named for messages (kind 10050), and to nobody else. When they named
-  none, nothing is sent and the app says why.
+- **Requests.** A conversation in which neither the account nor somebody it follows wrote is apart, behind a row
+  "Requests", without a badge. That a stranger names somebody the account follows as one of a group changes nothing.
+  Answering moves one to the others. Muted people are left out, also from what is new in a group.
+- **Messages are encrypted** (NIP-17): the relays see that something is for a person, and neither when it was written, nor
+  what it says. Who wrote it only a relay learns that wants its senders to sign in, because the account does so to have
+  the message taken. Each goes to the relays that person named for messages (kind 10050), and to nobody else. When they
+  named none, nothing is sent and the app says why.
 - The account names such relays itself, or nobody can write to it. Without them the tab says so and offers up to three of
   the relays it reads from. The list is edited like "Your relays", also in Settings under "Message relays".
 - **Who wrote it is checked.** The signature inside must be that of the person the message names as its writer, else the
@@ -401,20 +406,25 @@ The first thing after the first release. An account opened with an npub stays re
 - Messages of the older kind (NIP-04) are in the same conversation, marked "Less private": everybody can see who wrote
   to whom and when. The app never writes that kind.
 - What was decrypted is encrypted again on this device, with a key of its own that is in the Keychain. It is deleted with
-  the account. None of it is in a log, a notification or an error.
+  the account, and with its private key. None of it is in a log, a notification or an error.
 
 **Chosen here:**
 
-- A read-only account has no messages: they need its private key, and the tab says so.
+- A read-only account has no messages: they need its private key, and the tab says so. No relay is asked for them.
+- The row of a group names who wrote its last message.
 - A group that was started with another app shows with everybody's names, and an answer goes to everybody. The app starts
   none. When somebody in it cannot be reached the others get the message all the same, and "Not sent" names who did not.
   A message to more than 50 other people is left out.
 - The relays of the account's list are asked, up to five of them, or the relays it reads from while it has none: at
   launch, when the app comes back, on a pull, every minute while the tab is on screen and every 30 seconds in a
   conversation. Nothing is asked for an account that is not shown.
-- A message is dated up to two days before it was sent, so that nobody learns when that was. Each look therefore asks
-  again for the last three days. A launch reaches 30 days back, and older ones come at the end of the list, by themselves
-  until 5,000 were opened since the launch, or on a tap.
+- A message is dated up to two days before it was sent, so that nobody learns when that was, and its writer's app may
+  try to send it for three more. Each look therefore asks again for the last five days. A launch reaches 30 days back, and
+  older ones come at the end of the list, by themselves until 5,000 were opened since the launch, or on a tap.
+- Some relays hand messages only to the reader they are for, and say nothing to anybody else. So on the relays of its own
+  list the account signs in before it asks for messages, as soon as the relay offers it, without a question. Where that
+  fails they are asked all the same, but what they send does not count as all they have. A relay that is not on the list,
+  such as one the account reads from, is asked as always: if it leaves messages out without a word, the app does not know.
 - They are opened in the background, newest first, a few at a time and 1,000 at most each time something came, so that
   thousands from a stranger hold up nothing. What cannot be opened is left out and only counted, in the relay
   diagnostics, and so are files, reactions and other kinds.
@@ -423,7 +433,8 @@ The first thing after the first release. An account opened with an npub stays re
 - A message from the future shows the time it came.
 - The name and the picture of somebody this device knows nothing of are asked for as in Home, once a screen shows them.
 - Links in a message open on a tap. Neither they nor a picture's address load anything by themselves, and there are no
-  previews.
+  previews. Of people a text names only the name is looked for: pictures load for the people of the conversation alone.
+- A bubble shows up to 1,000 characters or 20 lines of a message. "Read more" opens the whole text on a sheet.
 - Where somebody takes messages is asked before each message. When nobody who could know answers, the message waits for up
   to a day and is then not sent.
 - A message for a group is encrypted for each person on their own. The account's own copy, for its other devices, goes to
@@ -432,6 +443,13 @@ The first thing after the first release. An account opened with an npub stays re
   key is left out of the text that is kept.
 - What was typed and not sent is there again when the conversation is opened the next time.
 - Delete takes a message back that nobody got, on this device. Nothing that was sent can be deleted.
+- Try again makes a new wrap, since the date of the first one may be too old by then to be asked for. The message in it is
+  the same, so it shows once.
+- The question before an account is removed counts a message for a group once, and drafts of messages with the others.
+- Known limits: what strangers send stays on the disk, encrypted, also when it is left out. A group with somebody who
+  takes no messages says "Not sent" under every message. The app switcher shows a conversation that is open.
+  A message written right before a switch waits until the account is shown again where the other person's relays want
+  their senders to sign in: nobody can be asked about that meanwhile.
 - The list of message relays is changed under the rule of the relay list: the newest one is asked for first, and without
   an answer nothing is changed. The app adds up to three.
 - Files, reactions to messages, editing, messages that disappear and notifications are not there yet.

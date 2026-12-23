@@ -1,4 +1,6 @@
 import AccountKeys
+import Compose
+import DirectMessages
 import Foundation
 import NostrKit
 import NostrTestSupport
@@ -59,15 +61,26 @@ struct LiveAccountListTests {
       _ = try store.insert(try #require(VerifiedEvent(verifying: post)), outbox: entry, dropping: [])
     }
     try store.saveDraft("not posted", at: .reply(to: profile.id), account: alice.publicKey)
-    try store.save(
-      OutgoingMessage(id: "message", isHandedOver: false, sealed: Data("sealed".utf8)), settings: Data(),
-      name: "messages", account: alice.publicKey)
+    // For two people, so with two wraps to send, but one message.
+    let messages = try backend.messageBox(for: alice.publicKey)
+    try await messages.load()
+    let group = Conversation([bob.publicKey, FixtureData.key(5)], without: alice.publicKey)
+    try await messages.write("not sent", to: group)
+    try await messages.saveDraft("not finished", of: group)
     #expect(
       await backend.entry(for: alice.publicKey)
         == AccountListEntry(
           account: alice.publicKey, name: "Alice", picture: "https://example.com/alice.png", canWrite: true, waiting: 2,
-          failed: 1, drafts: 1, messages: 1))
+          failed: 1, drafts: 2, messages: 1))
     #expect(await backend.entry(for: bob.publicKey) == AccountListEntry(account: bob.publicKey, canWrite: true))
+
+    // The key is taken away, and the messages with it.
+    let sealed = try files.vaults.vault(for: alice.publicKey).seal(Data("text".utf8), as: "name")
+    await messages.close()
+    try backend.forgetMessages(of: alice.publicKey)
+    #expect(files.vaults.vault(for: alice.publicKey).open(sealed, as: "name") == nil)
+    let left = await backend.entry(for: alice.publicKey)
+    #expect(left.messages == 0 && left.drafts == 1 && left.waiting == 2)
   }
 
   /// A damaged file must not take the account off the list, where it can be removed.

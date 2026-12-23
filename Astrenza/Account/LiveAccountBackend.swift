@@ -101,25 +101,27 @@ final class LiveAccountBackend: AccountBackend {
     let (keys, store, files) = (
       keys, try? store(for: account), DraftPictureFiles(directory: pictureDirectory(of: account))
     )
+    let vaults = vaults
     return await Task.detached {
       var entry = AccountListEntry(account: account, canWrite: (try? keys.hasKey(for: account)) ?? false)
       guard let store else { return entry }
       let profile = try? store.events(matching: Filter(authors: [account], kinds: [0], limit: 1)).first
       let metadata = profile.flatMap(ProfileMetadata.init(event:))
       (entry.name, entry.picture) = (metadata?.shownName, metadata?.picture)
-      let outbox = (try? store.outbox(account: account)) ?? []
-      let (written, wraps) = (
-        outbox.filter { $0.event.kind != GiftWrap.kind }, outbox.filter { $0.event.kind == GiftWrap.kind }
-      )
-      // The account's own copy of a message is made once somebody else has it.
-      entry.messages =
-        wraps.count { $0.status != .sent && MessageRoutes.receiver(of: $0.event) != account }
-        + ((try? store.outgoingMessages())?.count { !$0.isHandedOver } ?? 0)
+      // The outbox holds a message once for each person it is for: how many are not sent only their box can say.
+      let written = ((try? store.outbox(account: account)) ?? []).filter { $0.event.kind != GiftWrap.kind }
       entry.waiting = written.count { $0.status == .waiting }
       entry.failed = written.count { $0.status == .failed }
       // A draft of pictures alone has no text in the store.
       let withoutText = files.places().count { (try? store.draft(at: $0, account: account)) == nil }
       entry.drafts = ((try? store.draftCount(account: account)) ?? 0) + withoutText
+      // Without the account's key there are no messages, and asking for a vault would make it a new one.
+      if entry.canWrite, let vault = try? vaults.vault(for: account),
+        let unsent = try? await MessageBox(account: account, store: store, vault: vault).unsent()
+      {
+        entry.messages = unsent.messages
+        entry.drafts += unsent.drafts
+      }
       return entry
     }.value
   }
@@ -139,17 +141,18 @@ final class LiveAccountBackend: AccountBackend {
     deleteStore(of: account)
   }
 
-  /// The vault's key goes with what it sealed; one a refusing Keychain leaves opens nothing any more. The store is closed
-  /// first, so that whoever still holds the store gets errors instead of writing into a deleted file.
+  /// The vault's key goes first: what it sealed is unreadable from then on, whatever a crash leaves of the files. One a
+  /// refusing Keychain keeps opens nothing any more. The store is closed before its files go, so that whoever still
+  /// holds it gets errors instead of writing into a deleted file.
   private func deleteStore(of account: PublicKey) {
     lookedUp.remove(account)
+    try? vaults.remove(for: account)
     try? stores.removeValue(forKey: account)?.close()
     for suffix in ["", "-journal", "-wal", "-shm"] {
       try? FileManager.default.removeItem(
         at: directory.appending(path: "\(account.hex).sqlite\(suffix)", directoryHint: .notDirectory))
     }
     try? FileManager.default.removeItem(at: pictureDirectory(of: account))
-    try? vaults.remove(for: account)
   }
 
   func resolve(_ entry: String) async throws(AccountEntry.Failure) -> PublicKey {
@@ -186,6 +189,12 @@ final class LiveAccountBackend: AccountBackend {
 
   func messageBox(for account: PublicKey) throws -> MessageBox {
     MessageBox(account: account, store: try store(for: account), vault: try vaults.vault(for: account))
+  }
+
+  /// The vault's key first: what the store could not delete cannot be read any more.
+  func forgetMessages(of account: PublicKey) throws(AccountKeyError) {
+    try vaults.remove(for: account)
+    if let store = try? store(for: account) { try? MessageBox.forget(account, in: store) }
   }
 
   /// Opening the store first refuses an account that was removed, and keeps the directory out of backups.

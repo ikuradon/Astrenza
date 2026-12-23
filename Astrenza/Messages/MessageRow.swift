@@ -14,6 +14,7 @@ struct MessageRow: View {
   /// The one above it.
   let before: ShownMessage?
   let model: ConversationModel
+  @State private var showsAll = false
   @Environment(\.dynamicTypeSize) private var dynamicTypeSize
   @Environment(\.timelineOpenAuthor) private var openAuthor
   @Environment(\.timelineOpenNote) private var openNote
@@ -66,52 +67,63 @@ struct MessageRow: View {
   }
 
   private var bubble: some View {
-    VStack(alignment: .trailing, spacing: 3) {
-      text
-        .fixedSize(horizontal: false, vertical: true)
-        .environment(\.openURL, OpenURLAction(handler: open))
-        .task { people.show(mentioned) }
-      HStack(spacing: 4) {
-        if message.isOld {
-          Image(systemName: "lock.open")
-          Text("Less private")
-        }
-        Text(date, format: .dateTime.hour().minute())
+    let short = MessageText.start(of: message.text)
+    return VStack(alignment: .trailing, spacing: 3) {
+      VStack(alignment: .trailing, spacing: 3) {
+        MessageText(text: short ?? message.text, people: people, open: open)
+        if short == nil { time }
       }
-      .font(.caption2)
-      .foregroundStyle(.secondary)
+      .accessibilityElement(children: .combine)
+      .accessibilityLabel(spoken(short ?? message.text))
+      .accessibilityIdentifier("message")
+      .accessibilityAction(named: "Copy", copy)
+      if short != nil {
+        Button("Read more") { showsAll = true }
+          .buttonStyle(.borderless)
+          .font(.subheadline)
+          .frame(maxWidth: .infinity, minHeight: 32, alignment: .leading)
+          .accessibilityIdentifier("message.more")
+        time.accessibilityHidden(true)
+      }
     }
     .padding(.horizontal, 12)
     .padding(.vertical, 8)
     // Light behind the account's own too: links keep the accent colour, which would not show on it.
     .background(isOwn ? AnyShapeStyle(.tint.opacity(0.18)) : AnyShapeStyle(.fill.tertiary), in: .rect(cornerRadius: 18))
-    .contextMenu {
-      Button("Copy", systemImage: "doc.on.doc") { UIPasteboard.general.string = message.text }
-    }
+    .contextMenu { Button("Copy", systemImage: "doc.on.doc", action: copy) }
     .padding(isOwn ? .leading : .trailing, dynamicTypeSize.isAccessibilitySize ? 12 : 48)
-    .accessibilityElement(children: .combine)
-    .accessibilityLabel(spoken)
-    .accessibilityIdentifier("message")
+    .sheet(isPresented: $showsAll) {
+      WholeMessageView(text: message.text, writer: writer, people: people) { url in
+        // What it leads to opens on the stack under the sheet.
+        let result = open(url)
+        if case .web? = HomeTextLink(url) { return result }
+        showsAll = false
+        return result
+      }
+    }
   }
 
-  private var runs: [HomeTextRun] { HomeTextRun.runs(of: message.text) }
-
-  /// People the text names.
-  private var mentioned: [PublicKey] {
-    runs.compactMap { if case .mention(let person) = $0 { person } else { nil } }
+  private var time: some View {
+    HStack(spacing: 4) {
+      if message.isOld {
+        Image(systemName: "lock.open")
+        Text("Less private")
+      }
+      Text(date, format: .dateTime.hour().minute())
+    }
+    .font(.caption2)
+    .foregroundStyle(.secondary)
   }
 
-  private var text: Text {
-    let names = Dictionary(mentioned.map { ($0, people.name(of: $0)) }) { name, _ in name }
-    return HomeRichText.text(runs, names: names, style: .body, size: dynamicTypeSize) { _ in nil }
-  }
+  private func copy() { UIPasteboard.general.string = message.text }
 
-  private var spoken: Text {
-    let name = isOwn ? String(localized: "You") : people.name(of: message.author)
+  private var writer: String { isOwn ? String(localized: "You") : people.name(of: message.author) }
+
+  private func spoken(_ text: String) -> Text {
     let time = date.formatted(date: .omitted, time: .shortened)
     return message.isOld
-      ? Text("\(name): \(message.text), \(time), less private: others can see who wrote to whom and when")
-      : Text("\(name): \(message.text), \(time)")
+      ? Text("\(writer): \(text), \(time), less private: others can see who wrote to whom and when")
+      : Text("\(writer): \(text), \(time)")
   }
 
   private func open(_ url: URL) -> OpenURLAction.Result {

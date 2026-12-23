@@ -5,9 +5,13 @@ import RelayCore
 public protocol MessageCarrier: AnyObject, Sendable {
   /// Where these people take messages, asked for now. Empty: they name no relay. Missing: nobody could say.
   func lookUpMessageRelays(of people: [PublicKey]) async -> [PublicKey: [RelayURL]]
-  /// Takes the wraps, each for the relays of its receiver. One taken before is passed by.
-  func publish(wraps: [Event]) async throws
-  /// One no relay took starts over, or is dropped.
-  func retry(_ id: EventID) async
+  /// Takes a wrap for the relays of its receiver; one taken before is passed by. `NoMessageRelays`: they name none.
+  func publish(wrap: Event) async throws
+  /// Drops one no relay took.
   func discard(_ id: EventID) async
+}
+
+/// The person a wrap is for names no relay for messages any more.
+public struct NoMessageRelays: Error {
+  public init() {}
 }

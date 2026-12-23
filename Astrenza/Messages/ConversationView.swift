@@ -167,7 +167,7 @@ struct ConversationView: View {
       if model.canWrite {
         MessageField(model: model)
       } else {
-        Label("This account is read-only. Writing needs its private key.", systemImage: "lock")
+        Label("This account is read-only. Reading and writing messages needs its private key.", systemImage: "lock")
           .font(.footnote)
           .foregroundStyle(.secondary)
           .frame(maxWidth: .infinity)
@@ -202,5 +202,32 @@ private struct MessageField: View {
     .padding(.horizontal, 12)
     .padding(.vertical, 8)
     .background(.bar)
+  }
+}
+
+/// All of a long message, on a sheet over its conversation: a bubble that grew would move what is read.
+struct WholeMessageView: View {
+  let text: String
+  let writer: String
+  let people: MessagePeople
+  let open: (URL) -> OpenURLAction.Result
+  @Environment(\.dismiss) private var dismiss
+
+  var body: some View {
+    NavigationStack {
+      ScrollView {
+        MessageText(text: text, people: people, open: open)
+          .frame(maxWidth: .infinity, alignment: .leading)
+          .padding()
+          .accessibilityIdentifier("message.whole")
+      }
+      .navigationTitle(Text(verbatim: writer))
+      .navigationBarTitleDisplayMode(.inline)
+      .toolbar {
+        ToolbarItem(placement: .confirmationAction) {
+          Button("Done") { dismiss() }.accessibilityIdentifier("message.done")
+        }
+      }
+    }
   }
 }

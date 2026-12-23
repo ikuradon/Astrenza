@@ -33,6 +33,7 @@ extension RequestMachine {
   mutating func disconnected(_ commands: inout [RequestCommand]) {
     connected = false
     readsNeedAuth = false
+    holdsMessages = false
     probeID = nil
     for subscription in subscriptions.values.sorted(by: { $0.sequence < $1.sequence }) {
       switch subscription.phase {
@@ -80,10 +81,21 @@ extension RequestMachine {
     commands.append(.published(id, accepted: false, reason: reason))
   }
 
+  /// What the AUTH machine says of the messages held.
+  mutating func auth(_ input: RequestInput, _ commands: inout [RequestCommand]) {
+    switch input {
+    case .replayAfterAuth: replayAfterAuth()
+    case .failAwaitingAuth(let reason, let forNow): failAwaitingAuth(reason: reason, forNow: forNow, &commands)
+    case .holdMessages(let holds): holdMessages(holds, &commands)
+    default: break
+    }
+  }
+
   mutating func replayAfterAuth() {
     for (id, subscription) in subscriptions where subscription.phase == .awaitingAuth {
       subscriptions[id]?.phase = .queued(notBefore: nil)
       subscriptions[id]?.authReplayed = true
+      subscriptions[id]?.isHeld = false
     }
     for (id, publish) in publishes where publish.phase == .awaitingAuth {
       publishes[id]?.phase = .queued(notBefore: nil)
@@ -96,7 +108,11 @@ extension RequestMachine {
   mutating func failAwaitingAuth(reason: String, forNow: Bool, _ commands: inout [RequestCommand]) {
     for subscription in subscriptions.values.sorted(by: { $0.sequence < $1.sequence })
     where subscription.phase == .awaitingAuth {
-      end(subscription.id, .refused(reason), &commands)
+      if subscription.isHeld {
+        askWithoutAuth(subscription.id)
+      } else {
+        end(subscription.id, .refused(reason), &commands)
+      }
     }
     for publish in publishes.values.sorted(by: { $0.sequence < $1.sequence }) where publish.phase == .awaitingAuth {
       endPublish(publish.event.id, RelayReason("\(forNow ? "error" : "auth-required"): \(reason)"), &commands)

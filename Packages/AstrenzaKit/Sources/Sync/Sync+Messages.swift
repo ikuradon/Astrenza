@@ -10,15 +10,28 @@ import SyncCore
 extension Sync: MessageCarrier {
   /// How many of a person's write relays are asked where they take messages.
   static let messageListRelays = 4
+  /// How many people are looked up at a time: a group has up to 50.
+  private static let lookUpsAtOnce = 5
 
   /// Where these people take messages: the relays of their newest kind 10050, asked for now. Empty: they name none. A
   /// person who is missing may name some, but nobody who would know answered.
   ///
   /// Each is asked for on their own: a relay learns that somebody looks for a person, not who is in a group.
   public func lookUpMessageRelays(of people: [PublicKey]) async -> [PublicKey: [RelayURL]] {
-    var found: [PublicKey: [RelayURL]] = [:]
-    for person in people { found[person] = await messageRelays(of: person) }
-    return found
+    await withTaskGroup(of: (PublicKey, [RelayURL]?).self) { group in
+      var waiting = people[...]
+      func lookUpNext() {
+        guard let person = waiting.popFirst() else { return }
+        group.addTask { (person, await self.messageRelays(of: person)) }
+      }
+      for _ in 0..<Self.lookUpsAtOnce { lookUpNext() }
+      var found: [PublicKey: [RelayURL]] = [:]
+      for await (person, relays) in group {
+        found[person] = relays
+        lookUpNext()
+      }
+      return found
+    }
   }
 
   /// Asks the index relays and those the person writes to, which are looked up as well when this device does not know
@@ -46,37 +59,37 @@ extension Sync: MessageCarrier {
     return !asked.isEmpty && !deciding.isEmpty && isAnswered ? [] : nil
   }
 
-  /// Takes wraps (kind 1059) the account made: stored and sent as `publish` does it, but each only to the relays its
+  /// Takes a wrap (kind 1059) the account made: stored and sent as `publish` does it, but only to the relays its
   /// receiver takes messages on, or for the account's own copy without a list to those it reads from. One that was
   /// taken before is passed by, so a call that failed can be made again.
-  public func publish(wraps: [Event]) async throws {
-    let verified = wraps.compactMap { $0.kind == MessageRoutes.wrapKind ? VerifiedEvent(verifying: $0) : nil }
-    guard verified.count == wraps.count else { throw PublishError.notVerified }
-    try await outboxCall { .wraps(verified, call: $0) }
+  public func publish(wrap: Event) async throws {
+    guard wrap.kind == MessageRoutes.wrapKind, let verified = VerifiedEvent(verifying: wrap) else {
+      throw PublishError.notVerified
+    }
+    do { try await outboxCall { .wrap(verified, call: $0) } } catch PublishError.noMessageRelays {
+      throw NoMessageRelays()
+    }
   }
 
-  /// Stores the wraps with their entries, answers the call and sends them.
-  func publish(_ wraps: [VerifiedEvent], call: Int) async {
+  /// Stores the wrap with its entry, answers the call and sends it.
+  func publish(wrap: VerifiedEvent, call: Int) async {
     outboxWork.running = call
     defer { outboxWork.running = nil }
     await restoreOutbox()
-    var inputs: [OutboxMachine.Input] = []
+    guard outbox.entries[wrap.id] == nil else { return answer(call) }
     do throws(PublishError) {
-      for wrap in wraps where outbox.entries[wrap.id] == nil {
-        let relays = messageRelays(for: wrap.event)
-        guard !relays.isEmpty else { throw .noMessageRelays }
-        guard !stopped else { throw .stopped }
-        let entry = OutboxEntry(
-          event: wrap.event, createdAt: unixNow, relays: relays.map { OutboxRelay(relay: $0) }, isPlanned: true,
-          account: account)
-        do { try await writer.store(wrap, outbox: entry, dropping: []) } catch { throw .storeFailed("\(error)") }
-        inputs.append(.added(entry))
-      }
+      let relays = messageRelays(for: wrap.event)
+      guard !relays.isEmpty else { throw .noMessageRelays }
+      guard !stopped else { throw .stopped }
+      let entry = OutboxEntry(
+        event: wrap.event, createdAt: unixNow, relays: relays.map { OutboxRelay(relay: $0) }, isPlanned: true,
+        account: account)
+      do { try await writer.store(wrap, outbox: entry, dropping: []) } catch { throw .storeFailed("\(error)") }
       answer(call)
+      await feedOutbox(.added(entry))
     } catch {
       answer(call, .failure(error))
     }
-    for input in inputs { await feedOutbox(input) }
   }
 
   /// Where a wrap goes, as far as this device knows.

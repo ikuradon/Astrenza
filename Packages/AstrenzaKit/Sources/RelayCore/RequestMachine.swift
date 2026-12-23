@@ -28,6 +28,10 @@ public struct RequestMachine: Hashable, Sendable {
     var idleTimedOut = false
     var answered = false
     var authReplayed = false
+    /// It waits for AUTH although the relay did not refuse it (`holdsMessages`).
+    var isHeld = false
+    /// Sent without AUTH, after that failed: its answer proves nothing.
+    var isUnproven = false
     var concurrencyRefusals = 0
     /// When the relay sent EOSE for the current send; a concurrency refusal after the stream stayed open from here for
     /// `RequestConfig.concurrencyRefusalsForgivenAfter` starts the count over.
@@ -61,6 +65,8 @@ public struct RequestMachine: Hashable, Sendable {
   /// The relay refused a read on this connection with `auth-required`. One that wants AUTH for writes alone goes on
   /// serving reads, whatever becomes of the AUTH.
   public internal(set) var readsNeedAuth = false
+  /// The relay may leave direct messages out for a reader it does not know, without a word: reads of them wait for AUTH.
+  public internal(set) var holdsMessages = false
   var probeID: String?
   var sequence = 0
   var subscriptionNumber = 0
@@ -101,9 +107,9 @@ public struct RequestMachine: Hashable, Sendable {
     case .timer(let timer): fired(timer, now: now, &commands)
     case .information(let information): self.information = information
     case .restoreLearned(let learned): restore(learned, now: now)
-    case .replayAfterAuth: replayAfterAuth()
-    case .failAwaitingAuth(let reason, let forNow): failAwaitingAuth(reason: reason, forNow: forNow, &commands)
+    case .replayAfterAuth, .failAwaitingAuth, .holdMessages: auth(input, &commands)
     }
+    if holdsMessages { holdQueuedMessages(&commands) }
     dispatch(now: now, &commands)
     let demand = hasWork
     if demand != lastDemand {

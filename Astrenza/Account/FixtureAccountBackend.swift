@@ -192,6 +192,10 @@ import TimelineSources
         account: account, store: try messages?.store ?? GRDBStore(),
         vault: (messages?.vaults ?? InMemoryVaultStore()).vault(for: account))
     }
+    func forgetMessages(of account: PublicKey) throws(AccountKeyError) {
+      messages?.vaults.remove(for: account)
+      if let store = messages?.store { try? MessageBox.forget(account, in: store) }
+    }
     func pictures(for account: PublicKey) throws -> PostPictures { try pictures.pictures(of: account) }
 
     func discardUnconfirmed(_ account: PublicKey) {}

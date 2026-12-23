@@ -18,21 +18,15 @@ extension MessagesModel {
         } catch {
           throw .notStored
         }
+        // Part of the tap: an account left right after it gives the message to its outbox first.
+        writer.taps.goOn { await self.deliver() }
       }
     } catch {
       writer.problem = error
       return false
     }
     await refresh()
-    Task { await deliver() }
     return true
-  }
-
-  /// Brings what was written as far as it goes now. Without its relays known it would only learn that nobody answers.
-  func deliver() async {
-    guard isReady, let box, let sync else { return }
-    await box.deliver(by: session.writer.cipher, through: sync)
-    await refresh()
   }
 
   /// Try again, for everybody who did not get the message.

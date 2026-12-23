@@ -1,4 +1,5 @@
 import FakeRelay
+import NostrCrypto
 import NostrKit
 import NostrTestSupport
 import RelayCore
@@ -56,9 +57,8 @@ struct SyncShellMessageTests {
     }
     await Outbox.offline(first)
     let (theirs, own) = (Self.wrap(for: Self.person, by: "one time"), Self.wrap(for: Fix.account, by: "another time"))
-    try await first.sync.publish(wraps: [theirs, own])
-    // Made again by a caller that did not hear of the first one.
-    try await first.sync.publish(wraps: [theirs])
+    // The second time by a caller that did not hear of the first one.
+    for wrap in [theirs, own, theirs] { try await first.sync.publish(wrap: wrap) }
     #expect(try first.store.outbox(account: Fix.account.publicKey).map(\.id).sorted() == [theirs.id, own.id].sorted())
     await first.sync.stop()
 
@@ -72,12 +72,42 @@ struct SyncShellMessageTests {
     #expect(relays.filter { Outbox.holds($0, own, in: second) } == [Fix.relayC])
   }
 
+  private struct Refusing: EventSigner {
+    let publicKey = Fix.account.publicKey
+    func sign(_ draft: EventDraft) async throws -> Event { throw CancellationError() }
+  }
+
+  /// A relay of the account's list that leaves messages out for a stranger without a word: the account says who it is
+  /// before it asks. Where that fails, what the relay sends is no proof that it has no more, and the next question
+  /// starts from the top.
+  @Test(arguments: [true, false]) func aRelayThatHoldsMessagesBackIsNotTakenForEmpty(signs: Bool) async throws {
+    let bed = try Outbox.world()
+    var config = FakeRelayConfig(url: Self.inbox)
+    (config.challengeOnConnect, config.withholdsMessages) = (true, true)
+    let wrap = Self.wrap(for: Fix.account, by: "one time")
+    bed.network.add(FakeRelay(config: config, events: [wrap]))
+    _ = try bed.store.insert(
+      [try #require(VerifiedEvent(verifying: Self.list(of: Fix.account, Self.inbox)))], from: nil)
+    await bed.sync.setSigner(signs ? SyncShellAuthTests.Signer() : Refusing())
+    await bed.sync.launch()
+    await bed.settle()
+    var spec = QuerySpec(authors: [], kinds: [1_059], tags: ["p": [Fix.account.publicKey.hex]])
+    (spec.relays, spec.asksAgain) = ([Self.inbox], true)
+    let updates = await bed.sync.query(spec, readsLocal: false)
+    await bed.settle()
+    withExtendedLifetime(updates) {}
+    #expect(bed.network.relay(Self.inbox)?.authenticated == (signs ? [Fix.account.publicKey] : []))
+    #expect(try bed.store.event(id: wrap.id) == (signs ? wrap : nil))
+    #expect(await bed.sync.queryCoverage(spec).isEmpty == !signs)
+    #expect(await bed.state.authQuestions.isEmpty)
+  }
+
   /// Without a list of the receiver's there is nowhere to send it.
   @Test func aWrapForNowhereIsRefused() async throws {
     let bed = try Outbox.world()
     let wrap = Self.wrap(for: Self.person, by: "one time")
-    await #expect(throws: PublishError.noMessageRelays) { try await bed.sync.publish(wraps: [wrap]) }
-    await #expect(throws: PublishError.notVerified) { try await bed.sync.publish(wraps: [Outbox.post()]) }
+    await #expect(throws: NoMessageRelays.self) { try await bed.sync.publish(wrap: wrap) }
+    await #expect(throws: PublishError.notVerified) { try await bed.sync.publish(wrap: Outbox.post()) }
     #expect(try bed.store.event(id: wrap.id) == nil)
   }
 

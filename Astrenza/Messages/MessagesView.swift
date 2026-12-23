@@ -77,7 +77,9 @@ struct MessagesView: View {
     if !canWrite {
       ContentUnavailableView(
         "Read-only account", systemImage: "lock",
-        description: Text("Messages are encrypted for your private key. Add it in Settings to read and write them.")
+        description: Text(
+          "Messages are encrypted for your private key, and it is not on this device. Add it in Settings to read and "
+            + "write them.")
       )
       .accessibilityIdentifier("messages.readOnly")
     } else if model.isLoaded, model.end != .loading {
@@ -89,7 +91,7 @@ struct MessagesView: View {
   }
 }
 
-/// Conversations with people the account does not follow and never wrote to.
+/// Conversations nobody the account follows wrote in, nor the account itself.
 struct MessageRequestsView: View {
   let model: MessagesModel
 
@@ -121,7 +123,6 @@ private struct ConversationRow: View {
 
   var body: some View {
     let last = summary.last
-    let isOwn = last.author == model.session.account
     Button {
       open?.handler(summary.conversation)
     } label: {
@@ -132,7 +133,7 @@ private struct ConversationRow: View {
         VStack(alignment: .leading, spacing: 2) {
           header(last)
           HStack(alignment: .top, spacing: 8) {
-            Text(verbatim: isOwn ? String(localized: "You: \(last.text)") : last.text)
+            Text(verbatim: words(of: last))
               .font(.subheadline)
               .foregroundStyle(summary.isUnread ? .primary : .secondary)
               .lineLimit(2)
@@ -155,6 +156,14 @@ private struct ConversationRow: View {
     .accessibilityElement(children: .combine)
     .accessibilityAddTraits(.isButton)
     .accessibilityIdentifier("messages.conversation")
+    .task(id: last.author) { if summary.conversation.isGroup { model.people.show([last.author]) } }
+  }
+
+  /// The last text, with its writer's name where the row does not say it anyway.
+  private func words(of last: ShownMessage) -> String {
+    if last.author == model.session.account { return String(localized: "You: \(last.text)") }
+    guard summary.conversation.isGroup else { return last.text }
+    return String(localized: "\(model.people.name(of: last.author)): \(last.text)")
   }
 
   /// The time under the name at the largest sizes, where the name would have no room beside it.

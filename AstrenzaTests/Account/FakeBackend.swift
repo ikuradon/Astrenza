@@ -100,6 +100,10 @@ final class FakeBackend: AccountBackend {
       clock.time.withLock { $0 }
     }
   }
+  func forgetMessages(of account: PublicKey) throws(AccountKeyError) {
+    vaults.remove(for: account)
+    if let messageStore { try? MessageBox.forget(account, in: messageStore) }
+  }
   let messageClock = MessageClock()
 
   final class MessageClock: Sendable {

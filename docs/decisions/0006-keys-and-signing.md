@@ -71,8 +71,11 @@ key made for that wrap alone. `Compose` builds and opens both (`GiftWrap`), `Dir
 - **What was decrypted is sealed again** before it is written (`MessageVault`, ChaCha20-Poly1305), under the name of its
   row, so that no row opens in another's place. The key is 32 random bytes in the Keychain, one for each account, as
   strictly kept as the account's own. It is not derived from the account's key, which a remote signer never gives.
-  Removing the account removes it first of all; without it the cache is made again from the wraps, and what was written
-  and not handed over is lost.
+  When the account is removed it goes before the files, and when only the account's key is removed it goes before that,
+  with the cache: nothing decrypted outlives the key. Without it the cache is made again from the wraps, and what was
+  written and not handed over is lost.
+- **One box for an account at a time.** A box that was let go of (`MessageBox.close`) writes nothing any more, whoever
+  still holds it.
 
 ## What never happens with a key
 

@@ -19,8 +19,9 @@ enum MessageLook: Int, Comparable {
 /// kind 10050, else from those it reads from. The old kind, whose events tell everybody who wrote to whom anyway, from
 /// the relays the account reads from and, for what it wrote itself, from those it writes to.
 extension MessagesModel {
-  /// A wrap is dated up to two days before it was sent, and can come late besides.
-  static let lead: Int64 = 3 * 86_400
+  /// A wrap is dated before it was made, and its writer's outbox tries for days: nothing dated further back can still
+  /// come.
+  static let lead = GiftWrap.setBack + OutboxMachine.lifetime
   /// A launch asks so far back, the reader's way down the rest.
   static let firstSpan: Int64 = 30 * 86_400
   static let firstOlderSpan: Int64 = 30 * 86_400

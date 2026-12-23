@@ -132,16 +132,17 @@ struct AccountTabs: View {
       tabs.messages.appBecameActive()
     }
     // Each home sync gets its timeline, its mentions and the profiles: a restart with new settings starts another, and all are
-    // built again. The key is `homeRunKey` alone: adding the selection would restart the runs on every tab switch.
+    // built again. The key is `homeRunKey` alone: adding the selection would restart the runs on every tab switch, and
+    // adding the key's changes Home's when only the messages need it.
     .task(id: tabs.homeRunKey) {
       async let home: Void = tabs.runHome()
       async let mentions: Void = tabs.runMentions()
-      async let messages: Void = tabs.runMessages()
       async let profile: Void = tabs.runProfile()
       async let pushed: Void = tabs.runPushed()
       async let mutes: Void = tabs.runMutes()
-      _ = await (home, mentions, messages, profile, pushed, mutes)
+      _ = await (home, mentions, profile, pushed, mutes)
     }
+    .task(id: tabs.messagesRunKey) { await tabs.runMessages() }
   }
 }
 

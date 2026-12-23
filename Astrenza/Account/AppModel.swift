@@ -238,6 +238,7 @@ final class AppModel {
     if let waiting { await free(waiting) }
     // For a Keychain that refuses. What a tap is still carrying out goes with the account.
     await removed.savePlace()
+    await removed.messages.close(isLeft: true)
     await removed.session.stop()
     // Before the account goes: a crash in between must not open it again.
     backend.currentAccount = next.first

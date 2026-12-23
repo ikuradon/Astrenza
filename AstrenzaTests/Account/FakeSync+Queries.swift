@@ -84,21 +84,28 @@ extension FakeSync {
 
 // Wrapped messages: the outbox is the messages' store, as the sync's is, and the test says what a relay did.
 extension FakeSync {
-  func lookUpMessageRelays(of people: [PublicKey]) -> [PublicKey: [RelayURL]] {
-    messageRelays.filter { people.contains($0.key) }
+  func lookUpMessageRelays(of people: [PublicKey]) async -> [PublicKey: [RelayURL]] {
+    if holdLookUps { await withCheckedContinuation { heldLookUps.append($0) } }
+    return messageRelays.filter { people.contains($0.key) }
   }
 
-  func publish(wraps: [Event]) throws {
-    for wrap in wraps {
-      let relays = MessageRoutes.receiver(of: wrap).flatMap { messageRelays[$0] } ?? [Self.pageRelay]
-      let entry = OutboxEntry(
-        event: wrap, createdAt: wrap.createdAt, relays: relays.map { OutboxRelay(relay: $0) }, isPlanned: true,
-        account: signingAccount)
-      guard let verified = VerifiedEvent(verifying: wrap) else { throw PublishError.notVerified }
-      _ = try messageStore?.insert(verified, outbox: entry, dropping: [])
-      store([wrap])
-      publish { $0.outbox[wrap.id] = OutboxItem(entry) }
-    }
+  func setHoldLookUps(_ hold: Bool) { holdLookUps = hold }
+
+  func releaseLookUps() {
+    holdLookUps = false
+    for held in heldLookUps { held.resume() }
+    heldLookUps = []
+  }
+
+  func publish(wrap: Event) throws {
+    let relays = MessageRoutes.receiver(of: wrap).flatMap { messageRelays[$0] } ?? [Self.pageRelay]
+    let entry = OutboxEntry(
+      event: wrap, createdAt: wrap.createdAt, relays: relays.map { OutboxRelay(relay: $0) }, isPlanned: true,
+      account: signingAccount)
+    guard let verified = VerifiedEvent(verifying: wrap) else { throw PublishError.notVerified }
+    _ = try messageStore?.insert(verified, outbox: entry, dropping: [])
+    store([wrap])
+    publish { $0.outbox[wrap.id] = OutboxItem(entry) }
   }
 
   /// Every relay took the wraps for this person, or refused them.

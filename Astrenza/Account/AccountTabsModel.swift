@@ -98,6 +98,16 @@ final class AccountTabsModel {
   /// What starts a new run of Home's timeline: a home sync started (a restart with new settings starts another).
   var homeRunKey: Int { session.homeStarts }
 
+  struct MessagesRun: Hashable {
+    let homeStarts: Int
+    let keyChanges: Int
+  }
+
+  /// What starts a new run of the messages: a home sync started, or the key they need came or went.
+  var messagesRunKey: MessagesRun {
+    MessagesRun(homeStarts: session.homeStarts, keyChanges: session.writer.keyChanges)
+  }
+
   /// Runs Home's timeline for the home sync running now, until the task is cancelled (the view runs it for each
   /// `homeRunKey`).
   func runHome() async {
@@ -119,7 +129,7 @@ final class AccountTabsModel {
     await mentions.run()
   }
 
-  /// Runs the messages with Home's run, also while another tab is shown: their badge counts.
+  /// Runs the messages beside Home's run (`messagesRunKey`), also while another tab is shown: their badge counts.
   func runMessages() async {
     guard session.homeStarts > 0 else { return }
     await messages.run()
@@ -144,9 +154,12 @@ final class AccountTabsModel {
     await home.savePositionNow()
   }
 
-  /// Returns once what the taps do is stored and the sync has stopped.
+  /// Returns once what the taps do is stored, nothing works with the messages any more and the sync has stopped.
   func leave() async {
     await session.writer.finishTaps()
+    for case .conversation(let conversation) in pushed.values { await conversation.keepDraft() }
+    // Before the sync: a question it cuts off would read as people nobody could reach.
+    await messages.close(isLeft: true)
     await session.stop()
     home.source?.stop()
   }

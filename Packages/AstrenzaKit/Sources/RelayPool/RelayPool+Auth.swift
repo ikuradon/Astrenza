@@ -93,12 +93,17 @@ extension RelayPool {
   }
 
   /// The account's own relays, read and write ones: they authenticate without a question (R13), whatever role their
-  /// session was opened with. Every other relay asks once.
-  public func setOwnRelays(_ relays: Set<RelayURL>, for account: PublicKey) {
-    guard ownRelays[account] != relays else { return }
+  /// session was opened with. Every other relay asks once. `messages`: those of them it takes direct messages on, where
+  /// reads of messages wait for AUTH once the relay sent a challenge (`RelaySession`).
+  public func setOwnRelays(_ relays: Set<RelayURL>, messages: Set<RelayURL> = [], for account: PublicKey) {
+    guard ownRelays[account] != relays || messageRelays[account] != messages else { return }
     ownRelays[account] = relays
+    messageRelays[account] = messages
     for key in slots.keys.sorted() where key.account == account {
-      updateContext(key) { $0.isOwnRelay = relays.contains(key.relay) }
+      updateContext(key) {
+        $0.isOwnRelay = relays.contains(key.relay)
+        $0.isMessageRelay = messages.contains(key.relay)
+      }
     }
   }
 

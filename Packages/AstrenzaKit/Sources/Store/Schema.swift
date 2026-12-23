@@ -147,8 +147,7 @@ enum Schema {
   /// says what came of each event that may hold one: `sealed` is the message under a key of this device (decision 0006),
   /// `problem` why there is none, in one word that tells nothing of it. Who wrote and when is in `sealed` too. A row
   /// goes with its event, and one that is missing is made again from it. `message_outgoing` is what the account wrote
-  /// until its own copy came back, sealed the same way: that exists nowhere else. `handed_over`: the outbox has all of
-  /// it.
+  /// until its own copy came back, sealed the same way: that exists nowhere else.
   private static func v4(_ db: Database) throws {
     try db.execute(
       sql: """
@@ -160,7 +159,6 @@ enum Schema {
         );
         CREATE TABLE message_outgoing (
           id TEXT NOT NULL PRIMARY KEY,
-          handed_over INTEGER NOT NULL,
           sealed BLOB NOT NULL
         );
         """)

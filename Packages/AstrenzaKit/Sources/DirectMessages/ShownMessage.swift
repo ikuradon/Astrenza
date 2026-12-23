@@ -51,8 +51,8 @@ public struct ConversationSummary: Hashable, Sendable, Identifiable {
   public let last: ShownMessage
   /// Something came that was not on screen yet.
   public let isUnread: Bool
-  /// The account wrote in it.
-  public let isAnswered: Bool
+  /// Who wrote in it, the account too when it did.
+  public let writers: Set<PublicKey>
   /// Somebody did not get something the account wrote here.
   public let hasFailed: Bool
 

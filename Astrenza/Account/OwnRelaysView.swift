@@ -52,8 +52,9 @@ struct OwnRelaysView: View {
       VStack(alignment: .leading, spacing: 8) {
         if model.list == .messages {
           Text(
-            "Whoever writes to you sends it to these relays. They see that a message is for you, never what it says or "
-              + "who wrote it. One to three are enough; pick some that hand messages only to their reader.")
+            "Whoever writes to you sends it to these relays. They see that a message is for you, never what it says. "
+              + "Who wrote it only a relay learns that wants its senders to sign in. One to three are enough; pick some "
+              + "that hand messages only to their reader.")
           if model.writer.canWrite, model.isOpen, model.shown.isEmpty, !model.relays.isEmpty {
             Text("These are offered from the relays you read from. Nobody can write to you before you save.")
           }

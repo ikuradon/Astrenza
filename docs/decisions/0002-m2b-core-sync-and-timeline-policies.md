@@ -52,8 +52,8 @@ Adopted from rx-nostr's model (ideas only) and the survey:
 
 | # | Decision |
 | --- | --- |
-| R13 | The account's own NIP-65 relays (and its DM relays later) authenticate automatically. Any other relay asks the user first and remembers the answer per relay and account. |
-| S3 | AUTH is answered only after a relay refuses a request with `auth-required`, never just because it sent a challenge. Messages are held while AUTH runs and replayed once after it (an explicit buffering state). After a refusal, a relay already allowed (an own relay, or a remembered yes) is authenticated silently; a relay with no remembered answer asks the user then. A challenge alone never answers or prompts. |
+| R13 | The account's own NIP-65 relays and those of its kind 10050 authenticate automatically. Any other relay asks the user first and remembers the answer per relay and account. |
+| S3 | AUTH is answered only after a relay refuses a request with `auth-required`, never just because it sent a challenge. Messages are held while AUTH runs and replayed once after it (an explicit buffering state). After a refusal, a relay already allowed (an own relay, or a remembered yes) is authenticated silently; a relay with no remembered answer asks the user then. A challenge alone never answers or prompts. **Except for reads of direct messages** (kinds 4 and 1059) on the relays of the account's own kind 10050 (`RequestMachine.holdsMessages`): some of those leave messages out for a stranger without a word (nostr-rs-relay's `nip42_dms`), so once such a relay sent a challenge a read of them is held as if it had been refused; one sent before the challenge is closed and asked again under a new id. The AUTH machine and all other requests are as everywhere. When AUTH fails there, the held reads go out without it and end as refused, so they record no coverage, and the relay stays one that can serve the account. |
 | S3a | **Asking again** (owner 2026-12-08): the user is asked at most once per relay and account while a question is open. A later connection may ask again only after an unanswered question was withdrawn (for example because the signer went away). An answered question is remembered and never asked again. Only a relay the home plan reads from is asked about: one met in passing (discovery, a query, a looked-up note's hint, the relays of somebody an event is for) is refused without a question unless it was allowed before, or any post could make the app ask. |
 
 Read-only npub accounts (M2b) have no signer, so AUTH cannot complete: the state machine is built in M2b and tested with a test signer; the prompt and live AUTH arrive with the signer in M3. Relays that require AUTH for reading are routes that cannot serve a read-only account: they are skipped and listed in relay diagnostics.
@@ -455,7 +455,7 @@ How an event the account wrote gets to the relays (spec, "Writing", W6). `Publis
   and the account's next sync tries at once. Which relays are answered without a question does not change. An account
   never has two syncs: the sender has stopped before the account opens, and the session before its sender starts.
 
-**Wrapped messages** (kind 1059, spec "Direct messages") go the same way (`Sync.publish(wraps:)`, `MessageRoutes`),
+**Wrapped messages** (kind 1059, spec "Direct messages") go the same way (`Sync.publish(wrap:)`, `MessageRoutes`),
 but for this:
 
 - A wrap's author is a key used once, so its entry names the account it belongs to (`OutboxEntry.account`).
@@ -464,7 +464,10 @@ but for this:
 - It is announced like every stored event, and is never listed among the posts that were not sent: the conversation says
   so.
 - What the messages wait for is above the sync: `MessageBox` looks up the receivers, seals, wraps and hands over, keeping
-  each step before the next. The sync knows no key and no text.
+  each step before the next. The sync knows no key and no text. For an account that is not shown the `OutboxSender` runs
+  the box before the sync's outbox, and once more after it for the account's own copies.
+- Try again does not start the entry over: the box drops it and makes a new wrap. A wrap's date and the outbox's three
+  days are what `MessagesModel.lead` counts back.
 - Relays of the account's own kind 10050 are its own for AUTH: many hand wraps only to their receiver.
 
 ### Timeline

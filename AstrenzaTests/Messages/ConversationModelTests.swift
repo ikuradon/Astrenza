@@ -80,6 +80,24 @@ struct ConversationModelTests {
     #expect(!model.hasOlder && model.held == 0)
   }
 
+  /// The conversation opens before the messages are read: the text kept for it is not lost, and shows once they are.
+  @Test func aDraftOutlastsAScreenThatOpensEarly() async throws {
+    let world = try MessagesHarness()
+    let earlier = try world.session.messageBox()
+    try await earlier.load()
+    try await earlier.saveDraft("half a tho", of: conversation(in: world))
+    await earlier.close()
+    let model = ConversationModel(conversation(in: world), messages: world.model)
+    await model.read()
+    await model.keepDraft()
+    let task = await world.running(try await world.launch())
+    defer { task.cancel() }
+    await model.keepDraft()
+    await model.read()
+    #expect(model.text == "half a tho")
+    #expect(await world.model.box?.draft(of: model.conversation) == "half a tho")
+  }
+
   /// What was typed is there again after leaving, and gone once it was sent. A private key is never sent nor kept.
   @Test func theTextBeingWrittenIsKeptUntilItIsSent() async throws {
     let world = try MessagesHarness()

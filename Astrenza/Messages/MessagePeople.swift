@@ -14,6 +14,8 @@ final class MessagePeople {
   let pictures = AccountPictures()
   @ObservationIgnored private let session: AccountSession
   @ObservationIgnored private var asked: Set<PublicKey> = []
+  /// Those whose picture is loaded too.
+  @ObservationIgnored private var pictured: Set<PublicKey> = []
   @ObservationIgnored private var waiting: [PublicKey] = []
   /// Those nothing was found of.
   @ObservationIgnored private var nameless: Set<PublicKey> = []
@@ -36,8 +38,13 @@ final class MessagePeople {
     return String(localized: "\(name(of: people[0])), \(name(of: people[1])) and \(people.count - 2) others")
   }
 
-  /// A screen shows these people. The rows of a list ask one after another: one lookup for all.
-  func show(_ people: [PublicKey]) {
+  /// A screen shows these people. The rows of a list ask one after another: one lookup for all. `onlyNames`: they are
+  /// named in a text, which anybody can write, so no picture of theirs is loaded: its server would learn of the reader.
+  func show(_ people: [PublicKey], onlyNames: Bool = false) {
+    if !onlyNames, !pictured.isSuperset(of: people) {
+      pictured.formUnion(people)
+      loadPictures()
+    }
     let new = people.filter { asked.insert($0).inserted }
     guard !new.isEmpty else { return }
     waiting += new
@@ -85,7 +92,7 @@ final class MessagePeople {
   }
 
   private func loadPictures() {
-    pictures.load(profiles.values.compactMap(\.picture), mayDownload: !session.state.mobileData)
+    pictures.load(pictured.compactMap { profiles[$0]?.picture }, mayDownload: !session.state.mobileData)
   }
 
   /// A profile of somebody shown changed, or came at last.

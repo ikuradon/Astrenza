@@ -1,4 +1,5 @@
 import AccountKeys
+import DirectMessages
 import NostrCrypto
 import NostrKit
 import RelayPool
@@ -13,6 +14,8 @@ final class OutboxSender {
   private let settings: SyncSettings
   private let sync: any AccountSync
   private var tasks: [Task<Void, Never>] = []
+  /// Seals the account's messages and hands them to the sync's outbox.
+  private var delivering: Task<Void, Never>?
   /// Stops the sync; whoever stops it again waits for the same end.
   private var stopping: Task<Void, Never>?
 
@@ -33,13 +36,43 @@ final class OutboxSender {
     tasks.append(await sync.follow(lifecycle: backend.lifecycle))
     let paths = backend.networkPaths()
     tasks.append(Task { [weak self] in for await path in paths { await self?.apply(path) } })
+    let messages = await unsentMessages()
+    await deliver(messages)
     await sync.sendOutbox()
+    if messages != nil {
+      // The account's own copies are made once somebody has the messages.
+      await deliver(messages)
+      await sync.sendOutbox()
+    }
     await stop()
+  }
+
+  /// The account's messages, when some of its own are not done with: one written right before the switch may not be
+  /// sealed yet. Nil while the Keychain cannot be asked: the account's next run goes on with them.
+  private func unsentMessages() async -> MessageBox? {
+    guard (try? backend.keys.signer(for: account)) != nil, let box = try? backend.messageBox(for: account),
+      (try? box.hasUnsent()) == true, (try? await box.load()) != nil
+    else { return nil }
+    return box
+  }
+
+  private func deliver(_ messages: MessageBox?) async {
+    guard let messages, stopping == nil, let signer = try? backend.keys.signer(for: account) else { return }
+    let delivering = Task { [sync] in await messages.deliver(by: signer, through: sync) }
+    self.delivering = delivering
+    await delivering.value
   }
 
   /// Returns once the sync has stopped: only then may another one be made for the account.
   func stop() async {
-    let stopping = stopping ?? Task { [sync] in await sync.stop() }
+    let stopping =
+      stopping
+      ?? Task { [sync, delivering] in
+        // First, or people whose relays were being asked for would count as not reached.
+        delivering?.cancel()
+        await delivering?.value
+        await sync.stop()
+      }
     self.stopping = stopping
     await stopping.value
     for task in tasks { task.cancel() }

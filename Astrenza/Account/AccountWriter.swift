@@ -20,6 +20,8 @@ final class AccountWriter {
   let account: PublicKey
   /// The account's key is on this device. False: read-only.
   private(set) var canWrite = false
+  /// Counts the times the key came, went or could not be taken away: the messages, which need it, start over at each.
+  private(set) var keyChanges = 0
   /// What the last tap on a post could not do; an alert says it once.
   var problem: WriteProblem?
   /// One that came while a sheet was open, which an alert under it cannot show over: it is told when the sheet closed.
@@ -49,6 +51,8 @@ final class AccountWriter {
   @ObservationIgnored private let now: () -> Int64
   /// Posts with a tap being carried out: a second one meanwhile does nothing, or a quick double tap would send two.
   @ObservationIgnored private var busy: Set<EventID> = []
+  /// Lets go of what was read with the key before it is deleted (`MessagesModel.close`).
+  @ObservationIgnored var keyGoes: (@MainActor () async -> Void)?
   /// What `finishTaps` waits for.
   @ObservationIgnored let taps = OpenTaps()
   /// The time of the last event written.
@@ -66,48 +70,6 @@ final class AccountWriter {
     self.now = now
     mutes = MuteModel(account: account, source: AccountMutes(account: account, backend: backend), now: now)
     refreshKey()
-  }
-
-  // MARK: - The key
-
-  /// Asks the key store again. An error is no answer (a launch on a locked device), so what was known stays; the app
-  /// asks again whenever it comes to the front.
-  func refreshKey() {
-    guard let has = try? backend.keys.hasKey(for: account) else { return }
-    if has != canWrite { canWrite = has }
-  }
-
-  /// Keeps the account's key, which must be this account's, and lets it write from now on.
-  func addKey(_ key: SecretKey) async throws(AccountKeyError) {
-    try backend.keys.save(key, for: account)
-    await keyChanged()
-  }
-
-  /// Forgets the key: the account is read-only again. What was signed before is still sent.
-  func removeKey() async throws(AccountKeyError) {
-    try backend.keys.remove(for: account)
-    await keyChanged()
-  }
-
-  private func keyChanged() async {
-    refreshKey()
-    await handOverSigner()
-    await mutes.keyChanged()
-  }
-
-  /// The app came to the front: the Keychain that could not be asked on a locked device answers now.
-  func appBecameActive() async {
-    refreshKey()
-    if canWrite != syncSigns { await handOverSigner() }
-    await mutes.appBecameActive()
-  }
-
-  fileprivate var signer: (any EventSigner)? { try? backend.keys.signer(for: account) }
-
-  private func handOverSigner() async {
-    let signer = signer
-    syncSigns = signer != nil
-    await sync?.setSigner(signer)
   }
 
   // MARK: - The sync
@@ -356,6 +318,58 @@ final class AccountWriter {
     }
     // Before the store's own word of it arrives, so the button the user tapped changes at once.
     activity.apply([event])
+  }
+}
+
+// The key: asked for, handed to what signs, taken away.
+extension AccountWriter {
+  /// Asks the key store again. An error is no answer (a launch on a locked device), so what was known stays; the app
+  /// asks again whenever it comes to the front.
+  func refreshKey() {
+    guard let has = try? backend.keys.hasKey(for: account), has != canWrite else { return }
+    canWrite = has
+    keyChanges += 1
+  }
+
+  /// Keeps the account's key, which must be this account's, and lets it write from now on.
+  func addKey(_ key: SecretKey) async throws(AccountKeyError) {
+    try backend.keys.save(key, for: account)
+    await keyChanged()
+  }
+
+  /// Forgets the key, and first the messages that were read with it: the account is read-only again. What was signed
+  /// before is still sent.
+  func removeKey() async throws(AccountKeyError) {
+    await keyGoes?()
+    do {
+      try backend.forgetMessages(of: account)
+      try backend.keys.remove(for: account)
+    } catch {
+      keyChanges += 1
+      throw error
+    }
+    await keyChanged()
+  }
+
+  private func keyChanged() async {
+    refreshKey()
+    await handOverSigner()
+    await mutes.keyChanged()
+  }
+
+  /// The app came to the front: the Keychain that could not be asked on a locked device answers now.
+  func appBecameActive() async {
+    refreshKey()
+    if canWrite != syncSigns { await handOverSigner() }
+    await mutes.appBecameActive()
+  }
+
+  fileprivate var signer: (any EventSigner)? { try? backend.keys.signer(for: account) }
+
+  private func handOverSigner() async {
+    let signer = signer
+    syncSigns = signer != nil
+    await sync?.setSigner(signer)
   }
 }
 

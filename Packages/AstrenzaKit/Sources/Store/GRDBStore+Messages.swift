@@ -25,13 +25,10 @@ public struct OpenedMessage: Hashable, Sendable {
 public struct OutgoingMessage: Hashable, Sendable {
   /// A name of the caller's that says nothing of the message.
   public let id: String
-  /// The outbox has all of it.
-  public let isHandedOver: Bool
   public let sealed: Data
 
-  public init(id: String, isHandedOver: Bool, sealed: Data) {
+  public init(id: String, sealed: Data) {
     self.id = id
-    self.isHandedOver = isHandedOver
     self.sealed = sealed
   }
 }
@@ -86,8 +83,8 @@ extension GRDBStore {
   public func save(_ message: OutgoingMessage, settings value: Data, name: String, account: PublicKey) throws {
     try database.write { db in
       try db.execute(
-        sql: "INSERT OR REPLACE INTO message_outgoing (id, handed_over, sealed) VALUES (?, ?, ?)",
-        arguments: [message.id, message.isHandedOver, message.sealed])
+        sql: "INSERT OR REPLACE INTO message_outgoing (id, sealed) VALUES (?, ?)",
+        arguments: [message.id, message.sealed])
       try Self.save(settings: value, name: name, account: account, in: db)
     }
   }
@@ -98,20 +95,31 @@ extension GRDBStore {
 
   public func outgoingMessages() throws -> [OutgoingMessage] {
     try database.read { db in
-      try Row.fetchAll(db, sql: "SELECT id, handed_over, sealed FROM message_outgoing").map {
-        OutgoingMessage(id: $0["id"], isHandedOver: $0["handed_over"], sealed: $0["sealed"])
+      try Row.fetchAll(db, sql: "SELECT id, sealed FROM message_outgoing").map {
+        OutgoingMessage(id: $0["id"], sealed: $0["sealed"])
       }
     }
   }
 
-  /// Hands over every sealed message, one after another: together they may be more than a device wants in memory.
-  public func forEachSealedMessage(_ body: (EventID, Data) -> Void) throws {
+  /// The next sealed messages after this event's, in the order of the events' ids, or the first ones: all together may
+  /// be more than a device wants in memory, and opening them inside the read would keep Home waiting for the store.
+  public func sealedMessages(after event: EventID?, limit: Int) throws -> [(event: EventID, sealed: Data)] {
     try database.read { db in
-      let rows = try Row.fetchCursor(db, sql: "SELECT event_id, sealed FROM message WHERE sealed IS NOT NULL")
-      while let row = try rows.next() {
-        guard let id = EventID(hex: row["event_id"]) else { continue }
-        body(id, row["sealed"])
-      }
+      try Row.fetchAll(
+        db,
+        sql: "SELECT event_id, sealed FROM message WHERE sealed IS NOT NULL AND event_id > ? ORDER BY event_id LIMIT ?",
+        arguments: [event?.hex ?? "", limit]
+      ).compactMap { row in EventID(hex: row["event_id"]).map { ($0, row["sealed"]) } }
+    }
+  }
+
+  /// Deletes everything that was decrypted, what the account wrote and is not done with, and the settings group `name`.
+  /// The events stay.
+  public func forgetMessages(settings name: String, account: PublicKey) throws {
+    try database.write { db in
+      try db.execute(sql: "DELETE FROM message; DELETE FROM message_outgoing")
+      try db.execute(
+        sql: "DELETE FROM account_settings WHERE account = ? AND name = ?", arguments: [account.hex, name])
     }
   }
 

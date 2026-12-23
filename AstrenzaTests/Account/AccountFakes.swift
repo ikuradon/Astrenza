@@ -156,6 +156,9 @@ actor FakeSync: AccountSync {
   var messageRelays: [PublicKey: [RelayURL]] = [:]
   /// When set, each query waits for `finishQueries()` before it answers.
   var holdQueries = false
+  /// Questions where people take messages wait for `releaseLookUps()`.
+  var holdLookUps = false
+  var heldLookUps: [CheckedContinuation<Void, Never>] = []
   private var heldQueries: [CheckedContinuation<Void, Never>] = []
   var heldQueryCount: Int { heldQueries.count }
   /// Lets the `count` queries held longest answer.

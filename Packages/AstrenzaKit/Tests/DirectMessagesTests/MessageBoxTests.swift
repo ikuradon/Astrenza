@@ -131,7 +131,8 @@ struct MessageBoxTests {
     try await bed.receive("came late", from: Bed.bob, at: start + 15)
     try await bed.openAll()
     #expect(await unread(bed.box) == [withAlice])
-    #expect(await bed.box.summaries(without: []).filter(\.isAnswered).map(\.conversation) == [withBob])
+    let answered = await bed.box.summaries(without: []).filter { $0.writers.contains(Bed.me.publicKey) }
+    #expect(answered.map(\.conversation) == [withBob])
 
     try await bed.box.show(withAlice)
     try await bed.receive("on screen", at: start + 30)
@@ -141,6 +142,16 @@ struct MessageBoxTests {
     try await bed.receive("after it closed", at: start + 40)
     try await bed.openAll()
     #expect(await unread(try await bed.relaunched().box) == [withAlice], "the next launch still knows it")
+  }
+
+  /// The first message of all comes while the app is closed: the next launch says it is new.
+  @Test func theFirstMessageThatComesWhileTheAppIsClosedIsNew() async throws {
+    let bed = try await Bed()
+    try await bed.receive("while it was closed", at: start + 3_600)
+    bed.clock.set(start + 7_200)
+    let next = try await bed.relaunched()
+    try await next.openAll()
+    #expect(await next.box.summaries(without: []).map(\.isUnread) == [true])
   }
 
   /// Its date is its writer's word: it must not stay on top of everything for good.
@@ -167,6 +178,26 @@ struct MessageBoxTests {
     #expect(summaries.map(\.last.text) == ["in the group"])
     let group = Bed.conversation(Bed.alice, Bed.bob)
     #expect(try await bed.box.messages(of: group, newest: 10, without: muted).messages.map(\.text) == ["in the group"])
+  }
+
+  /// A muted person writes in a group: nothing says so, until somebody else does.
+  @Test func whatAMutedPersonWritesIsNotNew() async throws {
+    let bed = try await Bed()
+    let muted: Set = [Bed.alice.publicKey]
+    bed.clock.set(start + 100)
+    try await bed.receive("muted", to: [Bed.me, Bed.bob], at: start + 10)
+    try await bed.openAll()
+    #expect(await bed.box.summaries(without: []).map(\.isUnread) == [true])
+    #expect(await bed.box.summaries(without: muted).isEmpty)
+    try await bed.receive("read", from: Bed.bob, to: [Bed.me, Bed.alice], at: start + 20)
+    try await bed.openAll()
+    #expect(await bed.box.summaries(without: muted).map(\.isUnread) == [true])
+    try await bed.box.show(Bed.conversation(Bed.alice, Bed.bob))
+    try await bed.box.show(nil)
+    try await bed.receive("muted again", to: [Bed.me, Bed.bob], at: start + 30)
+    try await bed.openAll()
+    #expect(await bed.box.summaries(without: muted).map(\.isUnread) == [false])
+    #expect(await bed.box.summaries(without: []).map(\.isUnread) == [true])
   }
 
   /// A draft is not sent and not lost, and a key typed by mistake goes nowhere.

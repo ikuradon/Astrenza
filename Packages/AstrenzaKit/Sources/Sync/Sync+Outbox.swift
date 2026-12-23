@@ -12,7 +12,7 @@ struct OutboxWork {
   /// The outbox's work in the shell's input queue. `call`: the call that waits for it.
   enum Item: Sendable {
     case publish(VerifiedEvent, call: Int)
-    case wraps([VerifiedEvent], call: Int)
+    case wrap(VerifiedEvent, call: Int)
     case retry(EventID, call: Int)
     case discard(EventID, call: Int)
     case sendAll(call: Int)
@@ -93,7 +93,7 @@ extension Sync {
   func perform(_ work: OutboxWork.Item) async {
     switch work {
     case .publish(let event, let call): await publish(event, call: call)
-    case .wraps(let wraps, let call): await publish(wraps, call: call)
+    case .wrap(let wrap, let call): await publish(wrap: wrap, call: call)
     case .retry(let id, let call):
       await restoreOutbox()
       answer(call)

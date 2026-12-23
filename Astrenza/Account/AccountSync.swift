@@ -79,7 +79,7 @@ extension Sync: AccountSync {}
 extension AccountSync {
   /// A sync without an outbox: the account reads only.
   func publish(_ event: Event) async throws { throw PublishError.stopped }
-  func publish(wraps: [Event]) async throws { throw PublishError.stopped }
+  func publish(wrap: Event) async throws { throw PublishError.stopped }
   func lookUpMessageRelays(of people: [PublicKey]) async -> [PublicKey: [RelayURL]] { [:] }
   func retry(_ id: EventID) async {}
   func discard(_ id: EventID) async {}
@@ -146,6 +146,9 @@ protocol AccountBackend: AnyObject {
   /// The account's direct messages (docs/spec.md, "Direct messages"), a new one at each call. A Keychain that cannot be
   /// asked throws.
   func messageBox(for account: PublicKey) throws -> MessageBox
+  /// Deletes what was decrypted of the account's messages, and the key it is kept under: with the account's key they can
+  /// be read again. No box of the account may be open. Nothing happens when the Keychain refuses.
+  func forgetMessages(of account: PublicKey) throws(AccountKeyError)
   var lifecycle: any ApplicationLifecycleSource { get }
   func networkPaths() -> AsyncStream<NetworkPathStatus>
   /// The resolvers of a home timeline on `sync` (decision 0002, "Resolvers"); nil: rows show stored profiles only.
@@ -188,6 +191,8 @@ extension AccountBackend {
   func messageBox(for account: PublicKey) throws -> MessageBox {
     MessageBox(account: account, store: try GRDBStore(), vault: InMemoryVaultStore().vault(for: account))
   }
+
+  func forgetMessages(of account: PublicKey) throws(AccountKeyError) {}
 
   /// Backends without network loads (the fixture account, test fakes) resolve nothing.
   func makeResolvers(for sync: any AccountSync) -> Resolvers? { nil }

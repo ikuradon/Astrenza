@@ -63,10 +63,13 @@ final class MessagesHarness {
     person.sign(createdAt: Self.now - 1_000, kind: 10_050, tags: relays.map { ["relay", $0.string] }, content: "")
   }
 
-  /// A message as it reaches the account; `sent`: how long ago, `dated`: how long ago its wrap says.
-  func wrap(_ text: String, from writer: TestSigner, sent: Int64, dated: Int64? = nil) async throws -> Event {
+  /// A message as it reaches the account; `sent`: how long ago, `dated`: how long ago its wrap says, `others`: who else it
+  /// is for.
+  func wrap(
+    _ text: String, from writer: TestSigner, to others: [TestSigner] = [], sent: Int64, dated: Int64? = nil
+  ) async throws -> Event {
     let receiver = writer.publicKey == me.publicKey ? alice : me
-    let people = Conversation([receiver.publicKey], without: writer.publicKey)
+    let people = Conversation([receiver.publicKey] + others.map(\.publicKey), without: writer.publicKey)
     let message = try DirectMessage(text, to: people, by: writer.publicKey, createdAt: Self.now - sent)
     let seal = try await writer.sign(GiftWrap.seal(message, for: me.publicKey, by: writer, now: Self.now))
     // `GiftWrap.wrap` picks a date of its own.

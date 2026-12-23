@@ -16,6 +16,8 @@ public actor MessageBox {
   /// The first characters of a text, for the list.
   static let previewLength = 200
   static let settingsName = "messages"
+  /// Sealed messages read at once at a launch.
+  private static let loadedAtOnce = 300
 
   /// What a message's text is read from.
   enum Source: Hashable {
@@ -43,8 +45,8 @@ public actor MessageBox {
   struct Marks: Codable {
     /// When the account's messages were first opened on this device. Nobody starts with all they ever got as new.
     var since: Int64
-    /// The newest message of each conversation that has something new.
-    var unread: [String: Int64] = [:]
+    /// The conversations that have something new: who wrote it, by their key in hex, and when they did last.
+    var unread: [String: [String: Int64]] = [:]
     /// Texts written and not sent.
     var drafts: [String: String] = [:]
   }
@@ -64,6 +66,7 @@ public actor MessageBox {
   var owed: Set<EventID> = []
   var marks: Marks
   private var isLoaded = false
+  private var isClosed = false
   /// What is on screen: nothing new there is unread.
   private var onScreen: Conversation?
 
@@ -78,27 +81,60 @@ public actor MessageBox {
     marks = Marks(since: now())
   }
 
+  /// Nothing is written any more, whoever still holds this box: another one may be made for the account now, or what it
+  /// kept be deleted.
+  public func close() { isClosed = true }
+
+  /// Deletes what was decrypted for the account on this device, its drafts and what it wrote and nobody has yet. The
+  /// events stay, so with the account's key all that was received can be opened again.
+  public static func forget(_ account: PublicKey, in store: GRDBStore) throws {
+    try store.forgetMessages(settings: settingsName, account: account)
+  }
+
   // MARK: - What is kept
 
   /// Reads what was kept, once. What this device's key does not open any more is opened again from its event.
   public func load() throws {
     guard !isLoaded else { return }
-    if let kept: Marks = try store.accountSettings(name: Self.settingsName, account: account)
-      .flatMap({ unsealed($0, as: Self.settingsName) })
-    {
+    (conversations, known, outgoing) = ([:], [], [:])
+    if let kept = try storedMarks() {
       marks = kept
+    } else {
+      // Kept at once: what comes while the app is closed is new at the next launch.
+      try save()
     }
     var stale: [EventID] = []
-    try store.forEachSealedMessage { event, sealed in
-      if let (message, time) = message(in: sealed, of: event) {
-        add(message, at: time, from: .event(event))
-      } else {
-        stale.append(event)
+    var last: EventID?
+    while true {
+      let batch = try store.sealedMessages(after: last, limit: Self.loadedAtOnce)
+      guard !batch.isEmpty else { break }
+      last = batch.last?.event
+      for (event, sealed) in batch {
+        guard let (message, time) = message(in: sealed, of: event) else {
+          stale.append(event)
+          continue
+        }
+        guard known.insert(message.id).inserted else { continue }
+        conversations[message.conversation, default: []].append(Self.entry(message, at: time, from: .event(event)))
       }
     }
+    for conversation in conversations.keys { conversations[conversation]?.sort { $0.place < $1.place } }
     try store.forgetOpened(stale)
     try loadOutgoing()
     isLoaded = true
+  }
+
+  private func storedMarks() throws -> Marks? {
+    try store.accountSettings(name: Self.settingsName, account: account)
+      .flatMap { unsealed($0, as: Self.settingsName) }
+  }
+
+  /// What is lost when the store of an account that is not shown is deleted: its messages that somebody did not get, one
+  /// for a group too, and its drafts. Reads no message.
+  public func unsent() throws -> (messages: Int, drafts: Int) {
+    var written = try storedOutgoing().written
+    try readOutbox(for: &written)
+    return (written.values.count { $0.delivery != .sent }, try storedMarks()?.drafts.count ?? 0)
   }
 
   private func message(in sealed: Data, of event: EventID) -> (DirectMessage, Int64)? {
@@ -118,8 +154,13 @@ public actor MessageBox {
 
   /// Writes these with the marks as they are now.
   func save(_ opened: [OpenedMessage] = []) throws {
+    try checkOpen()
     try store.save(
       opened, settings: try sealed(marks, as: Self.settingsName), name: Self.settingsName, account: account)
+  }
+
+  func checkOpen() throws {
+    if isClosed { throw CancellationError() }
   }
 
   /// False: it is known already.
@@ -129,41 +170,63 @@ public actor MessageBox {
       if case .event = source { copyCame(back: message, as: source) }
       return false
     }
-    let entry = Entry(
-      place: MessagePlace(time: time, id: message.id), author: message.author, preview: Self.preview(message.text),
-      isOld: message.isOld, source: source)
+    let entry = Self.entry(message, at: time, from: source)
     var entries = conversations[message.conversation] ?? []
     entries.insert(entry, at: entries.partitioningIndex { $0.place > entry.place })
     conversations[message.conversation] = entries
     return true
   }
 
-  private static func preview(_ text: String) -> String {
-    text.prefix(previewLength).split(whereSeparator: \.isWhitespace).joined(separator: " ")
+  private static func entry(_ message: DirectMessage, at time: Int64, from source: Source) -> Entry {
+    let preview = message.text.prefix(previewLength).split(whereSeparator: \.isWhitespace).joined(separator: " ")
+    return Entry(
+      place: MessagePlace(time: time, id: message.id), author: message.author, preview: preview, isOld: message.isOld,
+      source: source)
   }
+}
 
-  // MARK: - Opening
-
+// Opening what came.
+extension MessageBox {
   /// Opens the next events nobody looked at, `count` at most and the newest first, and returns how many it looked at.
   /// Anybody can send thousands, so the caller asks again as often as it wants to. Throws what the key or the signer
-  /// says when it cannot be asked: what was opened before is kept, and the rest is opened later.
+  /// says when it cannot be asked: what was opened before is kept, and the rest is opened later, as when the task is
+  /// cancelled.
   public func openNext(_ count: Int = 20, by cipher: any AccountSigner) async throws -> Int {
     let events = try store.unopenedMessages(account: account, limit: count)
-    var opened: [OpenedMessage] = []
+    var found: [(event: EventID, message: Result<DirectMessage, MessageProblem>)] = []
     var failure: (any Error)?
     for event in events {
       do {
-        opened.append(try keep(try await GiftWrap.open(event, by: cipher), from: event.id))
+        try Task.checkCancellation()
+        found.append((event.id, .success(try await GiftWrap.open(event, by: cipher))))
       } catch let problem as MessageProblem {
-        opened.append(OpenedMessage(event: event.id, result: .none(problem: problem.name)))
+        found.append((event.id, .failure(problem)))
       } catch {
         failure = error
         break
       }
     }
-    if !opened.isEmpty { try save(opened) }
+    try takeIn(found)
     if let failure { throw failure }
     return events.count
+  }
+
+  /// In one step with the write: a message shows only once its text can be read.
+  private func takeIn(_ found: [(event: EventID, message: Result<DirectMessage, MessageProblem>)]) throws {
+    guard !found.isEmpty else { return }
+    let before = (conversations, known, marks)
+    do {
+      try save(
+        found.map { event, message in
+          switch message {
+          case .success(let message): try keep(message, from: event)
+          case .failure(let problem): OpenedMessage(event: event, result: .none(problem: problem.name))
+          }
+        })
+    } catch {
+      (conversations, known, marks) = before
+      throw error
+    }
   }
 
   /// Takes a message in and seals it. Its time is its writer's word: one from the future shows as it came, or it would
@@ -179,26 +242,31 @@ public actor MessageBox {
   private func note(_ message: DirectMessage, at time: Int64) {
     let name = message.conversation.name
     if message.author == account {
-      if let unread = marks.unread[name], unread <= time { marks.unread[name] = nil }
+      let later = marks.unread[name]?.filter { $0.value > time } ?? [:]
+      marks.unread[name] = later.isEmpty ? nil : later
       return
     }
     let answered = conversations[message.conversation]?.last { $0.author == account }?.place.time
     guard time > marks.since, answered.map({ $0 < time }) ?? true, onScreen != message.conversation else { return }
-    marks.unread[name] = max(marks.unread[name] ?? time, time)
+    let writer = message.author.hex
+    marks.unread[name, default: [:]][writer] = max(marks.unread[name]?[writer] ?? time, time)
   }
+}
 
-  // MARK: - What is shown
-
+// What is shown.
+extension MessageBox {
   /// Every conversation, the newest first, without the people the account mutes: a conversation with one of them alone
-  /// is left out, and in a group what they wrote.
+  /// is left out, and in a group what they wrote, also from what is new.
   public func summaries(without muted: Set<PublicKey>) -> [ConversationSummary] {
-    conversations.compactMap { conversation, entries in
+    let unheard = Set(muted.map(\.hex))
+    return conversations.compactMap { conversation, entries in
       guard !Self.isLeftOut(conversation, muted), let last = entries.last(where: { !muted.contains($0.author) })
       else { return nil }
       return ConversationSummary(
         conversation: conversation,
-        last: shown(last, text: last.preview), isUnread: marks.unread[conversation.name] != nil,
-        isAnswered: entries.contains { $0.author == account },
+        last: shown(last, text: last.preview),
+        isUnread: marks.unread[conversation.name]?.keys.contains { !unheard.contains($0) } ?? false,
+        writers: Set(entries.map(\.author)).subtracting(muted),
         hasFailed: outgoing.values.contains { $0.message.conversation == conversation && $0.hasFailed })
     }.sorted { $0.last.place > $1.last.place }
   }
