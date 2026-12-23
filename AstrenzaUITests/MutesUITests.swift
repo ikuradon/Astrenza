@@ -24,7 +24,10 @@ final class MutesUITests: XCTestCase {
     XCTAssertTrue(question.waitForNonExistence(timeout: 5))
     // It dims where it is, and a pull takes it away.
     XCTAssertTrue(post.exists)
-    app.descendants(matching: .any)["timeline.list"].firstMatch.swipeDown()
+    let list = app.descendants(matching: .any)["timeline.list"].firstMatch
+    list.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.2)).press(
+      forDuration: 0.05, thenDragTo: list.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.8)),
+      withVelocity: .fast, thenHoldForDuration: 0)
     XCTAssertTrue(post.waitForNonExistence(timeout: 10))
 
     app.tabBars.buttons["Settings"].tap()
