@@ -1,12 +1,15 @@
 import AccountKeys
+import DirectMessages
 import Foundation
 import NostrKit
 import RelayCore
 import RelayPool
 import RemoteSigner
+import Store
 import StoreCore
 import Sync
 import SyncCore
+import Synchronization
 
 @testable import Astrenza
 @testable import TimelineSources
@@ -65,6 +68,7 @@ final class FakeBackend: AccountBackend {
     texts.removeAll(of: account)
     muted.removeAll(of: account)
     marks.removeAll(of: account)
+    userTimelines.removeAll(of: account)
     removed.append(account)
     events.append("remove")
   }
@@ -90,8 +94,33 @@ final class FakeBackend: AccountBackend {
     return muted
   }
 
+  let userTimelines = MemoryUserTimelines()
+  func timelines(for account: PublicKey) throws -> any UserTimelineStore { userTimelines }
+
   let pictures = FixturePictures(name: "FakeBackend-\(UUID().uuidString)")
   func pictures(for account: PublicKey) throws -> PostPictures { try pictures.pictures(of: account) }
+
+  /// The store and the vaults of the accounts' messages.
+  var messageStore: GRDBStore?
+  let vaults = InMemoryVaultStore()
+  /// As a Keychain that refuses, on a locked device.
+  var failMessages = false
+  func messageBox(for account: PublicKey) throws -> MessageBox {
+    if failMessages { throw AccountKeyError.keychain(-25308) }
+    let clock = messageClock
+    return MessageBox(account: account, store: try messageStore ?? GRDBStore(), vault: vaults.vault(for: account)) {
+      clock.time.withLock { $0 }
+    }
+  }
+  func forgetMessages(of account: PublicKey) throws(AccountKeyError) {
+    vaults.remove(for: account)
+    if let messageStore { try? MessageBox.forget(account, in: messageStore) }
+  }
+  let messageClock = MessageClock()
+
+  final class MessageClock: Sendable {
+    let time = Mutex<Int64>(1_800_000_000)
+  }
 
   let marks = MemoryMentionMarks()
   func mentionMarks(for account: PublicKey) throws -> any MentionMarkStore { marks }

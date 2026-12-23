@@ -30,10 +30,15 @@ public struct SecretKey: @unchecked Sendable {
     self.publicKey = publicKey
   }
 
-  /// A new key, for a connection to a remote signer. In the package only: the app makes no account.
+  /// A new key for a wrap that says nothing of its sender (NIP-59). It is kept nowhere: once dropped, nobody can sign with
+  /// it again.
+  public static func oneTime() -> SecretKey { random() }
+
+  /// A new key from the system's secure random bytes, also for a connection to a remote signer. In the package only: the
+  /// app makes no account.
   package static func random() -> SecretKey {
     while true {
-      // Almost every 32 random bytes are a key.
+      // A new key is what swift-crypto makes of secure random bytes. All but about one in 2^128 are a valid scalar.
       if let key = SecretKey(bytes: SymmetricKey(size: .bits256).withUnsafeBytes { Array($0) }) { return key }
     }
   }

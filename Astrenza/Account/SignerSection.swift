@@ -28,8 +28,9 @@ struct SignerSection: View {
           Button("Disconnect", role: .destructive) { Task { await disconnect() } }
         } message: {
           Text(
-            "The account stays open and can only read, until you connect a signer again. Your signer is not told: remove "
-              + "Astrenza there too.")
+            "The account stays open and can only read, until you connect a signer again. Your messages leave this device: "
+              + "a signer can open them again, but not the drafts of messages, nor those that were not sent yet. Your "
+              + "signer is not told: remove Astrenza there too.")
         }
       if let problem {
         Label(problem, systemImage: "xmark.octagon")
@@ -39,7 +40,9 @@ struct SignerSection: View {
     } header: {
       Text("Remote signer")
     } footer: {
-      Text("The private key stays in the signer. Everything this account writes is sent there first, to be signed.")
+      Text(
+        "The private key stays in the signer. Everything this account writes is sent there first, to be signed, and its "
+          + "messages to be encrypted and read.")
     }
   }
 

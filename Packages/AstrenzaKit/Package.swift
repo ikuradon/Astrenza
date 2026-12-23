@@ -38,8 +38,8 @@ var products: [Product] = [
   // A note's content split once into text, web URLs, nostr: references, hashtags and custom emoji, and the tags a
   // draft is posted with from the same parse (decision 0002, "Content parser"); pure.
   .library(name: "ContentParser", targets: ["ContentParser"]),
-  // The events the app writes, before they are signed: post, reply, reaction, repost, deletion; and a post's address to
-  // share. Pure.
+  // The events the app writes, before they are signed: post, reply, reaction, repost, deletion; a post's address to
+  // share; and direct messages, sealed, wrapped and opened. Pure.
   .library(name: "Compose", targets: ["Compose"]),
   // When the resolvers fetch (the rows' needs, the list's motion, mobile data mode), NIP-05 verdicts with their expiry,
   // and the Open Graph reader of link previews (decision 0002, "Resolvers"); pure, sans-I/O.
@@ -160,10 +160,7 @@ var targets: [Target] = [
   // Throwaway-key BIP-340 signer for synthetic fixtures (R12). Its keys are derived from labels and seeds; they are
   // never offered for a real account, and in a keychain only while the simulator test of the key store runs. No product
   // of its own; it reaches the app project only inside the debug harness product (`DebugTimelineWorld`), which only the
-  // test bundles link (`AstrenzaTests`, `AstrenzaUITests`; decision 0002, M2b-6b), never the app target. CI runs
-  // `make check-release-symbols`, which searches the Release app bundle and the app's link file lists for the four
-  // module names (this one among them) and fails closed when it cannot inspect them in full; a pass means it finds no
-  // artifact that names the four modules.
+  // test bundles link (`AstrenzaTests`, `AstrenzaUITests`; decision 0002, M2b-6b), never the app target.
   .target(name: "NostrTestSupport", dependencies: ["NostrKit", "NostrCrypto"] + crypto),
 ]
 
@@ -264,11 +261,18 @@ var targets: [Target] = [
   ]
 #endif
 
-// Pictures for a post: redrawn on the device, kept with the draft and uploaded to a Blossom server. ImageIO, CryptoKit
-// and the loader make it Apple-only (R2).
+// What an account has of its own, all Apple-only (R2). The Keychain code compiles for iOS only: package tests run on a
+// developer's Mac and must not reach its keychain, so the app's unit tests cover it in the simulator (decision 0006).
 #if !os(Linux)
   products += [
-    .library(name: "Pictures", targets: ["Pictures"])
+    // Pictures for a post: redrawn on the device, kept with the draft and uploaded to a Blossom server.
+    .library(name: "Pictures", targets: ["Pictures"]),
+    // Where the accounts' keys and their connections to remote signers and wallets are kept, and the signer that reads
+    // a key for the moment of signing.
+    .library(name: "AccountKeys", targets: ["AccountKeys"]),
+    // Direct messages opened, kept sealed beside their events, and written; what a message is and how it is wrapped is
+    // pure, in Compose.
+    .library(name: "DirectMessages", targets: ["DirectMessages"]),
   ]
   targets += [
     .target(
@@ -277,23 +281,23 @@ var targets: [Target] = [
     .testTarget(
       name: "PicturesTests",
       dependencies: ["Pictures", "Compose", "HTTPFetch", "NostrCrypto", "NostrKit", "NostrTestSupport", "Store"]),
-  ]
-#endif
-
-// The accounts' private keys. The Keychain code compiles for iOS only: package tests run on a developer's Mac and must
-// not reach its keychain, so the app's unit tests cover it in the simulator (decision 0006).
-#if !os(Linux)
-  products += [
-    // Where the accounts' keys and their connections to remote signers and wallets are kept, and the signer that reads
-    // a key for the moment of signing.
-    .library(name: "AccountKeys", targets: ["AccountKeys"])
-  ]
-  targets += [
     .target(name: "AccountKeys", dependencies: ["NostrCrypto", "NostrKit", "SignerCore", "WalletCore"]),
     .testTarget(
       name: "AccountKeysTests",
       dependencies: [
         "AccountKeys", "NostrCrypto", "NostrKit", "NostrTestSupport", "RelayCore", "SignerCore", "WalletCore",
+      ]),
+    .target(
+      name: "DirectMessages",
+      dependencies: [
+        "AccountKeys", "Compose", "ContentParser", "NostrCrypto", "NostrKit", "RelayCore", "SignerCore", "Store",
+        "StoreCore", "SyncCore",
+      ]),
+    .testTarget(
+      name: "DirectMessagesTests",
+      dependencies: [
+        "DirectMessages", "AccountKeys", "Compose", "NostrCrypto", "NostrKit", "NostrTestSupport", "RelayCore",
+        "SignerCore", "Store", "StoreCore", "SyncCore",
       ]),
   ]
 #endif
@@ -345,9 +349,8 @@ var targets: [Target] = [
       name: "SyncTests",
       dependencies: [
         "Sync", "AstrenzaCore", "HTTPFetch", "NostrKit", "NostrCrypto", "RelayCore", "RelayPool",
-        "RelayPoolTestSupport",
-        "StoreCore", "Store",
-        "SyncCore", "FakeRelay", "NostrTestSupport", .product(name: "GRDB", package: "GRDB.swift"),
+        "RelayPoolTestSupport", "StoreCore", "Store", "SyncCore", "FakeRelay", "NostrTestSupport",
+        .product(name: "GRDB", package: "GRDB.swift"),
       ]),
   ]
 #endif

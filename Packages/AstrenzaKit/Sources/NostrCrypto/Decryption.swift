@@ -20,6 +20,20 @@ public enum DecryptionError: Error, Hashable, Sendable {
   case invalidPadding
   /// Not UTF-8.
   case invalidText
+  /// A remote signer, which has the key, said that it cannot read it.
+  case notReadByTheSigner
+}
+
+/// An encrypted text looked at without the key, for whoever asks a remote signer.
+public enum EncryptedText {
+  /// Throws what makes `payload` unreadable with any key, so that nobody is asked about it.
+  public static func check(_ payload: String) throws(DecryptionError) {
+    if payload.contains(NIP04.separator) { _ = try NIP04.parts(of: payload) } else { try checkNIP44(payload) }
+  }
+
+  /// The same for one that must be NIP-44: what a signer gives back as encrypted is sent on, and could be the plain
+  /// text.
+  public static func checkNIP44(_ payload: String) throws(DecryptionError) { _ = try NIP44.bytes(of: payload) }
 }
 
 extension SecretKey {
@@ -61,7 +75,7 @@ extension SecretKey {
 enum NIP04 {
   static let separator = "?iv="
 
-  static func decrypt(_ payload: String, key: SymmetricKey) throws(DecryptionError) -> String {
+  static func parts(of payload: String) throws(DecryptionError) -> (ciphertext: Data, iv: AES._CBC.IV) {
     guard payload.utf8.count <= SecretKey.maximumPayloadLength else { throw .invalidLength }
     let parts = payload.split(separator: separator, omittingEmptySubsequences: false)
     guard parts.count == 2, let ciphertext = Data(base64Encoded: String(parts[0])),
@@ -69,6 +83,11 @@ enum NIP04 {
     else { throw .invalidBase64 }
     guard !ciphertext.isEmpty, ciphertext.count.isMultiple(of: 16), let iv = try? AES._CBC.IV(ivBytes: ivBytes)
     else { throw .invalidLength }
+    return (ciphertext, iv)
+  }
+
+  static func decrypt(_ payload: String, key: SymmetricKey) throws(DecryptionError) -> String {
+    let (ciphertext, iv) = try parts(of: payload)
     guard let text = try? AES._CBC.decrypt(ciphertext, using: key, iv: iv) else { throw .invalidPadding }
     guard let text = String(validating: text, as: UTF8.self) else { throw .invalidText }
     return text

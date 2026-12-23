@@ -1,0 +1,109 @@
+import Foundation
+import NostrKit
+import RelayCore
+import StoreCore
+import SyncCore
+import TimelineSources
+
+/// What asking for a stretch of time came to, on one relay or on all.
+enum RelayAnswer: Equatable {
+  /// It was asked for from its newest second down to this one.
+  case asked(downTo: Int64)
+  /// No answer, with what the end row says.
+  case silent(String)
+}
+
+/// A stretch of time to ask for.
+struct RelayStretch {
+  let window: ClosedRange<Int64>
+  /// The seconds asked for again below what a relay was asked for before.
+  let lead: Int64
+  /// For each relay at most.
+  let questions: Int
+}
+
+/// Asks relays others write to for what they were not asked for yet. An event can reach a relay long after its date (a
+/// client that was offline, a relay that was down), so each is asked on its own and again for what lies a little below.
+/// What a relay was asked for is in the store's coverage of that relay: one that is slow, down or not asked on mobile
+/// data is asked later for what it was not asked for, however far the others are, and a question that was cut goes on
+/// where it stopped.
+@MainActor
+final class RelayLines {
+  /// How long the relays that did not answer yet are waited for once one has.
+  private let patience: Duration
+  /// What each relay is asked, one question at a time.
+  private var lines: [QuerySpec: Task<Void, Never>] = [:]
+
+  init(patience: Duration) { self.patience = patience }
+
+  /// Asks for what was not asked for of the stretch, each spec on the one relay it names and whatever window it has.
+  /// Returns down to where all of those have it that answered: all relays, or, once one has, those within `patience`.
+  /// The others go on, and what they bring shows when it comes. `nil`: the run that asked ended (`isCurrent`).
+  func ask(
+    _ specs: [QuerySpec], for stretch: RelayStretch, of sync: any AccountSync,
+    while isCurrent: @escaping @MainActor () -> Bool
+  ) async -> RelayAnswer? {
+    guard !specs.isEmpty else { return .silent(String(localized: "No relay to ask")) }
+    let (answers, answer) = AsyncStream.makeStream(of: RelayAnswer?.self)
+    for var spec in specs {
+      (spec.since, spec.until) = (0, nil)
+      let before = lines[spec]
+      lines[spec] = Task { [spec] in
+        await before?.value
+        answer.yield(await Self.ask(spec, for: stretch, of: sync, while: isCurrent))
+      }
+    }
+    var (heard, reached, silent) = (0, Int64?.none, String?.none)
+    var deadline: Task<Void, Never>?
+    for await one in answers {
+      heard += 1
+      switch one {
+      case .asked(let second):
+        reached = max(reached ?? second, second)
+        deadline =
+          deadline
+          ?? Task { [patience] in
+            try? await Task.sleep(for: patience)
+            answer.finish()
+          }
+      case .silent(let reason): silent = silent ?? reason
+      case nil: break
+      }
+      if heard == specs.count { break }
+    }
+    deadline?.cancel()
+    guard isCurrent() else { return nil }
+    return reached.map { .asked(downTo: $0) } ?? .silent(silent ?? ProfileCoverage.noAnswer)
+  }
+
+  /// Asks one relay for what it was not asked for of the stretch, the newest first, and again for the `lead` below what
+  /// it was asked for. What it sends comes as the store's batches.
+  private static func ask(
+    _ asked: QuerySpec, for stretch: RelayStretch, of sync: any AccountSync, while isCurrent: @MainActor () -> Bool
+  ) async -> RelayAnswer? {
+    let (window, lead) = (stretch.window, stretch.lead)
+    var spec = asked
+    spec.asksAgain = true
+    (spec.since, spec.until) = (window.lowerBound, window.upperBound)
+    var asked = await sync.queryCoverage(spec, leavingOut: []).compactMap { range in
+      range.upperBound - lead < range.lowerBound ? nil : range.lowerBound...(range.upperBound - lead)
+    }
+    for _ in 0..<stretch.questions {
+      guard let hole = GapReport.subtract(asked, from: window).last else { break }
+      (spec.since, spec.until) = (hole.lowerBound, hole.upperBound)
+      var end: QueryEnd?
+      for await case .ended(let ended) in await sync.query(spec, readsLocal: false) {
+        end = ended
+        break
+      }
+      guard let end, isCurrent() else { return nil }
+      // Its pages are in its coverage, down to where they stopped, unless it did not answer.
+      guard let top = await sync.queryCoverage(spec, leavingOut: []).last, top.upperBound == hole.upperBound else {
+        guard hole.upperBound == window.upperBound else { break }
+        return .silent(ProfileCoverage.failure(end, grew: false) ?? ProfileCoverage.noAnswer)
+      }
+      asked = ClosedRange.merged(asked + [top])
+    }
+    return .asked(downTo: GapReport.subtract(asked, from: window).last.map { $0.upperBound + 1 } ?? window.lowerBound)
+  }
+}

@@ -75,7 +75,7 @@ final class HomeLaunchUITests: XCTestCase {
   }
 
   /// The background discovery ends with one more follow, whose posts are newer than every shown one, while Home is on
-  /// screen: Home does not change under the reader. Leaving Home (the Settings tab) rebuilds it for the new follows, and
+  /// screen: Home does not change under the reader. Leaving Home (another tab) rebuilds it for the new follows, and
   /// back on Home the post being read is at the same place within 1 pt; the new posts count as unread above it, and the
   /// pill's tap shows them.
   @MainActor
@@ -98,7 +98,7 @@ final class HomeLaunchUITests: XCTestCase {
     attach(app, "swap-waiting")
     XCTAssertEqual(pill.exists ? pill.label : nil, unread, "Home changed under the reader")
     XCTAssertEqual(element(app, containing: read.prefix).frame.minY, read.minY, accuracy: 1, "\(read.prefix) moved")
-    app.tabBars.buttons["Settings"].tap()
+    app.tabBars.buttons["Mentions"].tap()
     app.tabBars.buttons["Home"].tap()
     let deadline = Date().addingTimeInterval(10)
     while Date() < deadline && (pill.exists ? pill.label : nil) == unread { usleep(200_000) }

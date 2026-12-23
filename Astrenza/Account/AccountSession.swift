@@ -1,3 +1,5 @@
+import Compose
+import DirectMessages
 import Foundation
 import HomeTimeline
 import NostrKit
@@ -103,7 +105,8 @@ final class AccountSession {
   /// What the Home timeline reads for the home sync running now: the sync, its authors, the store, and the events the
   /// store inserts from now on (subscribed before anything is read, so nothing stored in between is missed). `nil` when
   /// the session stopped or a restart replaced the sync meanwhile. The mutes are read by then (`mutes.rules`).
-  func timelineInputs() async throws -> HomeTimelineInputs? {
+  /// `timeline`: the user's own one in Home's place, which has its own reading position.
+  func timelineInputs(for timeline: UserTimeline? = nil) async throws -> HomeTimelineInputs? {
     let sync = sync
     let stored = await sync.storedEventsCountingMarks()
     let authors = await sync.homeAuthors()
@@ -112,7 +115,9 @@ final class AccountSession {
     return HomeTimelineInputs(
       sync: sync, authors: authors, events: stored.events, marksBefore: stored.marksBefore,
       store: try backend.timelineStore(for: account),
-      positions: try backend.positionStore(for: account), resolvers: backend.makeResolvers(for: sync))
+      positions: try timeline.map { try backend.timelines(for: account).position(in: $0.place, of: account) }
+        ?? backend.positionStore(for: account),
+      resolvers: backend.makeResolvers(for: sync))
   }
 
   /// What a profile or a post's detail reads for the sync running now (decision 0002, "Profiles"): the sync, the
@@ -131,6 +136,18 @@ final class AccountSession {
 
   func mentionMarks() throws -> any MentionMarkStore { try backend.mentionMarks(for: account) }
 
+  func messageBox() throws -> MessageBox { try backend.messageBox(for: account) }
+
+  /// How many events held no message that could be shown, by why, for the diagnostics.
+  func messageProblems() async -> [MessageProblem: Int] {
+    guard let box = try? messageBox() else { return [:] }
+    return await Task.detached { (try? box.problems()) ?? [:] }.value
+  }
+
+  func makeTimelines() -> TimelinesModel {
+    TimelinesModel(account: account, store: try? backend.timelines(for: account))
+  }
+
   /// Whom a NIP-05 address names, asked from its domain.
   func lookUp(address: String) async throws(AccountEntry.Failure) -> PublicKey { try await backend.resolve(address) }
 
@@ -142,11 +159,14 @@ final class AccountSession {
     return mutes.recompile()
   }
 
-  /// Nothing else asks for the mute list (NIP-51, kind 10000), the relays the account searches on (kind 10007) and the
-  /// picture servers (kind 10063). The store keeps the newest of each, whatever a relay sends.
+  /// Nothing else asks for the mute list (NIP-51, kind 10000), the relays the account searches on (kind 10007), the relays
+  /// for messages (kind 10050) and the picture servers (kind 10063). The store keeps the newest of each, whatever a relay
+  /// sends.
   private func askForOwnLists(isPull: Bool = false) {
     let sync = sync
-    let kinds = [MuteItem.listKind, RelayLists.searchListKind, PictureServer.listKind]
+    let kinds = [
+      MuteItem.listKind, RelayLists.searchListKind, RelayLists.messageRelayKind, PictureServer.listKind,
+    ]
     let spec = QuerySpec(authors: [account], kinds: kinds, pages: 1, recordsCoverage: false)
     ownListsQuery?.cancel()
     ownListsQuery = Task { [weak self] in

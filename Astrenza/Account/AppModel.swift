@@ -243,6 +243,7 @@ final class AppModel {
     if let waiting { await free(waiting) }
     // For a Keychain that refuses. What a tap is still carrying out goes with the account.
     await removed.savePlace()
+    await removed.messages.close(isLeft: true)
     await removed.session.stop()
     // Before the account goes: a crash in between must not open it again.
     backend.currentAccount = next.first
@@ -251,8 +252,6 @@ final class AppModel {
     for candidate in next {
       await free(candidate)
       guard let opened = makeTabs(candidate) else { continue }
-      // Where the user asked for it.
-      if candidate == account { opened.selection = .settings }
       show(opened, launches: true)
       if let waiting { send(for: waiting) }
       return

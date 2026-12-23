@@ -7,9 +7,10 @@ import Testing
 @MainActor
 struct TabOrderTests {
   @Test(arguments: [
-    ([], ["home", "mentions", "search", "profile", "settings"]),
-    (["settings", "home", "mentions", "profile"], ["settings", "home", "search", "mentions", "profile"]),
-    (["profile", "messages", "home", "home"], ["profile", "mentions", "search", "home", "settings"]),
+    ([], ["home", "mentions", "messages", "search", "profile"]),
+    // From when the settings were a tab.
+    (["settings", "profile", "home", "mentions"], ["profile", "home", "messages", "search", "mentions"]),
+    (["profile", "unknown", "home", "home"], ["profile", "mentions", "messages", "search", "home"]),
   ])
   func aStoredOrderIsMadeWhole(stored: [String], order: [String]) {
     #expect(TabOrder.complete(stored).map(\.rawValue) == order)
@@ -21,7 +22,7 @@ struct TabOrderTests {
     defer { files.cleanUp() }
     let order = TabOrder(backend: try files.backend())
     order.move(from: [4], to: 0)
-    #expect(order.tabs == [.settings, .home, .mentions, .search, .profile])
+    #expect(order.tabs == [.profile, .home, .mentions, .messages, .search])
     let next = TabOrder(backend: try files.backend())
     #expect(next.tabs == order.tabs)
     next.restoreDefault()

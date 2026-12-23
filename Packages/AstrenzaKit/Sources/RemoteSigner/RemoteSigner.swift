@@ -2,11 +2,11 @@ import NostrCrypto
 import NostrKit
 import SignerCore
 
-/// Signs for an account whose key is somewhere else (NIP-46), and reads what the account encrypted to itself, over the
-/// connection that was made for it. It throws `SignerFailure`.
+/// Signs for an account whose key is somewhere else (NIP-46), encrypts for it and reads what was encrypted for it, over
+/// the connection that was made for it. It throws `SignerFailure`.
 ///
 /// Whoever holds one closes it when the account is left: that ends every request. Nothing connects before the first.
-public final class RemoteSigner: EventSigner, SelfDecrypter {
+public final class RemoteSigner: EventSigner, SelfDecrypter, MessageCipher {
   /// The account, not the signer's own key.
   public let publicKey: PublicKey
   public var mayTakeLong: Bool { true }
@@ -48,6 +48,27 @@ public final class RemoteSigner: EventSigner, SelfDecrypter {
       throw SignerFailure.wrongAnswer
     }
     return text
+  }
+
+  public func encrypt(_ text: String, to person: PublicKey) async throws -> String {
+    guard case .text(let payload) = try await link.ask(.encrypt(text, to: person)),
+      (try? EncryptedText.checkNIP44(payload)) != nil
+    else { throw SignerFailure.wrongAnswer }
+    return payload
+  }
+
+  /// A `DecryptionError` is a verdict about this text alone; a `SignerFailure` says nothing about it.
+  public func decrypt(_ payload: String, from person: PublicKey) async throws -> String {
+    // Anybody can send anything: the signer's user is not asked about what no key opens.
+    try EncryptedText.check(payload)
+    do {
+      guard case .text(let text) = try await link.ask(.decrypt(payload, from: person)), !text.isEmpty else {
+        throw SignerFailure.wrongAnswer
+      }
+      return text
+    } catch let failure as SignerFailure where failure.saysUnreadable {
+      throw DecryptionError.notReadByTheSigner
+    }
   }
 
   /// Asks the signer which account it signs for, and then, which nobody waits for, where it wants to be asked from now

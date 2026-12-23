@@ -136,6 +136,21 @@ public struct HomeWindowRead: Sendable {
   public var tailUnloaded: Bool
   /// The muted ones among all of these events.
   public var muted = HomeMuteVerdict.none
+  /// How far the read went, where that is further than the posts it brought: a timeline with a condition reads past the
+  /// posts it does not show.
+  public var edges: Edges?
+
+  public struct Edges: Hashable, Sendable {
+    /// The last post read of the newest page, and of the lower stretch from its newer end; `nil` with one stretch.
+    public var newest: HomeOrder?
+    public var upper: HomeOrder?
+    /// The last post read below the saved one.
+    public var lowest: HomeOrder?
+
+    public init(newest: HomeOrder? = nil, upper: HomeOrder? = nil, lowest: HomeOrder? = nil) {
+      (self.newest, self.upper, self.lowest) = (newest, upper, lowest)
+    }
+  }
 
   public init(newest: [Event], around: [Event] = [], spanTotal: Int = 0, context: [Event] = [], tailUnloaded: Bool) {
     self.newest = newest

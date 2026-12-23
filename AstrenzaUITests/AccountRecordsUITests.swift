@@ -63,7 +63,11 @@ final class AccountRecordsUITests: XCTestCase {
       field.typeText("\(relay)\n")
       XCTAssertTrue(app.staticTexts[relay].waitForExistence(timeout: 5))
     }
-    // The tab's second tap leaves the screen, and loses nothing that is not saved yet.
+    // Closing the settings, here by pulling the sheet down, loses nothing that is not saved yet.
+    let bar = app.navigationBars["Your relays"]
+    bar.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+      .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.95)))
+    XCTAssertTrue(bar.waitForNonExistence(timeout: 5))
     openRelays(app)
     XCTAssertTrue(app.staticTexts["wss://relay.example.org"].waitForExistence(timeout: 5))
     save.tap()
@@ -82,7 +86,7 @@ final class AccountRecordsUITests: XCTestCase {
     app.buttons["Read and write"].tap()
     save.tap()
     XCTAssertTrue(save.wait(for: \.isEnabled, toEqual: false, timeout: 10))
-    app.navigationBars.buttons.firstMatch.tap()
+    bar.buttons.firstMatch.tap()
     openRelays(app)
     XCTAssertTrue(app.staticTexts["wss://relay.example.org"].waitForExistence(timeout: 5))
     XCTAssertFalse(app.staticTexts["wss://relay.example.com"].exists)
@@ -97,6 +101,7 @@ final class AccountRecordsUITests: XCTestCase {
     let alert = app.alerts["Read-only account"]
     XCTAssertTrue(alert.waitForExistence(timeout: 5))
     alert.buttons["Open Settings"].tap()
+    XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: 5))
     openRelays(app)
     XCTAssertTrue(app.descendants(matching: .any)["relays.readOnly"].waitForExistence(timeout: 5))
     XCTAssertFalse(app.textFields["relays.new"].exists)
@@ -104,7 +109,7 @@ final class AccountRecordsUITests: XCTestCase {
 
   @MainActor
   private func openRelays(_ app: XCUIApplication) {
-    app.tabBars.buttons["Settings"].tap()
+    if !app.navigationBars["Settings"].exists { app.openSettings() }
     let link = app.buttons["settings.ownRelays"]
     XCTAssertTrue(link.waitForExistence(timeout: 5))
     link.tap()

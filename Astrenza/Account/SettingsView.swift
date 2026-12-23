@@ -8,6 +8,7 @@ import Sync
 struct SettingsView: View {
   let app: AppModel
   @Bindable var model: SettingsModel
+  @Environment(\.dismiss) private var dismiss
 
   var body: some View {
     Form {
@@ -16,8 +17,10 @@ struct SettingsView: View {
       Section {
         NavigationLink("Your relays") { OwnRelaysView(model: model.ownRelays) }
           .accessibilityIdentifier("settings.ownRelays")
+        NavigationLink("Message relays") { OwnRelaysView(model: model.messageRelays) }
+          .accessibilityIdentifier("settings.messageRelays")
       } footer: {
-        Text("Where you post, and where others reach you. Every app you use reads this list.")
+        Text("Where you post, where others reach you, and where they send you messages. Every app you use reads this.")
       }
       AccountsSection(app: app)
       budgetSection
@@ -46,23 +49,30 @@ struct SettingsView: View {
         }
         ZapSettingsLink(writer: model.session.writer)
         NavigationLink("Relay diagnostics") { DiagnosticsView(session: model.session) }
+          .accessibilityIdentifier("settings.diagnostics")
       }
     }
     .navigationTitle("Settings")
+    .navigationBarTitleDisplayMode(.inline)
     .signerBanner(model.session.writer.remote)
     .sheet(item: Bindable(model.privateKey).connecting) { SignerConnectView(model: $0) }
     .task { await app.refreshAccounts() }
     .toolbar {
+      ToolbarItem(placement: .topBarLeading) {
+        Button("Done") { dismiss() }
+          .accessibilityIdentifier("settings.done")
+      }
       ToolbarItem(placement: .confirmationAction) {
         Button("Save") { Task { await model.save() } }
           .disabled(!model.canSave)
           .accessibilityHint(model.saveHint ?? "")
           .accessibilityIdentifier("settings.save")
       }
-      ToolbarItem(placement: .cancellationAction) {
-        Button("Revert") { model.revert() }
-          .disabled(!model.hasChanges)
-          .accessibilityIdentifier("settings.revert")
+      if model.hasChanges {
+        ToolbarItem(placement: .topBarTrailing) {
+          Button("Revert") { model.revert() }
+            .accessibilityIdentifier("settings.revert")
+        }
       }
     }
   }

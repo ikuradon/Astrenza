@@ -18,17 +18,7 @@ enum MentionLook: Int, Comparable {
   static func < (lhs: Self, rhs: Self) -> Bool { lhs.rawValue < rhs.rawValue }
 }
 
-/// What asking for a stretch of time came to, on one relay or on all.
-enum MentionAnswer: Equatable {
-  /// It was asked for from its newest second down to this one.
-  case asked(downTo: Int64)
-  /// No answer, with what the end row says.
-  case silent(String)
-}
-
-/// Only the account's own relays are asked, each of them: others write there. What a relay was asked for is in the
-/// store's coverage of that relay, so one that is slow, down or not asked on mobile data is asked later for what it was
-/// not asked for, however far the others are, and a question that was cut goes on where it stopped.
+/// Only the account's own relays are asked, each of them (`RelayLines`): others write there.
 extension MentionsTimelineModel {
   /// Pages one question may take, and the questions for a look and for a stretch of older entries, on each relay.
   private static let pages = 10
@@ -63,74 +53,20 @@ extension MentionsTimelineModel {
     }
   }
 
-  /// Asks every relay for what it was not asked for of `window`. Returns down to where all of those have it that
-  /// answered: all relays, or, once one has, those within `patience`. The others go on, and what they bring shows when
-  /// it comes. `nil`: the run ended.
+  /// Asks every relay for what it was not asked for of `window` (`RelayLines.ask`).
   private func ask(
     for window: ClosedRange<Int64>, lead: Int64, questions: Int, of sync: any AccountSync
-  ) async -> MentionAnswer? {
-    let relays = relays
-    guard !relays.isEmpty else { return .silent(String(localized: "No relay to ask")) }
-    let (answers, answer) = AsyncStream.makeStream(of: MentionAnswer?.self)
-    for relay in relays {
-      let before = lines[relay]
-      lines[relay] = Task {
-        await before?.value
-        answer.yield(await self.ask(relay, for: window, lead: lead, questions: questions, of: sync))
-      }
+  ) async -> RelayAnswer? {
+    let specs = relays.map { relay in
+      var spec = QuerySpec(
+        authors: [], kinds: MentionsFeed.kinds, tags: ["p": [session.account.hex]], pages: Self.pages)
+      spec.relays = [relay]
+      return spec
     }
-    var (heard, reached, silent) = (0, Int64?.none, String?.none)
-    var deadline: Task<Void, Never>?
-    for await one in answers {
-      heard += 1
-      switch one {
-      case .asked(let second):
-        reached = max(reached ?? second, second)
-        deadline =
-          deadline
-          ?? Task { [patience] in
-            try? await Task.sleep(for: patience)
-            answer.finish()
-          }
-      case .silent(let reason): silent = silent ?? reason
-      case nil: break
-      }
-      if heard == relays.count { break }
+    let stretch = RelayStretch(window: window, lead: lead, questions: questions)
+    return await lines.ask(specs, for: stretch, of: sync) { [weak self] in
+      self?.sync === sync
     }
-    deadline?.cancel()
-    guard self.sync === sync else { return nil }
-    return reached.map { .asked(downTo: $0) } ?? .silent(silent ?? ProfileCoverage.noAnswer)
-  }
-
-  /// Asks one relay for what it was not asked for of `window`, the newest first, and again for the `lead` below each
-  /// stretch it was asked for. What it sends comes as the store's batches.
-  private func ask(
-    _ relay: RelayURL, for window: ClosedRange<Int64>, lead: Int64, questions: Int, of sync: any AccountSync
-  ) async -> MentionAnswer? {
-    var spec = QuerySpec(authors: [], kinds: MentionsFeed.kinds, tags: ["p": [session.account.hex]], pages: Self.pages)
-    spec.relays = [relay]
-    spec.asksAgain = true
-    (spec.since, spec.until) = (window.lowerBound, window.upperBound)
-    var asked = await sync.queryCoverage(spec, leavingOut: []).compactMap { range in
-      range.upperBound - lead < range.lowerBound ? nil : range.lowerBound...(range.upperBound - lead)
-    }
-    for _ in 0..<questions {
-      guard let hole = GapReport.subtract(asked, from: window).last else { break }
-      (spec.since, spec.until) = (hole.lowerBound, hole.upperBound)
-      var end: QueryEnd?
-      for await case .ended(let ended) in await sync.query(spec, readsLocal: false) {
-        end = ended
-        break
-      }
-      guard let end, self.sync === sync else { return nil }
-      // Its pages are in its coverage, down to where they stopped, unless it did not answer.
-      guard let top = await sync.queryCoverage(spec, leavingOut: []).last, top.upperBound == hole.upperBound else {
-        guard hole.upperBound == window.upperBound else { break }
-        return .silent(ProfileCoverage.failure(end, grew: false) ?? ProfileCoverage.noAnswer)
-      }
-      asked = ClosedRange.merged(asked + [top])
-    }
-    return .asked(downTo: GapReport.subtract(asked, from: window).last.map { $0.upperBound + 1 } ?? window.lowerBound)
   }
 
   // MARK: New entries

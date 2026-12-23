@@ -3,8 +3,9 @@ import NostrKit
 import RelayCore
 import SwiftUI
 
-/// The settings' "Your relays": the account's own relay list (NIP-65), each relay with what it is for. Nothing is
-/// written before Save, and then the whole as one change.
+/// The settings' "Your relays": the account's own relay list (NIP-65), each relay with what it is for; and "Message
+/// relays", the list of where it takes direct messages (NIP-17). Nothing is written before Save, and then the whole as
+/// one change.
 struct OwnRelaysView: View {
   let model: OwnRelaysModel
 
@@ -21,7 +22,7 @@ struct OwnRelaysView: View {
       }
     }
     .disabled(model.isSaving)
-    .navigationTitle("Your relays")
+    .navigationTitle(model.list == .posts ? "Your relays" : "Message relays")
     .navigationBarTitleDisplayMode(.inline)
     // Going back would look like saving: Save and Revert are the two ways out of a change.
     .navigationBarBackButtonHidden(model.isEdited)
@@ -50,10 +51,20 @@ struct OwnRelaysView: View {
       }
     } footer: {
       VStack(alignment: .leading, spacing: 8) {
-        Text(
-          "Your posts go to the relays for writing, and others look for them there. Replies and mentions reach you on "
-            + "the relays for reading. Two to four of each are enough.")
-        if model.writer.canWrite, model.isOpen, model.shown.isEmpty {
+        if model.list == .messages {
+          Text(
+            "Whoever writes to you sends it to these relays. They see that a message is for you, never what it says. "
+              + "Who wrote it only a relay learns that wants its senders to sign in. One to three are enough; pick some "
+              + "that hand messages only to their reader.")
+          if model.writer.canWrite, model.isOpen, model.shown.isEmpty, !model.relays.isEmpty {
+            Text("These are offered from the relays you read from. Nobody can write to you before you save.")
+          }
+        } else {
+          Text(
+            "Your posts go to the relays for writing, and others look for them there. Replies and mentions reach you on "
+              + "the relays for reading. Two to four of each are enough.")
+        }
+        if model.list == .posts, model.writer.canWrite, model.isOpen, model.shown.isEmpty {
           Text(
             "No relay list of this account was found. A first one is saved only when every bootstrap relay in Settings "
               + "answers that there is none.")
@@ -99,9 +110,11 @@ private struct OwnRelayRow: View {
           .fixedSize(horizontal: false, vertical: true)
           .accessibilityIdentifier("relays.relay")
         if !OwnRelays.isUsable(relay) {
-          Text("Astrenza cannot post here").font(.caption).foregroundStyle(.secondary)
+          Text("Astrenza cannot use this one").font(.caption).foregroundStyle(.secondary)
         }
-        if model.writer.canWrite {
+        if model.list == .messages {
+          EmptyView()
+        } else if model.writer.canWrite {
           Menu {
             Picker("Use of \(shown)", selection: Binding(get: { RelayUse(relay) }, set: { model.use(relay, for: $0) }))
             {

@@ -17,7 +17,9 @@ extension AccountWriter {
   func refreshKey() {
     guard let has = try? backend.keys.hasKey(for: account), (try? remote.refresh(isWanted: !has)) != nil else { return }
     let new: Signing? = has ? .key : remote.isConnected ? .remote : nil
-    if new != signing { signing = new }
+    guard new != signing else { return }
+    signing = new
+    keyChanges += 1
   }
 
   /// Keeps the account's key or its connection to a signer, which must be this account's, and lets it write from now on.
@@ -28,10 +30,17 @@ extension AccountWriter {
 
   func addKey(_ key: SecretKey) async throws(AccountKeyError) { try await keep(.key(key)) }
 
-  /// Forgets the key, or the connection to the signer: the account is read-only again. What was signed before is still
-  /// sent.
+  /// Forgets the key, or the connection to the signer, and first the messages that were read with it: the account is
+  /// read-only again. What was signed before is still sent.
   func removeKey() async throws(AccountKeyError) {
-    try backend.forgetCredentials(of: account)
+    await keyGoes?()
+    do {
+      try backend.forgetMessages(of: account)
+      try backend.forgetCredentials(of: account)
+    } catch {
+      keyChanges += 1
+      throw error
+    }
     await keyChanged()
   }
 

@@ -296,4 +296,16 @@ struct SignerMachineTests {
     #expect(try talk.message(1)["method"] as? String == "nip04_decrypt")
     #expect(try talk.message(1)["params"] as? [String] == [account.publicKey.hex, "abc?iv=def"])
   }
+
+  /// Signers say in their own words that a text is damaged. Only that is a verdict: a message given up for anything
+  /// else would be lost.
+  @Test(arguments: [
+    ("invalid MAC", true), ("Failed to decrypt", true), ("could not decrypt message", true), ("invalid payload", true),
+    ("invalid base64", true), ("user rejected", false), ("Not authorized to decrypt", false),
+    ("cannot decrypt: no permission", false), ("unknown method nip44_decrypt", false), ("error", false), ("", false),
+    ("machine is busy", false),
+  ])
+  func tellsDamageFromARefusal(words: String, isUnreadable: Bool) {
+    #expect(SignerFailure.refused(words).saysUnreadable == isUnreadable)
+  }
 }

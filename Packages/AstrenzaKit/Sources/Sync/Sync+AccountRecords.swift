@@ -42,7 +42,9 @@ extension Sync {
     for (number, group) in ((own.isEmpty ? [] : [asked]) + Self.groups(further)).enumerated() {
       // The further write relays only have a word in whether there is none.
       if number > 0, !own.isEmpty, newest != nil || !silent.isEmpty { break }
-      guard let unanswered = await silentRelays(among: group, for: record) else { return .unknown(silent: []) }
+      guard let unanswered = await silentRelays(among: group, for: recordSpec(record)) else {
+        return .unknown(silent: [])
+      }
       silent += unanswered
       // A store that cannot be read is no word that there is none.
       do { newest = try stored(record) } catch { return .unknown(silent: []) }
@@ -63,7 +65,9 @@ extension Sync {
     var silent = silent
     let bootstrap = BootstrapRelays.fallback(settings.bootstrap)
     for group in Self.groups(bootstrap.filter { !asked.contains($0) }) {
-      guard let unanswered = await silentRelays(among: group, for: .relays) else { return .unknown(silent: []) }
+      guard let unanswered = await silentRelays(among: group, for: recordSpec(.relays)) else {
+        return .unknown(silent: [])
+      }
       silent += unanswered
     }
     let isIndexed = !indexRelays.isEmpty && !indexRelays.contains(where: silent.contains)
@@ -73,7 +77,7 @@ extension Sync {
     return .newest(newest)
   }
 
-  private static func isAnswered(by relays: [RelayURL], silent: [RelayURL]) -> Bool {
+  static func isAnswered(by relays: [RelayURL], silent: [RelayURL]) -> Bool {
     let answered = relays.count { !silent.contains($0) }
     return answered > 0 && answered * 2 >= relays.count
   }
@@ -95,11 +99,14 @@ extension Sync {
     PublishPlanner.writeRelays(of: account, lists: storedLists(of: [account]))
   }
 
-  /// Asks these relays for the account's event. Returns those that did not answer; nil when nothing was asked, or when
-  /// an answer could not be stored: the event this device would go on from is not the newest then.
-  private func silentRelays(among relays: [RelayURL], for record: AccountRecord) async -> [RelayURL]? {
-    var spec = QuerySpec(
-      authors: [account], kinds: [record.rawValue], until: unixNow + Self.recordLead, recordsCoverage: false)
+  private func recordSpec(_ record: AccountRecord) -> QuerySpec {
+    QuerySpec(authors: [account], kinds: [record.rawValue], until: unixNow + Self.recordLead, recordsCoverage: false)
+  }
+
+  /// Asks these relays. Returns those that did not answer; nil when nothing was asked, or when an answer could not be
+  /// stored: the event this device would go on from is not the newest then.
+  func silentRelays(among relays: [RelayURL], for spec: QuerySpec) async -> [RelayURL]? {
+    var spec = spec
     spec.relays = relays
     var end: QueryEnd?
     for await case .ended(let value) in await query(spec, readsLocal: false) {
@@ -120,9 +127,11 @@ extension Sync {
 
   /// The account changed its follow list or its relay list, or discarded one no relay took: Home and Mentions move to
   /// what counts now through a discovery in the background. One that is running read the old list, so another follows it.
-  /// What waits to be sent goes to the relays of a new relay list as well.
+  /// What waits to be sent goes to the relays of a new relay list as well. The relays for its messages are none of
+  /// discovery's; they only authenticate as its own.
   func recordChanged(_ record: AccountRecord) async {
-    guard record != .profile else { return }
+    if record == .messageRelays { await updateOwnRelays() }
+    guard record == .follows || record == .relays else { return }
     if record == .relays { await moveOutbox() }
     backgroundDiscoveryPending = true
     await startPendingDiscovery()
@@ -141,7 +150,8 @@ extension Sync {
 
   /// The relays the stored lists name for the entry now, with those it has.
   func plannedRelays(of entry: OutboxEntry) -> [RelayURL] {
-    PublishPlanner.relays(
+    if entry.event.kind == MessageRoutes.wrapKind { return plannedMessageRelays(of: entry) }
+    return PublishPlanner.relays(
       for: entry.event, lists: storedLists(of: [account] + PublishPlanner.people(of: entry.event)),
       keeping: entry.relays.map(\.relay), indexes: indexRelays)
   }

@@ -26,6 +26,8 @@ public enum SignerCall: Sendable {
   /// Which account the signer signs for.
   case account
   case sign(EventDraft)
+  /// The text, for the account and `other` alone (NIP-44).
+  case encrypt(String, to: PublicKey)
   /// The text of `payload`, which the account and `other` share.
   case decrypt(String, from: PublicKey)
   /// The relays the signer wants to be asked on.
@@ -41,7 +43,7 @@ public enum SignerCall: Sendable {
   var needsNobody: Bool {
     switch self {
     case .account, .relays: true
-    case .connect, .sign, .decrypt: false
+    case .connect, .sign, .encrypt, .decrypt: false
     }
   }
 
@@ -52,6 +54,7 @@ public enum SignerCall: Sendable {
         ("connect", [signer.hex, secret?.text ?? "", SignerPermissions.text, json(["name": ClientName.text])])
       case .account: ("get_public_key", [])
       case .sign(let draft): ("sign_event", [json(Unsigned(draft))])
+      case .encrypt(let text, let other): ("nip44_encrypt", [other.hex, text])
       case .decrypt(let payload, let other):
         // NIP-04, as older clients wrote it, names its initialisation vector.
         (payload.contains("?iv=") ? "nip04_decrypt" : "nip44_decrypt", [other.hex, payload])
@@ -66,7 +69,7 @@ public enum SignerCall: Sendable {
     case .connect: result.map { _ in .connected }
     case .account: result.flatMap(PublicKey.init(hex:)).map(SignerAnswer.account)
     case .sign: result.flatMap { try? Event(json: $0) }.map(SignerAnswer.signed)
-    case .decrypt: result.map(SignerAnswer.text)
+    case .encrypt, .decrypt: result.map(SignerAnswer.text)
     // `null`, or anything else that is no list: nothing changes.
     case .relays: .relays(SignerRelays.usable(result.flatMap(Self.strings) ?? []))
     }
@@ -138,6 +141,31 @@ public enum SignerFailure: Error, Hashable, Sendable {
   case declined
   /// The connection was closed, or nobody waits any more.
   case ended
+}
+
+extension SignerFailure {
+  /// The signer said that it cannot read a text, so asking again would change nothing. NIP-46 has words for that, no
+  /// codes: what is not clearly this is a refusal, since a text given up by mistake is lost.
+  public var saysUnreadable: Bool {
+    guard case .refused(let said?) = self else { return false }
+    let answer = said.lowercased()
+    guard !Self.denials.contains(where: answer.contains) else { return false }
+    let words = Set(answer.split { !$0.isLetter }.map(String.init))
+    return !words.isDisjoint(with: Self.damages)
+      || (answer.contains("decrypt") && !words.isDisjoint(with: Self.failures))
+  }
+
+  /// Any of them says that somebody, or the signer's settings, did not allow it, or that it does not know the question.
+  private static let denials = [
+    "permission", "allow", "denied", "deny", "reject", "refus", "authori", "declin", "forbid", "approv", "cancel",
+    "timeout", "timed out", "support", "unknown", "implement", "method", "locked",
+  ]
+  private static let damages: Set<String> = [
+    "mac", "hmac", "padding", "base", "payload", "ciphertext", "malformed", "corrupt", "corrupted",
+  ]
+  private static let failures: Set<String> = [
+    "failed", "failure", "fail", "could", "cannot", "can", "unable", "error", "not",
+  ]
 }
 
 /// A page the signer wants its user to open before it goes on (NIP-46, `auth_url`).

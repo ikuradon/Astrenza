@@ -67,6 +67,24 @@ struct AccountKeyStoreTests {
     #expect(draft.isSigned(as: try await signer.sign(draft), by: alice.publicKey))
   }
 
+  /// What was decrypted before opens at the next launch, until the account is removed; its key is guarded as the
+  /// accounts' are.
+  @Test func theVaultOfAnAccountIsTheSameUntilItIsRemoved() throws {
+    let store = KeychainVaultStore(service: service)
+    defer { try? store.remove(for: alice.publicKey) }
+    let sealed = try store.vault(for: alice.publicKey).seal(Data("text".utf8), as: "name")
+    let relaunched = KeychainVaultStore(service: service)
+    #expect(try relaunched.vault(for: alice.publicKey).open(sealed, as: "name") == Data("text".utf8))
+    let kept = try items()
+    #expect(kept.count == 1)
+    #expect(
+      kept.first?[kSecAttrAccessible as String] as? String == kSecAttrAccessibleWhenUnlockedThisDeviceOnly as String)
+    #expect(kept.first?[kSecAttrSynchronizable as String] as? Bool != true)
+    try store.remove(for: alice.publicKey)
+    #expect(try items().isEmpty)
+    #expect(try relaunched.vault(for: alice.publicKey).open(sealed, as: "name") == nil)
+  }
+
   /// An item that holds no key of the account signs nothing, and saving the key again repairs it, with the protection
   /// a key has.
   @Test func aDamagedItemSignsNothingUntilTheKeyIsSavedAgain() async throws {

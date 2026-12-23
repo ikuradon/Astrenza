@@ -60,8 +60,8 @@ Pull to refresh fetches the newest posts and keeps the place.
 
 A profile, a hashtag and the like are ordinary lists: they open at the newest posts, load older ones by themselves at
 the bottom, and refresh on a pull. No restored place, gap markers, pill or following: once the newest posts came, a new
-one goes in above and what is being read stays where it is. When custom timelines or columns
-come, a timeline the user pins as one behaves like Home. What a search finds is listed as "Search and hashtags" says.
+one goes in above and what is being read stays where it is. The timelines the user makes behave like Home instead (see
+"Timelines"). What a search finds is listed as "Search and hashtags" says.
 
 **Chosen here:** a profile shows what is stored at once and puts the newest posts in on top when they arrived. Posts
 that may be missing between two shown ones load by themselves as the reader comes near, unmarked. After five pages in a
@@ -118,8 +118,11 @@ and "With replies". Opened from any avatar or name, and as a tab for the account
 - Reads each person's posts from the relays they write to (outbox), 20 relays at most, 8 on mobile data.
 - Opens at once from what is stored, and looks for changed follows and relay lists in the background.
 - On mobile data, pictures not stored yet load on a tap.
-- Tabs: Home, Mentions, Search, Profile, Settings, in the order the user gives them ("Tabs"). They are those of the
-  account shown. Settings show the accounts, the relays' state and the people whose posts cannot be read.
+- Tabs: Home, Mentions, Messages, Search, Profile, in the order the user gives them ("Tabs"). They are those of the
+  account shown.
+- Settings are a sheet over the tabs, not a tab: an iPhone shows five. They open from the menu of the account's picture on
+  Home, its last entry, and from the gear at the top right of the account's own profile. They show the accounts, the
+  relays' state and the people whose posts cannot be read.
 
 ## Writing
 
@@ -141,18 +144,21 @@ The first thing after the first release. An account opened with an npub stays re
 - A switch opens the other account as a launch does, without a relaunch: Home at its own last place (H1), then the newest
   posts (H2, H3).
 - An account that is not shown has no connection, except to finish sending what it wrote.
-- Removing an account asks first and names its unsent posts and its drafts. Its key, posts, drafts, mutes and settings
-  are deleted from this device, and nothing from the relays.
+- Removing an account asks first and names its unsent posts and messages and its drafts. Its key, posts, messages,
+  drafts, mutes and settings are deleted from this device, and nothing from the relays.
 - A signer that takes its time never blocks reading: "Waiting for your signer" shows where something waits, and the app
   goes on. One that does not answer, refuses, or signs for another account changes nothing, and the app says why.
-- One account's key, connection to a signer, relays, drafts, mutes and settings never reach another.
+- One account's key, connection to a signer, relays, messages, drafts, mutes and settings never reach another.
 
 **Chosen here:**
 
 - A whole private key leaves the entry field at once: the screen then says that one was entered, for which account, with a
   button to forget it. While it is typed, or when it is damaged, dots stand for it. It is saved only when the account is
   confirmed, and another entry drops it. When the Keychain refuses it, the account can still be opened read-only.
-- Only "Remove private key" in Settings and removing the account delete the key, each after a question.
+- Only "Remove private key" in Settings and removing the account delete the key, each after a question. Without the key
+  the account's messages leave this device too, with their drafts and those that were not sent yet, and the question says
+  so. The encrypted ones that were received stay, so with the key they can be read again. Disconnecting a signer does the
+  same.
 - An account is added in a sheet over the one shown, which goes on meanwhile. Cancel drops the lookup and what it stored.
 - An account that is on the device already is not looked up again: the entry screen says so and offers to open it. A key
   entered for it is saved first.
@@ -162,7 +168,8 @@ The first thing after the first release. An account opened with an npub stays re
   next account's screen. Going back to the account waits for it, with a spinner on the picture. A remote signer has 30
   seconds for it, and no more time once the user goes back to the account or removes it; what it did not sign by then is
   told as not done.
-- What an account wrote is sent while another one is shown, and after a launch too.
+- What an account wrote is sent while another one is shown, and after a launch too, a message written right before the
+  switch as well.
 - In the menu, accounts with the same name also show their keys.
 - Removing the account shown opens the next one on the list, or the entry screen when none is left. When the Keychain
   does not let go of the key, nothing is deleted and the app says so.
@@ -215,7 +222,8 @@ The first thing after the first release. An account opened with an npub stays re
 - A post of one's own that no relay has after five seconds shows a small clock beside that menu. One no relay took says
   "Not sent" in place of the buttons, and Discard asks first, because the text is lost with it.
 - Settings list everything no relay took, reactions, reposts and deletions too, with what the relay said, Try again and
-  Discard. The Settings tab shows how many there are. Discarding a deletion asks too: what it deleted comes back.
+  Discard. A badge on the account's picture on Home shows how many there are, and "Settings" in its menu says so.
+  Discarding a deletion asks too: what it deleted comes back.
   Discarding something a relay may have without having said so sends a deletion request.
 - A post deleted with another app is not sent any more to the relays that did not have it yet.
 - The button that opens the composer is a round one at the bottom right of Home, and only there. On a read-only account it
@@ -341,9 +349,38 @@ The first thing after the first release. An account opened with an npub stays re
 - A private key in any of these fields is refused, and never shown again in the reason. So is a damaged one: `nsec1` and
   20 more characters of a key in the name or the text, any word that begins with `nsec1` in an address.
 - An address that was typed and not added yet is added by Save.
-- Changed relays that are not saved yet stay when another tab or the Settings tab is tapped. Leaving the account or
-  closing the app loses them.
+- Changed relays that are not saved yet stay when the settings are closed, and are there when they are opened again.
+  Leaving the account or closing the app loses them.
 - A read-only account sees its relays and cannot change them; "Edit profile" says that a key or a signer is missing.
+
+## Timelines
+
+- Home's title is a menu of Home and the user's own timelines, the shown one ticked. Choosing one shows it in the Home tab
+  in place of Home. The app opens again on the one that was shown.
+- "Edit timelines" adds, names, orders and deletes them. A timeline is Home narrowed to one of:
+  - **media**: posts with a picture or a video;
+  - **links**: posts with a web link that is neither;
+  - **reposts**: reposts only.
+- A repost counts as what it reposts for media and links.
+- A timeline behaves like Home (H1 to H9): each comes back to its own place, follows at its own top, and has its own pill
+  and gap markers. The pill counts only what the timeline shows.
+- Each account has its own timelines. They and their places stay on this device. A deleted timeline's place goes with it,
+  and a removed account's timelines and places go with the account.
+
+**Chosen here:**
+
+- A new timeline is named after what it shows until the user names it, and there can be several of one sort. Adding one
+  does not show it. Deleting asks nothing, since no post goes with it; when the shown one is deleted, Home shows.
+- A timeline that was never opened starts at its newest post and follows, as an account's first launch does.
+- Only the shown timeline is kept up to date. Another one takes in what came meanwhile when it is chosen, above the place
+  where it was left.
+- Older posts are read from the device until a screenful fits or nothing is left there, then the relays are asked as for
+  Home. After five pages from them without a post to show, the last row waits for a tap, which asks for up to five more.
+- Where Home has several gaps between two posts the timeline shows, it has one marker for them all, and a tap fills from
+  the side being read as in Home. What is fetched is Home's, so a tap can bring nothing that fits.
+- A repost of a post the device does not have is left out of media and links, and out of the pill's count, until that post
+  was looked up. It then goes in like any late post.
+- A timeline of a sort this version does not know, made by a later one, is kept and not shown.
 
 ## Mutes
 
@@ -409,6 +446,97 @@ The first thing after the first release. An account opened with an npub stays re
 - A relay that somebody names in what they write to the account is not asked for the post they quote.
 - A reaction, a repost or a reply that was taken back can stay: the relays are not asked for deletions.
 - A quote that does not name the account (without a `p` tag) is not found.
+
+## Direct messages
+
+- A tab lists the conversations, newest first: the person's picture and name, the last message and its time, and a dot
+  when something is new. The badge on the tab counts the conversations with something new.
+- A conversation shows its messages as bubbles, the newest at the bottom, and a field to write in under them. It opens at
+  the newest message and loads older ones by itself. Nothing that is read moves: what comes while the reader is further
+  up waits behind a button that says how many.
+- A new message begins in the tab, with the name of somebody the account follows or has messages with, an npub or a
+  NIP-05 address; or with "Message" on a person's profile.
+- **Requests.** A conversation in which neither the account nor somebody it follows wrote is apart, behind a row
+  "Requests", without a badge. That a stranger names somebody the account follows as one of a group changes nothing.
+  Answering moves one to the others. Muted people are left out, also from what is new in a group.
+- **Messages are encrypted** (NIP-17): the relays see that something is for a person, and neither when it was written, nor
+  what it says. Who wrote it only a relay learns that wants its senders to sign in, because the account does so to have
+  the message taken. Each goes to the relays that person named for messages (kind 10050), and to nobody else. When they
+  named none, nothing is sent and the app says why.
+- The account names such relays itself, or nobody can write to it. Without them the tab says so and offers up to three of
+  the relays it reads from. The list is edited like "Your relays", also in Settings under "Message relays".
+- **Who wrote it is checked.** The signature inside must be that of the person the message names as its writer, else the
+  message is left out.
+- **Nothing written is lost, and nothing is sent twice.** A message shows at once and is sent in the background, also after
+  a relaunch. It counts as sent once a relay of the other person took it. One that was not says "Not sent" and why, with
+  Try again and Delete.
+- Messages of the older kind (NIP-04) are in the same conversation, marked "Less private": everybody can see who wrote
+  to whom and when. The app never writes that kind.
+- What was decrypted is encrypted again on this device, with a key of its own that is in the Keychain. It is deleted with
+  the account, and with its private key or the connection to its signer. None of it is in a log, a notification or an
+  error.
+- **A remote signer reads and writes them too.** It is asked about one message at a time, the newest first, and once for
+  each. When it says no to three in a row, or nothing, the app stops asking until "Read messages" is tapped in the tab,
+  which says why the messages stay closed and what to do.
+
+**Chosen here:**
+
+- A read-only account has no messages: they need its private key or a signer, and the tab says so. No relay is asked for
+  them.
+- A message is two questions to a signer: its wrap and what is in it. One the signer says no to is not asked about again
+  before the next "Read messages". That tap asks about those first, and goes on with the others when it says no to three
+  more. One it says nothing about is asked about again at the next launch, and none is given up because the signer cannot
+  be reached. Only when the signer says that it cannot decrypt a text does the message count as one that cannot be opened.
+- With a signer, older messages load on a tap and not by themselves.
+- A signer that was connected before the app had messages does not allow them. Its refusal shows with the advice to allow
+  it there, or to disconnect it and connect it again.
+- What the account writes is encrypted and signed by the signer for each person, with "Waiting for your signer" above the
+  field when that takes a while. When it refuses or says nothing the message says "Not sent", with Try again; who had
+  their copy by then still gets it. When the signer cannot be reached the app tries again for a day. A signer that
+  refuses the copy for the account's other devices is not asked for it again, and the message stays on this one.
+- The row of a group names who wrote its last message.
+- A group that was started with another app shows with everybody's names, and an answer goes to everybody. The app starts
+  none. When somebody in it cannot be reached the others get the message all the same, and "Not sent" names who did not.
+  A message to more than 50 other people is left out.
+- The relays of the account's list are asked, up to five of them, or the relays it reads from while it has none: at
+  launch, when the app comes back, on a pull, every minute while the tab is on screen and every 30 seconds in a
+  conversation. Nothing is asked for an account that is not shown.
+- A message is dated up to two days before it was sent, so that nobody learns when that was, and its writer's app may
+  try to send it for three more. Each look therefore asks again for the last five days. A launch reaches 30 days back, and
+  older ones come at the end of the list, by themselves until 5,000 were opened since the launch, or on a tap.
+- Some relays hand messages only to the reader they are for, and say nothing to anybody else. So on the relays of its own
+  list the account signs in before it asks for messages, as soon as the relay offers it, without a question. Where that
+  fails they are asked all the same, but what they send does not count as all they have. A relay that is not on the list,
+  such as one the account reads from, is asked as always: if it leaves messages out without a word, the app does not know.
+- They are opened in the background, newest first, a few at a time and 1,000 at most each time something came, so that
+  thousands from a stranger hold up nothing. What cannot be opened is left out and only counted, in the relay
+  diagnostics, and so are files, reactions and other kinds.
+- Nothing that was there when the account's messages were first opened on this device counts as new. A message is read
+  once it was on screen in its conversation, or when the account wrote something after it, with another app too.
+- A message from the future shows the time it came.
+- The name and the picture of somebody this device knows nothing of are asked for as in Home, once a screen shows them.
+- Links in a message open on a tap. Neither they nor a picture's address load anything by themselves, and there are no
+  previews. Of people a text names only the name is looked for: pictures load for the people of the conversation alone.
+- A bubble shows up to 1,000 characters or 20 lines of a message. "Read more" opens the whole text on a sheet.
+- Where somebody takes messages is asked before each message. When nobody who could know answers, the message waits for up
+  to a day and is then not sent.
+- A message for a group is encrypted for each person on their own. The account's own copy, for its other devices, goes to
+  its own list, or to the relays it reads from, and only once somebody has the message.
+- A message has up to 28 kB, which is about 9,000 Japanese characters. One that holds a private key is refused, and the
+  key is left out of the text that is kept.
+- What was typed and not sent is there again when the conversation is opened the next time.
+- Delete takes a message back that nobody got, on this device. Nothing that was sent can be deleted.
+- Try again makes a new wrap, since the date of the first one may be too old by then to be asked for. The message in it is
+  the same, so it shows once.
+- The question before an account is removed counts a message for a group once, and drafts of messages with the others.
+- Known limits: a signer has no codes for what went wrong, only words, so one with unusual words for a damaged message
+  counts as one that says no. Older signers do not take a very long message. What strangers send stays on the disk,
+  encrypted, also when it is left out. A group with somebody who takes no messages says "Not sent" under every message.
+  The app switcher shows a conversation that is open. A message written right before a switch waits until the account is
+  shown again where the other person's relays want their senders to sign in: nobody can be asked about that meanwhile.
+- The list of message relays is changed under the rule of the relay list: the newest one is asked for first, and without
+  an answer nothing is changed. The app adds up to three.
+- Files, reactions to messages, editing, messages that disappear and notifications are not there yet.
 
 ## Zaps
 
@@ -524,21 +652,21 @@ The first thing after the first release. An account opened with an npub stays re
 
 - Settings have "Tabs", a list of the tabs to drag into the wanted order. It is one order for the whole app, whatever
   account is shown.
-- Every tab can be moved, Settings too, and none can be hidden. The order starts as Home, Mentions, Search, Profile,
-  Settings.
+- Every tab can be moved, and none can be hidden. The order starts as Home, Mentions, Messages, Search, Profile.
 
 **Chosen here:** the app opens on Home wherever Home stands. A tab that comes with a later version takes its default place
-in an order made before.
+in an order made before, and one that is gone, as Settings are, leaves it.
 
 ## After the first release
 
 In this order unless daily use says otherwise. Each starts from a short look at what the owner wants then.
 
 1. **Writing**, above. All of it is there.
-2. **Search, hashtags and tabs the user can reorder**, above. DMs join them with point 3.
-3. **Direct messages** (NIP-17). **Zaps** (NIP-57, NIP-47) are there, above.
-4. **Timelines the user defines:** hashtag, search, media only, links only, reposts only, someone else's Home; later a
-   query language and columns.
+2. **Search, hashtags and tabs the user can reorder**, above.
+3. **Direct messages** (NIP-17), above, with a key or a remote signer: done but for files and reactions. **Zaps** (NIP-57,
+   NIP-47), above: done.
+4. **More sorts of timelines**, see "Timelines": a hashtag, a search, someone else's Home; later a query language and
+   columns.
 5. **Own relays only**, a mode that reads everything from the account's own relays and nothing else.
 6. **Ideas to research first:** an image proxy the user can host (compression per network, sizes, blurhash, link
    previews), on-device spam and language detection, Negentropy and COUNT to sync faster, generated default avatars

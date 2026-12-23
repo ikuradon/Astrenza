@@ -8,13 +8,14 @@ enum Schema {
     migrator.registerMigration("v1", migrate: v1)
     migrator.registerMigration("v2", migrate: v2)
     migrator.registerMigration("v3", migrate: v3)
+    migrator.registerMigration("v4", migrate: v4)
     return migrator
   }
 
   /// Table names, for the migration test.
   static let tables = [
     "event", "event_tag", "event_seen", "deletion_target", "filter_shape", "coverage", "read_marker",
-    "timeline_anchor", "learned_limit", "account_settings", "outbox",
+    "timeline_anchor", "learned_limit", "account_settings", "outbox", "message", "message_outgoing",
   ]
 
   /// Internal for the rollback test, which opens a v2 store with a migrator that knows only v1 (an older build).
@@ -138,6 +139,27 @@ enum Schema {
           created_at INTEGER NOT NULL,
           planned INTEGER NOT NULL,
           relays BLOB NOT NULL
+        );
+        """)
+  }
+
+  /// v4 adds what direct messages need and touches nothing that exists (decision 0004: not a data migration). `message`
+  /// says what came of each event that may hold one: `sealed` is the message under a key of this device (decision 0006),
+  /// `problem` why there is none, in one word that tells nothing of it. Who wrote and when is in `sealed` too. A row
+  /// goes with its event, and one that is missing is made again from it. `message_outgoing` is what the account wrote
+  /// until its own copy came back, sealed the same way: that exists nowhere else.
+  private static func v4(_ db: Database) throws {
+    try db.execute(
+      sql: """
+        CREATE TABLE message (
+          event_id TEXT NOT NULL PRIMARY KEY REFERENCES event(id) ON DELETE CASCADE,
+          problem TEXT,
+          sealed BLOB,
+          CHECK ((problem IS NULL) != (sealed IS NULL))
+        );
+        CREATE TABLE message_outgoing (
+          id TEXT NOT NULL PRIMARY KEY,
+          sealed BLOB NOT NULL
         );
         """)
   }

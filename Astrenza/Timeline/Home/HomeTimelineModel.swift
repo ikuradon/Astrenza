@@ -32,6 +32,8 @@ final class HomeTimelineModel {
   /// Set when the store could not be read: the timeline shows what it has, and Home says so.
   private(set) var problem: String?
   @ObservationIgnored let session: AccountSession
+  /// The user's own timeline it shows in Home's place; `nil`: Home.
+  let timeline: UserTimeline?
   /// Home is on screen: the source applies its changes once per display frame only then.
   @ObservationIgnored private var visible = false
   /// The app is in the background: Home is not on screen, whatever the tab shows.
@@ -80,8 +82,9 @@ final class HomeTimelineModel {
 
   static let readProblem = "The timeline could not read this device's store. Relaunch the app to try again."
 
-  init(session: AccountSession) {
+  init(session: AccountSession, timeline: UserTimeline? = nil) {
     self.session = session
+    self.timeline = timeline
   }
 
   func run() async {
@@ -125,7 +128,8 @@ final class HomeTimelineModel {
     guard !Task.isCancelled else { return nil }
     let rules = session.mutes.rules
     let feed = HomeFeed(
-      store: inputs.store, authors: inputs.authors, account: session.account, mutes: rules, positions: inputs.positions)
+      store: inputs.store, authors: inputs.authors, account: session.account, mutes: rules,
+      condition: timeline?.condition, positions: inputs.positions)
     let marks = HomeFeedMarks(before: inputs.marksBefore)
     let source = makeSource(inputs, feed: feed, marks: marks, mutes: rules)
     let run = HomeShownRun(source: source, feed: feed, marks: marks, swaps: swaps, sync: inputs.sync)
@@ -142,7 +146,7 @@ final class HomeTimelineModel {
   /// store cannot be opened.
   private func readInputs() async -> HomeTimelineInputs? {
     do {
-      return try await session.timelineInputs()
+      return try await session.timelineInputs(for: timeline)
     } catch {
       problem = Self.readProblem
       return nil
@@ -182,14 +186,14 @@ final class HomeTimelineModel {
         run.marks.markRead()
         continue
       }
-      var read = HomeStorePage(events: batch, context: [], cut: false)
+      var read = run.feed.unread(batch)
       do {
         read = try await run.feed.judged(batch)
       } catch {
         problem = Self.readProblem
       }
       guard !Task.isCancelled else { return }
-      run.source.receive(batch, context: read.context, muted: read.muted)
+      run.source.receive(read)
     }
   }
 
@@ -296,6 +300,7 @@ final class HomeTimelineModel {
   ) -> HomeTimelineSource {
     let source = HomeTimelineSource(
       authors: Set(inputs.authors), account: session.account, mutes: rules, host: .display())
+    if timeline != nil { source.narrows() }
     source.links = session.links
     source.mutes.judge = { try? await feed.judge($0) }
     source.mutes.atPull = { [session] in session.refreshMutes() }
@@ -330,12 +335,12 @@ final class HomeTimelineModel {
   }
 
   /// The window around the saved reading position with the position to restore (`placing`: a rebuild's restore of
-  /// what the list shows while a fallback holds, read around instead); `nil` when it cannot be read.
+  /// what the list shows while a fallback holds, read around instead); `nil` when it cannot be read or the run was cancelled.
   private func firstWindow(_ feed: HomeFeed, placing: HomeRestore?) async -> HomeOpening? {
     do {
       return try await feed.restoringWindow(placing: placing)
     } catch {
-      problem = Self.readProblem
+      if !(error is CancellationError) { problem = Self.readProblem }
       return nil
     }
   }
@@ -354,6 +359,13 @@ extension HomeTimelineModel {
     source?.stop()
     savePosition()
     takeSwaps()
+  }
+
+  /// The Home tab shows `next` from now on: this list stops, whether or not the tab is on screen.
+  func isReplaced(by next: HomeTimelineModel) {
+    (next.visible, next.inBackground) = (visible, inBackground)
+    visible = false
+    source?.stop()
   }
 
   /// The app went to the background (true) or came back.

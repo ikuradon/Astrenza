@@ -18,7 +18,6 @@ final class ZapUITests: XCTestCase {
     let app = launch("account-writer")
     connect(app, attached: "zaps-light")
 
-    app.tabBars.buttons["Home"].tap()
     let zap = row(app, Self.note).buttons["row.action.zap"]
     zap.tap()
     let send = app.buttons["zap.send"]
@@ -54,7 +53,7 @@ final class ZapUITests: XCTestCase {
     XCTAssertFalse(send.exists, "a second zap is offered while the first may have been paid")
     app.buttons["zap.close"].tap()
 
-    app.tabBars.buttons["Settings"].tap()
+    openWalletSettings(app)
     XCTAssertTrue(element(app, "zaps.payment").waitForExistence(timeout: 5))
     attach(app, "zaps-light-settings-unknown")
   }
@@ -119,13 +118,19 @@ final class ZapUITests: XCTestCase {
     connect(app, attached: "zaps-dark")
   }
 
-  /// Settings, "Wallet and zaps", with the wallet's address pasted.
+  /// Settings, "Wallet and zaps", from Home.
   @MainActor
-  private func connect(_ app: XCUIApplication, attached name: String) {
-    app.tabBars.buttons["Settings"].tap()
+  private func openWalletSettings(_ app: XCUIApplication) {
+    app.openSettings()
     let link = app.buttons["settings.zaps"]
     for _ in 0..<12 where !link.exists || !link.isHittable { app.swipeUp() }
     link.tap()
+  }
+
+  /// Pastes the wallet's address there and goes back to Home.
+  @MainActor
+  private func connect(_ app: XCUIApplication, attached name: String) {
+    openWalletSettings(app)
     let field = app.secureTextFields["zaps.address"]
     XCTAssertTrue(field.waitForExistence(timeout: 5))
     attach(app, "\(name)-wallet-none")
@@ -136,6 +141,8 @@ final class ZapUITests: XCTestCase {
     XCTAssertTrue(wallet.waitForExistence(timeout: 10))
     XCTAssertTrue(wallet.label.contains("Example Wallet"), wallet.label)
     attach(app, "\(name)-wallet")
+    app.navigationBars["Wallet and zaps"].buttons.firstMatch.tap()
+    app.closeSettings()
   }
 
   @MainActor

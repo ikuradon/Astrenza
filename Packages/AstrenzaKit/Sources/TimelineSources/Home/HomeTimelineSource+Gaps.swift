@@ -31,7 +31,7 @@ extension HomeTimelineSource {
   /// The sync's gaps now (its `SyncState.gaps`), and the missing ranges of each author it lists as unreachable (its
   /// `SyncState.unreachableGaps`): the rows follow in the next tick.
   public func showGaps(_ gaps: [ClosedRange<Int64>], unreachable: [[ClosedRange<Int64>]] = []) {
-    reportedGaps = gaps
+    report(gaps)
     unreachableGaps = unreachable
   }
 
@@ -83,7 +83,7 @@ extension HomeTimelineSource {
     guard let lower = HomeGap.lowerBound(of: id), loadingGaps[lower] != nil else { return }
     finishingGapLoads[lower] = failure
     if cut { gapEnds.cut.insert(lower) } else { gapEnds.cut.remove(lower) }
-    reportedGaps = gaps
+    report(gaps)
     unreachableGaps = unreachable
   }
 

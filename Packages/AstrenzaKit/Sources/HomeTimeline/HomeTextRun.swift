@@ -20,15 +20,25 @@ extension HomeTextRun {
   /// The runs of a parsed content (`NoteContent.displayParts`), in order. A reference to an address (`naddr`) is a
   /// short text: no screen shows one yet.
   static func runs(of content: NoteContent) -> [HomeTextRun] {
+    runs(of: content.displayParts.map { ($0.kind, $0.text) })
+  }
+
+  /// The runs of a text nothing is drawn beside, such as a message: its pictures' links and every reference stay in it.
+  public static func runs(of text: String) -> [HomeTextRun] {
+    let content = NoteContent(text)
+    return runs(of: content.parts.map { ($0.kind, String(content.text[$0.range])) })
+  }
+
+  private static func runs(of parts: [(ContentPart.Kind, String)]) -> [HomeTextRun] {
     var runs: [HomeTextRun] = []
-    for part in content.displayParts {
-      switch part.kind {
-      case .text: append(part.text, to: &runs)
+    for (kind, text) in parts {
+      switch kind {
+      case .text: append(text, to: &runs)
       case .emoji(let shortcode, let url): runs.append(.emoji(shortcode: shortcode, url: url))
       case .url(let link): runs.append(.link(label: linkLabel(link.url), url: link.url))
-      case .hashtag: runs.append(.hashtag(part.text))
+      case .hashtag: runs.append(.hashtag(text))
       case .reference(let reference):
-        if let run = run(of: reference.entity) { runs.append(run) } else { append(shortened(part.text), to: &runs) }
+        if let run = run(of: reference.entity) { runs.append(run) } else { append(shortened(text), to: &runs) }
       }
     }
     return runs

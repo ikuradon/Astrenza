@@ -51,26 +51,8 @@ public struct Event: Hashable, Sendable {
     self.tags = tags
     self.content = content
     self.sig = sig
-    var writer = JSONWriter()
-    writer.raw("{\"id\":")
-    writer.string(id.hex)
-    writer.raw(",\"pubkey\":")
-    writer.string(pubkey.hex)
-    writer.raw(",\"created_at\":")
-    writer.integer(createdAt)
-    writer.raw(",\"kind\":")
-    writer.integer(kind)
-    writer.raw(",\"tags\":[")
-    for (offset, tag) in tags.enumerated() {
-      if offset > 0 { writer.raw(",") }
-      writer.stringArray(tag.fields)
-    }
-    writer.raw("],\"content\":")
-    writer.string(content)
-    writer.raw(",\"sig\":")
-    writer.string(sig.hex)
-    writer.raw("}")
-    rawJSON = writer.bytes
+    let unsigned = UnsignedEvent(pubkey: pubkey, createdAt: createdAt, kind: kind, tags: tags, content: content)
+    rawJSON = unsigned.json(id: id, sig: sig)
   }
 
   /// Decodes one event JSON object.
@@ -85,51 +67,20 @@ public struct Event: Hashable, Sendable {
   }
 
   init(node: JSONNode, source: [UInt8]) throws(NostrDecodingError) {
-    guard let members = node.objectValue else { throw .invalidField("event: expected an object") }
-    // Keys are unique (the parser refuses duplicates); fields this type does not know stay in rawJSON.
-    var fields: [String: JSONNode] = [:]
-    for (key, value) in members { fields[key] = value }
+    let fields = try UnsignedEvent.fields(of: node)
     func field(_ name: String) throws(NostrDecodingError) -> JSONNode {
       guard let node = fields[name] else { throw .missingField(name) }
       return node
     }
-    id = try Self.hexField(try field("id"), "id", EventID.init(hex:))
-    pubkey = try Self.hexField(try field("pubkey"), "pubkey", PublicKey.init(hex:))
-    guard let createdAt = try field("created_at").int64Value else { throw .invalidField("created_at") }
-    self.createdAt = createdAt
-    guard let kind = try field("kind").int64Value, Self.kindRange.contains(Int(clamping: kind)) else {
-      throw .invalidField("kind")
-    }
-    self.kind = Int(kind)
-    tags = try Self.decodeTags(try field("tags"))
-    guard let content = try field("content").stringValue else { throw .invalidField("content") }
-    self.content = content
-    sig = try Self.hexField(try field("sig"), "sig", Signature.init(hex:))
+    id = try hexField(try field("id"), "id", EventID.init(hex:))
+    let unsigned = try UnsignedEvent(fields: fields)
+    pubkey = unsigned.pubkey
+    createdAt = unsigned.createdAt
+    kind = unsigned.kind
+    tags = unsigned.tags
+    content = unsigned.content
+    sig = try hexField(try field("sig"), "sig", Signature.init(hex:))
     rawJSON = Array(source[node.range])
-  }
-
-  private static func hexField<T>(
-    _ node: JSONNode, _ key: String, _ make: (String) -> T?
-  ) throws(NostrDecodingError) -> T {
-    guard let string = node.stringValue, let value = make(string) else { throw .invalidField(key) }
-    return value
-  }
-
-  private static func decodeTags(_ node: JSONNode) throws(NostrDecodingError) -> [Tag] {
-    guard let array = node.arrayValue else { throw .invalidField("tags") }
-    var tags: [Tag] = []
-    tags.reserveCapacity(array.count)
-    for element in array {
-      guard let fields = element.arrayValue else { throw .invalidField("tags: a tag is not an array") }
-      var strings: [String] = []
-      strings.reserveCapacity(fields.count)
-      for field in fields {
-        guard let string = field.stringValue else { throw .invalidField("tags: a tag element is not a string") }
-        strings.append(string)
-      }
-      tags.append(Tag(strings))
-    }
-    return tags
   }
 
   /// The raw JSON as a string.

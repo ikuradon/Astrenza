@@ -1,4 +1,5 @@
 import AccountKeys
+import DirectMessages
 import NostrCrypto
 import NostrKit
 import RelayCore
@@ -14,7 +15,7 @@ import UIKit
 
 /// What the account screens need from the sync shell. `Sync` is the production one; the unit tests and the UI test
 /// fixture use their own.
-protocol AccountSync: AnyObject, Sendable {
+protocol AccountSync: MessageCarrier {
   func discover() async
   /// The account screen's start: the stored discovery snapshot is the result at once and discovery runs again in the
   /// background once the home sync started; without a usable snapshot, `discover()` (decision 0002, M2b-L).
@@ -48,11 +49,11 @@ protocol AccountSync: AnyObject, Sendable {
   /// marks sent before it. An empty batch marks the end of what a `refresh()` or `fillGap` stored: it comes after those
   /// batches, before the call returns its number; the n-th one listed is mark `marksBefore + n`.
   func storedEventsCountingMarks() async -> StoredEvents
-  /// Stores a signed event of the account, so every list shows it, and sends it until a relay took it.
+  /// Stores a signed event of the account, so every list shows it, and sends it until a relay took it. Wrapped messages
+  /// go the same way, and one no relay took is dropped (`MessageCarrier`).
   func publish(_ event: Event) async throws
-  /// An event no relay took starts over, or is dropped.
+  /// An event no relay took starts over.
   func retry(_ id: EventID) async
-  func discard(_ id: EventID) async
   /// Only sends what the account wrote, for an account that is not shown: no discovery, no home sync, nothing else read.
   /// Returns once nothing is left that it could send, or after `stop()`.
   func sendOutbox() async
@@ -82,6 +83,8 @@ extension Sync: AccountSync {}
 extension AccountSync {
   /// A sync without an outbox: the account reads only.
   func publish(_ event: Event) async throws { throw PublishError.stopped }
+  func publish(wrap: Event) async throws { throw PublishError.stopped }
+  func lookUpMessageRelays(of people: [PublicKey]) async -> [PublicKey: [RelayURL]] { [:] }
   func retry(_ id: EventID) async {}
   func discard(_ id: EventID) async {}
   func sendOutbox() async {}
@@ -134,6 +137,8 @@ protocol AccountBackend: AnyObject {
   func timelineStore(for account: PublicKey) throws -> any EventStore & Sendable
   /// Where the account's home reading position is kept (UX-2).
   func positionStore(for account: PublicKey) throws -> any HomePositionStore
+  /// The timelines the user defined, each with its own place (docs/spec.md, "Timelines").
+  func timelines(for account: PublicKey) throws -> any UserTimelineStore
   /// Deletes what a lookup of an account that was never confirmed left on the device (its sync has stopped). An
   /// account confirmed before keeps its store.
   func discardUnconfirmed(_ account: PublicKey)
@@ -155,6 +160,12 @@ protocol AccountBackend: AnyObject {
   func pictures(for account: PublicKey) throws -> PostPictures
   /// Where the account stands with its mentions (docs/spec.md, "Mentions").
   func mentionMarks(for account: PublicKey) throws -> any MentionMarkStore
+  /// The account's direct messages (docs/spec.md, "Direct messages"), a new one at each call. A Keychain that cannot be
+  /// asked throws.
+  func messageBox(for account: PublicKey) throws -> MessageBox
+  /// Deletes what was decrypted of the account's messages, and the key it is kept under: with the account's key they can
+  /// be read again. No box of the account may be open. Nothing happens when the Keychain refuses.
+  func forgetMessages(of account: PublicKey) throws(AccountKeyError)
   var lifecycle: any ApplicationLifecycleSource { get }
   func networkPaths() -> AsyncStream<NetworkPathStatus>
   /// The resolvers of a home timeline on `sync` (decision 0002, "Resolvers"); nil: rows show stored profiles only.
@@ -176,6 +187,8 @@ struct AccountListEntry: Identifiable, Hashable, Sendable {
   var waiting = 0
   var failed = 0
   var drafts = 0
+  /// Its direct messages that not everybody got yet.
+  var messages = 0
   var id: PublicKey { account }
 }
 
@@ -191,6 +204,13 @@ extension GRDBStore: ComposerDrafts {}
 extension AccountBackend {
   /// Backends without files (test fakes) keep and send no pictures.
   func pictures(for account: PublicKey) throws -> PostPictures { throw AccountNotListed() }
+
+  /// Backends without files keep messages in memory, for the box alone.
+  func messageBox(for account: PublicKey) throws -> MessageBox {
+    MessageBox(account: account, store: try GRDBStore(), vault: InMemoryVaultStore().vault(for: account))
+  }
+
+  func forgetMessages(of account: PublicKey) throws(AccountKeyError) {}
 
   /// Backends without network loads (the fixture account, test fakes) resolve nothing.
   func makeResolvers(for sync: any AccountSync) -> Resolvers? { nil }

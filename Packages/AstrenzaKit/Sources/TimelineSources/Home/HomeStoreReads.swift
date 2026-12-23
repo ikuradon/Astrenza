@@ -27,15 +27,15 @@ enum HomeStoreReads {
     _ store: any EventStore, authors: [PublicKey], account: PublicKey? = nil, muted: Set<PublicKey> = [],
     saved: HomeSavedPosition?, now: Int64 = HomeStoreReads.now()
   ) throws -> (window: HomeStoreWindow, restore: HomeRestore?) {
-    let restore = saved.map { saved in
-      HomeRestore(
-        saved: saved,
-        order: (try? store.event(id: saved.post)).flatMap { $0 }.map { HomeOrder(createdAt: $0.createdAt, id: $0.id) })
-    }
+    let restore = saved.map { restore($0, in: store) }
     let window = try window(
       store, authors: authors, account: account, muted: muted, around: restore?.through, marker: restore?.marker,
       now: now)
     return (window, restore)
+  }
+
+  static func restore(_ saved: HomeSavedPosition, in store: any EventStore) -> HomeRestore {
+    HomeRestore(saved: saved, order: (try? store.event(id: saved.post)).flatMap { $0?.homeOrder })
   }
 
   static func now() -> Int64 { Int64(Date().timeIntervalSince1970) }
@@ -48,6 +48,7 @@ enum HomeStoreReads {
   /// posts are missing. The end reads on from there once it knows what the relays hold
   /// (`HomeTimelineSource+End.swift`).
   static let belowReach: Int64 = 86_400
+  static func floor(below place: Int64) -> Int64 { max(.min + belowReach, place) - belowReach }
   /// The span's counts stop here: the scan row and the badge show "999+" past 999.
   static let countCap = 1_000
 
@@ -257,6 +258,8 @@ public struct HomeStorePage: Sendable {
   public let cut: Bool
   /// The muted ones among both.
   public var muted = HomeMuteVerdict.none
+  /// A list with a condition: the reposts it cannot judge yet.
+  public internal(set) var waiting: [HomeWaitingRepost] = []
 
   public init(events: [Event], context: [Event], cut: Bool) {
     self.events = events

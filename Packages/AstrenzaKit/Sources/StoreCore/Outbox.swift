@@ -49,6 +49,8 @@ public struct OutboxEntry: Hashable, Sendable {
   }
 
   public let event: Event
+  /// Whose outbox it is in: its author's, but for a wrapped message, which a key used once signed.
+  public let account: PublicKey
   /// When it was written, or tried again by the user (Unix seconds): the time it is tried for counts from here.
   public var createdAt: Int64
   /// In the order they are tried.
@@ -57,8 +59,11 @@ public struct OutboxEntry: Hashable, Sendable {
   /// for.
   public var isPlanned: Bool
 
-  public init(event: Event, createdAt: Int64, relays: [OutboxRelay], isPlanned: Bool) {
+  public init(
+    event: Event, createdAt: Int64, relays: [OutboxRelay], isPlanned: Bool, account: PublicKey? = nil
+  ) {
     self.event = event
+    self.account = account ?? event.pubkey
     self.createdAt = createdAt
     self.relays = relays
     self.isPlanned = isPlanned
@@ -108,6 +113,6 @@ extension InMemoryStore: OutboxStore {
   }
 
   public func outbox(account: PublicKey) -> [OutboxEntry] {
-    outboxEntries.values.filter { $0.event.pubkey == account }.sorted { ($0.createdAt, $0.id) < ($1.createdAt, $1.id) }
+    outboxEntries.values.filter { $0.account == account }.sorted { ($0.createdAt, $0.id) < ($1.createdAt, $1.id) }
   }
 }

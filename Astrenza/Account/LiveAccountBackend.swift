@@ -1,5 +1,7 @@
 import AccountKeys
 import AstrenzaCore
+import Compose
+import DirectMessages
 import Foundation
 import NostrKit
 import Pictures
@@ -9,6 +11,7 @@ import Resolvers
 import Store
 import StoreCore
 import Sync
+import SyncCore
 import TimelineSources
 
 /// The production accounts: one GRDB store per account in Application Support (kept out of backups), the current
@@ -31,6 +34,7 @@ final class LiveAccountBackend: AccountBackend {
   private let paths: any NetworkPathSource
   let lifecycle: any ApplicationLifecycleSource = SystemApplicationLifecycleSource()
   let keys: any AccountKeyStore
+  private let vaults: any VaultStore
   let connections: any SignerConnectionStore
   let signerEnvironment = SignerEnvironment.live()
   let zaps: ZapParts
@@ -41,12 +45,14 @@ final class LiveAccountBackend: AccountBackend {
     keys: any AccountKeyStore = KeychainKeyStore(),
     connections: any SignerConnectionStore = KeychainSignerConnectionStore(),
     wallets: any WalletConnectionStore = KeychainWalletConnectionStore(),
+    vaults: any VaultStore = KeychainVaultStore(),
     environment: @escaping (GRDBStore) -> SyncEnvironment = { .live(store: $0) },
     paths: any NetworkPathSource = SystemNetworkPathSource()
   ) {
     self.defaults = defaults
     self.directory = directory
     self.keys = keys
+    self.vaults = vaults
     self.connections = connections
     zaps = .live(connections: wallets, environment: signerEnvironment)
     self.environment = environment
@@ -111,6 +117,7 @@ final class LiveAccountBackend: AccountBackend {
     let (keys, connections, store, files) = (
       keys, connections, try? store(for: account), DraftPictureFiles(directory: pictureDirectory(of: account))
     )
+    let vaults = vaults
     return await Task.detached {
       let signing = AccountWriter.Signing(of: account, keys: keys, connections: connections)
       var entry = AccountListEntry(account: account, canWrite: signing != nil, signsRemotely: signing == .remote)
@@ -118,12 +125,20 @@ final class LiveAccountBackend: AccountBackend {
       let profile = try? store.events(matching: Filter(authors: [account], kinds: [0], limit: 1)).first
       let metadata = profile.flatMap(ProfileMetadata.init(event:))
       (entry.name, entry.picture) = (metadata?.shownName, metadata?.picture)
-      let written = (try? store.outbox(account: account)) ?? []
+      // The outbox holds a message once for each person it is for: how many are not sent only their box can say.
+      let written = ((try? store.outbox(account: account)) ?? []).filter { $0.event.kind != GiftWrap.kind }
       entry.waiting = written.count { $0.status == .waiting }
       entry.failed = written.count { $0.status == .failed }
       // A draft of pictures alone has no text in the store.
       let withoutText = files.places().count { (try? store.draft(at: $0, account: account)) == nil }
       entry.drafts = ((try? store.draftCount(account: account)) ?? 0) + withoutText
+      // Without the account's key there are no messages, and asking for a vault would make it a new one.
+      if entry.canWrite, let vault = try? vaults.vault(for: account),
+        let unsent = try? await MessageBox(account: account, store: store, vault: vault).unsent()
+      {
+        entry.messages = unsent.messages
+        entry.drafts += unsent.drafts
+      }
       return entry
     }.value
   }
@@ -144,9 +159,12 @@ final class LiveAccountBackend: AccountBackend {
     deleteStore(of: account)
   }
 
-  /// Closed first, so that whoever still holds the store gets errors instead of writing into a deleted file.
+  /// The vault's key goes first: what it sealed is unreadable from then on, whatever a crash leaves of the files. One a
+  /// refusing Keychain keeps opens nothing any more. The store is closed before its files go, so that whoever still
+  /// holds it gets errors instead of writing into a deleted file.
   private func deleteStore(of account: PublicKey) {
     lookedUp.remove(account)
+    try? vaults.remove(for: account)
     try? stores.removeValue(forKey: account)?.close()
     for suffix in ["", "-journal", "-wal", "-shm"] {
       try? FileManager.default.removeItem(
@@ -181,6 +199,8 @@ final class LiveAccountBackend: AccountBackend {
     StoredHomePosition(store: try store(for: account), account: account)
   }
 
+  func timelines(for account: PublicKey) throws -> any UserTimelineStore { try store(for: account) }
+
   func drafts(for account: PublicKey) throws -> any ComposerDrafts { try store(for: account) }
 
   func mutes(for account: PublicKey) throws -> any DeviceMutes { try store(for: account) }
@@ -188,6 +208,16 @@ final class LiveAccountBackend: AccountBackend {
   func mentionMarks(for account: PublicKey) throws -> any MentionMarkStore { try store(for: account) }
 
   func zapRecords(for account: PublicKey) throws -> any AccountRecords { try store(for: account) }
+
+  func messageBox(for account: PublicKey) throws -> MessageBox {
+    MessageBox(account: account, store: try store(for: account), vault: try vaults.vault(for: account))
+  }
+
+  /// The vault's key first: what the store could not delete cannot be read any more.
+  func forgetMessages(of account: PublicKey) throws(AccountKeyError) {
+    try vaults.remove(for: account)
+    if let store = try? store(for: account) { try? MessageBox.forget(account, in: store) }
+  }
 
   /// Opening the store first refuses an account that was removed, and keeps the directory out of backups.
   func pictures(for account: PublicKey) throws -> PostPictures {
@@ -237,6 +267,7 @@ final class LiveAccountBackend: AccountBackend {
         !listed.contains(hex)
       else { continue }
       try? FileManager.default.removeItem(at: directory.appending(path: name))
+      if let account = PublicKey(hex: hex) { try? vaults.remove(for: account) }
     }
   }
 }

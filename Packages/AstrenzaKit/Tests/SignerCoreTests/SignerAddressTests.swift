@@ -91,7 +91,8 @@ struct SignerPermissionsTests {
       try EventDraft.zapRequest(ZapOrder(ZapTarget(signer), satoshis: 1), lnurl: "", relays: [], createdAt: 1),
       EventDraft.uploadAuthorization(sha256: "", host: "pictures.example.com", now: 100),
     ]
-    let kinds = Set(drafts.map(\.kind) + [0, AuthTemplate.kind])
+    let own = [0, AuthTemplate.kind, GiftWrap.sealKind, RelayLists.messageRelayKind]
+    let kinds = Set(drafts.map(\.kind) + own)
     #expect(Set(SignerPermissions.kinds) == kinds)
   }
 }

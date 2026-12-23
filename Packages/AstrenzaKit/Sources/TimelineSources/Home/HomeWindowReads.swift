@@ -11,6 +11,8 @@ public struct HomeStoreWindow: Sendable {
   /// The second of the post it was read around: the saved one, else the newest, never later than the read (`nil`: the
   /// store holds none). The end of the list goes on from there (`HomeTimelineSource+End.swift`).
   public var place: Int64?
+  /// A list with a condition: the reposts it cannot judge yet.
+  var waiting: [HomeWaitingRepost] = []
 
   public init(read: HomeWindowRead, spanUnread: Int = 0, place: Int64? = nil) {
     self.read = read
@@ -51,6 +53,9 @@ public struct HomeScanRead: Sendable {
   public var spanUnread = 0
   /// The muted ones among the page and its context.
   public var muted = HomeMuteVerdict.none
+  /// A list with a condition: the last post read, shown or not, and the reposts it cannot judge yet.
+  var readTo: HomeOrder?
+  var waiting: [HomeWaitingRepost] = []
 
   public init(request: HomeScanRequest, page: [Event], reachedEnd: Bool) {
     self.request = request
@@ -80,6 +85,8 @@ public struct HomeSpanCountRequest: Hashable, Sendable {
 public struct HomeSpanCounts: Hashable, Sendable {
   public let total: Int
   public let unread: Int
+  /// A list with a condition: the reposts among them it cannot judge yet.
+  var waiting: [HomeWaitingRepost] = []
 
   public init(total: Int, unread: Int) {
     self.total = total
@@ -123,6 +130,9 @@ public struct HomeOlderPage: Sendable {
   public var reachedEnd: Bool
   /// The muted ones among the page and its context.
   public var muted = HomeMuteVerdict.none
+  /// A list with a condition: the last post read, shown or not, and the reposts it cannot judge yet.
+  var readTo: HomeOrder?
+  var waiting: [HomeWaitingRepost] = []
 
   public init(events: [Event], context: [Event], reachedEnd: Bool) {
     self.events = events
