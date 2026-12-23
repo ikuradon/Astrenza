@@ -93,6 +93,19 @@ extension Event {
   /// NIP-10 thread references from the `e` tags.
   public var threadReferences: ThreadReferences { ThreadReferences(tags: tags) }
 
+  /// The note this note answers and the start of its conversation (NIP-10). `nil` for a note that answers none: also one
+  /// that quotes the note its only unmarked `e` tag names (a `q` tag names it too), which some clients write. The
+  /// conversation is drawn and a reply's tags are written by this one rule, so a reply shows where it was written.
+  public var replyReferences: (root: EventReference?, parent: EventReference)? {
+    guard kind == 1 else { return nil }
+    let references = threadReferences
+    guard let parent = references.reply else { return nil }
+    if parent.marker == nil {
+      for case .event(let quoted, _, _) in quotes where quoted == parent.id { return nil }
+    }
+    return (references.root, parent)
+  }
+
   /// NIP-18 quotes from the `q` tags.
   public var quotes: [QuoteReference] { tags.compactMap(QuoteReference.init(tag:)) }
 }
