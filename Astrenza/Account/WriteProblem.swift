@@ -17,8 +17,14 @@ enum WriteProblem: Error, Hashable {
   /// answer.
   case newestUnknown(AccountRecord, silent: [RelayURL])
 
-  /// Settings hold what is missing.
-  var isForSettings: Bool { self == .readOnly || self == .noWriteRelays }
+  /// Settings hold what is missing: the key, or relays that answer.
+  var isForSettings: Bool {
+    switch self {
+    case .readOnly, .noWriteRelays: true
+    case .newestUnknown(let record, let silent): record != .relays && !silent.isEmpty
+    default: false
+    }
+  }
 
   var title: String { self == .readOnly ? "Read-only account" : "Nothing was sent" }
 
@@ -34,7 +40,8 @@ enum WriteProblem: Error, Hashable {
     case .notReady: "The app is still busy with this account. Try again in a moment."
     case .newestUnknown(let record, let silent):
       "Your relays did not say what your newest \(Self.name(record)) is, so it was not changed."
-        + Self.noAnswer(from: silent) + " Try again later."
+        + Self.noAnswer(from: silent) + " Try again later"
+        + (isForSettings ? ", or change your relays in Settings, under Your relays, if they are gone." : ".")
     }
   }
 

@@ -17,7 +17,8 @@ extension SyncMachine {
     var claim = CoverageRecorder.claim(how, keepsTopWhenInterrupted: true)
     guard range.plan.recordsCoverage else {
       switch claim {
-      case .whole: return nil
+      // Nothing to cut, but the caller must not take what the store holds for all the relay sent.
+      case .whole: return range.unstored.isEmpty ? nil : .unstored(range.relay)
       case .fetchedTops(let stop), .nothing(let stop): return .stopped(range.relay, stop)
       }
     }

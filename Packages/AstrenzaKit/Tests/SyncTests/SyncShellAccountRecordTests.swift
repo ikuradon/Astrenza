@@ -28,15 +28,14 @@ struct SyncShellAccountRecordTests {
   /// The answer, with the relays' answers delivered and the time gone that a silent one takes.
   static func answer(_ bed: SyncTestBed, _ record: AccountRecord = .follows) async -> NewestRecord {
     let found = Mutex<NewestRecord?>(nil)
+    let streams = await bed.sync.queryStreams.lastStream
     let question = Task {
       let answer = await bed.sync.newest(record)
       found.withLock { $0 = answer }
     }
-    var streams = await bed.sync.queryStreams.lastStream
     while found.withLock({ $0 == nil }) {
-      // Another group of relays is asked.
+      // Again and again once relays are asked: the clock may move before a group's time limit is set.
       if await bed.sync.queryStreams.lastStream > streams {
-        streams = await bed.sync.queryStreams.lastStream
         await bed.settle()
         await bed.advance(by: .seconds(15))
       }

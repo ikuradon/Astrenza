@@ -41,26 +41,39 @@ extension AccountWriter {
     }
   }
 
-  /// Writes the relays that differ from what the editor began with, as one change.
+  /// Writes the relays that differ from what the editor began with, as one change. The profile and the follow list are
+  /// asked for at the same time, from the relays that are left: the sync hands what it knows of them to the new ones.
   func saveRelays(_ edited: [RelayListEntry], from shown: [RelayListEntry]) async throws(WriteProblem) {
-    try await save(.relays) { newest, createdAt throws(ComposeRefusal) in
+    try await save(.relays, asking: [.profile, .follows]) { newest, createdAt throws(ComposeRefusal) in
       try .relayList(newest, edited: edited, from: shown, createdAt: createdAt)
     }
   }
 
+  /// `asking`: records whose newest one this device should know before the change. Nobody's silence about them stops it.
   private func save(
-    _ record: AccountRecord, _ change: (Event?, Int64) throws(ComposeRefusal) -> EventDraft?
+    _ record: AccountRecord, asking further: [AccountRecord] = [],
+    _ change: (Event?, Int64) throws(ComposeRefusal) -> EventDraft?
   ) async throws(WriteProblem) {
     do {
       try await taps.carryOut { () async throws(WriteProblem) in
         guard canWrite else { throw .readOnly }
+        async let others: Void = Self.ask(sync, for: further)
         let newest = try await newest(record)
+        await others
         try await publish { createdAt throws(ComposeRefusal) in try change(newest, createdAt) }
       }
     } catch {
       // The account was left meanwhile, and the screen that would say it is gone.
       if taps.isClosed { tell(error) }
       throw error
+    }
+  }
+
+  /// The sync keeps what the relays answer.
+  private nonisolated static func ask(_ sync: (any AccountSync)?, for records: [AccountRecord]) async {
+    guard let sync else { return }
+    await withTaskGroup { group in
+      for record in records { group.addTask { _ = await sync.newest(record) } }
     }
   }
 }

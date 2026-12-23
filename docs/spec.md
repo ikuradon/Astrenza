@@ -241,19 +241,29 @@ The first thing after the first release. An account opened with an npub stays re
   without their answer nothing is changed. An account without a known relay to write to is looked for on every bootstrap
   relay; its first relay list is saved only when each of them answered that there is none. The app names those that did
   not.
+- A relay list whose write relays are gone can still be replaced. When too few of them answer, the bootstrap relays are
+  asked too, and the newest list found counts once every index relay answered, or half of the bootstrap and index
+  relays. For the profile and the follow list only the write relays count: when they are gone, the app leads to "Your
+  relays".
 - A profile goes where the follow list goes. A relay list goes to the write relays of the list before it and of the new
   one, and to the index relays.
+- A relay the new list adds for writing gets the account's profile and follow list as they are, or others would find no
+  name there. Both are asked for before the save, from the relays that are left; without an answer the ones on this
+  device go there.
 - Home and Mentions move to the new relays by themselves: after some seconds, up to a minute. A post that no relay took
-  yet is sent to them too.
+  yet is sent to them too, by the next launch if the app was closed before.
 - A profile that is not readable as a whole is not changed: what is in it could not be kept.
 - A profile that has a display name shows it as a field of its own, above the name, since the app shows it first.
 - Addresses in the profile are `https` ones of public hosts. A name has up to 100 characters, the text about the account
-  4,000, an address 1,000. Only fields the user changed are checked.
+  4,000, an address 1,000. The verified address (NIP-05) needs its "@". Only fields the user changed are checked.
 - Relays that are added are `wss` addresses of public hosts, up to 20 in the list; an index relay is refused, since no
   post can be sent there. A list needs at least one relay to write to and one to read from. When two apps change the same
   relay, what was chosen here counts.
-- A private key in any of these fields is refused, and never shown again in the reason.
+- A private key in any of these fields is refused, and never shown again in the reason. So is a damaged one: `nsec1` and
+  20 more characters of a key in the name or the text, any word that begins with `nsec1` in an address.
 - An address that was typed and not added yet is added by Save.
+- Changed relays that are not saved yet stay when another tab or the Settings tab is tapped. Leaving the account or
+  closing the app loses them.
 - A read-only account sees its relays and cannot change them; "Edit profile" says that the key is missing.
 
 ## Mutes

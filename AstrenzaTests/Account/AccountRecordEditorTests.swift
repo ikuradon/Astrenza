@@ -58,6 +58,7 @@ struct AccountRecordEditorTests {
     await model.save()
     #expect(model.problem == .newestUnknown(.profile, silent: [Self.silent]) && !model.isSaved && !model.isSaving)
     #expect(model.problem?.message.contains("No answer from relay.example.com.") == true)
+    #expect(model.problem?.message.contains("under Your relays") == true && model.problem?.isForSettings == true)
     #expect(model.fields[.about] == "mine" && model.canSave)
     #expect(await sync.published.isEmpty)
 
@@ -120,6 +121,8 @@ struct AccountRecordEditorTests {
     await eventually { await !sync.published.isEmpty }
     await saved.value
     #expect(await sync.published.map(\.tags) == [Self.relays(["b", "theirs"]).tags])
+    // For the relays the list adds; that nobody answered did not keep it from being saved.
+    #expect(await sync.asked == [.relays, .profile, .follows])
   }
 
   @Test func anAddressThatIsRefusedStaysInTheFieldAndAPrivateKeyIsNotRepeated() async throws {
@@ -128,10 +131,13 @@ struct AccountRecordEditorTests {
     model.newRelay = "ws://relay.example.com"
     model.add()
     #expect(model.refusal?.contains("ws://relay.example.com is not a usable relay") == true)
-    #expect(model.newRelay == "ws://relay.example.com" && model.relays.isEmpty)
-    model.newRelay = "nsec1" + String(repeating: "q", count: 58)
-    #expect(model.refusal == nil)
-    model.add()
-    #expect(model.refusal?.contains("private key") == true && model.refusal?.contains("nsec1") == false)
+    #expect(model.newRelay == "ws://relay.example.com" && model.relays.isEmpty && model.isEdited)
+    // Whole, and without its end.
+    for length in [58, 30] {
+      model.newRelay = "nsec1" + String(repeating: "q", count: length)
+      #expect(model.refusal == nil)
+      model.add()
+      #expect(model.refusal?.contains("private key") == true && model.refusal?.contains("nsec1") == false)
+    }
   }
 }

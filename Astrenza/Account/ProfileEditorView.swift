@@ -143,8 +143,6 @@ extension ProfileFields.Field {
     }
   }
 
-  fileprivate var isAddress: Bool { ![.displayName, .name, .about].contains(self) }
-
   fileprivate var keyboard: UIKeyboardType {
     switch self {
     case .displayName, .name, .about: .default

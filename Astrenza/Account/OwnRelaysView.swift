@@ -6,11 +6,7 @@ import SwiftUI
 /// The settings' "Your relays": the account's own relay list (NIP-65), each relay with what it is for. Nothing is
 /// written before Save, and then the whole as one change.
 struct OwnRelaysView: View {
-  @State private var model: OwnRelaysModel
-
-  init(writer: AccountWriter) {
-    _model = State(initialValue: OwnRelaysModel(writer: writer))
-  }
+  let model: OwnRelaysModel
 
   var body: some View {
     Form {
@@ -27,8 +23,8 @@ struct OwnRelaysView: View {
     .disabled(model.isSaving)
     .navigationTitle("Your relays")
     .navigationBarTitleDisplayMode(.inline)
-    // A swipe back would lose what was changed.
-    .navigationBarBackButtonHidden(model.hasChanges)
+    // Going back would look like saving: Save and Revert are the two ways out of a change.
+    .navigationBarBackButtonHidden(model.isEdited)
     .toolbar { if model.writer.canWrite { buttons } }
     .task { await model.open() }
   }
@@ -66,7 +62,7 @@ struct OwnRelaysView: View {
   }
 
   @ToolbarContentBuilder private var buttons: some ToolbarContent {
-    if model.hasChanges {
+    if model.isEdited {
       ToolbarItem(placement: .cancellationAction) {
         Button("Revert") { model.revert() }
           .disabled(model.isSaving)
