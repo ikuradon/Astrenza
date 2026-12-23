@@ -9,8 +9,8 @@ import P256K
 #if DEBUG
   /// A BIP-340 signer over throwaway keys for synthetic test fixtures (decision 0002, R12). Package tests, and the
   /// app's test bundles (`AstrenzaTests`, `AstrenzaUITests`) through the debug harness (`DebugTimelineWorld`) only:
-  /// never linked by the app target, never stored in the keychain or the store, never offered for a real account, and
-  /// compiled empty in a Release build.
+  /// never linked by the app target, never offered for a real account, and compiled empty in a Release build. Its key
+  /// is in a keychain only while the simulator test of the key store runs (`AccountKeyStoreTests`).
   ///
   /// The secret key is SHA-256 of `"astrenza-test-key:" + label` (hashed again in the negligible case that it is not a
   /// valid scalar), so a label names the same key in every run and in every tool that follows this rule (the nostr-tools
@@ -36,6 +36,12 @@ import P256K
       self.label = label
       secretKey = Array(key.dataRepresentation)
       self.publicKey = publicKey
+    }
+
+    /// The same throwaway key as the app keeps an account's.
+    public var accountKey: SecretKey {
+      guard let key = SecretKey(bytes: secretKey) else { preconditionFailure("the label's key is a valid scalar") }
+      return key
     }
 
     /// A signed event with the right id. Its `rawJSON` is written by `Event.init(id:pubkey:...)`.

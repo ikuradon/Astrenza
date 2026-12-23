@@ -197,7 +197,10 @@ The testing rule, verbatim:
 ## Build and environment
 
 - **Signing only through `Config/Local.xcconfig`** (git-ignored). A team set in Xcode's Signing & Capabilities tab
-  lands in `project.pbxproj`; never commit a team or a profile. `make` and CI build with signing off.
+  lands in `project.pbxproj`; never commit a team or a profile. `make` and CI sign simulator builds ad hoc, without a
+  team, because the Keychain refuses an unsigned app (`errSecMissingEntitlement`), and build for a device unsigned.
+- **Never run Keychain code in a package test.** Those run on a developer's Mac and would write to its keychain, so
+  `KeychainKeyStore` compiles for iOS only; its tests are app unit tests (`AccountKeyStoreTests`).
 - **One DerivedData per workspace, reused** (`make` uses `./DerivedData`); each fresh one costs several GB. After a
   branch switch, a build that fails in code you did not touch has stale module products: delete that DerivedData once
   and rebuild.

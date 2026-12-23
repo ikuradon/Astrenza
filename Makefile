@@ -39,12 +39,17 @@ TIMELINE_ENV := $(foreach var,TIMELINE_IMPL TIMELINE_SEEDS TIMELINE_SCENARIO TIM
 
 FORMAT_PATHS := Astrenza AstrenzaTests AstrenzaUITests $(PACKAGE_DIR)/Package.swift $(PACKAGE_DIR)/Sources $(PACKAGE_DIR)/Tests
 
+# Simulator builds are signed ad hoc: without it the app has no identity and the Keychain answers it
+# errSecMissingEntitlement. It takes no certificate, no account and no team; the empty DEVELOPMENT_TEAM leaves out the
+# one a Config/Local.xcconfig may name. Device builds made here stay unsigned: Xcode signs those.
+SIGNING = $(if $(findstring Simulator,$(DESTINATION)),CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM=,CODE_SIGNING_ALLOWED=NO)
+
 XCODEBUILD = xcodebuild \
   -project $(PROJECT) \
   -scheme $(SCHEME) \
   -destination '$(DESTINATION)' \
   -derivedDataPath $(DERIVED_DATA) \
-  CODE_SIGNING_ALLOWED=NO
+  $(SIGNING)
 
 .PHONY: format lint build test test-app test-ui test-package test-scripts spike-probe gate-local probe-relays probe-sync \
   check-release-symbols
@@ -74,6 +79,8 @@ RELEASE_PLATFORM = $(if $(findstring Simulator,$(DESTINATION)),iphonesimulator,i
 RELEASE_APP = $(DERIVED_DATA)/Build/Products/Release-$(RELEASE_PLATFORM)/Astrenza.app
 RELEASE_APP_BUILD = $(DERIVED_DATA)/Build/Intermediates.noindex/Astrenza.build/Release-$(RELEASE_PLATFORM)/Astrenza.build
 
+# Unsigned: the check reads what the compiler and the linker put into the app.
+check-release-symbols: SIGNING = CODE_SIGNING_ALLOWED=NO
 check-release-symbols:
 	rm -rf '$(RELEASE_APP)' '$(RELEASE_APP_BUILD)'
 	$(XCODEBUILD) -configuration Release build

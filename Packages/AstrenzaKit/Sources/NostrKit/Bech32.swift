@@ -1,5 +1,6 @@
 /// Bech32 (BIP-173, not bech32m) as NIP-19 uses it, with NIP-19's 5000-character limit instead of BIP-173's 90.
-enum Bech32 {
+/// In the package only for `SecretKey(nsec:)`; everything else decodes through `NIP19Entity`.
+package enum Bech32 {
   static let charset: [UInt8] = Array("qpzry9x8gf2tvdw0s3jn54khce6mua7l".utf8)
   static let maxLength = 5000
 
@@ -35,7 +36,7 @@ enum Bech32 {
 
   /// Decodes a bech32 string into its lowercase human-readable part and 8-bit data; nil on any error (mixed case,
   /// bad characters, bad checksum, non-zero or overlong padding, too long).
-  static func decode(_ string: String) -> (hrp: String, data: [UInt8])? {
+  package static func decode(_ string: String) -> (hrp: String, data: [UInt8])? {
     let bytes = Array(string.utf8)
     guard bytes.count >= 8, bytes.count <= maxLength, bytes.allSatisfy({ (33...126).contains($0) }) else { return nil }
     let hasLower = bytes.contains { (UInt8(ascii: "a")...UInt8(ascii: "z")).contains($0) }

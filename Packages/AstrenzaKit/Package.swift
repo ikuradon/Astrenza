@@ -14,7 +14,7 @@ var products: [Product] = [
   .library(name: "AstrenzaCore", targets: ["AstrenzaCore"]),
   // Nostr protocol types and codecs: pure, no I/O (decision 0002, R1).
   .library(name: "NostrKit", targets: ["NostrKit"]),
-  // Event id and BIP-340 signature verification. No signing API (keys arrive with the signer, plan M3).
+  // Event ids, BIP-340 signature verification, and the private key an account signs with (decision 0006).
   .library(name: "NostrCrypto", targets: ["NostrCrypto"]),
   // Pure relay state machines (connection, REQ planning, responses, paging, AUTH); sans-I/O (R1).
   .library(name: "RelayCore", targets: ["RelayCore"]),
@@ -116,10 +116,10 @@ var targets: [Target] = [
       "AstrenzaCore", "NostrKit", "NostrCrypto", "RelayCore", "StoreCore", "SyncCore", "FakeRelay", "NostrTestSupport",
     ]),
   .testTarget(name: "RelayWorldTests", dependencies: relayWorldTestDependencies),
-  // Throwaway-key BIP-340 signer for synthetic fixtures (R12). Its keys are derived from labels and seeds; it is never
-  // stored in the keychain or the store and never offered for a real account. No product of its own; it reaches the app
-  // project only inside the debug harness product (`DebugTimelineWorld`), which only the test bundles link
-  // (`AstrenzaTests`, `AstrenzaUITests`; decision 0002, M2b-6b), never the app target. CI runs
+  // Throwaway-key BIP-340 signer for synthetic fixtures (R12). Its keys are derived from labels and seeds; they are
+  // never offered for a real account, and in a keychain only while the simulator test of the key store runs. No product
+  // of its own; it reaches the app project only inside the debug harness product (`DebugTimelineWorld`), which only the
+  // test bundles link (`AstrenzaTests`, `AstrenzaUITests`; decision 0002, M2b-6b), never the app target. CI runs
   // `make check-release-symbols`, which searches the Release app bundle and the app's link file lists for the four
   // module names (this one among them) and fails closed when it cannot inspect them in full; a pass means it finds no
   // artifact that names the four modules.
@@ -220,6 +220,19 @@ var targets: [Target] = [
   targets += [
     .target(name: "HTTPFetch", dependencies: ["SyncCore"]),
     .testTarget(name: "HTTPFetchTests", dependencies: ["HTTPFetch", "SyncCore"]),
+  ]
+#endif
+
+// The accounts' private keys. The Keychain code compiles for iOS only: package tests run on a developer's Mac and must
+// not reach its keychain, so the app's unit tests cover it in the simulator (decision 0006).
+#if !os(Linux)
+  products += [
+    // Where the accounts' keys are kept, and the signer that reads one for the moment of signing.
+    .library(name: "AccountKeys", targets: ["AccountKeys"])
+  ]
+  targets += [
+    .target(name: "AccountKeys", dependencies: ["NostrCrypto", "NostrKit"]),
+    .testTarget(name: "AccountKeysTests", dependencies: ["AccountKeys", "NostrCrypto", "NostrTestSupport"]),
   ]
 #endif
 

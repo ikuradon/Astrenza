@@ -22,6 +22,7 @@
 		A1000000000000000000B00D /* ResolverCore in Frameworks */ = {isa = PBXBuildFile; productRef = A1000000000000000000C00D /* ResolverCore */; };
 		A1000000000000000000B00E /* Resolvers in Frameworks */ = {isa = PBXBuildFile; productRef = A1000000000000000000C00E /* Resolvers */; };
 		A1000000000000000000B00F /* TimelineSources in Frameworks */ = {isa = PBXBuildFile; productRef = A1000000000000000000C00F /* TimelineSources */; };
+		A1000000000000000000B010 /* AccountKeys in Frameworks */ = {isa = PBXBuildFile; productRef = A1000000000000000000C010 /* AccountKeys */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -84,6 +85,7 @@
 				A1000000000000000000B00D /* ResolverCore in Frameworks */,
 				A1000000000000000000B00E /* Resolvers in Frameworks */,
 				A1000000000000000000B00F /* TimelineSources in Frameworks */,
+				A1000000000000000000B010 /* AccountKeys in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -168,6 +170,7 @@
 				A1000000000000000000C00D /* ResolverCore */,
 				A1000000000000000000C00E /* Resolvers */,
 				A1000000000000000000C00F /* TimelineSources */,
+				A1000000000000000000C010 /* AccountKeys */,
 			);
 			productName = Astrenza;
 			productReference = A10000000000000000000201 /* Astrenza.app */;
@@ -708,6 +711,11 @@
 			isa = XCSwiftPackageProductDependency;
 			package = A1000000000000000000F001 /* XCLocalSwiftPackageReference "Packages/AstrenzaKit" */;
 			productName = TimelineSources;
+		};
+		A1000000000000000000C010 /* AccountKeys */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = A1000000000000000000F001 /* XCLocalSwiftPackageReference "Packages/AstrenzaKit" */;
+			productName = AccountKeys;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};
