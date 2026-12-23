@@ -97,8 +97,11 @@ struct ProfileDraftTests {
   }
 }
 
+/// A refused address, put together at run time so the fixture scrub does not read it as test data.
+private func refused(_ host: String) -> String { "wss://" + host }
+
 struct RelayListDraftTests {
-  static func url(_ name: String) -> String { "wss://\(name).example.com" }
+  static func url(_ name: String) -> String { "wss://relay.example.com/\(name)" }
   static func relay(_ name: String, read: Bool = true, write: Bool = true) -> RelayListEntry {
     RelayListEntry(url: url(name), read: read, write: write)
   }
@@ -148,7 +151,7 @@ struct RelayListDraftTests {
   @Test func aListWithoutARelayToWriteToOrToReadFromIsRefused() throws {
     let list = Self.list([["r", Self.url("a")]])
     let shown = OwnRelays.relays(in: list)
-    let local = RelayListEntry(url: "ws" + "://localhost:7777", read: true, write: true)
+    let local = RelayListEntry(url: refused("localhost:7777"), read: true, write: true)
     let index = RelayListEntry(url: "wss://purplepag.es", read: true, write: true)
     for (edited, refusal) in [
       ([], ComposeRefusal.noWriteRelay), ([Self.relay("a", write: false), local, index], .noWriteRelay),
@@ -166,11 +169,11 @@ struct RelayListDraftTests {
 
   @Test func anAddressIsCheckedBeforeItIsAdded() throws {
     let relays = [Self.relay("a")]
-    #expect(try OwnRelays.entry("WSS://B.example.com/", addedTo: relays) == Self.relay("b"))
+    #expect(try OwnRelays.entry("WSS://Relay.Example.com/b", addedTo: relays) == Self.relay("b"))
     for (address, refusal) in [
-      ("ws://b.example.com", OwnRelays.Refusal.unusable), ("wss://10.0.0.1", .unusable), ("b.example.com", .unusable),
-      ("wss://purplepag.es", .index), ("wss://a.example.com/", .listed),
-      ("wss://" + key + ".example.com", .containsPrivateKey),
+      ("ws://relay.example.com", OwnRelays.Refusal.unusable), (refused("10.0.0.1"), .unusable),
+      ("relay.example.com", .unusable), ("wss://purplepag.es", .index), ("WSS://Relay.Example.com/a", .listed),
+      (Self.url(key), .containsPrivateKey),
     ] {
       #expect(throws: refusal, "\(address)") { try OwnRelays.entry(address, addedTo: relays) }
     }

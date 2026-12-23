@@ -18,7 +18,7 @@ import TimelineSources
 @Suite(.hangCap)
 struct AccountRecordEditorTests {
   nonisolated static let signer = TestSigner(label: "editor")
-  static let silent = RelayURL("wss://silent.example.com")
+  static let silent = RelayURL("wss://relay.example.com/silent")
 
   let backend = FakeBackend()
   let sync = FakeSync()
@@ -42,7 +42,7 @@ struct AccountRecordEditorTests {
     signer.sign(createdAt: time, kind: 10_002, tags: names.map { ["r", url($0)] }, content: "")
   }
 
-  static func url(_ name: String) -> String { "wss://\(name).example.com" }
+  static func url(_ name: String) -> String { "wss://relay.example.com/\(name)" }
 
   // MARK: Profile
 
@@ -57,7 +57,7 @@ struct AccountRecordEditorTests {
     await sync.setNewest(.profile, .unknown(silent: [Self.silent]))
     await model.save()
     #expect(model.problem == .newestUnknown(.profile, silent: [Self.silent]) && !model.isSaved && !model.isSaving)
-    #expect(model.problem?.message.contains("No answer from silent.example.com.") == true)
+    #expect(model.problem?.message.contains("No answer from relay.example.com.") == true)
     #expect(model.fields[.about] == "mine" && model.canSave)
     #expect(await sync.published.isEmpty)
 
@@ -91,12 +91,12 @@ struct AccountRecordEditorTests {
     let model = OwnRelaysModel(writer: try await writer(), announce: { _ in })
     await model.open()
     #expect(model.isOpen && model.relays.isEmpty && !model.canSave && model.listProblem == nil)
-    model.newRelay = " wss://a.example.com/ "
+    model.newRelay = " wss://relay.example.com/a "
     model.add()
     model.use(model.relays[0], for: .read)
     #expect(!model.canSave && model.listProblem?.contains("for writing") == true)
     // Typed and not added: Save takes it along.
-    model.newRelay = "wss://b.example.com"
+    model.newRelay = "wss://relay.example.com/b"
     await model.save()
     #expect(
       model.problem == .newestUnknown(.relays, silent: []) && model.relays.map(\.url) == [Self.url("a"), Self.url("b")])
@@ -125,10 +125,10 @@ struct AccountRecordEditorTests {
   @Test func anAddressThatIsRefusedStaysInTheFieldAndAPrivateKeyIsNotRepeated() async throws {
     let model = OwnRelaysModel(writer: try await writer(), announce: { _ in })
     await model.open()
-    model.newRelay = "ws://a.example.com"
+    model.newRelay = "ws://relay.example.com"
     model.add()
-    #expect(model.refusal?.contains("ws://a.example.com is not a usable relay") == true)
-    #expect(model.newRelay == "ws://a.example.com" && model.relays.isEmpty)
+    #expect(model.refusal?.contains("ws://relay.example.com is not a usable relay") == true)
+    #expect(model.newRelay == "ws://relay.example.com" && model.relays.isEmpty)
     model.newRelay = "nsec1" + String(repeating: "q", count: 58)
     #expect(model.refusal == nil)
     model.add()

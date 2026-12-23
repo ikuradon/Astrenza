@@ -105,13 +105,24 @@ private struct OwnRelayRow: View {
           Text("Astrenza cannot post here").font(.caption).foregroundStyle(.secondary)
         }
         if model.writer.canWrite {
-          Picker("Use of \(shown)", selection: Binding(get: { RelayUse(relay) }, set: { model.use(relay, for: $0) })) {
-            ForEach(RelayUse.allCases, id: \.self) { Text($0.title).tag($0) }
+          Menu {
+            Picker("Use of \(shown)", selection: Binding(get: { RelayUse(relay) }, set: { model.use(relay, for: $0) }))
+            {
+              ForEach(RelayUse.allCases, id: \.self) { Text($0.title).tag($0) }
+            }
+            .pickerStyle(.inline)
+            .labelsHidden()
+          } label: {
+            // Not a menu picker's own label: at a large text size that takes two lines in a row with room for one.
+            HStack(spacing: 4) {
+              Text(RelayUse(relay).title).multilineTextAlignment(.leading)
+              Image(systemName: "chevron.up.chevron.down").imageScale(.small)
+            }
+            .padding(.vertical, 8)
+            .contentShape(Rectangle())
           }
-          .pickerStyle(.menu)
-          .labelsHidden()
-          // The menu's own margin, so its text lines up with the address.
-          .padding(.leading, -12)
+          .accessibilityLabel("Use of \(shown)")
+          .accessibilityValue(Text(RelayUse(relay).title))
           .accessibilityIdentifier("relays.use")
         } else {
           Text(RelayUse(relay).title).font(.footnote).foregroundStyle(.secondary)
