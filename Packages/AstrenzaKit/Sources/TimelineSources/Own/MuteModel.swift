@@ -52,7 +52,8 @@ public final class MuteModel {
   public private(set) var privateItems: [MuteItem] = []
   /// The list has a private part that was not read: the account's key is missing, or the device is locked.
   public private(set) var isPrivatePartUnread = false
-  /// The rules now. Each new set has a higher version.
+  /// The rules as compiled last: a mute whose time ran out since then still counts (`recompile()`). Each new set has a
+  /// higher version.
   public private(set) var rules = MuteRules.none
   /// What the user is asked before a person is muted, or told; a dialog shows it.
   public var question: MuteQuestion?
@@ -103,15 +104,17 @@ public final class MuteModel {
   }
 
   /// Compiles the rules for now, without the items that ended: at every change, at launch and at a pull to refresh.
-  /// Nothing is told when they would say the same.
-  public func recompile() {
+  /// Nothing is told when they would say the same. Returns the rules now.
+  @discardableResult
+  public func recompile() -> MuteRules {
     let time = now()
     if items.contains(where: { $0.hasEnded(at: time) }) { items.removeAll { $0.hasEnded(at: time) } }
     let all = items + publicItems + privateItems
-    guard all != compiled else { return }
+    guard all != compiled else { return rules }
     compiled = all
     rules = MuteRules(all, account: account, at: time, version: rules.version + 1)
     for follower in followers.values { follower.yield(rules) }
+    return rules
   }
 
   // MARK: - The account's list

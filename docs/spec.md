@@ -215,13 +215,15 @@ The first thing after the first release. An account opened with an npub stays re
 
 **Chosen here:**
 
+- Of a post's text the first 16,384 characters are searched.
 - A word is found without regard to case and width. Where it begins or ends with a letter or digit of a script written
   with spaces, it must begin or end a word there: "art" is not found in "start", but "AI" is in "生成AIは". Japanese,
   Chinese, Korean and Thai words are found anywhere.
 - A hashtag is found in a post's tags and as "#tag" in its text, without regard to case, and not as the start of a longer
   one.
-- A regular expression searches the first 16,384 characters of a text as it was written, without regard to case. One that
-  is not valid or would mute every post is refused. One that takes too long on a post mutes nothing in that load.
+- A regular expression searches the text as it was written, without regard to case. One that is not valid or would mute
+  every post is refused. One that takes too long on a post does not mute that post; after three such posts it mutes
+  nothing more in that load.
 - A muted conversation, which only other apps' lists have so far, covers the post and the replies to it.
 - A repost of something muted is left out, the account's own too. The account's own posts are never muted, and nobody can
   mute themselves.

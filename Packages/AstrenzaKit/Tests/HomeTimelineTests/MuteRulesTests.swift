@@ -25,7 +25,8 @@ struct MuteRulesTests {
     ("art", "Modern ART.", true), ("art", "start", false), ("art", "artist", false), ("Art", "ｍｏｄｅｒｎ ａｒｔ", true),
     ("AI", "生成AIは速い", true), ("AI", "said", false), ("ｶﾌｪ", "駅前のカフェで", true), ("猫", "子猫が", true),
     ("c++", "I like C++20", true), ("2024", "in 12024", false), ("good morning", "Good Morning all", true),
-    ("कल", "कला", false), ("광고", "광고입니다", true),
+    ("कल", "कला", false), ("광고", "광고입니다", true), ("ギャンブル", "ｷﾞｬﾝﾌﾞﾙの話", true), ("ﾊﾟﾁﾝｺ", "パチンコ", true),
+    ("❤️", "I❤NY", true), ("❤", "I❤️NY", true), ("don't", "I don’t", true), ("buy now", "buy\n now", true),
   ])
   func aWordIsFoundWithoutCaseOrWidthAndNotInsideAnother(word: String, text: String, isFound: Bool) {
     #expect(isMuted(note(text), by: rules(MuteItem(kind: .word, value: word))) == isFound)
@@ -36,6 +37,18 @@ struct MuteRulesTests {
     #expect(isMuted(note("tagged", tags: [["t", "NOSTR"]]), by: rules))
     #expect(isMuted(note("about #nostr."), by: rules))
     #expect(!isMuted(note("about nostr and #nostrich", tags: [["t", "nostrich"]]), by: rules))
+    #expect(!isMuted(note("see https://example.com/page/#nostr and a#nostr"), by: rules))
+    #expect(!isMuted(note("see https://example.com/page#nostr"), by: rules))
+    let picture = self.rules(MuteItem(kind: .hashtag, value: "写真"))
+    #expect(isMuted(note("#写真https://example.com/a.jpg"), by: picture))
+    #expect(!isMuted(note("#写真集"), by: picture))
+  }
+
+  @Test func aPostOfMarksDoesNotStopTheRead() {
+    let marks = note("a" + String(repeating: "\u{301}\u{316}", count: 100_000))
+    let started = ContinuousClock.now
+    #expect(!isMuted(marks, by: rules(MuteItem(kind: .word, value: "word"))))
+    #expect(ContinuousClock.now - started < .seconds(5))
   }
 
   @Test func aTimedItemEndsAtTheNextCompile() {
@@ -77,19 +90,26 @@ struct MuteRulesTests {
     #expect(isMuted(note(String(repeating: "word and\n", count: 1_700) + "buy it now"), by: rules))
   }
 
-  @Test func aRunawayPatternStopsAndMutesNothing() {
-    let harmless = note("aaa")
-    let trap = note(String(repeating: "a", count: 60) + "!")
-    let rules = rules(MuteItem(kind: .regex, value: "(a+)+$"), MuteItem(kind: .word, value: "aaa"))
-    #expect(isMuted(harmless, by: rules))
+  @Test func aRunawayPatternLeavesOutThatPostOnly() {
+    let trap = { note(String(repeating: "a", count: 60 + $0) + "!") }
+    let (before, after) = (note("aaa"), note("aaaa"))
+    let rules = rules(MuteItem(kind: .regex, value: "(a+)+$"))
     let started = ContinuousClock.now
-    #expect(rules.muted(among: [harmless, trap]) == [harmless.id], "the other rules still hold")
-    #expect(self.rules(MuteItem(kind: .regex, value: "(a+)+$")).muted(among: [harmless, trap]).isEmpty)
+    #expect(rules.muted(among: [before, trap(0), after]) == [before.id, after.id])
+    #expect(rules.muted(among: [before] + (0..<50).map(trap) + [after]) == [before.id], "given up after some")
     #expect(ContinuousClock.now - started < .seconds(5))
   }
 
+  @Test func aLongListOfWordsIsNoRunaway() {
+    let words = (0..<30).map { "keyword\($0)" }.joined(separator: "|")
+    let text = String(repeating: "plain english text of some length ", count: 470)
+    let rules = rules(MuteItem(kind: .regex, value: words))
+    #expect(isMuted(note(text + "keyword29"), by: rules))
+  }
+
   @Test(arguments: [
-    (MuteItem.Kind.regex, "(", MuteRefusal.invalidPattern), (.regex, "a*", .matchesEverything), (.word, " \n", .empty),
+    (MuteItem.Kind.regex, "(", MuteRefusal.invalidPattern), (.regex, "a*", .matchesEverything),
+    (.regex, ".", .matchesEverything), (.word, " \n", .empty),
     (.hashtag, "#", .empty), (.hashtag, "#two words", .hashtagWithSpaces),
   ])
   func whatCannotBeMutedIsRefused(kind: MuteItem.Kind, entry: String, refusal: MuteRefusal) {

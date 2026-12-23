@@ -6,7 +6,7 @@ public enum MuteRefusal: Error, Hashable, Sendable {
   case empty
   case hashtagWithSpaces
   case invalidPattern
-  /// The pattern is found in the empty text, so in every post.
+  /// The pattern is found in the empty text or in any character, so in every post.
   case matchesEverything
 }
 

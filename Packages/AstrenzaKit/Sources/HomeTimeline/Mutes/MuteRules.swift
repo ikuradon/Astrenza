@@ -92,20 +92,29 @@ public struct MuteRules: Sendable {
     let text = MuteText(event.content)
     if words.contains(where: { $0.isIn(text) }) || hashtags.contains(where: text.has(hashtag:)) { return true }
     guard !hashtags.isEmpty else { return false }
-    return event.tags(named: "t").contains { $0.value.map { hashtags.contains(MuteText($0).scalars) } == true }
+    return event.tags(named: "t").prefix(Self.maximumTags).contains { tag in
+      guard let name = tag.value, name.utf8.count <= Self.maximumTagLength else { return false }
+      return hashtags.contains(MuteText(name).scalars)
+    }
   }
 
-  /// The posts the pattern is in; none when it takes too long on one of them, so that nobody can write a post that
-  /// stops the app over and over in one read.
+  /// The posts the pattern is in. One that takes too long to search is not muted, and after some of them the pattern is
+  /// given up for the rest, so that nobody can write posts that stop the app over and over in one read.
   private static func found(_ pattern: MutePattern, in events: [Event]) -> [EventID] {
     var found: [EventID] = []
-    for event in events {
+    var stopped = 0
+    for event in events where stopped < maximumStopped {
       switch pattern.search(event.content) {
       case .found: found.append(event.id)
       case .notFound: continue
-      case .stopped: return []
+      case .stopped: stopped += 1
       }
     }
     return found
   }
+
+  private static let maximumStopped = 3
+  /// Hashtags looked at in a post's tags, and their length in bytes: far more than anybody writes.
+  private static let maximumTags = 500
+  private static let maximumTagLength = 512
 }

@@ -126,10 +126,11 @@ final class AccountSession {
   }
 
   /// A pull to refresh in any list: mutes that ended by now end at once, and the account's list from other apps is asked
-  /// for again. A newer one reaches the timelines through `mutes.updates()`.
-  func refreshMutes() {
-    mutes.recompile()
+  /// for again. Returns the rules now; a newer list reaches the timelines through `mutes.updates()`.
+  @discardableResult
+  func refreshMutes() -> MuteRules {
     askForMuteList()
+    return mutes.recompile()
   }
 
   /// Nothing else asks for the list (NIP-51, kind 10000). The store keeps the newest, whatever a relay sends.
