@@ -21,6 +21,7 @@ public struct ProfileFields: Hashable, Sendable {
 
   /// What is wrong with a field's text.
   public enum Problem: Hashable, Sendable {
+    /// A private key, or a piece of one.
     case containsPrivateKey
     /// More characters than the app writes into the field.
     case tooLong(limit: Int)
@@ -50,17 +51,23 @@ public struct ProfileFields: Hashable, Sendable {
   public func problem(with field: Field) -> Problem? {
     let text = written(field)
     guard !text.isEmpty else { return nil }
-    if DraftTags.containsPrivateKey(text) { return .containsPrivateKey }
+    if containsPrivateKey(field) { return .containsPrivateKey }
     // Not characters: one of those can hold any number of combining marks.
     if text.unicodeScalars.count > field.limit { return .tooLong(limit: field.limit) }
     switch field {
     case .displayName, .name, .about: return nil
     case .picture, .banner, .website: return Self.isPublicHTTPS(text) ? nil : .notHTTPS
-    case .nip05: return NIP05Address(text) == nil ? .notAnAddress : nil
+    // A domain alone would be read as `_@domain`, which nobody means who is asked for a name.
+    case .nip05: return text.contains("@") && NIP05Address(text) != nil ? nil : .notAnAddress
     // The same form, with a "+" in the name and never without one.
     case .lightning:
       return text.contains("@") && NIP05Address(text.replacing("+", with: "")) != nil ? nil : .notAnAddress
     }
+  }
+
+  func containsPrivateKey(_ field: Field) -> Bool {
+    field.isAddress
+      ? DraftTags.containsPrivateKeyPiece(inAddress: self[field]) : DraftTags.containsPrivateKeyPiece(self[field])
   }
 
   func written(_ field: Field) -> String { self[field].trimmingCharacters(in: .whitespacesAndNewlines) }
@@ -73,6 +80,14 @@ public struct ProfileFields: Hashable, Sendable {
 }
 
 extension ProfileFields.Field {
+  /// Not a text in the user's own words.
+  public var isAddress: Bool {
+    switch self {
+    case .displayName, .name, .about: false
+    case .picture, .banner, .website, .nip05, .lightning: true
+    }
+  }
+
   /// The most Unicode scalars the app writes; of a text about the account, as many as a profile shows.
   public var limit: Int {
     switch self {
@@ -94,8 +109,8 @@ extension EventDraft {
     guard let before = ProfileContent(newest?.content ?? "") else { throw .unreadableProfile }
     var content = before
     for field in edited.changed(from: shown) {
+      guard !edited.containsPrivateKey(field) else { throw .containsPrivateKey }
       let text = edited.written(field)
-      guard !DraftTags.containsPrivateKey(text) else { throw .containsPrivateKey }
       content.set(field.rawValue, text.isEmpty ? nil : text)
     }
     guard content != before else { return nil }

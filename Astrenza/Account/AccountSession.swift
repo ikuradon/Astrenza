@@ -2,6 +2,7 @@ import Foundation
 import HomeTimeline
 import NostrKit
 import Observation
+import Pictures
 import RelayCore
 import RelayPool
 import Resolvers
@@ -44,8 +45,8 @@ final class AccountSession {
   let writer: AccountWriter
   /// What the account mutes, for every timeline and the settings.
   var mutes: MuteModel { writer.mutes }
-  /// The question for the account's lists that nothing else asks for.
-  @ObservationIgnored private var listsQuery: Task<Void, Never>?
+  /// The question for the account's own lists that runs.
+  @ObservationIgnored private var ownListsQuery: Task<Void, Never>?
   /// Counts restarts: a restart that resumes after a newer one began, or after `stop()`, does nothing more.
   @ObservationIgnored private var restarts = 0
 
@@ -134,18 +135,18 @@ final class AccountSession {
   /// for again. Returns the rules now; a newer list reaches the timelines through `mutes.updates()`.
   @discardableResult
   func refreshMutes() -> MuteRules {
-    askForLists()
+    askForOwnLists()
     return mutes.recompile()
   }
 
-  /// Nothing else asks for the lists of what the account mutes and where it searches (NIP-51, kinds 10000 and 10007).
-  /// The store keeps the newest, whatever a relay sends; the search reads its own from there.
-  private func askForLists() {
+  /// Nothing else asks for the mute list (NIP-51, kind 10000), the relays the account searches on (kind 10007) and the
+  /// picture servers (kind 10063). The store keeps the newest of each, whatever a relay sends.
+  private func askForOwnLists() {
     let sync = sync
-    let spec = QuerySpec(
-      authors: [account], kinds: [MuteItem.listKind, RelayLists.searchListKind], pages: 1, recordsCoverage: false)
-    listsQuery?.cancel()
-    listsQuery = Task { [weak self] in
+    let kinds = [MuteItem.listKind, RelayLists.searchListKind, PictureServer.listKind]
+    let spec = QuerySpec(authors: [account], kinds: kinds, pages: 1, recordsCoverage: false)
+    ownListsQuery?.cancel()
+    ownListsQuery = Task { [weak self] in
       for await case .ended in await sync.query(spec, readsLocal: false) { break }
       guard let self, !Task.isCancelled, isCurrent(sync) else { return }
       await mutes.readList()
@@ -155,7 +156,7 @@ final class AccountSession {
   func stop() async {
     guard !stopped else { return }
     stopped = true
-    listsQuery?.cancel()
+    ownListsQuery?.cancel()
     for task in tasks { task.cancel() }
     tasks = []
     await sync.stop()
@@ -251,7 +252,7 @@ final class AccountSession {
     guard isCurrent(sync) else { return }
     await sync.startHome()
     homeStarts += 1
-    askForLists()
+    askForOwnLists()
   }
 
   /// The action buttons follow what the account does, from before the home sync stores anything. A store that cannot be

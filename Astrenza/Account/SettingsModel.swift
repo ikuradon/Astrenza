@@ -17,6 +17,8 @@ final class SettingsModel {
   private(set) var relayRefusal: String?
   private(set) var saveError: String?
   @ObservationIgnored let session: AccountSession
+  /// The relays being edited on "Your relays": here, so that a tap on the tab, which leaves that screen, loses nothing.
+  @ObservationIgnored let ownRelays: OwnRelaysModel
   /// Speaks a refusal to VoiceOver: the reason appears above the field, behind the reader's place in the form.
   @ObservationIgnored private let announce: @MainActor (String) -> Void
 
@@ -26,6 +28,7 @@ final class SettingsModel {
   ) {
     self.session = session
     self.announce = announce
+    ownRelays = OwnRelaysModel(writer: session.writer, announce: announce)
     draft = session.settings
   }
 

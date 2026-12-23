@@ -2,6 +2,7 @@ import AccountKeys
 import Foundation
 import NostrKit
 import NostrTestSupport
+import Pictures
 import RelayCore
 import Store
 import StoreCore
@@ -88,8 +89,10 @@ struct LiveAccountListTests {
     let (gone, kept) = (bob.publicKey, alice.publicKey)
     for account in [gone, kept] {
       try backend.drafts(for: account).saveDraft("a draft", at: .newPost, account: account)
+      try addPicture(to: .newPost, of: account, in: backend)
     }
     let held = try backend.store(for: gone)
+    let pictures = try backend.pictures(for: gone).files
     try Data().write(to: files.directory.appending(path: "\(gone.hex).sqlite-wal"))
     try backend.removeAccount(gone)
 
@@ -98,16 +101,39 @@ struct LiveAccountListTests {
     #expect(throws: (any Error).self) { try held.events(matching: Filter(kinds: [1])) }
     #expect(throws: (any Error).self) { try held.saveDraft("late", at: .newPost, account: gone) }
     #expect(throws: AccountNotListed.self) { try backend.timelineStore(for: gone) }
+    // A picture that was still being drawn.
+    let late = try FixturePictures.pick(2).get()
+    #expect(throws: (any Error).self) { try pictures.write(late, at: .newPost) }
+    #expect(throws: AccountNotListed.self) { try backend.pictures(for: gone) }
     #expect(throws: AccountNotListed.self) { try OutboxSender(account: gone, backend: backend) }
     #expect(backend.settings(for: gone) == SyncSettings())
     #expect(await backend.entry(for: gone) == AccountListEntry(account: gone))
-    #expect(files.files() == ["\(kept.hex).sqlite"])
+    #expect(files.files() == ["\(kept.hex).pictures", "\(kept.hex).sqlite"])
     #expect(try backend.drafts(for: kept).draft(at: .newPost, account: kept) == "a draft")
+    #expect(try backend.pictures(for: kept).files.pictures(at: .newPost).count == 1)
 
     // Added again, it starts empty.
     _ = try backend.makeSync(account: gone, settings: SyncSettings())
     backend.currentAccount = gone
     #expect(try backend.drafts(for: gone).draft(at: .newPost, account: gone) == nil)
+    #expect(try backend.pictures(for: gone).files.places().isEmpty)
+  }
+
+  private func addPicture(to place: DraftPlace, of account: PublicKey, in backend: LiveAccountBackend) throws {
+    let (files, picture) = (try backend.pictures(for: account).files, try FixturePictures.pick(1).get())
+    try files.write(picture, at: place)
+    try files.save([DraftPicture(picture)], at: place)
+  }
+
+  /// A draft of pictures alone is lost with the account like any other, so the question before that counts it.
+  @Test func aDraftWithoutATextCounts() async throws {
+    defer { files.cleanUp() }
+    let backend = try backend()
+    let account = alice.publicKey
+    let answered = DraftPlace.reply(to: try #require(EventID(hex: String(repeating: "7", count: 64))))
+    try backend.drafts(for: account).saveDraft("a draft", at: .newPost, account: account)
+    for place in [.newPost, answered] { try addPicture(to: place, of: account, in: backend) }
+    #expect(await backend.entry(for: account).drafts == 2)
   }
 
   @Test func aKeychainThatRefusesDeletesNothing() throws {
@@ -128,8 +154,9 @@ struct LiveAccountListTests {
   /// The app ended between taking the account off the list and deleting its files.
   @Test func theNextLaunchDeletesWhatACrashLeft() throws {
     defer { files.cleanUp() }
-    _ = try backend()
+    let first = try backend()
     try Data().write(to: files.directory.appending(path: "\(bob.publicKey.hex).sqlite-journal"))
+    try addPicture(to: .newPost, of: bob.publicKey, in: first)
     let defaults = try #require(UserDefaults(suiteName: files.suite))
     defaults.set([alice.publicKey.hex], forKey: LiveAccountBackend.confirmedAccountsKey)
     defaults.set(alice.publicKey.hex, forKey: LiveAccountBackend.currentAccountKey)

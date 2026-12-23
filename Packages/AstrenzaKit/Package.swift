@@ -235,6 +235,22 @@ var targets: [Target] = [
   ]
 #endif
 
+// Pictures for a post: redrawn on the device, kept with the draft and uploaded to a Blossom server. ImageIO, CryptoKit
+// and the loader make it Apple-only (R2).
+#if !os(Linux)
+  products += [
+    .library(name: "Pictures", targets: ["Pictures"])
+  ]
+  targets += [
+    .target(
+      name: "Pictures",
+      dependencies: ["Compose", "ContentParser", "HTTPFetch", "NostrKit", "Store", "SyncCore"]),
+    .testTarget(
+      name: "PicturesTests",
+      dependencies: ["Pictures", "Compose", "HTTPFetch", "NostrCrypto", "NostrKit", "NostrTestSupport", "Store"]),
+  ]
+#endif
+
 // The accounts' private keys. The Keychain code compiles for iOS only: package tests run on a developer's Mac and must
 // not reach its keychain, so the app's unit tests cover it in the simulator (decision 0006).
 #if !os(Linux)

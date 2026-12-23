@@ -63,6 +63,9 @@ final class AccountRecordsUITests: XCTestCase {
       field.typeText("\(relay)\n")
       XCTAssertTrue(app.staticTexts[relay].waitForExistence(timeout: 5))
     }
+    // The tab's second tap leaves the screen, and loses nothing that is not saved yet.
+    openRelays(app)
+    XCTAssertTrue(app.staticTexts["wss://relay.example.org"].waitForExistence(timeout: 5))
     save.tap()
     XCTAssertTrue(save.wait(for: \.isEnabled, toEqual: false, timeout: 10))
     attach(app, "relays-saved")

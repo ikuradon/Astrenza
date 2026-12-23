@@ -68,6 +68,8 @@ struct OutboxWork {
   /// The lookups of relay lists, and the entry each is for.
   var lists = ProfileLookups(kind: RelayLists.relayListKind, prefix: "outbox-lists-")
   var listsFor: [Int: EventID] = [:]
+  /// The relays a relay list of the account is still to be sent to, as the pool was told (`updateOwnRelays`).
+  var listGoesTo: Set<RelayURL> = []
 }
 
 // What the account wrote (decision 0002, "Outbox"): `PublishPlanner` picks the relays and `OutboxMachine` decides what
@@ -131,9 +133,11 @@ extension Sync {
       defer { outboxWork.running = nil }
       await restoreOutbox()
       do {
-        let input = try await take(event)
+        let left = writeRelays()
+        let taken = try await take(event)
+        let copies = await copyRecords(after: event.event, leaving: left)
         answer(call)
-        if let input { await feedOutbox(input) }
+        for input in [taken].compactMap(\.self) + copies { await feedOutbox(input) }
         if let record = AccountRecord(rawValue: event.event.kind) { await recordChanged(record) }
       } catch {
         answer(call, .failure(error))
@@ -248,6 +252,8 @@ extension Sync {
     // Without a snapshot nobody told the pool yet, and the account's own relays would be refused their AUTH.
     await updateOwnRelays(moving: stored)
     if !stored.isEmpty { await feedOutbox(.restored(stored)) }
+    // The run that took a new relay list may have ended before it got to this.
+    await moveOutbox()
   }
 
   /// Feeds the input, then what its commands found, once all of them ran: before any session closes and before any other
@@ -263,6 +269,7 @@ extension Sync {
     }
     guard !stopped else { return }
     state.outbox = outbox.entries.mapValues(OutboxItem.init)
+    await ownRelaysFollowOutbox()
     await releaseQuerySessions()
     answerSenders()
   }
@@ -377,13 +384,6 @@ extension Sync {
     guard let id = outboxWork.listsFor.removeValue(forKey: lookup), let entry = outbox.entries[id], outbox.online
     else { return nil }
     return .planned(id, plannedRelays(of: entry))
-  }
-
-  /// The relays the stored lists name for the entry now, with those it has.
-  func plannedRelays(of entry: OutboxEntry) -> [RelayURL] {
-    let lists = (try? relayLists(of: [account] + PublishPlanner.people(of: entry.event))) ?? []
-    return PublishPlanner.relays(
-      for: entry.event, lists: lists, keeping: entry.relays.map(\.relay), indexes: indexRelays)
   }
 
   private func peopleWithoutList(_ event: Event, lists: [Event]) -> [PublicKey] {

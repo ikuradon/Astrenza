@@ -2,6 +2,7 @@ import AccountKeys
 import AstrenzaCore
 import Foundation
 import NostrKit
+import Pictures
 import RelayPool
 import Resolvers
 import Store
@@ -99,7 +100,9 @@ final class LiveAccountBackend: AccountBackend {
   }
 
   func entry(for account: PublicKey) async -> AccountListEntry {
-    let (keys, store) = (keys, try? store(for: account))
+    let (keys, store, files) = (
+      keys, try? store(for: account), DraftPictureFiles(directory: pictureDirectory(of: account))
+    )
     return await Task.detached {
       var entry = AccountListEntry(account: account, canWrite: (try? keys.hasKey(for: account)) ?? false)
       guard let store else { return entry }
@@ -109,7 +112,9 @@ final class LiveAccountBackend: AccountBackend {
       let written = (try? store.outbox(account: account)) ?? []
       entry.waiting = written.count { $0.status == .waiting }
       entry.failed = written.count { $0.status == .failed }
-      entry.drafts = (try? store.draftCount(account: account)) ?? 0
+      // A draft of pictures alone has no text in the store.
+      let withoutText = files.places().count { (try? store.draft(at: $0, account: account)) == nil }
+      entry.drafts = ((try? store.draftCount(account: account)) ?? 0) + withoutText
       return entry
     }.value
   }
@@ -137,6 +142,7 @@ final class LiveAccountBackend: AccountBackend {
       try? FileManager.default.removeItem(
         at: directory.appending(path: "\(account.hex).sqlite\(suffix)", directoryHint: .notDirectory))
     }
+    try? FileManager.default.removeItem(at: pictureDirectory(of: account))
   }
 
   func resolve(_ entry: String) async throws(AccountEntry.Failure) -> PublicKey {
@@ -171,6 +177,22 @@ final class LiveAccountBackend: AccountBackend {
 
   func mentionMarks(for account: PublicKey) throws -> any MentionMarkStore { try store(for: account) }
 
+  /// Opening the store first refuses an account that was removed, and keeps the directory out of backups.
+  func pictures(for account: PublicKey) throws -> PostPictures {
+    let store = try store(for: account)
+    let directory = pictureDirectory(of: account)
+    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+    return PostPictures(files: DraftPictureFiles(directory: directory), setting: store, uploader: .app) {
+      await ImageCache.app.store($0, for: $1)
+    }
+  }
+
+  private func pictureDirectory(of account: PublicKey) -> URL {
+    directory.appending(path: account.hex + Self.pictureSuffix, directoryHint: .isDirectory)
+  }
+
+  private static let pictureSuffix = ".pictures"
+
   func networkPaths() -> AsyncStream<NetworkPathStatus> {
     paths.statuses()
   }
@@ -191,16 +213,18 @@ final class LiveAccountBackend: AccountBackend {
     return store
   }
 
-  /// The stores, with their journals, of the accounts not on the list. Only files named for a key are touched.
+  /// The stores, with their journals, and the pictures of the accounts not on the list. Only files named for a key are
+  /// touched.
   private func removeUnconfirmedStores() {
     let names = (try? FileManager.default.contentsOfDirectory(atPath: directory.path(percentEncoded: false))) ?? []
     let listed = Set(accounts.map(\.hex))
     for name in names {
       let hex = String(name.prefix(64))
-      guard name.dropFirst(64).hasPrefix(".sqlite"), PublicKey(hex: hex)?.hex == hex, !listed.contains(hex) else {
-        continue
-      }
-      try? FileManager.default.removeItem(at: directory.appending(path: name, directoryHint: .notDirectory))
+      let suffix = name.dropFirst(64)
+      guard suffix.hasPrefix(".sqlite") || suffix == Self.pictureSuffix, PublicKey(hex: hex)?.hex == hex,
+        !listed.contains(hex)
+      else { continue }
+      try? FileManager.default.removeItem(at: directory.appending(path: name))
     }
   }
 }

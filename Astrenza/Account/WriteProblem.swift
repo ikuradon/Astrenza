@@ -1,5 +1,6 @@
 import Compose
 import Foundation
+import Pictures
 import RelayCore
 import SyncCore
 
@@ -16,9 +17,26 @@ enum WriteProblem: Error, Hashable {
   /// Too few of the account's relays said what its newest profile, follow list or relay list is; those that did not
   /// answer.
   case newestUnknown(AccountRecord, silent: [RelayURL])
+  /// A picture was not added to the post, or not kept with its draft.
+  case picture(PictureProblem)
+  case pictureNotKept
+  /// Its file is not on this device any more.
+  case pictureGone
+  /// No relay said whether the account has a list of picture servers of its own.
+  case pictureServerUnknown
+  /// The pictures would go to another server than the composer said. It says so now, and the next tap means that one.
+  case pictureServerChanged(to: String)
+  /// A picture did not reach the server, so nothing was posted.
+  case notUploaded(PictureUploadProblem, server: String)
 
-  /// Settings hold what is missing.
-  var isForSettings: Bool { self == .readOnly || self == .noWriteRelays }
+  /// Settings hold what is missing: the key, or relays that answer.
+  var isForSettings: Bool {
+    switch self {
+    case .readOnly, .noWriteRelays: true
+    case .newestUnknown(let record, let silent): record != .relays && !silent.isEmpty
+    default: false
+    }
+  }
 
   var title: String { self == .readOnly ? "Read-only account" : "Nothing was sent" }
 
@@ -34,7 +52,15 @@ enum WriteProblem: Error, Hashable {
     case .notReady: "The app is still busy with this account. Try again in a moment."
     case .newestUnknown(let record, let silent):
       "Your relays did not say what your newest \(Self.name(record)) is, so it was not changed."
-        + Self.noAnswer(from: silent) + " Try again later."
+        + Self.noAnswer(from: silent) + " Try again later"
+        + (isForSettings ? ", or change your relays in Settings, under Your relays, if they are gone." : ".")
+    case .picture(let problem): problem.message
+    case .pictureNotKept: "There is no room on this device to keep the picture. It was left out."
+    case .pictureGone: "A picture is not on this device any more. Remove it and add it again."
+    case .pictureServerUnknown: "Your relays did not say which picture server you use. Try again."
+    case .pictureServerChanged(let name):
+      "Your pictures go to \(name) now. Tap Post again to send them there."
+    case .notUploaded(let problem, let server): problem.message(server) + " Nothing was posted."
     }
   }
 
@@ -56,7 +82,7 @@ enum WriteProblem: Error, Hashable {
   private static func message(_ refusal: ComposeRefusal) -> String {
     switch refusal {
     case .empty: "There is no text to post."
-    case .containsPrivateKey: "The text contains a private key. It was not posted."
+    case .containsPrivateKey: "The text or a description contains a private key. It was not posted."
     case .tooLong: "The text is too long to post."
     case .unsupportedKind: "This kind of post cannot be answered yet."
     case .protected: "Its author does not allow this post to be reposted."

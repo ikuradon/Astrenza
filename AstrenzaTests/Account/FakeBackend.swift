@@ -83,6 +83,9 @@ final class FakeBackend: AccountBackend {
     return muted
   }
 
+  let pictures = FixturePictures(name: "FakeBackend-\(UUID().uuidString)")
+  func pictures(for account: PublicKey) throws -> PostPictures { try pictures.pictures(of: account) }
+
   let marks = MemoryMentionMarks()
   func mentionMarks(for account: PublicKey) throws -> any MentionMarkStore { marks }
 

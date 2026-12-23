@@ -81,6 +81,63 @@ struct QuoteDraftTests {
   }
 }
 
+struct PictureDraftTests {
+  static let hash = String(repeating: "ab", count: 32)
+
+  private func picture(_ name: String, alt: String = "") -> UploadedPicture {
+    UploadedPicture(
+      url: "https://cdn.example.com/\(name)", mediaType: "image/jpeg", sha256: Self.hash, width: 2048, height: 1536,
+      alt: alt)
+  }
+
+  private func imeta(_ name: String, _ more: String...) -> NostrKit.Tag {
+    Tag(["imeta", "url https://cdn.example.com/\(name)", "m image/jpeg", "x \(Self.hash)", "dim 2048x1536"] + more)
+  }
+
+  /// The addresses stand under the text, each described by its `imeta`; the app itself shows the post as pictures only.
+  @Test func aPostNamesItsPicturesUnderItsText() throws {
+    let pictures = [picture("1.jpg", alt: "A hill\nin the rain"), picture("2", alt: " ")]
+    let draft = try EventDraft.note("look #x", pictures: pictures, createdAt: now)
+    #expect(draft.content == "look #x\nhttps://cdn.example.com/1.jpg\nhttps://cdn.example.com/2")
+    #expect(draft.tags == [["t", "x"], imeta("1.jpg", "alt A hill\nin the rain"), imeta("2")])
+    let post = try #require(HomePost(event: signed(draft)))
+    #expect(post.text == "look #x")
+    guard case .media(let shown) = post.body else {
+      Issue.record("the pictures are not shown")
+      return
+    }
+    #expect(shown.map(\.alt) == ["A hill\nin the rain", nil])
+    #expect(try EventDraft.note(" \n", pictures: [picture("2")], createdAt: now).content == "https://cdn.example.com/2")
+  }
+
+  @Test func aReplyAndAQuoteTakePicturesToo() throws {
+    let other = note(alice)
+    let reply = try EventDraft.reply("", pictures: [picture("1")], to: other, by: me.publicKey, createdAt: now)
+    #expect(reply.content == "https://cdn.example.com/1" && reply.tags.last == imeta("1"))
+    #expect(reply.tags.first?.name == "e")
+    let quote = try EventDraft.quote("so", pictures: [picture("1")], of: other, by: me.publicKey, createdAt: now)
+    let address = NostrURI.address(of: other.id, author: alice.publicKey, kind: 1, seenOn: [])
+    #expect(quote.content == "so\nhttps://cdn.example.com/1\n\(address)" && quote.tags.last == imeta("1"))
+  }
+
+  @Test func aPrivateKeyInADescriptionIsRefused() {
+    let alt = "nsec1vl029mgpspedva04g90vltkh6fvh240zqtv9k0t9af8935ke9laqsnlfe5"
+    #expect(throws: ComposeRefusal.containsPrivateKey) {
+      try EventDraft.note("look", pictures: [picture("1.jpg", alt: alt)], createdAt: now)
+    }
+  }
+
+  /// One server, one file and a few minutes: whoever gets hold of it can do nothing else with it.
+  @Test func anUploadIsAllowedForOneFileOnOneServerOnly() {
+    let draft = EventDraft.uploadAuthorization(sha256: Self.hash, host: "Pictures.example.com", now: now)
+    #expect(draft.kind == 24_242 && !draft.content.isEmpty && draft.createdAt < now)
+    #expect(
+      draft.tags == [
+        ["t", "upload"], ["x", Self.hash], ["expiration", "\(now + 300)"], ["server", "pictures.example.com"],
+      ])
+  }
+}
+
 struct FollowListDraftTests {
   /// Whatever another app wrote into the list stays: the list is replaced as a whole.
   @Test func oneFollowChangesNothingElseInTheList() throws {

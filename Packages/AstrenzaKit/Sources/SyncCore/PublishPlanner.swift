@@ -37,13 +37,14 @@ public enum PublishPlanner {
   public static func relays(
     for event: Event, lists: [Event], keeping: [RelayURL] = [], reachingPeople: Bool = true, indexes: [RelayURL] = []
   ) -> [RelayURL] {
-    let own = writeRelays(of: event.pubkey, lists: lists)
+    let own = writeRelays(of: event.pubkey, lists: lists).prefix(relayLimit)
     if event.kind == RelayLists.relayListKind {
       let new = writeRelays(of: event.pubkey, lists: [event])
-      return RouteDiscovery.unique(new.prefix(relayLimit) + indexes + own.prefix(relayLimit) + keeping)
+      return RouteDiscovery.unique(new.prefix(relayLimit) + indexes + own + keeping)
     }
-    let first = AccountRecord(rawValue: event.kind) == nil ? own : own + indexes
-    var chosen = Array(RouteDiscovery.unique(first + keeping).prefix(relayLimit))
+    // The index relays beside the limit: a long list of write relays must not leave them out.
+    let indexes = AccountRecord(rawValue: event.kind) == nil ? [] : indexes
+    var chosen = Array(RouteDiscovery.unique(own + indexes + keeping).prefix(relayLimit + indexes.count))
     guard reachingPeople else { return chosen }
     let newest = RouteDiscovery.newest(lists, kind: RelayLists.relayListKind)
     let candidates = people(of: event).map { person in

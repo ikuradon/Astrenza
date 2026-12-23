@@ -103,5 +103,7 @@ struct PublishPlannerTests {
     let relays = PublishPlanner.relays(
       for: profile, lists: [Self.own(), Self.reads(0)], indexes: BootstrapRelays.indexes)
     #expect(relays == [RelayURL(Self.url("own-0"))] + BootstrapRelays.indexes)
+    let many = PublishPlanner.relays(for: profile, lists: [Self.own(25)], indexes: BootstrapRelays.indexes)
+    #expect(many.count == 22 && many.suffix(2) == BootstrapRelays.indexes[...], "a long list left the index relays out")
   }
 }

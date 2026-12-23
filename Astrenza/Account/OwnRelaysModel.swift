@@ -36,6 +36,8 @@ final class OwnRelaysModel {
   }
 
   var hasChanges: Bool { relays != shown }
+  /// Something is lost by leaving, an address that was typed and not added too.
+  var isEdited: Bool { hasChanges || hasTypedRelay }
   /// An address that was typed and not added counts: Save adds it.
   var canSave: Bool { !isSaving && (hasTypedRelay || hasChanges && listProblem == nil) }
   var hasTypedRelay: Bool { !newRelay.allSatisfy(\.isWhitespace) }

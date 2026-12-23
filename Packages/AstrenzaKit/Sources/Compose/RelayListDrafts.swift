@@ -41,7 +41,7 @@ public enum OwnRelays {
   public static func entry(
     _ address: String, addedTo relays: [RelayListEntry]
   ) throws(Refusal) -> RelayListEntry {
-    guard !DraftTags.containsPrivateKey(address) else { throw .containsPrivateKey }
+    guard !DraftTags.containsPrivateKeyPiece(inAddress: address) else { throw .containsPrivateKey }
     guard let relay = RouteDiscovery.usableRelay(address), relay.string.hasPrefix("wss://") else { throw .unusable }
     guard !BootstrapRelays.isIndex(relay) else { throw .index }
     let entry = RelayListEntry(url: relay.string, read: true, write: true)

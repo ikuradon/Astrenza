@@ -72,6 +72,20 @@ struct ProfileDraftTests {
     }
   }
 
+  /// A key that lost its end is still one: it is refused where it would be published. "nsec1" alone is a word.
+  @Test func aDamagedPrivateKeyIsWrittenIntoNoField() {
+    let damaged = String(key.prefix(30))
+    for field in ProfileFields.Field.allCases {
+      let fields = Self.edited(ProfileFields(), [field: "Mine: \(damaged)"])
+      #expect(fields.problem(with: field) == .containsPrivateKey, "\(field)")
+      #expect(throws: ComposeRefusal.containsPrivateKey, "\(field)") {
+        try EventDraft.profile(nil, edited: fields, from: ProfileFields(), createdAt: now)
+      }
+    }
+    let about = Self.edited(ProfileFields(), [.about: "Never post your nsec1qqqq", .website: "nsec1qqqq"])
+    #expect(about.problem(with: .about) == nil && about.problem(with: .website) == .containsPrivateKey)
+  }
+
   struct Entry: Sendable {
     let field: ProfileFields.Field
     let text: String
@@ -87,6 +101,7 @@ struct ProfileDraftTests {
     Entry(field: .website, text: ""),
     Entry(field: .nip05, text: "me@example.com"),
     Entry(field: .nip05, text: "me at example", problem: .notAnAddress),
+    Entry(field: .nip05, text: "example.com", problem: .notAnAddress),
     Entry(field: .lightning, text: "me+tips@example.com"),
     Entry(field: .lightning, text: "example.com", problem: .notAnAddress),
     Entry(field: .name, text: String(repeating: "n", count: 100)),
@@ -173,7 +188,8 @@ struct RelayListDraftTests {
     for (address, refusal) in [
       ("ws://relay.example.com", OwnRelays.Refusal.unusable), (refused("10.0.0.1"), .unusable),
       ("relay.example.com", .unusable), ("wss://purplepag.es", .index), ("WSS://Relay.Example.com/a", .listed),
-      (Self.url(key), .containsPrivateKey),
+      (Self.url(key), .containsPrivateKey), (String(key.prefix(12)), .containsPrivateKey),
+      ("nostr:" + key.dropLast(), .containsPrivateKey),
     ] {
       #expect(throws: refusal, "\(address)") { try OwnRelays.entry(address, addedTo: relays) }
     }

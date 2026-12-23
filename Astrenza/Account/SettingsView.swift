@@ -14,7 +14,7 @@ struct SettingsView: View {
       NotSentSection(writer: model.session.writer)
       PrivateKeySection(writer: model.session.writer)
       Section {
-        NavigationLink("Your relays") { OwnRelaysView(writer: model.session.writer) }
+        NavigationLink("Your relays") { OwnRelaysView(model: model.ownRelays) }
           .accessibilityIdentifier("settings.ownRelays")
       } footer: {
         Text("Where you post, and where others reach you. Every app you use reads this list.")
@@ -40,6 +40,10 @@ struct SettingsView: View {
           .accessibilityIdentifier("settings.tabs")
         NavigationLink("Mutes") { MutesView(writer: model.session.writer) }
           .accessibilityIdentifier("settings.mutes")
+        if model.session.writer.canWrite {
+          NavigationLink("Picture server") { PictureServerView(writer: model.session.writer) }
+            .accessibilityIdentifier("settings.pictureServer")
+        }
         NavigationLink("Relay diagnostics") { DiagnosticsView(session: model.session) }
       }
     }

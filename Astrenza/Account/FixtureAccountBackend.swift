@@ -32,6 +32,7 @@ import TimelineSources
   /// The first of its relays searches; in `account-no-search` none does.
   /// The reading position is kept in memory, or with `-AstrenzaFixturePositions fresh` (a new file) or `kept` (the file
   /// of the launch before) in the account store's tables in a file, as the app keeps it: a relaunch restores it.
+  /// Its pictures go to a server in memory; `FixturePictures` says how one gets into the composer.
   /// The NIP-05 address `reader@example.com` names the fixture account; any other address is unknown.
   @MainActor
   final class FixtureAccountBackend: AccountBackend {
@@ -48,6 +49,7 @@ import TimelineSources
     private let texts = MemoryComposerDrafts()
     private let muted = MemoryDeviceMutes()
     private let marks = MemoryMentionMarks()
+    private let pictures = FixturePictures()
     private var saved: [PublicKey: SyncSettings] = [:]
     let lifecycle: any ApplicationLifecycleSource = FixtureLifecycle()
     private let holdsDiscovery: Bool
@@ -136,6 +138,7 @@ import TimelineSources
       texts.removeAll(of: account)
       muted.removeAll(of: account)
       marks.removeAll(of: account)
+      pictures.removeAll(of: account)
     }
 
     func resolve(_ entry: String) async throws(AccountEntry.Failure) -> PublicKey {
@@ -182,6 +185,7 @@ import TimelineSources
     func drafts(for account: PublicKey) throws -> any ComposerDrafts { texts }
     func mutes(for account: PublicKey) throws -> any DeviceMutes { muted }
     func mentionMarks(for account: PublicKey) throws -> any MentionMarkStore { marks }
+    func pictures(for account: PublicKey) throws -> PostPictures { try pictures.pictures(of: account) }
 
     func discardUnconfirmed(_ account: PublicKey) {}
 

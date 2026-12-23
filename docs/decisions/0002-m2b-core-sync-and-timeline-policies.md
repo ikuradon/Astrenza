@@ -217,6 +217,9 @@ Read-only npub accounts (M2b) have no signer, so AUTH cannot complete: the state
   because the usual media hosts send to their CDN (without it none of their pictures showed): the loader reads the
   target from the answer and asks for it as for a new URL, with the HTTPS and host checks above, in the same deadline.
   NIP-05 (which forbids redirects) and NIP-11 documents follow none.
+  A picture of a post is uploaded by the same loader (`HTTPSUpload`, a `PUT`) under the same checks: no
+  redirect is followed, the server's answer is read up to 64 KiB, and the deadline is 120 s, because the file is up to
+  5 MB and the network may be slow.
   Errors carry no text. Images decode as thumbnails sized for the box that shows them (ImageIO), never the full image:
   an image drawn to fill a square box (an avatar) is decoded so that its shorter side covers the box, since fitting
   its longer side into the box would leave filling to scale it up, and its longer side is at most 4 times the box's
@@ -417,10 +420,15 @@ How an event the account wrote gets to the relays (spec, "Writing", W6). `Publis
 - **What the account says of itself** (`AccountRecord`: its profile, follow list and relay list) goes to its own write
   relays and to the index relays, and to nobody its tags name. A relay list needs no list before it: it goes to the write
   relays it names, to the index relays and to the write relays of the stored list, where others would go on reading the
-  old one. Those stay the account's own for AUTH while the new list is on its way there. Each is replaced as a whole, so
-  the app asks for the newest one first (`Sync.newest`) and writes nothing without an answer.
+  old one. Each of those stays the account's own for AUTH until it took or refused the new list. The index relays come on
+  top of the limit of 20. Each record is replaced as a whole, so the app asks for the newest one first (`Sync.newest`)
+  and writes nothing without an answer. An answer the store could not write is none.
 - **After a new relay list** a discovery in the background moves Home and Mentions to it, and every event no relay took
-  yet gets the new write relays beside those it has.
+  yet gets the new write relays beside those it has: at once, and again when a run restores the outbox, since the one
+  that took the list may have ended first. The stored profile and follow list get entries of their own for the write
+  relays the list added, stored before `publish` returns; the events go as they were signed. A relay that has them
+  already stands in the entry as `taken`: it counts as sent, so it is never listed as unsent, and Discard cannot delete
+  the event.
 - **Lists the store lacks** are asked from the index relays once per event, for 5 seconds. The account's own relays do
   not wait for it.
 - **Each relay is tried on its own.** `OK true` and `duplicate:` are done. `blocked:`, `invalid:`, `restricted:`, `pow:`,
