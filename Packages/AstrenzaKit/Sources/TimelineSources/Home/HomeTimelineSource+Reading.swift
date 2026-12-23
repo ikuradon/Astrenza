@@ -197,6 +197,7 @@ extension HomeTimelineSource {
   /// a fallback's hold. A removal of the fallback's row (the row below takes its place), an offset change the user did
   /// not make (an inset change) and a scripted scroll keep it: the user still has not read anything.
   public func restoredReferenceEnded(_ reason: RestoredReferenceEnd) {
+    if reason.isUsers { profile?.moved = true }
     if reason.isUsers || mutant == .heldClearedByAnyEnd { releaseHeldPosition() }
   }
 

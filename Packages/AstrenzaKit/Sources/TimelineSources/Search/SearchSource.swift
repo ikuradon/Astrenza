@@ -67,17 +67,6 @@ public final class SearchSource: PostRowsSource {
     if !update.resolved.isEmpty { windowChanged() }
   }
 
-  /// What the rules now are asked about: every note that shows.
-  public var muteRequest: HomeMuteRequest {
-    HomeMuteRequest(rules: mutes, held: materializer.heldNotes, hidden: [], returnsMuted: false)
-  }
-
-  /// A post muted after it showed dims where it is.
-  public func receive(_ answer: HomeMuteAnswer) {
-    let before = materializer
-    _ = materializer.judged(answer.muted, among: answer.judged) { before.post($0) }
-  }
-
   // MARK: People
 
   public func appeared(_ person: PublicKey) {

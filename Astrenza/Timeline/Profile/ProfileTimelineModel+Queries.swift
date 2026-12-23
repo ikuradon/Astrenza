@@ -66,6 +66,8 @@ extension ProfileTimelineModel {
   func pulled() async {
     for list in lists where list !== shown { await list.pullMutes() }
     for list in lists { list.setHoles(holes, again: true) }
+    // A mute that ended, or began, may have changed which one shows.
+    await readPins()
     Task { await runLists() }
     if newestRunning {
       await withCheckedContinuation { newestWaiters.append($0) }
@@ -79,6 +81,8 @@ extension ProfileTimelineModel {
   func runLists() async {
     guard let sync, let feed, let author, await ended(Self.listsSpec(author), on: sync) != nil, self.feed === feed
     else { return }
+    // Not waited for: a pinned post may be asked for by its id.
+    Task { await readPins(lookingUp: true) }
     let stored = (try? await feed.lists()) ?? []
     ResolverDisplay.shared.lookedUp([author], found: stored.contains { $0.kind == 0 } ? [author] : [])
     let relays = QueryPlanner.writeRelays(of: author, lists: stored)

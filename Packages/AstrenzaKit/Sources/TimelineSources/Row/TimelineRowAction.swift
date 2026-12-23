@@ -15,4 +15,6 @@ public enum TimelineRowAction: Hashable, Sendable {
   case expandBio(Bool)
   /// A profile header's list tab.
   case showTab(ProfileListTab)
+  /// The line under a profile's pinned post: the other pinned ones.
+  case showPins
 }

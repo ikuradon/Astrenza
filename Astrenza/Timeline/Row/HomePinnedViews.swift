@@ -1,0 +1,45 @@
+import SwiftUI
+import TimelineSources
+
+/// The line above a profile's pinned post, as high as a repost's (`HomeRepostStrip`).
+struct HomePinnedStrip: View {
+  @ScaledMetric(relativeTo: .footnote) private var height = TimelineLayoutPolicy.repostStripHeight
+  @ScaledMetric(relativeTo: .body) private var column = TimelineLayoutPolicy.avatarSize
+
+  var body: some View {
+    HStack(spacing: 10) {
+      Image(systemName: "pin.fill").font(.footnote).frame(width: column, alignment: .trailing)
+      Text("Pinned").font(.footnote.weight(.semibold)).lineLimit(1)
+    }
+    .foregroundStyle(.secondary)
+    .frame(height: height)
+    .accessibilityElement(children: .ignore)
+    .accessibilityLabel("Pinned")
+    .accessibilityIdentifier("row.pinned")
+  }
+}
+
+/// The line under it that opens the other pinned posts: there only while there are some (`HomePinLayout`).
+struct HomeMorePins: View {
+  let count: Int
+  @ScaledMetric(relativeTo: .body) private var column = TimelineLayoutPolicy.avatarSize
+  @Environment(\.timelineRowActions) private var actions
+
+  var body: some View {
+    Button {
+      actions.perform(.showPins)
+    } label: {
+      HStack(spacing: 6) {
+        Text("\(count) more pinned").lineLimit(1)
+        Image(systemName: "chevron.forward").imageScale(.small)
+      }
+      .font(.subheadline)
+      .foregroundStyle(.tint)
+      .padding(.leading, column + 10)
+      .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+      .contentShape(.rect)
+    }
+    .buttonStyle(.plain)
+    .accessibilityIdentifier("row.morePins")
+  }
+}

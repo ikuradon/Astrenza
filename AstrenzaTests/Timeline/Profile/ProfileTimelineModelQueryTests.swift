@@ -161,7 +161,7 @@ struct ProfileTimelineModelQueryTests {
     defer { task.cancel() }
     let lists = try #require(await sync.queries.map(\.spec).first { !$0.kinds.contains(1) })
     #expect(lists.authors == [alice])
-    #expect(lists.kinds.sorted() == [0, 3, 10_002])
+    #expect(lists.kinds.sorted() == [0, 3, 10_001, 10_002])
     #expect(lists.pages == 1)
     #expect(!lists.recordsCoverage, "the lists query records coverage")
   }

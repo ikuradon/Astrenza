@@ -63,6 +63,9 @@ public struct ProfileListState {
   var bioRequest: ProfileBioChange?
   /// The end row's load fills a list that showed no post when it began (`HomeTimelineSource.beginEndFill()`).
   public internal(set) var endFill: ProfileEndFill?
+  /// The reader has touched or scrolled the list: until then the profile is still opening, and a pinned post goes in
+  /// at once.
+  var moved = false
   /// Where a tap in the header or on the end row goes (the profile's model).
   public var actions: ((ProfileListAction) -> Void)?
 
@@ -102,6 +105,8 @@ enum ProfileBioChange: Hashable, Sendable {
 public enum ProfileListAction: Hashable, Sendable {
   case expandBio(Bool)
   case showTab(ProfileListTab)
+  /// The pinned posts behind the one shown.
+  case showPins
   case loadOlder
   /// The reader came near a stretch whose posts may be missing.
   case loadHole(ClosedRange<Int64>)

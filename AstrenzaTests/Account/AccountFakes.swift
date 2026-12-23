@@ -127,11 +127,16 @@ actor FakeSync: AccountSync {
     heldFills = []
   }
 
-  /// The note lookups asked for, with whether a tap allowed the full plan; every note fails.
+  /// The note lookups asked for, with whether a tap allowed the full plan; every note but `heldNotes` fails.
   private(set) var noteLookups: [(ids: [EventID], tapped: Bool)] = []
+  var heldNotes: [Event] = []
   func lookUpNotes(_ ids: [EventID], hints: [EventID: NoteHints], tapped: Bool) -> NoteLookupResult {
     noteLookups.append((ids, tapped))
-    return NoteLookupResult(failed: Set(ids))
+    let held = heldNotes.filter { ids.contains($0.id) }
+    answerStore?.add(held)
+    if !held.isEmpty { store(held) }
+    let found = Set(held.map(\.id))
+    return NoteLookupResult(found: found, failed: Set(ids).subtracting(found))
   }
 
   /// The authors whose profiles were asked for, one entry a lookup, and the profiles the relays hold.

@@ -8,9 +8,9 @@ import StoreCore
 /// coverage proves, and the context of every batch. It keeps the authors whose stored profile it already read, so a
 /// batch does not read them again.
 public actor ProfileFeed {
-  private let store: any EventStore & Sendable
-  private let subject: PostListSubject
-  private var mutes: MuteRules
+  let store: any EventStore & Sendable
+  let subject: PostListSubject
+  private(set) var mutes: MuteRules
   private var knownProfiles: Set<PublicKey> = []
 
   static let pageLimit = 100

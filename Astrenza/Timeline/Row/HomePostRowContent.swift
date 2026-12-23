@@ -11,7 +11,7 @@ import TimelineSpikeKit
 /// height until that note is stored (`HomeRepostPlaceholder`). The note's arrival, and its deletion after it showed, are
 /// declared height changes of the row (`HomeRowLayout.repost`). A muted post is one line (`HomeMutedRow`), or dims at the
 /// height it has when it was muted after it showed. In Mentions a reaction and a repost have a row of their own
-/// (`HomeActivityRow`).
+/// (`HomeActivityRow`). A profile's pinned post is drawn as a reposted one, between "Pinned" and the way to the others.
 struct HomePostRowContent: View {
   let post: HomePost
 
@@ -28,13 +28,14 @@ struct HomePostRowContent: View {
       HomeActivityRow(post: post, activity: activity)
     } else if case .repost(_, let targetAuthor, let target) = post.body {
       VStack(alignment: .leading, spacing: TimelineLayoutPolicy.repostStripSpacing) {
-        HomeRepostStrip(post: post)
+        if post.morePins == nil { HomeRepostStrip(post: post) } else { HomePinnedStrip() }
         if let target {
           HomePostBlock(post: target, row: post.id)
         } else {
           HomeRepostPlaceholder(
             content: .repost(post, targetAuthor: targetAuthor, mobileData: ResolverDisplay.shared.mobileData))
         }
+        if let more = post.morePins, more > 0 { HomeMorePins(count: more) }
       }
     } else {
       HomePostBlock(post: post, row: post.id)

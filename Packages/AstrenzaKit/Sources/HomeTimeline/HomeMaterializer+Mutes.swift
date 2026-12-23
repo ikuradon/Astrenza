@@ -122,12 +122,10 @@ extension HomeMaterializer {
   /// A muted post without a row goes: it is no accepted post any more. Not `removed`, which is for good.
   mutating func hide(_ id: EventID) -> HomeOrder? {
     guard leaves(id), let post = posts.removeValue(forKey: id) else { return nil }
-    hidden[id] = HomeHiddenPost(post)
+    // The pinned post's row is no post that was read.
+    if id != Self.pinRow { hidden[id] = HomeHiddenPost(post) }
     if let index = order.firstIndex(of: post.order) { order.remove(at: index) }
-    for note in [post.card?.id, post.repostedPost?.card?.id].compactMap(\.self) {
-      waitingCards[note]?.remove(id)
-      if waitingCards[note]?.isEmpty == true { waitingCards[note] = nil }
-    }
+    stopWaiting(post)
     return post.order
   }
 

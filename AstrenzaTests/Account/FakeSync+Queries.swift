@@ -83,6 +83,7 @@ extension FakeSync {
   func setHoldRefreshes(_ hold: Bool) { holdRefreshes = hold }
   func setPostAnswers(_ answers: [QueryAnswer]) { postAnswers = answers }
   func setOtherAnswers(_ answers: [QueryAnswer]) { otherAnswers = answers }
+  func setHeldNotes(_ notes: [Event]) { heldNotes = notes }
   func setRelayPosts(_ posts: [Event]) { relayPosts = posts }
   func setSearchFinds(_ finds: [[Event]]) { searchFinds = finds }
   func setAnswerStore(_ store: RecordingStore) { answerStore = store }

@@ -121,6 +121,21 @@ of the post is not listed as a reply.
 Header image, avatar, name, NIP-05 mark, a bio of up to four lines with "more", and the follow count. Below it "Posts"
 and "With replies". Opened from any avatar or name, and as a tab for the account itself.
 
+- The newest post the person pinned (NIP-51, kind 10001) stands above "Posts", marked "Pinned", a full post like the
+  others. It stays in its own place among them too. With more than one, "N more pinned" under it opens the others in a
+  list of their own, the newest pin first.
+- Only posts by the person themselves are shown. A pinned post that is not found takes no room and is not mentioned.
+- What is stored shows at once. The list of the pins is asked for with the person's profile, and a post the device lacks
+  by its id, like a quoted one, once for each opening and pull.
+- The app does not pin anything itself.
+
+**Chosen here:** the last entry of the list is the newest pin, as NIP-51 has it, and an entry named twice counts once. Of
+a long list the 21 newest are looked at: the one above the posts and up to 20 behind it. "N more" counts those that can
+be shown. A pinned post that arrives after the reader touched the profile waits until its place is off screen or for a
+pull, so nothing they read moves; before that it goes in at once. A pinned post its author deleted makes way for the next
+one. A muted one is left out, and on the profile of somebody muted it is one line, like their other posts. The list
+behind "N more pinned" follows the profile and has no pull of its own.
+
 ### Relays and data
 
 - Reads each person's posts from the relays they write to (outbox), 20 relays at most, 8 on mobile data.
@@ -677,8 +692,7 @@ In this order unless daily use says otherwise. Each starts from a short look at 
    columns.
 5. **Own relays only**, a mode that reads everything from the account's own relays and nothing else.
 6. **Ideas to research first:** an image proxy the user can host (compression per network, sizes, blurhash, link
-   previews), on-device spam and language detection, Negentropy and COUNT to sync faster, pinned
-   posts on profiles.
+   previews), on-device spam and language detection, Negentropy and COUNT to sync faster.
 
 Not in v1: iPad columns, long-form posts, communities, push notifications through a server, comments (kind 1111),
 picture posts (kind 20), generic reposts (kind 16).
