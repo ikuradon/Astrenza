@@ -34,12 +34,15 @@ final class AccountSession {
   @ObservationIgnored private(set) var stopped = false
   /// The link pages and picture sizes its lists learned: Home, its rebuilds and every profile start from them.
   @ObservationIgnored let links = HomeLinkMemory()
+  /// What the account reacted to and reposted, for the action buttons of every list and a post's detail.
+  let ownActivity: OwnActivityModel
   /// Counts restarts: a restart that resumes after a newer one began, or after `stop()`, does nothing more.
   @ObservationIgnored private var restarts = 0
 
   init(account: PublicKey, backend: any AccountBackend) throws {
     self.account = account
     self.backend = backend
+    ownActivity = OwnActivityModel(account: account)
     let settings = backend.settings(for: account)
     self.settings = settings
     sync = try backend.makeSync(account: account, settings: settings)
@@ -192,8 +195,19 @@ final class AccountSession {
     guard wantsHome, !homeStarted, !stopped, state.discovery.phase == .finished else { return }
     homeStarted = true
     followsChanges = state.discovery.followsChanges
+    let sync = sync
+    await followOwnActivity(sync)
+    guard isCurrent(sync) else { return }
     await sync.startHome()
     homeStarts += 1
+  }
+
+  /// The action buttons follow what the account does, from before the home sync stores anything. A store that cannot be
+  /// opened is said on Home, which reads the same one.
+  private func followOwnActivity(_ sync: any AccountSync) async {
+    let events = await sync.storedEventsCountingMarks().events
+    guard isCurrent(sync), let store = try? backend.timelineStore(for: account) else { return }
+    tasks.append(Task { [ownActivity] in await ownActivity.follow(store: store, events: events) })
   }
 }
 

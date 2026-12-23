@@ -1,0 +1,141 @@
+import NostrKit
+import NostrTestSupport
+import Observation
+import StoreCore
+import Testing
+
+@testable import TimelineSources
+
+/// What the action buttons show of the account's own reactions and reposts (spec W3, W4).
+struct OwnActivityTests {
+  typealias Fix = HomeFixtures
+  let me = Fix.key(1)
+  let bob = Fix.key(2)
+  let post = Fix.event(Fix.key(2), 100)
+  let root = Fix.event(Fix.key(3), 90)
+
+  private func reaction(_ second: Int64, content: String = "+", to targets: [EventID]? = nil) -> Event {
+    Fix.event(me, second, kind: 7, tags: (targets ?? [post.id]).map { ["e", $0.hex] }, content: content)
+  }
+
+  private func repost(_ second: Int64, kind: Int = 6) -> Event {
+    Fix.event(me, second, kind: kind, tags: [["e", post.id.hex], ["k", "30023"]])
+  }
+
+  @Test func aReactionFillsTheHeartOfTheLastPostItNames() {
+    var activity = OwnActivity(account: me)
+    let liked = reaction(200, to: [root.id, post.id])
+    #expect(activity.apply([liked]) == [post.id])
+    #expect(activity.isReacted(post.id) && !activity.isReacted(root.id))
+    #expect(!activity.isReposted(post.id))
+    #expect(activity.reactions(to: post.id) == [liked.id])
+  }
+
+  @Test(arguments: [("", true), ("\u{1F919}", true), (":wave:", true), ("-", false)])
+  func onlyADislikeFillsNoHeart(content: String, isHeart: Bool) {
+    var activity = OwnActivity(account: me)
+    activity.apply([reaction(200, content: content)])
+    #expect(activity.isReacted(post.id) == isHeart)
+  }
+
+  @Test(arguments: [6, 16])
+  func aRepostOfEitherKindShowsAsDone(kind: Int) {
+    var activity = OwnActivity(account: me)
+    let shared = repost(200, kind: kind)
+    activity.apply([shared])
+    #expect(activity.isReposted(post.id) && !activity.isReacted(post.id))
+    #expect(activity.reposts(of: post.id) == [shared.id])
+  }
+
+  @Test func onlyTheAccountsEventsCount() {
+    var activity = OwnActivity(account: me)
+    let mine = reaction(200)
+    let theirs = Fix.event(bob, 201, kind: 7, tags: [["e", root.id.hex]], content: "+")
+    #expect(activity.apply([mine, theirs, Fix.deletion(bob, 300, of: [mine.id])]) == [post.id])
+    #expect(activity.isReacted(post.id) && !activity.isReacted(root.id))
+  }
+
+  /// A deletion takes back what it names, also when it is stored first; a reaction made again fills the heart again.
+  @Test(arguments: [false, true])
+  func aDeletionTakesTheReactionBack(deletionFirst: Bool) {
+    var activity = OwnActivity(account: me)
+    let liked = reaction(200)
+    let shared = repost(201)
+    let deletion = Fix.deletion(me, 300, of: [liked.id])
+    for event in deletionFirst ? [deletion, liked, shared] : [liked, shared, deletion] { activity.apply([event]) }
+    #expect(!activity.isReacted(post.id) && activity.isReposted(post.id))
+    #expect(activity.reactions(to: post.id).isEmpty)
+    let again = reaction(400)
+    activity.apply([again])
+    #expect(activity.isReacted(post.id) && activity.reactions(to: post.id) == [again.id])
+  }
+
+  /// Another client may have reacted a second time: one deletion has to name both.
+  @Test func theHeartStaysUntilEveryReactionIsTakenBack() {
+    var activity = OwnActivity(account: me)
+    let both = [reaction(200), reaction(201)]
+    activity.apply(both)
+    #expect(Set(activity.reactions(to: post.id)) == Set(both.map(\.id)))
+    activity.apply([Fix.deletion(me, 300, of: [both[0].id])])
+    #expect(activity.isReacted(post.id))
+    activity.apply([Fix.deletion(me, 301, of: [both[1].id])])
+    #expect(!activity.isReacted(post.id))
+  }
+}
+
+/// The observable holder the action bars read.
+@MainActor @Suite(.hangCap)
+struct OwnActivityModelTests {
+  typealias Fix = HomeFixtures
+  let me = Fix.key(1)
+
+  private func like(_ post: Event, _ second: Int64) -> Event {
+    Fix.event(me, second, kind: 7, tags: [["e", post.id.hex]], content: "+")
+  }
+
+  /// Hundreds of rows read their post's answer: one tap may draw one of them again.
+  @Test func aReactionIsSeenByTheReadersOfItsPostOnly() {
+    let model = OwnActivityModel(account: me)
+    let posts = (0..<300).map { Fix.event(Fix.key(2), Int64($0)) }
+    let drawn = Drawn()
+    for post in posts {
+      withObservationTracking {
+        _ = model.isReacted(post.id)
+        _ = model.isReposted(post.id)
+      } onChange: {
+        MainActor.assumeIsolated { drawn.posts.append(post.id) }
+      }
+    }
+    model.apply([like(posts[7], 1_000)])
+    #expect(drawn.posts == [posts[7].id])
+    #expect(model.isReacted(posts[7].id) && !model.isReacted(posts[8].id))
+    #expect(!model.isReposted(posts[7].id))
+  }
+
+  /// What the store holds, what is stored while it is read, and what is stored later; a tap applied before the read
+  /// ended stays.
+  @Test func itReadsTheStoreAndFollowsWhatIsStored() async throws {
+    let signer = TestSigner(label: "own-activity-me")
+    let posts = (0..<5).map { Fix.event(Fix.key(2), Int64($0)) }
+    let likes = posts.map { signer.sign(createdAt: 1_000, kind: 7, tags: [["e", $0.id.hex]], content: "+") }
+    let back = signer.sign(createdAt: 2_000, kind: 5, tags: [["e", likes[1].id.hex]], content: "")
+    var store = InMemoryStore()
+    _ = store.insert(likes[0...1].compactMap(VerifiedEvent.init(verifying:)), from: nil)
+    let model = OwnActivityModel(account: signer.publicKey)
+    #expect(!model.isReacted(posts[0].id))
+    model.apply([likes[4]])
+    let (events, feed) = AsyncStream.makeStream(of: [Event].self)
+    feed.yield([likes[2]])
+    let following = Task { [store] in await model.follow(store: store, events: events) }
+    feed.yield([])
+    feed.yield([back, likes[3]])
+    feed.finish()
+    await following.value
+    #expect(posts.map { model.isReacted($0.id) } == [true, false, true, true, true])
+  }
+
+  @MainActor
+  final class Drawn {
+    var posts: [EventID] = []
+  }
+}

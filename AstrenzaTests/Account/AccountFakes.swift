@@ -189,7 +189,8 @@ actor FakeSync: AccountSync {
     for subscriber in storedSubscribers { subscriber.yield(events) }
   }
 
-  var storedSubscriberCount: Int { storedSubscribers.count }
+  /// The timelines that follow the stored events: the first subscriber is the session's own activity.
+  var storedSubscriberCount: Int { max(0, storedSubscribers.count - 1) }
   func stop() { calls.append("stop") }
   func setNetworkPath(_ status: NetworkPathStatus) {
     paths.append(status)
