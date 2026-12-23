@@ -49,6 +49,23 @@ struct SyncShellRetentionTests {
     #expect(await bed.state.notes.contains(.retention(evicted: 1, shrunkCoverage: 0, sweptRelayRecords: 1)))
   }
 
+  /// The account's own notes, reposts, reactions and deletions stay, also under a policy that does not name it: Home and
+  /// the action buttons show them from the store alone.
+  @Test func theAccountsOwnEventsAreNeverEvicted() async throws {
+    let old = Fix.now - 30 * 86_400
+    let other = Fix.authors[0].sign(createdAt: old, kind: 1, content: "old")
+    let own = [1, 5, 6, 7, 16].map {
+      Fix.account.sign(createdAt: old, kind: $0, tags: [["e", other.id.hex]], content: "")
+    }
+    let bed = try SyncWorld.make()
+    _ = try bed.store.ingest([other] + own, from: nil)
+    await bed.discoverAndStart()
+    await bed.sync.requestRetention(RetentionPolicy(before: Fix.now - 86_400, accounts: []))
+    await bed.settle()
+    #expect(try bed.store.event(id: other.id) == nil)
+    #expect(try own.allSatisfy { try bed.store.event(id: $0.id) != nil })
+  }
+
   @Test func anUndecodableCoverageShapeIsListedInTheNotes() async throws {
     let bed = try SyncWorld.make()
     let stranger = TestSigner(label: "shell-stranger")

@@ -112,7 +112,8 @@ struct DiscoveryRefetchTests {
     #expect(asked.count == 40 && Set(asked) == Set(follows.map(\.publicKey)))
     // Every part was answered (empty: unchanged), so no later step asks for them.
     #expect(followees.count == 3, "no later step")
-    #expect(try #require(run.result).routes.count == 40)
+    let routes = try #require(run.result).routes
+    #expect(follows.allSatisfy { routes[$0.publicKey]?.source == .relayList })
   }
 
   /// Review r1 F2: a stored version at the last second must not overflow `since`.

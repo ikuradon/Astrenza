@@ -11,8 +11,9 @@ extension SyncMachine {
   /// Where the home timeline's gaps start, newest first over every author the plan routes, reachable or not (the
   /// authors the gap report does not list for another reason): each author's start (`gapLowerBounds`, else the
   /// window's start). A profile's deep coverage moves only its author's start, and an author's relays going down
-  /// changes no start, so neither moves it; it changes within a run only when the plan's routes change. Nil before the
-  /// start and when the plan routes no followed author.
+  /// changes no start, so neither moves it; it changes within a run only when the plan's routes change. The account's own
+  /// posts do not move it either; read alone, they start at the window. Nil before the start and when the plan routes
+  /// nobody.
   public var homeFloor: Int64? {
     guard account != nil else { return nil }
     let bounds = gapLowerBounds()
@@ -23,7 +24,7 @@ extension SyncMachine {
       }
       if endMutant == .floorFollowsProfile { return routed.map { bounds[$0] ?? windowStart }.min() }
     #endif
-    return routed.map { bounds[$0] ?? windowStart }.max()
+    return routed.map { bounds[$0] ?? windowStart }.max() ?? plan.ownAuthor.map { _ in windowStart }
   }
 
   /// A slice runs or waits (it is not a gap the user loads: `isFillingGap` leaves it out).

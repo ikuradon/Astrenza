@@ -30,7 +30,7 @@ public struct DiscoverySnapshot: Hashable, Sendable {
     case otherVersion(Int)
     case otherAccount
     /// Not what this code writes (a key that does not parse, a follow listed twice or without its route, a route of an
-    /// author not followed, an unknown route source): nothing of it is trusted.
+    /// author neither followed nor the account, an unknown route source): nothing of it is trusted.
     case malformed(String)
 
     public var description: String {
@@ -85,7 +85,8 @@ public struct DiscoverySnapshot: Hashable, Sendable {
   /// Reads a stored snapshot for the account. Its relays pass today's rules as discovery's do: an address the route
   /// rule (`RouteDiscovery.usableRelay`) refuses, or an index relay, is dropped, and a route left with no relay takes
   /// the bootstrap route, the router's last step. A bootstrap route takes `bootstrap` as configured now, so a changed
-  /// bootstrap list applies at once. Anything else that is wrong makes it unusable.
+  /// bootstrap list applies at once. Anything else that is wrong makes it unusable. A snapshot written before Home showed
+  /// the account's own posts has no route for them: they are read once the discovery in the background found it.
   public static func decode(
     _ data: Data, account: PublicKey, bootstrap: [RelayURL]
   ) -> Result<DiscoverySnapshot, Problem> {
@@ -96,8 +97,9 @@ public struct DiscoverySnapshot: Hashable, Sendable {
     guard stored.account == account.hex else { return .failure(.otherAccount) }
     do throws(Problem) {
       let follows = try keys(stored.follows)
-      let routes = try routes(stored.routes, of: Set(follows), fallback: BootstrapRelays.fallback(bootstrap))
-      guard routes.count == follows.count else { throw .malformed("a follow without a route") }
+      let routes = try routes(
+        stored.routes, of: Set(follows).union([account]), fallback: BootstrapRelays.fallback(bootstrap))
+      guard follows.allSatisfy({ routes[$0] != nil }) else { throw .malformed("a follow without a route") }
       var result = DiscoveryResult(account: account)
       result.follows = follows
       result.routes = routes
@@ -118,14 +120,14 @@ public struct DiscoverySnapshot: Hashable, Sendable {
     }
   }
 
-  /// One route per follow, with its relays through today's rules; a bootstrap route, or one left with no relay, reads
-  /// `fallback`.
+  /// One route per author (the follows and the account), with its relays through today's rules; a bootstrap route, or
+  /// one left with no relay, reads `fallback`.
   private static func routes(
-    _ stored: [StoredRoute], of follows: Set<PublicKey>, fallback: [RelayURL]
+    _ stored: [StoredRoute], of authors: Set<PublicKey>, fallback: [RelayURL]
   ) throws(Problem) -> [PublicKey: AuthorRoute] {
     var routes: [PublicKey: AuthorRoute] = [:]
     for route in stored {
-      guard let author = PublicKey(hex: route.author), author.hex == route.author, follows.contains(author) else {
+      guard let author = PublicKey(hex: route.author), author.hex == route.author, authors.contains(author) else {
         throw .malformed("a route of an author not followed")
       }
       guard routes[author] == nil else { throw .malformed("an author with two routes") }

@@ -275,13 +275,13 @@ enum SyncFixtures {
     return FakeRelay(config: config, events: events)
   }
 
-  /// The account's kind 0, 3 (following `follows`) and 10002 (reading `own`).
+  /// The account's kind 0, 3 (following `follows`) and 10002 (reading and writing `own`).
   static func accountEvents(follows: [TestSigner]) -> [Event] {
     [
       account.sign(
         createdAt: now - 5000, kind: 0, content: #"{"name":"shell","picture":"https://example.com/avatar.png"}"#),
       account.sign(createdAt: now - 5000, kind: 3, tags: follows.map { ["p", $0.publicKey.hex] }, content: ""),
-      account.sign(createdAt: now - 5000, kind: 10_002, tags: [["r", own.string, "read"]], content: ""),
+      account.sign(createdAt: now - 5000, kind: 10_002, tags: [["r", own.string]], content: ""),
     ]
   }
 

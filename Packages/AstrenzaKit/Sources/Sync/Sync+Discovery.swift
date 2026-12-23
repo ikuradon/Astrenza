@@ -275,7 +275,7 @@ extension Sync {
     use(result, finishedAt: unixNow, source: .discovery)
     guard !old.readsLike(result) else { return }
     state.discovery.changes += 1
-    if Set(old.follows) != Set(result.follows) { state.discovery.followsChanges += 1 }
+    if Set(old.homeAuthors) != Set(result.homeAuthors) { state.discovery.followsChanges += 1 }
     guard let machine, homeRuns else { return }
     let known = Set(machine.routes.values.flatMap(\.relays)).union(machine.ownReadRelays)
     let relays = Set(result.routes.values.flatMap(\.relays)).union(result.ownReadRelays).subtracting(known)
