@@ -97,8 +97,8 @@ empty place of a quote card the quoted post's.
 The text a planet is drawn from is the public key in hexadecimal digits, in lower case: stellarid takes any text and
 says nothing about keys. The avatar is the middle of its picture, the planet and a rim of the sky around it, since moons
 and rings are lost at this size. The colour also stands while the profile is on its way, and gives way to the planet
-when no relay has one. On mobile data an avatar that waits for a tap keeps its colour under the icon, and one without a
-tap of its own shows the planet. Planets are kept in memory only.
+once a relay answered that it has none; while nobody answers, it stays. On mobile data an avatar that waits for a tap
+keeps its colour under the icon, and one without a tap of its own shows the planet. Planets are kept in memory only.
 
 ### Post detail
 

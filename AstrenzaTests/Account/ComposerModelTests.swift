@@ -1,14 +1,18 @@
 import NostrKit
 import NostrTestSupport
+import ResolverCore
+import Resolvers
 import Store
+import SwiftUI
 import Sync
 import Testing
 import TimelineSources
+import UIKit
 
 @testable import Astrenza
 
 /// The composer's text (docs/spec.md, W1, W2 and W7): kept until it is posted, and posted once.
-@MainActor
+@MainActor @Suite(.hangCap)
 struct ComposerModelTests {
   static let signer = AccountWriterTests.signer
   static let post = AccountWriterTests.post
@@ -74,6 +78,38 @@ struct ComposerModelTests {
     await model.post()
     let reply = try #require(await sync.published.first)
     #expect(reply.tags(named: "e").map(\.value) == [Self.post.id.hex])
+  }
+
+  /// Nothing is stored about the account: its avatar is its planet once that is known, not the colour that stands while
+  /// a profile may come.
+  @Test func anAccountWithoutAProfileHasItsPlanet() async throws {
+    let model = open(.newPost, try await writer())
+    let account = Self.signer.publicKey
+    #expect(!ResolverDisplay().standsIn(for: account, model.profile))
+    await model.readSurroundings()
+    #expect(ResolverDisplay().standsIn(for: account, model.profile))
+  }
+
+  /// No list draws the account's picture any more, and the sheet shows it all the same.
+  @Test func theComposerLoadsTheAccountsPictureItself() async throws {
+    let display = ResolverDisplay.shared
+    let saved = display.images
+    defer { display.images = saved }
+    display.images = nil
+    let picture = "https://media.example.com/composer.png"
+    ImageCache.app.keep(HomeResolverLayoutTests.picture(width: 240, height: 240), for: picture, .avatar)
+    let writer = try await writer()
+    backend.timelineStore = FixtureEventStore([
+      Self.signer.sign(createdAt: 1, kind: 0, content: #"{"picture":"\#(picture)"}"#)
+    ])
+    let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+    let window = UIWindow(windowScene: scene)
+    window.frame = CGRect(x: 0, y: 0, width: 370, height: 500)
+    window.rootViewController = UIHostingController(rootView: ComposerView(writer: writer, place: .newPost))
+    window.isHidden = false
+    defer { window.isHidden = true }
+    await eventually { HomeLatePictureTests.showsThePicture(window) }
+    #expect(HomeLatePictureTests.showsThePicture(window))
   }
 
   @Test func aQuoteShowsItsPostAndHasADraftOfItsOwn() async throws {

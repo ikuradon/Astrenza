@@ -27,4 +27,15 @@ struct PlanetTests {
       #expect(Array(bytes[from..<(from + 3)]) == Array(avatar.pixels[pixel..<(pixel + 3)]))
     }
   }
+
+  /// A profile names any string as its picture: none of them is somebody's planet.
+  @Test func noPictureStringReachesAPlanet() async throws {
+    let cache = ImageCache(pixelSizes: [:], directory: nil) { _, _ -> Data? in nil }
+    let person = TestSigner(label: "planet").publicKey
+    _ = try #require(await cache.drawPlanet(of: person))
+    for picture in ["stellarid:\(person.hex)", person.hex] {
+      #expect(cache.image(picture, .avatar) == nil)
+      #expect(await cache.loadOutcome(picture, .avatar) == .refused)
+    }
+  }
 }

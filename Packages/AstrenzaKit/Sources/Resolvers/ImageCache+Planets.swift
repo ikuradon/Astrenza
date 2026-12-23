@@ -2,21 +2,18 @@ import CoreGraphics
 import Foundation
 import HTTPFetch
 import NostrKit
-import ResolverCore
 import Stellarid
 
 /// The planets of people without a picture (`Stellarid`), drawn from their public key and kept in memory among the
 /// pictures. Not on the disk: one is drawn again in two thousandths of a second.
 extension ImageCache {
   /// The planet, if it is drawn already.
-  public func planet(of person: PublicKey) -> DecodedImage? { image(Self.planetName(person), .avatar) }
+  public func planet(of person: PublicKey) -> DecodedImage? { image(.planet(person)) }
 
   /// Draws the planet off the main actor, one after another, unless it is drawn already.
   public func drawPlanet(of person: PublicKey) async -> DecodedImage? {
     await PlanetPainter.shared.draw(person, in: self)
   }
-
-  fileprivate static func planetName(_ person: PublicKey) -> String { "stellarid:\(person.hex)" }
 }
 
 private actor PlanetPainter {
@@ -26,7 +23,7 @@ private actor PlanetPainter {
     if let drawn = cache.planet(of: person) { return drawn }
     guard let image = Self.image(of: Stellarid.avatar(of: person.hex)) else { return nil }
     let planet = DecodedImage(cgImage: image)
-    cache.keep(planet, for: ImageCache.planetName(person), .avatar)
+    cache.keep(planet, .planet(person))
     return planet
   }
 

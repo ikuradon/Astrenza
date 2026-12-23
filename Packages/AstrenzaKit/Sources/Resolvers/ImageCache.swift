@@ -1,6 +1,7 @@
 import CryptoKit
 import Foundation
 import HTTPFetch
+import NostrKit
 import ResolverCore
 import Synchronization
 
@@ -14,9 +15,11 @@ import Synchronization
 ///   is not backed up), one file per URL named by its SHA-256, trimmed to 80 % of `diskCapacity` past it, oldest used
 ///   first. Bytes that do not decode are never written.
 public final class ImageCache: Sendable {
-  public struct Key: Hashable, Sendable {
-    public let url: String
-    public let use: ImageUse
+  /// What a thumbnail draws. A person's planet has a kind of its own: a profile names any string as its picture, and none
+  /// may reach somebody's planet.
+  enum Key: Hashable {
+    case picture(String, ImageUse)
+    case planet(PublicKey)
   }
 
   /// Bytes of decoded pixels kept in memory.
@@ -113,9 +116,9 @@ public final class ImageCache: Sendable {
   }
 
   /// The thumbnail in memory, if it is there.
-  public func image(_ url: String, _ use: ImageUse) -> DecodedImage? {
-    memory.withLock { $0.value(for: Key(url: url, use: use)) }
-  }
+  public func image(_ url: String, _ use: ImageUse) -> DecodedImage? { image(.picture(url, use)) }
+
+  func image(_ key: Key) -> DecodedImage? { memory.withLock { $0.value(for: key) } }
 
   /// Makes the thumbnail ready in memory: from memory, else from disk, else downloaded. False when it cannot be had
   /// (not a loadable URL, the download failed, or the bytes are not an image).
@@ -132,8 +135,8 @@ public final class ImageCache: Sendable {
   }
 
   private func outcome(_ url: String, _ use: ImageUse, mayDownload: Bool) async -> Outcome {
-    let key = Key(url: url, use: use)
-    if memory.withLock({ $0.value(for: key) }) != nil { return .ready }
+    let key = Key.picture(url, use)
+    if image(key) != nil { return .ready }
     guard let parsed = URL(string: url), let loadable = PublicHTTPSLoader.loadableURL(parsed) else { return .refused }
     let size = pixelSizes[use] ?? 256
     if let data = await disk?.data(for: url), let image = Self.decode(data, use, side: size) {
@@ -168,13 +171,13 @@ public final class ImageCache: Sendable {
   /// Puts a decoded thumbnail in memory as the picture of `url` for `use` (pictures made on the device: tests, the
   /// synthetic timelines).
   public func keep(_ image: DecodedImage, for url: String, _ use: ImageUse) {
-    keep(image, Key(url: url, use: use))
+    keep(image, .picture(url, use))
   }
 
   /// Keeps on the disk the bytes this device put at `url` itself, so they are not downloaded to be shown.
   public func store(_ data: Data, for url: String) async { await disk?.store(data, for: url) }
 
-  private func keep(_ image: DecodedImage, _ key: Key) {
+  func keep(_ image: DecodedImage, _ key: Key) {
     let cost = max(1, image.pixelWidth * image.pixelHeight * 4)
     memory.withLock { $0.insert(image, for: key, cost: cost) }
   }

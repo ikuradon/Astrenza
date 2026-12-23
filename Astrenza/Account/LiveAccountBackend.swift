@@ -79,10 +79,9 @@ final class LiveAccountBackend: AccountBackend {
   ) -> Resolvers.Environment {
     Resolvers.Environment(
       lookUpProfiles: { [sync] authors in
-        let found = await sync.lookUpProfiles(authors)
-        // One cut off by the end of the sync says nothing.
-        if !Task.isCancelled { await ResolverDisplay.shared.lookedUp(authors, found: found) }
-        return found
+        let result = await sync.lookUpProfiles(authors)
+        await ResolverDisplay.shared.lookedUp(result)
+        return result.found
       },
       lookUpNotes: { [sync] ids, hints, tapped in await sync.lookUpNotes(ids, hints: hints, tapped: tapped) },
       nip05: nip05, images: .app, previews: previews, memory: .app,

@@ -79,12 +79,16 @@ extension ProfileTimelineModel {
   /// The author's lists. When the relay list they store names other write relays than before, the newest posts are
   /// asked again: the relays covered already page only their newest page.
   func runLists() async {
-    guard let sync, let feed, let author, await ended(Self.listsSpec(author), on: sync) != nil, self.feed === feed
+    guard let sync, let feed, let author, let end = await ended(Self.listsSpec(author), on: sync), self.feed === feed
     else { return }
     // Not waited for: a pinned post may be asked for by its id.
     Task { await readPins(lookingUp: true) }
     let stored = (try? await feed.lists()) ?? []
-    ResolverDisplay.shared.lookedUp([author], found: stored.contains { $0.kind == 0 } ? [author] : [])
+    if stored.contains(where: { $0.kind == 0 }) {
+      ResolverDisplay.shared.lookedUp(ProfileLookupResult(found: [author]))
+    } else if end == .complete {
+      ResolverDisplay.shared.lookedUp(ProfileLookupResult(notFound: [author]))
+    }
     let relays = QueryPlanner.writeRelays(of: author, lists: stored)
     guard relays != writeRelays, self.feed === feed else { return }
     writeRelays = relays

@@ -43,7 +43,7 @@ struct HomeLatePictureTests {
   }
 
   /// Whether enough of what `window` draws has the colour of `HomeResolverLayoutTests.picture`.
-  private static func showsThePicture(_ window: UIWindow) -> Bool {
+  static func showsThePicture(_ window: UIWindow) -> Bool {
     window.layoutIfNeeded()
     let (width, height) = (Int(window.bounds.width), Int(window.bounds.height))
     let format = UIGraphicsImageRendererFormat()

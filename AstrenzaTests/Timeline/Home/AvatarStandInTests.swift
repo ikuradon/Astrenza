@@ -1,6 +1,7 @@
 import HomeTimeline
 import NostrKit
 import Resolvers
+import SyncCore
 import Testing
 
 @testable import Astrenza
@@ -25,9 +26,11 @@ struct AvatarStandInTests {
     display.ended(avatar: url, .ready)
     #expect(!display.standsIn(for: person, named))
 
-    display.lookedUp([person], found: [])
-    #expect(display.standsIn(for: person, nil), "no relay has their profile")
-    display.lookedUp([person], found: [person])
+    display.lookedUp(ProfileLookupResult())
+    #expect(!display.standsIn(for: person, nil), "nobody answered")
+    display.lookedUp(ProfileLookupResult(notFound: [person]))
+    #expect(display.standsIn(for: person, nil), "a relay has no profile of them")
+    display.lookedUp(ProfileLookupResult(found: [person]))
     #expect(!display.standsIn(for: person, nil))
   }
 

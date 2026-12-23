@@ -68,9 +68,9 @@ final class MessagePeople {
     asked.subtract(missing)
     nameless.formUnion(missing)
     guard let sync else { return }
-    let found = await sync.lookUpProfiles(missing)
-    await read(Array(found))
-    ResolverDisplay.shared.lookedUp(missing, found: found)
+    let result = await sync.lookUpProfiles(missing)
+    await read(Array(result.found))
+    ResolverDisplay.shared.lookedUp(result)
   }
 
   /// The relays can be asked: also for those shown before.

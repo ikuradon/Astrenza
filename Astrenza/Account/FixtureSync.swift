@@ -218,7 +218,7 @@ import TimelineSources
     }
 
     func homeAuthors() -> [PublicKey]? { state.discovery.phase == .finished ? follows + [account] : nil }
-    func lookUpProfiles(_ authors: [PublicKey]) -> Set<PublicKey> { [] }
+    func lookUpProfiles(_ authors: [PublicKey]) -> ProfileLookupResult { ProfileLookupResult(notFound: Set(authors)) }
 
     /// The store holds every fixture post already: what it lacks, no relay has.
     func lookUpNotes(_ ids: [EventID], hints: [EventID: NoteHints], tapped: Bool) -> NoteLookupResult {

@@ -5,6 +5,7 @@ import RelayPool
 import ResolverCore
 import Resolvers
 import SwiftUI
+import SyncCore
 import TimelineSources
 
 extension PublicImageLoader {
@@ -62,7 +63,7 @@ final class ResolverDisplay {
   /// (`TimelineRowActions`).
   var mobileData = false
 
-  /// The avatars that could not be loaded, those mobile data mode holds back, and the people no profile was found of.
+  /// The avatars that could not be loaded, those mobile data mode holds back, and the people a relay has no profile of.
   private var failed: Set<String> = []
   private var held: Set<String> = []
   private var unknown: Set<PublicKey> = []
@@ -84,11 +85,10 @@ final class ResolverDisplay {
     if held.contains(url) != holds { held.formSymmetricDifference([url]) }
   }
 
-  /// Profiles were looked up, or read after they were asked for. One may be found later.
-  func lookedUp(_ people: some Sequence<PublicKey>, found: Set<PublicKey>) {
-    let missing = Set(people).subtracting(found)
-    if !missing.isSubset(of: unknown) { unknown.formUnion(missing) }
-    if !unknown.isDisjoint(with: found) { unknown.subtract(found) }
+  /// Profiles were looked up. One not found may be found later, and one nobody answered about stays as it was.
+  func lookedUp(_ result: ProfileLookupResult) {
+    if !result.notFound.isSubset(of: unknown) { unknown.formUnion(result.notFound) }
+    if !unknown.isDisjoint(with: result.found) { unknown.subtract(result.found) }
   }
 }
 

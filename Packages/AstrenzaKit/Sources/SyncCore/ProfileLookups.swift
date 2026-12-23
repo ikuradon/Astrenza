@@ -2,6 +2,20 @@ import AstrenzaCore
 import NostrKit
 import RelayCore
 
+/// How a kind 0 lookup ended for the authors it asked for. One in neither set: nobody answered (no relay to ask, a
+/// refusal, the deadline), which says nothing about their profile.
+public struct ProfileLookupResult: Hashable, Sendable {
+  /// The store holds their profile.
+  public var found: Set<PublicKey>
+  /// It does not, and a relay answered (EOSE) without it.
+  public var notFound: Set<PublicKey>
+
+  public init(found: Set<PublicKey> = [], notFound: Set<PublicKey> = []) {
+    self.found = found
+    self.notFound = notFound
+  }
+}
+
 /// The resolvers' kind 0 lookups (decision 0002, "Resolvers"): which relays are asked for which authors, and when a
 /// lookup ended. Pure (R1); the sync shell submits the requests and feeds back their ends. What the relays send is
 /// verified and written to the store like any event, and reaches the timeline through the store's feed.
@@ -25,6 +39,9 @@ public struct ProfileLookups: Hashable, Sendable {
   public private(set) var running: [Int: Set<RequestID>] = [:]
   private var lookupOf: [RequestID: Int] = [:]
   private var relayOf: [RequestID: RelayURL] = [:]
+  private var authorsOf: [RequestID: [PublicKey]] = [:]
+  /// The authors a relay answered about, by lookup, until they are taken (`takeAnswered(_:)`).
+  private var answered: [Int: Set<PublicKey>] = [:]
   private var nextLookup = 0
   private var nextRequest = 0
   private let kind: Int
@@ -69,6 +86,7 @@ public struct ProfileLookups: Hashable, Sendable {
       let id = RequestID("\(prefix)\(nextRequest)")
       lookupOf[id] = nextLookup
       relayOf[id] = relay
+      authorsOf[id] = authors
       let filter = Filter(authors: authors, kinds: [kind], limit: authors.count)
       requests.append((relay, RequestSpec(id: id, mode: .fetch, filters: [filter])))
     }
@@ -77,10 +95,12 @@ public struct ProfileLookups: Hashable, Sendable {
   }
 
   /// A request ended (an answer, a refusal, a timeout, or the relay could not take it): the lookup it belongs to, when
-  /// that ended with it.
-  public mutating func finished(_ id: RequestID) -> Int? {
+  /// that ended with it. `answered`: with EOSE, so the relay said all it has of its authors (`takeAnswered(_:)`).
+  public mutating func finished(_ id: RequestID, answered: Bool = false) -> Int? {
     relayOf[id] = nil
+    let authors = authorsOf.removeValue(forKey: id) ?? []
     guard let lookup = lookupOf.removeValue(forKey: id), var requests = running[lookup] else { return nil }
+    if answered { self.answered[lookup, default: []].formUnion(authors) }
     requests.remove(id)
     guard requests.isEmpty else {
       running[lookup] = requests
@@ -90,6 +110,9 @@ public struct ProfileLookups: Hashable, Sendable {
     return lookup
   }
 
+  /// The authors at least one relay answered about in a lookup that ended.
+  public mutating func takeAnswered(_ lookup: Int) -> Set<PublicKey> { answered.removeValue(forKey: lookup) ?? [] }
+
   public func isRunning(_ lookup: Int) -> Bool { running[lookup] != nil }
 
   /// The lookup reached its deadline: it ends, and returns its requests still running, to cancel (by id order).
@@ -97,6 +120,7 @@ public struct ProfileLookups: Hashable, Sendable {
     guard let requests = running.removeValue(forKey: lookup) else { return [] }
     return requests.sorted { $0.raw < $1.raw }.compactMap { id in
       lookupOf[id] = nil
+      authorsOf[id] = nil
       return relayOf.removeValue(forKey: id).map { ($0, id) }
     }
   }

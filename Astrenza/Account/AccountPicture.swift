@@ -61,6 +61,28 @@ struct AccountPicture: View {
   }
 }
 
+/// Somebody's avatar on a sheet: no list's resolvers load its picture there, and the cache may have dropped it since a
+/// list or the account menu did, so it loads it itself.
+struct SheetAvatar: View {
+  let author: PublicKey
+  let profile: HomeProfile?
+  let size: CGFloat
+  @State private var pictures = AccountPictures()
+
+  private struct Wanted: Hashable {
+    let picture: String?
+    let mayDownload: Bool
+  }
+
+  var body: some View {
+    let wanted = Wanted(picture: profile?.picture, mayDownload: !ResolverDisplay.shared.mobileData)
+    HomeAvatarCircle(author: author, profile: profile, picturesReady: pictures.ready, size: size, pictures: pictures)
+      .task(id: wanted) {
+        if let picture = wanted.picture { pictures.load([picture], mayDownload: wanted.mayDownload) }
+      }
+  }
+}
+
 /// An account of this device as a row shows it: its picture, its name, and its key under the name.
 struct AccountLabel: View {
   let entry: AccountListEntry
