@@ -165,15 +165,16 @@ Every change that moves rows goes through the container's batches. The rules (de
 - **Links in a post's text are links of its attributed text inside a plain button** (`HomePostText`): SwiftUI gives a
   tap on a link to the `OpenURLAction` and any other tap to the button, so neither needs a gesture. The empty places of
   a post are a plain button behind it (`HomePostBlock`), never a tap on the row, which would also take the taps on the
-  disabled action buttons.
+  action buttons.
 - **No gesture APIs anywhere in the app outside `Timeline/Probe`:** recognizers, `.onTapGesture`, `.gesture`,
-  `.contextMenu`, `.swipeActions`, drag and drop, and views that bring their own (`.textSelection`, a `ScrollView`
-  other than the naive list, `VideoPlayer`, `UITextView`). They can hold the list's pan back and look like a late
-  UIKit pan begin. The scroll view of the post detail (`Timeline/Detail/PostDetailView.swift`) is the exception: a
-  screen of its own, with no list the probe judges. `scripts/tests/test_gesture_sources.py` fails on any other use (the
-  app and `TimelineSources`). A media box opens the full-screen viewer through a plain `Button`; the viewer is
-  an overlay above the tabs, not a cover, so the list stays mounted and opening or closing it sends nothing to the
-  source.
+  `.contextMenu`, `.swipeActions`, drag and drop, and views that bring their own (`.textSelection`, a `ScrollView` other
+  than the naive list, `VideoPlayer`, `UITextView`). They can hold the list's pan back and look like a late UIKit pan
+  begin. A `Menu` in a row is one too: a drag that begins on it after a rest of 0.2 s does not scroll the list at all,
+  so a row's button opens a dialog. The scroll view of the post detail (`Timeline/Detail/PostDetailView.swift`) is the
+  exception: a screen of its own, with no list the probe judges. `scripts/tests/test_gesture_sources.py` fails on any
+  other use (the app and `TimelineSources`). A media box opens the full-screen viewer through a plain `Button`; the
+  viewer is an overlay above the tabs, not a cover, so the list stays mounted and opening or closing it sends nothing to
+  the source.
 - **Do not swap the container for a SwiftUI list** without passing the probe: ScrollView and List failed anchoring and
   stalled after height changes (0001).
 

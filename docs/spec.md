@@ -151,6 +151,13 @@ The first part of what comes after the first release. An account opened with an 
   what is left goes on at the next launch.
 - A post says that no relay took it once every relay refused it for good, or after three days.
 - Deleting a post that no relay can have yet takes it back: nothing is sent.
+- The heart and the repost button show the tap at once. When it could not be carried out they go back, and the app says
+  why.
+- A post of one's own has a menu with "Delete post" where the others have the zap.
+- A post of one's own that no relay has after five seconds shows a small clock beside that menu. One no relay took says
+  "Not sent" in place of the buttons, and Discard asks first, because the text is lost with it.
+- Settings list everything no relay took, reactions, reposts and deletions too, with what the relay said, Try again and
+  Discard. The Settings tab shows how many there are.
 - Hashtags and mentions in a text get their tags, a mention tells the person. A text that holds a private key is refused.
 - A text is posted as written, up to 16,384 bytes (about 5,400 Japanese characters) and 500 links, mentions and
   hashtags; a longer one is refused and stays in the composer.

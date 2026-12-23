@@ -71,7 +71,7 @@ struct HomePostBlock: View {
         .buttonStyle(.plain)
         .accessibilityIdentifier("row.name")
         HomePostBody(post: post, row: row)
-        HomeActionBar()
+        HomeActionBar(post: post.id, author: post.author)
       }
     }
     .background { HomeOpensNote(id: post.id, hasText: !post.runs.isEmpty && !post.isCovered) }
@@ -147,8 +147,11 @@ struct HomeRowTime: View {
 
   /// The time as the row shows it, also for an accessibility value.
   static func text(_ createdAt: Int64) -> Text {
-    Text(
-      Date(timeIntervalSince1970: TimeInterval(createdAt)),
+    let date = Date(timeIntervalSince1970: TimeInterval(createdAt))
+    let now = Date.now
+    // What was written this second would read "in 0s".
+    return Text(
+      0..<1 ~= now.timeIntervalSince(date) ? now.addingTimeInterval(-1) : date,
       format: .relative(presentation: .numeric, unitsStyle: .narrow))
   }
 }

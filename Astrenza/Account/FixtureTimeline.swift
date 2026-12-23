@@ -1,5 +1,6 @@
 #if DEBUG
   import Foundation
+  import NostrCrypto
   import NostrKit
   import SyncCore
 
@@ -89,6 +90,13 @@
     static let covered = event(
       author: 8, at: start + 35 * 600 + 100, kind: 1, tags: [["content-warning", "the end of a story"]],
       content: "The fixture note under the content warning.")
+
+    /// The post of the account that writes, right below the newest note.
+    static let written: [Event] = {
+      let draft = EventDraft(
+        kind: 1, content: "A synthetic post of the account's own.", tags: [], createdAt: start + 38 * 600 + 450)
+      return [try? FixtureData.writerKey.sign(draft)].compactMap(\.self)
+    }()
 
     private static func uri(_ entity: NIP19Entity) -> String { (try? NostrURI.uri(for: entity)) ?? "" }
 

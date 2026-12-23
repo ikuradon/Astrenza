@@ -58,6 +58,18 @@ struct AccountWriterTests {
     #expect(deletion.tags(named: "e").map(\.value) == [reaction.id.hex])
   }
 
+  /// The heart shows at the tap; one that could not be sent is empty again, and says why.
+  @Test func aReactionThatFailsEmptiesTheHeartAgain() async throws {
+    let writer = try await writer()
+    await sync.failPublishing(with: .noWriteRelays)
+    let tap = Task { await writer.toggleReaction(to: Self.post.id) }
+    while !activity.isReacted(Self.post.id), writer.problem == nil { await Task.yield() }
+    #expect(activity.isReacted(Self.post.id), "the heart waited for the relays")
+    await tap.value
+    #expect(!activity.isReacted(Self.post.id))
+    #expect(writer.problem == .noWriteRelays)
+  }
+
   /// A signer that answers with something else than it was asked for: nothing of it is stored or sent.
   @Test func anotherEventThanTheOneAskedForIsRefused() async throws {
     backend.keys = SwappingKeys()

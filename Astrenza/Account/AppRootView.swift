@@ -55,8 +55,10 @@ struct AccountTabs: View {
       Tab("Settings", systemImage: "gearshape", value: AccountTabsModel.Tab.settings) {
         NavigationStack { SettingsView(model: tabs.settings, useAnotherAccount: useAnotherAccount) }
       }
+      .badge(tabs.session.writer.notSent.count)
     }
     .environment(\.timelineOpenMedia, TimelineOpenMedia { [viewer] in viewer.item = $0 })
+    .accountWriter(tabs.session.writer)
     .overlay { MediaViewerOverlay(presenter: viewer) }
     // Each home sync gets its timeline and the profiles: a restart with new settings starts another, and all are
     // built again. The key is `homeRunKey` alone: adding the selection would restart the runs on every tab switch.
