@@ -122,7 +122,7 @@ public enum RequestInput: Hashable, Sendable {
   /// AUTH succeeded: replay the messages refused with `auth-required`, once.
   case replayAfterAuth
   /// AUTH cannot complete: end the refused messages.
-  case failAwaitingAuth(reason: String)
+  case failAwaitingAuth(reason: String, forNow: Bool = false)
 }
 
 /// A relay's `rate-limited` answer to a request: the delay the relay gave (NIP-01 has none; a relay may add one, in

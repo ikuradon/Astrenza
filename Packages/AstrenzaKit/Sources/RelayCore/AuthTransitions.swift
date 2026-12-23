@@ -19,7 +19,7 @@ extension AuthMachine {
       guard isWaiting else { return [] }
       timeoutScheduled = false
       phase = .failed
-      return [.fail("AUTH timed out")]
+      return [.fail("AUTH timed out", forNow: true)]
     }
     challenge = nil
     connection += 1
@@ -37,7 +37,7 @@ extension AuthMachine {
     if case .signingFailed(let attempt, let reason) = input {
       guard attempt == pending.attempt else { return [] }
       phase = .failed
-      return [.fail("signing failed: \(reason)")]
+      return [.fail("signing failed: \(reason)", forNow: true)]
     }
     guard case .signed(let attempt, let event) = input, attempt == pending.attempt, event.pubkey == account,
       pending.template.matches(event)
@@ -67,7 +67,7 @@ extension AuthMachine {
       // again after its replay is ended by the request machine).
       return [.replay]
     case .failed:
-      return [.fail("AUTH failed on this connection")]
+      return [.fail("AUTH failed on this connection", forNow: true)]
     case .cannotServe:
       return cannotServe()
     case .idle:
@@ -216,11 +216,11 @@ extension AuthMachine {
     }
     if let signingDeadline, now >= signingDeadline {
       phase = .failed
-      return [.fail("AUTH timed out")]
+      return [.fail("AUTH timed out", forNow: true)]
     }
     guard attemptsOnConnection < maxSigningAttempts else {
       phase = .failed
-      return [.fail("AUTH re-signed too often on this connection")]
+      return [.fail("AUTH re-signed too often on this connection", forNow: true)]
     }
     attemptsOnConnection += 1
     if signingDeadline == nil { signingDeadline = now + signingTimeout }

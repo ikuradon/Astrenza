@@ -273,9 +273,9 @@ public struct RelaySession: Hashable, Sendable {
       }
       switch command {
       case .replay: request(.replayAfterAuth, now, &output)
-      case .fail(let reason):
+      case .fail(let reason, let forNow):
         output.append(.diagnostic(.authUnavailable(reason)))
-        request(.failAwaitingAuth(reason: reason), now, &output)
+        request(.failAwaitingAuth(reason: reason, forNow: forNow), now, &output)
       default: break
       }
     }

@@ -29,7 +29,9 @@ struct AuthDeadlineTests {
     #expect(machine.phase == .failed)
     // The failure latches for this connection.
     #expect(
-      AuthRoundTests.plain(machine.handle(.refused, now: .seconds(1300))) == [.fail("AUTH failed on this connection")])
+      AuthRoundTests.plain(machine.handle(.refused, now: .seconds(1300))) == [
+        .fail("AUTH failed on this connection", forNow: true)
+      ])
     // A new connection starts a new deadline.
     _ = machine.handle(.disconnected, now: .seconds(1300))
     _ = machine.handle(.challenge("next"), now: .seconds(1300))
@@ -49,7 +51,7 @@ struct AuthDeadlineTests {
       failures += output.filter { if case .fail = $0 { true } else { false } }
     }
     #expect(signs == 3)
-    #expect(failures == [.fail("AUTH re-signed too often on this connection")])
+    #expect(failures == [.fail("AUTH re-signed too often on this connection", forNow: true)])
     #expect(machine.phase == .failed)
     _ = machine.handle(.disconnected, now: .seconds(10))
     _ = machine.handle(.challenge("fresh"), now: .seconds(10))

@@ -102,7 +102,7 @@ public struct RequestMachine: Hashable, Sendable {
     case .information(let information): self.information = information
     case .restoreLearned(let learned): restore(learned, now: now)
     case .replayAfterAuth: replayAfterAuth()
-    case .failAwaitingAuth(let reason): failAwaitingAuth(reason: reason, &commands)
+    case .failAwaitingAuth(let reason, let forNow): failAwaitingAuth(reason: reason, forNow: forNow, &commands)
     }
     dispatch(now: now, &commands)
     let demand = hasWork

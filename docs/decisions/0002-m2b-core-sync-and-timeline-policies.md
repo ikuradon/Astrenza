@@ -413,20 +413,22 @@ How an event the account wrote gets to the relays (spec, "Writing", W6). `Publis
   not wait for it.
 - **Each relay is tried on its own.** `OK true` and `duplicate:` are done. `blocked:`, `invalid:`, `restricted:`, `pow:`,
   `mute:`, `unsupported:` and `auth-required:` are final: another try gets the same answer, and the last one comes only
-  after authentication was not possible there. Anything else (`rate-limited:`, `error:`, unknown words, no answer in 30
-  seconds, a connection that failed) is tried again after 30 seconds, doubling up to 2 hours.
+  after AUTH was refused there (an AUTH that merely failed, by a timeout or a signature that failed, is an `error:`).
+  Anything else (`rate-limited:`, `error:`, unknown words, no answer in 30 seconds, a connection that failed) is tried
+  again after 30 seconds, doubling up to 2 hours.
 - **Three days** after it was written, the relays still waiting are given up. An event at least one relay took leaves the
   outbox then, or as soon as no relay waits. One that no relay took fails, and stays until Try again (three new days, and
   the relays are planned again) or Discard.
 - **Offline or in the background nothing is sent**, and what was on its way is withdrawn from the pool without counting
-  an attempt. Back online, events no relay took are tried at once. While a relay asks the user about AUTH, a send there
-  waits up to 2 minutes instead of 30 seconds.
+  an attempt. Back online, events no relay took are tried at once. While a relay that wants AUTH for the whole connection
+  asks the user about it, a send there waits up to 2 minutes instead of 30 seconds; one that wants it only for writing
+  gets the 30 seconds, and the event goes out with a later try.
 - **Sockets.** An open session is used, whoever opened it. Otherwise the outbox opens one as a query does ("Query
   layer"): within the socket cap, never in place of a session of the home plan or discovery, closed when nothing uses it,
   two at a time (a relay waiting for the user's answer does not count). A send without a socket waits for one, which
   costs no attempt.
-- **Taking back what is still here.** A relay may hold an event it took, one it got without answering, and one being sent
-  now. A kind 5 for an entry no relay may hold is not sent: both are dropped. For one a relay may hold, the entry ends,
+- **Taking back what is still here.** A relay may hold an event it took, one it got without answering, one being sent now
+  and one whose send was cut off. A kind 5 for an entry no relay may hold is not sent: both are dropped. For one a relay may hold, the entry ends,
   and the kind 5 goes to the relays that may hold it as well as to its own. Discard removes an event no relay took. The
   timelines hear of an event dropped here by a kind 5 that is neither stored nor sent.
 

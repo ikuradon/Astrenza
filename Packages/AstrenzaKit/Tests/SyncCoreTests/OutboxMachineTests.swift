@@ -148,6 +148,18 @@ struct OutboxMachineTests {
     #expect(driver.feed(.online(true)).filter { $0 == Driver.relayA }.count == 2)
   }
 
+  /// The path goes just as the event goes out, before the relay is known to be connected. It may be there: a deletion
+  /// must reach that relay, not only this device.
+  @Test func aSendCutOffMayHaveArrived() {
+    for cut in [OutboxMachine.Input.online(false), .sessionClosed(Driver.relayA)] {
+      var driver = Driver()
+      driver.feed(.added(driver.entry(event, relays: [Driver.relayA])))
+      driver.feed(.status(Driver.relayA, .connecting, asksUser: false))
+      driver.feed(cut)
+      #expect(driver.machine.holders(of: event.id) == [Driver.relayA], "\(cut)")
+    }
+  }
+
   /// An entry of an earlier run goes on with its wait; one whose three days passed meanwhile fails without another try.
   @Test func restoredEntriesGoOnWhereTheyWere() {
     var driver = Driver()

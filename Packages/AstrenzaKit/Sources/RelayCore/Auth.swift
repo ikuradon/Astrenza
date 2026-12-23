@@ -197,8 +197,9 @@ public struct AuthMachine: Hashable, Sendable {
     case authenticated
     /// Replay the held messages (`RequestInput.replayAfterAuth`).
     case replay
-    /// End the held messages (`RequestInput.failAwaitingAuth`).
-    case fail(String)
+    /// End the held messages (`RequestInput.failAwaitingAuth`). `forNow`: nobody refused, so a later try may get
+    /// through (a timeout, a signature that failed).
+    case fail(String, forNow: Bool = false)
     case routeCannotServe(RelayURL, reason: String)
     case scheduleTimeout(at: Instant)
     case cancelTimeout

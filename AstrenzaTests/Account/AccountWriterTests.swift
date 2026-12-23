@@ -56,6 +56,11 @@ struct AccountWriterTests {
     let deletion = try #require(await sync.published.last)
     #expect(deletion.kind == 5)
     #expect(deletion.tags(named: "e").map(\.value) == [reaction.id.hex])
+
+    // Again within the same second.
+    store.add([deletion])
+    await writer.toggleReaction(to: Self.post.id)
+    #expect(activity.isReacted(Self.post.id))
   }
 
   /// A signer that answers with something else than it was asked for: nothing of it is stored or sent.

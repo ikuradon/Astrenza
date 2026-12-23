@@ -32,6 +32,8 @@ final class AccountWriter {
   @ObservationIgnored private let now: () -> Int64
   /// Posts with a tap being carried out: a second one meanwhile does nothing, or a quick double tap would send two.
   @ObservationIgnored private var busy: Set<EventID> = []
+  /// The time of the last event written.
+  @ObservationIgnored private var lastWritten: Int64 = 0
 
   init(
     account: PublicKey, activity: OwnActivityModel, backend: any AccountBackend,
@@ -201,12 +203,17 @@ final class AccountWriter {
     guard let signer else { throw .readOnly }
     guard let sync else { throw .notReady }
     let draft: EventDraft
-    do { draft = try compose(now()) } catch { throw .refused(error) }
+    // Later than the last one: a heart given, taken back and given again within a second would be the same event, which
+    // is deleted already.
+    lastWritten = max(now(), lastWritten + 1)
+    do { draft = try compose(lastWritten) } catch { throw .refused(error) }
     guard let event = try? await signer.sign(draft), draft.isSigned(as: event, by: account) else { throw .notSigned }
     do {
       try await sync.publish(event)
     } catch PublishError.noWriteRelays {
       throw .noWriteRelays
+    } catch PublishError.stopped {
+      throw .notReady
     } catch {
       throw .notStored
     }

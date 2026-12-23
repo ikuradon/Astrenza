@@ -78,7 +78,8 @@ struct AuthPermissionTests {
     #expect(Round.pending(machine) != nil)
     let output = Round.plain(machine.handle(.userAnswered(Self.first, .deny), now: .zero))
     #expect(output.last == .fail("AUTH declined by the user"))
-    #expect(Round.plain(machine.handle(.refused, now: .zero)) == [.fail("AUTH failed on this connection")])
+    #expect(
+      Round.plain(machine.handle(.refused, now: .zero)) == [.fail("AUTH failed on this connection", forNow: true)])
   }
 
   @Test func aLateYesNeverAnswersALaterQuestion() {
@@ -156,7 +157,8 @@ struct AuthPermissionTests {
       var machine = Round.signing("c")
       let request = try #require(Round.pending(machine))
       _ = machine.handle(.signingFailed(request.attempt, "cancelled"), now: .zero)
-      #expect(Round.plain(machine.handle(.refused, now: .zero)) == [.fail("AUTH failed on this connection")])
+      #expect(
+        Round.plain(machine.handle(.refused, now: .zero)) == [.fail("AUTH failed on this connection", forNow: true)])
       switch way {
       case "retry": _ = machine.handle(.retry, now: .zero)
       case "replaced": _ = machine.handle(.signerReplaced, now: .zero)

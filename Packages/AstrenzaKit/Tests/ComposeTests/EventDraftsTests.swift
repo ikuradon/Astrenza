@@ -208,6 +208,14 @@ struct ActionDraftTests {
         ])
   }
 
+  /// A deletion goes where the event went: to the relays of the people it was for.
+  @Test func aDeletionTellsThePeopleTheEventWasFor() throws {
+    let people = [["p", alice.publicKey.hex], ["p", me.publicKey.hex], ["p", alice.publicKey.hex, relay.string]]
+    let reply = me.sign(createdAt: 1, kind: 1, tags: people.map(Tag.init), content: "a reply")
+    let draft = try EventDraft.deletion(of: [reply], by: me.publicKey, createdAt: now)
+    #expect(draft.tags.filter { $0.name == "p" } == [["p", alice.publicKey.hex]])
+  }
+
   @Test func onlyOwnEventsAreDeleted() {
     #expect(throws: ComposeRefusal.notOwnEvent) {
       try EventDraft.deletion(of: [note(me), note(alice)], by: me.publicKey, createdAt: now)

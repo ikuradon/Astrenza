@@ -70,7 +70,8 @@ extension EventDraft {
       kind: event.kind == 1 ? 6 : 16, content: signed.rawJSONString, tags: tags, createdAt: createdAt)
   }
 
-  /// Asks the relays to delete events of `account` (NIP-09, kind 5): a post, or the reactions or reposts taken back.
+  /// Asks the relays to delete events of `account` (NIP-09, kind 5): a post, or the reactions or reposts taken back. It
+  /// names the people those events were for, since that is how it finds the relays they went to.
   public static func deletion(
     of events: [Event], by account: PublicKey, createdAt: Int64
   ) throws(ComposeRefusal) -> EventDraft {
@@ -78,6 +79,11 @@ extension EventDraft {
     guard events.allSatisfy({ $0.pubkey == account }) else { throw .notOwnEvent }
     var tags = events.map { Tag(["e", $0.id.hex]) } + events.flatMap { addressTags($0, seenOn: nil) }
     for tag in events.map(kindTag) where !tags.contains(tag) { tags.append(tag) }
+    var told: Set<PublicKey> = [account]
+    for case let person? in events.flatMap({ $0.tags(named: "p") }).map({ $0.value.flatMap(PublicKey.init(hex:)) })
+    where told.insert(person).inserted {
+      tags.append(["p", person.hex])
+    }
     return EventDraft(kind: 5, content: "", tags: tags, createdAt: createdAt)
   }
 

@@ -54,10 +54,12 @@ extension GRDBStore: OutboxStore {
           SELECT raw_json, created_at, planned, relays FROM outbox WHERE account = ? ORDER BY created_at, event_id
           """, arguments: [account.hex])
     }
-    return try rows.map { row in
-      OutboxEntry(
-        event: try Self.decode(row["raw_json"]), createdAt: row["created_at"],
-        relays: try Self.decodeRelays(row["relays"]), isPlanned: row["planned"])
+    // A row that cannot be read keeps none of the others back.
+    return rows.compactMap { row in
+      guard let event = try? Self.decode(row["raw_json"]), let relays = try? Self.decodeRelays(row["relays"]) else {
+        return nil
+      }
+      return OutboxEntry(event: event, createdAt: row["created_at"], relays: relays, isPlanned: row["planned"])
     }
   }
 

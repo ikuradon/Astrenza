@@ -55,6 +55,8 @@ struct OutboxWork {
   var isRestored = false
   /// The `publish`, `retry` and `discard` calls waiting for their turn, by number.
   var calls: [Int: CheckedContinuation<Void, any Error>] = [:]
+  /// The `publish` call being carried out: `stop()` leaves it to say itself whether its event was stored.
+  var running: Int?
   var lastCall = 0
   /// The lookups of relay lists, and the entry each is for.
   var lists = ProfileLookups(kind: RelayLists.relayListKind, prefix: "outbox-lists-")
@@ -111,13 +113,15 @@ extension Sync {
   }
 
   func wakeOutboxCalls() {
-    for call in outboxWork.calls.keys.sorted() { answer(call, .failure(.stopped)) }
+    for call in outboxWork.calls.keys.sorted() where call != outboxWork.running { answer(call, .failure(.stopped)) }
     outboxWork.listsFor = [:]
   }
 
   func perform(_ work: OutboxWork.Item) async {
     switch work {
     case .publish(let event, let call):
+      outboxWork.running = call
+      defer { outboxWork.running = nil }
       await restoreOutbox()
       do {
         let input = try await take(event)
@@ -157,6 +161,7 @@ extension Sync {
       }
       let entry = try entry(for: event, deleting: held)
       if !unheld.isEmpty { try await discard(unheld, deletion: event) }
+      guard !stopped else { throw PublishError.stopped }
       try await writer.store(verified, outbox: entry, dropping: held.map(\.id))
       if !held.isEmpty { await feedOutbox(.dropped(held.map(\.id))) }
       return .added(entry)
@@ -212,6 +217,8 @@ extension Sync {
   func restoreOutbox() async {
     guard !outboxWork.isRestored, !stopped, let stored = try? store.outbox(account: account) else { return }
     outboxWork.isRestored = true
+    // Without a snapshot nobody told the pool yet, and the account's own relays would be refused their AUTH.
+    await updateOwnRelays()
     if !stored.isEmpty { await feedOutbox(.restored(stored)) }
   }
 

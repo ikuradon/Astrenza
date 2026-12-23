@@ -164,7 +164,8 @@ struct AuthRoundTests {
       default: _ = machine.handle(.signingFailed(request.attempt, "cancelled"), now: .zero)
       }
       #expect(
-        Self.plain(machine.handle(.refused, now: .zero)) == [.fail("AUTH failed on this connection")], "\(failure)")
+        Self.plain(machine.handle(.refused, now: .zero)) == [.fail("AUTH failed on this connection", forNow: true)],
+        "\(failure)")
       #expect(Self.plain(machine.handle(.challenge("c2"), now: .zero)).isEmpty, "\(failure)")
       _ = machine.handle(.disconnected, now: .zero)
       _ = machine.handle(.challenge("c3"), now: .zero)

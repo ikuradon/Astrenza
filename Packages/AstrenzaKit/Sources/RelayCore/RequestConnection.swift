@@ -91,13 +91,15 @@ extension RequestMachine {
     }
   }
 
-  mutating func failAwaitingAuth(reason: String, _ commands: inout [RequestCommand]) {
+  /// An event ends as `auth-required:` when AUTH was refused, by whomever, and as `error:` when it only failed: the
+  /// first is final for the one who sends it, the second is tried again.
+  mutating func failAwaitingAuth(reason: String, forNow: Bool, _ commands: inout [RequestCommand]) {
     for subscription in subscriptions.values.sorted(by: { $0.sequence < $1.sequence })
     where subscription.phase == .awaitingAuth {
       end(subscription.id, .refused(reason), &commands)
     }
     for publish in publishes.values.sorted(by: { $0.sequence < $1.sequence }) where publish.phase == .awaitingAuth {
-      endPublish(publish.event.id, RelayReason("auth-required: \(reason)"), &commands)
+      endPublish(publish.event.id, RelayReason("\(forNow ? "error" : "auth-required"): \(reason)"), &commands)
     }
   }
 }

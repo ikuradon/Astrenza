@@ -30,7 +30,7 @@ public struct OutboxMachine: Hashable, Sendable {
   public static let socketWait: Interval = .seconds(30)
   /// Relays without a session the outbox opens one to at once, so that queries keep sockets.
   public static let newSessions = 2
-  /// The most of a relay's reason that is kept.
+  /// The most of a relay's reason that is kept, in Unicode scalars: one character can be megabytes of marks.
   public static let reasonLimit = 200
 
   public enum Input: Hashable, Sendable {
@@ -175,7 +175,7 @@ extension OutboxMachine {
     case .status(let relay, let link, let asksUser):
       stands(relay, Standing(link: link, asksUser: asksUser), now: now, unixTime: unixTime, &commands)
     case .sessionClosed(let relay):
-      for send in running(on: relay) { sends[send] = nil }
+      for send in running(on: relay) { cutOff(send) }
       socketWaits = [:]
     default: break
     }
@@ -229,7 +229,9 @@ extension OutboxMachine {
     }
   }
 
-  private static func shortened(_ reason: RelayReason) -> String { String(reason.raw.prefix(reasonLimit)) }
+  private static func shortened(_ reason: RelayReason) -> String {
+    String(String.UnicodeScalarView(reason.raw.unicodeScalars.prefix(reasonLimit)))
+  }
 
   /// A connected relay may hold what runs there from now on. A connection that failed or broke ends the sends there as
   /// attempts at once, so a dead relay does not keep a socket for the whole time limit. The first status of a send
@@ -252,6 +254,13 @@ extension OutboxMachine {
     }
   }
 
+  /// The send ends without an attempt. It may have gone out a moment before anybody said that the relay was connected,
+  /// so the relay may hold it: a deletion then goes there.
+  private mutating func cutOff(_ send: Send) {
+    sends[send] = nil
+    update(send) { $0.mayHold = true }
+  }
+
   private mutating func went(online value: Bool, _ commands: inout [Command]) {
     guard value != online else { return }
     online = value
@@ -262,8 +271,10 @@ extension OutboxMachine {
         change(entry)
       }
     } else {
-      for send in sends.keys.sorted(by: Self.before) { commands.append(.withdraw(send.id, send.relay)) }
-      sends = [:]
+      for send in sends.keys.sorted(by: Self.before) {
+        commands.append(.withdraw(send.id, send.relay))
+        cutOff(send)
+      }
       planning = []
     }
   }

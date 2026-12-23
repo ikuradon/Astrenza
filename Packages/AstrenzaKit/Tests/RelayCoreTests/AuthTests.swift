@@ -190,7 +190,7 @@ struct AuthTimeoutTests {
     var machine = AuthMachine(
       relay: Self.relay, account: AuthTests.account, context: AuthContext(isOwnRelay: true, hasSigner: true))
     #expect(machine.handle(.refused, now: .seconds(1)) == [.scheduleTimeout(at: .seconds(31))])
-    #expect(machine.handle(.timeout, now: .seconds(31)) == [.fail("AUTH timed out")])
+    #expect(machine.handle(.timeout, now: .seconds(31)) == [.fail("AUTH timed out", forNow: true)])
     #expect(machine.phase == .failed)
   }
 
