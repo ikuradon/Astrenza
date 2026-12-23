@@ -3,65 +3,71 @@ import HomeTimeline
 import NostrKit
 import SyncCore
 
-/// A timeline the user defined (docs/spec.md, "Timelines"), as it is stored: an object whose `kind` says what it shows.
-/// Whatever else it holds is kept as it is, so an older version of the app loses nothing of a newer one's.
+/// A timeline the user defined (docs/spec.md, "Timelines"), as it is stored: an object that says whose posts it shows and
+/// what they must be like. Whatever else it holds is kept as it is, so an older version of the app loses nothing of a
+/// newer one's.
 public struct UserTimeline: Hashable, Sendable, Identifiable {
-  /// What a timeline shows.
-  public enum Sort: Hashable, Sendable {
-    /// The posts of Home that fit.
-    case home(HomeCondition)
-    /// Posts of its own, which its own sync asks for.
-    case own(TimelineSubject)
+  /// What a timeline shows: the posts of its source for which its condition holds.
+  public struct Contents: Hashable, Sendable {
+    /// Whose posts, which its own sync asks for; `nil`: Home's.
+    public var subject: TimelineSubject?
+    public var condition: HomeCondition
+
+    /// Home with fewer rows.
+    public static func home(_ condition: HomeCondition) -> Self { Self(subject: nil, condition: condition) }
+
+    /// Posts of its own.
+    public static func own(_ subject: TimelineSubject, _ condition: HomeCondition = HomeCondition()) -> Self {
+      Self(subject: subject, condition: condition)
+    }
   }
 
   private var fields: [String: StoredValue]
 
-  public init(_ sort: Sort, id: String = UUID().uuidString.lowercased()) {
-    fields = ["id": .string(id)]
-    switch sort {
-    case .home(.media): fields["kind"] = .string("media")
-    case .home(.links): fields["kind"] = .string("links")
-    case .home(.reposts): fields["kind"] = .string("reposts")
-    case .home(.words(let words)): (fields["kind"], fields["words"]) = (.string("words"), .string(words.text))
-    case .own(.home(let person)): (fields["kind"], fields["person"]) = (.string("home"), .string(person.hex))
-    case .own(.hashtag(let hashtag)): (fields["kind"], fields["hashtag"]) = (.string("hashtag"), .string(hashtag))
+  public init(_ contents: Contents, id: String = UUID().uuidString.lowercased()) {
+    fields = ["id": .string(id), "kind": .string(Self.kind)]
+    switch contents.subject {
+    case nil: fields["of"] = .string("home")
+    case .home(let person)?: (fields["of"], fields["person"]) = (.string("person"), .string(person.hex))
+    case .hashtag(let hashtag)?: (fields["of"], fields["hashtag"]) = (.string("hashtag"), .string(hashtag))
     }
+    write(contents.condition)
   }
 
   /// `nil` for something without an id: nothing can name it.
   fileprivate init?(stored: StoredValue) {
     guard case .object(let fields) = stored, case .string = fields["id"] else { return nil }
-    self.fields = fields
+    self.fields = Self.migrated(fields)
   }
 
   fileprivate var stored: StoredValue { .object(fields) }
 
-  public var id: String { text("id") }
+  public var id: String { text("id") ?? "" }
 
   /// The user's own name for it; empty: it goes by what it shows.
   public var name: String {
-    get { text("name") }
+    get { text("name") ?? "" }
     set { fields["name"] = newValue.isEmpty ? nil : .string(newValue) }
   }
 
-  /// `nil` for a kind this version does not know.
-  public var sort: Sort? {
-    switch text("kind") {
-    case "media": .home(.media)
-    case "links": .home(.links)
-    case "reposts": .home(.reposts)
-    case "words": SearchWords(text("words")).map { .home(.words($0)) }
-    case "home": PublicKey(hex: text("person")).map { .own(.home(of: $0)) }
-    case "hashtag": text("hashtag").isEmpty ? nil : .own(.hashtag(text("hashtag")))
-    default: nil
+  /// `nil` for one this version does not know, or without what makes it more than Home itself.
+  public var contents: Contents? {
+    guard text("kind") == Self.kind, let condition = storedCondition else { return nil }
+    switch text("of") {
+    case "home": return condition.isEmpty ? nil : .home(condition)
+    case "person": return PublicKey(hex: text("person") ?? "").map { .own(.home(of: $0), condition) }
+    case "hashtag": return text("hashtag").flatMap { $0.isEmpty ? nil : .own(.hashtag($0), condition) }
+    default: return nil
     }
   }
 
-  /// What it shows of Home; `nil`: all of it, or posts of its own.
-  public var condition: HomeCondition? { if case .home(let condition) = sort { condition } else { nil } }
+  /// What its posts must be like; `nil`: all of them show.
+  public var condition: HomeCondition? {
+    contents.flatMap { $0.condition.isEmpty ? nil : $0.condition }
+  }
 
   /// Whose posts it shows, when they are not Home's.
-  public var subject: TimelineSubject? { if case .own(let subject) = sort { subject } else { nil } }
+  public var subject: TimelineSubject? { contents?.subject }
 
   /// The hashtag whose posts it shows, by anyone.
   public var hashtag: String? { if case .hashtag(let hashtag) = subject { hashtag } else { nil } }
@@ -69,22 +75,74 @@ public struct UserTimeline: Hashable, Sendable, Identifiable {
   /// Where its reading position is kept (`StoredHomePosition`).
   public var place: String { "timeline-\(id)" }
 
-  private func text(_ field: String) -> String {
-    if case .string(let text) = fields[field] { return text }
-    return ""
+  // MARK: Stored form
+
+  private static let kind = "posts"
+
+  fileprivate mutating func write(_ condition: HomeCondition) {
+    fields["shows"] = condition.sort == .everything ? nil : .string(condition.sort.rawValue)
+    fields["words"] = condition.words.map { .string($0.text) }
+    fields["without"] = condition.without.map { .string($0.text) }
+    let languages = condition.languages.sorted().map(StoredValue.string)
+    fields["languages"] = languages.isEmpty ? nil : .array(languages)
+  }
+
+  /// `nil` when a part of it cannot be read: the timeline would show what it is meant to leave out.
+  private var storedCondition: HomeCondition? {
+    var condition = HomeCondition()
+    if fields["shows"] != nil {
+      guard let sort = text("shows").flatMap(HomeCondition.Sort.init) else { return nil }
+      condition.sort = sort
+    }
+    if fields["words"] != nil {
+      guard let words = text("words").flatMap(SearchWords.init) else { return nil }
+      condition.words = words
+    }
+    if fields["without"] != nil {
+      guard let without = text("without").flatMap(SearchWords.init) else { return nil }
+      condition.without = without
+    }
+    if let stored = fields["languages"] {
+      guard case .array(let languages) = stored else { return nil }
+      for language in languages {
+        guard case .string(let code) = language, !code.isEmpty else { return nil }
+        condition.languages.insert(code)
+      }
+    }
+    return condition
+  }
+
+  /// A timeline was once one sort or one source, which its `kind` named. It becomes one with a condition as it is read,
+  /// and is stored so with the next change: its id, by which its place is kept, and its name stay.
+  private static func migrated(_ old: [String: StoredValue]) -> [String: StoredValue] {
+    guard case .string(let kind) = old["kind"] else { return old }
+    var fields = old
+    switch kind {
+    case "media", "links", "reposts": (fields["of"], fields["shows"]) = (.string("home"), .string(kind))
+    case "words": fields["of"] = .string("home")
+    case "home": fields["of"] = .string("person")
+    case "hashtag": fields["of"] = .string("hashtag")
+    default: return old
+    }
+    fields["kind"] = .string(Self.kind)
+    return fields
+  }
+
+  private func text(_ field: String) -> String? {
+    if case .string(let text) = fields[field] { text } else { nil }
   }
 }
 
 /// The timelines of one account, in the user's order, and which one the Home tab shows. Kept on this device only.
 public struct UserTimelines: Hashable, Sendable {
-  /// With those of a kind this version does not know, which are kept and not shown.
+  /// With those this version does not know, which are kept and not shown.
   private var all: [UserTimeline] = []
   private var shownID: String?
 
   public init() {}
 
   /// The timelines the user sees.
-  public var listed: [UserTimeline] { all.filter { $0.sort != nil } }
+  public var listed: [UserTimeline] { all.filter { $0.contents != nil } }
 
   /// The one the Home tab shows; `nil`: Home.
   public var shown: UserTimeline? { listed.first { $0.id == shownID } }
@@ -98,6 +156,14 @@ public struct UserTimelines: Hashable, Sendable {
     all[index].name = name.trimmingCharacters(in: .whitespacesAndNewlines)
   }
 
+  /// Its source stays, and its place with it. One that would show all of Home stays as it is.
+  public mutating func change(_ id: String, to condition: HomeCondition) {
+    guard let index = all.firstIndex(where: { $0.id == id }), let old = all[index].contents,
+      old.subject != nil || !condition.isEmpty
+    else { return }
+    all[index].write(condition)
+  }
+
   public mutating func remove(_ id: String) {
     all.removeAll { $0.id == id }
     if shownID == id { shownID = nil }
@@ -108,7 +174,7 @@ public struct UserTimelines: Hashable, Sendable {
     let listed = listed
     guard ids.count == listed.count, Set(ids) == Set(listed.map(\.id)) else { return }
     var next = ids.compactMap { id in listed.first { $0.id == id } }.makeIterator()
-    all = all.map { $0.sort == nil ? $0 : next.next() ?? $0 }
+    all = all.map { $0.contents == nil ? $0 : next.next() ?? $0 }
   }
 
   // MARK: Stored form

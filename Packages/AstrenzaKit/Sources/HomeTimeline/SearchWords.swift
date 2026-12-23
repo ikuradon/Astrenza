@@ -26,6 +26,11 @@ public struct SearchWords: Hashable, Sendable {
     words.allSatisfy { word in texts.contains { $0.holds(word) } }
   }
 
+  /// One of the words is in one of the texts.
+  public func isAnyIn(_ texts: [FoldedText]) -> Bool {
+    words.contains { word in texts.contains { $0.holds(word) } }
+  }
+
   /// A text begins with the first word.
   public func begin(_ texts: [FoldedText]) -> Bool {
     texts.contains { text in words.first.map { text.text.has($0, at: 0) } ?? false }

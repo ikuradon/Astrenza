@@ -137,14 +137,14 @@ final class TimelinesUITests: XCTestCase {
     app.buttons["timelines.edit"].tap()
     XCTAssertTrue(app.textFields["timelines.name"].waitForExistence(timeout: 5))
     attach(app, "timelines-both-editor-large-dark")
-    let person = app.buttons["timelines.add.person"]
-    for _ in 0..<6 where !person.isHittable { app.swipeUp(velocity: .slow) }
-    attach(app, "timelines-both-sorts-large-dark")
-    person.tap()
+    let add = app.buttons["timelines.add"]
+    for _ in 0..<6 where !add.isHittable { app.swipeUp(velocity: .slow) }
+    add.tap()
+    choose("Someone’s Home", from: "timelines.origin", in: app)
     let field = app.textFields["timelines.person"]
     XCTAssertTrue(field.waitForExistence(timeout: 5))
     field.typeText("nobody")
-    app.buttons["timelines.person.add"].tap()
+    app.buttons["timelines.save"].tap()
     XCTAssertTrue(app.staticTexts["timelines.problem"].waitForExistence(timeout: 5))
     attach(app, "timelines-person-large-dark")
   }
@@ -177,18 +177,38 @@ final class TimelinesUITests: XCTestCase {
 
   @MainActor
   private func addMedia(_ app: XCUIApplication, _ title: XCUIElement) {
-    title.tap()
-    let edit = app.buttons["timelines.edit"]
-    XCTAssertTrue(edit.waitForExistence(timeout: 5))
-    edit.tap()
-    let add = app.buttons["timelines.add.media"]
-    XCTAssertTrue(add.waitForExistence(timeout: 5))
-    add.tap()
+    openForm(app, title)
+    XCTAssertFalse(app.buttons["timelines.save"].isEnabled, "without a condition it would be Home")
+    choose("Media", from: "timelines.shows", in: app)
+    app.buttons["timelines.save"].tap()
     XCTAssertTrue(app.textFields["timelines.name"].waitForExistence(timeout: 5))
   }
 
+  /// The form of a new timeline.
   @MainActor
-  private func launch(
+  func openForm(_ app: XCUIApplication, _ title: XCUIElement) {
+    title.tap()
+    tap("timelines.edit", in: app)
+    tap("timelines.add", in: app)
+    XCTAssertTrue(app.buttons["timelines.save"].waitForExistence(timeout: 5))
+  }
+
+  @MainActor
+  func tap(_ button: String, in app: XCUIApplication) {
+    let button = app.buttons[button].firstMatch
+    XCTAssertTrue(button.waitForExistence(timeout: 5))
+    button.tap()
+  }
+
+  /// One of the choices in the menu of a row.
+  @MainActor
+  func choose(_ choice: String, from row: String, in app: XCUIApplication) {
+    tap(row, in: app)
+    tap(choice, in: app)
+  }
+
+  @MainActor
+  func launch(
     _ positions: String, size: String? = nil, appearance: XCUIDevice.Appearance = .light
   ) -> XCUIApplication {
     XCUIDevice.shared.appearance = appearance
@@ -200,7 +220,7 @@ final class TimelinesUITests: XCTestCase {
   }
 
   @MainActor
-  private func post(in app: XCUIApplication, _ text: String) -> XCUIElement {
+  func post(in app: XCUIApplication, _ text: String) -> XCUIElement {
     app.cells.containing(NSPredicate(format: "label CONTAINS %@", text)).firstMatch
   }
 
@@ -210,7 +230,7 @@ final class TimelinesUITests: XCTestCase {
   }
 
   @MainActor
-  private func attach(_ app: XCUIApplication, _ name: String) {
+  func attach(_ app: XCUIApplication, _ name: String) {
     let attachment = XCTAttachment(screenshot: app.screenshot())
     attachment.name = name
     attachment.lifetime = .keepAlways

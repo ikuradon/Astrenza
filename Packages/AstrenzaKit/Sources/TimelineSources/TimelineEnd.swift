@@ -48,4 +48,16 @@ public enum TimelineEnd: Hashable, Sendable {
     case .loading, .more, .exhausted: nil
     }
   }
+
+  /// The line under the label in a timeline with a condition: where it says how far no post was found, or that a tap
+  /// goes on, it says which posts it is about.
+  public func reason(narrowedTo condition: String?) -> String? {
+    switch self {
+    case .more, .quiet, .exhausted:
+      let narrowed = condition.map { String(localized: "Narrowed to: \($0)") }
+      let lines = [reason, narrowed].compactMap(\.self)
+      return lines.isEmpty ? nil : lines.joined(separator: " ")
+    case .loading, .loadingPartly, .peopleUnknown, .failed: return reason
+    }
+  }
 }

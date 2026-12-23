@@ -65,7 +65,8 @@ struct HomeNarrowTests {
     private var now = 1.0
 
     init(
-      _ events: [Event], condition: HomeCondition? = .media, hashtag: String? = nil, mutes: MuteRules = .none,
+      _ events: [Event], condition: HomeCondition? = HomeCondition(.media), hashtag: String? = nil,
+      mutes: MuteRules = .none,
       saved: HomeSavedPosition? = nil, gaps: [ClosedRange<Int64>] = [],
       homeFloor: Int64 = HomeNarrowTests.newest - 90_000
     ) async throws {

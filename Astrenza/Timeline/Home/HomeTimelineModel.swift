@@ -34,6 +34,8 @@ final class HomeTimelineModel {
   @ObservationIgnored let session: AccountSession
   /// The user's own timeline it shows in Home's place; `nil`: Home.
   let timeline: UserTimeline?
+  /// What the timeline's posts are written in, judged once while it is shown, whatever rebuilds its list.
+  @ObservationIgnored private let languages = PostLanguages(guesser: DeviceLanguageGuesser())
   /// The sync of a timeline with posts of its own while it runs (`HomeTimelineModel+Own.swift`).
   @ObservationIgnored var own: OwnTimelineRun?
   /// Whose posts it shows is being looked for, and there is no list yet.
@@ -138,7 +140,7 @@ final class HomeTimelineModel {
     let rules = session.mutes.rules
     let feed = HomeFeed(
       store: inputs.store, authors: inputs.authors ?? [], account: session.account, mutes: rules,
-      condition: timeline?.condition, hashtag: timeline?.hashtag, positions: inputs.positions)
+      condition: timeline?.condition, languages: languages, hashtag: timeline?.hashtag, positions: inputs.positions)
     let marks = HomeFeedMarks(before: inputs.marksBefore)
     let source = makeSource(inputs, feed: feed, marks: marks, mutes: rules)
     let run = HomeShownRun(source: source, feed: feed, marks: marks, swaps: swaps, sync: inputs.sync)
@@ -291,7 +293,7 @@ final class HomeTimelineModel {
   ) -> HomeTimelineSource {
     let source = HomeTimelineSource(
       authors: inputs.authors.map(Set.init), account: session.account, mutes: rules, host: .display())
-    if timeline?.condition != nil || timeline?.hashtag != nil { source.narrows() }
+    if timeline?.condition != nil || timeline?.hashtag != nil { source.narrows(to: timeline?.condition?.title) }
     if let subject = timeline?.listSubject { source.isAbout(subject) }
     source.links = session.links
     source.mutes.judge = { try? await feed.judge($0) }

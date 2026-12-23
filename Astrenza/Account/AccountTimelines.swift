@@ -98,20 +98,26 @@ final class TimelinesModel {
     save { $0.show(listed.first { $0.id == id }) }
   }
 
-  func add(_ sort: UserTimeline.Sort) {
-    save { $0.add(UserTimeline(sort)) }
+  func add(_ contents: UserTimeline.Contents) {
+    save { $0.add(UserTimeline(contents)) }
     readNames()
+  }
+
+  /// It keeps its source, its name and its place.
+  func change(_ id: UserTimeline.ID, to condition: HomeCondition) {
+    guard let timeline = listed.first(where: { $0.id == id }), timeline.contents?.condition != condition else { return }
+    save { $0.change(id, to: condition) }
   }
 
   /// From a profile's or a hashtag's menu: one is enough there.
   func addAndAnnounce(_ subject: TimelineSubject) {
     guard !shows(subject) else { return }
     add(.own(subject))
-    announced = listed.last { $0.subject == subject }
+    announced = listed.last { $0.contents == .own(subject) }
   }
 
-  /// A timeline shows these posts already.
-  func shows(_ subject: TimelineSubject) -> Bool { listed.contains { $0.subject == subject } }
+  /// A timeline shows all of these posts already.
+  func shows(_ subject: TimelineSubject) -> Bool { listed.contains { $0.contents == .own(subject) } }
 
   func rename(_ id: UserTimeline.ID, to name: String) {
     guard let timeline = listed.first(where: { $0.id == id }), timeline.name != name else { return }
@@ -141,7 +147,8 @@ final class TimelinesModel {
       Task { [account] in
         await placeSaved?.value
         for timeline in deleted { try? store.deletePlace(timeline.place, of: account) }
-        for case .home(let person)? in deleted.map(\.subject) where !shows(.home(of: person)) {
+        let stillShown = Set(listed.map(\.subject))
+        for case .home(let person)? in deleted.map(\.subject) where !stillShown.contains(.home(of: person)) {
           try? store.forgetHome(of: person, for: account)
         }
       }

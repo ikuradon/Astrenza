@@ -48,15 +48,18 @@ public final class TimelineRowModel: Identifiable {
   public var loadEnd = HomeLoadEnd.newer
   /// The row brings blank room below it: the last row of Home, where buttons lie over the end of the list.
   public nonisolated let hasRoomBelow: Bool
+  /// The last row of a timeline with a condition: which posts it is about, in the user's language.
+  public nonisolated let narrowedTo: String?
 
   public init(
     id: TimelineRowID, content: TimelineRowContent, state: RowResolveState = RowResolveState(),
-    hasRoomBelow: Bool = false
+    hasRoomBelow: Bool = false, narrowedTo: String? = nil
   ) {
     self.id = id
     self.content = content
     self.state = state
     self.hasRoomBelow = hasRoomBelow
+    self.narrowedTo = narrowedTo
   }
 
   /// A content-only resolve of a real row (an author's profile, a repost's stored target): every part it changes has

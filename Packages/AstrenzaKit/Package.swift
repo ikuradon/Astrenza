@@ -357,18 +357,18 @@ var targets: [Target] = [
   ]
 #endif
 
-// The resolver shell runs ResolverCore over the public loader, the image cache on disk and the sync's lookups, so it is
-// Apple-only (R2).
+// The resolver shell, over the public loader, the disk and Apple's language recogniser, so Apple-only (R2).
 #if !os(Linux)
   products += [
-    // Profiles, NIP-05 badges, the image cache with the planets of people without a picture, custom emoji and link
-    // previews for the timeline (decision 0002, "Resolvers").
+    // Profiles, NIP-05 badges, pictures and planets, emoji, link previews (0002, "Resolvers"), a post's language.
     .library(name: "Resolvers", targets: ["Resolvers"])
   ]
   targets += [
     .target(
       name: "Resolvers",
-      dependencies: ["AstrenzaCore", "HTTPFetch", "NostrKit", "ResolverCore", "Stellarid", "Sync", "SyncCore"]),
+      dependencies: [
+        "AstrenzaCore", "HomeTimeline", "HTTPFetch", "NostrKit", "ResolverCore", "Stellarid", "Sync", "SyncCore",
+      ]),
     .testTarget(
       name: "ResolversTests",
       dependencies: [

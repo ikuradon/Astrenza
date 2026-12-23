@@ -1,5 +1,6 @@
 import NostrKit
 import NostrTestSupport
+import Synchronization
 import Testing
 
 @testable import HomeTimeline
@@ -29,34 +30,71 @@ struct HomeConditionTests {
   ])
   func aPostFitsByWhatItsRowDraws(post: Event, isMedia: Bool, isLink: Bool) {
     let expected = { (fits: Bool) in fits ? HomeCondition.Verdict.fits : .doesNotFit }
-    #expect(HomeCondition.media.judge(post) == expected(isMedia))
-    #expect(HomeCondition.links.judge(post) == expected(isLink))
-    #expect(HomeCondition.reposts.judge(post) == .doesNotFit)
+    #expect(Self.judge(.media, post) == expected(isMedia))
+    #expect(Self.judge(.links, post) == expected(isLink))
+    #expect(Self.judge(.reposts, post) == .doesNotFit)
     let repost = Self.note("", [["e", post.id.hex]], kind: 6)
-    #expect(HomeCondition.media.judge(repost, target: post) == expected(isMedia), "a repost counts as what it reposts")
-    #expect(HomeCondition.links.judge(repost, target: post) == expected(isLink))
-    #expect(HomeCondition.reposts.judge(repost, target: post) == .fits)
+    #expect(Self.judge(.media, repost, target: post) == expected(isMedia), "a repost counts as what it reposts")
+    #expect(Self.judge(.links, repost, target: post) == expected(isLink))
+    #expect(Self.judge(.reposts, repost, target: post) == .fits)
+  }
+
+  private static func judge(_ sort: HomeCondition.Sort, _ event: Event, target: Event? = nil) -> HomeCondition.Verdict {
+    HomeCondition(sort).judge(event, target: target, languages: PostLanguages())
   }
 
   /// The copy a repost carries has no checked signature.
   @Test func aRepostWaitsForItsStoredPost() {
     let post = Self.note(Self.picture)
     let repost = Self.note(#"{"kind":1,"content":"\#(Self.picture)"}"#, [["e", post.id.hex]], kind: 6)
-    #expect(HomeCondition.media.judge(repost) == .unknown)
-    #expect(HomeCondition.reposts.judge(repost) == .fits)
-    #expect(HomeCondition.media.judge(Self.note("", kind: 6)) == .doesNotFit, "it names no post")
+    #expect(Self.judge(.media, repost) == .unknown)
+    #expect(Self.judge(.reposts, repost) == .fits)
+    #expect(Self.judge(.media, Self.note("", kind: 6)) == .doesNotFit, "it names no post")
   }
 
-  /// As the search on this device finds them.
+  /// All that is asked must hold, and a repost counts as what it reposts. Words are found as the search on this device
+  /// finds them.
   @Test(arguments: [
-    ("Fresh Coffee beans", true), ("coffeehouse, BEANS", true), ("beans only", false), ("", false),
+    ("Fresh Coffee beans \(picture)", true), ("coffeehouse, BEANS \(picture)", true), ("coffee beans", false),
+    ("beans only \(picture)", false), ("coffee beans, no Milk \(picture)", false),
+    ("coffee beans with sugar \(picture)", false),
+    ("コーヒー豆 coffee beans \(picture)", false), (picture, false),
   ])
-  func wordsAreInTheText(text: String, fits: Bool) throws {
-    let words = HomeCondition.words(try #require(SearchWords(" coffee  Beans ")))
+  func aPostFitsWhenAllOfItHolds(text: String, fits: Bool) {
+    var condition = HomeCondition(
+      .media, words: SearchWords(" coffee  Beans "), without: SearchWords("milk SUGAR"), languages: ["en"])
+    let languages = PostLanguages()
     let post = Self.note(text, [["t", "coffee"]])
-    #expect(words.judge(post) == (fits ? .fits : .doesNotFit))
-    let repost = Self.note("coffee beans", [["e", post.id.hex]], kind: 6)
-    #expect(words.judge(repost, target: post) == (fits ? .fits : .doesNotFit), "not the copy the repost carries")
-    #expect(words.judge(repost) == .unknown)
+    let expected = fits ? HomeCondition.Verdict.fits : .doesNotFit
+    #expect(condition.judge(post, languages: languages) == expected)
+    let repost = Self.note("coffee beans \(Self.picture)", [["e", post.id.hex]], kind: 6)
+    #expect(condition.judge(repost, target: post, languages: languages) == expected, "not the copy the repost carries")
+    #expect(condition.judge(repost, languages: languages) == .unknown)
+    condition.sort = .reposts
+    #expect(condition.judge(post, languages: languages) == .doesNotFit)
+    #expect(condition.judge(repost, languages: languages) == .unknown, "what it reposts has to have the words too")
+  }
+
+  // MARK: Languages
+
+  /// Says that every text is English, and counts how often it is asked.
+  private final class Guesser: LanguageGuesser {
+    let asked = Mutex<[String]>([])
+    func guess(_ text: String) -> (language: String, confidence: Double)? {
+      asked.withLock { $0.append(text) }
+      return ("en", 0.95)
+    }
+  }
+
+  @Test func aPostIsJudgedOnceAndWithoutWhatItsAuthorDidNotWrite() throws {
+    let guesser = Guesser()
+    let languages = PostLanguages(guesser: guesser)
+    let key = Self.author.publicKey
+    let mention = try NostrURI.uri(for: .npub(key))
+    let post = Self.note(
+      "Good morning \(mention) 🌅 #sunrise to everyone \(Self.page) \(String(repeating: "a1", count: 40))")
+    let condition = HomeCondition(languages: ["ja"])
+    for _ in 0..<2 { #expect(condition.judge(post, languages: languages) == .doesNotFit) }
+    #expect(guesser.asked.withLock { $0.map { $0.split(separator: " ") } } == [["Good", "morning", "to", "everyone"]])
   }
 }

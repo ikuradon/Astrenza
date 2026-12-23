@@ -1,7 +1,4 @@
-import HomeTimeline
-import NostrKit
 import SwiftUI
-import SyncCore
 import TimelineSources
 
 /// Home's title: the name of the timeline shown, and the menu of Home and the user's own ones (docs/spec.md,
@@ -22,9 +19,12 @@ struct TimelineMenu: View {
         .accessibilityIdentifier("timelines.edit")
     } label: {
       HStack(spacing: 4) {
-        Text(verbatim: timelines.title)
-          .font(.headline)
-          .lineLimit(1)
+        // The bar gives a title all the room it wants, also what is behind the buttons beside it.
+        UpToWidth(210) {
+          Text(verbatim: timelines.title)
+            .font(.headline)
+            .lineLimit(1)
+        }
         Image(systemName: "chevron.down")
           .font(.caption2.weight(.bold))
           .foregroundStyle(.secondary)
@@ -39,6 +39,22 @@ struct TimelineMenu: View {
   }
 }
 
+/// As wide as what is in it, but never wider than this.
+private struct UpToWidth: Layout {
+  private let limit: CGFloat
+
+  init(_ limit: CGFloat) { self.limit = limit }
+
+  func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout Void) -> CGSize {
+    let width = min(proposal.width ?? limit, limit)
+    return subviews.first?.sizeThatFits(ProposedViewSize(width: width, height: proposal.height)) ?? .zero
+  }
+
+  func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout Void) {
+    subviews.first?.place(at: bounds.origin, proposal: ProposedViewSize(bounds.size))
+  }
+}
+
 extension View {
   /// "Edit timelines". Presented from outside Home, which starts over with each list it shows: deleting the shown
   /// timeline would close the sheet.
@@ -49,47 +65,37 @@ extension View {
   }
 }
 
-/// The user's own timelines, to add, name, drag into order and delete.
+/// The user's own timelines, to add, name, drag into order and delete, and what each shows.
 private struct TimelinesEditor: View {
   @Bindable var timelines: TimelinesModel
-  @State private var entry: TimelineEntry?
+  @State private var form: FormRoute?
   @Environment(\.dismiss) private var dismiss
 
-  private static let conditions: [(name: String, condition: HomeCondition)] = [
-    ("media", .media), ("links", .links), ("reposts", .reposts),
-  ]
+  private enum FormRoute: Hashable {
+    case new
+    case change(UserTimeline)
+  }
 
   var body: some View {
     NavigationStack {
       List {
         if !timelines.listed.isEmpty {
           Section {
-            ForEach(timelines.listed) { TimelineRow(timeline: $0, timelines: timelines) }
-              .onMove { timelines.move(from: $0, to: $1) }
-              .onDelete { timelines.delete(at: $0) }
-          }
-        }
-        Section {
-          ForEach(Self.conditions, id: \.name) { name, condition in
-            TimelineSortRow(condition.title, detail: condition.detail, symbol: condition.symbol) {
-              timelines.add(.home(condition))
+            ForEach(timelines.listed) { timeline in
+              TimelineRow(timeline: timeline, timelines: timelines) { form = .change(timeline) }
             }
-            .accessibilityIdentifier("timelines.add.\(name)")
+            .onMove { timelines.move(from: $0, to: $1) }
+            .onDelete { timelines.delete(at: $0) }
           }
-          row(of: .words)
-        } header: {
-          Text("Add")
-        } footer: {
-          Text("Each shows some of the posts of Home and keeps its own place. They stay on this device.")
         }
         Section {
-          row(of: .hashtag)
-          row(of: .person)
+          Button("Add a timeline", systemImage: "plus") { form = .new }
+            .accessibilityIdentifier("timelines.add")
         } footer: {
           Text(
             """
-            These have posts of their own, which load while they are shown. Of somebody who follows more than \
-            \(TimelineSubject.followLimit) people, the \(TimelineSubject.followLimit) they followed last are read.
+            A timeline shows some of the posts of Home, somebody else’s Home or a hashtag, and keeps its own place. \
+            Timelines stay on this device.
             """)
         }
       }
@@ -97,7 +103,12 @@ private struct TimelinesEditor: View {
       .environment(\.editMode, .constant(.active))
       .navigationTitle("Timelines")
       .navigationBarTitleDisplayMode(.inline)
-      .navigationDestination(item: $entry) { TimelineEntryView(entry: $0, timelines: timelines) }
+      .navigationDestination(item: $form) { form in
+        switch form {
+        case .new: TimelineForm(timelines: timelines)
+        case .change(let timeline): TimelineForm(timelines: timelines, changing: timeline)
+        }
+      }
       .toolbar {
         ToolbarItem(placement: .confirmationAction) {
           Button("Done") { dismiss() }.accessibilityIdentifier("timelines.done")
@@ -105,11 +116,6 @@ private struct TimelinesEditor: View {
       }
       .saysTimelinesWereNotSaved($timelines.couldNotSave)
     }
-  }
-
-  private func row(of entry: TimelineEntry) -> some View {
-    TimelineSortRow(entry.title, detail: entry.detail, symbol: entry.symbol) { self.entry = entry }
-      .accessibilityIdentifier("timelines.add.\(entry.rawValue)")
   }
 }
 
@@ -140,49 +146,25 @@ extension View {
   }
 }
 
-/// A sort of timeline to add.
-struct TimelineSortRow: View {
-  private let title: String
-  private let detail: String
-  private let symbol: String
-  private let action: () -> Void
-  @ScaledMetric private var iconWidth: CGFloat = 26
-
-  init(
-    _ title: String, detail: String, symbol: String, action: @escaping () -> Void
-  ) {
-    (self.title, self.detail, self.symbol, self.action) = (title, detail, symbol, action)
-  }
-
-  var body: some View {
-    Button(action: action) {
-      // Not a `Label`, as in `TimelineRow`.
-      HStack(spacing: 16) {
-        Image(systemName: symbol)
-          .frame(width: iconWidth)
-          .accessibilityHidden(true)
-        VStack(alignment: .leading, spacing: 2) {
-          Text(verbatim: title)
-          Text(verbatim: detail).font(.footnote).foregroundStyle(.secondary)
-        }
-      }
-    }
-  }
-}
-
-/// One timeline: its name to write over, and what it shows. Without a name of its own it goes by that.
+/// One timeline: its name to write over, and what it shows, to change. Without a name of its own it goes by that.
 private struct TimelineRow: View {
   let timeline: UserTimeline
   let timelines: TimelinesModel
+  let change: () -> Void
   @State private var name = ""
   @FocusState private var isNaming: Bool
+  @Environment(\.dynamicTypeSize) private var textSize
 
   var body: some View {
-    // Not a `Label`: at the largest text sizes it wraps its title under the icon, which pushes the field's text aside.
+    // At the largest text sizes the name needs the width: it stands alone, over the button.
+    let isLarge = textSize.isAccessibilitySize
+    // Not a `Label`: at those sizes it wraps its title under the icon, which pushes the field's text aside.
     HStack(spacing: 16) {
-      Image(systemName: timeline.symbol)
-        .foregroundStyle(.tint)
-        .accessibilityHidden(true)
+      if !isLarge {
+        Image(systemName: timeline.symbol)
+          .foregroundStyle(.tint)
+          .accessibilityHidden(true)
+      }
       VStack(alignment: .leading, spacing: 2) {
         ZStack(alignment: .topLeading) {
           // Not the field's own prompt, which shrinks to one line: at large text sizes nobody could read it.
@@ -190,7 +172,7 @@ private struct TimelineRow: View {
             Button {
               isNaming = true
             } label: {
-              Text(verbatim: timelines.kindTitle(of: timeline)).multilineTextAlignment(.leading)
+              Text(verbatim: timelines.contentsTitle(of: timeline)).multilineTextAlignment(.leading)
             }
             .buttonStyle(.plain)
             .foregroundStyle(.placeholder)
@@ -199,14 +181,16 @@ private struct TimelineRow: View {
           TextField(text: $name) { EmptyView() }
             .focused($isNaming)
             .submitLabel(.done)
-            .accessibilityLabel("Name of the timeline \(timelines.kindTitle(of: timeline))")
+            .accessibilityLabel("Name of the timeline \(timelines.contentsTitle(of: timeline))")
             .accessibilityIdentifier("timelines.name")
         }
         // What a name of its own hides.
         if !timeline.name.isEmpty {
-          Text(verbatim: timelines.detail(of: timeline)).font(.footnote).foregroundStyle(.secondary)
+          Text(verbatim: timelines.contentsTitle(of: timeline)).font(.footnote).foregroundStyle(.secondary)
         }
+        if isLarge { changeButton }
       }
+      if !isLarge { changeButton }
     }
     .onAppear { name = timeline.name }
     .onChange(of: isNaming) { if !isNaming { save() } }
@@ -214,72 +198,13 @@ private struct TimelineRow: View {
     .onDisappear(perform: save)
   }
 
+  private var changeButton: some View {
+    Button("Change what \(timelines.title(of: timeline)) shows", systemImage: "slider.horizontal.3", action: change)
+      .labelStyle(.iconOnly)
+      // Its own tap: the row's would press every button in it.
+      .buttonStyle(.borderless)
+      .accessibilityIdentifier("timelines.change")
+  }
+
   private func save() { timelines.rename(timeline.id, to: name) }
-}
-
-extension TimelinesModel {
-  /// The name of the timeline shown.
-  var title: String { shown.map(title(of:)) ?? String(localized: "Home") }
-
-  func title(of timeline: UserTimeline) -> String { timeline.name.isEmpty ? kindTitle(of: timeline) : timeline.name }
-
-  fileprivate func kindTitle(of timeline: UserTimeline) -> String {
-    switch timeline.sort {
-    case .home(let condition): condition.title
-    case .own(.home(let person)): String(localized: "\(name(of: person))’s Home")
-    case .own(.hashtag(let hashtag)): NotSentSection.line("#\(hashtag)")
-    case nil: ""
-    }
-  }
-
-  fileprivate func detail(of timeline: UserTimeline) -> String {
-    switch timeline.sort {
-    case .home(let condition): condition.detail
-    case .own(.home(let person)): String(localized: "Posts of the people \(name(of: person)) follows")
-    case .own(.hashtag(let hashtag)): String(localized: "Everybody’s posts with \(NotSentSection.line("#\(hashtag)"))")
-    case nil: ""
-    }
-  }
-
-  private func name(of person: PublicKey) -> String { names[person] ?? HomeKeyLabel.short(person) }
-}
-
-extension UserTimeline {
-  fileprivate var symbol: String {
-    switch sort {
-    case .home(let condition): condition.symbol
-    case .own(.home): TimelineEntry.person.symbol
-    case .own(.hashtag): TimelineEntry.hashtag.symbol
-    case nil: ""
-    }
-  }
-}
-
-extension HomeCondition {
-  fileprivate var title: String {
-    switch self {
-    case .media: String(localized: "Media")
-    case .links: String(localized: "Links")
-    case .reposts: String(localized: "Reposts")
-    case .words(let words): words.text
-    }
-  }
-
-  fileprivate var detail: String {
-    switch self {
-    case .media: String(localized: "Posts with a picture or a video")
-    case .links: String(localized: "Posts with a link to a web page")
-    case .reposts: String(localized: "What people reposted")
-    case .words(let words): String(localized: "Posts with “\(words.text)”")
-    }
-  }
-
-  fileprivate var symbol: String {
-    switch self {
-    case .media: "photo"
-    case .links: "link"
-    case .reposts: "arrow.2.squarepath"
-    case .words: TimelineEntry.words.symbol
-    }
-  }
 }

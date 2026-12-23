@@ -1,5 +1,7 @@
+import HomeTimeline
 import SwiftUI
 import Sync
+import TimelineSources
 
 /// The Home tab: the home timeline (`HomeTimelineModel`), with the unread pill and pull-to-refresh. The sync's status lives in
 /// the diagnostics (toolbar); a sync problem, a pause or a store that cannot be read shows in a banner over the bottom
@@ -19,6 +21,9 @@ struct HomeView: View {
         // A restarted sync's source is another list: the list never keeps a stopped source.
         CollectionTimelineList(source: source)
           .id(ObjectIdentifier(source))
+          .overlay {
+            if let condition = model.timeline?.condition { NothingFits(source: source, condition: condition) }
+          }
       } else if Self.showsLoadingCard(session.state) {
         VStack(spacing: 12) {
           ProgressView()
@@ -80,5 +85,28 @@ struct HomeView: View {
   /// paused or most relays fail.
   static func banner(session: AccountSession, status: HomeStatus, model: HomeTimelineModel) -> String? {
     session.syncProblem ?? model.problem ?? status.paused
+  }
+}
+
+/// A timeline with conditions that shows no post, once its last row stopped to look for one: it says what it is narrowed
+/// to. A view of its own, since it reads the rows, which change with every batch.
+private struct NothingFits: View {
+  let source: HomeTimelineSource
+  let condition: HomeCondition
+
+  var body: some View {
+    if case .end(let end) = source.rows.last?.content, !end.isLoading, !source.rows.contains(where: \.content.isPost) {
+      ContentUnavailableView {
+        Label("No post to show", systemImage: "line.3.horizontal.decrease")
+      } description: {
+        Text("Narrowed to: \(condition.title)")
+      }
+      // Over the line below the last row, which large text reaches.
+      .fixedSize(horizontal: false, vertical: true)
+      .background(.background)
+      // A pull and the end row work through it.
+      .allowsHitTesting(false)
+      .accessibilityIdentifier("home.nothingFits")
+    }
   }
 }

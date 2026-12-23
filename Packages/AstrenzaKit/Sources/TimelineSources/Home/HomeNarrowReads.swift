@@ -15,12 +15,13 @@ public struct HomeWaitingRepost: Hashable, Sendable {
 /// there. A count walks too, and judges each post as the rows are judged.
 struct HomeNarrowReads {
   let store: any EventStore
-  /// The posts it is a part of: Home's, or those with the hashtag.
+  /// The posts it is a part of: Home's, those of the people somebody follows, or those with the hashtag.
   let posts: Filter
   let account: PublicKey?
   let mutes: MuteRules
   /// `nil`: all of them fit.
   let condition: HomeCondition?
+  let languages: PostLanguages
   /// Between two steps of a walk: lets go of the feed for a moment, and throws when the walk is to end.
   let pause: () async throws -> Void
 
@@ -31,7 +32,7 @@ struct HomeNarrowReads {
 
   private var home: Filter {
     var home = posts
-    home.kinds = condition?.kinds ?? posts.kinds
+    if let kinds = condition?.kinds { home.kinds = posts.kinds?.filter(kinds.contains) }
     return home
   }
   /// Home of nobody: a read with no author walks the whole time index.
@@ -102,7 +103,7 @@ struct HomeNarrowReads {
     var sorted = Sorted(targets: targets)
     for post in posts {
       let target = Repost(event: post)?.target?.id
-      switch condition.judge(post, target: target.flatMap { byID[$0] }) {
+      switch condition.judge(post, target: target.flatMap { byID[$0] }, languages: languages) {
       case .fits: sorted.fitting.append(post)
       case .doesNotFit: continue
       case .unknown:
@@ -222,8 +223,8 @@ struct HomeNarrowReads {
   private func reposts(
     of arrived: [Event], by authors: [PublicKey], besides known: Set<EventID>
   ) throws -> [Event] {
-    guard let condition, condition != .reposts, !authors.isEmpty else { return [] }
-    let targets = arrived.filter { condition.judge($0) == .fits }.map(\.id.hex).sorted()
+    guard let condition, condition.asksWhatIsReposted, !authors.isEmpty else { return [] }
+    let targets = arrived.filter { condition.allows($0, languages: languages) }.map(\.id.hex).sorted()
     guard !targets.isEmpty else { return [] }
     return try store.events(matching: Filter(authors: authors, kinds: [6], tagValues: ["e": targets]))
       .filter { !known.contains($0.id) }
