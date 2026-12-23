@@ -134,7 +134,7 @@ extension Sync {
         let input = try await take(event)
         answer(call)
         if let input { await feedOutbox(input) }
-        if event.event.kind == RelayLists.contactListKind { await followListPublished() }
+        if let record = AccountRecord(rawValue: event.event.kind) { await recordChanged(record) }
       } catch {
         answer(call, .failure(error))
       }
@@ -147,6 +147,7 @@ extension Sync {
       if let entry = outbox.entries[id], entry.status != .sent {
         // A store that fails keeps the entry: it is still listed, and can be discarded again.
         try? await discard([entry], deletion: localDeletion(of: entry.event))
+        if let record = AccountRecord(rawValue: entry.event.kind) { await recordChanged(record) }
       }
       answer(call)
     case .sendAll(let call):
@@ -177,6 +178,7 @@ extension Sync {
       guard !stopped else { throw PublishError.stopped }
       try await writer.store(verified, outbox: entry, dropping: held.map(\.id))
       if !held.isEmpty { await feedOutbox(.dropped(held.map(\.id))) }
+      if event.kind == RelayLists.relayListKind { await updateOwnRelays(moving: [entry]) }
       return .added(entry)
     } catch let error as PublishError {
       throw error
@@ -186,10 +188,12 @@ extension Sync {
   }
 
   /// A new entry with its relays; only those known to come first while the relay list of somebody it is for is missing
-  /// (the machine asks for the rest). `held`: the entries it deletes that a relay may hold.
+  /// (the machine asks for the rest). `held`: the entries it deletes that a relay may hold. A relay list needs a write
+  /// relay of its own, so the first one can be written.
   private func entry(for event: Event, deleting held: [OutboxEntry]) throws -> OutboxEntry {
     let lists = try relayLists(of: [account] + PublishPlanner.people(of: event))
-    guard !PublishPlanner.writeRelays(of: account, lists: lists).isEmpty else { throw PublishError.noWriteRelays }
+    let own = event.kind == RelayLists.relayListKind ? [event] : lists
+    guard !PublishPlanner.writeRelays(of: account, lists: own).isEmpty else { throw PublishError.noWriteRelays }
     let isPlanned = peopleWithoutList(event, lists: lists).isEmpty
     let holders = held.flatMap { outbox.holders(of: $0.id) }
     let relays = PublishPlanner.relays(
@@ -242,7 +246,7 @@ extension Sync {
     guard !outboxWork.isRestored, !stopped, let stored = try? store.outbox(account: account) else { return }
     outboxWork.isRestored = true
     // Without a snapshot nobody told the pool yet, and the account's own relays would be refused their AUTH.
-    await updateOwnRelays()
+    await updateOwnRelays(moving: stored)
     if !stored.isEmpty { await feedOutbox(.restored(stored)) }
   }
 
@@ -372,10 +376,14 @@ extension Sync {
   private func planned(after lookup: Int) -> OutboxMachine.Input? {
     guard let id = outboxWork.listsFor.removeValue(forKey: lookup), let entry = outbox.entries[id], outbox.online
     else { return nil }
+    return .planned(id, plannedRelays(of: entry))
+  }
+
+  /// The relays the stored lists name for the entry now, with those it has.
+  func plannedRelays(of entry: OutboxEntry) -> [RelayURL] {
     let lists = (try? relayLists(of: [account] + PublishPlanner.people(of: entry.event))) ?? []
-    let relays = PublishPlanner.relays(
+    return PublishPlanner.relays(
       for: entry.event, lists: lists, keeping: entry.relays.map(\.relay), indexes: indexRelays)
-    return .planned(id, relays)
   }
 
   private func peopleWithoutList(_ event: Event, lists: [Event]) -> [PublicKey] {

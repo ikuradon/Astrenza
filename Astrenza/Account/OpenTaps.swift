@@ -3,7 +3,7 @@
 @MainActor
 final class OpenTaps {
   private var underWay = 0
-  private var isClosed = false
+  private(set) var isClosed = false
   private var waiting: [CheckedContinuation<Void, Never>] = []
 
   func carryOut(_ tap: () async throws(WriteProblem) -> Void) async throws(WriteProblem) {

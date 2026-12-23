@@ -265,11 +265,7 @@ struct RelayQuestion: Identifiable {
   let sync: any AccountSync
   var id: AuthQuestionID { question.id }
 
-  /// The relay's host, or its whole address when it has none to read.
-  var relayName: String {
-    let address = question.relay.string
-    return RelayURL.displayForm(of: URL(string: address)?.host() ?? address)
-  }
+  var relayName: String { question.relay.shownHost }
 
   func answer(_ answer: AuthAnswer) async { await sync.answerAuth(question.id, answer) }
 }

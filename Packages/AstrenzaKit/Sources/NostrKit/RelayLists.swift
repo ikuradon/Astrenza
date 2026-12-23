@@ -20,15 +20,17 @@ public enum RelayLists {
   /// The `r` tags of a kind 10002 event: no marker means read and write, `read` or `write` one of them. A tag with
   /// another marker or without a URL is left out. Other kinds have no entries.
   public static func entries(relayList event: Event) -> [RelayListEntry] {
-    guard event.kind == relayListKind else { return [] }
-    return event.tags.compactMap { tag in
-      guard tag.name == "r", let url = tag.value else { return nil }
-      switch tag[2] {
-      case nil: return RelayListEntry(url: url, read: true, write: true)
-      case "read": return RelayListEntry(url: url, read: true, write: false)
-      case "write": return RelayListEntry(url: url, read: false, write: true)
-      default: return nil
-      }
+    event.kind == relayListKind ? event.tags.compactMap(entry) : []
+  }
+
+  /// What one tag of a kind 10002 says; nil when it is left out.
+  public static func entry(_ tag: Tag) -> RelayListEntry? {
+    guard tag.name == "r", let url = tag.value else { return nil }
+    switch tag[2] {
+    case nil: return RelayListEntry(url: url, read: true, write: true)
+    case "read": return RelayListEntry(url: url, read: true, write: false)
+    case "write": return RelayListEntry(url: url, read: false, write: true)
+    default: return nil
     }
   }
 

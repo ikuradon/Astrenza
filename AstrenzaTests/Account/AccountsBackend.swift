@@ -42,9 +42,9 @@ actor ListedSync: AccountSync {
   }
 
   /// The relays say nothing of the follow list.
-  func followList() async -> FollowListAnswer {
+  func newest(_ record: AccountRecord) async -> NewestRecord {
     await backend.asksForFollows(account)
-    return .unknown
+    return .unknown(silent: [])
   }
 
   func startHome() {}

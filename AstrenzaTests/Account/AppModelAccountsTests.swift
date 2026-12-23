@@ -1,6 +1,7 @@
 import DebugTimelineWorld
 import NostrKit
 import Sync
+import SyncCore
 import Testing
 
 @testable import Astrenza
@@ -129,7 +130,7 @@ struct AppModelAccountsTests {
     await follow.value
     await eventually { model.problem != nil }
     let name = try #require(model.accounts.first { $0.account == second }).title
-    #expect(model.problem == .notDone(.followListUnknown, account: name))
+    #expect(model.problem == .notDone(.newestUnknown(.follows, silent: []), account: name))
   }
 
   // MARK: Adding

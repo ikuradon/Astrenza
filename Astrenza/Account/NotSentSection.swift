@@ -63,10 +63,13 @@ private struct NotSentRow: View {
 
   private var title: LocalizedStringKey {
     switch notSent.item.kind {
+    case 0: "Profile"
     case 1: "Post"
+    case 3: "Follow list"
     case 5: "Deletion"
     case 6, 16: "Repost"
     case 7: "Reaction"
+    case 10_002: "Relay list"
     default: "Event of kind \(notSent.item.kind)"
     }
   }

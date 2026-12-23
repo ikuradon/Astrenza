@@ -92,8 +92,10 @@ extension Sync {
   // MARK: - Own relays
 
   /// Tells the pool the account's own relays: every relay of its newest stored kind 10002, for reading or writing, else
-  /// the own read relays of the discovery result in use.
-  func updateOwnRelays() async {
+  /// the own read relays of the discovery result in use. A relay taken off the list stays the account's own while a new
+  /// list is on its way there (`moving`: entries the outbox is about to get), or one that wants AUTH would never get it,
+  /// and others would go on reading the old one there.
+  func updateOwnRelays(moving: [OutboxEntry] = []) async {
     let lists = Filter(authors: [account], kinds: [RelayLists.relayListKind], limit: 1)
     let own =
       if let stored = try? store.events(matching: lists).first {
@@ -101,7 +103,9 @@ extension Sync {
       } else {
         discoveryResult?.ownReadRelays ?? []
       }
-    await pool.setOwnRelays(Set(own), for: account)
+    let left = (Array(outbox.entries.values) + moving).filter { $0.event.kind == RelayLists.relayListKind }
+      .flatMap(\.relays).map(\.relay).filter { !BootstrapRelays.isIndex($0) }
+    await pool.setOwnRelays(Set(own + left), for: account)
   }
 
   /// The account's relay list may have changed with these events (they are stored already).
