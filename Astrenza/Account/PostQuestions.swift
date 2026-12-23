@@ -1,3 +1,4 @@
+import NostrKit
 import SwiftUI
 
 /// What a tap or a swipe on a post asks or opens: whether to repost, delete or discard it, and the share sheet
