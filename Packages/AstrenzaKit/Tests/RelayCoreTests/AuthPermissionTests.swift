@@ -32,6 +32,22 @@ struct AuthPermissionTests {
     return machine
   }
 
+  /// A quote's relay hint, a stranger's relay list: any post can bring the app to a relay, and none may make it ask.
+  @Test func aRelayMetOnlyInPassingIsRefusedWithoutAQuestion() {
+    let passing = AuthContext(isOwnRelay: false, hasSigner: true, mayAsk: false)
+    var machine = AuthMachine(relay: Self.relay, account: AuthTests.account, context: passing)
+    _ = machine.handle(.challenge("c"), now: .zero)
+    #expect(Round.plain(machine.handle(.refused, now: .zero)) == [.fail(AuthMachine.notPermitted)])
+    #expect(Round.pending(machine) == nil)
+
+    var known = AuthMachine(
+      relay: Self.relay, account: AuthTests.account,
+      context: AuthContext(isOwnRelay: false, rememberedAnswer: .allow, hasSigner: true, mayAsk: false))
+    _ = known.handle(.challenge("c"), now: .zero)
+    _ = known.handle(.refused, now: .zero)
+    #expect(Round.pending(known) != nil, "a remembered yes still counts there")
+  }
+
   @Test(arguments: ["waiting for a challenge", "signing", "sent"])
   func aLateNoEndsTheRoundThatRuns(_ step: String) throws {
     var machine = Self.running(Self.allowed, challenged: step != "waiting for a challenge")

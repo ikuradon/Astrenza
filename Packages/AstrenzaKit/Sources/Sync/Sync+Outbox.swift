@@ -89,6 +89,12 @@ extension Sync {
     try? await outboxCall { .discard(id, call: $0) }
   }
 
+  /// A relay others find this author's posts on, for the tags that name one: the first write relay of their stored
+  /// relay list. Never one this device merely saw a post on, which would tell others what it reads.
+  public func relayHint(for author: PublicKey) -> RelayURL? {
+    PublishPlanner.writeRelays(of: author, lists: (try? relayLists(of: [author])) ?? []).first
+  }
+
   /// Queues the call's work and waits until it was done. The queue is handled by a pump of its own: a caller that
   /// started the pump would return only once everything queued behind it was handled as well.
   private func outboxCall(_ work: (Int) -> OutboxWork.Item) async throws {

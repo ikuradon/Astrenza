@@ -15,11 +15,15 @@ public struct AuthContext: Hashable, Sendable {
   public var rememberedAnswer: AuthAnswer?
   /// False for a read-only account: AUTH cannot complete.
   public var hasSigner: Bool
+  /// False on a relay met only in passing, such as one a quote's hint names: without a remembered answer it is refused
+  /// and the user is not asked, or any post could make the app ask.
+  public var mayAsk: Bool
 
-  public init(isOwnRelay: Bool, rememberedAnswer: AuthAnswer? = nil, hasSigner: Bool) {
+  public init(isOwnRelay: Bool, rememberedAnswer: AuthAnswer? = nil, hasSigner: Bool, mayAsk: Bool = true) {
     self.isOwnRelay = isOwnRelay
     self.rememberedAnswer = rememberedAnswer
     self.hasSigner = hasSigner
+    self.mayAsk = mayAsk
   }
 }
 

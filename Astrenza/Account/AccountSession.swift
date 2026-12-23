@@ -36,6 +36,8 @@ final class AccountSession {
   @ObservationIgnored let links = HomeLinkMemory()
   /// What the account reacted to and reposted, for the action buttons of every list and a post's detail.
   let ownActivity: OwnActivityModel
+  /// What the account writes: signed here, sent by the sync running now.
+  let writer: AccountWriter
   /// Counts restarts: a restart that resumes after a newer one began, or after `stop()`, does nothing more.
   @ObservationIgnored private var restarts = 0
 
@@ -43,6 +45,7 @@ final class AccountSession {
     self.account = account
     self.backend = backend
     ownActivity = OwnActivityModel(account: account)
+    writer = AccountWriter(account: account, activity: ownActivity, backend: backend)
     let settings = backend.settings(for: account)
     self.settings = settings
     sync = try backend.makeSync(account: account, settings: settings)
@@ -53,6 +56,8 @@ final class AccountSession {
   func start(snapshot: Bool = false) async {
     let sync = sync
     let states = await sync.states()
+    guard isCurrent(sync) else { return }
+    await writer.attach(sync)
     guard isCurrent(sync) else { return }
     tasks.append(
       Task { [weak self] in
@@ -172,6 +177,7 @@ final class AccountSession {
   private func apply(_ state: SyncState, from source: any AccountSync) async {
     guard isCurrent(source) else { return }
     self.state = state
+    writer.follow(state.outbox)
     // The home sync moved to a newer result with other follows: Home builds its timeline again for them.
     if homeStarted, state.discovery.followsChanges != followsChanges {
       followsChanges = state.discovery.followsChanges

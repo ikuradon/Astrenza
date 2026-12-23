@@ -259,8 +259,8 @@ The testing rule, verbatim:
   sends: an answer, a relay list or a removed key may come while the signer works.
 - **An event sent to a relay has one answer** (`PoolEvent.published`), and `accepted` false does not always mean the
   relay refused it: it may never have got there (`error:`). Never send it again at once on that answer.
-- **No signer is wired to a session** until the "M3 entry blockers for signing" in 0002 are fixed and an independent
-  check of the AUTH machine finds no blocking item.
+- **A change to the AUTH machine needs an independent check** against the "M3 entry blockers for signing" in 0002: a
+  real key signs what it asks for.
 - **Coverage claims only what the store holds.** Fewer events than `limit` does not prove a range complete: only a
   NIP-67 `finish` hint or paging that comes back empty twice does (0002). Coverage records only what pages that ended
   with EOSE showed and the store wrote (never after CLOSED or a timeout, never over a batch that failed to store or

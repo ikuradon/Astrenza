@@ -1,3 +1,4 @@
+import AccountKeys
 import NostrKit
 import RelayCore
 import RelayPool
@@ -56,6 +57,7 @@ final class GatedBackend: AccountBackend {
   var currentAccount: PublicKey?
   private(set) var syncs: [GatedSync] = []
   let lifecycle: any ApplicationLifecycleSource = FixtureLifecycle()
+  let keys: any AccountKeyStore = InMemoryAccountKeyStore()
 
   func resolve(_ entry: String) async throws(AccountEntry.Failure) -> PublicKey { FixtureData.account }
   func settings(for account: PublicKey) -> SyncSettings { SyncSettings() }
@@ -67,6 +69,7 @@ final class GatedBackend: AccountBackend {
     return sync
   }
 
+  func drafts(for account: PublicKey) throws -> any ComposerDrafts { MemoryComposerDrafts() }
   func discardUnconfirmed(_ account: PublicKey) {}
   func networkPaths() -> AsyncStream<NetworkPathStatus> { AsyncStream { _ in } }
   func timelineStore(for account: PublicKey) throws -> any EventStore & Sendable { InMemoryStore() }

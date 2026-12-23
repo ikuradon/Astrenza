@@ -77,6 +77,8 @@ extension AuthMachine {
     switch permission {
     case .allow: return withdrawPrompt() + sign()
     case .deny: return withdrawPrompt() + cannotAuthenticate(Self.notPermitted)
+    // Only what needed AUTH ends: the relay stays usable for a home plan, whose session may ask.
+    case nil where !context.mayAsk: return withdrawPrompt() + [.fail(Self.notPermitted)]
     case nil:
       // A question still open from an earlier connection is withdrawn before this connection's own is asked.
       let withdrawn = withdrawPrompt()

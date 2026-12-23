@@ -119,7 +119,8 @@ public actor RelayPool {
     incarnations += 1
     let context = AuthContext(
       isOwnRelay: ownRelays[account]?.contains(relay) ?? role.isOwnRelay,
-      rememberedAnswer: authAnswers[key]?.answer ?? rememberedAuthAnswer, hasSigner: signers[account] != nil)
+      rememberedAnswer: authAnswers[key]?.answer ?? rememberedAuthAnswer, hasSigner: signers[account] != nil,
+      mayAsk: role != .discovery)
     let session = RelaySession(
       relay: relay, account: account, policy: role.policy, auth: context, random: random.fork(UInt64(incarnations)),
       connectionConfig: configuration.connection, requestConfig: configuration.request,

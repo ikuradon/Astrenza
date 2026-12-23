@@ -160,8 +160,8 @@ The first part of what comes after the first release. An account opened with an 
 - Share offers the post's `nostr:` address, on read-only accounts too. The other buttons of a read-only account say that
   it needs its key.
 - Relays that want to know who is reading or writing (AUTH): the account's own relays are answered without a question,
-  any other relay after asking once. The answer is kept, a no as well: posts that relay shows only after AUTH are then
-  read from other relays, or their authors are listed in Settings.
+  a relay Home reads from after asking once, and any other relay never, without a question. The answer is kept, a no as
+  well: posts that relay shows only after AUTH are then read from other relays, or their authors are listed in Settings.
 
 ## After the first release
 

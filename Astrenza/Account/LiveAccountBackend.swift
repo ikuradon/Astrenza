@@ -1,3 +1,4 @@
+import AccountKeys
 import AstrenzaCore
 import Foundation
 import NostrKit
@@ -22,6 +23,7 @@ final class LiveAccountBackend: AccountBackend {
   private let resolver = URLSessionNIP05Resolver(userAgent: RelayPoolConfiguration(seed: 0).userAgent)
   private var stores: [PublicKey: GRDBStore] = [:]
   let lifecycle: any ApplicationLifecycleSource = SystemApplicationLifecycleSource()
+  let keys: any AccountKeyStore = KeychainKeyStore()
 
   init(defaults: UserDefaults = .standard, directory: URL = LiveAccountBackend.defaultDirectory) {
     self.defaults = defaults
@@ -104,6 +106,8 @@ final class LiveAccountBackend: AccountBackend {
   func positionStore(for account: PublicKey) throws -> any HomePositionStore {
     StoredHomePosition(store: try store(for: account), account: account)
   }
+
+  func drafts(for account: PublicKey) throws -> any ComposerDrafts { try store(for: account) }
 
   func networkPaths() -> AsyncStream<NetworkPathStatus> {
     SystemNetworkPathSource().statuses()

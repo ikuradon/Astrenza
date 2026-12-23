@@ -54,7 +54,9 @@ anywhere, commits and pull requests included.
   (decision 0005).
 - **What comes from the network is untrusted.** Signatures are verified before an event counts, URLs go through
   `PublicHTTPSLoader`, numbers saturate.
-- **No signer is connected** until the "M3 entry blockers" in decision 0002 are fixed.
+- **Signing goes through `AccountWriter`** and the pool's AUTH, with the key in the Keychain only (decision 0006). What
+  a signer returns is checked against the draft before it is stored or sent. A change to the AUTH machine is checked by
+  someone who did not write it ("M3 entry blockers" in decision 0002 say what for).
 - **Test data is synthetic.** Never a real account, key or follow graph, in code, output or commit messages.
 - **Pure targets stay pure** (the table below): they also build on Linux.
 

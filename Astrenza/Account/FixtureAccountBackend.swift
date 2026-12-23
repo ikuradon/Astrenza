@@ -1,6 +1,7 @@
 import TimelineSources
 
 #if DEBUG
+  import AccountKeys
   import Foundation
   import NostrKit
   import RelayCore
@@ -23,6 +24,7 @@ import TimelineSources
   /// discovery never ends, in `account-no-snapshot` it has none and its discovery never ends (the loading card stays),
   /// and in `account-swap` the background discovery ends `FixtureTimeline.swapSeconds` after the home sync started with
   /// one more follow, whose stored posts are newer than every other (`FixtureTimeline.swapped`).
+  /// In `account-writer` the account's key is on the device: what it writes is stored and shown, and goes nowhere.
   /// The reading position is kept in memory, or with `-AstrenzaFixturePositions fresh` (a new file) or `kept` (the file
   /// of the launch before) in the account store's tables in a file, as the app keeps it: a relaunch restores it.
   /// The NIP-05 address `reader@example.com` names the fixture account; any other address is unknown.
@@ -33,6 +35,8 @@ import TimelineSources
     nonisolated static let address = "reader@example.com"
 
     var currentAccount: PublicKey?
+    let keys: any AccountKeyStore = InMemoryAccountKeyStore()
+    private let texts = MemoryComposerDrafts()
     private var saved: [PublicKey: SyncSettings] = [:]
     let lifecycle: any ApplicationLifecycleSource = FixtureLifecycle()
     private let holdsDiscovery: Bool
@@ -47,10 +51,12 @@ import TimelineSources
     private var positionDatabase: GRDBStore?
 
     init(
-      confirmed: Bool, holdsDiscovery: Bool = false, offline: Bool = false, splitRefresh: Bool = false,
-      lateRefresh: FixtureTimeline.LateRefresh? = nil, launch: FixtureLaunch = .discover, positionFile: URL? = nil
+      confirmed: Bool, writes: Bool = false, holdsDiscovery: Bool = false, offline: Bool = false,
+      splitRefresh: Bool = false, lateRefresh: FixtureTimeline.LateRefresh? = nil, launch: FixtureLaunch = .discover,
+      positionFile: URL? = nil
     ) {
-      currentAccount = confirmed ? FixtureData.account : nil
+      currentAccount = confirmed ? (writes ? FixtureData.writerKey.publicKey : FixtureData.account) : nil
+      if writes { try? keys.save(FixtureData.writerKey, for: FixtureData.writerKey.publicKey) }
       self.holdsDiscovery = holdsDiscovery
       self.offline = offline
       self.splitRefresh = splitRefresh
@@ -66,7 +72,7 @@ import TimelineSources
       }
       let mode = arguments[index + 1]
       return FixtureAccountBackend(
-        confirmed: mode.hasPrefix("account"), holdsDiscovery: mode == "entry-pending",
+        confirmed: mode.hasPrefix("account"), writes: mode == "account-writer", holdsDiscovery: mode == "entry-pending",
         offline: mode == "account-offline", splitRefresh: mode == "account-split-refresh",
         lateRefresh: FixtureTimeline.lateRefreshes[mode],
         launch: FixtureLaunch(mode: mode), positionFile: positionFile(arguments))
@@ -121,6 +127,8 @@ import TimelineSources
       stores[account] = store
       return store
     }
+
+    func drafts(for account: PublicKey) throws -> any ComposerDrafts { texts }
 
     func discardUnconfirmed(_ account: PublicKey) {}
 
@@ -281,12 +289,15 @@ import TimelineSources
         posts: posts.count, mark: mark())
     }
 
+    /// No relay: what the account writes is only stored.
+    func publish(_ event: Event) { stored([event]) }
+
     private func stored(_ posts: [Event]) {
       store.add(posts)
       for subscriber in storedSubscribers { subscriber.yield(posts) }
     }
 
-    func homeAuthors() -> [PublicKey]? { state.discovery.phase == .finished ? follows : nil }
+    func homeAuthors() -> [PublicKey]? { state.discovery.phase == .finished ? follows + [account] : nil }
     func lookUpProfiles(_ authors: [PublicKey]) -> Set<PublicKey> { [] }
 
     /// The store holds every fixture post already: what it lacks, no relay has.

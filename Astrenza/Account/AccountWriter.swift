@@ -1,0 +1,261 @@
+import AccountKeys
+import Compose
+import Foundation
+import NostrCrypto
+import NostrKit
+import Observation
+import RelayCore
+import Store
+import StoreCore
+import SwiftUI
+import Sync
+import TimelineSources
+
+/// What the account writes (docs/spec.md, "Writing"): it builds the event, signs it with the account's key, checks what
+/// came back and hands it to the sync, which shows it at once and sends it. One per account session; every list and the
+/// composer share it. The key itself never comes here.
+@MainActor @Observable
+final class AccountWriter {
+  let account: PublicKey
+  /// The account's key is on this device. False: read-only.
+  private(set) var canWrite = false
+  /// What the last tap on a post could not do; an alert says it once.
+  var problem: WriteProblem?
+  /// What the composer is open for; nil while it is closed.
+  var composing: ComposerRequest?
+  /// The account's posts no relay took, or not yet, by id: only those a row or a list has something to say about.
+  private(set) var unsent: [EventID: OutboxItem] = [:]
+
+  @ObservationIgnored private let activity: OwnActivityModel
+  @ObservationIgnored private let backend: any AccountBackend
+  @ObservationIgnored private var sync: (any AccountSync)?
+  @ObservationIgnored private let now: () -> Int64
+  /// Posts with a tap being carried out: a second one meanwhile does nothing, or a quick double tap would send two.
+  @ObservationIgnored private var busy: Set<EventID> = []
+
+  init(
+    account: PublicKey, activity: OwnActivityModel, backend: any AccountBackend,
+    now: @escaping () -> Int64 = { Int64(Date.now.timeIntervalSince1970) }
+  ) {
+    self.account = account
+    self.activity = activity
+    self.backend = backend
+    self.now = now
+    refreshKey()
+  }
+
+  // MARK: - The key
+
+  /// Asks the key store again. An error is no answer (a launch on a locked device), so what was known stays; the app
+  /// asks again whenever it comes to the front.
+  func refreshKey() {
+    guard let has = try? backend.keys.hasKey(for: account) else { return }
+    if has != canWrite { canWrite = has }
+  }
+
+  /// Keeps the account's key, which must be this account's, and lets it write from now on.
+  func addKey(_ key: SecretKey) async throws(AccountKeyError) {
+    try backend.keys.save(key, for: account)
+    refreshKey()
+    await sync?.setSigner(signer)
+  }
+
+  /// Forgets the key: the account is read-only again. What was signed before is still sent.
+  func removeKey() async throws(AccountKeyError) {
+    try backend.keys.remove(for: account)
+    refreshKey()
+    await sync?.setSigner(nil)
+  }
+
+  private var signer: (any EventSigner)? { try? backend.keys.signer(for: account) }
+
+  // MARK: - The sync
+
+  /// The session's sync, also after a restart made another one.
+  func attach(_ sync: any AccountSync) async {
+    self.sync = sync
+    refreshKey()
+    await sync.setSigner(signer)
+  }
+
+  /// Only a change is written: every row's action bar reads this, and the sync's state changes several times a second.
+  func follow(_ outbox: [EventID: OutboxItem]) {
+    let shown = outbox.filter { $0.value.status != .sent }
+    if shown != unsent { unsent = shown }
+  }
+
+  // MARK: - Texts
+
+  /// Opens the composer, or says why the account cannot write.
+  func compose(at place: DraftPlace) {
+    guard canWrite else {
+      problem = .readOnly
+      return
+    }
+    composing = ComposerRequest(place: place)
+  }
+
+  func post(_ text: String) async throws(WriteProblem) {
+    try await publish { createdAt throws(ComposeRefusal) in try .note(text, createdAt: createdAt) }
+  }
+
+  func reply(_ text: String, to post: EventID) async throws(WriteProblem) {
+    let parent = try await stored(post)
+    let hint = await sync?.relayHint(for: parent.pubkey)
+    try await publish { [account] createdAt throws(ComposeRefusal) in
+      try .reply(text, to: parent, seenOn: hint, by: account, createdAt: createdAt)
+    }
+  }
+
+  func draft(at place: DraftPlace) -> String {
+    (try? backend.drafts(for: account).draft(at: place, account: account)) ?? ""
+  }
+
+  /// An empty text removes the draft.
+  func saveDraft(_ text: String, at place: DraftPlace) {
+    try? backend.drafts(for: account).saveDraft(text, at: place, account: account)
+  }
+
+  // MARK: - Taps on a post
+
+  /// The heart: reacts, or takes every reaction of the account to the post back.
+  func toggleReaction(to post: EventID) async {
+    await tap(post) { [self] () async throws(WriteProblem) in
+      if activity.isReacted(post) { return try await takeBack(activity.reactions(to: post)) }
+      let event = try await stored(post)
+      let hint = await sync?.relayHint(for: event.pubkey)
+      try await publish { createdAt throws(ComposeRefusal) in
+        .reaction(to: event, seenOn: hint, createdAt: createdAt)
+      }
+    }
+  }
+
+  func repost(_ post: EventID) async {
+    await tap(post) { [self] () async throws(WriteProblem) in
+      guard !activity.isReposted(post) else { return }
+      let event = try await stored(post)
+      let hint = await sync?.relayHint(for: event.pubkey)
+      try await publish { createdAt throws(ComposeRefusal) in
+        try .repost(of: event, seenOn: hint, createdAt: createdAt)
+      }
+    }
+  }
+
+  func undoRepost(of post: EventID) async {
+    await tap(post) { [self] () async throws(WriteProblem) in try await takeBack(activity.reposts(of: post)) }
+  }
+
+  /// Deletes a post of the account.
+  func delete(_ post: EventID) async {
+    await tap(post) { [self] () async throws(WriteProblem) in try await takeBack([post]) }
+  }
+
+  /// Try again, for something no relay took.
+  func retry(_ id: EventID) async {
+    await sync?.retryAuth()
+    await sync?.retry(id)
+  }
+
+  func discard(_ id: EventID) async { await sync?.discard(id) }
+
+  /// The `nostr:` address to share a post with; no key is needed for it.
+  func address(of post: EventID, by author: PublicKey, kind: Int = 1) async -> String {
+    let hint = await sync?.relayHint(for: author)
+    return NostrURI.address(of: post, author: author, kind: kind, seenOn: hint.map { [$0] } ?? [])
+  }
+
+  // MARK: - Signing and handing over
+
+  private func tap(_ post: EventID, _ work: () async throws(WriteProblem) -> Void) async {
+    guard canWrite else {
+      problem = .readOnly
+      return
+    }
+    guard busy.insert(post).inserted else { return }
+    defer { busy.remove(post) }
+    do {
+      try await work()
+    } catch {
+      problem = error
+    }
+  }
+
+  private func takeBack(_ ids: [EventID]) async throws(WriteProblem) {
+    guard !ids.isEmpty else { return }
+    var events: [Event] = []
+    for id in ids { events.append(try await stored(id)) }
+    try await publish { [account] createdAt throws(ComposeRefusal) in
+      try .deletion(of: events, by: account, createdAt: createdAt)
+    }
+  }
+
+  private func stored(_ id: EventID) async throws(WriteProblem) -> Event {
+    guard let store = try? backend.timelineStore(for: account) else { throw .notStored }
+    guard let event = await Task.detached(operation: { try? store.event(id: id) }).value else { throw .notStored }
+    return event
+  }
+
+  /// Signs what `compose` builds and hands it to the sync. What comes back from the signer must be exactly the draft,
+  /// by this account, or nothing is stored or sent.
+  private func publish(_ compose: (Int64) throws(ComposeRefusal) -> EventDraft) async throws(WriteProblem) {
+    guard let signer else { throw .readOnly }
+    guard let sync else { throw .notReady }
+    let draft: EventDraft
+    do { draft = try compose(now()) } catch { throw .refused(error) }
+    guard let event = try? await signer.sign(draft), draft.isSigned(as: event, by: account) else { throw .notSigned }
+    do {
+      try await sync.publish(event)
+    } catch PublishError.noWriteRelays {
+      throw .noWriteRelays
+    } catch {
+      throw .notStored
+    }
+    // Before the store's own word of it arrives, so the button the user tapped changes at once.
+    activity.apply([event])
+  }
+}
+
+/// What the composer writes: a new post, or a reply to one.
+struct ComposerRequest: Identifiable, Hashable {
+  let place: DraftPlace
+  var id: DraftPlace { place }
+}
+
+extension EnvironmentValues {
+  /// The account's writer, for the action buttons and the composer; nil in lists without an account.
+  @Entry var accountWriter: AccountWriter?
+}
+
+/// Why something was not written, in the words the user reads. Nothing here ever holds the text or the key.
+enum WriteProblem: Error, Hashable {
+  case readOnly
+  case refused(ComposeRefusal)
+  /// The key could not be read, or the signature is not what was asked for.
+  case notSigned
+  case noWriteRelays
+  /// The post is not on this device any more, or the new one could not be stored.
+  case notStored
+  case notReady
+
+  var message: String {
+    switch self {
+    case .readOnly: "This account is read-only. Add its private key in Settings to write."
+    case .refused(let refusal): Self.message(refusal)
+    case .notSigned: "The post could not be signed. Unlock the device and try again."
+    case .noWriteRelays: "The account's own relay list was not found, so there is no relay to post to."
+    case .notStored: "This could not be saved on the device. Nothing was sent."
+    case .notReady: "The account is still being opened. Try again in a moment."
+    }
+  }
+
+  private static func message(_ refusal: ComposeRefusal) -> String {
+    switch refusal {
+    case .empty: "There is no text to post."
+    case .containsPrivateKey: "The text contains a private key. It was not posted."
+    case .tooLong: "The text is too long to post."
+    case .unsupportedKind: "This kind of post cannot be answered yet."
+    case .protected: "Its author does not allow this post to be reposted."
+    case .notOwnEvent: "Only your own posts can be deleted."
+    }
+  }
+}

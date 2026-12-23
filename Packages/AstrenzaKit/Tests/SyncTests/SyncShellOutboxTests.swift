@@ -214,17 +214,16 @@ struct SyncShellOutboxTests {
   @Test func aSendWaitsForASocketAndTakesNoneOfTheHomeSync() async throws {
     let bed = try SyncWorld.twoRelays(budget: 3) { $0.socketCap = 4 }
     let silent = RelayURL("wss://write-silent.example.com")
-    let list = Fix.account.sign(
+    let list = Self.person.sign(
       createdAt: Fix.now - 100, kind: 10_002,
-      tags: [["r", Fix.own.string, "read"], ["r", silent.string, "write"], ["r", Fix.relayC.string, "write"]],
-      content: "")
-    bed.network.store([list], on: Fix.bootA)
+      tags: [["r", silent.string, "read"], ["r", Fix.relayC.string, "read"]], content: "")
+    _ = try bed.store.insert([try #require(VerifiedEvent(verifying: list))], from: nil)
     bed.network.setSilent(silent)
     bed.network.add(Fix.relay(Fix.relayC))
     await bed.discoverAndStart()
     let home = await bed.sync.sessions
     try #require(home.count == 3)
-    let post = Self.post()
+    let post = Self.post(to: [Self.person])
     try await bed.sync.publish(post)
     await bed.settle()
     #expect(await Set(bed.sync.sessions.keys) == Set(home.keys).union([silent]))

@@ -1,0 +1,89 @@
+import AccountKeys
+import Compose
+import NostrCrypto
+import NostrKit
+import NostrTestSupport
+import Sync
+import Testing
+import TimelineSources
+
+@testable import Astrenza
+
+/// What the account writes on a tap (docs/spec.md, "Writing"), up to the sync that sends it.
+@MainActor
+struct AccountWriterTests {
+  nonisolated static let signer = TestSigner(label: "writer")
+  nonisolated static let account = signer.publicKey
+  static let post = TestSigner(label: "writer-author").sign(createdAt: 1_700_000_000, kind: 1, content: "a post")
+
+  let backend = FakeBackend()
+  let sync = FakeSync()
+  let activity = OwnActivityModel(account: account)
+  let store = FixtureEventStore([post])
+
+  func writer(withKey: Bool = true) async throws -> AccountWriter {
+    backend.timelineStore = store
+    if withKey { try backend.keys.save(Self.signer.accountKey, for: Self.account) }
+    let writer = AccountWriter(
+      account: Self.account, activity: activity, backend: backend, now: { 1_700_000_100 })
+    await writer.attach(sync)
+    return writer
+  }
+
+  @Test func aReadOnlyAccountSaysSoAndWritesNothing() async throws {
+    let writer = try await writer(withKey: false)
+    await writer.toggleReaction(to: Self.post.id)
+    #expect(writer.problem == .readOnly)
+    #expect(await sync.published.isEmpty)
+    try await writer.addKey(Self.signer.accountKey)
+    writer.problem = nil
+    await writer.toggleReaction(to: Self.post.id)
+    #expect(writer.problem == nil)
+    #expect(await sync.published.count == 1)
+  }
+
+  @Test func theHeartFillsAndIsTakenBack() async throws {
+    let writer = try await writer()
+    await writer.toggleReaction(to: Self.post.id)
+    #expect(activity.isReacted(Self.post.id))
+    let reaction = try #require(await sync.published.first)
+    #expect(reaction.kind == 7 && reaction.pubkey == Self.account)
+    // The store has it before the next tap, as the sync's does.
+    store.add([reaction])
+
+    await writer.toggleReaction(to: Self.post.id)
+    #expect(!activity.isReacted(Self.post.id))
+    let deletion = try #require(await sync.published.last)
+    #expect(deletion.kind == 5)
+    #expect(deletion.tags(named: "e").map(\.value) == [reaction.id.hex])
+  }
+
+  /// A signer that answers with something else than it was asked for: nothing of it is stored or sent.
+  @Test func anotherEventThanTheOneAskedForIsRefused() async throws {
+    backend.keys = SwappingKeys()
+    let writer = try await writer(withKey: false)
+    await #expect(throws: WriteProblem.notSigned) { try await writer.post("what was written") }
+    #expect(await sync.published.isEmpty)
+  }
+
+  @Test func anAccountWithoutRelaysToWriteToIsTold() async throws {
+    let writer = try await writer()
+    await sync.failPublishing(with: .noWriteRelays)
+    await #expect(throws: WriteProblem.noWriteRelays) { try await writer.post("hello") }
+  }
+
+  private struct SwappingKeys: AccountKeyStore, EventSigner {
+    var publicKey: PublicKey { AccountWriterTests.account }
+
+    func save(_ key: SecretKey, for account: PublicKey) {}
+    func hasKey(for account: PublicKey) -> Bool { true }
+    func signer(for account: PublicKey) -> (any EventSigner)? { self }
+    func remove(for account: PublicKey) {}
+
+    func sign(_ draft: EventDraft) async throws -> Event {
+      var other = draft
+      other.content = "something else"
+      return try AccountWriterTests.signer.accountKey.sign(other)
+    }
+  }
+}
