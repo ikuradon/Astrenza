@@ -14,6 +14,7 @@ struct PostDetailView: View {
   @Environment(\.timelineOpenAuthor) private var openAuthor
   @Environment(\.timelineOpenMedia) private var openMedia
   @Environment(\.timelineOpenNote) private var openNote
+  @Environment(\.accountWriter) private var writer
   @State private var position = ScrollPosition()
   @State private var scrolled = Scrolled()
 
@@ -115,6 +116,7 @@ struct PostDetailView: View {
     let isReply = !thread.parents.isEmpty
     if let post = source.post(thread.opened.id), thread.opened.missing == nil {
       PostDetailOpenedPost(post: post, isReply: isReply)
+        .contextMenu { menu(of: post) }
         .onAppear { source.appeared(post.id) }
         .onDisappear { source.disappeared(post.id) }
     } else {
@@ -123,6 +125,21 @@ struct PostDetailView: View {
         .padding(.vertical, 12)
     }
     Divider()
+  }
+
+  /// The menu a long press on a post opens, as in the lists.
+  @ViewBuilder private func menu(of post: HomePost) -> some View {
+    if let writer, let post = post.drawn {
+      ForEach(Array(PostMenuItem.groups(for: post, writer: writer).enumerated()), id: \.offset) { _, group in
+        Section {
+          ForEach(group) { item in
+            Button(item.title, systemImage: item.symbol, role: item.isDestructive ? .destructive : nil) {
+              item.perform()
+            }
+          }
+        }
+      }
+    }
   }
 
   /// A parent or a reply, in the normal post row; its avatar joined to the posts around it by a line (a parent), or
@@ -141,6 +158,7 @@ struct PostDetailView: View {
       .frame(maxWidth: .infinity, alignment: .leading)
     }
     .padding(.horizontal, 16)
+    .contextMenu { if let post { menu(of: post) } }
     .background(alignment: .topLeading) {
       if isParent { PostThreadLine(above: continues, below: true).padding(.leading, 16) }
     }

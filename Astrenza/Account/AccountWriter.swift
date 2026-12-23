@@ -27,6 +27,10 @@ final class AccountWriter {
   /// The post the user is asked about: whether to delete it, or to discard it although no relay has it.
   var deleting: EventID?
   var discarding: EventID?
+  /// The post a swipe asks about: whether to repost it.
+  var reposting: EventID?
+  /// The person whose follow is being changed: their relays are asked for the newest list first, which takes a moment.
+  private(set) var changingFollow: PublicKey?
   /// What the share sheet is open for.
   var sharing: SharedAddress?
   /// The account's posts no relay took, or not yet, by id: only those a row or a list has something to say about.
@@ -130,6 +134,14 @@ final class AccountWriter {
     }
   }
 
+  func quote(_ text: String, of post: EventID) async throws(WriteProblem) {
+    let quoted = try await stored(post)
+    let hint = await sync?.relayHint(for: quoted.pubkey)
+    try await publish { [account] createdAt throws(ComposeRefusal) in
+      try .quote(text, of: quoted, seenOn: hint, by: account, createdAt: createdAt)
+    }
+  }
+
   func draft(at place: DraftPlace) -> String {
     (try? backend.drafts(for: account).draft(at: place, account: account)) ?? ""
   }
@@ -177,6 +189,31 @@ final class AccountWriter {
   /// Deletes a post of the account.
   func delete(_ post: EventID) async {
     await tap(post) { [self] () async throws(WriteProblem) in try await takeBack([post]) }
+  }
+
+  /// Follows the person, or no longer. Never from the list this device holds alone: the list is replaced as a whole, and
+  /// an old one would take back every follow made since with another app.
+  func setFollowing(_ person: PublicKey, _ follows: Bool) async {
+    guard canWrite else {
+      problem = .readOnly
+      return
+    }
+    guard changingFollow == nil else { return }
+    changingFollow = person
+    defer { changingFollow = nil }
+    do throws(WriteProblem) {
+      guard let sync else { throw .notReady }
+      let list: Event?
+      switch await sync.followList() {
+      case .newest(let newest): list = newest
+      case .none: list = nil
+      case .unknown: throw .followListUnknown
+      }
+      if let list { activity.apply([list]) }
+      try await publish { createdAt in .followList(list, following: person, follows, createdAt: createdAt) }
+    } catch {
+      problem = error
+    }
   }
 
   /// Try again, for something no relay took.
@@ -254,16 +291,17 @@ final class AccountWriter {
     return await Task.detached { try? body(store) }.value
   }
 
-  /// Signs what `compose` builds and hands it to the sync. What comes back from the signer must be exactly the draft,
-  /// by this account, or nothing is stored or sent.
-  private func publish(_ compose: (Int64) throws(ComposeRefusal) -> EventDraft) async throws(WriteProblem) {
+  /// Signs what `compose` builds and hands it to the sync; nil: there is nothing to write. What comes back from the
+  /// signer must be exactly the draft, by this account, or nothing is stored or sent.
+  private func publish(_ compose: (Int64) throws(ComposeRefusal) -> EventDraft?) async throws(WriteProblem) {
     guard let signer else { throw .readOnly }
     guard let sync else { throw .notReady }
-    let draft: EventDraft
+    let built: EventDraft?
     // Later than the last one: a heart given, taken back and given again within a second would be the same event, which
     // is deleted already.
     lastWritten = max(now(), lastWritten + 1)
-    do { draft = try compose(lastWritten) } catch { throw .refused(error) }
+    do { built = try compose(lastWritten) } catch { throw .refused(error) }
+    guard let draft = built else { return }
     guard let event = try? await signer.sign(draft), draft.isSigned(as: event, by: account) else { throw .notSigned }
     do {
       try await sync.publish(event)
@@ -285,7 +323,7 @@ struct NotSent: Identifiable, Hashable {
   let item: OutboxItem
 }
 
-/// What the composer writes: a new post, or a reply to one.
+/// What the composer writes: a new post, a reply to one, or a quote of one.
 struct ComposerRequest: Identifiable, Hashable {
   let place: DraftPlace
   var id: DraftPlace { place }
@@ -306,6 +344,8 @@ enum WriteProblem: Error, Hashable {
   /// The post is not on this device any more, or the new one could not be stored.
   case notStored
   case notReady
+  /// Too few of the account's relays said what its newest follow list is.
+  case followListUnknown
 
   var title: String { self == .readOnly ? "Read-only account" : "Nothing was sent" }
 
@@ -317,6 +357,8 @@ enum WriteProblem: Error, Hashable {
     case .noWriteRelays: "The account's own relay list was not found, so there is no relay to post to."
     case .notStored: "This could not be saved on the device. Nothing was sent."
     case .notReady: "The account is still being opened. Try again in a moment."
+    case .followListUnknown:
+      "Your relays did not say what your newest follow list is, so it was not changed. Try again later."
     }
   }
 

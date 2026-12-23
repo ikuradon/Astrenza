@@ -1,0 +1,44 @@
+import HomeTimeline
+import TimelineSources
+import UIKit
+
+/// A long press on a post opens its menu (`PostMenuItem`). UIKit's own menu for a list: its recognizers hold neither the
+/// list's pan nor a tap back.
+extension CollectionTimelineController {
+  /// The post the row draws; nil for a gap, a header, or a repost whose post is not stored yet.
+  func drawnPost(_ id: TimelineRowID) -> HomePost? {
+    guard case .post(let post) = source.row(id)?.content else { return nil }
+    return post.drawn
+  }
+
+  func collectionView(
+    _ collectionView: UICollectionView, contextMenuConfigurationForItemsAt indexPaths: [IndexPath], point: CGPoint
+  ) -> UIContextMenuConfiguration? {
+    guard let writer, let index = indexPaths.first?.item, ids.indices.contains(index), let post = drawnPost(ids[index])
+    else { return nil }
+    return UIContextMenuConfiguration(actionProvider: { _ in
+      UIMenu(
+        children: PostMenuItem.groups(for: post, writer: writer).map { group in
+          UIMenu(
+            options: .displayInline,
+            children: group.map { item in
+              UIAction(
+                title: item.title, image: UIImage(systemName: item.symbol),
+                attributes: item.isDestructive ? .destructive : []
+              ) { _ in item.perform() }
+            })
+        })
+    })
+  }
+
+  /// The row as it stands, on the list's own colour: a cell has none, and the lifted row would show what is behind it.
+  func collectionView(
+    _ collectionView: UICollectionView, contextMenuConfiguration configuration: UIContextMenuConfiguration,
+    highlightPreviewForItemAt indexPath: IndexPath
+  ) -> UITargetedPreview? {
+    guard let cell = collectionView.cellForItem(at: indexPath) else { return nil }
+    let parameters = UIPreviewParameters()
+    parameters.backgroundColor = .systemBackground
+    return UITargetedPreview(view: cell, parameters: parameters)
+  }
+}

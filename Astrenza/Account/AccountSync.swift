@@ -53,6 +53,8 @@ protocol AccountSync: AnyObject, Sendable {
   func discard(_ id: EventID) async
   /// A relay others find the author's posts on.
   func relayHint(for author: PublicKey) async -> RelayURL?
+  /// The account's newest follow list, asked from its relays now, for a change to it.
+  func followList() async -> FollowListAnswer
   /// What signs for the account; nil when it is read-only.
   func setSigner(_ signer: (any EventSigner)?) async
   /// The user's answer to one of `SyncState.authQuestions`, and their wish to try a failed AUTH again.
@@ -76,6 +78,7 @@ extension AccountSync {
   func retry(_ id: EventID) async {}
   func discard(_ id: EventID) async {}
   func relayHint(for author: PublicKey) async -> RelayURL? { nil }
+  func followList() async -> FollowListAnswer { .unknown }
   func setSigner(_ signer: (any EventSigner)?) async {}
   func answerAuth(_ id: AuthQuestionID, _ answer: AuthAnswer) async {}
   func retryAuth() async {}

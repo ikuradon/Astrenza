@@ -1,0 +1,60 @@
+import HomeTimeline
+import NostrKit
+import SwiftUI
+import UIKit
+
+/// What a long press on a post offers (docs/spec.md, W10): the actions of the buttons under it, and what has no button.
+/// The lists show it as a menu of UIKit's, the post's detail as one of SwiftUI's.
+@MainActor
+struct PostMenuItem: Identifiable {
+  let title: String
+  let symbol: String
+  var isDestructive = false
+  let perform: @MainActor () -> Void
+  var id: String { title }
+
+  /// The groups of the menu, in order. `post` is the one the row draws: a repost's is the post it reposts.
+  static func groups(for post: HomePost, writer: AccountWriter) -> [[PostMenuItem]] {
+    let id = post.id
+    let isReacted = writer.activity.isReacted(id)
+    let isReposted = writer.activity.isReposted(id)
+    let write = [
+      PostMenuItem(title: String(localized: "Reply"), symbol: "bubble.left") { writer.compose(at: .reply(to: id)) },
+      PostMenuItem(
+        title: isReposted ? String(localized: "Undo repost") : String(localized: "Repost"),
+        symbol: "arrow.2.squarepath"
+      ) { Task { if isReposted { await writer.undoRepost(of: id) } else { await writer.repost(id) } } },
+      PostMenuItem(title: String(localized: "Quote"), symbol: "quote.bubble") {
+        writer.compose(at: .quote(of: id))
+      },
+      PostMenuItem(
+        title: isReacted ? String(localized: "Take reaction back") : String(localized: "React"),
+        symbol: isReacted ? "heart.slash" : "heart"
+      ) { Task { await writer.toggleReaction(to: id) } },
+    ]
+    let take = [
+      PostMenuItem(title: String(localized: "Copy text"), symbol: "doc.on.doc") {
+        Task { if let text = await writer.text(about: id) { UIPasteboard.general.string = text } }
+      },
+      PostMenuItem(title: String(localized: "Copy address"), symbol: "link") {
+        Task { UIPasteboard.general.string = await writer.address(of: id, by: post.author) }
+      },
+      PostMenuItem(title: String(localized: "Share"), symbol: "square.and.arrow.up") {
+        Task { await writer.share(id, by: post.author) }
+      },
+    ]
+    guard post.author == writer.account else { return [write, take] }
+    let delete = PostMenuItem(title: String(localized: "Delete post"), symbol: "trash", isDestructive: true) {
+      writer.deleting = id
+    }
+    return [write, take, [delete]]
+  }
+}
+
+extension HomePost {
+  /// The post a row draws: its own, or the stored one a repost shows; nil while that is missing.
+  var drawn: HomePost? {
+    if case .repost(_, _, let post) = body { return post }
+    return self
+  }
+}

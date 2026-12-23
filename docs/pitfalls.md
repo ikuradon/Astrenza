@@ -170,8 +170,10 @@ Every change that moves rows goes through the container's batches. The rules (de
   `.contextMenu`, `.swipeActions`, drag and drop, and views that bring their own (`.textSelection`, a `ScrollView` other
   than the naive list, `VideoPlayer`, `UITextView`). They can hold the list's pan back and look like a late UIKit pan
   begin. A `Menu` in a row is one too: a drag that begins on it after a rest of 0.2 s does not scroll the list at all,
-  so a row's button opens a dialog. The scroll view of the post detail (`Timeline/Detail/PostDetailView.swift`) is the
-  exception: a screen of its own, with no list the probe judges. `scripts/tests/test_gesture_sources.py` fails on any
+  so a row's button opens a dialog. Two exceptions. The post detail (`Timeline/Detail/PostDetailView.swift`) is a screen
+  of its own, with no list the probe judges: it has a scroll view and a `.contextMenu`. The swipe on a post is one pan on
+  the list that nothing waits for (`TimelineSwipe`, decision 0008), and a long press opens the collection view's own
+  menu. `scripts/tests/test_gesture_sources.py` fails on any
   other use (the app and `TimelineSources`). A media box opens the full-screen viewer through a plain `Button`; the
   viewer is an overlay above the tabs, not a cover, so the list stays mounted and opening or closing it sends nothing to
   the source.

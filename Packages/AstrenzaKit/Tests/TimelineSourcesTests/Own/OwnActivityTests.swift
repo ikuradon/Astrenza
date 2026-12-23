@@ -125,6 +125,16 @@ struct OwnActivityModelTests {
     #expect(!model.isReacted(post.id) && model.isReposted(post.id))
   }
 
+  /// The profile's button follows the newest list, whichever order the lists come in.
+  @Test func theNewestFollowListCounts() {
+    let model = OwnActivityModel(account: me)
+    let old = Fix.event(me, 100, kind: 3, tags: [["p", Fix.key(2).hex]])
+    let new = Fix.event(me, 200, kind: 3, tags: [["p", Fix.key(3).hex]])
+    model.apply([new])
+    model.apply([old, Fix.event(Fix.key(2), 300, kind: 3, tags: [["p", Fix.key(4).hex]])])
+    #expect(model.follows == [Fix.key(3)])
+  }
+
   /// What the store holds, what is stored while it is read, and what is stored later; a tap applied before the read
   /// ended stays.
   @Test func itReadsTheStoreAndFollowsWhatIsStored() async throws {

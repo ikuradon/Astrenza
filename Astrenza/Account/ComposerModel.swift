@@ -4,12 +4,12 @@ import Observation
 import Store
 import StoreCore
 
-/// What the composer holds (docs/spec.md, W1, W2 and W7): the text, kept as the draft of its place until it is posted,
+/// What the composer holds (docs/spec.md, W1, W2, W7 and W8): the text, kept as the draft of its place until it is posted,
 /// and what is shown beside it.
 @MainActor @Observable
 final class ComposerModel {
-  /// The post a reply answers, as far as the device has it.
-  enum Answered: Equatable {
+  /// The post a reply answers or a quote shows, as far as the device has it.
+  enum Subject: Equatable {
     case loading
     case post(HomePost)
     case missing
@@ -25,7 +25,7 @@ final class ComposerModel {
   /// Why the last try did not post the text.
   private(set) var problem: WriteProblem?
   private(set) var profile: HomeProfile?
-  private(set) var answered = Answered.loading
+  private(set) var subject = Subject.loading
   @ObservationIgnored let writer: AccountWriter
   /// The draft as it is stored; nil until it was read, so that nothing overwrites one that was not shown yet.
   @ObservationIgnored private var kept: String?
@@ -64,6 +64,7 @@ final class ComposerModel {
       switch place {
       case .newPost: try await writer.post(text)
       case .reply(let post): try await writer.reply(text, to: post)
+      case .quote(let post): try await writer.quote(text, of: post)
       }
     } catch {
       problem = error
@@ -75,12 +76,16 @@ final class ComposerModel {
 
   // MARK: - What is shown beside the text
 
-  /// Reads the account's profile and the answered post from the store.
+  /// Reads the account's profile and the answered or quoted post from the store.
   func readSurroundings() async {
     let account = writer.account
     profile = await writer.read { try Self.profile(of: account, in: $0) }
-    guard case .reply(let id) = place else { return }
-    answered = await writer.read { try Self.post(id, in: $0) }.map(Answered.post) ?? .missing
+    let id: EventID
+    switch place {
+    case .newPost: return
+    case .reply(let post), .quote(let post): id = post
+    }
+    subject = await writer.read { try Self.post(id, in: $0) }.map(Subject.post) ?? .missing
   }
 
   nonisolated private static func post(_ id: EventID, in store: any EventStore) throws -> HomePost? {

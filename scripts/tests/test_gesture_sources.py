@@ -5,7 +5,8 @@ An app gesture recognizer, a failure requirement or a SwiftUI gesture on the tim
 back and look exactly like a late UIKit pan begin. `AstrenzaTests/TimelineGestureTests` checks the recognizers
 the list and its cells actually have; this keeps any new gesture API in the app's code from coming in silently.
 The probe's passive finger observer and its pan recorder (a target on UIKit's pan, no recognizer of its own)
-are the only users, in `Astrenza/Timeline/Probe`. The timeline logic the app uses from the package
+are the only users, in `Astrenza/Timeline/Probe`, beside two of the app's own (decision 0008): the swipe on a post,
+one pan nothing waits for, and the post's menu in its detail, which is a screen of its own. The timeline logic the app uses from the package
 (`TimelineSources`) is scanned too: it imports no UI framework, but a gesture behind `#if canImport(SwiftUI)` would
 still build there.
 """
@@ -36,6 +37,13 @@ POST_DETAIL = os.path.join("Astrenza", "Timeline", "Detail", "PostDetailView.swi
 # list whose pan the probe judges is on it.
 LIST_VIEWS = {NAIVE_LIST, POST_DETAIL}
 LIST_VIEW_ONLY = re.compile(r"\bScrollView\s*[({]")
+# The other uses a file may make: the swipe's recognizer without any failure requirement, and the detail's menu.
+ALLOWED = {
+    os.path.join("Astrenza", "Timeline", "Collection", "TimelineSwipe.swift"): re.compile(
+        r"UIPanGestureRecognizer|UIGestureRecognizer(Delegate)?\b|addGestureRecognizer|gestureRecognizerShouldBegin"
+    ),
+    POST_DETAIL: re.compile(r"\.contextMenu\b"),
+}
 
 
 def swift_sources():
@@ -56,6 +64,8 @@ def findings(sources):
         with open(path, encoding="utf-8") as handle:
             for number, line in enumerate(handle, 1):
                 code = line.split("//", 1)[0]
+                if relative in ALLOWED:
+                    code = ALLOWED[relative].sub("", code)
                 if not FORBIDDEN.search(code):
                     continue
                 if relative in LIST_VIEWS and not FORBIDDEN.search(LIST_VIEW_ONLY.sub("", code)):

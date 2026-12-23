@@ -65,7 +65,7 @@ struct ComposerModelTests {
   @Test func aReplyAnswersItsPost() async throws {
     let model = open(.reply(to: Self.post.id), try await writer())
     await model.readSurroundings()
-    guard case .post(let answered) = model.answered else {
+    guard case .post(let answered) = model.subject else {
       Issue.record("the answered post is not shown")
       return
     }
@@ -74,6 +74,25 @@ struct ComposerModelTests {
     await model.post()
     let reply = try #require(await sync.published.first)
     #expect(reply.tags(named: "e").map(\.value) == [Self.post.id.hex])
+  }
+
+  @Test func aQuoteShowsItsPostAndHasADraftOfItsOwn() async throws {
+    let writer = try await writer()
+    let reply = open(.reply(to: Self.post.id), writer)
+    reply.text = "an answer"
+    reply.keepDraft()
+    let model = open(.quote(of: Self.post.id), writer)
+    #expect(model.text.isEmpty)
+    await model.readSurroundings()
+    guard case .post = model.subject else {
+      Issue.record("the quoted post is not shown")
+      return
+    }
+    model.text = "look"
+    await model.post()
+    let quote = try #require(await sync.published.first)
+    #expect(quote.content.hasPrefix("look\nnostr:nevent1"))
+    #expect(quote.tags(named: "q").map(\.value) == [Self.post.id.hex])
   }
 
   @Test func aTextThatCouldNotBePostedStays() async throws {

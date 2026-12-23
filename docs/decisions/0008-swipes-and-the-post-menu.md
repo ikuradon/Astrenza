@@ -1,0 +1,33 @@
+# 0008: One pan recognizer for the swipes, and UIKit's menu for the long press
+
+Status: accepted (docs/spec.md, "Writing", W10).
+Date: 2026-12-23.
+
+## Decision
+
+The timeline lists have one gesture recognizer of the app's own: `TimelineSwipe`, a `UIPanGestureRecognizer` on the
+collection view. The long press is the collection view's own menu
+(`collectionView(_:contextMenuConfigurationForItemsAt:point:)`); a post's detail, which is no timeline list, uses SwiftUI's
+`.contextMenu`. Both show the same items (`PostMenuItem`).
+
+Before this the lists had none (decision 0001: a recognizer can hold the list's pan back, which looks like a late pan
+begin). What keeps that true:
+
+- **Nothing waits for the swipe.** It has no failure requirement and its delegate answers none, so the list's pan begins
+  as if it were not there. `TimelineGestureTests` checks that it is the only one and what its delegate answers;
+  `scripts/tests/test_gesture_sources.py` allows it in that one file.
+- **It begins only for a movement that is clearly sideways** (more than twice as fast sideways as up or down). Whichever
+  of the two pans begins first ends the other.
+- **The row moves by a transform of what its cell draws** (`sublayerTransform`), not by its frame, its size or the layout.
+  A batch that arrives during a swipe is compensated as ever (TL-1). When the row leaves the list or its cell draws
+  another one, the swipe ends without doing anything.
+
+## Why not
+
+- **`.swipeActions`, a list layout's swipe actions:** they belong to `List` and to `UICollectionViewCompositionalLayout`
+  lists; the timeline has a layout of its own.
+- **A SwiftUI `DragGesture` in the row:** it runs inside the cell, and a drag that begins on it can keep the list from
+  scrolling, as a `Menu` in a row did.
+- **A scroll view in each cell:** a second pan for every row, and the list's own waits for it.
+
+A swipe to the right does nothing of its own on a pushed screen: there it goes back, as everywhere in iOS.

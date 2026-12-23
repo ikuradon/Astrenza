@@ -121,7 +121,7 @@ and "With replies". Opened from any avatar or name, and as a tab for the account
 
 ## Writing
 
-The first part of what comes after the first release. An account opened with an npub stays read-only.
+The first thing after the first release. An account opened with an npub stays read-only.
 
 ### Signing in
 
@@ -148,7 +148,10 @@ The first part of what comes after the first release. An account opened with an 
 | W4 | **Repost** asks once ("Repost"), then shows as done; a tap on it again offers to take it back. |
 | W5 | **A post of one's own can be deleted**, after a question. It leaves every list at once. |
 | W6 | **What was written shows at once** and is sent in the background, also after a relaunch, until a relay took it. A post no relay took says so, with Try again and Discard. |
-| W7 | **Nothing written is lost.** Closing the composer with a text keeps it as the draft of that place (a new post, or a reply to that post). |
+| W7 | **Nothing written is lost.** Closing the composer with a text keeps it as the draft of that place (a new post, a reply to that post, or a quote of it). |
+| W8 | **Quote** is beside Repost. It opens the composer with the quoted post below the text; the post shows it as its quote card. |
+| W9 | **Follow and unfollow** on a person's profile. Nobody else is ever lost from the list: it is read from the relays again before every change, and without their answer nothing is changed. |
+| W10 | **Swipe a post** to the right to reply, to the left to repost, further to the left to open the conversation. **A long press** opens a menu with every action, Copy text and Copy address. |
 
 **Chosen here:**
 
@@ -173,6 +176,16 @@ The first part of what comes after the first release. An account opened with an 
   left out of the draft.
 - Home goes on behind the composer: one that followed the newest post still does, and shows the new post at once.
 - A reply shows up to five lines of the post it answers, or its content warning, and the name of its author.
+- A quote ends with the quoted post's `nostr:` address on a line of its own, where other apps look for it, and tells its
+  author. Without a text it is not posted: that is a repost.
+- A follow list is changed only when at least half of the account's write relays (three are asked) said what the newest one
+  is; a first list is written only when all of them, and the search for the account, found none. Names, other tags and
+  the content that other apps keep in it stay. It goes to the account's write relays and to the index relays. Home shows
+  the new person's posts, or leaves out the old one's, once their relays are found: after some seconds, up to a minute.
+- Unfollowing asks first. The button on a profile says "Follow" until the account's list is known.
+- A swipe that would repost asks, as the button does. A short swipe does nothing, and the sign beside the row shows what
+  lifting the finger will do. In lists only, not in a post's detail; on a pushed screen a swipe to the right goes back.
+- "Repost" in the long press's menu does not ask again: the menu was the question.
 - Hashtags and mentions in a text get their tags, a mention tells the person. A text that holds a private key is refused.
 - A text is posted as written, up to 16,384 bytes (about 5,400 Japanese characters) and 500 links, mentions and
   hashtags; a longer one is refused and stays in the composer.
@@ -190,7 +203,7 @@ The first part of what comes after the first release. An account opened with an 
 
 In this order unless daily use says otherwise. Each starts from a short look at what the owner wants then.
 
-1. **Writing**, below: post, reply, react, repost, delete first; then quote, follow, swipes and long press.
+1. **Writing**, above. What is left of it: an editor for the account's profile and relays, pictures in a post.
 2. **Mutes:** people, words, hashtags, regular expressions, timed. Kept on the device, public and private NIP-51 lists
    read.
 3. **Several accounts** with fast switching; tabs the user can reorder (Mentions, DMs and Search join them).

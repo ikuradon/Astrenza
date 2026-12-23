@@ -102,12 +102,14 @@ extension GRDBStore: OutboxStore {
 public enum DraftPlace: Hashable, Sendable {
   case newPost
   case reply(to: EventID)
+  case quote(of: EventID)
 
   /// The settings group the draft is kept in.
   var settingsName: String {
     switch self {
     case .newPost: "draft/new"
     case .reply(let id): "draft/reply/" + id.hex
+    case .quote(let id): "draft/quote/" + id.hex
     }
   }
 }
