@@ -34,7 +34,8 @@ struct OwnTimelineRunTests {
     await eventually { session.homeStarts == 1 }
     let timelines = session.makeTimelines()
     timelines.add(.own(.home(of: bob.publicKey)))
-    let model = HomeTimelineModel(session: session, timeline: try #require(timelines.listed.first))
+    let timeline = try #require(timelines.listed.first)
+    let model = HomeTimelineModel(session: session, timeline: timeline)
     model.nextFrame = { await Task.yield() }
     return (model, sync)
   }
@@ -71,7 +72,7 @@ struct OwnTimelineRunTests {
     }
     let first = Task { await model.run() }
     let left = try await own(sync, 1)
-    #expect(await left.shownDownTo == nil)
+    #expect(left.shownDownTo == nil)
     await left.find([alice.publicKey], floor: 500)
     let shown = try await list(model)
     #expect(posts(shown) == [1_000], "below that second the store may lack others' posts")
@@ -87,7 +88,7 @@ struct OwnTimelineRunTests {
     let second = Task { await model.run() }
     defer { second.cancel() }
     let now = try await own(sync, 2)
-    #expect(await now.shownDownTo == 500, "the sync says what is missing down to where the list was")
+    #expect(now.shownDownTo == 500, "the sync says what is missing down to where the list was")
     await now.find([alice.publicKey, bob.publicKey], floor: 500)
     _ = try await list(model, after: shown)
     // The stream ends only with the task: the first run goes on by its cancellation, or by this.

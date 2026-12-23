@@ -273,7 +273,8 @@ struct OlderMessagesRow: View {
   private var label: LocalizedStringKey {
     switch model.end {
     case .loading, .loadingPartly: "Loading messages…"
-    case .more, .failed, .quiet: "Load older messages"
+    // Messages have no follow list to wait for.
+    case .more, .failed, .quiet, .peopleUnknown: "Load older messages"
     case .exhausted: "No older messages found"
     }
   }
