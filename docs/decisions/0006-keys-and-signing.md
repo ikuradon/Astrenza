@@ -53,7 +53,8 @@ through it, and direct messages do ("Messages to and from others").
   nonce give both away. Inside the package only the tests do, for the published vectors.
 - A text has 1 byte to 1 MiB, the limit of the reading half, so the app can read all it writes.
 - Nothing writes NIP-04: it has no MAC, and what is in it can be changed on the way. The one exception is a request to a
-  wallet that reads nothing else ("A wallet's connection", below).
+  wallet that reads nothing else ("A wallet's connection", below). `NIP04.encrypt` stands beside the reading half, is not
+  visible outside the package, and `WalletCipher` is its only caller there but for the tests.
 
 ## Messages to and from others
 
@@ -151,7 +152,8 @@ spend what the wallet allows. `WalletCore` decides and `Zaps` runs it, as `Signe
   `AccountWriter.signed(_:)` like a post, to a remote signer too. It goes to the address server and to no relay.
 - **A payment is asked for once.** One relay gets one event with an expiry, and neither the machine nor the relay pool
   sends it again (`publishAttempts = 1` there). Only an answer the wallet gives before it begins, or a request that never
-  left, counts as "not paid". Everything else is unknown: it is looked up (`lookup_invoice`), which can be repeated.
+  left, counts as "not paid", and "paid" only with the preimage of the invoice. Everything else is unknown: it is looked
+  up (`lookup_invoice`), which can be repeated.
 - **It is written down first** (`ZapBook`, in the account's store), and struck out when its end is known. What a launch
   finds there was cut off. A payment that cannot be written down is not made.
 - **`WalletModel.pay` is the only caller,** and takes a `ZapInvoice`, which exists only after the checks against the tap's

@@ -1,5 +1,4 @@
 import Crypto
-import CryptoExtras
 import Foundation
 import NostrCrypto
 import NostrKit
@@ -13,18 +12,12 @@ public enum WalletCipher: String, Hashable, Sendable {
   package func encrypt(_ text: String, with key: SecretKey, to wallet: PublicKey) throws -> String {
     switch self {
     case .nip44: try key.encryptNIP44(text, to: wallet)
-    case .nip04: try Self.encryptNIP04(text, with: key, to: wallet)
+    // The app writes it here and nowhere else, for wallets that know nothing newer (decision 0006): what it says of a
+    // payment stands in the wallet's own signed event, and the key encrypts nothing but this connection's messages.
+    case .nip04:
+      try NIP04.encrypt(
+        text, key: key.sharedX(with: wallet), iv: SymmetricKey(size: .bits128).withUnsafeBytes { Data($0) })
     }
-  }
-
-  /// NIP-04: AES-256-CBC under the unhashed shared x, without authentication. The app writes it here and nowhere else,
-  /// for wallets that know nothing newer (decision 0006): what it says of a payment stands in the wallet's own signed
-  /// event, and the key encrypts nothing but this connection's messages.
-  private static func encryptNIP04(_ text: String, with key: SecretKey, to wallet: PublicKey) throws -> String {
-    let iv = SymmetricKey(size: .bits128).withUnsafeBytes { Data($0) }
-    let sealed = try AES._CBC.encrypt(
-      Data(text.utf8), using: try key.sharedX(with: wallet), iv: try AES._CBC.IV(ivBytes: iv))
-    return "\(sealed.base64EncodedString())?iv=\(iv.base64EncodedString())"
   }
 }
 
