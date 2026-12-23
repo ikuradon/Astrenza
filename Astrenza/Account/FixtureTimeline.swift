@@ -93,7 +93,8 @@
     private static func uri(_ entity: NIP19Entity) -> String { (try? NostrURI.uri(for: entity)) ?? "" }
 
     /// The account's own profile (a bio longer than the header's four lines), its contact list and its posts: more
-    /// than a profile page, every tenth one a reply ("With replies" only).
+    /// than a profile page, every tenth one a reply ("With replies" only). All are older than what Home reaches, which
+    /// shows the account's own posts too: its newest stays the follows' last note.
     static func account(replyingTo target: Event) -> [Event] {
       let author = 1
       let bio = (1...8).map { "Line \($0) of a synthetic bio that is long enough to wrap." }.joined(separator: "\\n")
@@ -102,7 +103,7 @@
       let contacts = event(
         author: author, at: start, kind: 3, tags: FixtureData.follows.map { ["p", $0.hex] }, content: "")
       let posts = (0..<accountPosts).map { number in
-        let time = start + 30_000 + Int64(number) * 300
+        let time = start - 10 * 86_400 + Int64(number) * 300
         guard number % 10 == 9 else { return note(3_000 + number, author: author, at: time, words: 5 + number % 20) }
         return event(
           author: author, at: time, kind: 1, tags: [["e", target.id.hex, "", "reply"], ["p", target.pubkey.hex]],
