@@ -58,7 +58,7 @@ extension Sync {
     case .success(let snapshot):
       var result = snapshot.result
       result.profile = try? store.events(matching: Filter(authors: [account], kinds: [0], limit: 1)).first
-      use(result, finishedAt: snapshot.finishedAt, source: .snapshot)
+      await use(result, finishedAt: snapshot.finishedAt, source: .snapshot)
       backgroundDiscoveryPending = true
     case .failure(let problem):
       note(.snapshotUnusable(problem.description))
@@ -263,7 +263,7 @@ extension Sync {
       if background, let old = discoveryResult {
         await replace(old, with: result)
       } else {
-        use(result, finishedAt: unixNow, source: .discovery)
+        await use(result, finishedAt: unixNow, source: .discovery)
       }
     }
     await closeDiscoverySessions()
@@ -272,7 +272,7 @@ extension Sync {
   /// A background result: one that reads like the result in use only renews it; one that differs moves the home sync to
   /// its follows and routes in one replan, and a change of follows is counted for the timeline.
   private func replace(_ old: DiscoveryResult, with result: DiscoveryResult) async {
-    use(result, finishedAt: unixNow, source: .discovery)
+    await use(result, finishedAt: unixNow, source: .discovery)
     guard !old.readsLike(result) else { return }
     state.discovery.changes += 1
     if Set(old.follows) != Set(result.follows) { state.discovery.followsChanges += 1 }
@@ -288,12 +288,13 @@ extension Sync {
     await reroleSessions()
   }
 
-  private func use(_ result: DiscoveryResult, finishedAt: Int64, source: DiscoveryState.ResultSource) {
+  private func use(_ result: DiscoveryResult, finishedAt: Int64, source: DiscoveryState.ResultSource) async {
     discoveryResult = result
     state.discovery.phase = .finished
     state.discovery.account = AccountSummary(result)
     state.discovery.source = source
     state.discovery.finishedAt = finishedAt
+    await updateOwnRelays()
   }
 
   private func save(_ snapshot: DiscoverySnapshot) {

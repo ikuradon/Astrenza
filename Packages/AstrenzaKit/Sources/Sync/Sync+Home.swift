@@ -263,9 +263,6 @@ extension Sync {
     switch event {
     case .routeCannotServe(let key, let reason) where key.account == account:
       await feedSync(.routeCannotServe(key.relay, reason: reason))
-    case .authenticated(let key) where key.account == account,
-      .authAnswerRemembered(let key, .allow) where key.account == account:
-      await usable(key.relay)
     case .storeFailed(let relay, let ids, let error):
       unstored.formUnion(ids)
       note(.storeFailed(relay, events: ids.count, error: error))
@@ -276,7 +273,7 @@ extension Sync {
     // session again.
     case .sessionClosed(let key) where key.account == account:
       if sessions[key.relay] == nil { forgetStatus(of: key.relay) }
-    default: break
+    default: await authReport(event)
     }
   }
 
@@ -301,6 +298,7 @@ extension Sync {
 
   /// Verified events of a request: discovery's, or the sync's with the ones the store did not write.
   private func received(_ events: [Event], id: RequestID, relay: RelayURL) async {
+    await relayListsReceived(events)
     guard !id.isDiscovery else { return await feedDiscovery(.events(id, events)) }
     // A profile or note lookup's events are in the store already, unless their write failed; no machine reads them.
     guard !ProfileLookups.isLookup(id), !NoteLookups.isLookup(id) else {
@@ -315,13 +313,6 @@ extension Sync {
       $0.unstored += failed.count
     }
     await feedSync(.events(relay, id, events, unstored: failed))
-  }
-
-  /// A relay that could not serve the account authenticated, or the user allowed AUTH there: it is planned again.
-  private func usable(_ relay: RelayURL) async {
-    guard machine?.cannotServe[relay] != nil else { return }
-    updateRelay(relay) { $0.cannotServe = nil }
-    await feedSync(.routeUsable(relay))
   }
 
   /// Relay diagnostics from the pool's output.

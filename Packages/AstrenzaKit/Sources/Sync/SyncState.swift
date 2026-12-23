@@ -34,6 +34,9 @@ public struct SyncState: Hashable, Sendable {
   public var mobileData = false
   /// The path is expensive or constrained, or not known yet: older posts load from the relays on a tap only.
   public var meteredPath = true
+  /// Relays that want to know who the account is, and are not its own: the user answers each once (`Sync.answerAuth`),
+  /// oldest first.
+  public var authQuestions: [AuthQuestion] = []
   /// A resume runs (`SyncMachine.isResuming`): pull-to-refresh spins while it does (`Sync.refresh()`).
   public var resuming = false
   /// A gap fill runs (`SyncMachine.isFillingGap`): the gap row shows its loading state while it does.

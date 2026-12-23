@@ -252,7 +252,10 @@ The testing rule, verbatim:
   (HTTPS only). A relay's or an event's numbers (`created_at`, limits) never trap: saturate or reject them.
 - **AUTH (NIP-42).** Answer only after a relay refuses with `auth-required`, never on a challenge alone. Verify the
   signed AUTH event's id and signature, not only its pubkey. A read-only account cannot authenticate: relays that
-  require AUTH to read are skipped and listed in diagnostics.
+  require AUTH to read are skipped and listed in diagnostics. Check the permission again at every step that signs or
+  sends: an answer, a relay list or a removed key may come while the signer works.
+- **An event sent to a relay has one answer** (`PoolEvent.published`), and `accepted` false does not always mean the
+  relay refused it: it may never have got there (`error:`). Never send it again at once on that answer.
 - **No signer is wired to a session** until the "M3 entry blockers for signing" in 0002 are fixed and an independent
   check of the AUTH machine finds no blocking item.
 - **Coverage claims only what the store holds.** Fewer events than `limit` does not prove a range complete: only a

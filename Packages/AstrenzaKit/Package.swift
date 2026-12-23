@@ -243,8 +243,9 @@ var targets: [Target] = [
     .testTarget(
       name: "SyncTests",
       dependencies: [
-        "Sync", "AstrenzaCore", "HTTPFetch", "NostrKit", "RelayCore", "RelayPool", "RelayPoolTestSupport", "StoreCore",
-        "Store",
+        "Sync", "AstrenzaCore", "HTTPFetch", "NostrKit", "NostrCrypto", "RelayCore", "RelayPool",
+        "RelayPoolTestSupport",
+        "StoreCore", "Store",
         "SyncCore", "FakeRelay", "NostrTestSupport", .product(name: "GRDB", package: "GRDB.swift"),
       ]),
   ]

@@ -6,7 +6,7 @@ import Store
 import StoreCore
 import SyncCore
 
-/// The sync shell of one read-only account (decision 0002, R1; plan 3, 4.1, 5.2, 5.7): it runs the discovery machine and
+/// The sync shell of one account (decision 0002, R1; plan 3, 4.1, 5.2, 5.7): it runs the discovery machine and
 /// the sync machine over a `RelayPool` it owns and the GRDB store, with the environment's clocks and timers. It holds no
 /// policy; every decision is the machines'. It feeds them, in arrival order, the pool's session statuses, events, ends
 /// and AUTH outcomes, the app's lifecycle and network path, their timers and the store's results, and executes their
@@ -28,7 +28,7 @@ import SyncCore
 /// - A coverage shape the store cannot decode is listed in the diagnostics notes.
 /// - `.resumed` and `.rangeStopped` come per resume group and are kept as lists per relay, never as one result.
 /// - A relay that could not serve the account is fed back as `routeUsable` when it can again (it authenticated, the
-///   user allowed AUTH there, or `routeUsable(_:)` is called when a route changed).
+///   user allowed AUTH there, the account got a signer, or `routeUsable(_:)` is called when a route changed).
 /// - The sync machine exists from the start of the shell: queries (`query(_:)`) run before the home sync starts, and
 ///   `startHome()` starts the same machine. A query stream subscribes to the store before it reads its local result.
 ///   Queries take sockets only within the cap left after the home plan, and their sessions close when no query uses
@@ -109,6 +109,8 @@ public actor Sync {
   /// `storeFailed` and the `events` of the requests that brought those events in one output call (all failures first),
   /// so the set is cleared after each batch.
   var unstored: Set<EventID> = []
+  /// The user's AUTH answers by relay, once read from the store (`Sync+Auth`).
+  var authAnswers: [RelayURL: AuthAnswer]?
   var retentionPolicy: RetentionPolicy?
   /// The machine asked for retention in the input being handled: it runs once that input's commands ran.
   var retentionDue = false
@@ -250,11 +252,6 @@ public actor Sync {
   public func requestRetention(_ policy: RetentionPolicy) async {
     retentionPolicy = policy
     await enqueue(.sync(.requestRetention))
-  }
-
-  /// A relay that could not serve the account can again (a changed route, a signer added): it is planned again.
-  public func routeUsable(_ relay: RelayURL) async {
-    await enqueue(.sync(.routeUsable(relay)))
   }
 
   /// Stops for good: drops the queued inputs and NIP-05 lookups, cancels the timers and running lookups, closes every
