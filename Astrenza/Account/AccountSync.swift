@@ -49,9 +49,11 @@ protocol AccountSync: MessageCarrier {
   /// marks sent before it. An empty batch marks the end of what a `refresh()` or `fillGap` stored: it comes after those
   /// batches, before the call returns its number; the n-th one listed is mark `marksBefore + n`.
   func storedEventsCountingMarks() async -> StoredEvents
-  /// Stores a signed event of the account, so every list shows it, and sends it until a relay took it. One no relay
-  /// took starts over, or is dropped (`retry`, `discard`); wrapped messages go the same way (`MessageCarrier`).
+  /// Stores a signed event of the account, so every list shows it, and sends it until a relay took it. Wrapped messages
+  /// go the same way, and one no relay took is dropped (`MessageCarrier`).
   func publish(_ event: Event) async throws
+  /// An event no relay took starts over.
+  func retry(_ id: EventID) async
   /// Only sends what the account wrote, for an account that is not shown: no discovery, no home sync, nothing else read.
   /// Returns once nothing is left that it could send, or after `stop()`.
   func sendOutbox() async
