@@ -1,3 +1,4 @@
+import Crypto
 import NostrKit
 import P256K
 
@@ -27,6 +28,14 @@ public struct SecretKey: @unchecked Sendable {
     else { return nil }
     self.key = key
     self.publicKey = publicKey
+  }
+
+  /// A new key, for a connection to a remote signer. In the package only: the app makes no account.
+  package static func random() -> SecretKey {
+    while true {
+      // Almost every 32 random bytes are a key.
+      if let key = SecretKey(bytes: SymmetricKey(size: .bits256).withUnsafeBytes { Array($0) }) { return key }
+    }
   }
 
   /// The scalar, for the Keychain and for decrypting. In the package only: the app cannot read it.

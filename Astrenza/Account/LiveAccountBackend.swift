@@ -4,6 +4,7 @@ import Foundation
 import NostrKit
 import Pictures
 import RelayPool
+import RemoteSigner
 import Resolvers
 import Store
 import StoreCore
@@ -30,17 +31,21 @@ final class LiveAccountBackend: AccountBackend {
   private let paths: any NetworkPathSource
   let lifecycle: any ApplicationLifecycleSource = SystemApplicationLifecycleSource()
   let keys: any AccountKeyStore
+  let connections: any SignerConnectionStore
+  let signerEnvironment = SignerEnvironment.live()
 
   /// `environment`: the sockets and the clocks of the syncs.
   init(
     defaults: UserDefaults = .standard, directory: URL = LiveAccountBackend.defaultDirectory,
     keys: any AccountKeyStore = KeychainKeyStore(),
+    connections: any SignerConnectionStore = KeychainSignerConnectionStore(),
     environment: @escaping (GRDBStore) -> SyncEnvironment = { .live(store: $0) },
     paths: any NetworkPathSource = SystemNetworkPathSource()
   ) {
     self.defaults = defaults
     self.directory = directory
     self.keys = keys
+    self.connections = connections
     self.environment = environment
     self.paths = paths
     removeUnconfirmedStores()
@@ -100,11 +105,12 @@ final class LiveAccountBackend: AccountBackend {
   }
 
   func entry(for account: PublicKey) async -> AccountListEntry {
-    let (keys, store, files) = (
-      keys, try? store(for: account), DraftPictureFiles(directory: pictureDirectory(of: account))
+    let (keys, connections, store, files) = (
+      keys, connections, try? store(for: account), DraftPictureFiles(directory: pictureDirectory(of: account))
     )
     return await Task.detached {
-      var entry = AccountListEntry(account: account, canWrite: (try? keys.hasKey(for: account)) ?? false)
+      let signing = AccountWriter.Signing(of: account, keys: keys, connections: connections)
+      var entry = AccountListEntry(account: account, canWrite: signing != nil, signsRemotely: signing == .remote)
       guard let store else { return entry }
       let profile = try? store.events(matching: Filter(authors: [account], kinds: [0], limit: 1)).first
       let metadata = profile.flatMap(ProfileMetadata.init(event:))
@@ -121,7 +127,7 @@ final class LiveAccountBackend: AccountBackend {
 
   /// The list is what decides: from the moment the account is off it, a crash leaves only files the next launch deletes.
   func removeAccount(_ account: PublicKey) throws(AccountKeyError) {
-    try keys.remove(for: account)
+    try forgetCredentials(of: account)
     let others = accounts.filter { $0 != account }
     if currentAccount == account { currentAccount = nil }
     keep(others)

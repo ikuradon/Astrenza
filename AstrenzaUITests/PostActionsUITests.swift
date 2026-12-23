@@ -214,7 +214,9 @@ final class PostActionsUITests: XCTestCase {
       post.buttons[button].tap()
       XCTAssertTrue(alert.waitForExistence(timeout: 5), button)
       XCTAssertTrue(
-        alert.staticTexts["This account is read-only. Add its private key in Settings to write."].exists, button)
+        alert.staticTexts[
+          "This account is read-only. Add its private key or connect a signer in Settings to write."
+        ].exists, button)
       alert.buttons["OK"].tap()
       XCTAssertTrue(alert.waitForNonExistence(timeout: 5), button)
     }

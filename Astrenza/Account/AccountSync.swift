@@ -3,12 +3,14 @@ import NostrCrypto
 import NostrKit
 import RelayCore
 import RelayPool
+import RemoteSigner
 import Resolvers
 import Store
 import StoreCore
 import Sync
 import SyncCore
 import TimelineSources
+import UIKit
 
 /// What the account screens need from the sync shell. `Sync` is the production one; the unit tests and the UI test
 /// fixture use their own.
@@ -138,6 +140,10 @@ protocol AccountBackend: AnyObject {
   func discardUnconfirmed(_ account: PublicKey)
   /// The private keys of the accounts that can write (decision 0006).
   var keys: any AccountKeyStore { get }
+  /// The connections of those that write with a remote signer instead, and what a signer is reached with.
+  var connections: any SignerConnectionStore { get }
+  var signerEnvironment: SignerEnvironment { get }
+  var signerApp: SignerApp { get }
   /// The texts written and not posted (docs/spec.md, W7).
   func drafts(for account: PublicKey) throws -> any ComposerDrafts
   /// The mutes made on this device (docs/spec.md, "Mutes").
@@ -160,8 +166,9 @@ struct AccountListEntry: Identifiable, Hashable, Sendable {
   let account: PublicKey
   var name: String?
   var picture: String?
-  /// Its key is on this device.
+  /// Its key is on this device, or a remote signer signs for it.
   var canWrite = false
+  var signsRemotely = false
   /// What it wrote and no relay took yet, what no relay took at all, and the texts not posted.
   var waiting = 0
   var failed = 0
@@ -184,4 +191,16 @@ extension AccountBackend {
 
   /// Backends without network loads (the fixture account, test fakes) resolve nothing.
   func makeResolvers(for sync: any AccountSync) -> Resolvers? { nil }
+
+  var signerApp: SignerApp { .system }
+}
+
+/// An app on this phone that takes `nostrconnect://` links.
+struct SignerApp {
+  let canOpen: @MainActor (URL) -> Bool
+  let open: @MainActor (URL) -> Void
+
+  /// Whichever one says so (`LSApplicationQueriesSchemes` in Config/Info.plist names the scheme).
+  static let system = SignerApp(
+    canOpen: { UIApplication.shared.canOpenURL($0) }, open: { UIApplication.shared.open($0) })
 }

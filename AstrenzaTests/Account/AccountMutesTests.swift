@@ -3,6 +3,7 @@ import Foundation
 import HomeTimeline
 import NostrCrypto
 import NostrKit
+import SignerCore
 import Testing
 import TimelineSources
 
@@ -73,6 +74,32 @@ struct AccountMutesTests {
     #expect(await sync.muteListQueries.count == 2)
   }
 
+  /// A remote signer asks its user, who must not find a question for each time the app came to the front. A list that
+  /// arrives meanwhile is asked about next, and what comes for the older one is not used.
+  @Test func thePrivatePartIsOneQuestionAtATime() async throws {
+    let source = SlowMuteSource()
+    source.stored = try muteList(at: 50, tags: [], privately: "[]")
+    let mutes = MuteModel(account: Self.me.publicKey, source: source, now: { 1_000 })
+    await mutes.load()
+    #expect(source.asked == 1 && mutes.isReadingPrivatePart && !mutes.isPrivatePartUnread)
+    source.answer(.failure(SignerFailure.unreachable))
+    await eventually { mutes.isPrivatePartUnread && !mutes.isReadingPrivatePart }
+    // Nobody was asked, so the next look at the app tries again, and only the first one while that waits.
+    let first = Task { await mutes.appBecameActive() }
+    await eventually { source.asked == 2 }
+    let second = Task { await mutes.appBecameActive() }
+    let newer = try muteList(at: 60, tags: [["word", "public"]], privately: "[]")
+    source.stored = newer
+    await mutes.readList(isPull: true)
+    #expect(source.asked == 2 && mutes.publicItems.map(\.value) == ["public"])
+    source.answer(.success(#"[["word","old"]]"#))
+    await eventually { source.asked == 3 }
+    #expect(source.content == newer.content && mutes.privateItems.isEmpty && mutes.isReadingPrivatePart)
+    source.answer(.success(#"[["word","new"]]"#))
+    for front in [first, second] { await front.value }
+    #expect(mutes.privateItems.map(\.value) == ["new"] && !mutes.isPrivatePartUnread && source.asked == 3)
+  }
+
   @Test func whatThisDeviceMutesSurvivesARelaunch() async throws {
     let directory = URL.temporaryDirectory.appending(path: "mutes-\(UUID().uuidString)", directoryHint: .isDirectory)
     let suite = "AccountMutesTests-\(UUID().uuidString)"
@@ -132,5 +159,31 @@ struct AccountMutesTests {
     backend.failMutes = true
     #expect(try !session.mutes.mute(.word, "spoiler", for: .forGood))
     #expect(session.mutes.couldNotSave && session.mutes.items.isEmpty)
+  }
+}
+
+/// A mute list whose private part is read when the test says so, as by a remote signer.
+@MainActor
+private final class SlowMuteSource: MuteSource {
+  var stored: Event?
+  private(set) var asked = 0
+  /// What it was asked to decrypt last.
+  private(set) var content: String?
+  private var waiting: CheckedContinuation<String?, any Error>?
+
+  func items() async throws -> Data? { nil }
+  func save(_ items: Data) throws {}
+  func list() async throws -> Event? { stored }
+
+  func decrypt(_ content: String) async throws -> String? {
+    asked += 1
+    self.content = content
+    return try await withCheckedThrowingContinuation { waiting = $0 }
+  }
+
+  func answer(_ result: Result<String?, any Error>) {
+    let asker = waiting
+    waiting = nil
+    asker?.resume(with: result)
   }
 }

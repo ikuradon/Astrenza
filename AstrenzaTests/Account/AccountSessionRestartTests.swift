@@ -2,6 +2,7 @@ import AccountKeys
 import NostrKit
 import RelayCore
 import RelayPool
+import RemoteSigner
 import StoreCore
 import Sync
 import SyncCore
@@ -60,6 +61,8 @@ final class GatedBackend: AccountBackend {
   private(set) var syncs: [GatedSync] = []
   let lifecycle: any ApplicationLifecycleSource = FixtureLifecycle()
   let keys: any AccountKeyStore = InMemoryAccountKeyStore()
+  let connections: any SignerConnectionStore = InMemorySignerConnectionStore()
+  let signerEnvironment = FixtureSigner().environment
 
   func entry(for account: PublicKey) async -> AccountListEntry { AccountListEntry(account: account) }
   func removeAccount(_ account: PublicKey) {}

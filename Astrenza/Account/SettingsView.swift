@@ -12,7 +12,7 @@ struct SettingsView: View {
   var body: some View {
     Form {
       NotSentSection(writer: model.session.writer)
-      PrivateKeySection(writer: model.session.writer)
+      PrivateKeySection(model: model.privateKey)
       Section {
         NavigationLink("Your relays") { OwnRelaysView(model: model.ownRelays) }
           .accessibilityIdentifier("settings.ownRelays")
@@ -48,6 +48,8 @@ struct SettingsView: View {
       }
     }
     .navigationTitle("Settings")
+    .signerBanner(model.session.writer.remote)
+    .sheet(item: Bindable(model.privateKey).connecting) { SignerConnectView(model: $0) }
     .task { await app.refreshAccounts() }
     .toolbar {
       ToolbarItem(placement: .confirmationAction) {

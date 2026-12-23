@@ -27,11 +27,17 @@ public struct EventDraft: Hashable, Sendable {
   }
 }
 
-/// Signs events for one account: a key in the Keychain, later a remote signer (NIP-46). It may take as long as a
-/// person needs to confirm, or fail.
+/// Signs events for one account: a key in the Keychain, or a remote signer (NIP-46). It may take as long as a person
+/// needs to confirm, or fail.
 public protocol EventSigner: Sendable {
   var publicKey: PublicKey { get }
+  /// Whether somebody may have to confirm elsewhere first: whoever waits for it says so and stays usable.
+  var mayTakeLong: Bool { get }
   func sign(_ draft: EventDraft) async throws -> Event
+}
+
+extension EventSigner {
+  public var mayTakeLong: Bool { false }
 }
 
 /// Reads what one account encrypted to itself, such as the private part of its mute list (NIP-51), wherever its key is.

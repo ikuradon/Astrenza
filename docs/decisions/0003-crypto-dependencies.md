@@ -10,8 +10,8 @@ Date: 2026-12-08. Milestone M2b-1, plan sections 5.1 and 12.
 | Package | Product | Used for | Pin |
 | --- | --- | --- | --- |
 | [swift-secp256k1](https://github.com/21-DOT-DEV/swift-secp256k1) (21-DOT-DEV, MIT; vendors Bitcoin Core's libsecp256k1) | `P256K`, default traits | BIP-340 Schnorr verification and, with an account's key, signing and the unhashed ECDH secret that NIP-44 and NIP-04 start from (`NostrCrypto`; decision 0006); BIP-340 signing with throwaway keys in the test support target `NostrTestSupport` (package tests; the app's test bundles through the debug harness product, see Boundaries) | `.upToNextMinor(from: "0.25.1")` |
-| [swift-crypto](https://github.com/apple/swift-crypto) (Apple, Apache-2.0) | `Crypto` | SHA-256 of the NIP-01 serialization (event ids); HKDF and HMAC-SHA256 for reading NIP-44 | `.upToNextMajor(from: "5.2.0")` |
-| the same package | `CryptoExtras` | The ciphers CryptoKit does not offer, to read what an account encrypted to itself: raw ChaCha20 from counter 0 (`Insecure.ChaCha20CTR`, NIP-44) and AES-256-CBC (`AES._CBC`, NIP-04) | as above |
+| [swift-crypto](https://github.com/apple/swift-crypto) (Apple, Apache-2.0) | `Crypto` | SHA-256 of the NIP-01 serialization (event ids); HKDF and HMAC-SHA256 for NIP-44 | `.upToNextMajor(from: "5.2.0")` |
+| the same package | `CryptoExtras` | The ciphers CryptoKit does not offer: raw ChaCha20 from counter 0 (`Insecure.ChaCha20CTR`, NIP-44) and AES-256-CBC (`AES._CBC`), to read the NIP-04 older clients wrote | as above |
 
 swift-crypto pulls in swift-asn1 (Apple, Apache-2.0). `Package.resolved` of the package and of the app project pin all
 three to exact revisions (0.25.1 `ba04e9d`, 5.2.0 `b0b1963`, swift-asn1 1.7.6 `811e7af`, checked against the tags on
@@ -48,9 +48,10 @@ GitHub).
   signature or the key fails. The 2 nostr-tools events with control characters verify through the second candidate
   (see "Event ids"); an id that matches neither form, a mix of the two forms, another escape spelling, and any
   `\u00XX` spelling in an event without such characters fail.
-- NIP-44 (decision 0006): the official vectors for conversation keys, message keys, padded lengths, payloads and the 12
-  payloads that must fail, each for its reason; the three lengths around the longer length prefix from the text of the
-  NIP, by their checksums. NIP-04 has no official vectors: a text encrypted in the test with `AES._CBC` is read back.
+- NIP-44 (decision 0006): the official vectors for conversation keys, message keys, padded lengths, payloads written and
+  read, and the 12 payloads that must fail, each for its reason; the long texts, and the three lengths around the longer
+  length prefix from the text of the NIP, by their checksums. NIP-04 has no official vectors: a text encrypted in the
+  test with `AES._CBC` is read back.
 - The same tests run on macOS (`make test-package`) and in the Linux job (`swift:6.4.3-noble`).
 
 ## Boundaries

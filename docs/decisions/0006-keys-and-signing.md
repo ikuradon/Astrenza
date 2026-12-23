@@ -15,9 +15,9 @@ Date: 2026-12-23.
 - **It is read for each event and dropped after it** (`KeychainSigner`). No screen, model or sync holds a key; they
   hold an `EventSigner`, which knows only the public key and how to sign. One exception: the entry's model holds the key
   just typed until the account is confirmed, which saves it, or the entry changes, which drops it.
-- **`EventSigner` is the only way to a signature.** A remote signer (NIP-46) implements the same protocol later: it
-  may take as long as a person needs, or fail, and its accounts have no private key on the device. What any signer
-  returns is checked with `EventDraft.isSigned(as:by:)` before it is stored or sent.
+- **`EventSigner` is the only way to a signature.** A remote signer (NIP-46, "Remote signers", below) implements the same
+  protocol: it may take as long as a person needs, or fail, and its accounts have no private key on the device. What any
+  signer returns is checked with `EventDraft.isSigned(as:by:)` before it is stored or sent.
 - **What is signed is built in one pure place** (`Compose`): the tags, and what is refused.
 - **The permission for an upload is signed like a post, and is none.** A Blossom server takes a picture with a signed
   kind 24242 event (`EventDraft.uploadAuthorization`). It names one file by its hash, one server and an end five minutes
@@ -34,14 +34,76 @@ call, as for a signature; a remote signer answers over the network, so it is asy
 
 - `SecretKey.decrypt(_:from:)` takes NIP-44 version 2 and, by its `?iv=`, the NIP-04 older clients wrote. The arithmetic
   is libsecp256k1's, everything else swift-crypto's (`Crypto` and `CryptoExtras`, decision 0003).
-- **Reading only.** The app has no function that encrypts: it edits no such list yet, and one written back wrongly loses
-  entries nobody else can see. The tests encrypt with `NostrTestSupport`, which the app does not link.
+- **Lists are only read.** `SelfDecrypter` has no function that encrypts, and nothing in the app writes such a list: one
+  written back wrongly loses entries nobody else can see. The app can encrypt otherwise ("Encrypting", below); changing
+  a private list still needs a decision of its own.
 - The payload is untrusted: its length, base64, version, MAC (before anything is decrypted, in constant time), padding
   and UTF-8 are checked, and a `DecryptionError` names the step that failed and nothing of the text or the key.
 - NIP-04 has no MAC. Here the text comes out of an event the account signed, whose signature was verified, and that
   covers it; it would not cover a message from somebody else.
 - NIP-44 has allowed texts of 64 KiB and more since June 2026, with a longer length in front. They are read: a list of
   some 900 people is that long. The limit is ours, a text of 1 MiB, as the NIP leaves it to the reader.
+
+## Encrypting
+
+`SecretKey.encryptNIP44(_:to:)` writes a NIP-44 version 2 payload to one other key. What a remote signer is asked goes
+through it, and direct messages will.
+
+- The nonce is 32 fresh random bytes for each call. No caller outside the package can choose it: two texts under one
+  nonce give both away. Inside the package only the tests do, for the published vectors.
+- A text has 1 byte to 1 MiB, the limit of the reading half, so the app can read all it writes.
+- Nothing writes NIP-04: it has no MAC, and what is in it can be changed on the way.
+
+## Remote signers
+
+`RemoteSigner` is an `EventSigner` and a `SelfDecrypter` whose key is in another app or on another device (NIP-46). The
+screens, the writer and the sync learn one thing about it: `mayTakeLong`.
+
+- **`SignerCore` decides, `RemoteSigner` runs it.** `SignerMachine` is a pure state machine: which answers count, what is
+  asked again, when waiting ends. The shell has a `RelayPool` of its own: other relays than the account's sync, another
+  key, no store. It connects when something is asked and ends with `close()`.
+- **Each connection has a client key made for it**, which signs no post. It is kept with the signer's public key and the
+  relays in one Keychain item per account (`SignerConnectionStore`), under the rules an account's key has and a service
+  name of its own. The secret of an address is never kept: it lives in memory until the signer has answered. Neither has
+  a text form, and no error repeats an address.
+- **Only the signer's own key counts.** An answer by another key, with a bad signature, that does not decrypt, or to a
+  request nobody waits for is ignored. A code is answered only by a `connect` answer that returns its secret. The
+  signer's key is not the account's: the account is asked for (`get_public_key`), shown, and confirmed before anything
+  is kept. A signature by another account later is not used, and the app says so.
+- **Asked again only where twice does no harm.** Relays do not keep these events, so an answer sent while the connection
+  was down is lost. After a reconnect a request goes out again with the same id, three times at most; the first
+  valid answer counts. Each time is one event for all relays: a relay that comes back gets the next one only when it had
+  the last one, so two relays that drop together are one more time and not two. The older event is taken back from
+  the relays that have not taken it yet. `connect` never goes out again: its secret counts once. Whether it arrived
+  shows by asking for the account.
+- **Limits:** 120 seconds for an answer, 20 for what a signer answers by itself, 25 to reach a relay, 5 minutes for a page.
+- **Leaving closes the connection before the sync stops:** everything that waits for the signer ends then. What a tap
+  began has 30 seconds behind the next account's screen first (`AccountWriter.finishTaps`). Going back to the account or
+  removing it ends that at once, so a silent signer holds up neither.
+- **The mute list's private part is one question at a time,** and nobody waits for it (`MuteModel`). A signer that said no
+  or nothing is asked again at a pull or the next launch only; one that was not reached, when the app comes to the front.
+- **The permission for an upload may get old while the signer's user decides.** One that took more than half of its five
+  minutes is not used, and the signer is asked for another, once.
+- **What says nothing about the signer changes nothing in Settings:** no answer to `switch_relays`, which many signers do
+  not know, or to a request that may have been too long.
+- **The permissions asked for stand in one place** (`SignerPermissions`): the kinds the app signs, and decrypting. Whoever
+  teaches the app another kind adds it there. `nip44_encrypt` is not among them, since nothing uses it yet: direct
+  messages will add it.
+- **An `auth_url` is a page a stranger chose.** `https` and a public host only, one question at a time with the host in
+  it, opened in the browser sheet over the app after a yes.
+- **A signer on this phone** is confirmed in its own app, with this one behind it. The system's time for expiring
+  activities (`ProcessInfo.performExpiringActivity`) keeps the connection open for some 30 seconds then. A request whose
+  answer comes later goes out again when the app is back. A code cannot be asked for again, because the app does not
+  know its signer yet. It goes on waiting with the same code, and the screen says to open the signer again if it already
+  agreed: it then returns the same secret.
+- UIKit is used for two calls: `canOpenURL` and `open` for `nostrconnect://`, which SwiftUI's `openURL` cannot ask about.
+  The scheme is named in `Config/Info.plist`, the one key Xcode cannot generate.
+
+Known limits: `logout` is not sent, so a connection that was dropped here stays on the signer's list until its user
+removes it. An account that is not shown cannot ask about a page while it finishes sending. A follow list of more than
+some 800 people makes a request of more than 65,535 bytes, all that NIP-44 allowed before June 2026: older signers cannot
+read it, and some relays do not take it. There is no other way to ask, so the change fails, and the app says that the
+length may be why. The same holds for reading a very long private mute list.
 
 ## What never happens with a key
 

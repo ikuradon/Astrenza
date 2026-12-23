@@ -11,8 +11,10 @@ repository). The keys in it are public test values, not anyone's identity.
 
 The official NIP-44 test vectors, shortened:
 https://github.com/paulmillr/nip44/blob/1f8dba1707d065b39329b75012a13a6d1d8124f5/nip44.vectors.json (its SHA-256 was
-checked against the one in the text of NIP-44). The rows are unchanged. Left out are `valid.encrypt_decrypt_long_msg`, `invalid.encrypt_msg_lengths`, and all but the first five rows and those
-with a note of `valid.get_conversation_key` and all but the first five of `valid.get_message_keys`.
+checked against the one in the text of NIP-44). The rows are unchanged. Left out are all but the first five rows and those
+with a note of `valid.get_conversation_key`, all but the first five of `valid.get_message_keys`, and
+`invalid.encrypt_msg_lengths`: of its lengths only 0 is still invalid, since NIP-44 has allowed texts of 64 KiB and more
+since June 2026.
 
 `extended_length_prefix` is not in that file: it is the table "Extended length prefix test vectors" in the text of NIP-44
 (https://github.com/nostr-protocol/nips/blob/733a0471804116e1e3958a895435c2f08ce800fa/44.md), written as JSON.
