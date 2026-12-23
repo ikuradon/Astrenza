@@ -129,11 +129,13 @@ and "With replies". Opened from any avatar or name, and as a tab for the account
   by its id, like a quoted one, once for each opening and pull.
 - The app does not pin anything itself.
 
-**Chosen here:** the last entry of the list is the newest pin, as NIP-51 has it, and an entry named twice counts once. Of
-a long list the 21 newest are looked at: the one above the posts and up to 20 behind it. "N more" counts those that can
-be shown. A pinned post that arrives after the reader touched the profile waits until its place is off screen or for a
-pull, so nothing they read moves; before that it goes in at once. A pinned post its author deleted makes way for the next
-one. A muted one is left out, and on the profile of somebody muted it is one line, like their other posts. The list
+**Chosen here:** the last entry of the list is the newest pin, as NIP-51 has it, and an entry named twice counts once.
+Of a long list the 21 newest are looked at: the one above the posts and up to 20 behind it. "N more" counts those that
+can be shown. Once the reader touched the profile, a pinned post waits until its place is off screen or for a pull, so
+nothing they read moves: the first one, another one in its place, and none at all. It does not go in with newer posts or
+on a return to the screen. Before that it goes in at once. A pull shows what it finds pinned, except a post that then
+has to be asked for by its id, which waits like any other. A pinned post its author deleted makes way for the next one
+at once. A muted one is left out, and on the profile of somebody muted it is one line, like their other posts. The list
 behind "N more pinned" follows the profile and has no pull of its own.
 
 ### Relays and data

@@ -61,28 +61,38 @@ extension ProfileTimelineModel {
   }
 
   /// A pull: the newest posts and the author's lists again; every stretch that may miss posts is asked for again as the
-  /// reader comes near it. It ends once the newest posts are in the lists. The mutes reach both lists, the one pulled by
-  /// itself.
+  /// reader comes near it. It ends once the newest posts are in the lists and what the person pinned was asked for, so
+  /// both show with it; a pinned post still to be looked up by its id is not waited for. The mutes reach both lists, the
+  /// one pulled by itself.
   func pulled() async {
     for list in lists where list !== shown { await list.pullMutes() }
     for list in lists { list.setHoles(holes, again: true) }
     // A mute that ended, or began, may have changed which one shows.
     await readPins()
-    Task { await runLists() }
+    posts?.showWaitingPins()
+    let relaysChanged = Task { await queryLists() }
+    Task { if await relaysChanged.value { await askNewestAgain() } }
     if newestRunning {
       await withCheckedContinuation { newestWaiters.append($0) }
     } else {
       await runNewest()
     }
+    _ = await relaysChanged.value
+    posts?.showWaitingPins()
   }
 
   /// The author's lists. When the relay list they store names other write relays than before, the newest posts are
   /// asked again: the relays covered already page only their newest page.
   func runLists() async {
+    if await queryLists() { await askNewestAgain() }
+  }
+
+  /// Asks for the author's lists and takes what they pinned; whether they write to other relays than before.
+  private func queryLists() async -> Bool {
     guard let sync, let feed, let author, let end = await ended(Self.listsSpec(author), on: sync), self.feed === feed
-    else { return }
-    // Not waited for: a pinned post may be asked for by its id.
-    Task { await readPins(lookingUp: true) }
+    else { return false }
+    let missing = await readPins()
+    Task { await lookUpPins(missing) }
     let stored = (try? await feed.lists()) ?? []
     if stored.contains(where: { $0.kind == 0 }) {
       ResolverDisplay.shared.lookedUp(ProfileLookupResult(found: [author]))
@@ -90,8 +100,12 @@ extension ProfileTimelineModel {
       ResolverDisplay.shared.lookedUp(ProfileLookupResult(notFound: [author]))
     }
     let relays = QueryPlanner.writeRelays(of: author, lists: stored)
-    guard relays != writeRelays, self.feed === feed else { return }
+    guard relays != writeRelays, self.feed === feed else { return false }
     writeRelays = relays
+    return true
+  }
+
+  private func askNewestAgain() async {
     if newestRunning {
       newestAgain = true
     } else {

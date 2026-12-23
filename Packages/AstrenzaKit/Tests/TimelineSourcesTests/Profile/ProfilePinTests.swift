@@ -95,8 +95,44 @@ struct ProfilePinTests {
     #expect(profile.list.rowIDs == [header, pinned] + ids(posts) + [end])
   }
 
-  /// Its author deleted the pinned post: the one behind it takes its row, whose change of height is declared; with none
-  /// left the row goes.
+  /// A pin on screen is read like any post: a newer one does not take its place, nor does the row go, before it is off
+  /// screen or a pull. Nor does the first one go in when the newest posts arrive.
+  @Test func aNewerPinWaitsWhileTheOneShownIsOnScreen() async throws {
+    let posts = [note(300), note(200), note(100)]
+    func read(_ pinned: Event...) async throws -> ProfilePins {
+      let list = pinned.isEmpty ? [] : [pins(400, pinned.map(\.id))]
+      return try await ProfileFeed(store: Store(posts + list), subject: .author(alice)).pins()
+    }
+    let profile = open(posts)
+    func shown(after pins: ProfilePins?) -> EventID? {
+      if let pins { profile.list.setPins(pins) }
+      profile.tick()
+      return profile.list.post(pinned)?.repostedPost?.id
+    }
+    #expect(shown(after: nil) == nil)
+    profile.list.restoredReferenceEnded(.touch)
+
+    #expect(shown(after: try await read(posts[2])) == nil)
+    profile.list.showWaitingChanges()
+    #expect(shown(after: nil) == nil && !profile.list.rowIDs.contains(pinned), "the newest posts arrived, no pull")
+    profile.list.showWaitingPins()
+    #expect(shown(after: nil) == posts[2].id)
+
+    #expect(shown(after: try await read(posts[2], posts[1])) == posts[2].id)
+    profile.list.showWaitingChanges()
+    #expect(shown(after: nil) == posts[2].id)
+    profile.hold.onScreen = false
+    #expect(shown(after: nil) == posts[1].id)
+
+    profile.hold.onScreen = true
+    #expect(shown(after: try await read()) == posts[1].id)
+    #expect(profile.list.rowIDs.contains(pinned))
+    profile.list.showWaitingPins()
+    #expect(shown(after: nil) == nil && !profile.list.rowIDs.contains(pinned))
+  }
+
+  /// Its author deleted the pinned post: the one behind it takes its row at once, whose change of height is declared;
+  /// with none left the row goes, off screen as any deleted post.
   @Test func aDeletedPinMakesWayForTheOneBehindIt() async throws {
     let posts = [note(300), note(200)]
     let store = Store(posts + [pins(400, [posts[1].id, posts[0].id])])
@@ -105,6 +141,7 @@ struct ProfilePinTests {
     profile.list.setPins(try await feed.pins())
     profile.tick()
     #expect(profile.list.post(pinned)?.repostedPost?.id == posts[0].id)
+    profile.list.restoredReferenceEnded(.touch)
 
     for (post, left) in [(posts[0], posts[1]), (posts[1], nil)] {
       let deletion = author.sign(createdAt: 500, kind: 5, tags: [["e", post.id.hex]], content: "")
@@ -115,6 +152,9 @@ struct ProfilePinTests {
       #expect(profile.list.post(pinned)?.repostedPost?.id == left?.id)
       if left != nil { #expect(profile.recorder.batches.last?.heightChanges.keys.contains(pinned) == true) }
     }
+    #expect(profile.list.rowIDs.contains(pinned))
+    profile.hold.onScreen = false
+    profile.tick()
     #expect(!profile.list.rowIDs.contains(pinned))
   }
 

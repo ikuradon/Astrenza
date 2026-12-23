@@ -91,6 +91,7 @@ extension FakeSync {
   func setMessageStore(_ store: GRDBStore) { messageStore = store }
   func setMessageRelays(of person: PublicKey, _ relays: [RelayURL]) { messageRelays[person] = relays }
   func setHoldQueries(_ hold: Bool) { holdQueries = hold }
+  func setHoldListQueries(_ hold: Bool) { holdListQueries = hold }
   func setHoldCoverage(_ hold: Bool) { holdCoverage = hold }
   func setCovered(_ ranges: [ClosedRange<Int64>]) { covered = ranges }
   func setCoveredByTheOthers(_ ranges: [ClosedRange<Int64>]) { coveredByTheOthers = ranges }

@@ -10,12 +10,18 @@ extension ProfileTimelineModel {
     batch.contains { $0.pubkey == author && ($0.kind == PinList.kind || $0.kind == 5) }
   }
 
-  /// Shows those the store has. `lookingUp`: asks for the others by id, as for a quoted post, once.
-  func readPins(lookingUp: Bool = false) async {
-    guard author != nil, let feed, let pins = try? await feed.pins(), self.feed === feed else { return }
+  /// Hands the list those the store has; the ones it lacks.
+  @discardableResult
+  func readPins() async -> [EventID: NoteHints] {
+    guard author != nil, let feed, let pins = try? await feed.pins(), self.feed === feed else { return [:] }
     posts?.setPins(pins)
-    guard lookingUp, let sync, !pins.missing.isEmpty else { return }
-    let ended = await sync.lookUpNotes(Array(pins.missing.keys), hints: pins.missing, tapped: false)
+    return pins.missing
+  }
+
+  /// Asks for `missing` by id, as for a quoted post, once.
+  func lookUpPins(_ missing: [EventID: NoteHints]) async {
+    guard let feed, let sync, !missing.isEmpty else { return }
+    let ended = await sync.lookUpNotes(Array(missing.keys), hints: missing, tapped: false)
     if !ended.found.isEmpty, self.feed === feed { await readPins() }
   }
 }

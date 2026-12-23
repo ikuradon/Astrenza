@@ -66,6 +66,9 @@ public struct ProfileListState {
   /// The reader has touched or scrolled the list: until then the profile is still opening, and a pinned post goes in
   /// at once.
   var moved = false
+  /// What is pinned now, until it may show (`HomeTimelineSource.takePins()`), and whether a pull asked for it.
+  var waitingPins: ProfilePins?
+  var pinsAsked = false
   /// Where a tap in the header or on the end row goes (the profile's model).
   public var actions: ((ProfileListAction) -> Void)?
 

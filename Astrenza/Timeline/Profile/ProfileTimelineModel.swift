@@ -276,7 +276,7 @@ final class ProfileTimelineModel {
   }
 
   /// What came while the screen was away goes in at once, below a header on screen too: nobody was reading, and the
-  /// account's own new post is what they come to see.
+  /// account's own new post is what they come to see. Not a pinned one, which would push down what they were reading.
   func appeared() {
     visible = true
     for list in lists { list.showWaitingChanges() }
