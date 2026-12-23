@@ -13,22 +13,51 @@ import SyncCore
 /// The pictures of the account's posts (docs/spec.md, "Pictures in a post"): where they go, and the upload, which the
 /// account's key allows for one file at a time.
 extension AccountWriter {
-  /// The account's own list counts before the server named on this device. `asking`: when neither is known, its relays
-  /// are asked for the list, which takes a moment.
-  func pictureServer(asking: Bool = false) async -> PictureServerChoice? {
-    if let known = await knownPictureServer() { return known }
-    guard asking, let sync else { return nil }
-    let spec = QuerySpec(authors: [account], kinds: [PictureServer.listKind], pages: 1, recordsCoverage: false)
-    for await case .ended in await sync.query(spec, readsLocal: false) { break }
-    return await knownPictureServer()
-  }
+  /// How many of the account's write relays, where other apps leave the list, are asked for it.
+  private static let listRelays = 5
 
-  private func knownPictureServer() async -> PictureServerChoice? {
+  /// What this device knows: the account's own list counts before the server named here.
+  func pictureServer() async -> PictureServerChoice? {
     let filter = Filter(authors: [account], kinds: [PictureServer.listKind], limit: 1)
     let list = await read { try $0.events(matching: filter).first }
     if let server = list.flatMap(PictureServer.init(list:)) { return .list(server) }
     let named = try? pictures().setting.pictureServer(of: account)
     return named.flatMap(PictureServer.init).map(PictureServerChoice.device)
+  }
+
+  /// Asks the account's relays for the list, unless it is here. Nil: at least one of them answered, and there is none.
+  /// When none answered, a server named on this device still counts; without one nobody knows, and the user must not be
+  /// asked for what the list may say.
+  func findPictureServer() async throws(WriteProblem) -> PictureServerChoice? {
+    if case .list(let server) = await pictureServer() { return .list(server) }
+    let isAnswered = await askForPictureServers()
+    let found = await pictureServer()
+    guard found != nil || isAnswered else { throw .pictureServerUnknown }
+    return found
+  }
+
+  /// Whether a relay answered; what it has is in the store by then. These relays and no others: the empty answer of one
+  /// the account does not write to would say nothing.
+  private func askForPictureServers() async -> Bool {
+    guard let sync else { return false }
+    let relays = Array(await sync.writeRelays().prefix(Self.listRelays))
+    guard !relays.isEmpty else { return false }
+    var spec = QuerySpec(authors: [account], kinds: [PictureServer.listKind], pages: 1, recordsCoverage: false)
+    spec.relays = relays
+    for await case .ended(let end) in await sync.query(spec, readsLocal: false) {
+      guard case .partial(let reasons) = end else { return true }
+      var silent: Set<RelayURL> = []
+      for reason in reasons {
+        switch reason {
+        // Cut by its one page, after it sent a list. One that names no server the app can use is an answer too.
+        case .stopped(_, .stalled(.pageBudget)), .mobileData: continue
+        case .stopped(let relay, _), .unstored(let relay): silent.insert(relay)
+        case .noRelay, .paused, .search: return false
+        }
+      }
+      return !silent.isSuperset(of: relays)
+    }
+    return false
   }
 
   func savePictureServer(_ server: PictureServer) throws {
@@ -47,6 +76,29 @@ extension AccountWriter {
     try self.pictures().files.save(kept, at: place)
   }
 
+  /// Refuses what `post`, `reply` or `quote` would refuse, while nothing of it is on a server.
+  func check(_ text: String, pictures: [UploadedPicture], at place: DraftPlace) async throws(WriteProblem) {
+    guard canWrite else { throw .readOnly }
+    guard let sync else { throw .notReady }
+    guard await !sync.writeRelays().isEmpty else { throw .noWriteRelays }
+    var subject: Event?
+    var hint: RelayURL?
+    if case .reply(let post) = place { subject = try await stored(post) }
+    if case .quote(let post) = place { subject = try await stored(post) }
+    if let subject { hint = await sync.relayHint(for: subject.pubkey) }
+    do throws(ComposeRefusal) {
+      switch (place, subject) {
+      case (.reply, let subject?):
+        _ = try EventDraft.reply(text, pictures: pictures, to: subject, seenOn: hint, by: account, createdAt: 0)
+      case (.quote, let subject?):
+        _ = try EventDraft.quote(text, pictures: pictures, of: subject, seenOn: hint, by: account, createdAt: 0)
+      default: _ = try EventDraft.note(text, pictures: pictures, createdAt: 0)
+      }
+    } catch {
+      throw .refused(error)
+    }
+  }
+
   /// Uploads one picture of a draft and returns its address.
   func upload(
     _ picture: DraftPicture, at place: DraftPlace, to server: PictureServer
@@ -58,13 +110,10 @@ extension AccountWriter {
     }
     let now = Int64(Date.now.timeIntervalSince1970)
     let word = try await signed(.uploadAuthorization(sha256: picture.sha256, host: server.host, now: now))
-    let address: String
     do throws(PictureUploadProblem) {
-      address = try await pictures.uploader.upload(file, of: picture, to: server, authorization: word)
+      return try await pictures.uploader.upload(file, of: picture, to: server, authorization: word)
     } catch {
       throw .notUploaded(error, server: server.name)
     }
-    await pictures.keep(file, address)
-    return address
   }
 }

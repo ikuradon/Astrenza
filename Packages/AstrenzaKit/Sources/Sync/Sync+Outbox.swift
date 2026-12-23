@@ -104,6 +104,11 @@ extension Sync {
     PublishPlanner.writeRelays(of: author, lists: (try? relayLists(of: [author])) ?? []).first
   }
 
+  /// The relays the account writes to, as `publish` finds them; without one it takes nothing (`noWriteRelays`).
+  public func writeRelays() -> [RelayURL] {
+    PublishPlanner.writeRelays(of: account, lists: (try? relayLists(of: [account])) ?? [])
+  }
+
   /// Queues the call's work and waits until it was done. The queue is handled by a pump of its own: a caller that
   /// started the pump would return only once everything queued behind it was handled as well.
   func outboxCall(_ work: (Int) -> OutboxWork.Item) async throws {

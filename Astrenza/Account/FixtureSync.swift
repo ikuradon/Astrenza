@@ -167,6 +167,8 @@ import TimelineSources
       if refuses { list(event, .refused) }
     }
 
+    func writeRelays() -> [RelayURL] { FixtureData.relays }
+
     /// The fixture's own store is all the relays there are.
     func followList() -> FollowListAnswer {
       let lists = try? store.events(matching: Filter(authors: [account], kinds: [3], limit: 1))

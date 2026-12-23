@@ -12,13 +12,31 @@ public struct DraftPicture: Codable, Hashable, Identifiable, Sendable {
   public let height: Int
   /// What it shows, for people who cannot see it.
   public var alt = ""
-  /// Its address since it was uploaded: it is not uploaded again.
-  public var url: String?
+  /// Where it is since it was uploaded: it is not uploaded to this server again.
+  public private(set) var upload: Upload?
+
+  public struct Upload: Codable, Hashable, Sendable {
+    /// `PictureServer.name`.
+    public let server: String
+    public let url: String
+  }
 
   public var id: String { sha256 }
 
   public init(_ picture: PreparedPicture) {
     (sha256, mediaType, width, height) = (picture.sha256, picture.mediaType, picture.width, picture.height)
+  }
+
+  /// Its address on this server; nil: it was not uploaded there.
+  public func address(on server: PictureServer) -> String? { upload?.server == server.name ? upload?.url : nil }
+
+  public mutating func setUploaded(at url: String, on server: PictureServer) {
+    upload = Upload(server: server.name, url: url)
+  }
+
+  /// Its address if that names the file. One that does not can be anybody's picture: the server said it, nobody checked.
+  public var namedAddress: String? {
+    upload.flatMap { PictureUploader.hash(in: $0.url) == sha256 ? $0.url : nil }
   }
 
   public func uploaded(at url: String) -> UploadedPicture {

@@ -41,10 +41,18 @@ struct PreparedPictureTests {
   private static func prepare(
     _ data: Data, maximumPixels: Int = .max, maximumFileSize: Int = PreparedPicture.maximumFileSize
   ) throws -> PreparedPicture {
+    try PreparedPicture(redrawing: data, maximumPixels: maximumPixels, maximumFileSize: maximumFileSize)
+  }
+
+  /// The picker's copy of a photo has everything in it that must not leave the device, and nobody else deletes it when
+  /// the app is killed.
+  @Test func thePickedFileIsGoneOnceItWasRead() throws {
     let file = URL.temporaryDirectory.appending(path: "picture-\(UUID().uuidString)")
+    let data = try Self.encode([Self.image(width: 40, height: 20)], .jpeg)
     try data.write(to: file)
-    defer { try? FileManager.default.removeItem(at: file) }
-    return try PreparedPicture(redrawing: file, maximumPixels: maximumPixels, maximumFileSize: maximumFileSize)
+    #expect(try PreparedPicture(consuming: file).sha256 == Self.prepare(data).sha256)
+    #expect(!FileManager.default.fileExists(atPath: file.path(percentEncoded: false)))
+    #expect(throws: PictureProblem.unreadable) { try PreparedPicture(consuming: file) }
   }
 
   /// The colour at a place given in parts of the width and the height, from the top left.

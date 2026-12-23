@@ -12,6 +12,7 @@ struct ComposerView: View {
   @FocusState private var isWriting: Bool
   @ScaledMetric(relativeTo: .body) private var avatar = TimelineLayoutPolicy.avatarSize
   @Environment(\.dismiss) private var dismiss
+  @Environment(\.dynamicTypeSize) private var dynamicTypeSize
   @Environment(\.scenePhase) private var scenePhase
 
   init(writer: AccountWriter, place: DraftPlace) {
@@ -21,8 +22,8 @@ struct ComposerView: View {
   var body: some View {
     NavigationStack {
       VStack(alignment: .leading, spacing: 0) {
-        if case .reply = model.place {
-          ComposerSubjectPost(subject: model.subject)
+        if case .reply = model.place, showsSubject {
+          subject
             .accessibilityIdentifier("composer.answered")
             .padding(.bottom, 16)
             .background(alignment: .topLeading) { PostThreadLine(above: false, below: true).padding(.top, -8) }
@@ -41,10 +42,8 @@ struct ComposerView: View {
           }
         }
         ComposerPictureStrip(model: model)
-        if case .quote = model.place {
-          ComposerSubjectPost(subject: model.subject)
-            // With pictures the largest text leaves no room to write.
-            .dynamicTypeSize(...(model.pictures.items.isEmpty ? DynamicTypeSize.accessibility5 : .accessibility2))
+        if case .quote = model.place, showsSubject {
+          subject
             .accessibilityIdentifier("composer.quoted")
             .padding(12)
             .overlay { RoundedRectangle(cornerRadius: 12).stroke(Color.gray.opacity(0.3)) }
@@ -56,6 +55,8 @@ struct ComposerView: View {
       .safeAreaInset(edge: .bottom) {
         if let problem = model.problem {
           BottomBanner(problem.message, systemImage: "exclamationmark.triangle")
+            // Beside pictures a larger one is cut before it says why.
+            .dynamicTypeSize(...(hasPictures ? DynamicTypeSize.xxxLarge : .accessibility5))
             .padding(.horizontal, 12)
             .padding(.bottom, 8)
             .accessibilityIdentifier("composer.problem")
@@ -89,6 +90,17 @@ struct ComposerView: View {
       model.pictures.close()
     }
   }
+
+  private var hasPictures: Bool { !model.pictures.items.isEmpty }
+
+  /// With pictures the largest text leaves no room to write.
+  private var subject: some View {
+    ComposerSubjectPost(subject: model.subject)
+      .dynamicTypeSize(...(hasPictures ? DynamicTypeSize.accessibility2 : .accessibility5))
+  }
+
+  /// There it also gives way to the reason why nothing was posted, until the text is changed or posted again.
+  private var showsSubject: Bool { !hasPictures || !dynamicTypeSize.isAccessibilitySize || model.problem == nil }
 
   /// It takes the room down to the keyboard and scrolls in it, keeping the line being written in sight. Not a text field
   /// that grows inside a scroll view: that one left the line under the keyboard.

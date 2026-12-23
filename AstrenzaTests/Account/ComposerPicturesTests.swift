@@ -2,7 +2,9 @@ import CryptoKit
 import Foundation
 import NostrKit
 import Pictures
+import RelayCore
 import Store
+import SyncCore
 import Testing
 import TimelineSources
 
@@ -86,14 +88,34 @@ struct ComposerPicturesTests {
 
     let again = open(writer)
     #expect(again.text == "look" && again.pictures.items == model.pictures.items)
-    // The relays refuse the post itself: by then every picture is on the server.
-    await sync.failPublishing(with: .noWriteRelays)
+    // The post itself fails, which nobody could know before: by then every picture is on the server.
+    await sync.failPublishing(with: .storeFailed("full"))
     await again.post()
-    #expect(again.problem == .noWriteRelays && server.asked == 4 && server.uploads.count == 3)
+    #expect(again.problem == .notStored && server.asked == 4 && server.uploads.count == 3)
+    #expect(backend.pictures.kept.withLock { $0 }.isEmpty)
     await sync.failPublishing(with: nil)
     await again.post()
     #expect(again.isPosted && server.asked == 4)
     #expect(await sync.published.first?.mediaAttachments.count == 3)
+    #expect(backend.pictures.kept.withLock { $0 } == again.pictures.items.map(Self.address))
+  }
+
+  /// Without a relay to post to no picture goes to a server.
+  @Test func anAccountWithoutRelaysUploadsNothing() async throws {
+    let model = open(try await writer())
+    await model.addPictures(Self.picks(1))
+    await sync.setWriteRelays([])
+    await model.post()
+    #expect(model.problem == .noWriteRelays && server.asked == 0 && model.pictures.items.count == 1)
+  }
+
+  /// A server could say a picture is at the address of somebody's avatar, which every list would then draw as this one.
+  @Test func aFileIsNotKeptUnderAnAddressThatDoesNotNameIt() async throws {
+    let model = open(try await writer())
+    await model.addPictures(Self.picks(1))
+    server.setAddress("https://avatars.example.com/somebody.jpg")
+    await model.post()
+    #expect(model.isPosted && backend.pictures.kept.withLock { $0 }.isEmpty)
   }
 
   @Test func aSlowUploadCanBeStoppedAndPostsNothing() async throws {
@@ -121,22 +143,59 @@ struct ComposerPicturesTests {
     #expect(model.pictures.isAskingForServer && !model.isPosted && model.problem == nil && server.asked == 0)
     #expect(await sync.queries.map(\.spec.kinds) == [[PictureServer.listKind]])
     try writer.savePictureServer(try #require(PictureServer("mine.example.com")))
-    await model.pictures.serverSaved()
-    #expect(model.pictures.server?.server.name == "mine.example.com" && !model.pictures.isAskingForServer)
+    await model.pictures.readServer()
+    #expect(model.pictures.server?.server.name == "mine.example.com")
     await model.post()
     #expect(model.isPosted && server.uploads.map(\.host) == ["mine.example.com"])
     #expect(await writer.pictureServer()?.server.name == "mine.example.com")
   }
 
-  @Test func theAccountsOwnListCountsBeforeTheServerNamedHere() async throws {
-    let writer = try await writer()
-    let list = Self.signer.sign(
-      createdAt: 10, kind: PictureServer.listKind, tags: [["server", "https://listed.example.com"]], content: "")
-    backend.timelineStore = FixtureEventStore([Self.post, list])
-    let model = open(writer)
+  /// Somebody whose relays do not answer may have a list: a server they named now could be another than it says.
+  @Test func silentRelaysAreNoWordThatThereIsNoList() async throws {
+    let (one, two) = (RelayURL("wss://one.example.com"), RelayURL("wss://two.example.com"))
+    await sync.setWriteRelays([one, two])
+    let dead = [one, two].map { QueryPartialReason.stopped($0, .stalled(.unreachable)) }
+    // The other one sent a list that names no server the app can use.
+    let cut = QueryPartialReason.stopped(two, .stalled(.pageBudget))
+    await sync.setOtherAnswers([.init(end: .partial(dead)), .init(end: .partial([dead[0], cut]))])
+    let model = open(try await writer(naming: nil))
     await model.addPictures(Self.picks(1))
     await model.post()
-    #expect(server.uploads.map(\.host) == ["listed.example.com"])
+    #expect(
+      model.problem == .pictureServerUnknown && !model.pictures.isAskingForServer && model.pictures.isServerUnknown)
+    #expect(model.canPost && server.asked == 0)
+    // One dead relay is not in the way.
+    await model.post()
+    #expect(model.problem == nil && model.pictures.isAskingForServer && server.asked == 0)
+    #expect(await sync.queries.map(\.spec.relays) == [[one, two], [one, two]])
+  }
+
+  /// The list is found although a server was named here, and counts from then on. The composer said another one by then:
+  /// it says the new one first, and that one gets every picture.
+  @Test func theAccountsOwnListCountsAsSoonAsItIsKnown() async throws {
+    let list = Self.signer.sign(
+      createdAt: 10, kind: PictureServer.listKind, tags: [["server", "https://listed.example.com"]], content: "")
+    let writer = try await writer()
+    let model = open(writer)
+    let store = RecordingStore([])
+    backend.timelineStore = store
+    await sync.setAnswerStore(store)
+    await model.addPictures(Self.picks(1))
+    await model.pictures.findServer()
+    #expect(model.pictures.server?.server.name == "pictures.example.com")
+    await sync.failPublishing(with: .storeFailed("full"))
+    await model.post()
+    #expect(model.problem == .notStored && server.uploads.map(\.host) == ["pictures.example.com"])
+
+    await sync.failPublishing(with: nil)
+    await sync.setOtherAnswers([.init(events: [list])])
+    // Another screen, or the next launch, asked.
+    _ = try await writer.findPictureServer()
+    await model.post()
+    #expect(model.problem == .pictureServerChanged(to: "listed.example.com") && server.asked == 1)
+    #expect(model.pictures.server?.server.name == "listed.example.com")
+    await model.post()
+    #expect(model.isPosted && server.uploads.map(\.host) == ["pictures.example.com", "listed.example.com"])
   }
 
   /// A key in a description neither leaves the device nor stays on it.

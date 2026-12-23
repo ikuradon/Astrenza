@@ -64,7 +64,7 @@ public struct PictureUploader: Sendable {
     guard let descriptor = try? JSONDecoder().decode(Descriptor.self, from: answer),
       descriptor.sha256.map({ $0.lowercased() == sha256 }) ?? true,
       let url = URL(string: descriptor.url, encodingInvalidCharacters: false), PublicURL.loadable(url) != nil,
-      hash(in: url).map({ $0 == sha256 }) ?? true
+      hash(in: descriptor.url).map({ $0 == sha256 }) ?? true
     else { return nil }
     let parts = NoteContent(descriptor.url).parts
     guard parts.count == 1, case .url(let link) = parts[0].kind, link.url == descriptor.url else { return nil }
@@ -72,7 +72,8 @@ public struct PictureUploader: Sendable {
   }
 
   /// The last hash in the path, where BUD-03 looks for it.
-  private static func hash(in url: URL) -> String? {
-    url.path(percentEncoded: true).lowercased().split { !$0.isHexDigit }.last { $0.count == 64 }.map(String.init)
+  static func hash(in address: String) -> String? {
+    URL(string: address)?.path(percentEncoded: true).lowercased().split { !$0.isHexDigit }.last { $0.count == 64 }
+      .map(String.init)
   }
 }

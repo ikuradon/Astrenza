@@ -53,6 +53,8 @@ actor FakeSync: AccountSync {
 
   func failPublishing(with error: PublishError?) { publishFailure = error }
 
+  var ownRelays = [pageRelay]
+
   /// What the relays say the newest follow list is.
   var newestFollowList = FollowListAnswer.unknown
 
@@ -125,7 +127,6 @@ actor FakeSync: AccountSync {
     heldFills = []
   }
 
-  func homeAuthors() -> [PublicKey]? { authors }
   func lookUpProfiles(_ authors: [PublicKey]) -> Set<PublicKey> { [] }
   /// The note lookups asked for, with whether a tap allowed the full plan; every note fails.
   private(set) var noteLookups: [(ids: [EventID], tapped: Bool)] = []

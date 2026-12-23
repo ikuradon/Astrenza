@@ -30,6 +30,9 @@ final class ComposerPictures {
   /// Where they go; nil while nobody said.
   private(set) var server: PictureServerChoice?
   private(set) var isLookingForServer = false
+  /// No relay said whether the account has a list of servers: the user is not asked for one, or the one they name could
+  /// be another than their list says.
+  private(set) var isServerUnknown = false
   /// The user has to name a server before anything can be uploaded.
   var isAskingForServer = false
   @ObservationIgnored private let writer: AccountWriter
@@ -108,9 +111,21 @@ final class ComposerPictures {
     save()
   }
 
-  /// The post is out: nothing of it stays on the device.
-  func discard() {
-    try? writer.pictures().files.removeAll(at: place)
+  /// The post is out: nothing of it stays as a draft. Its files go where the lists look for the pictures, but only under
+  /// an address that names the file. Under any other the server could put them in place of somebody else's picture.
+  func posted() async {
+    guard let kept = try? writer.pictures() else { return }
+    let (items, place) = (items, place)
+    let shown = await Task.detached {
+      let shown = items.compactMap { picture in
+        picture.namedAddress.flatMap { address in
+          (try? kept.files.file(of: picture, at: place)).map { (file: $0, address: address) }
+        }
+      }
+      kept.files.removeAll(at: place)
+      return shown
+    }.value
+    for picture in shown { await kept.keep(picture.file, picture.address) }
   }
 
   @discardableResult private func save() -> Bool {
@@ -129,17 +144,42 @@ final class ComposerPictures {
 
   // MARK: - The server
 
-  /// Finds out where the pictures would go, so that the composer says it before anything is sent.
+  /// Finds out where the pictures would go, so that the composer says it before anything is sent. The relays are asked
+  /// for the account's own list also when a server was named here: the list counts as soon as it is known.
   func findServer() async {
-    guard !items.isEmpty, server == nil, !isLookingForServer else { return }
+    guard !items.isEmpty, !isLookingForServer else { return }
     isLookingForServer = true
-    server = await writer.pictureServer(asking: true)
-    isLookingForServer = false
+    await readServer()
+    try? await askForServer()
   }
 
-  func serverSaved() async {
-    isAskingForServer = false
-    server = await writer.pictureServer()
+  /// What the device knows by now, such as after the question was closed.
+  func readServer() async { server = await writer.pictureServer() }
+
+  private func askForServer() async throws(WriteProblem) {
+    (isLookingForServer, isServerUnknown) = (true, false)
+    defer { isLookingForServer = false }
+    do {
+      server = try await writer.findPictureServer()
+    } catch {
+      isServerUnknown = !Task.isCancelled
+      throw error
+    }
+  }
+
+  /// The server this post's pictures go to: the one the composer named, if it named one. Nil: the user has to name one
+  /// first, or stopped the post.
+  private func serverForPost() async throws(WriteProblem) -> PictureServer? {
+    let shown = server?.server
+    await readServer()
+    if server == nil { try await askForServer() }
+    guard !Task.isCancelled else { return nil }
+    guard let found = server?.server else {
+      isAskingForServer = true
+      return nil
+    }
+    guard shown == nil || shown == found else { throw .pictureServerChanged(to: found.name) }
+    return found
   }
 
   // MARK: - The upload
@@ -161,33 +201,25 @@ final class ComposerPictures {
   func stopUpload() { uploads?.cancel() }
 
   private func uploadAll(for text: String) async throws(WriteProblem) -> [UploadedPicture]? {
-    isLookingForServer = true
-    server = await writer.pictureServer(asking: true)
-    isLookingForServer = false
-    guard !Task.isCancelled else { return nil }
-    guard let server = server?.server else {
-      isAskingForServer = true
-      return nil
+    // Refused before anything of it is on a server. The addresses are not known yet: these are as long as usual.
+    let expected = items.map {
+      $0.uploaded(at: $0.upload?.url ?? "https://pictures.example.com/\($0.sha256)/\($0.sha256).jpeg")
     }
-    try check(text, server)
+    try await writer.check(text, pictures: expected, at: place)
+    guard let server = try await serverForPost() else { return nil }
     var uploaded: [UploadedPicture] = []
     for (index, picture) in items.enumerated() {
       guard !Task.isCancelled else { return nil }
-      var address = picture.url
-      if address == nil {
-        uploading = index + 1
-        address = try await writer.upload(picture, at: place, to: server)
-        items[index].url = address
-        save()
+      if let address = picture.address(on: server) {
+        uploaded.append(picture.uploaded(at: address))
+        continue
       }
-      if let address { uploaded.append(picture.uploaded(at: address)) }
+      uploading = index + 1
+      let address = try await writer.upload(picture, at: place, to: server)
+      items[index].setUploaded(at: address, on: server)
+      save()
+      uploaded.append(picture.uploaded(at: address))
     }
     return uploaded
-  }
-
-  /// A post that would be refused is refused before anything of it is on a server.
-  private func check(_ text: String, _ server: PictureServer) throws(WriteProblem) {
-    let expected = items.map { $0.uploaded(at: $0.url ?? "https://\(server.name)/\($0.sha256).jpeg") }
-    do { _ = try EventDraft.note(text, pictures: expected, createdAt: 0) } catch { throw .refused(error) }
   }
 }

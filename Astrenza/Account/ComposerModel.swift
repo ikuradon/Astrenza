@@ -86,7 +86,7 @@ final class ComposerModel {
     }
     isPosted = true
     writer.saveDraft("", at: place)
-    pictures.discard()
+    await pictures.posted()
   }
 
   // MARK: - What is shown beside the text

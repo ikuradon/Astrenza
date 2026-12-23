@@ -56,6 +56,8 @@ protocol AccountSync: AnyObject, Sendable {
   func sendOutbox() async
   /// A relay others find the author's posts on.
   func relayHint(for author: PublicKey) async -> RelayURL?
+  /// The relays the account writes to; without one `publish` takes nothing.
+  func writeRelays() async -> [RelayURL]
   /// The account's newest follow list, asked from its relays now, for a change to it.
   func followList() async -> FollowListAnswer
   /// What signs for the account; nil when it is read-only.
@@ -82,6 +84,7 @@ extension AccountSync {
   func discard(_ id: EventID) async {}
   func sendOutbox() async {}
   func relayHint(for author: PublicKey) async -> RelayURL? { nil }
+  func writeRelays() async -> [RelayURL] { [] }
   func followList() async -> FollowListAnswer { .unknown }
   func setSigner(_ signer: (any EventSigner)?) async {}
   func answerAuth(_ id: AuthQuestionID, _ answer: AuthAnswer) async {}

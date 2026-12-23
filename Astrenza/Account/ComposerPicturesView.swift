@@ -130,9 +130,13 @@ struct ComposerPictureBar: View {
       picked = []
       Task { await model.addPictures(items.map { item in { await item.prepared() } }) }
     }
+    // However the question closed: it may have found the account's own list.
+    .onChange(of: pictures.isAskingForServer) { _, isAsking in
+      if !isAsking { Task { await pictures.readServer() } }
+    }
     .sheet(isPresented: $pictures.isAskingForServer) {
       NavigationStack {
-        PictureServerView(writer: model.writer) { Task { await pictures.serverSaved() } }
+        PictureServerView(writer: model.writer) { pictures.isAskingForServer = false }
           .toolbar {
             ToolbarItem(placement: .cancellationAction) {
               Button("Cancel", role: .cancel) { pictures.isAskingForServer = false }
@@ -175,6 +179,15 @@ struct ComposerPictureBar: View {
         .accessibilityIdentifier("composer.pictureServer")
     } else if pictures.isLookingForServer {
       Text("Looking for your picture server…")
+    } else if pictures.isServerUnknown {
+      Button {
+        Task { await pictures.findServer() }
+      } label: {
+        Text("Your picture server is not known. Look again").multilineTextAlignment(.leading)
+      }
+      .foregroundStyle(.tint)
+      .disabled(model.isPosting)
+      .accessibilityIdentifier("composer.findServer")
     } else {
       Button("Choose a server for pictures") { pictures.isAskingForServer = true }
         .foregroundStyle(.tint)
@@ -230,14 +243,14 @@ private struct PictureDescriptionView: View {
   }
 }
 
-/// A picture as the system's picker hands it over: drawn again while its file is there, which is no longer than this.
+/// A picture as the system's picker hands it over: a copy in the app's caches, whose content goes no further than this.
 private struct PickedPicture: Transferable {
   let result: Result<PreparedPicture, PictureProblem>
 
   static var transferRepresentation: some TransferRepresentation {
     FileRepresentation(importedContentType: .image) { received in
       PickedPicture(
-        result: Result { () throws(PictureProblem) in try PreparedPicture(redrawing: received.file) })
+        result: Result { () throws(PictureProblem) in try PreparedPicture(consuming: received.file) })
     }
   }
 }

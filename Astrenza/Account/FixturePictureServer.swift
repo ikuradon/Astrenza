@@ -21,9 +21,14 @@
       var refusals: [Int: HTTPSLoadError] = [:]
       var asked = 0
       var isSilent = false
+      var address: String?
     }
 
     private let state = Mutex(State())
+    /// Gets each file it took and the address it gave.
+    private let taken: @Sendable (Data, String) async -> Void
+
+    init(taken: @escaping @Sendable (Data, String) async -> Void) { self.taken = taken }
 
     /// The files it took, in order.
     var uploads: [Upload] { state.withLock { $0.uploads } }
@@ -35,6 +40,9 @@
 
     /// Answers nothing until it is told to go on; the uploads that wait then fail.
     func setSilent(_ isSilent: Bool) { state.withLock { $0.isSilent = isSilent } }
+
+    /// Says every file is at this address, whatever file it is; nil: where it is.
+    func setAddress(_ address: String?) { state.withLock { $0.address = address } }
 
     func receive(_ upload: HTTPSUpload, _ url: URL) async throws(HTTPSLoadError) -> HTTPSResource {
       let (refusal, isSilent) = state.withLock { state in
@@ -49,10 +57,13 @@
       guard url.path() == "/upload", let host = url.host(), let word = Self.word(upload),
         Self.allows(word, hash, host)
       else { throw .status(401) }
-      state.withLock { $0.uploads.append(Upload(file: upload.body, account: word.pubkey, host: host)) }
-      let name = hash + (upload.mediaType == "image/png" ? ".png" : ".jpg")
+      let address = state.withLock { state in
+        state.uploads.append(Upload(file: upload.body, account: word.pubkey, host: host))
+        return state.address ?? "https://cdn.example.com/\(hash)" + (upload.mediaType == "image/png" ? ".png" : ".jpg")
+      }
+      await taken(upload.body, address)
       let answer = """
-        {"url":"https://cdn.example.com/\(name)","sha256":"\(hash)","size":\(upload.body.count),\
+        {"url":"\(address)","sha256":"\(hash)","size":\(upload.body.count),\
         "type":"\(upload.mediaType)","uploaded":1700000000}
         """
       return HTTPSResource(body: Data(answer.utf8), mediaType: "application/json")

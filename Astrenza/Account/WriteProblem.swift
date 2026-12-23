@@ -18,6 +18,10 @@ enum WriteProblem: Error, Hashable {
   case pictureNotKept
   /// Its file is not on this device any more.
   case pictureGone
+  /// No relay said whether the account has a list of picture servers of its own.
+  case pictureServerUnknown
+  /// The pictures would go to another server than the composer said. It says so now, and the next tap means that one.
+  case pictureServerChanged(to: String)
   /// A picture did not reach the server, so nothing was posted.
   case notUploaded(PictureUploadProblem, server: String)
 
@@ -36,6 +40,9 @@ enum WriteProblem: Error, Hashable {
     case .picture(let problem): problem.message
     case .pictureNotKept: "There is no room on this device to keep the picture. It was left out."
     case .pictureGone: "A picture is not on this device any more. Remove it and add it again."
+    case .pictureServerUnknown: "Your relays did not say which picture server you use. Try again."
+    case .pictureServerChanged(let name):
+      "Your pictures go to \(name) now. Tap Post again to send them there."
     case .notUploaded(let problem, let server): problem.message(server) + " Nothing was posted."
     }
   }

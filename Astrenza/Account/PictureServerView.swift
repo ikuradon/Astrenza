@@ -11,6 +11,8 @@ struct PictureServerView: View {
   @State private var choice: PictureServerChoice?
   @State private var address = ""
   @State private var problem: String?
+  /// No relay said whether the account has a list of its own.
+  @State private var isListUnknown = false
   @FocusState private var isTyping: Bool
 
   var body: some View {
@@ -49,6 +51,12 @@ struct PictureServerView: View {
           VStack(alignment: .leading, spacing: 8) {
             Text("Relays keep no pictures. Yours go to a Blossom server, and you choose which: Astrenza suggests none.")
             Text(Self.explanation)
+            if isListUnknown {
+              Text(
+                "Your relays did not say whether your account has a list of picture servers. If it has, the list counts."
+              )
+              .accessibilityIdentifier("pictureServer.listUnknown")
+            }
           }
         }
       }
@@ -70,11 +78,13 @@ struct PictureServerView: View {
     .task {
       choice = await writer.pictureServer()
       if case .device(let server) = choice { address = server.name }
-      guard choice == nil else { return }
-      isTyping = true
-      let found = await writer.pictureServer(asking: true)
-      // Not over what is being typed.
-      if address.isEmpty { choice = found }
+      if choice == nil { isTyping = true }
+      do throws(WriteProblem) {
+        // Also over what is being typed, which would not count.
+        if case .list(let server) = try await writer.findPictureServer() { choice = .list(server) }
+      } catch {
+        isListUnknown = !Task.isCancelled
+      }
     }
   }
 

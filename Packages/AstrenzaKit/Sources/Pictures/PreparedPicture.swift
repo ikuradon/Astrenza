@@ -31,13 +31,23 @@ public struct PreparedPicture: Sendable {
   /// Of `file`, in lowercase hex.
   public let sha256: String
 
-  /// Reads the file at `original` and draws it at its new size: the full picture is never held. Slow, so not for the
-  /// main actor, and for one picture after the other.
+  /// Of a file that is here for this alone, as the system's picker hands one over. It is deleted before it is drawn: that
+  /// takes a while, and an app that is killed meanwhile would leave the original, with its place and date, on the disk.
+  public init(consuming file: URL) throws(PictureProblem) {
+    // Mapped, so it stays readable until it is drawn.
+    let original = try? Data(contentsOf: file, options: .alwaysMapped)
+    try? FileManager.default.removeItem(at: file)
+    guard let original else { throw .unreadable }
+    try self.init(redrawing: original)
+  }
+
+  /// Draws `original`, the content of a picture's file, at its new size: the full picture is never held. Slow, so not for
+  /// the main actor, and for one picture after the other.
   public init(
-    redrawing original: URL, maximumPixels: Int = ImageThumbnail.maximumPixels, maximumFileSize: Int = maximumFileSize
+    redrawing original: Data, maximumPixels: Int = ImageThumbnail.maximumPixels, maximumFileSize: Int = maximumFileSize
   ) throws(PictureProblem) {
     let options = [kCGImageSourceShouldCache: false] as CFDictionary
-    guard let source = CGImageSourceCreateWithURL(original as CFURL, options), CGImageSourceGetCount(source) > 0,
+    guard let source = CGImageSourceCreateWithData(original as CFData, options), CGImageSourceGetCount(source) > 0,
       let properties = CGImageSourceCopyPropertiesAtIndex(source, CGImageSourceGetPrimaryImageIndex(source), nil)
         as? [CFString: Any],
       let width = properties[kCGImagePropertyPixelWidth] as? Int,

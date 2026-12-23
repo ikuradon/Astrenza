@@ -246,9 +246,20 @@ The first thing after the first release. An account opened with an npub stays re
 - Pictures without a text can be posted, also as a quote. The same picture twice is one.
 - A picture that cannot be read, or has more than 67 million pixels, is left out, and the app says so. The others stay.
 - A line under the text says where Post sends the pictures. When no server is known, Post opens the question; the post
-  goes out with the next tap on Post.
-- The account's own list always counts before the server named here. The app reads it at launch, at a pull and when a
-  picture needs it, and does not change it. Addresses on it that are not `https` or not public are passed over.
+  goes out with the next tap on Post. When the server is another one than the line said, Post stops, says the new one
+  and sends the pictures there with the next tap.
+- The account's own list always counts before the server named here, from the moment the app knows it. The app reads it
+  at launch, at a pull and when a picture is added, and does not change it. Addresses on it that are not `https` or not
+  public are passed over.
+- The app asks for a server only when at least one of the relays the account writes to answered and had no list; the
+  first five are asked. When none answered, the composer says so and stays open: the list may name another server than
+  the user would. In Settings a server can be named all the same.
+- Before the first upload the app checks what else would refuse the post: no relay to post to, an answered or quoted
+  post that is not on the device any more, a text that is too long or holds a private key.
+- A picture that is on another server than the one that counts now is uploaded again. One that was uploaded for a draft
+  long ago is not: when the server dropped it meanwhile, the post shows no picture.
+- At the largest text sizes the post that is answered or quoted is drawn smaller beside pictures, and makes room for the
+  reason when a post did not go out.
 - The key signs a permission for each upload: this file, this server, five minutes. It goes to that server only.
 - A server gets 120 seconds for a picture. Cancel stops an upload and leaves the composer open. An upload does not go on
   in the background: when the app leaves the screen for long, it fails and Post tries again.

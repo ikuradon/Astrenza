@@ -325,7 +325,7 @@ final class AccountWriter {
     }
   }
 
-  private func stored(_ id: EventID) async throws(WriteProblem) -> Event {
+  func stored(_ id: EventID) async throws(WriteProblem) -> Event {
     guard let event = await read({ try $0.event(id: id) }) else { throw .notStored }
     return event
   }

@@ -16,11 +16,8 @@ struct DraftPictureFilesTests {
   }
 
   private func picture(_ shade: UInt8) throws -> PreparedPicture {
-    let file = directory.appending(path: "original")
-    // A picture of one pixel: a header, its colour and its end.
-    try Data("P6 1 1 255 ".utf8 + [shade, shade, shade]).write(to: file)
-    defer { try? FileManager.default.removeItem(at: file) }
-    return try PreparedPicture(redrawing: file)
+    // A picture of one pixel: a header and its colour.
+    try PreparedPicture(redrawing: Data("P6 1 1 255 ".utf8 + [shade, shade, shade]))
   }
 
   @Test func picturesStayWithTheirDraftUntilItIsGone() throws {
@@ -28,7 +25,8 @@ struct DraftPictureFilesTests {
     let files = DraftPictureFiles(directory: directory)
     var pictures = [one, two].map(DraftPicture.init)
     pictures[1].alt = "A grey square"
-    pictures[0].url = "https://cdn.example.com/1.jpg"
+    let server = try #require(PictureServer("pictures.example.com"))
+    pictures[0].setUploaded(at: "https://cdn.example.com/1.jpg", on: server)
     for picture in [one, two] { try files.write(picture, at: .newPost) }
     try files.save(pictures, at: .newPost)
     try files.write(one, at: answered)
@@ -37,6 +35,7 @@ struct DraftPictureFilesTests {
     // As the next launch finds them.
     let later = DraftPictureFiles(directory: directory)
     #expect(later.pictures(at: .newPost) == pictures && later.pictures(at: answered) == [pictures[0]])
+    #expect(later.pictures(at: .newPost).first?.address(on: server) == "https://cdn.example.com/1.jpg")
     #expect(try later.file(of: pictures[1], at: .newPost) == two.file)
     #expect(Set(later.places()) == [.newPost, answered])
     later.removeAll(at: .newPost)
