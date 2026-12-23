@@ -23,19 +23,11 @@ struct AccountsSection: View {
 private struct AccountRow: View {
   let entry: AccountListEntry
   let app: AppModel
-  @ScaledMetric(relativeTo: .body) private var size = 40.0
 
   var body: some View {
     HStack(spacing: 12) {
       HStack(spacing: 12) {
-        AccountPicture(entry: entry, pictures: app.pictures, size: size)
-        VStack(alignment: .leading, spacing: 2) {
-          Text(verbatim: entry.title).lineLimit(1)
-          Text(verbatim: AccountPreview.shortKey(entry.account))
-            .font(.caption.monospaced())
-            .foregroundStyle(.secondary)
-          if !entry.canWrite { Text("Read-only").font(.caption).foregroundStyle(.secondary) }
-        }
+        AccountLabel(entry: entry, pictures: app.pictures)
         Spacer(minLength: 0)
         if entry.account == app.tabs?.session.account {
           Image(systemName: "checkmark").foregroundStyle(.tint).accessibilityLabel("Shown now")

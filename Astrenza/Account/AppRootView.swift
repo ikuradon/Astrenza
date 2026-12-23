@@ -31,11 +31,11 @@ private struct AppScreen: View {
           // Another account is another screen: nothing a view keeps, a key being typed included, goes over to it.
           .id(ObjectIdentifier(tabs))
       } else {
-        EntryView(model: app.entry)
+        EntryView(model: app.entry, pictures: app.pictures)
       }
     }
     .sheet(isPresented: Binding(get: { app.isAdding }, set: { if !$0 { app.cancelAdding() } })) {
-      EntryView(model: app.entry) { app.cancelAdding() }
+      EntryView(model: app.entry, pictures: app.pictures) { app.cancelAdding() }
     }
     .alert(
       app.removing.map { Text("Remove \($0.title)?") } ?? Text(verbatim: ""),

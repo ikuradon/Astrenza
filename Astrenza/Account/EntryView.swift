@@ -7,6 +7,7 @@ import Sync
 /// never on the screen: whole, it leaves the field for the model; before that, dots stand for it. No QR code.
 struct EntryView: View {
   @Bindable var model: EntryModel
+  let pictures: AccountPictures
   /// Closes the screen; nil while there is no account to go back to.
   var cancel: (() -> Void)?
 
@@ -117,7 +118,7 @@ struct EntryView: View {
   /// The account is on this device: nothing is looked up, and a key entered for it can still be added.
   private func listedSection(_ entry: AccountListEntry) -> some View {
     Section {
-      AccountPreview(name: entry.name, picture: entry.picture, key: entry.account)
+      AccountLabel(entry: entry, pictures: pictures)
       if model.keyRefused {
         keyProblem("The key could not be saved in this device's Keychain. Try again, or open the account without it.")
       }

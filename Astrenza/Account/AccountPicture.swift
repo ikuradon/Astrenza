@@ -46,9 +46,33 @@ struct AccountPicture: View {
   }
 }
 
-extension AccountListEntry {
-  /// Its name on one line, else its short key.
-  @MainActor var title: String {
-    HomeProfile(name: name, picture: nil).name.map(NotSentSection.line) ?? HomeKeyLabel.short(account)
+/// An account of this device as a row shows it: its picture, its name, and its key under the name.
+struct AccountLabel: View {
+  let entry: AccountListEntry
+  let pictures: AccountPictures
+  @ScaledMetric(relativeTo: .body) private var size = 40.0
+
+  var body: some View {
+    HStack(spacing: 12) {
+      AccountPicture(entry: entry, pictures: pictures, size: size)
+      VStack(alignment: .leading, spacing: 2) {
+        Text(verbatim: entry.title).lineLimit(1)
+        // Without a name the title is the key already.
+        if entry.shownName != nil {
+          Text(verbatim: AccountPreview.shortKey(entry.account))
+            .font(.caption.monospaced())
+            .foregroundStyle(.secondary)
+        }
+        if !entry.canWrite { Text("Read-only").font(.caption).foregroundStyle(.secondary) }
+      }
+    }
   }
+}
+
+extension AccountListEntry {
+  /// Its name on one line; nil without one that shows.
+  @MainActor var shownName: String? { HomeProfile(name: name, picture: nil).name.map(NotSentSection.line) }
+
+  /// Its name, else its short key.
+  @MainActor var title: String { shownName ?? HomeKeyLabel.short(account) }
 }
