@@ -74,6 +74,8 @@ protocol AccountSync: TimelinePosts, MessageCarrier {
   func writeRelays() async -> [RelayURL]
   /// The account's newest profile, follow list or relay list, asked from its relays now, for a change to it.
   func newest(_ record: AccountRecord) async -> NewestRecord
+  /// The follows of whom the account's own read relays have nothing of the last 30 days; nil when that is not known.
+  func unseenFollows() async -> [PublicKey]?
   /// What signs for the account; nil when it is read-only.
   func setSigner(_ signer: (any EventSigner)?) async
   /// The user's answer to one of `SyncState.authQuestions`, and their wish to try a failed AUTH again.
@@ -145,6 +147,7 @@ extension AccountSync {
   func relayHint(for author: PublicKey) async -> RelayURL? { nil }
   func writeRelays() async -> [RelayURL] { [] }
   func newest(_ record: AccountRecord) async -> NewestRecord { .unknown(silent: []) }
+  func unseenFollows() async -> [PublicKey]? { nil }
   func setSigner(_ signer: (any EventSigner)?) async {}
   func answerAuth(_ id: AuthQuestionID, _ answer: AuthAnswer) async {}
   func retryAuth() async {}
@@ -168,7 +171,8 @@ protocol AccountBackend: AnyObject {
   var tabOrder: [String] { get set }
   /// What the list of accounts says of one, from what is stored.
   func entry(for account: PublicKey) async -> AccountListEntry
-  /// Takes the account off this device: its key, then its place on the list, then its store with everything in it.
+  /// Takes the account off this device: its wallet's connection and its key, then its place on the list, then its store
+  /// with everything in it.
   /// Nothing happens when the Keychain refuses. Its session and its outbox sender must have stopped. No account is the
   /// current one after it was removed.
   func removeAccount(_ account: PublicKey) throws(AccountKeyError)
@@ -193,6 +197,10 @@ protocol AccountBackend: AnyObject {
   var connections: any SignerConnectionStore { get }
   var signerEnvironment: SignerEnvironment { get }
   var signerApp: SignerApp { get }
+  /// What zaps are made with, the connections to the accounts' wallets among it (docs/spec.md, "Zaps").
+  var zaps: ZapParts { get }
+  /// Where the account keeps what `ZapBook` reads.
+  func zapRecords(for account: PublicKey) throws -> any AccountRecords
   /// The texts written and not posted (docs/spec.md, W7).
   func drafts(for account: PublicKey) throws -> any ComposerDrafts
   /// The mutes made on this device (docs/spec.md, "Mutes").

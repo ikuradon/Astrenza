@@ -80,6 +80,28 @@ struct SyncShellAccountRecordTests {
       "the read relay's empty answer was taken for the write relays'")
   }
 
+  /// "My relays only", whose relays are all gone: the way to a new relay list is the one of every other mode, or the
+  /// account could never leave them.
+  @Test func withMyRelaysOnlyAListWhoseRelaysAreGoneIsLookedForElsewhere() async throws {
+    let bed = try Outbox.world(adjust: { $0.mode = .ownRelays })
+    let both = Self.relayList([Fix.own, Fix.relayA], at: Fix.now - 50)
+    let moved = Self.relayList([Fix.relayC])
+    _ = try bed.store.insert([try #require(VerifiedEvent(verifying: both))], from: nil)
+    bed.network.store([moved], on: Fix.bootA)
+    for relay in [Fix.own, Fix.relayA] { bed.network.setReachable(relay, false) }
+    #expect(await Self.answer(bed, .relays) == .newest(moved))
+  }
+
+  /// Another app moved the account and told its new relays and the index relays alone. A change made here goes to the
+  /// index relays with a newer date, so what they have must be in it, whatever the account reads.
+  @Test func withMyRelaysOnlyAChangeStandsOnWhatTheIndexRelaysHave() async throws {
+    let bed = try Outbox.world(adjust: { $0.mode = .ownRelays })
+    _ = try bed.store.insert([try #require(VerifiedEvent(verifying: Self.old))], from: nil)
+    for relay in [Fix.own, Fix.relayA] { bed.network.store([Self.old], on: relay) }
+    bed.network.store([Self.newer], on: Outbox.index)
+    #expect(await Self.answer(bed) == .newest(Self.newer))
+  }
+
   /// Two of three write relays failed before and are left out of every plan: the third is not the half it takes.
   @Test func aRelayLeftOutAfterFailuresCountsAsSilent() async throws {
     let bed = try Outbox.world()
@@ -179,8 +201,8 @@ struct SyncShellAccountRecordTests {
       })
   }
 
-  static func relayList(_ relays: [RelayURL]) -> Event {
-    Fix.account.sign(createdAt: Fix.now, kind: 10_002, tags: relays.map { ["r", $0.string] }, content: "")
+  static func relayList(_ relays: [RelayURL], at time: Int64 = Fix.now) -> Event {
+    Fix.account.sign(createdAt: time, kind: 10_002, tags: relays.map { ["r", $0.string] }, content: "")
   }
 
   /// A first list written over one that was only not found would take its relays away: every relay the app looks for

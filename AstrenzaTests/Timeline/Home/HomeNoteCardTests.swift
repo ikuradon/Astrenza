@@ -53,6 +53,8 @@ struct HomeNoteCardTests {
     #expect(try #require(HomeNoteCardContent.card(of: post, display: display)).load == nil)
     display.mobileData = true
     #expect(try #require(HomeNoteCardContent.card(of: post, display: display)).load == Self.noteID)
+    display.ownRelaysOnly = true
+    #expect(HomeNoteCardContent.card(of: post, display: display)?.status.text == "Not found on your relays")
   }
 
   /// A repost's placeholder is built from the card's state and names the repost's target author until the note is

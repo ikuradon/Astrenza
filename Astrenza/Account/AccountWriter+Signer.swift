@@ -58,6 +58,7 @@ extension AccountWriter {
   /// The app came to the front: the Keychain that could not be asked on a locked device answers now.
   func appBecameActive() async {
     refreshKey()
+    wallet.open()
     if canWrite != syncSigns { await handOverSigner() }
     await readMutes { [mutes] in await mutes.appBecameActive() }
   }

@@ -37,15 +37,19 @@ extension Sync: MessageCarrier {
   /// Asks the index relays and those the person writes to, which are looked up as well when this device does not know
   /// them. That there is no list counts once half of their own relays said so, or, for somebody without any, every
   /// index relay.
+  ///
+  /// "My relays only" asks the account's read relays and nobody else. When they have no list there is nowhere to send a
+  /// message, whatever others may know.
   private func messageRelays(of person: PublicKey) async -> [RelayURL]? {
     var spec = QuerySpec(
       authors: [person], kinds: [RelayLists.relayListKind, RelayLists.messageRelayKind],
       until: unixNow + Self.recordLead, recordsCoverage: false)
     spec.pages = 1
+    let onlyOwn = readRule.mode == .ownRelays
     var (asked, silent): ([RelayURL], [RelayURL]) = ([], [])
     for round in 0..<2 {
-      let own = PublishPlanner.writeRelays(of: person, lists: storedLists(of: [person])).prefix(Self.messageListRelays)
-      let next = (Array(own) + (round == 0 ? indexRelays : [])).filter { !asked.contains($0) }
+      let own = onlyOwn ? [] : PublishPlanner.writeRelays(of: person, lists: storedLists(of: [person]))
+      let next = (own.prefix(Self.messageListRelays) + (round == 0 ? listRelays : [])).filter { !asked.contains($0) }
       guard machine != nil, !stopped, !next.isEmpty else { continue }
       asked += next
       silent += await silentRelays(among: next, for: spec) ?? next
@@ -53,7 +57,8 @@ extension Sync: MessageCarrier {
     let lists = Filter(authors: [person], kinds: [RelayLists.messageRelayKind])
     guard let stored = try? store.events(matching: lists) else { return nil }
     if !stored.isEmpty { return MessageRoutes.relays(of: person, lists: stored) }
-    let own = PublishPlanner.writeRelays(of: person, lists: storedLists(of: [person])).filter(asked.contains)
+    let own =
+      onlyOwn ? asked : PublishPlanner.writeRelays(of: person, lists: storedLists(of: [person])).filter(asked.contains)
     let deciding = own.isEmpty ? indexRelays : own
     let isAnswered = own.isEmpty ? !deciding.contains(where: silent.contains) : Self.isAnswered(by: own, silent: silent)
     return !asked.isEmpty && !deciding.isEmpty && isAnswered ? [] : nil

@@ -7,6 +7,7 @@ import StoreCore
 import SyncCore
 import TimelineSources
 import TimelineSpikeKit
+import ZapCore
 
 /// What others wrote to the account or did with its posts (docs/spec.md, "Mentions"), and how many of it are new.
 /// `run()` shows what the store holds, follows what it inserts, asks the account's own relays for what they were not
@@ -41,6 +42,11 @@ final class MentionsTimelineModel {
   @ObservationIgnored private var newestShown: HomeOrder?
   @ObservationIgnored private var counts = 0
 
+  /// What makes a zap of the account count, and the question for it that runs.
+  @ObservationIgnored let zaps: OwnZapReceiver
+  @ObservationIgnored var zapReceiver: ZapReceiver?
+  @ObservationIgnored var askingForZapKey: Task<Void, Never>?
+
   // What the list shows of the store.
   /// The second it reads down to, and the place it read down to; `moreStored`: a page ended there before that second.
   @ObservationIgnored var shownFrom: Int64 = 0
@@ -71,6 +77,7 @@ final class MentionsTimelineModel {
     clock: @escaping @MainActor () -> Int64 = { Int64(Date().timeIntervalSince1970) }
   ) {
     self.session = session
+    zaps = OwnZapReceiver(writer: session.writer)
     self.pause = pause
     self.patience = patience
     lines = RelayLines(patience: patience)
@@ -106,7 +113,8 @@ final class MentionsTimelineModel {
       floor = min(now - MentionLook.deep.lead, marks.seen?.createdAt ?? now)
       shownFrom = floor
       rules = session.mutes.rules
-      feed = MentionsFeed(store: inputs.store, account: session.account, mutes: rules)
+      zapReceiver = await zaps.known()
+      feed = MentionsFeed(store: inputs.store, account: session.account, mutes: rules, zaps: zapReceiver)
       page = try await feed.page(below: nil, since: shownFrom)
     } catch {
       problem = Self.readProblem
@@ -163,6 +171,7 @@ final class MentionsTimelineModel {
   /// Those below come with the page that reads there.
   private func show(_ batch: [Event]) async {
     guard let feed, let source else { return }
+    if batch.contains(where: { $0.kind == 0 && $0.pubkey == session.account }) { askForZapKey() }
     let counts = batch.contains { $0.kind == 5 || source.materializer.waitsForCard($0.id) }
     guard let page = try? await feed.judged(batch) else {
       problem = Self.readProblem

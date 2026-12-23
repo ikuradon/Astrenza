@@ -12,6 +12,7 @@ import StoreCore
 import Sync
 import SyncCore
 import TimelineSources
+import ZapCore
 
 /// One account's sync while the app shows it: the stored discovery snapshot or discovery first, then the home sync once
 /// it is asked for. It follows the app's lifecycle and the network path, and sets mobile data mode from the path and the
@@ -43,10 +44,14 @@ final class AccountSession {
   @ObservationIgnored let links = HomeLinkMemory()
   /// What the account reacted to and reposted, for the action buttons of every list and a post's detail.
   let ownActivity: OwnActivityModel
+  /// Whom "My relays only" leaves out, once a screen asked.
+  let unseen = UnseenFollows()
   /// What the account writes: signed here, sent by the sync running now.
   let writer: AccountWriter
   /// What the account mutes, for every timeline and the settings.
   var mutes: MuteModel { writer.mutes }
+  /// The keys that sign people's zap receipts, by their address: asked once per launch (`AccountSession+Zaps`).
+  @ObservationIgnored var receiptKeys: [LightningAddress: PublicKey] = [:]
   /// The question for the account's own lists that runs.
   @ObservationIgnored private var ownListsQuery: Task<Void, Never>?
   /// Counts restarts: a restart that resumes after a newer one began, or after `stop()`, does nothing more.
@@ -152,6 +157,12 @@ final class AccountSession {
       resolvers: backend.makeResolvers(for: sync))
   }
 
+  /// Once the account's relays are known.
+  func lookForUnseenFollows() {
+    guard !stopped, let account = state.discovery.account else { return }
+    unseen.look(with: sync, account: account)
+  }
+
   func mentionMarks() throws -> any MentionMarkStore { try backend.mentionMarks(for: account) }
 
   func messageBox() throws -> MessageBox { try backend.messageBox(for: account) }
@@ -207,6 +218,7 @@ final class AccountSession {
     tasks = []
     // First: the sync may wait for a signature.
     await writer.remote.close()
+    await writer.wallet.close()
     await sync.stop()
   }
 
@@ -294,6 +306,7 @@ final class AccountSession {
   private func startHomeIfReady() async {
     guard wantsHome, !homeStarted, !stopped, state.discovery.phase == .finished else { return }
     homeStarted = true
+    ResolverDisplay.shared.ownRelaysOnly = settings.mode == .ownRelays
     followsChanges = state.discovery.followsChanges
     let sync = sync
     await followOwnActivity(sync)

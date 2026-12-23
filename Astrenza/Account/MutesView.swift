@@ -201,7 +201,7 @@ extension MuteRefusal {
 
 extension AccountWriter {
   /// The names of the people whose profile is stored, each on one line.
-  fileprivate func names(of people: Set<PublicKey>) async -> [PublicKey: String] {
+  func names(of people: Set<PublicKey>) async -> [PublicKey: String] {
     guard !people.isEmpty else { return [:] }
     let profiles = await read { store in try store.events(matching: Filter(authors: Array(people), kinds: [0])) }
     var names: [PublicKey: String] = [:]

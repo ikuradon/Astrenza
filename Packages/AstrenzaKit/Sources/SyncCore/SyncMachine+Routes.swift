@@ -9,8 +9,8 @@ extension SyncMachine {
   mutating func routesChanged(_ new: SyncRoutes, _ output: inout [SyncCommand]) {
     guard account != nil else { return }
     follows = new.follows
-    routes = new.routes
     ownReadRelays = new.ownReadRelays
+    routes = routesRead(new.routes)
     for (relay, authors) in new.coverage.ranges.sorted(by: { $0.key < $1.key }) {
       let stored = !storedRelays.contains(relay)
       for (author, ranges) in authors {
@@ -24,6 +24,19 @@ extension SyncMachine {
     }
     storedRelays.formUnion(Self.relays(new.routes, new.ownReadRelays, new.coverage))
     apply(replan(), &output)
+  }
+
+  /// The routes to plan and to judge gaps by, of those discovery found. "My relays only" reads everybody from the
+  /// account's own read relays, wherever they write, so those alone say what is missing (docs/spec.md, "Relays and
+  /// data").
+  func routesRead(_ found: [PublicKey: AuthorRoute]) -> [PublicKey: AuthorRoute] {
+    guard config.mode == .ownRelays else { return found }
+    guard !ownReadRelays.isEmpty else { return [:] }
+    var routes: [PublicKey: AuthorRoute] = [:]
+    for author in follows + [account].compactMap(\.self) {
+      routes[author] = AuthorRoute(author: author, relays: ownReadRelays, source: .relayList)
+    }
+    return routes
   }
 
   /// The relays whose stored coverage a start or a newer discovery result carries: its routes, own read relays and

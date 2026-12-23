@@ -1,4 +1,5 @@
 import Compose
+import NostrKit
 import SwiftUI
 import Sync
 import SyncCore
@@ -11,6 +12,8 @@ struct DiagnosticsView: View {
   /// The timeline shown in Home's place.
   var timeline: HomeTimelineModel?
   @State private var messageProblems: [MessageProblem: Int] = [:]
+  @State private var names: [PublicKey: String] = [:]
+  private var readsOwnRelays: Bool { session.settings.mode == .ownRelays }
 
   var body: some View {
     let status = HomeStatus(session.state)
@@ -38,6 +41,7 @@ struct DiagnosticsView: View {
           }
         }
       }
+      if readsOwnRelays { unseen }
       Section("Authors without a usable route") {
         if summary.unrouted.isEmpty { Text("None") }
         ForEach(summary.unrouted) { LabeledContent($0.label, value: "\($0.count)") }
@@ -51,8 +55,11 @@ struct DiagnosticsView: View {
           }
         }
       }
-      Section("Route sources") {
-        ForEach(summary.routeSources) { LabeledContent($0.label, value: "\($0.count)") }
+      // Everybody is read from the account's own relays then, whatever route they have.
+      if !readsOwnRelays {
+        Section("Route sources") {
+          ForEach(summary.routeSources) { LabeledContent($0.label, value: "\($0.count)") }
+        }
       }
       Section("Resume results") {
         if summary.resumeResults.isEmpty { Text("None yet") }
@@ -77,7 +84,28 @@ struct DiagnosticsView: View {
       }
     }
     .task { messageProblems = await session.messageProblems() }
+    .task(id: session.state.discovery.account) { if readsOwnRelays { session.lookForUnseenFollows() } }
+    .task(id: session.unseen.people) { names = await session.writer.names(of: Set(session.unseen.people ?? [])) }
     .navigationTitle("Relay diagnostics")
+  }
+
+  /// Whom "My relays only" leaves out.
+  private var unseen: some View {
+    Section {
+      if let people = session.unseen.people {
+        if people.isEmpty { Text("None") }
+        ForEach(people, id: \.self) { person in
+          Text(verbatim: names[person] ?? HomeKeyLabel.short(person)).lineLimit(1)
+            .accessibilityIdentifier("diagnostics.unseen")
+        }
+      } else if session.unseen.isAsking {
+        Text("Asking your relays")
+      } else {
+        Text("Not known: a relay did not answer, or mobile data mode is on.")
+      }
+    } header: {
+      Text("Followed, with nothing on your relays in the last 30 days")
+    }
   }
 }
 

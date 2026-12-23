@@ -138,6 +138,7 @@ extension Sync {
   /// this input, so the plan the machine makes is the one they were read for.
   func joinQuery(_ number: Int, _ spec: QuerySpec) async {
     guard queryStreams.alive.contains(number), let machine else { return }
+    let spec = allowed(spec)
     if let id = queryStreams.fetch(of: spec) {
       queryStreams.running[id]?.streams.insert(number)
       return
@@ -173,6 +174,7 @@ extension Sync {
   /// rest cannot be asked for. Every recorded shape that implies the query counts, the home sync's too. A search and a
   /// spec that records no coverage have none. The planner reads the machine's state now, as a query started now would.
   public func queryCoverage(_ spec: QuerySpec, leavingOut: Set<RelayURL> = []) -> [ClosedRange<Int64>] {
+    let spec = allowed(spec)
     guard let machine, spec.search == nil, spec.recordsCoverage, spec.since <= spec.until ?? .max else { return [] }
     let plan = machine.queryPlan(spec, lists: storedLists(of: spec.authors + spec.recipients))
     let coverage = loadShapeCoverage(plan.map(\.relay))
@@ -242,18 +244,18 @@ extension Sync {
   /// not the relay budget) when the cap has room, else one whose socket a by-id lookup gives (`takeLookupSocket`). A
   /// query takes no other socket: the home plan comes first (decision 0005, "Priority"), and discovery runs for the
   /// screen in use as well.
-  func ensureQuerySession(_ relay: RelayURL) async -> Bool {
-    if await ensureSessionWithinCap(relay) { return true }
-    guard await takeLookupSocket(for: relay) else { return false }
-    return await ensureSessionWithinCap(relay)
+  func ensureQuerySession(_ relay: RelayURL, for use: SessionUse = .posts) async -> Bool {
+    if await ensureSessionWithinCap(relay, for: use) { return true }
+    guard mayOpen(relay, for: use), await takeLookupSocket(for: relay) else { return false }
+    return await ensureSessionWithinCap(relay, for: use)
   }
 
   /// The relay's open session, else a new one with the discovery role when the socket cap has room; held for queries
   /// and lookups. A by-id lookup's request uses this alone: a lookup takes no socket from another user, since discovery
   /// and queries keep priority.
-  func ensureSessionWithinCap(_ relay: RelayURL) async -> Bool {
+  func ensureSessionWithinCap(_ relay: RelayURL, for use: SessionUse = .posts) async -> Bool {
     let role = sessions[relay] ?? .discovery
-    guard await ensureSession(relay, role: role) else { return false }
+    guard await ensureSession(relay, role: role, for: use) else { return false }
     if sessions[relay] == .discovery { queryStreams.sessions.insert(relay) }
     return true
   }

@@ -58,6 +58,8 @@ final class ResolverDisplay {
   /// box), and a link card's page waits for a tap on the card. A tap's load goes to the row's list
   /// (`TimelineRowActions`).
   var mobileData = false
+  /// The account shown reads its own relays only: what was not found was asked nowhere else, and its place says so.
+  var ownRelaysOnly = false
 
   func image(_ url: String, _ use: ImageUse) -> DecodedImage? { images?.image(url, use) }
 }

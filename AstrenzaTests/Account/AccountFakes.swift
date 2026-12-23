@@ -62,7 +62,13 @@ actor FakeSync: AccountSync {
   private(set) var asked: Set<AccountRecord> = []
 
   /// The timelines with posts of their own opened, in order.
-  fileprivate(set) var opened: [FakeOwnTimeline] = []
+  var opened: [FakeOwnTimeline] = []
+  /// What `unseenFollows()` answers, and how often it was asked.
+  var unseen: (people: [PublicKey]?, asked: Int) = (nil, 0)
+  func unseenFollows() -> [PublicKey]? {
+    unseen.asked += 1
+    return unseen.people
+  }
 
   /// What the sync signs with now, and the answers to its relays' questions.
   private(set) var signer: (any EventSigner)?
@@ -364,12 +370,6 @@ extension FakeSync {
 
 extension FakeSync {
   var signingAccount: PublicKey? { signer?.publicKey }
-
-  func open(_ subject: TimelineSubject, shownDownTo: Int64?) -> any OwnTimelineSync {
-    let timeline = FakeOwnTimeline(subject, shownDownTo: shownDownTo, account: self)
-    opened.append(timeline)
-    return timeline
-  }
 
   func newest(_ record: AccountRecord) -> NewestRecord {
     asked.insert(record)

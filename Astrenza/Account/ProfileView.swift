@@ -3,6 +3,7 @@ import NostrKit
 import SwiftUI
 import SyncCore
 import TimelineSources
+import ZapCore
 
 /// A profile screen (decision 0002, "Profiles"): the list shown (`ProfileTimelineModel.shown`), its header first. The
 /// models, the Profile tab's and the pushed ones, live and run with the tabs (`AccountTabsModel`), not with the
@@ -40,6 +41,12 @@ struct ProfileView: View {
     .navigationBarTitleDisplayMode(.inline)
     .toolbar {
       if let writer, let author = model.author {
+        if ZapFeature.isOn, writer.account != author {
+          ToolbarItem(placement: .topBarTrailing) {
+            Button("Zap", systemImage: "bolt") { writer.zap(author) }
+              .accessibilityIdentifier("profile.zap")
+          }
+        }
         ToolbarItem(placement: .topBarTrailing) {
           if writer.account != author {
             menu(of: author, writer)

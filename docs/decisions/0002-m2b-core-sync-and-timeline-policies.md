@@ -402,9 +402,37 @@ with its pager, page caps, slot rules, AUTH stall and retention gate, and every 
 | R10 | **Default bootstrap relays:** yabu.me, relay-jp.nostr.wirednet.jp, r.kojira.io, relay.damus.io, nos.lol, relay.primal.net, purplepag.es, directory.yabu.me (at least one non-Japanese relay stays in the defaults). They are used for discovery only: kind 10002, 3 and 0 of a newly entered npub, followees' kind 10002 through the index relays, a fallback for authors without kind 10002, and links without relay hints. They are not used for normal outbox reads or for writes. The user can edit the list in settings. **Index relays** (owner decision 2026-12-08, after S1): purplepag.es and directory.yabu.me are asked for kind 10002, 3 and 0 in discovery and are never a read route: they hold relay lists, not notes, so they are left out of every route step (an author's kind 10002 or kind 3 map or NIP-05 relays naming them included), of the account's own read relays, and of the bootstrap fallback route (a fallback route is a read route, and the owner's rule is "never as a read route"); any spelling counts, compared by host whatever the scheme, port or path. For the followees, discovery asks purplepag.es first, then directory.yabu.me for the authors it had nothing for, then the other bootstrap relays for those still missing. In the S1 data, measured with purplepag.es not used, directory.yabu.me raised the share of authors with a kind 10002 from 36.0% to 51.2% and cut the authors left on the bootstrap route from 45.5% to 21.3%; its gain on top of purplepag.es was not measured. |
 | S1 | **Outbox relay budget is a setting:** default 20 relays, 8 in mobile data mode, each followed author read from 2 relays where possible (greedy set cover under the budget), a smaller budget for resume bursts. Relay diagnostics shows the share of follows covered. Coverage was measured locally in M2b-5 on real follow lists chosen with the owner (aggregates only; no data is committed), and the owner fixed the defaults and the planner on 2026-12-08: **20 and 8 stay**, and the account's own read relays take at most half the budget (variant A, below). Measured with variant A (1,085 users, weighted over two hops): at 20 relays a mean 0.999 of follows covered, no user below 95%, a mean 0.974 read from 2 relays where possible; at 8 relays 0.986, 2.6% of users below 95%, 0.904. With own relays first and no cap, 21.5% of users fell below 95% at 8 relays. |
 | R7 | **Mobile data mode:** automatic when iOS reports the network path as constrained (Low Data Mode) or expensive, plus a manual setting (auto / on / off). It lowers the relay budget, shows pictures (avatars, custom emoji, media, link previews) only from the cache and reads no link page (tap to load the rest; "Resolvers"), fetches fewer kinds and smaller pages, and does not refetch cached profiles. Placeholders keep their exact reserved size, so switching modes or tapping to load never changes a row's height, except a link card whose page a tap lets the app read, which sizes to that page, a read card whose picture a tap loads when its page stated no size, which takes the picture's aspect, and a single picture without `imeta dim` whose picture the cache holds or a tap loads, which takes its aspect: all declared changes ("Content-sized rows"). The settings screen shows the cost of each option. |
-| R8, R9 | **Own-relays mode** beside the outbox model: read everything only from the account's own kind 10002 read relays (marked `read` or unmarked). This is also what the owner calls "10003 mode". The settings screen says that authors who never publish to those relays are not shown. Authors outside the relay budget or the chosen mode are listed in relay diagnostics, not as gaps. |
+| R8, R9 | **Own-relays mode** beside the outbox model: read everything only from the account's own kind 10002 read relays (marked `read` or unmarked). This is also what the owner calls "10003 mode". The settings screen says that authors who never publish to those relays are not shown. Authors outside the relay budget are listed in relay diagnostics, not as gaps; in own-relays mode every own relay is asked for everybody, and the diagnostics list the follows of whom it found nothing lately. How the mode is held: "My relays only" below. |
 | R4, R5 | **NIP-77 (Negentropy) in M2c**, after REQ sync works: our own multi-round implementation (fingerprint mode included, not just one round of id lists), checked against fixtures from the reference implementation. Support is probed per relay (NIP-11 is wrong in both directions) and cached; the REQ path always stays. `NEG-ERR` (`blocked`) and `CLOSED` are treated as signals to retry or narrow the window, not as permanent; ids are deduplicated across rounds and fetched in small chunks (about 50 per `REQ {ids}`, never above the relay's limit); large `NEG-MSG` frames respect the relay's message size limit; a relay's sync cap learned from a refusal is persisted. The live REQ starts at the reconciliation start time. |
 | R14 | The modes are in v1. M2c may run in parallel with M3 and finishes before M8. |
+
+### My relays only
+
+What the user gets is in the spec, "Relays and data". The planners knew the mode from the start; what went around them did
+not. So the rule sits where every read has to pass, and nobody who wants to read has to know of it:
+
+- **`ReadRule`** (pure) says whether a request may go to a relay, by the request alone: its kinds, authors, tags and
+  search words. The exceptions are in it, each as narrow as its reason: any search; kind 1059 for the account on the
+  relays of its kind 10050; the account's own replaceable lists on its write relays and the index relays; the account's
+  kind 10002 on the bootstrap relays. One filter that is not allowed holds back the whole request.
+- **The newest own list, before it is changed** (`Sync.newest`), is looked for as in the other mode, because that belongs
+  to writing: the change goes to the index relays with a newer date, and would replace a version there that this device
+  never saw. When the relays of the stored kind 10002 are gone, the bootstrap relays are the only way to a new one. So
+  the rule cannot say that a launch leaves these relays alone; discovery does.
+- **Two gates** ask it. `Sync.ensureSession`, the only way to a socket, takes what the session is for: posts unless
+  something else is said, a request with its filters, or writing. `RelayPool.submit` asks once more for every request
+  (`RelayPoolEnvironment.mayRead`), because a session opened for writing or for a search is open for everybody.
+- A query that names its relays loses those the rule forbids before it is planned, so it ends as one without a relay to
+  ask and not as one whose relays failed.
+- The rule reads the stored lists, and takes the read relays in use as well while Home moves to those of a newer list.
+- **Discovery** in this mode asks the own read relays for the account's lists, or the bootstrap relays for its kind 10002
+  when there is none, then the relays that one names. It looks for no relay list of anybody else.
+- **Gaps.** Coverage by the union of the relays would call a time covered that one empty relay was asked for, while
+  another own relay still has posts of it. So each own relay is judged by what it gave itself (`OwnRelayGaps`). A relay
+  without any coverage of an author says nothing about them, and one that is not open counts up to where it was read.
+- A remote signer has a pool of its own, without the gate: nothing of a timeline passes there.
+
+*Not chosen:* a check at each caller. The next one to be written would forget it.
 
 ### Outbox
 
@@ -432,8 +460,8 @@ How an event the account wrote gets to the relays (spec, "Writing", W6). `Publis
   relays the list added, stored before `publish` returns; the events go as they were signed. A relay that has them
   already stands in the entry as `taken`: it counts as sent, so it is never listed as unsent, and Discard cannot delete
   the event.
-- **Lists the store lacks** are asked from the index relays once per event, for 5 seconds. The account's own relays do
-  not wait for it.
+- **Lists the store lacks** are asked from the index relays once per event, for 5 seconds; with "My relays only" from the
+  account's read relays, and the relay a `p` tag names is not used then. The account's own relays do not wait for it.
 - **Each relay is tried on its own.** `OK true` and `duplicate:` are done. `blocked:`, `invalid:`, `restricted:`, `pow:`,
   `mute:`, `unsupported:` and `auth-required:` are final: another try gets the same answer, and the last one comes only
   after AUTH was refused there (an AUTH that merely failed, by a timeout or a signature that failed, is an `error:`).

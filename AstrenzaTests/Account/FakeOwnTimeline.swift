@@ -37,3 +37,11 @@ actor FakeOwnTimeline: OwnTimelineSync {
   }
   func states() async -> AsyncStream<SyncState> { await own.states() }
 }
+
+extension FakeSync {
+  func open(_ subject: TimelineSubject, shownDownTo: Int64?) -> any OwnTimelineSync {
+    let timeline = FakeOwnTimeline(subject, shownDownTo: shownDownTo, account: self)
+    opened.append(timeline)
+    return timeline
+  }
+}

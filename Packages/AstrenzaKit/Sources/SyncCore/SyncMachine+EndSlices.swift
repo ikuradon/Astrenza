@@ -16,6 +16,7 @@ extension SyncMachine {
   /// nobody.
   public var homeFloor: Int64? {
     guard account != nil else { return nil }
+    if config.mode == .ownRelays { return ownHomeFloor }
     let bounds = gapLowerBounds()
     var routed = plan.follows.filter { plan.unrouted[$0] == nil || plan.unrouted[$0] == .unreachable }
     #if DEBUG
@@ -287,7 +288,7 @@ extension SyncMachine {
   func asked(_ slice: ClosedRange<Int64>, over coverage: CoverageSnapshot) -> EndSliceOutcome {
     let report = GapReport.compute(
       plan: plan, routes: routes, coverage: withLiveTime(coverage, unixNow: unixNow), window: slice,
-      unreachable: listedUnreachable)
+      unreachable: listedUnreachable, own: ownRelayGaps())
     return .answered(holes: !report.missing.isEmpty, cut: false, unreachable: !report.unreachable.isEmpty)
   }
 
@@ -349,7 +350,8 @@ extension SyncMachine {
     for range in asked {
       report.join(
         GapReport.compute(
-          plan: plan, routes: routes, coverage: coverage, window: range, unreachable: listedUnreachable))
+          plan: plan, routes: routes, coverage: coverage, window: range, unreachable: listedUnreachable,
+          own: ownRelayGaps()))
     }
     return report
   }

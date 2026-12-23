@@ -133,7 +133,7 @@ extension SyncMachine {
     let coverage = withLiveTime(coverage, unixNow: unixNow)
     let report = GapReport.compute(
       plan: plan, routes: routes, coverage: coverage, window: window, lowerBounds: gapLowerBounds(),
-      unreachable: listedUnreachable)
+      unreachable: listedUnreachable, own: ownRelayGaps(floors: true))
     return withAskedSlices(report, over: coverage)
   }
 

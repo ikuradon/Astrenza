@@ -15,8 +15,9 @@ extension Sync {
     let own = discoveryResult?.ownReadRelays ?? []
     guard var mask = side.mask else {
       guard let result = side.result else { return nil }
+      // "My relays only" reads everybody there, wherever they write.
       let ownRelays = settings.mode == .ownRelays ? own : []
-      let relays = Set(result.routes.values.flatMap(\.relays)).union(ownRelays)
+      let relays = settings.mode == .ownRelays ? Set(own) : Set(result.routes.values.flatMap(\.relays))
       return SyncRoutes(
         follows: result.follows, routes: result.routes, ownReadRelays: ownRelays,
         coverage: loadCoverage(relays.sorted(), kinds: SyncConfig().kinds))

@@ -1,5 +1,3 @@
-import Crypto
-import CryptoExtras
 import Foundation
 import NostrCrypto
 import NostrKit
@@ -17,12 +15,8 @@ import NostrKit
   extension TestSigner {
     /// A direct message as older apps wrote it (NIP-04, kind 4).
     public func oldMessage(_ text: String, to person: PublicKey, createdAt: Int64) throws -> Event {
-      let iv = Data(0..<16)
-      let ciphertext = try AES._CBC.encrypt(
-        Data(text.utf8), using: accountKey.sharedX(with: person), iv: AES._CBC.IV(ivBytes: iv))
-      return sign(
-        createdAt: createdAt, kind: 4, tags: [["p", person.hex]],
-        content: "\(ciphertext.base64EncodedString())?iv=\(iv.base64EncodedString())")
+      let content = try NIP04.encrypt(text, key: accountKey.sharedX(with: person), iv: Data(0..<16))
+      return sign(createdAt: createdAt, kind: 4, tags: [["p", person.hex]], content: content)
     }
   }
 

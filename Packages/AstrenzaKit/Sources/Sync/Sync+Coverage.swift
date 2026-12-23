@@ -32,3 +32,12 @@ extension Sync {
     }
   }
 }
+
+extension Sync.Work {
+  var isCoverageRecorded: Bool {
+    switch self {
+    case .sync(.coverageRecorded), .side(.input(_, .coverageRecorded)): true
+    default: false
+    }
+  }
+}

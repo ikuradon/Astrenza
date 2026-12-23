@@ -48,6 +48,10 @@ public struct DiscoveryResult: Hashable, Sendable {
 ///
 /// A step ends when all its fetches ended, however they ended; an unreachable relay ends its fetches as interrupted.
 /// Then `RouteDiscovery` gives the routes, with the bootstrap relays (without the index relays) as the last step.
+///
+/// "My relays only" stops after the first phase: everybody is read from the
+/// account's own read relays, so nobody's route is needed, and the account's lists are asked for there as well. Only an
+/// account whose relays are not known yet is looked up on the bootstrap relays, and for its relay list alone.
 public struct DiscoveryMachine: Hashable, Sendable {
   public enum Phase: Hashable, Sendable {
     case idle
@@ -82,7 +86,7 @@ public struct DiscoveryMachine: Hashable, Sendable {
   }
 
   public let account: PublicKey
-  /// The relays discovery holds sockets on (for the socket cap of the outbox plan).
+  /// The configured bootstrap relays.
   public let relays: [RelayURL]
   public let nip05Timeout: Interval
   /// Authors per filter.
@@ -114,17 +118,26 @@ public struct DiscoveryMachine: Hashable, Sendable {
   private var nip05Relays: [PublicKey: [String]] = [:]
   private var awaitingNIP05: Set<PublicKey> = []
   private var follows: [PublicKey] = []
+  /// "My relays only": the own read relays asked so far; nil in outbox mode.
+  private var ownAsked: Set<RelayURL>?
+  /// "My relays only", for the Home of somebody else than the reader: the reader's read relays.
+  private let listRelays: [RelayURL]?
   /// The number of the last request this machine sent (`discovery-n`); a later machine starts after it
   /// (`requestBase`), so a late answer to an earlier discovery is never taken for one of its own.
   public private(set) var requestNumber = 0
 
   /// `known`: the stored kind 0, 3 and 10002 events (any authors; other kinds are ignored), for the cheap refetch.
   /// `requestBase`: the number of the last request an earlier discovery sent; this one numbers its requests after it.
+  /// `mode`: with `ownRelays`, only the read relays of the account's own relay list are asked, by the known one first.
+  /// `listRelays`: those to ask then in place of them, when `account` is not who reads; no other is asked.
   public init(
     account: PublicKey, bootstrap: [RelayURL] = BootstrapRelays.defaults, nip05Timeout: Interval = .seconds(10),
-    chunkSize: Int = 100, maxFilters: Int = 16, known: [Event] = [], requestBase: Int = 0, followLimit: Int? = nil
+    chunkSize: Int = 100, maxFilters: Int = 16, known: [Event] = [], requestBase: Int = 0,
+    mode: ReadMode = .outbox, listRelays: [RelayURL]? = nil, followLimit: Int? = nil
   ) {
     self.account = account
+    ownAsked = mode == .ownRelays ? [] : nil
+    self.listRelays = listRelays
     requestNumber = max(0, requestBase)
     relays = RouteDiscovery.unique(bootstrap)
     let relays = relays
@@ -143,10 +156,7 @@ public struct DiscoveryMachine: Hashable, Sendable {
 
   public mutating func handle(_ input: Input, now: Instant) -> [Command] {
     switch input {
-    case .start:
-      guard phase == .idle else { return [] }
-      phase = .account
-      return fetch(authors: [account], kinds: [0, 3, RelayLists.relayListKind], on: relays)
+    case .start: return start()
     case .events(let id, let events):
       guard pending.contains(id) else { return [] }
       keep(events)
@@ -160,6 +170,17 @@ public struct DiscoveryMachine: Hashable, Sendable {
     case .nip05(let author, let relays): return answered(author, relays: relays)
     case .timer: return phase == .nip05 ? finish() : []
     }
+  }
+
+  private mutating func start() -> [Command] {
+    guard phase == .idle else { return [] }
+    phase = .account
+    guard ownAsked != nil else {
+      return fetch(authors: [account], kinds: [0, 3, RelayLists.relayListKind], on: relays)
+    }
+    let elsewhere = listRelays == nil ? relays : []
+    let commands = askOwnRelays() ?? fetch(authors: [account], kinds: [RelayLists.relayListKind], on: elsewhere)
+    return commands.isEmpty ? finish() : commands
   }
 
   /// A fetch ended; once every fetch of the step ended, the next step or phase starts.
@@ -180,8 +201,10 @@ public struct DiscoveryMachine: Hashable, Sendable {
   private mutating func advance(now: Instant) -> [Command] {
     switch phase {
     case .account:
+      if let commands = askOwnRelays() { return commands }
       follows = contactLists[account].map(RelayLists.follows(contactList:)) ?? []
       if let followLimit { follows = follows.suffix(followLimit) }
+      guard ownAsked == nil else { return finish() }
       phase = .relayLists
       return fetchOrAdvance(follows, kind: RelayLists.relayListKind, now: now)
     case .relayLists:
@@ -198,6 +221,20 @@ public struct DiscoveryMachine: Hashable, Sendable {
       return [.lookupNIP05(authors), .scheduleTimer(at: now + nip05Timeout)]
     default: return []
     }
+  }
+
+  /// "My relays only": asks the own read relays not asked yet for the account's lists; nil when there is none. A newer
+  /// relay list found there may name others, which are asked in their turn.
+  private mutating func askOwnRelays() -> [Command]? {
+    guard let asked = ownAsked else { return nil }
+    let next = (listRelays ?? ownReadRelays).filter { !asked.contains($0) }
+    guard !next.isEmpty else { return nil }
+    ownAsked = asked.union(next)
+    return fetch(authors: [account], kinds: [0, 3, RelayLists.relayListKind], on: next)
+  }
+
+  private var ownReadRelays: [RelayURL] {
+    ReadRule.readRelays(of: account, lists: [relayLists[account]].compactMap(\.self))
   }
 
   /// Starts the phase's first step, or the next phase when there is nothing to ask.
@@ -313,11 +350,7 @@ public struct DiscoveryMachine: Hashable, Sendable {
     result.follows = follows
     // The account's own lists were asked of every bootstrap relay in the first phase; with none, the last step serves.
     result.routes = RouteDiscovery.routes(for: result.homeAuthors, from: inputs)
-    result.ownReadRelays = RouteDiscovery.unique(
-      (relayLists[account].map(RelayLists.entries(relayList:)) ?? []).filter(\.read).compactMap {
-        RouteDiscovery.usableRelay($0.url)
-      }
-    ).filter { !BootstrapRelays.isIndex($0) }
+    result.ownReadRelays = ownReadRelays
     result.profile = profiles[account]
     return [.finished(result)]
   }

@@ -136,6 +136,8 @@ final class AccountsBackend: AccountBackend {
   var keys: any AccountKeyStore { base.keys }
   var connections: any SignerConnectionStore { base.connections }
   var signerEnvironment: SignerEnvironment { base.signerEnvironment }
+  var zaps: ZapParts { base.zaps }
+  func zapRecords(for account: PublicKey) throws -> any AccountRecords { try base.zapRecords(for: account) }
   var lifecycle: any ApplicationLifecycleSource { base.lifecycle }
   func entry(for account: PublicKey) async -> AccountListEntry { await base.entry(for: account) }
   func removeAccount(_ account: PublicKey) throws(AccountKeyError) { try base.removeAccount(account) }

@@ -4,6 +4,7 @@ import HomeTimeline
 import NostrKit
 import RelayCore
 import SwiftUI
+import Sync
 import TimelineSources
 import UIKit
 
@@ -170,6 +171,8 @@ struct MessageRow: View {
 
   private func reason(_ why: MessageFailure, _ names: String) -> String {
     switch why {
+    case .takesNone where model.messages.session.settings.mode == .ownRelays:
+      String(localized: "Your relays do not know where \(names) takes messages, and no other relay is asked.")
     case .takesNone: String(localized: "\(names) named no relays for messages, so there is nowhere to send it.")
     case .noAnswer: String(localized: "No relay could say where \(names) takes messages.")
     case .notSigned where model.messages.session.writer.signing == .remote:

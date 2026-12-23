@@ -20,9 +20,9 @@ extension Sync {
   }
 
   /// The session of the relay, opened with the role when there is none. False when the pool's session limits refused
-  /// it, and after `stop()`.
-  func ensureSession(_ relay: RelayURL, role: RelayRole) async -> Bool {
-    guard !stopped else { return false }
+  /// it, when the relay may not be read for this use (`mayOpen`), and after `stop()`.
+  func ensureSession(_ relay: RelayURL, role: RelayRole, for use: SessionUse = .posts) async -> Bool {
+    guard !stopped, mayOpen(relay, for: use) else { return false }
     if sessions[relay] != nil, await pool.hasSession(key(relay)) { return true }
     let key = await pool.openSession(
       relay: relay, account: account, role: role, rememberedAuthAnswer: authAnswer(for: relay))
@@ -52,7 +52,7 @@ extension Sync {
   /// not used), else one queries use (their requests there end as refused).
   func ensureHomeSession(_ relay: RelayURL, role: RelayRole) async -> Bool {
     if await ensureSession(relay, role: role) { return true }
-    guard !stopped, sessions.count >= socketCap else { return false }
+    guard !stopped, sessions.count >= socketCap, mayOpen(relay, for: .posts) else { return false }
     let discovery = discoveryOnlySessions.filter { $0 != relay }
     guard
       let victim = discovery.first(where: { !busyDiscoverySessions.contains($0) })

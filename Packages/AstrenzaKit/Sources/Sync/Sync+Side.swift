@@ -278,6 +278,13 @@ extension Sync {
 
   // MARK: - Limits
 
+  /// The socket cap and the relay budget of the settings, enforced by the pool together.
+  static func sessionLimits(_ settings: SyncSettings) -> SessionLimits {
+    SessionLimits(
+      socketCap: settings.socketCap,
+      relayBudget: settings.mobileData ? settings.mobileDataBudget : settings.outboxBudget)
+  }
+
   /// Sockets the shell may hold now.
   var socketCap: Int { settings.socketCap + (side == nil || state.mobileData ? 0 : SideSync.extraSockets) }
 

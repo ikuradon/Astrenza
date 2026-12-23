@@ -106,6 +106,16 @@ public struct GapReport: Hashable, Sendable {
     plan: OutboxPlan, routes: [PublicKey: AuthorRoute], coverage: CoverageSnapshot, window: ClosedRange<Int64>,
     lowerBounds: [PublicKey: Int64] = [:], unreachable: Set<PublicKey> = []
   ) -> GapReport {
+    compute(
+      plan: plan, routes: routes, coverage: coverage, window: window, lowerBounds: lowerBounds,
+      unreachable: unreachable, own: nil)
+  }
+
+  /// `own`: in own-relays mode, how each relay is judged beside all of them together.
+  static func compute(
+    plan: OutboxPlan, routes: [PublicKey: AuthorRoute], coverage: CoverageSnapshot, window: ClosedRange<Int64>,
+    lowerBounds: [PublicKey: Int64] = [:], unreachable: Set<PublicKey> = [], own: OwnRelayGaps?
+  ) -> GapReport {
     var report = GapReport()
     for author in plan.follows {
       let listedUnreachable = plan.unrouted[author] == .unreachable || unreachable.contains(author)
@@ -120,7 +130,12 @@ public struct GapReport: Hashable, Sendable {
       }
       let covered = ClosedRange.merged(
         routeRelays(of: author, plan: plan, routes: routes).flatMap { coverage.covered(author, on: $0) })
-      let missing = subtract(covered, from: lower...window.upperBound)
+      var missing = subtract(covered, from: lower...window.upperBound)
+      if let own {
+        let relays = plan.relaysByAuthor[author] ?? []
+        missing = ClosedRange.merged(
+          missing + own.missing(of: author, on: relays, coverage: coverage, window: window))
+      }
       if listedUnreachable {
         report.listed[author] = .unreachable
         if !missing.isEmpty { report.unreachable[author] = missing }

@@ -31,6 +31,7 @@ import TimelineSources
     private let messages: FixtureMessages?
     private var newMessage: Task<Void, Never>?
     private let searches: Bool
+    private let readsOwnRelays: Bool
     private var follows = FixtureData.follows
     private var swap: Task<Void, Never>?
     private var state = SyncState()
@@ -43,7 +44,8 @@ import TimelineSources
     init(
       account: PublicKey, store: FixtureEventStore, holdsDiscovery: Bool = false, offline: Bool = false,
       splitRefresh: Bool = false, lateRefresh: FixtureTimeline.LateRefresh? = nil, launch: FixtureLaunch = .discover,
-      refuses: Bool = false, asksWhoReads: Bool = false, searches: Bool = true, messages: FixtureMessages? = nil
+      refuses: Bool = false, asksWhoReads: Bool = false, searches: Bool = true, messages: FixtureMessages? = nil,
+      readsOwnRelays: Bool = false
     ) {
       self.account = account
       self.store = store
@@ -56,6 +58,7 @@ import TimelineSources
       self.asksWhoReads = asksWhoReads
       self.messages = messages
       self.searches = searches
+      self.readsOwnRelays = readsOwnRelays
     }
 
     func launch() {
@@ -85,7 +88,7 @@ import TimelineSources
     }
 
     func startHome() {
-      FixtureData.home(&state, now: Date())
+      FixtureData.home(&state, now: Date(), readsOwnRelays: readsOwnRelays)
       state.homeFloor = FixtureTimeline.start
       state.meteredPath = false
       state.relays[FixtureData.relays[0]]?.searches = searches
@@ -216,6 +219,8 @@ import TimelineSources
       store.add(posts)
       for subscriber in storedSubscribers { subscriber.yield(posts) }
     }
+
+    func unseenFollows() -> [PublicKey]? { FixtureData.unseenFollows }
 
     /// What it shows is stored by the time it is open. Nobody but the reader has a follow list.
     func open(_ subject: TimelineSubject, shownDownTo: Int64?) -> any OwnTimelineSync {

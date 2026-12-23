@@ -93,6 +93,16 @@ struct HomeNoteCardTests {
     }
   }
 
+  /// "My relays only": a note nobody else was asked for says so. One that could not be loaded was asked for in vain, which
+  /// says nothing about who has it.
+  @Test func aNoteNotFoundOnTheOwnRelaysSaysWhereItWasLookedFor() {
+    func line(_ state: HomeCardNote.State) -> String {
+      HomeNoteCardContent.quote(Self.post(.quote, state), mobileData: false, ownRelaysOnly: true).status.text
+    }
+    #expect(line(.notFound) == "Not found on your relays")
+    #expect(line(.failed) == "Couldn't load note")
+  }
+
   /// A repost's card draws its card's state, never its body's note (which only a kind 1 target carries).
   @Test func aRepostsCardDrawsTheCardNeverTheBody() {
     let bodyNote = HomePost(id: Self.noteID, author: Self.author, createdAt: 50, text: "the body's copy")
