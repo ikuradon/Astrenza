@@ -23,8 +23,6 @@ final class PostDetailModel {
   /// The user opened the "N earlier posts".
   var showsEarlier = false
   @ObservationIgnored private let session: AccountSession
-  /// The account's mutes now.
-  @ObservationIgnored private let mutes: @MainActor () -> MuteRules
   /// Kept over a restart of the sync: the store stays, and its reads go on counting.
   @ObservationIgnored private var feed: PostThreadFeed?
   @ObservationIgnored private var sync: (any AccountSync)?
@@ -44,11 +42,12 @@ final class PostDetailModel {
   /// Notes in one lookup, as the resolvers' batches.
   static let lookupBatch = 50
 
-  init(session: AccountSession, post: EventID, mutes: @escaping @MainActor () -> MuteRules = { .none }) {
+  init(session: AccountSession, post: EventID) {
     self.session = session
-    self.mutes = mutes
     named = post
-    source = PostThreadSource(links: session.links, mutes: mutes()) { ResolverDisplay.shared.image($0, $1) != nil }
+    source = PostThreadSource(links: session.links, mutes: session.mutes.rules) {
+      ResolverDisplay.shared.image($0, $1) != nil
+    }
   }
 
   /// The parents shown and how many are collapsed above them.
@@ -148,7 +147,7 @@ final class PostDetailModel {
   /// when the screen draws again.
   func refresh() async {
     await Task {
-      let rules = mutes()
+      let rules = session.refreshMutes()
       if rules.version > source.mutes.version { source.setMutes(rules) }
       await reload()
       source.settleMutes()

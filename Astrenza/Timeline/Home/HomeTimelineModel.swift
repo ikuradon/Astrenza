@@ -31,9 +31,7 @@ final class HomeTimelineModel {
   }
   /// Set when the store could not be read: the timeline shows what it has, and Home says so.
   private(set) var problem: String?
-  @ObservationIgnored private let session: AccountSession
-  /// The account's mutes now.
-  @ObservationIgnored let mutes: @MainActor () -> MuteRules
+  @ObservationIgnored let session: AccountSession
   /// Home is on screen: the source applies its changes once per display frame only then.
   @ObservationIgnored private var visible = false
   /// The app is in the background: Home is not on screen, whatever the tab shows.
@@ -82,9 +80,8 @@ final class HomeTimelineModel {
 
   static let readProblem = "The timeline could not read this device's store. Relaunch the app to try again."
 
-  init(session: AccountSession, mutes: @escaping @MainActor () -> MuteRules = { .none }) {
+  init(session: AccountSession) {
     self.session = session
-    self.mutes = mutes
   }
 
   func run() async {
@@ -126,7 +123,7 @@ final class HomeTimelineModel {
     let swaps = session.followsSwaps
     guard let inputs = await readInputs() else { return kept.map(keep) }
     guard !Task.isCancelled else { return nil }
-    let rules = mutes()
+    let rules = session.mutes.rules
     let feed = HomeFeed(
       store: inputs.store, authors: inputs.authors, account: session.account, mutes: rules, positions: inputs.positions)
     let marks = HomeFeedMarks(before: inputs.marksBefore)
@@ -301,7 +298,7 @@ final class HomeTimelineModel {
       authors: Set(inputs.authors), account: session.account, mutes: rules, host: .display())
     source.links = session.links
     source.mutes.judge = { try? await feed.judge($0) }
-    source.mutes.atPull = mutes
+    source.mutes.atPull = { [session] in session.refreshMutes() }
     source.refreshAction = { [weak self, sync = inputs.sync] in
       self?.takeSwaps(byPull: true)
       let mark = await sync.refresh()

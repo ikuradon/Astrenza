@@ -22,6 +22,10 @@ final class MutesUITests: XCTestCase {
     attach(app, "mute-question")
     question.buttons["For 1 week"].tap()
     XCTAssertTrue(question.waitForNonExistence(timeout: 5))
+    // It dims where it is, and a pull takes it away.
+    XCTAssertTrue(post.exists)
+    app.descendants(matching: .any)["timeline.list"].firstMatch.swipeDown()
+    XCTAssertTrue(post.waitForNonExistence(timeout: 10))
 
     app.tabBars.buttons["Settings"].tap()
     let row = app.descendants(matching: .any)["settings.mutes"].firstMatch

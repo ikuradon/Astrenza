@@ -10,7 +10,7 @@ extension HomeTimelineModel {
 
   /// The mutes may have changed while a list was built, when `setMutes` reached the one shown before it.
   func judgeAgainIfChanged(_ source: HomeTimelineSource) {
-    let rules = mutes()
+    let rules = session.mutes.rules
     if rules.version > source.mutes.rules.version { source.setMutes(rules) }
   }
 }

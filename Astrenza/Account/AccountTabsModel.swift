@@ -1,5 +1,7 @@
+import HomeTimeline
 import NostrKit
 import Observation
+import TimelineSources
 
 /// A profile or a post's detail pushed on a tab's navigation stack, and the push's number (the same author or post
 /// pushed twice is two screens, each with its model).
@@ -22,6 +24,13 @@ enum PushedScreen {
     switch self {
     case .profile(let model): await model.run()
     case .post(let model): await model.run()
+    }
+  }
+
+  @MainActor func setMutes(_ rules: MuteRules) {
+    switch self {
+    case .profile(let model): model.setMutes(rules)
+    case .post(let model): model.setMutes(rules)
     }
   }
 }
@@ -81,6 +90,15 @@ final class AccountTabsModel {
   func runProfile() async {
     guard session.homeStarts > 0 else { return }
     await profile.run()
+  }
+
+  /// Hands every change of the account's mutes to what is open, until the task is cancelled.
+  func runMutes() async {
+    for await rules in session.mutes.updates() {
+      home.setMutes(rules)
+      profile.setMutes(rules)
+      for screen in pushed.values { screen.setMutes(rules) }
+    }
   }
 
   // MARK: Pushed screens

@@ -27,8 +27,6 @@ final class ProfileTimelineModel {
   var problem: String?
   @ObservationIgnored private let session: AccountSession
   @ObservationIgnored private let mutant: HomeTimelineMutant?
-  /// The account's mutes now.
-  @ObservationIgnored private let mutes: @MainActor () -> MuteRules
   @ObservationIgnored private var visible = false
   @ObservationIgnored var feed: ProfileFeed?
   @ObservationIgnored var sync: (any AccountSync)?
@@ -65,13 +63,9 @@ final class ProfileTimelineModel {
 
   static let readProblem = ProfileTimelineModel.text("The profile could not read this device's store.")
 
-  init(
-    session: AccountSession, author: PublicKey, mutes: @escaping @MainActor () -> MuteRules = { .none },
-    mutant: HomeTimelineMutant? = nil
-  ) {
+  init(session: AccountSession, author: PublicKey, mutant: HomeTimelineMutant? = nil) {
     self.session = session
     self.author = author
-    self.mutes = mutes
     self.mutant = mutant
     coverage = ProfileCoverage(mutant: mutant)
   }
@@ -107,7 +101,7 @@ final class ProfileTimelineModel {
       problem = Self.readProblem
       return
     }
-    let rules = mutes()
+    let rules = session.mutes.rules
     let feed = ProfileFeed(store: inputs.store, author: author, mutes: rules)
     let (header, page) = await readStored(feed, sync: inputs.sync)
     guard !Task.isCancelled else { return }
@@ -115,7 +109,7 @@ final class ProfileTimelineModel {
     let replies = makeList(.replies, header: header, page: page, feed: feed, mutes: rules)
     (self.posts, self.replies, self.feed, self.sync) = (posts, replies, feed, inputs.sync)
     // They may have changed during the reads.
-    if mutes().version > rules.version { setMutes(mutes()) }
+    if session.mutes.rules.version > rules.version { setMutes(session.mutes.rules) }
     // The first frame shows the end row loading while the newest query runs (and fills an empty list).
     let began = beginNewest()
     updateEnd()
@@ -202,7 +196,7 @@ final class ProfileTimelineModel {
       profile: header, tab: listTab, account: session.account, mutes: rules, mutant: mutant, host: .display())
     list.links = session.links
     list.mutes.judge = { try? await feed.judge($0) }
-    list.mutes.atPull = mutes
+    list.mutes.atPull = { [session] in session.refreshMutes() }
     list.setTab(tab)
     list.profile?.actions = { [weak self] in self?.perform($0) }
     // In a task of its own: a list that leaves the screen cancels its pull, not the query.
