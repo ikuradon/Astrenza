@@ -3,8 +3,8 @@
 /// A signer may ask its user again for anything that is missing here, so whoever teaches the app a new kind adds it.
 public enum SignerPermissions {
   /// The kinds the app signs: profile, posts, follow list, deletions, reposts, reactions, the seals of direct messages,
-  /// relay list, the relays for messages, relay AUTH, and the permission to upload a picture.
-  public static let kinds = [0, 1, 3, 5, 6, 7, 13, 16, 10_002, 10_050, 22_242, 24_242]
+  /// zap requests, relay list, the relays for messages, relay AUTH, and the permission to upload a picture.
+  public static let kinds = [0, 1, 3, 5, 6, 7, 13, 16, 9_734, 10_002, 10_050, 22_242, 24_242]
   /// They write and read direct messages, and read the private part of a mute list. `nip04_decrypt` is for what older
   /// clients wrote.
   static let methods = ["nip44_encrypt", "nip44_decrypt", "nip04_decrypt"]

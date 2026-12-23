@@ -1,8 +1,10 @@
 import DebugTimelineWorld
 import HomeTimeline
+import NostrCrypto
 import NostrKit
 import SwiftUI
 import Testing
+import ZapCore
 
 @testable import Astrenza
 @testable import TimelineSources
@@ -56,6 +58,34 @@ struct PostDetailModelTests {
     #expect(asked.allSatisfy { $0.recipients == [bob.publicKey] && $0.authors.isEmpty })
     let lookups = await sync.noteLookups
     #expect(lookups.map(\.ids) == [[root.id]] && lookups.allSatisfy(\.tapped))
+  }
+
+  /// Only receipts that the server of the author's address signed count, for this post and each payment once.
+  @Test func theZapsOfAPostAreAddedUpFromReceiptsThatCount() async throws {
+    let post = alice.sign(createdAt: 100, kind: 1, content: "a zapped post")
+    let other = alice.sign(createdAt: 101, kind: 1, content: "another one")
+    let profile = alice.sign(createdAt: 99, kind: 0, content: #"{"name":"Alice","lud16":"alice@example.com"}"#)
+    let receiver = ZapReceiver(
+      alice.publicKey, address: try #require(LightningAddress("alice@example.com")),
+      receiptKey: FixtureZapServers.key.publicKey)
+    func receipt(_ satoshis: Int64, for post: Event, at time: Int64, by key: SecretKey) throws -> Event {
+      try ZapReceipt.madeUp(
+        satoshis: satoshis, for: post, to: receiver, at: time, sender: bob.accountKey.sign, provider: key.sign)
+    }
+    let own = FixtureZapServers.key
+    let receipts = [
+      try receipt(21, for: post, at: 200, by: own), try receipt(100, for: post, at: 201, by: own),
+      try receipt(5_000, for: post, at: 202, by: bob.accountKey), try receipt(700, for: other, at: 203, by: own),
+    ]
+    let (session, sync) = try await session(RecordingStore([post, profile] + receipts))
+    let model = PostDetailModel(session: session, post: post.id)
+    let run = Task { await model.run() }
+    defer { run.cancel() }
+    await eventually { model.zaps != nil }
+    #expect(model.zaps?.satoshis == 121 && model.zaps?.count == 2)
+    await eventually { await sync.queries.contains { $0.spec.kinds == [ZapReceipt.kind] } }
+    let asked = await sync.queries.map(\.spec).first { $0.kinds == [ZapReceipt.kind] }
+    #expect(asked?.tags == ["e": [post.id.hex]] && asked?.recipients == [alice.publicKey])
   }
 
   /// Two people went on answering each other below a post in the middle of a conversation: the whole exchange shows,

@@ -3,6 +3,7 @@ import NostrKit
 import SwiftUI
 import TimelineSources
 import UIKit
+import ZapCore
 
 /// What a long press on a post offers (docs/spec.md, W10): the actions of the buttons under it, and what has no button.
 /// The lists show it as a menu of UIKit's, the post's detail and the search as one of SwiftUI's (`PostMenuButtons`).
@@ -50,7 +51,8 @@ struct PostMenuItem {
         title: isMuted ? String(localized: "Unmute @\(name)") : String(localized: "Mute @\(name)"),
         symbol: isMuted ? "speaker.wave.2" : "speaker.slash"
       ) { writer.mutes.tapped(post.author, name: name) }
-      return [write, take, [mute]]
+      let zap = PostMenuItem(title: String(localized: "Zap"), symbol: "bolt") { writer.zap(post.author, for: id) }
+      return [write + (ZapFeature.isOn ? [zap] : []), take, [mute]]
     }
     let delete = PostMenuItem(title: String(localized: "Delete post"), symbol: "trash", isDestructive: true) {
       writer.deleting = id

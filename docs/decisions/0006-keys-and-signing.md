@@ -52,7 +52,9 @@ through it, and direct messages do ("Messages to and from others").
 - The nonce is 32 fresh random bytes for each call. No caller outside the package can choose it: two texts under one
   nonce give both away. Inside the package only the tests do, for the published vectors.
 - A text has 1 byte to 1 MiB, the limit of the reading half, so the app can read all it writes.
-- Nothing writes NIP-04: it has no MAC, and what is in it can be changed on the way.
+- Nothing writes NIP-04: it has no MAC, and what is in it can be changed on the way. The one exception is a request to a
+  wallet that reads nothing else ("A wallet's connection", below). `NIP04.encrypt` stands beside the reading half, is not
+  visible outside the package, and `WalletCipher` is its only caller there but for the tests.
 
 ## Messages to and from others
 
@@ -136,6 +138,36 @@ removes it. An account that is not shown cannot ask about a page while it finish
 some 800 people makes a request of more than 65,535 bytes, all that NIP-44 allowed before June 2026: older signers cannot
 read it, and some relays do not take it. There is no other way to ask, so the change fails, and the app says that the
 length may be why. The same holds for reading a very long private mute list.
+
+## A wallet's connection
+
+A wallet with Nostr Wallet Connect (NIP-47) gives its user an address with a secret in it, a private key whose holder can
+spend what the wallet allows. `WalletCore` decides and `Zaps` runs it, as `SignerCore` and `RemoteSigner` do.
+
+- **The secret is kept like an account's key:** one Keychain item per account (`WalletConnectionStore`) under the same
+  rules and a service name of its own. `WalletConnection` has no text form and gives it to nobody outside the package; a
+  refused address is never repeated. The store knows the wallet's public key only. It goes with "Disconnect" and with the
+  account, before the account's own key does; removing that key alone leaves it.
+- **It signs what the wallet is asked, and nothing else.** The wish to zap (kind 9734) is the account's, and goes through
+  `AccountWriter.signed(_:)` like a post, to a remote signer too. It goes to the address server and to no relay.
+- **A payment is asked for once.** One relay gets one event with an expiry, and neither the machine nor the relay pool
+  sends it again (`publishAttempts = 1` there). Only an answer the wallet gives before it begins, or a request that never
+  left, counts as "not paid", and "paid" only with the preimage of the invoice. Everything else is unknown: it is looked
+  up (`lookup_invoice`), which can be repeated.
+- **It is written down first** (`ZapBook`, in the account's store), and struck out when its end is known. What a launch
+  finds there was cut off. A payment that cannot be written down is not made.
+- **`WalletModel.pay` is the only caller,** and takes a `ZapInvoice`, which exists only after the checks against the tap's
+  amount and the signed request. `Bolt11` leaves the invoice's own signature to the wallet, which checks it before it
+  pays.
+- **NIP-44 where the wallet says that it reads it, NIP-04 where it does not.** Many wallets still know only that. Its
+  missing MAC is made up for here: a request and an answer are signed events, their signatures are verified before
+  anything is decrypted, and only the wallet's key counts. AES-CBC is swift-crypto's, as for reading. Nothing else may
+  call it.
+- **The address servers are strangers.** They are asked through `PublicHTTPSLoader`, with two redirects, each checked, and
+  256 KiB at most.
+
+Known limits: a wallet whose relay drops an answer while the app is away is asked again with `lookup_invoice`, which not
+every wallet has; then the end stays unknown until the user looks. Budgets are the wallet's.
 
 ## What never happens with a key
 

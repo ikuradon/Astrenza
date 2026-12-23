@@ -75,14 +75,14 @@ final class PostRowUITests: XCTestCase {
     attach("post-revealed")
   }
 
-  /// All five are there. Only the zap is not available yet (`PostActionsUITests` taps the others).
+  /// All five are there (`PostActionsUITests` and `ZapUITests` tap them).
   @MainActor
   func testTheActionButtonsShow() {
     let app = launch()
     for label in ["Reply", "Repost", "React", "Zap", "Share"] {
       let button = app.buttons[label].firstMatch
       XCTAssertTrue(button.waitForExistence(timeout: 5), label)
-      XCTAssertEqual(button.isEnabled, label != "Zap", label)
+      XCTAssertTrue(button.isEnabled, label)
       XCTAssertGreaterThanOrEqual(button.frame.height, 32, label)
     }
     attach("post-actions")

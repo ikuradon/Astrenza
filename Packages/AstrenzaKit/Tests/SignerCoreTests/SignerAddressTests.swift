@@ -88,6 +88,7 @@ struct SignerPermissionsTests {
       try EventDraft.deletion(of: [event(1)], by: me.publicKey, createdAt: 1),
       try #require(EventDraft.followList(nil, following: signer, true, createdAt: 1)),
       try #require(try EventDraft.relayList(nil, edited: relays, from: [], createdAt: 1)),
+      try EventDraft.zapRequest(ZapOrder(ZapTarget(signer), satoshis: 1), lnurl: "", relays: [], createdAt: 1),
       EventDraft.uploadAuthorization(sha256: "", host: "pictures.example.com", now: 100),
     ]
     let own = [0, AuthTemplate.kind, GiftWrap.sealKind, RelayLists.messageRelayKind]

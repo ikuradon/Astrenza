@@ -1,4 +1,5 @@
 import NostrKit
+import ZapCore
 
 /// How the mutes show in a post's row (docs/spec.md, "Mutes"). A list that leaves muted posts out has no row for them,
 /// except the ones muted after they showed.
@@ -58,14 +59,19 @@ extension HomeMaterializer {
   }
 
   /// A row about a post its tags called the account's, stored since and somebody else's: it leaves as a muted one does.
+  /// Not a zap: whoever's post it names, the account got it.
   private func isAboutAnother(_ post: HomePost) -> Bool {
-    guard let activityAccount, post.activity != nil, let note = post.card.flatMap({ targets[$0.id] }) else {
+    guard let activityAccount, let activity = post.activity, !activity.isZap,
+      let note = post.card.flatMap({ targets[$0.id] })
+    else {
       return false
     }
     return note.author != activityAccount
   }
 
-  func isRow(_ kind: Int) -> Bool { kind == 1 || kind == 6 || (kind == 7 && activityAccount != nil) }
+  func isRow(_ kind: Int) -> Bool {
+    kind == 1 || kind == 6 || (activityAccount != nil && (kind == 7 || kind == ZapReceipt.kind))
+  }
 
   /// An accepted post this list leaves out as soon as its row may go.
   public func leaves(_ id: EventID) -> Bool {

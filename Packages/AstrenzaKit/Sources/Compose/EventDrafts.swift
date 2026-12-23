@@ -162,10 +162,10 @@ extension EventDraft {
     ["e", event.id.hex, hint(relay), event.pubkey.hex]
   }
 
-  private static func kindTag(_ event: Event) -> Tag { ["k", String(event.kind)] }
+  static func kindTag(_ event: Event) -> Tag { ["k", String(event.kind)] }
 
   /// The `a` tag that names every version of an addressable event; none for any other.
-  private static func addressTags(_ event: Event, seenOn relay: RelayURL?) -> [Tag] {
+  static func addressTags(_ event: Event, seenOn relay: RelayURL?) -> [Tag] {
     guard event.kindClass == .addressable else { return [] }
     let identifier = event.tags.first { $0.name == "d" }?.value ?? ""
     let address = EventCoordinate(kind: event.kind, pubkey: event.pubkey, identifier: identifier).description
@@ -173,7 +173,7 @@ extension EventDraft {
   }
 
   /// The relay field of a tag: empty when no relay is known. One copied from another post may be any length.
-  private static func hint(_ relay: RelayURL?) -> String {
+  static func hint(_ relay: RelayURL?) -> String {
     guard let relay, relay.string.utf8.count <= NostrURI.relayBytes else { return "" }
     return relay.string
   }

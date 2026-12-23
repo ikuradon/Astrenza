@@ -49,6 +49,9 @@ SPEC_HEX = {
     "3bf0c63fcb93463407af97a5e5ee64fa883d107ef9e558472c4eb9aaaefa459d": "NIP-19 example",
     "7e7e9c42a91bfef19fa929e5fda1b72e0ebc1a4c1141673e2794234d86addf4e": "NIP-19 example",
     "67dea2ed018072d675f5415ecfaed7d2597555e202d85b3d65ea4e58d2d92ffa": "NIP-19 example (nsec)",
+    # BOLT-11 examples: the payment hash of all of them, and a description's hash.
+    "0001020304050607080900010203040506070809000102030405060708090102": "BOLT-11 example",
+    "3925b6f67e2c340036ed12093dd44e0368df1b6ea26c53dbe4811f58fd5db8c1": "BOLT-11 example",
     # NIP-30 example author.
     "79c2cae114ea28a981e7559b4fe7854a473521a8d22a66bbab9fa248eb820ff6": "NIP-30 example",
     # SHA-256 of a hand-written serialization of synthetic fields (EventVerificationTests).

@@ -58,7 +58,8 @@ extension MentionsTimelineModel {
     for window: ClosedRange<Int64>, lead: Int64, questions: Int, of sync: any AccountSync
   ) async -> RelayAnswer? {
     let specs = relays.map { relay in
-      var spec = QuerySpec(authors: [], kinds: [1, 6, 7], tags: ["p": [session.account.hex]], pages: Self.pages)
+      var spec = QuerySpec(
+        authors: [], kinds: MentionsFeed.kinds, tags: ["p": [session.account.hex]], pages: Self.pages)
       spec.relays = [relay]
       return spec
     }
@@ -90,6 +91,7 @@ extension MentionsTimelineModel {
   private func look(_ look: MentionLook, showsLate: Bool, feed: MentionsFeed, sync: any AccountSync) async {
     source?.beginEndFill()
     let now = max(clock(), floor)
+    if look == .deep { askForZapKey() }
     let answer = await ask(for: floor...now, lead: look.lead, questions: Self.lookQuestions, of: sync)
     if case .silent = answer { owed = max(owed ?? look, look) }
     await readNewest(feed)

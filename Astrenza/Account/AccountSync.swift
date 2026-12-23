@@ -122,7 +122,8 @@ protocol AccountBackend: AnyObject {
   var tabOrder: [String] { get set }
   /// What the list of accounts says of one, from what is stored.
   func entry(for account: PublicKey) async -> AccountListEntry
-  /// Takes the account off this device: its key, then its place on the list, then its store with everything in it.
+  /// Takes the account off this device: its wallet's connection and its key, then its place on the list, then its store
+  /// with everything in it.
   /// Nothing happens when the Keychain refuses. Its session and its outbox sender must have stopped. No account is the
   /// current one after it was removed.
   func removeAccount(_ account: PublicKey) throws(AccountKeyError)
@@ -147,6 +148,10 @@ protocol AccountBackend: AnyObject {
   var connections: any SignerConnectionStore { get }
   var signerEnvironment: SignerEnvironment { get }
   var signerApp: SignerApp { get }
+  /// What zaps are made with, the connections to the accounts' wallets among it (docs/spec.md, "Zaps").
+  var zaps: ZapParts { get }
+  /// Where the account keeps what `ZapBook` reads.
+  func zapRecords(for account: PublicKey) throws -> any AccountRecords
   /// The texts written and not posted (docs/spec.md, W7).
   func drafts(for account: PublicKey) throws -> any ComposerDrafts
   /// The mutes made on this device (docs/spec.md, "Mutes").
