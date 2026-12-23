@@ -3,6 +3,7 @@ import Foundation
 import NostrKit
 import RelayCore
 import RelayPool
+import RemoteSigner
 import StoreCore
 import Sync
 import SyncCore
@@ -22,6 +23,10 @@ final class FakeBackend: AccountBackend {
   var entries: [PublicKey: AccountListEntry] = [:]
   private(set) var removed: [PublicKey] = []
   var keys: any AccountKeyStore = InMemoryAccountKeyStore()
+  let connections: any SignerConnectionStore = InMemorySignerConnectionStore()
+  /// The remote signer its accounts can connect.
+  let remoteSigner = FixtureSigner()
+  var signerEnvironment: SignerEnvironment { remoteSigner.environment }
   var texts = MemoryComposerDrafts()
   var nip05 = FakeNIP05()
   var saved: [PublicKey: SyncSettings] = [:]
@@ -52,7 +57,7 @@ final class FakeBackend: AccountBackend {
   }
 
   func removeAccount(_ account: PublicKey) throws(AccountKeyError) {
-    try keys.remove(for: account)
+    try forgetCredentials(of: account)
     accounts.removeAll { $0 == account }
     if currentAccount == account { currentAccount = nil }
     texts.removeAll(of: account)

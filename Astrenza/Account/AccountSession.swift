@@ -135,13 +135,13 @@ final class AccountSession {
   /// for again. Returns the rules now; a newer list reaches the timelines through `mutes.updates()`.
   @discardableResult
   func refreshMutes() -> MuteRules {
-    askForOwnLists()
+    askForOwnLists(isPull: true)
     return mutes.recompile()
   }
 
   /// Nothing else asks for the mute list (NIP-51, kind 10000), the relays the account searches on (kind 10007) and the
   /// picture servers (kind 10063). The store keeps the newest of each, whatever a relay sends.
-  private func askForOwnLists() {
+  private func askForOwnLists(isPull: Bool = false) {
     let sync = sync
     let kinds = [MuteItem.listKind, RelayLists.searchListKind, PictureServer.listKind]
     let spec = QuerySpec(authors: [account], kinds: kinds, pages: 1, recordsCoverage: false)
@@ -149,7 +149,7 @@ final class AccountSession {
     ownListsQuery = Task { [weak self] in
       for await case .ended in await sync.query(spec, readsLocal: false) { break }
       guard let self, !Task.isCancelled, isCurrent(sync) else { return }
-      await mutes.readList()
+      await mutes.readList(isPull: isPull)
     }
   }
 
@@ -159,6 +159,8 @@ final class AccountSession {
     ownListsQuery?.cancel()
     for task in tasks { task.cancel() }
     tasks = []
+    // First: the sync may wait for a signature.
+    await writer.remote.close()
     await sync.stop()
   }
 

@@ -23,6 +23,8 @@
 		A1000000000000000000B00E /* Resolvers in Frameworks */ = {isa = PBXBuildFile; productRef = A1000000000000000000C00E /* Resolvers */; };
 		A1000000000000000000B00F /* TimelineSources in Frameworks */ = {isa = PBXBuildFile; productRef = A1000000000000000000C00F /* TimelineSources */; };
 		A1000000000000000000B010 /* AccountKeys in Frameworks */ = {isa = PBXBuildFile; productRef = A1000000000000000000C010 /* AccountKeys */; };
+		A1000000000000000000B021 /* RemoteSigner in Frameworks */ = {isa = PBXBuildFile; productRef = A1000000000000000000C021 /* RemoteSigner */; };
+		A1000000000000000000B020 /* SignerCore in Frameworks */ = {isa = PBXBuildFile; productRef = A1000000000000000000C020 /* SignerCore */; };
 		A1000000000000000000B011 /* Compose in Frameworks */ = {isa = PBXBuildFile; productRef = A1000000000000000000C011 /* Compose */; };
 		A1000000000000000000B012 /* Pictures in Frameworks */ = {isa = PBXBuildFile; productRef = A1000000000000000000C012 /* Pictures */; };
 /* End PBXBuildFile section */
@@ -88,6 +90,8 @@
 				A1000000000000000000B00E /* Resolvers in Frameworks */,
 				A1000000000000000000B00F /* TimelineSources in Frameworks */,
 				A1000000000000000000B010 /* AccountKeys in Frameworks */,
+				A1000000000000000000B021 /* RemoteSigner in Frameworks */,
+				A1000000000000000000B020 /* SignerCore in Frameworks */,
 				A1000000000000000000B011 /* Compose in Frameworks */,
 				A1000000000000000000B012 /* Pictures in Frameworks */,
 			);
@@ -175,6 +179,8 @@
 				A1000000000000000000C00E /* Resolvers */,
 				A1000000000000000000C00F /* TimelineSources */,
 				A1000000000000000000C010 /* AccountKeys */,
+				A1000000000000000000C021 /* RemoteSigner */,
+				A1000000000000000000C020 /* SignerCore */,
 				A1000000000000000000C011 /* Compose */,
 				A1000000000000000000C012 /* Pictures */,
 			);
@@ -470,6 +476,7 @@
 				CURRENT_PROJECT_VERSION = 1;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = Config/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = Astrenza;
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
@@ -508,6 +515,7 @@
 					"$(SRCROOT)/Astrenza/Timeline/TimelineSpikeScreen.swift",
 				);
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = Config/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = Astrenza;
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
@@ -722,6 +730,16 @@
 			isa = XCSwiftPackageProductDependency;
 			package = A1000000000000000000F001 /* XCLocalSwiftPackageReference "Packages/AstrenzaKit" */;
 			productName = AccountKeys;
+		};
+		A1000000000000000000C021 /* RemoteSigner */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = A1000000000000000000F001 /* XCLocalSwiftPackageReference "Packages/AstrenzaKit" */;
+			productName = RemoteSigner;
+		};
+		A1000000000000000000C020 /* SignerCore */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = A1000000000000000000F001 /* XCLocalSwiftPackageReference "Packages/AstrenzaKit" */;
+			productName = SignerCore;
 		};
 		A1000000000000000000C011 /* Compose */ = {
 			isa = XCSwiftPackageProductDependency;

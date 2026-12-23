@@ -27,6 +27,7 @@ struct OwnRelaysView: View {
     .navigationBarBackButtonHidden(model.isEdited)
     .toolbar { if model.writer.canWrite { buttons } }
     .task { await model.open() }
+    .signerBanner(model.writer.remote)
   }
 
   private var relays: some View {
@@ -43,7 +44,7 @@ struct OwnRelaysView: View {
         }
         NewOwnRelayField(model: model)
       } else {
-        Label("This account is read-only. Changing its relays needs its private key.", systemImage: "lock")
+        Label("This account is read-only. Changing its relays needs its private key or a signer.", systemImage: "lock")
           .foregroundStyle(.secondary)
           .accessibilityIdentifier("relays.readOnly")
       }

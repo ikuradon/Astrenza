@@ -29,7 +29,7 @@ struct EntryModelKeyTests {
     let model = model()
     model.text = entry
     #expect(model.text.isEmpty)
-    #expect(model.keyAccount == Self.account)
+    #expect(model.credential?.account == Self.account)
     #expect(model.canLookUp && model.opensWriting)
   }
 
@@ -42,18 +42,18 @@ struct EntryModelKeyTests {
     #expect(try backend.keys.hasKey(for: Self.account))
     #expect(confirmed.sessions.map(\.account) == [Self.account])
     #expect(confirmed.sessions.first?.writer.canWrite == true)
-    #expect(model.keyAccount == nil)
+    #expect(model.credential?.account == nil)
   }
 
   @Test func anotherEntryDropsTheKey() async throws {
     let model = model()
     model.text = Self.nsec
-    model.clearKey()
-    #expect(model.keyAccount == nil && !model.canLookUp)
+    model.clearCredential()
+    #expect(model.credential?.account == nil && !model.canLookUp)
 
     model.text = Self.nsec
     model.paste([try NIP19Entity.npub(Self.account).bech32()])
-    #expect(model.keyAccount == nil)
+    #expect(model.credential?.account == nil)
     try await found(model)
     #expect(!model.opensWriting)
     await model.confirm()
@@ -66,7 +66,7 @@ struct EntryModelKeyTests {
   func aDamagedKeyIsRefusedWithoutRepeatingIt(damaged: String) async {
     let model = model()
     model.text = damaged
-    #expect(model.hidesText && model.keyAccount == nil)
+    #expect(model.hidesText && model.credential?.account == nil)
     await model.lookUp()
     #expect(model.status == .failed(.damagedKey))
     #expect(!EntryProblem.damagedKey.message.contains(damaged))

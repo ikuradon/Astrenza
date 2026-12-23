@@ -3,8 +3,8 @@ import NostrKit
 import SwiftUI
 import Sync
 
-/// The entry: an npub, a private key or a NIP-05 address, the account it names, and the confirmation. A private key is
-/// never on the screen: whole, it leaves the field for the model; before that, dots stand for it. No QR code.
+/// The entry: an npub, a private key, a NIP-05 address or a remote signer's, the account it names, and the confirmation.
+/// A private key is never on the screen: whole, it leaves the field for the model; before that, dots stand for it.
 struct EntryView: View {
   @Bindable var model: EntryModel
   let pictures: AccountPictures
@@ -15,8 +15,8 @@ struct EntryView: View {
     NavigationStack {
       Form {
         Section {
-          if let account = model.keyAccount {
-            EnteredKeyRow(account: account) { model.clearKey() }
+          if let credential = model.credential {
+            EnteredCredentialRow(credential: credential) { model.clearCredential() }
           } else {
             field.id(model.keysTaken)
           }
@@ -37,7 +37,19 @@ struct EntryView: View {
         }
         .disabled(model.isOpening)
         statusSection
+        if model.credential == nil {
+          Section {
+            Button("Connect a signer") { model.connectSigner() }
+              .accessibilityIdentifier("entry.connectSigner")
+          } footer: {
+            Text(
+              "With a remote signer the account can write, and its private key stays where it is. The bunker address of a "
+                + "signer can also be entered above.")
+          }
+          .disabled(model.isOpening || model.status == .connecting)
+        }
       }
+      .sheet(item: $model.connecting) { SignerConnectView(model: $0) }
       .navigationTitle("Add an account")
       .toolbar {
         if let cancel {
@@ -53,7 +65,8 @@ struct EntryView: View {
 
   private var field: some View {
     TextField(
-      "npub, nsec or NIP-05 address", text: $model.text, prompt: Text(verbatim: "npub, nsec or name@example.com")
+      "npub, nsec, NIP-05 or bunker address", text: $model.text,
+      prompt: Text(verbatim: "npub, nsec or name@example.com")
     )
     .textInputAutocapitalization(.never)
     .autocorrectionDisabled()
@@ -87,6 +100,14 @@ struct EntryView: View {
       EmptyView()
     case .resolving:
       Section { EntryStatusCard("Looking up the address…") }
+    case .connecting:
+      Section {
+        if let asking = model.asking, let page = asking.page {
+          SignerPageQuestion(page: page) { await asking.answer(page, open: $0) }.id(page)
+        } else {
+          EntryStatusCard("Waiting for your signer…")
+        }
+      }
     case .discovering(let step):
       Section {
         EntryStatusCard(step.map { "Reading \(HomeStatus.describe($0))…" } ?? "Reading the account…")
@@ -102,7 +123,7 @@ struct EntryView: View {
         AccountPreview(
           name: account.name, picture: account.pictureURL, key: account.publicKey, follows: account.followCount)
         if model.keyRefused {
-          keyProblem("The key could not be saved in this device's Keychain. Try again, or open the account read-only.")
+          keyProblem("This could not be saved in this device's Keychain. Try again, or open the account read-only.")
         }
         Button(model.opensWriting ? "Read and write with this account" : "Start read-only with this account") {
           Task { await model.confirm() }
@@ -125,19 +146,26 @@ struct EntryView: View {
     Section {
       AccountLabel(entry: entry, pictures: pictures)
       if model.keyRefused {
-        keyProblem("The key could not be saved in this device's Keychain. Try again, or open the account without it.")
+        keyProblem("This could not be saved in this device's Keychain. Try again, or open the account without it.")
       }
-      Button(model.keyAccount == nil ? "Open this account" : "Save the key and open this account") {
-        Task { await model.confirm() }
-      }
-      .bold()
-      .accessibilityIdentifier("entry.open")
+      Button(openTitle(entry)) { Task { await model.confirm() } }
+        .bold()
+        .accessibilityIdentifier("entry.open")
       if model.keyRefused {
-        Button("Open without the key") { Task { await model.confirm(readOnly: true) } }
+        Button("Open without it") { Task { await model.confirm(readOnly: true) } }
           .accessibilityIdentifier("entry.openWithoutKey")
       }
     } header: {
       Text("This account is on this device already").accessibilityIdentifier("entry.listed")
+    }
+  }
+
+  /// An account whose key is here takes no signer.
+  private func openTitle(_ entry: AccountListEntry) -> LocalizedStringKey {
+    switch model.credential {
+    case .key: "Save the key and open this account"
+    case .signer where !entry.canWrite || entry.signsRemotely: "Use this signer and open the account"
+    case .signer, nil: "Open this account"
     }
   }
 
@@ -148,21 +176,22 @@ struct EntryView: View {
   }
 }
 
-/// Stands where the field was once a whole private key was entered: whose it is, and a way to forget it.
-private struct EnteredKeyRow: View {
-  let account: PublicKey
+/// Stands where the field was once a whole private key was entered or a signer connected: whose it is, and a way to
+/// forget it.
+private struct EnteredCredentialRow: View {
+  let credential: SigningCredential
   let clear: () -> Void
 
   var body: some View {
     HStack {
       // Not a label: at the large text sizes it wraps both lines under its icon.
       HStack(spacing: 12) {
-        Image(systemName: "key.fill")
+        Image(systemName: isKey ? "key.fill" : "key.radiowaves.forward")
           .foregroundStyle(.tint)
           .accessibilityHidden(true)
         VStack(alignment: .leading, spacing: 2) {
-          Text("Private key entered")
-          Text(verbatim: AccountPreview.shortKey(account))
+          Text(isKey ? "Private key entered" : "Remote signer connected")
+          Text(verbatim: AccountPreview.shortKey(credential.account))
             .font(.caption.monospaced())
             .foregroundStyle(.secondary)
         }
@@ -170,18 +199,21 @@ private struct EnteredKeyRow: View {
       .accessibilityElement(children: .combine)
       .accessibilityIdentifier("entry.key")
       Spacer()
-      ClearKeyButton(action: clear)
+      ClearKeyButton(title: isKey ? "Clear the private key" : "Clear the signer", action: clear)
     }
   }
+
+  private var isKey: Bool { if case .key = credential { true } else { false } }
 }
 
-/// Forgets what was entered of a private key.
+/// Forgets what was entered of a private key, or the signer.
 private struct ClearKeyButton: View {
+  var title: LocalizedStringKey = "Clear the private key"
   let action: () -> Void
 
   var body: some View {
     Button(action: action) {
-      Label("Clear the private key", systemImage: "xmark.circle.fill")
+      Label(title, systemImage: "xmark.circle.fill")
         .labelStyle(.iconOnly)
         .foregroundStyle(Color.secondary)
         .frame(minWidth: 44, minHeight: 44, alignment: .trailing)

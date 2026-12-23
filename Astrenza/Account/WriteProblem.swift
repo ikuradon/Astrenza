@@ -2,6 +2,7 @@ import Compose
 import Foundation
 import Pictures
 import RelayCore
+import SignerCore
 import SyncCore
 
 /// Why something was not written, in the words the user reads. Nothing here ever holds the text or the key.
@@ -10,6 +11,8 @@ enum WriteProblem: Error, Hashable {
   case refused(ComposeRefusal)
   /// The key could not be read, or the signature is not what was asked for.
   case notSigned
+  /// The remote signer gave no signature that counts.
+  case signer(SignerFailure)
   case noWriteRelays
   /// The post is not on this device any more, or the new one could not be stored.
   case notStored
@@ -28,11 +31,13 @@ enum WriteProblem: Error, Hashable {
   case pictureServerChanged(to: String)
   /// A picture did not reach the server, so nothing was posted.
   case notUploaded(PictureUploadProblem, server: String)
+  /// The signer allowed the upload so late, twice, that the permission was about to end.
+  case permissionLate
 
   /// Settings hold what is missing: the key, or relays that answer.
   var isForSettings: Bool {
     switch self {
-    case .readOnly, .noWriteRelays: true
+    case .readOnly, .noWriteRelays, .signer(.otherAccount): true
     case .newestUnknown(let record, let silent): record != .relays && !silent.isEmpty
     default: false
     }
@@ -42,9 +47,10 @@ enum WriteProblem: Error, Hashable {
 
   var message: String {
     switch self {
-    case .readOnly: "This account is read-only. Add its private key in Settings to write."
+    case .readOnly: "This account is read-only. Add its private key or connect a signer in Settings to write."
     case .refused(let refusal): Self.message(refusal)
     case .notSigned: "This could not be signed. Unlock the device and try again."
+    case .signer(let failure): failure.message
     case .noWriteRelays:
       "No relay list of this account was found, so there is no relay to send this to. Add one in Settings, under Your "
         + "relays."
@@ -61,6 +67,7 @@ enum WriteProblem: Error, Hashable {
     case .pictureServerChanged(let name):
       "Your pictures go to \(name) now. Tap Post again to send them there."
     case .notUploaded(let problem, let server): problem.message(server) + " Nothing was posted."
+    case .permissionLate: "Your signer took too long to allow the upload. Nothing was posted. Try again."
     }
   }
 

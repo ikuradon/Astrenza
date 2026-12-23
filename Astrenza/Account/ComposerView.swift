@@ -9,6 +9,7 @@ import TimelineSources
 /// of its place.
 struct ComposerView: View {
   @State private var model: ComposerModel
+  @State private var posting: Task<Void, Never>?
   @FocusState private var isWriting: Bool
   @ScaledMetric(relativeTo: .body) private var avatar = TimelineLayoutPolicy.avatarSize
   @Environment(\.dismiss) private var dismiss
@@ -62,6 +63,7 @@ struct ComposerView: View {
             .accessibilityIdentifier("composer.problem")
         }
       }
+      .signerInset(model.writer.remote)
       .navigationTitle(title)
       .navigationBarTitleDisplayMode(.inline)
       .toolbar { buttons }
@@ -148,16 +150,22 @@ struct ComposerView: View {
   @ToolbarContentBuilder private var buttons: some ToolbarContent {
     ToolbarItem(placement: .cancellationAction) {
       Button("Cancel", role: .cancel) {
-        // A slow upload can be stopped, and the composer stays; a post that is on its way cannot.
-        if model.pictures.isUploading { model.pictures.stopUpload() } else { dismiss() }
+        // An upload can be stopped, also while the signer is asked to allow it, and the composer stays. A signer may never
+        // answer: nobody has to wait for it here. A post that is on its way cannot be called back.
+        if model.pictures.isUploading {
+          model.pictures.stopUpload()
+        } else {
+          posting?.cancel()
+          dismiss()
+        }
       }
-      .disabled(model.isPosting && !model.pictures.isUploading)
+      .disabled(model.isPosting && !model.pictures.isUploading && !model.writer.remote.isWaiting)
       .accessibilityHint(model.pictures.isUploading ? "Stops the upload" : "Keeps the text as a draft")
       .accessibilityIdentifier("composer.cancel")
     }
     ToolbarItem(placement: .confirmationAction) {
       Button {
-        Task {
+        posting = Task {
           await model.post()
           if model.isPosted { dismiss() }
         }

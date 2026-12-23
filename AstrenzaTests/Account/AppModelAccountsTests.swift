@@ -168,7 +168,7 @@ struct AppModelAccountsTests {
     await model.entry.confirm()
     #expect(try !backend.base.keys.hasKey(for: second))
     // It is looked up as a new one, with its key.
-    #expect(model.isAdding && model.entry.keyAccount == second)
+    #expect(model.isAdding && model.entry.credential?.account == second)
     await eventually { if case .found = model.entry.status { true } else { false } }
     await model.entry.confirm()
     #expect(model.tabs?.session.account == second && model.tabs?.session.writer.canWrite == true)

@@ -41,9 +41,24 @@ struct MutesView: View {
     .task(id: people) { names = await writer.names(of: people) }
   }
 
+  /// Why the private part is not in the list; nil when it is, or there is none. The key reads it at once, a signer may
+  /// take as long as its user does.
+  private var unreadPart: LocalizedStringKey? {
+    if writer.signing == .remote, mutes.isReadingPrivatePart {
+      return "This list has a private part. Your signer was asked to decrypt it."
+    }
+    guard mutes.isPrivatePartUnread else { return nil }
+    return switch writer.signing {
+    case .key: "The private part of this list could not be read."
+    case .remote:
+      "The private part of this list was not read: your signer has not decrypted it. Pull down in Home to ask it again."
+    case nil: "This list has a private part. Reading it needs the account's private key or a signer."
+    }
+  }
+
   private var listed: some View {
     Section {
-      if mutes.publicItems.isEmpty, mutes.privateItems.isEmpty, !mutes.isPrivatePartUnread {
+      if mutes.publicItems.isEmpty, mutes.privateItems.isEmpty, unreadPart == nil {
         Text("Nothing").foregroundStyle(.secondary)
       }
       ForEach(mutes.publicItems, id: \.self) { MuteRow(item: $0, names: names) { EmptyView() } }
@@ -52,15 +67,11 @@ struct MutesView: View {
           Image(systemName: "lock.fill").foregroundStyle(.secondary).accessibilityLabel("Private")
         }
       }
-      if mutes.isPrivatePartUnread {
-        Label(
-          writer.canWrite
-            ? "The private part of this list could not be read."
-            : "This list has a private part. Reading it needs the account's private key.",
-          systemImage: "lock"
-        )
-        .foregroundStyle(.secondary)
-        .accessibilityIdentifier("mutes.privateUnread")
+      if let unreadPart {
+        Label(unreadPart, systemImage: "lock")
+          .foregroundStyle(.secondary)
+          .accessibilityElement(children: .combine)
+          .accessibilityIdentifier("mutes.privateUnread")
       }
     } header: {
       Text("From your Nostr mute list")
