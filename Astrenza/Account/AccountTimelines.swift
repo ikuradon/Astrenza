@@ -35,7 +35,7 @@ extension GRDBStore: UserTimelineStore {
   }
 
   func deletePlace(_ place: String, of account: PublicKey) throws {
-    try deletePlace(account: account, timeline: place)
+    try StoredHomePosition.delete(place, of: account, in: self)
   }
 
   func forgetHome(of person: PublicKey, for account: PublicKey) throws {

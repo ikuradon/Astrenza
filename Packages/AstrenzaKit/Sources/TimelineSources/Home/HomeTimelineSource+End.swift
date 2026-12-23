@@ -76,6 +76,8 @@ public struct HomeEndConditions: Hashable, Sendable {
   public var pathAvailable = true
   /// A metered path or mobile data mode: only a tap asks the relays.
   public var costly = true
+  /// The list is someone's Home, and whom they follow is not known (`DiscoveryState.missesFollowList`).
+  public var missesFollowList = false
 
   public init() {}
 }
@@ -106,13 +108,13 @@ extension HomeTimelineSource {
     end?.conditions = conditions
   }
 
-  /// The first page was handed over, read around second `place`.
-  func startEnd(at place: Int64?) {
+  /// The first page was handed over, read around second `place` and down to `floor`.
+  func startEnd(at place: Int64?, downTo floor: Int64? = nil) {
     guard end != nil else { return }
     end?.started = true
     end?.place = place
-    guard let place else { return }
-    lowerEnd(to: HomeStoreReads.floor(below: place))
+    guard let floor = floor ?? place.map({ HomeStoreReads.floor(below: $0) }) else { return }
+    lowerEnd(to: floor)
     materializer.setAppendFloor(end?.floor)
   }
 
@@ -313,6 +315,7 @@ extension HomeTimelineSource {
   /// What the end row says now.
   func endRow(_ state: HomeEndState) -> TimelineEnd {
     let shown = endRowIgnoringGaps(state)
+    if state.conditions.missesFollowList { return .peopleUnknown(loading: shown.isLoading) }
     // The end asked for these posts already and went on without them.
     guard shown == .loading || shown == .more, !state.takesMissing, let asked = state.loader.askedDownTo,
       gapsAtEnd().contains(where: { $0.upperBound > asked })

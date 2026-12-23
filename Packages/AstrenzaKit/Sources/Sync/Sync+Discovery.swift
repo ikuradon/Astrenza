@@ -345,7 +345,9 @@ extension Sync {
     let kinds = [0, 3, 10_002]
     guard let own = try? store.events(matching: Filter(authors: [account], kinds: kinds)) else { return [] }
     let contactList = own.filter { $0.kind == 3 }.max { $0.createdAt < $1.createdAt }
-    let follows = contactList.map(RelayLists.follows(contactList:)) ?? []
+    var follows = contactList.map(RelayLists.follows(contactList:)) ?? []
+    // Of somebody else's list, which may be of any length, discovery asks for these.
+    if person != nil { follows = follows.suffix(TimelineSubject.followLimit) }
     guard !follows.isEmpty else { return own }
     var known = own
     let size = max(1, environment.knownListChunk)

@@ -40,6 +40,7 @@ extension HomeTimelineModel {
     conditions.homeFloor = state.homeFloor
     conditions.pathAvailable = state.paused != .networkPathDown
     conditions.costly = state.meteredPath || state.mobileData
+    conditions.missesFollowList = state.discovery.missesFollowList
     return conditions
   }
 }

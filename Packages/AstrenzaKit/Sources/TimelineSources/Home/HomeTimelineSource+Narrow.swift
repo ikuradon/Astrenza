@@ -86,6 +86,7 @@ extension HomeTimelineSource {
   // MARK: Gaps
 
   func report(_ gaps: [ClosedRange<Int64>]) {
+    let gaps = parted(gaps)
     reportedGaps = gaps
     narrow?.gaps = gaps
     joinGaps()

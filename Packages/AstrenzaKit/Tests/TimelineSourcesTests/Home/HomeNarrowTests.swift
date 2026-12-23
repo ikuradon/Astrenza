@@ -85,7 +85,7 @@ struct HomeNarrowTests {
       source.showGaps(gaps)
       hold.distance = 10
       source.growthHold = hold
-      let opening = try await feed.restoringWindow()
+      let opening = try await feed.restoringWindow(limit: hashtag == nil ? nil : homeFloor)
       source.start(opening.window)
       if let restore = opening.restore { source.restore(restore) }
       tick()

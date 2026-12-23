@@ -30,18 +30,18 @@ enum SideWorld {
   }
 
   static func make(
-    notes: [RelayURL: [Event]] = [:], reads: [RelayURL] = [Fix.own],
+    notes: [RelayURL: [Event]] = [:], reads: [RelayURL] = [Fix.own], hasPersonsList: Bool = true,
     configure: [RelayURL: (inout FakeRelayConfig) -> Void] = [:], settings: SyncSettings = Fix.settings,
     store: GRDBStore? = nil
   ) throws -> SyncTestBed {
     let authors = Fix.authors
-    let lists = [
-      Fix.account.sign(createdAt: Fix.now - 5000, kind: 3, tags: [["p", authors[0].publicKey.hex]], content: ""),
-      Fix.account.sign(createdAt: Fix.now - 5000, kind: 10_002, tags: reads.map { ["r", $0.string] }, content: ""),
-      contactList([authors[0], authors[1]]),
-      Fix.relayList(authors[0], write: [Fix.relayA]), Fix.relayList(authors[1], write: [Fix.relayB]),
-      Fix.relayList(authors[2], write: [Fix.relayC]),
-    ]
+    let lists =
+      [
+        Fix.account.sign(createdAt: Fix.now - 5000, kind: 3, tags: [["p", authors[0].publicKey.hex]], content: ""),
+        Fix.account.sign(createdAt: Fix.now - 5000, kind: 10_002, tags: reads.map { ["r", $0.string] }, content: ""),
+        Fix.relayList(authors[0], write: [Fix.relayA]), Fix.relayList(authors[1], write: [Fix.relayB]),
+        Fix.relayList(authors[2], write: [Fix.relayC]),
+      ] + (hasPersonsList ? [contactList([authors[0], authors[1]])] : [])
     let relays = [Fix.bootA, Fix.bootB, Fix.own, Fix.relayA, Fix.relayB, Fix.relayC].map { url in
       Fix.relay(url, (url == Fix.bootA ? lists : []) + (notes[url] ?? []), configure: configure[url] ?? { _ in })
     }
@@ -145,6 +145,59 @@ struct SyncShellSideTests {
     #expect(pages.allSatisfy { $0.since ?? 0 > Fix.now - 1000 }, "\(pages)")
   }
 
+  /// The list went down to a second when it was left. Whom the person follows since is missing from there on, though the
+  /// store may hold some of their posts for Home: the timeline says so. Opened for the first time, it begins with the
+  /// sync's window, and nothing is missing.
+  @Test func openedAgainItSaysWhatIsMissingDownToWhereItsListWas() async throws {
+    let carol = Fix.authors[2]
+    let bed = try World.make()
+    await bed.discoverAndStart()
+    await bed.open(.home(of: World.person.publicKey)).close()
+    let first = await bed.side
+    #expect(first.gaps.isEmpty)
+    bed.network.store([World.contactList(Array(Fix.authors[0...2]), at: Fix.now)], on: Fix.bootA)
+    await bed.advance(by: .minutes(16))
+    let depth = Fix.now - 3000
+    _ = await bed.sync.openTimeline(.home(of: World.person.publicKey), shownDownTo: depth)
+    await bed.settle()
+    let state = await bed.side
+    let start = try #require(await bed.sync.side?.machine?.windowStart)
+    #expect(state.homeFloor == depth && depth < start)
+    #expect(state.gaps == [depth...(start - 1)], "of \(carol.publicKey.hex.prefix(8)) alone")
+    #expect(state.authorsWithGaps == 1)
+  }
+
+  /// No relay has their follow list yet: their own posts show, the state says what is missing, and the list is asked for
+  /// again when the app or the network path comes back.
+  @Test(arguments: [false, true])
+  func aFollowListNoRelayHadIsAskedForAgain(byPath: Bool) async throws {
+    let bob = Fix.authors[1]
+    let bed = try World.make(notes: [Fix.relayB: Fix.notes(bob, count: 2)], hasPersonsList: false)
+    await bed.discoverAndStart()
+    let timeline = await bed.open(.home(of: World.person.publicKey))
+    #expect(await timeline.authors() == [World.person.publicKey])
+    #expect(await bed.side.discovery.missesFollowList)
+    bed.network.store([World.contactList([Fix.authors[0], bob])], on: Fix.bootA)
+    if byPath {
+      await bed.sync.setNetworkPath(NetworkPathStatus(available: true, isExpensive: true))
+    } else {
+      await bed.sync.setForeground(false)
+      await bed.settle()
+      await bed.sync.setForeground(true)
+    }
+    await bed.settle()
+    #expect(Set(await timeline.authors() ?? []) == Set([World.person, Fix.authors[0], bob].map(\.publicKey)))
+    #expect(try bed.stored(Filter(authors: [bob.publicKey], kinds: [1])).count == 2)
+    let discovery = await bed.side.discovery
+    #expect(!discovery.missesFollowList && discovery.followsChanges == 1)
+    let lists = { bed.asked(Fix.bootA).joined().count { $0.kinds?.contains(3) == true } }
+    let asked = lists()
+    await bed.sync.setForeground(false)
+    await bed.sync.setForeground(true)
+    await bed.settle()
+    #expect(lists() == asked, "found, it is not asked for again")
+  }
+
   /// Their list is asked for again with a pull; the change reaches the plan at once, and the list counts it.
   @Test func aNewFollowOfThatPersonIsTakenOver() async throws {
     let carol = Fix.authors[2]
@@ -222,6 +275,17 @@ struct SyncShellSideTests {
     #expect(!bed.streams(Fix.own).contains { $0.contains { !$0.tagValues.isEmpty } })
   }
 
+  /// The user learns that somebody's posts may be missing.
+  @Test func aRelayTheHashtagIsNotReadFromIsNamed() async throws {
+    let bed = try World.make(reads: [Fix.own, Fix.relayC], configure: [Fix.relayC: { $0.maxSubscriptions = 1 }])
+    bed.fetcher.set(RelayInformationDocument(maxSubscriptions: 1), for: Fix.relayC)
+    await bed.discoverAndStart()
+    _ = await bed.open(.hashtag("nostr"))
+    let state = await bed.side
+    #expect(state.plan?.relays == [Fix.own] && state.leftOut.keys.sorted() == [Fix.relayC], "\(state.leftOut)")
+    #expect(await bed.state.leftOut.isEmpty)
+  }
+
   /// Anybody may have written to the relay that said nothing: no other relay stands in for it.
   @Test func aRelayThatRefusesTheHashtagLeavesAGap() async throws {
     let bed = try World.make(
@@ -253,8 +317,10 @@ struct SyncShellSideTests {
     #expect(await bed.side.gaps.isEmpty)
   }
 
-  // MARK: - Beside Home
+}
 
+/// Beside Home.
+extension SyncShellSideTests {
   /// Home's stream takes one of the relay's two subscriptions and its pages the other.
   @Test func aRelayWithoutASubscriptionToSpareIsLeftToHome() async throws {
     let bed = try World.make(configure: [Fix.relayA: { $0.maxSubscriptions = 2 }])
@@ -264,6 +330,31 @@ struct SyncShellSideTests {
     #expect(await bed.sync.side?.machine?.cannotServe[Fix.relayA] != nil)
     #expect(await bed.sync.side?.requests.values.contains(Fix.relayA) == false)
     #expect(await bed.sync.machine?.cannotServe.isEmpty == true)
+  }
+
+  /// The relay takes short messages, so the stream for the person's four follows is two requests. Home holds one
+  /// subscription there and needs one for its pages: with three in all the second would take that one.
+  @Test(arguments: [3, 4])
+  func aStreamThatWouldTakeHomesLastSubscriptionStaysAway(subscriptions: Int) async throws {
+    let lists = Fix.authors.map { author in
+      author.sign(createdAt: Fix.now - 3000, kind: 10_002, tags: [["r", Fix.relayA.string, "write"]], content: "")
+    }
+    let follows = World.contactList(Fix.authors, at: Fix.now - 3000)
+    let bed = try World.make(
+      notes: [Fix.bootA: lists + [follows]], configure: [Fix.relayA: { $0.maxSubscriptions = subscriptions }])
+    bed.fetcher.set(
+      RelayInformationDocument(maxSubscriptions: subscriptions, maxMessageLength: 340), for: Fix.relayA)
+    await bed.discoverAndStart()
+    _ = await bed.open(.home(of: World.person.publicKey))
+    let machine = try #require(await bed.sync.side?.machine)
+    #expect(await bed.sync.machine?.streamRequests(on: Fix.relayA) == 1)
+    let streams = await bed.sync.side?.requests.values.count { $0 == Fix.relayA }
+    if subscriptions == 3 {
+      #expect(machine.cannotServe[Fix.relayA] != nil && streams == 0)
+      #expect(await bed.side.plan?.unrouted[.cannotServe]?.count == 4)
+    } else {
+      #expect(machine.cannotServe.isEmpty && machine.streamRequests(on: Fix.relayA) == 2 && streams == 1)
+    }
   }
 
   @Test func retentionWaitsForBothAndNeitherClaimsWhatItEvicted() async throws {

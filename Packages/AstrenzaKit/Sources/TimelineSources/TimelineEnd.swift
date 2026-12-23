@@ -7,6 +7,8 @@ public enum TimelineEnd: Hashable, Sendable {
   case loading
   /// They load by themselves, and some relays did not answer for the posts just above.
   case loadingPartly
+  /// Someone's Home whose follow list no relay had yet: their own posts load, or load on a tap.
+  case peopleUnknown(loading: Bool)
   /// Older posts load on a tap (Home on mobile data, a list whose last loads brought nothing it shows).
   case more
   /// Loading stopped, with the reason; a tap tries again.
@@ -17,12 +19,13 @@ public enum TimelineEnd: Hashable, Sendable {
   /// Nothing older was found; a tap looks again.
   case exhausted
 
-  public var isTappable: Bool { self != .loading && self != .loadingPartly }
+  public var isTappable: Bool { !isLoading }
+  public var isLoading: Bool { [.loading, .loadingPartly, .peopleUnknown(loading: true)].contains(self) }
 
   public var label: String {
     switch self {
-    case .loading, .loadingPartly: String(localized: "Loading posts…")
-    case .more, .failed: String(localized: "Load older posts")
+    case .loading, .loadingPartly, .peopleUnknown(loading: true): String(localized: "Loading posts…")
+    case .more, .failed, .peopleUnknown(loading: false): String(localized: "Load older posts")
     case .quiet(let second, _):
       String(
         localized:
@@ -39,6 +42,7 @@ public enum TimelineEnd: Hashable, Sendable {
     switch self {
     case .failed(let reason): reason
     case .loadingPartly: Self.partlyReason
+    case .peopleUnknown: String(localized: "This person’s follow list was not found yet")
     case .quiet(_, partly: true): String(localized: "Some relays did not answer. Tap to look further back.")
     case .quiet(_, partly: false): String(localized: "Tap to look further back.")
     case .loading, .more, .exhausted: nil

@@ -24,7 +24,7 @@ extension SyncMachine {
       }
       if endMutant == .floorFollowsProfile { return routed.map { bounds[$0] ?? windowStart }.min() }
     #endif
-    return routed.map { bounds[$0] ?? windowStart }.max() ?? plan.ownAuthor.map { _ in windowStart }
+    return routed.map { bounds[$0] ?? windowStart }.max() ?? plan.ownAuthor.map { _ in shownFrom ?? windowStart }
   }
 
   /// A slice runs or waits (it is not a gap the user loads: `isFillingGap` leaves it out).

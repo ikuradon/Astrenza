@@ -53,6 +53,16 @@ public struct HashtagMask: Hashable, Sendable {
     return name
   }
 
+  /// Those of `relays` the machine does not read, and why.
+  public func leftOut(of relays: [RelayURL], by machine: SyncMachine) -> [RelayURL: String] {
+    let left = Set(relays).subtracting(machine.plan.relays)
+    return Dictionary(
+      uniqueKeysWithValues: left.map { relay in
+        let reason = names[relay].flatMap { machine.plan.unrouted[$0] } ?? .outsideBudget
+        return (relay, machine.cannotServe[relay] ?? reason.description)
+      })
+  }
+
   /// What the store holds of the hashtag's coverage on these relays, as the machine reads it.
   public mutating func coverage(_ stored: ShapeCoverage, relays: [RelayURL]) -> CoverageSnapshot {
     var snapshot = CoverageSnapshot(kinds: Self.kinds)

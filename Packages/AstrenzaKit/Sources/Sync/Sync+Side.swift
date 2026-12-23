@@ -10,11 +10,12 @@ extension Sync {
   // MARK: - App API
 
   /// Reads this timeline beside Home, in place of the one opened before. It starts once the home sync runs and, for
-  /// somebody's Home, once their follow list is known.
-  public func openTimeline(_ subject: TimelineSubject) async -> TimelineSync {
+  /// somebody's Home, once their follow list is known. `shownDownTo`: how far down its list went when it was last left.
+  /// What is missing above that is a gap, also of people and on relays that came since; nil: never shown before.
+  public func openTimeline(_ subject: TimelineSubject, shownDownTo: Int64? = nil) async -> TimelineSync {
     sides.asked += 1
     let number = sides.asked
-    await enqueue(.side(.open(number, subject)))
+    await enqueue(.side(.open(number, subject, shownDownTo: shownDownTo)))
     while !stopped, sides.opened < number { await withCheckedContinuation { refreshWaiters.append($0) } }
     return TimelineSync(self, number: number)
   }
@@ -23,6 +24,8 @@ extension Sync {
 
   func sideStates(_ number: Int) -> AsyncStream<SyncState> {
     let (stream, continuation) = AsyncStream.makeStream(of: SyncState.self, bufferingPolicy: .bufferingNewest(1))
+    // Between two inputs it may be behind its machine, and the list opens by the first one it reads.
+    if !stopped, side?.number == number { followSide() }
     guard !stopped, let side, side.number == number else {
       continuation.finish()
       return stream
@@ -77,7 +80,7 @@ extension Sync {
 
   func perform(_ work: SideWork) async {
     switch work {
-    case .open(let number, let subject): await openSide(number, subject)
+    case .open(let number, let subject, let shown): await openSide(number, subject, shownDownTo: shown)
     case .close(let number): if side?.number == number { await closeSide() }
     case .input(let number, let input):
       guard side?.number == number else { return }
@@ -88,10 +91,10 @@ extension Sync {
     }
   }
 
-  private func openSide(_ number: Int, _ subject: TimelineSubject) async {
+  private func openSide(_ number: Int, _ subject: TimelineSubject, shownDownTo: Int64?) async {
     if side != nil { await closeSide() }
     sides.opened = number
-    side = SideSync(number: number, subject: subject)
+    side = SideSync(number: number, subject: subject, shownDownTo: shownDownTo)
     await pool.setSessionLimits(sessionLimits)
     if case .home(let person) = subject { takeSnapshot(of: person) }
     await startSide()
@@ -100,6 +103,8 @@ extension Sync {
 
   /// Its requests, its timers and the sessions only it used end now; what it recorded stays.
   private func closeSide() async {
+    // As before the background: what its streams brought counts as read, or it would be a gap when it opens again.
+    await feedSide(.background)
     let requests = side?.requests ?? [:]
     dropSide()
     for (id, relay) in requests.sorted(by: { $0.key.raw < $1.key.raw }) { await pool.cancel(id, on: key(relay)) }
@@ -136,8 +141,8 @@ extension Sync {
     var setup = SyncSetup(
       account: sidePerson ?? account, follows: routes.follows, routes: routes.routes,
       ownReadRelays: routes.ownReadRelays, coverage: routes.coverage, reservedSockets: Set(home.plan.relays))
-    // With what its statuses told it: a relay without a subscription to spare (`noteSideRoom`).
-    setup.cannotServe = home.cannotServe.merging(side?.machine?.cannotServe ?? [:]) { first, _ in first }
+    setup.cannotServe = home.cannotServe
+    setup.shownFrom = min(side?.shownDownTo ?? .max, unixNow - config.initialWindow)
     await feedSide(.start(setup))
     side?.state.discovery.phase = .finished
   }
@@ -147,6 +152,12 @@ extension Sync {
 
   // MARK: - Its machine
 
+  /// After the home sync, which took `input`: what that holds on a relay leaves the rest to the timeline in its place.
+  func sideHears(_ input: SyncInput, homeReplanned: Bool) async {
+    if !stopped, input.isForEveryMachine { await feedSide(input) }
+    if !stopped, homeReplanned { await checkSideRoom() }
+  }
+
   func feedSide(_ input: SyncInput) async {
     guard side?.machine != nil else { return }
     var input = input
@@ -154,28 +165,58 @@ extension Sync {
     if case .relayStatus(let relay, let status) = input { input = await noteSideRoom(relay, status) }
     guard var machine = side?.machine else { return }
     let mask = side?.mask
-    let commands = machine.handle(mask?.masked(input) ?? input, now: now, unixTime: unixNow)
+    var commands = machine.handle(mask?.masked(input) ?? input, now: now, unixTime: unixNow)
+    leaveCrowdedRelays(&machine, &commands)
     side?.machine = machine
     for command in commands where !stopped { await executeSide(mask?.unmasked(command) ?? command) }
     await runRetentionIfDue()
     if !stopped { await releaseQuerySessions() }
   }
 
-  /// The home sync keeps its subscriptions on a relay both read, and one for its pages: the side machine is told of the
-  /// rest, and does not read a relay that has none left. Neither machine knows what the other holds open, and a page
-  /// queued behind the other's stream would never go out.
+  /// The subscriptions the home sync leaves on a relay both read: it keeps those of its stream, and one for its pages.
+  /// Neither machine knows what the other holds open, and a page queued behind the other's stream would never go out.
+  private func sideRoom(_ relay: RelayURL, _ status: RelayStatus) -> Int {
+    let homes = machine?.relays[relay] == nil ? 0 : max(1, machine?.streamRequests(on: relay) ?? 0) + 1
+    return status.limits.maxSubscriptions - homes
+  }
+
+  /// The side machine is told of that room as if it were the relay's.
   private func noteSideRoom(_ relay: RelayURL, _ status: RelayStatus) async -> SyncInput {
-    let homes = machine?.relays[relay] == nil ? 0 : max(1, machine?.liveRequests(on: relay) ?? 0) + 1
-    let room = status.limits.maxSubscriptions - homes
-    let reason = side?.machine?.cannotServe[relay]
-    if room < 1, reason == nil {
-      await feedSide(.routeCannotServe(relay, reason: Self.noRoom))
-    } else if room >= 1, reason == Self.noRoom {
+    let room = sideRoom(relay, status)
+    if let needed = side?.needs[relay], room >= needed {
+      side?.needs[relay] = nil
       await feedSide(.routeUsable(relay))
     }
     var status = status
     status.limits.maxSubscriptions = max(1, room)
     return .relayStatus(relay, status)
+  }
+
+  /// The machine planned more people on a relay than its stream has room for, or any where there is none: they are read
+  /// elsewhere.
+  private func leaveCrowdedRelays(_ machine: inout SyncMachine, _ commands: inout [SyncCommand]) {
+    var moved = false
+    while let relay = machine.plan.relays.first(where: { isCrowded($0, for: machine) }) {
+      side?.needs[relay] = machine.streamRequests(on: relay)
+      commands += machine.handle(.routeCannotServe(relay, reason: Self.noRoom), now: now, unixTime: unixNow)
+      moved = true
+    }
+    // What no relay heard of yet does not go out only to be taken back.
+    if moved { commands.dropTakenBack() }
+  }
+
+  private func isCrowded(_ relay: RelayURL, for side: SyncMachine) -> Bool {
+    guard let status = machine?.statuses[relay] else { return false }
+    return side.streamRequests(on: relay) > sideRoom(relay, status)
+  }
+
+  /// Home reads its relays for other people now.
+  private func checkSideRoom() async {
+    let relays = Set(side?.machine?.plan.relays ?? []).union(side?.needs.keys.map(\.self) ?? [])
+    for relay in relays.sorted() {
+      guard let status = machine?.statuses[relay] else { continue }
+      await feedSide(.relayStatus(relay, status))
+    }
   }
 
   private static let noRoom = "no subscription left beside Home's"
@@ -219,12 +260,20 @@ extension Sync {
   }
 
   func publishSide() {
+    followSide()
     guard let side else { return }
-    if let machine = side.machine { self.side?.state.follow(machine, unixNow: unixNow) }
-    self.side?.state.mobileData = state.mobileData
-    self.side?.state.meteredPath = meteredPath
-    guard let state = self.side?.state else { return }
-    for continuation in side.subscribers.values { continuation.yield(state) }
+    for continuation in side.subscribers.values { continuation.yield(side.state) }
+  }
+
+  private func followSide() {
+    if let machine = side?.machine {
+      side?.state.follow(machine, unixNow: unixNow)
+      if let mask = side?.mask {
+        side?.state.leftOut = mask.leftOut(of: discoveryResult?.ownReadRelays ?? [], by: machine)
+      }
+    }
+    side?.state.mobileData = state.mobileData
+    side?.state.meteredPath = meteredPath
   }
 
   // MARK: - Limits

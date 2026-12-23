@@ -354,8 +354,8 @@ actor FakeSync: AccountSync {
 extension FakeSync {
   var signingAccount: PublicKey? { signer?.publicKey }
 
-  func open(_ subject: TimelineSubject) -> any OwnTimelineSync {
-    let timeline = FakeOwnTimeline(subject, account: self)
+  func open(_ subject: TimelineSubject, shownDownTo: Int64?) -> any OwnTimelineSync {
+    let timeline = FakeOwnTimeline(subject, shownDownTo: shownDownTo, account: self)
     opened.append(timeline)
     return timeline
   }

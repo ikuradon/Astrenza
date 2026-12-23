@@ -7,19 +7,24 @@ import SyncCore
 /// A timeline with posts of its own: its people and states are the test's, the rest is the account's sync's.
 actor FakeOwnTimeline: OwnTimelineSync {
   let subject: TimelineSubject
+  let shownDownTo: Int64?
   private(set) var isClosed = false
   private var people: [PublicKey]?
   private let account: FakeSync
   private let own = FakeSync()
 
-  init(_ subject: TimelineSubject, account: FakeSync) { (self.subject, self.account) = (subject, account) }
+  init(_ subject: TimelineSubject, shownDownTo: Int64?, account: FakeSync) {
+    (self.subject, self.shownDownTo, self.account) = (subject, shownDownTo, account)
+  }
 
-  /// Whom it shows is known (`nil`: anybody), or changed.
-  func find(_ people: [PublicKey]?) async {
+  /// Whom it shows is known (`nil`: anybody), or changed, and how far down it covers them.
+  func find(_ people: [PublicKey]?, floor: Int64? = nil, missesList: Bool = false) async {
     let changed = self.people != nil
     self.people = people
     await own.publish {
       $0.discovery.phase = .finished
+      $0.discovery.missesFollowList = missesList
+      $0.homeFloor = floor
       if changed { $0.discovery.followsChanges += 1 }
     }
   }

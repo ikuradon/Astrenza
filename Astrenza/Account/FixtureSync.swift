@@ -212,7 +212,7 @@ import TimelineSources
     }
 
     /// What it shows is stored by the time it is open. Nobody but the reader has a follow list.
-    func open(_ subject: TimelineSubject) -> any OwnTimelineSync {
+    func open(_ subject: TimelineSubject, shownDownTo: Int64?) -> any OwnTimelineSync {
       guard case .home(let person) = subject else {
         stored(FixtureTimeline.tagged.filter { (try? store.event(id: $0.id)) == .none })
         return BorrowedTimeline(self)

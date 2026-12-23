@@ -1,12 +1,13 @@
 import SwiftUI
 import Sync
+import SyncCore
 import TimelineSources
 
 /// The sync's status (`HomeStatus`) and relay diagnostics (`DiagnosticsSummary`) over the session's current state,
 /// opened from Home.
 struct DiagnosticsView: View {
   let session: AccountSession
-  /// Someone's Home shown in Home's place.
+  /// The timeline shown in Home's place.
   var timeline: HomeTimelineModel?
 
   var body: some View {
@@ -39,13 +40,7 @@ struct DiagnosticsView: View {
         if summary.unrouted.isEmpty { Text("None") }
         ForEach(summary.unrouted) { LabeledContent($0.label, value: "\($0.count)") }
       }
-      if case .home? = timeline?.timeline?.subject, let shown = timeline?.own {
-        let summary = DiagnosticsSummary(shown.state)
-        Section("Someone’s Home") {
-          Text(summary.coverage ?? "No plan yet").accessibilityIdentifier("diagnostics.timeline")
-          ForEach(summary.unrouted) { LabeledContent($0.label, value: "\($0.count)") }
-        }
-      }
+      if let shown = timeline?.own { OwnPostsSection(subject: timeline?.timeline?.subject, state: shown.state) }
       Section("Degraded relays") {
         if summary.degraded.isEmpty { Text("None") }
         ForEach(summary.degraded) { relay in
@@ -73,5 +68,33 @@ struct DiagnosticsView: View {
       }
     }
     .navigationTitle("Relay diagnostics")
+  }
+}
+
+/// How much of a timeline with posts of its own is read (docs/spec.md, "Timelines").
+private struct OwnPostsSection: View {
+  let subject: TimelineSubject?
+  let state: SyncState
+
+  var body: some View {
+    let summary = DiagnosticsSummary(state)
+    switch subject {
+    case .home:
+      Section("Someone’s Home") {
+        Text(summary.coverage ?? "No plan yet").accessibilityIdentifier("diagnostics.timeline")
+        ForEach(summary.unrouted) { LabeledContent($0.label, value: "\($0.count)") }
+      }
+    case .hashtag(let hashtag):
+      Section("#\(hashtag)") {
+        Text(summary.reach ?? "No plan yet").accessibilityIdentifier("diagnostics.timeline")
+        ForEach(summary.leftOut) { relay in
+          VStack(alignment: .leading, spacing: 2) {
+            Text(relay.relay).font(.callout.monospaced())
+            Text(relay.reason).font(.caption).foregroundStyle(.secondary)
+          }
+        }
+      }
+    case nil: EmptyView()
+    }
   }
 }

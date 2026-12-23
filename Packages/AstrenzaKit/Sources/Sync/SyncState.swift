@@ -43,6 +43,8 @@ public struct SyncState: Hashable, Sendable {
   public var fillingGap = false
   /// What the account wrote that is still on its way, by event id (`Sync.publish`): an event not listed here is done.
   public var outbox: [EventID: OutboxItem] = [:]
+  /// A hashtag's timeline (`TimelineSync.states()`): the account's read relays it is not read from, and why.
+  public var leftOut: [RelayURL: String] = [:]
 
   public init() {}
 
@@ -72,6 +74,8 @@ public struct DiscoveryState: Hashable, Sendable {
   /// Newer results that changed the follows: the home timeline is built again for each. Not one that only adds the
   /// account to its own follows or drops it: Home shows its posts either way.
   public var followsChanges = 0
+  /// Someone's Home: no relay had their follow list yet, so only their own posts show.
+  public var missesFollowList = false
 
   public enum ResultSource: Hashable, Sendable {
     /// The account's stored snapshot, at launch or at a restart.

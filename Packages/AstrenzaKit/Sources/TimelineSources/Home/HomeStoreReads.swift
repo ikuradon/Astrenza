@@ -48,7 +48,10 @@ enum HomeStoreReads {
   /// posts are missing. The end reads on from there once it knows what the relays hold
   /// (`HomeTimelineSource+End.swift`).
   static let belowReach: Int64 = 86_400
-  static func floor(below place: Int64) -> Int64 { max(.min + belowReach, place) - belowReach }
+  /// `limit`: the oldest second a list with posts of its own may show (`HomeFeed.restoringWindow`).
+  static func floor(below place: Int64, limit: Int64? = nil) -> Int64 {
+    max(max(.min + belowReach, place) - belowReach, limit ?? .min)
+  }
   /// The span's counts stop here: the scan row and the badge show "999+" past 999.
   static let countCap = 1_000
 
@@ -58,25 +61,26 @@ enum HomeStoreReads {
   /// stored posts strictly between the two pages counted (`spanTotal`, and of them those newer than `marker` that
   /// neither `account` nor a `muted` person wrote, `spanUnread`), capped at `countCap`. A count of 0 (the pages touch or overlap) makes one
   /// stretch. Below the cursor (else the newest post) the window reaches `belowReach`, counted from `now` when that
-  /// post is dated later. No author: nothing is read (a read with no author walks the whole time index).
+  /// post is dated later, and nothing before `limit`. No author: nothing is read (a read with no author walks the whole
+  /// time index).
   static func window(
     _ store: any EventStore, authors: [PublicKey], account: PublicKey? = nil, muted: Set<PublicKey> = [],
-    around cursor: HomeOrder?, marker: HomeOrder?, now: Int64 = HomeStoreReads.now()
+    around cursor: HomeOrder?, marker: HomeOrder?, limit: Int64? = nil, now: Int64 = HomeStoreReads.now()
   ) throws -> HomeStoreWindow {
     guard let cursor, !authors.isEmpty else {
       let first = try firstPage(store, authors: authors)
       let place = first.events.first.map { min($0.createdAt, now) }
-      let page = within(first.events, from: place)
+      let page = within(first.events, from: place, limit: limit)
       return HomeStoreWindow(
         read: HomeWindowRead(
           newest: page, context: first.context, tailUnloaded: first.cut || page.count < first.events.count),
-        place: place)
+        place: place, limit: limit)
     }
     let home = homeFilter(authors)
     let place = TimelineCursor(createdAt: cursor.createdAt, id: cursor.id)
     let older = try store.timelinePage(
       matching: home, from: place, direction: .older, inclusive: true, limit: pageLimit)
-    let below = within(older, from: min(cursor.createdAt, now))
+    let below = within(older, from: min(cursor.createdAt, now), limit: limit)
     let above = try store.timelinePage(
       matching: home, from: place, direction: .newer, inclusive: false, limit: aboveLimit
     ).reversed()
@@ -95,14 +99,14 @@ enum HomeStoreReads {
       }
     }
     read.context = try context(for: read.newest + read.around, in: store) { _ in false }
-    return HomeStoreWindow(read: read, spanUnread: spanUnread, place: min(cursor.createdAt, now))
+    return HomeStoreWindow(read: read, spanUnread: spanUnread, place: min(cursor.createdAt, now), limit: limit)
   }
 
-  /// The posts of `page` no more than `belowReach` older than `place`.
-  private static func within(_ page: [Event], from place: Int64?) -> [Event] {
+  /// The posts of `page` no more than `belowReach` older than `place`, and none before `limit`.
+  private static func within(_ page: [Event], from place: Int64?, limit: Int64?) -> [Event] {
     guard let place else { return page }
-    let (floor, overflow) = place.subtractingReportingOverflow(belowReach)
-    return overflow ? page : page.filter { $0.createdAt >= floor }
+    let floor = floor(below: place, limit: limit)
+    return page.filter { $0.createdAt >= floor }
   }
 
   /// The next page at the end of the list: up to `pageLimit` posts below the request's cursor (`nil`: the newest), down

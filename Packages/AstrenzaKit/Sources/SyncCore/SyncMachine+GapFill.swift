@@ -163,6 +163,7 @@ extension SyncMachine {
   /// first resume cut short below its pages keeps its row while the window reaches it. Authors without stored coverage
   /// there start at the window's start (they are left out).
   func gapLowerBounds() -> [PublicKey: Int64] {
+    if let ownGapLowerBounds { return ownGapLowerBounds }
     var bounds: [PublicKey: Int64] = [:]
     for author in plan.follows {
       let starts = GapReport.routeRelays(of: author, plan: plan, routes: routes).compactMap {

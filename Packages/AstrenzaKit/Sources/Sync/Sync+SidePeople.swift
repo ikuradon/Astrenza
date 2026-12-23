@@ -54,12 +54,22 @@ extension Sync {
     side?.discoveryPending = true
   }
 
+  /// The app came back, or the network path did: a list no relay had may be found now.
+  func askForPersonAgain() {
+    if side?.peopleUnsure == true, discoveryPerson == nil { side?.discoveryPending = true }
+  }
+
   /// A discovery of the person finished. One cut short may lack lists that are there, so it replaces no earlier one,
-  /// and neither does one that found no follows count as an answer: the next pull asks again.
+  /// and neither does one that found no follows count as an answer. With no earlier one either is what there is to
+  /// show for now; it is asked for again (`askForPersonAgain`), as the next pull does.
   func personFound(_ result: DiscoveryResult, cutShort: Bool) async {
     guard sidePerson == result.account else { return }
     let old = side?.result
-    guard old == nil || !(cutShort || result.follows.isEmpty) else { return }
+    let isFirst = old?.follows.isEmpty ?? true
+    let isMissing = isFirst && result.follows.isEmpty && !storesFollowList(of: result.account)
+    side?.state.discovery.missesFollowList = isMissing
+    if isFirst || !cutShort && !result.follows.isEmpty { side?.peopleUnsure = isMissing || cutShort }
+    guard old == nil || !result.follows.isEmpty && (isFirst || !cutShort) else { return }
     if !cutShort, !result.follows.isEmpty {
       sides.discovered[result.account] = now
       do {
@@ -76,6 +86,10 @@ extension Sync {
     side?.state.discovery.changes += 1
     if Set(old.homeAuthors) != Set(result.homeAuthors) { side?.state.discovery.followsChanges += 1 }
     await moveSide()
+  }
+
+  private func storesFollowList(of person: PublicKey) -> Bool {
+    (try? store.events(matching: Filter(authors: [person], kinds: [3], limit: 1)).isEmpty == false) ?? false
   }
 }
 

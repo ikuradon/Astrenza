@@ -136,7 +136,7 @@ extension HomeTimelineSource {
     noteSpanEdges()
     pending.append(update)
     unread.started(newest: materializer.order.first)
-    startEnd(at: window.place)
+    startEnd(at: window.place, downTo: window.floor)
     wait(for: window.waiting)
     check(window.read.muted)
   }

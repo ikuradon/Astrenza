@@ -75,6 +75,9 @@ public struct SyncSetup: Hashable, Sendable {
   public var reservedSockets: Set<RelayURL>
   /// Relays another machine of the shell found not to serve this account, with the reason.
   public var cannotServe: [RelayURL: String] = [:]
+  /// A timeline of its own beside Home: the oldest second its list shows at first. What is missing above it is a gap
+  /// for every author alike; nil: Home.
+  public var shownFrom: Int64?
 
   public init(
     account: PublicKey, follows: [PublicKey], routes: [PublicKey: AuthorRoute], ownReadRelays: [RelayURL] = [],

@@ -75,6 +75,8 @@ public struct SyncMachine: Hashable, Sendable {
   public internal(set) var windowStart: Int64 = 0
   /// The oldest second an author's gaps may reach (set at start, `gapReach` before it, never after `windowStart`).
   public internal(set) var reachStart: Int64 = 0
+  /// Where a timeline of its own starts (`SyncSetup.shownFrom`, never after `windowStart`).
+  var shownFrom: Int64?
   /// The coverage the store held when the sync started, and what newer discovery results added: where each author's
   /// gaps start below the window (`gapLowerBounds`). It changes only then, so this run's coverage (also of a relay
   /// dropped and added again) never moves an author's floor during the run.
@@ -212,6 +214,7 @@ public struct SyncMachine: Hashable, Sendable {
     cannotServe = setup.cannotServe
     windowStart = max(0, unixNow - config.initialWindow)
     reachStart = min(windowStart, max(0, unixNow - config.gapReach))
+    shownFrom = setup.shownFrom.map { min($0, windowStart) }
     armBackfill()
     apply(replan(), &output)
   }

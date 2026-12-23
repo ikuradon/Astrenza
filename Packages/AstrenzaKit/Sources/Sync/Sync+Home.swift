@@ -53,9 +53,13 @@ extension Sync {
   /// Keeps the lifecycle and path values the shell handled, for discovery.
   func remember(_ input: SyncInput) {
     switch input {
-    case .foreground: foreground = true
+    case .foreground:
+      foreground = true
+      askForPersonAgain()
     case .background: foreground = false
-    case .networkPath(let available): pathAvailable = available
+    case .networkPath(let available):
+      pathAvailable = available
+      if available { askForPersonAgain() }
     case .meteredPath(let metered): meteredPath = metered
     case .gapsOnScreen(let ranges): gapsOnScreen = ranges
     default: break
@@ -111,8 +115,7 @@ extension Sync {
       await reroleSessions()
     }
     if !stopped { await releaseQuerySessions() }
-    // After Home's: what the home sync holds on a relay leaves the rest to the timeline in its place.
-    if !stopped, input.isForEveryMachine { await feedSide(input) }
+    await sideHears(input, homeReplanned: replanned)
   }
 
   private func resumingRelays(_ machine: SyncMachine) -> Set<RelayURL> {

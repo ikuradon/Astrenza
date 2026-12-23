@@ -45,7 +45,7 @@ struct SyncCalls {
 }
 
 enum SideWork: Sendable {
-  case open(Int, TimelineSubject)
+  case open(Int, TimelineSubject, shownDownTo: Int64?)
   case close(Int)
   case input(Int, SyncInput)
 }
@@ -67,11 +67,14 @@ struct SideSync {
   /// The relays it reads, and on mobile data. Those Home reads too cost no socket.
   static let relays = 10
   static let mobileDataRelays = 4
-  /// Sockets on top of the settings' cap while one is shown; none on mobile data, where Home leaves enough.
-  static let extraSockets = 8
+  /// Sockets on top of the settings' cap while one is shown, so that some stay for profiles, quotes and lookups; none on
+  /// mobile data, where Home leaves enough.
+  static let extraSockets = 6
 
   let number: Int
   let subject: TimelineSubject
+  /// How far down its list went when it was last left.
+  let shownDownTo: Int64?
   /// `nil` until it is known whose posts it reads.
   var machine: SyncMachine?
   /// A hashtag's.
@@ -80,17 +83,22 @@ struct SideSync {
   var result: DiscoveryResult?
   /// A discovery of the person waits to start.
   var discoveryPending = false
+  /// The result came from a discovery that did not hear all it asked for, or found no follow list.
+  var peopleUnsure = false
   var calls = SyncCalls()
   /// Its requests that have not ended, with their relay.
   var requests: [RequestID: RelayURL] = [:]
+  /// The relays left to Home (`Sync.sideRoom`), and how many subscriptions the timeline needed there.
+  var needs: [RelayURL: Int] = [:]
   /// Its machine pages nothing: retention may run.
   var retentionReady = false
   var state = SyncState()
   var subscribers: [Int: AsyncStream<SyncState>.Continuation] = [:]
 
-  init(number: Int, subject: TimelineSubject) {
+  init(number: Int, subject: TimelineSubject, shownDownTo: Int64?) {
     self.number = number
     self.subject = subject
+    self.shownDownTo = shownDownTo
     if case .hashtag(let hashtag) = subject { mask = HashtagMask(hashtag: hashtag) }
   }
 

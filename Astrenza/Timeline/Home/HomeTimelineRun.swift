@@ -25,6 +25,8 @@ final class HomeShownRun {
   /// The store's batches ended (the sync stopped): nothing more comes, and the run that showed it returns.
   var feedEnded = false
   private var feedingEnded = false
+  /// Someone's Home as their follow list was not found yet: it holds their own posts only.
+  var lacksFollowList = false
 
   init(source: HomeTimelineSource, feed: HomeFeed, marks: HomeFeedMarks, swaps: Int, sync: any TimelinePosts) {
     self.source = source

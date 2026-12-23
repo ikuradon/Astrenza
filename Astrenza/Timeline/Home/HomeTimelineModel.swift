@@ -93,9 +93,9 @@ final class HomeTimelineModel {
 
   func run() async {
     // The model that runs takes the swaps (a model whose run ended does not).
-    guard await openPosts(swapped: { [weak self] in self?.followsSwapped() }) else { return }
-    await runList()
-    await closePosts()
+    let own = await openPosts { [weak self] in self?.followsSwapped() }
+    if own != nil || timeline?.subject == nil { await runList() }
+    await close(own)
   }
 
   private func runList() async {
@@ -169,6 +169,7 @@ final class HomeTimelineModel {
   ) {
     let wake = wake
     previous?.end()
+    run.lacksFollowList = first.discovery.missesFollowList
     shown = run
     source = run.source
     judgeAgainIfChanged(run.source)
@@ -236,7 +237,7 @@ final class HomeTimelineModel {
       #if DEBUG
         let readStarted = CACurrentMediaTime()
       #endif
-      let read = await firstWindow(run.feed, placing: placed)
+      let read = await firstWindow(run.feed, placing: placed, sync: inputs.sync)
       #if DEBUG
         let readEnded = CACurrentMediaTime()
       #endif
@@ -260,9 +261,10 @@ final class HomeTimelineModel {
   }
 
   /// A rebuild may replace the list shown while Home is off screen, or at a pull the user started after the swap was
-  /// found. Taken when Home left, it would otherwise replace the list under a reader who came back (R11).
+  /// found. Taken when Home left, it would otherwise replace the list under a reader who came back (R11). A list that
+  /// waited for its people is replaced at once: that is what the user opened it for.
   private var mayReplaceShown: Bool {
-    var may = !visible || inBackground || takenByPull
+    var may = !visible || inBackground || takenByPull || shown?.lacksFollowList == true
     #if DEBUG
       may = may || rebuildsFollowsAtOnce
     #endif
@@ -325,10 +327,14 @@ final class HomeTimelineModel {
   }
 
   /// The window around the saved reading position with the position to restore (`placing`: a rebuild's restore of
-  /// what the list shows while a fallback holds, read around instead); `nil` when it cannot be read or the run was cancelled.
-  private func firstWindow(_ feed: HomeFeed, placing: HomeRestore?) async -> HomeOpening? {
+  /// what the list shows while a fallback holds, read around instead); `nil` when it cannot be read or the run was
+  /// cancelled. A timeline with posts of its own begins where its sync does.
+  private func firstWindow(
+    _ feed: HomeFeed, placing: HomeRestore?, sync: any TimelinePosts
+  ) async -> HomeOpening? {
+    let limit = timeline?.subject == nil ? nil : await Self.firstState(sync).homeFloor
     do {
-      return try await feed.restoringWindow(placing: placing)
+      return try await feed.restoringWindow(placing: placing, limit: limit)
     } catch {
       if !(error is CancellationError) { problem = Self.readProblem }
       return nil
@@ -372,7 +378,7 @@ extension HomeTimelineModel {
   /// Home leaves the screen or the next pull (a list that changes under the reader without an action of theirs would
   /// break R11).
   private func followsSwapped() {
-    var atOnce = !visible || inBackground
+    var atOnce = !visible || inBackground || shown?.lacksFollowList == true
     #if DEBUG
       atOnce = atOnce || rebuildsFollowsAtOnce
     #endif

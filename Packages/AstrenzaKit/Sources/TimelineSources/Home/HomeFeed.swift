@@ -4,7 +4,7 @@ import NostrKit
 import StoreCore
 import SyncCore
 
-/// What Home opens with (`HomeFeed.restoringWindow(placing:)`).
+/// What Home opens with (`HomeFeed.restoringWindow(placing:limit:)`).
 public struct HomeOpening: Sendable {
   public let window: HomeStoreWindow
   public let restore: HomeRestore?
@@ -83,23 +83,29 @@ public actor HomeFeed {
   /// timeline opens at its newest post, but not as a first launch (`HomeOpening.isFirst`). `placing`: a rebuild's restore of what its list shows while a fallback holds
   /// (`HomeTimelineSource.heldRebuildRestore`), read around instead of the saved position, which names the post the
   /// fallback stands in for.
-  public func restoringWindow(placing: HomeRestore? = nil) async throws -> HomeOpening {
+  ///
+  /// `limit`: for a list with posts of its own, where its sync began to cover them (`SyncState.homeFloor`). What the
+  /// store holds below, it holds for Home or a profile, of some of these people only, so it shows once the relays were
+  /// asked for the others' too: when the list was there before (`HomeSavedPosition.floor`), or comes down to it.
+  public func restoringWindow(placing: HomeRestore? = nil, limit: Int64? = nil) async throws -> HomeOpening {
     dispatchPrecondition(condition: .notOnQueue(.main))
-    if let placing {
-      return HomeOpening(window: try await window(placing), restore: placing, isFirst: false)
-    }
-    let saved = Result { try positions?.homePosition() }
-    let restore = (try? saved.get()).map { HomeStoreReads.restore($0, in: store) }
+    let saved = Result { try placing?.saved ?? positions?.homePosition() }
+    var restore = placing ?? (try? saved.get()).map { HomeStoreReads.restore($0, in: store) }
+    let limit = limit.map { min($0, restore?.saved.floor ?? $0) }
+    if let limit, let place = restore?.through, place.createdAt < limit { restore = nil }
     let isFirst = if case .success(nil) = saved { true } else { false }
-    return HomeOpening(window: try await window(restore), restore: restore, isFirst: isFirst)
+    return HomeOpening(window: try await window(restore, limit: limit), restore: restore, isFirst: isFirst)
   }
 
-  private func window(_ restore: HomeRestore?) async throws -> HomeStoreWindow {
-    if let narrowed { return judged(try await narrowed.window(around: restore?.through, marker: restore?.marker)) }
+  private func window(_ restore: HomeRestore?, limit: Int64?) async throws -> HomeStoreWindow {
+    if let narrowed {
+      return judged(
+        try await narrowed.window(around: restore?.through, marker: restore?.marker, limit: limit))
+    }
     return judged(
       try HomeStoreReads.window(
         store, authors: authors, account: account, muted: mutes.people, around: restore?.through,
-        marker: restore?.marker))
+        marker: restore?.marker, limit: limit))
   }
 
   private func judged(_ window: HomeStoreWindow) -> HomeStoreWindow {

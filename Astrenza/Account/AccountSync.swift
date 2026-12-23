@@ -41,7 +41,8 @@ protocol AccountSync: TimelinePosts {
   /// The home timeline's authors (the follows discovery found, and the account itself), once discovery finished.
   func homeAuthors() async -> [PublicKey]?
   /// Reads a timeline with posts of its own beside Home, in place of the one opened before, until it is closed.
-  func open(_ subject: TimelineSubject) async -> any OwnTimelineSync
+  /// `shownDownTo`: how far down its list went when it was last left; nil: it is new.
+  func open(_ subject: TimelineSubject, shownDownTo: Int64?) async -> any OwnTimelineSync
   /// The resolvers' kind 0 lookup (decision 0002, "Resolvers"): asks the open relays for these authors' profiles, and
   /// returns the authors whose profile the store holds once it ended.
   func lookUpProfiles(_ authors: [PublicKey]) async -> Set<PublicKey>
@@ -114,7 +115,9 @@ final class BorrowedTimeline: OwnTimelineSync {
 }
 
 extension Sync: AccountSync {
-  func open(_ subject: TimelineSubject) async -> any OwnTimelineSync { await openTimeline(subject) }
+  func open(_ subject: TimelineSubject, shownDownTo: Int64?) async -> any OwnTimelineSync {
+    await openTimeline(subject, shownDownTo: shownDownTo)
+  }
 }
 
 extension TimelinePosts {
@@ -129,7 +132,7 @@ extension TimelinePosts {
 
 extension AccountSync {
   /// A sync that knows nobody else's follow list.
-  func open(_ subject: TimelineSubject) async -> any OwnTimelineSync { BorrowedTimeline(self) }
+  func open(_ subject: TimelineSubject, shownDownTo: Int64?) async -> any OwnTimelineSync { BorrowedTimeline(self) }
 
   /// A sync without an outbox: the account reads only.
   func publish(_ event: Event) async throws { throw PublishError.stopped }

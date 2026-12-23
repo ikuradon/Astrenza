@@ -118,7 +118,7 @@ struct HomeNarrowReads {
   /// The window around `cursor`, as `HomeStoreReads.window`. Without a saved post it opens at Home's newest post, not at
   /// the newest that fits: the end goes on from there, and what is older may miss other authors' posts.
   nonisolated(nonsending) func window(
-    around cursor: HomeOrder?, marker: HomeOrder?, now: Int64 = HomeStoreReads.now()
+    around cursor: HomeOrder?, marker: HomeOrder?, limit: Int64? = nil, now: Int64 = HomeStoreReads.now()
   ) async throws -> HomeStoreWindow {
     let newest =
       cursor != nil || isNobodys
@@ -127,9 +127,10 @@ struct HomeNarrowReads {
         matching: posts, from: nil, direction: .older, inclusive: false, limit: 1
       ).first?.homeOrder
     guard !isNobodys, let place = (cursor ?? newest).map({ min($0.createdAt, now) }) else {
-      return HomeStoreWindow(read: HomeWindowRead(newest: [], tailUnloaded: false))
+      return HomeStoreWindow(read: HomeWindowRead(newest: [], tailUnloaded: false), limit: limit)
     }
-    let below = try await walk(from: cursor, inclusive: true, floor: HomeStoreReads.floor(below: place))
+    let below = try await walk(
+      from: cursor, inclusive: true, floor: HomeStoreReads.floor(below: place, limit: limit))
     var read = HomeWindowRead(newest: below.posts, tailUnloaded: !below.reachedEnd)
     var edges = HomeWindowRead.Edges(lowest: below.readTo ?? cursor)
     var (waiting, spanUnread) = (below.waiting, 0)
@@ -152,7 +153,7 @@ struct HomeNarrowReads {
     }
     read.edges = edges
     read.context = try HomeStoreReads.context(for: read.newest + read.around, in: store) { _ in false }
-    var window = HomeStoreWindow(read: read, spanUnread: spanUnread, place: place)
+    var window = HomeStoreWindow(read: read, spanUnread: spanUnread, place: place, limit: limit)
     window.waiting = waiting
     return window
   }

@@ -118,16 +118,22 @@ final class AccountSession {
       resolvers: backend.makeResolvers(for: sync))
   }
 
-  /// Reads a timeline with posts of its own beside Home, until it is closed. `nil` when the session stopped or a restart
-  /// replaced the sync meanwhile.
-  func open(_ subject: TimelineSubject) async -> (any OwnTimelineSync)? {
+  /// Reads the posts of `timeline`, which has posts of its own, beside Home, until it is closed. `nil` when the session
+  /// stopped or a restart replaced the sync meanwhile.
+  func open(_ subject: TimelineSubject, of timeline: UserTimeline) async -> (any OwnTimelineSync)? {
     let sync = sync
-    let own = await sync.open(subject)
+    let place = try? backend.timelines(for: account).position(in: timeline.place, of: account)
+    let own = await sync.open(subject, shownDownTo: Self.floor(of: place))
     guard isCurrent(sync) else {
       await own.close()
       return nil
     }
     return own
+  }
+
+  /// How far down the timeline went when it was left. Off the main actor, as the lists read their places.
+  private nonisolated static func floor(of place: (any HomePositionStore)?) async -> Int64? {
+    (try? place?.homePosition())?.floor
   }
 
   /// What a profile or a post's detail reads for the sync running now (decision 0002, "Profiles"): the sync, the

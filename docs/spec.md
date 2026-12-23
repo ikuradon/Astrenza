@@ -383,18 +383,25 @@ The first thing after the first release. An account opened with an npub stays re
   was looked up. It then goes in like any late post.
 - A timeline's words cannot be changed; another one is added instead. A text that is or could be a private key leaves the
   field and is not kept, 64 hexadecimal digits in a row included.
+- A timeline with posts of its own opens for the first time with the last six hours. What the device already has of its
+  people from before, for Home or a profile, shows as the older posts load, so nothing stands where the others' posts are
+  missing. When it opens again with more people or other relays than last time, a gap marker stands right below the post
+  being read for what is missing from there up.
 - Someone's Home has their own posts too, as Home has the account's. It is asked for by an npub or a verified address
   (NIP-05), and named after the person. This account's own Home cannot be added.
 - It reads 10 relays at most, 4 on mobile data, beside the 20 and 8 of Home, over the same connection where both read
-  one. Relay diagnostics say how many of the people those reach. A relay that allows no request beside Home's is left to
-  Home, and whom no other relay reaches counts as not reached.
+  one. Relay diagnostics say how many of the people those reach. A relay that allows too few requests beside Home's is
+  left to Home, and whom no other relay reaches counts as not reached.
 - Of somebody who follows more than 1,000 people the last 1,000 of their list are read, the newest follows. "Edit
   timelines" says so. Their list is asked for when the timeline opens and at a pull, but not again within 15 minutes.
+- When no relay has that list, only the person's own posts show, and the last row says that it was not found yet. It is
+  asked for again when the app or the network comes back, and the others' posts then go in at once.
 - For a followed person without a relay list the domain of their verified address is not asked, as it is for the people
   the account follows itself.
 - A hashtag reads the first 8 of the account's read relays, 3 on mobile data, and what is missing on any of them is a
   gap, since anybody may have written anywhere. A rare one is read a day at a time, so its last row soon waits for a tap
-  as described above. An author's deletion of a post cannot be asked for by its hashtag.
+  as described above. An author's deletion of a post cannot be asked for by its hashtag. Relay diagnostics say how many of
+  the account's read relays it is read from, and name the others with the reason.
 - The timeline of somebody or of a hashtag that is muted has the muted posts as single lines, as their own list does.
 - A timeline of a sort this version does not know, made by a later one, is kept and not shown.
 
