@@ -47,6 +47,8 @@ final class AccountWriter {
   @ObservationIgnored private let now: () -> Int64
   /// Posts with a tap being carried out: a second one meanwhile does nothing, or a quick double tap would send two.
   @ObservationIgnored private var busy: Set<EventID> = []
+  /// What `finishTaps` waits for.
+  @ObservationIgnored private let taps = OpenTaps()
   /// The time of the last event written.
   @ObservationIgnored private var lastWritten: Int64 = 0
   /// The sync was given what signs for the account.
@@ -133,22 +135,28 @@ final class AccountWriter {
   }
 
   func post(_ text: String) async throws(WriteProblem) {
-    try await publish { createdAt throws(ComposeRefusal) in try .note(text, createdAt: createdAt) }
+    try await taps.carryOut { () async throws(WriteProblem) in
+      try await publish { createdAt throws(ComposeRefusal) in try .note(text, createdAt: createdAt) }
+    }
   }
 
   func reply(_ text: String, to post: EventID) async throws(WriteProblem) {
-    let parent = try await stored(post)
-    let hint = await sync?.relayHint(for: parent.pubkey)
-    try await publish { [account] createdAt throws(ComposeRefusal) in
-      try .reply(text, to: parent, seenOn: hint, by: account, createdAt: createdAt)
+    try await taps.carryOut { () async throws(WriteProblem) in
+      let parent = try await stored(post)
+      let hint = await sync?.relayHint(for: parent.pubkey)
+      try await publish { [account] createdAt throws(ComposeRefusal) in
+        try .reply(text, to: parent, seenOn: hint, by: account, createdAt: createdAt)
+      }
     }
   }
 
   func quote(_ text: String, of post: EventID) async throws(WriteProblem) {
-    let quoted = try await stored(post)
-    let hint = await sync?.relayHint(for: quoted.pubkey)
-    try await publish { [account] createdAt throws(ComposeRefusal) in
-      try .quote(text, of: quoted, seenOn: hint, by: account, createdAt: createdAt)
+    try await taps.carryOut { () async throws(WriteProblem) in
+      let quoted = try await stored(post)
+      let hint = await sync?.relayHint(for: quoted.pubkey)
+      try await publish { [account] createdAt throws(ComposeRefusal) in
+        try .quote(text, of: quoted, seenOn: hint, by: account, createdAt: createdAt)
+      }
     }
   }
 
@@ -211,7 +219,7 @@ final class AccountWriter {
     }
     changingFollow = person
     defer { changingFollow = nil }
-    do throws(WriteProblem) {
+    await carryOut { () async throws(WriteProblem) in
       guard let sync else { throw .notReady }
       let list: Event?
       switch await sync.followList() {
@@ -221,22 +229,22 @@ final class AccountWriter {
       }
       if let list { activity.apply([list]) }
       try await publish { createdAt in .followList(list, following: person, follows, createdAt: createdAt) }
-    } catch {
-      tell(error)
     }
   }
 
   /// Try again, for something no relay took.
   func retry(_ id: EventID) async {
-    await sync?.retryAuth()
-    await sync?.retry(id)
+    await carryOut {
+      await sync?.retryAuth()
+      await sync?.retry(id)
+    }
   }
 
   /// Takes back something no relay took. A post, repost or reaction that a relay may hold without having said so needs a
   /// deletion request, or it could come back. Nothing else does: deleting a list would delete all of it.
   func discard(_ id: EventID) async {
     if canWrite, let item = unsent[id], item.mayBeHeld, [1, 6, 7, 16].contains(item.kind) { return await delete(id) }
-    await sync?.discard(id)
+    await carryOut { await sync?.discard(id) }
   }
 
   /// What no relay took, the newest first.
@@ -291,15 +299,17 @@ final class AccountWriter {
       busy.remove(post)
       activity.settle(post)
     }
-    do {
-      try await work()
-    } catch {
-      tell(error)
-    }
+    await carryOut(work)
   }
 
-  /// Returns once every tap being carried out, and a follow being changed, is stored or was told: the account is left.
-  func finishTaps() async {}
+  private func carryOut(_ tap: () async throws(WriteProblem) -> Void) async {
+    do { try await taps.carryOut(tap) } catch { tell(error) }
+  }
+
+  /// The account is left: returns once every tap being carried out, a follow being changed and a post being published
+  /// are stored or were told. None begins any more. It waits for no relay but those a follow change asks for the newest
+  /// list, as long as `Sync.followList` does: seconds.
+  func finishTaps() async { await taps.close() }
 
   private func takeBack(_ ids: [EventID]) async throws(WriteProblem) {
     guard !ids.isEmpty else { return }

@@ -77,6 +77,17 @@ struct AccountWriterTests {
     #expect(writer.problem == .noWriteRelays)
   }
 
+  /// The account is left right after the tap: the reaction is with the sync before that stops, and no tap begins then.
+  @Test func aHeartTappedRightBeforeTheAccountIsLeftIsStored() async throws {
+    let writer = try await writer()
+    Task { await writer.toggleReaction(to: Self.post.id) }
+    await eventually { activity.isReacted(Self.post.id) }
+    await writer.finishTaps()
+    #expect(await sync.published.map(\.kind) == [7])
+    await #expect(throws: WriteProblem.notReady) { try await writer.post("too late") }
+    #expect(await sync.published.count == 1)
+  }
+
   /// The composer is open by the time the relays' answer comes: an alert cannot show over it, so the reason waits.
   @Test func aProblemUnderTheComposerIsToldWhenItCloses() async throws {
     let writer = try await writer()

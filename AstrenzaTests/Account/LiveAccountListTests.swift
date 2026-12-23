@@ -1,0 +1,139 @@
+import AccountKeys
+import Foundation
+import NostrKit
+import NostrTestSupport
+import RelayCore
+import Store
+import StoreCore
+import Sync
+import Testing
+
+@testable import Astrenza
+
+/// The list of accounts in the production backend, and what is left of an account that is taken off it.
+@MainActor
+struct LiveAccountListTests {
+  static let relay = RelayURL("wss://relay.example.com")
+  let files = LiveAccountBackendTests()
+  let alice = TestSigner(label: "list-alice")
+  let bob = TestSigner(label: "list-bob")
+
+  /// Both on the list, with a key and a store.
+  func backend() throws -> LiveAccountBackend {
+    let backend = try files.backend()
+    for signer in [alice, bob] {
+      try backend.keys.save(signer.accountKey, for: signer.publicKey)
+      backend.currentAccount = signer.publicKey
+      try backend.save(SyncSettings(), for: signer.publicKey)
+    }
+    return backend
+  }
+
+  /// The version before kept the accounts sorted by key; the ones added since follow them.
+  @Test func theListKeepsTheOrderOfAdding() throws {
+    defer { files.cleanUp() }
+    let earlier = [FixtureData.key(5), FixtureData.key(9)]
+    let defaults = try #require(UserDefaults(suiteName: files.suite))
+    defaults.set(earlier.map(\.hex), forKey: LiveAccountBackend.confirmedAccountsKey)
+    defaults.set(earlier[1].hex, forKey: LiveAccountBackend.currentAccountKey)
+    let backend = try files.backend()
+    #expect(backend.accounts == earlier)
+    for number in [7, 3, 5] { backend.currentAccount = FixtureData.key(number) }
+    backend.currentAccount = nil
+    #expect(try files.backend().accounts == earlier + [FixtureData.key(7), FixtureData.key(3)])
+  }
+
+  @Test func anEntrySaysWhatIsStored() async throws {
+    defer { files.cleanUp() }
+    let backend = try backend()
+    let store = try backend.store(for: alice.publicKey)
+    let profile = alice.sign(
+      createdAt: 10, kind: 0, content: #"{"name":"Alice","picture":"https://example.com/alice.png"}"#)
+    _ = try store.insert([try #require(VerifiedEvent(verifying: profile))], from: nil)
+    for (second, progress) in [(11, OutboxRelay.Progress.waiting), (12, .waiting), (13, .refused), (14, .taken)] {
+      let post = alice.sign(createdAt: Int64(second), kind: 1, content: "post \(second)")
+      let entry = OutboxEntry(
+        event: post, createdAt: post.createdAt, relays: [OutboxRelay(relay: Self.relay, progress: progress)],
+        isPlanned: true)
+      _ = try store.insert(try #require(VerifiedEvent(verifying: post)), outbox: entry, dropping: [])
+    }
+    try store.saveDraft("not posted", at: .reply(to: profile.id), account: alice.publicKey)
+    #expect(
+      await backend.entry(for: alice.publicKey)
+        == AccountListEntry(
+          account: alice.publicKey, name: "Alice", picture: "https://example.com/alice.png", canWrite: true, waiting: 2,
+          failed: 1, drafts: 1))
+    #expect(await backend.entry(for: bob.publicKey) == AccountListEntry(account: bob.publicKey, canWrite: true))
+  }
+
+  /// A damaged file must not take the account off the list, where it can be removed.
+  @Test func aStoreThatCannotBeOpenedStillListsTheAccount() async throws {
+    defer { files.cleanUp() }
+    let account = alice.publicKey
+    try FileManager.default.createDirectory(at: files.directory, withIntermediateDirectories: true)
+    try Data(repeating: 7, count: 4096).write(to: files.directory.appending(path: "\(account.hex).sqlite"))
+    let backend = try files.backend()
+    backend.currentAccount = account
+    #expect(backend.accounts == [account])
+    #expect(await backend.entry(for: account) == AccountListEntry(account: account))
+    try backend.removeAccount(account)
+    #expect(files.files().isEmpty)
+  }
+
+  /// Key, files and place on the list go; the other account keeps all of its own. A read that comes late, from whoever
+  /// still holds the store or asks for it again, gets an error and makes no file.
+  @Test func removingAnAccountLeavesNothingOfIt() async throws {
+    defer { files.cleanUp() }
+    let backend = try backend()
+    let (gone, kept) = (bob.publicKey, alice.publicKey)
+    for account in [gone, kept] {
+      try backend.drafts(for: account).saveDraft("a draft", at: .newPost, account: account)
+    }
+    let held = try backend.store(for: gone)
+    try Data().write(to: files.directory.appending(path: "\(gone.hex).sqlite-wal"))
+    try backend.removeAccount(gone)
+
+    #expect(backend.accounts == [kept] && backend.currentAccount == nil)
+    #expect(try !backend.keys.hasKey(for: gone) && backend.keys.hasKey(for: kept))
+    #expect(throws: (any Error).self) { try held.events(matching: Filter(kinds: [1])) }
+    #expect(throws: (any Error).self) { try held.saveDraft("late", at: .newPost, account: gone) }
+    #expect(throws: AccountNotListed.self) { try backend.timelineStore(for: gone) }
+    #expect(throws: AccountNotListed.self) { try OutboxSender(account: gone, backend: backend) }
+    #expect(backend.settings(for: gone) == SyncSettings())
+    #expect(await backend.entry(for: gone) == AccountListEntry(account: gone))
+    #expect(files.files() == ["\(kept.hex).sqlite"])
+    #expect(try backend.drafts(for: kept).draft(at: .newPost, account: kept) == "a draft")
+
+    // Added again, it starts empty.
+    _ = try backend.makeSync(account: gone, settings: SyncSettings())
+    backend.currentAccount = gone
+    #expect(try backend.drafts(for: gone).draft(at: .newPost, account: gone) == nil)
+  }
+
+  @Test func aKeychainThatRefusesDeletesNothing() throws {
+    defer { files.cleanUp() }
+    let locked = LockableKeyStore(locked: true)
+    try locked.keep(bob.accountKey)
+    let backend = LiveAccountBackend(
+      defaults: try #require(UserDefaults(suiteName: files.suite)), directory: files.directory, keys: locked)
+    backend.currentAccount = bob.publicKey
+    try backend.drafts(for: bob.publicKey).saveDraft("a draft", at: .newPost, account: bob.publicKey)
+    #expect(throws: AccountKeyError.self) { try backend.removeAccount(bob.publicKey) }
+    #expect(backend.accounts == [bob.publicKey] && backend.currentAccount == bob.publicKey)
+    #expect(try backend.drafts(for: bob.publicKey).draft(at: .newPost, account: bob.publicKey) == "a draft")
+    locked.unlock()
+    #expect(try locked.hasKey(for: bob.publicKey))
+  }
+
+  /// The app ended between taking the account off the list and deleting its files.
+  @Test func theNextLaunchDeletesWhatACrashLeft() throws {
+    defer { files.cleanUp() }
+    _ = try backend()
+    try Data().write(to: files.directory.appending(path: "\(bob.publicKey.hex).sqlite-journal"))
+    let defaults = try #require(UserDefaults(suiteName: files.suite))
+    defaults.set([alice.publicKey.hex], forKey: LiveAccountBackend.confirmedAccountsKey)
+    defaults.set(alice.publicKey.hex, forKey: LiveAccountBackend.currentAccountKey)
+    #expect(try files.backend().accounts == [alice.publicKey])
+    #expect(files.files() == ["\(alice.publicKey.hex).sqlite"])
+  }
+}

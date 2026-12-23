@@ -22,4 +22,8 @@ public struct GRDBStore: Sendable {
     try Schema.migrator.migrate(database)
     self.database = database
   }
+
+  /// Closes the database, once the call running on it has ended: its file may then be deleted. Every copy of the value
+  /// throws from then on, and none makes the file again.
+  public func close() throws { try database.close() }
 }

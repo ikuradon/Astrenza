@@ -57,6 +57,12 @@ Outside the per-account store, by necessity: secrets (private keys, signer secre
 store is not encrypted and is not the place for credentials; app-wide state (the account registry and, later, the one
 tab order for the whole app) has no per-account store to live in (owner decision 3).
 
+**Adding and removing an account.** The list of accounts, in the order of adding, is in the user defaults. A store's file
+is made only for an account on that list or one the entry screen looks up. Removing deletes the Keychain key first (when
+the Keychain refuses, nothing is deleted), then takes the account off the list, then closes the database and deletes its
+files. The list decides: files of an account not on it are deleted at the next launch, and whoever still holds the
+closed store gets errors, so a late read brings no file back.
+
 **(b) Per-screen windows.** A window is everything one screen shows and remembers while it lives: the rows built from
 the store by a timeline definition (section 3), their measured heights, and the screen's own state: changes waiting
 under R11 or the hold, the unread pill, rows dimmed by a mute made while they were shown, a search result id list

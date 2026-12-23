@@ -13,8 +13,10 @@ struct LiveAccountBackendTests {
   let looked = FixtureData.key(3)
   let kept = FixtureData.key(4)
 
+  let keys = LockableKeyStore(locked: false)
+
   func backend() throws -> LiveAccountBackend {
-    LiveAccountBackend(defaults: try #require(UserDefaults(suiteName: suite)), directory: directory)
+    LiveAccountBackend(defaults: try #require(UserDefaults(suiteName: suite)), directory: directory, keys: keys)
   }
 
   func files() -> [String] {
@@ -31,7 +33,7 @@ struct LiveAccountBackendTests {
   @Test func theStoreOfALookupNotConfirmedIsDeleted() throws {
     defer { cleanUp() }
     let backend = try backend()
-    try backend.save(SyncSettings(), for: looked)
+    _ = try backend.makeSync(account: looked, settings: SyncSettings())
     #expect(files(of: looked) == ["\(looked.hex).sqlite"])
     backend.discardUnconfirmed(looked)
     #expect(files(of: looked).isEmpty)
@@ -40,19 +42,18 @@ struct LiveAccountBackendTests {
   @Test func anAccountConfirmedBeforeKeepsItsStore() throws {
     defer { cleanUp() }
     let backend = try backend()
-    try backend.save(SyncSettings(), for: kept)
     backend.currentAccount = kept
+    try backend.save(SyncSettings(), for: kept)
     backend.currentAccount = nil
     backend.discardUnconfirmed(kept)
     #expect(files(of: kept) == ["\(kept.hex).sqlite"])
-    #expect(backend.confirmedAccounts == [kept.hex])
+    #expect(backend.accounts == [kept])
   }
 
   @Test func theStoresALookupLeftAreDeletedAtTheNextLaunch() throws {
     defer { cleanUp() }
     let first = try backend()
-    try first.save(SyncSettings(), for: looked)
-    try first.save(SyncSettings(), for: kept)
+    for account in [looked, kept] { _ = try first.makeSync(account: account, settings: SyncSettings()) }
     first.currentAccount = kept
     let other = directory.appending(path: "notes.txt", directoryHint: .notDirectory)
     try Data("synthetic".utf8).write(to: other)
@@ -65,7 +66,7 @@ struct LiveAccountBackendTests {
 
   @Test func theAccountsDirectoryIsKeptOutOfBackups() throws {
     defer { cleanUp() }
-    try backend().save(SyncSettings(), for: looked)
+    _ = try backend().makeSync(account: looked, settings: SyncSettings())
     let values = try URL(filePath: directory.path(percentEncoded: false), directoryHint: .isDirectory)
       .resourceValues(forKeys: [.isExcludedFromBackupKey])
     #expect(values.isExcludedFromBackup == true)
