@@ -78,7 +78,8 @@ struct SearchFeedTests {
       store: Store([first] + (0..<far).map { Self.note(Int64(10_000 - $0), "synthetic post \($0)") } + [last]))
     let found = try await feed.posts(Self.words("tea"))
     #expect(found.page.events == [first])
-    let rest = try await feed.posts(Self.words("tea"), below: #require(found.next), limit: 19)
+    let next: TimelineCursor = try #require(found.next)
+    let rest = try await feed.posts(Self.words("tea"), below: next, limit: 19)
     #expect(rest.page.events == [last] && rest.next == nil)
   }
 
