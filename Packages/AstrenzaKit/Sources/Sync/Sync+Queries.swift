@@ -9,11 +9,14 @@ import SyncCore
 /// What a query stream (`Sync.query`) sends, in this order: the local result once, then the matching events of each
 /// batch the store writes, with the fetch's end among them after every batch written before it.
 public enum QueryUpdate: Hashable, Sendable {
-  /// What the store held for the query when the stream started (none for a search: the store cannot search).
+  /// What the store held for the query when the stream started (none for a search: no stored event matches one).
   case local([Event])
   /// The events of a batch the store wrote that match the query. A batch written while the local result was read may
   /// repeat events of it.
   case stored([Event])
+  /// A search: what one relay found, in its order, all of it stored by now. Also what the store held before, which
+  /// `.stored` never says.
+  case found([Event])
   /// The fetch ended: complete, or partial with its reasons. The stream goes on with `.stored` until the caller stops
   /// reading it, since a bounded list still takes what the store writes later.
   case ended(QueryEnd)
@@ -150,6 +153,11 @@ extension Sync {
     await writer.removeQueryFeed(number)
     guard let id = queryStreams.leave(number) else { return }
     await feedSync(.query(.cancel(id)))
+  }
+
+  /// What a relay found for a search, to the streams that wait for it.
+  func queryFound(_ id: QueryID, _ events: [Event]) async {
+    for number in (queryStreams.running[id]?.streams ?? []).sorted() { await writer.sendFound(events, to: number) }
   }
 
   /// The machine ended a fetch: each stream that waited for it gets its end after the batches stored before it.

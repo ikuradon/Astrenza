@@ -3,6 +3,7 @@ import Foundation
 import NostrKit
 import RelayCore
 import RelayPool
+import RemoteSigner
 import StoreCore
 import Sync
 import SyncCore
@@ -128,7 +129,13 @@ final class AccountsBackend: AccountBackend {
     set { base.currentAccount = newValue }
   }
   var accounts: [PublicKey] { base.accounts }
+  var tabOrder: [String] {
+    get { base.tabOrder }
+    set { base.tabOrder = newValue }
+  }
   var keys: any AccountKeyStore { base.keys }
+  var connections: any SignerConnectionStore { base.connections }
+  var signerEnvironment: SignerEnvironment { base.signerEnvironment }
   var lifecycle: any ApplicationLifecycleSource { base.lifecycle }
   func entry(for account: PublicKey) async -> AccountListEntry { await base.entry(for: account) }
   func removeAccount(_ account: PublicKey) throws(AccountKeyError) { try base.removeAccount(account) }

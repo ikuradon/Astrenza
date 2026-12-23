@@ -158,4 +158,17 @@ struct QueryPlannerTests {
     #expect(plan.map(\.relay) == [Self.own])
     #expect(plan.first?.authors == [])
   }
+
+  /// A hashtag's posts are asked from more of them than a person's: what one alone holds would else never show, while
+  /// the list says that there is nothing more.
+  @Test func aQueryThatNamesNobodyAsksMoreOfTheOwnReadRelays() {
+    var input = Self.input([])
+    input.ownReadRelays = (0..<10).map { RelayURL("wss://relay.example.com/\($0)") }
+    #expect(QueryPlanner.plan(input).map(\.relay) == Array(input.ownReadRelays.prefix(8)))
+    input.mobileData = true
+    #expect(QueryPlanner.plan(input).map(\.relay) == Array(input.ownReadRelays.prefix(3)))
+    // The answers to a post are asked where its author reads as well.
+    input.recipients = [Self.alice.publicKey]
+    #expect(QueryPlanner.plan(input).map(\.relay) == Array(input.ownReadRelays.prefix(2)))
+  }
 }

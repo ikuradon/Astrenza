@@ -68,17 +68,9 @@ public actor MentionsFeed {
       guard !entries.isEmpty else { continue }
       let context = try HomeStoreReads.context(for: entries, in: store, activity: true) { _ in true }
       let muted = mutes.muted(amongMentions: entries + context)
-      count += entries.filter { !muted.contains($0.id) && !Self.isDeleted($0, by: context) }.count
+      count += entries.filter { !muted.contains($0.id) && !HomeStoreReads.isDeleted($0, by: context) }.count
     }
     return min(count, cap)
-  }
-
-  /// NIP-09: only its author takes an event back.
-  private static func isDeleted(_ entry: Event, by events: [Event]) -> Bool {
-    events.contains { event in
-      event.kind == 5 && event.pubkey == entry.pubkey
-        && event.tags.contains { $0.name == "e" && $0.value == entry.id.hex }
-    }
   }
 
   private func events(below: TimelineCursor?, since: Int64?, until: Int64? = nil) throws -> [Event] {

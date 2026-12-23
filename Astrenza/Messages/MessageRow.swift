@@ -18,6 +18,7 @@ struct MessageRow: View {
   @Environment(\.dynamicTypeSize) private var dynamicTypeSize
   @Environment(\.timelineOpenAuthor) private var openAuthor
   @Environment(\.timelineOpenNote) private var openNote
+  @Environment(\.timelineOpenHashtag) private var openHashtag
 
   private var people: MessagePeople { model.messages.people }
   private var isOwn: Bool { message.author == model.account }
@@ -131,6 +132,7 @@ struct MessageRow: View {
     case .web: return .systemAction
     case .author(let key): openAuthor.handler(key)
     case .note(let id): openNote.handler(id)
+    case .hashtag(let tag): openHashtag.handler(tag)
     case nil: return .discarded
     }
     return .handled

@@ -41,8 +41,10 @@ public struct ProfileBio: Hashable, Sendable {
 /// A bounded list's part of a `HomeTimelineSource`: the end row, a profile's header row, and what changed in them since
 /// the last tick.
 public struct ProfileListState {
-  /// `nil`: the list starts with its newest post (Mentions).
+  /// `nil`: the list starts with its newest post (Mentions, a hashtag).
   var row: ProfileHeaderRow?
+  /// The hashtag whose posts these are.
+  var hashtag: String?
   /// What the model says of loading older posts.
   var end: TimelineEnd = .loading
   /// Older pages in a row that brought no row, and the rows the list had when the one that runs was asked.

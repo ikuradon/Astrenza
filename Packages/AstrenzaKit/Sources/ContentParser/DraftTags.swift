@@ -130,6 +130,15 @@ public enum DraftTags {
       || containsPrivateKeyPiece(text)
   }
 
+  /// The same for a text that may go to relays as it is, such as the words of a search: an encrypted key (NIP-49,
+  /// `ncryptsec1`) counts too, whose password can be tried without end.
+  public static func containsPrivateKeyPiece(inWords text: String) -> Bool {
+    let words = text.lowercased().split { !$0.isLetter && !$0.isNumber }
+    return ["nsec1", "ncryptsec1"].contains { prefix in
+      words.contains { $0.hasPrefix(prefix) } || privateKey(in: text, atLeast: 20, prefix: prefix) != nil
+    }
+  }
+
   /// The draft without what `containsPrivateKey` finds: a draft is kept in the store, where a key never goes.
   public static func withoutPrivateKeys(_ draft: String) -> String {
     var kept = draft
@@ -141,9 +150,11 @@ public enum DraftTags {
   }
 
   /// Where the first one is, in UTF-8 bytes. `length`: the bech32 characters it has at least; a whole key has 58.
-  private static func privateKey(in draft: String, atLeast length: Int = 58) -> Range<Int>? {
+  private static func privateKey(
+    in draft: String, atLeast length: Int = 58, prefix: String = "nsec1"
+  ) -> Range<Int>? {
     let bytes = Array(draft.utf8)
-    let prefix = Array("nsec1".utf8)
+    let prefix = Array(prefix.utf8)
     var index = 0
     while index + prefix.count + length <= bytes.count {
       if bytes[index..<index + prefix.count].map(\.asciiLowercased).elementsEqual(prefix) {

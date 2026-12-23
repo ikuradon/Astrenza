@@ -2,6 +2,7 @@ import Foundation
 import HomeTimeline
 import NostrCrypto
 import NostrKit
+import SignerCore
 import Store
 import StoreCore
 import TimelineSources
@@ -22,10 +23,12 @@ extension GRDBStore: DeviceMutes {
   }
 }
 
-/// What `MuteModel` reads of an account: its settings, its stored list, and the key for the list's private part.
+/// What `MuteModel` reads of an account: its settings, its stored list, and the list's private part with its key or its
+/// remote signer.
 struct AccountMutes: MuteSource {
   let account: PublicKey
   let backend: any AccountBackend
+  var remote: RemoteSignerModel?
 
   func items() async throws -> Data? {
     let (mutes, account) = (try backend.mutes(for: account), account)
@@ -41,6 +44,15 @@ struct AccountMutes: MuteSource {
   }
 
   func decrypt(_ content: String) async throws -> String? {
-    try await backend.keys.signer(for: account)?.decryptOwn(content)
+    if let key = try backend.keys.signer(for: account) { return try await key.decryptOwn(content) }
+    do {
+      return try await remote?.signer?.decryptOwn(content)
+    } catch let failure as SignerFailure {
+      switch failure {
+      // Its user was not asked, or nobody waited for the answer.
+      case .unreachable, .notTaken, .ended: throw failure
+      default: throw MuteReadingRefused()
+      }
+    }
   }
 }

@@ -2,16 +2,18 @@ import RelayCore
 import RelayPool
 import SwiftUI
 
-/// The bottom of Home, over the list: the button that opens the composer, and beside it one banner at a time, a problem
-/// before a relay's question. Beside and not above, so the button stays where it is when a banner comes; the list's last
-/// row keeps room for both (`TimelineLayoutPolicy.endRowRoom`).
+/// The bottom of Home, over the list: the button that opens the composer, and beside it one banner at a time: the remote
+/// signer's, a problem, a relay's question. Beside and not above, so the button stays where it is when a banner comes;
+/// the list's last row keeps room for both (`TimelineLayoutPolicy.endRowRoom`).
 struct HomeBottomBar: View {
   let session: AccountSession
   let problem: String?
 
   var body: some View {
     HStack(alignment: .bottom, spacing: 12) {
-      if let problem {
+      if session.writer.remote.wantsBanner {
+        SignerBanner(remote: session.writer.remote)
+      } else if let problem {
         NavigationLink {
           DiagnosticsView(session: session)
         } label: {

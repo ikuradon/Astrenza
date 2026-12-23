@@ -22,6 +22,8 @@ final class CollectionTimelineController: UIViewController {
   var openMedia = TimelineOpenMedia.none
   /// How the screen around the list opens a post's detail, read at the tap.
   var openNote = TimelineOpenNote.none
+  /// How a hashtag's tap opens its list, set by the representable.
+  var openHashtag = TimelineOpenHashtag.none
   /// What the action buttons write with; the same one as long as the list lives.
   var writer: AccountWriter?
   private(set) var swipe: TimelineSwipe?
@@ -285,7 +287,8 @@ final class CollectionTimelineController: UIViewController {
           perform: { [weak self] action in self?.source.perform(action) },
           openAuthor: { [weak self] author in self?.openAuthor.handler(author) },
           openMedia: { [weak self] item in self?.pictureTapped(item) },
-          openNote: { [weak self] id in self?.openNote.handler(id) }),
+          openNote: { [weak self] id in self?.openNote.handler(id) },
+          openHashtag: { [weak self] hashtag in self?.openHashtag.handler(hashtag) }),
         writer: writer
       )
       // The cell is exactly the measured height; keep the row at its top in any case.

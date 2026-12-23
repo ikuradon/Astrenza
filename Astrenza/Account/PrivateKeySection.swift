@@ -12,10 +12,33 @@ final class PrivateKeyModel {
   }
   /// Why the last try changed nothing; never repeats the entry.
   private(set) var problem: String?
+  /// The screen that connects a remote signer. `SettingsView` shows it: the button that opens it goes with the change.
+  var connecting: SignerPairingModel? {
+    didSet { if connecting !== oldValue { oldValue?.stop() } }
+  }
   @ObservationIgnored let writer: AccountWriter
 
   init(writer: AccountWriter) {
     self.writer = writer
+  }
+
+  /// Opens the screen for a signer, which must sign for this account.
+  func connectSigner() {
+    problem = nil
+    connecting = SignerPairingModel(backend: writer.backend) { [writer] paired in
+      guard paired.account == writer.account else {
+        return "This signer signs for another account. Nothing was changed."
+      }
+      // On its own: what waited for the signer ends with the screen, which closes meanwhile.
+      return await Task {
+        do {
+          try await writer.keep(.signer(paired))
+          return nil
+        } catch {
+          return "The connection could not be saved in this device's Keychain. Unlock the device and try again."
+        }
+      }.value
+    }
   }
 
   func add() async {
@@ -51,16 +74,17 @@ final class PrivateKeyModel {
   }
 }
 
-/// The settings' "Private key". The key itself is never shown, copied or exported.
+/// The settings' "Private key", or "Remote signer" for an account that has one. The key itself is never shown, copied or
+/// exported.
 struct PrivateKeySection: View {
-  @State private var model: PrivateKeyModel
+  @Bindable var model: PrivateKeyModel
   @State private var asksToRemove = false
 
-  init(writer: AccountWriter) {
-    _model = State(initialValue: PrivateKeyModel(writer: writer))
+  var body: some View {
+    if model.writer.signing == .remote { SignerSection(writer: model.writer) } else { keySection }
   }
 
-  var body: some View {
+  private var keySection: some View {
     Section {
       if model.writer.canWrite {
         Label("This account can write", systemImage: "key.fill")
@@ -87,6 +111,8 @@ struct PrivateKeySection: View {
         Button("Add private key") { Task { await model.add() } }
           .disabled(model.entry.isEmpty)
           .accessibilityIdentifier("settings.addKey")
+        Button("Connect a signer") { model.connectSigner() }
+          .accessibilityIdentifier("settings.connectSigner")
       }
       if let problem = model.problem {
         Label(problem, systemImage: "xmark.octagon")
@@ -101,7 +127,7 @@ struct PrivateKeySection: View {
         model.writer.canWrite
           ? "The key is kept in this device's Keychain. Astrenza never shows it and never sends it anywhere."
           : "This account is read-only. With its private key it can post, reply, react and repost. The key is kept in this "
-            + "device's Keychain and never shown.")
+            + "device's Keychain and never shown. With a remote signer it can do the same, and the key stays there.")
     }
   }
 }

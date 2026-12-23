@@ -127,7 +127,6 @@ actor FakeSync: AccountSync {
     heldFills = []
   }
 
-  func lookUpProfiles(_ authors: [PublicKey]) -> Set<PublicKey> { [] }
   /// The note lookups asked for, with whether a tap allowed the full plan; every note fails.
   private(set) var noteLookups: [(ids: [EventID], tapped: Bool)] = []
   func lookUpNotes(_ ids: [EventID], hints: [EventID: NoteHints], tapped: Bool) -> NoteLookupResult {
@@ -135,10 +134,15 @@ actor FakeSync: AccountSync {
     return NoteLookupResult(failed: Set(ids))
   }
 
+  /// The authors whose profiles were asked for, one entry a lookup, and the profiles the relays hold.
+  var profileLookups = (asked: [[PublicKey]](), held: [Event]())
+
   /// What the next queries of posts (kind 1 asked) and of anything else (a profile's lists) answer, in order; none
   /// left: complete, nothing stored, the coverage unchanged.
   var postAnswers: [QueryAnswer] = []
   var otherAnswers: [QueryAnswer] = []
+  /// What the relays asked find for a search, one after another.
+  var searchFinds: [[Event]] = []
   /// What a relay holds: a posts query by tags brings what matches it of these, instead of the next answer.
   var relayPosts: [Event]?
   /// The account's own relays as Mentions asks them, one relay a query.
@@ -167,7 +171,7 @@ actor FakeSync: AccountSync {
     heldQueries.removeFirst(min(count, heldQueries.count))
   }
 
-  /// The questions for the account's mute list, apart from the other queries, and what the store holds once one ended.
+  /// The questions for the account's own lists, apart from the other queries, and what the store holds once one ended.
   var muteListQueries: [QuerySpec] = []
   var muteListAnswer: (@Sendable () -> Void)?
 
@@ -181,6 +185,7 @@ actor FakeSync: AccountSync {
 
   private func answer(_ spec: QuerySpec, _ continuation: AsyncStream<QueryUpdate>.Continuation) async {
     let relay = spec.asksAgain ? spec.relays?.first : nil
+    if spec.search != nil { for found in searchFinds { continuation.yield(.found(found)) } }
     if holdQueries || relay.map({ inbox[$0]?.isSlow ?? false }) ?? false {
       await withCheckedContinuation { heldQueries.append($0) }
     }
@@ -225,8 +230,6 @@ actor FakeSync: AccountSync {
     for waiter in heldQueries { waiter.resume() }
     heldQueries = []
   }
-
-  static let pageRelay = RelayURL("wss://relay.example.com")
 
   func storedEventsCountingMarks() -> StoredEvents {
     let (stream, continuation) = AsyncStream.makeStream(of: [Event].self)

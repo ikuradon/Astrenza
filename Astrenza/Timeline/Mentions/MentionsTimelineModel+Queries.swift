@@ -20,8 +20,6 @@ enum MentionLook: Int, Comparable {
 
 /// Only the account's own relays are asked, each of them (`RelayLines`): others write there.
 extension MentionsTimelineModel {
-  static let relayLimit = 8
-  static let mobileRelayLimit = 3
   /// Pages one question may take, and the questions for a look and for a stretch of older entries, on each relay.
   private static let pages = 10
   private static let lookQuestions = 12
@@ -39,7 +37,7 @@ extension MentionsTimelineModel {
     var (wasReady, wasSettled) = (false, false)
     for await state in await sync.states() {
       guard self.sync === sync else { return }
-      let limit = state.mobileData ? Self.mobileRelayLimit : Self.relayLimit
+      let limit = state.mobileData ? QueryPlanner.mobileDataOwnRelayLimit : QueryPlanner.ownRelayLimit
       let known = Set(relays)
       relays = Array((state.discovery.account?.inboxRelays ?? []).prefix(limit))
       let ready = state.paused == nil && !relays.isEmpty

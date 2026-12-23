@@ -97,6 +97,7 @@ extension Sync {
         replanned = true
         await planned(plan, machine: machine)
       case .report(.queryEnded(let id, let end)): await queryEnded(id, end)
+      case .report(.queryFound(let id, _, let events)): await queryFound(id, events)
       default: await executeSync(command, resumingBefore: resumingBefore, roundsStarted: &roundsStarted)
       }
     }
@@ -170,7 +171,7 @@ extension Sync {
 
   private func reported(_ report: SyncReport, resumingBefore: Set<RelayURL>, roundsStarted: inout Set<RelayURL>) {
     switch report {
-    case .planned, .coverageCut, .liveUnstored, .queryEnded: break
+    case .planned, .coverageCut, .liveUnstored, .queryEnded, .queryFound: break
     case .live(let relay, let since): updateRelay(relay) { $0.liveSince = since }
     case .liveEnded(let relay, _): updateRelay(relay) { $0.liveSince = nil }
     case .resumed(let relay, let result):
@@ -345,7 +346,11 @@ extension Sync {
         diagnostics.notices = Array(diagnostics.notices.suffix(RelayDiagnostics.listLimit))
       }
     case .health(_, let health): updateRelay(relay) { $0.health = health }
-    case .information(_, let document): updateRelay(relay) { $0.information = document == nil ? .unreadable : .read }
+    case .information(_, let document):
+      updateRelay(relay) {
+        $0.information = document == nil ? .unreadable : .read
+        $0.searches = document?.supportedNIPs.contains(50) ?? false
+      }
     default: break
     }
   }

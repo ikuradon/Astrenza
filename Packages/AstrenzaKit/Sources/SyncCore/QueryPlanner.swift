@@ -12,7 +12,8 @@ public struct QuerySpec: Hashable, Sendable {
   public var recipients: [PublicKey] = []
   public var kinds: [Int]
   public var tags: [String: [String]]
-  /// A NIP-50 search: its order is the relay's, and it records nothing (decision 0005, section 4).
+  /// A NIP-50 search: its order is the relay's, and it records nothing (decision 0005, section 4). Each relay answers
+  /// one request, whatever `pages` says, and `relays` names them: the words go to nobody else.
   public var search: String?
   /// The newest second paged (inclusive); `nil` for the time the query starts.
   public var until: Int64?
@@ -49,7 +50,7 @@ public struct QuerySpec: Hashable, Sendable {
   /// The filter one relay is asked for these authors (all of the spec's when `nil`).
   func filter(authors: [PublicKey]? = nil) -> Filter {
     let named = authors ?? self.authors
-    return Filter(authors: named.isEmpty ? nil : named, kinds: kinds, tagValues: tags)
+    return Filter(authors: named.isEmpty ? nil : named, kinds: kinds, tagValues: tags, search: search)
   }
 
   /// Tag names and values as bytes: relays compare them so, and Swift's `String ==` would make a precomposed and a
@@ -89,11 +90,15 @@ public struct QuerySpec: Hashable, Sendable {
 /// those its recipients read (the read relays of their stored kind 10002, else of the relay map in their kind 3). In
 /// "own relays" mode every query reads only the own read relays, and what is not there stays not found. Never an index
 /// relay, a relay that cannot serve the account or a degraded one; at most `relayLimit` per person (fewer in mobile
-/// data mode), relays with an open session first, then in their list's order. Relay lists are untrusted: every URL
-/// passed the relay URL and public-host rules when the route was read (`RouteDiscovery`).
+/// data mode), relays with an open session first, then in their list's order; `ownRelayLimit` of the own read relays for
+/// a query that names nobody (a hashtag's), since only they are asked. Relay lists are untrusted: every URL passed the
+/// relay URL and public-host rules when the route was read (`RouteDiscovery`).
 public enum QueryPlanner {
   public static let relayLimit = 3
   public static let mobileDataRelayLimit = 2
+  /// Of the account's own read relays, where nobody else is asked: what only one of them holds would else never show.
+  public static let ownRelayLimit = 8
+  public static let mobileDataOwnRelayLimit = 3
   public static let pageLimit = 50
   public static let mobileDataPageLimit = 20
 
@@ -167,7 +172,14 @@ public enum QueryPlanner {
   private static func limited(_ relays: [RelayURL], _ input: Input) -> [RelayURL] {
     let usable = RouteDiscovery.unique(
       relays.filter { !BootstrapRelays.isIndex($0) && !input.unavailable.contains($0) })
-    let limit = input.mobileData ? mobileDataRelayLimit : relayLimit
+    let namesNobody = input.authors.isEmpty && input.recipients.isEmpty
+    let limit =
+      switch (namesNobody, input.mobileData) {
+      case (false, false): relayLimit
+      case (false, true): mobileDataRelayLimit
+      case (true, false): ownRelayLimit
+      case (true, true): mobileDataOwnRelayLimit
+      }
     return Array((usable.filter { input.open.contains($0) } + usable.filter { !input.open.contains($0) }).prefix(limit))
   }
 

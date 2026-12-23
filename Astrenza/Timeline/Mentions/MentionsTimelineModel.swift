@@ -136,7 +136,7 @@ final class MentionsTimelineModel {
   private func makeList(_ page: HomeStorePage, feed: MentionsFeed, mutes rules: MuteRules) -> HomeTimelineSource {
     let list = HomeTimelineSource(mentionsOf: session.account, mutes: rules, host: .display())
     list.links = session.links
-    // The first ones may come from several relays one after another: until the reader scrolls, the newest shows.
+    // The first ones may come from several relays one after another: until the first look ended, the newest shows.
     list.opensAtNewest = true
     list.mutes.judge = { try? await feed.judge($0) }
     list.mutes.atPull = { [session] in session.refreshMutes() }
@@ -238,6 +238,7 @@ final class MentionsTimelineModel {
   /// A look ended, or cannot be had now.
   func looked() {
     isFirstLook = false
+    source?.opened()
     markSeen()
   }
 

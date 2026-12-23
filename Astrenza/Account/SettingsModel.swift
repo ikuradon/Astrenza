@@ -20,6 +20,7 @@ final class SettingsModel {
   /// The relays being edited on "Your relays": here, so that a tap on the tab, which leaves that screen, loses nothing.
   @ObservationIgnored let ownRelays: OwnRelaysModel
   @ObservationIgnored let messageRelays: OwnRelaysModel
+  let privateKey: PrivateKeyModel
   /// Speaks a refusal to VoiceOver: the reason appears above the field, behind the reader's place in the form.
   @ObservationIgnored private let announce: @MainActor (String) -> Void
 
@@ -31,6 +32,7 @@ final class SettingsModel {
     self.announce = announce
     ownRelays = OwnRelaysModel(writer: session.writer, announce: announce)
     messageRelays = OwnRelaysModel(writer: session.writer, list: .messages, announce: announce)
+    privateKey = PrivateKeyModel(writer: session.writer)
     draft = session.settings
   }
 
@@ -39,7 +41,13 @@ final class SettingsModel {
 
   /// What keeps the draft from being saved, as the settings word it.
   var problems: [String] { draft.problems.map(\.description) }
-  var hasChanges: Bool { draft != session.settings }
+  var hasChanges: Bool { edited != session.settings }
+  /// The draft with the relay for searches as it is now: that one is entered on the search screen.
+  private var edited: SyncSettings {
+    var edited = draft
+    edited.searchRelay = session.settings.searchRelay
+    return edited
+  }
   var canSave: Bool { hasChanges && draft.problems.isEmpty }
   /// Why Save is off although the draft changed, for VoiceOver at the Save button (the problems are listed at the end
   /// of the form).
@@ -111,7 +119,7 @@ final class SettingsModel {
   func save() async {
     guard canSave else { return }
     do {
-      try await session.apply(draft)
+      try await session.apply(edited)
       saveError = nil
     } catch {
       saveError = "The settings could not be saved."

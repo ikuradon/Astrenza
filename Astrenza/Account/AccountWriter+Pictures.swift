@@ -15,6 +15,8 @@ import SyncCore
 extension AccountWriter {
   /// How many of the account's write relays, where other apps leave the list, are asked for it.
   private static let listRelays = 5
+  /// How old the permission for an upload may be when the upload begins, in seconds.
+  private static let permissionAge: Int64 = 150
 
   /// What this device knows: the account's own list counts before the server named here.
   func pictureServer() async -> PictureServerChoice? {
@@ -52,7 +54,7 @@ extension AccountWriter {
         // Cut by its one page, after it sent a list. One that names no server the app can use is an answer too.
         case .stopped(_, .stalled(.pageBudget)), .mobileData: continue
         case .stopped(let relay, _), .unstored(let relay): silent.insert(relay)
-        case .noRelay, .paused, .search: return false
+        case .noRelay, .paused: return false
         }
       }
       return !silent.isSuperset(of: relays)
@@ -108,12 +110,23 @@ extension AccountWriter {
     guard let file = await Task.detached(operation: { try? files.file(of: picture, at: place) }).value else {
       throw .pictureGone
     }
-    let now = Int64(Date.now.timeIntervalSince1970)
-    let word = try await signed(.uploadAuthorization(sha256: picture.sha256, host: server.host, now: now))
+    let word = try await permission(for: picture, on: server)
     do throws(PictureUploadProblem) {
       return try await pictures.uploader.upload(file, of: picture, to: server, authorization: word)
     } catch {
       throw .notUploaded(error, server: server.name)
     }
+  }
+
+  /// The account's word that `server` may store the picture. It ends five minutes after it was asked for, and a remote
+  /// signer may take most of them. One of which more than half is gone is not used, since the upload has two minutes and
+  /// the server's clock may be ahead: the signer, whose user is there by then, is asked once more.
+  private func permission(for picture: DraftPicture, on server: PictureServer) async throws(WriteProblem) -> Event {
+    for _ in 1...2 {
+      let asked = clock()
+      let word = try await signed(.uploadAuthorization(sha256: picture.sha256, host: server.host, now: asked))
+      if clock() - asked <= Self.permissionAge { return word }
+    }
+    throw .permissionLate
   }
 }

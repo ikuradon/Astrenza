@@ -4,8 +4,8 @@ import NostrKit
 import Observation
 import TimelineSources
 
-/// A profile, a post's detail or a screen of the messages pushed on a tab's navigation stack, and the push's number (the same author or post
-/// pushed twice is two screens, each with its model).
+/// A profile, a post's detail, a hashtag's list or a screen of the messages pushed on a tab's navigation stack, and the
+/// push's number (the same author pushed twice is two screens, each with its model).
 struct PushedRoute: Hashable {
   enum Target: Hashable {
     case profile(PublicKey)
@@ -13,6 +13,8 @@ struct PushedRoute: Hashable {
     case conversation(Conversation)
     case messageRequests
     case messageRelays
+    /// In lower case, as its tag is written (NIP-24).
+    case hashtag(String)
   }
 
   let target: Target
@@ -27,10 +29,11 @@ enum PushedScreen {
   /// Screens over what lives with the tabs: they run nothing of their own.
   case messageRequests(MessagesModel)
   case messageRelays(OwnRelaysModel)
+  case hashtag(ProfileTimelineModel, String)
 
   @MainActor func run() async {
     switch self {
-    case .profile(let model): await model.run()
+    case .profile(let model), .hashtag(let model, _): await model.run()
     case .post(let model): await model.run()
     case .conversation, .messageRequests, .messageRelays: break
     }
@@ -38,7 +41,7 @@ enum PushedScreen {
 
   @MainActor func setMutes(_ rules: MuteRules) {
     switch self {
-    case .profile(let model): model.setMutes(rules)
+    case .profile(let model), .hashtag(let model, _): model.setMutes(rules)
     case .post(let model): model.setMutes(rules)
     // The messages were read again without the people muted.
     case .conversation, .messageRequests, .messageRelays: break
@@ -46,30 +49,34 @@ enum PushedScreen {
   }
 }
 
-/// The account's tabs, in a fixed order (Home, Mentions, Messages, Profile, Settings): the tab shown, each tab's pushed screens,
-/// and their models, made once for the session and kept while the account is open, so another tab and
-/// back keeps Home's timeline and the account's profile, their lists and their pending changes. The models of the
-/// pushed profiles and posts live here too, as long as their route is on a stack: a screen pushed over one, or another tab, does
-/// not end it. Every model runs once per home sync (`homeRunKey`), never because the tab shown changed.
+/// The account's tabs: the one shown, each tab's pushed screens, and their models, made once for the session and kept
+/// while the account is open, so another tab and back keeps Home's timeline and the account's profile, their lists and
+/// their pending changes. The models of the pushed screens live here too, as long as their route is on a stack: a screen
+/// pushed over one, or another tab, does not end it. Every model runs once per home sync (`homeRunKey`), never because
+/// the tab shown changed.
 @MainActor @Observable
 final class AccountTabsModel {
-  enum Tab: Hashable {
+  /// In their default order; the names are what is stored of the user's (`TabOrder`).
+  enum Tab: String, CaseIterable {
     case home
     case mentions
     case messages
+    case search
     case profile
     case settings
   }
 
   var selection = Tab.home
-  /// The profiles and posts pushed on each tab's navigation stack.
+  /// The screens pushed on each tab's navigation stack.
   var homePath: [PushedRoute] = [] { didSet { dropPopped() } }
   var mentionsPath: [PushedRoute] = [] { didSet { dropPopped() } }
   var messagesPath: [PushedRoute] = [] { didSet { dropPopped() } }
+  var searchPath: [PushedRoute] = [] { didSet { dropPopped() } }
   var profilePath: [PushedRoute] = [] { didSet { dropPopped() } }
   let home: HomeTimelineModel
   let mentions: MentionsTimelineModel
   let messages: MessagesModel
+  let search: SearchModel
   /// The account's own profile (decision 0002, "Profiles").
   let profile: ProfileTimelineModel
   let settings: SettingsModel
@@ -91,8 +98,10 @@ final class AccountTabsModel {
     home = HomeTimelineModel(session: session)
     mentions = MentionsTimelineModel(session: session)
     messages = MessagesModel(session: session)
+    search = SearchModel(session: session)
     profile = ProfileTimelineModel(session: session, author: session.account)
     settings = SettingsModel(session: session)
+    search.open = { [weak self] in self?.open($0) }
   }
 
   /// What starts a new run of Home's timeline: a home sync started (a restart with new settings starts another).
@@ -135,12 +144,18 @@ final class AccountTabsModel {
     await messages.run()
   }
 
+  func runSearch() async {
+    guard session.homeStarts > 0 else { return }
+    await search.run()
+  }
+
   /// Hands every change of the account's mutes to what is open, until the task is cancelled.
   func runMutes() async {
     for await rules in session.mutes.updates() {
       home.setMutes(rules)
       mentions.setMutes(rules)
       await messages.refresh()
+      search.setMutes(rules)
       profile.setMutes(rules)
       for screen in pushed.values { screen.setMutes(rules) }
     }
@@ -178,14 +193,15 @@ final class AccountTabsModel {
   }
 
   /// Pushes `post`'s detail on `tab`'s stack, with a model of its own. A second tap before the screen came does nothing.
-  func open(post: EventID, on tab: Tab) {
-    guard self[keyPath: Self.path(of: tab)].last?.target != .post(post) else { return }
-    push(.post(post), .post(PostDetailModel(session: session, post: post)), on: tab)
+  /// `hints`: where the address that named it says it is.
+  func open(post: EventID, hints: NoteHints? = nil, on tab: Tab) {
+    guard top(of: tab) != .post(post) else { return }
+    push(.post(post), .post(PostDetailModel(session: session, post: post, hints: hints)), on: tab)
   }
 
   /// Pushes a conversation on `tab`'s stack. A second tap before the screen came does nothing.
   func open(_ conversation: Conversation, on tab: Tab) {
-    guard self[keyPath: Self.path(of: tab)].last?.target != .conversation(conversation) else { return }
+    guard top(of: tab) != .conversation(conversation) else { return }
     push(
       .conversation(conversation), .conversation(ConversationModel(conversation, messages: messages)), on: tab)
   }
@@ -194,6 +210,23 @@ final class AccountTabsModel {
 
   /// Where the account takes messages: the same editor as in Settings.
   func openMessageRelays() { push(.messageRelays, .messageRelays(settings.messageRelays), on: .messages) }
+  /// Pushes a hashtag's list on `tab`'s stack. A tap on the hashtag whose list is shown does nothing.
+  func open(hashtag: String, on tab: Tab) {
+    guard top(of: tab) != .hashtag(hashtag) else { return }
+    let model = ProfileTimelineModel(session: session, subject: .hashtag(hashtag))
+    push(.hashtag(hashtag), .hashtag(model, hashtag), on: tab)
+  }
+
+  /// What the search field names opens on the Search tab.
+  private func open(_ target: SearchModel.Target) {
+    switch target {
+    case .profile(let author): if top(of: .search) != .profile(author) { open(author, on: .search) }
+    case .post(let post, let hints): open(post: post, hints: hints, on: .search)
+    case .hashtag(let hashtag): open(hashtag: hashtag, on: .search)
+    }
+  }
+
+  private func top(of tab: Tab) -> PushedRoute.Target? { self[keyPath: Self.path(of: tab)].last?.target }
 
   private func push(_ target: PushedRoute.Target, _ screen: PushedScreen, on tab: Tab) {
     routes += 1
@@ -209,6 +242,7 @@ final class AccountTabsModel {
     case .home, .settings: \.homePath
     case .mentions: \.mentionsPath
     case .messages: \.messagesPath
+    case .search: \.searchPath
     case .profile: \.profilePath
     }
   }
@@ -245,7 +279,7 @@ final class AccountTabsModel {
 
   /// A route popped off its stack ends its model and its run.
   private func dropPopped() {
-    let shown = Set((homePath + mentionsPath + messagesPath + profilePath).map(\.number))
+    let shown = Set((homePath + mentionsPath + messagesPath + searchPath + profilePath).map(\.number))
     for number in pushed.keys.sorted() where !shown.contains(number) {
       pushed[number] = nil
       pushedRuns.removeValue(forKey: number)?.cancel()

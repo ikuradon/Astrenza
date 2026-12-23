@@ -147,7 +147,7 @@ struct ProfileTimelineModelQueryTests {
     await eventually { model.endsHandled == 2 && !model.olderRunning }
     shown.readerComes(near: try #require(shown.row(at: 200)))
     await eventually { model.endsHandled == 3 }
-    #expect(await sync.postQueries.last == ProfileTimelineModel.postsSpec(alice, until: 300))
+    #expect(await sync.postQueries.last == PostListSubject.author(alice).spec(until: 300))
     #expect(harness.rows(model) == ["600", "500", "400", "300", "200"], "a row marks the stretch")
   }
 

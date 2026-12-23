@@ -55,11 +55,17 @@ extension AccountListEntry {
   /// What removing it from this device does, and what is lost with it.
   var removalWarning: String {
     var sentences = [
-      String(
-        localized: """
-          Its key, posts, messages, drafts, mutes and settings are deleted from this device. Nothing is deleted from \
-          the relays.
-          """)
+      signsRemotely
+        ? String(
+          localized: """
+            Its connection to your signer, posts, messages, drafts, mutes and settings are deleted from this device. \
+            Nothing is deleted from the relays.
+            """)
+        : String(
+          localized: """
+            Its key, posts, messages, drafts, mutes and settings are deleted from this device. Nothing is deleted from \
+            the relays.
+            """)
     ]
     let unsent = waiting + failed
     let lost = [
@@ -71,7 +77,11 @@ extension AccountListEntry {
       drafts == 0 ? nil : drafts == 1 ? String(localized: "1 draft") : String(localized: "\(drafts) drafts"),
     ].compactMap(\.self)
     if !lost.isEmpty { sentences.append(String(localized: "Lost with it: \(lost.formatted(.list(type: .and))).")) }
-    if canWrite { sentences.append(String(localized: "To write again you need your own copy of its private key.")) }
+    if signsRemotely {
+      sentences.append(String(localized: "To write again you connect your signer again."))
+    } else if canWrite {
+      sentences.append(String(localized: "To write again you need your own copy of its private key."))
+    }
     return sentences.joined(separator: " ")
   }
 }

@@ -3,7 +3,9 @@ import DebugTimelineWorld
 import Foundation
 import NostrCrypto
 import NostrKit
+import RelayCore
 import Security
+import SignerCore
 import Testing
 
 /// The keys' Keychain, in the simulator's: package tests run on a developer's Mac, where the code is not even compiled.
@@ -101,5 +103,23 @@ struct AccountKeyStoreTests {
     #expect(kept.count == 1)
     #expect(
       kept.first?[kSecAttrAccessible as String] as? String == kSecAttrAccessibleWhenUnlockedThisDeviceOnly as String)
+  }
+
+  /// The key a remote signer is talked to with is kept as an account's own key is.
+  @Test func aConnectionToASignerIsKeptLikeAKeyAndRemoved() throws {
+    let store = KeychainSignerConnectionStore(service: service)
+    defer { try? store.remove(for: alice.publicKey) }
+    #expect(try store.connection(for: alice.publicKey) == nil)
+    let relays = [RelayURL("wss://relay.example.com/one")]
+    try store.save(
+      SignerConnection(clientKey: bob.accountKey, signer: bob.publicKey, relays: relays), for: alice.publicKey)
+    let connection = try #require(try store.connection(for: alice.publicKey))
+    #expect(connection.clientKey.publicKey == bob.publicKey && connection.relays == relays)
+    let kept = try items()
+    #expect(kept.count == 1)
+    #expect(
+      kept.first?[kSecAttrAccessible as String] as? String == kSecAttrAccessibleWhenUnlockedThisDeviceOnly as String)
+    try store.remove(for: alice.publicKey)
+    #expect(try items().isEmpty)
   }
 }

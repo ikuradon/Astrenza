@@ -1,4 +1,3 @@
-import AccountKeys
 import Compose
 import ContentParser
 import Foundation
@@ -18,10 +17,10 @@ import TimelineSources
 @MainActor @Observable
 final class AccountWriter {
   let account: PublicKey
-  /// The account's key is on this device. False: read-only.
-  private(set) var canWrite = false
-  /// Counts the times the key came, went or could not be taken away: the messages, which need it, start over at each.
-  private(set) var keyChanges = 0
+  /// What signs for the account; nil: it is read-only.
+  var signing: Signing?
+  /// Counts the times what signs came, went or could not be taken away: the messages, which need it, start over at each.
+  var keyChanges = 0
   /// What the last tap on a post could not do; an alert says it once.
   var problem: WriteProblem?
   /// One that came while a sheet was open, which an alert under it cannot show over: it is told when the sheet closed.
@@ -46,9 +45,13 @@ final class AccountWriter {
   @ObservationIgnored let activity: OwnActivityModel
   /// What the account mutes. Not written anywhere but on this device, so a read-only account mutes too.
   @ObservationIgnored let mutes: MuteModel
+  /// The account's remote signer, when it has one.
+  @ObservationIgnored let remote: RemoteSignerModel
   @ObservationIgnored let backend: any AccountBackend
   @ObservationIgnored private(set) var sync: (any AccountSync)?
   @ObservationIgnored private let now: () -> Int64
+  /// The time a picture server compares a permission with.
+  @ObservationIgnored var clock: () -> Int64 = { Int64(Date.now.timeIntervalSince1970) }
   /// Posts with a tap being carried out: a second one meanwhile does nothing, or a quick double tap would send two.
   @ObservationIgnored private var busy: Set<EventID> = []
   /// Lets go of what was read with the key before it is deleted (`MessagesModel.close`).
@@ -58,7 +61,7 @@ final class AccountWriter {
   /// The time of the last event written.
   @ObservationIgnored private var lastWritten: Int64 = 0
   /// The sync was given what signs for the account.
-  @ObservationIgnored private var syncSigns = false
+  @ObservationIgnored var syncSigns = false
 
   init(
     account: PublicKey, activity: OwnActivityModel, backend: any AccountBackend,
@@ -68,7 +71,10 @@ final class AccountWriter {
     self.activity = activity
     self.backend = backend
     self.now = now
-    mutes = MuteModel(account: account, source: AccountMutes(account: account, backend: backend), now: now)
+    let remote = RemoteSignerModel(account: account, backend: backend)
+    self.remote = remote
+    mutes = MuteModel(
+      account: account, source: AccountMutes(account: account, backend: backend, remote: remote), now: now)
     refreshKey()
   }
 
@@ -271,8 +277,17 @@ final class AccountWriter {
 
   /// The account is left: returns once every tap being carried out, a follow being changed and a post being published
   /// are stored or were told. None begins any more. It waits for no relay but those a change of the follow list, the
-  /// profile or the relay list asks for the newest one, as long as `Sync.newest` does: seconds.
-  func finishTaps() async { await taps.close() }
+  /// profile or the relay list asks for the newest one, as long as `Sync.newest` does: seconds. A remote signer has
+  /// `limit` for what is left: then its connection closes, and what it has not signed ends and is told.
+  func finishTaps(limit: Duration = .seconds(30)) async {
+    let waiting = Task { [remote] in
+      try? await Task.sleep(for: limit)
+      if !Task.isCancelled { await remote.close() }
+    }
+    await taps.close()
+    waiting.cancel()
+    await remote.close()
+  }
 
   private func takeBack(_ ids: [EventID]) async throws(WriteProblem) {
     guard !ids.isEmpty else { return }
@@ -318,67 +333,6 @@ final class AccountWriter {
     }
     // Before the store's own word of it arrives, so the button the user tapped changes at once.
     activity.apply([event])
-  }
-}
-
-// The key: asked for, handed to what signs, taken away.
-extension AccountWriter {
-  /// Asks the key store again. An error is no answer (a launch on a locked device), so what was known stays; the app
-  /// asks again whenever it comes to the front.
-  func refreshKey() {
-    guard let has = try? backend.keys.hasKey(for: account), has != canWrite else { return }
-    canWrite = has
-    keyChanges += 1
-  }
-
-  /// Keeps the account's key, which must be this account's, and lets it write from now on.
-  func addKey(_ key: SecretKey) async throws(AccountKeyError) {
-    try backend.keys.save(key, for: account)
-    await keyChanged()
-  }
-
-  /// Forgets the key, and first the messages that were read with it: the account is read-only again. What was signed
-  /// before is still sent.
-  func removeKey() async throws(AccountKeyError) {
-    await keyGoes?()
-    do {
-      try backend.forgetMessages(of: account)
-      try backend.keys.remove(for: account)
-    } catch {
-      keyChanges += 1
-      throw error
-    }
-    await keyChanged()
-  }
-
-  private func keyChanged() async {
-    refreshKey()
-    await handOverSigner()
-    await mutes.keyChanged()
-  }
-
-  /// The app came to the front: the Keychain that could not be asked on a locked device answers now.
-  func appBecameActive() async {
-    refreshKey()
-    if canWrite != syncSigns { await handOverSigner() }
-    await mutes.appBecameActive()
-  }
-
-  fileprivate var signer: (any EventSigner)? { try? backend.keys.signer(for: account) }
-
-  private func handOverSigner() async {
-    let signer = signer
-    syncSigns = signer != nil
-    await sync?.setSigner(signer)
-  }
-}
-
-extension AccountWriter {
-  /// What comes back from the signer must be exactly the draft, by this account, or nothing is stored or sent.
-  func signed(_ draft: EventDraft) async throws(WriteProblem) -> Event {
-    guard let signer else { throw .readOnly }
-    guard let event = try? await signer.sign(draft), draft.isSigned(as: event, by: account) else { throw .notSigned }
-    return event
   }
 }
 

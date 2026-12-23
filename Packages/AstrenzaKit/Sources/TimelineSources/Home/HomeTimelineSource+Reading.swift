@@ -145,6 +145,22 @@ extension HomeTimelineSource {
     growthHold?.stopMomentum()
   }
 
+  /// How far a list is that opens at its newest row: `ended` once what it opened with came (`opened()`).
+  enum Opening {
+    case none, running, ended
+  }
+
+  /// What came before the opening ended still counts to it, also when the list, on a tab not shown yet, takes it later.
+  public var opensAtNewest: Bool {
+    get { opening == .running || (opening == .ended && hasUnappliedChanges) }
+    set { opening = newValue ? .running : .none }
+  }
+
+  /// What the list opened with came: from here on nothing moves it, unless it follows (`followsNewest`).
+  public func opened() {
+    if opening == .running { opening = .ended }
+  }
+
   /// Only Home follows: it has a reading position, and at its top the reader has asked for the newest post.
   public var followsNewest: Bool { screen.countsUnread }
 

@@ -59,6 +59,9 @@ public struct SyncSettings: Hashable, Sendable, Codable {
   /// The bootstrap relays for discovery (R10), editable; at least one that is not an index relay stays, and of those
   /// at least one non-Japanese.
   public var bootstrapRelays = BootstrapRelays.defaults.map(\.string)
+  /// The relay searches go to, entered on this device for an account without a search list (`SearchRelays`). The sync
+  /// does not read it.
+  public var searchRelay: String?
 
   public init() {}
 
@@ -110,6 +113,7 @@ public struct SyncSettings: Hashable, Sendable, Codable {
     problems += counts.filter { $0.1 < 1 }.map { .notPositive($0.0) }
     if mobileDataBudget > outboxBudget || outboxBudget > socketCap { problems.append(.budgetsOutOfOrder) }
     problems += bootstrapProblems
+    if let searchRelay, RouteDiscovery.usableRelay(searchRelay) == nil { problems.append(.unusableRelay(searchRelay)) }
     return problems
   }
 
@@ -181,7 +185,7 @@ public struct SyncSettings: Hashable, Sendable, Codable {
 
   private enum Key: String, CodingKey {
     case outboxBudget, mobileDataBudget, redundancy, resumeBudget, socketCap, resumeGroups, resumeTimeLimitSeconds
-    case gapTimeLimitSeconds, mobileData, mobileDataMode, mode, bootstrapRelays
+    case gapTimeLimitSeconds, mobileData, mobileDataMode, mode, bootstrapRelays, searchRelay
   }
 
   /// A missing field takes its default.
@@ -206,6 +210,7 @@ public struct SyncSettings: Hashable, Sendable, Codable {
     try read(.mode, into: &mode)
     try read(.bootstrapRelays, into: &bootstrapRelays)
     bootstrapRelays = Self.droppingRepeats(bootstrapRelays)
+    searchRelay = try container.decodeIfPresent(String.self, forKey: .searchRelay)
   }
 
   /// The stored list without an entry that names a relay an earlier entry names. A stored list with both spellings of
@@ -231,6 +236,7 @@ public struct SyncSettings: Hashable, Sendable, Codable {
     try container.encode(mobileDataMode, forKey: .mobileDataMode)
     try container.encode(mode, forKey: .mode)
     try container.encode(bootstrapRelays, forKey: .bootstrapRelays)
+    try container.encodeIfPresent(searchRelay, forKey: .searchRelay)
   }
 }
 

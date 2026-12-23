@@ -2,19 +2,23 @@ import ContentParser
 import NostrCrypto
 import NostrKit
 import Observation
+import RemoteSigner
+import SignerCore
 import Sync
 import SyncCore
 
-/// The entry screen: one field for an npub, a private key or a NIP-05 address, a lookup that runs discovery for the
-/// account it names, and the confirmation that starts the account, which can write when a key was entered. The key is
-/// taken out of the field as soon as it is whole, and saved only with the confirmation. An account of this device is not
-/// looked up again, which would be a second sync on its store: the screen offers to open it. Nothing here logs the entry,
-/// the key or the address.
+/// The entry screen: one field for an npub, a private key, a NIP-05 address or a remote signer's, a lookup that runs
+/// discovery for the account it names, and the confirmation that starts the account, which can write when a key was
+/// entered or a signer connected. The key is taken out of the field as soon as it is whole, and saved only with the
+/// confirmation, as a signer's connection is. An account of this device is not looked up again, which would be a second
+/// sync on its store: the screen offers to open it. Nothing here logs the entry, the key or the address.
 @MainActor @Observable
 final class EntryModel {
   enum Stage: Equatable {
     case editing
     case resolving
+    /// The remote signer whose address was entered is asked which account it signs for.
+    case connecting
     case discovering
     case listed(AccountListEntry)
     /// Confirmed: the account opens once the one before it was left, which may take some seconds.
@@ -26,6 +30,7 @@ final class EntryModel {
   enum Status: Equatable {
     case editing
     case resolving
+    case connecting
     case discovering(DiscoveryMachine.Phase?)
     case found(AccountSummary)
     /// The account is on this device already.
@@ -41,16 +46,22 @@ final class EntryModel {
       guard let entered = AccountEntry.privateKey(text) else { return }
       text = ""
       // After the field was emptied, which drops the key of the entry before.
-      key = entered
+      credential = .key(entered)
       keysTaken += 1
     }
   }
-  /// The private key entered, until the account is confirmed or the entry changes.
-  private var key: SecretKey?
+  /// The private key entered or the signer connected, until the account is confirmed or the entry changes.
+  private(set) var credential: SigningCredential?
+  /// The screen that shows a signer the code to scan.
+  var connecting: SignerPairingModel? {
+    didSet { if connecting !== oldValue { oldValue?.stop() } }
+  }
+  /// Asks the signer whose address was entered.
+  private(set) var asking: SignerPairingModel?
   /// Whole keys taken out of the field so far. Each one ends the field it was typed in: the same one shown again would
   /// still have the key in it.
   private(set) var keysTaken = 0
-  /// The Keychain did not take the key: the account can still be opened read-only.
+  /// The Keychain did not take the key or the connection: the account can still be opened read-only.
   private(set) var keyRefused = false
   private(set) var stage = Stage.editing
   private(set) var session: AccountSession?
@@ -78,6 +89,7 @@ final class EntryModel {
     switch stage {
     case .editing: return .editing
     case .resolving: return .resolving
+    case .connecting: return .connecting
     case .listed(let entry): return .listed(entry)
     case .opening: return .opening
     case .failed(let problem): return .failed(problem)
@@ -91,20 +103,17 @@ final class EntryModel {
     }
   }
 
-  /// The account the private key entered belongs to; the key itself is not for the screen.
-  var keyAccount: PublicKey? { key?.publicKey }
-
   /// The field holds the start of a private key, a damaged one, or a whole one among other text: it is not shown.
   var hidesText: Bool { AccountEntry.beginsPrivateKey(text) || DraftTags.containsPrivateKey(text) }
 
-  /// The account opened now can write: its key was entered, or is on the device from before.
-  var opensWriting: Bool { key != nil || session?.writer.canWrite == true }
+  /// The account opened now can write: its key was entered or its signer connected, or it could before.
+  var opensWriting: Bool { credential != nil || session?.writer.canWrite == true }
 
   var canLookUp: Bool {
-    guard key != nil || !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return false }
+    guard credential != nil || !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return false }
     switch stage {
     case .editing, .failed: return true
-    case .resolving, .discovering, .listed, .opening: return false
+    case .resolving, .connecting, .discovering, .listed, .opening: return false
     }
   }
 
@@ -117,12 +126,52 @@ final class EntryModel {
     text = first.trimmingCharacters(in: .whitespacesAndNewlines)
   }
 
-  /// Forgets the private key entered, and what was looked up for it.
-  func clearKey() { reset() }
+  /// Forgets the private key entered or the signer connected, and what was looked up for it.
+  func clearCredential() { reset() }
+
+  /// Opens the screen with the code for a signer.
+  func connectSigner() {
+    connecting = SignerPairingModel(backend: backend) { [weak self] paired in
+      self?.use(paired)
+      // On its own: what waited for the signer ends with the screen that `use` closes.
+      Task { await self?.lookUp() }
+      return nil
+    }
+  }
+
+  /// A signer answered: its account takes the place of what was entered.
+  private func use(_ paired: PairedSigner) {
+    text = ""
+    reset()
+    credential = .signer(paired)
+    keysTaken += 1
+    connecting = nil
+  }
+
+  /// Asks the signer whose address was entered.
+  private func ask(_ address: String, for lookup: Int) async {
+    let signer = SignerPairingModel(backend: backend)
+    do throws(SignerFailure) {
+      let bunker: BunkerAddress
+      do { bunker = try BunkerAddress(address) } catch {
+        stage = .failed(.bunker(error))
+        return
+      }
+      (asking, stage) = (signer, .connecting)
+      let paired = try await signer.pair(bunker)
+      guard lookup == lookups else { return }
+      use(paired)
+    } catch {
+      if lookup == lookups { (asking, stage) = (nil, .failed(.signer(error))) }
+      return
+    }
+    await lookUp()
+  }
 
   /// Forgets everything entered and looked up: the screen closes.
   func clear() {
     text = ""
+    connecting = nil
     reset()
   }
 
@@ -135,10 +184,11 @@ final class EntryModel {
       stage = .failed(.damagedKey)
       return
     }
+    if credential == nil, BunkerAddress.isMeant(by: text) { return await ask(text, for: lookup) }
     stage = .resolving
     let account: PublicKey
     do {
-      account = if let key { key.publicKey } else { try await backend.resolve(text) }
+      account = if let credential { credential.account } else { try await backend.resolve(text) }
     } catch {
       if lookup == lookups { stage = .failed(EntryProblem(error)) }
       return
@@ -170,19 +220,19 @@ final class EntryModel {
     await session.start()
   }
 
-  /// Hands the discovered session over to the app, or has the account of this device opened, after its key was saved. When
-  /// the Keychain refuses the key, the account stays here, to try again or to open it `readOnly`: without this key.
+  /// Hands the discovered session over to the app, or has the account of this device opened, after its key or its signer
+  /// was saved. When the Keychain refuses, the account stays here, to try again or to open it `readOnly`: without them.
   func confirm(readOnly: Bool = false) async {
-    if case .listed(let entry) = stage { return await open(entry, with: readOnly ? nil : key) }
+    if case .listed(let entry) = stage { return await open(entry, with: readOnly ? nil : credential) }
     guard case .found = status, let session else { return }
-    let key = readOnly ? nil : key
+    let credential = readOnly ? nil : credential
     // Handed over before the first wait: a second tap finds nothing to confirm.
-    (self.session, self.key, stage) = (nil, nil, .opening)
-    if let key {
+    (self.session, self.credential, stage) = (nil, nil, .opening)
+    if let credential {
       do {
-        try await session.writer.addKey(key)
+        try await session.writer.keep(credential)
       } catch {
-        (self.session, self.key, stage, keyRefused) = (session, key, .discovering, true)
+        (self.session, self.credential, stage, keyRefused) = (session, credential, .discovering, true)
         return
       }
     }
@@ -191,23 +241,23 @@ final class EntryModel {
     if isOpening { stage = .editing }
   }
 
-  private func open(_ entry: AccountListEntry, with key: SecretKey?) async {
+  private func open(_ entry: AccountListEntry, with credential: SigningCredential?) async {
     guard backend.accounts.contains(entry.account) else {
       // It was removed meanwhile: a key saved now would stay without an account that shows or removes it.
       stage = .editing
       return await lookUp()
     }
-    (self.key, stage) = (nil, .opening)
-    if let key {
+    (self.credential, stage) = (nil, .opening)
+    if let credential {
       do {
         // Through the writer of the account shown, whose running session can write at once.
         if let writer = shownWriter(), writer.account == entry.account {
-          try await writer.addKey(key)
+          try await writer.keep(credential)
         } else {
-          try backend.keys.save(key, for: entry.account)
+          try backend.keep(credential, for: entry.account)
         }
       } catch {
-        (self.key, stage, keyRefused) = (key, .listed(entry), true)
+        (self.credential, stage, keyRefused) = (credential, .listed(entry), true)
         return
       }
     }
@@ -216,12 +266,14 @@ final class EntryModel {
     if isOpening { stage = .editing }
   }
 
-  /// A changed entry drops the private key, the lookup and the discovery it started, and that account's store unless it
-  /// was confirmed before.
+  /// A changed entry drops the private key or the signer, the lookup and the discovery it started, and that account's
+  /// store unless it was confirmed before.
   private func reset() {
     lookups += 1
     stage = .editing
-    key = nil
+    credential = nil
+    asking?.stop()
+    asking = nil
     keyRefused = false
     if let session {
       self.session = nil
@@ -231,47 +283,6 @@ final class EntryModel {
         await session.stop()
         backend.discardUnconfirmed(session.account)
       }
-    }
-  }
-}
-
-/// Why a lookup failed, worded without the entry or the address (they are never echoed or logged).
-enum EntryProblem: Hashable, Sendable {
-  case unrecognised
-  /// An entry that begins as a private key does and is no valid one.
-  case damagedKey
-  case lookup(NIP05LookupError)
-  case storeUnavailable
-
-  init(_ failure: AccountEntry.Failure) {
-    switch failure {
-    case .unrecognised: self = .unrecognised
-    case .lookup(let error): self = .lookup(error)
-    }
-  }
-
-  var message: String {
-    switch self {
-    case .unrecognised: "Enter an npub, an nsec, or a NIP-05 address such as name@example.com."
-    case .damagedKey:
-      "This private key is not complete, has a mistake in it or has other text around it. Copy only the key."
-    case .lookup(let error): Self.message(error)
-    case .storeUnavailable: "The account's storage on this device could not be opened."
-    }
-  }
-
-  private static func message(_ error: NIP05LookupError) -> String {
-    switch error {
-    case .notAPublicHost: "This NIP-05 address does not name a public server."
-    case .redirectRefused: "The NIP-05 server answered with a redirect, which is not followed."
-    case .notHTTPS: "The NIP-05 server must answer over HTTPS."
-    case .network: "The NIP-05 server could not be reached. Check the connection and try again."
-    case .timedOut: "The NIP-05 server did not answer in time. Try again later."
-    case .status(let code): "The NIP-05 server answered with HTTP status \(code)."
-    case .tooLarge: "The NIP-05 server sent a document that is too large."
-    case .invalidDocument: "The NIP-05 server sent a document that could not be read."
-    case .nameNotFound: "The NIP-05 server does not know this name."
-    case .otherKey: "The NIP-05 server names a different key for this address."
     }
   }
 }

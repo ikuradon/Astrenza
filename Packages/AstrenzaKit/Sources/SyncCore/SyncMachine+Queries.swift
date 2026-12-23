@@ -30,10 +30,6 @@ extension SyncMachine {
   ) {
     guard queries.queries[id] == nil else { return }
     var query = RunningQuery(spec: spec)
-    if spec.search != nil, queryMutant != .searchRecorded {
-      output.append(.report(.queryEnded(id, .partial([.search]))))
-      return
-    }
     guard pathAvailable, foreground else {
       output.append(.report(.queryEnded(id, .partial([.paused(pathAvailable ? .background : .networkPathDown)]))))
       return
@@ -211,7 +207,7 @@ extension SyncMachine {
   mutating func queryPageFinished(
     _ rangeID: Int, piece: Int, _ events: [Event], _ outcome: RequestOutcome, _ output: inout [SyncCommand]
   ) {
-    guard let range = queries.ranges[rangeID] else { return }
+    guard let range = queries.ranges[rangeID], !searchAnswered(range, events, outcome, &output) else { return }
     let relay = range.relay
     var outcome = outcome
     switch queryMutant {
@@ -239,6 +235,8 @@ extension SyncMachine {
   mutating func endQueryRange(_ id: Int, _ how: RangeEnd, _ output: inout [SyncCommand]) {
     guard let range = queries.ranges.removeValue(forKey: id) else { return }
     if range.timed { output.append(.cancelTimer(.query(id))) }
+    // A search cut short keeps what had come.
+    searchFound(range, range.outstanding.keys.flatMap { pageEvents[$0] ?? [] }, &output)
     cancelRequests(of: range, &output)
     if let cap = range.pager.provenCap { pageCaps.record(cap, relay: range.relay, at: now) }
     if case .stalled(.limitsChanged) = how, range.restarts < config.limitsRestarts {

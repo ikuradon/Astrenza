@@ -12,9 +12,15 @@ public protocol MuteSource {
   func save(_ items: Data) throws
   /// The account's newest stored NIP-51 mute list.
   func list() async throws -> Event?
-  /// The text of the list's private part; nil when the account's key is not on this device. Throws while the key cannot
-  /// be read.
+  /// The text of the list's private part; nil when nothing on this device reads it. Throws while it cannot be read, and
+  /// `MuteReadingRefused` when somebody who was asked did not want it read. It may take as long as a person does.
   func decrypt(_ content: String) async throws -> String?
+}
+
+/// Whoever reads the private part for the account said no or nothing: they are asked again only when the user wants the
+/// lists read again.
+public struct MuteReadingRefused: Error {
+  public init() {}
 }
 
 /// How long a mute made on this device lasts.
@@ -50,8 +56,11 @@ public final class MuteModel {
   /// The items of the account's list anyone can read, and those only its key can.
   public private(set) var publicItems: [MuteItem] = []
   public private(set) var privateItems: [MuteItem] = []
-  /// The list has a private part that was not read: the account's key is missing, or the device is locked.
+  /// The list has a private part that was not read: the account's key is missing, the device is locked, or a remote signer
+  /// did not decrypt it.
   public private(set) var isPrivatePartUnread = false
+  /// It is being read, which takes a moment with a key and may take minutes with a remote signer.
+  public private(set) var isReadingPrivatePart = false
   /// The rules as compiled last: a mute whose time ran out since then still counts (`recompile()`). Each new set has a
   /// higher version.
   public private(set) var rules = MuteRules.none
@@ -66,8 +75,11 @@ public final class MuteModel {
   @ObservationIgnored private var readItems = false
   @ObservationIgnored private var list: Event?
   @ObservationIgnored private var loading: Task<Void, Never>?
-  /// Counts the readings of the private part: only the last one's result counts.
-  @ObservationIgnored private var privateReadings = 0
+  /// The reading of the private part that runs, and whether what it reads or who reads it changed since it began.
+  @ObservationIgnored private var reading: Task<Void, Never>?
+  @ObservationIgnored private var readsAgain = false
+  /// Somebody did not want the private part read.
+  @ObservationIgnored private var wasRefused = false
   /// The items the rules were compiled from.
   @ObservationIgnored private var compiled: [MuteItem] = []
   @ObservationIgnored private var followers: [Int: AsyncStream<MuteRules>.Continuation] = [:]
@@ -119,22 +131,22 @@ public final class MuteModel {
 
   // MARK: - The account's list
 
-  /// The relays were asked for the account's list: takes the stored one when it is another than before.
-  public func readList() async {
-    guard await takeList() else { return }
-    await readPrivatePart()
+  /// The relays were asked for the account's list: takes the stored one when it is another than before. At a pull a
+  /// private part that was not read is tried again, whatever kept it.
+  public func readList(isPull: Bool = false) async {
+    let isNewer = await takeList()
+    guard isNewer || (isPull && isPrivatePartUnread) else { return }
+    await waitForPrivatePart(anew: isNewer)
     recompile()
   }
 
-  /// The account's key was added or removed.
-  public func keyChanged() async {
-    await readPrivatePart()
-    recompile()
-  }
+  /// The account's key or its remote signer was added or removed.
+  public func keyChanged() async { await readPrivatePart(anew: true) }
 
-  /// The app came to the front: a key that a locked device kept back can be read now.
+  /// The app came to the front: a key that a locked device kept back can be read now, and a signer nobody reached may be
+  /// reached. Somebody who refused is left alone.
   public func appBecameActive() async {
-    if isPrivatePartUnread { await keyChanged() }
+    if isPrivatePartUnread, !wasRefused { await readPrivatePart(anew: false) }
   }
 
   // MARK: - On this device
@@ -183,10 +195,14 @@ public final class MuteModel {
     }
     await takeList()
     recompile()
-    // The rest goes on by itself when it takes longer.
+    await waitForPrivatePart(anew: false)
+  }
+
+  /// Reads the private part and waits for it at most `privatePartWait`; it goes on by itself when it takes longer.
+  private func waitForPrivatePart(anew: Bool) async {
     let (waiting, done) = AsyncStream.makeStream(of: Never.self)
     Task {
-      await keyChanged()
+      await readPrivatePart(anew: anew)
       done.finish()
     }
     let limit = Task {
@@ -208,22 +224,42 @@ public final class MuteModel {
     return true
   }
 
-  /// Decrypts the list's private part. While the key cannot be read, what was read before stays.
-  private func readPrivatePart() async {
-    privateReadings += 1
-    let reading = privateReadings
+  /// Decrypts the list's private part and compiles the rules with it, one reading at a time: a remote signer may ask its
+  /// user, who must not find a question for each time the app came to the front. `anew`: the list or its reader is
+  /// another one now, so what a running reading brings counts no more, and the next one follows it.
+  private func readPrivatePart(anew: Bool) async {
+    if anew, reading != nil { readsAgain = true }
+    let running =
+      reading
+      ?? Task {
+        repeat {
+          readsAgain = false
+          await readPrivatePartOnce()
+        } while readsAgain
+        (reading, isReadingPrivatePart) = (nil, false)
+        recompile()
+      }
+    reading = running
+    await running.value
+  }
+
+  /// While it cannot be read, what was read before stays.
+  private func readPrivatePartOnce() async {
+    wasRefused = false
     guard let content = list?.content, !content.isEmpty else {
-      privateItems = []
-      isPrivatePartUnread = false
+      (privateItems, isPrivatePartUnread) = ([], false)
       return
     }
-    let text: String?
-    do { text = try await source.decrypt(content) } catch {
-      if reading == privateReadings { isPrivatePartUnread = true }
-      return
+    isReadingPrivatePart = true
+    do {
+      let text = try await source.decrypt(content)
+      guard !readsAgain else { return }
+      privateItems = text.map(MuteItem.items(privatelyListed:)) ?? []
+      isPrivatePartUnread = text == nil
+    } catch {
+      guard !readsAgain else { return }
+      isPrivatePartUnread = true
+      wasRefused = error is MuteReadingRefused
     }
-    guard reading == privateReadings else { return }
-    privateItems = text.map(MuteItem.items(privatelyListed:)) ?? []
-    isPrivatePartUnread = text == nil
   }
 }

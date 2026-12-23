@@ -58,9 +58,10 @@ Pull to refresh fetches the newest posts and keeps the place.
 
 ### Every other list
 
-A profile, and later a hashtag, a search and the like, are ordinary lists: they open at the newest posts, load older
-ones by themselves at the bottom, and refresh on a pull. No restored place, gap markers, pill or following. When custom
-timelines or columns come, a timeline the user pins as one behaves like Home.
+A profile, a hashtag and the like are ordinary lists: they open at the newest posts, load older ones by themselves at
+the bottom, and refresh on a pull. No restored place, gap markers, pill or following: once the newest posts came, a new
+one goes in above and what is being read stays where it is. When custom timelines or columns
+come, a timeline the user pins as one behaves like Home. What a search finds is listed as "Search and hashtags" says.
 
 **Chosen here:** a profile shows what is stored at once and puts the newest posts in on top when they arrived. Posts
 that may be missing between two shown ones load by themselves as the reader comes near, unmarked. After five pages in a
@@ -81,7 +82,7 @@ row without a post to show (someone who only replies, on "Posts") the last row w
 - `nostr:` links without tags work too. A mention shows the person's name and opens their profile.
 - Web links in the text are shortened. They open in the browser, and so does the link card, whose link stays in the text.
   Media URLs and the note that became the quote card leave the text; a further note shows as a short link that opens it.
-  Hashtags are coloured and do nothing yet.
+  A hashtag opens the list of its posts.
 
 **Chosen here:** a link shows its host and the start of its path, 32 characters at most, never a user name written
 before the host. A person whose profile is not stored yet shows as a short key; their name replaces it when it arrives,
@@ -117,8 +118,8 @@ and "With replies". Opened from any avatar or name, and as a tab for the account
 - Reads each person's posts from the relays they write to (outbox), 20 relays at most, 8 on mobile data.
 - Opens at once from what is stored, and looks for changed follows and relay lists in the background.
 - On mobile data, pictures not stored yet load on a tap.
-- Tabs: Home, Mentions, Messages, Profile, Settings. They are those of the account shown. Settings show the accounts, the relays' state and
-  the people whose posts cannot be read.
+- Tabs: Home, Mentions, Messages, Search, Profile, Settings, in the order the user gives them ("Tabs"). They are those of
+  the account shown. Settings show the accounts, the relays' state and the people whose posts cannot be read.
 
 ## Writing
 
@@ -128,6 +129,11 @@ The first thing after the first release. An account opened with an npub stays re
 
 - The entry field also takes an `nsec`; the account it belongs to opens and can write. Settings let a read-only account
   add its key, and remove it again.
+- **Or the key stays in a remote signer** (NIP-46), and the app asks it to sign. The entry field takes the signer's
+  `bunker://` address, and "Connect a signer", on the entry screen and in a read-only account's Settings, shows a code the
+  signer scans, with Copy, and Open when an app on this phone takes such addresses. The account the signer signs for is
+  shown before it opens. Settings show the signer's relays, whether it answers, and Disconnect. Everything the account
+  can do with a key it can do with a signer.
 - The key is kept in the device's Keychain, never synchronised, never shown, logged, copied or put into the store. It is
   read only while something is signed.
 - **Several accounts** stay on the device, one shown at a time. The account's picture at the top left of Home is a menu
@@ -137,7 +143,9 @@ The first thing after the first release. An account opened with an npub stays re
 - An account that is not shown has no connection, except to finish sending what it wrote.
 - Removing an account asks first and names its unsent posts and messages and its drafts. Its key, posts, messages,
   drafts, mutes and settings are deleted from this device, and nothing from the relays.
-- One account's key, relays, messages, drafts, mutes and settings never reach another.
+- A signer that takes its time never blocks reading: "Waiting for your signer" shows where something waits, and the app
+  goes on. One that does not answer, refuses, or signs for another account changes nothing, and the app says why.
+- One account's key, connection to a signer, relays, messages, drafts, mutes and settings never reach another.
 
 **Chosen here:**
 
@@ -153,12 +161,31 @@ The first thing after the first release. An account opened with an npub stays re
 - A switch shows Home; the screens that were pushed are not kept. When a second account is tapped during a switch, the
   one tapped last is shown.
 - What a tap is still doing when its account is left, such as a follow waiting for the relays, is finished behind the
-  next account's screen. Going back to the account waits for it, with a spinner on the picture.
+  next account's screen. Going back to the account waits for it, with a spinner on the picture. A remote signer has 30
+  seconds for it, and no more time once the user goes back to the account or removes it; what it did not sign by then is
+  told as not done.
 - What an account wrote is sent while another one is shown, and after a launch too, a message written right before the
   switch as well.
 - In the menu, accounts with the same name also show their keys.
 - Removing the account shown opens the next one on the list, or the entry screen when none is left. When the Keychain
   does not let go of the key, nothing is deleted and the app says so.
+- An account has its key here or a signer, not both. A key that is added takes the signer's place; an account whose key is
+  here takes no signer.
+- The code is valid for one connection and is made anew whenever the screen opens or a signer failed. App and signer meet
+  on the first two of the app's bootstrap relays that are no index relays; the screen names them. When the app was
+  behind another one and nobody has answered the code, the screen says: "If your signer already agreed, open it again."
+  The same code still works then.
+- A signer connected in Settings must sign for the account shown. Another one's is refused and nothing changes.
+- A signer has two minutes for an answer, five once it wants a page opened. The page opens only after a question that
+  names its host, over the app, and only when its address is `https`. "Not now" ends what waited for it.
+- When a signer gives no answer to something very long, such as a follow list of more than some 800 people, the app says
+  that the length may be why: not every signer and relay takes that.
+- Cancel works while the signer is waited for: in the composer the text stays as the draft, in the profile's editor what
+  was typed stays in the fields.
+- The signer is asked for its account once when the account opens, so Settings can say whether it answers. "Ask it
+  again" asks once more.
+- When the signer wants to be reached on other relays, the app follows, to public `wss` relays only.
+- Disconnecting does not tell the signer: the app says to remove Astrenza there too.
 - When the last account used cannot be opened at a launch, the first on the list that can is.
 
 ### Posting
@@ -220,7 +247,7 @@ The first thing after the first release. An account opened with an npub stays re
   post named. A post its author marked as protected (NIP-70) cannot be reposted.
 - A reaction is "+". Zaps stay a button that does nothing.
 - Share offers the post's `nostr:` address, on read-only accounts too. The other buttons of a read-only account say that
-  it needs its key.
+  it needs its key or a signer.
 - Relays that want to know who is reading or writing (AUTH): the account's own relays are answered without a question,
   a relay Home reads from after asking once, and any other relay never, without a question. The answer is kept, a no as
   well: posts that relay shows only after AUTH are then read from other relays, or their authors are listed in Settings.
@@ -264,9 +291,12 @@ The first thing after the first release. An account opened with an npub stays re
   long ago is not: when the server dropped it meanwhile, the post shows no picture.
 - At the largest text sizes the post that is answered or quoted is drawn smaller beside pictures, and makes room for the
   reason when a post did not go out.
-- The key signs a permission for each upload: this file, this server, five minutes. It goes to that server only.
-- A server gets 120 seconds for a picture. Cancel stops an upload and leaves the composer open. An upload does not go on
-  in the background: when the app leaves the screen for long, it fails and Post tries again.
+- The key signs a permission for each upload: this file, this server, five minutes. It goes to that server only. A remote
+  signer is asked for each of them and then for the post: up to five questions for a post with four pictures. When it
+  took more than half of the five minutes, it is asked for that permission once more.
+- A server gets 120 seconds for a picture. Cancel stops an upload, also while the signer is asked to allow it, and leaves
+  the composer open; nothing is posted then. An upload does not go on in the background: when the app leaves the screen
+  for long, it fails and Post tries again.
 - An answer that names another file, another kind of address than `https` on a public host, or more than an address is
   not used, and nothing is posted.
 - A description has up to 1,500 characters. One that holds a private key is refused like the text, before anything is
@@ -274,6 +304,7 @@ The first thing after the first release. An account opened with an npub stays re
 - A picture that is still being prepared when the composer closes is not kept.
 - Deleting a post leaves its pictures on the server, and so does removing one from a draft that was uploaded already.
   The app cannot delete them there.
+
 ### Profile and relays
 
 - **Edit profile**, a button on the account's own profile, opens a sheet with the name, a text about the account, the
@@ -315,7 +346,7 @@ The first thing after the first release. An account opened with an npub stays re
 - An address that was typed and not added yet is added by Save.
 - Changed relays that are not saved yet stay when another tab or the Settings tab is tapped. Leaving the account or
   closing the app loses them.
-- A read-only account sees its relays and cannot change them; "Edit profile" says that the key is missing.
+- A read-only account sees its relays and cannot change them; "Edit profile" says that a key or a signer is missing.
 
 ## Mutes
 
@@ -345,7 +376,9 @@ The first thing after the first release. An account opened with an npub stays re
 - A quote card of a muted post says "Muted". In a conversation and on a muted person's own profile a muted post is one
   line, which a tap opens. A post opened by name always shows.
 - The list from other apps is read at launch and at a pull. Its private part needs the account's key: without it, and on
-  a locked device until it is unlocked, only the public part counts, and Settings say so.
+  a locked device until it is unlocked, only the public part counts, and Settings say so. A remote signer is asked to
+  decrypt it, one question at a time; until it has, the same holds. After a no, or no answer, it is asked again at the
+  next launch or pull; when it could not be reached, also when the app comes to the front.
 - Somebody that list mutes cannot be unmuted here. The app says so.
 - Posts muted for anything but their author still count in the unread pill until they are loaded.
 - A gap marker counts muted people like everybody else, so a tap on one can bring nothing to see.
@@ -454,13 +487,74 @@ The first thing after the first release. An account opened with an npub stays re
   an answer nothing is changed. The app adds up to three.
 - Files, reactions to messages, editing, messages that disappear and notifications are not there yet.
 
+## Search and hashtags
+
+- A tab with a field at the top. What is typed decides what happens:
+  - an `npub`, `nprofile`, `note` or `nevent` (also after `nostr:`) opens that profile or post, a NIP-05 address the
+    profile of the person it names;
+  - `#word` opens the hashtag's list;
+  - anything else shows people first, then posts.
+- **People** are found at once and without a network, by name, display name and NIP-05 address among the profiles on this
+  device. Those the account follows come first; when the tab shows, the profiles of theirs that the device lacks are
+  fetched in the background, and a search takes them in as they come.
+- **Posts on this device** are those whose text has all the words, without regard to case, newest first.
+- **Relays** get the words only when the reader asks: with "Search on relays" or the keyboard's search key, never while
+  typing. The screen says which relays they go to. Asked are those of the account's own search list (NIP-51, kind 10007),
+  else those of its read relays that say they search (NIP-50). With none, the screen says so and takes the address of one,
+  which is kept with the account's settings on this device. The app presets no relay for it.
+- What relays find is listed below what the device has, each relay's in its order; what comes later comes at the end. It
+  is there as long as the search is.
+- A private key, an encrypted one too, or a piece of one is refused: it leaves the field at once and is looked for
+  nowhere.
+- **A tap on a hashtag** in a post opens the list of the posts that have it, on the same tab. It is an ordinary list (see
+  "Every other list") of what the account's own read relays have, by anyone. Up to 8 are asked, or 3 on mobile data.
+- What is muted is left out of both.
+
+**Chosen here:**
+
+- An address that names a person or a post opens it as soon as it is whole. `#word` and a NIP-05 address wait for the
+  search key or a tap on the row that says what it opens, since they can go on, and an address is asked from its domain.
+- Each word may be part of a longer one, since many scripts write none apart. For posts only the text is searched, not
+  the author or the tags. Five people show, up to 50 on a tap, and 20 posts at a time.
+- All stored posts are read for a search, without an index: among 100,000 the first posts found show at once, and it takes
+  about 1.5 seconds on a Mac to say that none has the words. What relays find does not wait for that.
+- The profiles of the people followed are asked for from the relays Home reads them from, 50 people at a time and once
+  each time the sync starts. Who is not found is found once a post of theirs was seen.
+- A NIP-05 address beside a name found has no badge: it is what that person says of themselves. "Following" marks the one
+  the account follows, whoever else took the name.
+- A relay entered on this device goes before the read relays that say they search. Up to three relays are asked, two on
+  mobile data, each once for one answer. The private part of the search list is not read.
+- 64 hexadecimal digits in a row may be a private key as well as a public one. They are looked for on this device and sent
+  to no relay, whatever is typed around them: such a text is no hashtag and no address.
+- A relay that refuses a search, or wants to know who asks, is still read for everything else. Of a search it may send as
+  many posts as were asked for; more are dropped.
+- The address of a relay for searches starts with `wss://`, as for the account's own relays. A private key typed there
+  leaves the field too.
+- A post found in both places is listed once, where it showed first. A mute dims what is listed; the next search leaves it
+  out. A muted person can still be found by name.
+- New posts do not come into the results. The same search again finds them.
+- Hashtags are looked for in lower case, as they are to be tagged (NIP-24). A post tagged only in capitals is not found.
+- The list of a hashtag that is muted opens with its posts as single lines, as a muted person's profile does.
+- The author's deletion of a post found by its hashtag cannot be asked for: such a post stays until its deletion comes with
+  something else.
+
+## Tabs
+
+- Settings have "Tabs", a list of the tabs to drag into the wanted order. It is one order for the whole app, whatever
+  account is shown.
+- Every tab can be moved, Settings too, and none can be hidden. The order starts as Home, Mentions, Messages, Search,
+  Profile, Settings.
+
+**Chosen here:** the app opens on Home wherever Home stands. A tab that comes with a later version takes its default place
+in an order made before.
+
 ## After the first release
 
 In this order unless daily use says otherwise. Each starts from a short look at what the owner wants then.
 
 1. **Writing**, above. All of it is there.
-2. **Tabs the user can reorder** (DMs and Search join them).
-3. **NIP-46 signing**, **direct messages** (NIP-17, above, without files and reactions), **zaps** (NIP-57, NIP-47).
+2. **Search, hashtags and tabs the user can reorder**, above.
+3. **Direct messages** (NIP-17, above, without files and reactions), **zaps** (NIP-57, NIP-47).
 4. **Timelines the user defines:** hashtag, search, media only, links only, reposts only, someone else's Home; later a
    query language and columns.
 5. **Own relays only**, a mode that reads everything from the account's own relays and nothing else.

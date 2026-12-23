@@ -24,18 +24,7 @@ struct ProfileView: View {
       }
     }
     .overlay(alignment: .bottom) {
-      if let problem = model.problem {
-        Label(problem, systemImage: "exclamationmark.triangle")
-          .font(.callout)
-          .lineLimit(2)
-          .padding(.horizontal, 14)
-          .padding(.vertical, 10)
-          .frame(maxWidth: .infinity, alignment: .leading)
-          .background(.thickMaterial, in: .rect(cornerRadius: 12))
-          .padding(.horizontal, 12)
-          .padding(.bottom, 8)
-          .accessibilityIdentifier("profile.problem")
-      }
+      if let problem = model.problem { ListProblemLabel(problem).accessibilityIdentifier("profile.problem") }
     }
     // A tap on the author shown here opens nothing more.
     .environment(
@@ -47,35 +36,35 @@ struct ProfileView: View {
     .navigationTitle("Profile")
     .navigationBarTitleDisplayMode(.inline)
     .toolbar {
-      if let writer, writer.account != model.author {
-        ToolbarItem(placement: .topBarTrailing) { menu(writer) }
+      if let writer, let author = model.author, writer.account != author {
+        ToolbarItem(placement: .topBarTrailing) { menu(of: author, writer) }
       }
     }
     .onAppear { model.appeared() }
     .onDisappear { model.disappeared() }
   }
 
-  private func menu(_ writer: AccountWriter) -> some View {
-    let isMuted = writer.mutes.isMuted(model.author)
+  private func menu(of author: PublicKey, _ writer: AccountWriter) -> some View {
+    let isMuted = writer.mutes.isMuted(author)
     return Menu("More", systemImage: "ellipsis") {
       if writer.canWrite, let openConversation {
         Button("Message", systemImage: "envelope") {
-          openConversation.handler(Conversation([model.author], without: writer.account))
+          openConversation.handler(Conversation([author], without: writer.account))
         }
         .accessibilityIdentifier("profile.message")
       }
       Button(
         isMuted ? "Unmute this person" : "Mute this person", systemImage: isMuted ? "speaker.wave.2" : "speaker.slash"
-      ) { writer.mutes.tapped(model.author, name: name) }
+      ) { writer.mutes.tapped(author, name: name(of: author)) }
     }
     .accessibilityIdentifier("profile.menu")
   }
 
   /// The name the header shows. Read at the tap: the profile may arrive after the menu was made.
-  private var name: String {
+  private func name(of author: PublicKey) -> String {
     let row = model.shown?.row(ProfileListState.headerRowID)
     guard case .profileHeader(let shown) = row?.content, let name = shown.header.profile?.name else {
-      return HomeKeyLabel.short(model.author)
+      return HomeKeyLabel.short(author)
     }
     return NotSentSection.line(name)
   }
