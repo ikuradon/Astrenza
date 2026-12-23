@@ -138,3 +138,14 @@ extension FakeSync {
     }
   }
 }
+
+extension FakeSync {
+  var signingAccount: PublicKey? { signer?.publicKey }
+
+  func newest(_ record: AccountRecord) -> NewestRecord {
+    asked.insert(record)
+    return newestRecords[record] ?? .unknown(silent: [])
+  }
+
+  func setNewest(_ record: AccountRecord, _ answer: NewestRecord) { newestRecords[record] = answer }
+}

@@ -57,9 +57,9 @@ actor FakeSync: AccountSync {
   var ownRelays = [pageRelay]
 
   /// What the relays say the account's newest profile, follow list and relay list are.
-  private var newestRecords: [AccountRecord: NewestRecord] = [:]
+  var newestRecords: [AccountRecord: NewestRecord] = [:]
 
-  private(set) var asked: Set<AccountRecord> = []
+  var asked: Set<AccountRecord> = []
 
   /// The timelines with posts of their own opened, in order.
   var opened: [FakeOwnTimeline] = []
@@ -373,17 +373,6 @@ extension FakeSync {
   }
 
   func count(_ call: String) -> Int { calls.filter { $0 == call }.count }
-}
-
-extension FakeSync {
-  var signingAccount: PublicKey? { signer?.publicKey }
-
-  func newest(_ record: AccountRecord) -> NewestRecord {
-    asked.insert(record)
-    return newestRecords[record] ?? .unknown(silent: [])
-  }
-
-  func setNewest(_ record: AccountRecord, _ answer: NewestRecord) { newestRecords[record] = answer }
 }
 
 /// A `states()` consumer: the newest state it has not taken, and its request for the next one while it waits.
