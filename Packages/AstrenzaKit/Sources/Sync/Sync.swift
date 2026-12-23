@@ -79,6 +79,8 @@ public actor Sync {
   let environment: SyncEnvironment
   let pool: RelayPool
   let writer: StoreWriter
+  /// Which relays may be read (`Sync+Reads`).
+  let readGate: ReadGate
   var store: GRDBStore { environment.store }
   var timers: HostedTimerDriver<TimerKey>
 
@@ -212,13 +214,15 @@ public actor Sync {
     var configuration = RelayPoolConfiguration(seed: seed)
     configuration.sessionLimits = Self.sessionLimits(settings)
     let output = PoolOutputForwarder()
-    pool = RelayPool(
-      configuration: configuration,
-      environment: RelayPoolEnvironment(
-        transport: environment.transport, informationFetcher: environment.informationFetcher,
-        timerHost: environment.timerHost, monotonicClock: environment.monotonicClock,
-        wallClock: environment.wallClock, output: output, eventStore: writer,
-        learnedLimits: environment.learnedLimits ?? StoredLearnedLimits(store: environment.store)))
+    let readGate = ReadGate(ReadRule(mode: syncConfig.mode, account: account))
+    self.readGate = readGate
+    var poolEnvironment = RelayPoolEnvironment(
+      transport: environment.transport, informationFetcher: environment.informationFetcher,
+      timerHost: environment.timerHost, monotonicClock: environment.monotonicClock,
+      wallClock: environment.wallClock, output: output, eventStore: writer,
+      learnedLimits: environment.learnedLimits ?? StoredLearnedLimits(store: environment.store))
+    poolEnvironment.mayRead = { readGate.rule.allows($1, on: $0) }
+    pool = RelayPool(configuration: configuration, environment: poolEnvironment)
     let forwarder = WakeForwarder<TimerKey>()
     timers = HostedTimerDriver(host: environment.timerHost, clock: environment.monotonicClock) {
       await forwarder.wake($0, $1)

@@ -135,6 +135,20 @@ struct MessagesModelTests {
     #expect(page?.messages.map(\.isOld) == [true, true, false])
   }
 
+  /// "My relays only": the relays the account only writes to are not read, also not for its own old messages.
+  @Test func withMyRelaysOnlyTheWriteRelaysAreNotAsked() async throws {
+    let world = try World()
+    var settings = SyncSettings()
+    settings.mode = .ownRelays
+    try await world.session.apply(settings)
+    let sync = try await world.launch()
+    let task = await world.running(sync)
+    defer { task.cancel() }
+    let old = await sync.queries.map(\.spec).filter { $0.kinds == [4] }
+    #expect(Set(old.compactMap { $0.relays?.first }) == [World.reads])
+    #expect(old.contains { $0.authors == [world.me.publicKey] })
+  }
+
   /// Older ones come stretch by stretch, down to the first.
   @Test func olderMessagesLoadUntilThereIsNone() async throws {
     let world = try World()

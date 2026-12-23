@@ -62,6 +62,8 @@ final class ResolverDisplay {
   /// box), and a link card's page waits for a tap on the card. A tap's load goes to the row's list
   /// (`TimelineRowActions`).
   var mobileData = false
+  /// The account shown reads its own relays only: what was not found was asked nowhere else, and its place says so.
+  var ownRelaysOnly = false
 
   /// The avatars that could not be loaded, those mobile data mode holds back, and the people a relay has no profile of.
   private var failed: Set<String> = []

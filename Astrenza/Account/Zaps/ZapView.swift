@@ -75,8 +75,7 @@ struct ZapView: View {
     case .noAddress:
       Section {
         Label(
-          "\(model.name) has no lightning address in their profile, so there is nowhere to send a zap.",
-          systemImage: "bolt.slash"
+          model.missingAddress(ownRelaysOnly: ResolverDisplay.shared.ownRelaysOnly), systemImage: "bolt.slash"
         )
         .foregroundStyle(.secondary)
         .accessibilityIdentifier("zap.noAddress")

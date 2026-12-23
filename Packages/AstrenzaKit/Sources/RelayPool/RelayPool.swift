@@ -185,10 +185,11 @@ public actor RelayPool {
     return slots.values.count { $0.role != .discovery } < budget
   }
 
-  /// Submits a request; false when the session is not open.
+  /// Submits a request; false when the session is not open, or when the pool may not send it there
+  /// (`RelayPoolEnvironment.mayRead`).
   @discardableResult
   public func submit(_ spec: RequestSpec, to key: SessionKey) -> Bool {
-    guard slots[key] != nil else { return false }
+    guard slots[key] != nil, environment.mayRead?(key.relay, spec.filters) ?? true else { return false }
     feed(.submit(spec), to: key)
     return true
   }

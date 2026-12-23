@@ -43,12 +43,18 @@
     }
 
     static let follows = (2...121).map(key)
+    /// Nothing of them is on the account's own relays: one has a profile here, one has none.
+    static let unseenFollows = [key(5), key(90)]
 
-    static func home(_ state: inout SyncState, now: Date) {
+    static func home(_ state: inout SyncState, now: Date, readsOwnRelays: Bool = false) {
       var plan = OutboxPlan()
       plan.follows = follows
       plan.relays = Array(relays.prefix(2))
-      for (offset, author) in follows.enumerated() {
+      if readsOwnRelays { plan.mode = .ownRelays }
+      for (offset, author) in follows.enumerated() where readsOwnRelays {
+        plan.authorsByRelay[relays[offset % 2], default: []].append(author)
+      }
+      for (offset, author) in follows.enumerated() where !readsOwnRelays {
         switch offset {
         case 0..<3: plan.unrouted[author] = .noRoute
         case 3..<8: plan.unrouted[author] = .outsideBudget

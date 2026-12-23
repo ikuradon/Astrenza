@@ -65,10 +65,12 @@ public struct ProfileLookups: Hashable, Sendable {
     _ authors: [PublicKey], plan: OutboxPlan?, ownReadRelays: [RelayURL], open: Set<RelayURL>
   ) -> [(relay: RelayURL, authors: [PublicKey])] {
     let own = RouteDiscovery.unique(ownReadRelays).filter { open.contains($0) && !BootstrapRelays.isIndex($0) }
+    // The own relays hold different people, and nobody else is asked: what only one of them has would never show.
+    let limit = plan?.mode == .ownRelays ? QueryPlanner.ownRelayLimit : relaysPerAuthor
     var byRelay: [RelayURL: Set<PublicKey>] = [:]
     for author in authors {
       let routed = (plan?.relaysByAuthor[author] ?? []).filter { open.contains($0) && !BootstrapRelays.isIndex($0) }
-      for relay in (routed.isEmpty ? own : routed).prefix(relaysPerAuthor) {
+      for relay in (routed.isEmpty ? own : routed).prefix(limit) {
         byRelay[relay, default: []].insert(author)
       }
     }

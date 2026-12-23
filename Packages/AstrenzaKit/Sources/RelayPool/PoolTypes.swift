@@ -238,6 +238,9 @@ public struct RelayPoolEnvironment: Sendable {
   public var output: any RelayPoolOutput
   public var eventStore: (any PoolEventStore)?
   public var learnedLimits: (any LearnedLimitsPersistence)?
+  /// Asked for every request before it goes to a session: one it refuses is never sent (`RelayPool.submit`). What is
+  /// published is no request.
+  public var mayRead: (@Sendable (RelayURL, [Filter]) -> Bool)?
 
   public init(
     transport: any WebSocketTransport, informationFetcher: any RelayInformationFetcher, timerHost: any TimerHost,

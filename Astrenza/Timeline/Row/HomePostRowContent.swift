@@ -33,7 +33,9 @@ struct HomePostRowContent: View {
           HomePostBlock(post: target, row: post.id)
         } else {
           HomeRepostPlaceholder(
-            content: .repost(post, targetAuthor: targetAuthor, mobileData: ResolverDisplay.shared.mobileData))
+            content: .repost(
+              post, targetAuthor: targetAuthor, mobileData: ResolverDisplay.shared.mobileData,
+              ownRelaysOnly: ResolverDisplay.shared.ownRelaysOnly))
         }
         if let more = post.morePins, more > 0 { HomeMorePins(count: more) }
       }

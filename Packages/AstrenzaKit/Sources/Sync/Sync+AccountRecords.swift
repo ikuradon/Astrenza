@@ -31,6 +31,9 @@ extension Sync {
   /// answers would say nothing about it. At least half of the write relays asked first must answer (a relay list has
   /// another way, `relayListElsewhere`); to say that there is none, every write relay and every index relay. A silent
   /// relay takes the query layer's time limit.
+  ///
+  /// "My relays only" changes nothing here: this look belongs to writing. The change goes to the index relays with a
+  /// newer date, so whatever another app told them or the write relays has to be in it.
   public func newest(_ record: AccountRecord) async -> NewestRecord {
     let own = writeRelays()
     let first = own.isEmpty ? BootstrapRelays.fallback(settings.bootstrap) : Array(own.prefix(Self.recordRelays))
@@ -103,18 +106,22 @@ extension Sync {
     QuerySpec(authors: [account], kinds: [record.rawValue], until: unixNow + Self.recordLead, recordsCoverage: false)
   }
 
-  /// Asks these relays. Returns those that did not answer; nil when nothing was asked, or when an answer could not be
-  /// stored: the event this device would go on from is not the newest then.
+  /// Asks these relays. Returns those that did not answer, one that may not be asked for this among them; nil when
+  /// nothing was asked, or when an answer could not be stored: the event this device would go on from is not the newest
+  /// then.
   func silentRelays(among relays: [RelayURL], for spec: QuerySpec) async -> [RelayURL]? {
     var spec = spec
     spec.relays = relays
+    spec = allowed(spec)
+    let refused = Set(relays).subtracting(spec.relays ?? [])
     var end: QueryEnd?
     for await case .ended(let value) in await query(spec, readsLocal: false) {
       end = value
       break
     }
-    guard case .partial(let reasons) = end else { return end == nil ? nil : [] }
-    var silent: Set<RelayURL> = []
+    guard let end else { return nil }
+    var silent = refused
+    let reasons = if case .partial(let reasons) = end { reasons } else { [QueryPartialReason]() }
     for reason in reasons {
       switch reason {
       case .stopped(let relay, _): silent.insert(relay)
@@ -153,7 +160,7 @@ extension Sync {
     if entry.event.kind == MessageRoutes.wrapKind { return plannedMessageRelays(of: entry) }
     return PublishPlanner.relays(
       for: entry.event, lists: storedLists(of: [account] + PublishPlanner.people(of: entry.event)),
-      keeping: entry.relays.map(\.relay), indexes: indexRelays)
+      keeping: entry.relays.map(\.relay), indexes: indexRelays, takesHints: readRule.mode == .outbox)
   }
 
   /// After a new relay list was stored, the account's profile and follow list go to the write relays it added, as they

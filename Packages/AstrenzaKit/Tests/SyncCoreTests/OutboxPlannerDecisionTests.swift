@@ -149,25 +149,23 @@ struct OutboxPlannerDecisionTests {
     #expect(report.listed == [Planner.authors[0]: .unreachable, Planner.authors[1]: .cannotServe])
   }
 
-  // MARK: - Degraded relays: their authors are unreachable for now, not outside the mode or the budget
+  // MARK: - Degraded relays: their authors are unreachable for now, not outside the budget
 
-  @Test func ownRelaysModeListsAuthorsOnADegradedOwnRelayAsUnreachable() {
-    let routes = Planner.routes([0: [0], 1: [1], 2: [5]])
+  /// While one own relay runs, everybody is read there; with none, all of them wait for one.
+  @Test func ownRelaysModeListsAuthorsAsUnreachableOnceEveryOwnRelayIsDegraded() {
     let own = [Planner.relay(0), Planner.relay(1)]
+    let routes = Planner.routes([0: [0, 1], 1: [0, 1], 2: [0, 1]])
+    let follows = Array(Planner.authors[0..<3])
     for degraded in [Set([Planner.relay(0)]), Set(own)] {
       let plan = OutboxPlanner.plan(
         OutboxRequest(
-          follows: Array(Planner.authors[0..<3]), routes: routes, ownReadRelays: own, budget: 8, mode: .ownRelays,
-          unavailable: degraded))
-      #expect(plan.unrouted[Planner.authors[0]] == .unreachable, "\(degraded.count) degraded")
-      #expect(plan.unrouted[Planner.authors[2]] == .outsideMode, "not on an own relay at all")
-      #expect(plan.unrouted[Planner.authors[1]] == (degraded.count == 2 ? .unreachable : nil))
+          follows: follows, routes: routes, ownReadRelays: own, budget: 8, mode: .ownRelays, unavailable: degraded))
+      let allDown = degraded.count == 2
+      #expect(plan.unrouted == (allDown ? Dictionary(uniqueKeysWithValues: follows.map { ($0, .unreachable) }) : [:]))
       let report = GapReport.compute(
         plan: plan, routes: routes, coverage: CoverageSnapshot(kinds: [1, 6]), window: 100...200)
-      #expect(report.unreachable[Planner.authors[0]] == [100...200], "kept for when a relay connects")
-      #expect(report.listed[Planner.authors[0]] == .unreachable)
-      #expect(report.listed[Planner.authors[2]] == .outsideMode)
-      #expect(report.rows == (degraded.count == 2 ? [] : [100...200]), "author 1 keeps its row while its relay runs")
+      #expect(report.unreachable[Planner.authors[0]] == (allDown ? [100...200] : nil), "kept for when one connects")
+      #expect(report.rows == (allDown ? [] : [100...200]))
     }
   }
 

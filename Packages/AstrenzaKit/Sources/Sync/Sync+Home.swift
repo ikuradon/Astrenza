@@ -150,7 +150,8 @@ extension Sync {
       let query = spec.id.isQuery
       let opened =
         query
-        ? await ensureQuerySession(relay) : await ensureHomeSession(relay, role: sessions[relay] ?? role(of: relay))
+        ? await ensureQuerySession(relay, for: .request(spec.filters))
+        : await ensureHomeSession(relay, role: sessions[relay] ?? role(of: relay))
       guard opened, await pool.submit(spec, to: key(relay)) else {
         // No session there (the session limits refused it): the request ends at once as refused.
         let outcome = RequestOutcome(ends: spec.filters.map { _ in .refused("no session: session limit") })
@@ -391,10 +392,4 @@ extension RequestID {
   /// The discovery machine numbers its requests `discovery-n`; the sync machine's, the profile and note lookups' and the
   /// author pages' never start so.
   var isDiscovery: Bool { raw.hasPrefix("discovery-") }
-}
-
-extension Sync.Work {
-  var isCoverageRecorded: Bool {
-    if case .sync(.coverageRecorded) = self { true } else { false }
-  }
 }
