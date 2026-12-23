@@ -92,6 +92,8 @@ public struct HomeRangeCountRequest: Hashable, Sendable {
   public let range: HomeUnreadRange
   /// Which request this is, so an answer that a newer request overtook is dropped.
   public let number: Int
+  /// The posts the store counts in the range that the list left out for a mute.
+  var leftOut = 0
 
   public init(range: HomeUnreadRange, number: Int) {
     self.range = range

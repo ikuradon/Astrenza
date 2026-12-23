@@ -26,6 +26,8 @@ struct HomeEndState {
   var readFailure: String?
   /// The slice that runs, since when, and whether what it brought so far shows already.
   var slice: Slice?
+  /// The last slice, until the posts it brought were read.
+  var ended: Ended?
   /// The posts the last tap still asks for: it goes on, on mobile data too, until they came or the end stopped.
   var wanted = 0
   /// The next slice the relays may be asked for takes the posts missing at the end along: the first one, and the first
@@ -42,6 +44,14 @@ struct HomeEndState {
     /// It takes posts missing above it along.
     let takesMissing: Bool
     var shows = false
+  }
+
+  /// A slice that ended, with where the end stood before it.
+  struct Ended {
+    let result: EndSliceResult
+    let loader: EndLoader
+    var wanted: Int
+    let takesMissing: Bool
   }
 
   /// The loads start when this many screens or less are left below the reader.
@@ -112,6 +122,7 @@ extension HomeTimelineSource {
     guard let state = end, endRow(state).isTappable else { return }
     end?.readFailure = nil
     end?.wanted = HomeEndState.tapPosts
+    end?.ended?.wanted = HomeEndState.tapPosts
     end?.takesMissing = true
   }
 
@@ -137,7 +148,8 @@ extension HomeTimelineSource {
       end?.slice?.shows = true
       return lowerEnd(to: slice.request.through - slice.request.span)
     }
-    askOlder(state)
+    countShown()
+    if let counted = end { askOlder(counted) }
   }
 
   /// Whether the reader is close enough to `row`, or past it, for what belongs there to load.
@@ -190,7 +202,7 @@ extension HomeTimelineSource {
     guard end?.reading == request.number else { return }
     end?.reading = nil
     var update = materializer.applyRead(
-      of: .tail, page: page.events, context: page.context, reachedEnd: page.reachedEnd, muted: page.muted.ids)
+      of: .tail, page: page.events, context: page.context, reachedEnd: page.reachedEnd, muted: ruling(page.muted))
     (update.appended, update.loaded) = (update.loaded, [])
     if !update.isEmpty { pending.append(update) }
     check(page.muted)
@@ -219,16 +231,36 @@ extension HomeTimelineSource {
       let left = until.milliseconds - result.endedAt.milliseconds
       ended.outcome = .waitingForBackoff(until: Self.instant(currentTime + Double(max(0, left)) / 1000))
     }
-    var loader = state.loader
-    loader.ended(ended, posts: result.posts)
-    end?.loader = loader
+    let last = HomeEndState.Ended(
+      result: ended, loader: state.loader, wanted: state.wanted, takesMissing: slice.takesMissing)
+    goOn(from: last, posts: result.posts)
+    if case .answered = result.outcome { end?.ended = last }
     if let down = result.askedDownTo {
       lowerEnd(to: down)
       if slice.mayAsk { end?.takesMissing = false }
     }
+  }
+
+  /// Where the end stands after a slice with `posts` posts.
+  private func goOn(from last: HomeEndState.Ended, posts: Int) {
+    var loader = last.loader
+    loader.ended(last.result, posts: posts)
+    end?.loader = loader
     // A slice that takes missing posts along holds posts already shown, so its count says nothing about the tap's.
-    let brought = slice.takesMissing ? 0 : result.posts
-    end?.wanted = loader.state == .idle ? max(0, state.wanted - brought) : 0
+    end?.wanted = loader.state == .idle ? max(0, last.wanted - (last.takesMissing ? 0 : posts)) : 0
+  }
+
+  /// The posts of the last slice were read: from here on those the list left out for a mute do not count, or an end
+  /// with only muted posts below it would load on and on, and a tap would bring nothing. The sync cannot tell, since it
+  /// knows no mutes, and its count stops at a few, so what the list took counts when that is more.
+  private func countShown() {
+    guard let last = end?.ended else { return }
+    end?.ended = nil
+    let slice = last.result.slice
+    let hidden = materializer.hidden.values.count { slice.contains($0.order.createdAt) }
+    guard hidden > 0 else { return }
+    let shown = materializer.order.count { slice.contains($0.createdAt) }
+    goOn(from: last, posts: max(shown, last.result.posts - hidden))
   }
 
   private static func instant(_ seconds: Double) -> Instant { Instant(milliseconds: Int64(seconds * 1000)) }

@@ -236,6 +236,16 @@ struct ProfileSourceTests {
     let (other, _) = list(muting: bob)
     #expect(other.rowIDs == [header] + ids([post]) + [end])
   }
+
+  @Test func theOlderPostsOfAPersonMutedOnTheirProfileAreOneLineEach() {
+    let (source, recorder) = makeSource([Fix.event(alice, 200)])
+    let rules = MuteRules([MuteItem(kind: .person, value: alice.hex)], account: nil, at: 0, version: 1)
+    source.setMutes(rules)
+    let older = Fix.event(alice, 100)
+    source.receive([older], muted: rules.verdict(on: [older]))
+    recorder.tick(source)
+    #expect(source.post(HomeTimelineSource.rowID(older.id))?.mute == .collapsed)
+  }
 }
 
 @MainActor

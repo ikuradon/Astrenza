@@ -492,7 +492,8 @@ Also adopted for the timeline: resolves (profiles, quotes, emoji), not only meas
   - a post newer than every accepted post is a top insert: compensated, held during momentum, and counted as unread. A list that follows the newest post then scrolls to it ("Following"). Only an accepted post counts, and one that a deletion removes before it shows (in an earlier tick or in the tick that would show it) is taken out of the count;
   - a post inside a stretch is an R11 late insert. Each tick it is placed below the shown row right above where its order puts it;
   - a post inside the span gets no row: it is counted with the span, whose counts are read again from the store (never incremented), and while a read of the span runs it is parked with its batch's context and joins that read when the read covered it (else the store keeps it). The span is placed first, between its read cursors: when every post the top stretch read was deleted, a post in the span is newer than every accepted post and is still the span's, not a top insert;
-  - a post older than the lowest stretch is appended while the tail is exhausted (every stored post below was read);
+  - a post older than the lowest stretch is appended while the tail is exhausted (every stored post below was read),
+    and one older than every accepted post but not than the lowest read cursor in any case: no read returns it any more;
   - the last row is the end row, one fixed height, above which older pages land as they load ("End slices"); no row cap
     closes the list.
   - **The scan row.** Between the top stretch and the lower one, one fixed-height row (the gap row's height) says "Show N more posts": N is the span's stored posts that their authors did not delete, counted with a cap ("Show 999+ more posts" past 999), and read again after every change to the span. A tap loads 100 of them from the end the row's place names (see "Gap load", "Which end"); it shows "Loading posts…", disabled, while the read runs, and a reason line, tappable again, when the store cannot be read. When nothing is left between the stretches, they merge and the row leaves in the batch of the last load (or, after a recount of 0, like a late removal). An older-end load also moves a gap row clipped right above the row into its posts when it reaches that gap's oldest end (see "Gaps"). An upper-half tap that nothing follows until its posts apply keeps the row right below the scan row in place (the upper-half exception, "Gap load", "Anchoring"). The scan row is not one of the sync's gaps either: its posts are stored and covered.
@@ -1417,7 +1418,9 @@ covered and answered without a request.
 - **The empty run.** An asked slice that holds no post adds its length, holes or not (an author whose only relay is
   dead leaves a hole in every slice, so a rule that left such slices out would never stop); a slice with a post ends
   the run. A day of it stops the loader: "No posts found back to" the position, with "Some relays did not answer"
-  when a slice of the run had a hole; a tap asks the next slice, and one with posts lets it go on by itself.
+  when a slice of the run had a hole; a tap asks the next slice, and one with posts lets it go on by itself. A post
+  the list leaves out for a mute is no post here, nor one of those a tap asks for: the sync counts them, since it knows
+  no mutes, so the list counts again once it read the slice.
 - **After a relaunch** the asked slices are gone. A hole a failed relay left keeps its author's coverage below it, so
   the end asks for that time again when it reaches it.
 - **Checks.** Machine tests over a driver with time as input, each rule with a mutant that must fail it

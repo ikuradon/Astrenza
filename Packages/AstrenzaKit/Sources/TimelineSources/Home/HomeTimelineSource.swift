@@ -213,7 +213,7 @@ public final class HomeTimelineSource: TimelineSource {
   /// `muted`: the verdict on all of them. Its rows apply in the next tick, appended to the empty list.
   public func start(_ events: [Event], context: [Event] = [], cut: Bool, muted: HomeMuteVerdict? = nil) {
     var update = HomeUpdate()
-    update.appended = materializer.start(events, context: context, cut: cut, muted: muted?.ids ?? []).compactMap {
+    update.appended = materializer.start(events, context: context, cut: cut, muted: ruling(muted)).compactMap {
       if case .post(let id) = $0 { return id }
       return nil
     }
@@ -229,7 +229,7 @@ public final class HomeTimelineSource: TimelineSource {
   /// can be muted.
   public func receive(_ events: [Event], context: [Event] = [], muted: HomeMuteVerdict? = nil) {
     if hasHeader { ingestHeader(context + events) }
-    let update = materializer.ingest(events, context: context, muted: muted?.ids ?? [])
+    let update = materializer.ingest(events, context: context, muted: ruling(muted))
     // A batch that touched the span changes no row, but the span's counts are read again.
     if update.spanTouched { spanTouched() }
     if touchesRange(events) { unread.rangeTouched() }
