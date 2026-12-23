@@ -34,3 +34,21 @@ extension SyncMachine {
     Set(routes.values.flatMap(\.relays)).union(ownReadRelays).union(coverage.ranges.keys)
   }
 }
+
+/// What a newer discovery result gives the running home sync (`SyncInput.routesChanged`).
+public struct SyncRoutes: Hashable, Sendable {
+  public var follows: [PublicKey]
+  public var routes: [PublicKey: AuthorRoute]
+  public var ownReadRelays: [RelayURL]
+  /// The stored coverage of the relays the sync did not read before: they resume from it, as at the start.
+  public var coverage: CoverageSnapshot
+
+  public init(
+    follows: [PublicKey], routes: [PublicKey: AuthorRoute], ownReadRelays: [RelayURL], coverage: CoverageSnapshot
+  ) {
+    self.follows = follows
+    self.routes = routes
+    self.ownReadRelays = ownReadRelays
+    self.coverage = coverage
+  }
+}

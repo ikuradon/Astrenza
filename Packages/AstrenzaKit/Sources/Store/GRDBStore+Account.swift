@@ -222,4 +222,11 @@ extension GRDBStore {
         db, sql: "SELECT value FROM account_settings WHERE account = ? AND name = ?", arguments: [account.hex, name])
     }
   }
+
+  public func removeAccountSettings(name: String, account: PublicKey) throws {
+    try database.write { db in
+      try db.execute(
+        sql: "DELETE FROM account_settings WHERE account = ? AND name = ?", arguments: [account.hex, name])
+    }
+  }
 }

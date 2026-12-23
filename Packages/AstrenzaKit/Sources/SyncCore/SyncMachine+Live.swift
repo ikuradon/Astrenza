@@ -139,6 +139,11 @@ extension SyncMachine {
     statuses[relay]?.limits.maxSubscriptions ?? RelayInformation.defaultMaxSubscriptions
   }
 
+  /// The subscriptions the relay's live stream takes.
+  public func liveRequests(on relay: RelayURL) -> Int {
+    relays[relay].map { $0.live == nil ? 0 : $0.liveREQs } ?? 0
+  }
+
   /// The REQs a filter goes out as on the relay (chunked by its limits, home kind classes split).
   func reqCount(_ filter: Filter, on relay: RelayURL) -> Int {
     let status = statuses[relay]
@@ -158,6 +163,6 @@ extension SyncMachine {
 
   mutating func newRequestID(_ kind: String) -> RequestID {
     nextRequest += 1
-    return RequestID("sync-\(kind)-\(nextRequest)")
+    return RequestID("\(config.requestPrefix)-\(kind)-\(nextRequest)")
   }
 }

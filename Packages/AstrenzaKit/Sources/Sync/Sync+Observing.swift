@@ -30,17 +30,28 @@ extension Sync {
 
   func publish() {
     if let machine {
-      let report = machine.homeGaps(unixNow: unixNow)
-      state.gaps = report.rows
-      state.authorsWithGaps = report.missing.count
-      state.unreachableGaps = report.unreachableRanges
-      state.homeFloor = machine.homeFloor
-      state.meteredPath = machine.meteredPath
+      state.follow(machine, unixNow: unixNow)
       showDegraded(machine)
+    } else {
+      (state.resuming, state.fillingGap) = (false, false)
     }
-    state.resuming = machine?.isResuming ?? false
-    state.fillingGap = machine?.isFillingGap ?? false
     for continuation in subscribers.values { continuation.yield(state) }
+    publishSide()
     wakeRefreshWaiters()
+  }
+}
+
+extension SyncState {
+  /// What the timeline of `machine` shows of it.
+  mutating func follow(_ machine: SyncMachine, unixNow: Int64) {
+    let report = machine.homeGaps(unixNow: unixNow)
+    gaps = report.rows
+    authorsWithGaps = report.missing.count
+    unreachableGaps = report.unreachableRanges
+    homeFloor = machine.homeFloor
+    meteredPath = machine.meteredPath
+    paused = machine.pathAvailable ? (machine.foreground ? nil : .background) : .networkPathDown
+    resuming = machine.isResuming
+    fillingGap = machine.isFillingGap
   }
 }

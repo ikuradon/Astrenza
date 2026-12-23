@@ -35,12 +35,15 @@ import SyncCore
 ///   them (`Sync+Queries`).
 /// - By-id lookups of quoted and reposted notes (`lookUpNotes`) use query sessions and never reach the sync machine:
 ///   nothing is paged, and no filter shape or coverage is recorded for them (`Sync+Notes`).
+/// - A timeline in Home's place whose posts are not Home's has a machine of its own over the same sessions, store and
+///   queue (`Sync+Side`).
 /// - What the account wrote is stored first and sent by the outbox machine, on open sessions or on temporary ones as
 ///   queries open them (`Sync+Outbox`).
 public actor Sync {
   enum Work: Sendable {
     case pool([PoolEvent])
     case sync(SyncInput)
+    case side(SideWork)
     case discovery(DiscoveryMachine.Input)
     case timer(TimerKey, TimerToken)
     case discoveryStep(DiscoveryStep)
@@ -59,12 +62,15 @@ public actor Sync {
     case launch
     /// Pull to refresh: a background discovery when the last one finished long enough ago.
     case ifDue
+    /// The same for the person whose Home a timeline shows.
+    case personIfDue
     /// Discovery fetches that waited for a socket go out (a session closed under others).
     case placeWaiting
   }
 
   enum TimerKey: Hashable, Sendable {
     case sync(SyncTimer)
+    case side(SyncTimer)
     case discovery
     case profileLookup(Int)
     /// The deadline of a by-id lookup's wave.
@@ -85,7 +91,12 @@ public actor Sync {
   /// Created with the shell, so queries run before the home sync starts (`.start` makes it the home sync); `nil` after
   /// `stop()`.
   var machine: SyncMachine?
+  /// The timeline shown in Home's place whose posts are not Home's (`Sync+Side`).
+  var side: SideSync?
+  var sides = SideNumbers()
   var discovery: DiscoveryMachine?
+  /// Whom the discovery running now is for, when it is not the account (`TimelineSubject.home`).
+  var discoveryPerson: PublicKey?
   /// The result the home sync reads: the stored snapshot's, or the last discovery's.
   public internal(set) var discoveryResult: DiscoveryResult?
   /// The discovery running now runs in the background: a result is in use, and stays until it finished.
@@ -118,6 +129,8 @@ public actor Sync {
   /// The user's AUTH answers by relay, once read from the store (`Sync+Auth`).
   var authAnswers: [RelayURL: AuthAnswer]?
   var retentionPolicy: RetentionPolicy?
+  /// A pass was asked for and has not run.
+  var retentionWanted = false
   /// The machine asked for retention in the input being handled: it runs once that input's commands ran.
   var retentionDue = false
   /// The app's lifecycle and network path as last handled. A new sync machine assumes the foreground and a path, so
@@ -136,16 +149,8 @@ public actor Sync {
   var pumping = false
   var performed = 0
   var idleWaiters: [CheckedContinuation<Void, Never>] = []
-  /// Resumes asked for (`resume()`) and handled, and the `refresh()` calls waiting for theirs to end.
-  var resumesAsked = 0
-  var resumesHandled = 0
-  /// Gap fills asked for (`fillGap`) and handled; their calls wait with the `refresh()` calls.
-  var gapFillsAsked = 0
-  var gapFillsHandled = 0
-  /// The machine's number of each gap fill it took (`SyncMachine.fills`), by the call's number, until the call returns.
-  var gapFillNumbers: [Int: Int] = [:]
-  /// The `loadOlder` calls; they wait with the `refresh()` calls.
-  var endSliceCalls = EndSliceCalls()
+  /// The calls that wait for the home sync, and those waiting now.
+  var calls = SyncCalls()
   var refreshWaiters: [CheckedContinuation<Void, Never>] = []
   var tasks: [Int: Task<Void, Never>] = [:]
   var taskNumber = 0
@@ -229,12 +234,9 @@ public actor Sync {
 
   /// The socket cap and the relay budget of the settings, enforced by the pool together.
   static func sessionLimits(_ settings: SyncSettings) -> SessionLimits {
-    sessionLimits(settings, mobileData: settings.mobileData)
-  }
-
-  static func sessionLimits(_ settings: SyncSettings, mobileData: Bool) -> SessionLimits {
     SessionLimits(
-      socketCap: settings.socketCap, relayBudget: mobileData ? settings.mobileDataBudget : settings.outboxBudget)
+      socketCap: settings.socketCap,
+      relayBudget: settings.mobileData ? settings.mobileDataBudget : settings.outboxBudget)
   }
 
   // MARK: - App API
@@ -259,7 +261,7 @@ public actor Sync {
 
   /// Asks for a retention pass with this policy: it runs once no range is paging.
   public func requestRetention(_ policy: RetentionPolicy) async {
-    retentionPolicy = policy
+    (retentionPolicy, retentionWanted) = (policy, true)
     await enqueue(.sync(.requestRetention))
   }
 
@@ -274,6 +276,7 @@ public actor Sync {
     for key in timers.pendingKeys { timers.cancel(key) }
     for task in tasks.values { task.cancel() }
     machine = nil
+    dropSide()
     discovery = nil
     discoveryFetches = [:]
     waitingDiscovery = []
@@ -348,14 +351,22 @@ public actor Sync {
     case .discoveryStep(let step): await perform(step)
     case .startHome: await beginHome()
     case .sweep(let evicted, let shrunk): await sweep(evicted: evicted, shrunkCoverage: shrunk)
-    case .query(let work): await perform(work)
-    case .notes(let work): await perform(work)
-    case .outbox(let work): await perform(work)
+    case .query, .notes, .outbox, .side: await performPart(work)
     }
   }
 
-  /// A sync input: fed to the machine, and counted when it is a resume or a gap fill (with the machine's number of the
-  /// fill it took).
+  /// The work of the parts beside the home sync and discovery.
+  private func performPart(_ work: Work) async {
+    switch work {
+    case .query(let work): await perform(work)
+    case .notes(let work): await perform(work)
+    case .outbox(let work): await perform(work)
+    case .side(let work): await perform(work)
+    default: break
+    }
+  }
+
+  /// A sync input: fed to the machine, and counted for the call that waits for it.
   private func performSync(_ input: SyncInput) async {
     remember(input)
     // The background or a lost path ends a background discovery before the pool closes its sockets; it runs again
@@ -365,12 +376,7 @@ public actor Sync {
     await feedSync(input)
     await outboxFollows(input)
     await startPendingDiscovery()
-    if case .resume = input { resumesHandled += 1 }
-    if case .fillGap = input {
-      gapFillsHandled += 1
-      if let taken = machine?.fills, taken > (fills ?? 0) { gapFillNumbers[gapFillsHandled] = taken }
-    }
-    if case .loadOlder = input { endSliceCalls.noteHandled(machine?.endSlices.count) }
+    calls.noteHandled(input, fillsBefore: fills, by: machine)
   }
 
   /// Runs `body` as a tracked task, so `drain()` can wait for it.

@@ -203,7 +203,7 @@ extension Sync {
 
   /// The stored coverage of the relays a query reads, every shape, relay by relay: a relay whose coverage cannot be
   /// read starts with none, which only fetches more, and is noted.
-  private func loadShapeCoverage(_ relays: [RelayURL]) -> ShapeCoverage {
+  func loadShapeCoverage(_ relays: [RelayURL]) -> ShapeCoverage {
     var coverage = ShapeCoverage()
     for relay in Set(relays).sorted() {
       do {
@@ -262,7 +262,7 @@ extension Sync {
   /// use closes, and the lookups' requests there end unanswered (their notes fail and are asked again later). False
   /// when the cap has room (the refusal was another) or no such session is left.
   func takeLookupSocket(for relay: RelayURL) async -> Bool {
-    guard !stopped, sessions.count >= settings.socketCap,
+    guard !stopped, sessions.count >= socketCap,
       let victim = lookupOnlySessions.first(where: { $0 != relay })
     else { return false }
     await closeSession(victim)
@@ -273,16 +273,17 @@ extension Sync {
   var lookupOnlySessions: [RelayURL] {
     queryOnlySessions.filter { relay in
       noteLookups.relays.contains(relay) && !(machine?.queries.relays.contains(relay) ?? false)
-        && !outboxRelays.contains(relay)
+        && !outboxRelays.contains(relay) && !sideUses(relay)
     }
   }
 
-  /// After each input and each by-id wave: the discovery-role sessions queries or lookups used that none uses now
+  /// After each input and each by-id wave: the discovery-role sessions queries, lookups or the timeline in Home's place
+  /// used that none uses now
   /// close, unless the home plan reads the relay or discovery runs (it closes its own when it finishes). A re-role that
   /// waited for a query or a lookup runs once none uses the relay. Each call looks at what is used now, not at what
   /// left since the last call: a relay used and left between two calls would keep its re-role waiting for good.
   func releaseQuerySessions() async {
-    let used = (machine?.queries.relays ?? []).union(noteLookups.relays).union(outboxRelays)
+    let used = (machine?.queries.relays ?? []).union(noteLookups.relays).union(outboxRelays).union(sideRelays)
     for relay in queryStreams.sessions.subtracting(used).sorted() where !stopped {
       queryStreams.sessions.remove(relay)
       guard sessions[relay] == .discovery, !(machine?.plan.relays.contains(relay) ?? false), !discoveryRunning else {
@@ -293,7 +294,7 @@ extension Sync {
     if !stopped, pendingReroles.contains(where: { !queryUses($0) }) { await reroleSessions() }
   }
 
-  /// Sessions held for queries alone: the last the home sync takes a socket from.
+  /// Sessions held for queries, or the timeline in Home's place, alone: the last the home sync takes a socket from.
   var queryOnlySessions: [RelayURL] {
     queryStreams.sessions.filter { relay in
       sessions[relay] == .discovery && !(machine?.plan.relays.contains(relay) ?? false)

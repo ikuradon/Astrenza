@@ -17,65 +17,76 @@ extension Sync {
   public func loadOlder(
     through: Int64, span: Int64, tapped: Bool = false, below: TimelineCursor? = nil
   ) async -> EndSliceResult {
-    let request = EndSliceRequest(through: through, span: span, tapped: tapped)
+    await loadOlder(EndSliceRequest(through: through, span: span, tapped: tapped), below: below, in: .home)
+  }
+
+  func loadOlder(_ request: EndSliceRequest, below: TimelineCursor?, in lane: SyncLane) async -> EndSliceResult {
     let stoppedResult = EndSliceResult(slice: request.slice(unixNow: unixNow), outcome: .syncStopped)
-    guard var result = await endSlice(request) else { return stoppedResult }
-    while result.outcome == .waiting(.busy), machine?.resumeRuns == true {
-      while !stopped, machine?.resumeRuns == true {
+    guard var result = await endSlice(request, in: lane) else { return stoppedResult }
+    while result.outcome == .waiting(.busy), machine(lane)?.resumeRuns == true {
+      while runs(lane), machine(lane)?.resumeRuns == true {
         await withCheckedContinuation { refreshWaiters.append($0) }
       }
-      guard let again = await endSlice(request) else { return stoppedResult }
+      guard let again = await endSlice(request, in: lane) else { return stoppedResult }
       result = again
     }
     result.mark = await writer.markRefreshEnded()
     // The sync may have stopped while the mark was written: its slice says nothing then.
-    guard !stopped else { return stoppedResult }
-    result.posts = storedPosts(in: result.slice, below: below)
+    guard runs(lane) else { return stoppedResult }
+    result.posts = storedPosts(in: result.slice, below: below, of: lane)
     return result
   }
 
   /// Asks the machine for the slice once and waits for its end; nil when the sync stopped meanwhile.
-  private func endSlice(_ request: EndSliceRequest) async -> EndSliceResult? {
-    guard !stopped else { return nil }
-    endSliceCalls.asked += 1
-    let asked = endSliceCalls.asked
-    await enqueue(.sync(.loadOlder(request)))
-    while !stopped, endSliceResult(asked) == nil {
+  private func endSlice(_ request: EndSliceRequest, in lane: SyncLane) async -> EndSliceResult? {
+    guard runs(lane) else { return nil }
+    changeCalls(lane) { $0.endSlices.asked += 1 }
+    let asked = calls(lane).endSlices.asked
+    await enqueue(lane.work(.loadOlder(request)))
+    while runs(lane), endSliceResult(asked, in: lane) == nil {
       await withCheckedContinuation { refreshWaiters.append($0) }
     }
-    guard !stopped, let machine, let result = endSliceResult(asked), let number = endSliceCalls.numbers[asked] else {
-      return nil
-    }
-    endSliceCalls.numbers[asked] = nil
+    guard let machine = machine(lane), let result = endSliceResult(asked, in: lane),
+      let number = calls(lane).endSlices.numbers[asked]
+    else { return nil }
+    changeCalls(lane) { $0.endSlices.numbers[asked] = nil }
     let settled = machine.settled(result)
-    await enqueue(.sync(.endSliceTaken(number)))
+    await enqueue(lane.work(.endSliceTaken(number)))
     return settled
   }
 
   /// The machine's result of slice call `asked`, once it was handled and the slice ended.
-  private func endSliceResult(_ asked: Int) -> EndSliceResult? {
-    guard endSliceCalls.handled >= asked, let number = endSliceCalls.numbers[asked] else { return nil }
-    return machine?.endSlices.results[number]
+  private func endSliceResult(_ asked: Int, in lane: SyncLane) -> EndSliceResult? {
+    let calls = calls(lane).endSlices
+    guard calls.handled >= asked, let number = calls.numbers[asked] else { return nil }
+    return machine(lane)?.endSlices.results[number]
   }
 
-  /// The posts (notes and reposts) of Home's authors the store holds in the seconds strictly below `below`, up to
+  /// The posts (notes and reposts) of the timeline the store holds in the seconds strictly below `below`, up to
   /// `EndLoader.fewPosts`.
-  private func storedPosts(in seconds: ClosedRange<Int64>, below: TimelineCursor?) -> Int {
-    guard let machine, let discoveryResult else { return 0 }
-    let kinds = machine.config.kinds.filter { $0 != 5 }
+  private func storedPosts(in seconds: ClosedRange<Int64>, below: TimelineCursor?, of lane: SyncLane) -> Int {
     var count = 0
-    var authors = discoveryResult.homeAuthors[...]
-    while !authors.isEmpty, count < EndLoader.fewPosts {
-      let chunk = authors.prefix(max(1, environment.knownListChunk))
-      authors = authors.dropFirst(chunk.count)
-      let filter = Filter(
-        authors: Array(chunk), kinds: kinds, since: seconds.lowerBound, until: seconds.upperBound)
+    var filters = storedPostFilters(lane)[...]
+    while count < EndLoader.fewPosts, var filter = filters.popFirst() {
+      (filter.since, filter.until) = (seconds.lowerBound, seconds.upperBound)
       count +=
         (try? store.timelineCount(
           matching: filter, between: TimelineRange(upper: below), newerThan: nil, unreadRange: nil,
           cap: EndLoader.fewPosts - count)) ?? 0
     }
     return count
+  }
+
+  /// The timeline's posts, its people a part at a time.
+  private func storedPostFilters(_ lane: SyncLane) -> [Filter] {
+    let subject = lane == .home ? .home(of: account) : side?.subject
+    guard let subject, machine(lane) != nil else { return [] }
+    if case .hashtag = subject { return [subject.filter(authors: [])] }
+    let authors = (lane == .home ? discoveryResult : side?.result)?.homeAuthors ?? []
+    let size = max(1, environment.knownListChunk)
+    return stride(from: 0, to: authors.count, by: size).map {
+      subject.filter(authors: Array(authors[$0..<min($0 + size, authors.count)]))
+    }
   }
 }
 

@@ -1,0 +1,168 @@
+import AstrenzaCore
+import NostrKit
+import RelayCore
+import StoreCore
+import SyncCore
+
+/// Which of the shell's sync machines a call or an input is for.
+enum SyncLane: Hashable, Sendable {
+  case home
+  /// The timeline opened as this number (`SideSync`).
+  case side(Int)
+
+  func work(_ input: SyncInput) -> Sync.Work {
+    switch self {
+    case .home: .sync(input)
+    case .side(let number): .side(.input(number, input))
+    }
+  }
+}
+
+/// The calls that wait for one sync machine, counted as they were asked and as they were handled.
+struct SyncCalls {
+  /// `resume()`: a `refresh()` waits for its own to end.
+  var resumesAsked = 0
+  private(set) var resumesHandled = 0
+  /// `fillGap`, and the machine's number of each fill it took (`SyncMachine.fills`), by the call's number, until the
+  /// call returns.
+  var gapFillsAsked = 0
+  private(set) var gapFillsHandled = 0
+  var gapFillNumbers: [Int: Int] = [:]
+  /// `loadOlder`.
+  var endSlices = EndSliceCalls()
+
+  /// The machine took `input`; `fillsBefore`: the fills it had taken before.
+  mutating func noteHandled(_ input: SyncInput, fillsBefore: Int?, by machine: SyncMachine?) {
+    switch input {
+    case .resume: resumesHandled += 1
+    case .fillGap:
+      gapFillsHandled += 1
+      if let taken = machine?.fills, taken > (fillsBefore ?? 0) { gapFillNumbers[gapFillsHandled] = taken }
+    case .loadOlder: endSlices.noteHandled(machine?.endSlices.count)
+    default: break
+    }
+  }
+}
+
+enum SideWork: Sendable {
+  case open(Int, TimelineSubject)
+  case close(Int)
+  case input(Int, SyncInput)
+}
+
+/// The numbers of the timelines opened in this run.
+struct SideNumbers {
+  var asked = 0
+  var opened = 0
+  /// Machines started: each names its requests apart, so nothing late reaches the next one.
+  var machines = 0
+  /// When the last discovery of a person finished: opening their Home again soon does not ask again.
+  var discovered: [PublicKey: Instant] = [:]
+}
+
+/// A timeline shown in Home's place whose posts are not Home's (docs/spec.md, "Timelines"): a second sync machine,
+/// smaller than Home's, over the same sessions, store and input queue. It asks for this timeline's posts only;
+/// everything else (queries, lookups, the outbox, AUTH) stays with the home sync.
+struct SideSync {
+  /// The relays it reads, and on mobile data. Those Home reads too cost no socket.
+  static let relays = 10
+  static let mobileDataRelays = 4
+  /// Sockets on top of the settings' cap while one is shown; none on mobile data, where Home leaves enough.
+  static let extraSockets = 8
+
+  let number: Int
+  let subject: TimelineSubject
+  /// `nil` until it is known whose posts it reads.
+  var machine: SyncMachine?
+  /// A hashtag's.
+  var mask: HashtagMask?
+  /// Whom the person follows and where they write.
+  var result: DiscoveryResult?
+  /// A discovery of the person waits to start.
+  var discoveryPending = false
+  var calls = SyncCalls()
+  /// Its requests that have not ended, with their relay.
+  var requests: [RequestID: RelayURL] = [:]
+  /// Its machine pages nothing: retention may run.
+  var retentionReady = false
+  var state = SyncState()
+  var subscribers: [Int: AsyncStream<SyncState>.Continuation] = [:]
+
+  init(number: Int, subject: TimelineSubject) {
+    self.number = number
+    self.subject = subject
+    if case .hashtag(let hashtag) = subject { mask = HashtagMask(hashtag: hashtag) }
+  }
+
+  /// The smaller machine's settings.
+  static func config(_ base: SyncConfig, for subject: TimelineSubject) -> SyncConfig {
+    var config = base
+    switch subject {
+    case .home:
+      config.budget.relays = min(relays, base.budget.relays)
+      config.budget.mobileData = min(mobileDataRelays, base.budget.mobileData)
+    case .hashtag:
+      // As the hashtag's list asks.
+      config.budget.relays = QueryPlanner.ownRelayLimit
+      config.budget.mobileData = QueryPlanner.mobileDataOwnRelayLimit
+      config.budget.redundancy = 1
+      config.mode = .outbox
+      config.kinds = HashtagMask.kinds
+    }
+    return config
+  }
+}
+
+extension SyncInput {
+  /// It says something about the sessions, the app or what was stored, which every sync machine hears; the others are
+  /// for the machine that asked.
+  var isForEveryMachine: Bool {
+    switch self {
+    case .relayStatus, .events, .finished, .routeCannotServe, .routeUsable, .networkPath, .meteredPath, .background,
+      .foreground, .mobileData, .slotWanted, .streamServed, .streamInterrupted, .rateLimited, .requestClosed, .heard,
+      .requestRetention:
+      true
+    default: false
+    }
+  }
+}
+
+/// A timeline with posts of its own, as its list asks for them (`Sync.openTimeline`): what `Sync` is to Home. Once it is
+/// closed, or another one was opened, every call returns at once and brings nothing.
+public final class TimelineSync: Sendable {
+  let sync: Sync
+  let number: Int
+  private var lane: SyncLane { .side(number) }
+
+  init(_ sync: Sync, number: Int) { (self.sync, self.number) = (sync, number) }
+
+  /// The people it shows; `nil` until they are known, and for a hashtag, which is anybody's.
+  public func authors() async -> [PublicKey]? { await sync.sideAuthors(number) }
+
+  /// `Sync.refresh()`.
+  @discardableResult public func refresh() async -> Int { await sync.refresh(lane) }
+
+  /// `Sync.fillGap(_:end:)`.
+  @discardableResult public func fillGap(_ range: ClosedRange<Int64>, end: GapEnd) async -> GapFillResult {
+    await sync.fillGap(range, end: end, in: lane)
+  }
+
+  /// `Sync.loadOlder(through:span:tapped:below:)`.
+  public func loadOlder(
+    through: Int64, span: Int64, tapped: Bool, below: TimelineCursor?
+  ) async -> EndSliceResult {
+    await sync.loadOlder(EndSliceRequest(through: through, span: span, tapped: tapped), below: below, in: lane)
+  }
+
+  /// `Sync.setGapsOnScreen(_:)`.
+  public func setGapsOnScreen(_ ranges: [ClosedRange<Int64>]) async {
+    await sync.enqueue(lane.work(.gapsOnScreen(ranges)))
+  }
+
+  /// Its state, then every new one, until it is closed. `discovery` is about the person whose Home it is: finished once
+  /// the people are known, and `followsChanges` counts the newer follow lists.
+  public func states() async -> AsyncStream<SyncState> { await sync.sideStates(number) }
+
+  /// Its streams and pages end now.
+  public func close() async { await sync.enqueue(.side(.close(number))) }
+}

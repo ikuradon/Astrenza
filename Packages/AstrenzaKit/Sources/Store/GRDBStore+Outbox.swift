@@ -144,10 +144,6 @@ extension GRDBStore {
   }
 
   public func removeDraft(at place: DraftPlace, account: PublicKey) throws {
-    try database.write { db in
-      try db.execute(
-        sql: "DELETE FROM account_settings WHERE account = ? AND name = ?",
-        arguments: [account.hex, place.settingsName])
-    }
+    try removeAccountSettings(name: place.settingsName, account: account)
   }
 }

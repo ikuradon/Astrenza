@@ -5,15 +5,15 @@ import SyncCore
 
 // The sync machine's coverage writes: a claim counts in the machine only once written (`coverageRecorded`).
 extension Sync {
-  /// The machine's coverage writes.
-  func executeCoverage(_ command: SyncCommand) {
+  /// The coverage writes of the lane's machine. The store holds one coverage for all.
+  func executeCoverage(_ command: SyncCommand, of lane: SyncLane) {
     switch command {
     case .recordFilterShape(let relay, let shape):
       recordCoverage { try store.recordFilterShape(shape, relay: relay, account: account) }
     case .recordCompleted(let interval):
       // Confirmed: the machine's coverage takes it only once written.
       if recordCoverage({ try store.recordCompleted(interval, account: account) }) {
-        inbox.append(.sync(.coverageRecorded(interval)))
+        inbox.append(lane.work(.coverageRecorded(interval)))
       }
     case .withdrawCoverage(let interval):
       recordCoverage { try store.withdrawCompleted(interval, account: account) }

@@ -90,6 +90,8 @@ public struct DiscoveryMachine: Hashable, Sendable {
   /// Filters per request: the `since` groups of a refetch can make one filter per author, and a relay may refuse a REQ
   /// with more filters than it allows without advertising it (review r1 F7). The rest go out as further requests.
   public let maxFilters: Int
+  /// Of a longer follow list only the last ones, the newest, are read; nil: all.
+  public let followLimit: Int?
   public private(set) var phase = Phase.idle
   /// The relays of each step of phases 2-4: each index relay of the list alone, in `BootstrapRelays.indexes` order,
   /// then the other relays.
@@ -120,7 +122,7 @@ public struct DiscoveryMachine: Hashable, Sendable {
   /// `requestBase`: the number of the last request an earlier discovery sent; this one numbers its requests after it.
   public init(
     account: PublicKey, bootstrap: [RelayURL] = BootstrapRelays.defaults, nip05Timeout: Interval = .seconds(10),
-    chunkSize: Int = 100, maxFilters: Int = 16, known: [Event] = [], requestBase: Int = 0
+    chunkSize: Int = 100, maxFilters: Int = 16, known: [Event] = [], requestBase: Int = 0, followLimit: Int? = nil
   ) {
     self.account = account
     requestNumber = max(0, requestBase)
@@ -132,6 +134,7 @@ public struct DiscoveryMachine: Hashable, Sendable {
     self.nip05Timeout = nip05Timeout
     self.chunkSize = max(1, chunkSize)
     self.maxFilters = max(1, maxFilters)
+    self.followLimit = followLimit
     keep(known)
     for event in known where [0, RelayLists.contactListKind, RelayLists.relayListKind].contains(event.kind) {
       knownAuthors[event.kind, default: []].insert(event.pubkey)
@@ -178,6 +181,7 @@ public struct DiscoveryMachine: Hashable, Sendable {
     switch phase {
     case .account:
       follows = contactLists[account].map(RelayLists.follows(contactList:)) ?? []
+      if let followLimit { follows = follows.suffix(followLimit) }
       phase = .relayLists
       return fetchOrAdvance(follows, kind: RelayLists.relayListKind, now: now)
     case .relayLists:

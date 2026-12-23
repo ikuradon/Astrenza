@@ -5,10 +5,12 @@ import SyncCore
 // for it to end.
 extension Sync {
   /// Every route fetches its newest page (S2).
-  public func resume() async {
-    guard !stopped else { return }
-    resumesAsked += 1
-    await enqueue(.sync(.resume))
+  public func resume() async { await resume(.home) }
+
+  private func resume(_ lane: SyncLane) async {
+    guard runs(lane) else { return }
+    changeCalls(lane) { $0.resumesAsked += 1 }
+    await enqueue(lane.work(.resume))
   }
 
   /// Pull-to-refresh: `resume()`, then returns once that resume has ended (`state.resuming` is false after it was
@@ -17,12 +19,14 @@ extension Sync {
   /// (`StoreWriter.markRefreshEnded`): a timeline reads up to it to have them all. Returns that mark's number
   /// (`storedEventsCountingMarks()`). It also starts a background discovery when the last one finished more than 15
   /// minutes ago (`discoverIfDue`), and does not wait for it.
-  @discardableResult public func refresh() async -> Int {
+  @discardableResult public func refresh() async -> Int { await refresh(.home) }
+
+  func refresh(_ lane: SyncLane) async -> Int {
     await retryAuth()
-    await enqueue(.discoveryStep(.ifDue))
-    await resume()
-    let asked = resumesAsked
-    while !stopped, resumesHandled < asked || state.resuming {
+    await enqueue(.discoveryStep(lane == .home ? .ifDue : .personIfDue))
+    await resume(lane)
+    let asked = calls(lane).resumesAsked
+    while runs(lane), calls(lane).resumesHandled < asked || state(lane).resuming {
       await withCheckedContinuation { refreshWaiters.append($0) }
     }
     return await writer.markRefreshEnded()
@@ -35,15 +39,20 @@ extension Sync {
   /// that pause. Like `refresh()`, every `storedEvents()` subscriber gets an empty batch after the batches the fill
   /// stored before it returns, so the end is reported after what it stored.
   @discardableResult public func fillGap(_ range: ClosedRange<Int64>, end: GapEnd = .newer) async -> GapFillResult {
-    gapFillsAsked += 1
-    let asked = gapFillsAsked
-    await enqueue(.sync(.fillGap(GapFillRequest(range, end: end))))
-    while !stopped, !gapFillEnded(asked) {
+    await fillGap(range, end: end, in: .home)
+  }
+
+  func fillGap(_ range: ClosedRange<Int64>, end: GapEnd, in lane: SyncLane) async -> GapFillResult {
+    changeCalls(lane) { $0.gapFillsAsked += 1 }
+    let asked = calls(lane).gapFillsAsked
+    await enqueue(lane.work(.fillGap(GapFillRequest(range, end: end))))
+    while runs(lane), !gapFillEnded(asked, in: lane) {
       await withCheckedContinuation { refreshWaiters.append($0) }
     }
     let mark = await writer.markRefreshEnded()
-    let fill = gapFillNumbers.removeValue(forKey: asked)
-    let log = machine?.gapStops
+    let fill = calls(lane).gapFillNumbers[asked]
+    changeCalls(lane) { $0.gapFillNumbers[asked] = nil }
+    let (log, state) = (machine(lane)?.gapStops, state(lane))
     return GapFillResult(
       stops: fill.flatMap { log?.stops(of: $0) } ?? [], gaps: state.gaps, mark: mark,
       asked: fill.flatMap { log?.asked(of: $0) }, cut: fill.map { log?.cut(of: $0) ?? false } ?? false,
@@ -51,10 +60,11 @@ extension Sync {
   }
 
   /// Gap fill call `asked` was handled, and the machine's fill it started no longer pages.
-  private func gapFillEnded(_ asked: Int) -> Bool {
-    guard gapFillsHandled >= asked else { return false }
-    guard let fill = gapFillNumbers[asked] else { return true }
-    return !(machine?.isFilling(fill) ?? false)
+  private func gapFillEnded(_ asked: Int, in lane: SyncLane) -> Bool {
+    let calls = calls(lane)
+    guard calls.gapFillsHandled >= asked else { return false }
+    guard let fill = calls.gapFillNumbers[asked] else { return true }
+    return !(machine(lane)?.isFilling(fill) ?? false)
   }
 
   /// The authors of the home timeline (the follows discovery found, and the account), once discovery finished.

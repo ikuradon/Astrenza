@@ -209,7 +209,7 @@ public struct SyncMachine: Hashable, Sendable {
     reservedSockets = setup.reservedSockets
     coverage = setup.coverage
     loadStoredFloor(setup)
-    cannotServe = [:]
+    cannotServe = setup.cannotServe
     windowStart = max(0, unixNow - config.initialWindow)
     reachStart = min(windowStart, max(0, unixNow - config.gapReach))
     armBackfill()
