@@ -41,16 +41,16 @@ extension RequestMachine {
     subscriptions[id]?.phase = .queued(notBefore: now + delay)
   }
 
-  /// The delay before the next message of this type: the relay's delay when it gave one, never less than the ladder
-  /// step; the ladder grows with each refusal. No delay from the relay is not permission to retry at once. Every
-  /// message of the type waits it out, queued or submitted later (NIP-01 `rate-limited`).
+  /// The delay before the next message of this type: the relay's delay when it gave one, up to `relayDelayCap` and never
+  /// less than the ladder step; the ladder grows with each refusal. No delay from the relay is not permission to retry
+  /// at once. Every message of the type waits it out, queued or submitted later (NIP-01 `rate-limited`).
   mutating func rateDelay(
     _ operation: String, reason: RelayReason, now: Instant, _ commands: inout [RequestCommand]
   ) -> Interval {
     let level = learned.rateLevel[operation, default: 0]
     let ladder = min(config.rateCap, config.rateBase * (Int64(1) << Int64(min(level, 20))))
     let relayDelay = Interval.milliseconds(Int64(reason.retryAfterMilliseconds ?? 0))
-    let delay = max(ladder, relayDelay)
+    let delay = max(ladder, min(relayDelay, config.relayDelayCap))
     learned.rateLevel[operation] = level + 1
     blockedUntil[operation] = max(blockedUntil[operation] ?? now, now + delay)
     commands.append(.diagnostic(.rateLimited(operation: operation, retryAfter: delay)))

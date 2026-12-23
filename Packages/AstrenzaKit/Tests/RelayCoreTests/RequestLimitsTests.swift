@@ -40,6 +40,29 @@ struct RequestLimitsTests {
     #expect(!again.contains { if case .finished = $0 { true } else { false } }, "the request ended")
   }
 
+  /// A relay's delay is untrusted. One near `Int64.max` must not wrap into the past (the REQ would go out again at once
+  /// for every CLOSED), and one of years must not hold a request or an event for as long: both wait an hour.
+  @Test(arguments: ["9223372036854775807", "100000000000000"])
+  func anAbsurdRelayDelayWaitsAnHour(_ delay: String) {
+    var harness = RequestHarness()
+    harness.advance(to: .seconds(1))
+    let note = RequestMachineTests.note
+    harness.send(RequestMachineTests.fetch("a"))
+    harness.send(.publish(note))
+    let reason = RelayReason("rate-limited: x", params: delay)
+    var early: [RequestCommand] = []
+    for _ in 0..<5 {
+      early += harness.receive(.closed(subscriptionID: "rc-f1", reason: reason))
+      early += harness.receive(.ok(eventID: note.id, accepted: false, reason: reason))
+    }
+    let end = Instant.seconds(1) + .hours(1)
+    early += harness.advance(to: end - .milliseconds(1))
+    #expect(RequestHarness.sent(early).isEmpty)
+    let due = RequestHarness.sent(harness.advance(to: end))
+    #expect(due.count == 2)
+    #expect(due.contains(.event(note)))
+  }
+
   @Test func rateLimitedHoldsEveryMessageOfThatType() {
     var harness = RequestHarness(information: RelayInformation(maxSubscriptions: 1))
     harness.send(RequestMachineTests.fetch("a"))

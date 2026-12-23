@@ -124,8 +124,8 @@ public enum RequestInput: Hashable, Sendable {
 }
 
 /// A relay's `rate-limited` answer to a request: the delay the relay gave (NIP-01 has none; a relay may add one, in
-/// milliseconds), and how long the transport waits before it sends one of that type again (the relay's delay, never
-/// less than the ladder's step).
+/// milliseconds; as it came, so untrusted), and how long the transport waits before it sends one of that type again (the
+/// relay's delay up to `RequestConfig.relayDelayCap`, never less than the ladder's step).
 public struct RateLimit: Hashable, Sendable {
   public let relayDelay: Interval?
   public let wait: Interval
@@ -179,6 +179,9 @@ public struct RequestConfig: Hashable, Sendable {
   /// First step of the rate ladder when the relay gives no delay.
   public var rateBase: Interval = .seconds(1)
   public var rateCap: Interval = .seconds(60)
+  /// The longest a relay's own `rate-limited` delay is waited out. Its number is untrusted: one near `Int64.max` would
+  /// wrap into the past and send the same message again at once, for ever, and one of years would hold it for good.
+  public var relayDelayCap: Interval = .hours(1)
   /// Concurrency refusals ("too many subscriptions") one subscription may get before it ends: each one lowers the cap
   /// and waits longer (rate base, doubling, up to the rate cap), so a relay that refuses even one subscription is not
   /// asked forever. Five sends cover a busy relay freeing a slot within about 15 s.

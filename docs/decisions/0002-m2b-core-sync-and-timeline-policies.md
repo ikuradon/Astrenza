@@ -38,7 +38,7 @@ Adopted from rx-nostr's model (ideas only) and the survey:
 - Reconnect: capped exponential backoff with jitter (1 s to 30 s, ±20 %), seeded in tests; immediate retry on a network path change. The backoff resets only after a connection proved healthy (open 30-60 s and answered EVENT, EOSE or OK), not on open. If most relays fail at once, the cause is our network: backoffs reset when the path returns. Relay health suppression after sustained failure (5 min growing to 1 h), with reconnects continuing under suppression.
 - Drop detection: WebSocket ping (120 s interval) with a timeout, and after resume a dead-socket probe (a REQ that matches nothing, closed when no answer arrives in 10 s).
 - Requests: live (`stream`) and one-shot (`fetch`, ended by EOSE) never share a REQ. A REQ queue respects NIP-11 `max_subscriptions` (default 10 when absent) and releases a slot only after CLOSE. Batching windows have an at-least delay and an uncancellable at-most bound; lookups (kind 0, kind 10002, quoted ids) are merged into `authors`/`ids` unions and deduplicated in flight. Filters are chunked by `max_message_length` and a relay's `max_filters` when advertised, clamped to `max_limit`; authors are sorted so a filter has a stable identity; home filters are split into kind classes so one busy kind cannot starve the others.
-- Limits are also learned from refusals: a concurrency ladder on "too many subscriptions", a rate ladder on `rate-limited` (honouring its delay), a per-filter memory that stops replaying a filter a relay keeps closing, and relay classes ("search-only", "write-only") that leave read plans. Learned limits persist per relay.
+- Limits are also learned from refusals: a concurrency ladder on "too many subscriptions", a rate ladder on `rate-limited` (honouring its delay up to an hour: the number is untrusted, and one near the largest integer must not wrap into the past), a per-filter memory that stops replaying a filter a relay keeps closing, and relay classes ("search-only", "write-only") that leave read plans. Learned limits persist per relay.
 - EOSE idle timeout counts only relay progress (10-15 s on mobile) and pauses while our own handler runs. A timed-out page is partial and never marks a range complete.
 - Messages from one connection are processed in wire order, so EOSE never overtakes the EVENTs before it (tested with the fake relay).
 - `NOTICE` is handled explicitly: surfaced in relay diagnostics, and a NOTICE that names a request we sent ends that request as refused instead of waiting for a timeout.
@@ -1117,8 +1117,8 @@ Also adopted for the timeline: resolves (profiles, quotes, emoji), not only meas
   retention held them). Each
   relay's end (complete, cut by the count or the time, CLOSED with the relay's reason, or another stop) goes to the
   fill's stop log (`GapStopLog`). A `rate-limited` CLOSED ends nothing: the transport sends the request again after
-  the relay's delay (never less than its own ladder's step) and blocks that type of message meanwhile, and the stop
-  log keeps beside the relay's end that it rate-limited the fill, with the delay it gave and that wait
+  the relay's delay (up to an hour, never less than its own ladder's step) and blocks that type of message meanwhile,
+  and the stop log keeps beside the relay's end that it rate-limited the fill, with the delay it gave and that wait
   (`rateLimits(of:)`). The fill's result carries the range it asked (`asked`) and whether a relay was cut (`cut`). Both ends are built: `.newer` asks the whole range with its pieces newest first;
   `.older(span:)` asks a slice from the range's oldest end, its span clamped to 1 to 24 hours and the slice to the
   range, pieces oldest first, and records only what its pages ended with EOSE over, leaving the rest a hole. The list
