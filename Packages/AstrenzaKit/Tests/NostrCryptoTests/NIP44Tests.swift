@@ -6,7 +6,7 @@ import Testing
 
 @testable import NostrCrypto
 
-/// The official NIP-44 vectors (see `Fixtures/README.md`), as far as decryption needs them.
+/// The official NIP-44 vectors (see `Fixtures/README.md`).
 struct NIP44Tests {
   private static let file = Result { try NIP44VectorFile.load() }
 
@@ -37,16 +37,16 @@ struct NIP44Tests {
     }
   }
 
-  @Test func decryptsTheOfficialPayloadsFromBothSides() throws {
+  @Test func writesAndReadsTheOfficialPayloadsFromBothSides() throws {
     let rows = try Self.file.get().v2.valid.encryptDecrypt
     #expect(rows.count == 10)
     for row in rows {
       let (one, other) = (try secretKey(row.sec1), try secretKey(row.sec2))
       #expect(try one.decrypt(row.payload, from: other.publicKey) == row.plaintext)
       #expect(try other.decrypt(row.payload, from: one.publicKey) == row.plaintext)
-      let written = try TestSigner.nip44Payload(
-        row.plaintext, conversationKey: symmetricKey(row.conversationKey), nonce: bytes(row.nonce))
-      #expect(written == row.payload, "the test signer encrypts as published")
+      let key = NIP44.conversationKey(try one.sharedX(with: other.publicKey))
+      #expect(hex(key) == row.conversationKey)
+      #expect(try NIP44.encrypt(row.plaintext, conversationKey: key, nonce: bytes(row.nonce)) == row.payload)
     }
   }
 
@@ -65,16 +65,40 @@ struct NIP44Tests {
   }
 
   /// A list of some 900 people is as long as the length's two bytes can say; longer ones have it in four.
-  @Test func decryptsTextsOnBothSidesOfTheLongerLength() throws {
-    let long = try Self.file.get().extendedLengthPrefix
-    let key = try symmetricKey(long.conversationKey)
-    #expect(long.messages.map(\.repeat) == [65_535, 65_536, 65_537])
-    for row in long.messages {
-      let text = String(repeating: long.pattern, count: row.repeat)
-      let payload = try TestSigner.nip44Payload(text, conversationKey: key, nonce: bytes(long.nonce))
+  @Test func writesAndReadsTheOfficialTextsOnBothSidesOfTheLongerLength() throws {
+    let rows = try Self.file.get().longPayloads
+    #expect(rows.map(\.repeat) == [65_535, 65_535, 16_383, 65_535, 65_536, 65_537])
+    for row in rows {
+      let key = try symmetricKey(row.conversationKey)
+      let text = String(repeating: row.pattern, count: row.repeat)
+      let payload = try NIP44.encrypt(text, conversationKey: key, nonce: bytes(row.nonce))
       #expect(Hex.encode(Array(Crypto.SHA256.hash(data: Data(payload.utf8)))) == row.payloadSha256)
       #expect(try NIP44.decrypt(payload, conversationKey: key) == text)
     }
+  }
+
+  /// The nonce is new each time, or two texts would give each other away.
+  @Test func theSameTextIsNeverEncryptedTheSameWay() throws {
+    let (one, other) = (TestSigner(label: "nip44-one"), TestSigner(label: "nip44-other"))
+    let payloads = try (0..<20).map { _ in try one.accountKey.encryptNIP44("hello", to: other.publicKey) }
+    #expect(Set(payloads.map { $0.dropFirst(2).prefix(42) }).count == 20)
+    for payload in payloads {
+      #expect(try other.accountKey.decryptNIP44(payload, from: one.publicKey) == "hello")
+    }
+  }
+
+  /// All that is written can be read here again, and nothing is written that could not.
+  @Test func refusesTextsNobodyCouldReadHere() throws {
+    let (one, other) = (TestSigner(label: "nip44-one"), TestSigner(label: "nip44-other"))
+    let longest = String(repeating: "a", count: NIP44.maximumTextLength)
+    let payload = try one.accountKey.encryptNIP44(longest, to: other.publicKey)
+    #expect(payload.utf8.count == SecretKey.maximumPayloadLength)
+    #expect(try other.accountKey.decryptNIP44(payload, from: one.publicKey) == longest)
+    for text in ["", longest + "a"] {
+      #expect(throws: EncryptionError.invalidLength) { try one.accountKey.encryptNIP44(text, to: other.publicKey) }
+    }
+    let noPoint = try #require(PublicKey(hex: String(repeating: "f", count: 64)))
+    #expect(throws: EncryptionError.invalidPublicKey) { try one.accountKey.encryptNIP44("a", to: noPoint) }
   }
 
   /// A payload cut off anywhere, or longer than is read, is refused and does not crash.
