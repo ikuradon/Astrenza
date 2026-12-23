@@ -333,8 +333,11 @@ with its pager, page caps, slot rules, AUTH stall and retention gate, and every 
   on a one-slot relay; the stream goes out again when the relay's pages ended. When the last query range there ended,
   the stream's page up to itself gets a new follow-up budget, as after a discovery fetch: counted against the
   resume's (`liveFollowUps`), a few queries would use it up and leave Home a gap row where the stream was away.
-- **Search records nothing.** A query with a NIP-50 `search` ends partial at once and records no shape and no coverage:
-  `FilterShape` has no `search` field, so a recorded search would claim its other fields as covered.
+- **Search records nothing.** A query with a NIP-50 `search` records no shape and no coverage: `FilterShape` has no
+  `search` field, so a recorded search would claim its other fields as covered. It asks only the relays its spec names
+  (`SearchRelays`), each once for one page, whose order is the relay's; what each found comes as `.found`, in that order,
+  once it is stored. Its answers are checked like any other's, except that no event is held against the search text. What
+  a relay says to a search teaches nothing about its limits for other requests.
 - **A lookup records nothing.** A query whose spec says it records no coverage (`recordsCoverage: false`: a profile's
   lists, kinds 0, 3 and 10002) records no shape and no claim and pages from the top of its window whatever the
   coverage says: a replaceable lookup is not coverage (decision 0005, section 2), and a claim would let the next open
@@ -342,9 +345,9 @@ with its pager, page caps, slot rules, AUTH stall and retention gate, and every 
   that records, so the two never share a fetch.
 - **How a query ends.** Complete when every relay asked has the window covered, or had nothing missing; else partial,
   with its reasons: no relay (for the query, or for one of its authors), a relay's range stopped (and why), events the store did not write, a pause (background
-  or no network path), mobile data mode, a search. Cancelling a query cancels its requests and records nothing more.
+  or no network path), mobile data mode. Cancelling a query cancels its requests and records nothing more.
 - **The query stream.** `Sync.query(spec)` returns a stream: `.local`, the store's events for the spec's filter over
-  its window (none for a search, which the store cannot run), first; then `.stored`, the matching events of each batch
+  its window (none for a search: no stored event matches one), first; then `.stored`, the matching events of each batch
   the store writes; and `.ended` with the fetch's end. The stream subscribes to the store writer before it reads the
   store, and the writer holds what comes for it until the local result went out: a batch written in between is in
   both, never in neither. `query()` returns as soon as the local result went out: its fetch joins the shell's input
@@ -1480,9 +1483,9 @@ on the profile, which draw resolved rows and so follow the resolvers.
   way to reorder: a long press on the tab bar does nothing, and with more than five tabs the system's "More" list has no
   Edit button. The customization edits the iPad sidebar, and its tab order cannot be set by the app
   (`SectionCustomization.tabOrder` is read-only). So reordering on an iPhone takes an order editor of the app's own,
-  with the tabs built in the stored order. Decided by the owner: that editor comes with the Mentions, DMs and Search
-  tabs and stores one order for the whole app, not one per account. Until then
-  the order is fixed and none is stored.
+  with the tabs built in the stored order. Decided by the owner: it stores one order for the whole app, not one per
+  account. It came with the Search tab (`TabOrder`, in the user defaults): Settings' "Tabs", a list to drag. The tab bar
+  is a `ForEach` over that order, so a move changes no tab's identity and every navigation stack stays.
 - **Switching tabs.** The tabs keep their content: the Home and Settings models and Home's run live in one object
   owned by the account's tabs (`AccountTabsModel`), and Home's run restarts only with the home sync, never with the tab
   shown. Leaving Home pauses the per-frame applies and saves the reading position; coming back resumes them. The sync
@@ -2501,7 +2504,7 @@ for an account without a usable stored result.
   URLs stay out of the text (as now); the link that became the card stays in the text shortened (host and a short path
   with an ellipsis), tappable, with the card; the `note` or `nevent` that became the quote card leaves the text; other
   `note` and `nevent` become a short `note1abc…` link; `npub` and `nprofile` become `@name` in a fixed-width box that
-  opens the profile; hashtags stay text, coloured, and a tap goes to search later; `:shortcode:` stays the emoji
+  opens the profile; hashtags stay text, coloured, and a tap opens the hashtag's list; `:shortcode:` stays the emoji
   picture. A composer draft stays raw text; only its preview uses these rules. Every rewrite keeps line breaks and the
   row's height the same before and after names or pictures arrive.
 - M2b-D (owner decision 2026-12-12): a note longer than 10 lines folds at 10 lines with a "Read more" label; "Read

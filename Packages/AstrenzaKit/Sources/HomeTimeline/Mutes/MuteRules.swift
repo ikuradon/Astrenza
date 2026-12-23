@@ -57,6 +57,8 @@ public struct MuteRules: Sendable {
     patterns = (values[.regex] ?? []).compactMap { try? MutePattern($0) }
   }
 
+  public func isMuted(hashtag name: String) -> Bool { hashtags.contains(MuteText(name).scalars) }
+
   /// The ids of the muted ones. A repost (kind 6) counts as muted for who reposted, for the author and the post it
   /// names, never for the content it carries: whoever draws it asks about the stored post as well. Events of the account
   /// itself are never muted, except a repost of something muted. A reaction (kind 7) is muted for who reacted and for the

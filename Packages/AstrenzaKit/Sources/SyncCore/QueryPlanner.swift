@@ -12,7 +12,8 @@ public struct QuerySpec: Hashable, Sendable {
   public var recipients: [PublicKey] = []
   public var kinds: [Int]
   public var tags: [String: [String]]
-  /// A NIP-50 search: its order is the relay's, and it records nothing (decision 0005, section 4).
+  /// A NIP-50 search: its order is the relay's, and it records nothing (decision 0005, section 4). Each relay answers
+  /// one request, whatever `pages` says, and `relays` names them: the words go to nobody else.
   public var search: String?
   /// The newest second paged (inclusive); `nil` for the time the query starts.
   public var until: Int64?
@@ -49,7 +50,7 @@ public struct QuerySpec: Hashable, Sendable {
   /// The filter one relay is asked for these authors (all of the spec's when `nil`).
   func filter(authors: [PublicKey]? = nil) -> Filter {
     let named = authors ?? self.authors
-    return Filter(authors: named.isEmpty ? nil : named, kinds: kinds, tagValues: tags)
+    return Filter(authors: named.isEmpty ? nil : named, kinds: kinds, tagValues: tags, search: search)
   }
 
   /// Tag names and values as bytes: relays compare them so, and Swift's `String ==` would make a precomposed and a

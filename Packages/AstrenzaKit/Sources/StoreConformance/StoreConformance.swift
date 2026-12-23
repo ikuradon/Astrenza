@@ -121,6 +121,7 @@ public enum StoreConformance {
     try check(store.events(matching: Filter(kinds: [7])).count == 1, "kinds")
     try check(store.events(matching: Filter(kinds: [1], since: 101, until: 150)).count == 2, "since and until")
     try check(store.events(matching: Filter(kinds: [1], tagValues: ["t": ["synthetic"]])) == [tagged.event], "tags")
+    try check(store.events(matching: Filter(kinds: [1], search: "tagged")).isEmpty, "no stored event matches a search")
   }
 
   /// `timelineEvents(matching:)` may read in time order, but lists exactly what `events(matching:)` lists.

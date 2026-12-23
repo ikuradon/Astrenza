@@ -5,7 +5,7 @@ import TimelineSources
 import UIKit
 
 /// What a long press on a post offers (docs/spec.md, W10): the actions of the buttons under it, and what has no button.
-/// The lists show it as a menu of UIKit's, the post's detail as one of SwiftUI's.
+/// The lists show it as a menu of UIKit's, the post's detail and the search as one of SwiftUI's (`PostMenuButtons`).
 @MainActor
 struct PostMenuItem {
   let title: String
@@ -56,6 +56,25 @@ struct PostMenuItem {
       writer.deleting = id
     }
     return [write, take, [delete]]
+  }
+}
+
+struct PostMenuButtons: View {
+  let post: HomePost
+  let writer: AccountWriter?
+
+  var body: some View {
+    if let writer, let post = post.drawn {
+      ForEach(Array(PostMenuItem.groups(for: post, writer: writer).enumerated()), id: \.offset) { _, group in
+        Section {
+          ForEach(group, id: \.title) { item in
+            Button(item.title, systemImage: item.symbol, role: item.isDestructive ? .destructive : nil) {
+              item.perform()
+            }
+          }
+        }
+      }
+    }
   }
 }
 

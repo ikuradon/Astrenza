@@ -239,6 +239,14 @@ enum HomeStoreReads {
     let profiles = people.isEmpty ? [] : try store.events(matching: Filter(authors: people, kinds: [0]))
     return deletions + profiles + quoted + targets
   }
+
+  /// NIP-09: only its author takes an event back.
+  static func isDeleted(_ entry: Event, by events: [Event]) -> Bool {
+    events.contains { event in
+      event.kind == 5 && event.pubkey == entry.pubkey
+        && event.tags.contains { $0.name == "e" && $0.value == entry.id.hex }
+    }
+  }
 }
 
 /// The home timeline's first page as read from the store: the posts, the context they need (never shown as posts), and

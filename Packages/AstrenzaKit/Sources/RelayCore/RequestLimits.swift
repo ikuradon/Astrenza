@@ -66,12 +66,13 @@ extension RequestMachine {
 
   /// A refusal that is not AUTH, rate or concurrency: remember the filter shapes (a shape closed often is not sent
   /// again; `error:` is the relay's own trouble and `blocked:` refuses us, not the filter, so neither counts) and a
-  /// relay class if the text names one (read requests then leave this relay).
+  /// relay class if the text names one (the requests it refuses then leave this relay). A refused search counts against
+  /// no shape: the posts its other fields name are served.
   mutating func learnRefusal(
     of subscription: Subscription, reason: RelayReason, now: Instant, _ commands: inout [RequestCommand]
   ) {
     let countsAgainstShape = reason.prefix != .error && reason.prefix != .blocked
-    for shape in Set(subscription.filters.map(\.shape)).sorted() where countsAgainstShape {
+    for shape in Set(subscription.filters.filter { $0.search == nil }.map(\.shape)).sorted() where countsAgainstShape {
       let count = learned.refusedShapes[shape, default: 0] + 1
       learned.refusedShapes[shape] = count
       learned.learnedAt[.shape(shape)] = now
@@ -83,9 +84,10 @@ extension RequestMachine {
       learned.classes.insert(relayClass)
       learned.learnedAt[.relayClass(relayClass)] = now
       commands.append(.diagnostic(.relayClassLearned(relayClass)))
-      // Read requests still waiting leave this relay.
+      // What still waits and the relay does not serve leaves it.
       let queued = subscriptions.values.filter { if case .queued = $0.phase { true } else { false } }
-      for waiting in queued.sorted(by: { $0.sequence < $1.sequence }) where waiting.id != subscription.id {
+        .filter { $0.id != subscription.id && relayClass.refuses($0.filters) }
+      for waiting in queued.sorted(by: { $0.sequence < $1.sequence }) {
         end(waiting.id, .refused("relay is \(relayClass.rawValue)"), &commands)
       }
     }
@@ -94,7 +96,9 @@ extension RequestMachine {
 
   /// The relay answered a subscription in full: its shapes are served after all.
   mutating func shapesServed(_ subscription: Subscription, _ commands: inout [RequestCommand]) {
-    let served = Set(subscription.filters.map(\.shape)).filter { learned.refusedShapes[$0] != nil }
+    let served = Set(subscription.filters.filter { $0.search == nil }.map(\.shape)).filter {
+      learned.refusedShapes[$0] != nil
+    }
     guard !served.isEmpty else { return }
     for shape in served { learned.forget(.shape(shape)) }
     commands.append(.persistLearned(learned))

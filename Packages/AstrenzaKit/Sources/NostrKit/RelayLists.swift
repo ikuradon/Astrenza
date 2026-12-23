@@ -16,6 +16,8 @@ public struct RelayListEntry: Hashable, Sendable {
 public enum RelayLists {
   public static let relayListKind = 10_002
   public static let contactListKind = 3
+  /// The relays an account searches on (NIP-51).
+  public static let searchListKind = 10_007
 
   /// The `r` tags of a kind 10002 event: no marker means read and write, `read` or `write` one of them. A tag with
   /// another marker or without a URL is left out. Other kinds have no entries.
@@ -32,6 +34,11 @@ public enum RelayLists {
     case "write": return RelayListEntry(url: url, read: false, write: true)
     default: return nil
     }
+  }
+
+  /// The URLs of a kind 10007 event's `relay` tags, as written. Its encrypted part is not read.
+  public static func searchRelays(list event: Event) -> [String] {
+    event.kind == searchListKind ? event.tags.filter { $0.name == "relay" }.compactMap(\.value) : []
   }
 
   /// The legacy relay map in a kind 3 event's content: `{"<url>": {"read": bool, "write": bool}, ...}`. A missing flag

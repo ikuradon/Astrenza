@@ -57,6 +57,9 @@ extension FakeSync {
     return AsyncStream { $0.yield(.ended(.complete)) }
   }
 
+  func homeAuthors() -> [PublicKey]? { authors }
+  func lookUpProfiles(_ authors: [PublicKey]) -> Set<PublicKey> { [] }
+
   /// The posts queries asked (kind 1 among their kinds).
   var postQueries: [QuerySpec] { queries.map(\.spec).filter { $0.kinds.contains(1) } }
 
@@ -67,6 +70,7 @@ extension FakeSync {
   func setPostAnswers(_ answers: [QueryAnswer]) { postAnswers = answers }
   func setOtherAnswers(_ answers: [QueryAnswer]) { otherAnswers = answers }
   func setRelayPosts(_ posts: [Event]) { relayPosts = posts }
+  func setSearchFinds(_ finds: [[Event]]) { searchFinds = finds }
   func setAnswerStore(_ store: RecordingStore) { answerStore = store }
   func setHoldQueries(_ hold: Bool) { holdQueries = hold }
   func setHoldCoverage(_ hold: Bool) { holdCoverage = hold }

@@ -27,18 +27,7 @@ struct MentionsView: View {
       }
     }
     .overlay(alignment: .bottom) {
-      if let problem = model.problem {
-        Label(problem, systemImage: "exclamationmark.triangle")
-          .font(.callout)
-          .lineLimit(2)
-          .padding(.horizontal, 14)
-          .padding(.vertical, 10)
-          .frame(maxWidth: .infinity, alignment: .leading)
-          .background(.thickMaterial, in: .rect(cornerRadius: 12))
-          .padding(.horizontal, 12)
-          .padding(.bottom, 8)
-          .accessibilityIdentifier("mentions.problem")
-      }
+      if let problem = model.problem { ListProblemLabel(problem).accessibilityIdentifier("mentions.problem") }
     }
     .navigationTitle("Mentions")
     .navigationBarTitleDisplayMode(.inline)

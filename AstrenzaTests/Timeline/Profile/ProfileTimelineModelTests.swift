@@ -62,7 +62,7 @@ struct ProfileTimelineModelTests {
     #expect(await sync.queries.allSatisfy { !$0.readsLocal })
     #expect(
       await sync.queries.map(\.spec) == [
-        ProfileTimelineModel.postsSpec(alice.publicKey), ProfileTimelineModel.listsSpec(alice.publicKey),
+        PostListSubject.author(alice.publicKey).spec(), ProfileTimelineModel.listsSpec(alice.publicKey),
       ])
     #expect(model.coverage.floor == 300)
     #expect(shownPosts(model.shown) == [600, 500, 400, 300])

@@ -13,6 +13,10 @@ struct MuteText {
   let scalars: [Unicode.Scalar]
 
   init(_ text: String) {
+    if let ascii = Self.ascii(text) {
+      scalars = ascii
+      return
+    }
     var kept = String.UnicodeScalarView()
     var marks = 0
     for scalar in text.unicodeScalars.prefix(Self.maximumLength) where !scalar.isVariationSelector {
@@ -32,6 +36,21 @@ struct MuteText {
       }
     }
     self.scalars = scalars
+  }
+
+  /// A text of ASCII characters alone, for which the steps above come down to this: a search reads every stored post.
+  private static func ascii(_ text: String) -> [Unicode.Scalar]? {
+    var scalars: [Unicode.Scalar] = []
+    scalars.reserveCapacity(min(text.utf8.count, maximumLength))
+    for byte in text.utf8.prefix(maximumLength) {
+      switch byte {
+      case 0x80...: return nil
+      case 0x09...0x0D, 0x20: if scalars.last != " " { scalars.append(" ") }
+      case 0x41...0x5A: scalars.append(Unicode.Scalar(byte + 0x20))
+      default: scalars.append(Unicode.Scalar(byte))
+      }
+    }
+    return scalars
   }
 
   /// The hashtag is in the text, where the app shows one: `#` and its name, not inside a word or a link and not as the

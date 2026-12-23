@@ -3,9 +3,35 @@ import RelayCore
 
 // What a query range's end records (decision 0002, "Query layer": "What a range claims", "A lookup records nothing").
 extension SyncMachine {
-  /// Whether a query records its shape and claims (`QuerySpec.recordsCoverage`).
+  /// Whether a query records its shape and claims (`QuerySpec.recordsCoverage`). A search never does: what a relay
+  /// finds for some words says nothing about the rest of its other fields' events.
   func recordsCoverage(_ spec: QuerySpec) -> Bool {
-    spec.recordsCoverage || queryMutant == .lookupRecords
+    guard spec.search == nil else { return queryMutant == .searchRecorded }
+    return spec.recordsCoverage || queryMutant == .lookupRecords
+  }
+
+  /// A relay's one answer to a search: its best finds. Older pages would be another list in another order, so an
+  /// answer that ended well completes the range. False for a query that is no search.
+  mutating func searchAnswered(
+    _ range: QueryRange, _ events: [Event], _ outcome: RequestOutcome, _ output: inout [SyncCommand]
+  ) -> Bool {
+    guard range.plan.filter.search != nil else { return false }
+    searchFound(range, events, &output)
+    if outcome.allEOSE {
+      let whole = CoverageInterval(
+        relay: range.relay, shape: range.pager.filter.shape, since: range.since, until: range.until)
+      endQueryRange(range.id, .completed(whole), &output)
+    } else {
+      runQuery(range.id, feeding: .page(piece: 0, events, outcome), &output)
+    }
+    return true
+  }
+
+  /// Reports what a relay found for a search so far, those the store did not write left out.
+  func searchFound(_ range: QueryRange, _ events: [Event], _ output: inout [SyncCommand]) {
+    let found = events.filter { !range.unstored.contains($0.id) }
+    guard range.plan.filter.search != nil, !found.isEmpty else { return }
+    output.append(.report(.queryFound(range.query, range.relay, found)))
   }
 
   /// Records what the range's end may claim; the reason it leaves the query partial, if any.

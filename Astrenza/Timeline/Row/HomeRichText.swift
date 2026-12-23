@@ -34,8 +34,7 @@ enum HomeRichText {
     var words = AttributedString(label(run, names: names))
     switch run {
     case .text, .emoji: return words
-    case .hashtag: break
-    case .link, .mention, .note: words.link = HomeTextLink.url(of: run)
+    case .link, .mention, .note, .hashtag: words.link = HomeTextLink.url(of: run)
     }
     words.foregroundColor = .accentColor
     return words
@@ -62,18 +61,27 @@ enum HomeRichText {
   }
 }
 
-/// What a tap on a part of a text opens. The links inside the app are `nostr:` URIs (NIP-21).
+/// What a tap on a part of a text opens. The links inside the app are `nostr:` URIs (NIP-21), and `hashtag:` ones, which
+/// no NIP has.
 enum HomeTextLink: Equatable {
   case web(URL)
   case author(PublicKey)
   case note(EventID)
+  /// In lower case, as its tag is written (NIP-24).
+  case hashtag(String)
+
+  private static let hashtagScheme = "hashtag"
 
   static func url(of run: HomeTextRun) -> URL? {
     switch run {
     case .link(_, let url): URL(string: url)
     case .mention(let key): (try? NostrURI.uri(for: .npub(key))).flatMap(URL.init(string:))
     case .note(let id): (try? NostrURI.uri(for: .note(id))).flatMap(URL.init(string:))
-    case .text, .emoji, .hashtag: nil
+    case .hashtag(let text):
+      // Written with either number sign.
+      text.dropFirst().lowercased().addingPercentEncoding(withAllowedCharacters: .alphanumerics)
+        .flatMap { URL(string: "\(hashtagScheme):\($0)") }
+    case .text, .emoji: nil
     }
   }
 
@@ -88,6 +96,10 @@ enum HomeTextLink: Equatable {
       case .note(let id): self = .note(id)
       default: return nil
       }
+    case Self.hashtagScheme:
+      let written = url.absoluteString.dropFirst(Self.hashtagScheme.count + 1)
+      guard let hashtag = String(written).removingPercentEncoding, !hashtag.isEmpty else { return nil }
+      self = .hashtag(hashtag)
     default:
       return nil
     }

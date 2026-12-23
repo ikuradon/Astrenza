@@ -24,7 +24,7 @@ extension RequestMachine {
     if id == probeID { return }
     // Events for a subscription we already closed are normal and dropped.
     guard let subscription = subscriptions[id], subscription.phase == .active else { return }
-    guard subscription.filters.contains(where: { $0.matches(event) }) else {
+    guard subscription.filters.contains(where: { $0.admits(event) }) else {
       commands.append(.diagnostic(.eventOutsideFilter(subscriptionID: id, event.id)))
       return
     }

@@ -29,6 +29,7 @@ import TimelineSources
   /// and shown, and goes nowhere. In `account-writer-refused` no relay takes anything of it, that post included, until it
   /// is tried again, and then it waits. In `account-writer-question` two relays also ask who is reading.
   /// In `account-two` the account that writes is on the device beside the one shown.
+  /// The first of its relays searches; in `account-no-search` none does.
   /// The reading position is kept in memory, or with `-AstrenzaFixturePositions fresh` (a new file) or `kept` (the file
   /// of the launch before) in the account store's tables in a file, as the app keeps it: a relaunch restores it.
   /// The NIP-05 address `reader@example.com` names the fixture account; any other address is unknown.
@@ -42,6 +43,7 @@ import TimelineSources
       didSet { if let currentAccount, !accounts.contains(currentAccount) { accounts.append(currentAccount) } }
     }
     private(set) var accounts: [PublicKey] = []
+    var tabOrder: [String] = []
     let keys: any AccountKeyStore = InMemoryAccountKeyStore()
     private let texts = MemoryComposerDrafts()
     private let muted = MemoryDeviceMutes()
@@ -55,6 +57,7 @@ import TimelineSources
     private let launch: FixtureLaunch
     private let refuses: Bool
     private let asksWhoReads: Bool
+    private let searches: Bool
     private var stores: [PublicKey: FixtureEventStore] = [:]
     private var positions: [PublicKey: MemoryHomePosition] = [:]
     /// The file positions are kept in across launches (`-AstrenzaFixturePositions`), and its store once opened.
@@ -64,7 +67,7 @@ import TimelineSources
     init(
       confirmed: Bool, writes: Bool = false, refuses: Bool = false, holdsDiscovery: Bool = false, offline: Bool = false,
       splitRefresh: Bool = false, lateRefresh: FixtureTimeline.LateRefresh? = nil, launch: FixtureLaunch = .discover,
-      asksWhoReads: Bool = false, positionFile: URL? = nil
+      asksWhoReads: Bool = false, searches: Bool = true, positionFile: URL? = nil
     ) {
       let account = confirmed ? (writes ? FixtureData.writerKey.publicKey : FixtureData.account) : nil
       currentAccount = account
@@ -77,6 +80,7 @@ import TimelineSources
       self.lateRefresh = lateRefresh
       self.launch = launch
       self.asksWhoReads = asksWhoReads
+      self.searches = searches
       self.positionFile = positionFile
     }
 
@@ -92,7 +96,7 @@ import TimelineSources
         offline: mode == "account-offline", splitRefresh: mode == "account-split-refresh",
         lateRefresh: FixtureTimeline.lateRefreshes[mode],
         launch: FixtureLaunch(mode: mode), asksWhoReads: mode == "account-writer-question",
-        positionFile: positionFile(arguments))
+        searches: mode != "account-no-search", positionFile: positionFile(arguments))
       if mode == "account-two" {
         try? backend.keys.save(FixtureData.writerKey, for: FixtureData.writerKey.publicKey)
         backend.accounts.append(FixtureData.writerKey.publicKey)
@@ -146,7 +150,7 @@ import TimelineSources
       FixtureSync(
         account: account, store: store(for: account), holdsDiscovery: holdsDiscovery, offline: offline,
         splitRefresh: splitRefresh, lateRefresh: lateRefresh, launch: launch, refuses: refuses,
-        asksWhoReads: asksWhoReads)
+        asksWhoReads: asksWhoReads, searches: searches)
     }
 
     func timelineStore(for account: PublicKey) throws -> any EventStore & Sendable { store(for: account) }

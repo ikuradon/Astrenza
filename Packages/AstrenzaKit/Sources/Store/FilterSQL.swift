@@ -18,6 +18,8 @@ struct FilterSQL {
   private(set) var arguments = StatementArguments()
 
   init(_ filter: Filter) throws {
+    // A search matches no stored event (`Filter.matches`).
+    if filter.search != nil { conditions.append("0") }
     // Hex ids and integer kinds travel as one JSON array each, so a long author list needs one argument, not one each.
     if let ids = filter.ids { add("event.id IN (SELECT value FROM json_each(?))", Self.json(ids.map(\.hex))) }
     if let authors = filter.authors {

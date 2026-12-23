@@ -88,6 +88,36 @@ struct AccountTabsModelTests {
     #expect(tabs.homeRuns == 1)
   }
 
+  /// A hashtag's list opens on the tab it was tapped on, with a model of its own; the hashtag of the list shown opens
+  /// nothing more.
+  @Test func aHashtagOpensItsListOnTheSameTab() async throws {
+    let (tabs, _) = try await tabs()
+    tabs.open(hashtag: "nostr", on: .mentions)
+    tabs.open(hashtag: "nostr", on: .mentions)
+    let route = try #require(tabs.mentionsPath.last)
+    #expect(tabs.mentionsPath.map(\.target) == [.hashtag("nostr")])
+    guard case .hashtag(let model, "nostr") = tabs.screen(for: route) else {
+      Issue.record("no list for the hashtag")
+      return
+    }
+    #expect(model.subject == .hashtag("nostr"))
+    tabs.open(hashtag: "bitcoin", on: .mentions)
+    #expect(tabs.mentionsPath.count == 2 && tabs.homePath.isEmpty)
+  }
+
+  /// What the search field names opens on the Search tab.
+  @Test func theSearchFieldOpensOnItsOwnTab() async throws {
+    let (tabs, _) = try await tabs()
+    tabs.search.text = try NIP19Entity.npub(alice.publicKey).bech32()
+    #expect(tabs.searchPath.map(\.target) == [.profile(alice.publicKey)])
+    tabs.search.submit()
+    #expect(tabs.searchPath.count == 1, "the search key opened the same profile again")
+    tabs.search.text = "#Nostr"
+    tabs.search.submit()
+    #expect(tabs.searchPath.last?.target == .hashtag("nostr"))
+    #expect(tabs.homePath.isEmpty)
+  }
+
   // MARK: Pushed profiles
 
   /// A pushed profile's model and run live with the tabs: another tab and back, or a profile pushed over it and popped,

@@ -44,8 +44,8 @@ final class AccountSession {
   let writer: AccountWriter
   /// What the account mutes, for every timeline and the settings.
   var mutes: MuteModel { writer.mutes }
-  /// The question for the account's mute list that runs.
-  @ObservationIgnored private var muteListQuery: Task<Void, Never>?
+  /// The question for the account's lists that nothing else asks for.
+  @ObservationIgnored private var listsQuery: Task<Void, Never>?
   /// Counts restarts: a restart that resumes after a newer one began, or after `stop()`, does nothing more.
   @ObservationIgnored private var restarts = 0
 
@@ -127,20 +127,25 @@ final class AccountSession {
 
   func mentionMarks() throws -> any MentionMarkStore { try backend.mentionMarks(for: account) }
 
+  /// Whom a NIP-05 address names, asked from its domain.
+  func lookUp(address: String) async throws(AccountEntry.Failure) -> PublicKey { try await backend.resolve(address) }
+
   /// A pull to refresh in any list: mutes that ended by now end at once, and the account's list from other apps is asked
   /// for again. Returns the rules now; a newer list reaches the timelines through `mutes.updates()`.
   @discardableResult
   func refreshMutes() -> MuteRules {
-    askForMuteList()
+    askForLists()
     return mutes.recompile()
   }
 
-  /// Nothing else asks for the list (NIP-51, kind 10000). The store keeps the newest, whatever a relay sends.
-  private func askForMuteList() {
+  /// Nothing else asks for the lists of what the account mutes and where it searches (NIP-51, kinds 10000 and 10007).
+  /// The store keeps the newest, whatever a relay sends; the search reads its own from there.
+  private func askForLists() {
     let sync = sync
-    let spec = QuerySpec(authors: [account], kinds: [MuteItem.listKind], pages: 1, recordsCoverage: false)
-    muteListQuery?.cancel()
-    muteListQuery = Task { [weak self] in
+    let spec = QuerySpec(
+      authors: [account], kinds: [MuteItem.listKind, RelayLists.searchListKind], pages: 1, recordsCoverage: false)
+    listsQuery?.cancel()
+    listsQuery = Task { [weak self] in
       for await case .ended in await sync.query(spec, readsLocal: false) { break }
       guard let self, !Task.isCancelled, isCurrent(sync) else { return }
       await mutes.readList()
@@ -150,20 +155,20 @@ final class AccountSession {
   func stop() async {
     guard !stopped else { return }
     stopped = true
-    muteListQuery?.cancel()
+    listsQuery?.cancel()
     for task in tasks { task.cancel() }
     tasks = []
     await sync.stop()
   }
 
-  /// Saves the settings. A changed mobile data mode applies at once; any other change restarts the sync with them
-  /// (from the stored discovery snapshot with discovery in the background, else discovery first; then the home sync if
-  /// it ran).
+  /// Saves the settings. A changed mobile data mode applies at once, and the sync does not read the relay searches go
+  /// to; any other change restarts the sync with them (from the stored discovery snapshot with discovery in the
+  /// background, else discovery first; then the home sync if it ran).
   func apply(_ new: SyncSettings) async throws {
     try backend.save(new, for: account)
-    var sameMode = new
-    sameMode.mobileDataMode = settings.mobileDataMode
-    let restart = sameMode != settings
+    var unread = new
+    (unread.mobileDataMode, unread.searchRelay) = (settings.mobileDataMode, settings.searchRelay)
+    let restart = unread != settings
     settings = new
     if restart {
       await restartSync()
@@ -246,7 +251,7 @@ final class AccountSession {
     guard isCurrent(sync) else { return }
     await sync.startHome()
     homeStarts += 1
-    askForMuteList()
+    askForLists()
   }
 
   /// The action buttons follow what the account does, from before the home sync stores anything. A store that cannot be

@@ -82,9 +82,10 @@ extension Filter {
     let shape = FilterShape(self)
     return Filter(
       ids: shape.ids, authors: shape.authors, kinds: shape.kinds, tagValues: shape.tagValues, since: since,
-      until: until, limit: limit)
+      until: until, limit: limit, search: search)
   }
 
+  /// The shape of the other fields: a search has none of its own, so nothing is remembered or claimed for one.
   public var shape: FilterShape { FilterShape(self) }
 }
 

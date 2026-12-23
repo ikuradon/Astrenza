@@ -170,8 +170,9 @@ Every change that moves rows goes through the container's batches. The rules (de
   `.contextMenu`, `.swipeActions`, drag and drop, and views that bring their own (`.textSelection`, a `ScrollView` other
   than the naive list, `VideoPlayer`, `UITextView`). They can hold the list's pan back and look like a late UIKit pan
   begin. A `Menu` in a row is one too: a drag that begins on it after a rest of 0.2 s does not scroll the list at all,
-  so a row's button opens a dialog. Two exceptions. The post detail (`Timeline/Detail/PostDetailView.swift`) is a screen
-  of its own, with no list the probe judges: it has a scroll view and a `.contextMenu`. The swipe on a post is one pan on
+  so a row's button opens a dialog. Two exceptions. The post detail (`Timeline/Detail/PostDetailView.swift`) and the
+  search (`Timeline/Search/SearchView.swift`) are screens of their own, with no list the probe judges: both have a
+  `.contextMenu`, and the detail a scroll view. The swipe on a post is one pan on
   the list that nothing waits for (`TimelineSwipe`, decision 0008), and a long press opens the collection view's own
   menu. `scripts/tests/test_gesture_sources.py` fails on any
   other use (the app and `TimelineSources`). A media box opens the full-screen viewer through a plain `Button`; the
@@ -179,6 +180,10 @@ Every change that moves rows goes through the container's batches. The rules (de
   the source.
 - **Do not swap the container for a SwiftUI list** without passing the probe: ScrollView and List failed anchoring and
   stalled after height changes (0001).
+- **No `LazyVStack` where a post stands among a few short rows.** It estimates the height of what it did not draw, the
+  scroll view corrects its offset by that, and the correction changes the estimate: with one post taller than the screen
+  the two can go on for ever, and the app hangs. The search hung so at a large text size, on the first swipe. It is a
+  `List`.
 
 ## Tests
 

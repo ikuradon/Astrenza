@@ -128,6 +128,10 @@ final class AccountsBackend: AccountBackend {
     set { base.currentAccount = newValue }
   }
   var accounts: [PublicKey] { base.accounts }
+  var tabOrder: [String] {
+    get { base.tabOrder }
+    set { base.tabOrder = newValue }
+  }
   var keys: any AccountKeyStore { base.keys }
   var lifecycle: any ApplicationLifecycleSource { base.lifecycle }
   func entry(for account: PublicKey) async -> AccountListEntry { await base.entry(for: account) }

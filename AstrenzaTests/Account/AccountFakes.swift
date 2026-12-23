@@ -125,8 +125,6 @@ actor FakeSync: AccountSync {
     heldFills = []
   }
 
-  func homeAuthors() -> [PublicKey]? { authors }
-  func lookUpProfiles(_ authors: [PublicKey]) -> Set<PublicKey> { [] }
   /// The note lookups asked for, with whether a tap allowed the full plan; every note fails.
   private(set) var noteLookups: [(ids: [EventID], tapped: Bool)] = []
   func lookUpNotes(_ ids: [EventID], hints: [EventID: NoteHints], tapped: Bool) -> NoteLookupResult {
@@ -138,6 +136,8 @@ actor FakeSync: AccountSync {
   /// left: complete, nothing stored, the coverage unchanged.
   var postAnswers: [QueryAnswer] = []
   var otherAnswers: [QueryAnswer] = []
+  /// What the relays asked find for a search, one after another.
+  var searchFinds: [[Event]] = []
   /// What a relay holds: a posts query by tags brings what matches it of these, instead of the next answer.
   var relayPosts: [Event]?
   /// The account's own relays as Mentions asks them, one relay a query.
@@ -160,12 +160,12 @@ actor FakeSync: AccountSync {
     heldQueries.removeFirst(min(count, heldQueries.count))
   }
 
-  /// The questions for the account's mute list, apart from the other queries, and what the store holds once one ended.
+  /// The questions for the account's own lists, apart from the other queries, and what the store holds once one ended.
   var muteListQueries: [QuerySpec] = []
   var muteListAnswer: (@Sendable () -> Void)?
 
   func query(_ spec: QuerySpec, readsLocal: Bool) -> AsyncStream<QueryUpdate> {
-    if spec.kinds == [MuteItem.listKind] { return answerMuteList(spec) }
+    if spec.kinds.contains(MuteItem.listKind) { return answerMuteList(spec) }
     queries.append((spec, readsLocal))
     let (stream, continuation) = AsyncStream.makeStream(of: QueryUpdate.self)
     Task { await self.answer(spec, continuation) }
@@ -174,6 +174,7 @@ actor FakeSync: AccountSync {
 
   private func answer(_ spec: QuerySpec, _ continuation: AsyncStream<QueryUpdate>.Continuation) async {
     let relay = spec.asksAgain ? spec.relays?.first : nil
+    if spec.search != nil { for found in searchFinds { continuation.yield(.found(found)) } }
     if holdQueries || relay.map({ inbox[$0]?.isSlow ?? false }) ?? false {
       await withCheckedContinuation { heldQueries.append($0) }
     }

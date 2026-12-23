@@ -58,9 +58,9 @@ Pull to refresh fetches the newest posts and keeps the place.
 
 ### Every other list
 
-A profile, and later a hashtag, a search and the like, are ordinary lists: they open at the newest posts, load older
-ones by themselves at the bottom, and refresh on a pull. No restored place, gap markers, pill or following. When custom
-timelines or columns come, a timeline the user pins as one behaves like Home.
+A profile, a hashtag and the like are ordinary lists: they open at the newest posts, load older ones by themselves at
+the bottom, and refresh on a pull. No restored place, gap markers, pill or following. When custom timelines or columns
+come, a timeline the user pins as one behaves like Home. What a search finds is listed as "Search and hashtags" says.
 
 **Chosen here:** a profile shows what is stored at once and puts the newest posts in on top when they arrived. Posts
 that may be missing between two shown ones load by themselves as the reader comes near, unmarked. After five pages in a
@@ -81,7 +81,7 @@ row without a post to show (someone who only replies, on "Posts") the last row w
 - `nostr:` links without tags work too. A mention shows the person's name and opens their profile.
 - Web links in the text are shortened. They open in the browser, and so does the link card, whose link stays in the text.
   Media URLs and the note that became the quote card leave the text; a further note shows as a short link that opens it.
-  Hashtags are coloured and do nothing yet.
+  A hashtag opens the list of its posts.
 
 **Chosen here:** a link shows its host and the start of its path, 32 characters at most, never a user name written
 before the host. A person whose profile is not stored yet shows as a short key; their name replaces it when it arrives,
@@ -117,8 +117,8 @@ and "With replies". Opened from any avatar or name, and as a tab for the account
 - Reads each person's posts from the relays they write to (outbox), 20 relays at most, 8 on mobile data.
 - Opens at once from what is stored, and looks for changed follows and relay lists in the background.
 - On mobile data, pictures not stored yet load on a tap.
-- Tabs: Home, Mentions, Profile, Settings. They are those of the account shown. Settings show the accounts, the relays' state and
-  the people whose posts cannot be read.
+- Tabs: Home, Mentions, Search, Profile, Settings, in the order the user gives them ("Tabs"). They are those of the
+  account shown. Settings show the accounts, the relays' state and the people whose posts cannot be read.
 
 ## Writing
 
@@ -319,12 +319,65 @@ The first thing after the first release. An account opened with an npub stays re
 - A reaction, a repost or a reply that was taken back can stay: the relays are not asked for deletions.
 - A quote that does not name the account (without a `p` tag) is not found.
 
+## Search and hashtags
+
+- A tab with a field at the top. What is typed decides what happens:
+  - an `npub`, `nprofile`, `note` or `nevent` (also after `nostr:`) opens that profile or post, a NIP-05 address the
+    profile of the person it names;
+  - `#word` opens the hashtag's list;
+  - anything else shows people first, then posts.
+- **People** are found at once and without a network, by name, display name and NIP-05 address among the profiles on this
+  device. Those the account follows come first.
+- **Posts on this device** are those whose text has all the words, without regard to case, newest first.
+- **Relays** get the words only when the reader asks: with "Search on relays" or the keyboard's search key, never while
+  typing. The screen says which relays they go to. Asked are those of the account's own search list (NIP-51, kind 10007),
+  else those of its read relays that say they search (NIP-50). With none, the screen says so and takes the address of one,
+  which is kept with the account's settings on this device. The app presets no relay for it.
+- What relays find is listed below what the device has, each relay's in its order; what comes later comes at the end. It
+  is there as long as the search is.
+- A private key is refused: it leaves the field at once and is looked for nowhere.
+- **A tap on a hashtag** in a post opens the list of the posts that have it, on the same tab. It is an ordinary list (see
+  "Every other list") of what the account's own read relays have, by anyone.
+- What is muted is left out of both.
+
+**Chosen here:**
+
+- An address that names a person or a post opens it as soon as it is whole. `#word` and a NIP-05 address wait for the
+  search key or a tap on the row that says what it opens, since they can go on, and an address is asked from its domain.
+- Each word may be part of a longer one, since many scripts write none apart. For posts only the text is searched, not
+  the author or the tags. Five people show, up to 50 on a tap, and 20 posts at a time.
+- All stored posts are read for a search, without an index: among 100,000 the first posts found show at once, and it takes
+  about 1.5 seconds on a Mac to say that none has the words.
+- A NIP-05 address beside a name found has no badge: it is what that person says of themselves. "Following" marks the one
+  the account follows, whoever else took the name.
+- A relay entered on this device goes before the read relays that say they search. Up to three relays are asked, two on
+  mobile data, each once for one answer. The private part of the search list is not read.
+- 64 hexadecimal digits in a row may be a private key as well as a public one. They are looked for on this device and sent
+  to no relay.
+- A post found in both places is listed once, where it showed first. A mute dims what is listed; the next search leaves it
+  out. A muted person can still be found by name.
+- New posts do not come into the results. The same search again finds them.
+- Hashtags are looked for in lower case, as they are to be tagged (NIP-24). A post tagged only in capitals is not found.
+- The list of a hashtag that is muted opens with its posts as single lines, as a muted person's profile does.
+- The author's deletion of a post found by its hashtag cannot be asked for: such a post stays until its deletion comes with
+  something else.
+
+## Tabs
+
+- Settings have "Tabs", a list of the tabs to drag into the wanted order. It is one order for the whole app, whatever
+  account is shown.
+- Every tab can be moved, Settings too, and none can be hidden. The order starts as Home, Mentions, Search, Profile,
+  Settings.
+
+**Chosen here:** the app opens on Home wherever Home stands. A tab that comes with a later version takes its default place
+in an order made before.
+
 ## After the first release
 
 In this order unless daily use says otherwise. Each starts from a short look at what the owner wants then.
 
 1. **Writing**, above. What is left of it: pictures in a post.
-2. **Tabs the user can reorder** (DMs and Search join them).
+2. **Search, hashtags and tabs the user can reorder**, above. DMs join them with point 3.
 3. **NIP-46 signing**, **direct messages** (NIP-17), **zaps** (NIP-57, NIP-47).
 4. **Timelines the user defines:** hashtag, search, media only, links only, reposts only, someone else's Home; later a
    query language and columns.

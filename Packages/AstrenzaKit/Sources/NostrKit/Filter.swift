@@ -11,10 +11,12 @@ public struct Filter: Hashable, Sendable {
   public var since: Int64?
   public var until: Int64?
   public var limit: Int?
+  /// A search text (NIP-50). What it finds is for the relay asked to say, which reads it by rules of its own.
+  public var search: String?
 
   public init(
     ids: [EventID]? = nil, authors: [PublicKey]? = nil, kinds: [Int]? = nil, tagValues: [String: [String]] = [:],
-    since: Int64? = nil, until: Int64? = nil, limit: Int? = nil
+    since: Int64? = nil, until: Int64? = nil, limit: Int? = nil, search: String? = nil
   ) {
     self.ids = ids
     self.authors = authors
@@ -23,10 +25,15 @@ public struct Filter: Hashable, Sendable {
     self.since = since
     self.until = until
     self.limit = limit
+    self.search = search
   }
 
-  /// True when the event matches every condition of this filter (NIP-01). `limit` is ignored.
-  public func matches(_ event: Event) -> Bool {
+  /// True when the event matches every condition of this filter (NIP-01). `limit` is ignored. No event matches a
+  /// search: by its other fields alone every post would.
+  public func matches(_ event: Event) -> Bool { search == nil && admits(event) }
+
+  /// Whether a relay may answer this filter with the event: `matches`, but a search text says nothing against it.
+  public func admits(_ event: Event) -> Bool {
     (ids?.contains(event.id) ?? true) && (authors?.contains(event.pubkey) ?? true)
       && (kinds?.contains(event.kind) ?? true) && event.createdAt >= (since ?? .min)
       && event.createdAt <= (until ?? .max)
@@ -48,7 +55,8 @@ public struct Filter: Hashable, Sendable {
       || (UInt8(ascii: "A")...UInt8(ascii: "Z")).contains(byte)
   }
 
-  /// The filter as a JSON object with a stable key order (ids, authors, kinds, tags by name, since, until, limit).
+  /// The filter as a JSON object with a stable key order (ids, authors, kinds, tags by name, since, until, limit,
+  /// search).
   public func jsonBytes() throws(NostrEncodingError) -> [UInt8] {
     var writer = JSONWriter()
     try write(to: &writer)
@@ -64,11 +72,8 @@ public struct Filter: Hashable, Sendable {
       guard Self.isValidTagFilterKey(name) else { throw .invalidTagFilterKey(name) }
       members.append(("#" + name, .strings(tagValues[name] ?? [])))
     }
-    if let since { members.append(("since", .integer(since))) }
-    if let until { members.append(("until", .integer(until))) }
-    if let limit { members.append(("limit", .integer(Int64(limit)))) }
     writer.raw("{")
-    for (offset, (key, member)) in members.enumerated() {
+    for (offset, (key, member)) in (members + singles).enumerated() {
       if offset > 0 { writer.raw(",") }
       writer.string(key)
       writer.raw(":")
@@ -77,15 +82,26 @@ public struct Filter: Hashable, Sendable {
     writer.raw("}")
   }
 
+  /// The members with one value, in their order.
+  private var singles: [(String, Member)] {
+    let singles: [(String, Member?)] = [
+      ("since", since.map(Member.integer)), ("until", until.map(Member.integer)),
+      ("limit", limit.map { .integer(Int64($0)) }), ("search", search.map(Member.string)),
+    ]
+    return singles.compactMap { key, member in member.map { (key, $0) } }
+  }
+
   private enum Member {
     case strings([String])
     case integers([Int64])
     case integer(Int64)
+    case string(String)
 
     func write(to writer: inout JSONWriter) {
       switch self {
       case .strings(let strings): writer.stringArray(strings)
       case .integer(let value): writer.integer(value)
+      case .string(let value): writer.string(value)
       case .integers(let values):
         writer.raw("[")
         for (offset, value) in values.enumerated() {
@@ -120,16 +136,23 @@ public struct Filter: Hashable, Sendable {
       }
     case "since": since = try Self.integer(value, key)
     case "until": until = try Self.integer(value, key)
-    case "limit":
-      guard let number = value.int64Value, number >= 0, let limit = Int(exactly: number) else {
-        throw .invalidField(key)
-      }
-      self.limit = limit
+    case "limit": limit = try Self.count(value, key)
+    case "search": search = try Self.text(value, key)
     default:
       let name = String(key.dropFirst())
       guard key.hasPrefix("#"), Self.isValidTagFilterKey(name) else { throw .unknownFilterKey(key) }
       tagValues[name] = try Self.list(value, key) { $0.stringValue }
     }
+  }
+
+  private static func count(_ node: JSONNode, _ key: String) throws(NostrDecodingError) -> Int {
+    guard let number = node.int64Value, number >= 0, let count = Int(exactly: number) else { throw .invalidField(key) }
+    return count
+  }
+
+  private static func text(_ node: JSONNode, _ key: String) throws(NostrDecodingError) -> String {
+    guard let text = node.stringValue else { throw .invalidField(key) }
+    return text
   }
 
   private static func list<T>(

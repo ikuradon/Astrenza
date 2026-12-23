@@ -24,13 +24,17 @@ extension HomeTimelineSource {
   /// The mutes changed. What shows dims once it was judged; it leaves, and posts come back, at the next pull.
   public func setMutes(_ rules: MuteRules) {
     mutes.rules = rules
-    // What loads on the profile of a person muted now is one line each already. Only a pull ends that.
-    if mutesOwner { materializer.collapsesMuted = true }
+    // What loads on the profile of a person muted now, or for a hashtag, is one line each already. Only a pull ends
+    // that.
+    if mutesSubject { materializer.collapsesMuted = true }
     judgeHeld()
   }
 
-  /// The person whose profile this list is on is muted.
-  private var mutesOwner: Bool { (profile?.row?.header.author).map(mutes.rules.people.contains) ?? false }
+  /// The person whose profile this list is on, or the hashtag it is of, is muted.
+  private var mutesSubject: Bool {
+    if let hashtag = profile?.hashtag { return mutes.rules.isMuted(hashtag: hashtag) }
+    return (profile?.row?.header.author).map(mutes.rules.people.contains) ?? false
+  }
 
   /// The verdict that came with some events, as the materializer takes it: one by the rules the list has now replaces
   /// what was known of them, one by other rules (set while a read ran) does not.
@@ -88,7 +92,7 @@ extension HomeTimelineSource {
     repeat {
       judged = mutes.rules.version
       mutes.judging?.cancel()
-      if profile != nil { materializer.collapsesMuted = mutesOwner }
+      if profile != nil { materializer.collapsesMuted = mutesSubject }
       await judge(hidden: materializer.hidden.keys.sorted())
     } while !Task.isCancelled && judged != mutes.rules.version
     settleMutes()
