@@ -3,6 +3,8 @@ import Compose
 import NostrCrypto
 import NostrKit
 import NostrTestSupport
+import RelayCore
+import StoreCore
 import Sync
 import Testing
 import TimelineSources
