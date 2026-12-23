@@ -63,12 +63,11 @@ struct OwnTimelineRunTests {
   /// the one the list on screen is read with.
   @Test func aRunThatEndsLateClosesOnlyItsOwnSync() async throws {
     let (model, sync) = try await opened([note(alice, 1_000), note(alice, 400)])
-    let (steps, step) = AsyncStream.makeStream(of: Void.self)
-    var isHeld = false
+    // Unlike a stream, it does not end with the task.
+    var held: CheckedContinuation<Void, Never>?
     model.nextFrame = {
-      guard !isHeld else { return await Task.yield() }
-      isHeld = true
-      for await _ in steps { return }
+      guard held == nil else { return await Task.yield() }
+      await withCheckedContinuation { held = $0 }
     }
     let first = Task { await model.run() }
     let left = try await own(sync, 1)
@@ -81,7 +80,7 @@ struct OwnTimelineRunTests {
     finger.tracking = true
     shown.growthHold = finger
     await left.find([alice.publicKey, bob.publicKey], floor: 500)
-    await eventually { isHeld }
+    await eventually { held != nil }
 
     first.cancel()
     finger.tracking = false
@@ -91,8 +90,8 @@ struct OwnTimelineRunTests {
     #expect(now.shownDownTo == 500, "the sync says what is missing down to where the list was")
     await now.find([alice.publicKey, bob.publicKey], floor: 500)
     _ = try await list(model, after: shown)
-    // The stream ends only with the task: the first run goes on by its cancellation, or by this.
-    step.yield()
+    #expect(await !left.isClosed, "the first run is still at that step")
+    held?.resume()
     await first.value
     #expect(await left.isClosed)
     #expect(await !now.isClosed)
