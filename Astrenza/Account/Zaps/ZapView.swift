@@ -93,11 +93,13 @@ private struct ZapPersonRow: View {
   @ScaledMetric(relativeTo: .body) private var size = 40.0
 
   var body: some View {
-    let profile = model.person.profile
+    let stored = model.person.profile
+    // While it is asked for, it may still come.
+    let isKnown = stored != nil || model.stage != .looking
     HStack(spacing: 12) {
-      HomeAvatarCircle(
-        author: model.subject.person, profile: HomeProfile(name: profile?.shownName, picture: profile?.picture),
-        picturesReady: 0, size: size)
+      SheetAvatar(
+        author: model.subject.person,
+        profile: isKnown ? HomeProfile(name: stored?.shownName, picture: stored?.picture) : nil, size: size)
       VStack(alignment: .leading, spacing: 2) {
         Text(verbatim: model.name).font(.headline).lineLimit(2)
         if let address = model.person.address {

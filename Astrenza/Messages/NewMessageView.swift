@@ -90,7 +90,10 @@ private struct NewMessagePerson: View {
 
   var body: some View {
     HStack(spacing: 12) {
-      HomeAvatarCircle(author: person.key, profile: person.profile, picturesReady: 0, size: min(size, 64))
+      HomeAvatarCircle(
+        author: person.key, profile: person.profile, picturesReady: 0, size: min(size, 64), pictures: people.pictures
+      )
+      .task(id: person.key) { people.show([person.key]) }
       VStack(alignment: .leading, spacing: 2) {
         Text(verbatim: NotSentSection.line(person.profile.name ?? "")).lineLimit(1)
         // Anybody can take a name: the key says whose it is.

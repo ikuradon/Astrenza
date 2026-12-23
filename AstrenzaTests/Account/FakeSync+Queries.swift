@@ -65,11 +65,12 @@ extension FakeSync {
   static let pageRelay = RelayURL("wss://relay.example.com")
 
   func setRelayProfiles(_ profiles: [Event]) { profileLookups.held = profiles }
-  func lookUpProfiles(_ authors: [PublicKey]) -> Set<PublicKey> {
+  func lookUpProfiles(_ authors: [PublicKey]) -> ProfileLookupResult {
     profileLookups.asked.append(authors)
     let found = profileLookups.held.filter { authors.contains($0.pubkey) }
     if !found.isEmpty { store(found) }
-    return Set(found.map(\.pubkey))
+    let people = Set(found.map(\.pubkey))
+    return ProfileLookupResult(found: people, notFound: Set(authors).subtracting(people))
   }
 
   /// The posts queries asked (kind 1 among their kinds).
@@ -83,12 +84,14 @@ extension FakeSync {
   func setHoldRefreshes(_ hold: Bool) { holdRefreshes = hold }
   func setPostAnswers(_ answers: [QueryAnswer]) { postAnswers = answers }
   func setOtherAnswers(_ answers: [QueryAnswer]) { otherAnswers = answers }
+  func setHeldNotes(_ notes: [Event]) { heldNotes = notes }
   func setRelayPosts(_ posts: [Event]) { relayPosts = posts }
   func setSearchFinds(_ finds: [[Event]]) { searchFinds = finds }
   func setAnswerStore(_ store: RecordingStore) { answerStore = store }
   func setMessageStore(_ store: GRDBStore) { messageStore = store }
   func setMessageRelays(of person: PublicKey, _ relays: [RelayURL]) { messageRelays[person] = relays }
   func setHoldQueries(_ hold: Bool) { holdQueries = hold }
+  func setHoldListQueries(_ hold: Bool) { holdListQueries = hold }
   func setHoldCoverage(_ hold: Bool) { holdCoverage = hold }
   func setCovered(_ ranges: [ClosedRange<Int64>]) { covered = ranges }
   func setCoveredByTheOthers(_ ranges: [ClosedRange<Int64>]) { coveredByTheOthers = ranges }

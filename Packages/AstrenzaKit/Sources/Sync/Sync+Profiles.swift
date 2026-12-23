@@ -8,10 +8,10 @@ import SyncCore
 // the requests on sessions that are open already and returns when every request ended. What the relays send goes
 // through the pool's verification into the store, and from there to the timeline like every stored event.
 extension Sync {
-  /// Looks up the newest kind 0 of `authors` and returns the authors whose stored kind 0 is a profile once it ended.
-  /// Returns at once after `stop()`, or when no open relay can be asked.
-  public func lookUpProfiles(_ authors: [PublicKey]) async -> Set<PublicKey> {
-    guard !stopped, !authors.isEmpty else { return [] }
+  /// Looks up the newest kind 0 of `authors` and returns, once it ended, whose stored kind 0 is a profile, and of whom a
+  /// relay answered that it has none. Returns at once after `stop()`, or when no open relay can be asked.
+  public func lookUpProfiles(_ authors: [PublicKey]) async -> ProfileLookupResult {
+    guard !stopped, !authors.isEmpty else { return ProfileLookupResult() }
     let assignment = ProfileLookups.assign(
       authors, plan: machine?.plan, ownReadRelays: discoveryResult?.ownReadRelays ?? [], open: Set(sessions.keys))
     let (lookup, requests) = profileLookups.start(assignment)
@@ -25,12 +25,13 @@ extension Sync {
       timers.schedule(.profileLookup(lookup), at: now + ProfileLookups.deadline)
       await withCheckedContinuation { profileWaiters[lookup] = $0 }
     }
-    return storedProfiles(of: authors)
+    let found = storedProfiles(of: authors)
+    return ProfileLookupResult(found: found, notFound: profileLookups.takeAnswered(lookup).subtracting(found))
   }
 
   /// A lookup request ended, however it ended.
-  func profileRequestFinished(_ id: RequestID) {
-    guard let lookup = profileLookups.finished(id) else { return }
+  func profileRequestFinished(_ id: RequestID, outcome: RequestOutcome) {
+    guard let lookup = profileLookups.finished(id, answered: outcome.allEOSE) else { return }
     timers.cancel(.profileLookup(lookup))
     profileWaiters.removeValue(forKey: lookup)?.resume()
   }

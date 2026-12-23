@@ -205,6 +205,7 @@ extension View {
           case .messageRelays(let model): OwnRelaysView(model: model)
           case .hashtag(let model, let hashtag):
             HashtagView(model: model, hashtag: hashtag, timelines: tabs.timelines)
+          case .pins(let model): PinnedPostsView(model: model)
           case nil: EmptyView()
           }
         }

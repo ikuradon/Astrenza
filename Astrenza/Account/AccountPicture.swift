@@ -11,6 +11,12 @@ import TimelineSources
 @MainActor @Observable
 final class AccountPictures {
   private(set) var loaded: [String: DecodedImage] = [:]
+  /// The planets of accounts without a picture, drawn ahead: a menu shows an image as it is, and none that comes later.
+  private(set) var planets: [PublicKey: DecodedImage] = [:]
+  /// How many there are: see `HomeAvatarCircle.picturesReady`.
+  var ready: Int { loaded.count + planets.count }
+  /// Accounts added while the app runs: their profile may still be on its way.
+  @ObservationIgnored private var added: Set<PublicKey> = []
   @ObservationIgnored private var loading: Set<String> = []
 
   /// Each on its own: a host that does not answer holds no other picture back.
@@ -24,24 +30,56 @@ final class AccountPictures {
       }
     }
   }
+
+  func drawPlanets(of accounts: [PublicKey]) {
+    for account in accounts where planets[account] == nil {
+      Task { planets[account] = await ImageCache.app.drawPlanet(of: account) }
+    }
+  }
+
+  func added(_ account: PublicKey) { added.insert(account) }
+
+  /// What the circle of `entry` draws from: `nil` while its profile may still come.
+  func profile(of entry: AccountListEntry) -> HomeProfile? {
+    let isKnown = entry.name != nil || entry.picture != nil || !added.contains(entry.account)
+    return isKnown ? HomeProfile(name: entry.name, picture: entry.picture) : nil
+  }
 }
 
-/// An account's picture, or the circle of its colour that stands for it everywhere.
+/// An account's picture, or what stands for it everywhere (`HomeAvatarCircle`).
 struct AccountPicture: View {
   let entry: AccountListEntry
   let pictures: AccountPictures
   let size: CGFloat
+  /// For one that is drawn where `pictures` is not observed.
+  var picturesReady = 0
 
   var body: some View {
     HomeAvatarCircle(
-      author: entry.account, profile: HomeProfile(name: entry.name, picture: nil), picturesReady: 0, size: size
-    )
-    .overlay {
-      if let picture = entry.picture.flatMap({ pictures.loaded[$0] }) {
-        Image(decorative: picture.cgImage, scale: 1).resizable().scaledToFill()
+      author: entry.account, profile: pictures.profile(of: entry), picturesReady: picturesReady, size: size,
+      pictures: pictures)
+  }
+}
+
+/// Somebody's avatar on a sheet: no list's resolvers load its picture there, and the cache may have dropped it since a
+/// list or the account menu did, so it loads it itself.
+struct SheetAvatar: View {
+  let author: PublicKey
+  let profile: HomeProfile?
+  let size: CGFloat
+  @State private var pictures = AccountPictures()
+
+  private struct Wanted: Hashable {
+    let picture: String?
+    let mayDownload: Bool
+  }
+
+  var body: some View {
+    let wanted = Wanted(picture: profile?.picture, mayDownload: !ResolverDisplay.shared.mobileData)
+    HomeAvatarCircle(author: author, profile: profile, picturesReady: pictures.ready, size: size, pictures: pictures)
+      .task(id: wanted) {
+        if let picture = wanted.picture { pictures.load([picture], mayDownload: wanted.mayDownload) }
       }
-    }
-    .clipShape(Circle())
   }
 }
 

@@ -23,11 +23,13 @@ public struct HomeRowLayout: Hashable, Sendable {
   public var isCovered: Bool
   /// A muted post's one line of a fixed height stands for all of it: a tap shows the post.
   public var isCollapsed: Bool
+  /// What the row of a profile's pinned post draws beside it.
+  public var pin: HomePinLayout?
 
   public init(
     link: HomeLinkCardLayout? = nil, media: HomeMediaLayout? = nil, repost: HomeRepostLayout? = nil,
     quote: HomeQuoteLayout? = nil, mentions: [PublicKey: String] = [:], isCovered: Bool = false,
-    isCollapsed: Bool = false
+    isCollapsed: Bool = false, pin: HomePinLayout? = nil
   ) {
     self.link = link
     self.media = media
@@ -36,6 +38,7 @@ public struct HomeRowLayout: Hashable, Sendable {
     self.mentions = mentions
     self.isCovered = isCovered
     self.isCollapsed = isCollapsed
+    self.pin = pin
   }
 }
 
@@ -93,7 +96,7 @@ extension HomePost {
     guard mute != .collapsed else { return HomeRowLayout(isCollapsed: true) }
     return HomeRowLayout(
       link: linkCardLayout(loadable: loadable), media: mediaLayout, repost: repostLayout(loadable: loadable),
-      quote: quoteLayout, mentions: drawnMentionNames, isCovered: isCovered)
+      quote: quoteLayout, mentions: drawnMentionNames, isCovered: isCovered, pin: pinLayout)
   }
 
   /// The names drawn in the text, unless a content warning covers it, and in the text of the quote card's note.

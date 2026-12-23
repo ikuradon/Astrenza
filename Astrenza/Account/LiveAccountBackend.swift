@@ -78,7 +78,11 @@ final class LiveAccountBackend: AccountBackend {
     for sync: any AccountSync, nip05: any NIP05Resolving
   ) -> Resolvers.Environment {
     Resolvers.Environment(
-      lookUpProfiles: { [sync] authors in await sync.lookUpProfiles(authors) },
+      lookUpProfiles: { [sync] authors in
+        let result = await sync.lookUpProfiles(authors)
+        await ResolverDisplay.shared.lookedUp(result)
+        return result.found
+      },
       lookUpNotes: { [sync] ids, hints, tapped in await sync.lookUpNotes(ids, hints: hints, tapped: tapped) },
       nip05: nip05, images: .app, previews: previews, memory: .app,
       now: { Instant(milliseconds: Int64(ProcessInfo.processInfo.systemUptime * 1000)) })

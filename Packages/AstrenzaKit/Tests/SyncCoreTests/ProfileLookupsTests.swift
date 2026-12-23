@@ -58,6 +58,20 @@ struct ProfileLookupsTests {
     #expect(lookups.finished(requests[1].spec.id) == nil)
   }
 
+  /// One relay answers, the other refuses or stays silent: only who the first was asked for counts as answered.
+  @Test func theAuthorsARelayAnsweredAboutAreKnown() {
+    var lookups = ProfileLookups()
+    let (lookup, requests) = lookups.start([(Self.relayA, [Self.authors[0]]), (Self.relayB, Self.authors)])
+    _ = lookups.finished(requests[0].spec.id, answered: true)
+    _ = lookups.finished(requests[1].spec.id)
+    #expect(lookups.takeAnswered(lookup) == [Self.authors[0]])
+    let (late, asked) = lookups.start([(Self.relayA, [Self.authors[1]]), (Self.relayB, [Self.authors[0]])])
+    _ = lookups.finished(asked[0].spec.id, answered: true)
+    _ = lookups.expire(late)
+    #expect(lookups.takeAnswered(late) == [Self.authors[1]])
+    #expect(lookups.takeAnswered(late).isEmpty)
+  }
+
   @Test func aLookupWithNoRelayEndsAtOnce() {
     var lookups = ProfileLookups()
     let (lookup, requests) = lookups.start([])

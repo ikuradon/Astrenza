@@ -1,5 +1,4 @@
 import Compose
-import HomeTimeline
 import NostrKit
 import SwiftUI
 
@@ -29,15 +28,7 @@ struct MessageAvatar: View {
   }
 
   private func picture(of person: PublicKey, size: CGFloat) -> some View {
-    let profile = people.profiles[person]
-    return HomeAvatarCircle(
-      author: person, profile: HomeProfile(name: profile?.name, picture: nil), picturesReady: 0, size: size
-    )
-    .overlay {
-      if let picture = profile?.picture.flatMap({ people.pictures.loaded[$0] }) {
-        Image(decorative: picture.cgImage, scale: 1).resizable().scaledToFill()
-      }
-    }
-    .clipShape(Circle())
+    HomeAvatarCircle(
+      author: person, profile: people.profiles[person], picturesReady: 0, size: size, pictures: people.pictures)
   }
 }

@@ -6,6 +6,7 @@ import TimelineRows
 extension HomeTimelineSource {
   /// The materialized updates since the last tick, and a profile list's header and end row work.
   func takePending(_ work: inout HomeTickWork, fill: inout HomeHeldWork, now: Double) {
+    takePins()
     for (index, update) in pending.enumerated() {
       take(update, fillsEnd: fillsEnd(update: index), &work, fill: &fill, now: now)
     }

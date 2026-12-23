@@ -48,6 +48,8 @@ var products: [Product] = [
   // protocol and row model, the change owner and the momentum hold, and the home and profile sources over stored events
   // with their gaps, unread count, reading position and link memory; pure.
   .library(name: "TimelineSources", targets: ["TimelineSources"]),
+  // A small planet drawn from a public key, for people without a picture: a port of stellarid; pure.
+  .library(name: "Stellarid", targets: ["Stellarid"]),
 ]
 
 var dependencies: [Package.Dependency] = [
@@ -144,6 +146,8 @@ var targets: [Target] = [
       "TimelineSources", "HomeTimeline", "NostrKit", "NostrTestSupport", "RelayCore", "ResolverCore", "StoreCore",
       "SyncCore", "TimelineRows", "ZapCore",
     ]),
+  .target(name: "Stellarid"),
+  .testTarget(name: "StellaridTests", dependencies: ["Stellarid"] + crypto),
   // In-memory NIP-01 relay with fault injection (test support, decision 0002). No product of its own; it reaches the
   // app project only inside the debug harness product (`DebugTimelineWorld`, test bundles only).
   .target(name: "FakeRelay", dependencies: ["NostrKit", "NostrCrypto", "RelayCore"]),
@@ -164,10 +168,8 @@ var targets: [Target] = [
   .target(name: "NostrTestSupport", dependencies: ["NostrKit", "NostrCrypto"] + crypto),
 ]
 
-// The timeline spike targets serve the iOS app's probe and the local gate tooling, which run on macOS only. They are
-// left out of Linux builds: R2 names only the pure protocol targets for the Linux job, they have not been built on
-// Linux (no Linux toolchain was at hand when this split was made), and their replay tests compare floating-point
-// verdicts recorded on macOS, which a different libm could move. Add them here only with a green Linux run.
+// The timeline spike targets serve the iOS app's probe and the local gate tooling, which run on macOS only. They were
+// never built on Linux, and their replay tests compare floating-point verdicts another libm could move.
 #if !os(Linux)
   products += [
     // The actor shell around the RelayCore machines: URLSession WebSockets, NIP-11, timers, lifecycle and network
@@ -359,27 +361,26 @@ var targets: [Target] = [
 // Apple-only (R2).
 #if !os(Linux)
   products += [
-    // Profiles, NIP-05 badges, the image cache, custom emoji and link previews for the timeline (decision 0002,
-    // "Resolvers").
+    // Profiles, NIP-05 badges, the image cache with the planets of people without a picture, custom emoji and link
+    // previews for the timeline (decision 0002, "Resolvers").
     .library(name: "Resolvers", targets: ["Resolvers"])
   ]
   targets += [
     .target(
-      name: "Resolvers", dependencies: ["AstrenzaCore", "HTTPFetch", "NostrKit", "ResolverCore", "Sync", "SyncCore"]),
+      name: "Resolvers",
+      dependencies: ["AstrenzaCore", "HTTPFetch", "NostrKit", "ResolverCore", "Stellarid", "Sync", "SyncCore"]),
     .testTarget(
       name: "ResolversTests",
       dependencies: [
-        "Resolvers", "AstrenzaCore", "HTTPFetch", "HomeTimeline", "NostrKit", "ResolverCore", "Sync", "SyncCore",
-        "NostrTestSupport",
+        "Resolvers", "AstrenzaCore", "HTTPFetch", "HomeTimeline", "NostrKit", "ResolverCore", "Stellarid", "Sync",
+        "SyncCore", "NostrTestSupport",
       ]),
   ]
 #endif
 
-// A warning fails the build of every target here, tests included, when the build asks for it with
-// `ASTRENZA_WARNINGS_AS_ERRORS=1` (`make test-package` and the Linux job), as it does in the app target
-// (`SWIFT_TREAT_WARNINGS_AS_ERRORS`). Not always: Xcode 26 builds this package as the app's dependency with
-// `-suppress-warnings`, which conflicts with it and fails the app's build. It applies to this package's own targets
-// only, never to its dependencies.
+// A warning fails the build of every target here, tests included, with `ASTRENZA_WARNINGS_AS_ERRORS=1` (`make
+// test-package` and the Linux job), as it does in the app target. Not always: Xcode 26 builds this package as the app's
+// dependency with `-suppress-warnings`, which conflicts with it. Never the package's own dependencies.
 if Context.environment["ASTRENZA_WARNINGS_AS_ERRORS"] == "1" {
   let warningsAsErrors: [SwiftSetting] = [.treatAllWarnings(as: .error)]
   for target in targets {

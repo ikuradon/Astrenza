@@ -45,8 +45,8 @@ protocol AccountSync: TimelinePosts, MessageCarrier {
   /// `shownDownTo`: how far down its list went when it was last left; nil: it is new.
   func open(_ subject: TimelineSubject, shownDownTo: Int64?) async -> any OwnTimelineSync
   /// The resolvers' kind 0 lookup (decision 0002, "Resolvers"): asks the open relays for these authors' profiles, and
-  /// returns the authors whose profile the store holds once it ended.
-  func lookUpProfiles(_ authors: [PublicKey]) async -> Set<PublicKey>
+  /// returns whose the store holds once it ended, and of whom a relay answered that it has none.
+  func lookUpProfiles(_ authors: [PublicKey]) async -> ProfileLookupResult
   /// The resolvers' by-id lookup of quoted and reposted notes (decision 0002, "Resolvers", by-id reads): asks the
   /// relays the hints and the plan name, and returns how each note ended. `tapped`: the card's load button was tapped,
   /// which allows the full plan in mobile data mode.
