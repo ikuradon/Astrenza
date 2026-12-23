@@ -22,10 +22,12 @@ extension GRDBStore: DeviceMutes {
   }
 }
 
-/// What `MuteModel` reads of an account: its settings, its stored list, and the key for the list's private part.
+/// What `MuteModel` reads of an account: its settings, its stored list, and the list's private part with its key or its
+/// remote signer.
 struct AccountMutes: MuteSource {
   let account: PublicKey
   let backend: any AccountBackend
+  var remote: RemoteSignerModel?
 
   func items() async throws -> Data? {
     let (mutes, account) = (try backend.mutes(for: account), account)
@@ -41,6 +43,7 @@ struct AccountMutes: MuteSource {
   }
 
   func decrypt(_ content: String) async throws -> String? {
-    try await backend.keys.signer(for: account)?.decryptOwn(content)
+    if let key = try backend.keys.signer(for: account) { return try await key.decryptOwn(content) }
+    return try await remote?.signer?.decryptOwn(content)
   }
 }

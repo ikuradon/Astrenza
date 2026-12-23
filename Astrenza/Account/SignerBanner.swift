@@ -1,0 +1,104 @@
+import SignerCore
+import SwiftUI
+
+/// The remote signer over the bottom of a screen: that the user waits for it, or the page it wants opened. An overlay,
+/// so it moves nothing under it, and the app stays usable meanwhile.
+struct SignerBanner: View {
+  let remote: RemoteSignerModel
+
+  var body: some View {
+    if let page = remote.page {
+      SignerPageQuestion(page: page) { await remote.answer(page, open: $0) }
+        .bottomBannerStyle()
+        .id(page)
+    } else if remote.isWaiting {
+      HStack(spacing: 10) {
+        ProgressView()
+        Text("Waiting for your signer").font(.callout)
+      }
+      .bottomBannerStyle()
+      .accessibilityElement(children: .combine)
+      .accessibilityIdentifier("signer.waiting")
+    }
+  }
+}
+
+extension RemoteSignerModel {
+  var wantsBanner: Bool { page != nil || isWaiting }
+}
+
+extension View {
+  /// Over this screen's bottom, above the tab bar; nil: another view of it shows the signer's state.
+  func signerBanner(_ remote: RemoteSignerModel?) -> some View {
+    overlay(alignment: .bottom) {
+      if let remote {
+        SignerBanner(remote: remote)
+          .padding(.horizontal, 12)
+          .padding(.bottom, 8)
+      }
+    }
+  }
+}
+
+extension View {
+  /// The same in a sheet, where it takes room above the keyboard instead of covering what is written.
+  func signerInset(_ remote: RemoteSignerModel) -> some View {
+    safeAreaInset(edge: .bottom) {
+      if remote.wantsBanner {
+        SignerBanner(remote: remote)
+          .padding(.horizontal, 12)
+          .padding(.bottom, 8)
+      }
+    }
+  }
+}
+
+/// Asks before a page of the signer is opened, with its host: the signer chose it, not this app.
+struct SignerPageQuestion: View {
+  let page: SignerPage
+  let answer: (Bool) async -> Void
+  /// The next page's question takes the place of an answered one: a second tap meant for the first must not answer it.
+  @State private var takesTaps = false
+  @Environment(\.openURL) private var openURL
+  @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 10) {
+      Label("Your signer wants you to open a page of \(page.host)", systemImage: "key.radiowaves.forward")
+        .font(.callout)
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("signer.page")
+      // Not `ViewThatFits`: two buttons of one width cut the longer title off where both would just fit.
+      if dynamicTypeSize.isAccessibilitySize {
+        VStack(spacing: 10) { answers }
+      } else {
+        HStack(spacing: 10) { answers }
+      }
+    }
+    .task {
+      try? await Task.sleep(for: .milliseconds(500))
+      takesTaps = true
+    }
+  }
+
+  @ViewBuilder private var answers: some View {
+    button("Not now", opens: false)
+      .accessibilityHint("What waits for the signer is not done")
+      .accessibilityIdentifier("signer.page.decline")
+    button("Open", opens: true)
+      .accessibilityIdentifier("signer.page.open")
+  }
+
+  private func button(_ title: LocalizedStringKey, opens: Bool) -> some View {
+    Button {
+      guard takesTaps else { return }
+      Task { await answer(opens) }
+      // Over the app, which goes on listening for the answer.
+      if opens { openURL(page.url, prefersInApp: true) }
+    } label: {
+      Text(title).lineLimit(1).frame(maxWidth: .infinity, minHeight: 30)
+    }
+    .buttonStyle(.bordered)
+    .buttonBorderShape(.capsule)
+  }
+}

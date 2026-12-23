@@ -128,6 +128,11 @@ The first thing after the first release. An account opened with an npub stays re
 
 - The entry field also takes an `nsec`; the account it belongs to opens and can write. Settings let a read-only account
   add its key, and remove it again.
+- **Or the key stays in a remote signer** (NIP-46), and the app asks it to sign. The entry field takes the signer's
+  `bunker://` address, and "Connect a signer", on the entry screen and in a read-only account's Settings, shows a code the
+  signer scans, with Copy, and Open when an app on this phone takes such addresses. The account the signer signs for is
+  shown before it opens. Settings show the signer's relays, whether it answers, and Disconnect. Everything the account
+  can do with a key it can do with a signer.
 - The key is kept in the device's Keychain, never synchronised, never shown, logged, copied or put into the store. It is
   read only while something is signed.
 - **Several accounts** stay on the device, one shown at a time. The account's picture at the top left of Home is a menu
@@ -137,7 +142,9 @@ The first thing after the first release. An account opened with an npub stays re
 - An account that is not shown has no connection, except to finish sending what it wrote.
 - Removing an account asks first and names its unsent posts and its drafts. Its key, posts, drafts, mutes and settings
   are deleted from this device, and nothing from the relays.
-- One account's key, relays, drafts, mutes and settings never reach another.
+- A signer that takes its time never blocks reading: "Waiting for your signer" shows where something waits, and the app
+  goes on. One that does not answer, refuses, or signs for another account changes nothing, and the app says why.
+- One account's key, connection to a signer, relays, drafts, mutes and settings never reach another.
 
 **Chosen here:**
 
@@ -156,6 +163,19 @@ The first thing after the first release. An account opened with an npub stays re
 - In the menu, accounts with the same name also show their keys.
 - Removing the account shown opens the next one on the list, or the entry screen when none is left. When the Keychain
   does not let go of the key, nothing is deleted and the app says so.
+- An account has its key here or a signer, not both. A key that is added takes the signer's place; an account whose key is
+  here takes no signer.
+- The code is valid for one connection and is made anew whenever the screen opens or a signer failed. App and signer meet
+  on the first two of the app's bootstrap relays that are no index relays; the screen names them.
+- A signer connected in Settings must sign for the account shown. Another one's is refused and nothing changes.
+- A signer has two minutes for an answer, five once it wants a page opened. The page opens only after a question that
+  names its host, over the app, and only when its address is `https`. "Not now" ends what waited for it.
+- Cancel works while the signer is waited for: in the composer the text stays as the draft, in the profile's editor what
+  was typed stays in the fields.
+- The signer is asked for its account once when the account opens, so Settings can say whether it answers. "Ask it
+  again" asks once more.
+- When the signer wants to be reached on other relays, the app follows, to public `wss` relays only.
+- Disconnecting does not tell the signer: the app says to remove Astrenza there too.
 - When the last account used cannot be opened at a launch, the first on the list that can is.
 
 ### Posting
@@ -217,7 +237,7 @@ The first thing after the first release. An account opened with an npub stays re
   post named. A post its author marked as protected (NIP-70) cannot be reposted.
 - A reaction is "+". Zaps stay a button that does nothing.
 - Share offers the post's `nostr:` address, on read-only accounts too. The other buttons of a read-only account say that
-  it needs its key.
+  it needs its key or a signer.
 - Relays that want to know who is reading or writing (AUTH): the account's own relays are answered without a question,
   a relay Home reads from after asking once, and any other relay never, without a question. The answer is kept, a no as
   well: posts that relay shows only after AUTH are then read from other relays, or their authors are listed in Settings.
@@ -264,7 +284,7 @@ The first thing after the first release. An account opened with an npub stays re
 - An address that was typed and not added yet is added by Save.
 - Changed relays that are not saved yet stay when another tab or the Settings tab is tapped. Leaving the account or
   closing the app loses them.
-- A read-only account sees its relays and cannot change them; "Edit profile" says that the key is missing.
+- A read-only account sees its relays and cannot change them; "Edit profile" says that a key or a signer is missing.
 
 ## Mutes
 
@@ -294,7 +314,8 @@ The first thing after the first release. An account opened with an npub stays re
 - A quote card of a muted post says "Muted". In a conversation and on a muted person's own profile a muted post is one
   line, which a tap opens. A post opened by name always shows.
 - The list from other apps is read at launch and at a pull. Its private part needs the account's key: without it, and on
-  a locked device until it is unlocked, only the public part counts, and Settings say so.
+  a locked device until it is unlocked, only the public part counts, and Settings say so. A remote signer is asked to
+  decrypt it; until it has, the same holds.
 - Somebody that list mutes cannot be unmuted here. The app says so.
 - Posts muted for anything but their author still count in the unread pill until they are loaded.
 - A gap marker counts muted people like everybody else, so a tap on one can bring nothing to see.
@@ -335,7 +356,7 @@ In this order unless daily use says otherwise. Each starts from a short look at 
 
 1. **Writing**, above. What is left of it: pictures in a post.
 2. **Tabs the user can reorder** (DMs and Search join them).
-3. **NIP-46 signing**, **direct messages** (NIP-17), **zaps** (NIP-57, NIP-47).
+3. **Direct messages** (NIP-17), **zaps** (NIP-57, NIP-47).
 4. **Timelines the user defines:** hashtag, search, media only, links only, reposts only, someone else's Home; later a
    query language and columns.
 5. **Own relays only**, a mode that reads everything from the account's own relays and nothing else.

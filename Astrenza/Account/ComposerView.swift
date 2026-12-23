@@ -8,6 +8,7 @@ import TimelineSources
 /// answers, and below it the one a quote shows. However it closes, a text that was not posted stays as the draft of its place.
 struct ComposerView: View {
   @State private var model: ComposerModel
+  @State private var posting: Task<Void, Never>?
   @FocusState private var isWriting: Bool
   @ScaledMetric(relativeTo: .body) private var avatar = TimelineLayoutPolicy.avatarSize
   @Environment(\.dismiss) private var dismiss
@@ -56,6 +57,7 @@ struct ComposerView: View {
             .accessibilityIdentifier("composer.problem")
         }
       }
+      .signerInset(model.writer.remote)
       .navigationTitle(title)
       .navigationBarTitleDisplayMode(.inline)
       .toolbar { buttons }
@@ -127,14 +129,18 @@ struct ComposerView: View {
 
   @ToolbarContentBuilder private var buttons: some ToolbarContent {
     ToolbarItem(placement: .cancellationAction) {
-      Button("Cancel", role: .cancel) { dismiss() }
-        .disabled(model.isPosting)
-        .accessibilityHint("Keeps the text as a draft")
-        .accessibilityIdentifier("composer.cancel")
+      Button("Cancel", role: .cancel) {
+        posting?.cancel()
+        dismiss()
+      }
+      // A remote signer may never answer: nobody has to wait for it here.
+      .disabled(model.isPosting && !model.writer.remote.isWaiting)
+      .accessibilityHint("Keeps the text as a draft")
+      .accessibilityIdentifier("composer.cancel")
     }
     ToolbarItem(placement: .confirmationAction) {
       Button {
-        Task {
+        posting = Task {
           await model.post()
           if model.isPosted { dismiss() }
         }

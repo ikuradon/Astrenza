@@ -7,6 +7,7 @@ import TimelineSources
   import NostrKit
   import RelayCore
   import RelayPool
+  import RemoteSigner
   import Store
   import StoreCore
   import Sync
@@ -28,6 +29,8 @@ import TimelineSources
   /// In `account-writer` the account's key is on the device, and one of the posts is its own: what it writes is stored
   /// and shown, and goes nowhere. In `account-writer-refused` no relay takes anything of it, that post included, until it
   /// is tried again, and then it waits. In `account-writer-question` two relays also ask who is reading.
+  /// A remote signer (`FixtureSigner`) that holds the same key takes the app's code in every mode, as an app on this phone
+  /// would. It signs a post after three seconds, and wants a page opened before it signs a reaction.
   /// In `account-two` the account that writes is on the device beside the one shown.
   /// The reading position is kept in memory, or with `-AstrenzaFixturePositions fresh` (a new file) or `kept` (the file
   /// of the launch before) in the account store's tables in a file, as the app keeps it: a relaunch restores it.
@@ -43,6 +46,10 @@ import TimelineSources
     }
     private(set) var accounts: [PublicKey] = []
     let keys: any AccountKeyStore = InMemoryAccountKeyStore()
+    let connections: any SignerConnectionStore = InMemorySignerConnectionStore()
+    private let signer = FixtureSigner()
+    var signerEnvironment: SignerEnvironment { signer.environment }
+    var signerApp: SignerApp { SignerApp(canOpen: { _ in true }, open: { [signer] in signer.scan($0) }) }
     private let texts = MemoryComposerDrafts()
     private let muted = MemoryDeviceMutes()
     private let marks = MemoryMentionMarks()
@@ -78,6 +85,13 @@ import TimelineSources
       self.launch = launch
       self.asksWhoReads = asksWhoReads
       self.positionFile = positionFile
+      signer.answers { kind in
+        switch kind {
+        case 1: .signs(after: .seconds(3))
+        case 7: .wantsPage("https://signer.example.com/allow")
+        default: .signs(after: .zero)
+        }
+      }
     }
 
     static func fromLaunchArguments(_ arguments: [String] = ProcessInfo.processInfo.arguments) -> FixtureAccountBackend?
@@ -117,13 +131,14 @@ import TimelineSources
     func entry(for account: PublicKey) async -> AccountListEntry {
       let profile = try? store(for: account).events(matching: Filter(authors: [account], kinds: [0], limit: 1)).first
       let metadata = profile.flatMap(ProfileMetadata.init(event:))
+      let signing = AccountWriter.Signing(of: account, keys: keys, connections: connections)
       return AccountListEntry(
-        account: account, name: metadata?.shownName, picture: metadata?.picture,
-        canWrite: (try? keys.hasKey(for: account)) ?? false, drafts: texts.count(of: account))
+        account: account, name: metadata?.shownName, picture: metadata?.picture, canWrite: signing != nil,
+        signsRemotely: signing == .remote, drafts: texts.count(of: account))
     }
 
     func removeAccount(_ account: PublicKey) throws(AccountKeyError) {
-      try keys.remove(for: account)
+      try forgetCredentials(of: account)
       accounts.removeAll { $0 == account }
       if currentAccount == account { currentAccount = nil }
       stores[account] = nil

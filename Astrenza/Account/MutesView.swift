@@ -41,6 +41,14 @@ struct MutesView: View {
     .task(id: people) { names = await writer.names(of: people) }
   }
 
+  private var unreadPart: LocalizedStringKey {
+    switch writer.signing {
+    case .key: "The private part of this list could not be read."
+    case .remote: "The private part of this list was not read: your signer has not decrypted it."
+    case nil: "This list has a private part. Reading it needs the account's private key or a signer."
+    }
+  }
+
   private var listed: some View {
     Section {
       if mutes.publicItems.isEmpty, mutes.privateItems.isEmpty, !mutes.isPrivatePartUnread {
@@ -53,14 +61,9 @@ struct MutesView: View {
         }
       }
       if mutes.isPrivatePartUnread {
-        Label(
-          writer.canWrite
-            ? "The private part of this list could not be read."
-            : "This list has a private part. Reading it needs the account's private key.",
-          systemImage: "lock"
-        )
-        .foregroundStyle(.secondary)
-        .accessibilityIdentifier("mutes.privateUnread")
+        Label(unreadPart, systemImage: "lock")
+          .foregroundStyle(.secondary)
+          .accessibilityIdentifier("mutes.privateUnread")
       }
     } header: {
       Text("From your Nostr mute list")

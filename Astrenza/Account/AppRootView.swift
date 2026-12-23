@@ -137,6 +137,8 @@ extension View {
   /// more the same way.
   func pushedScreens(_ tabs: AccountTabsModel, on tab: AccountTabsModel.Tab) -> some View {
     opensScreens(tabs, on: tab)
+      // Home has a place for it beside its button.
+      .signerBanner(tab == .home ? nil : tabs.session.writer.remote)
       .navigationDestination(for: PushedRoute.self) { route in
         Group {
           switch tabs.screen(for: route) {
@@ -146,6 +148,7 @@ extension View {
           }
         }
         .opensScreens(tabs, on: tab)
+        .signerBanner(tabs.session.writer.remote)
       }
   }
 

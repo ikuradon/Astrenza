@@ -1,4 +1,3 @@
-import AccountKeys
 import Compose
 import ContentParser
 import Foundation
@@ -18,8 +17,8 @@ import TimelineSources
 @MainActor @Observable
 final class AccountWriter {
   let account: PublicKey
-  /// The account's key is on this device. False: read-only.
-  private(set) var canWrite = false
+  /// What signs for the account; nil: it is read-only.
+  var signing: Signing?
   /// What the last tap on a post could not do; an alert says it once.
   var problem: WriteProblem?
   /// One that came while a sheet was open, which an alert under it cannot show over: it is told when the sheet closed.
@@ -44,7 +43,9 @@ final class AccountWriter {
   @ObservationIgnored let activity: OwnActivityModel
   /// What the account mutes. Not written anywhere but on this device, so a read-only account mutes too.
   @ObservationIgnored let mutes: MuteModel
-  @ObservationIgnored private let backend: any AccountBackend
+  /// The account's remote signer, when it has one.
+  @ObservationIgnored let remote: RemoteSignerModel
+  @ObservationIgnored let backend: any AccountBackend
   @ObservationIgnored private(set) var sync: (any AccountSync)?
   @ObservationIgnored private let now: () -> Int64
   /// Posts with a tap being carried out: a second one meanwhile does nothing, or a quick double tap would send two.
@@ -54,7 +55,7 @@ final class AccountWriter {
   /// The time of the last event written.
   @ObservationIgnored private var lastWritten: Int64 = 0
   /// The sync was given what signs for the account.
-  @ObservationIgnored private var syncSigns = false
+  @ObservationIgnored var syncSigns = false
 
   init(
     account: PublicKey, activity: OwnActivityModel, backend: any AccountBackend,
@@ -64,50 +65,11 @@ final class AccountWriter {
     self.activity = activity
     self.backend = backend
     self.now = now
-    mutes = MuteModel(account: account, source: AccountMutes(account: account, backend: backend), now: now)
+    let remote = RemoteSignerModel(account: account, backend: backend)
+    self.remote = remote
+    mutes = MuteModel(
+      account: account, source: AccountMutes(account: account, backend: backend, remote: remote), now: now)
     refreshKey()
-  }
-
-  // MARK: - The key
-
-  /// Asks the key store again. An error is no answer (a launch on a locked device), so what was known stays; the app
-  /// asks again whenever it comes to the front.
-  func refreshKey() {
-    guard let has = try? backend.keys.hasKey(for: account) else { return }
-    if has != canWrite { canWrite = has }
-  }
-
-  /// Keeps the account's key, which must be this account's, and lets it write from now on.
-  func addKey(_ key: SecretKey) async throws(AccountKeyError) {
-    try backend.keys.save(key, for: account)
-    await keyChanged()
-  }
-
-  /// Forgets the key: the account is read-only again. What was signed before is still sent.
-  func removeKey() async throws(AccountKeyError) {
-    try backend.keys.remove(for: account)
-    await keyChanged()
-  }
-
-  private func keyChanged() async {
-    refreshKey()
-    await handOverSigner()
-    await mutes.keyChanged()
-  }
-
-  /// The app came to the front: the Keychain that could not be asked on a locked device answers now.
-  func appBecameActive() async {
-    refreshKey()
-    if canWrite != syncSigns { await handOverSigner() }
-    await mutes.appBecameActive()
-  }
-
-  private var signer: (any EventSigner)? { try? backend.keys.signer(for: account) }
-
-  private func handOverSigner() async {
-    let signer = signer
-    syncSigns = signer != nil
-    await sync?.setSigner(signer)
   }
 
   // MARK: - The sync
@@ -306,8 +268,12 @@ final class AccountWriter {
 
   /// The account is left: returns once every tap being carried out, a follow being changed and a post being published
   /// are stored or were told. None begins any more. It waits for no relay but those a change of the follow list, the
-  /// profile or the relay list asks for the newest one, as long as `Sync.newest` does: seconds.
-  func finishTaps() async { await taps.close() }
+  /// profile or the relay list asks for the newest one, as long as `Sync.newest` does: seconds. Nor for a remote signer:
+  /// what it has not signed yet ends, and was told.
+  func finishTaps() async {
+    await remote.close()
+    await taps.close()
+  }
 
   private func takeBack(_ ids: [EventID]) async throws(WriteProblem) {
     guard !ids.isEmpty else { return }
@@ -342,7 +308,7 @@ final class AccountWriter {
     lastWritten = max(now(), lastWritten + 1)
     do { built = try compose(lastWritten) } catch { throw .refused(error) }
     guard let draft = built else { return }
-    guard let event = try? await signer.sign(draft), draft.isSigned(as: event, by: account) else { throw .notSigned }
+    let event = try await signed(draft, by: signer)
     do {
       try await sync.publish(event)
     } catch PublishError.noWriteRelays {

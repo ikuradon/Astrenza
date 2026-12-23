@@ -153,6 +153,8 @@ final class AccountSession {
     muteListQuery?.cancel()
     for task in tasks { task.cancel() }
     tasks = []
+    // First: the sync may wait for a signature.
+    await writer.remote.close()
     await sync.stop()
   }
 

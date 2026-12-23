@@ -2,6 +2,7 @@ import AccountKeys
 import NostrCrypto
 import NostrKit
 import RelayPool
+import RemoteSigner
 import Sync
 
 /// Sends what an account wrote while another one is shown: a sync that opens connections for its outbox only. Without
@@ -12,6 +13,8 @@ final class OutboxSender {
   private let backend: any AccountBackend
   private let settings: SyncSettings
   private let sync: any AccountSync
+  /// The account's remote signer, over a connection of this sender's own.
+  private var remote: RemoteSigner?
   private var tasks: [Task<Void, Never>] = []
   /// Stops the sync; whoever stops it again waits for the same end.
   private var stopping: Task<Void, Never>?
@@ -39,7 +42,13 @@ final class OutboxSender {
 
   /// Returns once the sync has stopped: only then may another one be made for the account.
   func stop() async {
-    let stopping = stopping ?? Task { [sync] in await sync.stop() }
+    let stopping =
+      stopping
+      ?? Task { [sync, remote] in
+        // First: the sync may wait for a signature.
+        await remote?.close()
+        await sync.stop()
+      }
     self.stopping = stopping
     await stopping.value
     for task in tasks { task.cancel() }
@@ -50,9 +59,15 @@ final class OutboxSender {
   /// wants a signature: by then the app is in front.
   private var signer: (any EventSigner)? {
     do {
-      return try backend.keys.signer(for: account)
+      if let key = try backend.keys.signer(for: account) { return key }
+      remote = try backend.connections.connection(for: account).map {
+        RemoteSigner(account: account, connection: $0, environment: backend.signerEnvironment)
+      }
+      return remote
     } catch {
-      return LateSigner(publicKey: account, keys: backend.keys)
+      return LateSigner(
+        publicKey: account, keys: backend.keys, connections: backend.connections,
+        environment: backend.signerEnvironment)
     }
   }
 
@@ -67,9 +82,14 @@ final class OutboxSender {
   private struct LateSigner: EventSigner {
     let publicKey: PublicKey
     let keys: any AccountKeyStore
+    let connections: any SignerConnectionStore
+    let environment: SignerEnvironment
 
     func sign(_ draft: EventDraft) async throws -> Event {
-      guard let signer = try keys.signer(for: publicKey) else { throw AccountKeyError.noKey }
+      if let signer = try keys.signer(for: publicKey) { return try await signer.sign(draft) }
+      guard let connection = try connections.connection(for: publicKey) else { throw AccountKeyError.noKey }
+      let signer = RemoteSigner(account: publicKey, connection: connection, environment: environment)
+      defer { Task { await signer.close() } }
       return try await signer.sign(draft)
     }
   }
