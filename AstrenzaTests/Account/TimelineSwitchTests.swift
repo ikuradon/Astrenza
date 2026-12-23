@@ -54,7 +54,7 @@ struct TimelineSwitchTests {
     #expect(posts(home) == [1_000, 900, 800, 700])
     home.readingAnchor = TimelineAnchor(rowID: HomeTimelineSource.rowID(note(800).id), offset: -12)
 
-    tabs.timelines.add(.media)
+    tabs.timelines.add(.home(.media))
     let media = try #require(tabs.timelines.listed.first)
     #expect(tabs.home.timeline == nil, "adding one does not leave Home")
     tabs.timelines.show(media.id)
@@ -86,7 +86,7 @@ struct TimelineSwitchTests {
     defer { run.cancel() }
     let home = try await list(tabs)
     home.readingAnchor = TimelineAnchor(rowID: HomeTimelineSource.rowID(note(800).id), offset: 0)
-    tabs.timelines.add(.links)
+    tabs.timelines.add(.home(.links))
     places.setHolding(true)
     defer { places.setHolding(false) }
     tabs.timelines.show(tabs.timelines.listed.first?.id)
@@ -101,8 +101,8 @@ struct TimelineSwitchTests {
   @Test func theAppOpensOnTheTimelineShownAndADeletedOnesPlaceGoes() async throws {
     backend.timelineStore = RecordingStore([note(1_000), picture(900)])
     let (first, _) = try await tabs()
-    first.timelines.add(.reposts)
-    first.timelines.add(.media)
+    first.timelines.add(.home(.reposts))
+    first.timelines.add(.home(.media))
     let media = try #require(first.timelines.listed.last)
     first.timelines.show(media.id)
 
@@ -120,5 +120,71 @@ struct TimelineSwitchTests {
     await eventually { backend.userTimelines.places(of: FixtureData.account).isEmpty }
     let other = TimelinesModel(account: alice.publicKey, store: backend.userTimelines)
     #expect(other.listed.isEmpty, "another account has its own")
+  }
+
+  // MARK: Somebody else's Home
+
+  /// Bob, whom the account does not follow, follows Alice, whom it does, and Carol. What the second sync stored stays
+  /// out of Home, whose posts are in both.
+  @Test func somebodysHomeShowsTheirPeopleAndStaysOutOfHome() async throws {
+    let (bob, carol) = (TestSigner(label: "switch-bob"), TestSigner(label: "switch-carol"))
+    let ofCarol = { (second: Int64) in carol.sign(createdAt: second, kind: 1, content: "carol \(second)") }
+    let store = RecordingStore([note(1_000), note(800)])
+    backend.timelineStore = store
+    let (tabs, sync) = try await tabs()
+    let run = Task { await tabs.runHome() }
+    defer { run.cancel() }
+    let home = try await list(tabs)
+
+    tabs.timelines.addAndAnnounce(.home(of: bob.publicKey))
+    let added = try #require(tabs.timelines.announced)
+    tabs.showHome(added)
+    await eventually { await sync.opened.count == 1 }
+    let own = try #require(await sync.opened.first)
+    await eventually { tabs.home.looksForPeople }
+    let profile = bob.sign(createdAt: 10, kind: 0, content: #"{"name":"Bob"}"#)
+    store.add([ofCarol(900), profile])
+    await own.find([alice.publicKey, carol.publicKey, bob.publicKey])
+    let theirs = try await list(tabs, after: home)
+    #expect(posts(theirs) == [1_000, 900, 800])
+    tabs.timelines.readNames()
+    #expect(tabs.timelines.title == "Bob’s Home")
+    let live = [ofCarol(1_200), note(1_100)]
+    store.add(live)
+    await sync.store(live)
+    await eventually {
+      theirs.tick(now: 2)
+      return posts(theirs) == [1_200, 1_100, 1_000, 900, 800]
+    }
+
+    tabs.timelines.show(nil)
+    let back = try await list(tabs, after: theirs)
+    #expect(posts(back) == [1_100, 1_000, 800])
+    #expect(await own.isClosed)
+  }
+
+  /// Their new follow list is taken over as Home takes the account's: not while the timeline is on screen.
+  @Test func aNewFollowListOfThatPersonWaitsUntilTheTimelineLeavesTheScreen() async throws {
+    let (bob, carol) = (TestSigner(label: "switch-bob"), TestSigner(label: "switch-carol"))
+    backend.timelineStore = RecordingStore([
+      note(1_000), carol.sign(createdAt: 900, kind: 1, content: "carol"),
+    ])
+    let (tabs, sync) = try await tabs()
+    tabs.timelines.add(.own(.home(of: bob.publicKey)))
+    tabs.timelines.show(tabs.timelines.listed.first?.id)
+    tabs.home.appeared()
+    let run = Task { await tabs.runHome() }
+    defer { run.cancel() }
+    await eventually { await sync.opened.count == 1 }
+    let own = try #require(await sync.opened.first)
+    await own.find([alice.publicKey])
+    let theirs = try await list(tabs)
+    #expect(posts(theirs) == [1_000])
+    await own.find([alice.publicKey, carol.publicKey])
+    await eventually { tabs.home.followsSwaps == 1 }
+    #expect(tabs.home.source === theirs)
+    tabs.home.disappeared()
+    #expect(posts(try await list(tabs, after: theirs)) == [1_000, 900])
+    #expect(await sync.opened.count == 1, "the same sync goes on")
   }
 }

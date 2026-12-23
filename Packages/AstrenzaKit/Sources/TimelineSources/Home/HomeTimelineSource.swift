@@ -136,6 +136,8 @@ public final class HomeTimelineSource: TimelineSource {
   @ObservationIgnored var end: HomeEndState?
   /// A timeline with a condition (`narrows()`, `HomeTimelineSource+Narrow.swift`); `nil`: Home itself.
   @ObservationIgnored var narrow: HomeNarrowState?
+  /// Whom or what a timeline with posts of its own is about (`isAbout(_:)`).
+  @ObservationIgnored var subject: PostListSubject?
 
   // Resolvers (decision 0002, "Resolvers"; `HomeTimelineSource+Resolvers.swift`).
   /// Where the rows' jobs, the list's motion and mobile data mode go; none: nothing is resolved but stored profiles. A
@@ -169,10 +171,10 @@ public final class HomeTimelineSource: TimelineSource {
   /// The account whose list it is: a post it wrote is never unread, and one it deletes leaves at once.
   let account: PublicKey?
 
-  /// The home timeline of `authors`: live, counting unread posts, those by `account` left out. `mutes`: the same as
-  /// its feed's.
+  /// The home timeline of `authors` (`nil`: of anybody, whatever its feed hands it): live, counting unread posts, those
+  /// by `account` left out. `mutes`: the same as its feed's.
   public convenience init(
-    authors: Set<PublicKey>, account: PublicKey? = nil, diagnosticsName: String = "home",
+    authors: Set<PublicKey>?, account: PublicKey? = nil, diagnosticsName: String = "home",
     rowCap: Int = HomeMaterializer.defaultRowCap, mutes: MuteRules = .none, mutant: HomeTimelineMutant? = nil,
     host: HomeSourceHost
   ) {

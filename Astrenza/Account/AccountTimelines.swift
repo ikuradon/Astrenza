@@ -3,6 +3,9 @@ import HomeTimeline
 import NostrKit
 import Observation
 import Store
+import StoreCore
+import Sync
+import SyncCore
 import TimelineSources
 
 /// Where the timelines the user defined stay on this device, per account, and the place they were left at.
@@ -12,6 +15,8 @@ protocol UserTimelineStore: Sendable {
   /// `place`: `UserTimeline.place`.
   func position(in place: String, of account: PublicKey) -> any HomePositionStore
   func deletePlace(_ place: String, of account: PublicKey) throws
+  /// Forgets whom this person follows: no timeline shows their Home any more.
+  func forgetHome(of person: PublicKey, for account: PublicKey) throws
 }
 
 extension GRDBStore: UserTimelineStore {
@@ -32,6 +37,10 @@ extension GRDBStore: UserTimelineStore {
   func deletePlace(_ place: String, of account: PublicKey) throws {
     try deletePlace(account: account, timeline: place)
   }
+
+  func forgetHome(of person: PublicKey, for account: PublicKey) throws {
+    try deleteDiscovery(of: person, account: account)
+  }
 }
 
 /// The timelines of the account shown (docs/spec.md, "Timelines"): the menu in Home's title lists them, and "Edit
@@ -41,36 +50,68 @@ final class TimelinesModel {
   private(set) var listed: [UserTimeline] = []
   /// The one in Home's place; `nil`: Home.
   private(set) var shown: UserTimeline?
+  /// The names of the people whose Home a timeline shows, as their stored profiles have them.
+  private(set) var names: [PublicKey: String] = [:]
   /// The last change could not be saved, so nothing changed; an alert says it once.
   var couldNotSave = false
+  /// One was added away from Home: an alert says where it is, and shows it.
+  var announced: UserTimeline?
   /// "Edit timelines" is open.
   var isEditing = false
   /// Shows the one chosen, and returns the save of the place the one before was left at.
   @ObservationIgnored var changed: (@MainActor () -> Task<Void, Never>?)?
 
-  @ObservationIgnored private let account: PublicKey
+  @ObservationIgnored let account: PublicKey
   @ObservationIgnored private let store: (any UserTimelineStore)?
+  @ObservationIgnored private let events: (any EventStore)?
+  /// Whom a NIP-05 address names, asked from its domain.
+  @ObservationIgnored let lookUp: @MainActor (String) async throws(AccountEntry.Failure) -> PublicKey
   /// `nil` when they could not be read: a change would be saved over them.
   @ObservationIgnored private var timelines: UserTimelines? {
     didSet { (listed, shown) = (timelines?.listed ?? [], timelines?.shown) }
   }
 
   /// Reads them at once: the app opens on the one that was shown.
-  init(account: PublicKey, store: (any UserTimelineStore)?) {
-    self.account = account
-    self.store = store
+  init(
+    account: PublicKey, store: (any UserTimelineStore)?, events: (any EventStore)? = nil,
+    lookUp: @escaping @MainActor (String) async throws(AccountEntry.Failure) -> PublicKey = {
+      _ throws(AccountEntry.Failure) in throw .unrecognised
+    }
+  ) {
+    (self.account, self.store, self.events, self.lookUp) = (account, store, events, lookUp)
     guard let store, let stored = try? UserTimelines(stored: store.userTimelines(of: account)) else { return }
     timelines = stored
     (listed, shown) = (stored.listed, stored.shown)
+    readNames()
+  }
+
+  /// Again whenever a timeline is added and once a person was looked for, which stores their profile.
+  func readNames() {
+    for case .home(let person)? in listed.map(\.subject) {
+      let profile = try? events?.events(matching: Filter(authors: [person], kinds: [0], limit: 1)).first
+      let name = profile.flatMap(ProfileMetadata.init(event:))?.shownName
+      names[person] = HomeProfile(name: name, picture: nil).name.map(NotSentSection.line)
+    }
   }
 
   func show(_ id: UserTimeline.ID?) {
     save { $0.show(listed.first { $0.id == id }) }
   }
 
-  func add(_ condition: HomeCondition) {
-    save { $0.add(UserTimeline(condition)) }
+  func add(_ sort: UserTimeline.Sort) {
+    save { $0.add(UserTimeline(sort)) }
+    readNames()
   }
+
+  /// From a profile's or a hashtag's menu: one is enough there.
+  func addAndAnnounce(_ subject: TimelineSubject) {
+    guard !shows(subject) else { return }
+    add(.own(subject))
+    announced = listed.last { $0.subject == subject }
+  }
+
+  /// A timeline shows these posts already.
+  func shows(_ subject: TimelineSubject) -> Bool { listed.contains { $0.subject == subject } }
 
   func rename(_ id: UserTimeline.ID, to name: String) {
     guard let timeline = listed.first(where: { $0.id == id }), timeline.name != name else { return }
@@ -100,6 +141,9 @@ final class TimelinesModel {
       Task { [account] in
         await placeSaved?.value
         for timeline in deleted { try? store.deletePlace(timeline.place, of: account) }
+        for case .home(let person)? in deleted.map(\.subject) where !shows(.home(of: person)) {
+          try? store.forgetHome(of: person, for: account)
+        }
       }
     } catch {
       couldNotSave = true

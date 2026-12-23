@@ -45,10 +45,30 @@ extension HomeTimelineModel {
     source.tick(now: now())
   }
 
+  /// Waits frame by frame until the list is at rest. False when the run was cancelled meanwhile.
+  func waitForRest(_ source: HomeTimelineSource?) async -> Bool {
+    while !atRest(source) {
+      await nextFrame()
+      guard !Task.isCancelled else { return false }
+    }
+    return !Task.isCancelled
+  }
+
+  /// The list shows no finger and no momentum, and no pull spins on it (a list not shown is at rest).
+  func atRest(_ source: HomeTimelineSource?) -> Bool {
+    guard let source else { return true }
+    let motion = source.growthHold?.scrollState ?? .atRest
+    var pulling = source.isRefreshing
+    #if DEBUG
+      if rebuildsDuringPull { pulling = false }
+    #endif
+    return !motion.tracking && !motion.decelerating && !pulling
+  }
+
   /// The gap rows and the end follow the sync's state, and the resolvers and the rows its mobile data mode (R7), told
   /// `mobileData` already.
   static func follow(
-    _ sync: any AccountSync, into source: HomeTimelineSource, mobileData told: Bool
+    _ sync: any TimelinePosts, into source: HomeTimelineSource, mobileData told: Bool
   ) -> Task<Void, Never> {
     Task { [weak source] in
       var mobileData = told
@@ -85,7 +105,7 @@ extension HomeTimelineModel {
   }
 
   /// The sync's first state (none: an empty one).
-  static func firstState(_ sync: any AccountSync) async -> SyncState {
+  static func firstState(_ sync: any TimelinePosts) async -> SyncState {
     for await state in await sync.states() { return state }
     return SyncState()
   }
@@ -93,7 +113,7 @@ extension HomeTimelineModel {
   /// Returns once the timeline shown read refresh mark `mark` of `sync`, or its feed ended; a rebuild meanwhile waits
   /// on the rebuilt timeline's feed. Returns the run it read, or nil when no timeline of `sync` is shown (before, or
   /// after any wait): a restart replaced the sync, and the shown feed's marks count another sync's.
-  func waitForStored(_ mark: Int, of sync: any AccountSync) async -> HomeShownRun? {
+  func waitForStored(_ mark: Int, of sync: any TimelinePosts) async -> HomeShownRun? {
     while let run = shown, run.sync === sync {
       await run.marks.wait(for: mark)
       if shown === run { return run }

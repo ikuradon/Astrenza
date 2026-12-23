@@ -97,6 +97,7 @@ struct AccountTabs: View {
     .environment(\.timelineOpenMedia, TimelineOpenMedia { [viewer] in viewer.item = $0 })
     .overlay { MediaViewerOverlay(presenter: viewer) }
     .presentsWriting(of: tabs.session.writer) { tabs.selection = .settings }
+    .announcesTimelines(tabs.timelines) { tabs.showHome($0) }
     .onChange(of: scenePhase) { _, phase in
       if phase == .active { tabs.mentions.appBecameActive() }
     }
@@ -133,7 +134,7 @@ struct AccountTabs: View {
       }
     case .profile:
       NavigationStack(path: $tabs.profilePath) {
-        ProfileView(model: tabs.profile)
+        ProfileView(model: tabs.profile, timelines: tabs.timelines)
           .pushedScreens(tabs, on: .profile)
       }
     case .settings:
@@ -164,7 +165,7 @@ extension View {
       .navigationDestination(for: PushedRoute.self) { route in
         Group {
           switch tabs.screen(for: route) {
-          case .profile(let model): ProfileView(model: model)
+          case .profile(let model): ProfileView(model: model, timelines: tabs.timelines)
           case .post(let model): PostDetailView(model: model)
           case .hashtag(let model, let hashtag): HashtagView(model: model, hashtag: hashtag)
           case nil: EmptyView()

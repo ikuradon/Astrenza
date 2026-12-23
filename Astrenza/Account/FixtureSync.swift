@@ -211,6 +211,14 @@ import TimelineSources
       for subscriber in storedSubscribers { subscriber.yield(posts) }
     }
 
+    /// What it shows is stored by the time it is open. Nobody but the reader has a follow list.
+    func open(_ subject: TimelineSubject) -> any OwnTimelineSync {
+      guard case .home(let person) = subject else { return BorrowedTimeline(self) }
+      guard person == FixtureTimeline.reader else { return BorrowedTimeline(self, people: [person]) }
+      stored(FixtureTimeline.readersPosts.filter { (try? store.event(id: $0.id)) == .none })
+      return BorrowedTimeline(self, people: FixtureTimeline.readersFollows + [person])
+    }
+
     func homeAuthors() -> [PublicKey]? { state.discovery.phase == .finished ? follows + [account] : nil }
     func lookUpProfiles(_ authors: [PublicKey]) -> Set<PublicKey> { [] }
 

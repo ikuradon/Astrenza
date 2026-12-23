@@ -319,14 +319,19 @@ The first thing after the first release. An account opened with an npub stays re
 
 - Home's title is a menu of Home and the user's own timelines, the shown one ticked. Choosing one shows it in the Home tab
   in place of Home. The app opens again on the one that was shown.
-- "Edit timelines" adds, names, orders and deletes them. A timeline is Home narrowed to one of:
+- "Edit timelines" adds, names, orders and deletes them. A timeline is Home narrowed to one of the first four, or has
+  posts of its own:
   - **media**: posts with a picture or a video;
   - **links**: posts with a web link that is neither;
   - **reposts**: reposts only;
-  - **words**: posts whose text has all the words typed, as the search on this device finds them.
+  - **words**: posts whose text has all the words typed, as the search on this device finds them;
+  - **someone else's Home**: the posts and reposts of the people that person follows, from the relays those write to.
+    Also "Add their Home to timelines" in the menu of a profile.
 - A repost counts as what it reposts for media, links and words.
 - A timeline behaves like Home (H1 to H9): each comes back to its own place, follows at its own top, and has its own pill
   and gap markers. The pill counts only what the timeline shows.
+- Posts of its own load while the timeline is shown, beside Home, which stays up to date. They never get into Home. When
+  the person follows others, their Home takes that over as Home does: once it leaves the screen, or at a pull.
 - Each account has its own timelines. They and their places stay on this device. A deleted timeline's place goes with it,
   and a removed account's timelines and places go with the account.
 
@@ -336,7 +341,7 @@ The first thing after the first release. An account opened with an npub stays re
   does not show it. Deleting asks nothing, since no post goes with it; when the shown one is deleted, Home shows.
 - A timeline that was never opened starts at its newest post and follows, as an account's first launch does.
 - Only the shown timeline is kept up to date. Another one takes in what came meanwhile when it is chosen, above the place
-  where it was left.
+  where it was left. One with posts of its own then asks the relays for them; its streams end when it is left.
 - Older posts are read from the device until a screenful fits or nothing is left there, then the relays are asked as for
   Home. After five pages from them without a post to show, the last row waits for a tap, which asks for up to five more.
 - Where Home has several gaps between two posts the timeline shows, it has one marker for them all, and a tap fills from
@@ -345,6 +350,16 @@ The first thing after the first release. An account opened with an npub stays re
   was looked up. It then goes in like any late post.
 - A timeline's words cannot be changed; another one is added instead. A text that is or could be a private key leaves the
   field and is not kept, 64 hexadecimal digits in a row included.
+- Someone's Home has their own posts too, as Home has the account's. It is asked for by an npub or a verified address
+  (NIP-05), and named after the person. This account's own Home cannot be added.
+- It reads 10 relays at most, 4 on mobile data, beside the 20 and 8 of Home, over the same connection where both read
+  one. Relay diagnostics say how many of the people those reach. A relay that allows no request beside Home's is left to
+  Home, and whom no other relay reaches counts as not reached.
+- Of somebody who follows more than 1,000 people the last 1,000 of their list are read, the newest follows. "Edit
+  timelines" says so. Their list is asked for when the timeline opens and at a pull, but not again within 15 minutes.
+- For a followed person without a relay list the domain of their verified address is not asked, as it is for the people
+  the account follows itself.
+- The timeline of somebody muted has their posts as single lines, as their profile does.
 - A timeline of a sort this version does not know, made by a later one, is kept and not shown.
 
 ## Mutes
@@ -478,8 +493,7 @@ In this order unless daily use says otherwise. Each starts from a short look at 
 1. **Writing**, above. All of it is there.
 2. **Search, hashtags and tabs the user can reorder**, above. DMs join them with point 3.
 3. **NIP-46 signing**, **direct messages** (NIP-17), **zaps** (NIP-57, NIP-47).
-4. **More sorts of timelines**, see "Timelines": a hashtag, a search, someone else's Home; later a query language and
-   columns.
+4. **More sorts of timelines**, see "Timelines": a query language and columns.
 5. **Own relays only**, a mode that reads everything from the account's own relays and nothing else.
 6. **Ideas to research first:** an image proxy the user can host (compression per network, sizes, blurhash, link
    previews), on-device spam and language detection, Negentropy and COUNT to sync faster, generated default avatars

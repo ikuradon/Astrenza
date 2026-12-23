@@ -1,10 +1,13 @@
 import SwiftUI
 import Sync
+import TimelineSources
 
 /// The sync's status (`HomeStatus`) and relay diagnostics (`DiagnosticsSummary`) over the session's current state,
 /// opened from Home.
 struct DiagnosticsView: View {
   let session: AccountSession
+  /// Someone's Home shown in Home's place.
+  var timeline: HomeTimelineModel?
 
   var body: some View {
     let status = HomeStatus(session.state)
@@ -35,6 +38,13 @@ struct DiagnosticsView: View {
       Section("Authors without a usable route") {
         if summary.unrouted.isEmpty { Text("None") }
         ForEach(summary.unrouted) { LabeledContent($0.label, value: "\($0.count)") }
+      }
+      if case .home? = timeline?.timeline?.subject, let shown = timeline?.own {
+        let summary = DiagnosticsSummary(shown.state)
+        Section("Someone’s Home") {
+          Text(summary.coverage ?? "No plan yet").accessibilityIdentifier("diagnostics.timeline")
+          ForEach(summary.unrouted) { LabeledContent($0.label, value: "\($0.count)") }
+        }
       }
       Section("Degraded relays") {
         if summary.degraded.isEmpty { Text("None") }

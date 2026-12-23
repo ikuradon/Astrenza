@@ -18,7 +18,7 @@ import TimelineSources
 /// the sync marks their end in the feed with an empty batch (`AccountSync.storedEventsCountingMarks()`), numbered, and
 /// the batches before it were handed to the source first, in order.
 ///
-/// A newer discovery result with other follows (`AccountSession.followsSwaps`) rebuilds the timeline within the run,
+/// A newer discovery result with other follows (`followsSwaps`) rebuilds the timeline within the run,
 /// but not while Home is on screen: only once it leaves the screen (another tab, a pushed screen, the app in the
 /// background) or at the next pull to refresh (decision 0002, "Launch from the stored discovery snapshot"). Until the
 /// rebuilt list replaces it, the shown one keeps working. A rebuild taken when Home left that finds Home on screen
@@ -34,6 +34,10 @@ final class HomeTimelineModel {
   @ObservationIgnored let session: AccountSession
   /// The user's own timeline it shows in Home's place; `nil`: Home.
   let timeline: UserTimeline?
+  /// The sync of a timeline with posts of its own while it runs (`HomeTimelineModel+Own.swift`).
+  @ObservationIgnored var own: OwnTimelineRun?
+  /// Whose posts it shows is being looked for, and there is no list yet.
+  var looksForPeople = false
   /// Home is on screen: the source applies its changes once per display frame only then.
   @ObservationIgnored private var visible = false
   /// The app is in the background: Home is not on screen, whatever the tab shows.
@@ -42,7 +46,7 @@ final class HomeTimelineModel {
   @ObservationIgnored private(set) var shown: HomeShownRun?
   /// Wakes the run for a rebuild (or the end of its feed).
   @ObservationIgnored private var wake: AsyncStream<Void>.Continuation?
-  /// The follows swaps (`AccountSession.followsSwaps`) the timeline shows or is being rebuilt for.
+  /// The follows swaps (`followsSwaps`) the timeline shows or is being rebuilt for.
   @ObservationIgnored private(set) var swapsTaken = 0
   /// The rebuild that waits was taken by a pull the user started after the swap was found: it replaces the list on
   /// screen once the pull ended. Taken when Home left, it replaces the list only while Home is still off screen.
@@ -88,12 +92,17 @@ final class HomeTimelineModel {
   }
 
   func run() async {
+    // The model that runs takes the swaps (a model whose run ended does not).
+    guard await openPosts(swapped: { [weak self] in self?.followsSwapped() }) else { return }
+    await runList()
+    await closePosts()
+  }
+
+  private func runList() async {
     let (wakes, wake) = AsyncStream.makeStream(of: Void.self, bufferingPolicy: .bufferingNewest(1))
     self.wake = wake
     defer { wake.finish() }
-    // The model that runs takes the swaps (a model whose run ended does not).
-    session.followsSwapped = { [weak self] in self?.followsSwapped() }
-    swapsTaken = session.followsSwaps
+    swapsTaken = followsSwaps
     takenByPull = false
     var woken = wakes.makeAsyncIterator()
     var current = await show(rebuilding: nil)
@@ -123,7 +132,7 @@ final class HomeTimelineModel {
     } else {
       problem = nil
     }
-    let swaps = session.followsSwaps
+    let swaps = followsSwaps
     guard let inputs = await readInputs() else { return kept.map(keep) }
     guard !Task.isCancelled else { return nil }
     let rules = session.mutes.rules
@@ -146,7 +155,7 @@ final class HomeTimelineModel {
   /// store cannot be opened.
   private func readInputs() async -> HomeTimelineInputs? {
     do {
-      return try await session.timelineInputs(for: timeline)
+      return try await session.timelineInputs(for: timeline, own: own?.sync)
     } catch {
       problem = Self.readProblem
       return nil
@@ -250,15 +259,6 @@ final class HomeTimelineModel {
     }
   }
 
-  /// Waits frame by frame until the list is at rest. False when the run was cancelled meanwhile.
-  private func waitForRest(_ source: HomeTimelineSource?) async -> Bool {
-    while !atRest(source) {
-      await nextFrame()
-      guard !Task.isCancelled else { return false }
-    }
-    return !Task.isCancelled
-  }
-
   /// A rebuild may replace the list shown while Home is off screen, or at a pull the user started after the swap was
   /// found. Taken when Home left, it would otherwise replace the list under a reader who came back (R11).
   private var mayReplaceShown: Bool {
@@ -276,17 +276,6 @@ final class HomeTimelineModel {
     return run
   }
 
-  /// The list shows no finger and no momentum, and no pull spins on it (a list not shown is at rest).
-  private func atRest(_ source: HomeTimelineSource?) -> Bool {
-    guard let source else { return true }
-    let motion = source.growthHold?.scrollState ?? .atRest
-    var pulling = source.isRefreshing
-    #if DEBUG
-      if rebuildsDuringPull { pulling = false }
-    #endif
-    return !motion.tracking && !motion.decelerating && !pulling
-  }
-
   /// The source of a run: a pull takes the follows swaps that wait (the rebuild follows once the pull ended), refreshes
   /// the sync this feed lists and waits for its own mark in this feed; the gap rows on screen go to the sync, in order;
   /// a gap row's load runs the sync's fill, and the batches it stored reach the timeline shown before the load ends
@@ -300,7 +289,8 @@ final class HomeTimelineModel {
   ) -> HomeTimelineSource {
     let source = HomeTimelineSource(
       authors: Set(inputs.authors), account: session.account, mutes: rules, host: .display())
-    if timeline != nil { source.narrows() }
+    if timeline?.condition != nil { source.narrows() }
+    if let subject = timeline?.listSubject { source.isAbout(subject) }
     source.links = session.links
     source.mutes.judge = { try? await feed.judge($0) }
     source.mutes.atPull = { [session] in session.refreshMutes() }
@@ -392,9 +382,9 @@ extension HomeTimelineModel {
   /// Takes the follows swaps that wait: the run rebuilds once, for the newest follows. A pull also makes a rebuild
   /// already taken its own: the user pulled after the swap was found.
   private func takeSwaps(byPull: Bool = false) {
-    if byPull, swapsTaken != shown?.swaps || swapsTaken != session.followsSwaps { takenByPull = true }
-    guard swapsTaken != session.followsSwaps else { return }
-    swapsTaken = session.followsSwaps
+    if byPull, swapsTaken != shown?.swaps || swapsTaken != followsSwaps { takenByPull = true }
+    guard swapsTaken != followsSwaps else { return }
+    swapsTaken = followsSwaps
     wake?.yield()
   }
 }

@@ -1,5 +1,6 @@
 import NostrKit
 import SwiftUI
+import SyncCore
 import TimelineSources
 
 /// A profile screen (decision 0002, "Profiles"): the list shown (`ProfileTimelineModel.shown`), its header first. The
@@ -8,6 +9,7 @@ import TimelineSources
 /// started again builds the lists from the newest post.
 struct ProfileView: View {
   let model: ProfileTimelineModel
+  let timelines: TimelinesModel
   @Environment(\.timelineOpenAuthor) private var openAuthor
   @Environment(\.accountWriter) private var writer
 
@@ -44,7 +46,14 @@ struct ProfileView: View {
 
   private func menu(of author: PublicKey, _ writer: AccountWriter) -> some View {
     let isMuted = writer.mutes.isMuted(author)
+    let isTimeline = timelines.shows(.home(of: author))
     return Menu("More", systemImage: "ellipsis") {
+      Button(
+        isTimeline ? "Their Home is in timelines" : "Add their Home to timelines",
+        systemImage: "rectangle.stack.badge.plus"
+      ) { timelines.addAndAnnounce(.home(of: author)) }
+      .disabled(isTimeline)
+      .accessibilityIdentifier("profile.addTimeline")
       Button(
         isMuted ? "Unmute this person" : "Mute this person", systemImage: isMuted ? "speaker.wave.2" : "speaker.slash"
       ) { writer.mutes.tapped(author, name: name(of: author)) }

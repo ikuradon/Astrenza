@@ -30,8 +30,20 @@ extension HomeTimelineSource {
     judgeHeld()
   }
 
-  /// The person whose profile this list is on, or the hashtag it is of, is muted.
+  /// The timeline is about somebody else's Home or a hashtag. While they are muted, a muted post of it is one line, as
+  /// in their own list. Call it before anything else.
+  public func isAbout(_ subject: PostListSubject) {
+    self.subject = subject
+    materializer.collapsesMuted = mutesSubject
+  }
+
+  /// The person whose profile or Home this list is on, or the hashtag it is of, is muted.
   private var mutesSubject: Bool {
+    switch subject {
+    case .author(let person): return mutes.rules.people.contains(person)
+    case .hashtag(let hashtag): return mutes.rules.isMuted(hashtag: hashtag)
+    case nil: break
+    }
     if let hashtag = profile?.hashtag { return mutes.rules.isMuted(hashtag: hashtag) }
     return (profile?.row?.header.author).map(mutes.rules.people.contains) ?? false
   }
@@ -100,7 +112,7 @@ extension HomeTimelineSource {
     repeat {
       judged = mutes.rules.version
       mutes.judging?.cancel()
-      if profile != nil { materializer.collapsesMuted = mutesSubject }
+      if profile != nil || subject != nil { materializer.collapsesMuted = mutesSubject }
       await judge(hidden: materializer.hidden.keys.sorted())
     } while !Task.isCancelled && judged != mutes.rules.version
     settleMutes()

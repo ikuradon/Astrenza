@@ -10,14 +10,9 @@ import Sync
 import SyncCore
 import TimelineSources
 
-/// What the account screens need from the sync shell. `Sync` is the production one; the unit tests and the UI test
-/// fixture use their own.
-protocol AccountSync: AnyObject, Sendable {
-  func discover() async
-  /// The account screen's start: the stored discovery snapshot is the result at once and discovery runs again in the
-  /// background once the home sync started; without a usable snapshot, `discover()` (decision 0002, M2b-L).
-  func launch() async
-  func startHome() async
+/// What the Home tab's list asks of the sync its posts come from: the account's for Home, a second one for a timeline with
+/// posts of its own (`OwnTimelineSync`).
+protocol TimelinePosts: AnyObject, Sendable {
   /// Pull-to-refresh: resumes and returns once that resume has ended, with the number of the empty batch that marks
   /// the end of what it stored (`storedEventsCountingMarks()`).
   @discardableResult func refresh() async -> Int
@@ -28,8 +23,23 @@ protocol AccountSync: AnyObject, Sendable {
   /// The next slice of time at Home's end (decision 0002, "End slices"): what the relays hold of it is stored before it
   /// returns. `below`: the lowest post shown, for the count of posts it brought; nil counts all of the slice.
   func loadOlder(through: Int64, span: Int64, tapped: Bool, below: TimelineCursor?) async -> EndSliceResult
+  /// The ranges of the timeline's gap rows on screen now: the automatic backfill leaves them to the user.
+  func setGapsOnScreen(_ ranges: [ClosedRange<Int64>]) async
+  func states() async -> AsyncStream<SyncState>
+}
+
+/// What the account screens need from the sync shell. `Sync` is the production one; the unit tests and the UI test
+/// fixture use their own.
+protocol AccountSync: TimelinePosts {
+  func discover() async
+  /// The account screen's start: the stored discovery snapshot is the result at once and discovery runs again in the
+  /// background once the home sync started; without a usable snapshot, `discover()` (decision 0002, M2b-L).
+  func launch() async
+  func startHome() async
   /// The home timeline's authors (the follows discovery found, and the account itself), once discovery finished.
   func homeAuthors() async -> [PublicKey]?
+  /// Reads a timeline with posts of its own beside Home, in place of the one opened before, until it is closed.
+  func open(_ subject: TimelineSubject) async -> any OwnTimelineSync
   /// The resolvers' kind 0 lookup (decision 0002, "Resolvers"): asks the open relays for these authors' profiles, and
   /// returns the authors whose profile the store holds once it ended.
   func lookUpProfiles(_ authors: [PublicKey]) async -> Set<PublicKey>
@@ -68,16 +78,57 @@ protocol AccountSync: AnyObject, Sendable {
   func stop() async
   func setNetworkPath(_ status: NetworkPathStatus) async
   func setMobileData(_ on: Bool) async
-  /// The ranges of the home timeline's gap rows on screen now: the automatic backfill leaves them to the user.
-  func setGapsOnScreen(_ ranges: [ClosedRange<Int64>]) async
-  func states() async -> AsyncStream<SyncState>
   /// Follows the app's lifecycle until the returned task is cancelled (subscribe first, then the snapshot).
   func follow(lifecycle source: some ApplicationLifecycleSource) async -> Task<Void, Never>
 }
 
-extension Sync: AccountSync {}
+/// The posts of a timeline that are not Home's (docs/spec.md, "Timelines"). Its marks count in the account's stored
+/// events, and its states say whom it shows: their discovery is finished once that is known, and counts their changes.
+protocol OwnTimelineSync: TimelinePosts {
+  /// The people it shows; `nil` until they are known, and for a hashtag.
+  func authors() async -> [PublicKey]?
+  /// Its streams and pages end.
+  func close() async
+}
+
+extension TimelineSync: OwnTimelineSync {}
+
+/// A timeline with posts of its own of a sync without relays (the fixtures): it shows what the store holds of these
+/// people, and asks the account's sync for the rest.
+final class BorrowedTimeline: OwnTimelineSync {
+  private let sync: any AccountSync
+  private let people: [PublicKey]?
+
+  init(_ sync: any AccountSync, people: [PublicKey]? = nil) { (self.sync, self.people) = (sync, people) }
+
+  func authors() async -> [PublicKey]? { people }
+  func close() async {}
+  func refresh() async -> Int { await sync.refresh() }
+  func fillGap(_ range: ClosedRange<Int64>, end: GapEnd) async -> GapFillResult { await sync.fillGap(range, end: end) }
+  func loadOlder(through: Int64, span: Int64, tapped: Bool, below: TimelineCursor?) async -> EndSliceResult {
+    await sync.loadOlder(through: through, span: span, tapped: tapped, below: below)
+  }
+  func states() async -> AsyncStream<SyncState> { await sync.states() }
+}
+
+extension Sync: AccountSync {
+  func open(_ subject: TimelineSubject) async -> any OwnTimelineSync { await openTimeline(subject) }
+}
+
+extension TimelinePosts {
+  /// A sync without an automatic backfill has nothing to leave alone.
+  func setGapsOnScreen(_ ranges: [ClosedRange<Int64>]) async {}
+
+  /// A sync without relays to ask: Home ends at what the store holds.
+  func loadOlder(through: Int64, span: Int64, tapped: Bool, below: TimelineCursor?) async -> EndSliceResult {
+    EndSliceResult(slice: (through - span)...through, outcome: .noRelay)
+  }
+}
 
 extension AccountSync {
+  /// A sync that knows nobody else's follow list.
+  func open(_ subject: TimelineSubject) async -> any OwnTimelineSync { BorrowedTimeline(self) }
+
   /// A sync without an outbox: the account reads only.
   func publish(_ event: Event) async throws { throw PublishError.stopped }
   func retry(_ id: EventID) async {}
@@ -89,14 +140,6 @@ extension AccountSync {
   func setSigner(_ signer: (any EventSigner)?) async {}
   func answerAuth(_ id: AuthQuestionID, _ answer: AuthAnswer) async {}
   func retryAuth() async {}
-
-  /// A sync without an automatic backfill has nothing to leave alone.
-  func setGapsOnScreen(_ ranges: [ClosedRange<Int64>]) async {}
-
-  /// A sync without relays to ask: Home ends at what the store holds.
-  func loadOlder(through: Int64, span: Int64, tapped: Bool, below: TimelineCursor?) async -> EndSliceResult {
-    EndSliceResult(slice: (through - span)...through, outcome: .noRelay)
-  }
 
   /// A sync without relays to ask (the fixtures make no resolvers): every note fails.
   func lookUpNotes(_ ids: [EventID], hints: [EventID: NoteHints], tapped: Bool) async -> NoteLookupResult {

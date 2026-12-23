@@ -58,6 +58,8 @@
       accounts.withLock { $0[account]?.places[place] = nil }
     }
 
+    func forgetHome(of person: PublicKey, for account: PublicKey) {}
+
     func places(of account: PublicKey) -> [String] { accounts.withLock { $0[account]?.places.keys.sorted() ?? [] } }
 
     func removeAll(of account: PublicKey) { accounts.withLock { $0[account] = nil } }
