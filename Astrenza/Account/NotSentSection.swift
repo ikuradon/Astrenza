@@ -39,8 +39,8 @@ private struct NotSentRow: View {
       HStack(spacing: 24) {
         Button("Try again") { Task { await writer.retry(notSent.id) } }
         Button("Discard", role: .destructive) {
-          // Only a post has a text to lose.
-          if notSent.item.kind == 1 { writer.discarding = notSent.id } else { discard() }
+          // A post has a text to lose, and what a deletion took away comes back.
+          if [1, 5].contains(notSent.item.kind) { writer.discarding = notSent.id } else { discard() }
         }
       }
       .buttonStyle(.borderless)

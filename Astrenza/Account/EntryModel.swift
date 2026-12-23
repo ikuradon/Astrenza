@@ -1,3 +1,4 @@
+import ContentParser
 import NostrCrypto
 import NostrKit
 import Observation
@@ -76,8 +77,8 @@ final class EntryModel {
   /// The account the private key entered belongs to; the key itself is not for the screen.
   var keyAccount: PublicKey? { key?.publicKey }
 
-  /// The field holds the start of a private key, or a damaged one: it is not shown.
-  var hidesText: Bool { AccountEntry.beginsPrivateKey(text) }
+  /// The field holds the start of a private key, a damaged one, or a whole one among other text: it is not shown.
+  var hidesText: Bool { AccountEntry.beginsPrivateKey(text) || DraftTags.containsPrivateKey(text) }
 
   /// The account opened now can write: its key was entered, or is on the device from before.
   var opensWriting: Bool { key != nil || session?.writer.canWrite == true }
@@ -190,7 +191,8 @@ enum EntryProblem: Hashable, Sendable {
   var message: String {
     switch self {
     case .unrecognised: "Enter an npub, an nsec, or a NIP-05 address such as name@example.com."
-    case .damagedKey: "This private key is not complete or has a mistake in it. Copy it again."
+    case .damagedKey:
+      "This private key is not complete, has a mistake in it or has other text around it. Copy only the key."
     case .lookup(let error): Self.message(error)
     case .storeUnavailable: "The account's storage on this device could not be opened."
     }

@@ -18,7 +18,7 @@ extension AuthMachine {
     if input == .timeout {
       guard isWaiting else { return [] }
       timeoutScheduled = false
-      phase = .failed
+      phase = .failed(forNow: true)
       return [.fail("AUTH timed out", forNow: true)]
     }
     challenge = nil
@@ -36,7 +36,7 @@ extension AuthMachine {
     guard case .signing(let pending) = phase, pending.attempt.connection == connection else { return [] }
     if case .signingFailed(let attempt, let reason) = input {
       guard attempt == pending.attempt else { return [] }
-      phase = .failed
+      phase = .failed(forNow: true)
       return [.fail("signing failed: \(reason)", forNow: true)]
     }
     guard case .signed(let attempt, let event) = input, attempt == pending.attempt, event.pubkey == account,
@@ -54,8 +54,11 @@ extension AuthMachine {
       phase = .authenticated
       return [.authenticated, .replay]
     }
-    phase = .failed
-    return cannotAuthenticate("AUTH refused: \(reason.raw)")
+    // The relay is busy or broken, which says nothing about this account: only what waits now ends.
+    let isPassing = [.rateLimited, .error].contains(reason.prefix)
+    phase = .failed(forNow: isPassing)
+    let words = "AUTH refused: \(reason.raw)"
+    return isPassing ? [.fail(words, forNow: true)] : cannotAuthenticate(words)
   }
 
   mutating func refused() -> [Command] {
@@ -66,8 +69,8 @@ extension AuthMachine {
       // Sent before the AUTH completed and refused only now: replayed, with no second AUTH round (a message refused
       // again after its replay is ended by the request machine).
       return [.replay]
-    case .failed:
-      return [.fail("AUTH failed on this connection", forNow: true)]
+    case .failed(let forNow):
+      return [.fail("AUTH failed on this connection", forNow: forNow)]
     case .cannotServe:
       return cannotServe()
     case .idle:
@@ -118,7 +121,7 @@ extension AuthMachine {
     let oldPermission = permission
     self.context = context
     if !context.hasSigner { return signerRemoved() }
-    if !old.hasSigner, phase == .cannotServe || phase == .failed { startOver() }
+    if !old.hasSigner, phase == .cannotServe || hasFailed { startOver() }
     let declined = context.rememberedAnswer == .deny && old.rememberedAnswer != .deny
     switch phase {
     case .awaitingChallenge, .signing, .awaitingOK:
@@ -163,7 +166,7 @@ extension AuthMachine {
   mutating func stopRound(_ reason: String) -> [Command] {
     guard isWaiting else { return [] }
     // An own relay stays permitted: only the latch keeps this connection from starting over after a no.
-    phase = permission == .allow ? .failed : .idle
+    phase = permission == .allow ? .failed(forNow: true) : .idle
     return cannotAuthenticate(reason)
   }
 
@@ -215,11 +218,11 @@ extension AuthMachine {
       return []
     }
     if let signingDeadline, now >= signingDeadline {
-      phase = .failed
+      phase = .failed(forNow: true)
       return [.fail("AUTH timed out", forNow: true)]
     }
     guard attemptsOnConnection < maxSigningAttempts else {
-      phase = .failed
+      phase = .failed(forNow: true)
       return [.fail("AUTH re-signed too often on this connection", forNow: true)]
     }
     attemptsOnConnection += 1

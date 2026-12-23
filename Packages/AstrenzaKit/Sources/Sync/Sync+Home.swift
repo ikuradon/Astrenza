@@ -313,6 +313,7 @@ extension Sync {
   /// Verified events of a request: discovery's, or the sync's with the ones the store did not write.
   private func received(_ events: [Event], id: RequestID, relay: RelayURL) async {
     await relayListsReceived(events)
+    await outboxReceived(events)
     guard !id.isDiscovery else { return await feedDiscovery(.events(id, events)) }
     // A profile or note lookup's events are in the store already, unless their write failed; no machine reads them.
     guard !ProfileLookups.isLookup(id), !NoteLookups.isLookup(id), !outboxWork.lists.asks(id) else {

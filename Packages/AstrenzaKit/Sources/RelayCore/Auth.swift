@@ -137,7 +137,8 @@ public struct AuthPrompt: Hashable, Sendable {
 ///   messages fail, and a later answer is only remembered. `sign()` itself refuses without a signer. Replaced while
 ///   signing, the old signer's round ends at once and the new one is asked for the messages held.
 /// - A relay whose AUTH the user or the relay refused is reported like one without a signer: what it wants AUTH for
-///   cannot be served (`routeCannotServe`).
+///   cannot be served (`routeCannotServe`). `OK false` with `rate-limited:` or `error:` refuses nobody: it fails the
+///   round as a timeout does.
 /// - Signing is a command: the signer lives outside RelayCore. Every signing attempt has an id bound to the current
 ///   connection (`AuthAttempt`); a new challenge while signing starts a new attempt. A signed event is sent only for
 ///   the pending attempt, only if it is exactly the pending template and only if the account signed it (the shell
@@ -158,8 +159,8 @@ public struct AuthMachine: Hashable, Sendable {
     case signing(AuthRequest)
     case awaitingOK(EventID)
     case authenticated
-    /// A round failed on this connection; refusals end at once until it closes.
-    case failed
+    /// A round failed on this connection; refusals end at once until it closes. `forNow`: nobody refused.
+    case failed(forNow: Bool)
     case cannotServe
   }
 
@@ -253,6 +254,8 @@ public struct AuthMachine: Hashable, Sendable {
     context.isOwnRelay ? .allow : context.rememberedAnswer
   }
 
+  var hasFailed: Bool { if case .failed = phase { true } else { false } }
+
   /// Waiting on the relay or the signer (not on the user, who may take as long as they like).
   var isWaiting: Bool {
     switch phase {
@@ -290,7 +293,7 @@ public struct AuthMachine: Hashable, Sendable {
     case .updateContext(let context): return contextChanged(to: context)
     case .signerReplaced: return signerReplaced()
     case .retry:
-      if phase == .failed { startOver() }
+      if hasFailed { startOver() }
       return []
     }
   }

@@ -163,13 +163,25 @@ struct AuthRoundTests {
       case "timeout": _ = machine.handle(.timeout, now: .seconds(500))
       default: _ = machine.handle(.signingFailed(request.attempt, "cancelled"), now: .zero)
       }
+      // Only the relay's own no is final for what is sent next.
       #expect(
-        Self.plain(machine.handle(.refused, now: .zero)) == [.fail("AUTH failed on this connection", forNow: true)],
-        "\(failure)")
+        Self.plain(machine.handle(.refused, now: .zero))
+          == [.fail("AUTH failed on this connection", forNow: failure != "ok false")], "\(failure)")
       #expect(Self.plain(machine.handle(.challenge("c2"), now: .zero)).isEmpty, "\(failure)")
       _ = machine.handle(.disconnected, now: .zero)
       _ = machine.handle(.challenge("c3"), now: .zero)
       #expect(Self.signs(machine.handle(.refused, now: .zero)) == ["c3"], "\(failure)")
+    }
+  }
+
+  /// A relay too busy to check an AUTH refused nobody: it stays a route, and a post waiting there is tried again.
+  @Test func aRelayThatIsBusyFailsTheRoundOnlyForNow() throws {
+    for reason in ["rate-limited: slow down", "error: database is away"] {
+      var machine = Self.signing("c")
+      let event = AuthTests.signed(try #require(Self.pending(machine)))
+      _ = machine.handle(.signed(try #require(Self.pending(machine)).attempt, event), now: .zero)
+      let commands = machine.handle(.ok(event.id, accepted: false, reason: RelayReason(reason)), now: .zero)
+      #expect(Self.plain(commands) == [.fail("AUTH refused: \(reason)", forNow: true)])
     }
   }
 

@@ -2506,6 +2506,8 @@ for an account without a usable stored result.
   - Which relays are the account's own comes from its newest stored kind 10002, read and write entries, else from the discovery result (`RelayPool.setOwnRelays`), not from the role a session was opened with.
   - The answers are kept per account in `account_settings` (`auth-answers`); an answer given in this run comes before the stored one.
   - A relay whose AUTH the user or the relay refused is a route that cannot serve the account, as without a signer: its authors are read elsewhere or listed. Only a refused read makes it one; a relay that wants AUTH for writes alone goes on serving reads, also while its question is open.
+  - `OK false` with `rate-limited:` or `error:` for the AUTH event refuses nobody: it fails the round for now, as a timeout does, and the relay stays a route. After any other `OK false` everything sent later on that connection ends as refused too.
+  - At a launch from the snapshot the outbox starts after the home plan opened its sessions: one the outbox opens itself may not ask the user, so a reply would end as refused at a relay that Home reads and that could have asked.
   - A signer that is set makes every relay that could not serve the account usable again. The pool reports it in order with those refusals (`PoolEvent.signerReady`), so none that was still on its way is missed.
 - Done in M2b-2: AUTH re-signs are bounded per connection (one signing deadline that a rotating challenge does not move, and at most three signing attempts), and removing the signer while signing or while the question is open ends the round as cannot-serve.
 - M2b-3 (shell):

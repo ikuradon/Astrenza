@@ -75,6 +75,33 @@ struct AccountWriterTests {
     #expect(writer.problem == .noWriteRelays)
   }
 
+  /// The composer is open by the time the relays' answer comes: an alert cannot show over it, so the reason waits.
+  @Test func aProblemUnderTheComposerIsToldWhenItCloses() async throws {
+    let writer = try await writer()
+    await sync.failPublishing(with: .noWriteRelays)
+    let tap = Task { await writer.toggleReaction(to: Self.post.id) }
+    writer.compose(at: .newPost)
+    await tap.value
+    #expect(writer.problem == nil)
+    writer.composing = nil
+    writer.sheetClosed()
+    #expect(writer.problem == .noWriteRelays)
+  }
+
+  /// No relay said it took the post, but one was sent it without an answer: it may be public.
+  @Test func discardingAPostARelayMayHoldDeletesItThere() async throws {
+    let writer = try await writer()
+    let own = Self.signer.sign(createdAt: 1_700_000_050, kind: 1, content: "sent into silence")
+    store.add([own])
+    let relay = OutboxRelay(relay: RelayURL("wss://silent.example.com"), progress: .givenUp, mayHold: true)
+    writer.follow([
+      own.id: OutboxItem(OutboxEntry(event: own, createdAt: own.createdAt, relays: [relay], isPlanned: true))
+    ])
+    await writer.discard(own.id)
+    let deletion = try #require(await sync.published.first)
+    #expect(deletion.kind == 5 && deletion.tags(named: "e").map(\.value) == [own.id.hex])
+  }
+
   /// A signer that answers with something else than it was asked for: nothing of it is stored or sent.
   @Test func anotherEventThanTheOneAskedForIsRefused() async throws {
     backend.keys = SwappingKeys()

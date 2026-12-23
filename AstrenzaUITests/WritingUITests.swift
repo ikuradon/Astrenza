@@ -73,14 +73,12 @@ final class WritingUITests: XCTestCase {
 
   /// The answered post stands above the text, and the reply is one of its conversation.
   @MainActor
-  func testAReplyIsWrittenUnderThePostItAnswers() throws {
+  func testAReplyIsWrittenUnderThePostItAnswers() {
     let app = launch("account-writer")
     // The fixture's newest post.
     let answered = app.cells.containing(NSPredicate(format: "label CONTAINS %@", "Synthetic note 39:")).firstMatch
     XCTAssertTrue(answered.waitForExistence(timeout: 5))
-    let reply = answered.buttons["row.action.bubble.left"]
-    try XCTSkipUnless(reply.isEnabled, "the row's Reply button does nothing yet")
-    reply.tap()
+    answered.buttons["row.action.reply"].tap()
     let text = app.descendants(matching: .any)["composer.text"]
     XCTAssertTrue(text.waitForExistence(timeout: 5))
     let shown = app.descendants(matching: .any)["composer.answered"]

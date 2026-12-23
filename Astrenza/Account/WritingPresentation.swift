@@ -19,7 +19,7 @@ private struct WritingPresentation: ViewModifier {
     content
       .environment(\.accountWriter, writer)
       .modifier(PostQuestions(writer: writer))
-      .sheet(item: $writer.composing) { ComposerView(writer: writer, place: $0.place) }
+      .sheet(item: $writer.composing, onDismiss: writer.sheetClosed) { ComposerView(writer: writer, place: $0.place) }
       .alert(
         writer.problem?.title ?? "", isPresented: hasProblem, presenting: writer.problem,
         actions: { problem in

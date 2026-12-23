@@ -22,6 +22,8 @@ final class AccountWriter {
   private(set) var canWrite = false
   /// What the last tap on a post could not do; an alert says it once.
   var problem: WriteProblem?
+  /// One that came while a sheet was open, which an alert under it cannot show over: it is told when the sheet closed.
+  @ObservationIgnored private var laterProblem: WriteProblem?
   /// What the composer is open for; nil while it is closed.
   var composing: ComposerRequest?
   /// The post the user is asked about: whether to delete it, or to discard it although no relay has it.
@@ -155,7 +157,7 @@ final class AccountWriter {
 
   /// The heart: reacts, or takes every reaction of the account to the post back.
   func toggleReaction(to post: EventID) async {
-    await tap(post) { [self] () async throws(WriteProblem) in
+    await tap(post, confirmed: false) { [self] () async throws(WriteProblem) in
       let isReacted = activity.isReacted(post)
       activity.expect(.reacted(!isReacted), of: post)
       if isReacted { return try await takeBack(activity.reactions(to: post)) }
@@ -194,11 +196,11 @@ final class AccountWriter {
   /// Follows the person, or no longer. Never from the list this device holds alone: the list is replaced as a whole, and
   /// an old one would take back every follow made since with another app.
   func setFollowing(_ person: PublicKey, _ follows: Bool) async {
-    guard canWrite else {
-      problem = .readOnly
+    guard canWrite else { return tell(.readOnly) }
+    guard changingFollow == nil else {
+      if changingFollow != person { tell(.notReady) }
       return
     }
-    guard changingFollow == nil else { return }
     changingFollow = person
     defer { changingFollow = nil }
     do throws(WriteProblem) {
@@ -212,7 +214,7 @@ final class AccountWriter {
       if let list { activity.apply([list]) }
       try await publish { createdAt in .followList(list, following: person, follows, createdAt: createdAt) }
     } catch {
-      problem = error
+      tell(error)
     }
   }
 
@@ -222,7 +224,12 @@ final class AccountWriter {
     await sync?.retry(id)
   }
 
-  func discard(_ id: EventID) async { await sync?.discard(id) }
+  /// Takes back something no relay took. A post, repost or reaction that a relay may hold without having said so needs a
+  /// deletion request, or it could come back. Nothing else does: deleting a list would delete all of it.
+  func discard(_ id: EventID) async {
+    if canWrite, let item = unsent[id], item.mayBeHeld, [1, 6, 7, 16].contains(item.kind) { return await delete(id) }
+    await sync?.discard(id)
+  }
 
   /// What no relay took, the newest first.
   var notSent: [NotSent] {
@@ -252,12 +259,26 @@ final class AccountWriter {
 
   // MARK: - Signing and handing over
 
-  private func tap(_ post: EventID, _ work: () async throws(WriteProblem) -> Void) async {
-    guard canWrite else {
-      problem = .readOnly
+  /// The composer or the share sheet closed.
+  func sheetClosed() {
+    if let laterProblem { problem = laterProblem }
+    laterProblem = nil
+  }
+
+  private func tell(_ new: WriteProblem) {
+    if composing == nil, sharing == nil { problem = new } else { laterProblem = new }
+  }
+
+  /// `confirmed`: the user answered a question for it, so it is never dropped without a word while an earlier tap on the
+  /// post is still being carried out. A second tap on the heart is.
+  private func tap(
+    _ post: EventID, confirmed: Bool = true, _ work: () async throws(WriteProblem) -> Void
+  ) async {
+    guard canWrite else { return tell(.readOnly) }
+    guard busy.insert(post).inserted else {
+      if confirmed { tell(.notReady) }
       return
     }
-    guard busy.insert(post).inserted else { return }
     defer {
       busy.remove(post)
       activity.settle(post)
@@ -265,7 +286,7 @@ final class AccountWriter {
     do {
       try await work()
     } catch {
-      problem = error
+      tell(error)
     }
   }
 
@@ -356,7 +377,7 @@ enum WriteProblem: Error, Hashable {
     case .notSigned: "The post could not be signed. Unlock the device and try again."
     case .noWriteRelays: "The account's own relay list was not found, so there is no relay to post to."
     case .notStored: "This could not be saved on the device. Nothing was sent."
-    case .notReady: "The account is still being opened. Try again in a moment."
+    case .notReady: "The app is still busy with this account. Try again in a moment."
     case .followListUnknown:
       "Your relays did not say what your newest follow list is, so it was not changed. Try again later."
     }
