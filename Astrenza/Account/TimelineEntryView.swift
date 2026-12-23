@@ -87,6 +87,9 @@ struct TimelineEntryView: View {
     case other(String)
   }
 
+  private static let namesNobody = Problem.other(
+    String(localized: "Enter an npub, or an address such as name@example.com."))
+
   var body: some View {
     Form {
       Section {
@@ -182,11 +185,11 @@ struct TimelineEntryView: View {
           if !Task.isCancelled { add(person) }
         } catch {
           guard !Task.isCancelled else { return }
-          problem = .other(EntryProblem(error).message)
+          problem = if case .lookup = error { .other(EntryProblem(error).message) } else { Self.namesNobody }
         }
         lookup = nil
       }
-    default: problem = .other(String(localized: "Enter an npub, or an address such as name@example.com."))
+    default: problem = Self.namesNobody
     }
   }
 

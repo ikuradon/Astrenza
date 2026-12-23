@@ -6,6 +6,7 @@ import SwiftUI
 struct ProfileEditorView: View {
   @State private var model: ProfileEditorModel
   @State private var asksToDiscard = false
+  @State private var saving: Task<Void, Never>?
   @FocusState private var focus: ProfileFields.Field?
   @Environment(\.dismiss) private var dismiss
 
@@ -40,6 +41,7 @@ struct ProfileEditorView: View {
             .accessibilityIdentifier("editor.problem")
         }
       }
+      .signerInset(model.writer.remote)
       .navigationTitle("Edit profile")
       .navigationBarTitleDisplayMode(.inline)
       .toolbar { buttons }
@@ -61,9 +63,10 @@ struct ProfileEditorView: View {
   @ToolbarContentBuilder private var buttons: some ToolbarContent {
     ToolbarItem(placement: .cancellationAction) {
       Button("Cancel", role: .cancel) {
-        if model.hasChanges { asksToDiscard = true } else { dismiss() }
+        // While a remote signer is waited for, this ends the waiting only: what was typed stays.
+        if model.isSaving { saving?.cancel() } else if model.hasChanges { asksToDiscard = true } else { dismiss() }
       }
-      .disabled(model.isSaving)
+      .disabled(model.isSaving && !model.writer.remote.isWaiting)
       .accessibilityIdentifier("editor.cancel")
       .confirmationDialog("Discard your changes?", isPresented: $asksToDiscard, titleVisibility: .visible) {
         Button("Discard changes", role: .destructive) { dismiss() }
@@ -71,7 +74,7 @@ struct ProfileEditorView: View {
     }
     ToolbarItem(placement: .confirmationAction) {
       Button {
-        Task {
+        saving = Task {
           if let field = await model.save() {
             focus = field
             if let problem = model.problems[field] {

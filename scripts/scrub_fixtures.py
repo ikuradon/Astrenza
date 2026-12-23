@@ -42,7 +42,7 @@ BIP340_CSV = "Packages/AstrenzaKit/Tests/NostrCryptoTests/Fixtures/bip340-test-v
 VECTOR_FILES = {
     BIP340_CSV: "34c9d1d9c3a88d524bc80778540dc43f8306ec249a7485293063c376db851c2d",
     "Packages/AstrenzaKit/Tests/NostrCryptoTests/Fixtures/nip44-vectors.json":
-        "d0a3c812ca58d3d4f1140e9090c497455fcd637e9bb34d788b76ba62f22cfc15",
+        "37e57d6ef5da6462b77ad62277b700d2230a5c942e152bff2cdc98970f20f424",
 }
 SPEC_HEX = {
     # NIP-19 examples (npub, nsec, nprofile).

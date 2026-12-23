@@ -1,0 +1,96 @@
+import Compose
+import Foundation
+import NostrCrypto
+import NostrKit
+import NostrTestSupport
+import RelayCore
+import Testing
+
+@testable import SignerCore
+
+private let signer = TestSigner(label: "signer-own").publicKey
+
+struct BunkerAddressTests {
+  @Test func namesTheSignerItsRelaysAndTheSecret() throws {
+    let text =
+      " bunker://\(signer.hex)?relay=wss%3A%2F%2Frelay.example.com%2Fone&relay=wss://Other.example.com/"
+      + "&secret=a%26b%3Dc\n"
+    #expect(BunkerAddress.isMeant(by: text))
+    let address = try BunkerAddress(text)
+    #expect(address.signer == signer)
+    #expect(address.relays.map(\.string) == ["wss://relay.example.com/one", "wss://other.example.com"])
+    #expect(address.secret?.isSame(as: "a&b=c") == true)
+  }
+
+  /// Only public relays with `wss`: the address comes from a clipboard.
+  @Test func leavesOutRelaysItMayNotUse() throws {
+    let query =
+      "relay=ws://relay.example.com&relay=wss%3A%2F%2F127.0.0.1&relay=wss%3A%2F%2Fhome.local&relay=wss://relay.example.com"
+    #expect(try BunkerAddress("bunker://\(signer.hex)?\(query)").relays == [RelayURL("wss://relay.example.com")])
+    #expect(throws: BunkerAddress.Refusal.noRelay) {
+      try BunkerAddress("bunker://\(signer.hex)?relay=ws://relay.example.com&secret=abc")
+    }
+  }
+
+  @Test(arguments: ["bunker://", "bunker://name@example.com?relay=wss://relay.example.com", "nostrconnect://abc"])
+  func refusesAnythingElse(_ text: String) {
+    #expect(throws: BunkerAddress.Refusal.notAnAddress) { try BunkerAddress(text) }
+  }
+
+  @Test func theSecretShowsNowhere() throws {
+    let address = try BunkerAddress("bunker://\(signer.hex)?relay=wss://relay.example.com&secret=open-sesame")
+    let invitation = SignerInvitation(client: signer, relays: address.relays)
+    var dumped = "\(address) \(String(reflecting: address)) \(invitation) \(String(reflecting: invitation))"
+    dump(address, to: &dumped)
+    dump(invitation, to: &dumped)
+    dump(SignerCall.connect(address.secret), to: &dumped)
+    #expect(!dumped.contains("open-sesame") && !dumped.contains(invitation.secret.text))
+  }
+}
+
+struct SignerInvitationTests {
+  @Test func readsAsAnAddressWithEverythingASignerNeeds() throws {
+    let relays = ["wss://relay.example.com/one", "wss://other.example.com"].map(RelayURL.init)
+    let invitation = SignerInvitation(client: signer, relays: relays)
+    let components = try #require(URLComponents(string: invitation.address))
+    #expect(components.scheme == "nostrconnect" && components.host == signer.hex)
+    let items = try #require(components.queryItems)
+    #expect(items.filter { $0.name == "relay" }.compactMap(\.value) == relays.map(\.string))
+    let values = Dictionary(items.map { ($0.name, $0.value) }) { first, _ in first }
+    #expect(values["secret"] == invitation.secret.text && invitation.secret.text.count == 32)
+    #expect(values["perms"] == SignerPermissions.text && values["name"] == "Astrenza")
+    // Escaped whole, for parsers that split before they decode.
+    #expect(invitation.address.contains("relay=wss%3A%2F%2Frelay.example.com%2Fone&"))
+    #expect(SignerInvitation(client: signer, relays: relays).secret.text != invitation.secret.text)
+  }
+
+  /// The index relays take only lists and profiles.
+  @Test func waitsOnTheFirstTwoBootstrapRelaysThatAreNoIndexRelays() {
+    let bootstrap = ["wss://purplepag.es", "ws://plain.example.com", "wss://a.example.com", "wss://b.example.com"]
+    #expect(
+      SignerRelays.forInvitation(bootstrap: bootstrap + ["wss://c.example.com"]).map(\.string)
+        == ["wss://a.example.com", "wss://b.example.com"])
+    #expect(SignerRelays.forInvitation(bootstrap: []).count == 2)
+  }
+}
+
+struct SignerPermissionsTests {
+  /// Everything the app writes, and AUTH: a kind that is missing here makes the signer ask for each event, or refuse.
+  @Test func coverWhatTheAppSigns() throws {
+    let me = TestSigner(label: "permissions-me")
+    func event(_ kind: Int, _ content: String = "") -> Event {
+      me.sign(createdAt: 1_700_000_000, kind: kind, content: content)
+    }
+    let relays = [RelayListEntry(url: "wss://relay.example.com", read: true, write: true)]
+    let drafts = [
+      try EventDraft.note("hi", createdAt: 1), EventDraft.reaction(to: event(1), createdAt: 1),
+      try EventDraft.repost(of: event(1), createdAt: 1), try EventDraft.repost(of: event(20), createdAt: 1),
+      try EventDraft.deletion(of: [event(1)], by: me.publicKey, createdAt: 1),
+      try #require(EventDraft.followList(nil, following: signer, true, createdAt: 1)),
+      try #require(try EventDraft.relayList(nil, edited: relays, from: [], createdAt: 1)),
+      EventDraft.uploadAuthorization(sha256: "", host: "pictures.example.com", now: 100),
+    ]
+    let kinds = Set(drafts.map(\.kind) + [0, AuthTemplate.kind])
+    #expect(Set(SignerPermissions.kinds) == kinds)
+  }
+}
