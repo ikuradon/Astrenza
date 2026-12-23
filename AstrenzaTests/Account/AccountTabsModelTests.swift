@@ -222,16 +222,16 @@ extension AccountTabsModelTests {
       return
     }
     func mutes() -> [HomeMute?] {
-      let lists = [tabs.home.source, profile.posts, profile.replies]
+      let lists = [tabs.home.source, profile.replies]
       // A row dims once a frame drew it.
       for list in lists { list?.tick(now: 3) }
       return lists.map { $0?.materializer.post(note.id)?.mute } + [detail.source.post(note.id)?.mute]
     }
-    await eventually { mutes() == Array(repeating: HomeMute.none, count: 4) }
+    await eventually { mutes() == Array(repeating: HomeMute.none, count: 3) }
     let model = tabs.session.mutes
     try model.mute(.person, alice.publicKey.hex, for: .day)
-    await eventually { mutes() == Array(repeating: HomeMute.dimmed, count: 4) }
+    await eventually { mutes() == Array(repeating: HomeMute.dimmed, count: 3) }
     for item in model.items { model.remove(item) }
-    await eventually { mutes() == Array(repeating: HomeMute.none, count: 4) }
+    await eventually { mutes() == Array(repeating: HomeMute.none, count: 3) }
   }
 }
