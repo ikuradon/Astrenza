@@ -325,12 +325,12 @@ final class HomeTimelineModel {
   }
 
   /// The window around the saved reading position with the position to restore (`placing`: a rebuild's restore of
-  /// what the list shows while a fallback holds, read around instead); `nil` when it cannot be read.
+  /// what the list shows while a fallback holds, read around instead); `nil` when it cannot be read or the run was cancelled.
   private func firstWindow(_ feed: HomeFeed, placing: HomeRestore?) async -> HomeOpening? {
     do {
       return try await feed.restoringWindow(placing: placing)
     } catch {
-      problem = Self.readProblem
+      if !(error is CancellationError) { problem = Self.readProblem }
       return nil
     }
   }

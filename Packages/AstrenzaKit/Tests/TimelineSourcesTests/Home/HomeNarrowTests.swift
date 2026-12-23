@@ -44,7 +44,7 @@ struct HomeNarrowTests {
   }
 
   @MainActor
-  private final class Lookups: HomeResolverFeed {
+  final class Lookups: HomeResolverFeed {
     var wanted: [EventID] = []
     func send(_ input: ResolveScheduler.Input) { send(input, noteHints: [:]) }
     func send(_ input: ResolveScheduler.Input, noteHints: [EventID: NoteHints]) {

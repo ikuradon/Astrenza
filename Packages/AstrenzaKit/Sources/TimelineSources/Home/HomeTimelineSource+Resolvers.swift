@@ -34,6 +34,7 @@ extension HomeTimelineSource {
   public func receive(resolved results: [ResolveResult]) {
     resolverState.requests.received(results)
     links?.record(results)
+    lookupsEnded(results)
     if hasHeader { applyHeader(results) }
     var update = HomeUpdate()
     update.resolved = materializer.apply(results)
