@@ -129,6 +129,7 @@ final class AppModel {
     let session = tabs?.session
     let mayDownload = session.map { $0.homeStarts > 0 && !$0.state.mobileData } ?? false
     pictures.load(read.compactMap(\.picture), mayDownload: mayDownload)
+    pictures.drawPlanets(of: read.map(\.account))
   }
 
   // MARK: - The entry screen
@@ -136,6 +137,7 @@ final class AppModel {
   /// It confirmed a new account, whose session runs since the lookup.
   private func open(_ session: AccountSession) async {
     wanted = session.account
+    pictures.added(session.account)
     await change { [self] in
       await leaveShown()
       show(AccountTabsModel(session: session), launches: false)

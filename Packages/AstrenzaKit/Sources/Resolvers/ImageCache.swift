@@ -25,6 +25,7 @@ public final class ImageCache: Sendable {
   private let memory: Mutex<CostLRU<Key, DecodedImage>>
   private let disk: ImageDiskCache?
   private let fetch: @Sendable (URL, _ maximumSize: Int) async -> Download
+  private let ended: @Sendable (String, ImageUse, Outcome) -> Void
 
   /// What a download brought.
   public enum Download: Sendable {
@@ -50,9 +51,11 @@ public final class ImageCache: Sendable {
 
   /// `pixelSizes`: the side of each use's box, in pixels (`decode(_:_:side:)` says how it sizes the thumbnail).
   /// `directory`: the disk cache, or none.
+  /// `ended`: hears how every load ended, but not one that was cut off.
   /// `download`: the downloaded bytes of a URL, at most `maximumSize` of them, or why there are none.
   public init(
     pixelSizes: [ImageUse: Int], directory: URL?, memoryCapacity: Int = 48 << 20, diskCapacity: Int = 100 << 20,
+    ended: @escaping @Sendable (String, ImageUse, Outcome) -> Void = { _, _, _ in },
     download: @escaping @Sendable (URL, _ maximumSize: Int) async -> Download
   ) {
     self.pixelSizes = pixelSizes
@@ -60,6 +63,7 @@ public final class ImageCache: Sendable {
     memory = Mutex(CostLRU(capacity: memoryCapacity))
     disk = directory.map { ImageDiskCache(directory: $0, capacity: diskCapacity) }
     fetch = download
+    self.ended = ended
   }
 
   /// As `init(pixelSizes:directory:memoryCapacity:diskCapacity:download:)`, with `fetch` giving the bytes or `nil` when
@@ -77,10 +81,13 @@ public final class ImageCache: Sendable {
 
   /// The cache the app uses: downloads through `loader` (images only, `maximumDownload(_:)` at most), the disk cache in
   /// the caches directory.
-  public static func standard(loader: PublicHTTPSLoader, pixelSizes: [ImageUse: Int]) -> ImageCache {
+  public static func standard(
+    loader: PublicHTTPSLoader, pixelSizes: [ImageUse: Int],
+    ended: @escaping @Sendable (String, ImageUse, Outcome) -> Void
+  ) -> ImageCache {
     let directory = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first?
       .appending(path: "ResolverImages", directoryHint: .isDirectory)
-    return ImageCache(pixelSizes: pixelSizes, directory: directory) { (url, maximumSize) -> Download in
+    return ImageCache(pixelSizes: pixelSizes, directory: directory, ended: ended) { (url, maximumSize) -> Download in
       do {
         return .bytes(
           try await loader.load(
@@ -119,6 +126,12 @@ public final class ImageCache: Sendable {
   /// As `load(_:_:)`, saying how it ended. `mayDownload` false: from memory or the disk only (mobile data mode before a
   /// tap, R7).
   public func loadOutcome(_ url: String, _ use: ImageUse, mayDownload: Bool = true) async -> Outcome {
+    let outcome = await outcome(url, use, mayDownload: mayDownload)
+    if !Task.isCancelled { ended(url, use, outcome) }
+    return outcome
+  }
+
+  private func outcome(_ url: String, _ use: ImageUse, mayDownload: Bool) async -> Outcome {
     let key = Key(url: url, use: use)
     if memory.withLock({ $0.value(for: key) }) != nil { return .ready }
     guard let parsed = URL(string: url), let loadable = PublicHTTPSLoader.loadableURL(parsed) else { return .refused }

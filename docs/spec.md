@@ -74,6 +74,9 @@ row without a post to show (someone who only replies, on "Posts") the last row w
 - Text longer than 10 lines folds at 10 with "Read more". A tap on the text or on "Read more" opens the post's detail;
   nothing expands in the list.
 - The avatar and the name open the profile. A picture opens full screen.
+- Someone without a picture, or whose picture cannot be loaded, has a planet for an avatar, the same one everywhere and
+  always: [stellarid](https://github.com/ikuradon/stellarid) draws it from the public key. The app draws it itself and
+  asks no server. While a picture is on its way the avatar is a plain colour, from the key too.
 - Pictures keep their shape, up to a height limit. Very tall ones are cropped in the centre with a badge. Several
   pictures form a grid; from five on, the fourth tile says "+N".
 - A repost shows who reposted and when, then the original as a full post. Reposts of one post are not merged.
@@ -87,10 +90,15 @@ row without a post to show (someone who only replies, on "Posts") the last row w
 **Chosen here:** a link shows its host and the start of its path, 32 characters at most, never a user name written
 before the host. A person whose profile is not stored yet shows as a short key; their name replaces it when it arrives,
 which may wrap that text again but moves no post being read. A name in a text is cut after 30 characters. Links to
-articles (`naddr`) are short text without a tap. Someone without a picture gets a colour of their own, from their key,
-and the first letter of their name. A revealed content warning stays open until the list is built again. A tap on
-an empty place of a post opens its detail too, which is how a picture without a text gets there, and one on an empty
-place of a quote card the quoted post's.
+articles (`naddr`) are short text without a tap. A revealed content warning stays open until the list is built again. A
+tap on an empty place of a post opens its detail too, which is how a picture without a text gets there, and one on an
+empty place of a quote card the quoted post's.
+
+The text a planet is drawn from is the public key in hexadecimal digits, in lower case: stellarid takes any text and
+says nothing about keys. The avatar is the middle of its picture, the planet and a rim of the sky around it, since moons
+and rings are lost at this size. The colour also stands while the profile is on its way, and gives way to the planet
+when no relay has one. On mobile data an avatar that waits for a tap keeps its colour under the icon, and one without a
+tap of its own shows the planet. Planets are kept in memory only.
 
 ### Post detail
 
@@ -122,7 +130,7 @@ and "With replies". Opened from any avatar or name, and as a tab for the account
   account shown.
 - Settings are a sheet over the tabs, not a tab: an iPhone shows five. They open from the menu of the account's picture on
   Home, its last entry, and from the gear at the top right of the account's own profile. They show the accounts, the
-  relays' state and the people whose posts cannot be read.
+  relays' state and the people whose posts cannot be read, and at the end the licences of the code by others in the app.
 
 ## Writing
 
@@ -669,8 +677,8 @@ In this order unless daily use says otherwise. Each starts from a short look at 
    columns.
 5. **Own relays only**, a mode that reads everything from the account's own relays and nothing else.
 6. **Ideas to research first:** an image proxy the user can host (compression per network, sizes, blurhash, link
-   previews), on-device spam and language detection, Negentropy and COUNT to sync faster, generated default avatars
-   (stellarid), pinned posts on profiles.
+   previews), on-device spam and language detection, Negentropy and COUNT to sync faster, pinned
+   posts on profiles.
 
 Not in v1: iPad columns, long-form posts, communities, push notifications through a server, comments (kind 1111),
 picture posts (kind 20), generic reposts (kind 16).

@@ -50,6 +50,8 @@ struct SettingsView: View {
         ZapSettingsLink(writer: model.session.writer)
         NavigationLink("Relay diagnostics") { DiagnosticsView(session: model.session) }
           .accessibilityIdentifier("settings.diagnostics")
+        NavigationLink("Licences") { LicencesView() }
+          .accessibilityIdentifier("settings.licences")
       }
     }
     .navigationTitle("Settings")

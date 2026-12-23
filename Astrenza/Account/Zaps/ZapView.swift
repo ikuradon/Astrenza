@@ -97,7 +97,7 @@ private struct ZapPersonRow: View {
     let profile = model.person.profile
     HStack(spacing: 12) {
       HomeAvatarCircle(
-        author: model.subject.person, profile: HomeProfile(name: profile?.shownName, picture: profile?.picture),
+        author: model.subject.person, profile: profile.map { HomeProfile(name: $0.shownName, picture: $0.picture) },
         picturesReady: 0, size: size)
       VStack(alignment: .leading, spacing: 2) {
         Text(verbatim: model.name).font(.headline).lineLimit(2)

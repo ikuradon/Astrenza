@@ -79,7 +79,9 @@ extension ProfileTimelineModel {
   func runLists() async {
     guard let sync, let feed, let author, await ended(Self.listsSpec(author), on: sync) != nil, self.feed === feed
     else { return }
-    let relays = QueryPlanner.writeRelays(of: author, lists: (try? await feed.lists()) ?? [])
+    let stored = (try? await feed.lists()) ?? []
+    ResolverDisplay.shared.lookedUp([author], found: stored.contains { $0.kind == 0 } ? [author] : [])
+    let relays = QueryPlanner.writeRelays(of: author, lists: stored)
     guard relays != writeRelays, self.feed === feed else { return }
     writeRelays = relays
     if newestRunning {
