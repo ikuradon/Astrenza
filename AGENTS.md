@@ -75,7 +75,8 @@ actor shells own the sockets, the database and the timers, feed inputs in arriva
 
 The app (`Astrenza/`) links every library above except the test and debug ones:
 
-- `Account/`: app model, account entry, `AccountSession` and `AccountSync` (runs `Sync`), Home, profile, settings, diagnostics.
+- `Account/`: app model, account entry, `AccountSession` and `AccountSync` (runs `Sync`), `AccountWriter` (what the
+  account writes) and the composer, Home, profile, settings, diagnostics.
 - `Timeline/Collection/`: the timeline list, a `UICollectionView` container (`TimelineStackLayout`,
   `CollectionTimelineController`: anchor, hold, prefetch, refresh) with SwiftUI cells; `Timeline/Row/`: the rows and
   `TimelineLayoutPolicy`; `Timeline/Home/`: the home model over `TimelineSources`' `HomeTimelineSource`, its frames

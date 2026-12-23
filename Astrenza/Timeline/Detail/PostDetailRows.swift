@@ -24,7 +24,7 @@ struct PostDetailOpenedPost: View {
       .accessibilityIdentifier("post.date")
       VStack(spacing: 4) {
         Divider()
-        HomeActionBar()
+        HomeActionBar(post: post.id, author: post.author)
       }
     }
     .padding(.horizontal, 16)

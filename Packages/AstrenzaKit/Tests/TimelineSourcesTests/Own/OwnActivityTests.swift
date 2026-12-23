@@ -112,6 +112,19 @@ struct OwnActivityModelTests {
     #expect(!model.isReposted(posts[7].id))
   }
 
+  /// The heart fills at the tap, before anything is signed, and is empty again when the tap failed.
+  @Test func aTapShowsAtOnceAndAFailureTakesItBack() {
+    let model = OwnActivityModel(account: me)
+    let post = Fix.event(Fix.key(2), 100)
+    #expect(!model.isReacted(post.id))
+    model.expect(.reacted(true), of: post.id)
+    // Another batch of the account's events meanwhile says nothing about the tap.
+    model.apply([Fix.event(me, 150, kind: 6, tags: [["e", post.id.hex]])])
+    #expect(model.isReacted(post.id) && model.isReposted(post.id))
+    model.settle(post.id)
+    #expect(!model.isReacted(post.id) && model.isReposted(post.id))
+  }
+
   /// What the store holds, what is stored while it is read, and what is stored later; a tap applied before the read
   /// ended stays.
   @Test func itReadsTheStoreAndFollowsWhatIsStored() async throws {

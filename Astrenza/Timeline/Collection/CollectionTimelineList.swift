@@ -20,13 +20,15 @@ struct CollectionTimelineList: View {
   @Environment(\.timelineOpenAuthor) private var openAuthor
   @Environment(\.timelineOpenMedia) private var openMedia
   @Environment(\.timelineOpenNote) private var openNote
+  @Environment(\.accountWriter) private var writer
   @State private var scrollDirection = TimelineScrollDirection()
   @State private var overlayTarget = TimelineOverlayTarget()
 
   var body: some View {
     CollectionTimelineRepresentable(
       source: source, dynamicTypeSize: dynamicTypeSize, activation: activation, openAuthor: openAuthor,
-      openMedia: openMedia, openNote: openNote, scrollDirection: scrollDirection, overlayTarget: overlayTarget
+      openMedia: openMedia, openNote: openNote, writer: writer, scrollDirection: scrollDirection,
+      overlayTarget: overlayTarget
     )
     .accessibilityIdentifier("timeline.list")
     .overlay(alignment: .topTrailing) {
@@ -44,6 +46,7 @@ private struct CollectionTimelineRepresentable: UIViewControllerRepresentable {
   let openAuthor: TimelineOpenAuthor
   let openMedia: TimelineOpenMedia
   let openNote: TimelineOpenNote
+  let writer: AccountWriter?
   let scrollDirection: TimelineScrollDirection
   let overlayTarget: TimelineOverlayTarget
 
@@ -56,6 +59,7 @@ private struct CollectionTimelineRepresentable: UIViewControllerRepresentable {
     controller.openAuthor = openAuthor
     controller.openMedia = openMedia
     controller.openNote = openNote
+    controller.writer = writer
     return controller
   }
 
@@ -64,6 +68,7 @@ private struct CollectionTimelineRepresentable: UIViewControllerRepresentable {
     controller.openAuthor = openAuthor
     controller.openMedia = openMedia
     controller.openNote = openNote
+    controller.writer = writer
   }
 
   static func dismantleUIViewController(_ controller: CollectionTimelineController, coordinator: ()) {
@@ -78,6 +83,7 @@ struct CollectionRowContent: View {
   let activation: TimelineRowActivation
   var gapAction = TimelineGapAction.none
   var actions = TimelineRowActions.none
+  var writer: AccountWriter?
 
   var body: some View {
     TimelineRowView(row: row)
@@ -87,6 +93,7 @@ struct CollectionRowContent: View {
       .environment(\.timelineRowActivation, activation)
       .environment(\.timelineGapAction, gapAction)
       .environment(\.timelineRowActions, actions)
+      .environment(\.accountWriter, writer)
   }
 }
 

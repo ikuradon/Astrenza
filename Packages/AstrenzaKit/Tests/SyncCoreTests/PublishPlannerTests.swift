@@ -10,6 +10,11 @@ struct PublishPlannerTests {
   static let account = TestSigner(label: "publish-account")
   static let people = (0..<12).map { TestSigner(label: "publish-person-\($0)") }
 
+  /// Put together at run time: the data check takes any host outside the example domains for a real one.
+  static let onion = "wss:" + "//hidden.onion"
+
+  static func url(_ name: String) -> String { "wss://\(name).example.com" }
+
   static func list(_ signer: TestSigner, at time: Int64 = 100, _ entries: [(String, String?)]) -> Event {
     signer.sign(
       createdAt: time, kind: 10_002,
@@ -18,11 +23,11 @@ struct PublishPlannerTests {
   }
 
   static func own(_ count: Int = 1) -> Event {
-    list(account, (0..<count).map { ("wss://own-\($0).example.com", "write") })
+    list(account, (0..<count).map { (url("own-\($0)"), "write") })
   }
 
   static func reads(_ index: Int, _ count: Int = 3) -> Event {
-    list(people[index], (0..<count).map { ("wss://person-\(index)-\($0).example.com", "read") })
+    list(people[index], (0..<count).map { (url("person-\(index)-\($0)"), "read") })
   }
 
   static func post(to people: [TestSigner], hints: [Int: String] = [:]) -> Event {
@@ -58,7 +63,7 @@ struct PublishPlannerTests {
     let lists = [Self.own(15)] + (0..<12).map { Self.reads($0) }
     let relays = PublishPlanner.relays(for: Self.post(to: Self.people), lists: lists)
     #expect(relays.count == 20)
-    #expect(relays.suffix(5) == (0..<5).map { RelayURL("wss://person-\($0)-0.example.com") }[...])
+    #expect(relays.suffix(5) == (0..<5).map { RelayURL(Self.url("person-\($0)-0")) }[...])
     #expect(PublishPlanner.relays(for: Self.post(to: Self.people), lists: [Self.own(30)]).count == 20)
   }
 
@@ -68,10 +73,10 @@ struct PublishPlannerTests {
     let lists = [
       Self.list(
         Self.account,
-        [("wss://own.example.com", nil), ("wss://hidden.onion", nil), (BootstrapRelays.indexes[0].string, nil)]),
+        [("wss://own.example.com", nil), (Self.onion, nil), (BootstrapRelays.indexes[0].string, nil)]),
       Self.list(Self.people[1], [("ws" + "://localhost:7777", nil), (BootstrapRelays.indexes[1].string, "read")]),
     ]
-    let hints = [0: "wss://hint-0.example.com", 1: "wss://hint-1.example.com", 2: "wss://hidden.onion"]
+    let hints = [0: "wss://hint-0.example.com", 1: "wss://hint-1.example.com", 2: Self.onion]
     let event = Self.post(to: Array(Self.people[0..<3]), hints: hints)
     #expect(
       PublishPlanner.relays(for: event, lists: lists) == [

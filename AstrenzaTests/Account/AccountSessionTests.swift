@@ -1,5 +1,6 @@
 import DebugTimelineWorld
 import NostrKit
+import RelayCore
 import RelayPool
 import Sync
 import Testing
@@ -40,6 +41,27 @@ struct AccountSessionTests {
     #expect(await sync.count("startHome") == 0)
     await session.startHome()
     #expect(await sync.count("startHome") == 1)
+  }
+
+  /// The new sync of a restart counts its questions from the start again: an answer to the banner that was on screen
+  /// meanwhile is not an answer to that one's.
+  @Test func anAnswerGoesToTheSyncWhoseRelayAsked() async throws {
+    let (session, first) = try await started()
+    let relay = RelayURL("wss://relay.example.com")
+    let question = AuthQuestion(id: AuthQuestionID(value: 1), relay: relay, account: FixtureData.account)
+    await first.publish { $0.authQuestions = [question] }
+    await eventually { session.relayQuestion != nil }
+    let shown = try #require(session.relayQuestion)
+    #expect(shown.relayName == "relay.example.com")
+    var settings = session.settings
+    settings.outboxBudget = 12
+    try await session.apply(settings)
+    let second = try #require(backend.lastSync)
+    try #require(second !== first)
+    #expect(session.relayQuestion == nil)
+    await shown.answer(.allow)
+    #expect(await first.authAnswers == [question.id: .allow])
+    #expect(await second.authAnswers.isEmpty)
   }
 
   /// The action buttons show what the account did before this launch and what the sync stores while it runs, also after

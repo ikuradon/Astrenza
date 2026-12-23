@@ -79,6 +79,17 @@ public final class PostThreadSource {
     }
   }
 
+  /// Remembers which notes of this conversation the batch deletes: one taken back before any relay had it leaves the
+  /// store with its deletion, which then no read finds.
+  public func noteDeletions(in batch: [Event]) {
+    for event in batch where event.kind == 5 {
+      for case let id? in event.tags.lazy.filter({ $0.name == "e" }).map({ $0.value.flatMap(EventID.init(hex:)) })
+      where read?.notes[id]?.pubkey == event.pubkey {
+        lookups[id] = .deleted
+      }
+    }
+  }
+
   private func arrange() {
     guard let read else { return }
     let next = PostThread(
@@ -91,14 +102,14 @@ public final class PostThreadSource {
 
   /// These notes are asked for (again): their places show that.
   public func lookupBegan(_ ids: [EventID]) {
-    for id in ids { lookups[id] = nil }
+    for id in ids where lookups[id] != .deleted { lookups[id] = nil }
     arrange()
   }
 
   /// How a lookup ended; a note it found shows from the store.
   public func lookupEnded(_ result: NoteLookupResult) {
-    for id in result.failed { lookups[id] = .failed }
-    for id in result.notFound { lookups[id] = .notFound }
+    for id in result.failed where lookups[id] != .deleted { lookups[id] = .failed }
+    for id in result.notFound where lookups[id] != .deleted { lookups[id] = .notFound }
     arrange()
   }
 

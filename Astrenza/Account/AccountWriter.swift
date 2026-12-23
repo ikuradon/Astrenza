@@ -1,5 +1,6 @@
 import AccountKeys
 import Compose
+import ContentParser
 import Foundation
 import NostrCrypto
 import NostrKit
@@ -23,10 +24,16 @@ final class AccountWriter {
   var problem: WriteProblem?
   /// What the composer is open for; nil while it is closed.
   var composing: ComposerRequest?
+  /// The post the user is asked about: whether to delete it, or to discard it although no relay has it.
+  var deleting: EventID?
+  var discarding: EventID?
+  /// What the share sheet is open for.
+  var sharing: SharedAddress?
   /// The account's posts no relay took, or not yet, by id: only those a row or a list has something to say about.
   private(set) var unsent: [EventID: OutboxItem] = [:]
 
-  @ObservationIgnored private let activity: OwnActivityModel
+  /// What the account reacted to and reposted, a tap being carried out included.
+  @ObservationIgnored let activity: OwnActivityModel
   @ObservationIgnored private let backend: any AccountBackend
   @ObservationIgnored private var sync: (any AccountSync)?
   @ObservationIgnored private let now: () -> Int64
@@ -34,6 +41,8 @@ final class AccountWriter {
   @ObservationIgnored private var busy: Set<EventID> = []
   /// The time of the last event written.
   @ObservationIgnored private var lastWritten: Int64 = 0
+  /// The sync was given what signs for the account.
+  @ObservationIgnored private var syncSigns = false
 
   init(
     account: PublicKey, activity: OwnActivityModel, backend: any AccountBackend,
@@ -59,17 +68,29 @@ final class AccountWriter {
   func addKey(_ key: SecretKey) async throws(AccountKeyError) {
     try backend.keys.save(key, for: account)
     refreshKey()
-    await sync?.setSigner(signer)
+    await handOverSigner()
   }
 
   /// Forgets the key: the account is read-only again. What was signed before is still sent.
   func removeKey() async throws(AccountKeyError) {
     try backend.keys.remove(for: account)
     refreshKey()
-    await sync?.setSigner(nil)
+    await handOverSigner()
+  }
+
+  /// The app came to the front: the Keychain that could not be asked on a locked device answers now.
+  func appBecameActive() async {
+    refreshKey()
+    if canWrite != syncSigns { await handOverSigner() }
   }
 
   private var signer: (any EventSigner)? { try? backend.keys.signer(for: account) }
+
+  private func handOverSigner() async {
+    let signer = signer
+    syncSigns = signer != nil
+    await sync?.setSigner(signer)
+  }
 
   // MARK: - The sync
 
@@ -77,7 +98,7 @@ final class AccountWriter {
   func attach(_ sync: any AccountSync) async {
     self.sync = sync
     refreshKey()
-    await sync.setSigner(signer)
+    await handOverSigner()
   }
 
   /// Only a change is written: every row's action bar reads this, and the sync's state changes several times a second.
@@ -113,9 +134,9 @@ final class AccountWriter {
     (try? backend.drafts(for: account).draft(at: place, account: account)) ?? ""
   }
 
-  /// An empty text removes the draft.
+  /// An empty text removes the draft. Private keys are left out of it: they never go into the store.
   func saveDraft(_ text: String, at place: DraftPlace) {
-    try? backend.drafts(for: account).saveDraft(text, at: place, account: account)
+    try? backend.drafts(for: account).saveDraft(DraftTags.withoutPrivateKeys(text), at: place, account: account)
   }
 
   // MARK: - Taps on a post
@@ -123,7 +144,9 @@ final class AccountWriter {
   /// The heart: reacts, or takes every reaction of the account to the post back.
   func toggleReaction(to post: EventID) async {
     await tap(post) { [self] () async throws(WriteProblem) in
-      if activity.isReacted(post) { return try await takeBack(activity.reactions(to: post)) }
+      let isReacted = activity.isReacted(post)
+      activity.expect(.reacted(!isReacted), of: post)
+      if isReacted { return try await takeBack(activity.reactions(to: post)) }
       let event = try await stored(post)
       let hint = await sync?.relayHint(for: event.pubkey)
       try await publish { createdAt throws(ComposeRefusal) in
@@ -135,6 +158,7 @@ final class AccountWriter {
   func repost(_ post: EventID) async {
     await tap(post) { [self] () async throws(WriteProblem) in
       guard !activity.isReposted(post) else { return }
+      activity.expect(.reposted(true), of: post)
       let event = try await stored(post)
       let hint = await sync?.relayHint(for: event.pubkey)
       try await publish { createdAt throws(ComposeRefusal) in
@@ -144,7 +168,10 @@ final class AccountWriter {
   }
 
   func undoRepost(of post: EventID) async {
-    await tap(post) { [self] () async throws(WriteProblem) in try await takeBack(activity.reposts(of: post)) }
+    await tap(post) { [self] () async throws(WriteProblem) in
+      activity.expect(.reposted(false), of: post)
+      try await takeBack(activity.reposts(of: post))
+    }
   }
 
   /// Deletes a post of the account.
@@ -160,6 +187,26 @@ final class AccountWriter {
 
   func discard(_ id: EventID) async { await sync?.discard(id) }
 
+  /// What no relay took, the newest first.
+  var notSent: [NotSent] {
+    unsent.filter { $0.value.status == .failed }.map { NotSent(id: $0.key, item: $0.value) }
+      .sorted { ($0.item.createdAt, $0.id) > ($1.item.createdAt, $1.id) }
+  }
+
+  /// The text of a post, or of the post a reaction, a repost or a deletion is about while it is stored.
+  func text(about id: EventID) async -> String? {
+    guard let event = try? await stored(id) else { return nil }
+    guard event.kind != 1 else { return event.content }
+    let named = event.tags.last { $0.name == "e" }?.value.flatMap(EventID.init(hex:))
+    guard let named else { return nil }
+    return (try? await stored(named))?.content
+  }
+
+  /// Opens the share sheet.
+  func share(_ post: EventID, by author: PublicKey) async {
+    sharing = SharedAddress(text: await address(of: post, by: author))
+  }
+
   /// The `nostr:` address to share a post with; no key is needed for it.
   func address(of post: EventID, by author: PublicKey, kind: Int = 1) async -> String {
     let hint = await sync?.relayHint(for: author)
@@ -174,7 +221,10 @@ final class AccountWriter {
       return
     }
     guard busy.insert(post).inserted else { return }
-    defer { busy.remove(post) }
+    defer {
+      busy.remove(post)
+      activity.settle(post)
+    }
     do {
       try await work()
     } catch {
@@ -192,9 +242,16 @@ final class AccountWriter {
   }
 
   private func stored(_ id: EventID) async throws(WriteProblem) -> Event {
-    guard let store = try? backend.timelineStore(for: account) else { throw .notStored }
-    guard let event = await Task.detached(operation: { try? store.event(id: id) }).value else { throw .notStored }
+    guard let event = await read({ try $0.event(id: id) }) else { throw .notStored }
     return event
+  }
+
+  /// Reads the account's store off the main actor; nil when it has none or cannot be read.
+  func read<Value: Sendable>(
+    _ body: @escaping @Sendable (any EventStore & Sendable) throws -> Value?
+  ) async -> Value? {
+    guard let store = try? backend.timelineStore(for: account) else { return nil }
+    return await Task.detached { try? body(store) }.value
   }
 
   /// Signs what `compose` builds and hands it to the sync. What comes back from the signer must be exactly the draft,
@@ -222,6 +279,12 @@ final class AccountWriter {
   }
 }
 
+/// Something no relay took.
+struct NotSent: Identifiable, Hashable {
+  let id: EventID
+  let item: OutboxItem
+}
+
 /// What the composer writes: a new post, or a reply to one.
 struct ComposerRequest: Identifiable, Hashable {
   let place: DraftPlace
@@ -243,6 +306,8 @@ enum WriteProblem: Error, Hashable {
   /// The post is not on this device any more, or the new one could not be stored.
   case notStored
   case notReady
+
+  var title: String { self == .readOnly ? "Read-only account" : "Nothing was sent" }
 
   var message: String {
     switch self {

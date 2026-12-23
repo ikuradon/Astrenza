@@ -31,7 +31,7 @@ public struct OutboxItem: Hashable, Sendable {
   public let relay: RelayURL?
   public let reason: String?
 
-  init(_ entry: OutboxEntry) {
+  public init(_ entry: OutboxEntry) {
     kind = entry.event.kind
     createdAt = entry.event.createdAt
     status = entry.status
