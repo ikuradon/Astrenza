@@ -6,68 +6,34 @@
   import NostrKit
   import Security
 
-  /// The accounts' keys in the device's Keychain: one generic password item per account, readable only while the device
-  /// is unlocked, never synchronised, and in no backup another device can read (decision 0006).
+  /// The accounts' keys in the device's Keychain (`KeychainItems`).
   public struct KeychainKeyStore: AccountKeyStore {
     public static let defaultService = "io.github.ikuradon.astrenza.account-key"
-    private let service: String
+    private let items: KeychainItems
 
     /// `service` names the items: tests use one of their own.
     public init(service: String = Self.defaultService) {
-      self.service = service
+      items = KeychainItems(service: service)
     }
 
     public func save(_ key: SecretKey, for account: PublicKey) throws(AccountKeyError) {
       guard key.publicKey == account else { throw .wrongAccount }
-      let value: [CFString: Any] = [
-        kSecValueData: Data(key.bytes),
-        kSecAttrAccessible: kSecAttrAccessibleWhenUnlockedThisDeviceOnly,
-      ]
-      // Changed in place, not removed and added again: a failure in between would lose the key.
-      var status = SecItemUpdate(item(of: account) as CFDictionary, value as CFDictionary)
-      if status == errSecItemNotFound {
-        status = SecItemAdd(item(of: account).merging(value) { $1 } as CFDictionary, nil)
-      }
-      guard status == errSecSuccess else { throw .keychain(status) }
+      try items.save(Data(key.bytes), for: account)
     }
 
-    public func hasKey(for account: PublicKey) throws(AccountKeyError) -> Bool {
-      switch SecItemCopyMatching(item(of: account) as CFDictionary, nil) {
-      case errSecSuccess: true
-      case errSecItemNotFound: false
-      case let status: throw .keychain(status)
-      }
-    }
+    public func hasKey(for account: PublicKey) throws(AccountKeyError) -> Bool { try items.has(account) }
 
     public func signer(for account: PublicKey) throws(AccountKeyError) -> (any EventSigner & SelfDecrypter)? {
       try hasKey(for: account) ? KeychainSigner(publicKey: account, store: self) : nil
     }
 
-    public func remove(for account: PublicKey) throws(AccountKeyError) {
-      let status = SecItemDelete(item(of: account) as CFDictionary)
-      guard status == errSecSuccess || status == errSecItemNotFound else { throw .keychain(status) }
-    }
+    public func remove(for account: PublicKey) throws(AccountKeyError) { try items.remove(account) }
 
     /// The account's key; only `KeychainSigner` asks for it, and drops it once it is used.
     fileprivate func key(of account: PublicKey) throws(AccountKeyError) -> SecretKey {
-      var result: CFTypeRef?
-      let query = item(of: account).merging([kSecReturnData: true]) { $1 }
-      let status = SecItemCopyMatching(query as CFDictionary, &result)
-      if status == errSecItemNotFound { throw .noKey }
-      guard status == errSecSuccess else { throw .keychain(status) }
-      guard let data = result as? Data, let key = SecretKey(bytes: Array(data)), key.publicKey == account else {
-        throw .keychain(errSecDecode)
-      }
+      guard let data = try items.data(of: account) else { throw .noKey }
+      guard let key = SecretKey(bytes: Array(data)), key.publicKey == account else { throw .keychain(errSecDecode) }
       return key
-    }
-
-    /// What names the account's one item. Not synchronizable is part of the name, so an item the iCloud Keychain brought
-    /// would never be read or changed.
-    private func item(of account: PublicKey) -> [CFString: Any] {
-      [
-        kSecClass: kSecClassGenericPassword, kSecAttrService: service, kSecAttrAccount: account.hex,
-        kSecAttrSynchronizable: false,
-      ]
     }
   }
 

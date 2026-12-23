@@ -25,6 +25,9 @@ var products: [Product] = [
   .library(name: "StoreCore", targets: ["StoreCore"]),
   // Pure sync decisions: routes, the outbox plan, live and backfill, coverage, gaps and resume; sans-I/O (R1).
   .library(name: "SyncCore", targets: ["SyncCore"]),
+  // A remote signer (NIP-46): its addresses, its messages, and the state machine that says what is asked where, which
+  // answers count and when waiting ends; pure, sans-I/O (decision 0006).
+  .library(name: "SignerCore", targets: ["SignerCore"]),
   // The home timeline's rows from stored events: order, top and late inserts, deletions, profiles (decision 0002,
   // M2b-6b); pure.
   .library(name: "HomeTimeline", targets: ["HomeTimeline"]),
@@ -88,6 +91,13 @@ var targets: [Target] = [
   .testTarget(
     name: "SyncCoreTests",
     dependencies: ["SyncCore", "AstrenzaCore", "NostrKit", "RelayCore", "StoreCore", "NostrTestSupport"]),
+  .target(
+    name: "SignerCore", dependencies: ["AstrenzaCore", "NostrCrypto", "NostrKit", "RelayCore", "SyncCore"] + crypto),
+  .testTarget(
+    name: "SignerCoreTests",
+    dependencies: [
+      "SignerCore", "AstrenzaCore", "Compose", "NostrCrypto", "NostrKit", "NostrTestSupport", "RelayCore",
+    ]),
   .target(name: "ContentParser", dependencies: ["NostrKit"]),
   .testTarget(name: "ContentParserTests", dependencies: ["ContentParser", "NostrKit", "NostrTestSupport"]),
   .target(name: "Compose", dependencies: ["ContentParser", "NostrCrypto", "NostrKit", "RelayCore", "SyncCore"]),
@@ -237,12 +247,39 @@ var targets: [Target] = [
 // not reach its keychain, so the app's unit tests cover it in the simulator (decision 0006).
 #if !os(Linux)
   products += [
-    // Where the accounts' keys are kept, and the signer that reads one for the moment of signing.
+    // Where the accounts' keys and their connections to remote signers are kept, and the signer that reads a key for
+    // the moment of signing.
     .library(name: "AccountKeys", targets: ["AccountKeys"])
   ]
   targets += [
-    .target(name: "AccountKeys", dependencies: ["NostrCrypto", "NostrKit"]),
-    .testTarget(name: "AccountKeysTests", dependencies: ["AccountKeys", "NostrCrypto", "NostrTestSupport"]),
+    .target(name: "AccountKeys", dependencies: ["NostrCrypto", "NostrKit", "SignerCore"]),
+    .testTarget(
+      name: "AccountKeysTests",
+      dependencies: ["AccountKeys", "NostrCrypto", "NostrKit", "NostrTestSupport", "RelayCore", "SignerCore"]),
+  ]
+#endif
+
+// Signing with a key that is somewhere else (NIP-46): SignerCore over a RelayPool of its own, so Apple-only (R2).
+#if !os(Linux)
+  products += [
+    .library(name: "RemoteSigner", targets: ["RemoteSigner"])
+  ]
+  targets += [
+    .target(
+      name: "RemoteSigner",
+      dependencies: ["AstrenzaCore", "NostrCrypto", "NostrKit", "RelayCore", "RelayPool", "SignerCore"]),
+    // A signer and its relays for the tests: a throwaway key behind fake relays, never a real one. In no product.
+    .target(
+      name: "RemoteSignerTestSupport",
+      dependencies: [
+        "FakeRelay", "NostrCrypto", "NostrKit", "NostrTestSupport", "RelayCore", "RelayPool", "SignerCore",
+      ]),
+    .testTarget(
+      name: "RemoteSignerTests",
+      dependencies: [
+        "RemoteSigner", "RemoteSignerTestSupport", "AstrenzaCore", "FakeRelay", "NostrCrypto", "NostrKit",
+        "NostrTestSupport", "RelayCore", "RelayPool", "RelayPoolTestSupport", "SignerCore",
+      ]),
   ]
 #endif
 

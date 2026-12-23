@@ -1,0 +1,76 @@
+import AstrenzaCore
+import Foundation
+import RelayPool
+import SignerCore
+
+/// Everything the connection to a remote signer does I/O or reads time through.
+public struct SignerEnvironment: Sendable {
+  public var transport: any WebSocketTransport
+  public var informationFetcher: any RelayInformationFetcher
+  public var timerHost: any TimerHost
+  public var monotonicClock: any MonotonicClock
+  public var wallClock: any WallClock
+  public var lifecycle: any ApplicationLifecycleSource
+  /// Nil: the network is taken to be there.
+  public var paths: (any NetworkPathSource)?
+  public var backgroundTime: any BackgroundTime
+  public var limits = SignerLimits()
+
+  public init(
+    transport: any WebSocketTransport, informationFetcher: any RelayInformationFetcher, timerHost: any TimerHost,
+    monotonicClock: any MonotonicClock, wallClock: any WallClock, lifecycle: any ApplicationLifecycleSource,
+    paths: (any NetworkPathSource)? = nil, backgroundTime: any BackgroundTime = NoBackgroundTime()
+  ) {
+    self.transport = transport
+    self.informationFetcher = informationFetcher
+    self.timerHost = timerHost
+    self.monotonicClock = monotonicClock
+    self.wallClock = wallClock
+    self.lifecycle = lifecycle
+    self.paths = paths
+    self.backgroundTime = backgroundTime
+  }
+
+  #if os(iOS)
+    /// The real network, clocks and app state.
+    public static func live(userAgent: String = RelayPoolConfiguration(seed: 0).userAgent) -> SignerEnvironment {
+      let clock = SystemMonotonicClock()
+      return SignerEnvironment(
+        transport: URLSessionTransport(), informationFetcher: URLSessionInformationFetcher(userAgent: userAgent),
+        timerHost: TaskTimerHost(clock: clock), monotonicClock: clock, wallClock: SystemWallClock(),
+        lifecycle: SystemApplicationLifecycleSource(), paths: SystemNetworkPathSource(),
+        backgroundTime: SystemBackgroundTime())
+    }
+  #endif
+}
+
+/// Time to run on in the background. A signer on this phone is confirmed in its own app, with this one behind it, and
+/// its answer reaches only who listens at that moment.
+public protocol BackgroundTime: Sendable {
+  /// Asks for time until the returned closure is called. `expired` is called when the system wants it back first.
+  func begin(expired: @escaping @Sendable () -> Void) -> @Sendable () -> Void
+}
+
+/// None: the connection closes as soon as the app leaves the front.
+public struct NoBackgroundTime: BackgroundTime {
+  public init() {}
+
+  public func begin(expired: @escaping @Sendable () -> Void) -> @Sendable () -> Void { {} }
+}
+
+#if os(iOS)
+  /// The time iOS gives an app that is still busy, some 30 seconds.
+  public struct SystemBackgroundTime: BackgroundTime {
+    public init() {}
+
+    public func begin(expired: @escaping @Sendable () -> Void) -> @Sendable () -> Void {
+      let done = DispatchSemaphore(value: 0)
+      // The time lasts as long as the block runs, on a queue of the system's own. When the time is up the system calls
+      // the block once more, beside the one that waits.
+      ProcessInfo.processInfo.performExpiringActivity(withReason: "Waiting for the remote signer") { isExpired in
+        if isExpired { expired() } else { done.wait() }
+      }
+      return { done.signal() }
+    }
+  }
+#endif
