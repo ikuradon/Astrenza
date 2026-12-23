@@ -49,6 +49,13 @@ extension AccountWriter {
     }
   }
 
+  /// Writes the relays for messages that differ from what the editor began with.
+  func saveMessageRelays(_ edited: [RelayListEntry], from shown: [RelayListEntry]) async throws(WriteProblem) {
+    try await save(.messageRelays) { newest, createdAt throws(ComposeRefusal) in
+      try .messageRelayList(newest, edited: edited, from: shown, createdAt: createdAt)
+    }
+  }
+
   /// `asking`: records whose newest one this device should know before the change. Nobody's silence about them stops it.
   private func save(
     _ record: AccountRecord, asking further: [AccountRecord] = [],

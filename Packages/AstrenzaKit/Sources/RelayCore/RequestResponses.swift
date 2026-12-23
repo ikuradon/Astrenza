@@ -66,7 +66,7 @@ extension RequestMachine {
       if let hints = servedHints(subscription.request) { commands.append(.streamServed(subscription.request, hints)) }
     } else {
       commands.append(.send(.close(subscriptionID: id)))
-      end(id, .eose(hints: hints), &commands)
+      end(id, subscription.isUnproven ? Self.unproven : .eose(hints: hints), &commands)
     }
   }
 

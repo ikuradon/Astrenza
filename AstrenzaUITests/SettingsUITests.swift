@@ -1,6 +1,6 @@
 import XCTest
 
-/// The settings tab on the synthetic fixture (`-AstrenzaAccountFixture account`, debug builds): editing the bootstrap
+/// The settings on the synthetic fixture (`-AstrenzaAccountFixture account`, debug builds): editing the bootstrap
 /// relays at the default text size and at an accessibility size. No network; example hosts only. Each step is attached
 /// as a screenshot.
 final class SettingsUITests: XCTestCase {
@@ -15,8 +15,7 @@ final class SettingsUITests: XCTestCase {
     if let size { app.launchArguments += ["-UIPreferredContentSizeCategoryName", size] }
     app.launch()
     XCTAssertTrue(app.descendants(matching: .any)["timeline.list"].waitForExistence(timeout: 10))
-    app.tabBars.buttons["Settings"].tap()
-    XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: 10))
+    app.openSettings()
     return app
   }
 
@@ -25,17 +24,13 @@ final class SettingsUITests: XCTestCase {
     app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", text)).firstMatch
   }
 
-  /// Scrolls until the element is on screen, below the navigation bar and above the tab bar (a form loads its rows
-  /// lazily): up while it is below, down while it is above.
+  /// Scrolls until the element is on screen, below the navigation bar (a form loads its rows lazily): up while it is
+  /// below, down while it is above.
   @MainActor
   func scroll(_ app: XCUIApplication, to element: XCUIElement, file: StaticString = #filePath, line: UInt = #line) {
-    let top = app.navigationBars.firstMatch
-    let bottom = app.tabBars.firstMatch
+    let top = app.navigationBars["Settings"]
     func above() -> Bool { element.exists && top.exists && element.frame.minY < top.frame.maxY }
-    func visible() -> Bool {
-      guard element.exists, element.isHittable, !above() else { return false }
-      return !bottom.exists || element.frame.maxY <= bottom.frame.minY
-    }
+    func visible() -> Bool { element.exists && element.isHittable && !above() }
     for _ in 0..<12 where !visible() {
       if above() { app.swipeDown(velocity: .slow) } else { app.swipeUp(velocity: .slow) }
     }
@@ -125,6 +120,10 @@ final class SettingsUITests: XCTestCase {
     for _ in 0..<15 where !first.exists { app.swipeDown(velocity: .slow) }
     XCTAssertTrue(first.exists)
     attach(app, "settings-\(name)-restored")
+    XCTAssertTrue(save.isEnabled)
+    // Closed without a word, and nothing is lost.
+    app.closeSettings()
+    app.openSettings()
     XCTAssertTrue(save.isEnabled)
     app.buttons["settings.revert"].tap()
     let saved = relayRow(app, "wss://relay.example.com")

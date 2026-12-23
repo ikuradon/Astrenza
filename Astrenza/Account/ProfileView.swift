@@ -1,3 +1,4 @@
+import Compose
 import NostrKit
 import SwiftUI
 import SyncCore
@@ -12,6 +13,8 @@ struct ProfileView: View {
   let timelines: TimelinesModel
   @Environment(\.timelineOpenAuthor) private var openAuthor
   @Environment(\.accountWriter) private var writer
+  @Environment(\.openConversation) private var openConversation
+  @Environment(\.showSettings) private var showSettings
 
   var body: some View {
     Group {
@@ -36,8 +39,15 @@ struct ProfileView: View {
     .navigationTitle("Profile")
     .navigationBarTitleDisplayMode(.inline)
     .toolbar {
-      if let writer, let author = model.author, writer.account != author {
-        ToolbarItem(placement: .topBarTrailing) { menu(of: author, writer) }
+      if let writer, let author = model.author {
+        ToolbarItem(placement: .topBarTrailing) {
+          if writer.account != author {
+            menu(of: author, writer)
+          } else if let showSettings {
+            Button("Settings", systemImage: "gearshape", action: showSettings.handler)
+              .accessibilityIdentifier("profile.settings")
+          }
+        }
       }
     }
     .onAppear { model.appeared() }
@@ -48,6 +58,12 @@ struct ProfileView: View {
     let isMuted = writer.mutes.isMuted(author)
     let isTimeline = timelines.shows(.home(of: author))
     return Menu("More", systemImage: "ellipsis") {
+      if writer.canWrite, let openConversation {
+        Button("Message", systemImage: "envelope") {
+          openConversation.handler(Conversation([author], without: writer.account))
+        }
+        .accessibilityIdentifier("profile.message")
+      }
       Button(
         isTimeline ? "Their Home is in timelines" : "Add their Home to timelines",
         systemImage: "rectangle.stack.badge.plus"

@@ -49,3 +49,17 @@ public protocol SelfDecrypter: Sendable {
   /// signed, once that is verified.
   func decryptOwn(_ payload: String) async throws -> String
 }
+
+/// Encrypts for one account to another person and reads what that person encrypted to it (NIP-44), for direct messages,
+/// wherever the account's key is. Like signing, each call may take seconds, or fail: with a `DecryptionError` when the
+/// text cannot be read, with an `EncryptionError` when it cannot be written, and with the key store's or the signer's
+/// own error when the key cannot be asked, which says nothing about the text.
+public protocol MessageCipher: Sendable {
+  var publicKey: PublicKey { get }
+  func encrypt(_ text: String, to person: PublicKey) async throws -> String
+  /// The text of `payload`: NIP-44, or NIP-04 when it is written as one (`?iv=`).
+  func decrypt(_ payload: String, from person: PublicKey) async throws -> String
+}
+
+/// Everything an account's key is asked for, each through the protocol that needs it.
+public typealias AccountSigner = EventSigner & SelfDecrypter & MessageCipher

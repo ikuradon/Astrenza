@@ -4,6 +4,7 @@ import NostrCrypto
 import NostrKit
 import RelayCore
 import RelayPool
+import Store
 import StoreCore
 import Sync
 import SyncCore
@@ -156,8 +157,14 @@ actor FakeSync: AccountSync {
   private(set) var coverageReads = 0
   /// Where the answers' events are also written, as the sync's store would before it announces them.
   var answerStore: RecordingStore?
+  /// The store the account's messages are opened from, written likewise, and where people take messages.
+  var messageStore: GRDBStore?
+  var messageRelays: [PublicKey: [RelayURL]] = [:]
   /// When set, each query waits for `finishQueries()` before it answers.
   var holdQueries = false
+  /// Questions where people take messages wait for `releaseLookUps()`.
+  var holdLookUps = false
+  var heldLookUps: [CheckedContinuation<Void, Never>] = []
   private var heldQueries: [CheckedContinuation<Void, Never>] = []
   var heldQueryCount: Int { heldQueries.count }
   /// Lets the `count` queries held longest answer.
@@ -235,6 +242,7 @@ actor FakeSync: AccountSync {
   /// Hands a batch to every stored-events subscriber, as the store would after inserting it (an empty one is the next
   /// refresh mark).
   func store(_ events: [Event]) {
+    _ = try? messageStore?.insert(events.compactMap { VerifiedEvent(verifying: $0) }, from: nil)
     if events.isEmpty { marks += 1 }
     for subscriber in storedSubscribers { subscriber.yield(events) }
   }
@@ -256,6 +264,9 @@ actor FakeSync: AccountSync {
     linkCalls.append("mobile data \(on)")
   }
 
+}
+
+extension FakeSync {
   /// Like the sync's stream, it keeps only the newest state a consumer has not taken. It also knows how far each
   /// consumer got: a `for await` loop asks for the next state only after its body finished with the one before, so
   /// `statesSettled()` can wait until every state sent was dealt with, instead of waiting for some time.

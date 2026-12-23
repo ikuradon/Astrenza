@@ -4,9 +4,16 @@ import Foundation
 import NostrKit
 import Observation
 
-/// The account's own relays as the user edits them (docs/spec.md, "Profile and relays"), saved as one change.
+/// The account's own relays as the user edits them (docs/spec.md, "Profile and relays"), saved as one change; or those
+/// it takes direct messages on, a list of its own whose relays all have one use.
 @MainActor @Observable
 final class OwnRelaysModel {
+  enum List {
+    case posts
+    case messages
+  }
+
+  let list: List
   private(set) var relays: [RelayListEntry] = [] {
     didSet { problem = nil }
   }
@@ -19,8 +26,10 @@ final class OwnRelaysModel {
   /// Why the last save changed nothing. The relays stay as they were edited.
   private(set) var problem: WriteProblem?
   private(set) var isSaving = false
-  /// The list the user began with.
+  /// The stored list the user began with.
   private(set) var shown: [RelayListEntry] = []
+  /// What the screen began with: the stored list, or without one the relays offered for a first one.
+  private var start: [RelayListEntry] = []
   /// The stored list was read.
   private(set) var isOpen = false
   @ObservationIgnored let writer: AccountWriter
@@ -28,43 +37,61 @@ final class OwnRelaysModel {
   @ObservationIgnored private let announce: @MainActor (String) -> Void
 
   init(
-    writer: AccountWriter,
+    writer: AccountWriter, list: List = .posts,
     announce: @escaping @MainActor (String) -> Void = { AccessibilityNotification.Announcement($0).post() }
   ) {
     self.writer = writer
+    self.list = list
     self.announce = announce
   }
 
   var hasChanges: Bool { relays != shown }
   /// Something is lost by leaving, an address that was typed and not added too.
-  var isEdited: Bool { hasChanges || hasTypedRelay }
+  var isEdited: Bool { relays != start || hasTypedRelay }
   /// An address that was typed and not added counts: Save adds it.
   var canSave: Bool { !isSaving && (hasTypedRelay || hasChanges && listProblem == nil) }
   var hasTypedRelay: Bool { !newRelay.allSatisfy(\.isWhitespace) }
   /// What keeps the edited list from being saved.
   var listProblem: String? {
-    guard hasChanges, let problem = OwnRelays.problem(with: relays) else { return nil }
+    guard hasChanges else { return nil }
+    if list == .messages {
+      return MessageRelays.problem(with: relays) == nil
+        ? nil : "Add a relay: without one nobody could send you messages."
+    }
+    guard let problem = OwnRelays.problem(with: relays) else { return nil }
     return problem == .noReadRelay
       ? "Add a relay for reading: without one nobody could reach you."
       : "Add a relay for writing: without one you could not post."
   }
 
+  /// The most relays the list may have when one is added.
+  var limit: Int { list == .messages ? MessageRelays.limit : OwnRelays.limit }
+
+  private func stored() async -> [RelayListEntry] {
+    switch list {
+    case .posts: OwnRelays.relays(in: await writer.stored(.relays))
+    case .messages: MessageRelays.relays(in: await writer.stored(.messageRelays))
+    }
+  }
+
   /// Reads the stored list, also once more when the screen comes back, unless something was changed on it.
   func open() async {
-    guard !hasChanges, !isSaving else { return }
-    let stored = OwnRelays.relays(in: await writer.stored(.relays))
-    guard !hasChanges else { return }
-    (shown, relays, isOpen) = (stored, stored, true)
+    guard relays == start, !isSaving else { return }
+    let stored = await stored()
+    let offers = list == .messages && stored.isEmpty && writer.canWrite
+    let offered = offers ? MessageRelays.suggested(from: await writer.stored(.relays)) : stored
+    guard relays == start else { return }
+    (shown, start, relays, isOpen) = (stored, offered, offered, true)
   }
 
   func add() {
     let address = newRelay.trimmingCharacters(in: .whitespacesAndNewlines)
     guard hasTypedRelay else { return }
     do {
-      relays.append(try OwnRelays.entry(address, addedTo: relays))
+      relays.append(try OwnRelays.entry(address, addedTo: relays, limit: limit))
       newRelay = ""
     } catch {
-      let message = Self.message(error, address)
+      let message = message(error, address)
       refusal = message
       announce(message)
     }
@@ -78,7 +105,7 @@ final class OwnRelaysModel {
   }
 
   func revert() {
-    relays = shown
+    relays = start
     newRelay = ""
     problem = nil
   }
@@ -90,10 +117,13 @@ final class OwnRelaysModel {
     guard !hasTypedRelay, hasChanges, listProblem == nil else { return }
     isSaving = true
     do {
-      try await writer.saveRelays(relays, from: shown)
+      switch list {
+      case .posts: try await writer.saveRelays(relays, from: shown)
+      case .messages: try await writer.saveMessageRelays(relays, from: shown)
+      }
       // What was saved, with what another app had changed.
-      let stored = OwnRelays.relays(in: await writer.stored(.relays))
-      (shown, relays) = (stored, stored)
+      let stored = await stored()
+      (shown, start, relays) = (stored, stored, stored)
     } catch {
       problem = error
       announce(error.message)
@@ -102,7 +132,7 @@ final class OwnRelaysModel {
   }
 
   /// An address that holds a private key is never repeated.
-  private static func message(_ refusal: OwnRelays.Refusal, _ address: String) -> String {
+  private func message(_ refusal: OwnRelays.Refusal, _ address: String) -> String {
     let shown = refusal == .containsPrivateKey ? "" : SettingsModel.echo(address)
     return switch refusal {
     case .containsPrivateKey: "Not added: this holds a private key."
@@ -111,7 +141,7 @@ final class OwnRelaysModel {
         + "addresses and local names are refused."
     case .index: "Not added: \(shown) only holds profiles and lists. No post can be sent there."
     case .listed: "Not added: \(shown) is in the list already."
-    case .tooMany: "Not added: the list holds at most \(OwnRelays.limit) relays."
+    case .tooMany: "Not added: the list holds at most \(limit) relays."
     }
   }
 }

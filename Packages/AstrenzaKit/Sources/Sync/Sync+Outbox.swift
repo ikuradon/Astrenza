@@ -7,48 +7,12 @@ import Store
 import StoreCore
 import SyncCore
 
-/// Why an event was not taken by `Sync.publish`: nothing was stored or sent.
-public enum PublishError: Error, Hashable, Sendable {
-  /// The account has no relay list of its own (kind 10002) that names a relay to write to.
-  case noWriteRelays
-  /// Another account wrote it.
-  case otherAccount
-  /// Its id or signature does not verify.
-  case notVerified
-  /// The store could not be read or written, with its error.
-  case storeFailed(String)
-  /// The sync has stopped.
-  case stopped
-}
-
-/// What the app shows of an event that is still on its way.
-public struct OutboxItem: Hashable, Sendable {
-  public let kind: Int
-  public let createdAt: Int64
-  public let status: OutboxEntry.Status
-  /// What a relay last said against it, and that relay (the first of the event's relays that said something). The text
-  /// is the relay's own.
-  public let relay: RelayURL?
-  public let reason: String?
-  /// A relay may hold it, although none said so: only a deletion request takes it back.
-  public let mayBeHeld: Bool
-
-  public init(_ entry: OutboxEntry) {
-    kind = entry.event.kind
-    createdAt = entry.event.createdAt
-    status = entry.status
-    mayBeHeld = entry.relays.contains(where: \.mayHold)
-    let refusal = entry.relays.first { $0.reason != nil }
-    relay = refusal?.relay
-    reason = refusal?.reason
-  }
-}
-
 /// What the shell keeps for the outbox beside its machine.
 struct OutboxWork {
   /// The outbox's work in the shell's input queue. `call`: the call that waits for it.
   enum Item: Sendable {
     case publish(VerifiedEvent, call: Int)
+    case wrap(VerifiedEvent, call: Int)
     case retry(EventID, call: Int)
     case discard(EventID, call: Int)
     case sendAll(call: Int)
@@ -128,20 +92,8 @@ extension Sync {
 
   func perform(_ work: OutboxWork.Item) async {
     switch work {
-    case .publish(let event, let call):
-      outboxWork.running = call
-      defer { outboxWork.running = nil }
-      await restoreOutbox()
-      do {
-        let left = writeRelays()
-        let taken = try await take(event)
-        let copies = await copyRecords(after: event.event, leaving: left)
-        answer(call)
-        for input in [taken].compactMap(\.self) + copies { await feedOutbox(input) }
-        if let record = AccountRecord(rawValue: event.event.kind) { await recordChanged(record) }
-      } catch {
-        answer(call, .failure(error))
-      }
+    case .publish(let event, let call): await publish(event, call: call)
+    case .wrap(let wrap, let call): await publish(wrap: wrap, call: call)
     case .retry(let id, let call):
       await restoreOutbox()
       answer(call)
@@ -164,6 +116,22 @@ extension Sync {
   }
 
   // MARK: - Taking an event
+
+  private func publish(_ event: VerifiedEvent, call: Int) async {
+    outboxWork.running = call
+    defer { outboxWork.running = nil }
+    await restoreOutbox()
+    do {
+      let left = writeRelays()
+      let taken = try await take(event)
+      let copies = await copyRecords(after: event.event, leaving: left)
+      answer(call)
+      for input in [taken].compactMap(\.self) + copies { await feedOutbox(input) }
+      if let record = AccountRecord(rawValue: event.event.kind) { await recordChanged(record) }
+    } catch {
+      answer(call, .failure(error))
+    }
+  }
 
   /// Stores the event with its entry, and returns the machine's input for it: nil when nothing is to be sent.
   private func take(_ verified: VerifiedEvent) async throws(PublishError) -> OutboxMachine.Input? {

@@ -9,8 +9,11 @@ public enum AuthAnswer: String, Hashable, Sendable {
 
 /// What the account knows about authenticating to one relay (decisions R13 and S3).
 public struct AuthContext: Hashable, Sendable {
-  /// The account's own NIP-65 relays (and DM relays later) authenticate without asking.
+  /// The account's own relays (NIP-65, and those it takes direct messages on) authenticate without asking.
   public var isOwnRelay: Bool
+  /// One of the relays the account takes direct messages on (its kind 10050). `RelaySession` reads it, the AUTH machine
+  /// does not.
+  public var isMessageRelay: Bool
   /// The user's remembered answer for this relay and account, if they gave one.
   public var rememberedAnswer: AuthAnswer?
   /// False for a read-only account: AUTH cannot complete.
@@ -19,8 +22,12 @@ public struct AuthContext: Hashable, Sendable {
   /// and the user is not asked, or any post could make the app ask.
   public var mayAsk: Bool
 
-  public init(isOwnRelay: Bool, rememberedAnswer: AuthAnswer? = nil, hasSigner: Bool, mayAsk: Bool = true) {
+  public init(
+    isOwnRelay: Bool, isMessageRelay: Bool = false, rememberedAnswer: AuthAnswer? = nil, hasSigner: Bool,
+    mayAsk: Bool = true
+  ) {
     self.isOwnRelay = isOwnRelay
+    self.isMessageRelay = isMessageRelay
     self.rememberedAnswer = rememberedAnswer
     self.hasSigner = hasSigner
     self.mayAsk = mayAsk

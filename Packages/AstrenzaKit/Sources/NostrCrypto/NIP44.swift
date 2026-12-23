@@ -57,14 +57,19 @@ package enum NIP44 {
     return Data([version] + nonce + ciphertext + mac).base64EncodedString()
   }
 
-  static func decrypt(_ payload: String, conversationKey: SymmetricKey) throws(DecryptionError) -> String {
+  /// The bytes of a payload of this format, whoever it is for.
+  static func bytes(of payload: String) throws(DecryptionError) -> [UInt8] {
     guard payload.utf8.first != UInt8(ascii: "#") else { throw .unsupportedVersion }
     guard (132...SecretKey.maximumPayloadLength).contains(payload.utf8.count) else { throw .invalidLength }
     guard let data = Data(base64Encoded: payload) else { throw .invalidBase64 }
     let bytes = [UInt8](data)
     guard bytes.count >= 99 else { throw .invalidLength }
     guard bytes[0] == version else { throw .unsupportedVersion }
+    return bytes
+  }
 
+  static func decrypt(_ payload: String, conversationKey: SymmetricKey) throws(DecryptionError) -> String {
+    let bytes = try bytes(of: payload)
     let (authenticated, mac) = (bytes[1..<(bytes.count - macCount)], bytes.suffix(macCount))
     let keys = messageKeys(conversationKey, nonce: authenticated.prefix(nonceCount))
     // Compared in constant time, and before anything is decrypted.

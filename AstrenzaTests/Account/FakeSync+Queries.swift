@@ -1,5 +1,6 @@
 import NostrKit
 import RelayCore
+import Store
 import StoreCore
 import Sync
 import SyncCore
@@ -35,7 +36,9 @@ extension FakeSync {
   func inboxAnswer(_ spec: QuerySpec, _ url: RelayURL) -> QueryAnswer {
     let relay = inbox[url, default: InboxRelay()]
     guard !relay.isDown else { return QueryAnswer(end: .partial([.stopped(url, .stalled(.unreachable))])) }
-    let filter = Filter(kinds: spec.kinds, tagValues: spec.tags, since: spec.since, until: spec.until)
+    let filter = Filter(
+      authors: spec.authors.isEmpty ? nil : spec.authors, kinds: spec.kinds, tagValues: spec.tags, since: spec.since,
+      until: spec.until)
     let matching = relay.posts.filter(filter.matches).sorted(by: Event.listedBefore)
     let sent = Array(matching.prefix(relay.limit))
     let isCut = sent.count < matching.count
@@ -83,8 +86,52 @@ extension FakeSync {
   func setRelayPosts(_ posts: [Event]) { relayPosts = posts }
   func setSearchFinds(_ finds: [[Event]]) { searchFinds = finds }
   func setAnswerStore(_ store: RecordingStore) { answerStore = store }
+  func setMessageStore(_ store: GRDBStore) { messageStore = store }
+  func setMessageRelays(of person: PublicKey, _ relays: [RelayURL]) { messageRelays[person] = relays }
   func setHoldQueries(_ hold: Bool) { holdQueries = hold }
   func setHoldCoverage(_ hold: Bool) { holdCoverage = hold }
   func setCovered(_ ranges: [ClosedRange<Int64>]) { covered = ranges }
   func setCoveredByTheOthers(_ ranges: [ClosedRange<Int64>]) { coveredByTheOthers = ranges }
+}
+
+// Wrapped messages: the outbox is the messages' store, as the sync's is, and the test says what a relay did.
+extension FakeSync {
+  func lookUpMessageRelays(of people: [PublicKey]) async -> [PublicKey: [RelayURL]] {
+    if holdLookUps { await withCheckedContinuation { heldLookUps.append($0) } }
+    return messageRelays.filter { people.contains($0.key) }
+  }
+
+  func setHoldLookUps(_ hold: Bool) { holdLookUps = hold }
+
+  func releaseLookUps() {
+    holdLookUps = false
+    for held in heldLookUps { held.resume() }
+    heldLookUps = []
+  }
+
+  func publish(wrap: Event) throws {
+    let relays = MessageRoutes.receiver(of: wrap).flatMap { messageRelays[$0] } ?? [Self.pageRelay]
+    let entry = OutboxEntry(
+      event: wrap, createdAt: wrap.createdAt, relays: relays.map { OutboxRelay(relay: $0) }, isPlanned: true,
+      account: signingAccount)
+    guard let verified = VerifiedEvent(verifying: wrap) else { throw PublishError.notVerified }
+    _ = try messageStore?.insert(verified, outbox: entry, dropping: [])
+    store([wrap])
+    publish { $0.outbox[wrap.id] = OutboxItem(entry) }
+  }
+
+  /// Every relay took the wraps for this person, or refused them.
+  func finishWraps(for person: PublicKey, refused: Bool = false) throws {
+    guard let account = signingAccount, let messageStore else { return }
+    for var entry in try messageStore.outbox(account: account) where MessageRoutes.receiver(of: entry.event) == person {
+      if refused {
+        for index in entry.relays.indices { entry.relays[index].progress = .refused }
+        try messageStore.saveOutbox(entry)
+      } else {
+        try messageStore.removeOutbox(entry.id)
+      }
+      let item = refused ? OutboxItem(entry) : nil
+      publish { [id = entry.id] in $0.outbox[id] = item }
+    }
+  }
 }

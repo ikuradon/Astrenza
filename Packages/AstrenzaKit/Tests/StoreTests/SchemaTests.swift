@@ -14,7 +14,7 @@ struct SchemaTests {
     #expect(empty.isEmpty)
     try Schema.migrator.migrate(database)
     let applied = try database.read { try Schema.migrator.appliedIdentifiers($0) }
-    #expect(applied == ["v1", "v2", "v3"])
+    #expect(applied == ["v1", "v2", "v3", "v4"])
     #expect(try database.read { try Schema.migrator.hasCompletedMigrations($0) })
     let tables = try database.read {
       try String.fetchAll($0, sql: "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'grdb_%'")
@@ -49,7 +49,7 @@ struct SchemaTests {
     _ = try GRDBStore(path: path)
     let reopened = try GRDBStore(path: path)
     let applied = try reopened.database.read { try Schema.migrator.appliedIdentifiers($0) }
-    #expect(applied == ["v1", "v2", "v3"])
+    #expect(applied == ["v1", "v2", "v3", "v4"])
   }
 
   @Test func foreignKeysAreEnforced() throws {
@@ -93,12 +93,22 @@ struct SchemaTests {
       try db.execute(sql: "INSERT INTO account_settings (account, name, value) VALUES ('a', 'sync', x'7b7d')")
     }
     let v2Schema = try database.read { try String.fetchAll($0, sql: Self.schemaSQL) }
-    try Schema.migrator.migrate(database)
+    try Schema.migrator.migrate(database, upTo: "v3")
     let v3Schema = try database.read { try String.fetchAll($0, sql: Self.schemaSQL) }
     #expect(Set(v2Schema).isSubset(of: Set(v3Schema)))
     #expect(v3Schema.count == v2Schema.count + 1 && v3Schema.contains { $0.contains("outbox") })
     #expect(try database.read { try Int.fetchOne($0, sql: "SELECT COUNT(*) FROM event") } == 1)
     #expect(try database.read { try Int.fetchOne($0, sql: "SELECT COUNT(*) FROM account_settings") } == 1)
+  }
+
+  /// v4 only adds the messages' tables: a database at v3 keeps its schema.
+  @Test func v4AddsTheMessagesAndChangesNothingElse() throws {
+    let database = try DatabaseQueue()
+    try Schema.migrator.migrate(database, upTo: "v3")
+    let v3Schema = try database.read { try String.fetchAll($0, sql: Self.schemaSQL) }
+    try Schema.migrator.migrate(database, upTo: "v4")
+    let v4Schema = try database.read { try String.fetchAll($0, sql: Self.schemaSQL) }
+    #expect(Set(v3Schema).isSubset(of: Set(v4Schema)) && v4Schema.count == v3Schema.count + 2)
   }
 
   /// The in-place rollback of decision 0004: an older build whose migrator knows only v1 opens a store a later build
@@ -124,7 +134,7 @@ struct SchemaTests {
       let database = try DatabaseQueue(path: path)
       try older.migrate(database)
       let applied = try database.read { try String.fetchAll($0, sql: "SELECT identifier FROM grdb_migrations") }
-      #expect(applied == ["v1", "v2", "v3"], "the later markers stay")
+      #expect(applied == ["v1", "v2", "v3", "v4"], "the later markers stay")
       let tables = try database.read {
         try String.fetchAll(
           $0, sql: "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'account_settings'")

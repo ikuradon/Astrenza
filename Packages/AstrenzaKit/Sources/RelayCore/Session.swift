@@ -83,6 +83,10 @@ public enum SessionCommand: Hashable, Sendable {
 /// order from the shell (or the world loop); commands that one machine gives another are routed at once, depth first,
 /// so the order of the output is deterministic. Each machine stays the only owner of its state. A session serves one
 /// account: switching accounts means a new session (AUTH state, remembered answers and held messages are per account).
+///
+/// On a relay the account takes direct messages on, a challenge that was not answered holds every read of messages
+/// (`RequestMachine.holdsMessages`): some such relays leave them out without a word. The AUTH machine sees a held read as
+/// a refused one, and nothing else is held.
 public struct RelaySession: Hashable, Sendable {
   public let relay: RelayURL
   public private(set) var connection: ConnectionMachine
@@ -264,7 +268,11 @@ public struct RelaySession: Hashable, Sendable {
   }
 
   private mutating func authenticate(_ input: AuthMachine.Input, _ now: Instant, _ output: inout [SessionCommand]) {
-    for command in auth.handle(input, now: now, unixTime: unixTime) {
+    let commands = auth.handle(input, now: now, unixTime: unixTime)
+    // Before the commands: a replay after AUTH must find the reads no longer held.
+    let holds = auth.context.isMessageRelay && auth.challenge != nil && auth.phase != .authenticated
+    if input != .disconnected, holds != requests.holdsMessages { request(.holdMessages(holds), now, &output) }
+    for command in commands {
       // A relay may want AUTH for writes alone: only a refused read makes it one that cannot serve the account.
       if case .routeCannotServe = command, !requests.readsNeedAuth { continue }
       if let external = Self.external(command) {

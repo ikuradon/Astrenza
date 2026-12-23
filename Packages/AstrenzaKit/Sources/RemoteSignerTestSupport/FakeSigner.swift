@@ -28,6 +28,8 @@ import SignerCore
     public var isSilent = false
     /// The method it says nothing to.
     public var ignored: String?
+    /// What it says instead of doing it, by method.
+    public var refusals: [String: String] = [:]
     /// It wants this page opened before it signs, and answers once `opensPage` was called.
     public var page: String?
     /// What it answers to `switch_relays`.
@@ -71,6 +73,7 @@ import SignerCore
     }
 
     private func result(of request: Request) -> (String?, String?) {
+      if let refusal = refusals[request.method] { return (nil, refusal) }
       switch request.method {
       case "connect":
         return secret == nil || request.params.dropFirst().first == secret ? ("ack", nil) : (nil, "bad secret")
@@ -78,15 +81,21 @@ import SignerCore
       case "sign_event":
         guard let draft = request.params.first.flatMap(Self.draft) else { return (nil, "no event") }
         return ((try? account.accountKey.sign(tampering?(draft) ?? draft))?.rawJSONString, nil)
-      case "nip44_decrypt", "nip04_decrypt":
-        guard request.params.count == 2, let other = PublicKey(hex: request.params[0]),
-          let text = try? account.accountKey.decrypt(request.params[1], from: other)
-        else { return (nil, "cannot decrypt") }
-        return (text, nil)
+      case "nip44_encrypt": return cipher(request, account.accountKey.encryptNIP44, or: "cannot encrypt")
+      case "nip44_decrypt", "nip04_decrypt": return cipher(request, account.accountKey.decrypt, or: "cannot decrypt")
       case "switch_relays":
         return (relays.flatMap { try? JSONEncoder().encode($0) }.flatMap { String(bytes: $0, encoding: .utf8) }, nil)
       default: return (nil, "unknown method")
       }
+    }
+
+    private func cipher(
+      _ request: Request, _ work: (String, PublicKey) throws -> String, or error: String
+    ) -> (String?, String?) {
+      guard request.params.count == 2, let other = PublicKey(hex: request.params[0]),
+        let text = try? work(request.params[1], other)
+      else { return (nil, error) }
+      return (text, nil)
     }
 
     private static func draft(_ json: String) -> EventDraft? {

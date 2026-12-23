@@ -1,3 +1,4 @@
+import AccountKeys
 import Foundation
 import NostrKit
 import Sync
@@ -14,9 +15,12 @@ struct LiveAccountBackendTests {
   let kept = FixtureData.key(4)
 
   let keys = LockableKeyStore(locked: false)
+  let vaults = InMemoryVaultStore()
 
   func backend() throws -> LiveAccountBackend {
-    LiveAccountBackend(defaults: try #require(UserDefaults(suiteName: suite)), directory: directory, keys: keys)
+    LiveAccountBackend(
+      defaults: try #require(UserDefaults(suiteName: suite)), directory: directory, keys: keys,
+      vaults: vaults)
   }
 
   func files() -> [String] {
@@ -37,6 +41,19 @@ struct LiveAccountBackendTests {
     #expect(files(of: looked) == ["\(looked.hex).sqlite"])
     backend.discardUnconfirmed(looked)
     #expect(files(of: looked).isEmpty)
+  }
+
+  /// The key of what was decrypted goes with the account: a copy of its files would stay closed.
+  @Test func removingAnAccountForgetsItsVault() throws {
+    defer { cleanUp() }
+    let backend = try backend()
+    backend.currentAccount = kept
+    _ = try backend.messageBox(for: kept)
+    let sealed = try vaults.vault(for: kept).seal(Data("text".utf8), as: "name")
+    #expect(vaults.vault(for: kept).open(sealed, as: "name") != nil)
+    #expect(vaults.vault(for: kept).open(sealed, as: "another") == nil)
+    try backend.removeAccount(kept)
+    #expect(vaults.vault(for: kept).open(sealed, as: "name") == nil)
   }
 
   @Test func anAccountConfirmedBeforeKeepsItsStore() throws {

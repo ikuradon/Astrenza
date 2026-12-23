@@ -19,6 +19,8 @@ final class AccountWriter {
   let account: PublicKey
   /// What signs for the account; nil: it is read-only.
   var signing: Signing?
+  /// Counts the times what signs came, went or could not be taken away: the messages, which need it, start over at each.
+  var keyChanges = 0
   /// What the last tap on a post could not do; an alert says it once.
   var problem: WriteProblem?
   /// One that came while a sheet was open, which an alert under it cannot show over: it is told when the sheet closed.
@@ -52,6 +54,8 @@ final class AccountWriter {
   @ObservationIgnored var clock: () -> Int64 = { Int64(Date.now.timeIntervalSince1970) }
   /// Posts with a tap being carried out: a second one meanwhile does nothing, or a quick double tap would send two.
   @ObservationIgnored private var busy: Set<EventID> = []
+  /// Lets go of what was read with the key before it is deleted (`MessagesModel.close`).
+  @ObservationIgnored var keyGoes: (@MainActor () async -> Void)?
   /// What `finishTaps` waits for.
   @ObservationIgnored let taps = OpenTaps()
   /// The time of the last event written.
@@ -84,8 +88,9 @@ final class AccountWriter {
   }
 
   /// Only a change is written: every row's action bar reads this, and the sync's state changes several times a second.
+  /// A message says itself that it was not sent, in its conversation: here it would be somebody's key and no more.
   func follow(_ outbox: [EventID: OutboxItem]) {
-    let shown = outbox.filter { $0.value.status != .sent }
+    let shown = outbox.filter { $0.value.status != .sent && $0.value.kind != GiftWrap.kind }
     if shown != unsent { unsent = shown }
   }
 

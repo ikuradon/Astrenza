@@ -39,7 +39,7 @@ public enum OwnRelays {
 
   /// The entry of a typed address, for reading and writing.
   public static func entry(
-    _ address: String, addedTo relays: [RelayListEntry]
+    _ address: String, addedTo relays: [RelayListEntry], limit: Int = limit
   ) throws(Refusal) -> RelayListEntry {
     guard !DraftTags.containsPrivateKeyPiece(inAddress: address) else { throw .containsPrivateKey }
     guard let relay = RouteDiscovery.usableRelay(address), relay.string.hasPrefix("wss://") else { throw .unusable }

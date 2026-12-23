@@ -114,7 +114,7 @@ final class TimelinesUITests: XCTestCase {
     let read = text(in: app, "Tagged note 14 ")
     XCTAssertTrue(read.isHittable)
     let place = read.frame.minY
-    app.tabBars.buttons["Settings"].tap()
+    app.tabBars.buttons["Messages"].tap()
     app.terminate()
 
     app = launch("kept")
