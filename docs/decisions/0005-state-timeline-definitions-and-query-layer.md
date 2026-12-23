@@ -264,7 +264,8 @@ leaving a screen (owner decision 5).
 **Unread counts keep decision 0002's single count.** The unread pill counts the posts newer
 than the read marker that the window shows or holds; deleted posts are not
 counted (the materializer applies deletions, the store does not), and muted posts the window read are not counted
-(dimmed rows stop counting when the mute is made). A count read from the store alone leaves out muted people only. When
+(dimmed rows stop counting when the mute is made). A count read from the store alone leaves out muted people only; from
+the unread range's the other muted posts the window read are taken off. When
 the window was cut above the anchor (section 6), the posts between its two
 pages count too, read from the store: a capped count of the span's posts newer than the marker, read again after every
 change to the span or move of the marker across it, never incremented. Passing the scan row reads none of them: when
@@ -319,7 +320,9 @@ not, so a page of posts their authors deleted still moves the cursor. The tail i
 the anchor reached its limit, else exhausted. A stored post is classified against this shape: inside the span (between
 its read cursors, tested first, so a top stretch whose posts were all deleted changes nothing), no row, and the span's
 counts are read again; newer than the top edge, a top insert; inside a stretch, a late insert (R11);
-older than the lowest stretch, appended while the tail is exhausted, else no row (the tail becomes unloaded). A
+older than the lowest stretch, appended while the tail is exhausted, else no row (the tail becomes unloaded). One
+between the oldest post accepted and the lowest read cursor (the posts read last were deleted or muted) is appended
+either way: the next read starts below the cursor and would never return it. A
 deletion of a post the window does not hold, with a span, reads the counts again too.
 
 **Reads while the sync stores.** The window's reads are separate transactions while the sync keeps storing, and no

@@ -167,7 +167,8 @@ enum HomeStoreReads {
   }
 
   /// The unread range's stored posts that their authors did not delete, the account's own and those by `muted` people
-  /// left out, wherever the window has them (rows, the span or the tail): one count capped at `countCap`.
+  /// left out, wherever the window has them (rows, the span or the tail): one count capped at `countCap`, less those
+  /// the list left out for another mute.
   static func rangeCount(
     _ store: any EventStore, authors: [PublicKey], account: PublicKey? = nil, muted: Set<PublicKey> = [],
     request: HomeRangeCountRequest
@@ -177,8 +178,10 @@ enum HomeStoreReads {
     guard !others.isEmpty,
       let range = UnreadRange(upper: cursor(request.range.upper), lower: cursor(request.range.lower))
     else { return 0 }
-    return try store.timelineCount(
-      matching: homeFilter(others), between: TimelineRange(), newerThan: nil, unreadRange: range, cap: countCap)
+    let count = try store.timelineCount(
+      matching: homeFilter(others), between: TimelineRange(), newerThan: nil, unreadRange: range,
+      cap: countCap + request.leftOut)
+    return max(0, count - request.leftOut)
   }
 
   /// The stored posts strictly inside `span` that their authors did not delete, and of them those newer than

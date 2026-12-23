@@ -45,6 +45,8 @@ struct HomeMuteTests {
     private(set) var batches: [TimelineApplyBatch] = []
     /// The rules a pull takes.
     var atPull: MuteRules
+    /// The slices of time the end asked the relays for.
+    private(set) var asked: [EndSliceRequest] = []
     /// The store reads that run.
     private var reads: [Task<Void, Never>] = []
     private var now = 1.0
@@ -67,7 +69,14 @@ struct HomeMuteTests {
               guard let page = try? await self.feed.older(request) else { return }
               self.source.olderLoaded(page, for: request)
             })
-        }, ask: { _ in })
+        }, ask: { [unowned self] in asked.append($0) })
+      source.rangeCountRequested = { [unowned self] request in
+        reads.append(
+          Task {
+            guard let count = try? await self.feed.rangeCount(request) else { return }
+            self.source.rangeCounted(count, for: request)
+          })
+      }
       var conditions = HomeEndConditions()
       (conditions.started, conditions.homeFloor) = (true, 0)
       source.setEndConditions(conditions)
@@ -215,10 +224,11 @@ struct HomeMuteTests {
     #expect(list.posts == [50])
   }
 
-  /// Its placeholder shows already: it never grows by the muted post, and leaves once it is off screen (R11).
+  /// A repost that does not name the author it reposts: its placeholder shows already, never grows by the muted post, and
+  /// leaves once it is off screen (R11).
   @Test func aRepostWhoseMutedPostArrivesLateWaitsWhileItIsOnScreen() async throws {
     let note = Self.note(100, by: Self.bob)
-    let repost = Self.repost(200, of: note, by: Self.alice)
+    let repost = Self.alice.sign(createdAt: 200, kind: 6, tags: [["e", note.id.hex]], content: "")
     let list = try await List([repost, Self.note(50, by: Self.alice)], mutes: Self.rules(1))
     list.hold.onScreen = true
     // Not a post of this list: only what the repost names.

@@ -116,7 +116,7 @@ public struct HomeMaterializer: Sendable {
   /// The notes judged muted, as last judged.
   var mutedNotes: Set<EventID> = []
   /// The posts read and left out for a mute.
-  public internal(set) var hidden: [EventID: HomeOrder] = [:]
+  public internal(set) var hidden: [EventID: HomeHiddenPost] = [:]
   var profiles: [PublicKey: (order: HomeOrder, profile: HomeProfile)] = [:]
   /// Accepted posts by the note their card waits for (a quote, a repost's target, the quote of a repost's target).
   var waitingCards: [EventID: Set<EventID>] = [:]
@@ -163,7 +163,7 @@ public struct HomeMaterializer: Sendable {
   /// The page is the window's first read: the stretch's lower read cursor is the oldest post it returned, accepted or
   /// not, or the last post appended when the row cap closed the window inside it.
   public mutating func start(
-    _ page: [Event], context: [Event] = [], cut: Bool, muted: Set<EventID> = []
+    _ page: [Event], context: [Event] = [], cut: Bool, muted: Set<EventID>? = nil
   ) -> [HomeRow] {
     let update = ingest(page, context: context, muted: muted)
     if cut { shape.tail.state = .unloaded }
@@ -178,11 +178,11 @@ public struct HomeMaterializer: Sendable {
   /// card's note by a home author can be far older than the window, and shown as a row of its own it would sit out of
   /// place and move the window's older bound, so later older pages would wait as late inserts. Deletions apply first,
   /// then profiles, then the notes of cards, then posts (whose cards take a note of the same ingest). `muted`: the
-  /// muted ones among all of them.
+  /// muted ones among all of them, `nil` when nobody judged them.
   public mutating func ingest(
-    _ events: [Event], context: [Event] = [], muted: Set<EventID> = []
+    _ events: [Event], context: [Event] = [], muted: Set<EventID>? = nil
   ) -> HomeUpdate {
-    mutedNotes.formUnion(muted)
+    take(muted, on: events + context)
     var update = HomeUpdate()
     var resolved = Set<EventID>()
     let batch = applyContext(
