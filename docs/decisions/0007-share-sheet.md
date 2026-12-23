@@ -5,7 +5,7 @@ Date: 2026-12-23.
 
 ## Decision
 
-Share opens `UIActivityViewController` in a SwiftUI sheet (`AccountWriterModifier`), with the address as plain text. It
+Share opens `UIActivityViewController` in a SwiftUI sheet (`PostQuestions`), with the address as plain text. It
 is presented once for the whole account, not by the row that was tapped.
 
 ## Why not `ShareLink`

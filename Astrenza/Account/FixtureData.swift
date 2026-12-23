@@ -14,8 +14,8 @@
       RelayURL.init)
 
     /// The key of the fixture account that writes: the number 1, which everybody knows, so it can be no one's.
-    static let writerKey = fixed(
-      SecretKey(nsec: "nsec1qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqsmhltgl"))
+    static let writerNsec = "nsec1qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqsmhltgl"
+    static let writerKey = fixed(SecretKey(nsec: writerNsec))
 
     static func key(_ number: Int) -> PublicKey {
       // A lowercase hex number of 64 digits: a synthetic key, never a real account.

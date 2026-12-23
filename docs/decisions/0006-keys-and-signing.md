@@ -13,7 +13,8 @@ Date: 2026-12-23.
   under a service name of its own, `kSecAttrAccessibleWhenUnlockedThisDeviceOnly`, never synchronizable, in the app's
   own access group. Saving again changes the item in place. A key is saved only for the account it belongs to.
 - **It is read for each event and dropped after it** (`KeychainSigner`). No screen, model or sync holds a key; they
-  hold an `EventSigner`, which knows only the public key and how to sign.
+  hold an `EventSigner`, which knows only the public key and how to sign. One exception: the entry's model holds the key
+  just typed until the account is confirmed, which saves it, or the entry changes, which drops it.
 - **`EventSigner` is the only way to a signature.** A remote signer (NIP-46) implements the same protocol later: it
   may take as long as a person needs, or fail, and its accounts have no private key on the device. What any signer
   returns is checked with `EventDraft.isSigned(as:by:)` before it is stored or sent.
@@ -25,7 +26,7 @@ Date: 2026-12-23.
   package; printed, dumped or mirrored it says `SecretKey(hidden)`. `SecretKey(nsec:)` gives nil without a reason, so
   no error can carry what was typed.
 - It never goes into the store, the settings or a file, and no other device can read it, not even from a backup of this
-  one.
+  one. A key written into a post is left out of the draft that is kept (`DraftTags.withoutPrivateKeys`).
 - It never goes into an event: a text or tag that holds an `nsec` is refused (`DraftTags`). A key written as 64
   hexadecimal characters cannot be told from an event id and is not recognised.
 - No package test touches a developer's own keychain: the Keychain code compiles for iOS only, and the app's unit tests

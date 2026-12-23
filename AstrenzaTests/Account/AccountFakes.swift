@@ -1,4 +1,5 @@
 import Foundation
+import NostrCrypto
 import NostrKit
 import RelayCore
 import RelayPool
@@ -50,6 +51,13 @@ actor FakeSync: AccountSync {
   }
 
   func failPublishing(with error: PublishError?) { publishFailure = error }
+
+  /// The account the sync signs for now, and the answers to its relays' questions.
+  private(set) var signingAccount: PublicKey?
+  private(set) var authAnswers: [AuthQuestionID: AuthAnswer] = [:]
+
+  func setSigner(_ signer: (any EventSigner)?) { signingAccount = signer?.publicKey }
+  func answerAuth(_ id: AuthQuestionID, _ answer: AuthAnswer) { authAnswers[id] = answer }
 
   func discover() { calls.append("discover") }
   func launch() { calls.append("launch") }

@@ -357,33 +357,3 @@ extension Sync {
     return profile.flatMap(ProfileMetadata.init(event:))?.nip05.flatMap(NIP05Address.init)
   }
 }
-
-/// What the entry field accepts: an `npub`, an `nprofile` (with or without `nostr:`), or a NIP-05 address.
-public enum AccountEntry {
-  public enum Failure: Error, Hashable, Sendable {
-    case unrecognised
-    case lookup(NIP05LookupError)
-  }
-
-  /// The account's key, and the relays its NIP-05 document lists (nil for a bech32 entry).
-  public static func resolve(_ text: String, nip05: any NIP05Resolving) async throws(Failure) -> (
-    PublicKey, relays: [String]?
-  ) {
-    var entry = text.trimmingCharacters(in: .whitespacesAndNewlines)
-    if entry.lowercased().hasPrefix("nostr:") { entry = String(entry.dropFirst(6)) }
-    if let entity = try? NIP19Entity(bech32: entry) {
-      switch entity {
-      case .npub(let key): return (key, nil)
-      case .nprofile(let pointer): return (pointer.pubkey, nil)
-      default: throw .unrecognised
-      }
-    }
-    guard let address = NIP05Address(entry) else { throw .unrecognised }
-    do {
-      let resolution = try await nip05.resolve(address)
-      return (resolution.publicKey, resolution.relays)
-    } catch {
-      throw .lookup(error)
-    }
-  }
-}

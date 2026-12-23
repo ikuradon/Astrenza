@@ -1,26 +1,12 @@
 import SwiftUI
 
-extension View {
-  /// Hands the account's writer to everything in this view, and shows what it has to say or to ask. Once for the whole
-  /// account: the rows' cells come and go, and a question must not go with one.
-  func accountWriter(_ writer: AccountWriter) -> some View { modifier(AccountWriterModifier(writer: writer)) }
-}
-
-private struct AccountWriterModifier: ViewModifier {
+/// What the buttons under a post ask or open: whether to delete or discard it, and the share sheet
+/// (`presentsWriting` shows them).
+struct PostQuestions: ViewModifier {
   @Bindable var writer: AccountWriter
-  @Environment(\.scenePhase) private var scenePhase
 
   func body(content: Content) -> some View {
     content
-      .environment(\.accountWriter, writer)
-      // The key cannot be read while the device is locked, and the app may have been launched then.
-      .onChange(of: scenePhase) { _, phase in
-        if phase == .active { writer.refreshKey() }
-      }
-      .alert("Not possible", isPresented: isSet(\.problem), presenting: writer.problem) { _ in
-      } message: { problem in
-        Text(problem.message)
-      }
       .alert("Delete this post?", isPresented: isSet(\.deleting), presenting: writer.deleting) { post in
         Button("Delete", role: .destructive) { Task { await writer.delete(post) } }
         Button("Cancel", role: .cancel) {}

@@ -27,7 +27,7 @@ import TimelineSources
   /// one more follow, whose stored posts are newer than every other (`FixtureTimeline.swapped`).
   /// In `account-writer` the account's key is on the device, and one of the posts is its own: what it writes is stored
   /// and shown, and goes nowhere. In `account-writer-refused` no relay takes anything of it, that post included, until it
-  /// is tried again, and then it waits.
+  /// is tried again, and then it waits. In `account-writer-question` two relays also ask who is reading.
   /// The reading position is kept in memory, or with `-AstrenzaFixturePositions fresh` (a new file) or `kept` (the file
   /// of the launch before) in the account store's tables in a file, as the app keeps it: a relaunch restores it.
   /// The NIP-05 address `reader@example.com` names the fixture account; any other address is unknown.
@@ -48,6 +48,7 @@ import TimelineSources
     private let lateRefresh: FixtureTimeline.LateRefresh?
     private let launch: FixtureLaunch
     private let refuses: Bool
+    private let asksWhoReads: Bool
     private var stores: [PublicKey: FixtureEventStore] = [:]
     private var positions: [PublicKey: MemoryHomePosition] = [:]
     /// The file positions are kept in across launches (`-AstrenzaFixturePositions`), and its store once opened.
@@ -57,7 +58,7 @@ import TimelineSources
     init(
       confirmed: Bool, writes: Bool = false, refuses: Bool = false, holdsDiscovery: Bool = false, offline: Bool = false,
       splitRefresh: Bool = false, lateRefresh: FixtureTimeline.LateRefresh? = nil, launch: FixtureLaunch = .discover,
-      positionFile: URL? = nil
+      asksWhoReads: Bool = false, positionFile: URL? = nil
     ) {
       currentAccount = confirmed ? (writes ? FixtureData.writerKey.publicKey : FixtureData.account) : nil
       if writes { try? keys.save(FixtureData.writerKey, for: FixtureData.writerKey.publicKey) }
@@ -67,6 +68,7 @@ import TimelineSources
       self.splitRefresh = splitRefresh
       self.lateRefresh = lateRefresh
       self.launch = launch
+      self.asksWhoReads = asksWhoReads
       self.positionFile = positionFile
     }
 
@@ -81,7 +83,8 @@ import TimelineSources
         refuses: mode == "account-writer-refused", holdsDiscovery: mode == "entry-pending",
         offline: mode == "account-offline", splitRefresh: mode == "account-split-refresh",
         lateRefresh: FixtureTimeline.lateRefreshes[mode],
-        launch: FixtureLaunch(mode: mode), positionFile: positionFile(arguments))
+        launch: FixtureLaunch(mode: mode), asksWhoReads: mode == "account-writer-question",
+        positionFile: positionFile(arguments))
     }
 
     /// The positions file `-AstrenzaFixturePositions` names: `fresh` removes the one of the launch before.
@@ -109,7 +112,8 @@ import TimelineSources
     func makeSync(account: PublicKey, settings: SyncSettings) throws -> any AccountSync {
       FixtureSync(
         account: account, store: store(for: account), holdsDiscovery: holdsDiscovery, offline: offline,
-        splitRefresh: splitRefresh, lateRefresh: lateRefresh, launch: launch, refuses: refuses)
+        splitRefresh: splitRefresh, lateRefresh: lateRefresh, launch: launch, refuses: refuses,
+        asksWhoReads: asksWhoReads)
     }
 
     func timelineStore(for account: PublicKey) throws -> any EventStore & Sendable { store(for: account) }
@@ -144,20 +148,6 @@ import TimelineSources
     }
   }
 
-  struct FixtureNIP05: NIP05Resolving {
-    func resolve(_ address: NIP05Address) async throws(NIP05LookupError) -> NIP05Resolution {
-      guard "\(address)" == FixtureAccountBackend.address else { throw .nameNotFound }
-      return NIP05Resolution(address: address, publicKey: FixtureData.account, relays: [])
-    }
-  }
-
-  struct FixtureLifecycle: ApplicationLifecycleSource {
-    func subscribe() -> LifecycleSubscription {
-      LifecycleSubscription(
-        changes: AsyncStream { _ in }, snapshot: { LifecycleSnapshot(isForeground: true, after: 0) })
-    }
-  }
-
   /// A sync that answers at once with the synthetic states of `FixtureData`, or whose discovery stays on the account's
   /// lists. A refresh takes five seconds, then stores the next synthetic posts (`FixtureTimeline.refreshed`) in one
   /// batch, or in two a second apart, newer first (`splitRefresh`), and marks their end as the sync does (an empty
@@ -173,6 +163,7 @@ import TimelineSources
     private let lateRefresh: FixtureTimeline.LateRefresh?
     private let launchMode: FixtureLaunch
     private let refuses: Bool
+    private let asksWhoReads: Bool
     private var follows = FixtureData.follows
     private var swap: Task<Void, Never>?
     private var state = SyncState()
@@ -185,7 +176,7 @@ import TimelineSources
     init(
       account: PublicKey, store: FixtureEventStore, holdsDiscovery: Bool = false, offline: Bool = false,
       splitRefresh: Bool = false, lateRefresh: FixtureTimeline.LateRefresh? = nil, launch: FixtureLaunch = .discover,
-      refuses: Bool = false
+      refuses: Bool = false, asksWhoReads: Bool = false
     ) {
       self.account = account
       self.store = store
@@ -195,6 +186,7 @@ import TimelineSources
       self.lateRefresh = lateRefresh
       launchMode = launch
       self.refuses = refuses
+      self.asksWhoReads = asksWhoReads
     }
 
     func launch() {
@@ -229,6 +221,11 @@ import TimelineSources
       state.meteredPath = false
       if offline { state.paused = .networkPathDown }
       if refuses { for post in FixtureTimeline.written { list(post, .refused) } }
+      if asksWhoReads {
+        state.authQuestions = FixtureData.relays.prefix(2).enumerated().map { number, relay in
+          AuthQuestion(id: AuthQuestionID(value: UInt64(number)), relay: relay, account: account)
+        }
+      }
       publish()
       if launchMode == .swap, swap == nil {
         swap = Task {
@@ -329,17 +326,17 @@ import TimelineSources
       publish()
     }
 
+    func answerAuth(_ id: AuthQuestionID, _ answer: AuthAnswer) {
+      state.authQuestions.removeAll { $0.id == id }
+      publish()
+    }
+
     private func stored(_ posts: [Event]) {
       store.add(posts)
       for subscriber in storedSubscribers { subscriber.yield(posts) }
     }
 
-    /// The read-only account's own posts, more than a page and newer than every other, are for its profile: in Home
-    /// they would stand above everything the tests look for there.
-    func homeAuthors() -> [PublicKey]? {
-      guard state.discovery.phase == .finished else { return nil }
-      return account == FixtureData.account ? follows : follows + [account]
-    }
+    func homeAuthors() -> [PublicKey]? { state.discovery.phase == .finished ? follows + [account] : nil }
     func lookUpProfiles(_ authors: [PublicKey]) -> Set<PublicKey> { [] }
 
     /// The store holds every fixture post already: what it lacks, no relay has.

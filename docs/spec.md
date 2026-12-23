@@ -130,6 +130,14 @@ The first part of what comes after the first release. An account opened with an 
 - The key is kept in the device's Keychain, never synchronised, never shown, logged, copied or put into the store. It is
   read only while something is signed.
 
+**Chosen here:**
+
+- A whole private key leaves the entry field at once: the screen then says that one was entered, for which account, with a
+  button to forget it. While it is typed, or when it is damaged, dots stand for it. It is saved only when the account is
+  confirmed, and another entry drops it. When the Keychain refuses it, the account can still be opened read-only.
+- "Use another account" leaves the account's posts and its key on the device: opened again, with its npub too, it can
+  write. Only "Remove private key" in Settings, after a question, deletes the key.
+
 ### Posting
 
 | # | Behaviour |
@@ -158,6 +166,13 @@ The first part of what comes after the first release. An account opened with an 
   "Not sent" in place of the buttons, and Discard asks first, because the text is lost with it.
 - Settings list everything no relay took, reactions, reposts and deletions too, with what the relay said, Try again and
   Discard. The Settings tab shows how many there are.
+- The button that opens the composer is a round one at the bottom right of Home, and only there. On a read-only account it
+  says what is missing and leads to Settings.
+- A draft is kept when the composer closes, when the app leaves the screen, and at every pause in the writing, so a crash
+  loses little. A post that failed leaves the composer open with its text and the reason. A private key in the text is
+  left out of the draft.
+- Home goes on behind the composer: one that followed the newest post still does, and shows the new post at once.
+- A reply shows up to five lines of the post it answers, or its content warning, and the name of its author.
 - Hashtags and mentions in a text get their tags, a mention tells the person. A text that holds a private key is refused.
 - A text is posted as written, up to 16,384 bytes (about 5,400 Japanese characters) and 500 links, mentions and
   hashtags; a longer one is refused and stays in the composer.
@@ -169,6 +184,7 @@ The first part of what comes after the first release. An account opened with an 
 - Relays that want to know who is reading or writing (AUTH): the account's own relays are answered without a question,
   a relay Home reads from after asking once, and any other relay never, without a question. The answer is kept, a no as
   well: posts that relay shows only after AUTH are then read from other relays, or their authors are listed in Settings.
+  The question is a banner at the bottom of Home, one relay at a time, and waits as long as it takes.
 
 ## After the first release
 

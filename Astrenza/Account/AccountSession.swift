@@ -1,5 +1,7 @@
+import Foundation
 import NostrKit
 import Observation
+import RelayCore
 import RelayPool
 import Resolvers
 import StoreCore
@@ -137,6 +139,11 @@ final class AccountSession {
     }
   }
 
+  /// The first question a relay waits with, for the banner on Home.
+  var relayQuestion: RelayQuestion? {
+    state.authQuestions.first.map { RelayQuestion(question: $0, sync: sync) }
+  }
+
   func mobileData(for path: NetworkPathStatus) -> Bool {
     settings.mobileData(constrained: path.isConstrained, expensive: path.isExpensive)
   }
@@ -215,6 +222,22 @@ final class AccountSession {
     guard isCurrent(sync), let store = try? backend.timelineStore(for: account) else { return }
     tasks.append(Task { [ownActivity] in await ownActivity.follow(store: store, events: events) })
   }
+}
+
+/// A relay asks who is reading, with the sync it asked on: a restart's new sync counts its questions from the start
+/// again, so an answer given late must not reach that one.
+struct RelayQuestion: Identifiable {
+  let question: AuthQuestion
+  let sync: any AccountSync
+  var id: AuthQuestionID { question.id }
+
+  /// The relay's host, or its whole address when it has none to read.
+  var relayName: String {
+    let address = question.relay.string
+    return RelayURL.displayForm(of: URL(string: address)?.host() ?? address)
+  }
+
+  func answer(_ answer: AuthAnswer) async { await sync.answerAuth(question.id, answer) }
 }
 
 /// What the Home timeline reads for one home sync (`AccountSession.timelineInputs()`).
