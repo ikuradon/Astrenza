@@ -107,6 +107,15 @@ final class ZapModel {
   /// Nothing can be zapped until the server answered.
   var isServerMissing: Bool { stage == .form && service == nil }
 
+  /// Why there is nowhere to send a zap. Without the profile nobody knows: with "My relays only" no other relay was asked
+  /// for it, and it may well name an address.
+  func missingAddress(ownRelaysOnly: Bool) -> String {
+    if ownRelaysOnly, person.profile == nil {
+      return "The profile of \(name) was not found, so there is nowhere to send a zap. Only your own relays were asked."
+    }
+    return "\(name) has no lightning address in their profile, so there is nowhere to send a zap."
+  }
+
   // MARK: - The form
 
   /// Nil for what is no whole number.

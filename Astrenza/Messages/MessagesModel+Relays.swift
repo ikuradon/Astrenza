@@ -17,7 +17,8 @@ enum MessageLook: Int, Comparable {
 
 /// Which relays are asked for messages, and how far back (`RelayLines`). The wraps come from the relays of the account's
 /// kind 10050, else from those it reads from. The old kind, whose events tell everybody who wrote to whom anyway, from
-/// the relays the account reads from and, for what it wrote itself, from those it writes to.
+/// the relays the account reads from and, for what it wrote itself, from those it writes to, unless it reads its own read
+/// relays only.
 extension MessagesModel {
   /// A wrap is dated before it was made, and its writer's outbox tries for days: nothing dated further back can still
   /// come.
@@ -68,7 +69,7 @@ extension MessagesModel {
       guard self.sync === sync else { return }
       let known = Set(inbox + readRelays)
       readRelays = state.discovery.account?.inboxRelays ?? []
-      writeRelays = await sync.writeRelays()
+      writeRelays = session.settings.mode == .ownRelays ? readRelays : await sync.writeRelays()
       isOnMobileData = state.mobileData
       let wasReady = isReady
       isReady = state.paused == nil && state.discovery.phase == .finished

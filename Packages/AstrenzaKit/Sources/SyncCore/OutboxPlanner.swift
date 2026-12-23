@@ -36,12 +36,9 @@ public enum UnroutedReason: Hashable, Sendable, CustomStringConvertible {
   case cannotServe
   /// The author's usable relays were left out by the budget or the socket cap.
   case outsideBudget
-  /// Own-relays mode: none of the author's route relays is one of the account's read relays. The author is still asked
-  /// for there, but may never publish there.
-  case outsideMode
-  /// No relay reads the author and a relay of its route (in own-relays mode, an own read relay of its route) is degraded
-  /// for now (repeated connection failures), whatever else left its other relays out. Temporary: the author keeps its
-  /// gaps (decision 0002, "Gaps") and is planned again when the cooldown ends.
+  /// No relay reads the author and a relay of its route (in own-relays mode, an own read relay) is degraded for now
+  /// (repeated connection failures), whatever else left its other relays out. Temporary: the author keeps its gaps
+  /// (decision 0002, "Gaps") and is planned again when the cooldown ends.
   case unreachable
 
   public var description: String {
@@ -49,7 +46,6 @@ public enum UnroutedReason: Hashable, Sendable, CustomStringConvertible {
     case .noRoute: "no route"
     case .cannotServe: "cannot serve"
     case .outsideBudget: "outside the budget"
-    case .outsideMode: "outside the mode"
     case .unreachable: "unreachable for now"
     }
   }
@@ -59,7 +55,8 @@ public enum UnroutedReason: Hashable, Sendable, CustomStringConvertible {
 public struct OutboxRequest: Hashable, Sendable {
   public var follows: [PublicKey]
   public var routes: [PublicKey: AuthorRoute]
-  /// The account, whose own posts are read like a follow's when `routes` names it. One that follows itself is a follow.
+  /// The account, whose own posts are read like a follow's when `routes` names it, and always in own-relays mode. One
+  /// that follows itself is a follow.
   public var account: PublicKey?
   /// The account's own kind 10002 read relays (marked `read` or unmarked). They count toward the budget; in outbox mode
   /// at most half of it is theirs.
@@ -127,7 +124,7 @@ public struct OutboxPlan: Hashable, Sendable {
   public var authorsByRelay: [RelayURL: [PublicKey]] = [:]
   /// The chosen relays each author is read from, in choice order (at most the redundancy in outbox mode).
   public var relaysByAuthor: [PublicKey: [RelayURL]] = [:]
-  /// Followed authors without a relay in the plan (or, in own-relays mode, outside it), with the reason.
+  /// Followed authors without a relay in the plan, with the reason.
   public var unrouted: [PublicKey: UnroutedReason] = [:]
   /// Followed authors (each once).
   public var follows: [PublicKey] = []
@@ -160,7 +157,7 @@ public struct OutboxPlan: Hashable, Sendable {
 ///   chosen, then the one that brings the most authors any relay they still need, then one that is open now, then the
 ///   lower URL.
 /// - Each author is read from its first `redundancy` chosen route relays, in choice order.
-/// - Own-relays mode reads every follow from the own read relays only (R8/R9).
+/// - Own-relays mode reads every follow from every own read relay and from no other, whatever its route (R8/R9).
 ///
 /// Scoring uses routes only: `event_seen` is a hint, not proof that a relay holds an author's events (decision 0002,
 /// M2b-4 review), so it never feeds this step.
@@ -169,7 +166,10 @@ public enum OutboxPlanner {
     var plan = OutboxPlan()
     plan.mode = request.mode
     plan.follows = uniqueKeys(request.follows)
-    let own = request.account.flatMap { request.routes[$0] == nil || plan.follows.contains($0) ? nil : $0 }
+    let own = request.account.flatMap { account in
+      let isRead = request.mode == .ownRelays || request.routes[account] != nil
+      return isRead && !plan.follows.contains(account) ? account : nil
+    }
     let authors = plan.follows + [own].compactMap(\.self)
     var chooser = Chooser(request: request)
     switch request.mode {
@@ -277,25 +277,26 @@ public enum OutboxPlanner {
     return unusableReason(author, request) ?? .outsideBudget
   }
 
-  /// Own-relays mode: every follow is asked on every chosen own relay. An author none of whose route relays is chosen is
-  /// outside the mode, unless one of them is an own read relay that is only degraded: then it is unreachable for now and
-  /// keeps its gaps (review r1 F4).
+  /// Own-relays mode: everybody is asked for on every chosen own relay, wherever they write. Without a chosen one they
+  /// all miss for the same reason; a relay that is only degraded is asked again soon, so they keep their gaps.
   private static func ownRelays(
     _ request: OutboxRequest, authors: [PublicKey], plan: inout OutboxPlan, chooser: Chooser
   ) {
-    let usable = usableRelays(request)
-    let degradedOwn = Set(request.ownReadRelays).filter {
-      request.unavailable.contains($0) && !request.cannotServe.contains($0)
+    guard chooser.chosen.isEmpty else {
+      for author in authors { plan.relaysByAuthor[author] = chooser.chosen }
+      for relay in chooser.chosen { plan.authorsByRelay[relay] = authors }
+      return
     }
-    for author in authors {
-      if !chooser.chosen.isEmpty {
-        plan.relaysByAuthor[author] = chooser.chosen
-        for relay in chooser.chosen { plan.authorsByRelay[relay, default: []].append(author) }
+    let own = Set(request.ownReadRelays).subtracting(request.cannotServe)
+    let reason: UnroutedReason =
+      if request.ownReadRelays.isEmpty {
+        .noRoute
+      } else if own.isEmpty {
+        .cannotServe
+      } else {
+        own.contains(where: request.unavailable.contains) ? .unreachable : .outsideBudget
       }
-      guard !(usable[author] ?? []).contains(where: chooser.contains) else { continue }
-      let waits = (request.routes[author]?.relays ?? []).contains(where: degradedOwn.contains)
-      plan.unrouted[author] = waits ? .unreachable : .outsideMode
-    }
+    for author in authors { plan.unrouted[author] = reason }
   }
 
   /// Each author's route relays that can serve the account and are not degraded, each once.

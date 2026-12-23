@@ -2,13 +2,14 @@ import HomeTimeline
 import TimelineSources
 
 extension HomeNoteCardContent {
-  /// The card a home row draws for its post, in the list's mobile data mode (`ResolverDisplay`): a repost's target, a
+  /// The card a home row draws for its post, in the list's modes (`ResolverDisplay`): a repost's target, a
   /// quote's note or the post an activity is about; `nil` when the post has none.
   @MainActor static func card(of post: HomePost, display: ResolverDisplay) -> HomeNoteCardContent? {
-    switch post.body {
-    case .repost(_, let targetAuthor, _): .repost(post, targetAuthor: targetAuthor, mobileData: display.mobileData)
-    case .activity: .activity(post, mobileData: display.mobileData)
-    case .text, .media: post.quote == nil ? nil : .quote(post, mobileData: display.mobileData)
+    let (mobileData, own) = (display.mobileData, display.ownRelaysOnly)
+    return switch post.body {
+    case .repost(_, let author, _): .repost(post, targetAuthor: author, mobileData: mobileData, ownRelaysOnly: own)
+    case .activity: .activity(post, mobileData: mobileData, ownRelaysOnly: own)
+    case .text, .media: post.quote == nil ? nil : .quote(post, mobileData: mobileData, ownRelaysOnly: own)
     }
   }
 

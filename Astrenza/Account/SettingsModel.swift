@@ -16,6 +16,8 @@ final class SettingsModel {
   /// Why the relay last typed was not added, as the settings word it; cleared once the list or the field changes.
   private(set) var relayRefusal: String?
   private(set) var saveError: String?
+  /// The relays to read from of the account's newest relay list; nil when this device holds no list.
+  private var listedReadRelays: [RelayURL]?
   @ObservationIgnored let session: AccountSession
   /// The relays being edited on "Your relays": here, so that a tap on the tab, which leaves that screen, loses nothing.
   @ObservationIgnored let ownRelays: OwnRelaysModel
@@ -48,11 +50,52 @@ final class SettingsModel {
     edited.searchRelay = session.settings.searchRelay
     return edited
   }
-  var canSave: Bool { hasChanges && draft.problems.isEmpty }
+  var canSave: Bool { hasChanges && draft.problems.isEmpty && !(turnsOwnRelaysOn && !hasOwnRelays) }
   /// Why Save is off although the draft changed, for VoiceOver at the Save button (the problems are listed at the end
   /// of the form).
   var saveHint: String? {
     hasChanges && !problems.isEmpty ? "Cannot save yet: " + problems.joined(separator: "; ") + "." : nil
+  }
+  private var turnsOwnRelaysOn: Bool { draft.mode == .ownRelays && session.settings.mode != .ownRelays }
+  /// There is a relay that "My relays only" could read.
+  private var hasOwnRelays: Bool {
+    !(listedReadRelays ?? session.state.discovery.account?.ownReadRelays ?? []).isEmpty
+  }
+  /// "My relays only" can be left without a relay list, not turned on.
+  var canChooseMode: Bool { hasOwnRelays || draft.mode == .ownRelays }
+  /// Why "My relays only" cannot be turned on, or reads nothing.
+  var modeProblem: String? {
+    if hasOwnRelays { return nil }
+    if session.settings.mode == .ownRelays {
+      return String(localized: "Your relay list names no relay to read from now, so nothing new is read.")
+    }
+    if session.state.discovery.phase != .finished {
+      return String(localized: "\"My relays only\" can be turned on once your relay list was found.")
+    }
+    return session.writer.canWrite
+      ? String(
+        localized: """
+          "My relays only" needs a relay list that says where you read, and you have none. You can make one under \
+          "Your relays".
+          """)
+      : String(
+        localized: """
+          "My relays only" cannot be turned on: this account has no relay list that says where it reads.
+          """)
+  }
+  /// How many of the follows "My relays only" leaves out; nil until that is known.
+  var missingPeople: String? {
+    guard let missing = session.unseen.people?.count, let account = session.state.discovery.account else {
+      return session.unseen.isAsking ? String(localized: "Looking for who is missing.") : nil
+    }
+    if missing == 0 {
+      return String(localized: "Something was found there from everybody you follow in the last 30 days.")
+    }
+    return String(
+      localized: """
+        Nothing was found there from \(missing) of the \(account.followCount) people you follow in the last 30 days. \
+        Relay diagnostics lists them.
+        """)
   }
   /// The relay budget the stepper offers: from the mobile data budget up to the socket cap, which the screen does not
   /// edit. The save's rule stays the authority; the bounds only keep the stepper from offering a value it refuses.
@@ -107,6 +150,12 @@ final class SettingsModel {
   /// An index relay answers lookups only and is never read from (R10).
   static func isIndexRelay(_ text: String) -> Bool {
     RouteDiscovery.usableRelay(text).map(BootstrapRelays.isIndex) ?? false
+  }
+
+  /// The list as this device holds it: one made a moment ago under "Your relays" counts.
+  func findOwnRelays() async {
+    let list = await session.writer.stored(.relays)
+    listedReadRelays = list.map { ReadRule.readRelays(of: session.account, lists: [$0]) }
   }
 
   func revert() {

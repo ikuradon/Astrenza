@@ -261,10 +261,10 @@ struct SettingsModelTests {
 
   @Test func savingAppliesTheDraftToTheSession() async throws {
     let model = try await model()
-    model.draft.mode = .ownRelays
+    model.draft.outboxBudget = 16
     await model.save()
-    #expect(backend.saved[FixtureData.account]?.mode == .ownRelays)
-    #expect(model.session.settings.mode == .ownRelays)
+    #expect(backend.saved[FixtureData.account]?.outboxBudget == 16)
+    #expect(model.session.settings.outboxBudget == 16)
     #expect(!model.hasChanges)
     #expect(backend.syncs.count == 2)
   }

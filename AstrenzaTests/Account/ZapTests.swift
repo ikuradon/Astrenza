@@ -279,6 +279,8 @@ extension ZapTests {
     let without = ZapModel(writer: writer, subject: ZapSubject(person: bob.publicKey, post: nil))
     await without.open()
     #expect(without.stage == .noAddress && !without.canZap)
+    #expect(without.missingAddress(ownRelaysOnly: true).hasSuffix("Only your own relays were asked."))
+    #expect(without.missingAddress(ownRelaysOnly: false).contains("no lightning address"))
 
     servers.fail(with: .unreachable)
     let model = await sheet(writer)

@@ -24,7 +24,7 @@ struct SettingsView: View {
       }
       AccountsSection(app: app)
       budgetSection
-      modeSection
+      ReadModeSection(model: model)
       mobileDataSection
       bootstrapSection
       if !model.problems.isEmpty {
@@ -57,6 +57,7 @@ struct SettingsView: View {
     .signerBanner(model.session.writer.remote)
     .sheet(item: Bindable(model.privateKey).connecting) { SignerConnectView(model: $0) }
     .task { await app.refreshAccounts() }
+    .task { await model.findOwnRelays() }
     .toolbar {
       ToolbarItem(placement: .topBarLeading) {
         Button("Done") { dismiss() }
@@ -94,25 +95,6 @@ struct SettingsView: View {
         "The most relays the home timeline reads from: your follows' relays and your own read relays. Defaults: "
           + "\(SettingsModel.defaults.outboxBudget), and \(SettingsModel.defaults.mobileDataBudget) in mobile data "
           + "mode. The mobile data budget cannot exceed the relay budget.")
-    }
-  }
-
-  private var modeSection: some View {
-    Section {
-      Picker("Read from", selection: $model.draft.mode) {
-        Text("Follows' relays").tag(SyncSettings.Mode.outbox)
-        Text("My relays only").tag(SyncSettings.Mode.ownRelays)
-      }
-      .accessibilityIdentifier("settings.mode")
-    } footer: {
-      switch model.draft.mode {
-      case .outbox:
-        Text("Reads each follow from the relays they publish to, within the relay budget.")
-      case .ownRelays:
-        Text(
-          "Reads only from your own read relays. Follows who never publish to those relays are not shown; relay "
-            + "diagnostics lists them.")
-      }
     }
   }
 
@@ -160,9 +142,16 @@ struct SettingsView: View {
     } header: {
       Text("Bootstrap relays")
     } footer: {
-      Text(
-        "Used to find accounts and relay lists, and to read follows who have no relay list. Index relays only answer "
-          + "lookups. At least one relay stays in the list.")
+      switch model.draft.mode {
+      case .outbox:
+        Text(
+          "Used to find accounts and relay lists, and to read follows who have no relay list. Index relays only answer "
+            + "lookups. At least one relay stays in the list.")
+      case .ownRelays:
+        Text(
+          "Used to find an account you add, and your own relay list while this device does not know it. At least one "
+            + "relay stays in the list.")
+      }
     }
   }
 }

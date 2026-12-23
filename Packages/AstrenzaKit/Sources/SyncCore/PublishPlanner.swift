@@ -34,9 +34,11 @@ public enum PublishPlanner {
   /// account's own. Without `reachingPeople`, only these two (while a person's list is still asked for). `indexes`: the
   /// index relays, for what the account says of itself only (`AccountRecord`). A new device looks for them there, and would take
   /// an old one for the newest. A relay list goes to the write relays it names and to those of the list before it,
-  /// where others would go on reading the old one: each list has the limit for itself.
+  /// where others would go on reading the old one: each list has the limit for itself. `takesHints`: a person without a
+  /// list is reached on the relays the `p` tags name; not in "My relays only", which takes nobody's word for a relay.
   public static func relays(
-    for event: Event, lists: [Event], keeping: [RelayURL] = [], reachingPeople: Bool = true, indexes: [RelayURL] = []
+    for event: Event, lists: [Event], keeping: [RelayURL] = [], reachingPeople: Bool = true, indexes: [RelayURL] = [],
+    takesHints: Bool = true
   ) -> [RelayURL] {
     let own = writeRelays(of: event.pubkey, lists: lists).prefix(relayLimit)
     if event.kind == RelayLists.relayListKind {
@@ -50,7 +52,7 @@ public enum PublishPlanner {
     let newest = RouteDiscovery.newest(lists, kind: RelayLists.relayListKind)
     let candidates = people(of: event).map { person in
       let listed = usable((newest[person].map(RelayLists.entries(relayList:)) ?? []).filter(\.read).map(\.url))
-      return listed.isEmpty ? usable(hints(for: person, in: event)) : listed
+      return listed.isEmpty && takesHints ? usable(hints(for: person, in: event)) : listed
     }
     for round in 1...relaysPerPerson {
       for relays in candidates where chosen.count < relayLimit {

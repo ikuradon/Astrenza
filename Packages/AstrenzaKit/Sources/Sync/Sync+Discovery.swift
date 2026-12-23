@@ -35,7 +35,8 @@ extension Sync {
     // A discovery that is running goes on; a new one starts after it finished.
     if let phase = discovery?.phase, phase != .idle, phase != .done { return }
     discovery = DiscoveryMachine(
-      account: account, bootstrap: settings.bootstrap, known: knownLists(), requestBase: discoveryRequests)
+      account: account, bootstrap: settings.bootstrap, known: knownLists(), requestBase: discoveryRequests,
+      mode: readRule.mode)
     discoveryCutShort = false
     backgroundDiscoveryPending = false
     // With a home sync on a result, that result stays until this one finished: the home sync goes on reading it.
@@ -149,7 +150,7 @@ extension Sync {
   /// one that cannot be sent at all cuts the result short (its relay's lists would look absent, not unchanged). False
   /// when it cannot be sent at all.
   private func submitDiscovery(_ relay: RelayURL, _ spec: RequestSpec) async -> Bool {
-    if await openDiscoverySession(relay) {
+    if await openDiscoverySession(relay, for: spec) {
       guard await pool.submit(spec, to: key(relay)) else { return false }
       discoveryFetches[spec.id] = relay
       wantSlots()
@@ -168,9 +169,10 @@ extension Sync {
   /// Discovery keeps priority over by-id lookups: any discovery takes the socket of a session lookups alone use. Before
   /// the home sync runs, discovery has every other socket, and a relay that still gets none fails as an unreachable one
   /// does.
-  private func openDiscoverySession(_ relay: RelayURL) async -> Bool {
-    if await ensureSession(relay, role: sessions[relay] ?? .discovery) { return true }
-    guard !stopped else { return false }
+  private func openDiscoverySession(_ relay: RelayURL, for spec: RequestSpec) async -> Bool {
+    let use = SessionUse.request(spec.filters)
+    if await ensureSession(relay, role: sessions[relay] ?? .discovery, for: use) { return true }
+    guard !stopped, mayOpen(relay, for: use) else { return false }
     let idle =
       discoveryInBackground
       ? discoveryOnlySessions.first(where: { !busyDiscoverySessions.contains($0) && $0 != relay }) : nil
@@ -179,14 +181,14 @@ extension Sync {
     } else if await !takeLookupSocket(for: relay) {
       return false
     }
-    return await ensureSession(relay, role: .discovery)
+    return await ensureSession(relay, role: .discovery, for: use)
   }
 
   /// A discovery fetch ended: the fetches waiting for a socket go out, in order, while sockets free.
   func placeWaitingDiscovery() async {
     while !stopped, discovery != nil, let (relay, spec) = waitingDiscovery.first {
       waitingDiscovery.removeFirst()
-      if await openDiscoverySession(relay) {
+      if await openDiscoverySession(relay, for: spec) {
         if await pool.submit(spec, to: key(relay)) {
           discoveryFetches[spec.id] = relay
           wantSlots()

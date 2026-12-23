@@ -204,8 +204,8 @@ public struct SyncMachine: Hashable, Sendable {
   private mutating func start(_ setup: SyncSetup, _ output: inout [SyncCommand]) {
     account = setup.account
     follows = setup.follows
-    routes = setup.routes
     ownReadRelays = setup.ownReadRelays
+    routes = routesRead(setup.routes)
     reservedSockets = setup.reservedSockets
     coverage = setup.coverage
     loadStoredFloor(setup)

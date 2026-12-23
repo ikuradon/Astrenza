@@ -32,3 +32,9 @@ extension Sync {
     }
   }
 }
+
+extension Sync.Work {
+  var isCoverageRecorded: Bool {
+    if case .sync(.coverageRecorded) = self { true } else { false }
+  }
+}
