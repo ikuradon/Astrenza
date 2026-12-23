@@ -3,8 +3,7 @@ import TimelineSources
 import TimelineSpikeKit
 
 /// The last row of Home and of a profile: what loading older posts is doing (`TimelineEnd`), and a button where a tap
-/// loads or tries again. A fixed height whatever it says, so a load and its end move nothing, with room below it for what
-/// lies over the end of Home (`TimelineLayoutPolicy.endRowRoom`).
+/// loads or tries again. A fixed height whatever it says, so a load and its end move nothing.
 struct TimelineEndRowContent: View {
   let id: TimelineRowID
   let end: TimelineEnd
@@ -41,6 +40,5 @@ struct TimelineEndRowContent: View {
     .buttonStyle(.plain)
     .disabled(!end.isTappable)
     .accessibilityIdentifier("timeline.end")
-    .padding(.bottom, TimelineLayoutPolicy.endRowRoom)
   }
 }

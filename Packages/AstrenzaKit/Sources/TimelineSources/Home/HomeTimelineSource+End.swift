@@ -308,7 +308,7 @@ extension HomeTimelineSource {
       builder.updated.insert(Self.gapRowID)
       return
     }
-    let model = TimelineRowModel(id: Self.gapRowID, content: content)
+    let model = TimelineRowModel(id: Self.gapRowID, content: content, hasRoomBelow: true)
     rows.append(model)
     modelsByID[model.id] = model
     builder.inserted.append(model.id)

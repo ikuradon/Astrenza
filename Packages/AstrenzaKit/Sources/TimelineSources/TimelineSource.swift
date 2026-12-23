@@ -46,11 +46,17 @@ public final class TimelineRowModel: Identifiable {
   /// The end a tap on this load row loads where the row is now, which its arrow shows. Set by the list as the row moves
   /// (`CollectionTimelineController.showLoadEnds()`), never read by a source: the tap brings its own.
   public var loadEnd = HomeLoadEnd.newer
+  /// The row brings blank room below it: the last row of Home, where buttons lie over the end of the list.
+  public nonisolated let hasRoomBelow: Bool
 
-  public init(id: TimelineRowID, content: TimelineRowContent, state: RowResolveState = RowResolveState()) {
+  public init(
+    id: TimelineRowID, content: TimelineRowContent, state: RowResolveState = RowResolveState(),
+    hasRoomBelow: Bool = false
+  ) {
     self.id = id
     self.content = content
     self.state = state
+    self.hasRoomBelow = hasRoomBelow
   }
 
   /// A content-only resolve of a real row (an author's profile, a repost's stored target): every part it changes has
