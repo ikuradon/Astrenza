@@ -24,6 +24,9 @@ public struct QuerySpec: Hashable, Sendable {
   /// the top of its window whatever the coverage says, since a replaceable lookup is not coverage (decision 0005,
   /// section 2): an older visit's claim would make the next open skip the newest version.
   public var recordsCoverage: Bool
+  /// Asks exactly these relays, whatever the reading mode, mobile data and what is known of them: for an answer that
+  /// counts only when these gave it. `nil`: the planner chooses.
+  public var relays: [RelayURL]?
 
   public init(
     authors: [PublicKey], kinds: [Int], tags: [String: [String]] = [:], search: String? = nil, until: Int64? = nil,
@@ -58,6 +61,7 @@ public struct QuerySpec: Hashable, Sendable {
       && lhs.tagBytes == rhs.tagBytes
       && lhs.search.map { Array($0.utf8) } == rhs.search.map { Array($0.utf8) } && lhs.until == rhs.until
       && lhs.since == rhs.since && lhs.pages == rhs.pages && lhs.recordsCoverage == rhs.recordsCoverage
+      && lhs.relays == rhs.relays
   }
 
   public func hash(into hasher: inout Hasher) {
@@ -70,6 +74,7 @@ public struct QuerySpec: Hashable, Sendable {
     hasher.combine(since)
     hasher.combine(pages)
     hasher.combine(recordsCoverage)
+    hasher.combine(relays)
   }
 }
 

@@ -36,10 +36,11 @@ struct SyncShellOutboxTests {
   /// The two relays the account writes to and an index relay; the account's list is stored, nothing else is known.
   static func world(
     store: GRDBStore? = nil, own: (inout FakeRelayConfig) -> Void = { _ in },
-    relayA: (inout FakeRelayConfig) -> Void = { _ in }
+    relayA: (inout FakeRelayConfig) -> Void = { _ in }, adjust: (inout SyncSettings) -> Void = { _ in }
   ) throws -> SyncTestBed {
     var settings = Fix.settings
     settings.bootstrapRelays.append(index.string)
+    adjust(&settings)
     let bed = try SyncTestBed(
       account: Fix.account.publicKey, settings: settings,
       relays: [

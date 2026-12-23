@@ -38,7 +38,7 @@ extension SyncMachine {
       output.append(.report(.queryEnded(id, .partial([.paused(pathAvailable ? .background : .networkPathDown)]))))
       return
     }
-    let planned = QueryPlanner.plan(plannerInput(spec, lists: lists))
+    let planned = queryPlan(spec, lists: lists)
     if mobileData { query.reasons.append(.mobileData) }
     // An author no planned relay names was never asked: the query cannot be complete for it.
     let routed = Set(planned.flatMap(\.authors))
@@ -63,7 +63,8 @@ extension SyncMachine {
 
   /// The relays a query started now reads, with the authors each is asked for (`QueryPlanner.plan`).
   public func queryPlan(_ spec: QuerySpec, lists: [Event]) -> [(relay: RelayURL, authors: [PublicKey])] {
-    QueryPlanner.plan(plannerInput(spec, lists: lists))
+    if let relays = spec.relays { return relays.map { ($0, spec.authors) } }
+    return QueryPlanner.plan(plannerInput(spec, lists: lists))
   }
 
   private func plannerInput(_ spec: QuerySpec, lists: [Event]) -> QueryPlanner.Input {
@@ -119,9 +120,10 @@ extension SyncMachine {
   private func queryRanges(
     _ id: QueryID, _ spec: QuerySpec, relay: RelayURL, authors: [PublicKey], coverage: ShapeCoverage
   ) -> [QueryRangePlan] {
-    let upper = min(spec.until ?? unixNow, unixNow)
-    guard spec.since <= upper else { return [] }
     let records = recordsCoverage(spec)
+    // Nothing is claimed above now. A lookup claims nothing: its version may come from a device whose clock is ahead.
+    let upper = records ? min(spec.until ?? unixNow, unixNow) : spec.until ?? unixNow
+    guard spec.since <= upper else { return [] }
     let coverage = records ? coverage : ShapeCoverage()
     var byTop: [Int64: [PublicKey]] = [:]
     let readers: [PublicKey?] = authors.isEmpty ? [nil] : authors.map(Optional.some)

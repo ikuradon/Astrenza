@@ -22,9 +22,9 @@ struct ComposerView: View {
       VStack(alignment: .leading, spacing: 0) {
         if case .reply = model.place {
           ComposerSubjectPost(subject: model.subject)
+            .accessibilityIdentifier("composer.answered")
             .padding(.bottom, 16)
             .background(alignment: .topLeading) { PostThreadLine(above: false, below: true).padding(.top, -8) }
-            .accessibilityIdentifier("composer.answered")
         }
         HStack(alignment: .top, spacing: 10) {
           HomeAvatarCircle(author: model.writer.account, profile: model.profile, picturesReady: 0, size: avatar)
@@ -41,10 +41,10 @@ struct ComposerView: View {
         }
         if case .quote = model.place {
           ComposerSubjectPost(subject: model.subject)
+            .accessibilityIdentifier("composer.quoted")
             .padding(12)
             .overlay { RoundedRectangle(cornerRadius: 12).stroke(Color.gray.opacity(0.3)) }
             .padding(.vertical, 12)
-            .accessibilityIdentifier("composer.quoted")
         }
       }
       .padding([.horizontal, .top], 16)

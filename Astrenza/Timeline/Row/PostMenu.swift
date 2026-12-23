@@ -6,12 +6,11 @@ import UIKit
 /// What a long press on a post offers (docs/spec.md, W10): the actions of the buttons under it, and what has no button.
 /// The lists show it as a menu of UIKit's, the post's detail as one of SwiftUI's.
 @MainActor
-struct PostMenuItem: Identifiable {
+struct PostMenuItem {
   let title: String
   let symbol: String
   var isDestructive = false
   let perform: @MainActor () -> Void
-  var id: String { title }
 
   /// The groups of the menu, in order. `post` is the one the row draws: a repost's is the post it reposts.
   static func groups(for post: HomePost, writer: AccountWriter) -> [[PostMenuItem]] {

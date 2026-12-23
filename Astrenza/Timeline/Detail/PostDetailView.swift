@@ -132,7 +132,7 @@ struct PostDetailView: View {
     if let writer, let post = post.drawn {
       ForEach(Array(PostMenuItem.groups(for: post, writer: writer).enumerated()), id: \.offset) { _, group in
         Section {
-          ForEach(group) { item in
+          ForEach(group, id: \.title) { item in
             Button(item.title, systemImage: item.symbol, role: item.isDestructive ? .destructive : nil) {
               item.perform()
             }

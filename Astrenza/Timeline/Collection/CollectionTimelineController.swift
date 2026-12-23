@@ -24,7 +24,7 @@ final class CollectionTimelineController: UIViewController {
   var openNote = TimelineOpenNote.none
   /// What the action buttons write with; the same one as long as the list lives.
   var writer: AccountWriter?
-  private var swipe: TimelineSwipe?
+  private(set) var swipe: TimelineSwipe?
 
   /// Row order the collection view shows; follows `source.rowIDs` batch by batch.
   var ids: [TimelineRowID] = []
