@@ -97,6 +97,7 @@ extension Sync {
   /// new list got there (`moving`: entries the outbox is about to get), or one that wants AUTH would never get it, and
   /// others would go on reading the old one there.
   func updateOwnRelays(moving: [OutboxEntry] = []) async {
+    updateReadRule()
     let lists = Filter(authors: [account], kinds: [RelayLists.relayListKind], limit: 1)
     let own =
       if let stored = try? store.events(matching: lists).first {

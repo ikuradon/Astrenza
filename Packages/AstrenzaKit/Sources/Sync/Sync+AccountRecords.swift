@@ -30,10 +30,12 @@ extension Sync {
   /// discovery looks for a relay list. Never from those the reading mode or the home plan would choose: their empty
   /// answers would say nothing about it. At least half of the write relays asked first must answer (a relay list has
   /// another way, `relayListElsewhere`); to say that there is none, every write relay and every index relay. A silent
-  /// relay takes the query layer's time limit.
+  /// relay takes the query layer's time limit. "My relays only" asks the write relays all the same, since a version
+  /// they have and this device never saw would be lost, but no index or bootstrap relay.
   public func newest(_ record: AccountRecord) async -> NewestRecord {
     let own = writeRelays()
-    let first = own.isEmpty ? BootstrapRelays.fallback(settings.bootstrap) : Array(own.prefix(Self.recordRelays))
+    let first = own.isEmpty ? relaysBesideOwn : Array(own.prefix(Self.recordRelays))
+    let indexRelays = readable(indexRelays)
     guard machine != nil, !stopped, !first.isEmpty else { return .unknown(silent: []) }
     let further = own.isEmpty ? first + indexRelays : Array(own.dropFirst(Self.recordRelays))
     let asked = first + indexRelays.filter { !first.contains($0) }
@@ -63,7 +65,8 @@ extension Sync {
   /// say.
   private func relayListElsewhere(asked: [RelayURL], silent: [RelayURL]) async -> NewestRecord {
     var silent = silent
-    let bootstrap = BootstrapRelays.fallback(settings.bootstrap)
+    let bootstrap = relaysBesideOwn
+    let indexRelays = readable(indexRelays)
     for group in Self.groups(bootstrap.filter { !asked.contains($0) }) {
       guard let unanswered = await silentRelays(among: group, for: recordSpec(.relays)) else {
         return .unknown(silent: [])
@@ -75,6 +78,14 @@ extension Sync {
       let newest = try? stored(.relays)
     else { return .unknown(silent: silent) }
     return .newest(newest)
+  }
+
+  /// Where the account's lists are looked for beside its write relays: on the bootstrap relays, and with "My relays only"
+  /// on its read relays, unless it has none yet.
+  private var relaysBesideOwn: [RelayURL] {
+    let rule = readRule
+    let isOwnOnly = rule.mode == .ownRelays && !rule.readRelays.isEmpty
+    return isOwnOnly ? rule.readRelays.sorted() : BootstrapRelays.fallback(settings.bootstrap)
   }
 
   static func isAnswered(by relays: [RelayURL], silent: [RelayURL]) -> Bool {
@@ -153,7 +164,7 @@ extension Sync {
     if entry.event.kind == MessageRoutes.wrapKind { return plannedMessageRelays(of: entry) }
     return PublishPlanner.relays(
       for: entry.event, lists: storedLists(of: [account] + PublishPlanner.people(of: entry.event)),
-      keeping: entry.relays.map(\.relay), indexes: indexRelays)
+      keeping: entry.relays.map(\.relay), indexes: indexRelays, takesHints: readRule.mode == .outbox)
   }
 
   /// After a new relay list was stored, the account's profile and follow list go to the write relays it added, as they

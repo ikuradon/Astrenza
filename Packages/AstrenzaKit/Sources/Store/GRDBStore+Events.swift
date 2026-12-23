@@ -138,6 +138,25 @@ extension GRDBStore: EventStore {
     }
   }
 
+  /// The authors among `authors` of whom one of these relays sent an event of these kinds, dated `since` or later.
+  public func authors(
+    among authors: [PublicKey], seenOn relays: [RelayURL], kinds: [Int], since: Int64
+  ) throws -> Set<PublicKey> {
+    let marks = { (count: Int) in Array(repeating: "?", count: count).joined(separator: ",") }
+    let sql = """
+      SELECT author.value FROM json_each(?) AS author WHERE EXISTS (
+        SELECT 1 FROM event INDEXED BY event_by_author JOIN event_seen ON event_seen.event_id = event.id
+        WHERE event.pubkey = author.value AND event.kind IN (\(marks(kinds.count))) AND event.created_at >= ?
+          AND event_seen.relay IN (\(marks(relays.count))))
+      """
+    var arguments: StatementArguments = [Self.json(authors.map(\.hex))]
+    arguments += StatementArguments(kinds)
+    arguments += [since]
+    arguments += StatementArguments(relays.map(\.string))
+    let found = try database.read { db in try String.fetchAll(db, sql: sql, arguments: arguments) }
+    return Set(found.compactMap(PublicKey.init(hex:)))
+  }
+
   /// The insert inside a write transaction the caller holds. Same rules as `InMemoryStore`: the relay is recorded for
   /// every event (also duplicates and superseded ones), a stored id is a duplicate, and a replaceable or addressable
   /// event replaces the stored one of its key only when `ReplaceableKey.replaces` says so.

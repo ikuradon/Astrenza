@@ -91,11 +91,12 @@ struct OutboxPlannerTests {
     let plan = OutboxPlanner.plan(request)
     #expect(plan.relays == [Self.relay(8), Self.relay(9)])
     #expect(plan.authorsByRelay[Self.relay(9)] == Array(Self.authors[0..<3]).sorted())
-    #expect(plan.unrouted == [Self.authors[1]: .outsideMode])
+    #expect(plan.unrouted.isEmpty, "whoever writes elsewhere is asked for here all the same")
     var noOwn = request
     noOwn.ownReadRelays = []
     let empty = OutboxPlanner.plan(noOwn)
-    #expect(empty.relays.isEmpty && empty.unrouted.count == 3 && empty.coveredShare == 0)
+    #expect(empty.relays.isEmpty && empty.coveredShare == 0)
+    #expect(Set(empty.unrouted.values) == [.noRoute] && empty.unrouted.count == 3)
   }
 
   @Test func mobileDataModeLowersTheBudget() {

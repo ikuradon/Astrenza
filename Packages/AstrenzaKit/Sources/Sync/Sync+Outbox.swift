@@ -169,7 +169,8 @@ extension Sync {
     let isPlanned = peopleWithoutList(event, lists: lists).isEmpty
     let holders = held.flatMap { outbox.holders(of: $0.id) }
     let relays = PublishPlanner.relays(
-      for: event, lists: lists, keeping: holders, reachingPeople: isPlanned, indexes: indexRelays)
+      for: event, lists: lists, keeping: holders, reachingPeople: isPlanned, indexes: indexRelays,
+      takesHints: readRule.mode == .outbox)
     return OutboxEntry(
       event: event, createdAt: unixNow, relays: relays.map { OutboxRelay(relay: $0) }, isPlanned: isPlanned)
   }
@@ -301,7 +302,7 @@ extension Sync {
         guard await takeLookupSocket(for: relay) else { return false }
       }
     }
-    return await ensureSessionWithinCap(relay)
+    return await ensureSessionWithinCap(relay, for: .writing)
   }
 
   /// The shell closed the relay's session: the sends there go out again on another one, and a socket is free.
@@ -316,13 +317,14 @@ extension Sync {
   static let listDeadline = Interval.seconds(5)
 
   /// Asks the index relays once for the relay lists the store lacks, then plans the entry (`planned`); at once when there
-  /// is nothing to ask or no relay to ask.
+  /// is nothing to ask or no relay to ask. "My relays only" asks the account's read relays instead: whose list they do
+  /// not have is not reached, and the event goes to the account's write relays alone.
   private func plan(_ id: EventID) async -> OutboxMachine.Input? {
     guard let event = outbox.entries[id]?.event else { return nil }
     let lists = (try? relayLists(of: PublishPlanner.people(of: event))) ?? []
     let missing = peopleWithoutList(event, lists: lists)
-    let indexes = missing.isEmpty ? [] : indexRelays
-    let (lookup, requests) = outboxWork.lists.start(indexes.map { ($0, missing) })
+    let asked = missing.isEmpty ? [] : listRelays
+    let (lookup, requests) = outboxWork.lists.start(asked.map { ($0, missing) })
     outboxWork.listsFor[lookup] = id
     for (relay, spec) in requests {
       var submitted = false
@@ -346,7 +348,7 @@ extension Sync {
     if let input = planned(after: lookup) { await feedOutbox(input) }
   }
 
-  /// What the index relays sent is stored: the entry gets the relays of everybody it is for. A lookup the background or
+  /// What the relays asked sent is stored: the entry gets the relays of everybody it is for. A lookup the background or
   /// a lost path cut short says nothing: the machine asks again once the app is back.
   private func planned(after lookup: Int) -> OutboxMachine.Input? {
     guard let id = outboxWork.listsFor.removeValue(forKey: lookup), let entry = outbox.entries[id], outbox.online
@@ -360,6 +362,14 @@ extension Sync {
   }
 
   var indexRelays: [RelayURL] { settings.bootstrap.filter(BootstrapRelays.isIndex) }
+
+  /// Where the relay lists of other people are looked for: on the index relays, and with "My relays only" on the
+  /// account's read relays.
+  var listRelays: [RelayURL] {
+    let rule = readRule
+    guard rule.mode == .ownRelays else { return indexRelays }
+    return Array(rule.readRelays.sorted().prefix(QueryPlanner.ownRelayLimit))
+  }
 
   /// The stored kind 10002 of these people.
   private func relayLists(of people: [PublicKey]) throws -> [Event] {
