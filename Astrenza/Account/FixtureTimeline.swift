@@ -34,12 +34,15 @@
       let notes = (0..<40).map { number in
         note(number, author: 2 + number % 12, at: start + Int64(number) * 600, words: 6 + (number * 7) % 30)
       }
-      // Each with a bio longer than the header's four lines, so a pushed profile has a "more" too.
+      // Each with a bio longer than the header's four lines, so a pushed profile has a "more" too. All but the last take
+      // zaps.
       let bio = (1...6).map { "Line \($0) of a synthetic author's bio, long enough to wrap." }.joined(separator: "\\n")
       let profiles = (2...13).map { author in
         event(
           author: author, at: start, kind: 0, tags: [],
-          content: #"{"name":"Example Author \#(author)","about":"\#(bio)"}"#)
+          content: author == 13
+            ? #"{"name":"Example Author \#(author)","about":"\#(bio)"}"#
+            : #"{"name":"Example Author \#(author)","about":"\#(bio)","lud16":"author\#(author)@example.com"}"#)
       }
       // Below the newest note and its picture note, so the first author name on screen is a followed author's with a
       // profile: the reposted note's author, whose name the repost draws, has none.
@@ -129,7 +132,8 @@
       let author = 1
       let bio = (1...8).map { "Line \($0) of a synthetic bio that is long enough to wrap." }.joined(separator: "\\n")
       let profile = event(
-        author: author, at: start, kind: 0, tags: [], content: #"{"name":"Example Reader","about":"\#(bio)"}"#)
+        author: author, at: start, kind: 0, tags: [],
+        content: #"{"name":"Example Reader","about":"\#(bio)","lud16":"reader@example.com"}"#)
       let contacts = event(
         author: author, at: start, kind: 3, tags: FixtureData.follows.map { ["p", $0.hex] }, content: "")
       let posts = (0..<accountPosts).map { number in

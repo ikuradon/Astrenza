@@ -132,6 +132,40 @@ struct SyncShellOwnRelaysTests {
     #expect(await bed.state.gaps.isEmpty, "what they do not have is no gap")
   }
 
+  /// What a zap reads: the receiver's newest profile and the relays they read, the receipts under a post, and those in
+  /// Mentions. The other relays have a newer profile and a receipt that the own ones lack.
+  @Test func whatAZapReadsIsReadFromTheOwnRelays() async throws {
+    let (person, post) = (Self.follow.publicKey, try #require(Self.followNotes.first))
+    let mine = Self.stranger.sign(
+      createdAt: Fix.now - 20, kind: 9_735, tags: [["p", Fix.account.publicKey.hex]], content: "")
+    let theirs = Self.stranger.sign(
+      createdAt: Fix.now - 10, kind: 9_735, tags: [["p", person.hex], ["e", post.id.hex]], content: "")
+    let profile = Self.follow.sign(createdAt: Fix.now - 5, kind: 0, content: #"{"lud16":"a@example.com"}"#)
+    let bed = try Self.world(own: [mine])
+    try Self.keep([Self.followList], in: bed)
+    for relay in [Fix.bootA, Fix.bootB, Outbox.index, Fix.relayA, Fix.relayB, Fix.relayC] {
+      bed.network.store([mine, theirs, profile], on: relay)
+    }
+    await Self.start(bed)
+
+    await Self.end(QuerySpec(authors: [person], kinds: [0, 10_002], pages: 1, recordsCoverage: false), in: bed)
+    var receipts = QuerySpec(
+      authors: [], kinds: [9_735], tags: ["e": [post.id.hex]], pages: 1, recordsCoverage: false)
+    receipts.recipients = [person]
+    #expect(await Self.end(receipts, in: bed) == .complete)
+    for relay in Self.readRelays {
+      var mentions = QuerySpec(
+        authors: [], kinds: [1, 6, 7, 9_735], tags: ["p": [Fix.account.publicKey.hex]])
+      mentions.relays = [relay]
+      #expect(await Self.end(mentions, in: bed) == .complete)
+    }
+
+    #expect(Self.opened(bed) == Self.readRelays)
+    #expect(Set(Self.requests(bed).keys) == Self.readRelays)
+    #expect(try bed.store.event(id: mine.id) == mine)
+    #expect(try bed.store.event(id: theirs.id) == nil && bed.store.event(id: profile.id) == nil)
+  }
+
   /// Something new that opens a session and sends a request without knowing of the mode is held all the same, also on a
   /// session that is open for something else.
   @Test func aRequestThatDoesNotKnowTheModeIsHeldToo() async throws {

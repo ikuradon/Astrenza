@@ -87,9 +87,12 @@ final class PostDetailUITests: XCTestCase {
     let app = launch()
     let media = app.buttons["row.media"].firstMatch
     show(media, in: app)
-    // The zap does nothing yet, also not open the post.
+    // This account is read-only, which the zap says.
     let zap = app.buttons.matching(NSPredicate(format: "label == 'Zap'")).firstMatch
     zap.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+    let alert = app.alerts["Read-only account"]
+    XCTAssertTrue(alert.waitForExistence(timeout: 5))
+    alert.buttons["OK"].tap()
     let post = app.descendants(matching: .any)["post.opened"]
     XCTAssertFalse(post.waitForExistence(timeout: 2), "an action button opened the post")
     // Under the avatar, left of the picture.

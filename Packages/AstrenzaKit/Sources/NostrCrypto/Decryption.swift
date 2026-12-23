@@ -72,7 +72,7 @@ extension SecretKey {
 }
 
 /// NIP-04: AES-256-CBC under the unhashed shared x, without authentication.
-enum NIP04 {
+package enum NIP04 {
   static let separator = "?iv="
 
   static func parts(of payload: String) throws(DecryptionError) -> (ciphertext: Data, iv: AES._CBC.IV) {
@@ -91,5 +91,14 @@ enum NIP04 {
     guard let text = try? AES._CBC.decrypt(ciphertext, using: key, iv: iv) else { throw .invalidPadding }
     guard let text = String(validating: text, as: UTF8.self) else { throw .invalidText }
     return text
+  }
+
+  /// For the messages to a wallet that reads nothing newer (`WalletCipher`, decision 0006), and for tests of what older
+  /// clients wrote. Direct messages are never written like this. `iv`: 16 bytes, fresh and random but in a test.
+  package static func encrypt(_ text: String, key: SymmetricKey, iv: Data) throws(EncryptionError) -> String {
+    guard let vector = try? AES._CBC.IV(ivBytes: iv),
+      let ciphertext = try? AES._CBC.encrypt(Data(text.utf8), using: key, iv: vector)
+    else { throw .invalidLength }
+    return ciphertext.base64EncodedString() + separator + iv.base64EncodedString()
   }
 }

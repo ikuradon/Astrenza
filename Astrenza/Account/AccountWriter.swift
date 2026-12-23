@@ -36,6 +36,10 @@ final class AccountWriter {
   private(set) var changingFollow: PublicKey?
   /// The editor of the account's profile is open.
   var isEditingProfile = false
+  /// What the zap sheet is open for.
+  var zapping: ZapSubject?
+  /// The model of the sheet that is open, until it has closed.
+  @ObservationIgnored weak var zapSheet: ZapModel?
   /// What the share sheet is open for.
   var sharing: SharedAddress?
   /// The account's posts no relay took, or not yet, by id: only those a row or a list has something to say about.
@@ -47,6 +51,8 @@ final class AccountWriter {
   @ObservationIgnored let mutes: MuteModel
   /// The account's remote signer, when it has one.
   @ObservationIgnored let remote: RemoteSignerModel
+  /// The account's wallet, and the payments it was asked for.
+  @ObservationIgnored let wallet: WalletModel
   @ObservationIgnored let backend: any AccountBackend
   @ObservationIgnored private(set) var sync: (any AccountSync)?
   @ObservationIgnored private let now: () -> Int64
@@ -73,8 +79,10 @@ final class AccountWriter {
     self.now = now
     let remote = RemoteSignerModel(account: account, backend: backend)
     self.remote = remote
+    wallet = WalletModel(account: account, backend: backend)
     mutes = MuteModel(
       account: account, source: AccountMutes(account: account, backend: backend, remote: remote), now: now)
+    wallet.tells = { [weak self] payment, end in Task { await self?.zapEnded(payment, end) } }
     refreshKey()
   }
 
@@ -84,6 +92,7 @@ final class AccountWriter {
   func attach(_ sync: any AccountSync) async {
     self.sync = sync
     refreshKey()
+    wallet.open()
     await handOverSigner()
   }
 
@@ -241,7 +250,7 @@ final class AccountWriter {
 
   // MARK: - Signing and handing over
 
-  /// The composer, the profile's editor or the share sheet closed.
+  /// The composer, the profile's editor, the zap sheet or the share sheet closed.
   func sheetClosed() {
     if let laterProblem { problem = laterProblem }
     laterProblem = nil
@@ -251,7 +260,8 @@ final class AccountWriter {
   var untold: WriteProblem? { problem ?? laterProblem }
 
   func tell(_ new: WriteProblem) {
-    if composing == nil, sharing == nil, !isEditingProfile { problem = new } else { laterProblem = new }
+    let isSheetOpen = composing != nil || sharing != nil || zapping != nil || zapSheet != nil || isEditingProfile
+    if isSheetOpen { laterProblem = new } else { problem = new }
   }
 
   /// `confirmed`: the user answered a question for it, so it is never dropped without a word while an earlier tap on the

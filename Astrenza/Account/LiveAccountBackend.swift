@@ -37,12 +37,14 @@ final class LiveAccountBackend: AccountBackend {
   private let vaults: any VaultStore
   let connections: any SignerConnectionStore
   let signerEnvironment = SignerEnvironment.live()
+  let zaps: ZapParts
 
   /// `environment`: the sockets and the clocks of the syncs.
   init(
     defaults: UserDefaults = .standard, directory: URL = LiveAccountBackend.defaultDirectory,
     keys: any AccountKeyStore = KeychainKeyStore(),
     connections: any SignerConnectionStore = KeychainSignerConnectionStore(),
+    wallets: any WalletConnectionStore = KeychainWalletConnectionStore(),
     vaults: any VaultStore = KeychainVaultStore(),
     environment: @escaping (GRDBStore) -> SyncEnvironment = { .live(store: $0) },
     paths: any NetworkPathSource = SystemNetworkPathSource()
@@ -52,6 +54,7 @@ final class LiveAccountBackend: AccountBackend {
     self.keys = keys
     self.vaults = vaults
     self.connections = connections
+    zaps = .live(connections: wallets, environment: signerEnvironment)
     self.environment = environment
     self.paths = paths
     removeUnconfirmedStores()
@@ -142,6 +145,7 @@ final class LiveAccountBackend: AccountBackend {
 
   /// The list is what decides: from the moment the account is off it, a crash leaves only files the next launch deletes.
   func removeAccount(_ account: PublicKey) throws(AccountKeyError) {
+    try zaps.connections.remove(for: account)
     try forgetCredentials(of: account)
     let others = accounts.filter { $0 != account }
     if currentAccount == account { currentAccount = nil }
@@ -202,6 +206,8 @@ final class LiveAccountBackend: AccountBackend {
   func mutes(for account: PublicKey) throws -> any DeviceMutes { try store(for: account) }
 
   func mentionMarks(for account: PublicKey) throws -> any MentionMarkStore { try store(for: account) }
+
+  func zapRecords(for account: PublicKey) throws -> any AccountRecords { try store(for: account) }
 
   func messageBox(for account: PublicKey) throws -> MessageBox {
     MessageBox(account: account, store: try store(for: account), vault: try vaults.vault(for: account))

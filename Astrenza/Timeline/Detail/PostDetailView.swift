@@ -81,7 +81,8 @@ struct PostDetailView: View {
           }
         LazyVStack(spacing: 0) {
           opened(thread)
-          PostRepliesHeader(asking: model.asking, unanswered: model.unanswered, isEmpty: thread.replies.isEmpty)
+          PostRepliesHeader(
+            asking: model.asking, unanswered: model.unanswered, isEmpty: thread.replies.isEmpty, zaps: model.zaps)
           ForEach(thread.replies) { reply in
             row(reply)
             Divider()

@@ -70,7 +70,7 @@ row without a post to show (someone who only replies, on "Posts") the last row w
 ### A post in a list
 
 - Avatar, name and time on one line, then the text, media, link card and quote, then the action buttons (reply, repost,
-  react, zap, share; see "Writing").
+  react, zap, share; see "Writing" and "Zaps").
 - Text longer than 10 lines folds at 10 with "Read more". A tap on the text or on "Read more" opens the post's detail;
   nothing expands in the list.
 - The avatar and the name open the profile. A picture opens full screen.
@@ -97,7 +97,7 @@ place of a quote card the quoted post's.
 - The opened post stands out: full text, nothing folded, its media, the exact date and time, and the action buttons.
 - Above it, the posts it replies to, from the start of the conversation. With four or more, the ones furthest away
   collapse into "N earlier posts", which a tap opens.
-- Below it, the replies, oldest first, with replies to replies under the one they answer.
+- Below it, the replies, oldest first, with replies to replies under the one they answer, and what it got in zaps.
 - What the device has shows at once; the relays fill in the rest. A post that cannot be found says so in its place.
 - Any post in it opens its own detail, and any author their profile.
 
@@ -131,8 +131,8 @@ and "With replies". Opened from any avatar or name, and as a tab for the account
     from, it asks the bootstrap relays for it, and for nothing else.
   - A search goes to the relays the user sends it to.
   - Messages come from the relays the account named for them.
-  - A remote signer is met on the relays its address names. A connection that is made here, with the code the signer
-    scans, meets on the first two bootstrap relays.
+  - A signer and a wallet are met on theirs, the relays their address names. A connection to a signer that is made here,
+    with the code it scans, meets on the first two bootstrap relays that are no index relays.
   - **Writing is not reading**: a post goes to the account's write relays, and a reply, a reaction or a message also to
     where its receiver reads. Nobody would see it otherwise. The account's own lists are looked for before they are
     written, as below.
@@ -147,7 +147,8 @@ and "With replies". Opened from any avatar or name, and as a tab for the account
 
 - Where somebody reads or takes messages is asked of the account's own read relays too. When they do not know it, a
   reply goes to the account's write relays alone, also when its text names another relay, and a message is not sent and
-  says why.
+  says why. A zap goes to the address in the profile that this device has or those relays send; without one the sheet
+  says that only they were asked.
 - Before one of the account's own lists changes, its newest version is looked for as without this setting: on the
   account's write relays and the index relays, and a relay list whose relays are gone also on the bootstrap relays. This
   belongs to writing: the changed list goes to the index relays with a newer date, and what another app changed would be
@@ -292,7 +293,7 @@ The first thing after the first release. An account opened with an npub stays re
   hashtags; a longer one is refused and stays in the composer.
 - A reply tells the answered post's author, the people its text names and, up to 50 people in all, those the answered
   post named. A post its author marked as protected (NIP-70) cannot be reposted.
-- A reaction is "+". Zaps stay a button that does nothing.
+- A reaction is "+".
 - Share offers the post's `nostr:` address, on read-only accounts too. The other buttons of a read-only account say that
   it needs its key or a signer.
 - Relays that want to know who is reading or writing (AUTH): the account's own relays are answered without a question,
@@ -461,8 +462,8 @@ The first thing after the first release. An account opened with an npub stays re
 
 ## Mentions
 
-- A tab lists what others wrote to the account or did with its posts, newest first: replies, mentions, quotes, reposts
-  and reactions. It is an ordinary list (see "Every other list").
+- A tab lists what others wrote to the account or did with its posts, newest first: replies, mentions, quotes, reposts,
+  reactions and zaps (see "Zaps"). It is an ordinary list (see "Every other list").
 - Replies, mentions and quotes are full posts with their buttons. A reaction and a repost are each a row of their own,
   never merged: who it was, the heart or the emoji, and the account's post as a small card. A tap opens that post, one
   on the name or the picture the profile.
@@ -580,6 +581,65 @@ The first thing after the first release. An account opened with an npub stays re
   an answer nothing is changed. The app adds up to three.
 - Files, reactions to messages, editing, messages that disappear and notifications are not there yet.
 
+## Zaps
+
+- The bolt on a post, in its long press's menu and on a profile opens a small sheet: 21, 100, 500, 1,000 or 5,000 sats or
+  an amount of one's own, a comment, and Zap. A person without a lightning address in their profile cannot be zapped, and
+  the sheet says so.
+- **Money moves only after a tap on Zap, whose button says the amount and the person.** Never by itself and never twice.
+- With a connected wallet (Nostr Wallet Connect, NIP-47) the app pays. Without one the invoice opens in a wallet app
+  (`lightning:`), or can be copied.
+- The invoice is checked before it is paid or handed over: its amount is the one chosen, it was made for this zap, it has
+  not ended, and it is for the main network.
+- A payment is written down on the device before the wallet is asked. When no answer comes, or the app ended meanwhile,
+  the app says that it does not know, asks the wallet what became of it, and never asks to pay it again.
+- Zaps the account got are in Mentions: who, how much, the comment and the post. A post's detail shows what the post got.
+  Only receipts that hold all of NIP-57's Appendix F count.
+- Settings, "Wallet and zaps": a wallet is connected by pasting its address (`nostr+walletconnect://`), shown with its
+  name and relay, and disconnected. An amount above the limit for one zap, 1,000 sats unless changed, is asked about once
+  more. Payments whose end is not known are listed there.
+- The connection can spend money. It is kept in the device's Keychain like a private key (decision 0006), one per
+  account, and never shown. It goes when the wallet is disconnected or the account removed.
+
+**Chosen here:**
+
+- The bolt opens the sheet for accounts that can write; a read-only one says that it needs its key or a signer. An
+  account cannot zap itself.
+- The sheet asks the relays for the person's newest profile first, for four seconds at most. The address it then shows is
+  the one the money goes to.
+- An amount is a whole number of sats, and what the server of the address takes. "1.000" is not guessed at. A comment has
+  up to 280 characters.
+- Zaps are public: the server of the address writes who, whom, how much and the comment into the receipt. The sheet says
+  so. The receipt goes to up to four relays the person reads and four of the account's own.
+- A tap on Cancel before the wallet was asked ends the zap at once, and nothing is paid. The sheet cannot be pulled down
+  while the invoice is made. Once the wallet was asked the payment goes on without the sheet, and an alert says how it
+  ended, also when that is known only at the next launch.
+- While the end of a payment is not known, the sheet for the same person and post shows it instead of another zap. The
+  wallet is asked again by itself a few times, at the next launch, and when the app comes to the front. "Stop asking about
+  it" takes it off the list, and says to look in the wallet first.
+- "Paid" counts with the payment's preimage, which only whoever got the money can have given. Without it the wallet is
+  asked at once what became of the payment.
+- "Failed" can mean only that a payment took too long, so the wallet is asked once more what became of it. When it does
+  not know, or does not say, the sheet ends with "Your wallet says that this payment failed" and tells the user to look
+  into the wallet; "Zap again" is a tap of its own. The form comes back by itself only when the wallet refused before it
+  paid: not enough in it, the budget used up, not allowed.
+- "Not found" leaves a payment without an answer listed: some wallets find only what was paid to them.
+- The limit is asked about only with a connected wallet; a wallet app asks for itself. It can be set to ask always.
+- A wallet for a test network, or a connection that may not pay, is not connected. What the app may spend in all is the
+  wallet's to limit.
+- Removing the private key of an account leaves its wallet connected.
+- In Mentions a zap is a row like a reaction, with the amount and up to three lines of the comment; one for the person has
+  no card. Zaps are listed once the server of the account's address has said which key signs its receipts. That is asked
+  at a launch, at a pull and for a new profile, and kept.
+- What a post got stands beside "Replies" under it, at one height, so it moves nothing when it comes. The receipts are
+  asked as the replies are, and the server of the author's address only when there are any.
+- Several receipts for one payment are one zap, in Mentions, in its badge and in a post's total.
+- A known limit: a receipt is the word of the address's server. Whoever has an account with the same provider can make it
+  write receipts for sums that this account never got, and NIP-57 has no check against it.
+- One switch in the code (`ZapFeature.isOn`) turns all of it off: the bolt stays, and does nothing.
+- Not part of it: splits (a post that names several receivers pays its author alone), zap goals, private zaps, and a
+  wallet of the app's own.
+
 ## Search and hashtags
 
 - A tab with a field at the top. What is typed decides what happens:
@@ -647,7 +707,7 @@ In this order unless daily use says otherwise. Each starts from a short look at 
 1. **Writing**, above. All of it is there.
 2. **Search, hashtags and tabs the user can reorder**, above.
 3. **Direct messages** (NIP-17), above, with a key or a remote signer: done but for files and reactions. **Zaps** (NIP-57,
-   NIP-47).
+   NIP-47), above: done.
 4. **More sorts of timelines**, see "Timelines": a hashtag, a search, someone else's Home; later a query language and
    columns.
 5. **Ideas to research first:** an image proxy the user can host (compression per network, sizes, blurhash, link

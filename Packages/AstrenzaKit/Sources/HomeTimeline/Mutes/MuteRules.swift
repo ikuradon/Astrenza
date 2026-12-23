@@ -1,4 +1,5 @@
 import NostrKit
+import ZapCore
 
 /// Something the user does not want to read (docs/spec.md, "Mutes"): kept on the device, or read from the account's
 /// NIP-51 mute list.
@@ -62,8 +63,9 @@ public struct MuteRules: Sendable {
   /// The ids of the muted ones. A repost (kind 6) counts as muted for who reposted, for the author and the post it
   /// names, never for the content it carries: whoever draws it asks about the stored post as well. Events of the account
   /// itself are never muted, except a repost of something muted. A reaction (kind 7) is muted for who reacted and for the
-  /// conversation of the post it names, when that is among the events, never for its emoji. Nothing else is: a muted
-  /// person's profile and deletions still count.
+  /// conversation of the post it names, when that is among the events, never for its emoji. A zap (kind 9735) is muted
+  /// like one, for who sent it, and for its comment. Nothing else is: a muted person's profile and deletions still
+  /// count.
   public func muted(among events: [Event]) -> Set<EventID> {
     var muted: Set<EventID> = []
     var read: [Event] = []
@@ -71,11 +73,14 @@ public struct MuteRules: Sendable {
       if let repost = Repost(event: event) {
         if isMuted(repost, by: event.pubkey) { muted.insert(event.id) }
       } else if event.kind == 7, event.pubkey != account {
-        if isMuted(reaction: event, among: events) { muted.insert(event.id) }
+        if isMuted(event.pubkey, for: event, among: events) { muted.insert(event.id) }
       } else if event.kind == 1, event.pubkey != account {
         if isMutedUnread(event) { muted.insert(event.id) } else { read.append(event) }
       }
     }
+    let zaps = events.filter { $0.kind == ZapReceipt.kind }.compactMap(Self.words(ofZap:))
+    muted.formUnion(zaps.filter { isMuted($0.pubkey, for: $0, among: events) }.map(\.id))
+    read += zaps.filter { !muted.contains($0.id) }
     if !words.isEmpty || !hashtags.isEmpty { muted.formUnion(read.filter(mentionsMuted).map(\.id)) }
     for pattern in patterns { muted.formUnion(Self.found(pattern, in: read)) }
     return muted
@@ -88,8 +93,18 @@ public struct MuteRules: Sendable {
       events.lazy.filter { $0.kind == 6 && isAboutMutedConversation($0, among: events) }.map(\.id))
   }
 
-  private func isMuted(reaction: Event, among events: [Event]) -> Bool {
-    people.contains(reaction.pubkey) || isAboutMutedConversation(reaction, among: events)
+  /// What a zap says, as an event of who sent it: its words are theirs, inside the receipt a server wrote. The tags stay:
+  /// they name the post.
+  private static func words(ofZap receipt: Event) -> Event? {
+    ZapReceipt(receipt).map {
+      Event(
+        id: receipt.id, pubkey: $0.sender, createdAt: receipt.createdAt, kind: receipt.kind, tags: receipt.tags,
+        content: $0.comment, sig: receipt.sig)
+    }
+  }
+
+  private func isMuted(_ person: PublicKey, for activity: Event, among events: [Event]) -> Bool {
+    people.contains(person) || isAboutMutedConversation(activity, among: events)
   }
 
   private func isAboutMutedConversation(_ activity: Event, among events: [Event]) -> Bool {

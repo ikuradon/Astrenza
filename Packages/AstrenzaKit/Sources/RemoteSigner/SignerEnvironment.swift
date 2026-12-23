@@ -67,7 +67,7 @@ public struct NoBackgroundTime: BackgroundTime {
       let done = DispatchSemaphore(value: 0)
       // The time lasts as long as the block runs, on a queue of the system's own. When the time is up the system calls
       // the block once more, beside the one that waits.
-      ProcessInfo.processInfo.performExpiringActivity(withReason: "Waiting for the remote signer") { isExpired in
+      ProcessInfo.processInfo.performExpiringActivity(withReason: "Waiting for a signer or a wallet") { isExpired in
         if isExpired { expired() } else { done.wait() }
       }
       return { done.signal() }
