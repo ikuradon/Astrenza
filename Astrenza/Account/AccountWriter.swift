@@ -187,10 +187,10 @@ final class AccountWriter {
     await sync?.retry(id)
   }
 
-  /// Takes back something no relay took. One that a relay may hold without having said so needs a deletion request, or
-  /// it could come back; a deletion cannot be deleted.
+  /// Takes back something no relay took. A post, repost or reaction that a relay may hold without having said so needs a
+  /// deletion request, or it could come back. Nothing else does: deleting a list would delete all of it.
   func discard(_ id: EventID) async {
-    if canWrite, let item = unsent[id], item.mayBeHeld, item.kind != 5 { return await delete(id) }
+    if canWrite, let item = unsent[id], item.mayBeHeld, [1, 6, 7, 16].contains(item.kind) { return await delete(id) }
     await sync?.discard(id)
   }
 
