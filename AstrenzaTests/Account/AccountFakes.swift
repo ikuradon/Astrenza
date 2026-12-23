@@ -128,6 +128,8 @@ actor FakeSync: AccountSync {
   var otherAnswers: [QueryAnswer] = []
   /// What a relay holds: a posts query by tags brings what matches it of these, instead of the next answer.
   var relayPosts: [Event]?
+  /// How the next posts queries by tags end; none left: complete.
+  var tagEnds: [QueryEnd] = []
   /// The queries asked, in order.
   private(set) var queries: [(spec: QuerySpec, readsLocal: Bool)] = []
   /// What `queryCoverage` answers; when a silent relay is left out, `coveredByTheOthers` if set.
@@ -164,7 +166,9 @@ actor FakeSync: AccountSync {
     let posts = spec.kinds.contains(1)
     var answer = QueryAnswer()
     if posts, let relayPosts, !spec.tags.isEmpty {
-      answer.events = relayPosts.filter(Filter(kinds: spec.kinds, tagValues: spec.tags).matches)
+      let filter = Filter(kinds: spec.kinds, tagValues: spec.tags, since: spec.since, until: spec.until)
+      answer.events = relayPosts.filter(filter.matches)
+      if !tagEnds.isEmpty { answer.end = tagEnds.removeFirst() }
     } else if posts, !postAnswers.isEmpty {
       answer = postAnswers.removeFirst()
     }

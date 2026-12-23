@@ -10,7 +10,8 @@ import TimelineSpikeKit
 /// block (`HomePostBlock`), or a repost's strip above the block of the note it reposts, or above a placeholder of a fixed
 /// height until that note is stored (`HomeRepostPlaceholder`). The note's arrival, and its deletion after it showed, are
 /// declared height changes of the row (`HomeRowLayout.repost`). A muted post is one line (`HomeMutedRow`), or dims at the
-/// height it has when it was muted after it showed.
+/// height it has when it was muted after it showed. In Mentions a reaction and a repost have a row of their own
+/// (`HomeActivityRow`).
 struct HomePostRowContent: View {
   let post: HomePost
 
@@ -23,7 +24,9 @@ struct HomePostRowContent: View {
   }
 
   @ViewBuilder private var content: some View {
-    if case .repost(_, let targetAuthor, let target) = post.body {
+    if let activity = post.activity {
+      HomeActivityRow(post: post, activity: activity)
+    } else if case .repost(_, let targetAuthor, let target) = post.body {
       VStack(alignment: .leading, spacing: TimelineLayoutPolicy.repostStripSpacing) {
         HomeRepostStrip(post: post)
         if let target {
@@ -217,8 +220,8 @@ struct HomePostBody: View {
   var body: some View {
     VStack(alignment: .leading, spacing: 8) {
       switch post.body {
-      case .repost:
-        // A repost's row draws its strip and the note it reposts (`HomePostRowContent`), never a body of its own.
+      case .repost, .activity:
+        // Their rows draw a strip or a sign and the note it is about (`HomePostRowContent`), never a body of their own.
         EmptyView()
       case .text, .media:
         if post.isCovered {

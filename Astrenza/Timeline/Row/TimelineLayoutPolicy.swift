@@ -38,6 +38,15 @@ enum TimelineLayoutPolicy {
   /// The trailing slot of a quote's small card or a repost's placeholder, reserved in every state for the load button
   /// of mobile data mode (decision 0002, "Resolvers"), so the status line keeps its width.
   static let noteCardButtonSlotWidth: CGFloat = 28
+  /// The row of a reaction or a repost in Mentions: the line with who did it, beside the sign in the avatar's column,
+  /// and the card of the account's post. Both have one height in every state, the card room for two lines of text, so
+  /// nothing that loads changes the row's height.
+  static let activityLineHeight: CGFloat = 26
+  static let activityAvatarSize: CGFloat = 24
+  static let activitySignSize: CGFloat = 20
+  static let activityCardHeight: CGFloat = 44
+  static let activityCardInset: CGFloat = 3
+  static let activityCardLines = 2
   static let actionBarHeight: CGFloat = 28
   static let gapRowHeight: CGFloat = 48
   /// A home gap row (UX-3): its range line and a line reserved for why its last load failed.

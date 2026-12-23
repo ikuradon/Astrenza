@@ -25,6 +25,7 @@ extension FakeSync {
   func setPostAnswers(_ answers: [QueryAnswer]) { postAnswers = answers }
   func setOtherAnswers(_ answers: [QueryAnswer]) { otherAnswers = answers }
   func setRelayPosts(_ posts: [Event]) { relayPosts = posts }
+  func setTagEnds(_ ends: [QueryEnd]) { tagEnds = ends }
   func setCovered(_ ranges: [ClosedRange<Int64>]) { covered = ranges }
   func setCoveredByTheOthers(_ ranges: [ClosedRange<Int64>]) { coveredByTheOthers = ranges }
 }
