@@ -80,6 +80,7 @@ public struct CoverageSnapshot: Hashable, Sendable {
 /// plan unrouted it as `unreachable`) until a relay that reads it connects again (`SyncMachine.listedUnreachable`), not
 /// when a cooldown ends, so its rows do not leave and come back with every retry: its missing ranges are kept apart
 /// (`unreachable`), for the rows that leave because of it. A relay that is down but not degraded keeps its authors' gaps.
+/// The account's own posts, read beside the follows' (`OutboxPlan.ownAuthor`), make no gap either.
 public struct GapReport: Hashable, Sendable {
   /// Authors with missing ranges in the window, merged and sorted.
   public var missing: [PublicKey: [ClosedRange<Int64>]] = [:]

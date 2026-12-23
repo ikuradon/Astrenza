@@ -26,7 +26,7 @@ protocol AccountSync: AnyObject, Sendable {
   /// The next slice of time at Home's end (decision 0002, "End slices"): what the relays hold of it is stored before it
   /// returns. `below`: the lowest post shown, for the count of posts it brought; nil counts all of the slice.
   func loadOlder(through: Int64, span: Int64, tapped: Bool, below: TimelineCursor?) async -> EndSliceResult
-  /// The home timeline's authors (the follows discovery found), once discovery finished.
+  /// The home timeline's authors (the follows discovery found, and the account itself), once discovery finished.
   func homeAuthors() async -> [PublicKey]?
   /// The resolvers' kind 0 lookup (decision 0002, "Resolvers"): asks the open relays for these authors' profiles, and
   /// returns the authors whose profile the store holds once it ended.

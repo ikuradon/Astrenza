@@ -55,6 +55,12 @@ extension HomeTimelineSource {
     return post.order
   }
 
+  /// Whether the account wrote the post a row shows.
+  func wroteRow(_ id: TimelineRowID) -> Bool {
+    guard let account, case .post(let post) = modelsByID[id]?.content else { return false }
+    return post.author == account
+  }
+
   func resolve(_ id: EventID, _ builder: inout HomeBatchBuilder) {
     let rowID = Self.rowID(id)
     guard let model = modelsByID[rowID], let post = materializer.post(id) else { return }

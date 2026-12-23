@@ -1,3 +1,4 @@
+import DebugTimelineWorld
 import NostrKit
 import RelayPool
 import Sync
@@ -39,6 +40,40 @@ struct AccountSessionTests {
     #expect(await sync.count("startHome") == 0)
     await session.startHome()
     #expect(await sync.count("startHome") == 1)
+  }
+
+  /// The action buttons show what the account did before this launch and what the sync stores while it runs, also after
+  /// a restart with new settings.
+  @Test func theActionButtonsFollowTheAccountsOwnEvents() async throws {
+    let me = TestSigner(label: "session-own")
+    let posts = (0..<3).map { TestSigner(label: "session-other").sign(createdAt: $0, kind: 1, content: "post") }
+    func like(_ post: Event) -> Event {
+      me.sign(createdAt: 100, kind: 7, tags: [["e", post.id.hex]], content: "+")
+    }
+    let store = RecordingStore([like(posts[0])])
+    backend.timelineStore = store
+    let session = try AccountSession(account: me.publicKey, backend: backend)
+    await session.start()
+    let own = session.ownActivity
+    #expect(!own.isReacted(posts[0].id))
+    let first = try #require(backend.lastSync)
+    await first.finishDiscovery(account: me.publicKey)
+    await session.startHome()
+    await eventually { own.isReacted(posts[0].id) }
+    await first.store([like(posts[1])])
+    await eventually { own.isReacted(posts[1].id) }
+    #expect(store.reads.allSatisfy { !$0.onMain }, "the account's events were read on the main thread")
+
+    var settings = session.settings
+    settings.mode = .ownRelays
+    try await session.apply(settings)
+    let second = try #require(backend.lastSync)
+    #expect(second !== first)
+    await second.finishDiscovery(account: me.publicKey)
+    await eventually { await second.count("startHome") == 1 }
+    await second.store([like(posts[2])])
+    await eventually { own.isReacted(posts[2].id) }
+    #expect(own.isReacted(posts[1].id), "the restart forgot a reaction")
   }
 
   @Test func automaticMobileDataFollowsThePath() async throws {

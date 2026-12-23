@@ -807,7 +807,8 @@ Also adopted for the timeline: resolves (profiles, quotes, emoji), not only meas
   The span's posts newer than the marker are unread too, counted in the store (a capped count, read again after every
   load of the span, every batch or deletion that touches it and every move of the marker across it; never incremented,
   since a post stored between a read's page and its count would count twice): all of them while the marker is below
-  the span, those newer than it while it is inside it, none once it is above it.
+  the span, those newer than it while it is inside it, none once it is above it. The account's own posts are left out
+  ("Own posts in Home").
   Passing the scan row reads none of the posts behind it. When the marker moves across the span, from below its upper
   edge (the top stretch's lower edge) to at or above it, the **unread range** begins: the posts strictly between the
   marker's old place and that edge, older than the marker and never shown at the top of the list. A post of the range
@@ -2267,7 +2268,8 @@ for an account without a usable stored result.
   source. The entry screen's discovery, a launch's without a usable snapshot and a background one save it; a
   background discovery cut short does not (below).
 - **Loading it.** A snapshot is used only when it decodes, has this format version and this account, and is well formed
-  (valid keys, no follow listed twice, one route per follow and none for an author not followed, known sources).
+  (valid keys, no follow listed twice, one route per follow and none for an author neither followed nor the account,
+  known sources).
   Anything else makes it unusable, which is the same as having none: discovery runs first, with the loading card, and
   diagnostics say why. Relays are loaded through today's rules, as discovery would take them: a relay that is not a
   valid relay URL, fails `RouteDiscovery.usableRelay` or is an index relay is dropped, and a route left with no relay,
@@ -2358,6 +2360,42 @@ for an account without a usable stored result.
   Each session has one sync, and a restart's new sync starts its own count of follow changes, so the latest wins.
   Relay diagnostics say when the result in use is the stored one and when discovery runs again behind it, without any
   change to Home's layout.
+
+### Own posts in Home
+
+- **Who Home shows.** `DiscoveryResult.homeAuthors` is the follows and the account itself. The timeline, its store reads,
+  the count of a slice's posts and the refresh all take it, so an own reply shows like everyone's. The follow list itself
+  (`follows`) stays as published: the follow count, the share covered, the people without a relay, the route sources and
+  the relays' author counts never include the account, unless it follows itself.
+- **Reading them.** Discovery keeps a route for the account too, from its own relay list (its write relays), else by the
+  steps a follow gets. The planner reads the account as `OutboxPlan.ownAuthor`, beside the follows: it takes part in the
+  cover, and one relay it writes to is chosen before the outbox cover when none is chosen yet and two slots are left.
+  Alone on its relays it would lose every comparison of a full budget, and what it wrote with another client would never
+  arrive. An account that follows itself is a plain follow.
+- **No gap marker, no other end of Home.** The gap report runs over the follows, so the account's missing time makes no
+  gap row, and it does not move the home floor; with no follow at all the floor is the window's start. After the update
+  that brought own posts, an installation holds no coverage of the account, or, from its Profile tab, coverage weeks
+  deep with holes: either would have drawn a marker over a list that is complete for everyone else. Its missing time is
+  still paged by every resume, gap load, backfill and end slice, which work from the relays' authors and the coverage.
+- **An older snapshot.** One saved without the account's route stays usable: the launch is as fast as before, stored own
+  posts show at once, and the background discovery adds the route, a change of routes only (no new timeline). A new
+  contact list that only adds or drops the account itself changes no author of Home and rebuilds nothing.
+- **Unread.** Own posts are left out of the pill's count wherever a post can be: the rows, the posts a momentum holds,
+  the span and the unread range (their store counts filter the account out). They stay in the span's total, which says
+  whether posts are left behind the scan row.
+- **Placement.** An own post is an ordinary top insert: above the post being read, which does not move, and at the top
+  the list follows it.
+- **Deletion.** The account's own deletion is a user action, so the removal of a row the account wrote does not wait for
+  it to leave the screen (`TimelineChangeOwner`, `asked`); the momentum hold still applies. Other people's deletions wait
+  under R11 as before. A profile does the same, and an open conversation is read again on any deletion that names one
+  of its posts.
+- **What the account did.** `OwnActivity` answers whether the account reacted to and reposted a post, from its stored
+  kinds 5, 6, 7 and 16, in any order. `OwnActivityModel` holds it for one account session, for every list. A view reads
+  the marks of its own post, an observable object per post: with one observed dictionary, a tap on one heart would draw
+  every row of the list again. Retention keeps all events of the account, whatever policy is asked for.
+- **Known limits.** Home fetches kinds 1, 5 and 6, so a reaction or a generic repost (kind 16) made with another client
+  does not fill a button. Own posts of a stretch loaded before this change are not asked for again; the Profile tab
+  brings them. A stretch a relay did not give for the account alone is marked nowhere.
 
 ### Assumptions made for M2b
 

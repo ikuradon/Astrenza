@@ -131,7 +131,7 @@ extension Sync {
       await closeSession(relay)
     }
     for relay in plan.relays {
-      updateRelay(relay) { $0.authors = plan.authorsByRelay[relay]?.count ?? 0 }
+      updateRelay(relay) { $0.authors = plan.authorsByRelay[relay]?.count { $0 != plan.ownAuthor } ?? 0 }
       _ = await ensureHomeSession(relay, role: sessions[relay] ?? role(of: relay))
     }
   }
@@ -201,7 +201,10 @@ extension Sync {
     inbox.removeAll(where: \.isCoverageRecorded)
     for case .sync(let input) in queued { await feedSync(input) }
     guard let machine else { return }
-    let policy = retentionPolicy ?? RetentionPolicy(before: Int64.min, accounts: [account])
+    var policy = retentionPolicy ?? RetentionPolicy(before: Int64.min, accounts: [])
+    // Whatever the policy names, the account keeps what it wrote, and the reactions, reposts and deletions its screens
+    // show as its own (`OwnActivity`).
+    policy.accounts.insert(account)
     let relays = Set(machine.routes.values.flatMap(\.relays)).union(machine.ownReadRelays).union(machine.plan.relays)
     let outcome: StoreWriter.EvictionOutcome
     do {

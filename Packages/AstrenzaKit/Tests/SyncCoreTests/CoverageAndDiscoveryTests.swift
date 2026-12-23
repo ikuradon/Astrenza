@@ -137,6 +137,9 @@ struct CoverageAndDiscoveryTests {
     let result = try #require(run.result)
     #expect(result.follows == follows)
     #expect(result.ownReadRelays == ["wss://own-read.example"])
+    // Home shows the account's own posts too, read where it writes; the follow list stays as published.
+    #expect(result.homeAuthors == follows + [account.publicKey])
+    #expect(result.routes[account.publicKey]?.relays == ["wss://own-write.example"])
     #expect(result.routes[followA.publicKey]?.source == .relayList)
     #expect(result.routes[followB.publicKey]?.source == .contactList)
     #expect(

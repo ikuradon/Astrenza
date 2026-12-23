@@ -42,16 +42,18 @@ extension HomeSourceHost {
 /// The sources the tests build, on a host whose frames never tick by themselves: the tests tick them.
 extension HomeTimelineSource {
   convenience init(
-    authors: Set<PublicKey>, diagnosticsName: String = "home", rowCap: Int = HomeMaterializer.defaultRowCap,
-    mutant: HomeTimelineMutant? = nil
+    authors: Set<PublicKey>, account: PublicKey? = nil, diagnosticsName: String = "home",
+    rowCap: Int = HomeMaterializer.defaultRowCap, mutant: HomeTimelineMutant? = nil
   ) {
-    self.init(authors: authors, diagnosticsName: diagnosticsName, rowCap: rowCap, mutant: mutant, host: .manual())
+    self.init(
+      authors: authors, account: account, diagnosticsName: diagnosticsName, rowCap: rowCap, mutant: mutant,
+      host: .manual())
   }
 
   convenience init(
-    profile header: ProfileHeader, tab: ProfileListTab, mutant: HomeTimelineMutant? = nil
+    profile header: ProfileHeader, tab: ProfileListTab, account: PublicKey? = nil, mutant: HomeTimelineMutant? = nil
   ) {
-    self.init(profile: header, tab: tab, mutant: mutant, host: .manual())
+    self.init(profile: header, tab: tab, account: account, mutant: mutant, host: .manual())
   }
 }
 

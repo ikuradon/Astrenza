@@ -93,7 +93,7 @@ struct SyncShellRefreshTests {
     #expect(await bed.sync.homeAuthors() == nil)
     await bed.sync.discover()
     await bed.settle()
-    #expect(await bed.sync.homeAuthors().map(Set.init) == Set(Fix.authors.map(\.publicKey)))
+    #expect(await bed.sync.homeAuthors().map(Set.init) == Set((Fix.authors + [Fix.account]).map(\.publicKey)))
   }
 
   /// Refresh marks are numbered over the sync's life, so a timeline waits for its own: a pull

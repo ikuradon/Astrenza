@@ -17,13 +17,14 @@ import TimelineRows
 ///   when the end row is the anchor the post above it stays.
 extension HomeTimelineSource {
   /// A profile list of `header`'s author: its header first, its end row last, the replies left out unless `tab` lists
-  /// them.
+  /// them. `account`: the account that reads it.
   public convenience init(
-    profile header: ProfileHeader, tab: ProfileListTab, mutant: HomeTimelineMutant? = nil, host: HomeSourceHost
+    profile header: ProfileHeader, tab: ProfileListTab, account: PublicKey? = nil, mutant: HomeTimelineMutant? = nil,
+    host: HomeSourceHost
   ) {
     self.init(
       materializer: HomeMaterializer(authors: [header.author], rowCap: .max, includesReplies: tab.includesReplies),
-      updates: .bounded, screen: TimelineScreen(countsUnread: false),
+      updates: .bounded, screen: TimelineScreen(countsUnread: false), account: account,
       profile: ProfileListState(row: ProfileHeaderRow(header: header, tab: tab)), diagnosticsName: "profile",
       mutant: mutant, host: host)
   }

@@ -57,6 +57,26 @@ struct SyncShellTests {
     #expect(await bed.state.discovery.account?.routeSources[.nip05] == nil)
   }
 
+  /// The account's own posts, which it does not follow, come from the relay it writes to; what the screens show of the
+  /// follows stays theirs.
+  @Test func theAccountsOwnPostsComeFromItsWriteRelay() async throws {
+    let account = Fix.account
+    let bed = try SyncWorld.make()
+    let posts = Fix.notes(account, count: 2)
+    bed.network.store(posts, on: Fix.own)
+    await bed.discoverAndStart()
+    let state = await bed.state
+    #expect(state.discovery.account?.followCount == 4)
+    #expect(state.discovery.account?.routeSources == [.relayList: 1, .contactList: 1, .nip05: 1, .bootstrap: 1])
+    #expect(state.plan?.coveredShare == 1 && state.plan?.unrouted.isEmpty == true)
+    #expect(state.relays[Fix.own]?.authors == 0, "the diagnostics count follows")
+    let filter = Filter(authors: [account.publicKey], kinds: [1])
+    #expect(Set(try bed.store.events(matching: filter).map(\.id)) == Set(posts.map(\.id)))
+    let later = account.sign(createdAt: Fix.now, kind: 1, content: "written with another client")
+    await bed.publish(later, on: Fix.own)
+    #expect(try bed.store.event(id: later.id) != nil, "the stream does not read the account")
+  }
+
   @Test func theHomeSyncPlansResumesAndStreamsEveryRelay() async throws {
     let notes = [0: Fix.notes(Fix.authors[0], count: 2), 3: Fix.notes(Fix.authors[3], count: 2)]
     let bed = try SyncWorld.make(notes: notes)

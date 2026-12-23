@@ -47,6 +47,8 @@ public struct TimelineHeldItem<Work: TimelineHeldWork> {
 public struct WaitingLateChange<Change: TimelineLateChange> {
   let change: Change
   let request: Int?
+  /// The user asked for it: it applies on screen too.
+  let asked: Bool
   let position: TimelineLatePosition
 }
 
@@ -69,7 +71,8 @@ public enum TimelineAuthorIdentity: Hashable, Sendable {
 /// Rule R11: a late insert or removal whose position is off screen applies at once; one whose position is on screen,
 /// including between a partly visible top row and the anchor, waits until it is off screen or the user asks to see
 /// what waits (`showWaitingChanges()`: the pill's tap, pull-to-refresh). While the list decelerates every late change
-/// waits; without a list they apply at once. A change whose row is gone is dropped, unless a top insert or gap load
+/// waits; without a list they apply at once. One the user asked for (`asked`: the deletion of a post of their own) only
+/// waits for a deceleration. A change whose row is gone is dropped, unless a top insert or gap load
 /// that may create its row is still pending (it is judged after that batch).
 @MainActor @Observable
 public final class TimelineChangeOwner<Work: TimelineHeldWork, Late: TimelineLateChange> {
@@ -166,10 +169,10 @@ public final class TimelineChangeOwner<Work: TimelineHeldWork, Late: TimelineLat
     showsWaitingRequested = true
   }
 
-  /// Queues a late change in arrival order; it is first judged in the same tick.
-  public func waitLate(_ change: Late, request: Int?, time: Double) {
+  /// Queues a late change in arrival order; it is first judged in the same tick. `asked`: the user asked for it.
+  public func waitLate(_ change: Late, request: Int?, asked: Bool = false, time: Double) {
     guard let position = change.latePosition else { return }
-    waitingLate.append(WaitingLateChange(change: change, request: request, position: position))
+    waitingLate.append(WaitingLateChange(change: change, request: request, asked: asked, position: position))
     lateLog.queued(request: request, position: position, time: time)
     updateWaitingLateCount()
   }
@@ -201,7 +204,7 @@ public final class TimelineChangeOwner<Work: TimelineHeldWork, Late: TimelineLat
         continue
       }
       let onScreen = hold?.isOnScreen(change.position) ?? false
-      if onScreen && !shown {
+      if onScreen && !shown && !change.asked {
         lateLog.waited(request: change.request)
         waiting.append(change)
         continue
@@ -222,7 +225,8 @@ public final class TimelineChangeOwner<Work: TimelineHeldWork, Late: TimelineLat
     lateRetargets[removed] = .some(replacement)
     waitingLate = waitingLate.map { waiting in
       guard let change = waiting.change.retargeted(below: removed, to: replacement) else { return waiting }
-      return WaitingLateChange(change: change, request: waiting.request, position: change.latePosition ?? .top)
+      return WaitingLateChange(
+        change: change, request: waiting.request, asked: waiting.asked, position: change.latePosition ?? .top)
     }
   }
 
@@ -247,7 +251,8 @@ public final class TimelineChangeOwner<Work: TimelineHeldWork, Late: TimelineLat
         lateLog.ended(request: waiting.request, reason: reason, time: time)
         return nil
       }
-      return WaitingLateChange(change: change, request: waiting.request, position: change.latePosition ?? .top)
+      return WaitingLateChange(
+        change: change, request: waiting.request, asked: waiting.asked, position: change.latePosition ?? .top)
     }
     updateWaitingLateCount()
   }
