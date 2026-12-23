@@ -11,7 +11,7 @@ building, open to change).
 ## First release: the owner reads with it every day
 
 Read-only: an npub or a NIP-05 address opens an account, no key is asked for. It is done when Home, a post's detail and
-a profile all work on real relays on the owner's iPhone. Action buttons are there and do nothing yet.
+a profile all work on real relays on the owner's iPhone.
 
 ### Home
 
@@ -52,6 +52,9 @@ Pull to refresh fetches the newest posts and keeps the place.
   older posts stand below it; until then the last row says that some relays did not answer.
 - Posts of one person that the device holds from much further back (a visited profile) appear only when the list has come
   down to their time, so Home never shows one person's past as everybody's.
+- The account's own posts, replies and reposts are in Home like those of the people it follows, whether or not it
+  follows itself, also what it wrote with another app. They never count as unread, a stretch where only they are missing
+  gets no gap marker, and a post the account deletes leaves at once, also while it is on screen.
 
 ### Every other list
 
@@ -66,7 +69,7 @@ row without a post to show (someone who only replies, on "Posts") the last row w
 ### A post in a list
 
 - Avatar, name and time on one line, then the text, media, link card and quote, then the action buttons (reply, repost,
-  react, zap, share), which do nothing yet.
+  react, zap, share; see "Writing").
 - Text longer than 10 lines folds at 10 with "Read more". A tap on the text or on "Read more" opens the post's detail;
   nothing expands in the list.
 - The avatar and the name open the profile. A picture opens full screen.
@@ -116,13 +119,80 @@ and "With replies". Opened from any avatar or name, and as a tab for the account
 - On mobile data, pictures not stored yet load on a tap.
 - Tabs: Home, Profile, Settings. Settings show the relays' state and the people whose posts cannot be read.
 
+## Writing
+
+The first part of what comes after the first release. An account opened with an npub stays read-only.
+
+### Signing in
+
+- The entry field also takes an `nsec`; the account it belongs to opens and can write. Settings let a read-only account
+  add its key, and remove it again.
+- The key is kept in the device's Keychain, never synchronised, never shown, logged, copied or put into the store. It is
+  read only while something is signed.
+
+**Chosen here:**
+
+- A whole private key leaves the entry field at once: the screen then says that one was entered, for which account, with a
+  button to forget it. While it is typed, or when it is damaged, dots stand for it. It is saved only when the account is
+  confirmed, and another entry drops it. When the Keychain refuses it, the account can still be opened read-only.
+- "Use another account" leaves the account's posts and its key on the device: opened again, with its npub too, it can
+  write. Only "Remove private key" in Settings, after a question, deletes the key.
+
+### Posting
+
+| # | Behaviour |
+| --- | --- |
+| W1 | **A button on Home opens the composer**: a sheet with the text, the account's avatar, and Post. An empty text cannot be posted. |
+| W2 | **Reply** opens it with the answered post above the text. The people of the conversation are told (`p` tags), and the reply names its root and its parent (NIP-10). |
+| W3 | **The heart reacts at once** and fills; a second tap takes the reaction back. |
+| W4 | **Repost** asks once ("Repost"), then shows as done; a tap on it again offers to take it back. |
+| W5 | **A post of one's own can be deleted**, after a question. It leaves every list at once. |
+| W6 | **What was written shows at once** and is sent in the background, also after a relaunch, until a relay took it. A post no relay took says so, with Try again and Discard. |
+| W7 | **Nothing written is lost.** Closing the composer with a text keeps it as the draft of that place (a new post, or a reply to that post). |
+
+**Chosen here:**
+
+- A post goes to the account's own write relays; a reply, a reaction, a repost and a delete also to two read relays of
+  each person they are for, twenty relays in all at most. Without a relay list of its own, the account cannot write yet,
+  and the app says so.
+- A post counts as sent once one relay took it; the others are tried for three days. It is sent while the app is open;
+  what is left goes on at the next launch.
+- A post says that no relay took it once every relay refused it for good, or after three days.
+- Deleting a post that no relay can have yet takes it back: nothing is sent.
+- The heart and the repost button show the tap at once. When it could not be carried out they go back, and the app says
+  why.
+- A post of one's own has a menu with "Delete post" where the others have the zap.
+- A post of one's own that no relay has after five seconds shows a small clock beside that menu. One no relay took says
+  "Not sent" in place of the buttons, and Discard asks first, because the text is lost with it.
+- Settings list everything no relay took, reactions, reposts and deletions too, with what the relay said, Try again and
+  Discard. The Settings tab shows how many there are. Discarding a deletion asks too: what it deleted comes back.
+  Discarding something a relay may have without having said so sends a deletion request.
+- A post deleted with another app is not sent any more to the relays that did not have it yet.
+- The button that opens the composer is a round one at the bottom right of Home, and only there. On a read-only account it
+  says what is missing and leads to Settings.
+- A draft is kept when the composer closes, when the app leaves the screen, and at every pause in the writing, so a crash
+  loses little. A post that failed leaves the composer open with its text and the reason. A private key in the text is
+  left out of the draft.
+- Home goes on behind the composer: one that followed the newest post still does, and shows the new post at once.
+- A reply shows up to five lines of the post it answers, or its content warning, and the name of its author.
+- Hashtags and mentions in a text get their tags, a mention tells the person. A text that holds a private key is refused.
+- A text is posted as written, up to 16,384 bytes (about 5,400 Japanese characters) and 500 links, mentions and
+  hashtags; a longer one is refused and stays in the composer.
+- A reply tells the answered post's author, the people its text names and, up to 50 people in all, those the answered
+  post named. A post its author marked as protected (NIP-70) cannot be reposted.
+- A reaction is "+". Zaps stay a button that does nothing.
+- Share offers the post's `nostr:` address, on read-only accounts too. The other buttons of a read-only account say that
+  it needs its key.
+- Relays that want to know who is reading or writing (AUTH): the account's own relays are answered without a question,
+  a relay Home reads from after asking once, and any other relay never, without a question. The answer is kept, a no as
+  well: posts that relay shows only after AUTH are then read from other relays, or their authors are listed in Settings.
+  The question is a banner at the bottom of Home, one relay at a time, and waits as long as it takes.
+
 ## After the first release
 
 In this order unless daily use says otherwise. Each starts from a short look at what the owner wants then.
 
-1. **Writing:** post, reply, repost, quote, react, delete, follow. Swipe left or right on a post, long press for quick
-   actions. The composer uses the same text parser as the timeline. Signing stays off until the "M3 entry blockers" in
-   decision 0002 are fixed.
+1. **Writing**, below: post, reply, react, repost, delete first; then quote, follow, swipes and long press.
 2. **Mutes:** people, words, hashtags, regular expressions, timed. Kept on the device, public and private NIP-51 lists
    read.
 3. **Several accounts** with fast switching; tabs the user can reorder (Mentions, DMs and Search join them).

@@ -57,11 +57,15 @@ public actor RelayPool {
   /// Assumed until `follow(lifecycle:)` gives the app's state (or `setForeground` is called).
   var foreground = true
   var path = NetworkPathStatus(available: true)
-  /// Signers by account. Internal: no production signer exists in M2b, and none may be wired before the M3 AUTH gate
-  /// (decision 0002, "M3 entry blockers for signing"). Only tests attach one, through `@testable import`.
+  /// Signers by account (`setSigner`). The app sets none before an independent check of the AUTH machine found nothing
+  /// blocking (decision 0002, "M3 entry blockers for signing").
   var signers: [PublicKey: AttachedSigner] = [:]
   var signerGenerations = 0
+  /// Each account's own relays (`setOwnRelays`).
+  var ownRelays: [PublicKey: Set<RelayURL>] = [:]
   var questions = AuthQuestionBook()
+  /// The AUTH answers given in this run: newer than the one a caller of `openSession` read before.
+  var authAnswers: [SessionKey: GivenAuthAnswer] = [:]
   var queue: [QueuedInput] = []
   var feeding = false
   var incarnations = 0
@@ -93,8 +97,9 @@ public actor RelayPool {
   /// session would be created: past them nothing opens, `dropped(.sessionLimitReached)` is reported and the returned
   /// key has no session (`hasSession` is false). Learned limits are restored first, the
   /// relay's NIP-11 document is fetched once per relay, and the session starts in the pool's lifecycle and path state.
-  /// For a read-only account the session has no signer: AUTH cannot complete and such relays are reported as routes
-  /// that cannot serve it. A `closeSession` while the limits load cancels the opens that started before it (they
+  /// `rememberedAuthAnswer` is the user's saved answer for the relay; one given since in this run comes before it.
+  /// Without a signer (`setSigner`) AUTH cannot complete and relays that want it for reads are reported as routes that
+  /// cannot serve the account. A `closeSession` while the limits load cancels the opens that started before it (they
   /// return with no session and no socket); an open that starts after the close opens the session. Concurrent opens
   /// of one key end with one session: the first to finish loading opens it, the others return it.
   @discardableResult
@@ -113,7 +118,9 @@ public actor RelayPool {
     }
     incarnations += 1
     let context = AuthContext(
-      isOwnRelay: role.isOwnRelay, rememberedAnswer: rememberedAuthAnswer, hasSigner: signers[account] != nil)
+      isOwnRelay: ownRelays[account]?.contains(relay) ?? role.isOwnRelay,
+      rememberedAnswer: authAnswers[key]?.answer ?? rememberedAuthAnswer, hasSigner: signers[account] != nil,
+      mayAsk: role != .discovery)
     let session = RelaySession(
       relay: relay, account: account, policy: role.policy, auth: context, random: random.fork(UInt64(incarnations)),
       connectionConfig: configuration.connection, requestConfig: configuration.request,
@@ -138,13 +145,13 @@ public actor RelayPool {
   }
 
   /// Closes a session: its socket closes, its timers stop, its questions are withdrawn, and anything still on the way
-  /// to it (frames, timers, signer results, answers) is dropped.
+  /// to it (frames, timers, signer results) is dropped. A late answer to its question is still remembered.
   public func closeSession(_ key: SessionKey) {
     closes[key, default: 0] += 1
     guard let slot = slots.removeValue(forKey: key) else { return }
     slot.connection?.close(code: ConnectionMachine.normalCloseCode)
     for timer in timers.pendingKeys where timer.session == key { timers.cancel(timer) }
-    for id in questions.removeAll(session: key) { emit(.authQuestionWithdrawn(id)) }
+    for id in questions.withdrawAll(session: key) { emit(.authQuestionWithdrawn(id)) }
     if failingAccounts[key.relay]?.remove(key.account) != nil, failingAccounts[key.relay]?.isEmpty == true {
       runOutage(outage.handle(.relayFailing(key.relay, false), now: now))
     }
@@ -181,6 +188,22 @@ public actor RelayPool {
     guard slots[key] != nil else { return false }
     feed(.submit(spec), to: key)
     return true
+  }
+
+  /// Sends a signed event to the session's relay; false when the session is not open. Events of a session go out one at
+  /// a time, in order. The one answer comes as `PoolEvent.published`, also when the event does not get through; it may
+  /// wait as long as the user takes to answer an AUTH question. A session that closes first gives none.
+  @discardableResult
+  public func publish(_ event: Event, to key: SessionKey) -> Bool {
+    guard slots[key] != nil else { return false }
+    feed(.publish(event), to: key)
+    return true
+  }
+
+  /// The event is not sent to the session's relay any more, nor again after a reconnect. No `PoolEvent.published`
+  /// comes for it.
+  public func withdraw(_ event: EventID, on key: SessionKey) {
+    feed(.withdraw(event), to: key)
   }
 
   public func cancel(_ request: RequestID, on key: SessionKey) {

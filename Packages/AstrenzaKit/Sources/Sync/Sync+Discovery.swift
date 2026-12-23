@@ -20,7 +20,12 @@ extension Sync {
   func perform(_ step: DiscoveryStep) async {
     switch step {
     case .start: await beginDiscovery()
-    case .launch: await launchFromSnapshot()
+    case .launch:
+      await launchFromSnapshot()
+      // What an earlier run left goes on now: its relays are known, whatever discovery still finds. From a snapshot the
+      // home sync opens its relays first: a session the outbox opened may not ask the user about AUTH, and the event
+      // would end there as refused.
+      if discoveryResult == nil { await restoreOutbox() }
     case .ifDue: await discoverIfDue()
     case .placeWaiting: await placeWaitingDiscovery()
     }
@@ -58,7 +63,7 @@ extension Sync {
     case .success(let snapshot):
       var result = snapshot.result
       result.profile = try? store.events(matching: Filter(authors: [account], kinds: [0], limit: 1)).first
-      use(result, finishedAt: snapshot.finishedAt, source: .snapshot)
+      await use(result, finishedAt: snapshot.finishedAt, source: .snapshot)
       backgroundDiscoveryPending = true
     case .failure(let problem):
       note(.snapshotUnusable(problem.description))
@@ -263,7 +268,7 @@ extension Sync {
       if background, let old = discoveryResult {
         await replace(old, with: result)
       } else {
-        use(result, finishedAt: unixNow, source: .discovery)
+        await use(result, finishedAt: unixNow, source: .discovery)
       }
     }
     await closeDiscoverySessions()
@@ -272,10 +277,10 @@ extension Sync {
   /// A background result: one that reads like the result in use only renews it; one that differs moves the home sync to
   /// its follows and routes in one replan, and a change of follows is counted for the timeline.
   private func replace(_ old: DiscoveryResult, with result: DiscoveryResult) async {
-    use(result, finishedAt: unixNow, source: .discovery)
+    await use(result, finishedAt: unixNow, source: .discovery)
     guard !old.readsLike(result) else { return }
     state.discovery.changes += 1
-    if Set(old.follows) != Set(result.follows) { state.discovery.followsChanges += 1 }
+    if Set(old.homeAuthors) != Set(result.homeAuthors) { state.discovery.followsChanges += 1 }
     guard let machine, homeRuns else { return }
     let known = Set(machine.routes.values.flatMap(\.relays)).union(machine.ownReadRelays)
     let relays = Set(result.routes.values.flatMap(\.relays)).union(result.ownReadRelays).subtracting(known)
@@ -288,12 +293,13 @@ extension Sync {
     await reroleSessions()
   }
 
-  private func use(_ result: DiscoveryResult, finishedAt: Int64, source: DiscoveryState.ResultSource) {
+  private func use(_ result: DiscoveryResult, finishedAt: Int64, source: DiscoveryState.ResultSource) async {
     discoveryResult = result
     state.discovery.phase = .finished
     state.discovery.account = AccountSummary(result)
     state.discovery.source = source
     state.discovery.finishedAt = finishedAt
+    await updateOwnRelays()
   }
 
   private func save(_ snapshot: DiscoverySnapshot) {
@@ -351,35 +357,5 @@ extension Sync {
   private func nip05Address(of author: PublicKey) -> NIP05Address? {
     let profile = try? store.events(matching: Filter(authors: [author], kinds: [0], limit: 1)).first
     return profile.flatMap(ProfileMetadata.init(event:))?.nip05.flatMap(NIP05Address.init)
-  }
-}
-
-/// What the entry field accepts: an `npub`, an `nprofile` (with or without `nostr:`), or a NIP-05 address.
-public enum AccountEntry {
-  public enum Failure: Error, Hashable, Sendable {
-    case unrecognised
-    case lookup(NIP05LookupError)
-  }
-
-  /// The account's key, and the relays its NIP-05 document lists (nil for a bech32 entry).
-  public static func resolve(_ text: String, nip05: any NIP05Resolving) async throws(Failure) -> (
-    PublicKey, relays: [String]?
-  ) {
-    var entry = text.trimmingCharacters(in: .whitespacesAndNewlines)
-    if entry.lowercased().hasPrefix("nostr:") { entry = String(entry.dropFirst(6)) }
-    if let entity = try? NIP19Entity(bech32: entry) {
-      switch entity {
-      case .npub(let key): return (key, nil)
-      case .nprofile(let pointer): return (pointer.pubkey, nil)
-      default: throw .unrecognised
-      }
-    }
-    guard let address = NIP05Address(entry) else { throw .unrecognised }
-    do {
-      let resolution = try await nip05.resolve(address)
-      return (resolution.publicKey, resolution.relays)
-    } catch {
-      throw .lookup(error)
-    }
   }
 }

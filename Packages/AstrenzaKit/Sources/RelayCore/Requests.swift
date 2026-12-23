@@ -97,12 +97,16 @@ public enum RequestTimer: Hashable, Sendable {
   case eoseIdle(subscriptionID: String)
   /// The earliest queued item that waits for a rate-limit delay.
   case retry
+  /// The relay's OK for the event on its way.
+  case publishAnswer
 }
 
 public enum RequestInput: Hashable, Sendable {
   case submit(RequestSpec)
   case cancel(RequestID)
   case publish(Event)
+  /// The event is not sent any more, nor again on the next connection; an answer to it is not reported.
+  case withdraw(EventID)
   case connected
   case disconnected
   /// A connection attempt failed: one-shot requests that were waiting for it end as interrupted.
@@ -118,12 +122,12 @@ public enum RequestInput: Hashable, Sendable {
   /// AUTH succeeded: replay the messages refused with `auth-required`, once.
   case replayAfterAuth
   /// AUTH cannot complete: end the refused messages.
-  case failAwaitingAuth(reason: String)
+  case failAwaitingAuth(reason: String, forNow: Bool = false)
 }
 
 /// A relay's `rate-limited` answer to a request: the delay the relay gave (NIP-01 has none; a relay may add one, in
-/// milliseconds), and how long the transport waits before it sends one of that type again (the relay's delay, never
-/// less than the ladder's step).
+/// milliseconds; as it came, so untrusted), and how long the transport waits before it sends one of that type again (the
+/// relay's delay up to `RequestConfig.relayDelayCap`, never less than the ladder's step).
 public struct RateLimit: Hashable, Sendable {
   public let relayDelay: Interval?
   public let wait: Interval
@@ -177,6 +181,9 @@ public struct RequestConfig: Hashable, Sendable {
   /// First step of the rate ladder when the relay gives no delay.
   public var rateBase: Interval = .seconds(1)
   public var rateCap: Interval = .seconds(60)
+  /// The longest a relay's own `rate-limited` delay is waited out. Its number is untrusted: one near `Int64.max` would
+  /// wrap into the past and send the same message again at once, for ever, and one of years would hold it for good.
+  public var relayDelayCap: Interval = .hours(1)
   /// Concurrency refusals ("too many subscriptions") one subscription may get before it ends: each one lowers the cap
   /// and waits longer (rate base, doubling, up to the rate cap), so a relay that refuses even one subscription is not
   /// asked forever. Five sends cover a busy relay freeing a slot within about 15 s.
@@ -187,6 +194,12 @@ public struct RequestConfig: Hashable, Sendable {
   /// whole refusal ladder (1 + 2 + 4 + 8 s), so the ladder alone can never reset it; a relay that keeps a stream open
   /// for a minute each time gets at most one REQ a minute.
   public var concurrencyRefusalsForgivenAfter: Interval = .seconds(60)
+  /// How long the relay may take to answer an event before it counts as not taken.
+  public var publishTimeout: Interval = .seconds(30)
+  /// How often one event may fail to get through (the connection dropped before its OK or could not be made, or the
+  /// relay limited the rate) before it is reported as not taken. Whoever sent it decides when to try again: a relay
+  /// that drops every connection would otherwise be sent the same events for ever.
+  public var publishAttempts = 3
   /// Prefix of the subscription ids this machine generates.
   public var subscriptionPrefix = "rc-"
 

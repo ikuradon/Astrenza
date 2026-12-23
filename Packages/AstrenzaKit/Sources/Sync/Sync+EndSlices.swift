@@ -58,13 +58,13 @@ extension Sync {
     return machine?.endSlices.results[number]
   }
 
-  /// The posts (notes and reposts) of the followed authors the store holds in the seconds strictly below `below`, up to
+  /// The posts (notes and reposts) of Home's authors the store holds in the seconds strictly below `below`, up to
   /// `EndLoader.fewPosts`.
   private func storedPosts(in seconds: ClosedRange<Int64>, below: TimelineCursor?) -> Int {
-    guard let machine else { return 0 }
+    guard let machine, let discoveryResult else { return 0 }
     let kinds = machine.config.kinds.filter { $0 != 5 }
     var count = 0
-    var authors = machine.follows[...]
+    var authors = discoveryResult.homeAuthors[...]
     while !authors.isEmpty, count < EndLoader.fewPosts {
       let chunk = authors.prefix(max(1, environment.knownListChunk))
       authors = authors.dropFirst(chunk.count)

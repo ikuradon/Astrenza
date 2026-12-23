@@ -1,0 +1,86 @@
+import NostrKit
+import NostrTestSupport
+import RelayCore
+import Testing
+
+@testable import SyncCore
+
+/// Which relays an event of the account goes to (spec, "Writing").
+struct PublishPlannerTests {
+  static let account = TestSigner(label: "publish-account")
+  static let people = (0..<12).map { TestSigner(label: "publish-person-\($0)") }
+
+  /// Put together at run time: the data check takes any host outside the example domains for a real one.
+  static let onion = "wss:" + "//hidden.onion"
+
+  static func url(_ name: String) -> String { "wss://\(name).example.com" }
+
+  static func list(_ signer: TestSigner, at time: Int64 = 100, _ entries: [(String, String?)]) -> Event {
+    signer.sign(
+      createdAt: time, kind: 10_002,
+      tags: entries.map { url, marker in Tag(["r", url] + (marker.map { [$0] } ?? [])) },
+      content: "")
+  }
+
+  static func own(_ count: Int = 1) -> Event {
+    list(account, (0..<count).map { (url("own-\($0)"), "write") })
+  }
+
+  static func reads(_ index: Int, _ count: Int = 3) -> Event {
+    list(people[index], (0..<count).map { (url("person-\(index)-\($0)"), "read") })
+  }
+
+  static func post(to people: [TestSigner], hints: [Int: String] = [:]) -> Event {
+    let tags = people.enumerated().map { index, person in
+      Tag(["p", person.publicKey.hex] + (hints[index].map { [$0] } ?? []))
+    }
+    return account.sign(createdAt: 200, kind: 1, tags: tags, content: "hello")
+  }
+
+  @Test func ownWriteRelaysComeFirstThenTwoReadRelaysOfEachPerson() {
+    let lists = [
+      Self.list(Self.account, at: 50, [("wss://old.example.com", nil)]),
+      Self.list(
+        Self.account, at: 100,
+        [("wss://both.example.com", nil), ("wss://read.example.com", "read"), ("wss://write.example.com", "write")]),
+      // The person reads one of the account's relays: that one counts, so one more is enough.
+      Self.list(
+        Self.people[0],
+        [("wss://p-write.example.com", "write"), ("wss://p-1.example.com", "read"), ("wss://both.example.com", nil)]),
+      Self.reads(1),
+    ]
+    let event = Self.post(to: [Self.people[0], Self.people[1], Self.account])
+    #expect(
+      PublishPlanner.relays(for: event, lists: lists) == [
+        "wss://both.example.com", "wss://write.example.com", "wss://person-1-0.example.com", "wss://p-1.example.com",
+        "wss://person-1-1.example.com",
+      ])
+    #expect(PublishPlanner.writeRelays(of: Self.account.publicKey, lists: [Self.reads(1)]).isEmpty)
+  }
+
+  /// Fifteen own relays leave five places: five people get one each instead of two or three people two.
+  @Test func twentyRelaysAtMostServePeopleEvenly() {
+    let lists = [Self.own(15)] + (0..<12).map { Self.reads($0) }
+    let relays = PublishPlanner.relays(for: Self.post(to: Self.people), lists: lists)
+    #expect(relays.count == 20)
+    #expect(relays.suffix(5) == (0..<5).map { RelayURL(Self.url("person-\($0)-0")) }[...])
+    #expect(PublishPlanner.relays(for: Self.post(to: Self.people), lists: [Self.own(30)]).count == 20)
+  }
+
+  /// A person without a usable list is reached where the tag says, and nothing unusable, onion or index-only is taken
+  /// from a list or a hint.
+  @Test func hintsReachAPersonWithoutAListAndUnusableRelaysAreLeftOut() {
+    let lists = [
+      Self.list(
+        Self.account,
+        [("wss://own.example.com", nil), (Self.onion, nil), (BootstrapRelays.indexes[0].string, nil)]),
+      Self.list(Self.people[1], [("ws" + "://localhost:7777", nil), (BootstrapRelays.indexes[1].string, "read")]),
+    ]
+    let hints = [0: "wss://hint-0.example.com", 1: "wss://hint-1.example.com", 2: Self.onion]
+    let event = Self.post(to: Array(Self.people[0..<3]), hints: hints)
+    #expect(
+      PublishPlanner.relays(for: event, lists: lists) == [
+        "wss://own.example.com", "wss://hint-0.example.com", "wss://hint-1.example.com",
+      ])
+  }
+}

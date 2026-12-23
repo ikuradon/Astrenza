@@ -54,7 +54,9 @@ anywhere, commits and pull requests included.
   (decision 0005).
 - **What comes from the network is untrusted.** Signatures are verified before an event counts, URLs go through
   `PublicHTTPSLoader`, numbers saturate.
-- **No signer is connected** until the "M3 entry blockers" in decision 0002 are fixed.
+- **Signing goes through `AccountWriter`** and the pool's AUTH, with the key in the Keychain only (decision 0006). What
+  a signer returns is checked against the draft before it is stored or sent. A change to the AUTH machine is checked by
+  someone who did not write it ("M3 entry blockers" in decision 0002 say what for).
 - **Test data is synthetic.** Never a real account, key or follow graph, in code, output or commit messages.
 - **Pure targets stay pure** (the table below): they also build on Linux.
 
@@ -66,14 +68,15 @@ actor shells own the sockets, the database and the timers, feed inputs in arriva
 
 | Layer | Targets | Notes |
 | --- | --- | --- |
-| Pure cores | `AstrenzaCore`, `NostrKit` (types, codecs, NIP-19), `NostrCrypto` (event ids, BIP-340 verify), `RelayCore` (connection, REQ planning, paging, AUTH), `StoreCore` (store protocols, in-memory store), `SyncCore` (routes, outbox plan, coverage, gaps, resume, query pagers), `HomeTimeline` (home rows from stored events), `ContentParser` (a note's content split once into parts; a draft's tags), `ResolverCore` (resolver scheduling, NIP-05 verdicts, Open Graph), `TimelineRows` (row ids, resolve state, synthetic rows; `TimelineSpikeKit` re-exports it), `TimelineSources` (the app's timeline logic without UIKit or SwiftUI: the source protocol and row model, the change owner and hold types, the home and profile sources with their gaps, unread count, reading position and link memory, a post's conversation) | Foundation, Dispatch, Synchronization, Observation and the two crypto packages only. Also built and tested on Linux, where an Apple-only import fails |
-| Shells | `RelayPool` (around `RelayCore`: URLSession WebSockets, NIP-11, timers), `Store` (GRDB, implements the `StoreCore` protocols), `Sync` (`SyncCore` and discovery over `RelayPool` and `Store`, query streams, NIP-05 lookups, settings), `HTTPFetch` (`PublicHTTPSLoader`: every load from an untrusted URL, avatars, NIP-05 and NIP-11 included; image thumbnails), `Resolvers` (runs the resolver jobs; picture cache, link pages) | Apple-only |
+| Pure cores | `AstrenzaCore`, `NostrKit` (types, codecs, NIP-19), `NostrCrypto` (event ids, BIP-340 verify, an account's `SecretKey`), `RelayCore` (connection, REQ planning, paging, AUTH), `StoreCore` (store protocols, in-memory store), `SyncCore` (routes, outbox plan, coverage, gaps, resume, query pagers), `HomeTimeline` (home rows from stored events), `ContentParser` (a note's content split once into parts; a draft's tags), `Compose` (the events the app writes, unsigned; a post's address), `ResolverCore` (resolver scheduling, NIP-05 verdicts, Open Graph), `TimelineRows` (row ids, resolve state, synthetic rows; `TimelineSpikeKit` re-exports it), `TimelineSources` (the app's timeline logic without UIKit or SwiftUI: the source protocol and row model, the change owner and hold types, the home and profile sources with their gaps, unread count, reading position and link memory, a post's conversation, what the account reacted to and reposted) | Foundation, Dispatch, Synchronization, Observation and the two crypto packages only. Also built and tested on Linux, where an Apple-only import fails |
+| Shells | `RelayPool` (around `RelayCore`: URLSession WebSockets, NIP-11, timers), `Store` (GRDB, implements the `StoreCore` protocols), `Sync` (`SyncCore` and discovery over `RelayPool` and `Store`, query streams, NIP-05 lookups, settings), `HTTPFetch` (`PublicHTTPSLoader`: every load from an untrusted URL, avatars, NIP-05 and NIP-11 included; image thumbnails), `Resolvers` (runs the resolver jobs; picture cache, link pages), `AccountKeys` (the accounts' keys in the Keychain and the signer that reads them, decision 0006; the Keychain code compiles for iOS only) | Apple-only |
 | Test and debug only | `NostrTestSupport` (throwaway-key signer), `FakeRelay` (in-memory relay with faults), `RelayWorld` (deterministic world loop), `DebugTimelineWorld` (the three above plus the home world and the trace recorder), `StoreConformance`, `RelayPoolTestSupport` | The app target never links them; only the test bundles link `DebugTimelineWorld` |
 | Timeline spike and tools | `TimelineSpikeKit` (the shared anchor picker `AnchorPicker`, synthetic scenarios, fling judge), `spike-rejudge`, `relay-probe`, `sync-probe` | Not built on Linux. The app links `TimelineSpikeKit` (its judges and scenarios compile only in debug builds); the three tools run on macOS |
 
 The app (`Astrenza/`) links every library above except the test and debug ones:
 
-- `Account/`: app model, account entry, `AccountSession` and `AccountSync` (runs `Sync`), Home, profile, settings, diagnostics.
+- `Account/`: app model, account entry, `AccountSession` and `AccountSync` (runs `Sync`), `AccountWriter` (what the
+  account writes) and the composer, Home, profile, settings, diagnostics.
 - `Timeline/Collection/`: the timeline list, a `UICollectionView` container (`TimelineStackLayout`,
   `CollectionTimelineController`: anchor, hold, prefetch, refresh) with SwiftUI cells; `Timeline/Row/`: the rows and
   `TimelineLayoutPolicy`; `Timeline/Home/`: the home model over `TimelineSources`' `HomeTimelineSource`, its frames
@@ -97,7 +100,7 @@ Tests: `Packages/AstrenzaKit/Tests/` (one target per module, world-loop scenario
 
 ```sh
 make lint                       # SwiftLint and swift-format, both strict (make format applies fixes)
-make build                      # app for the simulator, signing off
+make build                      # app for the simulator, signed ad hoc
 make test-package               # swift test in Packages/AstrenzaKit (macOS); a warning fails it
 make test-app TEST_ONLY=AstrenzaTests/SomeSuite   # app unit tests, one suite; TEST_SKIP excludes one
 make check                      # lint, package tests, app unit tests without the slow timeline suites

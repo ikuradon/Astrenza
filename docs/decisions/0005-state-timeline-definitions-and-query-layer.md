@@ -414,10 +414,10 @@ Read on `main`, which includes the profile screen (the "Profiles" entry of 0002)
 
 **Must move** (where each goes):
 
-1. **Home's membership is spread out.** The authors come from `Sync.homeAuthors()` (the discovery result's follows,
-   not the stored kind 3), the shown kinds `[1, 6]` are written in `HomeStoreReads` and in `HomeMaterializer`
-   (`kind == 1 || kind == 6`), the fetched kinds `[1, 5, 6]` in `SyncConfig.kinds`. They become Home's definition,
-   with the fetch companions of section 2, which the materializer and the sync machine both read.
+1. **Home's membership is spread out.** The authors come from `Sync.homeAuthors()` (the discovery result's follows
+   and the account, not the stored kind 3), the shown kinds `[1, 6]` are written in `HomeStoreReads` and in
+   `HomeMaterializer` (`kind == 1 || kind == 6`), the fetched kinds `[1, 5, 6]` in `SyncConfig.kinds`. They become
+   Home's definition, with the fetch companions of section 2, which the materializer and the sync machine both read.
 2. **The profile screen differs by its `updates` and its screen.** `HomeTimelineSource` checks no timeline type.
    It takes the definition's `updates` (`TimelineUpdates`: Home `.live`, a profile `.bounded`), which
    decides the newer post's insert rule (a top insert, or a late insert under R11), the end row (it asks for the next

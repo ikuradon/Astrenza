@@ -1,0 +1,60 @@
+import GRDB
+import NostrKit
+import NostrTestSupport
+import RelayCore
+import StoreCore
+import Testing
+
+@testable import Store
+
+struct OutboxStoreTests {
+  static let account = TestSigner(label: "outbox-store-account")
+
+  static func written(_ second: Int64, by signer: TestSigner = account) throws -> (VerifiedEvent, OutboxEntry) {
+    let event = try #require(
+      VerifiedEvent(verifying: signer.sign(createdAt: second, kind: 1, content: "written \(second)")))
+    let relay = OutboxRelay(relay: RelayURL("wss://outbox-store.example"))
+    return (event, OutboxEntry(event: event.event, createdAt: second, relays: [relay], isPlanned: true))
+  }
+
+  /// The event and its entry are one write: when the entry cannot be written, no event is left that nobody sends.
+  @Test func anEventWithoutItsEntryIsNotStored() throws {
+    let store = try GRDBStore()
+    let (event, entry) = try Self.written(10)
+    try store.database.write { db in
+      try db.execute(
+        sql: "CREATE TRIGGER full BEFORE INSERT ON outbox BEGIN SELECT RAISE(ABORT, 'disk full'); END")
+    }
+    #expect(throws: DatabaseError.self) { try store.insert(event, outbox: entry, dropping: []) }
+    #expect(try store.event(id: event.id) == nil)
+  }
+
+  /// Also when the retention pass does not name the account that wrote it.
+  @Test func retentionKeepsAnEventInTheOutbox() throws {
+    let store = try GRDBStore()
+    let (waiting, entry) = try Self.written(10)
+    let (done, _) = try Self.written(11)
+    _ = try store.insert(waiting, outbox: entry, dropping: [])
+    _ = try store.insert([done], from: nil)
+    let report = try store.evict(RetentionPolicy(before: 100, accounts: []))
+    #expect(report.evicted == [done.id])
+    #expect(try store.event(id: waiting.id) != nil)
+  }
+
+  @Test func draftsAreKeptPerAccountAndPlace() throws {
+    let store = try GRDBStore()
+    let account = Self.account.publicKey
+    let (post, _) = try Self.written(10)
+    let reply = DraftPlace.reply(to: post.id)
+    try store.saveDraft("a new post", at: .newPost, account: account)
+    try store.saveDraft("a first answer", at: reply, account: account)
+    try store.saveDraft("an answer \u{1F431}\n", at: reply, account: account)
+    #expect(try store.draft(at: .newPost, account: account) == "a new post")
+    #expect(try store.draft(at: reply, account: account) == "an answer \u{1F431}\n")
+    #expect(try store.draft(at: reply, account: TestSigner(label: "outbox-store-other").publicKey) == nil)
+    try store.removeDraft(at: reply, account: account)
+    try store.saveDraft("", at: .newPost, account: account)
+    #expect(try store.draft(at: reply, account: account) == nil)
+    #expect(try store.draft(at: .newPost, account: account) == nil, "an empty text is no draft")
+  }
+}

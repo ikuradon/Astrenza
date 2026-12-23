@@ -5,9 +5,10 @@ import RelayCore
 public struct InMemoryStore: SyncStore, ReadStateStore, Sendable {
   private var byID: [EventID: Event] = [:]
   /// The posts stored deletion requests name, with their authors (`TimelineReads.deletionTargets`). Kind 5 is never
-  /// replaced or evicted here, so this only grows.
+  /// replaced or evicted here; only a discarded one goes (`remove`).
   private var deletionTargets: [EventID: Set<PublicKey>] = [:]
   private var readStates: [ReadStateKey: TimelineReadState] = [:]
+  var outboxEntries: [EventID: OutboxEntry] = [:]
   private var replaceable: [ReplaceableKey: EventID] = [:]
   private var seen: [EventID: Set<RelayURL>] = [:]
   private var shapes: [CoverageKey: Set<FilterShape>] = [:]
@@ -55,6 +56,14 @@ public struct InMemoryStore: SyncStore, ReadStateStore, Sendable {
       result.inserted.append(event.id)
     }
     return result
+  }
+
+  /// An event leaves the store with everything stored about it (the outbox takes it back).
+  mutating func remove(_ id: EventID) {
+    guard let event = byID.removeValue(forKey: id) else { return }
+    seen[id] = nil
+    if let key = ReplaceableKey(event) { replaceable[key] = nil }
+    if event.kind == 5 { deletionTargets = TimelineReads.deletionTargets(byID.values.filter { $0.kind == 5 }) }
   }
 
   public func events(matching filter: Filter) -> [Event] {

@@ -12,6 +12,8 @@
 
     func add(_ events: [Event]) { stored.withLock { $0 += events } }
 
+    func remove(_ id: EventID) { stored.withLock { $0.removeAll { $0.id == id } } }
+
     func insert(_ events: [VerifiedEvent], from relay: RelayURL?) throws -> InsertResult { InsertResult() }
 
     func events(matching filter: Filter) throws -> [Event] {

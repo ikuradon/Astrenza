@@ -10,13 +10,19 @@ public struct DiscoveryResult: Hashable, Sendable {
   public var follows: [PublicKey] = []
   /// The account's kind 10002 read relays (marked `read` or unmarked), usable ones only, without the index relays.
   public var ownReadRelays: [RelayURL] = []
-  /// One route per followed author, with its source.
+  /// One route per followed author, with its source, and the account's own (its write relays, where Home reads its own
+  /// posts).
   public var routes: [PublicKey: AuthorRoute] = [:]
   /// The account's newest kind 0, for the entry screen.
   public var profile: Event?
 
   public init(account: PublicKey) {
     self.account = account
+  }
+
+  /// Whose posts Home shows: the follows and the account itself, followed by itself or not.
+  public var homeAuthors: [PublicKey] {
+    follows.contains(account) ? follows : follows + [account]
   }
 }
 
@@ -301,7 +307,8 @@ public struct DiscoveryMachine: Hashable, Sendable {
     awaitingNIP05 = []
     var result = DiscoveryResult(account: account)
     result.follows = follows
-    result.routes = RouteDiscovery.routes(for: follows, from: inputs)
+    // The account's own lists were asked of every bootstrap relay in the first phase; with none, the last step serves.
+    result.routes = RouteDiscovery.routes(for: result.homeAuthors, from: inputs)
     result.ownReadRelays = RouteDiscovery.unique(
       (relayLists[account].map(RelayLists.entries(relayList:)) ?? []).filter(\.read).compactMap {
         RouteDiscovery.usableRelay($0.url)

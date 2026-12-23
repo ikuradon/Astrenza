@@ -91,7 +91,10 @@ final class PostDetailModel {
       states.cancel()
       resolvers?.end()
     }
-    for await batch in inputs.events where source.touches(batch) { await reload() }
+    for await batch in inputs.events where source.touches(batch) {
+      source.noteDeletions(in: batch)
+      await reload()
+    }
   }
 
   /// The screen's own resolvers (decision 0002, "Resolvers"): it tells them mobile data mode before the first row, which

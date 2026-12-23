@@ -1,4 +1,5 @@
 import Foundation
+import NostrCrypto
 import NostrKit
 import RelayCore
 import RelayPool
@@ -39,6 +40,24 @@ actor FakeSync: AccountSync {
   /// When set, the next `states()` stream lists nothing until the sync publishes (`heldStates` counts them).
   var holdNextStates = false
   private(set) var heldStates = 0
+
+  /// The events the app handed over, in order, and why the next ones are refused.
+  private(set) var published: [Event] = []
+  private var publishFailure: PublishError?
+
+  func publish(_ event: Event) throws {
+    if let publishFailure { throw publishFailure }
+    published.append(event)
+  }
+
+  func failPublishing(with error: PublishError?) { publishFailure = error }
+
+  /// The account the sync signs for now, and the answers to its relays' questions.
+  private(set) var signingAccount: PublicKey?
+  private(set) var authAnswers: [AuthQuestionID: AuthAnswer] = [:]
+
+  func setSigner(_ signer: (any EventSigner)?) { signingAccount = signer?.publicKey }
+  func answerAuth(_ id: AuthQuestionID, _ answer: AuthAnswer) { authAnswers[id] = answer }
 
   func discover() { calls.append("discover") }
   func launch() { calls.append("launch") }
@@ -189,7 +208,8 @@ actor FakeSync: AccountSync {
     for subscriber in storedSubscribers { subscriber.yield(events) }
   }
 
-  var storedSubscriberCount: Int { storedSubscribers.count }
+  /// The timelines that follow the stored events: the first subscriber is the session's own activity.
+  var storedSubscriberCount: Int { max(0, storedSubscribers.count - 1) }
   func stop() { calls.append("stop") }
   func setNetworkPath(_ status: NetworkPathStatus) {
     paths.append(status)
@@ -310,80 +330,4 @@ private final class Dropped: Sendable {
   init(_ action: @escaping @Sendable () -> Void) { self.action = action }
 
   deinit { action() }
-}
-
-/// Accounts in memory: the syncs it made, the settings saved, and a network path stream the test feeds.
-@MainActor
-final class FakeBackend: AccountBackend {
-  var currentAccount: PublicKey?
-  var nip05 = FakeNIP05()
-  var saved: [PublicKey: SyncSettings] = [:]
-  var failSaving = false
-  var failMakingSync = false
-  private(set) var syncs: [FakeSync] = []
-  private(set) var discarded: [PublicKey] = []
-  /// The store the Home timeline reads (`timelineStore(for:)`).
-  var timelineStore: any EventStore & Sendable = InMemoryStore()
-  var failTimelineStore = false
-  /// Where the Home timeline keeps its reading position (`positionStore(for:)`).
-  var positions: any HomePositionStore = MemoryHomePosition()
-  /// "make" for each sync asked for and "discard" for each store discarded, in order.
-  private(set) var events: [String] = []
-  let lifecycle: any ApplicationLifecycleSource = FixtureLifecycle()
-  private var pathContinuations: [AsyncStream<NetworkPathStatus>.Continuation] = []
-  /// When set, each lookup takes the NIP-05 answer of the moment it began, then waits for `releaseLookup()`.
-  var holdLookups = false
-  private var heldLookups: [CheckedContinuation<Void, Never>] = []
-  var heldLookupCount: Int { heldLookups.count }
-
-  func resolve(_ entry: String) async throws(AccountEntry.Failure) -> PublicKey {
-    let answer = nip05
-    if holdLookups { await withCheckedContinuation { heldLookups.append($0) } }
-    return try await AccountEntry.resolve(entry, nip05: answer).0
-  }
-
-  /// Lets the oldest held lookup answer.
-  func releaseLookup() {
-    guard !heldLookups.isEmpty else { return }
-    heldLookups.removeFirst().resume()
-  }
-
-  func settings(for account: PublicKey) -> SyncSettings { saved[account] ?? SyncSettings() }
-
-  func save(_ settings: SyncSettings, for account: PublicKey) throws {
-    if failSaving { throw CocoaError(.fileWriteUnknown) }
-    saved[account] = settings
-  }
-
-  func makeSync(account: PublicKey, settings: SyncSettings) throws -> any AccountSync {
-    events.append("make")
-    if failMakingSync { throw CocoaError(.fileReadUnknown) }
-    let sync = FakeSync()
-    syncs.append(sync)
-    return sync
-  }
-
-  func discardUnconfirmed(_ account: PublicKey) {
-    events.append("discard")
-    discarded.append(account)
-  }
-
-  func timelineStore(for account: PublicKey) throws -> any EventStore & Sendable {
-    if failTimelineStore { throw CocoaError(.fileReadUnknown) }
-    return timelineStore
-  }
-
-  func positionStore(for account: PublicKey) throws -> any HomePositionStore { positions }
-
-  func networkPaths() -> AsyncStream<NetworkPathStatus> {
-    let (stream, continuation) = AsyncStream.makeStream(of: NetworkPathStatus.self)
-    pathContinuations.append(continuation)
-    return stream
-  }
-
-  func send(_ path: NetworkPathStatus) {
-    for continuation in pathContinuations { continuation.yield(path) }
-  }
-
-  var lastSync: FakeSync? { syncs.last }
 }

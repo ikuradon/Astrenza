@@ -1,3 +1,5 @@
+import AccountKeys
+import NostrCrypto
 import NostrKit
 import RelayCore
 import RelayPool
@@ -26,7 +28,7 @@ protocol AccountSync: AnyObject, Sendable {
   /// The next slice of time at Home's end (decision 0002, "End slices"): what the relays hold of it is stored before it
   /// returns. `below`: the lowest post shown, for the count of posts it brought; nil counts all of the slice.
   func loadOlder(through: Int64, span: Int64, tapped: Bool, below: TimelineCursor?) async -> EndSliceResult
-  /// The home timeline's authors (the follows discovery found), once discovery finished.
+  /// The home timeline's authors (the follows discovery found, and the account itself), once discovery finished.
   func homeAuthors() async -> [PublicKey]?
   /// The resolvers' kind 0 lookup (decision 0002, "Resolvers"): asks the open relays for these authors' profiles, and
   /// returns the authors whose profile the store holds once it ended.
@@ -44,6 +46,18 @@ protocol AccountSync: AnyObject, Sendable {
   /// marks sent before it. An empty batch marks the end of what a `refresh()` or `fillGap` stored: it comes after those
   /// batches, before the call returns its number; the n-th one listed is mark `marksBefore + n`.
   func storedEventsCountingMarks() async -> StoredEvents
+  /// Stores a signed event of the account, so every list shows it, and sends it until a relay took it.
+  func publish(_ event: Event) async throws
+  /// An event no relay took starts over, or is dropped.
+  func retry(_ id: EventID) async
+  func discard(_ id: EventID) async
+  /// A relay others find the author's posts on.
+  func relayHint(for author: PublicKey) async -> RelayURL?
+  /// What signs for the account; nil when it is read-only.
+  func setSigner(_ signer: (any EventSigner)?) async
+  /// The user's answer to one of `SyncState.authQuestions`, and their wish to try a failed AUTH again.
+  func answerAuth(_ id: AuthQuestionID, _ answer: AuthAnswer) async
+  func retryAuth() async
   func stop() async
   func setNetworkPath(_ status: NetworkPathStatus) async
   func setMobileData(_ on: Bool) async
@@ -57,6 +71,15 @@ protocol AccountSync: AnyObject, Sendable {
 extension Sync: AccountSync {}
 
 extension AccountSync {
+  /// A sync without an outbox: the account reads only.
+  func publish(_ event: Event) async throws { throw PublishError.stopped }
+  func retry(_ id: EventID) async {}
+  func discard(_ id: EventID) async {}
+  func relayHint(for author: PublicKey) async -> RelayURL? { nil }
+  func setSigner(_ signer: (any EventSigner)?) async {}
+  func answerAuth(_ id: AuthQuestionID, _ answer: AuthAnswer) async {}
+  func retryAuth() async {}
+
   /// A sync without an automatic backfill has nothing to leave alone.
   func setGapsOnScreen(_ ranges: [ClosedRange<Int64>]) async {}
 
@@ -90,11 +113,24 @@ protocol AccountBackend: AnyObject {
   /// Deletes what a lookup of an account that was never confirmed left on the device (its sync has stopped). An
   /// account confirmed before keeps its store.
   func discardUnconfirmed(_ account: PublicKey)
+  /// The private keys of the accounts that can write (decision 0006).
+  var keys: any AccountKeyStore { get }
+  /// The texts written and not posted (docs/spec.md, W7).
+  func drafts(for account: PublicKey) throws -> any ComposerDrafts
   var lifecycle: any ApplicationLifecycleSource { get }
   func networkPaths() -> AsyncStream<NetworkPathStatus>
   /// The resolvers of a home timeline on `sync` (decision 0002, "Resolvers"); nil: rows show stored profiles only.
   func makeResolvers(for sync: any AccountSync) -> Resolvers?
 }
+
+/// Where a text that was not posted stays, one per place and account.
+protocol ComposerDrafts: Sendable {
+  func saveDraft(_ text: String, at place: DraftPlace, account: PublicKey) throws
+  func draft(at place: DraftPlace, account: PublicKey) throws -> String?
+  func removeDraft(at place: DraftPlace, account: PublicKey) throws
+}
+
+extension GRDBStore: ComposerDrafts {}
 
 extension AccountBackend {
   /// Backends without network loads (the fixture account, test fakes) resolve nothing.

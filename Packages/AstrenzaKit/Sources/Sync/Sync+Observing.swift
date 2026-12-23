@@ -1,3 +1,4 @@
+import RelayCore
 import SyncCore
 
 // Observing the shell: its state, as a stream.
@@ -16,6 +17,15 @@ extension Sync {
 
   private func unsubscribe(_ number: Int) {
     subscribers[number] = nil
+  }
+
+  func note(_ note: SyncNote) {
+    state.notes.append(note)
+    if state.notes.count > SyncState.noteLimit { state.notes.removeFirst(state.notes.count - SyncState.noteLimit) }
+  }
+
+  func updateRelay(_ relay: RelayURL, _ change: (inout RelayDiagnostics) -> Void) {
+    change(&state.relays[relay, default: RelayDiagnostics()])
   }
 
   func publish() {

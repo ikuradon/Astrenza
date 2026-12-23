@@ -1,7 +1,7 @@
 import NostrKit
 
 /// The tags a draft is posted with, from the same parse the timeline shows (decision 0002, "Content parser"), so what
-/// is posted and how it is shown never disagree. No signing and no posting: this only builds tags.
+/// is posted and how it is shown never disagree. `Compose` builds the events around them.
 public enum DraftTags {
   public enum Outcome: Hashable, Sendable {
     case tags([Tag])
@@ -9,8 +9,8 @@ public enum DraftTags {
   }
 
   /// Which references also get a tag. A mention or quote is found from the content alone whether or not it has one, so
-  /// a `p` tag only notifies the person and a `q` tag only marks the note as quoted. Whether the composer adds them is
-  /// a later owner decision: every caller says so, and neither has a default.
+  /// a `p` tag only notifies the person and a `q` tag only marks the note as quoted. Every caller says so, and neither
+  /// has a default; `Compose` asks for both (docs/spec.md, "Posting").
   public struct ReferenceTags: Hashable, Sendable {
     /// `p` for every `npub` and `nprofile`.
     public var mentions: Bool
@@ -117,18 +117,31 @@ public enum DraftTags {
 
   /// `nsec1` (any case) and at least 58 bech32 characters, anywhere: checked on the characters only, never decoded,
   /// so a key is never read into memory as one. A false match only asks the user to look again.
-  public static func containsPrivateKey(_ draft: String) -> Bool {
+  public static func containsPrivateKey(_ draft: String) -> Bool { privateKey(in: draft) != nil }
+
+  /// The draft without what `containsPrivateKey` finds: a draft is kept in the store, where a key never goes.
+  public static func withoutPrivateKeys(_ draft: String) -> String {
+    var kept = draft
+    while let key = privateKey(in: kept) {
+      let start = kept.utf8.index(kept.startIndex, offsetBy: key.lowerBound)
+      kept.removeSubrange(start..<kept.utf8.index(start, offsetBy: key.count))
+    }
+    return kept
+  }
+
+  /// Where the first one is, in UTF-8 bytes.
+  private static func privateKey(in draft: String) -> Range<Int>? {
     let bytes = Array(draft.utf8)
     let prefix = Array("nsec1".utf8)
     var index = 0
     while index + prefix.count + 58 <= bytes.count {
       if bytes[index..<index + prefix.count].map(\.asciiLowercased).elementsEqual(prefix) {
         let data = bytes[(index + prefix.count)...].prefix { bech32Bytes.contains($0.asciiLowercased) }
-        if data.count >= 58 { return true }
+        if data.count >= 58 { return index..<data.endIndex }
       }
       index += 1
     }
-    return false
+    return nil
   }
 
   private static let bech32Bytes = Set("qpzry9x8gf2tvdw0s3jn54khce6mua7l".utf8)

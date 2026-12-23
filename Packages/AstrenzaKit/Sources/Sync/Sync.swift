@@ -6,7 +6,7 @@ import Store
 import StoreCore
 import SyncCore
 
-/// The sync shell of one read-only account (decision 0002, R1; plan 3, 4.1, 5.2, 5.7): it runs the discovery machine and
+/// The sync shell of one account (decision 0002, R1; plan 3, 4.1, 5.2, 5.7): it runs the discovery machine and
 /// the sync machine over a `RelayPool` it owns and the GRDB store, with the environment's clocks and timers. It holds no
 /// policy; every decision is the machines'. It feeds them, in arrival order, the pool's session statuses, events, ends
 /// and AUTH outcomes, the app's lifecycle and network path, their timers and the store's results, and executes their
@@ -28,13 +28,15 @@ import SyncCore
 /// - A coverage shape the store cannot decode is listed in the diagnostics notes.
 /// - `.resumed` and `.rangeStopped` come per resume group and are kept as lists per relay, never as one result.
 /// - A relay that could not serve the account is fed back as `routeUsable` when it can again (it authenticated, the
-///   user allowed AUTH there, or `routeUsable(_:)` is called when a route changed).
+///   user allowed AUTH there, the account got a signer, or `routeUsable(_:)` is called when a route changed).
 /// - The sync machine exists from the start of the shell: queries (`query(_:)`) run before the home sync starts, and
 ///   `startHome()` starts the same machine. A query stream subscribes to the store before it reads its local result.
 ///   Queries take sockets only within the cap left after the home plan, and their sessions close when no query uses
 ///   them (`Sync+Queries`).
 /// - By-id lookups of quoted and reposted notes (`lookUpNotes`) use query sessions and never reach the sync machine:
 ///   nothing is paged, and no filter shape or coverage is recorded for them (`Sync+Notes`).
+/// - What the account wrote is stored first and sent by the outbox machine, on open sessions or on temporary ones as
+///   queries open them (`Sync+Outbox`).
 public actor Sync {
   enum Work: Sendable {
     case pool([PoolEvent])
@@ -47,6 +49,7 @@ public actor Sync {
     case sweep(evicted: Int, shrunkCoverage: Int)
     case query(QueryWork)
     case notes(NoteWork)
+    case outbox(OutboxWork.Item)
   }
 
   /// A step of the shell's discovery run.
@@ -66,6 +69,9 @@ public actor Sync {
     case profileLookup(Int)
     /// The deadline of a by-id lookup's wave.
     case noteLookup(Int)
+    case outbox
+    /// The time limit of a lookup of relay lists for the outbox.
+    case listLookup(Int)
   }
 
   public let account: PublicKey
@@ -109,6 +115,8 @@ public actor Sync {
   /// `storeFailed` and the `events` of the requests that brought those events in one output call (all failures first),
   /// so the set is cleared after each batch.
   var unstored: Set<EventID> = []
+  /// The user's AUTH answers by relay, once read from the store (`Sync+Auth`).
+  var authAnswers: [RelayURL: AuthAnswer]?
   var retentionPolicy: RetentionPolicy?
   /// The machine asked for retention in the input being handled: it runs once that input's commands ran.
   var retentionDue = false
@@ -160,6 +168,9 @@ public actor Sync {
   var beforeQueryRead: (@Sendable () async -> Void)?
   /// Tests: called just before each read of a by-id lookup's notes from the store, with no suspension in between.
   var beforeNoteRead: (@Sendable (NoteRead) -> Void)?
+  /// What the account wrote and is still on its way, and what the shell keeps for it (`publish(_:)`).
+  var outbox = OutboxMachine()
+  var outboxWork = OutboxWork()
   var nip05Queue: [PublicKey] = []
   var nip05Running = 0
   /// Set by `stop()`: no input is handled, no command runs, no lookup starts and no session opens after it.
@@ -252,11 +263,6 @@ public actor Sync {
     await enqueue(.sync(.requestRetention))
   }
 
-  /// A relay that could not serve the account can again (a changed route, a signer added): it is planned again.
-  public func routeUsable(_ relay: RelayURL) async {
-    await enqueue(.sync(.routeUsable(relay)))
-  }
-
   /// Stops for good: drops the queued inputs and NIP-05 lookups, cancels the timers and running lookups, closes every
   /// session, ends the machines and every query stream. Inputs, commands still running and the pool's late output are
   /// ignored after it.
@@ -278,6 +284,7 @@ public actor Sync {
     sessions = [:]
     wakeProfileWaiters()
     wakeNoteWaiters()
+    wakeOutboxCalls()
     queryStreams = QueryStreams()
     for relay in open { await pool.closeSession(key(relay)) }
     await writer.finishQueryFeeds()
@@ -334,9 +341,7 @@ public actor Sync {
 
   private func perform(_ work: Work) async {
     switch work {
-    case .pool(let events):
-      for event in events { await poolEvent(event) }
-      unstored = []
+    case .pool(let events): await poolEvents(events)
     case .sync(let input): await performSync(input)
     case .discovery(let input): await feedDiscovery(input)
     case .timer(let key, let token): await fired(key, token: token)
@@ -345,6 +350,7 @@ public actor Sync {
     case .sweep(let evicted, let shrunk): await sweep(evicted: evicted, shrunkCoverage: shrunk)
     case .query(let work): await perform(work)
     case .notes(let work): await perform(work)
+    case .outbox(let work): await perform(work)
     }
   }
 
@@ -357,6 +363,7 @@ public actor Sync {
     if discoveryInBackground, !foreground || !pathAvailable { await interruptBackgroundDiscovery() }
     let fills = machine?.fills
     await feedSync(input)
+    await outboxFollows(input)
     await startPendingDiscovery()
     if case .resume = input { resumesHandled += 1 }
     if case .fillGap = input {
@@ -384,13 +391,4 @@ public actor Sync {
   var unixNow: Int64 { environment.wallClock.unixSeconds }
 
   func key(_ relay: RelayURL) -> SessionKey { SessionKey(relay: relay, account: account) }
-
-  func note(_ note: SyncNote) {
-    state.notes.append(note)
-    if state.notes.count > SyncState.noteLimit { state.notes.removeFirst(state.notes.count - SyncState.noteLimit) }
-  }
-
-  func updateRelay(_ relay: RelayURL, _ change: (inout RelayDiagnostics) -> Void) {
-    change(&state.relays[relay, default: RelayDiagnostics()])
-  }
 }

@@ -81,7 +81,7 @@ struct SyncShellLaunchTests {
     #expect(state.plan != nil, "the home sync did not start")
     let plan = try #require(await bed.sync.machine?.plan.relays)
     #expect(Set(plan).isSuperset(of: [Fix.own, Fix.relayA, Fix.relayB, Fix.relayC]))
-    #expect(await bed.sync.homeAuthors().map(Set.init) == Set(result.follows))
+    #expect(await bed.sync.homeAuthors().map(Set.init) == Set(result.follows + [Fix.account.publicKey]))
     let sessions = await bed.sync.sessions
     #expect(Set(plan).isSubset(of: Set(sessions.keys)))
   }
@@ -110,8 +110,30 @@ struct SyncShellLaunchTests {
     #expect(state.discovery.changes == 1)
     #expect(state.discovery.followsChanges == 1)
     #expect((await bed.sync.machine?.follows).map { Set($0) } == Set(kept.map(\.publicKey)))
-    #expect(await bed.sync.homeAuthors().map(Set.init) == Set(kept.map(\.publicKey)))
+    #expect(await bed.sync.homeAuthors().map(Set.init) == Set((kept + [Fix.account]).map(\.publicKey)))
     #expect(Set(try Self.snapshot(store).result.follows) == Set(kept.map(\.publicKey)))
+  }
+
+  /// The first launch after an update: the stored snapshot has no route for the account's own posts. It still starts
+  /// Home, whose authors include the account from the first moment, and the discovery in the background adds the route
+  /// without a new timeline and without a gap over the list.
+  @Test func aSnapshotWithoutTheAccountsRouteStartsHomeAndGetsIt() async throws {
+    let (store, _) = try await Self.firstRun()
+    var older = try Self.snapshot(store)
+    older.result.routes[Fix.account.publicKey] = nil
+    try store.save(older, account: Fix.account.publicKey)
+    let offline = try await Self.launched(store, configure: Self.boots)
+    #expect(await offline.state.discovery.source == .snapshot)
+    #expect(await offline.sync.homeAuthors()?.contains(Fix.account.publicKey) == true)
+    #expect(await offline.sync.machine?.plan.ownAuthor == nil)
+    await offline.sync.stop()
+
+    let bed = try await Self.launched(store)
+    #expect(await bed.sync.machine?.plan.ownAuthor == Fix.account.publicKey)
+    let state = await bed.state
+    #expect(state.discovery.changes == 1 && state.discovery.followsChanges == 0)
+    #expect(state.gaps.isEmpty && state.authorsWithGaps == 0)
+    #expect(try Self.snapshot(store).result.routes[Fix.account.publicKey] != nil)
   }
 
   /// Author 0 now writes to relay B: only the routes changed. The plan drops relay A, and the follows stay (no new

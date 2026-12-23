@@ -1,5 +1,7 @@
+import Foundation
 import NostrKit
 import Observation
+import RelayCore
 import RelayPool
 import Resolvers
 import StoreCore
@@ -34,12 +36,18 @@ final class AccountSession {
   @ObservationIgnored private(set) var stopped = false
   /// The link pages and picture sizes its lists learned: Home, its rebuilds and every profile start from them.
   @ObservationIgnored let links = HomeLinkMemory()
+  /// What the account reacted to and reposted, for the action buttons of every list and a post's detail.
+  let ownActivity: OwnActivityModel
+  /// What the account writes: signed here, sent by the sync running now.
+  let writer: AccountWriter
   /// Counts restarts: a restart that resumes after a newer one began, or after `stop()`, does nothing more.
   @ObservationIgnored private var restarts = 0
 
   init(account: PublicKey, backend: any AccountBackend) throws {
     self.account = account
     self.backend = backend
+    ownActivity = OwnActivityModel(account: account)
+    writer = AccountWriter(account: account, activity: ownActivity, backend: backend)
     let settings = backend.settings(for: account)
     self.settings = settings
     sync = try backend.makeSync(account: account, settings: settings)
@@ -50,6 +58,8 @@ final class AccountSession {
   func start(snapshot: Bool = false) async {
     let sync = sync
     let states = await sync.states()
+    guard isCurrent(sync) else { return }
+    await writer.attach(sync)
     guard isCurrent(sync) else { return }
     tasks.append(
       Task { [weak self] in
@@ -129,6 +139,11 @@ final class AccountSession {
     }
   }
 
+  /// The first question a relay waits with, for the banner on Home.
+  var relayQuestion: RelayQuestion? {
+    state.authQuestions.first.map { RelayQuestion(question: $0, sync: sync) }
+  }
+
   func mobileData(for path: NetworkPathStatus) -> Bool {
     settings.mobileData(constrained: path.isConstrained, expensive: path.isExpensive)
   }
@@ -169,6 +184,7 @@ final class AccountSession {
   private func apply(_ state: SyncState, from source: any AccountSync) async {
     guard isCurrent(source) else { return }
     self.state = state
+    writer.follow(state.outbox)
     // The home sync moved to a newer result with other follows: Home builds its timeline again for them.
     if homeStarted, state.discovery.followsChanges != followsChanges {
       followsChanges = state.discovery.followsChanges
@@ -192,9 +208,36 @@ final class AccountSession {
     guard wantsHome, !homeStarted, !stopped, state.discovery.phase == .finished else { return }
     homeStarted = true
     followsChanges = state.discovery.followsChanges
+    let sync = sync
+    await followOwnActivity(sync)
+    guard isCurrent(sync) else { return }
     await sync.startHome()
     homeStarts += 1
   }
+
+  /// The action buttons follow what the account does, from before the home sync stores anything. A store that cannot be
+  /// opened is said on Home, which reads the same one.
+  private func followOwnActivity(_ sync: any AccountSync) async {
+    let events = await sync.storedEventsCountingMarks().events
+    guard isCurrent(sync), let store = try? backend.timelineStore(for: account) else { return }
+    tasks.append(Task { [ownActivity] in await ownActivity.follow(store: store, events: events) })
+  }
+}
+
+/// A relay asks who is reading, with the sync it asked on: a restart's new sync counts its questions from the start
+/// again, so an answer given late must not reach that one.
+struct RelayQuestion: Identifiable {
+  let question: AuthQuestion
+  let sync: any AccountSync
+  var id: AuthQuestionID { question.id }
+
+  /// The relay's host, or its whole address when it has none to read.
+  var relayName: String {
+    let address = question.relay.string
+    return RelayURL.displayForm(of: URL(string: address)?.host() ?? address)
+  }
+
+  func answer(_ answer: AuthAnswer) async { await sync.answerAuth(question.id, answer) }
 }
 
 /// What the Home timeline reads for one home sync (`AccountSession.timelineInputs()`).

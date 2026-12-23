@@ -106,6 +106,7 @@ extension RequestMachine {
         commands.append(.diagnostic(.closed(subscriptionID: id, reason)))
         end(id, .closed(reason), &commands)
       } else {
+        readsNeedAuth = true
         subscriptions[id]?.phase = .awaitingAuth
         commands.append(.closedAndRetried(subscription.request, reason))
         commands.append(.authRequired)
@@ -140,6 +141,7 @@ extension RequestMachine {
     _ eventID: EventID, accepted: Bool, reason: RelayReason, now: Instant, _ commands: inout [RequestCommand]
   ) {
     guard let publish = publishes[eventID], publish.phase == .active else { return }
+    commands.append(.cancel(.publishAnswer))
     if accepted {
       publishes[eventID] = nil
       resetRateLevel("EVENT", &commands)
@@ -153,10 +155,10 @@ extension RequestMachine {
     case .rateLimited:
       let delay = rateDelay("EVENT", reason: reason, now: now, &commands)
       publishes[eventID]?.phase = .queued(notBefore: now + delay)
+      publishFailed(eventID, reason, &commands)
     default:
-      publishes[eventID] = nil
       commands.append(.diagnostic(.publishRejected(eventID, reason)))
-      commands.append(.published(eventID, accepted: false, reason: reason))
+      endPublish(eventID, reason, &commands)
     }
   }
 

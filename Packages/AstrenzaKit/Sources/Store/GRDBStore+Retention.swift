@@ -42,8 +42,8 @@ extension GRDBStore {
 }
 
 /// Which events a retention pass evicts: those created before `before`, except deletion requests (kind 5, kept
-/// forever), events by the accounts on this device, and whatever the pass keeps by author, kind or id (plan 5.3:
-/// followed authors get a longer window, so a caller runs one pass per window).
+/// forever), events by the accounts on this device, events still in the outbox, and whatever the pass keeps by author,
+/// kind or id (plan 5.3: followed authors get a longer window, so a caller runs one pass per window).
 public struct RetentionPolicy: Hashable, Sendable {
   /// Events with `created_at` below this second may be evicted.
   public var before: Int64
@@ -109,6 +109,7 @@ extension GRDBStore {
           AND pubkey NOT IN (SELECT value FROM json_each(?))
           AND kind NOT IN (SELECT value FROM json_each(?))
           AND id NOT IN (SELECT value FROM json_each(?))
+          AND id NOT IN (SELECT event_id FROM outbox)
         """,
       arguments: [
         policy.before, Self.json(policy.accounts.union(policy.keptAuthors).map(\.hex)),

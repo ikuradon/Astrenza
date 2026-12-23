@@ -1,0 +1,61 @@
+import NostrKit
+import RelayCore
+
+/// Which relays an event the account wrote goes to (decision 0002, "Outbox"), pure: the write relays of the account's
+/// newest kind 10002 first, then up to `relaysPerPerson` read relays of each person the event is for (its `p` tags),
+/// from their newest kind 10002, else the relays the `p` tags name. At most `relayLimit` relays in all; the people are
+/// served in rounds, so one with a long list takes nobody else's place, and a relay chosen for someone else counts for
+/// everyone who reads it. Every URL passes `RouteDiscovery.usableRelay`, and index relays are left out: they hold relay
+/// lists, not notes. The account's reading mode and budget play no part: a person's read relay is where they look for
+/// answers.
+public enum PublishPlanner {
+  public static let relaysPerPerson = 2
+  public static let relayLimit = 20
+
+  /// The people the event is for: the keys of its `p` tags, each once, without its author.
+  public static func people(of event: Event) -> [PublicKey] {
+    var seen: Set<PublicKey> = [event.pubkey]
+    return event.tags(named: "p").compactMap { $0.value.flatMap(PublicKey.init(hex:)) }
+      .filter { seen.insert($0).inserted }
+  }
+
+  /// The usable write relays of the newest kind 10002 of `account` among `lists`, in its order. Empty: the account has
+  /// no relay to write to.
+  public static func writeRelays(of account: PublicKey, lists: [Event]) -> [RelayURL] {
+    RouteDiscovery.newest(lists, kind: RelayLists.relayListKind)[account]
+      .map { RouteDiscovery.writeRelays(RelayLists.entries(relayList: $0)) } ?? []
+  }
+
+  /// The relays of `event`, in the order they are tried. `lists`: the stored kind 10002 of its author and its people.
+  /// `keeping`: relays it goes to already, or must go to (those that may hold what it deletes); they come after the
+  /// account's own. Without `reachingPeople`, only these two (while a person's list is still asked for).
+  public static func relays(
+    for event: Event, lists: [Event], keeping: [RelayURL] = [], reachingPeople: Bool = true
+  ) -> [RelayURL] {
+    let own = writeRelays(of: event.pubkey, lists: lists)
+    var chosen = Array(RouteDiscovery.unique(own + keeping).prefix(relayLimit))
+    guard reachingPeople else { return chosen }
+    let newest = RouteDiscovery.newest(lists, kind: RelayLists.relayListKind)
+    let candidates = people(of: event).map { person in
+      let listed = usable((newest[person].map(RelayLists.entries(relayList:)) ?? []).filter(\.read).map(\.url))
+      return listed.isEmpty ? usable(hints(for: person, in: event)) : listed
+    }
+    for round in 1...relaysPerPerson {
+      for relays in candidates where chosen.count < relayLimit {
+        guard relays.count(where: chosen.contains) < round, let next = relays.first(where: { !chosen.contains($0) })
+        else { continue }
+        chosen.append(next)
+      }
+    }
+    return chosen
+  }
+
+  /// The relays the event's `p` tags name for a person.
+  private static func hints(for person: PublicKey, in event: Event) -> [String] {
+    event.tags(named: "p").filter { $0.value == person.hex }.compactMap { $0[2] }
+  }
+
+  private static func usable(_ urls: [String]) -> [RelayURL] {
+    RouteDiscovery.unique(urls.compactMap(RouteDiscovery.usableRelay)).filter { !BootstrapRelays.isIndex($0) }
+  }
+}

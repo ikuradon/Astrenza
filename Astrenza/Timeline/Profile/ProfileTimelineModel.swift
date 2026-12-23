@@ -186,7 +186,8 @@ final class ProfileTimelineModel {
 
   /// One tab's list, with the stored posts in its first frame.
   private func makeList(_ listTab: ProfileListTab, header: ProfileHeader, page: HomeStorePage) -> HomeTimelineSource {
-    let list = HomeTimelineSource(profile: header, tab: listTab, mutant: mutant, host: .display())
+    let list = HomeTimelineSource(
+      profile: header, tab: listTab, account: session.account, mutant: mutant, host: .display())
     list.links = session.links
     list.setTab(tab)
     list.profile?.actions = { [weak self] in self?.perform($0) }
@@ -232,8 +233,11 @@ final class ProfileTimelineModel {
     if visible { showing.start() }
   }
 
+  /// What came while the screen was away goes in at once, below a header on screen too: nobody was reading, and the
+  /// account's own new post is what they come to see.
   func appeared() {
     visible = true
+    for list in lists { list.showWaitingChanges() }
     shown?.start()
   }
 

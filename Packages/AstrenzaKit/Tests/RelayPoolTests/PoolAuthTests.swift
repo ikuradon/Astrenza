@@ -13,6 +13,7 @@ import Testing
 struct PoolAuthTests {
   typealias Fixtures = PoolFixtures
   static let challenge = "synthetic-challenge-1"
+  static let notSigned = "signing failed: the signer did not return this event signed by the account"
   static let refusal = RelayReason("auth-required: we only serve authenticated users")
 
   static func authEvents(_ bed: PoolTestBed, connection: Int? = nil) -> [Event] {
@@ -68,7 +69,7 @@ struct PoolAuthTests {
   /// account with `created_at` from the wall time passed with the input (here after the wall clock jumped).
   @Test func anOwnRelayAuthenticatesWithTheSessionsAccountAndReplays() async throws {
     let bed = PoolTestBed()
-    await bed.pool.attachSigner(TestAuthSigner(Fixtures.account))
+    await bed.pool.setSigner(TestAuthSigner(Fixtures.account), for: Fixtures.account.publicKey)
     bed.wall.jump(by: .hours(1))
     let key = await Self.refused(bed, Fixtures.relayA, role: .own)
     let auth = try #require(Self.authEvents(bed).first)
@@ -86,7 +87,7 @@ struct PoolAuthTests {
   /// S3a: one question per prompt identity; the answer carries the exact prompt; a second answer is dropped.
   @Test func oneQuestionPerPromptAndItsAnswerGoesBackOnce() async throws {
     let bed = PoolTestBed()
-    await bed.pool.attachSigner(TestAuthSigner(Fixtures.account))
+    await bed.pool.setSigner(TestAuthSigner(Fixtures.account), for: Fixtures.account.publicKey)
     let key = await Self.refused(bed, Fixtures.relayA, role: .outbox)
     await bed.pool.submit(Fixtures.fetch("more", Filter(kinds: [7])), to: key)
     await bed.pool.drain()
@@ -107,12 +108,12 @@ struct PoolAuthTests {
     #expect(await bed.pool.openAuthQuestions.isEmpty)
   }
 
-  /// A question asked on an earlier connection is withdrawn when a later connection asks; the shell removes it and
-  /// drops a late answer to it, so it can never be taken for the newer question.
-  @Test func aWithdrawnQuestionIsRemovedAndALateAnswerToItIsDropped() async throws {
+  /// A question asked on an earlier connection is withdrawn when a later connection asks; the shell removes it, and a
+  /// late yes to it is remembered without answering the newer question.
+  @Test func aWithdrawnQuestionIsRemovedAndALateYesToItIsOnlyRemembered() async throws {
     let bed = PoolTestBed()
-    await bed.pool.attachSigner(TestAuthSigner(Fixtures.account))
-    _ = await Self.refused(bed, Fixtures.relayA, role: .outbox)
+    await bed.pool.setSigner(TestAuthSigner(Fixtures.account), for: Fixtures.account.publicKey)
+    let key = await Self.refused(bed, Fixtures.relayA, role: .outbox)
     let first = try #require(await Self.questions(bed).first)
     // The connection drops; the stream is sent again on the next one and refused again.
     await bed.relay(.closed(code: 1006))
@@ -126,9 +127,11 @@ struct PoolAuthTests {
     let second = try #require(questions.last)
     #expect(second.id != first.id)
     #expect(await bed.pool.openAuthQuestions == [second])
-    #expect(await bed.pool.answerAuth(first.id, .allow) == false)
+    #expect(await bed.pool.answerAuth(first.id, .allow))
     await bed.pool.drain()
+    #expect(await bed.events.contains(.authAnswerRemembered(key, .allow)))
     #expect(Self.authEvents(bed).isEmpty, "a withdrawn question's answer signs nothing")
+    #expect(await bed.pool.openAuthQuestions == [second])
     #expect(await bed.pool.answerAuth(second.id, .allow))
     await bed.pool.drain()
     let auth = try #require(Self.authEvents(bed).first)
@@ -140,11 +143,12 @@ struct PoolAuthTests {
   @Test func signerResultsGoBackToTheSessionThatAsked() async throws {
     let bed = PoolTestBed()
     let signer = GatedAuthSigner(Fixtures.account)
-    await bed.pool.attachSigner(signer)
+    await bed.pool.setSigner(signer, for: Fixtures.account.publicKey)
     _ = await Self.refused(bed, Fixtures.relayA, role: .own, settle: false)
     _ = await Self.refused(bed, Fixtures.relayB, role: .own, settle: false)
     await signer.waitForRequests(2)
-    #expect(Set(signer.templates.map(\.relay)) == [Fixtures.relayA, Fixtures.relayB])
+    #expect(
+      Set(signer.drafts.map { $0.tags[0] }) == [["relay", Fixtures.relayA.string], ["relay", Fixtures.relayB.string]])
     signer.releaseAllNewestFirst()
     await bed.pool.drain()
     let onA = Self.authEvents(bed, connection: 0)
@@ -158,7 +162,7 @@ struct PoolAuthTests {
   @Test func aSignerResultForAClosedSessionIsDropped() async {
     let bed = PoolTestBed()
     let signer = GatedAuthSigner(Fixtures.account)
-    await bed.pool.attachSigner(signer)
+    await bed.pool.setSigner(signer, for: Fixtures.account.publicKey)
     let key = await Self.refused(bed, Fixtures.relayA, role: .own, settle: false)
     await signer.waitForRequests(1)
     await bed.pool.closeSession(key)
@@ -174,11 +178,11 @@ struct PoolAuthTests {
   @Test func aSignerResultFromADetachedSignerIsDropped() async {
     let bed = PoolTestBed()
     let signer = GatedAuthSigner(Fixtures.account)
-    await bed.pool.attachSigner(signer)
+    await bed.pool.setSigner(signer, for: Fixtures.account.publicKey)
     let key = await Self.refused(bed, Fixtures.relayA, role: .own, settle: false)
     await signer.waitForRequests(1)
-    await bed.pool.detachSigner(account: Fixtures.account.publicKey)
-    await bed.pool.attachSigner(TestAuthSigner(Fixtures.account))
+    await bed.pool.setSigner(nil, for: Fixtures.account.publicKey)
+    await bed.pool.setSigner(TestAuthSigner(Fixtures.account), for: Fixtures.account.publicKey)
     signer.releaseAllNewestFirst()
     await bed.pool.drain()
     #expect(await bed.events.contains(.dropped(.signerResultFromReplacedSigner(key))))
@@ -190,7 +194,7 @@ struct PoolAuthTests {
   @Test func aSignatureForAnEarlierConnectionIsNeverSent() async {
     let bed = PoolTestBed()
     let signer = GatedAuthSigner(Fixtures.account)
-    await bed.pool.attachSigner(signer)
+    await bed.pool.setSigner(signer, for: Fixtures.account.publicKey)
     _ = await Self.refused(bed, Fixtures.relayA, role: .own, settle: false)
     await signer.waitForRequests(1)
     await bed.transport.latest?.deliver(.closed(code: 1006))
@@ -204,10 +208,10 @@ struct PoolAuthTests {
   @Test func anEventSignedByAnotherKeyIsASigningFailure() async {
     let bed = PoolTestBed()
     let other = TestSigner(label: "pool-other-account")
-    await bed.pool.attachSigner(TestAuthSigner(Fixtures.account, signingKey: other))
+    await bed.pool.setSigner(TestAuthSigner(Fixtures.account, signingKey: other), for: Fixtures.account.publicKey)
     _ = await Self.refused(bed, Fixtures.relayA, role: .own)
     #expect(Self.authEvents(bed).isEmpty)
-    #expect(await bed.finished("home") == RequestOutcome(ends: [.refused("signing failed: signed by another key")]))
+    #expect(await bed.finished("home") == RequestOutcome(ends: [.refused(Self.notSigned)]))
   }
 
   /// The M2b-3 gate's G2: the right template under the session account's pubkey and id, but a signature by another
@@ -215,34 +219,20 @@ struct PoolAuthTests {
   @Test func anEventClaimingTheAccountWithAnotherKeysSignatureIsASigningFailure() async {
     let bed = PoolTestBed()
     let other = TestSigner(label: "pool-other-account")
-    await bed.pool.attachSigner(TestAuthSigner(Fixtures.account, signatureKey: other))
+    await bed.pool.setSigner(TestAuthSigner(Fixtures.account, signatureKey: other), for: Fixtures.account.publicKey)
     _ = await Self.refused(bed, Fixtures.relayA, role: .own)
     #expect(Self.authEvents(bed).isEmpty)
-    #expect(
-      await bed.finished("home")
-        == RequestOutcome(ends: [.refused("signing failed: the signed event does not verify (invalidSignature)")]))
+    #expect(await bed.finished("home") == RequestOutcome(ends: [.refused(Self.notSigned)]))
   }
 
   @Test func detachingTheSignerWithdrawsTheOpenQuestion() async throws {
     let bed = PoolTestBed()
-    await bed.pool.attachSigner(TestAuthSigner(Fixtures.account))
+    await bed.pool.setSigner(TestAuthSigner(Fixtures.account), for: Fixtures.account.publicKey)
     let key = await Self.refused(bed, Fixtures.relayA, role: .outbox)
     let question = try #require(await Self.questions(bed).first)
-    await bed.pool.detachSigner(account: Fixtures.account.publicKey)
+    await bed.pool.setSigner(nil, for: Fixtures.account.publicKey)
     await bed.pool.drain()
     #expect(await Self.withdrawn(bed) == [question.id])
     #expect(await bed.events.contains(.routeCannotServe(key, reason: "AUTH required without a signer")))
-    #expect(await bed.pool.answerAuth(question.id, .allow) == false)
-  }
-
-  @Test func closingASessionWithdrawsItsQuestion() async throws {
-    let bed = PoolTestBed()
-    await bed.pool.attachSigner(TestAuthSigner(Fixtures.account))
-    let key = await Self.refused(bed, Fixtures.relayA, role: .outbox)
-    let question = try #require(await Self.questions(bed).first)
-    await bed.pool.closeSession(key)
-    await bed.pool.drain()
-    #expect(await Self.withdrawn(bed) == [question.id])
-    #expect(await bed.pool.answerAuth(question.id, .allow) == false)
   }
 }

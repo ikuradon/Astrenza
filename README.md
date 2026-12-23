@@ -16,7 +16,7 @@ Requirements:
 - Xcode 26.6 or later with the iOS 26 SDK, and an iOS 26 simulator runtime
 - [SwiftLint](https://github.com/realm/SwiftLint) (`brew install swiftlint`); `swift-format` ships with Xcode
 
-No signing team is needed for simulator builds. The `make` targets and CI turn signing off.
+No signing team is needed for simulator builds: the `make` targets and CI sign them ad hoc.
 
 To run the app on a device from Xcode, set your development team once. You need an Apple account added in Xcode
 (Settings > Accounts) and Developer Mode turned on for the device.

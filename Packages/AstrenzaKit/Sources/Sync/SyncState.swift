@@ -22,7 +22,7 @@ public struct SyncState: Hashable, Sendable {
   public var unreachableGaps: [[ClosedRange<Int64>]] = []
   /// Where the home timeline's gaps start, newest over every author the plan routes (`SyncMachine.homeFloor`): the end
   /// of the home timeline shows what the store holds above it without asking the relays. Nil before the home sync
-  /// starts and when the plan routes no followed author.
+  /// starts and when the plan routes nobody.
   public var homeFloor: Int64?
   /// Notes for relay diagnostics that belong to no one relay (newest last, bounded).
   public var notes: [SyncNote] = []
@@ -34,10 +34,15 @@ public struct SyncState: Hashable, Sendable {
   public var mobileData = false
   /// The path is expensive or constrained, or not known yet: older posts load from the relays on a tap only.
   public var meteredPath = true
+  /// Relays that want to know who the account is, and are not its own: the user answers each once (`Sync.answerAuth`),
+  /// oldest first.
+  public var authQuestions: [AuthQuestion] = []
   /// A resume runs (`SyncMachine.isResuming`): pull-to-refresh spins while it does (`Sync.refresh()`).
   public var resuming = false
   /// A gap fill runs (`SyncMachine.isFillingGap`): the gap row shows its loading state while it does.
   public var fillingGap = false
+  /// What the account wrote that is still on its way, by event id (`Sync.publish`): an event not listed here is done.
+  public var outbox: [EventID: OutboxItem] = [:]
 
   public init() {}
 
@@ -64,7 +69,8 @@ public struct DiscoveryState: Hashable, Sendable {
   public var background: DiscoveryMachine.Phase?
   /// Newer results that changed what the home sync reads (follows, routes or own read relays): it moved to each.
   public var changes = 0
-  /// Newer results that changed the follows: the home timeline is built again for each.
+  /// Newer results that changed the follows: the home timeline is built again for each. Not one that only adds the
+  /// account to its own follows or drops it: Home shows its posts either way.
   public var followsChanges = 0
 
   public enum ResultSource: Hashable, Sendable {
@@ -98,7 +104,8 @@ public struct AccountSummary: Hashable, Sendable {
     nip05 = metadata?.nip05
     followCount = result.follows.count
     ownReadRelays = result.ownReadRelays
-    routeSources = Dictionary(grouping: result.routes.values, by: \.source).mapValues(\.count)
+    routeSources = Dictionary(grouping: result.follows.compactMap { result.routes[$0] }, by: \.source)
+      .mapValues(\.count)
   }
 }
 
@@ -131,7 +138,7 @@ public struct RelayDiagnostics: Hashable, Sendable {
   public var role: RelayRole?
   public var link: RelayStatus.Link?
   public var authQuestionOpen = false
-  /// Authors the plan reads from this relay.
+  /// Followed authors the plan reads from this relay.
   public var authors = 0
   public var liveSince: Int64?
   /// The results of the relay's latest resume, one per resume group (decision 0002, M2b-5b diagnostics line: a resume

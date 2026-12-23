@@ -22,6 +22,7 @@ extension Sync {
       account: account, follows: result.follows, routes: result.routes, ownReadRelays: result.ownReadRelays,
       coverage: loadCoverage(relays.sorted(), kinds: machine.config.kinds), reservedSockets: reserved)
     await feedSync(.start(setup))
+    await restoreOutbox()
     // A launch from the snapshot: discovery runs now, in the sockets the plan left.
     await startPendingDiscovery()
   }
@@ -131,7 +132,7 @@ extension Sync {
       await closeSession(relay)
     }
     for relay in plan.relays {
-      updateRelay(relay) { $0.authors = plan.authorsByRelay[relay]?.count ?? 0 }
+      updateRelay(relay) { $0.authors = plan.authorsByRelay[relay]?.count { $0 != plan.ownAuthor } ?? 0 }
       _ = await ensureHomeSession(relay, role: sessions[relay] ?? role(of: relay))
     }
   }
@@ -201,7 +202,10 @@ extension Sync {
     inbox.removeAll(where: \.isCoverageRecorded)
     for case .sync(let input) in queued { await feedSync(input) }
     guard let machine else { return }
-    let policy = retentionPolicy ?? RetentionPolicy(before: Int64.min, accounts: [account])
+    var policy = retentionPolicy ?? RetentionPolicy(before: Int64.min, accounts: [])
+    // Whatever the policy names, the account keeps what it wrote, and the reactions, reposts and deletions its screens
+    // show as its own (`OwnActivity`).
+    policy.accounts.insert(account)
     let relays = Set(machine.routes.values.flatMap(\.relays)).union(machine.ownReadRelays).union(machine.plan.relays)
     let outcome: StoreWriter.EvictionOutcome
     do {
@@ -246,11 +250,17 @@ extension Sync {
 
   // MARK: - Pool output
 
-  func poolEvent(_ event: PoolEvent) async {
+  func poolEvents(_ events: [PoolEvent]) async {
+    for event in events { await poolEvent(event) }
+    unstored = []
+  }
+
+  private func poolEvent(_ event: PoolEvent) async {
     if let relay = event.relay(of: account) { record(event, relay: relay) }
     switch event {
     case .status(let key, let status) where key.account == account:
       await feedSync(.relayStatus(key.relay, RelayStatus(status)))
+      await outboxHears(of: key.relay)
     case .events(let key, let id, let verified) where key.account == account:
       await received(verified.map(\.event), id: id, relay: key.relay)
     case .finished(let key, let id, let outcome) where key.account == account:
@@ -263,20 +273,19 @@ extension Sync {
     switch event {
     case .routeCannotServe(let key, let reason) where key.account == account:
       await feedSync(.routeCannotServe(key.relay, reason: reason))
-    case .authenticated(let key) where key.account == account,
-      .authAnswerRemembered(let key, .allow) where key.account == account:
-      await usable(key.relay)
     case .storeFailed(let relay, let ids, let error):
       unstored.formUnion(ids)
       note(.storeFailed(relay, events: ids.count, error: error))
     case .outage(let value): state.outage = value
+    case .published(let key, let id, let accepted, let reason) where key.account == account:
+      await feedOutbox(.answered(key.relay, id, accepted: accepted, reason: reason))
     // `sessionClosed` only reports a close the shell made, through the pool's pipeline: it may come after the shell
     // reopened the relay's session, so it never changes `sessions`. It comes after every status of the closed session,
     // so a status that was queued before the shell's close and fed back is dropped here, unless the relay has a
     // session again.
     case .sessionClosed(let key) where key.account == account:
       if sessions[key.relay] == nil { forgetStatus(of: key.relay) }
-    default: break
+    default: await authReport(event)
     }
   }
 
@@ -285,6 +294,8 @@ extension Sync {
       profileRequestFinished(id)
     } else if NoteLookups.isLookup(id) {
       await noteRequestFinished(id, outcome: outcome)
+    } else if outboxWork.lists.asks(id) {
+      await listRequestFinished(id)
     } else if id.isDiscovery {
       discoveryFetches[id] = nil
       wantSlots()
@@ -301,9 +312,11 @@ extension Sync {
 
   /// Verified events of a request: discovery's, or the sync's with the ones the store did not write.
   private func received(_ events: [Event], id: RequestID, relay: RelayURL) async {
+    await relayListsReceived(events)
+    await outboxReceived(events)
     guard !id.isDiscovery else { return await feedDiscovery(.events(id, events)) }
     // A profile or note lookup's events are in the store already, unless their write failed; no machine reads them.
-    guard !ProfileLookups.isLookup(id), !NoteLookups.isLookup(id) else {
+    guard !ProfileLookups.isLookup(id), !NoteLookups.isLookup(id), !outboxWork.lists.asks(id) else {
       if NoteLookups.isLookup(id) { noteEventsReceived(events, id: id) }
       return updateRelay(relay) { $0.events += events.count }
     }
@@ -315,13 +328,6 @@ extension Sync {
       $0.unstored += failed.count
     }
     await feedSync(.events(relay, id, events, unstored: failed))
-  }
-
-  /// A relay that could not serve the account authenticated, or the user allowed AUTH there: it is planned again.
-  private func usable(_ relay: RelayURL) async {
-    guard machine?.cannotServe[relay] != nil else { return }
-    updateRelay(relay) { $0.cannotServe = nil }
-    await feedSync(.routeUsable(relay))
   }
 
   /// Relay diagnostics from the pool's output.

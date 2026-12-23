@@ -165,15 +165,16 @@ Every change that moves rows goes through the container's batches. The rules (de
 - **Links in a post's text are links of its attributed text inside a plain button** (`HomePostText`): SwiftUI gives a
   tap on a link to the `OpenURLAction` and any other tap to the button, so neither needs a gesture. The empty places of
   a post are a plain button behind it (`HomePostBlock`), never a tap on the row, which would also take the taps on the
-  disabled action buttons.
+  action buttons.
 - **No gesture APIs anywhere in the app outside `Timeline/Probe`:** recognizers, `.onTapGesture`, `.gesture`,
-  `.contextMenu`, `.swipeActions`, drag and drop, and views that bring their own (`.textSelection`, a `ScrollView`
-  other than the naive list, `VideoPlayer`, `UITextView`). They can hold the list's pan back and look like a late
-  UIKit pan begin. The scroll view of the post detail (`Timeline/Detail/PostDetailView.swift`) is the exception: a
-  screen of its own, with no list the probe judges. `scripts/tests/test_gesture_sources.py` fails on any other use (the
-  app and `TimelineSources`). A media box opens the full-screen viewer through a plain `Button`; the viewer is
-  an overlay above the tabs, not a cover, so the list stays mounted and opening or closing it sends nothing to the
-  source.
+  `.contextMenu`, `.swipeActions`, drag and drop, and views that bring their own (`.textSelection`, a `ScrollView` other
+  than the naive list, `VideoPlayer`, `UITextView`). They can hold the list's pan back and look like a late UIKit pan
+  begin. A `Menu` in a row is one too: a drag that begins on it after a rest of 0.2 s does not scroll the list at all,
+  so a row's button opens a dialog. The scroll view of the post detail (`Timeline/Detail/PostDetailView.swift`) is the
+  exception: a screen of its own, with no list the probe judges. `scripts/tests/test_gesture_sources.py` fails on any
+  other use (the app and `TimelineSources`). A media box opens the full-screen viewer through a plain `Button`; the
+  viewer is an overlay above the tabs, not a cover, so the list stays mounted and opening or closing it sends nothing to
+  the source.
 - **Do not swap the container for a SwiftUI list** without passing the probe: ScrollView and List failed anchoring and
   stalled after height changes (0001).
 
@@ -197,7 +198,10 @@ The testing rule, verbatim:
 ## Build and environment
 
 - **Signing only through `Config/Local.xcconfig`** (git-ignored). A team set in Xcode's Signing & Capabilities tab
-  lands in `project.pbxproj`; never commit a team or a profile. `make` and CI build with signing off.
+  lands in `project.pbxproj`; never commit a team or a profile. `make` and CI sign simulator builds ad hoc, without a
+  team, because the Keychain refuses an unsigned app (`errSecMissingEntitlement`), and build for a device unsigned.
+- **Never run Keychain code in a package test.** Those run on a developer's Mac and would write to its keychain, so
+  `KeychainKeyStore` compiles for iOS only; its tests are app unit tests (`AccountKeyStoreTests`).
 - **One DerivedData per workspace, reused** (`make` uses `./DerivedData`); each fresh one costs several GB. After a
   branch switch, a build that fails in code you did not touch has stale module products: delete that DerivedData once
   and rebuild.
@@ -252,9 +256,12 @@ The testing rule, verbatim:
   (HTTPS only). A relay's or an event's numbers (`created_at`, limits) never trap: saturate or reject them.
 - **AUTH (NIP-42).** Answer only after a relay refuses with `auth-required`, never on a challenge alone. Verify the
   signed AUTH event's id and signature, not only its pubkey. A read-only account cannot authenticate: relays that
-  require AUTH to read are skipped and listed in diagnostics.
-- **No signer is wired to a session** until the "M3 entry blockers for signing" in 0002 are fixed and an independent
-  check of the AUTH machine finds no blocking item.
+  require AUTH to read are skipped and listed in diagnostics. Check the permission again at every step that signs or
+  sends: an answer, a relay list or a removed key may come while the signer works.
+- **An event sent to a relay has one answer** (`PoolEvent.published`), and `accepted` false does not always mean the
+  relay refused it: it may never have got there (`error:`). Never send it again at once on that answer.
+- **A change to the AUTH machine needs an independent check** against the "M3 entry blockers for signing" in 0002: a
+  real key signs what it asks for.
 - **Coverage claims only what the store holds.** Fewer events than `limit` does not prove a range complete: only a
   NIP-67 `finish` hint or paging that comes back empty twice does (0002). Coverage records only what pages that ended
   with EOSE showed and the store wrote (never after CLOSED or a timeout, never over a batch that failed to store or

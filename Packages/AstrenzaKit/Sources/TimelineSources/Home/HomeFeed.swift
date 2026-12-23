@@ -19,12 +19,18 @@ public struct HomeOpening: Sendable {
 public actor HomeFeed {
   private let store: any EventStore & Sendable
   private let authors: [PublicKey]
+  /// The account: what it wrote itself is not unread.
+  private let account: PublicKey?
   private let positions: (any HomePositionStore)?
   private var knownProfiles: Set<PublicKey> = []
 
-  public init(store: any EventStore & Sendable, authors: [PublicKey], positions: (any HomePositionStore)? = nil) {
+  public init(
+    store: any EventStore & Sendable, authors: [PublicKey], account: PublicKey? = nil,
+    positions: (any HomePositionStore)? = nil
+  ) {
     self.store = store
     self.authors = authors
+    self.account = account
     self.positions = positions
   }
 
@@ -46,12 +52,13 @@ public actor HomeFeed {
     dispatchPrecondition(condition: .notOnQueue(.main))
     if let placing {
       let window = try HomeStoreReads.window(
-        store, authors: authors, around: placing.through, marker: placing.marker)
+        store, authors: authors, account: account, around: placing.through, marker: placing.marker)
       learnProfiles(window.read.context)
       return HomeOpening(window: window, restore: placing, isFirst: false)
     }
     let saved = Result { try positions?.homePosition() }
-    let first = try HomeStoreReads.restoringWindow(store, authors: authors, saved: try? saved.get())
+    let first = try HomeStoreReads.restoringWindow(
+      store, authors: authors, account: account, saved: try? saved.get())
     learnProfiles(first.window.read.context)
     let isFirst = if case .success(nil) = saved { true } else { false }
     return HomeOpening(window: first.window, restore: first.restore, isFirst: isFirst)
@@ -60,7 +67,7 @@ public actor HomeFeed {
   /// A tap on the scan row: its page and the span's counts after it, in one call (`HomeStoreReads.scan`).
   public func scan(_ request: HomeScanRequest) throws -> HomeScanRead {
     dispatchPrecondition(condition: .notOnQueue(.main))
-    let read = try HomeStoreReads.scan(store, authors: authors, request: request)
+    let read = try HomeStoreReads.scan(store, authors: authors, account: account, request: request)
     learnProfiles(read.context)
     return read
   }
@@ -76,13 +83,13 @@ public actor HomeFeed {
   /// The span's counts read again (`HomeStoreReads.spanCounts`).
   public func spanCounts(_ request: HomeSpanCountRequest) throws -> HomeSpanCounts {
     dispatchPrecondition(condition: .notOnQueue(.main))
-    return try HomeStoreReads.spanCounts(store, authors: authors, request: request)
+    return try HomeStoreReads.spanCounts(store, authors: authors, account: account, request: request)
   }
 
   /// The unread range's count (`HomeStoreReads.rangeCount`).
   public func rangeCount(_ request: HomeRangeCountRequest) throws -> Int {
     dispatchPrecondition(condition: .notOnQueue(.main))
-    return try HomeStoreReads.rangeCount(store, authors: authors, request: request)
+    return try HomeStoreReads.rangeCount(store, authors: authors, account: account, request: request)
   }
 
   /// Saves the reading position. A position that cannot be saved leaves the one saved before.

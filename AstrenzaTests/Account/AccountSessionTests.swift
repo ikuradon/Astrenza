@@ -1,4 +1,6 @@
+import DebugTimelineWorld
 import NostrKit
+import RelayCore
 import RelayPool
 import Sync
 import Testing
@@ -39,6 +41,61 @@ struct AccountSessionTests {
     #expect(await sync.count("startHome") == 0)
     await session.startHome()
     #expect(await sync.count("startHome") == 1)
+  }
+
+  /// The new sync of a restart counts its questions from the start again: an answer to the banner that was on screen
+  /// meanwhile is not an answer to that one's.
+  @Test func anAnswerGoesToTheSyncWhoseRelayAsked() async throws {
+    let (session, first) = try await started()
+    let relay = RelayURL("wss://relay.example.com")
+    let question = AuthQuestion(id: AuthQuestionID(value: 1), relay: relay, account: FixtureData.account)
+    await first.publish { $0.authQuestions = [question] }
+    await eventually { session.relayQuestion != nil }
+    let shown = try #require(session.relayQuestion)
+    #expect(shown.relayName == "relay.example.com")
+    var settings = session.settings
+    settings.outboxBudget = 12
+    try await session.apply(settings)
+    let second = try #require(backend.lastSync)
+    try #require(second !== first)
+    #expect(session.relayQuestion == nil)
+    await shown.answer(.allow)
+    #expect(await first.authAnswers == [question.id: .allow])
+    #expect(await second.authAnswers.isEmpty)
+  }
+
+  /// The action buttons show what the account did before this launch and what the sync stores while it runs, also after
+  /// a restart with new settings.
+  @Test func theActionButtonsFollowTheAccountsOwnEvents() async throws {
+    let me = TestSigner(label: "session-own")
+    let posts = (0..<3).map { TestSigner(label: "session-other").sign(createdAt: $0, kind: 1, content: "post") }
+    func like(_ post: Event) -> Event {
+      me.sign(createdAt: 100, kind: 7, tags: [["e", post.id.hex]], content: "+")
+    }
+    let store = RecordingStore([like(posts[0])])
+    backend.timelineStore = store
+    let session = try AccountSession(account: me.publicKey, backend: backend)
+    await session.start()
+    let own = session.ownActivity
+    #expect(!own.isReacted(posts[0].id))
+    let first = try #require(backend.lastSync)
+    await first.finishDiscovery(account: me.publicKey)
+    await session.startHome()
+    await eventually { own.isReacted(posts[0].id) }
+    await first.store([like(posts[1])])
+    await eventually { own.isReacted(posts[1].id) }
+    #expect(store.reads.allSatisfy { !$0.onMain }, "the account's events were read on the main thread")
+
+    var settings = session.settings
+    settings.mode = .ownRelays
+    try await session.apply(settings)
+    let second = try #require(backend.lastSync)
+    #expect(second !== first)
+    await second.finishDiscovery(account: me.publicKey)
+    await eventually { await second.count("startHome") == 1 }
+    await second.store([like(posts[2])])
+    await eventually { own.isReacted(posts[2].id) }
+    #expect(own.isReacted(posts[1].id), "the restart forgot a reaction")
   }
 
   @Test func automaticMobileDataFollowsThePath() async throws {

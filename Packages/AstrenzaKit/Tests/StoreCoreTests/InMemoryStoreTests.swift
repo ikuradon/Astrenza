@@ -19,6 +19,11 @@ struct InMemoryStoreTests {
     try StoreConformance.runReadState(name, on: &store)
   }
 
+  @Test func outboxConformance() throws {
+    var store = InMemoryStore()
+    try StoreConformance.runOutbox(on: &store)
+  }
+
   /// A store that only wraps another one gets the timeline reads from `events(matching:)`, with the same answers.
   @Test(arguments: StoreConformance.caseNames)
   func theDefaultTimelineReadsConform(_ name: String) throws {

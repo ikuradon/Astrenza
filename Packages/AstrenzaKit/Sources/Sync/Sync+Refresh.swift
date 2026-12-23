@@ -18,6 +18,7 @@ extension Sync {
   /// (`storedEventsCountingMarks()`). It also starts a background discovery when the last one finished more than 15
   /// minutes ago (`discoverIfDue`), and does not wait for it.
   @discardableResult public func refresh() async -> Int {
+    await retryAuth()
     await enqueue(.discoveryStep(.ifDue))
     await resume()
     let asked = resumesAsked
@@ -56,9 +57,9 @@ extension Sync {
     return !(machine?.isFilling(fill) ?? false)
   }
 
-  /// The authors of the home timeline (the follows discovery found), once discovery finished.
+  /// The authors of the home timeline (the follows discovery found, and the account), once discovery finished.
   public func homeAuthors() -> [PublicKey]? {
-    discoveryResult?.follows
+    discoveryResult?.homeAuthors
   }
 
   /// Each waiting `refresh()` checks again whether its resume has ended.

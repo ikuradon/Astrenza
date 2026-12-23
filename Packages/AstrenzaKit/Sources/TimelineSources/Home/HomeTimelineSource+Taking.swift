@@ -39,7 +39,8 @@ extension HomeTimelineSource {
       if mutant == .deletionsAtOnce {
         work.removedAtOnce.append(.remove(Self.rowID(id)))
       } else {
-        changes.waitLate(.remove(Self.rowID(id)), request: nil, time: now)
+        // The account's own deletion is the user's doing: the post they deleted does not stay on screen.
+        changes.waitLate(.remove(Self.rowID(id)), request: nil, asked: wroteRow(Self.rowID(id)), time: now)
       }
     }
     work.appendsGap = work.appendsGap || update.appendsGap
@@ -65,10 +66,11 @@ extension HomeTimelineSource {
   }
 
   /// Counts new top posts as unread; returns them when they apply now, or holds them during a momentum. A post a deletion
-  /// already removed (both arrived since the last tick) is never shown and not counted.
+  /// already removed (both arrived since the last tick) is never shown and not counted, and one the account wrote is
+  /// not counted either.
   private func queueTop(_ ids: [EventID], now: Double) -> [EventID] {
     guard !ids.isEmpty else { return [] }
-    unread.arrive(ids.filter { materializer.post($0) != nil })
+    unread.arrive(ids.filter { id in materializer.post(id).map { $0.author != account } ?? false })
     if let hold = growthHold, hold.holdsStructure() {
       changes.hold(HomeHeldWork(ids: ids), time: now)
       return []

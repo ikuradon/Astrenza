@@ -125,6 +125,12 @@ struct DraftTagsTests {
     #expect(DraftTags.tags(for: "hi", emoji: keyed, media: [], references: both) == .tags([]))
   }
 
+  /// A draft is kept in the store, where a private key never goes.
+  @Test func aDraftIsKeptWithoutItsPrivateKeys() {
+    #expect(DraftTags.withoutPrivateKeys("見て \(exampleNsec)です nostr:\(exampleNsec)") == "見て です nostr:")
+    #expect(DraftTags.withoutPrivateKeys("nothing to hide, nsec1") == "nothing to hide, nsec1")
+  }
+
   @Test func somethingShorterThanAKeyIsNoRefusal() {
     #expect(!DraftTags.containsPrivateKey(String(exampleNsec.dropLast(5))))
     #expect(!DraftTags.containsPrivateKey("nsec1 is the private key prefix"))

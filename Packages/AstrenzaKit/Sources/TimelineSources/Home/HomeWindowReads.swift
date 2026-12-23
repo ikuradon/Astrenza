@@ -5,7 +5,8 @@ import NostrKit
 /// the stored posts between its two pages those newer than the read marker.
 public struct HomeStoreWindow: Sendable {
   public var read: HomeWindowRead
-  /// The span's stored posts newer than the read marker, counted after the pages (capped like `read.spanTotal`).
+  /// The span's stored posts newer than the read marker that the account did not write, counted after the pages (capped
+  /// like `read.spanTotal`).
   public var spanUnread: Int
   /// The second of the post it was read around: the saved one, else the newest, never later than the read (`nil`: the
   /// store holds none). The end of the list goes on from there (`HomeTimelineSource+End.swift`).

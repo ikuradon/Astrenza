@@ -14,7 +14,7 @@ var products: [Product] = [
   .library(name: "AstrenzaCore", targets: ["AstrenzaCore"]),
   // Nostr protocol types and codecs: pure, no I/O (decision 0002, R1).
   .library(name: "NostrKit", targets: ["NostrKit"]),
-  // Event id and BIP-340 signature verification. No signing API (keys arrive with the signer, plan M3).
+  // Event ids, BIP-340 signature verification, and the private key an account signs with (decision 0006).
   .library(name: "NostrCrypto", targets: ["NostrCrypto"]),
   // Pure relay state machines (connection, REQ planning, responses, paging, AUTH); sans-I/O (R1).
   .library(name: "RelayCore", targets: ["RelayCore"]),
@@ -28,6 +28,9 @@ var products: [Product] = [
   // A note's content split once into text, web URLs, nostr: references, hashtags and custom emoji, and the tags a
   // draft is posted with from the same parse (decision 0002, "Content parser"); pure.
   .library(name: "ContentParser", targets: ["ContentParser"]),
+  // The events the app writes, before they are signed: post, reply, reaction, repost, deletion; and a post's address to
+  // share. Pure.
+  .library(name: "Compose", targets: ["Compose"]),
   // When the resolvers fetch (the rows' needs, the list's motion, mobile data mode), NIP-05 verdicts with their expiry,
   // and the Open Graph reader of link previews (decision 0002, "Resolvers"); pure, sans-I/O.
   .library(name: "ResolverCore", targets: ["ResolverCore"]),
@@ -84,6 +87,10 @@ var targets: [Target] = [
     dependencies: ["SyncCore", "AstrenzaCore", "NostrKit", "RelayCore", "StoreCore", "NostrTestSupport"]),
   .target(name: "ContentParser", dependencies: ["NostrKit"]),
   .testTarget(name: "ContentParserTests", dependencies: ["ContentParser", "NostrKit", "NostrTestSupport"]),
+  .target(name: "Compose", dependencies: ["ContentParser", "NostrCrypto", "NostrKit", "RelayCore"]),
+  .testTarget(
+    name: "ComposeTests",
+    dependencies: ["Compose", "HomeTimeline", "NostrCrypto", "NostrKit", "NostrTestSupport", "RelayCore"]),
   .target(name: "HomeTimeline", dependencies: ["ContentParser", "NostrKit", "ResolverCore"]),
   .testTarget(name: "HomeTimelineTests", dependencies: homeTimelineTestDependencies),
   .target(name: "ResolverCore", dependencies: ["AstrenzaCore", "NostrKit"]),
@@ -116,10 +123,10 @@ var targets: [Target] = [
       "AstrenzaCore", "NostrKit", "NostrCrypto", "RelayCore", "StoreCore", "SyncCore", "FakeRelay", "NostrTestSupport",
     ]),
   .testTarget(name: "RelayWorldTests", dependencies: relayWorldTestDependencies),
-  // Throwaway-key BIP-340 signer for synthetic fixtures (R12). Its keys are derived from labels and seeds; it is never
-  // stored in the keychain or the store and never offered for a real account. No product of its own; it reaches the app
-  // project only inside the debug harness product (`DebugTimelineWorld`), which only the test bundles link
-  // (`AstrenzaTests`, `AstrenzaUITests`; decision 0002, M2b-6b), never the app target. CI runs
+  // Throwaway-key BIP-340 signer for synthetic fixtures (R12). Its keys are derived from labels and seeds; they are
+  // never offered for a real account, and in a keychain only while the simulator test of the key store runs. No product
+  // of its own; it reaches the app project only inside the debug harness product (`DebugTimelineWorld`), which only the
+  // test bundles link (`AstrenzaTests`, `AstrenzaUITests`; decision 0002, M2b-6b), never the app target. CI runs
   // `make check-release-symbols`, which searches the Release app bundle and the app's link file lists for the four
   // module names (this one among them) and fails closed when it cannot inspect them in full; a pass means it finds no
   // artifact that names the four modules.
@@ -223,6 +230,19 @@ var targets: [Target] = [
   ]
 #endif
 
+// The accounts' private keys. The Keychain code compiles for iOS only: package tests run on a developer's Mac and must
+// not reach its keychain, so the app's unit tests cover it in the simulator (decision 0006).
+#if !os(Linux)
+  products += [
+    // Where the accounts' keys are kept, and the signer that reads one for the moment of signing.
+    .library(name: "AccountKeys", targets: ["AccountKeys"])
+  ]
+  targets += [
+    .target(name: "AccountKeys", dependencies: ["NostrCrypto", "NostrKit"]),
+    .testTarget(name: "AccountKeysTests", dependencies: ["AccountKeys", "NostrCrypto", "NostrTestSupport"]),
+  ]
+#endif
+
 // The sync shell runs SyncCore over RelayPool and the GRDB store, so it is Apple-only like both (R2).
 #if !os(Linux)
   products += [
@@ -243,8 +263,9 @@ var targets: [Target] = [
     .testTarget(
       name: "SyncTests",
       dependencies: [
-        "Sync", "AstrenzaCore", "HTTPFetch", "NostrKit", "RelayCore", "RelayPool", "RelayPoolTestSupport", "StoreCore",
-        "Store",
+        "Sync", "AstrenzaCore", "HTTPFetch", "NostrKit", "NostrCrypto", "RelayCore", "RelayPool",
+        "RelayPoolTestSupport",
+        "StoreCore", "Store",
         "SyncCore", "FakeRelay", "NostrTestSupport", .product(name: "GRDB", package: "GRDB.swift"),
       ]),
   ]

@@ -85,8 +85,8 @@ struct HomeScanFill {
 
 /// The span's state in the source: its unread count, the scan row's load, and the reads of its counts.
 struct HomeSpanState {
-  /// The span's stored posts newer than the read marker, as last counted; read only while the marker lies inside the
-  /// span (`spanUnreadCount`).
+  /// The span's stored posts newer than the read marker that the account did not write, as last counted
+  /// (`spanUnreadCount`).
   var unread = 0
   var load = HomeScan.Load.idle
   /// A batch or a deletion touched the span: its counts are read again once the tick applied (not while a scan read
@@ -148,13 +148,12 @@ extension HomeTimelineSource {
   }
 
   /// The span's posts the unread badge counts: none while the read marker is at or above the top stretch's lower edge
-  /// (the reader passed the row: every post behind it is older), all of them while it is at or below the lower
-  /// stretch's upper edge, else the count read with the marker. Not after the jump to newest. The span is the one the
-  /// list shows (`shownSpan`). The `spanNotCounted` mutant counts none.
+  /// (the reader passed the row: every post behind it is older), else the count read with the marker, which leaves the
+  /// account's own out. Not after the jump to newest. The span is the one the list shows (`shownSpan`). The
+  /// `spanNotCounted` mutant counts none.
   var spanUnreadCount: Int {
     guard mutant != .spanNotCounted, let shown = shownSpan, let marker = unread.marker else { return 0 }
     if !(shown.above < marker) { return 0 }
-    if !(marker < shown.below) { return shown.total }
     return min(shown.unread, shown.total)
   }
 

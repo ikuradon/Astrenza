@@ -222,7 +222,8 @@ public struct SyncMachine: Hashable, Sendable {
       OutboxRequest(
         follows: follows, routes: routes, ownReadRelays: ownReadRelays, cannotServe: Set(cannotServe.keys),
         budget: config.budget, mobileData: mobileData, reservedSockets: reservedSockets, mode: config.mode,
-        open: Set(statuses.filter { $0.value.link == .open }.keys), unavailable: unavailable ?? Set(degraded.keys)))
+        open: Set(statuses.filter { $0.value.link == .open }.keys), unavailable: unavailable ?? Set(degraded.keys),
+        account: account))
   }
 
   /// Moves to a new plan: relays it drops stop, relays it adds or whose authors changed resume.

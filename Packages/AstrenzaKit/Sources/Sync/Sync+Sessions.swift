@@ -13,6 +13,8 @@ extension Sync {
     case .discovery: await feedDiscovery(.timer)
     case .profileLookup(let lookup): await profileLookupExpired(lookup)
     case .noteLookup(let lookup): await noteLookupExpired(lookup)
+    case .outbox: await feedOutbox(.timer)
+    case .listLookup(let lookup): await listLookupExpired(lookup)
     }
   }
 
@@ -21,7 +23,8 @@ extension Sync {
   func ensureSession(_ relay: RelayURL, role: RelayRole) async -> Bool {
     guard !stopped else { return false }
     if sessions[relay] != nil, await pool.hasSession(key(relay)) { return true }
-    let key = await pool.openSession(relay: relay, account: account, role: role)
+    let key = await pool.openSession(
+      relay: relay, account: account, role: role, rememberedAuthAnswer: authAnswer(for: relay))
     if let beforeSessionCheck { await beforeSessionCheck() }
     let accepted = await pool.hasSession(key)
     // No await from this check until the session is recorded below.
@@ -98,6 +101,7 @@ extension Sync {
     discoverySessionClosed(relay)
     querySessionClosed(relay)
     noteSessionClosed(relay)
+    outboxSessionClosed(relay)
     await pool.closeSession(key(relay))
     updateRelay(relay) {
       $0.role = nil

@@ -128,7 +128,7 @@ public struct RelayStatus: Hashable, Sendable {
       case .closedForGood: .closedForGood
       }
     self.init(
-      link: link, authQuestionOpen: session.auth.phase == .askingUser, limits: session.requests.limits,
+      link: link, authQuestionOpen: session.readsWaitForAnswer, limits: session.requests.limits,
       learned: session.requests.learned, failures: session.connection.failures)
   }
 }
