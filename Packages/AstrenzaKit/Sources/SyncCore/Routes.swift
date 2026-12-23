@@ -136,7 +136,7 @@ public enum RouteDiscovery {
   }
 
   /// The newest event of the kind per author (NIP-01: newer `created_at`, then the lower id).
-  static func newest(_ events: [Event], kind: Int) -> [PublicKey: Event] {
+  public static func newest(_ events: [Event], kind: Int) -> [PublicKey: Event] {
     var newest: [PublicKey: Event] = [:]
     for event in events where event.kind == kind {
       if let stored = newest[event.pubkey], !ReplaceableKey.replaces(event, stored) { continue }

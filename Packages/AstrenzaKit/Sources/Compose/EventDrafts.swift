@@ -49,6 +49,21 @@ extension EventDraft {
     return EventDraft(kind: 1, content: text, tags: tags, createdAt: createdAt)
   }
 
+  /// A post with `event` as its quote card (NIP-18): the text, then the quoted event's address on a line of its own,
+  /// where other apps look for it. Its author is told.
+  public static func quote(
+    _ text: String, of event: Event, seenOn relay: RelayURL? = nil, by account: PublicKey, createdAt: Int64
+  ) throws(ComposeRefusal) -> EventDraft {
+    guard !text.allSatisfy(\.isWhitespace) else { throw .empty }
+    let address = NostrURI.address(
+      of: event.id, author: event.pubkey, kind: event.kind, seenOn: relay.map { [$0] } ?? [])
+    var draft = try note(text + "\n" + address, createdAt: createdAt)
+    if event.pubkey != account, !draft.tags.contains(where: { $0.name == "p" && $0.value == event.pubkey.hex }) {
+      draft.tags.insert(["p", event.pubkey.hex], at: 0)
+    }
+    return draft
+  }
+
   /// A like (NIP-25, kind 7, "+").
   public static func reaction(to event: Event, seenOn relay: RelayURL? = nil, createdAt: Int64) -> EventDraft {
     let tags = [reference(to: event, seenOn: relay), ["p", event.pubkey.hex], kindTag(event)]

@@ -214,7 +214,7 @@ extension Sync {
   }
 
   /// The stored kind 3 and kind 10002 of these people, for the query planner's routes.
-  private func storedLists(of authors: [PublicKey]) -> [Event] {
+  func storedLists(of authors: [PublicKey]) -> [Event] {
     guard !authors.isEmpty else { return [] }
     return
       (try? store.events(

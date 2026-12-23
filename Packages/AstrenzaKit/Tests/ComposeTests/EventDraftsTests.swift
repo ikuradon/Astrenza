@@ -58,6 +58,54 @@ struct NoteDraftTests {
   }
 }
 
+struct QuoteDraftTests {
+  /// Other apps find the quoted post by the address in the text and by the `q` tag; its author is told.
+  @Test func aQuoteHoldsTheAddressAndTellsTheAuthor() throws {
+    let quoted = note(alice)
+    let draft = try EventDraft.quote("look #x", of: quoted, seenOn: relay, by: me.publicKey, createdAt: now)
+    let address = NostrURI.address(of: quoted.id, author: alice.publicKey, kind: 1, seenOn: [relay])
+    #expect(draft.kind == 1 && draft.content == "look #x\n\(address)")
+    #expect(
+      draft.tags == [
+        ["p", alice.publicKey.hex], ["q", quoted.id.hex, relay.string, alice.publicKey.hex], ["t", "x"],
+      ])
+    let own = try EventDraft.quote("again", of: note(me), by: me.publicKey, createdAt: now)
+    #expect(!own.tags.contains { $0.name == "p" }, "the account told itself")
+  }
+
+  /// Without a word of its own it is a repost, which the button beside it does.
+  @Test func aQuoteWithoutATextIsRefused() {
+    #expect(throws: ComposeRefusal.empty) {
+      try EventDraft.quote(" \n", of: note(alice), by: me.publicKey, createdAt: now)
+    }
+  }
+}
+
+struct FollowListDraftTests {
+  /// Whatever another app wrote into the list stays: the list is replaced as a whole.
+  @Test func oneFollowChangesNothingElseInTheList() throws {
+    let others: [NostrKit.Tag] = [
+      ["p", alice.publicKey.hex, otherRelay, "Alice"], ["t", "nostr"], ["p", "not a key"], ["p", bob.publicKey.hex],
+    ]
+    let list = me.sign(createdAt: now + 500, kind: 3, tags: others, content: "{\"\(otherRelay)\":{}}")
+    let more = try #require(EventDraft.followList(list, following: carol.publicKey, true, createdAt: now))
+    #expect(more.kind == 3 && more.content == list.content && more.tags == others + [["p", carol.publicKey.hex]])
+    #expect(more.createdAt == now + 501, "an older list replaces nothing")
+
+    let longer = me.sign(createdAt: now, kind: 3, tags: more.tags + [["p", carol.publicKey.hex, "", "C"]], content: "")
+    let less = try #require(EventDraft.followList(longer, following: carol.publicKey, false, createdAt: now + 9))
+    #expect(less.tags == others && less.createdAt == now + 9)
+
+    #expect(EventDraft.followList(list, following: alice.publicKey, true, createdAt: now) == nil)
+    #expect(EventDraft.followList(list, following: carol.publicKey, false, createdAt: now) == nil)
+    #expect(EventDraft.followList(nil, following: carol.publicKey, false, createdAt: now) == nil)
+    #expect(
+      EventDraft.followList(nil, following: carol.publicKey, true, createdAt: now)?.tags == [
+        ["p", carol.publicKey.hex]
+      ])
+  }
+}
+
 struct ReplyDraftTests {
   @Test func aReplyToTheStartNamesItAsTheRootOnly() throws {
     let root = note(alice)
