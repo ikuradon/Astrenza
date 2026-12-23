@@ -184,11 +184,20 @@ private struct TimelineRow: View {
         .foregroundStyle(.tint)
         .accessibilityHidden(true)
       VStack(alignment: .leading, spacing: 2) {
-        TextField(timelines.kindTitle(of: timeline), text: $name)
-          .focused($isNaming)
-          .submitLabel(.done)
-          .accessibilityLabel("Name of the timeline \(timelines.kindTitle(of: timeline))")
-          .accessibilityIdentifier("timelines.name")
+        ZStack(alignment: .topLeading) {
+          // Not the field's own prompt, which shrinks to one line: at large text sizes nobody could read it.
+          if name.isEmpty {
+            Text(verbatim: timelines.kindTitle(of: timeline))
+              .foregroundStyle(.placeholder)
+              .onTapGesture { isNaming = true }
+              .accessibilityHidden(true)
+          }
+          TextField(text: $name) { EmptyView() }
+            .focused($isNaming)
+            .submitLabel(.done)
+            .accessibilityLabel("Name of the timeline \(timelines.kindTitle(of: timeline))")
+            .accessibilityIdentifier("timelines.name")
+        }
         // What a name of its own hides.
         if !timeline.name.isEmpty {
           Text(verbatim: timelines.detail(of: timeline)).font(.footnote).foregroundStyle(.secondary)
