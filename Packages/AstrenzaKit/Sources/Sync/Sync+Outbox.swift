@@ -133,7 +133,7 @@ extension Sync {
       defer { outboxWork.running = nil }
       await restoreOutbox()
       do {
-        let left = ownWriteRelays
+        let left = writeRelays()
         let taken = try await take(event)
         let copies = await copyRecords(after: event.event, leaving: left)
         answer(call)

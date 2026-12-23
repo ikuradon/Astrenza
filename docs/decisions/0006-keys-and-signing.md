@@ -19,6 +19,10 @@ Date: 2026-12-23.
   protocol: it may take as long as a person needs, or fail, and its accounts have no private key on the device. What any
   signer returns is checked with `EventDraft.isSigned(as:by:)` before it is stored or sent.
 - **What is signed is built in one pure place** (`Compose`): the tags, and what is refused.
+- **The permission for an upload is signed like a post, and is none.** A Blossom server takes a picture with a signed
+  kind 24242 event (`EventDraft.uploadAuthorization`). It names one file by its hash, one server and an end five minutes
+  away, so whoever gets hold of it can do nothing else with it. It goes into that request's header, never into the store
+  or to a relay.
 - **What the account encrypted to itself is read the same way** ("Reading what the account encrypted", below): the key
   store's signer is also a `SelfDecrypter`, which takes a payload and gives its text.
 
@@ -72,6 +76,8 @@ screens, the writer and the sync learn one thing about it: `mayTakeLong`.
 - **Limits:** 120 seconds for an answer, 20 for what a signer answers by itself, 25 to reach a relay, 5 minutes for a page.
 - **Leaving closes the connection first,** before the sync stops: everything that waits for the signer ends then, so a
   silent one holds up neither a switch nor the removal of an account. Nobody waits for it to decrypt the mute list.
+- **The permission for an upload may get old while the signer's user decides.** One that took more than half of its five
+  minutes is not used, and the signer is asked for another, once.
 - **The permissions asked for stand in one place** (`SignerPermissions`): the kinds the app signs, and decrypting. Whoever
   teaches the app another kind adds it there.
 - **An `auth_url` is a page a stranger chose.** `https` and a public host only, one question at a time with the host in

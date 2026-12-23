@@ -113,6 +113,7 @@ struct SyncShellOutboxTests {
     let bed = try SyncTestBed(account: Fix.account.publicKey, relays: [Fix.relay(Fix.own)])
     let post = Self.post()
     await #expect(throws: PublishError.noWriteRelays) { try await bed.sync.publish(post) }
+    #expect(await bed.sync.writeRelays().isEmpty)
     #expect(try bed.store.event(id: post.id) == nil, "refused, but stored")
     let forged = Event(
       id: post.id, pubkey: post.pubkey, createdAt: post.createdAt, kind: 1, tags: [], content: "changed", sig: post.sig)

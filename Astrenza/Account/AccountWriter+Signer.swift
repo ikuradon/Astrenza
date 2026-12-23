@@ -67,8 +67,10 @@ extension AccountWriter {
     remote.open()
   }
 
-  /// `draft` as the signer returned it: exactly that, by this account, or nothing is stored or sent.
-  func signed(_ draft: EventDraft, by signer: any EventSigner) async throws(WriteProblem) -> Event {
+  /// `draft` as the signer returned it: exactly that, by this account, or nothing is stored or sent. The one way to a
+  /// signature.
+  func signed(_ draft: EventDraft) async throws(WriteProblem) -> Event {
+    guard let signer else { throw .readOnly }
     let event: Event
     do {
       event =

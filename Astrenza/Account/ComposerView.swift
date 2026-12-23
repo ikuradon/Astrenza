@@ -5,13 +5,15 @@ import SwiftUI
 import TimelineSources
 
 /// The composer (docs/spec.md, W1, W2, W7 and W8): a sheet with the text and Post, above the text the post a reply
-/// answers, and below it the one a quote shows. However it closes, a text that was not posted stays as the draft of its place.
+/// answers, and below it the pictures and the one a quote shows. However it closes, what was not posted stays as the draft
+/// of its place.
 struct ComposerView: View {
   @State private var model: ComposerModel
   @State private var posting: Task<Void, Never>?
   @FocusState private var isWriting: Bool
   @ScaledMetric(relativeTo: .body) private var avatar = TimelineLayoutPolicy.avatarSize
   @Environment(\.dismiss) private var dismiss
+  @Environment(\.dynamicTypeSize) private var dynamicTypeSize
   @Environment(\.scenePhase) private var scenePhase
 
   init(writer: AccountWriter, place: DraftPlace) {
@@ -21,8 +23,8 @@ struct ComposerView: View {
   var body: some View {
     NavigationStack {
       VStack(alignment: .leading, spacing: 0) {
-        if case .reply = model.place {
-          ComposerSubjectPost(subject: model.subject)
+        if case .reply = model.place, showsSubject {
+          subject
             .accessibilityIdentifier("composer.answered")
             .padding(.bottom, 16)
             .background(alignment: .topLeading) { PostThreadLine(above: false, below: true).padding(.top, -8) }
@@ -40,18 +42,22 @@ struct ComposerView: View {
             editor
           }
         }
-        if case .quote = model.place {
-          ComposerSubjectPost(subject: model.subject)
+        ComposerPictureStrip(model: model)
+        if case .quote = model.place, showsSubject {
+          subject
             .accessibilityIdentifier("composer.quoted")
             .padding(12)
             .overlay { RoundedRectangle(cornerRadius: 12).stroke(Color.gray.opacity(0.3)) }
             .padding(.vertical, 12)
         }
+        ComposerPictureBar(model: model)
       }
       .padding([.horizontal, .top], 16)
       .safeAreaInset(edge: .bottom) {
         if let problem = model.problem {
           BottomBanner(problem.message, systemImage: "exclamationmark.triangle")
+            // Beside pictures a larger one is cut before it says why.
+            .dynamicTypeSize(...(hasPictures ? DynamicTypeSize.xxxLarge : .accessibility5))
             .padding(.horizontal, 12)
             .padding(.bottom, 8)
             .accessibilityIdentifier("composer.problem")
@@ -81,8 +87,22 @@ struct ComposerView: View {
       isWriting = true
       AccessibilityNotification.Announcement(problem.message).post()
     }
-    .onDisappear { model.keepDraft() }
+    .onDisappear {
+      model.keepDraft()
+      model.pictures.close()
+    }
   }
+
+  private var hasPictures: Bool { !model.pictures.items.isEmpty }
+
+  /// With pictures the largest text leaves no room to write.
+  private var subject: some View {
+    ComposerSubjectPost(subject: model.subject)
+      .dynamicTypeSize(...(hasPictures ? DynamicTypeSize.accessibility2 : .accessibility5))
+  }
+
+  /// There it also gives way to the reason why nothing was posted, until the text is changed or posted again.
+  private var showsSubject: Bool { !hasPictures || !dynamicTypeSize.isAccessibilitySize || model.problem == nil }
 
   /// It takes the room down to the keyboard and scrolls in it, keeping the line being written in sight. Not a text field
   /// that grows inside a scroll view: that one left the line under the keyboard.
@@ -130,12 +150,17 @@ struct ComposerView: View {
   @ToolbarContentBuilder private var buttons: some ToolbarContent {
     ToolbarItem(placement: .cancellationAction) {
       Button("Cancel", role: .cancel) {
-        posting?.cancel()
-        dismiss()
+        // An upload can be stopped, also while the signer is asked to allow it, and the composer stays. A signer may never
+        // answer: nobody has to wait for it here. A post that is on its way cannot be called back.
+        if model.pictures.isUploading {
+          model.pictures.stopUpload()
+        } else {
+          posting?.cancel()
+          dismiss()
+        }
       }
-      // A remote signer may never answer: nobody has to wait for it here.
-      .disabled(model.isPosting && !model.writer.remote.isWaiting)
-      .accessibilityHint("Keeps the text as a draft")
+      .disabled(model.isPosting && !model.pictures.isUploading && !model.writer.remote.isWaiting)
+      .accessibilityHint(model.pictures.isUploading ? "Stops the upload" : "Keeps the text as a draft")
       .accessibilityIdentifier("composer.cancel")
     }
     ToolbarItem(placement: .confirmationAction) {

@@ -2,6 +2,7 @@ import Foundation
 import HomeTimeline
 import NostrKit
 import Observation
+import Pictures
 import RelayCore
 import RelayPool
 import Resolvers
@@ -44,8 +45,8 @@ final class AccountSession {
   let writer: AccountWriter
   /// What the account mutes, for every timeline and the settings.
   var mutes: MuteModel { writer.mutes }
-  /// The question for the account's mute list that runs.
-  @ObservationIgnored private var muteListQuery: Task<Void, Never>?
+  /// The question for the account's own lists that runs.
+  @ObservationIgnored private var ownListsQuery: Task<Void, Never>?
   /// Counts restarts: a restart that resumes after a newer one began, or after `stop()`, does nothing more.
   @ObservationIgnored private var restarts = 0
 
@@ -131,16 +132,18 @@ final class AccountSession {
   /// for again. Returns the rules now; a newer list reaches the timelines through `mutes.updates()`.
   @discardableResult
   func refreshMutes() -> MuteRules {
-    askForMuteList()
+    askForOwnLists()
     return mutes.recompile()
   }
 
-  /// Nothing else asks for the list (NIP-51, kind 10000). The store keeps the newest, whatever a relay sends.
-  private func askForMuteList() {
+  /// Nothing else asks for the mute list (NIP-51, kind 10000) and the picture servers (kind 10063). The store keeps the
+  /// newest of each, whatever a relay sends.
+  private func askForOwnLists() {
     let sync = sync
-    let spec = QuerySpec(authors: [account], kinds: [MuteItem.listKind], pages: 1, recordsCoverage: false)
-    muteListQuery?.cancel()
-    muteListQuery = Task { [weak self] in
+    let kinds = [MuteItem.listKind, PictureServer.listKind]
+    let spec = QuerySpec(authors: [account], kinds: kinds, pages: 1, recordsCoverage: false)
+    ownListsQuery?.cancel()
+    ownListsQuery = Task { [weak self] in
       for await case .ended in await sync.query(spec, readsLocal: false) { break }
       guard let self, !Task.isCancelled, isCurrent(sync) else { return }
       await mutes.readList()
@@ -150,7 +153,7 @@ final class AccountSession {
   func stop() async {
     guard !stopped else { return }
     stopped = true
-    muteListQuery?.cancel()
+    ownListsQuery?.cancel()
     for task in tasks { task.cancel() }
     tasks = []
     // First: the sync may wait for a signature.
@@ -248,7 +251,7 @@ final class AccountSession {
     guard isCurrent(sync) else { return }
     await sync.startHome()
     homeStarts += 1
-    askForMuteList()
+    askForOwnLists()
   }
 
   /// The action buttons follow what the account does, from before the home sync stores anything. A store that cannot be

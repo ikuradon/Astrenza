@@ -32,7 +32,7 @@ extension Sync {
   /// another way, `relayListElsewhere`); to say that there is none, every write relay and every index relay. A silent
   /// relay takes the query layer's time limit.
   public func newest(_ record: AccountRecord) async -> NewestRecord {
-    let own = ownWriteRelays
+    let own = writeRelays()
     let first = own.isEmpty ? BootstrapRelays.fallback(settings.bootstrap) : Array(own.prefix(Self.recordRelays))
     guard machine != nil, !stopped, !first.isEmpty else { return .unknown(silent: []) }
     let further = own.isEmpty ? first + indexRelays : Array(own.dropFirst(Self.recordRelays))
@@ -90,8 +90,10 @@ extension Sync {
     return RouteDiscovery.newest(stored, kind: record.rawValue)[account]
   }
 
-  /// The write relays of the account's stored relay list.
-  var ownWriteRelays: [RelayURL] { PublishPlanner.writeRelays(of: account, lists: storedLists(of: [account])) }
+  /// The relays the account writes to, as `publish` finds them; without one it takes nothing (`noWriteRelays`).
+  public func writeRelays() -> [RelayURL] {
+    PublishPlanner.writeRelays(of: account, lists: storedLists(of: [account]))
+  }
 
   /// Asks these relays for the account's event. Returns those that did not answer; nil when nothing was asked, or when
   /// an answer could not be stored: the event this device would go on from is not the newest then.
@@ -150,7 +152,7 @@ extension Sync {
   /// `left`: the write relays before.
   func copyRecords(after list: Event, leaving left: [RelayURL]) async -> [OutboxMachine.Input] {
     guard list.kind == RelayLists.relayListKind else { return [] }
-    let added = ownWriteRelays.prefix(PublishPlanner.relayLimit).filter { !left.contains($0) }
+    let added = writeRelays().prefix(PublishPlanner.relayLimit).filter { !left.contains($0) }
     var inputs: [OutboxMachine.Input] = []
     for record in [AccountRecord.profile, .follows] {
       guard let event = try? stored(record) else { continue }

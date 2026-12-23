@@ -16,13 +16,13 @@ public enum HTTPSLoadError: Error, Hashable, Sendable {
   case network
   /// No answer within the timeout.
   case timedOut
-  /// An answer other than 200.
+  /// An answer other than 200, or for an upload 201.
   case status(Int)
   /// The body, declared or streamed, is larger than the cap of the load.
   case tooLarge
 }
 
-/// What a load returned: the body of a 200 HTTPS response and its declared media type.
+/// What a load returned: the body of a 200 HTTPS response (or 201 for an upload) and its declared media type.
 public struct HTTPSResource: Sendable, Hashable {
   public let body: Data
   /// The `Content-Type` without parameters, lower-cased (`image/png`), when the server sent one.
@@ -34,6 +34,20 @@ public struct HTTPSResource: Sendable, Hashable {
     self.body = body
     self.mediaType = mediaType
     self.url = url
+  }
+}
+
+/// What an upload sends (`PublicHTTPSLoader.upload(_:to:maximumSize:)`).
+public struct HTTPSUpload: Sendable {
+  public let body: Data
+  public let mediaType: String
+  /// Further headers, by name.
+  public let headers: [String: String]
+
+  public init(body: Data, mediaType: String, headers: [String: String] = [:]) {
+    self.body = body
+    self.mediaType = mediaType
+    self.headers = headers
   }
 }
 
@@ -119,12 +133,25 @@ public final class PublicHTTPSLoader: Sendable {
     try await load(url, Limits(accept: accept, maximumSize: maximumSize, prefixOnly: true, redirects: redirects))
   }
 
+  /// Sends `upload` to `url` with PUT and returns the answer, at most `maximumSize` bytes of it. The rules of
+  /// `load(_:accept:maximumSize:redirects:)` hold, and no redirect is followed: what is uploaded goes to the server
+  /// that was named, or nowhere. An answer of 201 counts like one of 200.
+  public func upload(
+    _ upload: HTTPSUpload, to url: URL, maximumSize: Int
+  ) async throws(HTTPSLoadError) -> HTTPSResource {
+    try await load(
+      url, Limits(accept: "application/json", maximumSize: maximumSize, prefixOnly: false, redirects: 0, upload: upload)
+    )
+  }
+
   /// What a load asks for and where it stops.
   private struct Limits {
     let accept: String
     let maximumSize: Int
     let prefixOnly: Bool
     let redirects: Int
+    /// What is sent with the request; nil: a load.
+    var upload: HTTPSUpload?
   }
 
   private func load(_ url: URL, _ limits: Limits) async throws(HTTPSLoadError) -> HTTPSResource {
@@ -185,6 +212,12 @@ public final class PublicHTTPSLoader: Sendable {
     var request = URLRequest(url: url)
     request.setValue(limits.accept, forHTTPHeaderField: "Accept")
     request.setValue(userAgent, forHTTPHeaderField: "User-Agent")
+    if let upload = limits.upload {
+      request.httpMethod = "PUT"
+      request.httpBody = upload.body
+      request.setValue(upload.mediaType, forHTTPHeaderField: "Content-Type")
+      for (name, value) in upload.headers { request.setValue(value, forHTTPHeaderField: name) }
+    }
     do {
       return try await read(request, limits)
     } catch let error as HTTPSLoadError {
@@ -227,7 +260,9 @@ public final class PublicHTTPSLoader: Sendable {
       let target = http.value(forHTTPHeaderField: "Location").flatMap { URL(string: $0, relativeTo: request.url) }
       return .redirect(to: target?.absoluteURL)
     }
-    guard http.statusCode == 200 else { throw fail(.status(http.statusCode)) }
+    guard http.statusCode == 200 || (limits.upload != nil && http.statusCode == 201) else {
+      throw fail(.status(http.statusCode))
+    }
     guard http.url?.scheme?.lowercased() == "https" else { throw fail(.notHTTPS) }
     guard prefixOnly || response.expectedContentLength <= Int64(maximumSize) else { throw fail(.tooLarge) }
     var body = Data()

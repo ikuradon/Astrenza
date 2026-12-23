@@ -26,6 +26,7 @@
 		A1000000000000000000B021 /* RemoteSigner in Frameworks */ = {isa = PBXBuildFile; productRef = A1000000000000000000C021 /* RemoteSigner */; };
 		A1000000000000000000B020 /* SignerCore in Frameworks */ = {isa = PBXBuildFile; productRef = A1000000000000000000C020 /* SignerCore */; };
 		A1000000000000000000B011 /* Compose in Frameworks */ = {isa = PBXBuildFile; productRef = A1000000000000000000C011 /* Compose */; };
+		A1000000000000000000B012 /* Pictures in Frameworks */ = {isa = PBXBuildFile; productRef = A1000000000000000000C012 /* Pictures */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -92,6 +93,7 @@
 				A1000000000000000000B021 /* RemoteSigner in Frameworks */,
 				A1000000000000000000B020 /* SignerCore in Frameworks */,
 				A1000000000000000000B011 /* Compose in Frameworks */,
+				A1000000000000000000B012 /* Pictures in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -180,6 +182,7 @@
 				A1000000000000000000C021 /* RemoteSigner */,
 				A1000000000000000000C020 /* SignerCore */,
 				A1000000000000000000C011 /* Compose */,
+				A1000000000000000000C012 /* Pictures */,
 			);
 			productName = Astrenza;
 			productReference = A10000000000000000000201 /* Astrenza.app */;
@@ -742,6 +745,11 @@
 			isa = XCSwiftPackageProductDependency;
 			package = A1000000000000000000F001 /* XCLocalSwiftPackageReference "Packages/AstrenzaKit" */;
 			productName = Compose;
+		};
+		A1000000000000000000C012 /* Pictures */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = A1000000000000000000F001 /* XCLocalSwiftPackageReference "Packages/AstrenzaKit" */;
+			productName = Pictures;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};

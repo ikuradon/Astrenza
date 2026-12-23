@@ -182,13 +182,13 @@ The first thing after the first release. An account opened with an npub stays re
 
 | # | Behaviour |
 | --- | --- |
-| W1 | **A button on Home opens the composer**: a sheet with the text, the account's avatar, and Post. An empty text cannot be posted. |
+| W1 | **A button on Home opens the composer**: a sheet with the text, the account's avatar, and Post. Without a text or a picture there is nothing to post. |
 | W2 | **Reply** opens it with the answered post above the text. The people of the conversation are told (`p` tags), and the reply names its root and its parent (NIP-10). |
 | W3 | **The heart reacts at once** and fills; a second tap takes the reaction back. |
 | W4 | **Repost** asks once ("Repost"), then shows as done; a tap on it again offers to take it back. |
 | W5 | **A post of one's own can be deleted**, after a question. It leaves every list at once. |
 | W6 | **What was written shows at once** and is sent in the background, also after a relaunch, until a relay took it. A post no relay took says so, with Try again and Discard. |
-| W7 | **Nothing written is lost.** Closing the composer with a text keeps it as the draft of that place (a new post, a reply to that post, or a quote of it). |
+| W7 | **Nothing written is lost.** Closing the composer keeps the text and the pictures as the draft of that place (a new post, a reply to that post, or a quote of it). |
 | W8 | **Quote** is beside Repost. It opens the composer with the quoted post below the text; the post shows it as its quote card. |
 | W9 | **Follow and unfollow** on a person's profile. Nobody else is ever lost from the list: it is read from the relays again before every change, and without their answer nothing is changed. |
 | W10 | **Swipe a post** to the right to reply, to the left to repost, further to the left to open the conversation. **A long press** opens a menu with every action, Copy text and Copy address. |
@@ -242,6 +242,58 @@ The first thing after the first release. An account opened with an npub stays re
   a relay Home reads from after asking once, and any other relay never, without a question. The answer is kept, a no as
   well: posts that relay shows only after AUTH are then read from other relays, or their authors are listed in Settings.
   The question is a banner at the bottom of Home, one relay at a time, and waits as long as it takes.
+
+### Pictures in a post
+
+- The composer has a button for pictures, in a new post, a reply and a quote. It opens the system's photo picker, which
+  needs no permission; a post takes up to four. They show as thumbnails under the text, each with a button to remove it
+  and one to describe it for people who cannot see it.
+- **Nothing is uploaded before Post is tapped.** Then the pictures go to a server, their addresses below the text, and
+  the post to the relays. The post shows them like any other post with pictures.
+- **Nothing private leaves with a picture.** It is drawn again on the device and turned upright: place, camera, date and
+  everything else in the file stay behind.
+- The server is a Blossom server, and which one is the user's choice: the first on the account's own list (kind 10063),
+  which other apps write, or the one named here. Without either the app asks once, says who gets to see what, and
+  suggests none. Settings show it under "Picture server" and change the one named here.
+- When a picture or the post does not go out, the composer stays open with everything in it and says why. Post again
+  uploads only what is not on the server yet.
+- The pictures of a draft stay on this device, out of its backups, until the post is out, the draft is emptied or the
+  account is removed.
+
+**Chosen here:**
+
+- The longest side is 2,048 pixels at most and a file 5 MB. It is a JPEG, or a PNG when one can see through it. A moving
+  picture (GIF) loses its movement: its first picture is posted. Colours are those of sRGB.
+- Pictures without a text can be posted, also as a quote. The same picture twice is one.
+- A picture that cannot be read, or has more than 67 million pixels, is left out, and the app says so. The others stay.
+- A line under the text says where Post sends the pictures. When no server is known, Post opens the question; the post
+  goes out with the next tap on Post. When the server is another one than the line said, Post stops, says the new one
+  and sends the pictures there with the next tap.
+- The account's own list always counts before the server named here, from the moment the app knows it. The app reads it
+  at launch, at a pull and when a picture is added, and does not change it. Addresses on it that are not `https` or not
+  public are passed over.
+- The app asks for a server only when at least one of the relays the account writes to answered and had no list; the
+  first five are asked. When none answered, the composer says so and stays open: the list may name another server than
+  the user would. In Settings a server can be named all the same.
+- Before the first upload the app checks what else would refuse the post: no relay to post to, an answered or quoted
+  post that is not on the device any more, a text that is too long or holds a private key.
+- A picture that is on another server than the one that counts now is uploaded again. One that was uploaded for a draft
+  long ago is not: when the server dropped it meanwhile, the post shows no picture.
+- At the largest text sizes the post that is answered or quoted is drawn smaller beside pictures, and makes room for the
+  reason when a post did not go out.
+- The key signs a permission for each upload: this file, this server, five minutes. It goes to that server only. A remote
+  signer is asked for each of them and then for the post: up to five questions for a post with four pictures. When it
+  took more than half of the five minutes, it is asked for that permission once more.
+- A server gets 120 seconds for a picture. Cancel stops an upload, also while the signer is asked to allow it, and leaves
+  the composer open; nothing is posted then. An upload does not go on in the background: when the app leaves the screen
+  for long, it fails and Post tries again.
+- An answer that names another file, another kind of address than `https` on a public host, or more than an address is
+  not used, and nothing is posted.
+- A description has up to 1,500 characters. One that holds a private key is refused like the text, before anything is
+  uploaded, and is kept without the key.
+- A picture that is still being prepared when the composer closes is not kept.
+- Deleting a post leaves its pictures on the server, and so does removing one from a draft that was uploaded already.
+  The app cannot delete them there.
 
 ### Profile and relays
 
@@ -354,7 +406,7 @@ The first thing after the first release. An account opened with an npub stays re
 
 In this order unless daily use says otherwise. Each starts from a short look at what the owner wants then.
 
-1. **Writing**, above. What is left of it: pictures in a post.
+1. **Writing**, above. All of it is there.
 2. **Tabs the user can reorder** (DMs and Search join them).
 3. **Direct messages** (NIP-17), **zaps** (NIP-57, NIP-47).
 4. **Timelines the user defines:** hashtag, search, media only, links only, reposts only, someone else's Home; later a

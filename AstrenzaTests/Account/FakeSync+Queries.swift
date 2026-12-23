@@ -62,6 +62,9 @@ extension FakeSync {
 
   func setHoldFills(_ hold: Bool) { holdFills = hold }
   func setHoldNextStates(_ hold: Bool) { holdNextStates = hold }
+  func homeAuthors() -> [PublicKey]? { authors }
+  func writeRelays() -> [RelayURL] { ownRelays }
+  func setWriteRelays(_ relays: [RelayURL]) { ownRelays = relays }
   func setAuthors(_ authors: [PublicKey]?) { self.authors = authors }
   func setHoldRefreshes(_ hold: Bool) { holdRefreshes = hold }
   func setPostAnswers(_ answers: [QueryAnswer]) { postAnswers = answers }

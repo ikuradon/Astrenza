@@ -58,6 +58,8 @@ protocol AccountSync: AnyObject, Sendable {
   func sendOutbox() async
   /// A relay others find the author's posts on.
   func relayHint(for author: PublicKey) async -> RelayURL?
+  /// The relays the account writes to; without one `publish` takes nothing.
+  func writeRelays() async -> [RelayURL]
   /// The account's newest profile, follow list or relay list, asked from its relays now, for a change to it.
   func newest(_ record: AccountRecord) async -> NewestRecord
   /// What signs for the account; nil when it is read-only.
@@ -84,6 +86,7 @@ extension AccountSync {
   func discard(_ id: EventID) async {}
   func sendOutbox() async {}
   func relayHint(for author: PublicKey) async -> RelayURL? { nil }
+  func writeRelays() async -> [RelayURL] { [] }
   func newest(_ record: AccountRecord) async -> NewestRecord { .unknown(silent: []) }
   func setSigner(_ signer: (any EventSigner)?) async {}
   func answerAuth(_ id: AuthQuestionID, _ answer: AuthAnswer) async {}
@@ -141,6 +144,8 @@ protocol AccountBackend: AnyObject {
   func drafts(for account: PublicKey) throws -> any ComposerDrafts
   /// The mutes made on this device (docs/spec.md, "Mutes").
   func mutes(for account: PublicKey) throws -> any DeviceMutes
+  /// The pictures of the account's posts until they are posted, and where they go (docs/spec.md, "Pictures in a post").
+  func pictures(for account: PublicKey) throws -> PostPictures
   /// Where the account stands with its mentions (docs/spec.md, "Mentions").
   func mentionMarks(for account: PublicKey) throws -> any MentionMarkStore
   var lifecycle: any ApplicationLifecycleSource { get }
@@ -177,6 +182,9 @@ protocol ComposerDrafts: Sendable {
 extension GRDBStore: ComposerDrafts {}
 
 extension AccountBackend {
+  /// Backends without files (test fakes) keep and send no pictures.
+  func pictures(for account: PublicKey) throws -> PostPictures { throw AccountNotListed() }
+
   /// Backends without network loads (the fixture account, test fakes) resolve nothing.
   func makeResolvers(for sync: any AccountSync) -> Resolvers? { nil }
 
