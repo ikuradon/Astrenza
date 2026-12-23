@@ -161,6 +161,22 @@ struct SyncShellOwnRelaysTests {
     #expect(Set(sessions.keys) == Self.readRelays, "a bootstrap relay stayed open")
   }
 
+  /// Another app wrote a list that names no relay to read from. Its relay of before is read until a discovery is through,
+  /// and that one is not thrown away for it, time after time.
+  @Test func aListWithoutAReadRelayIsTaken() async throws {
+    let bed = try Self.world()
+    await Self.start(bed)
+    let list = Fix.account.sign(
+      createdAt: Fix.now, kind: 10_002, tags: [["r", Fix.own.string, "write"]], content: "")
+    try await bed.sync.publish(list)
+    await bed.settle()
+    await bed.advance(by: .minutes(1))
+    #expect(await bed.state.discovery.account?.ownReadRelays == [])
+    #expect(await !bed.state.notes.contains(.backgroundDiscoveryCutShort))
+    let asked = Self.requests(bed).filter { !Self.readRelays.contains($0.key) }.values.joined()
+    #expect(!asked.isEmpty && asked.allSatisfy { $0.kinds == [10_002] && $0.authors == [Fix.account.publicKey] })
+  }
+
   /// A follow made here: written to the write relays and the index relay, which nothing is read from, and the person is
   /// read from the own relays.
   @Test func aNewFollowIsReadFromTheOwnRelays() async throws {
@@ -199,8 +215,8 @@ struct SyncShellOwnRelaysTests {
     #expect(Set(Self.requests(bed).keys) == Self.readRelays)
   }
 
-  /// The exceptions: a search where the user sends it, messages where the account takes them, and the newest list on the
-  /// write relays before a change to it. No index relay is asked for that one.
+  /// The exceptions: a search where the user sends it, messages where the account takes them, and the newest list, before
+  /// a change to it, on the write relays and the index relays the change goes to.
   @Test func searchesMessagesAndAChangeGoWhereTheyHaveTo() async throws {
     let bed = try Self.world()
     try Self.keep([Message.list(of: Fix.account, Message.inbox)], in: bed)
@@ -214,10 +230,12 @@ struct SyncShellOwnRelaysTests {
     let newest = await Self.answer(in: bed) { await $0.newest(.follows) }
     guard case .newest = newest else { return #expect(Bool(false), "\(newest)") }
     let requests = Self.requests(bed)
-    #expect(Set(requests.keys) == Self.readRelays.union([Fix.relayC, Message.inbox, Fix.relayB]))
+    #expect(Set(requests.keys) == Self.readRelays.union([Fix.relayC, Message.inbox, Fix.relayB, Outbox.index]))
     #expect(requests[Fix.relayC]?.allSatisfy { $0.search == "words" } == true)
     #expect(requests[Message.inbox]?.allSatisfy { $0.kinds == [1_059] } == true)
-    #expect(requests[Fix.relayB]?.allSatisfy { $0.kinds == [3] && $0.authors == [Fix.account.publicKey] } == true)
+    for relay in [Fix.relayB, Outbox.index] {
+      #expect(requests[relay]?.allSatisfy { $0.kinds == [3] && $0.authors == [Fix.account.publicKey] } == true)
+    }
   }
 
   /// Switched on after posts came from the follows' relays: they stay, and what the own relays lack makes no gap.

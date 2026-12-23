@@ -46,11 +46,13 @@ struct ReadModeSection: View {
       Text(missing).accessibilityIdentifier("settings.missingPeople")
     }
     Text(
-      "While this device does not know your relay list, the bootstrap relays are asked for it, and for nothing else.")
+      "While this device does not know which relays you read from, the bootstrap relays are asked for your relay list, "
+        + "and for nothing else.")
     Text("A search goes to the relays you send it to.")
     Text("Messages come from your message relays, and a remote signer is met on its own relay.")
     Text(
       "Writing is not reading: a post goes to your write relays, and a reply, a reaction or a message also to where its "
-        + "receiver reads. Before one of your lists changes, your write relays are asked for its newest version.")
+        + "receiver reads. Before one of your lists changes, your write relays and the index relays are asked for its "
+        + "newest version, and the bootstrap relays when yours are gone.")
   }
 }

@@ -69,7 +69,4 @@ extension Sync {
     spec.relays = relays.filter { readRule.allows([filter], on: $0) }
     return spec
   }
-
-  /// The configured index relays, for a question that may go to them: none in "My relays only".
-  func readable(_ relays: [RelayURL]) -> [RelayURL] { relays.filter(readRule.allowsPosts) }
 }

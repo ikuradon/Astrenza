@@ -30,12 +30,13 @@ extension Sync {
   /// discovery looks for a relay list. Never from those the reading mode or the home plan would choose: their empty
   /// answers would say nothing about it. At least half of the write relays asked first must answer (a relay list has
   /// another way, `relayListElsewhere`); to say that there is none, every write relay and every index relay. A silent
-  /// relay takes the query layer's time limit. "My relays only" asks the write relays all the same, since a version
-  /// they have and this device never saw would be lost, but no index or bootstrap relay.
+  /// relay takes the query layer's time limit.
+  ///
+  /// "My relays only" changes nothing here: this look belongs to writing. The change goes to the index relays with a
+  /// newer date, so whatever another app told them or the write relays has to be in it.
   public func newest(_ record: AccountRecord) async -> NewestRecord {
     let own = writeRelays()
-    let first = own.isEmpty ? relaysBesideOwn : Array(own.prefix(Self.recordRelays))
-    let indexRelays = readable(indexRelays)
+    let first = own.isEmpty ? BootstrapRelays.fallback(settings.bootstrap) : Array(own.prefix(Self.recordRelays))
     guard machine != nil, !stopped, !first.isEmpty else { return .unknown(silent: []) }
     let further = own.isEmpty ? first + indexRelays : Array(own.dropFirst(Self.recordRelays))
     let asked = first + indexRelays.filter { !first.contains($0) }
@@ -65,8 +66,7 @@ extension Sync {
   /// say.
   private func relayListElsewhere(asked: [RelayURL], silent: [RelayURL]) async -> NewestRecord {
     var silent = silent
-    let bootstrap = relaysBesideOwn
-    let indexRelays = readable(indexRelays)
+    let bootstrap = BootstrapRelays.fallback(settings.bootstrap)
     for group in Self.groups(bootstrap.filter { !asked.contains($0) }) {
       guard let unanswered = await silentRelays(among: group, for: recordSpec(.relays)) else {
         return .unknown(silent: [])
@@ -78,14 +78,6 @@ extension Sync {
       let newest = try? stored(.relays)
     else { return .unknown(silent: silent) }
     return .newest(newest)
-  }
-
-  /// Where the account's lists are looked for beside its write relays: on the bootstrap relays, and with "My relays only"
-  /// on its read relays, unless it has none yet.
-  private var relaysBesideOwn: [RelayURL] {
-    let rule = readRule
-    let isOwnOnly = rule.mode == .ownRelays && !rule.readRelays.isEmpty
-    return isOwnOnly ? rule.readRelays.sorted() : BootstrapRelays.fallback(settings.bootstrap)
   }
 
   static func isAnswered(by relays: [RelayURL], silent: [RelayURL]) -> Bool {
@@ -114,18 +106,22 @@ extension Sync {
     QuerySpec(authors: [account], kinds: [record.rawValue], until: unixNow + Self.recordLead, recordsCoverage: false)
   }
 
-  /// Asks these relays. Returns those that did not answer; nil when nothing was asked, or when an answer could not be
-  /// stored: the event this device would go on from is not the newest then.
+  /// Asks these relays. Returns those that did not answer, one that may not be asked for this among them; nil when
+  /// nothing was asked, or when an answer could not be stored: the event this device would go on from is not the newest
+  /// then.
   func silentRelays(among relays: [RelayURL], for spec: QuerySpec) async -> [RelayURL]? {
     var spec = spec
     spec.relays = relays
+    spec = allowed(spec)
+    let refused = Set(relays).subtracting(spec.relays ?? [])
     var end: QueryEnd?
     for await case .ended(let value) in await query(spec, readsLocal: false) {
       end = value
       break
     }
-    guard case .partial(let reasons) = end else { return end == nil ? nil : [] }
-    var silent: Set<RelayURL> = []
+    guard let end else { return nil }
+    var silent = refused
+    let reasons = if case .partial(let reasons) = end { reasons } else { [QueryPartialReason]() }
     for reason in reasons {
       switch reason {
       case .stopped(let relay, _): silent.insert(relay)

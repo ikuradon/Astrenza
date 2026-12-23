@@ -54,11 +54,13 @@ public struct ReadRule: Hashable, Sendable {
     if kinds == [MessageRoutes.wrapKind], filter.tagValues["p"] == [account.hex], messageRelays.contains(relay) {
       return true
     }
-    guard filter.authors == [account] else { return false }
-    // Before it writes a new version of a list of its own: one it did not see would be lost.
-    if writeRelays.contains(relay), kinds.allSatisfy(Self.isReplaceable) { return true }
-    // Before it knows which relays are its own.
-    return readRelays.isEmpty && kinds == [RelayLists.relayListKind] && bootstrap.contains(relay)
+    guard filter.authors == [account], kinds.allSatisfy(Self.isReplaceable) else { return false }
+    // Before it writes a new version of a list of its own, which goes there: one it did not see would be lost.
+    if writeRelays.contains(relay) { return true }
+    guard bootstrap.contains(relay) else { return false }
+    // Its relay list also elsewhere: while it knows none, and when the relays of the one it knows are gone. Discovery
+    // leaves these relays alone once a list is known.
+    return BootstrapRelays.isIndex(relay) || kinds == [RelayLists.relayListKind]
   }
 
   private static func isReplaceable(_ kind: Int) -> Bool {

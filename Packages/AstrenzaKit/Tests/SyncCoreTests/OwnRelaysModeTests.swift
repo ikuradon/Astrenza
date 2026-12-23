@@ -25,7 +25,7 @@ struct OwnRelaysModeTests {
     let messages = me.sign(createdAt: 100, kind: 10_050, tags: [["relay", inbox.string]], content: "")
     return ReadRule(
       mode: .ownRelays, account: me.publicKey,
-      lists: [list([["r", own.string], ["r", write.string, "write"]]), messages], bootstrap: [boot])
+      lists: [list([["r", own.string], ["r", write.string, "write"]]), messages], bootstrap: [boot, index])
   }
 
   // MARK: - The rule
@@ -51,20 +51,25 @@ struct OwnRelaysModeTests {
       Filter(kinds: [1_059], tagValues: ["p": [me.hex, Fix.account.hex]]), Filter(ids: []),
     ]
     for other in others {
-      for relay in [Self.inbox, Self.write, Self.boot] {
+      for relay in [Self.inbox, Self.write, Self.boot, Self.index] {
         #expect(!Self.rule.allows([other], on: relay), "\(other) on \(relay)")
         #expect(!Self.rule.allows([search, other], on: relay), "hidden behind a search: \(other)")
       }
     }
   }
 
-  /// The bootstrap relays are asked for the account's relay list until it is known, and for nothing beside it.
-  @Test func theBootstrapRelaysAreAskedForTheListUntilItIsKnown() {
+  /// The bootstrap relays may be asked for the account's relay list, and the index relays among them for each of its
+  /// lists: a list that is changed goes to them. That discovery asks neither once a list is known is its own rule
+  /// (`aKnownListLeavesTheBootstrapRelaysAlone`).
+  @Test func theBootstrapRelaysMayBeAskedForTheAccountsOwnLists() {
     let list = Filter(authors: [Self.me.publicKey], kinds: [10_002])
-    let unknown = ReadRule(mode: .ownRelays, account: Self.me.publicKey, bootstrap: [Self.boot])
-    #expect(unknown.allows([list], on: Self.boot) && !unknown.allows([list], on: Self.own))
-    #expect(!unknown.allows([Filter(authors: [Self.me.publicKey], kinds: [3, 10_002])], on: Self.boot))
-    #expect(!Self.rule.allows([list], on: Self.boot))
+    let more = Filter(authors: [Self.me.publicKey], kinds: [3, 10_002])
+    let unknown = ReadRule(mode: .ownRelays, account: Self.me.publicKey, bootstrap: [Self.boot, Self.index])
+    #expect(!unknown.allows([list], on: Self.own))
+    for rule in [unknown, Self.rule] {
+      #expect(rule.allows([list], on: Self.boot) && !rule.allows([more], on: Self.boot))
+      #expect(rule.allows([more], on: Self.index))
+    }
   }
 
   // MARK: - Discovery

@@ -127,12 +127,15 @@ and "With replies". Opened from any avatar or name, and as a tab for the account
   relay list (NIP-65), and no other relay is asked. Read-only accounts have it too. It holds for every screen: Home, a
   profile, a post with its conversation, quoted posts, hashtags, Mentions and whatever comes later. What is no reading,
   or cannot be read there:
-  - An account's own relay list has to be found once. A device that does not know it asks the bootstrap relays for it,
-    and for nothing else.
+  - An account's own relay list has to be found once. While a device knows none, or one that names no relay to read
+    from, it asks the bootstrap relays for it, and for nothing else.
   - A search goes to the relays the user sends it to.
-  - Messages come from the relays the account named for them, and a remote signer is met on its own relay.
+  - Messages come from the relays the account named for them.
+  - A remote signer is met on the relays its address names. A connection that is made here, with the code the signer
+    scans, meets on the first two bootstrap relays.
   - **Writing is not reading**: a post goes to the account's write relays, and a reply, a reaction or a message also to
-    where its receiver reads. Nobody would see it otherwise.
+    where its receiver reads. Nobody would see it otherwise. The account's own lists are looked for before they are
+    written, as below.
 - With it, people who never publish to those relays are missing. The setting says so before it is saved, with the number
   of followed people of whom nothing from the last 30 days was found there, and "Relay diagnostics" lists them. A post
   that cannot be found says in its place that only the account's own relays were asked.
@@ -145,12 +148,20 @@ and "With replies". Opened from any avatar or name, and as a tab for the account
 - Where somebody reads or takes messages is asked of the account's own read relays too. When they do not know it, a
   reply goes to the account's write relays alone, also when its text names another relay, and a message is not sent and
   says why.
-- Before one of the account's own lists changes, its write relays are asked for the newest one, or what another app
-  changed would be lost. No bootstrap and no index relay is: where the app asks those otherwise, the account's read
-  relays are asked instead. A changed list still goes to the index relays, where others look for it.
-- Up to eight of the own read relays are asked for a post or a list, or three on mobile data.
-- Each of them is asked for everybody. A marker stands for what one of them still has to send, also when another one
-  had nothing there; one that cannot be reached makes no new marker.
+- Before one of the account's own lists changes, its newest version is looked for as without this setting: on the
+  account's write relays and the index relays, and a relay list whose relays are gone also on the bootstrap relays. This
+  belongs to writing: the changed list goes to the index relays with a newer date, and what another app changed would be
+  lost. The same is asked when Messages open and this device does not know where the account takes them. The account's
+  list of picture servers is asked of its write relays before a picture is sent.
+- Nothing else is asked of a bootstrap or an index relay: other people's lists are asked of the account's read relays
+  instead.
+- How many of the own read relays are asked: Home asks each of them for everybody, within the relay budget (20, 8 on
+  mobile data, or the user's own limit). With more read relays than that, some are left out. A profile's posts, replies,
+  a hashtag and Mentions ask up to eight, or three on mobile data. Names, pictures and other people's lists ask up to
+  eight, on mobile data too. A single post, quoted or replied to, is asked of three and then of three more; on mobile
+  data of two that are connected.
+- A marker stands for what one of them still has to send, also when another one had nothing there; one that cannot be
+  reached makes no new marker.
 - The number counts posts and reposts of the last 30 days. It is looked for when the setting or the diagnostics are open,
   not on mobile data, and is left out when a relay did not answer.
 - Pictures, link previews and verified addresses come from web servers, which are no relays: they load as before.
