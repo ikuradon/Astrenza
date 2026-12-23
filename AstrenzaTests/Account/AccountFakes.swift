@@ -165,7 +165,7 @@ actor FakeSync: AccountSync {
   var muteListAnswer: (@Sendable () -> Void)?
 
   func query(_ spec: QuerySpec, readsLocal: Bool) -> AsyncStream<QueryUpdate> {
-    if spec.kinds == [MuteItem.listKind] { return answerMuteList(spec) }
+    if spec.kinds.contains(MuteItem.listKind) { return answerMuteList(spec) }
     queries.append((spec, readsLocal))
     let (stream, continuation) = AsyncStream.makeStream(of: QueryUpdate.self)
     Task { await self.answer(spec, continuation) }

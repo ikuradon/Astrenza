@@ -5,7 +5,8 @@ import SwiftUI
 import TimelineSources
 
 /// The composer (docs/spec.md, W1, W2, W7 and W8): a sheet with the text and Post, above the text the post a reply
-/// answers, and below it the one a quote shows. However it closes, a text that was not posted stays as the draft of its place.
+/// answers, and below it the pictures and the one a quote shows. However it closes, what was not posted stays as the draft
+/// of its place.
 struct ComposerView: View {
   @State private var model: ComposerModel
   @FocusState private var isWriting: Bool
@@ -39,13 +40,17 @@ struct ComposerView: View {
             editor
           }
         }
+        ComposerPictureStrip(model: model)
         if case .quote = model.place {
           ComposerSubjectPost(subject: model.subject)
+            // With pictures the largest text leaves no room to write.
+            .dynamicTypeSize(...(model.pictures.items.isEmpty ? DynamicTypeSize.accessibility5 : .accessibility2))
             .accessibilityIdentifier("composer.quoted")
             .padding(12)
             .overlay { RoundedRectangle(cornerRadius: 12).stroke(Color.gray.opacity(0.3)) }
             .padding(.vertical, 12)
         }
+        ComposerPictureBar(model: model)
       }
       .padding([.horizontal, .top], 16)
       .safeAreaInset(edge: .bottom) {
@@ -79,7 +84,10 @@ struct ComposerView: View {
       isWriting = true
       AccessibilityNotification.Announcement(problem.message).post()
     }
-    .onDisappear { model.keepDraft() }
+    .onDisappear {
+      model.keepDraft()
+      model.pictures.close()
+    }
   }
 
   /// It takes the room down to the keyboard and scrolls in it, keeping the line being written in sight. Not a text field
@@ -127,10 +135,13 @@ struct ComposerView: View {
 
   @ToolbarContentBuilder private var buttons: some ToolbarContent {
     ToolbarItem(placement: .cancellationAction) {
-      Button("Cancel", role: .cancel) { dismiss() }
-        .disabled(model.isPosting)
-        .accessibilityHint("Keeps the text as a draft")
-        .accessibilityIdentifier("composer.cancel")
+      Button("Cancel", role: .cancel) {
+        // A slow upload can be stopped, and the composer stays; a post that is on its way cannot.
+        if model.pictures.isUploading { model.pictures.stopUpload() } else { dismiss() }
+      }
+      .disabled(model.isPosting && !model.pictures.isUploading)
+      .accessibilityHint(model.pictures.isUploading ? "Stops the upload" : "Keeps the text as a draft")
+      .accessibilityIdentifier("composer.cancel")
     }
     ToolbarItem(placement: .confirmationAction) {
       Button {

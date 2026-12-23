@@ -42,8 +42,8 @@ final class AccountWriter {
   @ObservationIgnored let activity: OwnActivityModel
   /// What the account mutes. Not written anywhere but on this device, so a read-only account mutes too.
   @ObservationIgnored let mutes: MuteModel
-  @ObservationIgnored private let backend: any AccountBackend
-  @ObservationIgnored private var sync: (any AccountSync)?
+  @ObservationIgnored let backend: any AccountBackend
+  @ObservationIgnored private(set) var sync: (any AccountSync)?
   @ObservationIgnored private let now: () -> Int64
   /// Posts with a tap being carried out: a second one meanwhile does nothing, or a quick double tap would send two.
   @ObservationIgnored private var busy: Set<EventID> = []
@@ -100,7 +100,7 @@ final class AccountWriter {
     await mutes.appBecameActive()
   }
 
-  private var signer: (any EventSigner)? { try? backend.keys.signer(for: account) }
+  fileprivate var signer: (any EventSigner)? { try? backend.keys.signer(for: account) }
 
   private func handOverSigner() async {
     let signer = signer
@@ -134,28 +134,30 @@ final class AccountWriter {
     composing = ComposerRequest(place: place)
   }
 
-  func post(_ text: String) async throws(WriteProblem) {
+  func post(_ text: String, pictures: [UploadedPicture] = []) async throws(WriteProblem) {
     try await taps.carryOut { () async throws(WriteProblem) in
-      try await publish { createdAt throws(ComposeRefusal) in try .note(text, createdAt: createdAt) }
-    }
-  }
-
-  func reply(_ text: String, to post: EventID) async throws(WriteProblem) {
-    try await taps.carryOut { () async throws(WriteProblem) in
-      let parent = try await stored(post)
-      let hint = await sync?.relayHint(for: parent.pubkey)
-      try await publish { [account] createdAt throws(ComposeRefusal) in
-        try .reply(text, to: parent, seenOn: hint, by: account, createdAt: createdAt)
+      try await publish { createdAt throws(ComposeRefusal) in
+        try .note(text, pictures: pictures, createdAt: createdAt)
       }
     }
   }
 
-  func quote(_ text: String, of post: EventID) async throws(WriteProblem) {
+  func reply(_ text: String, pictures: [UploadedPicture] = [], to post: EventID) async throws(WriteProblem) {
+    try await taps.carryOut { () async throws(WriteProblem) in
+      let parent = try await stored(post)
+      let hint = await sync?.relayHint(for: parent.pubkey)
+      try await publish { [account] createdAt throws(ComposeRefusal) in
+        try .reply(text, pictures: pictures, to: parent, seenOn: hint, by: account, createdAt: createdAt)
+      }
+    }
+  }
+
+  func quote(_ text: String, pictures: [UploadedPicture] = [], of post: EventID) async throws(WriteProblem) {
     try await taps.carryOut { () async throws(WriteProblem) in
       let quoted = try await stored(post)
       let hint = await sync?.relayHint(for: quoted.pubkey)
       try await publish { [account] createdAt throws(ComposeRefusal) in
-        try .quote(text, of: quoted, seenOn: hint, by: account, createdAt: createdAt)
+        try .quote(text, pictures: pictures, of: quoted, seenOn: hint, by: account, createdAt: createdAt)
       }
     }
   }
@@ -336,10 +338,9 @@ final class AccountWriter {
     return await Task.detached { try? body(store) }.value
   }
 
-  /// Signs what `compose` builds and hands it to the sync; nil: there is nothing to write. What comes back from the
-  /// signer must be exactly the draft, by this account, or nothing is stored or sent.
+  /// Signs what `compose` builds and hands it to the sync; nil: there is nothing to write.
   private func publish(_ compose: (Int64) throws(ComposeRefusal) -> EventDraft?) async throws(WriteProblem) {
-    guard let signer else { throw .readOnly }
+    guard signer != nil else { throw .readOnly }
     guard let sync else { throw .notReady }
     let built: EventDraft?
     // Later than the last one: a heart given, taken back and given again within a second would be the same event, which
@@ -347,7 +348,7 @@ final class AccountWriter {
     lastWritten = max(now(), lastWritten + 1)
     do { built = try compose(lastWritten) } catch { throw .refused(error) }
     guard let draft = built else { return }
-    guard let event = try? await signer.sign(draft), draft.isSigned(as: event, by: account) else { throw .notSigned }
+    let event = try await signed(draft)
     do {
       try await sync.publish(event)
     } catch PublishError.noWriteRelays {
@@ -359,6 +360,15 @@ final class AccountWriter {
     }
     // Before the store's own word of it arrives, so the button the user tapped changes at once.
     activity.apply([event])
+  }
+}
+
+extension AccountWriter {
+  /// What comes back from the signer must be exactly the draft, by this account, or nothing is stored or sent.
+  func signed(_ draft: EventDraft) async throws(WriteProblem) -> Event {
+    guard let signer else { throw .readOnly }
+    guard let event = try? await signer.sign(draft), draft.isSigned(as: event, by: account) else { throw .notSigned }
+    return event
   }
 }
 

@@ -4,8 +4,8 @@ import Observation
 import Store
 import StoreCore
 
-/// What the composer holds (docs/spec.md, W1, W2, W7 and W8): the text, kept as the draft of its place until it is posted,
-/// and what is shown beside it.
+/// What the composer holds (docs/spec.md, W1, W2, W7 and W8): the text and the pictures, kept as the draft of their place
+/// until they are posted, and what is shown beside them.
 @MainActor @Observable
 final class ComposerModel {
   /// The post a reply answers or a quote shows, as far as the device has it.
@@ -27,15 +27,21 @@ final class ComposerModel {
   private(set) var profile: HomeProfile?
   private(set) var subject = Subject.loading
   @ObservationIgnored let writer: AccountWriter
+  let pictures: ComposerPictures
   /// The draft as it is stored; nil until it was read, so that nothing overwrites one that was not shown yet.
   @ObservationIgnored private var kept: String?
 
   init(writer: AccountWriter, place: DraftPlace) {
     self.writer = writer
     self.place = place
+    pictures = ComposerPictures(writer: writer, place: place)
   }
 
-  var canPost: Bool { !isPosting && !isPosted && !text.allSatisfy(\.isWhitespace) }
+  /// A picture alone is a post too.
+  var canPost: Bool {
+    !isPosting && !isPosted && pictures.adding == 0
+      && (!text.allSatisfy(\.isWhitespace) || !pictures.items.isEmpty)
+  }
 
   /// Brings back the draft of the place.
   func open() {
@@ -43,6 +49,13 @@ final class ComposerModel {
     let draft = writer.draft(at: place)
     kept = draft
     text = draft
+    pictures.open()
+  }
+
+  /// Pictures are kept with the draft at once.
+  func addPictures(_ picks: [ComposerPictures.Pick]) async {
+    problem = nil
+    if let refused = await pictures.add(picks) { problem = refused }
   }
 
   /// Keeps the text as the draft of its place; blank space alone is none.
@@ -61,10 +74,11 @@ final class ComposerModel {
     // The app may end before the post is stored.
     keepDraft()
     do {
+      guard let uploaded = try await pictures.upload(for: text) else { return }
       switch place {
-      case .newPost: try await writer.post(text)
-      case .reply(let post): try await writer.reply(text, to: post)
-      case .quote(let post): try await writer.quote(text, of: post)
+      case .newPost: try await writer.post(text, pictures: uploaded)
+      case .reply(let post): try await writer.reply(text, pictures: uploaded, to: post)
+      case .quote(let post): try await writer.quote(text, pictures: uploaded, of: post)
       }
     } catch {
       problem = error
@@ -72,6 +86,7 @@ final class ComposerModel {
     }
     isPosted = true
     writer.saveDraft("", at: place)
+    pictures.discard()
   }
 
   // MARK: - What is shown beside the text

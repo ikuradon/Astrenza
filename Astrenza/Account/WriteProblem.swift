@@ -1,4 +1,5 @@
 import Compose
+import Pictures
 
 /// Why something was not written, in the words the user reads. Nothing here ever holds the text or the key.
 enum WriteProblem: Error, Hashable {
@@ -12,6 +13,13 @@ enum WriteProblem: Error, Hashable {
   case notReady
   /// Too few of the account's relays said what its newest follow list is.
   case followListUnknown
+  /// A picture was not added to the post, or not kept with its draft.
+  case picture(PictureProblem)
+  case pictureNotKept
+  /// Its file is not on this device any more.
+  case pictureGone
+  /// A picture did not reach the server, so nothing was posted.
+  case notUploaded(PictureUploadProblem, server: String)
 
   var title: String { self == .readOnly ? "Read-only account" : "Nothing was sent" }
 
@@ -25,13 +33,17 @@ enum WriteProblem: Error, Hashable {
     case .notReady: "The app is still busy with this account. Try again in a moment."
     case .followListUnknown:
       "Your relays did not say what your newest follow list is, so it was not changed. Try again later."
+    case .picture(let problem): problem.message
+    case .pictureNotKept: "There is no room on this device to keep the picture. It was left out."
+    case .pictureGone: "A picture is not on this device any more. Remove it and add it again."
+    case .notUploaded(let problem, let server): problem.message(server) + " Nothing was posted."
     }
   }
 
   private static func message(_ refusal: ComposeRefusal) -> String {
     switch refusal {
     case .empty: "There is no text to post."
-    case .containsPrivateKey: "The text contains a private key. It was not posted."
+    case .containsPrivateKey: "The text or a description contains a private key. It was not posted."
     case .tooLong: "The text is too long to post."
     case .unsupportedKind: "This kind of post cannot be answered yet."
     case .protected: "Its author does not allow this post to be reposted."

@@ -135,6 +135,8 @@ protocol AccountBackend: AnyObject {
   func drafts(for account: PublicKey) throws -> any ComposerDrafts
   /// The mutes made on this device (docs/spec.md, "Mutes").
   func mutes(for account: PublicKey) throws -> any DeviceMutes
+  /// The pictures of the account's posts until they are posted, and where they go (docs/spec.md, "Pictures in a post").
+  func pictures(for account: PublicKey) throws -> PostPictures
   /// Where the account stands with its mentions (docs/spec.md, "Mentions").
   func mentionMarks(for account: PublicKey) throws -> any MentionMarkStore
   var lifecycle: any ApplicationLifecycleSource { get }
@@ -170,6 +172,9 @@ protocol ComposerDrafts: Sendable {
 extension GRDBStore: ComposerDrafts {}
 
 extension AccountBackend {
+  /// Backends without files (test fakes) keep and send no pictures.
+  func pictures(for account: PublicKey) throws -> PostPictures { throw AccountNotListed() }
+
   /// Backends without network loads (the fixture account, test fakes) resolve nothing.
   func makeResolvers(for sync: any AccountSync) -> Resolvers? { nil }
 }
