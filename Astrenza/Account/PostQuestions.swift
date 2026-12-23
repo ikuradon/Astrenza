@@ -1,3 +1,4 @@
+import NostrKit
 import SwiftUI
 
 /// What the buttons under a post ask or open: whether to delete or discard it, and the share sheet
