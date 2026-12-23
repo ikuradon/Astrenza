@@ -50,13 +50,14 @@ extension HomeTimelineSource {
 
   /// The posts of one update: top posts, late inserts (a gap load's are its fill) and appends.
   private func takeInserts(_ update: HomeUpdate, _ work: inout HomeTickWork, fill: inout HomeHeldWork, now: Double) {
+    let late = belowTopGap(update.top)
     if hasHeader, mutant != .profileTopInserts {
       // Below the header: a boundary between two shown rows.
       for id in update.top { changes.waitLate(.insert(id, after: rowAbove(id)), request: nil, time: now) }
     } else {
-      work.top += queueTop(update.top, now: now)
+      work.top += queueTop(late.isEmpty ? update.top : update.top.filter { !late.contains($0) }, now: now)
     }
-    for id in update.late {
+    for id in update.late + late {
       if let lower = loadingGap(of: id) {
         takeGapPost(id, of: lower, fill: &fill)
       } else {

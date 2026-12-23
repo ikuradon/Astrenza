@@ -120,15 +120,16 @@ public struct EndLoader: Hashable, Sendable {
   }
 
   /// The slice ended, with the home posts the store holds inside it below the lowest post shown
-  /// (`EndSliceResult.posts`, or the list's own count).
-  public mutating func ended(_ result: EndSliceResult, posts: Int) {
+  /// (`EndSliceResult.posts`, or the list's own count). `stored`: all of those posts, where `posts` are only the ones the
+  /// list shows: how much a slice brings is what the next one's span follows, shown or not.
+  public mutating func ended(_ result: EndSliceResult, posts: Int, stored: Int? = nil) {
     lastEnded = result.endedAt
     switch result.outcome {
     case .answered(let holes, let cut, let unreachable):
       askedDownTo = result.askedDownTo ?? askedDownTo
       if cut {
         span = max(Self.spans.lowerBound, span / 2)
-      } else if posts < Self.fewPosts {
+      } else if stored ?? posts < Self.fewPosts {
         span = min(Self.spans.upperBound, span * 2)
       }
       if posts > 0 {

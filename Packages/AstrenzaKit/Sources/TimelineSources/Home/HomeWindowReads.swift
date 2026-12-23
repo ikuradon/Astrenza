@@ -85,6 +85,8 @@ public struct HomeSpanCountRequest: Hashable, Sendable {
 public struct HomeSpanCounts: Hashable, Sendable {
   public let total: Int
   public let unread: Int
+  /// A list with a condition: the reposts among them it cannot judge yet.
+  var waiting: [HomeWaitingRepost] = []
 
   public init(total: Int, unread: Int) {
     self.total = total

@@ -246,6 +246,7 @@ extension HomeTimelineSource {
   public func spanCounted(_ counts: HomeSpanCounts, for request: HomeSpanCountRequest) {
     guard request.number == span.countRequest, materializer.shape.span != nil else { return }
     span.unread = counts.unread
+    wait(for: counts.waiting)
     if materializer.spanCounted(counts.total) {
       changes.waitLate(.removeGap(Self.scanRowID), request: nil, time: currentTime)
     } else {

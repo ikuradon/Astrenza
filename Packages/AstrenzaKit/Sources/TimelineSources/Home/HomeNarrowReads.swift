@@ -19,6 +19,8 @@ struct HomeNarrowReads {
   let account: PublicKey?
   let mutes: MuteRules
   let condition: HomeCondition
+  /// Between two steps of a walk: lets go of the feed for a moment, and throws when the walk is to end.
+  let pause: () async throws -> Void
 
   /// Posts read at a time.
   static let step = 200
@@ -41,13 +43,14 @@ struct HomeNarrowReads {
 
   /// Walks from `place` (`nil`: from the newest post), down to second `floor` or up or down to `far`, until `wanted`
   /// posts fit.
-  func walk(
+  nonisolated(nonsending) func walk(
     from place: HomeOrder?, _ direction: TimelineDirection = .older, inclusive: Bool = false, to far: HomeOrder? = nil,
     floor: Int64? = nil, wanted: Int = screenful
-  ) throws -> Found {
+  ) async throws -> Found {
     var found = Found()
     var (place, inclusive) = (place, inclusive)
     while !found.reachedEnd, found.posts.count < wanted {
+      if found.readTo != nil { try await pause() }
       let (page, isLast) = try page(from: place, direction, inclusive: inclusive, to: far, floor: floor)
       let sorted = try sort(page)
       found.posts += sorted.fitting
@@ -105,9 +108,9 @@ struct HomeNarrowReads {
 
   /// The window around `cursor`, as `HomeStoreReads.window`. Without a saved post it opens at Home's newest post, not at
   /// the newest that fits: the end goes on from there, and what is older may miss other authors' posts.
-  func window(
+  nonisolated(nonsending) func window(
     around cursor: HomeOrder?, marker: HomeOrder?, now: Int64 = HomeStoreReads.now()
-  ) throws -> HomeStoreWindow {
+  ) async throws -> HomeStoreWindow {
     let newest =
       cursor != nil || authors.isEmpty
       ? nil
@@ -117,20 +120,21 @@ struct HomeNarrowReads {
     guard !authors.isEmpty, let place = (cursor ?? newest).map({ min($0.createdAt, now) }) else {
       return HomeStoreWindow(read: HomeWindowRead(newest: [], tailUnloaded: false))
     }
-    let below = try walk(from: cursor, inclusive: true, floor: HomeStoreReads.floor(below: place))
+    let below = try await walk(from: cursor, inclusive: true, floor: HomeStoreReads.floor(below: place))
     var read = HomeWindowRead(newest: below.posts, tailUnloaded: !below.reachedEnd)
     var edges = HomeWindowRead.Edges(lowest: below.readTo ?? cursor)
     var (waiting, spanUnread) = (below.waiting, 0)
     if let cursor {
-      let above = try walk(from: cursor, .newer, wanted: HomeStoreReads.aboveLimit)
+      let above = try await walk(from: cursor, .newer, wanted: HomeStoreReads.aboveLimit)
       read.newest = above.posts.reversed() + below.posts
       waiting += above.waiting
       if !above.reachedEnd, let upper = above.readTo {
-        let newest = try walk(from: nil, to: upper)
+        let newest = try await walk(from: nil, to: upper)
         waiting += newest.waiting
         var left = HomeSpanCounts(total: 0, unread: 0)
         if !newest.reachedEnd, let edge = newest.readTo {
-          left = try count(between: edge, and: upper, marker: marker)
+          left = try await count(between: edge, and: upper, marker: marker)
+          waiting += left.waiting
           (edges.newest, edges.upper) = (edge, upper)
         }
         (read.newest, read.around, read.spanTotal) = (newest.posts, read.newest, left.total)
@@ -145,9 +149,11 @@ struct HomeNarrowReads {
   }
 
   /// The next posts at the end of the list, down to the request's floor.
-  func older(_ request: HomeOlderRequest, hasProfile: (PublicKey) -> Bool) throws -> HomeOlderPage {
+  nonisolated(nonsending) func older(
+    _ request: HomeOlderRequest, hasProfile: (PublicKey) -> Bool
+  ) async throws -> HomeOlderPage {
     guard !authors.isEmpty else { return HomeOlderPage(events: [], context: [], reachedEnd: true) }
-    let found = try walk(from: request.below, floor: request.floor)
+    let found = try await walk(from: request.below, floor: request.floor)
     let context = try HomeStoreReads.context(for: found.posts, in: store, hasProfile: hasProfile)
     var page = HomeOlderPage(events: found.posts, context: context, reachedEnd: found.reachedEnd)
     (page.readTo, page.waiting) = (found.readTo, found.waiting)
@@ -155,21 +161,23 @@ struct HomeNarrowReads {
   }
 
   /// A tap on the scan row, as `HomeStoreReads.scan`.
-  func scan(_ request: HomeScanRequest) throws -> HomeScanRead {
+  nonisolated(nonsending) func scan(_ request: HomeScanRequest) async throws -> HomeScanRead {
     guard !authors.isEmpty else { return HomeScanRead(request: request, page: [], reachedEnd: true) }
     let isNewer = request.end == .newer
     let found =
       isNewer
-      ? try walk(from: request.above, to: request.below)
-      : try walk(from: request.below, .newer, to: request.above)
+      ? try await walk(from: request.above, to: request.below)
+      : try await walk(from: request.below, .newer, to: request.above)
     var read = HomeScanRead(
       request: request, page: isNewer ? found.posts : found.posts.reversed(), reachedEnd: found.reachedEnd)
+    read.waiting = found.waiting
     if !found.reachedEnd, let edge = found.readTo {
-      let left = try count(
+      let left = try await count(
         between: isNewer ? edge : request.above, and: isNewer ? request.below : edge, marker: request.marker)
       (read.remaining, read.spanUnread) = (left.total, left.unread)
+      read.waiting += left.waiting
     }
-    (read.readTo, read.waiting) = (found.readTo, found.waiting)
+    read.readTo = found.readTo
     read.context = try HomeStoreReads.context(for: found.posts, in: store) { _ in false }
     return read
   }
@@ -212,20 +220,33 @@ struct HomeNarrowReads {
     var total = 0
     /// Of them the unread ones somebody else wrote and nothing mutes.
     var unread = 0
+    /// The reposts nobody can judge yet, which are not counted.
+    var waiting: [HomeWaitingRepost] = []
     var isDone = false
+
+    /// Without a marker none of a span's posts is unread.
+    var spanCounts: HomeSpanCounts {
+      var counts = HomeSpanCounts(total: total, unread: marker == nil ? 0 : unread)
+      counts.waiting = waiting
+      return counts
+    }
   }
 
-  private func count(
+  private nonisolated(nonsending) func count(
     between upper: HomeOrder, and lower: HomeOrder, marker: HomeOrder?
-  ) throws -> HomeSpanCounts {
+  ) async throws -> HomeSpanCounts {
     var count = Count(place: upper, lower: lower, marker: marker)
-    while !count.isDone { try step(&count) }
-    return HomeSpanCounts(total: count.total, unread: marker == nil ? 0 : count.unread)
+    while !count.isDone {
+      try step(&count)
+      try await pause()
+    }
+    return count.spanCounts
   }
 
   func step(_ count: inout Count) throws {
     let (page, isLast) = try page(from: count.place, .older, inclusive: false, to: count.lower, floor: nil)
     let sorted = try sort(page)
+    count.waiting += sorted.waiting
     let ids = sorted.fitting.map(\.id.hex).sorted()
     let deletions = ids.isEmpty ? [] : try store.events(matching: Filter(kinds: [5], tagValues: ["e": ids]))
     let muted = mutes.verdict(on: sorted.fitting + sorted.targets).ids

@@ -9,6 +9,8 @@ struct HomeNarrowState {
   var gaps: [ClosedRange<Int64>] = []
   /// The reposts whose post is not stored, by their own id.
   var waiting: [EventID: HomeWaitingRepost] = [:]
+  /// The posts whose lookup ended without them.
+  var notFound: Set<EventID> = []
 
   /// So many slices in a row from the relays without a post the list shows, and the next one waits for a tap: as many
   /// as a profile's pages.
@@ -42,7 +44,8 @@ extension HomeTimelineSource {
   }
 
   /// Those whose place is among the rows on screen and near it: their posts are looked up like the ones of the rows
-  /// there, and what comes is a batch like any other.
+  /// there, and what comes is a batch like any other. Those that were looked up in vain come last, or they would keep
+  /// the others from their turn for good.
   func waitingReposts(near window: TimelineResolveWindow) -> [HomeWaitingRepost] {
     guard let waiting = narrow?.waiting, !waiting.isEmpty else { return [] }
     let places = (window.visible + window.ahead).compactMap { indexByID[$0] }
@@ -52,7 +55,32 @@ extension HomeTimelineSource {
     let near = waiting.values.filter { repost in
       (above.map { $0 < repost.order } ?? true) && (below.map { repost.order < $0 } ?? true)
     }
-    return Array(near.sorted { $0.order < $1.order }.prefix(HomeNarrowState.lookups))
+    .sorted { $0.order < $1.order }
+    let vain = narrow?.notFound ?? []
+    let next = near.filter { !vain.contains($0.target) } + near.filter { vain.contains($0.target) }
+    return Array(next.prefix(HomeNarrowState.lookups))
+  }
+
+  /// Lookups ended without what they asked for: the next ones have their turn.
+  func lookupsEnded(_ results: [ResolveResult]) {
+    guard let state = narrow, !state.waiting.isEmpty else { return }
+    let ended = results.reduce(into: Set<EventID>()) { ended, result in
+      if case .notes(let notFound, let failed) = result { ended.formUnion(notFound.union(failed)) }
+    }
+    let vain = state.notFound.union(ended.intersection(state.waiting.values.map(\.target)))
+    guard vain.count > state.notFound.count else { return }
+    narrow?.notFound = vain
+    resolverState.stale = true
+  }
+
+  // MARK: Late posts
+
+  /// Of the posts newer than every one shown, those with a gap row above their place. Home's newest post stands above
+  /// that gap and makes them late inserts; a list that leaves it out would take them for new, and put them between two
+  /// rows on screen.
+  func belowTopGap(_ posts: [EventID]) -> [EventID] {
+    guard narrow != nil, !posts.isEmpty, let top = visibleGaps().values.compactMap(gapKey).min() else { return [] }
+    return posts.filter { id in materializer.post(id).map { top < HomeRowKey($0.order) } ?? false }
   }
 
   // MARK: Gaps

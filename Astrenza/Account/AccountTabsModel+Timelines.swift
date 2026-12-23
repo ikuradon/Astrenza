@@ -28,7 +28,7 @@ extension AccountTabsModel {
     guard home.timeline?.id != timelines.shown?.id else { return placeSaved }
     let left = home
     let next = HomeTimelineModel(session: session, timeline: timelines.shown)
-    let (earlier, save) = (placeSaved, left.savePosition())
+    let (earlier, save) = (placeSaved, left.leave())
     placeSaved = Task {
       await earlier?.value
       await save?.value

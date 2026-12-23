@@ -30,6 +30,8 @@ struct HomeEndState {
   var ended: Ended?
   /// The posts the last tap still asks for: it goes on, on mobile data too, until they came or the end stopped.
   var wanted = 0
+  /// The slices the last tap may still ask for in a list with a condition, whatever they bring; `nil`: no bound.
+  var tapSlices: Int?
   /// The next slice the relays may be asked for takes the posts missing at the end along: the first one, and the first
   /// of each tap. Not every slice, or one silent relay would be waited for again and again.
   var takesMissing = true
@@ -51,6 +53,7 @@ struct HomeEndState {
     let result: EndSliceResult
     var loader: EndLoader
     var wanted: Int
+    var tapSlices: Int?
     let takesMissing: Bool
   }
 
@@ -124,6 +127,11 @@ extension HomeTimelineSource {
     end?.readFailure = nil
     end?.wanted = HomeEndState.tapPosts
     end?.ended?.wanted = HomeEndState.tapPosts
+    if narrow != nil {
+      end?.tapSlices = HomeNarrowState.fruitlessSlices
+      // The slice before the tap is still to be counted.
+      end?.ended?.tapSlices = HomeNarrowState.fruitlessSlices + 1
+    }
     end?.loader.tapped()
     end?.ended?.loader.tapped()
     end?.takesMissing = true
@@ -237,8 +245,10 @@ extension HomeTimelineSource {
       ended.outcome = .waitingForBackoff(until: Self.instant(currentTime + Double(max(0, left)) / 1000))
     }
     let last = HomeEndState.Ended(
-      result: ended, loader: state.loader, wanted: state.wanted, takesMissing: slice.takesMissing)
-    goOn(from: last, posts: result.posts)
+      result: ended, loader: state.loader, wanted: state.wanted, tapSlices: state.tapSlices,
+      takesMissing: slice.takesMissing)
+    // How many of them a list with a condition shows is known once they were read (`countShown`).
+    goOn(from: last, posts: result.posts, shown: narrow == nil ? result.posts : 0)
     if case .answered = result.outcome { end?.ended = last }
     if let down = result.askedDownTo {
       lowerEnd(to: down)
@@ -246,13 +256,16 @@ extension HomeTimelineSource {
     }
   }
 
-  /// Where the end stands after a slice with `posts` posts.
-  private func goOn(from last: HomeEndState.Ended, posts: Int) {
+  /// Where the end stands after a slice with `posts` posts, `shown` of them for the tap.
+  private func goOn(from last: HomeEndState.Ended, posts: Int, shown: Int) {
     var loader = last.loader
-    loader.ended(last.result, posts: posts)
+    loader.ended(last.result, posts: posts, stored: narrow == nil ? nil : last.result.posts)
     end?.loader = loader
+    let slices = last.tapSlices.map { $0 - 1 }
+    end?.tapSlices = slices
     // A slice that takes missing posts along holds posts already shown, so its count says nothing about the tap's.
-    end?.wanted = loader.state == .idle ? max(0, last.wanted - (last.takesMissing ? 0 : posts)) : 0
+    end?.wanted =
+      loader.state == .idle && slices != 0 ? max(0, last.wanted - (last.takesMissing ? 0 : shown)) : 0
   }
 
   /// The posts of the last slice were read: from here on those the list left out for a mute do not count, or an end
@@ -264,10 +277,11 @@ extension HomeTimelineSource {
     end?.ended = nil
     let slice = last.result.slice
     let shown = materializer.order.count { slice.contains($0.createdAt) }
-    guard narrow == nil else { return goOn(from: last, posts: shown) }
+    guard narrow == nil else { return goOn(from: last, posts: shown, shown: shown) }
     let hidden = materializer.hidden.values.count { slice.contains($0.order.createdAt) }
     guard hidden > 0 else { return }
-    goOn(from: last, posts: max(shown, last.result.posts - hidden))
+    let posts = max(shown, last.result.posts - hidden)
+    goOn(from: last, posts: posts, shown: posts)
   }
 
   private static func instant(_ seconds: Double) -> Instant { Instant(milliseconds: Int64(seconds * 1000)) }

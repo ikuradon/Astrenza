@@ -29,6 +29,8 @@ public actor HomeFeed {
   /// The numbers of the last counts asked for: a longer walk that a newer one overtook ends.
   private var (lastSpanCount, lastRangeCount) = (0, 0)
   private var knownProfiles: Set<PublicKey> = []
+  /// The list it reads for was left (`leave()`).
+  private var isLeft = false
 
   public init(
     store: any EventStore & Sendable, authors: [PublicKey], account: PublicKey? = nil,
@@ -44,9 +46,22 @@ public actor HomeFeed {
 
   private var narrowed: HomeNarrowReads? {
     condition.map {
-      HomeNarrowReads(store: store, authors: authors, account: account, mutes: mutes, condition: $0)
+      HomeNarrowReads(
+        store: store, authors: authors, account: account, mutes: mutes, condition: $0, pause: { try await self.pause() }
+      )
     }
   }
+
+  /// Between two steps of a walk through the store, which a list with few posts far apart makes long: what waits for the
+  /// feed goes first, above all the place of a list that is left, and the walks of a list that was left end.
+  private func pause() async throws {
+    await Task.yield()
+    guard !isLeft else { throw CancellationError() }
+    try Task.checkCancellation()
+  }
+
+  /// Another timeline took the place of this one: what it still reads ends. Its place is saved all the same.
+  public func leave() { isLeft = true }
 
   public func firstPage() throws -> HomeStorePage {
     dispatchPrecondition(condition: .notOnQueue(.main))
@@ -63,19 +78,19 @@ public actor HomeFeed {
   /// timeline opens at its newest post, but not as a first launch (`HomeOpening.isFirst`). `placing`: a rebuild's restore of what its list shows while a fallback holds
   /// (`HomeTimelineSource.heldRebuildRestore`), read around instead of the saved position, which names the post the
   /// fallback stands in for.
-  public func restoringWindow(placing: HomeRestore? = nil) throws -> HomeOpening {
+  public func restoringWindow(placing: HomeRestore? = nil) async throws -> HomeOpening {
     dispatchPrecondition(condition: .notOnQueue(.main))
     if let placing {
-      return HomeOpening(window: try window(placing), restore: placing, isFirst: false)
+      return HomeOpening(window: try await window(placing), restore: placing, isFirst: false)
     }
     let saved = Result { try positions?.homePosition() }
     let restore = (try? saved.get()).map { HomeStoreReads.restore($0, in: store) }
     let isFirst = if case .success(nil) = saved { true } else { false }
-    return HomeOpening(window: try window(restore), restore: restore, isFirst: isFirst)
+    return HomeOpening(window: try await window(restore), restore: restore, isFirst: isFirst)
   }
 
-  private func window(_ restore: HomeRestore?) throws -> HomeStoreWindow {
-    if let narrowed { return judged(try narrowed.window(around: restore?.through, marker: restore?.marker)) }
+  private func window(_ restore: HomeRestore?) async throws -> HomeStoreWindow {
+    if let narrowed { return judged(try await narrowed.window(around: restore?.through, marker: restore?.marker)) }
     return judged(
       try HomeStoreReads.window(
         store, authors: authors, account: account, muted: mutes.people, around: restore?.through,
@@ -90,10 +105,10 @@ public actor HomeFeed {
   }
 
   /// A tap on the scan row: its page and the span's counts after it, in one call (`HomeStoreReads.scan`).
-  public func scan(_ request: HomeScanRequest) throws -> HomeScanRead {
+  public func scan(_ request: HomeScanRequest) async throws -> HomeScanRead {
     dispatchPrecondition(condition: .notOnQueue(.main))
     var read =
-      try narrowed?.scan(request)
+      try await narrowed?.scan(request)
       ?? HomeStoreReads.scan(store, authors: authors, account: account, muted: mutes.people, request: request)
     read.muted = mutes.verdict(on: read.page + read.context)
     learnProfiles(read.context)
@@ -101,10 +116,10 @@ public actor HomeFeed {
   }
 
   /// The next page at the end of the list (`HomeStoreReads.older`).
-  public func older(_ request: HomeOlderRequest) throws -> HomeOlderPage {
+  public func older(_ request: HomeOlderRequest) async throws -> HomeOlderPage {
     dispatchPrecondition(condition: .notOnQueue(.main))
     var page =
-      try narrowed?.older(request) { knownProfiles.contains($0) }
+      try await narrowed?.older(request) { knownProfiles.contains($0) }
       ?? HomeStoreReads.older(store, authors: authors, request: request) { knownProfiles.contains($0) }
     page.muted = mutes.verdict(on: page.events + page.context)
     learnProfiles(page.context)
@@ -119,7 +134,7 @@ public actor HomeFeed {
       let count = try await walk(.init(place: request.above, lower: request.below, marker: request.marker)) {
         self.lastSpanCount == request.number
       }
-      return HomeSpanCounts(total: count.total, unread: request.marker == nil ? 0 : count.unread)
+      return count.spanCounts
     }
     return try HomeStoreReads.spanCounts(
       store, authors: authors, account: account, muted: mutes.people, request: request)
@@ -144,7 +159,7 @@ public actor HomeFeed {
     var count = count
     while !count.isDone {
       try narrowed?.step(&count)
-      await Task.yield()
+      try await pause()
       guard isNewest() else { throw CancellationError() }
     }
     return count
@@ -169,7 +184,8 @@ public actor HomeFeed {
   public func judged(_ batch: [Event]) throws -> HomeStorePage {
     learnProfiles(batch)
     let sorted = try narrowed?.batch(batch) ?? HomeNarrowReads.Batch(events: batch)
-    let context = try context(for: sorted.events) + sorted.rest
+    // Of the rest a row may draw one: the post of a repost, looked up. It comes with its author and its quote.
+    let context = try context(for: sorted.events + sorted.rest) + sorted.rest
     var page = HomeStorePage(events: sorted.events, context: context, cut: false)
     page.muted = mutes.verdict(on: sorted.events + context)
     page.waiting = sorted.waiting
