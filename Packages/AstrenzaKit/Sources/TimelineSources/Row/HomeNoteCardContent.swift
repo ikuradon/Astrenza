@@ -35,6 +35,11 @@ public struct HomeNoteCardContent: Equatable {
     HomeNoteCardContent(card: post.card, namedAuthor: nil, placeholder: "Quoted note", mobileData: mobileData)
   }
 
+  /// The card of the account's post that somebody reacted to or reposted.
+  public static func activity(_ post: HomePost, mobileData: Bool) -> HomeNoteCardContent {
+    HomeNoteCardContent(card: post.card, namedAuthor: nil, placeholder: "Your post", mobileData: mobileData)
+  }
+
   init(card: HomeCardNote?, namedAuthor: PublicKey?, placeholder: String, mobileData: Bool) {
     let note = card?.note
     let named = card?.state == .muted ? nil : namedAuthor

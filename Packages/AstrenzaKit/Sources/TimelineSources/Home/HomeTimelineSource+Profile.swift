@@ -33,21 +33,32 @@ extension HomeTimelineSource {
       mutes: mutes, mutant: mutant, host: host)
   }
 
+  /// The list of what others wrote to `account` or did with its posts (docs/spec.md, "Mentions"): anyone's posts, and
+  /// reactions and reposts as rows of their own. Which events count is `MentionsFeed`'s to say.
+  public convenience init(
+    mentionsOf account: PublicKey, mutes: MuteRules = .none, mutant: HomeTimelineMutant? = nil, host: HomeSourceHost
+  ) {
+    self.init(
+      materializer: HomeMaterializer(authors: nil, rowCap: .max, activityAccount: account),
+      updates: .bounded, screen: TimelineScreen(countsUnread: false), account: account,
+      profile: ProfileListState(row: nil), diagnosticsName: "mentions", mutes: mutes, mutant: mutant, host: host)
+  }
+
   /// The screen shows a header above the rows.
-  var hasHeader: Bool { profile != nil }
+  var hasHeader: Bool { profile?.row != nil }
 
   /// Applies `change` to the header; it shows in the next tick, as a content-only resolve.
   func updateHeader(_ change: (inout ProfileHeader) -> Bool) {
-    guard var state = profile else { return }
-    if change(&state.row.header) {
-      state.headerChanged = true
-      profile = state
-    }
+    guard var state = profile, var row = state.row, change(&row.header) else { return }
+    (state.row, state.headerChanged) = (row, true)
+    profile = state
   }
 
   /// The bio opens or closes in the next tick that holds no structure (a tap ends a momentum).
   public func setBioOpen(_ open: Bool) {
-    guard var state = profile, (state.row.openedBio != nil) != open || state.bioRequest != nil else { return }
+    guard var state = profile, let row = state.row, (row.openedBio != nil) != open || state.bioRequest != nil else {
+      return
+    }
     state.bioRequest = open ? .open : .close
     profile = state
   }
@@ -75,8 +86,8 @@ extension HomeTimelineSource {
 
   /// The tab the header shows as selected.
   public func setTab(_ tab: ProfileListTab) {
-    guard var state = profile, state.row.tab != tab else { return }
-    state.row.tab = tab
+    guard var state = profile, let row = state.row, row.tab != tab else { return }
+    state.row?.tab = tab
     state.headerChanged = true
     profile = state
   }
@@ -138,6 +149,7 @@ extension HomeTimelineSource {
   /// at the end. Older pages that bring nothing this list shows (an author who only replies, on "Posts") stop loading
   /// by themselves after `ProfileListState.fruitlessPages`, or one screen would read a whole history.
   func stepProfile() {
+    tellNewestShown()
     guard let state = profile, state.shown, pendingRestore == nil else { return }
     for hole in state.holes where !state.askedHoles.contains(hole.upperBound) {
       let below = landingIndex(HomeRowKey(HomeGapKeys.key(hole.upperBound)), from: 0)
@@ -160,6 +172,20 @@ extension HomeTimelineSource {
     state.actions?(.loadOlder)
   }
 
+  /// Whoever counts what is new hears when the newest post of a list without a header comes on screen, and leaves it.
+  private func tellNewestShown() {
+    guard let state = profile, state.row == nil else { return }
+    var newest: HomeOrder?
+    if let row = rows.first, let order = order(row.id), let rowPlacement,
+      let offset = rowPlacement.rulerOffset(of: row.id), rowPlacement.shows(row.id, atRulerOffset: offset)
+    {
+      newest = order
+    }
+    guard newest != state.newestShown else { return }
+    profile?.newestShown = newest
+    state.actions?(.showsNewest(newest))
+  }
+
   /// The header and end row work of this tick: whether it has any.
   func takeProfileWork(_ work: inout HomeTickWork) {
     guard var state = profile else { return }
@@ -179,11 +205,11 @@ extension HomeTimelineSource {
   func applyProfile(_ work: HomeTickWork, _ builder: inout HomeBatchBuilder) {
     guard var state = profile else { return }
     if work.profileInsert {
-      let header = TimelineRowModel(id: ProfileListState.headerRowID, content: .profileHeader(state.row))
+      let header = state.row.map { TimelineRowModel(id: ProfileListState.headerRowID, content: .profileHeader($0)) }
       let end = TimelineRowModel(id: Self.gapRowID, content: .end(state.shownEnd))
-      rows.insert(header, at: 0)
+      if let header { rows.insert(header, at: 0) }
       rows.append(end)
-      for model in [header, end] {
+      for model in [header, end].compactMap(\.self) {
         modelsByID[model.id] = model
         builder.inserted.append(model.id)
       }
@@ -192,16 +218,17 @@ extension HomeTimelineSource {
       state.headerChanged = false
       state.endChanged = false
     }
-    if let change = work.bioChange {
+    if let change = work.bioChange, var row = state.row {
       let open = change == .open
-      state.row.header.expanded = open
-      state.row.openedBio = open ? ProfileBio(text: state.row.header.about, emoji: state.row.header.aboutEmoji) : nil
+      row.header.expanded = open
+      row.openedBio = open ? ProfileBio(text: row.header.about, emoji: row.header.aboutEmoji) : nil
+      state.row = row
       state.bioRequest = nil
       state.headerChanged = true
       if mutant != .bioUndeclared { builder.heightChanges.updateValue(nil, forKey: ProfileListState.headerRowID) }
     }
-    if state.headerChanged, let model = modelsByID[ProfileListState.headerRowID] {
-      model.resolve(.profileHeader(state.row))
+    if state.headerChanged, let row = state.row, let model = modelsByID[ProfileListState.headerRowID] {
+      model.resolve(.profileHeader(row))
       if mutant == .headerGrows { model.update { $0.extraHeight += 40 } }
       builder.updated.insert(ProfileListState.headerRowID)
       state.headerChanged = false
@@ -217,7 +244,7 @@ extension HomeTimelineSource {
 
   /// The header's jobs, when its row is in the resolvers' window: on screen (`visible`) or within a few screens.
   func headerJobs(in window: TimelineResolveWindow) -> (visible: [ResolveJob], ahead: [ResolveJob]) {
-    guard let header = profile?.row.header else { return ([], []) }
+    guard let header = profile?.row?.header else { return ([], []) }
     let id = ProfileListState.headerRowID
     let jobs = { header.resolveJobs(ready: self.pictureReady, loadable: Self.isLoadable) }
     if window.visible.contains(id) { return (jobs(), []) }

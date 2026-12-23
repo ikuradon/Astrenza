@@ -30,7 +30,7 @@ extension HomeTimelineSource {
   }
 
   /// The person whose profile this list is on is muted.
-  private var mutesOwner: Bool { (profile?.row.header.author).map(mutes.rules.people.contains) ?? false }
+  private var mutesOwner: Bool { (profile?.row?.header.author).map(mutes.rules.people.contains) ?? false }
 
   /// The verdict that came with some events, as the materializer takes it: one by the rules the list has now replaces
   /// what was known of them, one by other rules (set while a read ran) does not.

@@ -77,16 +77,18 @@ extension GRDBStore: EventStore {
 
   /// The SQL of `timelinePage`: the filter, then the keyset condition beside a plain bound on `created_at` (the keyset
   /// condition alone scans the time index instead of seeking it), in the index's order (`created_at DESC, id ASC`)
-  /// or, for `newer`, its reverse, so no page sorts.
+  /// or, for `newer`, its reverse, so no page sorts. With a tag condition the tag index gives the rows instead
+  /// (`NOT INDEXED` leaves only them, by their row id) and the page is sorted: the events that name one person are few,
+  /// and on the time index every newer event of the store would be read to find them.
   static func pageQuery(
     _ filter: Filter, from cursor: TimelineCursor?, direction: TimelineDirection, inclusive: Bool, limit: Int
   ) throws -> EventQuery {
     var condition = try FilterSQL(filter)
     if let cursor { condition.add(KeysetSQL.beyond(cursor, direction, inclusive: inclusive)) }
     let order = direction == .older ? "created_at DESC, id ASC" : "created_at ASC, id DESC"
+    let source = filter.tagValues.isEmpty ? "event INDEXED BY event_by_time" : "event NOT INDEXED"
     return EventQuery(
-      sql:
-        "SELECT raw_json FROM event INDEXED BY event_by_time WHERE \(condition.whereClause) ORDER BY \(order) LIMIT ?",
+      sql: "SELECT raw_json FROM \(source) WHERE \(condition.whereClause) ORDER BY \(order) LIMIT ?",
       arguments: condition.arguments + [limit])
   }
 

@@ -103,10 +103,10 @@ extension HomePost {
     return own.merging(quoted.mentionNames) { first, _ in first }
   }
 
-  /// A quote card's: none without a quote, under a content warning's cover (it draws only the cover) or in a repost
-  /// (the post it draws has its own).
+  /// A quote card's: none without a quote, under a content warning's cover (it draws only the cover), in a repost (the
+  /// post it draws has its own) or in an activity's row (its card has one height in every state).
   var quoteLayout: HomeQuoteLayout? {
-    guard !isCovered, let card else { return nil }
+    guard !isCovered, activity == nil, let card else { return nil }
     if case .repost = body { return nil }
     guard let quoted = card.post else { return .small }
     if quoted.isCovered(revealed: card.revealed) { return .covered }

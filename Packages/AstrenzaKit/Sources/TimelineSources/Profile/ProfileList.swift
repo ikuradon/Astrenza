@@ -38,10 +38,11 @@ public struct ProfileBio: Hashable, Sendable {
   }
 }
 
-/// A profile list's part of a `HomeTimelineSource`: the header row, the end row, and what changed in them since the
-/// last tick.
+/// A bounded list's part of a `HomeTimelineSource`: the end row, a profile's header row, and what changed in them since
+/// the last tick.
 public struct ProfileListState {
-  var row: ProfileHeaderRow
+  /// `nil`: the list starts with its newest post (Mentions).
+  var row: ProfileHeaderRow?
   /// What the model says of loading older posts.
   var end: TimelineEnd = .loading
   /// Older pages in a row that brought no row, and the rows the list had when the one that runs was asked.
@@ -54,6 +55,8 @@ public struct ProfileListState {
   var shown = false
   var headerChanged = false
   var endChanged = false
+  /// The newest post while it is on screen, as the model heard it last (a list without a header).
+  var newestShown: HomeOrder?
   /// The bio was opened or closed and the change has not applied yet.
   var bioRequest: ProfileBioChange?
   /// The end row's load fills a list that showed no post when it began (`HomeTimelineSource.beginEndFill()`).
@@ -100,4 +103,6 @@ public enum ProfileListAction: Hashable, Sendable {
   case loadOlder
   /// The reader came near a stretch whose posts may be missing.
   case loadHole(ClosedRange<Int64>)
+  /// The newest post of a list without a header came on screen, or left it (`nil`).
+  case showsNewest(HomeOrder?)
 }

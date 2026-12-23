@@ -153,7 +153,7 @@ public final class HomeTimelineSource: TimelineSource {
   #endif
   /// Rows a late insert (R11) brought, for the checks of the simulation and the probe.
   @ObservationIgnored public internal(set) var lateInsertedIDs: Set<TimelineRowID> = []
-  /// A profile list's header and end row (`HomeTimelineSource+Profile.swift`); `nil` for the home timeline.
+  /// A bounded list's end row, and a profile's header (`HomeTimelineSource+Profile.swift`); `nil` for the home timeline.
   @ObservationIgnored public var profile: ProfileListState?
   /// The link pages and picture sizes the account's lists learned (`HomeLinkMemory`). Set before the first page: the
   /// list starts from them, so its first measure has every card's form and aspect, and it records what it learns.
@@ -180,15 +180,15 @@ public final class HomeTimelineSource: TimelineSource {
       mutes: mutes, mutant: mutant, host: host)
   }
 
-  /// A bounded list comes with its end row (in `profile`), which asks for its older pages, and only a bounded list has
-  /// a header. Why not a live list with a header: its newer posts would land between the header and the first post, a
-  /// boundary between two shown rows, which the top insert rule does not handle.
+  /// A bounded list comes with its end row (in `profile`), which asks for its older pages, and only a bounded list may
+  /// have a header. Why not a live list with a header: its newer posts would land between the header and the first post,
+  /// a boundary between two shown rows, which the top insert rule does not handle.
   init(
     materializer: HomeMaterializer, updates: TimelineUpdates, screen: TimelineScreen, account: PublicKey?,
     profile: ProfileListState?, diagnosticsName: String, mutes: MuteRules = .none, mutant: HomeTimelineMutant?,
     host: HomeSourceHost
   ) {
-    precondition((updates == .bounded) == (profile != nil), "a bounded list has the end row and a header, a live none")
+    precondition((updates == .bounded) == (profile != nil), "a bounded list has the end row, a live one has none")
     self.diagnosticsName = diagnosticsName
     self.mutant = mutant
     self.materializer = materializer

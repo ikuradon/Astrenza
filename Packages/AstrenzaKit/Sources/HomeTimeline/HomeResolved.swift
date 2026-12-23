@@ -111,6 +111,7 @@ extension HomePost {
   public func waitingForAvatarTap(ready: (String, ImageUse) -> Bool, loadable: (String) -> Bool) -> [ResolveJob] {
     var jobs = profile?.waitingForTap(ready: ready, loadable: loadable) ?? []
     if case .repost = body { return jobs }
+    if let url = activityEmojiURL, loadable(url), !ready(url, .emoji) { jobs.append(.image(url, .emoji)) }
     guard !isCovered else { return jobs }
     for job in HomeEmojiText.waitingForTap(text, emoji: emoji, ready: ready, loadable: loadable)
     where !jobs.contains(job) {
@@ -137,6 +138,7 @@ extension HomePost {
       guard let shown else { return jobs + cardJobs(wanted, loadable: loadable) }
       return jobs + shown.resolveJobs(ready: ready, loadable: loadable).filter { !jobs.contains($0) }
     }
+    if case .activity = body { return activityJobs(wanted) }
     var jobs = profileJobs(wanted, badge: true)
     // A post under a content warning draws only the cover: no text, media or link card to fill.
     guard !isCovered else { return jobs }
@@ -173,7 +175,7 @@ extension HomePost {
   }
 
   /// The author's profile, else its badge (when the row draws one), avatar and name emoji.
-  private func profileJobs(_ wanted: (String, ImageUse) -> ResolveJob?, badge: Bool) -> [ResolveJob] {
+  func profileJobs(_ wanted: (String, ImageUse) -> ResolveJob?, badge: Bool) -> [ResolveJob] {
     guard let profile else { return [.profile(author)] }
     var jobs: [ResolveJob] = []
     if badge, let address = profile.nip05, resolved.nip05 == nil { jobs.append(.nip05(author, address: address)) }
@@ -183,14 +185,13 @@ extension HomePost {
 
   /// The profiles of the people the text names, its emoji and the media pictures (no video, four at most).
   private func bodyJobs(_ wanted: (String, ImageUse) -> ResolveJob?, loadable: (String) -> Bool) -> [ResolveJob] {
-    let named = mentions.filter { mentionNames[$0] == nil && $0 != author }.map(ResolveJob.profile)
     switch body {
-    case .repost:
+    case .repost, .activity:
       return []
     case .media(let media):
       let use = HomeMedia.use(count: media.count)
       let learning = learningMediaURL
-      return named + Self.emojiURLs(in: text, emoji).compactMap { wanted($0, .emoji) }
+      return textJobs(wanted)
         + media.prefix(HomeMediaLayout.shownTiles).filter { !$0.isVideo }.compactMap { item in
           // Also when the picture is ready but its box knows no size for it: its job announces the size again (a list
           // that started after another loaded the picture would otherwise keep the cap box).
@@ -198,8 +199,14 @@ extension HomePost {
             ? .image(item.url, use) : wanted(item.url, use)
         }
     case .text:
-      return named + Self.emojiURLs(in: text, emoji).compactMap { wanted($0, .emoji) }
+      return textJobs(wanted)
     }
+  }
+
+  /// The profiles of the people the text names, and its emoji.
+  func textJobs(_ wanted: (String, ImageUse) -> ResolveJob?) -> [ResolveJob] {
+    mentions.filter { mentionNames[$0] == nil && $0 != author }.map(ResolveJob.profile)
+      + Self.emojiURLs(in: text, emoji).compactMap { wanted($0, .emoji) }
   }
 
   private static func emojiURLs(in text: String, _ emoji: [String: String]) -> [String] {
@@ -216,6 +223,7 @@ extension HomePost {
       urls.formUnion(profile.emoji.values)
     }
     urls.formUnion(emoji.values)
+    if let url = activityEmojiURL { urls.insert(url) }
     if case .media(let media) = body { urls.formUnion(media.map(\.url)) }
     if let image = resolved.linkPreview?.image { urls.insert(image) }
     return urls

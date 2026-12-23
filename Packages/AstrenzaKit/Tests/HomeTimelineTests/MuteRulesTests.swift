@@ -82,6 +82,23 @@ struct MuteRulesTests {
     #expect(rules.people == [alice.publicKey])
   }
 
+  /// Never for its emoji: a word muted in posts does not hide who liked something.
+  @Test func aReactionIsMutedForWhoReactedAndForTheConversation() {
+    let start = note("the start", by: bob)
+    let own = note("my answer", by: me, tags: [["e", start.id.hex, "", "root"]])
+    let other = note("elsewhere", by: me)
+    func reaction(by author: TestSigner, to post: Event) -> Event {
+      author.sign(createdAt: 200, kind: 7, tags: [["e", post.id.hex], ["p", me.publicKey.hex]], content: "🔥")
+    }
+    let rules = rules(
+      MuteItem(kind: .person, value: alice.publicKey.hex), MuteItem(kind: .word, value: "🔥"),
+      MuteItem(kind: .conversation, value: start.id.hex))
+    let (byAlice, inside, outside) = (
+      reaction(by: alice, to: other), reaction(by: bob, to: own), reaction(by: bob, to: other)
+    )
+    #expect(rules.muted(among: [own, other, byAlice, inside, outside]) == [byAlice.id, inside.id])
+  }
+
   @Test func aPatternIsFoundAnywhereWithoutCase() {
     let rules = rules(MuteItem(kind: .regex, value: #".*\bbuy\b.*now"#))
     #expect(isMuted(note("Do it: BUY this right now"), by: rules))

@@ -51,6 +51,20 @@ struct TimelinePageTests {
     }
   }
 
+  /// The events that name one person are few among everything newer: on the time index a page of them reads the store.
+  @Test(arguments: [false, true])
+  func aPageByTagReadsTheTagIndex(analyzed: Bool) throws {
+    let (store, url) = try Self.planStore(analyzed: analyzed)
+    defer { try? FileManager.default.removeItem(at: url) }
+    let filter = Filter(kinds: [1, 6, 7], tagValues: ["p": [String(repeating: "a", count: 64)]], since: 1_600_000_000)
+    for cursor in [nil, try Self.middleCursor()] {
+      let query = try GRDBStore.pageQuery(filter, from: cursor, direction: .older, inclusive: false, limit: 100)
+      let plan = try HomeQueryTests.plan(store, sql: query.sql, arguments: query.arguments)
+      #expect(plan.contains("event_tag_by_value") && plan.contains("SEARCH event USING INTEGER PRIMARY KEY"), "\(plan)")
+      #expect(!plan.contains("event_by_time") && !plan.contains("SCAN event"), "\(plan)")
+    }
+  }
+
   @Test(arguments: [false, true])
   func countsSeekTheAuthorIndexBetweenTheirBounds(analyzed: Bool) throws {
     let middle = try Self.middleCursor()

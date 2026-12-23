@@ -59,14 +59,17 @@ public struct MuteRules: Sendable {
 
   /// The ids of the muted ones. A repost (kind 6) counts as muted for who reposted, for the author and the post it
   /// names, never for the content it carries: whoever draws it asks about the stored post as well. Events of the account
-  /// itself are never muted, except a repost of something muted. Only posts and reposts are: a muted person's profile and
-  /// deletions still count.
+  /// itself are never muted, except a repost of something muted. A reaction (kind 7) is muted for who reacted and for the
+  /// conversation of the post it names, when that is among the events, never for its emoji. Nothing else is: a muted
+  /// person's profile and deletions still count.
   public func muted(among events: [Event]) -> Set<EventID> {
     var muted: Set<EventID> = []
     var read: [Event] = []
     for event in events {
       if let repost = Repost(event: event) {
         if isMuted(repost, by: event.pubkey) { muted.insert(event.id) }
+      } else if event.kind == 7, event.pubkey != account {
+        if isMuted(reaction: event, among: events) { muted.insert(event.id) }
       } else if event.kind == 1, event.pubkey != account {
         if isMutedUnread(event) { muted.insert(event.id) } else { read.append(event) }
       }
@@ -76,6 +79,29 @@ public struct MuteRules: Sendable {
     return muted
   }
 
+  /// The muted ones among what Mentions lists: as `muted(among:)`, and a repost for the conversation of the account's
+  /// post as well, like a reaction. Home shows such a repost: there it stands for the post, which is never muted.
+  public func muted(amongMentions events: [Event]) -> Set<EventID> {
+    muted(among: events).union(
+      events.lazy.filter { $0.kind == 6 && isAboutMutedConversation($0, among: events) }.map(\.id))
+  }
+
+  private func isMuted(reaction: Event, among events: [Event]) -> Bool {
+    people.contains(reaction.pubkey) || isAboutMutedConversation(reaction, among: events)
+  }
+
+  private func isAboutMutedConversation(_ activity: Event, among events: [Event]) -> Bool {
+    guard !conversations.isEmpty, let target = HomeActivity.target(of: activity)?.id else { return false }
+    return conversations.contains(target)
+      || events.first { $0.id == target }.map(isInMutedConversation) == true
+  }
+
+  private func isInMutedConversation(_ event: Event) -> Bool {
+    if conversations.contains(event.id) { return true }
+    guard event.kind == 1, let answered = event.replyReferences else { return false }
+    return conversations.contains(answered.parent.id) || (answered.root?.id).map(conversations.contains) == true
+  }
+
   private func isMuted(_ repost: Repost, by reposter: PublicKey) -> Bool {
     people.contains(reposter) || repost.targetAuthor.map(people.contains) == true
       || (repost.target?.id).map(conversations.contains) == true
@@ -83,9 +109,7 @@ public struct MuteRules: Sendable {
 
   /// Muted for its author or its conversation.
   private func isMutedUnread(_ event: Event) -> Bool {
-    if people.contains(event.pubkey) || conversations.contains(event.id) { return true }
-    guard !conversations.isEmpty, let answered = event.replyReferences else { return false }
-    return conversations.contains(answered.parent.id) || (answered.root?.id).map(conversations.contains) == true
+    people.contains(event.pubkey) || (!conversations.isEmpty && isInMutedConversation(event))
   }
 
   private func mentionsMuted(_ event: Event) -> Bool {

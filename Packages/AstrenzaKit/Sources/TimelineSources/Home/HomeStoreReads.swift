@@ -217,11 +217,11 @@ enum HomeStoreReads {
   /// the quote cards of the reposts' targets show (a repost draws its target as a full post, quote card included), the
   /// stored deletions naming any of those posts or notes (kind 5 is kept forever, also for a note stored or evicted long
   /// ago), and the stored profiles not known yet of their authors, the cards' notes' authors and the people their texts
-  /// mention.
+  /// mention. `activity`: the reactions and reposts among them are rows of their own (Mentions).
   static func context(
-    for events: [Event], in store: any EventStore, hasProfile: (PublicKey) -> Bool
+    for events: [Event], in store: any EventStore, activity: Bool = false, hasProfile: (PublicKey) -> Bool
   ) throws -> [Event] {
-    let posts = events.compactMap(HomePost.init(event:))
+    let posts = events.compactMap { HomePost(event: $0, showsActivity: activity) }
     guard !posts.isEmpty else { return [] }
     let cardIDs = Set(posts.compactMap(\.card?.id))
     let targets = cardIDs.isEmpty ? [] : try store.events(matching: Filter(ids: cardIDs.sorted()))

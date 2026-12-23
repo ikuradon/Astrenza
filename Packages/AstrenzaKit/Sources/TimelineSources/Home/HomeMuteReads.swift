@@ -22,12 +22,16 @@ public struct HomeMuteAnswer: Sendable {
 }
 
 extension HomeStoreReads {
-  static func judge(_ request: HomeMuteRequest, in store: any EventStore) throws -> HomeMuteAnswer {
+  /// `mentions`: the list is Mentions, whose reposts and reactions are about the account's posts.
+  static func judge(
+    _ request: HomeMuteRequest, in store: any EventStore, mentions: Bool = false
+  ) throws -> HomeMuteAnswer {
     var answer = HomeMuteAnswer(judged: Set(request.held + request.hidden))
     let held = try store.events(matching: Filter(ids: request.held))
     let hidden = request.hidden.isEmpty ? [] : try store.events(matching: Filter(ids: request.hidden))
-    let context = try context(for: hidden, in: store) { _ in false }
-    answer.muted = request.rules.muted(among: held + hidden + context)
+    let context = try context(for: hidden, in: store, activity: mentions) { _ in false }
+    let events = held + hidden + context
+    answer.muted = mentions ? request.rules.muted(amongMentions: events) : request.rules.muted(among: events)
     answer.judged.formUnion(context.map(\.id))
     answer.returning = hidden.filter { event in
       let target = event.kind == 6 ? Repost(event: event)?.target?.id : nil
