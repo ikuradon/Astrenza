@@ -59,12 +59,29 @@ actor FakeSync: AccountSync {
   func followList() -> FollowListAnswer { newestFollowList }
   func setFollowList(_ answer: FollowListAnswer) { newestFollowList = answer }
 
-  /// The account the sync signs for now, and the answers to its relays' questions.
-  private(set) var signingAccount: PublicKey?
+  /// What the sync signs with now, and the answers to its relays' questions.
+  private(set) var signer: (any EventSigner)?
+  var signingAccount: PublicKey? { signer?.publicKey }
   private(set) var authAnswers: [AuthQuestionID: AuthAnswer] = [:]
 
-  func setSigner(_ signer: (any EventSigner)?) { signingAccount = signer?.publicKey }
+  func setSigner(_ signer: (any EventSigner)?) { self.signer = signer }
   func answerAuth(_ id: AuthQuestionID, _ answer: AuthAnswer) { authAnswers[id] = answer }
+
+  /// When set, `sendOutbox()` returns only after `finishOutbox()` or `stop()`.
+  private let holdsOutbox: Bool
+  private var heldOutboxes: [CheckedContinuation<Void, Never>] = []
+
+  init(holdsOutbox: Bool = false) { self.holdsOutbox = holdsOutbox }
+
+  func sendOutbox() async {
+    calls.append("sendOutbox")
+    if holdsOutbox, count("stop") == 0 { await withCheckedContinuation { heldOutboxes.append($0) } }
+  }
+
+  func finishOutbox() {
+    for waiter in heldOutboxes { waiter.resume() }
+    heldOutboxes = []
+  }
 
   func discover() { calls.append("discover") }
   func launch() { calls.append("launch") }
@@ -226,7 +243,11 @@ actor FakeSync: AccountSync {
 
   /// The timelines that follow the stored events: the first subscriber is the session's own activity.
   var storedSubscriberCount: Int { max(0, storedSubscribers.count - 1) }
-  func stop() { calls.append("stop") }
+  func stop() {
+    calls.append("stop")
+    finishOutbox()
+  }
+
   func setNetworkPath(_ status: NetworkPathStatus) {
     paths.append(status)
     linkCalls.append("path \(status.available ? "up" : "down")")
