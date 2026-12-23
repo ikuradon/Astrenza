@@ -41,6 +41,8 @@ public struct SyncState: Hashable, Sendable {
   public var resuming = false
   /// A gap fill runs (`SyncMachine.isFillingGap`): the gap row shows its loading state while it does.
   public var fillingGap = false
+  /// What the account wrote that is still on its way, by event id (`Sync.publish`): an event not listed here is done.
+  public var outbox: [EventID: OutboxItem] = [:]
 
   public init() {}
 

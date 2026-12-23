@@ -22,6 +22,7 @@ extension Sync {
       account: account, follows: result.follows, routes: result.routes, ownReadRelays: result.ownReadRelays,
       coverage: loadCoverage(relays.sorted(), kinds: machine.config.kinds), reservedSockets: reserved)
     await feedSync(.start(setup))
+    await restoreOutbox()
     // A launch from the snapshot: discovery runs now, in the sockets the plan left.
     await startPendingDiscovery()
   }
@@ -249,11 +250,17 @@ extension Sync {
 
   // MARK: - Pool output
 
-  func poolEvent(_ event: PoolEvent) async {
+  func poolEvents(_ events: [PoolEvent]) async {
+    for event in events { await poolEvent(event) }
+    unstored = []
+  }
+
+  private func poolEvent(_ event: PoolEvent) async {
     if let relay = event.relay(of: account) { record(event, relay: relay) }
     switch event {
     case .status(let key, let status) where key.account == account:
       await feedSync(.relayStatus(key.relay, RelayStatus(status)))
+      await outboxHears(of: key.relay)
     case .events(let key, let id, let verified) where key.account == account:
       await received(verified.map(\.event), id: id, relay: key.relay)
     case .finished(let key, let id, let outcome) where key.account == account:
@@ -270,6 +277,8 @@ extension Sync {
       unstored.formUnion(ids)
       note(.storeFailed(relay, events: ids.count, error: error))
     case .outage(let value): state.outage = value
+    case .published(let key, let id, let accepted, let reason) where key.account == account:
+      await feedOutbox(.answered(key.relay, id, accepted: accepted, reason: reason))
     // `sessionClosed` only reports a close the shell made, through the pool's pipeline: it may come after the shell
     // reopened the relay's session, so it never changes `sessions`. It comes after every status of the closed session,
     // so a status that was queued before the shell's close and fed back is dropped here, unless the relay has a
@@ -285,6 +294,8 @@ extension Sync {
       profileRequestFinished(id)
     } else if NoteLookups.isLookup(id) {
       await noteRequestFinished(id, outcome: outcome)
+    } else if outboxWork.lists.asks(id) {
+      await listRequestFinished(id)
     } else if id.isDiscovery {
       discoveryFetches[id] = nil
       wantSlots()
@@ -304,7 +315,7 @@ extension Sync {
     await relayListsReceived(events)
     guard !id.isDiscovery else { return await feedDiscovery(.events(id, events)) }
     // A profile or note lookup's events are in the store already, unless their write failed; no machine reads them.
-    guard !ProfileLookups.isLookup(id), !NoteLookups.isLookup(id) else {
+    guard !ProfileLookups.isLookup(id), !NoteLookups.isLookup(id), !outboxWork.lists.asks(id) else {
       if NoteLookups.isLookup(id) { noteEventsReceived(events, id: id) }
       return updateRelay(relay) { $0.events += events.count }
     }

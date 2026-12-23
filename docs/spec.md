@@ -147,7 +147,10 @@ The first part of what comes after the first release. An account opened with an 
 - A post goes to the account's own write relays; a reply, a reaction, a repost and a delete also to two read relays of
   each person they are for, twenty relays in all at most. Without a relay list of its own, the account cannot write yet,
   and the app says so.
-- A post counts as sent once one relay took it; the others are tried for three days.
+- A post counts as sent once one relay took it; the others are tried for three days. It is sent while the app is open;
+  what is left goes on at the next launch.
+- A post says that no relay took it once every relay refused it for good, or after three days.
+- Deleting a post that no relay can have yet takes it back: nothing is sent.
 - Hashtags and mentions in a text get their tags, a mention tells the person. A text that holds a private key is refused.
 - A text is posted as written, up to 16,384 bytes (about 5,400 Japanese characters) and 500 links, mentions and
   hashtags; a longer one is refused and stays in the composer.

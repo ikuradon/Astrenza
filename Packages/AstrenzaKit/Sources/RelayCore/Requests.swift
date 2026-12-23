@@ -105,6 +105,8 @@ public enum RequestInput: Hashable, Sendable {
   case submit(RequestSpec)
   case cancel(RequestID)
   case publish(Event)
+  /// The event is not sent any more, nor again on the next connection; an answer to it is not reported.
+  case withdraw(EventID)
   case connected
   case disconnected
   /// A connection attempt failed: one-shot requests that were waiting for it end as interrupted.

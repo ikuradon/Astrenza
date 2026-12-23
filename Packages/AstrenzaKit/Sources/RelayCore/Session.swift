@@ -11,6 +11,7 @@ public enum SessionInput: Hashable, Sendable {
   case submit(RequestSpec)
   case cancel(RequestID)
   case publish(Event)
+  case withdraw(EventID)
   /// The transport opened.
   case opened
   /// The transport closed or failed to open.
@@ -127,6 +128,7 @@ public struct RelaySession: Hashable, Sendable {
     case .submit(let spec): .submit(spec)
     case .cancel(let id): .cancel(id)
     case .publish(let event): .publish(event)
+    case .withdraw(let id): .withdraw(id)
     case .information(let information): .information(information)
     case .restoreLearned(let learned): .restoreLearned(learned)
     case .timer(.request(let timer)): .timer(timer)

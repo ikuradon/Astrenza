@@ -7,13 +7,14 @@ enum Schema {
     var migrator = DatabaseMigrator()
     migrator.registerMigration("v1", migrate: v1)
     migrator.registerMigration("v2", migrate: v2)
+    migrator.registerMigration("v3", migrate: v3)
     return migrator
   }
 
   /// Table names, for the migration test.
   static let tables = [
     "event", "event_tag", "event_seen", "deletion_target", "filter_shape", "coverage", "read_marker",
-    "timeline_anchor", "learned_limit", "account_settings",
+    "timeline_anchor", "learned_limit", "account_settings", "outbox",
   ]
 
   /// Internal for the rollback test, which opens a v2 store with a migrator that knows only v1 (an older build).
@@ -120,6 +121,24 @@ enum Schema {
           value BLOB NOT NULL,
           PRIMARY KEY (account, name)
         ) WITHOUT ROWID;
+        """)
+  }
+
+  /// v3 adds the outbox and touches nothing that exists (decision 0004: not a data migration): the events the accounts
+  /// on this device wrote that are still on their way. `raw_json` holds the signed event as it is sent, also when a
+  /// newer event replaced it in the event table; `created_at` is when it was written or tried again; `planned` is 0
+  /// while the relays of the people it is for are to be looked up; `relays` is a JSON list with each relay's state.
+  private static func v3(_ db: Database) throws {
+    try db.execute(
+      sql: """
+        CREATE TABLE outbox (
+          event_id TEXT NOT NULL PRIMARY KEY,
+          account TEXT NOT NULL,
+          raw_json BLOB NOT NULL,
+          created_at INTEGER NOT NULL,
+          planned INTEGER NOT NULL,
+          relays BLOB NOT NULL
+        );
         """)
   }
 

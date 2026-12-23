@@ -2,6 +2,7 @@ import Foundation
 import GRDB
 import NostrTestSupport
 import RelayCore
+import StoreCore
 import Testing
 
 @testable import Store
@@ -13,7 +14,7 @@ struct SchemaTests {
     #expect(empty.isEmpty)
     try Schema.migrator.migrate(database)
     let applied = try database.read { try Schema.migrator.appliedIdentifiers($0) }
-    #expect(applied == ["v1", "v2"])
+    #expect(applied == ["v1", "v2", "v3"])
     #expect(try database.read { try Schema.migrator.hasCompletedMigrations($0) })
     let tables = try database.read {
       try String.fetchAll($0, sql: "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'grdb_%'")
@@ -48,7 +49,7 @@ struct SchemaTests {
     _ = try GRDBStore(path: path)
     let reopened = try GRDBStore(path: path)
     let applied = try reopened.database.read { try Schema.migrator.appliedIdentifiers($0) }
-    #expect(applied == ["v1", "v2"])
+    #expect(applied == ["v1", "v2", "v3"])
   }
 
   @Test func foreignKeysAreEnforced() throws {
@@ -73,7 +74,7 @@ struct SchemaTests {
       try db.execute(sql: "INSERT INTO event_seen (event_id, relay) VALUES ('x', 'wss://v1.example')")
     }
     let v1Schema = try database.read { try String.fetchAll($0, sql: Self.schemaSQL) }
-    try Schema.migrator.migrate(database)
+    try Schema.migrator.migrate(database, upTo: "v2")
     let v2Schema = try database.read { try String.fetchAll($0, sql: Self.schemaSQL) }
     #expect(Set(v1Schema).isSubset(of: Set(v2Schema)))
     #expect(v2Schema.count == v1Schema.count + 1 && v2Schema.contains { $0.contains("account_settings") })
@@ -81,9 +82,29 @@ struct SchemaTests {
     #expect(try database.read { try Int.fetchOne($0, sql: "SELECT COUNT(*) FROM event_seen") } == 1)
   }
 
-  /// The in-place rollback of decision 0004: an older build whose migrator knows only v1 opens a store a v2 build
-  /// migrated, and leaves the settings table and the v2 marker in place; a later v2 build reads the settings again.
-  @Test func anOlderBuildOpensAV2StoreAndALaterV2BuildReadsItsSettings() throws {
+  /// v3 only adds the outbox: a database at v2 with data keeps every row and its schema.
+  @Test func v3AddsTheOutboxToAPopulatedV2DatabaseAndChangesNothingElse() throws {
+    let database = try DatabaseQueue()
+    try Schema.migrator.migrate(database, upTo: "v2")
+    try database.write { db in
+      try db.execute(
+        sql: "INSERT INTO event (id, pubkey, kind, created_at, raw_json) VALUES (?, ?, 1, 10, x'7b7d')",
+        arguments: [String(repeating: "ab", count: 32), TestSigner(label: "schema-v2").publicKey.hex])
+      try db.execute(sql: "INSERT INTO account_settings (account, name, value) VALUES ('a', 'sync', x'7b7d')")
+    }
+    let v2Schema = try database.read { try String.fetchAll($0, sql: Self.schemaSQL) }
+    try Schema.migrator.migrate(database)
+    let v3Schema = try database.read { try String.fetchAll($0, sql: Self.schemaSQL) }
+    #expect(Set(v2Schema).isSubset(of: Set(v3Schema)))
+    #expect(v3Schema.count == v2Schema.count + 1 && v3Schema.contains { $0.contains("outbox") })
+    #expect(try database.read { try Int.fetchOne($0, sql: "SELECT COUNT(*) FROM event") } == 1)
+    #expect(try database.read { try Int.fetchOne($0, sql: "SELECT COUNT(*) FROM account_settings") } == 1)
+  }
+
+  /// The in-place rollback of decision 0004: an older build whose migrator knows only v1 opens a store a later build
+  /// migrated, and leaves the tables and markers it does not know in place; a later build reads the settings and the
+  /// outbox again.
+  @Test func anOlderBuildOpensANewerStoreAndALaterBuildReadsItsSettingsAndOutbox() throws {
     let name = "store-rollback-\(UUID().uuidString).sqlite"
     let path = FileManager.default.temporaryDirectory.appendingPathComponent(name).path
     defer { try? FileManager.default.removeItem(atPath: path) }
@@ -93,6 +114,9 @@ struct SchemaTests {
       let store = try GRDBStore(path: path)
       _ = try store.ingest([event], from: RelayURL("wss://rollback.example.com"))
       try store.saveAccountSettings(Data("settings".utf8), name: "sync", account: account.publicKey)
+      let written = try #require(VerifiedEvent(verifying: account.sign(createdAt: 20, kind: 1, content: "waiting")))
+      _ = try store.insert(
+        written, outbox: OutboxEntry(event: written.event, createdAt: 20, relays: [], isPlanned: false), dropping: [])
     }
     do {
       var older = DatabaseMigrator()
@@ -100,17 +124,18 @@ struct SchemaTests {
       let database = try DatabaseQueue(path: path)
       try older.migrate(database)
       let applied = try database.read { try String.fetchAll($0, sql: "SELECT identifier FROM grdb_migrations") }
-      #expect(applied == ["v1", "v2"], "the v2 marker stays")
+      #expect(applied == ["v1", "v2", "v3"], "the later markers stay")
       let tables = try database.read {
         try String.fetchAll(
           $0, sql: "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'account_settings'")
       }
       #expect(tables == ["account_settings"], "the settings table stays")
-      #expect(try database.read { try Int.fetchOne($0, sql: "SELECT COUNT(*) FROM event") } == 1)
+      #expect(try database.read { try Int.fetchOne($0, sql: "SELECT COUNT(*) FROM event") } == 2)
     }
     let reopened = try GRDBStore(path: path)
     #expect(try reopened.accountSettings(name: "sync", account: account.publicKey) == Data("settings".utf8))
     #expect(try reopened.event(id: event.id) != nil)
+    #expect(try reopened.outbox(account: account.publicKey).map(\.event.content) == ["waiting"])
   }
 
   @Test func accountSettingsArePerAccountAndName() throws {

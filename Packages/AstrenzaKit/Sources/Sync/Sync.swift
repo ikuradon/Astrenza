@@ -35,6 +35,8 @@ import SyncCore
 ///   them (`Sync+Queries`).
 /// - By-id lookups of quoted and reposted notes (`lookUpNotes`) use query sessions and never reach the sync machine:
 ///   nothing is paged, and no filter shape or coverage is recorded for them (`Sync+Notes`).
+/// - What the account wrote is stored first and sent by the outbox machine, on open sessions or on temporary ones as
+///   queries open them (`Sync+Outbox`).
 public actor Sync {
   enum Work: Sendable {
     case pool([PoolEvent])
@@ -47,6 +49,7 @@ public actor Sync {
     case sweep(evicted: Int, shrunkCoverage: Int)
     case query(QueryWork)
     case notes(NoteWork)
+    case outbox(OutboxWork.Item)
   }
 
   /// A step of the shell's discovery run.
@@ -66,6 +69,9 @@ public actor Sync {
     case profileLookup(Int)
     /// The deadline of a by-id lookup's wave.
     case noteLookup(Int)
+    case outbox
+    /// The time limit of a lookup of relay lists for the outbox.
+    case listLookup(Int)
   }
 
   public let account: PublicKey
@@ -162,6 +168,9 @@ public actor Sync {
   var beforeQueryRead: (@Sendable () async -> Void)?
   /// Tests: called just before each read of a by-id lookup's notes from the store, with no suspension in between.
   var beforeNoteRead: (@Sendable (NoteRead) -> Void)?
+  /// What the account wrote and is still on its way, and what the shell keeps for it (`publish(_:)`).
+  var outbox = OutboxMachine()
+  var outboxWork = OutboxWork()
   var nip05Queue: [PublicKey] = []
   var nip05Running = 0
   /// Set by `stop()`: no input is handled, no command runs, no lookup starts and no session opens after it.
@@ -275,6 +284,7 @@ public actor Sync {
     sessions = [:]
     wakeProfileWaiters()
     wakeNoteWaiters()
+    wakeOutboxCalls()
     queryStreams = QueryStreams()
     for relay in open { await pool.closeSession(key(relay)) }
     await writer.finishQueryFeeds()
@@ -331,9 +341,7 @@ public actor Sync {
 
   private func perform(_ work: Work) async {
     switch work {
-    case .pool(let events):
-      for event in events { await poolEvent(event) }
-      unstored = []
+    case .pool(let events): await poolEvents(events)
     case .sync(let input): await performSync(input)
     case .discovery(let input): await feedDiscovery(input)
     case .timer(let key, let token): await fired(key, token: token)
@@ -342,6 +350,7 @@ public actor Sync {
     case .sweep(let evicted, let shrunk): await sweep(evicted: evicted, shrunkCoverage: shrunk)
     case .query(let work): await perform(work)
     case .notes(let work): await perform(work)
+    case .outbox(let work): await perform(work)
     }
   }
 
@@ -354,6 +363,7 @@ public actor Sync {
     if discoveryInBackground, !foreground || !pathAvailable { await interruptBackgroundDiscovery() }
     let fills = machine?.fills
     await feedSync(input)
+    await outboxFollows(input)
     await startPendingDiscovery()
     if case .resume = input { resumesHandled += 1 }
     if case .fillGap = input {
@@ -381,13 +391,4 @@ public actor Sync {
   var unixNow: Int64 { environment.wallClock.unixSeconds }
 
   func key(_ relay: RelayURL) -> SessionKey { SessionKey(relay: relay, account: account) }
-
-  func note(_ note: SyncNote) {
-    state.notes.append(note)
-    if state.notes.count > SyncState.noteLimit { state.notes.removeFirst(state.notes.count - SyncState.noteLimit) }
-  }
-
-  func updateRelay(_ relay: RelayURL, _ change: (inout RelayDiagnostics) -> Void) {
-    change(&state.relays[relay, default: RelayDiagnostics()])
-  }
 }

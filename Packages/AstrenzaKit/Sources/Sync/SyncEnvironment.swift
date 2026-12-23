@@ -98,16 +98,38 @@ actor StoreWriter: PoolEventStore {
   func store(_ events: [VerifiedEvent], from relay: RelayURL) throws {
     batches += 1
     if events.contains(where: { failing.contains($0.id) }) { throw WriteFailed() }
-    let result = try store.insert(events, from: relay)
-    guard !result.inserted.isEmpty, !storedSubscribers.isEmpty || !queryFeeds.isEmpty else { return }
-    let inserted = Set(result.inserted)
-    let stored = Array(events.lazy.filter { inserted.contains($0.id) }.map(\.event))
+    announce(events.map(\.event), inserted: try store.insert(events, from: relay).inserted)
+  }
+
+  /// The events of a batch that were inserted, to every subscriber.
+  private func announce(_ events: [Event], inserted: [EventID]) {
+    guard !inserted.isEmpty, !storedSubscribers.isEmpty || !queryFeeds.isEmpty else { return }
+    let inserted = Set(inserted)
+    let stored = events.filter { inserted.contains($0.id) }
     for continuation in storedSubscribers.values { continuation.yield(stored) }
     for number in queryFeeds.keys.sorted() {
       guard let filter = queryFeeds[number]?.filter else { continue }
       let matching = stored.filter(filter.matches)
       if !matching.isEmpty { send(.stored(matching), to: number) }
     }
+  }
+
+  /// Stores an event the account wrote with its outbox entry, in one transaction (`OutboxStore`), and announces it like
+  /// a relay's.
+  func store(_ event: VerifiedEvent, outbox entry: OutboxEntry, dropping: [EventID]) throws {
+    if failing.contains(event.id) { throw WriteFailed() }
+    announce([event.event], inserted: try store.insert(event, outbox: entry, dropping: dropping).inserted)
+  }
+
+  func saveOutbox(_ entry: OutboxEntry) throws { try store.saveOutbox(entry) }
+
+  func removeOutbox(_ id: EventID) throws { try store.removeOutbox(id) }
+
+  /// Takes events back that no relay holds, and tells the timelines with a deletion that names them (`deletion`, never
+  /// stored): they remove a post for the same reason as when a relay's deletion of it is stored.
+  func discardOutbox(_ ids: [EventID], deletion: Event) throws {
+    try store.discardOutbox(ids)
+    for continuation in storedSubscribers.values { continuation.yield([deletion]) }
   }
 
   /// Tests: a pool write without the pool.
