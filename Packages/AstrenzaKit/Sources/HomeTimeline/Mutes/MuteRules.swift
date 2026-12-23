@@ -25,6 +25,8 @@ public struct MuteItem: Hashable, Sendable {
     self.value = value
     self.until = until
   }
+
+  public func hasEnded(at time: Int64) -> Bool { until.map { $0 <= time } ?? false }
 }
 
 /// The mutes of an account at one moment, compiled into one test. It says which events are muted and never why; the
@@ -36,18 +38,74 @@ public struct MuteRules: Sendable {
   public let version: Int
   /// The muted people, never the account itself.
   public let people: Set<PublicKey>
+  private let account: PublicKey?
+  private let conversations: Set<EventID>
+  private let words: [MutedWord]
+  private let hashtags: [[Unicode.Scalar]]
+  private let patterns: [MutePattern]
 
   /// `time`: items that ended by then are left out.
   public init(_ items: [MuteItem], account: PublicKey?, at time: Int64, version: Int) {
     self.version = version
-    let current = items.filter { $0.until.map { $0 > time } ?? true }
-    people = Set(current.filter { $0.kind == .person }.compactMap { PublicKey(hex: $0.value) }.filter { $0 != account })
+    self.account = account
+    var values: [MuteItem.Kind: [String]] = [:]
+    for item in items where !item.hasEnded(at: time) { values[item.kind, default: []].append(item.value) }
+    people = Set((values[.person] ?? []).compactMap(PublicKey.init(hex:))).filter { $0 != account }
+    conversations = Set((values[.conversation] ?? []).compactMap(EventID.init(hex:)))
+    words = (values[.word] ?? []).compactMap(MutedWord.init)
+    hashtags = (values[.hashtag] ?? []).map { MuteText($0).scalars }.filter { !$0.isEmpty }
+    patterns = (values[.regex] ?? []).compactMap { try? MutePattern($0) }
   }
 
   /// The ids of the muted ones. A repost (kind 6) counts as muted for who reposted, for the author and the post it
   /// names, never for the content it carries: whoever draws it asks about the stored post as well. Events of the account
-  /// itself are never muted, except a repost of something muted.
+  /// itself are never muted, except a repost of something muted. Only posts and reposts are: a muted person's profile and
+  /// deletions still count.
   public func muted(among events: [Event]) -> Set<EventID> {
-    Set(events.filter { people.contains($0.pubkey) }.map(\.id))
+    var muted: Set<EventID> = []
+    var read: [Event] = []
+    for event in events {
+      if let repost = Repost(event: event) {
+        if isMuted(repost, by: event.pubkey) { muted.insert(event.id) }
+      } else if event.kind == 1, event.pubkey != account {
+        if isMutedUnread(event) { muted.insert(event.id) } else { read.append(event) }
+      }
+    }
+    if !words.isEmpty || !hashtags.isEmpty { muted.formUnion(read.filter(mentionsMuted).map(\.id)) }
+    for pattern in patterns { muted.formUnion(Self.found(pattern, in: read)) }
+    return muted
+  }
+
+  private func isMuted(_ repost: Repost, by reposter: PublicKey) -> Bool {
+    people.contains(reposter) || repost.targetAuthor.map(people.contains) == true
+      || (repost.target?.id).map(conversations.contains) == true
+  }
+
+  /// Muted for its author or its conversation.
+  private func isMutedUnread(_ event: Event) -> Bool {
+    if people.contains(event.pubkey) || conversations.contains(event.id) { return true }
+    guard !conversations.isEmpty, let answered = event.replyReferences else { return false }
+    return conversations.contains(answered.parent.id) || (answered.root?.id).map(conversations.contains) == true
+  }
+
+  private func mentionsMuted(_ event: Event) -> Bool {
+    let text = MuteText(event.content)
+    if words.contains(where: { $0.isIn(text) }) || hashtags.contains(where: text.has(hashtag:)) { return true }
+    guard !hashtags.isEmpty else { return false }
+    return event.tags(named: "t").contains { $0.value.map { hashtags.contains(MuteText($0).scalars) } == true }
+  }
+
+  /// The posts the pattern is in; none when it takes too long on one of them, so that nobody can write a post that
+  /// stops the app over and over in one read.
+  private static func found(_ pattern: MutePattern, in events: [Event]) -> [EventID] {
+    var found: [EventID] = []
+    for event in events {
+      switch pattern.search(event.content) {
+      case .found: found.append(event.id)
+      case .notFound: continue
+      case .stopped: return []
+      }
+    }
+    return found
   }
 }
