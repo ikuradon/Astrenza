@@ -86,8 +86,13 @@ extension HomeTimelineSource {
       visible: window.visible.compactMap(post), ahead: window.ahead.compactMap(post), ready: pictureReady,
       loadable: Self.isLoadable)
     let header = headerJobs(in: window)
-    let input = ResolveScheduler.Input.window(visible: header.visible + jobs.visible, ahead: header.ahead + jobs.ahead)
-    feed.send(input, noteHints: Self.noteHints(of: (window.visible + window.ahead).compactMap(post)))
+    let waiting = waitingReposts(near: window)
+    let input = ResolveScheduler.Input.window(
+      visible: header.visible + jobs.visible, ahead: header.ahead + jobs.ahead + waiting.map { .note($0.target) })
+    let hints = Self.noteHints(of: (window.visible + window.ahead).compactMap(post))
+    feed.send(
+      input,
+      noteHints: waiting.reduce(into: hints) { $0[$1.target] = $0[$1.target]?.merged(with: $1.hints) ?? $1.hints })
   }
 
   /// Where the notes of the cards without one may be found (decision 0002, "Resolvers", by-id reads): each card's

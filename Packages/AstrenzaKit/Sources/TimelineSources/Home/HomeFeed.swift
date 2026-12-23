@@ -24,17 +24,28 @@ public actor HomeFeed {
   private let positions: (any HomePositionStore)?
   /// Every read is judged by these, here off the main actor: a mute may be a regular expression over a whole post.
   private var mutes: MuteRules
+  /// What a timeline the user defined shows of Home; `nil`: Home, all of it.
+  private let condition: HomeCondition?
+  /// The numbers of the last counts asked for: a longer walk that a newer one overtook ends.
+  private var (lastSpanCount, lastRangeCount) = (0, 0)
   private var knownProfiles: Set<PublicKey> = []
 
   public init(
     store: any EventStore & Sendable, authors: [PublicKey], account: PublicKey? = nil,
-    mutes: MuteRules = .none, positions: (any HomePositionStore)? = nil
+    mutes: MuteRules = .none, condition: HomeCondition? = nil, positions: (any HomePositionStore)? = nil
   ) {
     self.store = store
     self.authors = authors
     self.account = account
     self.mutes = mutes
+    self.condition = condition
     self.positions = positions
+  }
+
+  private var narrowed: HomeNarrowReads? {
+    condition.map {
+      HomeNarrowReads(store: store, authors: authors, account: account, mutes: mutes, condition: $0)
+    }
   }
 
   public func firstPage() throws -> HomeStorePage {
@@ -55,16 +66,20 @@ public actor HomeFeed {
   public func restoringWindow(placing: HomeRestore? = nil) throws -> HomeOpening {
     dispatchPrecondition(condition: .notOnQueue(.main))
     if let placing {
-      let window = try HomeStoreReads.window(
-        store, authors: authors, account: account, muted: mutes.people, around: placing.through,
-        marker: placing.marker)
-      return HomeOpening(window: judged(window), restore: placing, isFirst: false)
+      return HomeOpening(window: try window(placing), restore: placing, isFirst: false)
     }
     let saved = Result { try positions?.homePosition() }
-    let first = try HomeStoreReads.restoringWindow(
-      store, authors: authors, account: account, muted: mutes.people, saved: try? saved.get())
+    let restore = (try? saved.get()).map { HomeStoreReads.restore($0, in: store) }
     let isFirst = if case .success(nil) = saved { true } else { false }
-    return HomeOpening(window: judged(first.window), restore: first.restore, isFirst: isFirst)
+    return HomeOpening(window: try window(restore), restore: restore, isFirst: isFirst)
+  }
+
+  private func window(_ restore: HomeRestore?) throws -> HomeStoreWindow {
+    if let narrowed { return judged(try narrowed.window(around: restore?.through, marker: restore?.marker)) }
+    return judged(
+      try HomeStoreReads.window(
+        store, authors: authors, account: account, muted: mutes.people, around: restore?.through,
+        marker: restore?.marker))
   }
 
   private func judged(_ window: HomeStoreWindow) -> HomeStoreWindow {
@@ -77,8 +92,9 @@ public actor HomeFeed {
   /// A tap on the scan row: its page and the span's counts after it, in one call (`HomeStoreReads.scan`).
   public func scan(_ request: HomeScanRequest) throws -> HomeScanRead {
     dispatchPrecondition(condition: .notOnQueue(.main))
-    var read = try HomeStoreReads.scan(
-      store, authors: authors, account: account, muted: mutes.people, request: request)
+    var read =
+      try narrowed?.scan(request)
+      ?? HomeStoreReads.scan(store, authors: authors, account: account, muted: mutes.people, request: request)
     read.muted = mutes.verdict(on: read.page + read.context)
     learnProfiles(read.context)
     return read
@@ -87,24 +103,51 @@ public actor HomeFeed {
   /// The next page at the end of the list (`HomeStoreReads.older`).
   public func older(_ request: HomeOlderRequest) throws -> HomeOlderPage {
     dispatchPrecondition(condition: .notOnQueue(.main))
-    var page = try HomeStoreReads.older(store, authors: authors, request: request) { knownProfiles.contains($0) }
+    var page =
+      try narrowed?.older(request) { knownProfiles.contains($0) }
+      ?? HomeStoreReads.older(store, authors: authors, request: request) { knownProfiles.contains($0) }
     page.muted = mutes.verdict(on: page.events + page.context)
     learnProfiles(page.context)
     return page
   }
 
   /// The span's counts read again (`HomeStoreReads.spanCounts`).
-  public func spanCounts(_ request: HomeSpanCountRequest) throws -> HomeSpanCounts {
+  public func spanCounts(_ request: HomeSpanCountRequest) async throws -> HomeSpanCounts {
     dispatchPrecondition(condition: .notOnQueue(.main))
+    if narrowed != nil {
+      lastSpanCount = request.number
+      let count = try await walk(.init(place: request.above, lower: request.below, marker: request.marker)) {
+        self.lastSpanCount == request.number
+      }
+      return HomeSpanCounts(total: count.total, unread: request.marker == nil ? 0 : count.unread)
+    }
     return try HomeStoreReads.spanCounts(
       store, authors: authors, account: account, muted: mutes.people, request: request)
   }
 
   /// The unread range's count (`HomeStoreReads.rangeCount`).
-  public func rangeCount(_ request: HomeRangeCountRequest) throws -> Int {
+  public func rangeCount(_ request: HomeRangeCountRequest) async throws -> Int {
     dispatchPrecondition(condition: .notOnQueue(.main))
+    if narrowed != nil {
+      lastRangeCount = request.number
+      return try await walk(.init(place: request.range.upper, lower: request.range.lower)) {
+        self.lastRangeCount == request.number
+      }.unread
+    }
     return try HomeStoreReads.rangeCount(
       store, authors: authors, account: account, muted: mutes.people, request: request)
+  }
+
+  /// A count of a list with a condition, which reads every post it passes: a step at a time, so what the sync stores
+  /// meanwhile does not wait for it.
+  private func walk(_ count: HomeNarrowReads.Count, while isNewest: () -> Bool) async throws -> HomeNarrowReads.Count {
+    var count = count
+    while !count.isDone {
+      try narrowed?.step(&count)
+      await Task.yield()
+      guard isNewest() else { throw CancellationError() }
+    }
+    return count
   }
 
   /// Saves the reading position. A position that cannot be saved leaves the one saved before.
@@ -122,13 +165,22 @@ public actor HomeFeed {
     return context
   }
 
-  /// A batch with its context and the verdict on both. When it throws, the batch shows with neither, as judged by no
-  /// rules, so the list judges again (`HomeTimelineSource.check`).
+  /// A batch with its context and the verdict on both; of a list with a condition, only the posts that fit.
   public func judged(_ batch: [Event]) throws -> HomeStorePage {
-    let context = try context(for: batch)
-    var page = HomeStorePage(events: batch, context: context, cut: false)
-    page.muted = mutes.verdict(on: batch + context)
+    learnProfiles(batch)
+    let sorted = try narrowed?.batch(batch) ?? HomeNarrowReads.Batch(events: batch)
+    let context = try context(for: sorted.events) + sorted.rest
+    var page = HomeStorePage(events: sorted.events, context: context, cut: false)
+    page.muted = mutes.verdict(on: sorted.events + context)
+    page.waiting = sorted.waiting
     return page
+  }
+
+  /// A batch whose context could not be read: it shows without, as judged by no rules, so the list judges again
+  /// (`HomeTimelineSource.check`). Whether its posts fit a condition cannot be told then: they come at the next launch.
+  public nonisolated func unread(_ batch: [Event]) -> HomeStorePage {
+    let events = condition == nil ? batch : batch.filter { $0.kind != 1 && $0.kind != 6 }
+    return HomeStorePage(events: events, context: [], cut: false)
   }
 
   /// New rules, for what the list holds (`HomeStoreReads.judge`) and for every later read.

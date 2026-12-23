@@ -16,6 +16,8 @@ import AstrenzaCore
 /// - The empty run: an asked slice that holds no post adds its length, with or without holes, and a slice with a post
 ///   ends the run. Once the run reaches a day the loader stops (`stopped`), with whether any slice of the run had a
 ///   hole; a tap asks the next slice, and one with posts lets the loader go on by itself.
+/// - A list that shows few of the posts (`emptySlices`) stops after that many slices in a row without one it shows, a
+///   day or not, and a tap goes on for as many again.
 /// - A slice no relay answered (`failed`), one that waits for a back-off, the path, the foreground, a tap or relays
 ///   other work kept busy, and one with no relay to ask leave the position and the run as they were.
 public struct EndLoader: Hashable, Sendable {
@@ -48,6 +50,9 @@ public struct EndLoader: Hashable, Sendable {
   public private(set) var lastEnded: Instant?
   /// A slice of the empty run had a hole.
   public private(set) var runHadHole = false
+  /// The slices in a row without a post, and how many of them stop the loader; `nil`: a day does.
+  private var emptyCount = 0
+  private let emptySlices: Int?
   #if DEBUG
     var mutant: EndSliceMutant?
   #endif
@@ -62,7 +67,10 @@ public struct EndLoader: Hashable, Sendable {
   /// waited for, and asking at once would only find it again.
   public static let busyPause = Interval.seconds(30)
 
-  public init() {}
+  public init(emptySlices: Int? = nil) { self.emptySlices = emptySlices }
+
+  /// The user tapped the end row: the slices without a post are counted from here.
+  public mutating func tapped() { emptyCount = 0 }
 
   /// It asks the next slice by itself now: idle, a back-off that ended, a path or foreground that came back, the
   /// pause after relays other work kept busy, or a metered path or mobile data mode that is over (`costly` false).
@@ -124,18 +132,19 @@ public struct EndLoader: Hashable, Sendable {
         span = min(Self.spans.upperBound, span * 2)
       }
       if posts > 0 {
-        emptyRun = 0
+        (emptyRun, emptyCount) = (0, 0)
         runHadHole = false
         state = .idle
       } else {
         let (run, overflow) = emptyRun.addingReportingOverflow(EndSliceRequest.seconds(in: result.slice))
         emptyRun = overflow ? .max : run
+        emptyCount += 1
         runHadHole = runHadHole || holes || unreachable
-        var stops = true
+        var stops = emptySlices.map { emptyCount >= $0 } ?? (emptyRun >= Self.emptyStop)
         #if DEBUG
-          stops = mutant != .endNeverStops
+          stops = stops && mutant != .endNeverStops
         #endif
-        state = stops && emptyRun >= Self.emptyStop ? .stopped(emptyBack: askedDownTo ?? 0, holes: runHadHole) : .idle
+        state = stops ? .stopped(emptyBack: askedDownTo ?? 0, holes: runHadHole) : .idle
       }
       if let asked = askedDownTo, asked <= EndSliceRequest.oldest { state = .reachedOldest }
     case .failed(let stop): state = .failed(stop)

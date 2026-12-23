@@ -137,6 +137,7 @@ extension HomeTimelineSource {
     pending.append(update)
     unread.started(newest: materializer.order.first)
     startEnd(at: window.place)
+    wait(for: window.waiting)
     check(window.read.muted)
   }
 
@@ -205,7 +206,8 @@ extension HomeTimelineSource {
     let hidden = Set(reportedGaps.map(\.lowerBound)).subtracting(visibleGaps().keys)
     let update = materializer.applyRead(
       of: .span, page: read.page, context: read.context, reachedEnd: read.reachedEnd, remaining: read.remaining,
-      muted: ruling(read.muted))
+      muted: ruling(read.muted), readTo: read.readTo)
+    wait(for: read.waiting)
     let exposed =
       mutant == .scanExposedGapsLate
       ? [] : visibleGaps().keys.filter { hidden.contains($0) && indexByID[gapRowID(lowerBound: $0)] == nil }.sorted()

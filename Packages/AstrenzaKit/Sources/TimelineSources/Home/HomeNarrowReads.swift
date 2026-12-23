@@ -1,0 +1,252 @@
+import HomeTimeline
+import NostrKit
+import StoreCore
+
+/// A repost whose post is not stored: whether a timeline with a condition shows it is known once a lookup brought that
+/// post. Until then it is neither shown nor counted.
+public struct HomeWaitingRepost: Hashable, Sendable {
+  public let order: HomeOrder
+  public let target: EventID
+  let hints: NoteHints
+}
+
+/// Home's reads (`HomeStoreReads`) for a timeline with a condition. They walk Home's posts in the store and hand on only
+/// those that fit, with the last post they looked at, so the next read goes on from there. A count walks too, and judges
+/// each post as the rows are judged.
+struct HomeNarrowReads {
+  let store: any EventStore
+  let authors: [PublicKey]
+  let account: PublicKey?
+  let mutes: MuteRules
+  let condition: HomeCondition
+
+  /// Posts read at a time.
+  static let step = 200
+  /// The posts a read brings at least, while the store has them: a screen of small ones, and some.
+  static let screenful = 30
+
+  private var home: Filter { Filter(authors: authors, kinds: condition.kinds) }
+
+  // MARK: Walking the store
+
+  /// The posts a walk found, in the direction it went.
+  struct Found {
+    var posts: [Event] = []
+    var waiting: [HomeWaitingRepost] = []
+    /// The last post looked at.
+    var readTo: HomeOrder?
+    /// Nothing is left on the way.
+    var reachedEnd = false
+  }
+
+  /// Walks from `place` (`nil`: from the newest post), down to second `floor` or up or down to `far`, until `wanted`
+  /// posts fit.
+  func walk(
+    from place: HomeOrder?, _ direction: TimelineDirection = .older, inclusive: Bool = false, to far: HomeOrder? = nil,
+    floor: Int64? = nil, wanted: Int = screenful
+  ) throws -> Found {
+    var found = Found()
+    var (place, inclusive) = (place, inclusive)
+    while !found.reachedEnd, found.posts.count < wanted {
+      let (page, isLast) = try page(from: place, direction, inclusive: inclusive, to: far, floor: floor)
+      let sorted = try sort(page)
+      found.posts += sorted.fitting
+      found.waiting += sorted.waiting
+      found.reachedEnd = isLast
+      guard let last = page.last else { break }
+      (place, inclusive) = (last.homeOrder, false)
+      found.readTo = place
+    }
+    return found
+  }
+
+  private func page(
+    from place: HomeOrder?, _ direction: TimelineDirection, inclusive: Bool, to far: HomeOrder?, floor: Int64?
+  ) throws -> (posts: [Event], isLast: Bool) {
+    var filter = home
+    filter.since = floor
+    let read = try store.timelinePage(
+      matching: filter, from: place.map(TimelineCursor.init), direction: direction, inclusive: inclusive,
+      limit: Self.step)
+    let page = far.map { far in
+      read.filter { direction == .older ? $0.homeOrder < far : far < $0.homeOrder }
+    }
+    return (page ?? read, read.count < Self.step || (page ?? read).count < read.count)
+  }
+
+  private struct Sorted {
+    var fitting: [Event] = []
+    /// The reposts nobody can judge yet.
+    var waiting: [HomeWaitingRepost] = []
+    /// The stored posts the reposts are about.
+    let targets: [Event]
+  }
+
+  /// Which of `posts` fit.
+  private func sort(_ posts: [Event]) throws -> Sorted {
+    let ids = Set(posts.compactMap { Repost(event: $0)?.target?.id })
+    let targets = ids.isEmpty ? [] : try store.events(matching: Filter(ids: ids.sorted()))
+    let byID = Dictionary(targets.map { ($0.id, $0) }) { first, _ in first }
+    var sorted = Sorted(targets: targets)
+    for post in posts {
+      let target = Repost(event: post)?.target?.id
+      switch condition.judge(post, target: target.flatMap { byID[$0] }) {
+      case .fits: sorted.fitting.append(post)
+      case .doesNotFit: continue
+      case .unknown:
+        guard let card = HomePost(event: post)?.card else { continue }
+        sorted.waiting.append(HomeWaitingRepost(order: post.homeOrder, target: card.id, hints: card.hints))
+      }
+    }
+    return sorted
+  }
+
+  // MARK: The list's reads
+
+  /// The window around `cursor`, as `HomeStoreReads.window`. Without a saved post it opens at Home's newest post, not at
+  /// the newest that fits: the end goes on from there, and what is older may miss other authors' posts.
+  func window(
+    around cursor: HomeOrder?, marker: HomeOrder?, now: Int64 = HomeStoreReads.now()
+  ) throws -> HomeStoreWindow {
+    let newest =
+      cursor != nil || authors.isEmpty
+      ? nil
+      : try store.timelinePage(
+        matching: Filter(authors: authors, kinds: [1, 6]), from: nil, direction: .older, inclusive: false, limit: 1
+      ).first?.homeOrder
+    guard !authors.isEmpty, let place = (cursor ?? newest).map({ min($0.createdAt, now) }) else {
+      return HomeStoreWindow(read: HomeWindowRead(newest: [], tailUnloaded: false))
+    }
+    let below = try walk(from: cursor, inclusive: true, floor: HomeStoreReads.floor(below: place))
+    var read = HomeWindowRead(newest: below.posts, tailUnloaded: !below.reachedEnd)
+    var edges = HomeWindowRead.Edges(lowest: below.readTo ?? cursor)
+    var (waiting, spanUnread) = (below.waiting, 0)
+    if let cursor {
+      let above = try walk(from: cursor, .newer, wanted: HomeStoreReads.aboveLimit)
+      read.newest = above.posts.reversed() + below.posts
+      waiting += above.waiting
+      if !above.reachedEnd, let upper = above.readTo {
+        let newest = try walk(from: nil, to: upper)
+        waiting += newest.waiting
+        var left = HomeSpanCounts(total: 0, unread: 0)
+        if !newest.reachedEnd, let edge = newest.readTo {
+          left = try count(between: edge, and: upper, marker: marker)
+          (edges.newest, edges.upper) = (edge, upper)
+        }
+        (read.newest, read.around, read.spanTotal) = (newest.posts, read.newest, left.total)
+        spanUnread = left.unread
+      }
+    }
+    read.edges = edges
+    read.context = try HomeStoreReads.context(for: read.newest + read.around, in: store) { _ in false }
+    var window = HomeStoreWindow(read: read, spanUnread: spanUnread, place: place)
+    window.waiting = waiting
+    return window
+  }
+
+  /// The next posts at the end of the list, down to the request's floor.
+  func older(_ request: HomeOlderRequest, hasProfile: (PublicKey) -> Bool) throws -> HomeOlderPage {
+    guard !authors.isEmpty else { return HomeOlderPage(events: [], context: [], reachedEnd: true) }
+    let found = try walk(from: request.below, floor: request.floor)
+    let context = try HomeStoreReads.context(for: found.posts, in: store, hasProfile: hasProfile)
+    var page = HomeOlderPage(events: found.posts, context: context, reachedEnd: found.reachedEnd)
+    (page.readTo, page.waiting) = (found.readTo, found.waiting)
+    return page
+  }
+
+  /// A tap on the scan row, as `HomeStoreReads.scan`.
+  func scan(_ request: HomeScanRequest) throws -> HomeScanRead {
+    guard !authors.isEmpty else { return HomeScanRead(request: request, page: [], reachedEnd: true) }
+    let isNewer = request.end == .newer
+    let found =
+      isNewer
+      ? try walk(from: request.above, to: request.below)
+      : try walk(from: request.below, .newer, to: request.above)
+    var read = HomeScanRead(
+      request: request, page: isNewer ? found.posts : found.posts.reversed(), reachedEnd: found.reachedEnd)
+    if !found.reachedEnd, let edge = found.readTo {
+      let left = try count(
+        between: isNewer ? edge : request.above, and: isNewer ? request.below : edge, marker: request.marker)
+      (read.remaining, read.spanUnread) = (left.total, left.unread)
+    }
+    (read.readTo, read.waiting) = (found.readTo, found.waiting)
+    read.context = try HomeStoreReads.context(for: found.posts, in: store) { _ in false }
+    return read
+  }
+
+  /// A batch as a list with a condition takes it.
+  struct Batch {
+    var events: [Event]
+    var waiting: [HomeWaitingRepost] = []
+    /// The posts that do not fit: the cards that wait for one of them still take it.
+    var rest: [Event] = []
+  }
+
+  /// A batch the sync stored: its posts that fit, and the stored reposts of those, which were not judged before.
+  func batch(_ batch: [Event]) throws -> Batch {
+    let posts = batch.filter { $0.kind == 1 || $0.kind == 6 }
+    let targets = condition == .reposts ? [] : posts.filter { condition.judge($0) == .fits }.map(\.id.hex).sorted()
+    let followed = Set(authors)
+    var candidates = posts.filter { followed.contains($0.pubkey) }
+    if !targets.isEmpty, !authors.isEmpty {
+      let known = Set(candidates.map(\.id))
+      candidates += try store.events(matching: Filter(authors: authors, kinds: [6], tagValues: ["e": targets]))
+        .filter { !known.contains($0.id) }
+    }
+    let sorted = try sort(candidates)
+    let fitting = Set(sorted.fitting.map(\.id))
+    return Batch(
+      events: sorted.fitting + batch.filter { $0.kind != 1 && $0.kind != 6 }, waiting: sorted.waiting,
+      rest: posts.filter { !fitting.contains($0.id) })
+  }
+
+  // MARK: Counts
+
+  /// A count that walks down between two places, a step at a time.
+  struct Count {
+    var place: HomeOrder
+    let lower: HomeOrder
+    /// Posts newer than this one are unread; `nil`: all of them.
+    var marker: HomeOrder?
+    /// The posts that fit and their authors did not delete, muted ones included: what a read between them still brings.
+    var total = 0
+    /// Of them the unread ones somebody else wrote and nothing mutes.
+    var unread = 0
+    var isDone = false
+  }
+
+  private func count(
+    between upper: HomeOrder, and lower: HomeOrder, marker: HomeOrder?
+  ) throws -> HomeSpanCounts {
+    var count = Count(place: upper, lower: lower, marker: marker)
+    while !count.isDone { try step(&count) }
+    return HomeSpanCounts(total: count.total, unread: marker == nil ? 0 : count.unread)
+  }
+
+  func step(_ count: inout Count) throws {
+    let (page, isLast) = try page(from: count.place, .older, inclusive: false, to: count.lower, floor: nil)
+    let sorted = try sort(page)
+    let ids = sorted.fitting.map(\.id.hex).sorted()
+    let deletions = ids.isEmpty ? [] : try store.events(matching: Filter(kinds: [5], tagValues: ["e": ids]))
+    let muted = mutes.verdict(on: sorted.fitting + sorted.targets).ids
+    for post in sorted.fitting where !HomeStoreReads.isDeleted(post, by: deletions) {
+      count.total += 1
+      let isMuted = muted.contains(post.id) || (Repost(event: post)?.target?.id).map(muted.contains) == true
+      let isUnread = count.marker.map { post.homeOrder < $0 } ?? true
+      if isUnread, !isMuted, post.pubkey != account { count.unread += 1 }
+    }
+    (count.total, count.unread) = (
+      min(count.total, HomeStoreReads.countCap), min(count.unread, HomeStoreReads.countCap)
+    )
+    count.isDone = isLast || (count.marker == nil ? count.unread : count.total) == HomeStoreReads.countCap
+    if let last = page.last { count.place = last.homeOrder }
+  }
+}
+
+extension Event {
+  var homeOrder: HomeOrder { HomeOrder(createdAt: createdAt, id: id) }
+}
+
+extension TimelineCursor {
+  init(_ order: HomeOrder) { self.init(createdAt: order.createdAt, id: order.id) }
+}
