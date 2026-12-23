@@ -13,8 +13,10 @@ public actor MentionsFeed {
   private var mutes: MuteRules
   /// What the account's zaps are checked against; nil: nothing is known of its address yet, and no zap is listed.
   private var zaps: ZapReceiver?
-  /// The receipts that were checked against it: a signature is checked once.
-  private var checkedZaps: [EventID: Bool] = [:]
+  /// The receipts that were checked against it, those that count with their payment: a signature is checked once.
+  private var checkedZaps: [EventID: ZapPaid?] = [:]
+  /// The receipt that stands for a payment here, by the payment's hash.
+  private var zapRows: [String: EventID] = [:]
   private var knownProfiles: Set<PublicKey> = []
 
   static let pageLimit = 100
@@ -67,7 +69,7 @@ public actor MentionsFeed {
   /// For every later read: whoever shows a list reads its newest entries again.
   public func setZaps(_ receiver: ZapReceiver?) {
     guard zaps != receiver else { return }
-    (zaps, checkedZaps) = (receiver, [:])
+    (zaps, checkedZaps, zapRows) = (receiver, [:], [:])
   }
 
   /// How many entries came after `seen`, `cap` at most: those the list shows, so not the muted ones and not those their
@@ -107,22 +109,49 @@ public actor MentionsFeed {
     let targets = Set(named.compactMap { HomeActivity.target(of: $0)?.id })
     let stored = targets.isEmpty ? [] : try store.events(matching: Filter(ids: targets.sorted()))
     let authors = Dictionary(stored.map { ($0.id, $0.pubkey) }) { first, _ in first }
+    let zaps = try oneForEachPayment(named.filter { $0.kind == ZapReceipt.kind })
     return named.filter { event in
       guard event.kind != 1 else { return true }
-      guard event.kind != ZapReceipt.kind else { return isReceived(event) }
+      guard event.kind != ZapReceipt.kind else { return zaps.contains(event.id) }
       guard HomeActivity(event: event) != nil, let target = HomeActivity.target(of: event) else { return false }
       return (authors[target.id] ?? target.author) == account
     }
   }
 
-  private func isReceived(_ receipt: Event) -> Bool {
-    guard let zaps else { return false }
+  private struct ZapPaid {
+    let hash: String
+    let invoicedAt: Int64
+  }
+
+  /// The receipts that count, one for each payment: a server may write several for one. The first that was judged here
+  /// stays, so that no row moves. At a launch that is the oldest one stored, or a zap that was read would be news again
+  /// when another receipt for it comes.
+  private func oneForEachPayment(_ receipts: [Event]) throws -> Set<EventID> {
+    guard let zaps, !receipts.isEmpty else { return [] }
+    if checkedZaps.count >= Self.checkedLimit { (checkedZaps, zapRows) = ([:], [:]) }
+    let counting = receipts.compactMap { event in paid(event, to: zaps).map { (event, $0) } }
+    let new = counting.filter { zapRows[$0.1.hash] == nil }
+    if let since = new.map(\.1.invoicedAt).min(), let until = new.map(\.0.createdAt).max() {
+      let filter = Filter(
+        authors: [zaps.receiptKey], kinds: [ZapReceipt.kind], tagValues: ["p": [account.hex]], since: since,
+        until: until)
+      let hashes = Set(new.map(\.1.hash))
+      let all = try store.events(matching: filter) + new.map(\.0)
+      for event in all.sorted(by: { ($0.createdAt, $0.id) < ($1.createdAt, $1.id) }) {
+        guard let zap = paid(event, to: zaps), hashes.contains(zap.hash), zapRows[zap.hash] == nil else { continue }
+        zapRows[zap.hash] = event.id
+      }
+    }
+    return Set(counting.filter { zapRows[$0.1.hash] == $0.0.id }.map(\.0.id))
+  }
+
+  /// The payment a receipt tells of, when it counts.
+  private func paid(_ receipt: Event, to receiver: ZapReceiver) -> ZapPaid? {
     if let known = checkedZaps[receipt.id] { return known }
-    let zap = ZapReceipt(receipt)
-    let counts = zap.map { $0.sender != account && $0.counts(for: zaps) } ?? false
-    if checkedZaps.count >= Self.checkedLimit { checkedZaps = [:] }
-    checkedZaps[receipt.id] = counts
-    return counts
+    let zap = ZapReceipt(receipt).flatMap { $0.sender != account && $0.counts(for: receiver) ? $0 : nil }
+    let paid = zap.map { ZapPaid(hash: $0.paymentHash, invoicedAt: $0.invoicedAt) }
+    checkedZaps[receipt.id] = .some(paid)
+    return paid
   }
 
   private static let checkedLimit = 5_000

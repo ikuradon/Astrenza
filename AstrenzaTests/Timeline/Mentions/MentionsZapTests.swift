@@ -1,3 +1,4 @@
+import HomeTimeline
 import NostrCrypto
 import NostrKit
 import NostrTestSupport
@@ -41,5 +42,27 @@ struct MentionsZapTests {
     defer { second.cancel() }
     await eventually { next.source != nil }
     #expect(world.rows(next) == [zap.createdAt])
+  }
+
+  /// VoiceOver calls a post the account's own only once it is known to be.
+  @Test func aZapForSomebodyElsesPostIsNotCalledTheAccounts() throws {
+    let world = try World()
+    let receiver = ZapReceiver(
+      world.me.publicKey, address: try #require(LightningAddress("me@example.com")),
+      receiptKey: FixtureZapServers.key.publicKey)
+    func spoken(_ post: Event?, isStored: Bool = true) throws -> String {
+      let receipt = try ZapReceipt.madeUp(
+        satoshis: 21, for: post, to: receiver, at: 200, sender: world.alice.accountKey.sign,
+        provider: FixtureZapServers.key.sign)
+      var row = try #require(HomePost(event: receipt, showsActivity: true))
+      if isStored { row.card?.post = post.flatMap(HomePost.init(event:)) }
+      return HomeActivityRow.spoken(row, try #require(row.activity))
+    }
+    let mine = world.me.sign(createdAt: 100, kind: 1, content: "mine")
+    let theirs = world.bob.sign(createdAt: 100, kind: 1, content: "theirs")
+    #expect(try spoken(mine).hasSuffix("zapped your post with 21 sats: mine"))
+    #expect(try spoken(theirs).hasSuffix("zapped you 21 sats for a post: theirs"))
+    #expect(try spoken(mine, isStored: false).hasSuffix("zapped you 21 sats for a post"))
+    #expect(try spoken(nil).hasSuffix("zapped you 21 sats"))
   }
 }

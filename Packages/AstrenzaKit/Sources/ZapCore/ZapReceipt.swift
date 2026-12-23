@@ -21,6 +21,8 @@ public struct ZapReceipt: Hashable, Sendable {
   public let comment: String
   /// One payment is one zap, however many receipts tell of it.
   public let paymentHash: String
+  /// When its invoice was made: no receipt for the payment is older.
+  public let invoicedAt: Int64
   private let request: Event
 
   public var satoshis: Int64 { amount / 1_000 }
@@ -44,7 +46,8 @@ public struct ZapReceipt: Hashable, Sendable {
       post = nil
     }
     (id, provider, sender, self.recipient) = (event.id, event.pubkey, request.pubkey, recipient)
-    (self.amount, comment, paymentHash, self.request) = (amount, request.content, invoice.paymentHash, request)
+    (self.amount, comment, self.request) = (amount, request.content, request)
+    (paymentHash, invoicedAt) = (invoice.paymentHash, invoice.createdAt)
   }
 
   /// The rest of NIP-57's Appendix F, with what only the receiver's address says: its server signed the receipt with the

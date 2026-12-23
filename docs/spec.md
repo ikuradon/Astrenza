@@ -440,13 +440,19 @@ The first thing after the first release. An account opened with an npub stays re
   up to 280 characters.
 - Zaps are public: the server of the address writes who, whom, how much and the comment into the receipt. The sheet says
   so. The receipt goes to up to four relays the person reads and four of the account's own.
-- Closing the sheet before the wallet was asked ends the zap, and nothing is paid. After that the payment goes on, and the
-  app tells only one that did not work or whose end is not known.
+- A tap on Cancel before the wallet was asked ends the zap at once, and nothing is paid. The sheet cannot be pulled down
+  while the invoice is made. Once the wallet was asked the payment goes on without the sheet, and an alert says how it
+  ended, also when that is known only at the next launch.
 - While the end of a payment is not known, the sheet for the same person and post shows it instead of another zap. The
   wallet is asked again by itself a few times, at the next launch, and when the app comes to the front. "Stop asking about
   it" takes it off the list, and says to look in the wallet first.
-- "Failed" can mean only that a payment took too long, so the wallet is asked once more what became of it. "Not found"
-  leaves the payment listed: some wallets find only what was paid to them.
+- "Paid" counts with the payment's preimage, which only whoever got the money can have given. Without it the wallet is
+  asked at once what became of the payment.
+- "Failed" can mean only that a payment took too long, so the wallet is asked once more what became of it. When it does
+  not know, or does not say, the sheet ends with "Your wallet says that this payment failed" and tells the user to look
+  into the wallet; "Zap again" is a tap of its own. The form comes back by itself only when the wallet refused before it
+  paid: not enough in it, the budget used up, not allowed.
+- "Not found" leaves a payment without an answer listed: some wallets find only what was paid to them.
 - The limit is asked about only with a connected wallet; a wallet app asks for itself. It can be set to ask always.
 - A wallet for a test network, or a connection that may not pay, is not connected. What the app may spend in all is the
   wallet's to limit.
@@ -455,8 +461,10 @@ The first thing after the first release. An account opened with an npub stays re
   no card. Zaps are listed once the server of the account's address has said which key signs its receipts. That is asked
   at a launch, at a pull and for a new profile, and kept.
 - What a post got stands beside "Replies" under it, at one height, so it moves nothing when it comes. The receipts are
-  asked as the replies are, and the server of the author's address only when there are any. Two receipts for one payment
-  count once.
+  asked as the replies are, and the server of the author's address only when there are any.
+- Several receipts for one payment are one zap, in Mentions, in its badge and in a post's total.
+- A known limit: a receipt is the word of the address's server. Whoever has an account with the same provider can make it
+  write receipts for sums that this account never got, and NIP-57 has no check against it.
 - One switch in the code (`ZapFeature.isOn`) turns all of it off: the bolt stays, and does nothing.
 - Not part of it: splits (a post that names several receivers pays its author alone), zap goals, private zaps, and a
   wallet of the app's own.

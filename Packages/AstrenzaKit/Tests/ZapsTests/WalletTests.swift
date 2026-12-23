@@ -149,7 +149,8 @@ struct WalletTests {
     #expect(bed.app.hasBackgroundTime)
     bed.app.setForeground(false)
     let asked = try #require(bed.network.peer.asked.last)
-    let answer = bed.network.peer.reply(#"{"result_type":"pay_invoice","result":{"preimage":""}}"#, to: asked.event)
+    let paid = #"{"result_type":"pay_invoice","result":{"preimage":"\#(bed.network.peer.preimage)"}}"#
+    let answer = bed.network.peer.reply(paid, to: asked.event)
     bed.network.publish([answer])
     #expect(try await paying.value == .paid)
     await eventually { bed.network.connected.isEmpty && !bed.app.hasBackgroundTime }

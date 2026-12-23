@@ -21,7 +21,7 @@ private struct WritingPresentation: ViewModifier {
       .modifier(PostQuestions(writer: writer))
       .sheet(item: $writer.composing, onDismiss: writer.sheetClosed) { ComposerView(writer: writer, place: $0.place) }
       .sheet(isPresented: $writer.isEditingProfile, onDismiss: writer.sheetClosed) { ProfileEditorView(writer: writer) }
-      .sheet(item: $writer.zapping, onDismiss: writer.sheetClosed) { ZapView(writer: writer, subject: $0) }
+      .sheet(item: $writer.zapping, onDismiss: writer.zapSheetClosed) { ZapView(writer: writer, subject: $0) }
       .alert(
         writer.problem?.title ?? "", isPresented: hasProblem, presenting: writer.problem,
         actions: { problem in

@@ -36,6 +36,8 @@ final class AccountWriter {
   var isEditingProfile = false
   /// What the zap sheet is open for.
   var zapping: ZapSubject?
+  /// The model of the sheet that is open, until it has closed.
+  @ObservationIgnored weak var zapSheet: ZapModel?
   /// What the share sheet is open for.
   var sharing: SharedAddress?
   /// The account's posts no relay took, or not yet, by id: only those a row or a list has something to say about.
@@ -76,6 +78,7 @@ final class AccountWriter {
     wallet = WalletModel(account: account, backend: backend)
     mutes = MuteModel(
       account: account, source: AccountMutes(account: account, backend: backend, remote: remote), now: now)
+    wallet.tells = { [weak self] payment, end in Task { await self?.zapEnded(payment, end) } }
     refreshKey()
   }
 
@@ -252,7 +255,8 @@ final class AccountWriter {
   var untold: WriteProblem? { problem ?? laterProblem }
 
   func tell(_ new: WriteProblem) {
-    if composing == nil, sharing == nil, zapping == nil, !isEditingProfile { problem = new } else { laterProblem = new }
+    let isSheetOpen = composing != nil || sharing != nil || zapping != nil || zapSheet != nil || isEditingProfile
+    if isSheetOpen { laterProblem = new } else { problem = new }
   }
 
   /// `confirmed`: the user answered a question for it, so it is never dropped without a word while an earlier tap on the

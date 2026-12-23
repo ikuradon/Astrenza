@@ -3,8 +3,7 @@ import WalletCore
 import ZapCore
 import Zaps
 
-/// Why a zap was not made, or is not known to be made, in the words the user reads. Nothing here ever holds an invoice
-/// or the wallet's address.
+/// Why a zap was not made, in the words the user reads. Nothing here ever holds an invoice or the wallet's address.
 indirect enum ZapProblem: Error, Hashable {
   /// The server of the person's lightning address led to no invoice.
   case server(ZapServerFailure, address: String)
@@ -14,12 +13,8 @@ indirect enum ZapProblem: Error, Hashable {
   case wallet(WalletFailure.Reason)
   /// The payment could not be written down first, so the wallet was not asked.
   case notKept
-  /// The wallet was asked, and nobody knows whether it paid. With the amount and the person.
-  case notKnown(Int64, name: String)
 
-  var title: String {
-    if case .notKnown = self { "It is not known whether this was paid" } else { "Nothing was paid" }
-  }
+  var title: String { "Nothing was paid" }
 
   var message: String {
     switch self {
@@ -27,9 +22,6 @@ indirect enum ZapProblem: Error, Hashable {
     case .writing(let problem): problem.message
     case .wallet(let reason): reason.message
     case .notKept: "The payment could not be written down on this device, so your wallet was not asked."
-    case .notKnown(let satoshis, let name):
-      "Your wallet was asked to pay \(ZapText.sats(satoshis)) to \(name) and has not said how it ended. Astrenza asks "
-        + "it again, and does not pay a second time. Settings, under Wallet and zaps, say what is known."
     }
   }
 
@@ -57,6 +49,38 @@ indirect enum ZapProblem: Error, Hashable {
   }
 }
 
+/// What became of a payment that no open sheet says the end of.
+struct ZapNews: Hashable {
+  let satoshis: Int64
+  let name: String
+  let end: ZapEnd
+
+  static let saidFailed = "Your wallet says that this payment failed"
+  static let lookFirst =
+    "Look into your wallet before you zap again. If this was paid after all, another zap pays once more."
+
+  var title: String {
+    switch end {
+    case .paid: "Zap sent"
+    case .notPaid(let problem): problem.title
+    case .failed: Self.saidFailed
+    case .unknown: "It is not known whether this was paid"
+    }
+  }
+
+  var message: String {
+    let zap = "\(ZapText.sats(satoshis)) to \(name)"
+    return switch end {
+    case .paid: "Your wallet paid \(zap)."
+    case .notPaid(let problem): "Your wallet did not pay \(zap). \(problem.message)"
+    case .failed: "It was to pay \(zap). \(Self.lookFirst)"
+    case .unknown:
+      "Your wallet was asked to pay \(zap) and has not said how it ended. Astrenza asks it again, and does not pay a "
+        + "second time. Settings, under Wallet and zaps, say what is known."
+    }
+  }
+}
+
 extension WalletFailure.Reason {
   /// Why, in the words the user reads.
   var message: String {
@@ -69,6 +93,7 @@ extension WalletFailure.Reason {
     case .notTaken: "The relay of your wallet did not take the request."
     case .silent: "Your wallet did not answer."
     case .unreadable: "Your wallet gave an answer that cannot be read."
+    case .unproven: "Your wallet says that it paid, but what it sent does not prove it."
     case .refused(let code, let words): Self.message(code, words)
     case .ended: "The connection to your wallet was closed."
     }

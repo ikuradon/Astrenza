@@ -47,7 +47,9 @@ struct ZapTests {
   }
 
   func sheet(_ writer: AccountWriter) async -> ZapModel {
-    let model = ZapModel(writer: writer, subject: ZapSubject(person: Self.alice.publicKey, post: Self.post.id))
+    let subject = ZapSubject(person: Self.alice.publicKey, post: Self.post.id)
+    writer.zap(subject.person, for: subject.post)
+    let model = ZapModel(writer: writer, subject: subject)
     await model.open()
     return model
   }
@@ -115,10 +117,32 @@ struct ZapTests {
     let model = await sheet(writer)
     model.zap()
     await eventually { servers.isHolding }
-    model.gone()
+    writer.zapSheetClosed()
     servers.release()
     await eventually { model.stage == .form }
     #expect(wallet.paid.isEmpty && writer.wallet.payments.isEmpty && writer.problem == nil)
+  }
+
+  /// The tap on Cancel is the last word, though the sheet takes a while to close: an invoice that comes meanwhile is not
+  /// paid, and no other tap in the closing sheet starts anything.
+  @Test func nothingIsPaidAfterTheTapOnCancel() async throws {
+    servers.hold()
+    let writer = try await launchWithWallet()
+    let model = await sheet(writer)
+    model.typed = "5000"
+    model.zap()
+    let order = try #require(model.asking)
+    model.confirm(order)
+    await eventually { servers.isHolding }
+    model.close()
+    #expect(writer.zapping == nil, "the sheet closes")
+    servers.release()
+    await eventually { model.stage != .making }
+    model.zap()
+    model.confirm(order)
+    #expect(model.stage == .form && wallet.paid.isEmpty && writer.wallet.payments.isEmpty)
+    writer.zapSheetClosed()
+    #expect(writer.problem == nil)
   }
 
   /// The payment is written down before the wallet hears of it, or it does not hear of it.
@@ -170,6 +194,7 @@ struct ZapTests {
     #expect(next.wallet.payments == [payment])
     await eventually { next.wallet.payments.isEmpty }
     #expect(next.wallet.ends[payment.id] == .notPaid(.wallet(.refused("PAYMENT_FAILED", nil))))
+    await eventually { next.problem?.title == "Nothing was paid" }
     #expect(wallet.paid.count == 1 && wallet.lookedUp.contains(payment.paymentHash))
   }
 
@@ -191,28 +216,48 @@ struct ZapTests {
       await eventually { if case .unknown = model.end { true } else { false } }
       #expect(writer.wallet.payments.count == 1)
     case .success(.notFound), .success(.failed):
-      await eventually { model.problem == .wallet(reason) }
-      #expect(model.stage == .form && writer.wallet.payments.isEmpty)
+      // It proves nothing, so the form does not just come back.
+      await eventually { model.stage != .making && model.stage != .paying }
+      #expect(model.end == .failed(reason) && !model.canZap && writer.wallet.payments.isEmpty)
+      await model.startAgain()
+      #expect(model.canZap)
     }
     #expect(wallet.paid.count == 1)
   }
 
-  @Test func aPaymentThatDidNotWorkIsToldAfterTheSheetClosed() async throws {
-    wallet.ends { _ in .notPaid(.refused("INSUFFICIENT_BALANCE", nil)) }
+  /// The wallet says "paid" without a proof: it is asked at once, and what it says then counts.
+  @Test func aPaymentWithoutAProofIsLookedUpAtOnce() async throws {
+    wallet.ends { _ in .unknown(.unproven) }
+    wallet.finds(.success(.paid))
+    let model = await sheet(try await launchWithWallet())
+    model.zap()
+    await eventually { if case .ended = model.stage { true } else { false } }
+    #expect(model.stage == .ended(.paid) && wallet.lookedUp.count == 1 && wallet.paid.count == 1)
+  }
+
+  /// However it ends: the sheet that asked for it is closed, and may still be closing.
+  @Test(arguments: [PaymentOutcome.paid, .notPaid(.refused("INSUFFICIENT_BALANCE", nil))])
+  func aPaymentThatEndsAfterTheSheetClosedIsTold(outcome: PaymentOutcome) async throws {
+    wallet.ends { _ in outcome }
     wallet.hold()
     let writer = try await launchWithWallet()
     let model = await sheet(writer)
     model.zap()
     await eventually { wallet.isHolding }
-    model.gone()
+    model.close()
     wallet.release()
-    await eventually { writer.problem != nil }
-    #expect(writer.problem == .zap(.wallet(.refused("INSUFFICIENT_BALANCE", nil))))
-    #expect(writer.wallet.payments.isEmpty)
+    await eventually { writer.untold != nil }
+    #expect(writer.problem == nil, "no alert shows over a sheet that is closing")
+    writer.zapSheetClosed()
+    let end: ZapEnd = outcome == .paid ? .paid : .notPaid(.wallet(.refused("INSUFFICIENT_BALANCE", nil)))
+    #expect(writer.problem == .zap(ZapNews(satoshis: 21, name: "Alice", end: end)))
+    #expect(writer.wallet.payments.isEmpty && wallet.paid.count == 1)
   }
 
-  // MARK: Without a wallet, and without an address
+}
 
+/// Without a wallet and without an address, and the wallet's secret.
+extension ZapTests {
   @Test func withoutAWalletTheInvoiceIsHandedOver() async throws {
     let model = await sheet(await launch())
     model.typed = "5000"
@@ -238,6 +283,7 @@ struct ZapTests {
     servers.fail(with: .unreachable)
     let model = await sheet(writer)
     model.zap()
+    writer.zapping = nil
     #expect(model.isServerMissing && model.problem == .server(.unreachable, address: "alice@example.com"))
     servers.fail(with: nil)
     await model.askServer()

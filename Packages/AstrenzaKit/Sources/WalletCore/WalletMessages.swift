@@ -89,6 +89,8 @@ public struct WalletFailure: Error, Hashable, Sendable {
     case silent
     /// An answer that says nothing.
     case unreadable
+    /// It says that it paid, without the preimage that only a payment brings.
+    case unproven
     /// The wallet's own error: its code (NIP-47) and words.
     case refused(String, String?)
     /// Nobody waits any more.

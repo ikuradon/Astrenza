@@ -27,6 +27,8 @@ import WalletCore
     /// The forms it says it reads; nil: it says nothing, like the first wallets.
     public var encryption: String? = "nip44_v2 nip04"
     public var name = "Example Wallet"
+    /// What it shows for every payment: the preimage of the tests' invoices.
+    public var preimage = String(repeating: "1", count: 64)
     /// It hears everything, pays, and says nothing.
     public var isSilent = false
     /// The whole answer to a method, in place of its own.
@@ -77,7 +79,7 @@ import WalletCore
       case "get_info":
         #"{"result_type":"get_info","error":null,"result":{"alias":"\#(name)","network":"mainnet"}}"#
       case "pay_invoice":
-        #"{"result_type":"pay_invoice","result":{"preimage":"\#(String(repeating: "0", count: 64))"}}"#
+        #"{"result_type":"pay_invoice","result":{"preimage":"\#(preimage)"}}"#
       case "lookup_invoice":
         paid.contains(request.params["invoice"] ?? "")
           ? #"{"result_type":"lookup_invoice","result":{"type":"outgoing","state":"settled"}}"#

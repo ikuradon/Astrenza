@@ -39,6 +39,20 @@ extension AccountWriter {
     zapping = ZapSubject(person: person, post: post)
   }
 
+  /// The zap sheet closed, however it did.
+  func zapSheetClosed() {
+    zapSheet?.cancel()
+    zapSheet = nil
+    sheetClosed()
+  }
+
+  /// What became of a payment: the sheet says it that made it, and an alert once that is closed.
+  func zapEnded(_ payment: ZapPayment, _ end: ZapEnd) async {
+    guard zapSheet?.shows(payment) != true, let person = payment.recipient else { return }
+    let name = await zapPerson(ZapSubject(person: person, post: nil)).name(of: person)
+    tell(.zap(ZapNews(satoshis: payment.satoshis, name: name, end: end)))
+  }
+
   func zapPerson(_ subject: ZapSubject) async -> ZapPerson {
     var person = ZapPerson()
     let filter = Filter(authors: [subject.person], kinds: [0], limit: 1)

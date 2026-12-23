@@ -40,12 +40,19 @@ struct HomeActivityRow: View {
       case .reaction(HomeActivity.heart, _): String(localized: "\(name) reacted with a heart to your post")
       case .reaction(let content, _):
         String(localized: "\(name) reacted with \(content.trimmingCharacters(in: [":"])) to your post")
-      case .zap(let satoshis, _) where post.card == nil:
-        String(localized: "\(name) zapped you \(ZapText.sats(satoshis))")
-      case .zap(let satoshis, _): String(localized: "\(name) zapped your post with \(ZapText.sats(satoshis))")
+      case .zap(let satoshis, _): spokenZap(ZapText.sats(satoshis), by: name, for: post.card)
       }
     guard let quoted = post.quotedPost, !quoted.isCovered(revealed: false), !quoted.runs.isEmpty else { return did }
     return "\(did): \(quoted.runs.map { HomeRichText.label($0, names: quoted.mentionNames) }.joined())"
+  }
+
+  /// The post a zap names may be somebody else's, and until it is stored nobody knows.
+  private static func spokenZap(_ sats: String, by name: String, for card: HomeCardNote?) -> String {
+    guard let card else { return String(localized: "\(name) zapped you \(sats)") }
+    guard let author = card.post?.author, author == card.hints.author else {
+      return String(localized: "\(name) zapped you \(sats) for a post")
+    }
+    return String(localized: "\(name) zapped your post with \(sats)")
   }
 }
 

@@ -39,8 +39,12 @@ final class ZapModel {
   var typed = "" { didSet { if typed != oldValue { problem = nil } } }
   var comment = ""
   private var service: ZapService?
+  @ObservationIgnored private var opening: Task<Void, Never>?
   @ObservationIgnored private var work: Task<Void, Never>?
-  @ObservationIgnored private var isGone = false
+  /// The payment this sheet says the end of, by its hash.
+  @ObservationIgnored private var asked: String?
+  /// Set by the tap on Cancel itself, or by whatever else closed the sheet: from then on no wallet is asked.
+  @ObservationIgnored private var isCancelled = false
 
   /// In satoshis.
   static let amounts: [Int64] = [21, 100, 500, 1_000, 5_000]
@@ -55,12 +59,19 @@ final class ZapModel {
 
   // MARK: - Opening
 
+  /// Once, however often the sheet comes back from under another one, and to its end: a second look on the way would put
+  /// the form back while a zap is being made.
   func open() async {
-    guard stage == .looking else { return }
+    writer.zapSheet = self
+    if opening == nil { opening = Task { await look() } }
+    await opening?.value
+  }
+
+  private func look() async {
     person = await writer.zapPerson(subject)
     // One that may have been paid already: it is not made again.
     if let open = writer.wallet.payment(to: subject.person, for: subject.post) {
-      stage = .ended(.unknown(open))
+      (asked, stage) = (open.id, .ended(.unknown(open)))
       return
     }
     await writer.askForZapPerson(subject.person)
@@ -70,12 +81,17 @@ final class ZapModel {
       stage = .noAddress
       return
     }
-    await askServer()
+    await readService()
+  }
+
+  /// The server gave no answer, and is asked again.
+  func askServer() async {
+    if isServerMissing { await readService() }
   }
 
   /// What the server of the address takes.
-  func askServer() async {
-    guard let address = person.address, service == nil else { return }
+  private func readService() async {
+    guard let address = person.address else { return }
     (stage, problem) = (.looking, nil)
     do throws(ZapServerFailure) {
       service = try await servers.service(of: address)
@@ -124,7 +140,7 @@ final class ZapModel {
     return "This address takes from \(ZapText.sats(least)) to \(ZapText.sats(most))."
   }
 
-  var canZap: Bool { stage == .form && service != nil && hint == nil }
+  var canZap: Bool { stage == .form && service != nil && hint == nil && !isCancelled }
 
   // MARK: - Zapping
 
@@ -153,14 +169,14 @@ final class ZapModel {
   }
 
   private func start(_ order: ZapOrder) {
-    guard stage == .form, let service, let address = person.address else { return }
+    guard stage == .form, !isCancelled, let service, let address = person.address else { return }
     (stage, problem, self.order) = (.making, nil, order)
     let pays = writer.wallet.connected != nil
     work = Task {
       do throws(ZapProblem) {
         let invoice = try await invoice(for: order, from: service, of: address)
-        // The sheet was closed, or Cancel tapped: nothing is paid.
-        if Task.isCancelled {
+        // Cancel was tapped, or the sheet closed: nothing is paid.
+        if isCancelled {
           stage = .form
           return
         }
@@ -168,11 +184,11 @@ final class ZapModel {
           stage = .invoice(invoice)
           return
         }
-        stage = .paying
-        ended(await writer.wallet.pay(invoice, for: order, now: writer.clock()), order)
+        (stage, asked) = (.paying, invoice.bolt11.paymentHash)
+        ended(await writer.wallet.pay(invoice, for: order, now: writer.clock()))
       } catch {
         stage = .form
-        if !Task.isCancelled { problem = error }
+        if !isCancelled { problem = error }
       }
     }
   }
@@ -189,28 +205,27 @@ final class ZapModel {
     } catch { throw .server(error, address: address.text) }
   }
 
-  /// A payment that did not work goes back to the form, to be tried again. Once the sheet is gone, an alert says it.
-  private func ended(_ end: ZapEnd, _ order: ZapOrder) {
-    switch end {
-    case .notPaid(let problem):
-      (stage, self.problem) = (.form, problem)
-      if isGone { writer.tell(.zap(problem)) }
-    case .unknown:
-      stage = .ended(end)
-      if isGone { writer.tell(.zap(.notKnown(order.satoshis, name: name))) }
-    case .paid: stage = .ended(end)
-    }
+  /// What is proved not to be paid goes back to the form, to be tried again.
+  private func ended(_ end: ZapEnd) {
+    if case .notPaid(let problem) = end { (stage, self.problem) = (.form, problem) } else { stage = .ended(end) }
   }
 
-  /// Ends what has not reached the wallet yet.
-  func cancel() {
-    if stage == .making { work?.cancel() }
+  /// Whether this sheet says what becomes of the payment. One that is closing says nothing any more.
+  func shows(_ payment: ZapPayment) -> Bool {
+    asked == payment.id && !isCancelled && writer.zapping == subject
   }
 
-  /// The sheet closed.
-  func gone() {
-    isGone = true
+  /// The tap on Cancel or Close. What has not reached the wallet ends here, before the sheet begins to close: an invoice
+  /// that comes while it does is not paid.
+  func close() {
     cancel()
+    writer.zapping = nil
+  }
+
+  /// Whatever closed the sheet. A payment goes on.
+  func cancel() {
+    isCancelled = true
+    if stage == .making { work?.cancel() }
   }
 
   // MARK: - After the tap
@@ -224,9 +239,10 @@ final class ZapModel {
 
   /// The user looked in the wallet, or knows that nothing was paid: the form again.
   func startAgain() async {
-    if case .ended(.unknown(let payment)) = stage { writer.wallet.forget(payment) }
-    (stage, problem, order) = (.looking, nil, nil)
-    if service == nil { await open() } else { stage = .form }
+    guard case .ended(let end) = stage else { return }
+    if case .unknown(let payment) = end { writer.wallet.forget(payment) }
+    (stage, problem, order, asked) = (.looking, nil, nil, nil)
+    if service == nil { await look() } else { stage = .form }
   }
 
   /// The user is back from the wallet app: some servers prove that the invoice was paid.

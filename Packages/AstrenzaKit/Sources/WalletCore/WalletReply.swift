@@ -30,7 +30,9 @@ struct WalletReply: Decodable {
     guard let result, resultType == nil || resultType == call.method else { return nil }
     switch call {
     case .information: return .success(.information(result.information))
-    case .pay: return .success(.paid)
+    case .pay(let invoice):
+      let isProved = ZapInvoice.isPreimage(result.preimage, of: invoice.bolt11.paymentHash)
+      return isProved ? .success(.paid) : .failure(.unproven)
     case .lookUp(let payment): return result.finding(of: payment).map { .success(.found($0)) }
     }
   }
@@ -79,15 +81,16 @@ private struct Values: Decodable {
       mayPay: methods.map { $0.contains("pay_invoice") } ?? true)
   }
 
-  /// Paid is what the wallet calls settled, and failed only what it calls so: every other word leaves it open.
+  /// Paid is what the wallet calls settled, and failed only what it calls so: every other word leaves it open. Without
+  /// one the preimage tells, but not from the wallet that made the invoice: it had it before anybody paid.
   func finding(of payment: ZapPayment) -> WalletFinding? {
     guard paymentHash == nil || paymentHash?.lowercased() == payment.paymentHash else { return nil }
     switch state?.lowercased() {
     case "settled": return .paid
     case "failed": return type == "incoming" ? .open : .failed
     case nil:
-      let isSettled = (settledAt ?? 0) > 0 || ZapInvoice.isPreimage(preimage, of: payment.paymentHash)
-      return isSettled ? .paid : .open
+      let isProved = type != "incoming" && ZapInvoice.isPreimage(preimage, of: payment.paymentHash)
+      return (settledAt ?? 0) > 0 || isProved ? .paid : .open
     default: return .open
     }
   }

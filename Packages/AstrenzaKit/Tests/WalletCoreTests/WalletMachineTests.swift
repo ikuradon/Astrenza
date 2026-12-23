@@ -249,6 +249,23 @@ struct WalletQuestionTests {
     #expect(other.outcome == .notPaid(.unknownCipher) && other.sent.isEmpty)
   }
 
+  /// A wallet that says "paid" shows the preimage, which it has only from whoever got the money.
+  @Test(arguments: [
+    #"{}"#, #"{"preimage":""}"#,
+    #"{"preimage":"2222222222222222222222222222222222222222222222222222222222222222"}"#,
+  ])
+  func aPaymentIsPaidOnlyWithItsPreimage(result: String) throws {
+    var bench = try Bench()
+    bench.wallet.answers["pay_invoice"] = #"{"result_type":"pay_invoice","result":\#(result)}"#
+    try bench.meet()
+    try bench.feed(.ask(id, .pay(try madeUpInvoice())))
+    try bench.answer()
+    guard case .unknown = bench.outcome else {
+      Issue.record("\(String(describing: bench.outcome))")
+      return
+    }
+  }
+
   /// A question spends nothing, so it is asked again where the answer may be lost.
   @Test func asksAgainWhatSpendsNothing() throws {
     var bench = try Bench()
@@ -270,6 +287,8 @@ struct WalletQuestionTests {
     (#"{"settled_at":0,"preimage":""}"#, .open),
     (#"{"preimage":"1111111111111111111111111111111111111111111111111111111111111111"}"#, .paid),
     (#"{"preimage":"2222222222222222222222222222222222222222222222222222222222222222"}"#, .open),
+    // Whoever made the invoice knows its preimage before anybody paid.
+    (#"{"type":"incoming","preimage":"1111111111111111111111111111111111111111111111111111111111111111"}"#, .open),
   ])
   func readsWhatBecameOfAPayment(result: String, finding: WalletFinding) throws {
     var bench = try Bench()

@@ -64,6 +64,14 @@ struct ZapEndSections: View {
         Text(verbatim: problem.message).font(.subheadline)
         Button("Zap again") { Task { await model.startAgain() } }.accessibilityIdentifier("zap.again")
       }
+    case .failed(let reason):
+      Section {
+        Label(ZapNews.saidFailed, systemImage: "exclamationmark.triangle").font(.headline)
+          .accessibilityIdentifier("zap.failed")
+        Text(verbatim: reason.message).font(.subheadline)
+        Text(verbatim: ZapNews.lookFirst).font(.subheadline)
+        Button("Zap again") { Task { await model.startAgain() } }.accessibilityIdentifier("zap.again")
+      }
     case .unknown(let payment):
       Section {
         OpenPaymentRows(payment: payment, wallet: model.writer.wallet) { Task { await model.startAgain() } }

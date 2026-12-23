@@ -7,7 +7,6 @@ import ZapCore
 /// The zap sheet (docs/spec.md, "Zaps"): whom, how much and with which words, and what became of it.
 struct ZapView: View {
   @State private var model: ZapModel
-  @Environment(\.dismiss) private var dismiss
   @Environment(\.scenePhase) private var scenePhase
   @Environment(\.dynamicTypeSize) private var typeSize
 
@@ -30,14 +29,14 @@ struct ZapView: View {
       .navigationBarTitleDisplayMode(.inline)
       .toolbar {
         ToolbarItem(placement: .cancellationAction) {
-          Button(isOver ? "Close" : "Cancel") { dismiss() }.accessibilityIdentifier("zap.close")
+          Button(isOver ? "Close" : "Cancel") { model.close() }.accessibilityIdentifier("zap.close")
         }
       }
     }
     // High enough for the whole form, which half a screen is not; a very large text needs all there is.
     .presentationDetents(typeSize.isAccessibilitySize ? [.large] : [.fraction(0.7), .large])
+    .interactiveDismissDisabled(model.stage == .making)
     .task { await model.open() }
-    .onDisappear { model.gone() }
     .onChange(of: scenePhase) { _, phase in
       if phase == .active { Task { await model.checkInvoice() } }
     }

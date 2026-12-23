@@ -10,7 +10,10 @@ import ZapCore
 /// How a zap ended.
 enum ZapEnd: Hashable {
   case paid
+  /// Proved: no money moved.
   case notPaid(ZapProblem)
+  /// The wallet says so and nothing shows it, so the user looks there before another zap.
+  case failed(WalletFailure.Reason)
   /// Nobody knows. The payment stays written down and is looked up; it is never paid again.
   case unknown(ZapPayment)
 }
@@ -57,6 +60,8 @@ final class WalletModel {
   /// Nil while the store cannot be read: then nothing is paid either.
   @ObservationIgnored private var book: ZapBook?
   @ObservationIgnored private var isClosed = false
+  /// Told once when a payment ends, and before that when nobody knows how it did.
+  @ObservationIgnored var tells: (ZapPayment, ZapEnd) -> Void = { _, _ in }
   /// The pauses before a payment without an answer is asked about.
   @ObservationIgnored private let pauses: [Duration]
 
@@ -212,19 +217,24 @@ final class WalletModel {
     case .failed(let reason): return await lookUp(payment, after: reason)
     case .unknown(let reason):
       words[payment.id] = .noAnswer(reason)
-      Task { await follow(payment) }
-      return .unknown(payment)
+      // It did answer, so it can say more at once.
+      if reason == .unproven { await check(payment) }
+      return ends[payment.id] ?? unknown(payment)
     }
   }
 
+  private func unknown(_ payment: ZapPayment) -> ZapEnd {
+    tells(payment, .unknown(payment))
+    Task { await follow(payment) }
+    return .unknown(payment)
+  }
+
   /// The wallet says that the payment failed, which may only mean that it took too long: what the wallet knows of it
-  /// counts more, and its first word when it knows nothing.
+  /// counts more. When it knows nothing its first word stays, and proves nothing.
   private func lookUp(_ payment: ZapPayment, after reason: WalletFailure.Reason) async -> ZapEnd {
     await check(payment)
     if let end = ends[payment.id] { return end }
-    if Self.saysNoMore(words[payment.id]) { return end(payment, .notPaid(.wallet(reason))) }
-    Task { await follow(payment) }
-    return .unknown(payment)
+    return Self.saysNoMore(words[payment.id]) ? end(payment, .failed(reason)) : unknown(payment)
   }
 
   /// Whether asking again would bring nothing. A wallet that is too busy to answer may still know better.
@@ -300,6 +310,7 @@ final class WalletModel {
     if !write(payments.filter { $0.id != payment.id }) { payments.removeAll { $0.id == payment.id } }
     words[payment.id] = nil
     ends[payment.id] = end
+    tells(payment, end)
     return end
   }
 

@@ -67,6 +67,29 @@ struct MentionedZapTests {
     #expect(try await feed.page(below: nil).events == [real])
   }
 
+  /// A server may write several receipts for one payment. They are one row and one piece of news, whichever came first,
+  /// and after a launch it is the one that was there before.
+  @Test func onePaymentIsOneZapHoweverManyReceiptsTellOfIt() async throws {
+    let first = try zap(200, by: MentionsTests.alice)
+    let second = Self.server.sign(createdAt: 230, kind: ZapReceipt.kind, tags: first.tags, content: "")
+    let other = try zap(220, by: MentionsTests.bob)
+    let start = TimelineCursor(createdAt: 0, id: first.id)
+    let all = feed([first, second, other], zaps: receiver)
+    #expect(try await all.newCount(after: start, now: 1_000, cap: 100) == 2)
+    #expect(try await all.page(below: nil).events == [other, first])
+    #expect(try await all.judged([second]).events.isEmpty)
+    let relaunched = feed([first, second, other], zaps: receiver)
+    #expect(try await relaunched.newCount(after: TimelineCursor(other), now: 1_000, cap: 100) == 0)
+
+    // The older one comes late: the row that is there stays.
+    let late = MentionsTests.Store([second])
+    let feed = MentionsFeed(store: late, account: Self.me.publicKey, zaps: receiver)
+    #expect(try await feed.page(below: nil).events == [second])
+    late.add([first])
+    #expect(try await feed.judged([first]).events.isEmpty)
+    #expect(try await feed.newCount(after: start, now: 1_000, cap: 100) == 1)
+  }
+
   @Test func aMutedPersonOrWordHidesAZap() async throws {
     let rules = MentionsTests.rules(
       MuteItem(kind: .person, value: MentionsTests.bob.publicKey.hex), MuteItem(kind: .word, value: "spoiler"))
