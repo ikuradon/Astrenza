@@ -25,8 +25,8 @@ struct TimelineRowView: View {
   var body: some View {
     let state = row.state
     content(state)
-      .padding(.horizontal, 16)
-      .padding(.top, 12)
+      .padding(.horizontal, isOfThread ? 0 : 16)
+      .padding(.top, isOfThread ? 0 : 12)
       .padding(.bottom, bottomPadding)
       .padding(.bottom, CGFloat(state.extraHeight))
       .overlay(alignment: .bottom) {
@@ -41,8 +41,12 @@ struct TimelineRowView: View {
       .onAppear { activation.handler(row.id) }
   }
 
+  /// A row of a post's detail brings its margins.
+  private var isOfThread: Bool { if case .thread = row.content { true } else { false } }
+
   /// The action buttons under a post bring room of their own.
   private var bottomPadding: CGFloat {
+    if isOfThread { return 0 }
     if case .post(let post) = row.content, !post.mute.isOneLine, post.activity == nil {
       return TimelineLayoutPolicy.postBottomPadding
     }
@@ -74,6 +78,8 @@ struct TimelineRowView: View {
     case .end(let end):
       TimelineEndRowContent(id: row.id, end: end, narrowedTo: row.narrowedTo)
         .padding(.bottom, row.hasRoomBelow ? TimelineLayoutPolicy.endRowRoom : 0)
+    case .thread(let row):
+      PostThreadRowView(row: row)
     }
   }
 }

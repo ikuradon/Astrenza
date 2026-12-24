@@ -17,4 +17,6 @@ public enum TimelineRowAction: Hashable, Sendable {
   case showTab(ProfileListTab)
   /// The line under a profile's pinned post: the other pinned ones.
   case showPins
+  /// A tap in a post's detail.
+  case conversation(PostThreadAction)
 }

@@ -22,6 +22,8 @@ public enum TimelineRowContent: Sendable {
   case profileHeader(ProfileHeaderRow)
   /// The last row of a list that loads older posts by itself: what that is doing now; a fixed height whatever it says.
   case end(TimelineEnd)
+  /// A row of a post's detail.
+  case thread(PostThreadRow)
 }
 
 extension TimelineRowContent {
@@ -29,8 +31,14 @@ extension TimelineRowContent {
   public var isPost: Bool {
     switch self {
     case .synthetic, .post: true
+    case .thread(let row): row.place != nil
     case .gap, .homeGap, .homeScan, .profileHeader, .end: false
     }
+  }
+
+  /// Whether a line ends the row.
+  public var endsWithLine: Bool {
+    if case .thread(let row) = self { row.endsWithLine } else { true }
   }
 }
 

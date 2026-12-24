@@ -1,0 +1,152 @@
+import Foundation
+import HomeTimeline
+import NostrKit
+import NostrTestSupport
+import SyncCore
+import Testing
+import TimelineRows
+
+@testable import TimelineSources
+
+/// A post's detail as the rows of a list (`PostThreadRows`): one batch in a frame, which leaves the opened post where it
+/// is.
+@MainActor
+struct PostThreadRowsTests {
+  private static let alice = TestSigner(label: "rows-alice")
+  private static let bob = TestSigner(label: "rows-bob")
+
+  /// Where the list shows the opened post: `screens` below the visible area, and points below its top.
+  @MainActor final class Placement: TimelineRowPlacement {
+    var offset: CGFloat?
+    func rulerOffset(of id: TimelineRowID) -> CGFloat? { offset }
+    func shows(_ id: TimelineRowID, atRulerOffset offset: CGFloat) -> Bool { true }
+  }
+
+  /// A detail over a store, whose frames the test runs.
+  @MainActor final class Detail {
+    let store: PostThreadSourceTests.SharedStore
+    let source = PostThreadSource()
+    let rows: PostThreadRows
+    let hold = FakeHold()
+    let placement = Placement()
+    private let feed: PostThreadFeed
+    private let opened: EventID
+    private(set) var batches: [TimelineApplyBatch] = []
+
+    init(_ opened: Event, _ others: [Event] = []) async throws {
+      store = PostThreadSourceTests.SharedStore([opened] + others)
+      feed = PostThreadFeed(store: store)
+      self.opened = opened.id
+      rows = PostThreadRows(source, host: .manual())
+      rows.addApplyObserver { [weak self] in self?.batches.append($0) }
+      rows.growthHold = hold
+      rows.rowPlacement = placement
+      try await take()
+    }
+
+    func take(_ events: [Event] = []) async throws {
+      store.add(events)
+      source.take(try await feed.read(opened))
+      rows.tick(now: 1)
+    }
+
+    /// The user moved the list, which shows the post `offset` points below its top now.
+    func moved(offset: CGFloat, screens: Double) {
+      rows.didRestore()
+      rows.restoredReferenceEnded(.touch)
+      (placement.offset, hold.distance) = (offset, screens - 1)
+    }
+  }
+
+  private func note(
+    _ second: Int64, _ content: String? = nil, to parent: Event? = nil, root: Event? = nil,
+    by signer: TestSigner = alice
+  ) -> Event {
+    let root = root ?? parent
+    var tags: [NostrKit.Tag] = root.map { [["e", $0.id.hex, "", "root"]] } ?? []
+    if let parent, parent.id != root?.id { tags.append(["e", parent.id.hex, "", "reply"]) }
+    return signer.sign(createdAt: second, kind: 1, tags: tags, content: content ?? "note \(second)")
+  }
+
+  private func row(_ event: Event) -> TimelineRowID { HomeTimelineSource.rowID(event.id) }
+
+  /// The post opens at the top edge and is held there. Once the user moved the list it stays where they left it, in the
+  /// upper half of the screen; further down the list keeps its top row, as Home does.
+  @Test func theOpenedPostStaysWhereItIsWhileOthersArrive() async throws {
+    let root = note(100)
+    let opened = note(200, to: root, by: Self.bob)
+    let detail = try await Detail(opened)
+    #expect(detail.rows.pendingRestore == TimelineAnchor(rowID: row(opened), offset: 0))
+    #expect(detail.rows.pendingRestoreHolds)
+
+    detail.moved(offset: 90, screens: 0.2)
+    try await detail.take([root])
+    #expect(detail.rows.pendingRestore == TimelineAnchor(rowID: row(opened), offset: 90))
+    #expect(!detail.rows.pendingRestoreHolds)
+
+    detail.moved(offset: 500, screens: 0.8)
+    try await detail.take([note(300, to: opened, root: root)])
+    #expect(detail.batches.count == 3 && detail.rows.pendingRestore == nil)
+  }
+
+  /// A row's height is measured again only when something changed it: the list draws the others without a layout.
+  @Test func aNameKeepsARowsHeightAndAMissingPostThatArrivesDoesNot() async throws {
+    let opened = note(100)
+    let gone = note(200, to: opened, by: Self.bob)
+    let nested = note(300, to: gone, root: opened)
+    let detail = try await Detail(opened, [nested])
+    try await detail.take([Self.alice.sign(createdAt: 10, kind: 0, content: #"{"name":"Alice"}"#)])
+    var last = try #require(detail.batches.last)
+    #expect(last.updatedIDs == [row(opened), row(nested)])
+    #expect(Set(last.heightChanges.keys) == [row(opened)], "the opened post is always measured")
+
+    try await detail.take([gone])
+    last = try #require(detail.batches.last)
+    #expect(last.updatedIDs.contains(row(gone)) && last.heightChanges.keys.contains(row(gone)))
+    #expect(last.insertedIDs.isEmpty && last.removedIDs.isEmpty)
+  }
+
+  /// A missing post that arrives may belong elsewhere: its rows leave and come in again in one batch, and nothing
+  /// applies while the list decelerates.
+  @Test func aReplyThatChangesItsPlaceWaitsForTheListToRest() async throws {
+    let opened = note(100)
+    let gone = note(200, to: opened)
+    let (nested, other) = (note(300, to: gone, root: opened), note(250, to: opened))
+    let detail = try await Detail(opened, [nested, other])
+    #expect(detail.rows.rowIDs.dropFirst(2).dropLast() == [row(other), row(gone), row(nested)])
+    detail.hold.decelerating = true
+    try await detail.take([gone])
+    #expect(detail.batches.count == 1 && detail.rows.hasUnappliedChanges)
+    detail.hold.decelerating = false
+    detail.rows.tick(now: 2)
+    let batch = try #require(detail.batches.last)
+    #expect(batch.rowIDs.dropFirst(2).dropLast() == [row(gone), row(nested), row(other)])
+    #expect(Set(batch.insertedIDs) == Set(batch.removedIDs) && !batch.insertedIDs.isEmpty)
+    detail.rows.tick(now: 3)
+    #expect(detail.batches.count == 2, "a frame without a change sends nothing")
+  }
+
+  /// Up to three parents show; from the fourth on, those above the nearest two collapse until a tap shows them.
+  @Test func fourParentsCollapseUntilATapShowsThem() async throws {
+    var chain = [note(100)]
+    for second in 1...4 { chain.append(note(100 + Int64(second), to: chain.last, root: chain.first)) }
+    let opened = try #require(chain.last)
+    let detail = try await Detail(opened, chain)
+    #expect(detail.rows.rowIDs.prefix(4) == [PostThreadRows.earlierID, row(chain[2]), row(chain[3]), row(opened)])
+    detail.rows.perform(.conversation(.showEarlier))
+    detail.rows.tick(now: 2)
+    #expect(detail.rows.rowIDs.prefix(5) == chain.map(row)[...])
+  }
+
+  /// "Replying to" names the person, by their stored profile when the post itself is not there.
+  @Test func aReplyFarFromItsParentNamesWhomItAnswers() async throws {
+    let opened = note(100)
+    let first = note(200, to: opened, by: Self.bob)
+    let between = note(300, to: first, root: opened)
+    let second = note(400, to: first, root: opened)
+    let detail = try await Detail(
+      opened, [first, between, second, Self.bob.sign(createdAt: 10, kind: 0, content: #"{"name":"Bob"}"#)])
+    let answers = detail.rows.rowIDs.compactMap { detail.rows.row($0)?.threadRow?.place?.answers }
+    #expect(answers == [.init(author: Self.bob.publicKey, name: "Bob")])
+  }
+}

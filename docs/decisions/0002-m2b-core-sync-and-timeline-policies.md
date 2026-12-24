@@ -2406,6 +2406,24 @@ row opens a thread.
   place. A pushed profile is leaving Home for a follows swap that waits too: Home rebuilds under the profile, and
   back on Home the post being read is where it was.
 
+### A post's detail
+
+The detail is the timeline container over a source of its own, `PostThreadRows` (docs/spec.md, "Post detail"). A SwiftUI
+scroll view was tried first and could not hold the opened post: parents come above it one after another, and their rows
+grow late (decision 0001 says what lazy rows do then).
+
+- **One batch in a frame,** the difference between the rows shown and those the conversation gives now. A row that
+  changes its place leaves and comes in again. Every height that can have changed is declared, the opened post's always.
+  Nothing applies while the list decelerates, late rows included, and R11 has no part here: a reply goes in where it
+  belongs also when that is on screen, below the opened post.
+- **The opened post is the reference.** The list opens with a restore that holds it at the top edge. After the user
+  moved the list, each batch comes with a restore of the opened post at its place now while it begins in the upper half
+  of the visible area; else R6 picks the row at the ruler. The list's anchoring code is unchanged.
+- **Asking the relays is a state machine,** `ConversationWalk`: it takes what the store holds and how each question
+  ended, and says what to ask next. The screen carries that out. Queries end, so new replies are asked for again and
+  again while the screen is open: a subscription for one screen would be a second way for posts to arrive, with its own
+  limits per relay, for a gain of some seconds.
+
 ### Launch from the stored discovery snapshot (M2b-L)
 
 Decided by the owner: every launch shows Home from the stored discovery result at once and always runs discovery again

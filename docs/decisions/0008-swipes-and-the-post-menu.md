@@ -7,8 +7,8 @@ Date: 2026-12-23.
 
 The timeline lists have one gesture recognizer of the app's own: `TimelineSwipe`, a `UIPanGestureRecognizer` on the
 collection view. The long press is the collection view's own menu
-(`collectionView(_:contextMenuConfigurationForItemsAt:point:)`); a post's detail, which is no timeline list, uses SwiftUI's
-`.contextMenu`. Both show the same items (`PostMenuItem`).
+(`collectionView(_:contextMenuConfigurationForItemsAt:point:)`), also in a post's detail, which has no swipes; the lists
+SwiftUI draws (`ListedPost`) use its `.contextMenu`. Both show the same items (`PostMenuItem`).
 
 Before this the lists had none (decision 0001: a recognizer can hold the list's pan back, which looks like a late pan
 begin). What keeps that true:

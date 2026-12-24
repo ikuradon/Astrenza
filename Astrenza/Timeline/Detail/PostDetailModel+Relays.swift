@@ -1,0 +1,155 @@
+import AstrenzaCore
+import Foundation
+import NostrKit
+import RelayCore
+import SyncCore
+import TimelineSources
+
+/// How a post's conversation comes from the relays: `ConversationWalk` says what to ask and when it is done, this asks.
+extension PostDetailModel {
+  /// How long the relay lists of people whose replies were found are waited for, before the replies to them are asked
+  /// for without.
+  static let relayListPatience = Duration.seconds(2)
+  /// Replies are asked for from this long before the last time on: a clock may be wrong, and a relay late.
+  static let newsSlack: Int64 = 600
+
+  /// Whether it led to something to ask.
+  @discardableResult
+  func handle(_ input: ConversationWalk.Input) -> Bool {
+    guard let sync, var walk else { return false }
+    let commands = walk.handle(input, now: Self.now)
+    self.walk = walk
+    if rows.status != walk.status { rows.status = walk.status }
+    for command in commands { start { await self.carryOut(command, on: sync) } }
+    wake?.cancel()
+    wake = walk.wake.map { wake in
+      Task {
+        try? await Task.sleep(for: .milliseconds(max(0, wake.milliseconds - Self.now.milliseconds)))
+        if !Task.isCancelled { handle(.tick) }
+      }
+    }
+    if !walk.awaitsFirstAnswers { firstAnswersCame() }
+    return !commands.isEmpty
+  }
+
+  private static var now: Instant { Instant(milliseconds: Int64(ProcessInfo.processInfo.systemUptime * 1000)) }
+  private static var second: Int64 { Int64(Date.now.timeIntervalSince1970) }
+
+  private func carryOut(_ command: ConversationWalk.Command, on sync: any AccountSync) async {
+    switch command {
+    case .ask(let question):
+      let asked = Self.second
+      let end = await ended(await completed(question, on: sync), on: sync)
+      guard isCurrent(sync) else { return }
+      if question.isTop || (question.isNews && end == .complete) { knownUntil = max(knownUntil, asked) }
+      lastAsked = max(lastAsked, knownUntil)
+      await reload()
+      handle(.ended(question, end))
+    case .lookUp(let ids): await lookUp(ids, on: sync)
+    case .learn(let people):
+      var known = await readable(people)
+      let unknown = people.filter { !known.contains($0) }
+      if !unknown.isEmpty {
+        _ = await ended(Self.relayListsSpec(of: unknown), on: sync)
+        known = await readable(people)
+      }
+      if isCurrent(sync) { handle(.learned(readable: known)) }
+    }
+  }
+
+  // MARK: By hand and by the clock
+
+  /// The row under the replies was tapped.
+  func askAgain() {
+    switch walk?.status {
+    case .more:
+      handle(.more)
+      start { await self.reload() }
+    case .unanswered: begin()
+    case .looking, .complete, nil: break
+    }
+  }
+
+  /// Asks for the newest replies, while the screen is open. A query ends once it is answered, so it is asked again and
+  /// again; nothing in the query layer stays open for one screen.
+  func askForNews() {
+    let now = Self.second
+    guard !isMobileData, !isPaused, knownUntil > 0, .seconds(now - lastAsked) >= newsInterval else { return }
+    if handle(.news(since: knownUntil - Self.newsSlack)) { lastAsked = now }
+  }
+
+  /// Until the relays asked for the replies to the post, and to the start of its conversation, answered or gave up.
+  func firstAnswers() async {
+    guard walk?.awaitsFirstAnswers == true else { return }
+    await withCheckedContinuation { waiting.append($0) }
+  }
+
+  func firstAnswersCame() {
+    let waited = waiting
+    waiting = []
+    for continuation in waited { continuation.resume() }
+  }
+
+  // MARK: Relays
+
+  /// The question with the relays that only this device knows of: where the opened post was seen, and those its tags or
+  /// the link to it name; and, of a page of replies, where their authors read.
+  private func completed(_ question: ConversationWalk.Question, on sync: any AccountSync) async -> QuerySpec {
+    var spec = question.spec
+    guard !isMobileData else { return spec }
+    if question.isTop {
+      let tops = (spec.tags["e"] ?? []).compactMap(EventID.init(hex:))
+      let seen = (try? await feed?.relays(seen: tops)) ?? []
+      spec.hints = seen + ((hints?.explicit ?? []) + source.namedRelays).map { RelayURL($0) }
+    }
+    let unknown = spec.others.filter { learned.insert($0).inserted }
+    guard !unknown.isEmpty else { return spec }
+    let known = await readable(unknown)
+    let lists = Self.relayListsSpec(of: unknown.filter { !known.contains($0) })
+    guard !lists.authors.isEmpty else { return spec }
+    await withTaskGroup(of: Void.self) { group in
+      group.addTask { _ = await self.ended(lists, on: sync) }
+      group.addTask { try? await Task.sleep(for: Self.relayListPatience) }
+      await group.next()
+      group.cancelAll()
+    }
+    return spec
+  }
+
+  private static func relayListsSpec(of people: [PublicKey]) -> QuerySpec {
+    QuerySpec(authors: people, kinds: [RelayLists.relayListKind], pages: 1, recordsCoverage: false)
+  }
+
+  /// Those of `people` of whom the store knows where they read.
+  private func readable(_ people: [PublicKey]) async -> Set<PublicKey> {
+    let lists = (try? await feed?.relayLists(of: people)) ?? []
+    return Set(people.filter { !QueryPlanner.readRelays(of: $0, lists: lists).isEmpty })
+  }
+
+  private func lookUp(_ ids: [EventID], on sync: any AccountSync) async {
+    source.lookupBegan(ids)
+    // As a tap, which mobile data mode allows the full plan: the user opened this conversation.
+    var known = (source.thread?.wanted ?? [:]).filter { ids.contains($0.key) }
+    if ids.contains(named), let hints { known[named] = hints }
+    let result = await sync.lookUpNotes(ids, hints: known, tapped: true)
+    guard isCurrent(sync) else { return }
+    await reload()
+    source.lookupEnded(result)
+    handle(.lookedUp(ids))
+  }
+
+  /// Runs `spec` and returns how it ended; `nil` when the task was cancelled or the sync stopped first. What it brings
+  /// reaches the screen as the store's batches.
+  func ended(_ spec: QuerySpec, on sync: any AccountSync) async -> QueryEnd? {
+    for await update in await sync.query(spec, readsLocal: false) {
+      if case .ended(let end) = update { return end }
+    }
+    return nil
+  }
+
+  /// Some relay asked said nothing; `nil`: the query never ended.
+  static func isUnanswered(_ end: QueryEnd?) -> Bool {
+    guard case .partial(let reasons) = end else { return end == nil }
+    return reasons.contains { if case .cut = $0 { false } else { $0 != .mobileData } }
+  }
+}

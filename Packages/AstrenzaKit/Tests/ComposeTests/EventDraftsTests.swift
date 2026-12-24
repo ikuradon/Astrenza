@@ -218,7 +218,7 @@ struct ReplyDraftTests {
     let first = signed(try EventDraft.reply("1", to: root, by: bob.publicKey, createdAt: now), by: bob)
     let second = signed(try EventDraft.reply("2", to: first, by: me.publicKey, createdAt: now + 1))
     let third = signed(try EventDraft.reply("3", to: second, by: alice.publicKey, createdAt: now + 2), by: alice)
-    let notes = Dictionary(uniqueKeysWithValues: [root, first, second, third].map { ($0.id, $0) })
+    let notes = ConversationNotes([root, first, second, third])
     let thread = PostThread(opened: root.id, notes: notes)
     #expect(thread.replies.map(\.id) == [first.id, second.id, third.id])
     #expect(thread.replies.map(\.depth) == [0, 1, 2])

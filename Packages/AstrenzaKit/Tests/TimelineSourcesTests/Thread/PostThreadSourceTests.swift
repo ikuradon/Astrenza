@@ -68,8 +68,46 @@ struct PostThreadSourceTests {
     let answer = reply(300, to: quote, root: opened)
     let source = PostThreadSource()
     source.take(try await PostThreadFeed(store: SharedStore([opened, quote, answer])).read(opened.id))
-    #expect(source.thread?.replies == [PostThread.Entry(id: answer.id)])
+    #expect(source.thread?.replies.map(\.id) == [answer.id])
+    #expect(source.thread?.replies.first?.saysWhom == true)
     #expect(source.thread?.wanted.isEmpty == true)
+  }
+
+  /// Opened in the middle, a stored reply whose parent is not stored names only the start. Its parent is looked for, and
+  /// both show once that one leads here; a batch with it changes the conversation. A stored branch beside the opened post
+  /// is left out.
+  @Test func aGapBelowAPostInTheMiddleClosesWhenItsPostArrives() async throws {
+    let root = note(100)
+    let opened = reply(200, to: root, root: root)
+    let gone = reply(300, to: opened, root: root)
+    let silent = reply(400, to: gone, root: root)
+    let onlyParent = note(500, [["e", silent.id.hex, "", "reply"]])
+    let beside = reply(600, to: root, root: root)
+    let underBeside = reply(700, to: beside, root: root)
+    let store = SharedStore([root, opened, silent, onlyParent, beside, underBeside])
+    let feed = PostThreadFeed(store: store)
+    let source = PostThreadSource()
+    source.take(try await feed.read(opened.id))
+    #expect(source.thread?.replies.isEmpty == true)
+    #expect(source.thread?.wantedInOrder == [gone.id])
+    #expect(source.touches([reply(800, to: silent, root: root)]))
+    #expect(source.touches([gone]))
+    store.add([gone])
+    source.take(try await feed.read(opened.id))
+    #expect(source.thread?.replies.map(\.id) == [gone.id, silent.id, onlyParent.id])
+    #expect(source.thread?.wanted.isEmpty == true)
+  }
+
+  /// The store gives the newest notes first and the list begins with the oldest: a list that is cut keeps its top.
+  @Test func aLongConversationKeepsItsOldestReplies() async throws {
+    let opened = note(100)
+    let replies = (0..<50).map { reply(200 + Int64($0), to: opened, root: opened) }
+    let feed = PostThreadFeed(store: SharedStore([opened] + replies))
+    let source = PostThreadSource()
+    source.take(try await feed.read(opened.id, limit: 20))
+    #expect(source.thread?.replies.map(\.id) == replies.prefix(20).map(\.id) && source.thread?.isCut == true)
+    source.take(try await feed.read(opened.id, limit: 60))
+    #expect(source.thread?.replies.count == 50 && source.thread?.isCut == false)
   }
 
   @Test func aRepostOpensThePostItReposts() async throws {
@@ -79,7 +117,7 @@ struct PostThreadSourceTests {
     let feed = PostThreadFeed(store: SharedStore([original, answer, repost]))
     let source = PostThreadSource()
     source.take(try await feed.read(repost.id))
-    #expect(source.thread?.opened == PostThread.Entry(id: original.id))
+    #expect(source.thread?.opened.id == original.id && source.thread?.opened.missing == nil)
     #expect(source.thread?.replies.map(\.id) == [answer.id])
   }
 
@@ -103,7 +141,7 @@ struct PostThreadSourceTests {
       store.add(batch)
       source.take(try await feed.read(opened.id))
     }
-    #expect(source.thread?.parents == [PostThread.Entry(id: root.id)])
+    #expect(source.thread?.parents.map(\.id) == [root.id] && source.thread?.parents.first?.missing == nil)
     #expect(source.thread?.replies.map(\.id) == [answer.id])
 
     let deletion = Self.bob.sign(createdAt: 400, kind: 5, tags: [["e", answer.id.hex]], content: "")

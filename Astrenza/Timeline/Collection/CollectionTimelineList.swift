@@ -15,6 +15,7 @@ import TimelineSpikeKit
 /// The unread pill (`TimelineUnreadPill`) overlays the top right (no layout change): its tap goes to the newest post.
 struct CollectionTimelineList: View {
   let source: any TimelineSource
+  var identifier = "timeline.list"
   @Environment(\.dynamicTypeSize) private var dynamicTypeSize
   @Environment(\.timelineRowActivation) private var activation
   @Environment(\.timelineOpenAuthor) private var openAuthor
@@ -31,7 +32,7 @@ struct CollectionTimelineList: View {
       openMedia: openMedia, openNote: openNote, openHashtag: openHashtag, writer: writer,
       scrollDirection: scrollDirection, overlayTarget: overlayTarget
     )
-    .accessibilityIdentifier("timeline.list")
+    .accessibilityIdentifier(identifier)
     .overlay(alignment: .topTrailing) {
       TimelineUnreadPill(unread: source.unreadCount, hidden: scrollDirection.isScrollingDown) {
         overlayTarget.list?.unreadPillTapped()
@@ -92,7 +93,7 @@ struct CollectionRowContent: View {
   var body: some View {
     TimelineRowView(row: row)
       // The separator draws over the row's bottom edge and does not change its height.
-      .overlay(alignment: .bottom) { Divider() }
+      .overlay(alignment: .bottom) { if row.content.endsWithLine { Divider() } }
       .environment(\.dynamicTypeSize, dynamicTypeSize)
       .environment(\.timelineRowActivation, activation)
       .environment(\.timelineGapAction, gapAction)

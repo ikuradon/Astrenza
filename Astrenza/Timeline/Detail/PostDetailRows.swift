@@ -8,12 +8,15 @@ import ZapCore
 /// the exact date and time, and the action buttons. A content warning covers it until it is tapped.
 struct PostDetailOpenedPost: View {
   let post: HomePost
+  /// Whom it answers, when it is a reply.
+  let answers: PostThreadPlace.Whom?
   /// It has parents above: a line joins its avatar to theirs.
   let isReply: Bool
 
   var body: some View {
     VStack(alignment: .leading, spacing: 12) {
       PostDetailAuthor(post: post)
+      ReplyingToLine().environment(\.replyingTo, answers.map { ReplyingTo(whom: $0, action: .showParent) })
       HomePostBody(post: post, row: post.id, isOpened: true)
         .frame(maxWidth: .infinity, alignment: .leading)
       Text(
@@ -95,28 +98,25 @@ private struct PostDetailAuthor: View {
 /// Between the post and its replies, one line whatever it says: that relays are asked, or that there are none. And at its
 /// end what the post got in zaps, which comes late and moves nothing here.
 struct PostRepliesHeader: View {
-  let asking: Bool
-  let unanswered: Bool
-  let isEmpty: Bool
-  let zaps: ZapTotal?
+  let replies: PostThreadReplies
   @ScaledMetric(relativeTo: .subheadline) private var height: CGFloat = 40
 
   var body: some View {
     HStack(spacing: 8) {
       HStack(spacing: 8) {
         text
-        if asking { ProgressView().controlSize(.small) }
+        if replies.isEmpty, replies.status == .looking { ProgressView().controlSize(.small) }
         Spacer(minLength: 0)
       }
       .accessibilityElement(children: .combine)
       .accessibilityIdentifier("post.replies")
-      if let zaps {
-        Label(ZapText.sats(zaps.satoshis), systemImage: "bolt.fill")
+      if let satoshis = replies.satoshis {
+        Label(ZapText.sats(satoshis), systemImage: "bolt.fill")
           .labelIconToTitleSpacing(4)
           .foregroundStyle(.orange)
           .layoutPriority(1)
           .accessibilityElement(children: .ignore)
-          .accessibilityLabel("\(ZapText.sats(zaps.satoshis)) in zaps")
+          .accessibilityLabel("\(ZapText.sats(satoshis)) in zaps")
           .accessibilityIdentifier("post.zaps")
       }
     }
@@ -129,9 +129,13 @@ struct PostRepliesHeader: View {
   }
 
   private var text: Text {
-    if !isEmpty { return Text("Replies") }
-    if asking { return Text("Looking for replies") }
-    return unanswered ? Text("No replies found. Some relays did not answer.") : Text("No replies yet")
+    guard replies.isEmpty else { return Text("Replies") }
+    return switch replies.status {
+    case .looking: Text("Looking for replies")
+    case .complete: Text("No replies yet")
+    // The row below says why, and asks again.
+    case .unanswered, .more: Text("No replies found")
+    }
   }
 }
 
@@ -200,21 +204,6 @@ struct PostMissingRow: View {
     case .failed: "exclamationmark.triangle"
     case .deleted: "trash"
     case .unsupported: "doc"
-    }
-  }
-}
-
-/// A thin line for each level a reply is nested, at its leading edge and as tall as its row.
-struct PostReplyIndent: View {
-  let depth: Int
-
-  var body: some View {
-    if depth > 0 {
-      HStack(spacing: 0) {
-        ForEach(0..<depth, id: \.self) { _ in
-          Rectangle().fill(Color.gray.opacity(0.3)).frame(width: 2).frame(width: 14, alignment: .leading)
-        }
-      }
     }
   }
 }

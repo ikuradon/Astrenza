@@ -1,10 +1,8 @@
 import NostrKit
 
 extension HomeMaterializer {
-  /// A note that replies to another note (NIP-10 `e` tags, marked or positional).
-  static func isReply(_ event: Event) -> Bool {
-    event.kind == 1 && ThreadReferences(tags: event.tags).isReply
-  }
+  /// A note that replies to another note, by the rule a conversation is drawn by.
+  static func isReply(_ event: Event) -> Bool { event.replyReferences != nil }
 
   /// Where `key` goes in `order` (binary search).
   func insertionIndex(_ key: HomeOrder) -> Int {
@@ -24,6 +22,9 @@ extension HomeMaterializer {
     for key in post.mentions { post.mentionNames[key] = profiles[key]?.profile.mentionName }
     return post
   }
+
+  /// The name of a person whose profile is stored.
+  public func name(of person: PublicKey) -> String? { profiles[person]?.profile.mentionName }
 
   // MARK: Reveal
 

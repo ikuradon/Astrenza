@@ -1,0 +1,262 @@
+import Foundation
+import HomeTimeline
+import NostrKit
+import Observation
+import SyncCore
+import TimelineRows
+
+/// A post's detail as the rows of a timeline's list, so what arrives late moves the post being read as little as in Home
+/// (TL-1): one batch in a frame, every change of a height declared, and none while the list decelerates.
+///
+/// The detail opens with its post at the top edge, which holds it there until the user moves the list. From then on the
+/// post stays where it is while it begins in the upper half of the screen, whatever arrives above or below it; else the
+/// row at the top edge stays, as in Home.
+@MainActor @Observable
+public final class PostThreadRows: TimelineSource {
+  public let diagnosticsName = "post"
+  public private(set) var rowIDs: [TimelineRowID] = []
+  @ObservationIgnored private var rows: [TimelineRowID: TimelineRowModel] = [:]
+  @ObservationIgnored private let source: PostThreadSource
+  @ObservationIgnored private let host: HomeSourceHost
+  /// What asking the relays is doing, and the post's zaps.
+  public var status = ConversationWalk.Status.looking
+  public var satoshis: Int64?
+  /// The user opened the "N earlier posts".
+  public private(set) var showsEarlier = false
+  /// Pull to refresh.
+  @ObservationIgnored public var refreshAction: (@MainActor () async -> Void)?
+  /// The row under the replies was tapped.
+  @ObservationIgnored public var askAgain: (@MainActor () -> Void)?
+
+  /// Something the rows show changed since the last batch.
+  @ObservationIgnored private var isStale = true
+  @ObservationIgnored public private(set) var currentTime: Double
+  @ObservationIgnored private var observers: [Int: @MainActor (TimelineApplyBatch) -> Void] = [:]
+  @ObservationIgnored private var lastObserver = 0
+  /// The opened post is at its place and the user has not moved the list.
+  @ObservationIgnored private var isHeld = true
+  @ObservationIgnored private var heldID: TimelineRowID?
+  @ObservationIgnored private var window: TimelineResolveWindow?
+  @ObservationIgnored private var isMoving = false
+  public private(set) var pendingRestore: TimelineAnchor?
+  @ObservationIgnored public private(set) var pendingRestoreHolds = false
+  @ObservationIgnored public var readingAnchor: TimelineAnchor?
+  @ObservationIgnored public weak var rowPlacement: (any TimelineRowPlacement)?
+  @ObservationIgnored public weak var growthHold: (any TimelineGrowthHold)? { didSet { showsAgain() } }
+  public private(set) var isRefreshing = false
+
+  /// Parents stay in view up to this many; from one more on, those above the nearest `nearParents` collapse.
+  static let openParents = 3
+  static let nearParents = 2
+  static let earlierID = TimelineRowID("post-earlier")
+  static let repliesID = TimelineRowID("post-replies")
+  static let endID = TimelineRowID("post-end")
+
+  public init(_ source: PostThreadSource, host: HomeSourceHost) {
+    self.source = source
+    self.host = host
+    currentTime = host.clock()
+  }
+
+  public func row(_ id: TimelineRowID) -> TimelineRowModel? { rows[id] }
+
+  // MARK: Frames
+
+  /// While the screen shows.
+  public func start() {
+    host.frames.start { [weak self] now in self?.tick(now: now) }
+  }
+
+  public func stop() { host.frames.stop() }
+
+  func tick(now: Double) {
+    currentTime = now
+    _ = growthHold?.pollMomentum()
+    if isStale, growthHold?.holdsStructure() != true { apply() }
+    feedResolvers()
+  }
+
+  /// The rows on screen and near it, and whether the list moves: the resolvers take no job while it does.
+  private func feedResolvers() {
+    let state = growthHold?.scrollState ?? .atRest
+    let moves = state.tracking || state.decelerating
+    if moves != isMoving {
+      isMoving = moves
+      source.moving(moves)
+    }
+    guard !moves, let now = growthHold?.resolveWindow(), now != window else { return }
+    window = now
+    func posts(_ ids: [TimelineRowID]) -> [EventID] { ids.compactMap { rows[$0]?.threadRow?.place?.entry.id } }
+    source.shows(posts(now.visible), near: posts(now.ahead))
+  }
+
+  // MARK: Rows
+
+  /// The rows as they should be now. What is read here is watched: a change of it makes the rows stale.
+  private func current() -> [(id: TimelineRowID, row: PostThreadRow)] {
+    withObservationTracking {
+      list()
+    } onChange: { [weak self] in
+      // Called on the main actor, as everything read here belongs to it.
+      MainActor.assumeIsolated { self?.isStale = true }
+    }
+  }
+
+  private func list() -> [(id: TimelineRowID, row: PostThreadRow)] {
+    guard let thread = source.thread else { return [] }
+    var list: [(id: TimelineRowID, row: PostThreadRow)] = []
+    let collapses = !showsEarlier && thread.parents.count > Self.openParents
+    let parents = collapses ? thread.parents.suffix(Self.nearParents) : thread.parents[...]
+    if collapses { list.append((Self.earlierID, .earlier(count: thread.parents.count - parents.count))) }
+    for (index, parent) in parents.enumerated() {
+      list.append((HomeTimelineSource.rowID(parent.id), .parent(place(parent), continues: collapses || index > 0)))
+    }
+    let opened = place(thread.opened, saysWhom: true)
+    list.append((HomeTimelineSource.rowID(thread.opened.id), .opened(opened, isReply: !thread.parents.isEmpty)))
+    let isEmpty = thread.replies.isEmpty
+    list.append((Self.repliesID, .replies(.init(status: status, isEmpty: isEmpty, satoshis: satoshis))))
+    for reply in thread.replies {
+      list.append((HomeTimelineSource.rowID(reply.id), .reply(place(reply, saysWhom: reply.saysWhom))))
+    }
+    list.append((Self.endID, .end(status, isEmpty: isEmpty)))
+    return list
+  }
+
+  private func place(_ entry: PostThread.Entry, saysWhom: Bool = false) -> PostThreadPlace {
+    let answers = saysWhom ? entry.answers : nil
+    return PostThreadPlace(
+      entry: entry, post: entry.missing == nil ? source.post(entry.id) : nil,
+      answers: answers.map { .init(author: $0.author, name: $0.author.flatMap(source.name)) })
+  }
+
+  /// Everything that changed, as one batch.
+  private func apply() {
+    isStale = false
+    let next = current()
+    let ids = next.map(\.id)
+    guard !ids.isEmpty else { return }
+    let isFirst = rowIDs.isEmpty
+    let batch = change(to: next, ids)
+    guard !batch.insertedIDs.isEmpty || !batch.removedIDs.isEmpty || !batch.updatedIDs.isEmpty else { return }
+    rowIDs = ids
+    window = nil
+    // Another post is the opened one once a repost is known to repost it.
+    if isFirst || (isHeld && openedID != heldID) { holdOpened() } else { keepOpened() }
+    for (_, observer) in observers.sorted(by: { $0.key < $1.key }) { observer(batch) }
+  }
+
+  /// Brings the rows to `next`, whose ids are `ids`, and says what that changes.
+  private func change(to next: [(id: TimelineRowID, row: PostThreadRow)], _ ids: [TimelineRowID]) -> TimelineApplyBatch
+  {
+    var (inserted, removed): ([TimelineRowID], [TimelineRowID]) = ([], [])
+    // A row that changes its place leaves and comes in again: the list moves none.
+    for change in ids.difference(from: rowIDs) {
+      switch change {
+      case .insert(_, let id, _): inserted.append(id)
+      case .remove(_, let id, _): removed.append(id)
+      }
+    }
+    for id in removed { rows[id] = nil }
+    var updated: Set<TimelineRowID> = []
+    var heights: [TimelineRowID: Double?] = [:]
+    for (id, row) in next {
+      guard let model = rows[id], let shown = model.threadRow else {
+        rows[id] = TimelineRowModel(id: id, content: .thread(row))
+        continue
+      }
+      guard shown != row else { continue }
+      updated.insert(id)
+      if !shown.keepsHeight(as: row) { heights.updateValue(nil, forKey: id) }
+      model.resolve(.thread(row))
+    }
+    return TimelineApplyBatch(
+      time: currentTime, rowIDs: ids, insertedIDs: inserted, removedIDs: removed, updatedIDs: updated,
+      heightChanges: heights)
+  }
+
+  // MARK: The opened post's place
+
+  private var openedID: TimelineRowID? { (source.thread?.opened.id).map(HomeTimelineSource.rowID) }
+
+  /// Opens the list with the post at its top edge.
+  private func holdOpened() {
+    guard let openedID else { return }
+    heldID = openedID
+    (pendingRestore, pendingRestoreHolds) = (TimelineAnchor(rowID: openedID, offset: 0), true)
+  }
+
+  /// A list that shows rows another one showed before begins where that one was.
+  private func showsAgain() {
+    guard growthHold != nil, pendingRestore == nil, !rowIDs.isEmpty else { return }
+    window = nil
+    if isHeld { return holdOpened() }
+    (pendingRestore, pendingRestoreHolds) = (readingAnchor, false)
+  }
+
+  /// The batch about to apply leaves the post where it is on the screen. The list alone would keep the row at its top
+  /// edge: a parent that shows there and grows would push the post down.
+  private func keepOpened() {
+    guard !isHeld, pendingRestore == nil, let openedID, let screens = growthHold?.screens(to: openedID),
+      (0...0.5).contains(screens + 1), let offset = rowPlacement?.rulerOffset(of: openedID)
+    else { return }
+    (pendingRestore, pendingRestoreHolds) = (TimelineAnchor(rowID: openedID, offset: offset), false)
+  }
+
+  public func didRestore() { pendingRestore = nil }
+
+  public func restoredReferenceEnded(_ reason: RestoredReferenceEnd) {
+    // The opened post's row leaves only for that of another opened post.
+    if reason != .removed { isHeld = false }
+  }
+
+  // MARK: Taps
+
+  public func perform(_ action: TimelineRowAction) {
+    switch action {
+    case .conversation(.showEarlier): showsEarlier = true
+    case .conversation(.showParent): showParent()
+    case .conversation(.askAgain): askAgain?()
+    default: source.perform(action)
+    }
+  }
+
+  private func showParent() {
+    guard let parent = source.thread?.parents.last else { return }
+    isHeld = false
+    (pendingRestore, pendingRestoreHolds) = (
+      TimelineAnchor(rowID: HomeTimelineSource.rowID(parent.id), offset: 0), false
+    )
+  }
+
+  public func refresh() {
+    guard let refreshAction, !isRefreshing else { return }
+    isRefreshing = true
+    Task {
+      await refreshAction()
+      isRefreshing = false
+    }
+  }
+
+  // MARK: The list
+
+  @discardableResult
+  public func addApplyObserver(_ handler: @escaping @MainActor (TimelineApplyBatch) -> Void) -> Int {
+    lastObserver += 1
+    observers[lastObserver] = handler
+    return lastObserver
+  }
+
+  public func removeApplyObserver(_ token: Int) { observers[token] = nil }
+  public func didApplyScroll(_ id: Int) {}
+  public var waitingLateCount: Int { 0 }
+  public func showWaitingChanges() {}
+  public var showsWaitingRequested: Bool { false }
+  public var hasUnappliedChanges: Bool { isStale }
+}
+
+extension TimelineRowModel {
+  /// What it shows in a post's detail.
+  var threadRow: PostThreadRow? {
+    if case .thread(let row) = content { row } else { nil }
+  }
+}

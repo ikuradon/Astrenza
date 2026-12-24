@@ -101,6 +101,40 @@ struct ThreadingTests {
     #expect(references.reply?.id == Synthetic.idB)
   }
 
+  /// NIP-10 leaves a `root` marker beside an unmarked tag open; clients that write it answer the unmarked one.
+  @Test func anUnmarkedTagBesideARootMarkerIsTheNoteAnswered() {
+    let event = Synthetic.event(tags: [
+      ["e", Self.root, "", "root"], ["e", Self.other], ["e", Self.parent, "wss://relay.example.com"],
+    ])
+    #expect(event.replyReferences?.root?.id == Synthetic.idA)
+    #expect(event.replyReferences?.parent.id == Synthetic.idB)
+    #expect(event.replyReferences?.parent.relay == "wss://relay.example.com")
+    let twice = Synthetic.event(tags: [["e", Self.root, "", "root"], ["e", Self.root]])
+    #expect(twice.replyReferences?.parent.marker == "root")
+  }
+
+  /// A quoted note named by a plain `e` tag too gives no position, whether a `q` tag or only the text says that it is
+  /// quoted. Markers are believed whatever is quoted.
+  @Test func aQuotedNoteIsNotTheOneAnswered() throws {
+    func parent(_ tags: [NostrKit.Tag], _ text: String = "") -> EventID? {
+      Synthetic.event(tags: tags, content: text).replyReferences?.parent.id
+    }
+    let quoted: NostrKit.Tag = ["e", Self.other]
+    #expect(parent([["e", Self.root], quoted, ["q", Self.other]]) == Synthetic.idA)
+    #expect(parent([["e", Self.root, "", "root"], quoted, ["q", Self.other]]) == Synthetic.idA)
+    #expect(parent([quoted, ["q", Self.other]]) == nil)
+    let pointer = EventPointer(id: Synthetic.idC, relays: ["wss://relay.example.com"], author: Synthetic.pubkeyB)
+    for entity in [NIP19Entity.note(Synthetic.idC), .nevent(pointer)] {
+      let link = try NostrURI.uri(for: entity)
+      #expect(parent([quoted], "Look: \(link)、that") == nil)
+      #expect(parent([quoted], link.uppercased()) == nil)
+      #expect(parent([["e", Self.root], quoted], "\(link)") == Synthetic.idA)
+    }
+    let person = try NostrURI.uri(for: .npub(Synthetic.pubkeyB))
+    #expect(parent([quoted], "Thanks \(person) nostr: x: note1") == Synthetic.idC)
+    #expect(parent([["e", Self.other, "", "reply"], ["q", Self.other]]) == Synthetic.idC)
+  }
+
   @Test func quotes() throws {
     let coordinate = "30023:\(Self.author):article"
     let event = Synthetic.event(tags: [

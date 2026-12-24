@@ -7,6 +7,10 @@ final class PostDetailUITests: XCTestCase {
     continueAfterFailure = false
   }
 
+  override func tearDown() async throws {
+    await MainActor.run { XCUIDevice.shared.appearance = .light }
+  }
+
   @MainActor
   private func attach(_ app: XCUIApplication, _ name: String) {
     let attachment = XCTAttachment(screenshot: app.screenshot())
@@ -21,9 +25,11 @@ final class PostDetailUITests: XCTestCase {
   }
 
   @MainActor
-  private func launch() -> XCUIApplication {
+  private func launch(size: String? = nil, appearance: XCUIDevice.Appearance = .light) -> XCUIApplication {
+    XCUIDevice.shared.appearance = appearance
     let app = XCUIApplication.inEnglish()
     app.launchArguments += ["-AstrenzaAccountFixture", "account"]
+    if let size { app.launchArguments += ["-UIPreferredContentSizeCategoryName", size] }
     app.launch()
     XCTAssertTrue(element(app, containing: "Synthetic note 39").waitForExistence(timeout: 10))
     return app
@@ -98,6 +104,42 @@ final class PostDetailUITests: XCTestCase {
     // Under the avatar, left of the picture.
     media.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: -30, dy: 60)).tap()
     XCTAssertTrue(post.waitForExistence(timeout: 10), "no post opened")
+  }
+
+  /// The replies far below: each says whom it answers where the row above it is not that post, a missing one has a place,
+  /// and the row at the end asks the relay again that did not answer.
+  @MainActor
+  func testTheRepliesReadAsATreeToTheirEnd() {
+    readReplies(in: launch(), "tree")
+  }
+
+  @MainActor
+  func testTheTreeInTheDarkAndWithLargeText() {
+    readReplies(in: launch(appearance: .dark), "tree-dark")
+    readReplies(in: launch(size: "UICTContentSizeCategoryAccessibilityL"), "tree-large")
+  }
+
+  @MainActor
+  private func readReplies(in app: XCUIApplication, _ name: String) {
+    let quoted = app.descendants(matching: .any)["timeline.list"].buttons.matching(identifier: "row.quote.note")
+      .firstMatch
+    show(quoted, in: app)
+    quoted.tap()
+    let detail = app.descendants(matching: .any)["post.detail"]
+    XCTAssertTrue(detail.waitForExistence(timeout: 10), "no post opened")
+    // The opened post names whom it answers.
+    XCTAssertTrue(app.buttons["Replying to Example Guest 125"].waitForExistence(timeout: 5))
+    let again = app.buttons["post.end"]
+    for step in 0..<12 where !(again.exists && again.isHittable) {
+      attach(app, "\(name)-\(step)")
+      detail.swipeUp(velocity: .slow)
+      sleep(1)
+    }
+    XCTAssertTrue(app.descendants(matching: .any)["post.missing"].firstMatch.exists, "no place for the missing post")
+    attach(app, "\(name)-end")
+    XCTAssertTrue(again.label.contains("Try again"))
+    again.tap()
+    XCTAssertTrue(again.waitForNonExistence(timeout: 5), "the relay was not asked again")
   }
 
   @MainActor

@@ -14,8 +14,11 @@ extension CollectionTimelineController {
 
   /// The post the row draws; nil for a gap, a header, or a repost whose post is not stored yet.
   func drawnPost(_ id: TimelineRowID) -> HomePost? {
-    guard case .post(let post) = source.row(id)?.content else { return nil }
-    return post.drawn
+    switch source.row(id)?.content {
+    case .post(let post): post.drawn
+    case .thread(let row): row.post?.drawn
+    default: nil
+    }
   }
 
   func collectionView(

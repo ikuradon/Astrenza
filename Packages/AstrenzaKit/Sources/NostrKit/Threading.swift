@@ -35,7 +35,9 @@ public struct EventReference: Hashable, Sendable {
 }
 
 /// The thread position of a note from its `e` tags (NIP-10): marked tags when any tag is marked `root` or `reply`,
-/// otherwise the deprecated positional scheme over the unmarked tags. Tags with an invalid id are ignored.
+/// otherwise the deprecated positional scheme over the unmarked tags. Beside a `root` marker and no `reply` one, the last
+/// unmarked tag is the note answered: NIP-10 leaves that open, and clients that write it mean the parent. Tags with an
+/// invalid id are ignored.
 public struct ThreadReferences: Hashable, Sendable {
   public var root: EventReference?
   /// The event this note replies to directly; equal to `root` for a direct reply to the root.
@@ -45,12 +47,20 @@ public struct ThreadReferences: Hashable, Sendable {
 
   public var isReply: Bool { reply != nil }
 
-  public init(tags: [Tag]) {
+  /// `quoted`: the notes the event quotes. An unmarked tag of one of them gives no position.
+  public init(tags: [Tag], quoted: Set<EventID> = []) {
     let references = tags.compactMap(EventReference.init(eTag:))
+      .filter { $0.marker != nil || !quoted.contains($0.id) }
     if references.contains(where: { $0.marker == "root" || $0.marker == "reply" }) {
-      root = references.first { $0.marker == "root" }
-      reply = references.last { $0.marker == "reply" } ?? root
-      mentions = references.filter { $0.marker != "root" && $0.marker != "reply" }
+      let start = references.first { $0.marker == "root" }
+      let answered =
+        references.lastIndex { $0.marker == "reply" }
+        ?? references.lastIndex { $0.marker == nil && $0.id != start?.id }
+      root = start
+      reply = answered.map { references[$0] } ?? start
+      mentions = references.indices.filter { index in
+        index != answered && references[index].marker != "root" && references[index].marker != "reply"
+      }.map { references[$0] }
     } else {
       // Positional, over the tags without a marker only (NIP-10): one tag is the parent (and root); with more, the
       // first is the root, the last the parent and the ones between are mentions. `mention`-marked tags are
@@ -93,17 +103,27 @@ extension Event {
   /// NIP-10 thread references from the `e` tags.
   public var threadReferences: ThreadReferences { ThreadReferences(tags: tags) }
 
-  /// The note this note answers and the start of its conversation (NIP-10). `nil` for a note that answers none: also one
-  /// that quotes the note its only unmarked `e` tag names (a `q` tag names it too), which some clients write. The
+  /// The note this note answers and the start of its conversation (NIP-10). `nil` for a note that answers none. The
   /// conversation is drawn and a reply's tags are written by this one rule, so a reply shows where it was written.
   public var replyReferences: (root: EventReference?, parent: EventReference)? {
+    replyThread.flatMap { thread in thread.reply.map { (thread.root, $0) } }
+  }
+
+  /// `threadReferences` of a note that answers another. An unmarked `e` tag of a note that a `q` tag or a `nostr:` link
+  /// in the text names too is a quote, as some clients write it, and says nothing of the place.
+  public var replyThread: ThreadReferences? {
     guard kind == 1 else { return nil }
-    let references = threadReferences
-    guard let parent = references.reply else { return nil }
-    if parent.marker == nil {
-      for case .event(let quoted, _, _) in quotes where quoted == parent.id { return nil }
-    }
-    return (references.root, parent)
+    let unmarked = Set(tags.compactMap(EventReference.init(eTag:)).filter { $0.marker == nil }.map(\.id))
+    let thread = ThreadReferences(tags: tags, quoted: unmarked.isEmpty ? [] : quotedNotes(among: unmarked))
+    return thread.isReply ? thread : nil
+  }
+
+  /// Those of `ids` this note quotes.
+  private func quotedNotes(among ids: Set<EventID>) -> Set<EventID> {
+    var quoted: Set<EventID> = []
+    for case .event(let id, _, _) in quotes { quoted.insert(id) }
+    if !ids.isSubset(of: quoted) { quoted.formUnion(NostrURI.notes(linkedIn: content)) }
+    return quoted.intersection(ids)
   }
 
   /// NIP-18 quotes from the `q` tags.

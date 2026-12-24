@@ -135,16 +135,35 @@ server sends it on to is not checked as for a picture; the app sends no cookies 
 - The opened post stands out: full text, nothing folded, its media, the exact date and time, and the action buttons.
 - Above it, the posts it replies to, from the start of the conversation. With four or more, the ones furthest away
   collapse into "N earlier posts", which a tap opens.
-- Below it, the replies, oldest first, with replies to replies under the one they answer, and what it got in zaps.
-- What the device has shows at once; the relays fill in the rest. A post that cannot be found says so in its place.
+- Below it, every reply, oldest first, with replies to replies under the one they answer, and what it got in zaps. Lines
+  lead from a post to the answers to it. Where the row above a reply is not the post it answers, the reply says
+  "Replying to" and the name.
+- What the device has shows at once; the relays fill in the rest. The opened post does not move meanwhile, whatever
+  arrives above or below it.
+- A post that is missing between two others has a place there, with the answers to it below, and is looked for by its id.
+  When it cannot be found, its place says so.
+- A row under the replies says when relays did not answer, and asks them again on a tap. When there are more replies, it
+  loads them.
 - Any post in it opens its own detail, and any author their profile.
 
 **Chosen here:** the screen opens with the opened post at the top edge and its parents above it, reachable by scrolling
-up. A parent that arrives late may move the list a little in this release; the 1 pt rule is Home's. When parents
-collapse, the two nearest stay. Replies are indented up to four levels, deeper ones no further. A deleted post keeps a
-place only when it is above the opened post or somebody answered it. A repost opens the post it reposts. Replies are
-asked from the account's own relays and from those the post's author reads, about 500 a relay and 1,000 in all. A quote
-of the post is not listed as a reply.
+up. "Replying to" on the opened post goes up to its parent. The post stays at the top edge until the reader moves the
+list, then where they left it, as long as it begins in the upper half of the screen. Further down, or out of sight, the
+row at the top edge stays, as in Home. While the list runs on after a flick, nothing is added.
+
+What a reply answers is what its tags say: the marked ones, else the last one. A quote of a post is not a reply to it,
+also when an older client tagged it like one. Replies are indented up to four levels, deeper ones no further: there a
+straight line joins an answer to the post right above it. When parents collapse, the two nearest stay. A deleted post
+keeps a place only when it is above the opened post or somebody answered it. A repost opens the post it reposts. When
+posts answer each other in a circle, each shows once.
+
+Replies are asked for by the opened post, by the start of the conversation, and then by every reply found, until nothing
+new comes, or at 1,000 posts or 30 questions; from there the row under the replies goes on. Asked are the account's own
+relays, those the authors of the opened post and of the start read, those most of the authors of the replies read, and
+the ones where the post was seen or that a link to it names. A relay that has more than it sends at once is asked for
+the rest. A relay of the last two kinds that does not answer is not mentioned. While the screen is open, the relays are
+asked for new replies every 30 seconds, not on mobile data. "My relays only" asks nobody else, and mobile data only the
+first two kinds.
 
 ### Profile
 
