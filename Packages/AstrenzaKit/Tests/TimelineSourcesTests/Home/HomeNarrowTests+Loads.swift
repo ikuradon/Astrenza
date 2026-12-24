@@ -34,7 +34,7 @@ extension HomeNarrowTests {
     let target = Fix.event(Self.stranger, 50, tags: [["q", quoted.id.hex]], content: "words")
     let repost = Self.repost(Self.newest, of: target)
     let list = try await List(
-      [repost, quoted, Fix.profile(Self.stranger, 30, name: "Stranger")], condition: .reposts)
+      [repost, quoted, Fix.profile(Self.stranger, 30, name: "Stranger")], condition: HomeCondition(.reposts))
     try await list.deliver([target])
     let shown = try #require(list.source.post(HomeTimelineSource.rowID(repost.id))?.repostedPost)
     #expect(shown.profile?.name == "Stranger")
@@ -107,7 +107,8 @@ extension HomeNarrowTests {
   /// Another timeline is chosen while this one looks through a long stretch without a picture.
   @Test func aLongReadHoldsUpNoSaveAndEndsOnceTheListIsLeft() async throws {
     let places = MemoryHomePosition()
-    let feed = HomeFeed(store: EndlessWords(), authors: [Self.alice], condition: .media, positions: places)
+    let feed = HomeFeed(
+      store: EndlessWords(), authors: [Self.alice], condition: HomeCondition(.media), positions: places)
     let read = Task { try await feed.older(HomeOlderRequest(below: nil, floor: nil, number: 1)) }
     let opening = Task { try await feed.restoringWindow() }
     let place = HomeSavedPosition(post: Self.text(Self.newest).id, offset: -12)

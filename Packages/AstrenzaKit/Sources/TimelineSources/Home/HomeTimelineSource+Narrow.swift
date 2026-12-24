@@ -5,6 +5,8 @@ import TimelineRows
 
 /// What the list of a timeline with a condition (`HomeCondition`) keeps besides its rows.
 struct HomeNarrowState {
+  /// Which posts it is about, for the end row to say; `nil`: nothing narrows it but its hashtag.
+  let condition: String?
   /// The sync's gaps as it reported them: the list's own (`reportedGaps`) join those between two of its posts.
   var gaps: [ClosedRange<Int64>] = []
   /// The reposts whose post is not stored, by their own id.
@@ -22,8 +24,9 @@ struct HomeNarrowState {
 /// Home with fewer rows (docs/spec.md, "Timelines"). The feed leaves out what does not fit; the list does the rest that
 /// comes with few posts far apart.
 extension HomeTimelineSource {
-  /// The list shows only some of Home's posts, those its feed hands it. Call it before anything else.
-  public func narrows() { narrow = HomeNarrowState() }
+  /// The list shows only some of the posts, those its feed hands it. `condition`: which, in the user's language. Call it
+  /// before anything else.
+  public func narrows(to condition: String? = nil) { narrow = HomeNarrowState(condition: condition) }
 
   /// A batch the sync stored, as the feed judged it (`HomeFeed.judged`).
   public func receive(_ page: HomeStorePage) {

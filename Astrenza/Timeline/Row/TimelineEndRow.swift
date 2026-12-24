@@ -7,6 +7,8 @@ import TimelineSpikeKit
 struct TimelineEndRowContent: View {
   let id: TimelineRowID
   let end: TimelineEnd
+  /// Which posts the timeline is about (`TimelineRowModel.narrowedTo`).
+  let narrowedTo: String?
   @Environment(\.timelineGapAction) private var action
   @ScaledMetric(relativeTo: .body) private var height = TimelineLayoutPolicy.homeGapRowHeight
 
@@ -26,7 +28,7 @@ struct TimelineEndRowContent: View {
         .font(.callout.weight(.medium))
         .foregroundStyle(end.isTappable ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
         // A blank line keeps the reason's place.
-        Text(verbatim: end.reason ?? " ")
+        Text(verbatim: end.reason(narrowedTo: narrowedTo) ?? " ")
           .font(.caption)
           .foregroundStyle(.secondary)
       }

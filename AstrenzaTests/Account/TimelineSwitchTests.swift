@@ -54,7 +54,7 @@ struct TimelineSwitchTests {
     #expect(posts(home) == [1_000, 900, 800, 700])
     home.readingAnchor = TimelineAnchor(rowID: HomeTimelineSource.rowID(note(800).id), offset: -12)
 
-    tabs.timelines.add(.home(.media))
+    tabs.timelines.add(.home(HomeCondition(.media)))
     let media = try #require(tabs.timelines.listed.first)
     #expect(tabs.home.timeline == nil, "adding one does not leave Home")
     tabs.timelines.show(media.id)
@@ -86,7 +86,7 @@ struct TimelineSwitchTests {
     defer { run.cancel() }
     let home = try await list(tabs)
     home.readingAnchor = TimelineAnchor(rowID: HomeTimelineSource.rowID(note(800).id), offset: 0)
-    tabs.timelines.add(.home(.links))
+    tabs.timelines.add(.home(HomeCondition(.links)))
     places.setHolding(true)
     defer { places.setHolding(false) }
     tabs.timelines.show(tabs.timelines.listed.first?.id)
@@ -101,8 +101,8 @@ struct TimelineSwitchTests {
   @Test func theAppOpensOnTheTimelineShownAndADeletedOnesPlaceGoes() async throws {
     backend.timelineStore = RecordingStore([note(1_000), picture(900)])
     let (first, _) = try await tabs()
-    first.timelines.add(.home(.reposts))
-    first.timelines.add(.home(.media))
+    first.timelines.add(.home(HomeCondition(.reposts)))
+    first.timelines.add(.home(HomeCondition(.media)))
     let media = try #require(first.timelines.listed.last)
     first.timelines.show(media.id)
 
@@ -122,6 +122,38 @@ struct TimelineSwitchTests {
     #expect(other.listed.isEmpty, "another account has its own")
   }
 
+  /// A timeline stored before conditions could be combined opens where it was left. With other conditions it stays at
+  /// that post, or goes to the next older one that still fits, and the relays are asked for nothing new.
+  @Test func otherConditionsKeepThePlace() async throws {
+    let stored = #"{"shown":"a","timelines":[{"id":"a","kind":"words","words":"words","name":"Mine"}]}"#
+    backend.userTimelines.saveUserTimelines(Data(stored.utf8), of: FixtureData.account)
+    let tea = note(800, "words tea")
+    backend.timelineStore = RecordingStore([note(1_000), note(900, "tea"), tea, note(700), note(600, "words tea")])
+    let (tabs, _) = try await tabs()
+    let run = Task { await tabs.runHome() }
+    defer { run.cancel() }
+    let words = try await list(tabs)
+    #expect(posts(words) == [1_000, 800, 700, 600])
+    let place = TimelineAnchor(rowID: HomeTimelineSource.rowID(tea.id), offset: -12)
+    words.readingAnchor = place
+
+    tabs.timelines.change("a", to: HomeCondition(words: SearchWords("tea")))
+    let narrower = try await list(tabs, after: words)
+    #expect(posts(narrower) == [900, 800, 600])
+    #expect(narrower.pendingRestore == place)
+    narrower.readingAnchor = place
+
+    tabs.timelines.change("a", to: HomeCondition(words: SearchWords("words"), without: SearchWords("tea")))
+    let without = try await list(tabs, after: narrower)
+    #expect(posts(without) == [1_000, 700])
+    #expect(without.pendingRestore?.rowID == HomeTimelineSource.rowID(note(700).id))
+    #expect(tabs.timelines.title == "Mine" && tabs.homeRuns == 1 && backend.syncs.count == 1)
+    tabs.timelines.rename("a", to: "Yours")
+    #expect(tabs.home.source === without, "a name makes no new list")
+    tabs.timelines.rename("a", to: "nsec1" + String(repeating: "q", count: 58))
+    #expect(tabs.timelines.title == "Yours", "a private key is no name")
+  }
+
   // MARK: A hashtag
 
   /// Anybody's posts with it, on a timeline that is Home in everything else; what it stored stays out of Home.
@@ -136,6 +168,8 @@ struct TimelineSwitchTests {
     #expect(tabs.timelines.listed.count == 1)
     tabs.timelines.show(tabs.timelines.listed.first?.id)
     #expect(tabs.timelines.title == "#nostr")
+    tabs.timelines.add(.own(.hashtag("nostr"), HomeCondition(.media)))
+    #expect(tabs.timelines.listed.map(tabs.timelines.title(of:)) == ["#nostr", "#nostr · Media"])
     let run = Task { await tabs.runHome() }
     defer { run.cancel() }
     await eventually { await sync.opened.count == 1 }

@@ -22,12 +22,14 @@ extension AccountTabsModel {
     }
   }
 
-  /// Another timeline was chosen, or the one shown was deleted. What the sync stored for the list that goes is in the
+  /// Another timeline was chosen, or the one shown was deleted or has other conditions, which its list takes over as a
+  /// new one, at the place it was left at. What the sync stored for the list that goes is in the
   /// store, where the next one reads it. Returns the save of the place it was left at.
   func showChosenTimeline() -> Task<Void, Never>? {
-    guard home.timeline?.id != timelines.shown?.id else { return placeSaved }
+    let shown = timelines.shown
+    guard home.timeline?.id != shown?.id || home.timeline?.contents != shown?.contents else { return placeSaved }
     let left = home
-    let next = HomeTimelineModel(session: session, timeline: timelines.shown)
+    let next = HomeTimelineModel(session: session, timeline: shown)
     let (earlier, save) = (placeSaved, left.leave())
     placeSaved = Task {
       await earlier?.value

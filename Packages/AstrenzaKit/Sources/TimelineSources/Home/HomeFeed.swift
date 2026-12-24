@@ -25,8 +25,10 @@ public actor HomeFeed {
   private let positions: (any HomePositionStore)?
   /// Every read is judged by these, here off the main actor: a mute may be a regular expression over a whole post.
   private var mutes: MuteRules
-  /// What a timeline the user defined shows of Home; `nil`: Home, all of it.
+  /// What a timeline the user defined shows of these posts; `nil`: all of them.
   private let condition: HomeCondition?
+  /// What a condition that asks for a language found out, kept by the timeline: a rebuild reads with another feed.
+  private let languages: PostLanguages
   /// The timeline is everybody's posts with this hashtag instead.
   private let hashtag: String?
   /// The numbers of the last counts asked for: a longer walk that a newer one overtook ends.
@@ -37,14 +39,15 @@ public actor HomeFeed {
 
   public init(
     store: any EventStore & Sendable, authors: [PublicKey], account: PublicKey? = nil,
-    mutes: MuteRules = .none, condition: HomeCondition? = nil, hashtag: String? = nil,
-    positions: (any HomePositionStore)? = nil
+    mutes: MuteRules = .none, condition: HomeCondition? = nil, languages: PostLanguages = PostLanguages(),
+    hashtag: String? = nil, positions: (any HomePositionStore)? = nil
   ) {
     self.store = store
     self.authors = authors
     self.account = account
     self.mutes = mutes
     self.condition = condition
+    self.languages = languages
     self.hashtag = hashtag
     self.positions = positions
   }
@@ -54,7 +57,7 @@ public actor HomeFeed {
     guard condition != nil || posts != nil else { return nil }
     return HomeNarrowReads(
       store: store, posts: posts ?? Filter(authors: authors, kinds: [1, 6]), account: account, mutes: mutes,
-      condition: condition, pause: { try await self.pause() })
+      condition: condition, languages: languages, pause: { try await self.pause() })
   }
 
   /// Between two steps of a walk through the store, which a list with few posts far apart makes long: what waits for the

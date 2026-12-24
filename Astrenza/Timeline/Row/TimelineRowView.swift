@@ -72,7 +72,7 @@ struct TimelineRowView: View {
     case .profileHeader(let header):
       ProfileHeaderRowContent(row: header)
     case .end(let end):
-      TimelineEndRowContent(id: row.id, end: end)
+      TimelineEndRowContent(id: row.id, end: end, narrowedTo: row.narrowedTo)
         .padding(.bottom, row.hasRoomBelow ? TimelineLayoutPolicy.endRowRoom : 0)
     }
   }
