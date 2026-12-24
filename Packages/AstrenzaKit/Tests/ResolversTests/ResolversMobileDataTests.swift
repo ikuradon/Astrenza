@@ -1,5 +1,6 @@
 import AstrenzaCore
 import Foundation
+import HTTPFetch
 import ResolverCore
 import Synchronization
 import Testing
@@ -135,5 +136,42 @@ extension ResolversShellTests {
     await resolvers.send(.tapped(.image(missing, .mediaCell)))
     #expect(await Self.collect(stream, count: 2) == [.pictureSize(missing, size), .image(missing, .mediaCell)])
     #expect(downloads.asked == [missing])
+  }
+
+  /// A tap on a link's card is for that one read: a day later the list wants the old page again, which mobile data does
+  /// not read without a new tap. Off mobile data it is read, and the picture it names by then is left to the lists that
+  /// show it.
+  @Test func aTappedPageIsNotReadAgainOnMobileData() async throws {
+    let page = "https://example.com/page"
+    let pictures = ["https://img.example.com/before.png", "https://img.example.com/after.png"]
+    let reads = Mutex(0)
+    let previews = LinkPreviewLoader { _ throws(HTTPSLoadError) in
+      let read = reads.withLock { count in
+        count += 1
+        return count
+      }
+      let html =
+        #"<meta property="og:title" content="T"><meta property="og:image" content="\#(pictures[min(read, 2) - 1])">"#
+      return HTTPSResource(body: Data(html.utf8), mediaType: "text/html")
+    }
+    let picture = try png(width: 40, height: 40)
+    let downloads = FakeDownloads(Dictionary(uniqueKeysWithValues: pictures.map { ($0, picture) }))
+    let clock = Mutex(Instant.seconds(1000))
+    let resolvers = Resolvers(
+      environment: Self.environment(
+        nip05: TableNIP05([:]), downloads: downloads, previews: previews, now: { clock.withLock { $0 } }))
+    await resolvers.send(.mobileData(true))
+    await resolvers.send(.tapped(.preview(page)))
+    await resolvers.jobsEnded()
+    #expect(reads.withLock { $0 } == 1)
+    #expect(downloads.asked == [pictures[0]])
+    clock.withLock { $0 = .seconds(1000 + 86_400) }
+    await resolvers.send(.window(visible: [.preview(page)], ahead: []))
+    await resolvers.jobsEnded()
+    #expect(reads.withLock { $0 } == 1)
+    await resolvers.send(.mobileData(false))
+    await resolvers.jobsEnded()
+    #expect(reads.withLock { $0 } == 2)
+    #expect(downloads.asked == [pictures[0]])
   }
 }

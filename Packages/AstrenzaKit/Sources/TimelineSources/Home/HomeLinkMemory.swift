@@ -70,8 +70,11 @@ public final class HomeLinkMemory {
     }
   }
 
-  /// Also one from the future: the device's clock was wrong then or is now.
-  private func isOld(_ page: Page) -> Bool { !(0..<Self.secondsUntilOld).contains(now() - page.readAt) }
+  /// Also one from the future: the device's clock was wrong then or is now. A damaged file can say any time.
+  private func isOld(_ page: Page) -> Bool {
+    let (age, overflow) = now().subtractingReportingOverflow(page.readAt)
+    return overflow || !(0..<Self.secondsUntilOld).contains(age)
+  }
 
   /// Values by URL in the order first learned; a newer value replaces an older one in place.
   private struct Remembered<Value> {

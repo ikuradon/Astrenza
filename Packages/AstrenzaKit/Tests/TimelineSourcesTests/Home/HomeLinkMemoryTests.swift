@@ -135,6 +135,14 @@ struct HomeLinkMemoryRelaunchTests {
     #expect(layout(makeSource([post], links).0, post)?.link == .compact(title: "After", description: nil))
   }
 
+  /// A damaged file can say any time: the page counts as old, and the app does not crash at every launch.
+  @Test func aPageReadAtAnImpossibleTimeIsOld() throws {
+    let file = #"{"version":1,"pages":[{"url":"\#(page)","title":"T","readAt":\#(Int64.min)}],"sizes":[]}"#
+    let links = memory(Clock())
+    links.restore(try JSONDecoder().decode(HomeLinkMemory.Kept.self, from: Data(file.utf8)))
+    #expect(wanted(Fix.event(alice, 100, content: "see \(page)"), links) == [.preview(page)])
+  }
+
   /// What a list with `post` on screen asks its resolvers for.
   private func wanted(_ post: Event, _ links: HomeLinkMemory) -> [ResolveJob] {
     let (source, recorder) = makeSource([post], links)

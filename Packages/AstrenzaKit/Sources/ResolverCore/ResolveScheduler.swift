@@ -129,7 +129,8 @@ public struct ResolveScheduler: Sendable {
   public private(set) var ahead: [ResolveJob] = []
   /// Taps not started yet, in tap order.
   public private(set) var tapped: [ResolveJob] = []
-  /// Jobs a tap allowed in mobile data mode (they stay allowed when a later window wants them again).
+  /// Jobs a tap allowed in mobile data mode. They stay allowed when a later window wants them again, but for a link
+  /// page: the tap was for one read of it, and once it is old the list wants it again without a tap.
   public private(set) var allowed: Set<ResolveJob> = []
   public private(set) var running: Set<ResolveJob> = []
   /// Profile batches running, each with its authors.
@@ -232,7 +233,10 @@ public struct ResolveScheduler: Sendable {
     running.remove(job)
     visible.removeAll { $0 == job }
     ahead.removeAll { $0 == job }
-    if succeeded { tapped.removeAll { $0 == job } }
+    if succeeded {
+      tapped.removeAll { $0 == job }
+      if job.waitsForTapOnMobileData { allowed.remove(job) }
+    }
     let restricted = leftRestricted.remove(job) != nil
     failedUntil[job] = succeeded || restricted || tapped.contains(job) ? nil : now + config.retryAfterFailure
   }

@@ -1775,9 +1775,9 @@ each a declared height change of the row ("Content-sized rows").
   full one (0.9 MB, on a Mac, optimised). A file that cannot be read, or of another version, is an empty one; its sizes
   are checked like those a page states, and a page with more than 8 KB of text is left out.
   A page read more than a day ago is read again when its card is on screen, but not in mobile data mode, where a card
-  that shows its page has no button. The answer goes to the account's memory, for the lists built later: in a list the
-  first page and the first size of a picture count for its life (`HomeResolved`), so a card that shows does not change
-  and no row grows twice.
+  that shows its page has no button: the tap that let a page be read there counts for that one read. The answer goes
+  to the account's memory, for the lists built later: in a list the first page and the first size of a picture count
+  for its life (`HomeResolved`), so a card that shows does not change and no row grows twice.
 - **Media boxes.** A post's media come from its text's media URLs and its `imeta` entries. `imeta dim` and `alt` are
   untrusted: a size is kept only when both sides are numbers from 1 to 100,000, else the item has none (zero, negative,
   huge and non-numeric sides never trap), and `alt` is cut to 1,000 bytes. A single picture whose event states no size

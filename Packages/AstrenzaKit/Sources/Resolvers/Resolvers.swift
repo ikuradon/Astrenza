@@ -166,8 +166,10 @@ public actor Resolvers {
     tasks[task] = nil
     guard !stopped else { return }
     if !results.isEmpty { continuation?.yield(results) }
+    // Before the scheduler hears of the end, which ends what the tap allowed.
+    let pictures = Self.picturesOfTappedPreviews(results, allowed: scheduler.allowed)
     send(input)
-    for image in Self.picturesOfTappedPreviews(results, allowed: scheduler.allowed) { send(.tapped(image)) }
+    for picture in pictures { send(.tapped(picture)) }
   }
 
   /// The pictures of read previews whose card the user tapped: the tap asked for the card with its picture, which in
