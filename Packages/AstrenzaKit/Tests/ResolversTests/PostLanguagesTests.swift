@@ -23,6 +23,9 @@ struct PostLanguagesTests {
     ("Swiftで書いたclientをupdateした", ["ja"]),
     // Written in two.
     ("おはようございます！ Good morning everyone, have a nice day", ["en", "ja"]),
+    // A few kana among many other letters do not make it Japanese alone.
+    ("我の朋友今天带我去了一家很好吃的面馆，我们都很开心", ["ja", "zh"]),
+    ("so cute ノ彡 good night", ["en", "ja"]), ("zxq vbn ノ彡 wrt plk", []),
     // Too short, no words, or a face.
     ("gm", []), ("了解", []), ("本日休業", []), ("AIは", []), ("", []), ("¯\\_(ツ)_/¯", []), ("(´・ω・`)", []),
     ("👍🎉 123", []), ("https://example.com/this-is-a-picture-of-a-river.jpg #GoodMorningEveryone", []),

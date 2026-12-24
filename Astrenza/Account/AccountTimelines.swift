@@ -119,8 +119,11 @@ final class TimelinesModel {
   /// A timeline shows all of these posts already.
   func shows(_ subject: TimelineSubject) -> Bool { listed.contains { $0.contents == .own(subject) } }
 
+  /// A name that is or could be a private key is not kept.
   func rename(_ id: UserTimeline.ID, to name: String) {
-    guard let timeline = listed.first(where: { $0.id == id }), timeline.name != name else { return }
+    guard let timeline = listed.first(where: { $0.id == id }), timeline.name != name,
+      !SearchTerm.refusesToKeep(name)
+    else { return }
     save { $0.rename(id, to: name) }
   }
 

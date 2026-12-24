@@ -50,9 +50,12 @@ public struct UserTimeline: Hashable, Sendable, Identifiable {
     set { fields["name"] = newValue.isEmpty ? nil : .string(newValue) }
   }
 
-  /// `nil` for one this version does not know, or without what makes it more than Home itself.
+  /// `nil` for one this version does not know, or without what makes it more than Home itself. A field it does not know
+  /// may be a condition: without it the timeline would show what it is meant to leave out.
   public var contents: Contents? {
-    guard text("kind") == Self.kind, let condition = storedCondition else { return nil }
+    guard text("kind") == Self.kind, Self.known.isSuperset(of: fields.keys), let condition = storedCondition else {
+      return nil
+    }
     switch text("of") {
     case "home": return condition.isEmpty ? nil : .home(condition)
     case "person": return PublicKey(hex: text("person") ?? "").map { .own(.home(of: $0), condition) }
@@ -78,6 +81,9 @@ public struct UserTimeline: Hashable, Sendable, Identifiable {
   // MARK: Stored form
 
   private static let kind = "posts"
+  private static let known: Set<String> = [
+    "id", "name", "kind", "of", "person", "hashtag", "shows", "words", "without", "languages",
+  ]
 
   fileprivate mutating func write(_ condition: HomeCondition) {
     fields["shows"] = condition.sort == .everything ? nil : .string(condition.sort.rawValue)
@@ -95,11 +101,11 @@ public struct UserTimeline: Hashable, Sendable, Identifiable {
       condition.sort = sort
     }
     if fields["words"] != nil {
-      guard let words = text("words").flatMap(SearchWords.init) else { return nil }
+      guard let words = storedWords("words") else { return nil }
       condition.words = words
     }
     if fields["without"] != nil {
-      guard let without = text("without").flatMap(SearchWords.init) else { return nil }
+      guard let without = storedWords("without") else { return nil }
       condition.without = without
     }
     if let stored = fields["languages"] {
@@ -126,6 +132,11 @@ public struct UserTimeline: Hashable, Sendable, Identifiable {
     }
     fields["kind"] = .string(Self.kind)
     return fields
+  }
+
+  /// None when some of them would not count.
+  private func storedWords(_ field: String) -> SearchWords? {
+    text(field).flatMap { SearchWords.isTooLong($0) ? nil : SearchWords($0) }
   }
 
   private func text(_ field: String) -> String? {

@@ -79,8 +79,8 @@ struct MuteText {
 
 /// A muted word: any text without its case and width. Where it starts or ends with a letter of a script written with
 /// spaces, the letters of such a script may not go on there: "art" is not in "start", but "AI" is in "生成AIは".
-struct MutedWord: Sendable {
-  private let scalars: [Unicode.Scalar]
+struct MutedWord: Hashable, Sendable {
+  let scalars: [Unicode.Scalar]
   private let startsWord: Bool
   private let endsWord: Bool
 

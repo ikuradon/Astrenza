@@ -75,6 +75,25 @@ struct HomeConditionTests {
     #expect(condition.judge(repost, languages: languages) == .unknown, "what it reposts has to have the words too")
   }
 
+  /// A word that is left out is found as a muted one is: not inside a longer word where words stand apart.
+  @Test(arguments: [
+    ("AI", "they said it again", true), ("AI", "is this ai?", false), ("AI", "生成AIは便利", false),
+    ("猫", "黒猫がいる", false), ("カフェ", "ﾈｺｶﾌｪで休む", false), ("커피", "커피를 마신다", false),
+    ("no milk", "milky and nothing", true), ("no milk", "just milk", false),
+  ])
+  func aWordLeftOutIsFoundAsAMutedOneIs(without: String, text: String, fits: Bool) {
+    let condition = HomeCondition(without: SearchWords(without))
+    #expect(condition.judge(Self.note(text), languages: PostLanguages()) == (fits ? .fits : .doesNotFit))
+  }
+
+  /// Of a text that is too long the end does not count. The word it cuts through would be another one.
+  @Test func aWordCutByTheEndIsNotLookedFor() {
+    let long = String(repeating: "word ", count: 51) + "a-word-that-is-cut"
+    let condition = HomeCondition(without: SearchWords(long))
+    #expect(condition.judge(Self.note("a post"), languages: PostLanguages()) == .fits)
+    #expect(condition.judge(Self.note("a word"), languages: PostLanguages()) == .doesNotFit)
+  }
+
   // MARK: Languages
 
   /// Says that every text is English, and counts how often it is asked.

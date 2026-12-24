@@ -436,11 +436,13 @@ The first thing after the first release. An account opened with an npub stays re
   - **Shows**: everything, **media** (posts with a picture or a video), **links** (posts with a web link that is neither)
     or **reposts** only;
   - **Contains**: the text has all the words typed, as the search on this device finds them;
-  - **Does not contain**: the text has none of the words typed, found in the same way;
+  - **Does not contain**: the text has none of the words typed, found as muted words are ("Mutes");
   - **Language**: the post is in one of the languages chosen. A post whose language is not clear is shown.
 - A repost counts as what it reposts for all of them.
 - The conditions of a timeline can be changed at any time, in the form that added it. The place stays: at the same post,
-  or at the next older one that still fits. When none is older, at the oldest one that does.
+  or at the next older one that still fits, up to a day below it. When there is none, it is at the nearest newer one that
+  fits. The place itself is kept until the user touches a list with posts: after conditions that nothing met, those of
+  before show the timeline where it was.
 - The text where a timeline shows no post, and its last row, say what it is narrowed to.
 - A timeline behaves like Home (H1 to H9): each comes back to its own place, follows at its own top, and has its own pill
   and gap markers. The pill counts only what the timeline shows.
@@ -467,14 +469,19 @@ The first thing after the first release. An account opened with an npub stays re
   once.
 - The source of a timeline cannot be changed, since its place would mean nothing in another; another one is added instead.
   One of Home needs a condition: without any it would be Home. A hashtag has no "reposts", which carry no hashtag.
-- The words of "Does not contain" are found inside longer ones too, unlike muted words: "art" leaves out "start".
-- A text that is or could be a private key leaves the field and is not kept, 64 hexadecimal digits in a row included.
+- The words of a condition have up to 256 characters. A longer text is not cut: the form says that it is too long and
+  does not save it.
+- A text that is or could be a private key leaves the field and is not kept, 64 hexadecimal digits in a row included. In
+  the name of a timeline too, which stays as it was.
 - A language is told on the device, from the first 1,000 characters without links, mentions, hashtags and emoji. Kana say
   Japanese, Hangul Korean, and so on for the scripts that hardly any other language is written in; Apple's recogniser
   says the rest. A post in two of them, such as Japanese and an English sentence, is in both languages.
+- A few letters of such a script among many others do not speak for the whole post: fewer than one for five Chinese
+  characters, or for ten letters of other scripts. The recogniser then judges the rest, and the post is in both
+  languages: a Chinese one with a "の" in Chinese and Japanese, an English one with "ノ彡" in English and Japanese.
 - Not clear is a text with fewer than 10 letters, or 6 when it is Chinese characters alone (Japanese has such words too),
-  and one the recogniser is less than 90 % sure of. One letter of another script, as in a face made of characters, says
-  nothing.
+  and one the recogniser is less than 90 % sure of. A letter that stands alone in its script, as in a face made of
+  characters, says nothing.
 - The languages to choose from are the device's own first, then English, Japanese, Chinese, Korean, Spanish, Portuguese,
   French, German, Italian, Russian, Arabic and Thai. Simplified and traditional Chinese are one. Persian is not offered,
   since the recogniser takes it for Arabic or Urdu.
@@ -501,8 +508,8 @@ The first thing after the first release. An account opened with an npub stays re
   as described above. An author's deletion of a post cannot be asked for by its hashtag. Relay diagnostics say how many of
   the account's read relays it is read from, and name the others with the reason.
 - The timeline of somebody or of a hashtag that is muted has the muted posts as single lines, as their own list does.
-- A timeline this version does not know, made by a later one, is kept and not shown. So is one with a condition it does
-  not know: it would show what it is meant to leave out.
+- A timeline this version does not know, made by a later one, is kept and not shown. So is one with a condition, or
+  anything else, it does not know: it could show what it is meant to leave out.
 
 ## Mutes
 

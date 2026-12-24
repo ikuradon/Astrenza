@@ -166,24 +166,7 @@ private struct TimelineRow: View {
           .accessibilityHidden(true)
       }
       VStack(alignment: .leading, spacing: 2) {
-        ZStack(alignment: .topLeading) {
-          // Not the field's own prompt, which shrinks to one line: at large text sizes nobody could read it.
-          if name.isEmpty {
-            Button {
-              isNaming = true
-            } label: {
-              Text(verbatim: timelines.contentsTitle(of: timeline)).multilineTextAlignment(.leading)
-            }
-            .buttonStyle(.plain)
-            .foregroundStyle(.placeholder)
-            .accessibilityHidden(true)
-          }
-          TextField(text: $name) { EmptyView() }
-            .focused($isNaming)
-            .submitLabel(.done)
-            .accessibilityLabel("Name of the timeline \(timelines.contentsTitle(of: timeline))")
-            .accessibilityIdentifier("timelines.name")
-        }
+        KeylessField(text: $name, instead: timeline.name) { nameField }
         // What a name of its own hides.
         if !timeline.name.isEmpty {
           Text(verbatim: timelines.contentsTitle(of: timeline)).font(.footnote).foregroundStyle(.secondary)
@@ -196,6 +179,27 @@ private struct TimelineRow: View {
     .onChange(of: isNaming) { if !isNaming { save() } }
     // "Done" with the keyboard still up.
     .onDisappear(perform: save)
+  }
+
+  private var nameField: some View {
+    ZStack(alignment: .topLeading) {
+      // Not the field's own prompt, which shrinks to one line: at large text sizes nobody could read it.
+      if name.isEmpty {
+        Button {
+          isNaming = true
+        } label: {
+          Text(verbatim: timelines.contentsTitle(of: timeline)).multilineTextAlignment(.leading)
+        }
+        .buttonStyle(.plain)
+        .foregroundStyle(.placeholder)
+        .accessibilityHidden(true)
+      }
+      TextField(text: $name) { EmptyView() }
+        .focused($isNaming)
+        .submitLabel(.done)
+        .accessibilityLabel("Name of the timeline \(timelines.contentsTitle(of: timeline))")
+        .accessibilityIdentifier("timelines.name")
+    }
   }
 
   private var changeButton: some View {

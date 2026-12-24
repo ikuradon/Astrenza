@@ -46,6 +46,40 @@ extension TimelinesUITests {
     showNothingLargeAndDark()
   }
 
+  /// Words that are too many cannot be saved, and a private key stays in no field.
+  @MainActor
+  func testWhatATimelineCannotKeepIsRefused() {
+    let app = launch("fresh", size: "UICTContentSizeCategoryAccessibilityXL")
+    let title = app.buttons["home.timeline"]
+    XCTAssertTrue(title.waitForExistence(timeout: 10))
+    openForm(app, title)
+    let save = app.buttons["timelines.save"]
+    let without = app.textFields["timelines.without"]
+    for _ in 0..<6 where !without.isHittable { app.swipeUp(velocity: .slow) }
+    without.tap()
+    without.typeText(String(repeating: "word ", count: 51) + "end")
+    let problem = app.staticTexts["timelines.without.problem"]
+    XCTAssertTrue(problem.waitForExistence(timeout: 5))
+    attach(app, "conditions-too-long")
+    XCTAssertTrue(problem.isHittable, "the keyboard hides it")
+    XCTAssertFalse(save.isEnabled)
+    without.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 3))
+    XCTAssertTrue(problem.waitForNonExistence(timeout: 5))
+    XCTAssertTrue(save.isEnabled)
+    save.tap()
+
+    let name = app.textFields["timelines.name"]
+    XCTAssertTrue(name.waitForExistence(timeout: 5))
+    name.tap()
+    name.typeText("Cats\n")
+    name.tap()
+    name.typeText(" nsec1")
+    XCTAssertTrue(app.staticTexts["timelines.keyRefused"].waitForExistence(timeout: 5))
+    XCTAssertEqual(name.value as? String, "Cats")
+    attach(app, "conditions-name-refused")
+    app.buttons["timelines.done"].tap()
+  }
+
   /// It opens on that timeline again. With conditions that no post meets it says so.
   @MainActor
   private func showNothingLargeAndDark() {

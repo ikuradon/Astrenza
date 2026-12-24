@@ -867,7 +867,9 @@ Also adopted for the timeline: resolves (profiles, quotes, emoji), not only meas
 - **Fallback.** When the saved post is not shown (a stored deletion removed it, retention evicted it, or it lies past
   the row cap), the nearest older post shown takes its place with its top at the ruler; the time comes from the saved
   post when the store still holds it, else from the read marker. With no older post shown, the oldest post shown takes
-  its place. With no time at all (neither the post nor a marker is known), the timeline opens at its newest post. A
+  its place. With no time at all (neither the post nor a marker is known), the timeline opens at its newest post. When
+  no post takes its place, as here or in an empty list, the saved position holds as under a fallback (below), or the
+  first post to come in would be saved and read at once; a touch on a list without a post ends no hold. A
   deletion that reaches the list before the restored post's row showed (a batch stored while the first page was read)
   moves the restore once the first page applied to the nearest older post that has a row (a post still waiting as a
   late insert has none), else the oldest post shown, and drops it only when no post has a row, so the restore never

@@ -10,16 +10,17 @@ extension HomeTimelineSource {
   /// the restored post until the user first touches or scrolls the list (`HomeRestore.anchor(in:offByOne:)` picks the
   /// post); the posts above the saved read marker are unread, and those in the saved unread range. When the saved post
   /// is not shown, the post taking its place is a fallback: until the user acts, the saved position stays the one
-  /// restored (`heldPosition`), so a relaunch before then tries the saved post again.
+  /// restored (`heldPosition`), so a relaunch before then tries the saved post again. So it does when no post can take
+  /// its place, as in an empty list: the first one to come in would otherwise be saved and read at once.
   public func restore(_ restore: HomeRestore) {
     if let marker = restore.marker { unread.setMarker(marker) }
     unread.setRange(restore.unreadRange)
     unread.placed(at: restore.through)
     partGaps(at: restore.through)
+    heldPosition = materializer.post(restore.saved.post) == nil ? restore.saved : nil
     guard let anchor = restore.anchor(in: materializer, offByOne: mutant == .restoreOffByOne) else { return }
     requestRestore(anchor, holdsPosition: true)
     restoreRequest = restore
-    heldPosition = materializer.post(restore.saved.post) == nil ? restore.saved : nil
   }
 
   /// A rebuilt or restarted timeline takes over the saved position the fallback of the one it replaces stands in for,
@@ -206,9 +207,10 @@ extension HomeTimelineSource {
   }
 
   /// The user acted (a touch, a scroll, the pill's tap, a gap row's tap): a fallback no longer stands in for the saved
-  /// position, and the reading position the list reported is read now.
+  /// position, and the reading position the list reported is read now. Not in a list without a post, as at a pull there:
+  /// nothing was read, and the first post to come in would take the saved place.
   func releaseHeldPosition() {
-    guard heldPosition != nil else { return }
+    guard heldPosition != nil, rows.contains(where: \.content.isPost) else { return }
     heldPosition = nil
     if let readingAnchor { read(readingAnchor) }
   }

@@ -150,6 +150,8 @@ struct TimelineSwitchTests {
     #expect(tabs.timelines.title == "Mine" && tabs.homeRuns == 1 && backend.syncs.count == 1)
     tabs.timelines.rename("a", to: "Yours")
     #expect(tabs.home.source === without, "a name makes no new list")
+    tabs.timelines.rename("a", to: "nsec1" + String(repeating: "q", count: 58))
+    #expect(tabs.timelines.title == "Yours", "a private key is no name")
   }
 
   // MARK: A hashtag

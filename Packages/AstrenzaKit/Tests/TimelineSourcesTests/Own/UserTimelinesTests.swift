@@ -7,12 +7,14 @@ import Testing
 @testable import TimelineSources
 
 struct UserTimelinesTests {
-  /// A later version stored a kind this one does not know: it is not shown, and nothing done here loses or moves it.
-  @Test func aKindOfALaterVersionIsKeptAndNotShown() throws {
+  /// A later version stored a kind or a condition this one does not know: it is not shown, as it would show what it is
+  /// meant to leave out, and nothing done here loses or moves it.
+  @Test func whatALaterVersionStoredIsKeptAndNotShown() throws {
     let stored = Data(
       #"""
-      {"shown":"b","timelines":[{"id":"a","kind":"posts","of":"home","shows":"media","name":"Cats",
-      "sound":{"on":true,"level":[1,2.5,null]}},{"id":"b","kind":"query","tags":["nostr"]},
+      {"shown":"b","timelines":[{"id":"a","kind":"posts","of":"home","shows":"media","name":"Cats"},
+      {"id":"b","kind":"query","tags":["nostr"]},
+      {"id":"e","kind":"posts","of":"home","shows":"media","quiet":{"on":true,"level":[1,2.5,null]}},
       {"id":"c","kind":"posts","of":"home","shows":"links"}]}
       """#.utf8)
     var timelines = try UserTimelines(stored: stored)
@@ -27,7 +29,8 @@ struct UserTimelinesTests {
       #"""
       {"shown":"d","timelines":[{"id":"c","kind":"posts","of":"home","shows":"links"},
       {"id":"b","kind":"query","tags":["nostr"]},
-      {"id":"a","kind":"posts","of":"home","shows":"media","name":"Dogs","sound":{"on":true,"level":[1,2.5,null]}},
+      {"id":"e","kind":"posts","of":"home","shows":"media","quiet":{"on":true,"level":[1,2.5,null]}},
+      {"id":"a","kind":"posts","of":"home","shows":"media","name":"Dogs"},
       {"id":"d","kind":"posts","of":"home","shows":"reposts"}]}
       """#.utf8)
     #expect(try written == JSONSerialization.jsonObject(with: expected) as? NSDictionary)
@@ -80,6 +83,7 @@ struct UserTimelinesTests {
     #""of":"hashtag","hashtag":"a","without":1"#, #""of":"hashtag","hashtag":"a","shows":"polls""#,
     #""of":"hashtag","hashtag":"a","languages":"ja""#, #""of":"hashtag""#, #""of":"person","person":"b""#,
     #""of":"list","shows":"media""#,
+    #""of":"hashtag","hashtag":"a","without":"\#(String(repeating: "word ", count: 51))and more""#,
   ])
   func aTimelineThatCannotBeReadIsNotShown(fields: String) throws {
     let stored = #"{"timelines":[{"id":"a","kind":"posts",\#(fields)}]}"#

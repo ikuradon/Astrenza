@@ -93,18 +93,22 @@ struct TimelineForm: View {
         .accessibilityIdentifier("timelines.shows")
       }
       Section {
-        KeylessField(name: "words", label: String(localized: "Contains"), prompt: prompt, text: $words)
+        wordsField("words", String(localized: "Contains"), $words)
       } header: {
         Text("Contains")
       } footer: {
         Text("All of these words. Capital letters make no difference, and a word may be part of a longer one.")
       }
       Section {
-        KeylessField(name: "without", label: String(localized: "Does not contain"), prompt: prompt, text: $without)
+        wordsField("without", String(localized: "Does not contain"), $without)
       } header: {
         Text("Does not contain")
       } footer: {
-        Text("None of these words.")
+        Text(
+          """
+          None of these words. A word is found as a muted one is: “art” does not leave out “start”. In Japanese, \
+          Chinese, Korean and Thai it is found anywhere.
+          """)
       }
       Section {
         NavigationLink {
@@ -127,7 +131,11 @@ struct TimelineForm: View {
           .accessibilityIdentifier("timelines.save")
       }
     }
-    .onDisappear { lookup?.cancel() }
+    // Also when the languages open over it.
+    .onDisappear {
+      lookup?.cancel()
+      lookup = nil
+    }
     .onChange(of: entry) { _, new in
       lookup?.cancel()
       (lookup, problem) = (nil, new.isEmpty ? problem : nil)
@@ -138,7 +146,12 @@ struct TimelineForm: View {
     }
   }
 
-  private var prompt: String { String(localized: "Words") }
+  private func wordsField(_ name: String, _ label: String, _ text: Binding<String>) -> some View {
+    FormField(
+      name: name, label: label, prompt: String(localized: "Words"), text: text,
+      problem: SearchWords.isTooLong(text.wrappedValue)
+        ? String(localized: "This is too long. Up to \(SearchWords.maximumLength) characters can be used.") : nil)
+  }
 
   @ViewBuilder private var sourceSection: some View {
     Section {
@@ -151,7 +164,7 @@ struct TimelineForm: View {
         .accessibilityIdentifier("timelines.origin")
         if origin != .home {
           HStack {
-            KeylessField(
+            FormField(
               name: origin.rawValue, label: origin.title, prompt: origin.prompt, text: $entry, isFocused: true
             )
             .id(origin)
@@ -184,9 +197,10 @@ struct TimelineForm: View {
     return hashtag
   }
 
-  /// There is something to show. Whom a person's entry names is told only by a tap.
+  /// There is something to show, and all that was typed counts. Whom a person's entry names is told only by a tap.
   private var isComplete: Bool {
-    switch origin {
+    guard !SearchWords.isTooLong(words), !SearchWords.isTooLong(without) else { return false }
+    return switch origin {
     case .home: !condition.isEmpty
     case .person: timeline != nil || !entry.allSatisfy(\.isWhitespace)
     case .hashtag: timeline != nil || hashtag != nil
@@ -225,7 +239,8 @@ struct TimelineForm: View {
           guard !Task.isCancelled else { return }
           problem = if case .lookup = error { EntryProblem(error).message } else { Self.namesNobody }
         }
-        lookup = nil
+        // A cancelled one is forgotten already, and there may be another by now.
+        if !Task.isCancelled { lookup = nil }
       }
     default: problem = Self.namesNobody
     }
@@ -250,45 +265,39 @@ extension TimelineOrigin {
   }
 }
 
-/// A field that keeps no private key: a text that is or could be one leaves it at once.
-private struct KeylessField: View {
+/// A line of text of the form.
+private struct FormField: View {
   /// Its identifier, after "timelines.".
   let name: String
   let label: String
   let prompt: String
   @Binding var text: String
+  /// Why the text cannot be used as it is.
+  var problem: String?
   /// The keyboard comes with it.
   var isFocused = false
-  /// Counts the keys taken out of the field: a new field forgets what the old one could undo to.
-  @State private var keysTaken = 0
-  @State private var tookKey = false
   @FocusState private var isTyping: Bool
 
   var body: some View {
     VStack(alignment: .leading, spacing: 8) {
-      TextField(prompt, text: $text)
-        .textInputAutocapitalization(.never)
-        .autocorrectionDisabled()
-        .submitLabel(.done)
-        .focused($isTyping)
-        .accessibilityLabel(Text(verbatim: label))
-        .accessibilityIdentifier("timelines.\(name)")
-        .id(keysTaken)
-      if tookKey {
-        Text("That could be a private key. It was taken out of the field and not kept. Never give it to anyone.")
+      // Above the field: below it the keyboard is.
+      if let problem {
+        Text(verbatim: problem)
           .font(.footnote)
           .foregroundStyle(.red)
-          .accessibilityIdentifier("timelines.keyRefused")
+          .accessibilityIdentifier("timelines.\(name).problem")
+      }
+      KeylessField(text: $text) {
+        TextField(prompt, text: $text)
+          .textInputAutocapitalization(.never)
+          .autocorrectionDisabled()
+          .submitLabel(.done)
+          .focused($isTyping)
+          .accessibilityLabel(Text(verbatim: label))
+          .accessibilityIdentifier("timelines.\(name)")
       }
     }
     .onAppear { if isFocused { isTyping = true } }
-    .onChange(of: text) { _, new in
-      if SearchTerm.refusesToKeep(new) {
-        (text, tookKey, keysTaken) = ("", true, keysTaken + 1)
-      } else if !new.isEmpty {
-        tookKey = false
-      }
-    }
   }
 }
 

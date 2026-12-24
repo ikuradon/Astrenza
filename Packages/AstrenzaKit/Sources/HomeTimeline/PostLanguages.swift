@@ -45,7 +45,8 @@ public final class PostLanguages: Sendable {
 }
 
 /// A text taken apart by its scripts. Some say their language alone; the rest is left to the guesser, each script's part
-/// on its own, so a post written in two languages has both.
+/// on its own, so a post written in two languages has both. A few letters of such a script among many others are a name
+/// or an ornament, as "の" is in Chinese: they do not speak for the rest.
 private struct WrittenText {
   /// Letters a part needs before a guess counts: the guess on a shorter one is sure of itself and wrong.
   private static let (fewestLetters, fewestHan) = (10, 6)
@@ -53,11 +54,14 @@ private struct WrittenText {
 
   /// The languages whose script is there.
   private var told: Set<String> = []
+  /// The letters of each such script, those that stand alone included.
+  private var letters: [String: Int] = [:]
   /// Letters of one script in a row, Chinese characters among kana included; `language` is `nil` for those alone.
   private var run: (language: String?, letters: Int) = (nil, 0)
   /// Text in Chinese characters, which Japanese writes too.
   private var han = Part()
-  /// Finished parts in the other scripts, and the one that is being read.
+  /// The text in all other scripts, its finished parts that are long enough, and the one that is being read.
+  private var allOthers = Part()
   private var others: [String] = []
   private var other = Part()
 
@@ -76,6 +80,7 @@ private struct WrittenText {
     endRun()
     if !han.text.isEmpty { han.text.append(" ") }
     if !other.text.isEmpty { other.text.append(" ") }
+    if !allOthers.text.isEmpty { allOthers.text.append(" ") }
   }
 
   private mutating func add(_ scalar: Unicode.Scalar) {
@@ -83,6 +88,7 @@ private struct WrittenText {
     case .of(let language):
       if run.language != language, run.language != nil || language != "ja" { endRun() }
       run = (language, run.letters + 1)
+      letters[language, default: 0] += 1
       endOther()
     case .han:
       if run.language != nil, run.language != "ja" { endRun() }
@@ -93,6 +99,7 @@ private struct WrittenText {
     case .other:
       endRun()
       if other.letters > 0 || scalar.properties.isAlphabetic { other.add(scalar) }
+      allOthers.add(scalar)
     }
   }
 
@@ -107,19 +114,33 @@ private struct WrittenText {
     other = Part()
   }
 
+  /// The script of `language` is a small part of the text. A Chinese character stands for more than a letter of an
+  /// alphabet does.
+  private func isRare(_ language: String) -> Bool {
+    let letters = letters[language, default: 0]
+    return letters * 5 < han.letters || letters * 10 < allOthers.letters
+  }
+
   mutating func languages(guesser: (any LanguageGuesser)?) -> Set<String> {
     endOther()
-    var found = told
-    guard let guesser else { return found }
-    var parts = others.isEmpty ? [] : [others.joined(separator: "\n")]
-    // Beside kana or Hangul they are Japanese or Korean.
-    if told.isDisjoint(with: ["ja", "ko"]), han.letters >= Self.fewestHan { parts.append(han.text) }
-    for part in parts {
-      guard let guess = guesser.guess(part), guess.confidence >= Self.surely else { continue }
-      // "zh-Hans" and "zh-Hant" are one language here.
-      found.insert(String(guess.language.prefix { $0 != "-" }))
+    guard let guesser else { return told }
+    let few = !told.isEmpty && told.allSatisfy(isRare)
+    var parts: [String] = []
+    if few {
+      if allOthers.letters >= Self.fewestLetters { parts.append(allOthers.text) }
+    } else if !others.isEmpty {
+      parts.append(others.joined(separator: "\n"))
     }
-    return found
+    // Beside kana or Hangul they are Japanese or Korean.
+    if few || told.isDisjoint(with: ["ja", "ko"]), han.letters >= Self.fewestHan { parts.append(han.text) }
+    let guessed = parts.compactMap { part -> String? in
+      guard let guess = guesser.guess(part), guess.confidence >= Self.surely else { return nil }
+      // "zh-Hans" and "zh-Hant" are one language here.
+      return String(guess.language.prefix { $0 != "-" })
+    }
+    // What most of it is in is not clear.
+    if few, guessed.isEmpty { return [] }
+    return told.union(guessed)
   }
 }
 

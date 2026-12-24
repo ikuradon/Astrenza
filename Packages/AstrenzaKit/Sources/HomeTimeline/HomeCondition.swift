@@ -19,7 +19,7 @@ public struct HomeCondition: Hashable, Sendable {
   public var sort: Sort
   /// The text has all of them, as the search on this device finds them.
   public var words: SearchWords?
-  /// The text has none of them.
+  /// The text has none of them, as a muted word is found.
   public var without: SearchWords?
   /// The post is in one of these languages (`PostLanguages`), or nobody can say in which it is. Empty: in any.
   public var languages: Set<String>
@@ -69,8 +69,8 @@ public struct HomeCondition: Hashable, Sendable {
     case .links: guard Self.mayHaveLink(post), NoteContent(event: post).hasLink else { return false }
     }
     if words != nil || without != nil {
-      let text = [FoldedText(post.content)]
-      guard words?.areIn(text) != false, without?.isAnyIn(text) != true else { return false }
+      let text = FoldedText(post.content)
+      guard words?.areIn([text]) != false, without?.isAnyIn(text) != true else { return false }
     }
     guard !languages.isEmpty else { return true }
     let found = known.languages(of: post)
