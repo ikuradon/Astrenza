@@ -27,6 +27,7 @@ struct SettingsView: View {
       ReadModeSection(model: model)
       mobileDataSection
       bootstrapSection
+      FoldingSection(model: model)
       if !model.problems.isEmpty {
         Section("Cannot save yet") {
           ForEach(model.problems, id: \.self) { problem in
@@ -41,8 +42,6 @@ struct SettingsView: View {
       Section {
         NavigationLink("Tabs") { TabOrderView(order: app.tabOrder) }
           .accessibilityIdentifier("settings.tabs")
-        NavigationLink("Mutes") { MutesView(writer: model.session.writer) }
-          .accessibilityIdentifier("settings.mutes")
         if model.session.writer.canWrite {
           NavigationLink("Picture server") { PictureServerView(writer: model.session.writer) }
             .accessibilityIdentifier("settings.pictureServer")

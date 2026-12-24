@@ -145,6 +145,7 @@ struct SyncSettingsTests {
     settings.mobileData = true
     settings.mode = .ownRelays
     settings.bootstrapRelays = ["wss://nos.lol", "wss://yabu.me"]
+    settings.spamFolding = .strong
     try store.save(settings, account: Self.account)
     #expect(try store.syncSettings(account: Self.account) == settings)
     #expect(try store.syncSettings(account: other) == SyncSettings())

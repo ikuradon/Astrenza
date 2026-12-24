@@ -70,8 +70,9 @@ extension MuteRules {
 /// the list to what the verdicts say (`settleMutes`). Between them a muted post that has a row stays accepted, so the
 /// bounds, the order and the rows agree; once its row is gone (`removalApplied(_:)`) it is one of the `hidden` ones.
 ///
-/// A post that looks like spam folds when the list takes it in, so a later copy folds itself and never the one that
-/// shows. A pull judges it again too: somebody followed meanwhile has their posts whole.
+/// A post that looks like spam folds when the list takes it in, so a later copy, or one more post of the same person,
+/// folds itself and never the one that shows. A pull judges it again too: somebody followed meanwhile has their posts
+/// whole, and other rules count from then on.
 extension HomeMaterializer {
   func isMuted(_ post: HomePost) -> Bool {
     guard post.id != alwaysShown else { return false }
@@ -130,10 +131,16 @@ extension HomeMaterializer {
   public mutating func learn(_ spam: [EventID: SpamSigns]) { self.spam.learn(spam) }
 
   /// How a post that nothing mutes shows.
-  private mutating func unmuted(_ id: EventID) -> HomeMute {
+  private mutating func unmuted(_ post: HomePost) -> HomeMute {
     // One that a mute takes out of the list is no post that another repeats.
-    let isHeld = spam.first(sayingTheSameAs: id).map { posts[$0] != nil && !removed.contains($0) && !leaves($0) }
-    return spam.reason(for: id, isFirstHeld: isHeld ?? false).map(HomeMute.folded) ?? .none
+    let isHeld = spam.first(sayingTheSameAs: post.id).map {
+      posts[$0] != nil && !removed.contains($0) && !leaves($0)
+    }
+    let near = spam.whole(near: post)
+    let gone = near.filter { removed.contains($0.id) || posts[$0.id].map(isMuted) ?? true }
+    spam.forget(gone, by: post.author)
+    let reason = spam.reason(for: post, isFirstHeld: isHeld ?? false, wholeNearby: near.count - gone.count)
+    return reason.map(HomeMute.folded) ?? .none
   }
 
   /// `post` as this list takes it: collapsed when it is muted, or `nil` where muted posts are left out; folded when it
@@ -142,7 +149,7 @@ extension HomeMaterializer {
     var post = post
     hidden[post.id] = nil
     guard isMuted(post) else {
-      post.mute = unmuted(post.id)
+      post.mute = unmuted(post)
       return post
     }
     guard collapsesMuted else {
@@ -196,8 +203,8 @@ extension HomeMaterializer {
     case (true, .folded): .collapsed
     // What a tap opened in a list without muted posts was folded as spam.
     case (true, .revealed) where !collapsesMuted: .dimmed
-    case (false, .dimmed), (false, .revealed): unmuted(post.id).isOneLine ? .revealed : .none
-    case (false, .collapsed) where !hasRow, (false, .folded) where !hasRow: unmuted(post.id)
+    case (false, .dimmed), (false, .revealed): unmuted(post).isOneLine ? .revealed : .none
+    case (false, .collapsed) where !hasRow, (false, .folded) where !hasRow: unmuted(post)
     default: post.mute
     }
   }
@@ -215,7 +222,7 @@ extension HomeMaterializer {
       }
       guard let before = posts[id] else { continue }
       var post = before
-      let settled = isMuted(post) ? .collapsed : unmuted(id)
+      let settled = isMuted(post) ? .collapsed : unmuted(post)
       if !settled.isOneLine || post.mute != .revealed { post.mute = settled }
       post = withMutedCards(post, drawn: nil)
       guard post != before else { continue }

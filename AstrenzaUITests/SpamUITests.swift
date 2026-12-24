@@ -47,22 +47,88 @@ final class SpamUITests: XCTestCase {
     }
   }
 
+  /// With "Strong" chosen in the settings, the sixth of many posts by one person is a line too.
+  @MainActor
+  func testStrongFoldsManyPostsByOnePerson() {
+    let app = launch()
+    chooseStrong(in: app, named: "spam-strong-settings")
+    open("stall", in: app)
+    XCTAssertTrue(post("Synthetic stall news, part 1.", in: app).waitForExistence(timeout: 5))
+    let line = folded("Many posts", in: app)
+    show(line, in: app)
+    XCTAssertTrue(post("part 6", in: app).exists)
+    XCTAssertFalse(post("part 7", in: app).exists)
+    attach(app, "spam-strong")
+    line.tap()
+    XCTAssertTrue(post("part 7", in: app).waitForExistence(timeout: 5))
+  }
+
+  @MainActor
+  func testStrongInTheDarkAndAtALargeTextSize() {
+    for (size, appearance, name) in [
+      (nil, XCUIDevice.Appearance.dark, "dark"), ("UICTContentSizeCategoryAccessibilityXL", .light, "XL"),
+    ] {
+      let app = launch(size: size, appearance: appearance)
+      chooseStrong(in: app, named: "spam-strong-settings-" + name)
+      open("stall", in: app)
+      show(folded("Many posts", in: app), in: app)
+      attach(app, "spam-strong-" + name)
+    }
+  }
+
+  @MainActor
+  private func chooseStrong(in app: XCUIApplication, named name: String) {
+    app.openSettings()
+    let picker = app.buttons["settings.spamFolding"]
+    show(picker, in: app)
+    picker.tap()
+    let strong = app.buttons["Strong"]
+    XCTAssertTrue(strong.waitForExistence(timeout: 5))
+    strong.tap()
+    attach(app, name)
+    let save = app.buttons["settings.save"]
+    save.tap()
+    XCTAssertTrue(save.wait(for: \.isEnabled, toEqual: false, timeout: 10))
+    app.closeSettings()
+  }
+
+  /// Scrolls up until the element is wholly above the tab bar.
+  @MainActor
+  private func show(_ element: XCUIElement, in app: XCUIApplication) {
+    let end = app.windows.firstMatch.frame.maxY - 100
+    for _ in 0..<20 where !(element.exists && element.isHittable && element.frame.maxY < end) {
+      app.swipeUp(velocity: .slow)
+    }
+    XCTAssertTrue(element.isHittable, "\(element) never showed")
+  }
+
   @MainActor
   private func openOffers(size: String? = nil, appearance: XCUIDevice.Appearance = .light) -> XCUIApplication {
+    let app = launch(size: size, appearance: appearance)
+    open("offers", in: app)
+    XCTAssertTrue(post("A synthetic lamp I built myself", in: app).waitForExistence(timeout: 5))
+    return app
+  }
+
+  @MainActor
+  private func launch(size: String? = nil, appearance: XCUIDevice.Appearance = .light) -> XCUIApplication {
     XCUIDevice.shared.appearance = appearance
     let app = XCUIApplication()
     app.launchArguments += ["-AstrenzaAccountFixture", "account"]
     if let size { app.launchArguments += ["-UIPreferredContentSizeCategoryName", size] }
     app.launch()
+    return app
+  }
+
+  @MainActor
+  private func open(_ hashtag: String, in app: XCUIApplication) {
     XCTAssertTrue(app.tabBars.buttons["Search"].waitForExistence(timeout: 10))
     app.tabBars.buttons["Search"].tap()
     let field = app.textFields["search.field"]
     XCTAssertTrue(field.waitForExistence(timeout: 5))
     field.tap()
-    field.typeText("#offers\n")
-    XCTAssertTrue(app.navigationBars["#offers"].waitForExistence(timeout: 5))
-    XCTAssertTrue(post("A synthetic lamp I built myself", in: app).waitForExistence(timeout: 5))
-    return app
+    field.typeText("#\(hashtag)\n")
+    XCTAssertTrue(app.navigationBars["#\(hashtag)"].waitForExistence(timeout: 5))
   }
 
   @MainActor
