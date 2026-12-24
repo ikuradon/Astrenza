@@ -81,6 +81,7 @@ row without a post to show (someone who only replies, on "Posts") the last row w
   pictures form a grid; from five on, the fourth tile says "+N".
 - Until a picture is there, its box shows it blurred, when the post brings that (a blurhash, NIP-92), else it is grey.
   Videos show theirs too. It changes no height, and under a content warning nothing of it shows.
+- After a relaunch, pictures and link cards that were seen before have their shape from the start.
 - A repost shows who reposted and when, then the original as a full post. Reposts of one post are not merged.
 - A quote is a card with its author, up to six lines of text and its media. A tap opens the quoted post's detail.
 - A content warning covers text and media until it is tapped.
@@ -101,6 +102,11 @@ says nothing about keys. The avatar is the middle of its picture, the planet and
 and rings are lost at this size. The colour also stands while the profile is on its way, and gives way to the planet
 once a relay answered that it has none; while nobody answers, it stays. On mobile data an avatar that waits for a tap
 keeps its colour under the icon, and one without a tap of its own shows the planet. Planets are kept in memory only.
+
+What the app read of linked pages, 1,000 of them, and the sizes of 2,000 pictures stay on the device, in a file for each
+account. It is in no backup, the system may delete it, and it goes with the account. A page is read again when its card
+is on screen a day later or more, on mobile data not at all. The card that shows keeps what it says; the next list has
+the new one. The size a list first learned of a picture counts for as long as the list is there, so no post grows twice.
 
 ### Post detail
 
@@ -145,7 +151,7 @@ behind "N more pinned" follows the profile and has no pull of its own.
 - Reads each person's posts from the relays they write to (outbox), 20 relays at most, 8 on mobile data.
 - Opens at once from what is stored, and looks for changed follows and relay lists in the background.
 - On mobile data, pictures not stored yet load on a tap. Until then their box shows what the post brings of them,
-  blurred, under the Load button.
+  blurred, under the Load button. A link whose page was read before has its card without a tap.
 - Tabs: Home, Mentions, Messages, Search, Profile, in the order the user gives them ("Tabs"). They are those of the
   account shown.
 - Settings are a sheet over the tabs, not a tab: an iPhone shows five. They open from the menu of the account's picture on

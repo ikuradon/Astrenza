@@ -117,6 +117,7 @@ struct AccountTabs: View {
     }
     .announcesTimelines(tabs.timelines) { tabs.showHome($0) }
     .onChange(of: scenePhase) { _, phase in
+      if phase == .background { Task { await tabs.session.keptLinks.save() } }
       guard phase == .active else { return }
       tabs.mentions.appBecameActive()
       tabs.messages.appBecameActive()

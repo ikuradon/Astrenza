@@ -11,6 +11,7 @@ import WalletCore
 @MainActor
 struct LiveAccountBackendTests {
   let directory = URL.temporaryDirectory.appending(path: "accounts-\(UUID().uuidString)", directoryHint: .isDirectory)
+  let caches = URL.temporaryDirectory.appending(path: "caches-\(UUID().uuidString)", directoryHint: .isDirectory)
   let suite = "LiveAccountBackendTests-\(UUID().uuidString)"
   let looked = FixtureData.key(3)
   let kept = FixtureData.key(4)
@@ -21,8 +22,8 @@ struct LiveAccountBackendTests {
 
   func backend() throws -> LiveAccountBackend {
     LiveAccountBackend(
-      defaults: try #require(UserDefaults(suiteName: suite)), directory: directory, keys: keys, wallets: wallets,
-      vaults: vaults)
+      defaults: try #require(UserDefaults(suiteName: suite)), directory: directory, caches: caches, keys: keys,
+      wallets: wallets, vaults: vaults)
   }
 
   func files() -> [String] {
@@ -32,7 +33,7 @@ struct LiveAccountBackendTests {
   func files(of account: PublicKey) -> [String] { files().filter { $0.hasPrefix(account.hex) } }
 
   func cleanUp() {
-    try? FileManager.default.removeItem(at: directory)
+    for folder in [directory, caches] { try? FileManager.default.removeItem(at: folder) }
     UserDefaults(suiteName: suite)?.removePersistentDomain(forName: suite)
   }
 

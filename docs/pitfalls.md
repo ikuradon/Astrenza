@@ -21,7 +21,7 @@ Every change that moves rows goes through the container's batches. The rules (de
   a box except as a declared layout change. Today the names of the people a text mentions (`HomeRowLayout.mentions`:
   text, not a fixed-size image as in the synthetic rows, which could not be a link; the short key stands in until the
   profile is stored), the link card (its page's preview, then its picture's size) and a single picture without `imeta
-  dim` (its picture's size once loaded, kept for the session, never read from the picture cache) size to what
+  dim` (its picture's first size once loaded, kept with the account, never read from the picture cache) size to what
   resolves; a picture with `dim`, a video and a grid keep the size the event gives at the first measure, media under a
   content warning stay under its one cover, and a quote card sizes to the note it draws (0002 "Quote cards"): one
   fixed line until the note is stored, then its author line, its text up to six lines, its media and the line of its

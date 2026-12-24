@@ -89,12 +89,13 @@ Today's derivations: `event_tag` and `deletion_target` (from the events), the sy
 derivation too: it is rebuilt by decrypting the stored event again.
 
 **Network caches are not state.** Picture bytes (`ImageCache`), NIP-05 badge verdicts and link previews
-(`ResolverMemory`) and NIP-11 documents (`RelayPool.information`) hold what was fetched from outside Nostr events.
-They can be dropped at any time and only change what a reserved box draws (a link page also the link card's layout,
-which the timeline keeps for its life once applied, a declared height change; or, for NIP-11, a hint the relay limits
-also learn from refusals); they never decide which posts a timeline holds or which relays are read. A network fact
-that does decide something (an author's NIP-05 relays, which feed routes) is written to the store. Whether this
-category is accepted (owner decision 2).
+(`ResolverMemory`), the link pages and picture sizes an account keeps for its next lists and launches (`HomeLinkMemory`,
+a file in the caches directory) and NIP-11 documents (`RelayPool.information`) hold what was fetched from outside Nostr
+events. They can be dropped at any time and only change what a reserved box draws (a link page and a picture's size also
+the layout of the card or the box, which the timeline keeps for its life once applied, a declared height change; or, for
+NIP-11, a hint the relay limits also learn from refusals); they never decide which posts a timeline holds or which
+relays are read. A network fact that does decide something (an author's NIP-05 relays, which feed routes) is written to
+the store. Whether this category is accepted (owner decision 2).
 
 **Why this prevents the projection failure.** Nothing besides the store records which posts a timeline holds or in
 which order. A deletion, a late event, a follow change or a mute is written once, to the store, and the next
@@ -449,8 +450,9 @@ Read on `main`, which includes the profile screen (the "Profiles" entry of 0002)
    list uses it; an author with none stored and outside that set counts as not yet known (bootstrap route until a
    complete run reaches it), never as having no list. Owner decision 6. Home's follows then come from the stored kind 3
    (item 1).
-4. **NIP-05 badge verdicts and link previews live in memory only** (`ResolverMemory`) and are lost on relaunch. They
-   only draw, so they stay network caches (owner decision 2).
+4. **NIP-05 badge verdicts live in memory only** (`ResolverMemory`) and are lost on relaunch. They only draw, so they
+   stay network caches (owner decision 2). Link pages and picture sizes are network caches too, but they size rows, so
+   the account keeps them in a file beside the picture cache, outside the store (0002, "Link previews").
 5. **Quotes and repost targets are read by id** (decision 0002, "Resolvers", by-id reads). A card whose note is not
    stored asks for it by id with the relay hints of the events that reference it, beside the query layer on sessions
    within the socket cap, and the note reaches the card from the store; a read by id records no coverage. Still read

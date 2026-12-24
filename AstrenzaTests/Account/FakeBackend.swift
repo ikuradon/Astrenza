@@ -100,6 +100,9 @@ final class FakeBackend: AccountBackend {
   let pictures = FixturePictures(name: "FakeBackend-\(UUID().uuidString)")
   func pictures(for account: PublicKey) throws -> PostPictures { try pictures.pictures(of: account) }
 
+  var linkFile: LinkMemoryFile?
+  func linkFile(for account: PublicKey) -> LinkMemoryFile? { linkFile }
+
   /// The store and the vaults of the accounts' messages.
   var messageStore: GRDBStore?
   let vaults = InMemoryVaultStore()

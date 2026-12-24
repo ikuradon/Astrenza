@@ -1,11 +1,13 @@
+import Foundation
+import HomeTimeline
 import ResolverCore
 
-/// The link pages read and the pictures' sizes learned while an account is shown (link preview and media pictures), for
-/// every list of it (decision 0002, "Link previews" and "Content-sized rows"): a list built later (a profile, Home
-/// rebuilt after a discovery swap) starts from them, so its cards and its single pictures without `imeta dim` have
-/// their forms and aspects in their first measure instead of growing again, and a picture another list loaded first
-/// still sizes its box. Memory only, like the picture cache, and no timeline state: it holds what the resolvers
-/// brought, as they brought it, the oldest out past the capacity of each kind.
+/// The link pages read and the pictures' sizes learned for an account (link preview and media pictures), for every list
+/// of it (decision 0002, "Link previews" and "Content-sized rows"): a list built later (a profile, Home rebuilt after a
+/// discovery swap or opened by the next launch) starts from them, so its cards and its single pictures without `imeta
+/// dim` have their forms and aspects in their first measure instead of growing again, and a picture another list loaded
+/// first still sizes its box. No timeline state: a cache like the picture cache, which holds what the resolvers brought,
+/// the oldest out past the capacity of each kind. The app keeps a copy of it on the disk (`Kept`).
 @MainActor
 public final class HomeLinkMemory {
   /// A page keeps at most a title and a description of 300 characters and an image URL of 2 KiB.
@@ -15,27 +17,61 @@ public final class HomeLinkMemory {
   /// A size of a picture whose URL is longer is not kept: a page names no longer image URL
   /// (`LinkPreview.maximumImageURLLength`), and a post's media URL may be any length.
   nonisolated static let maximumURLLength = LinkPreview.maximumImageURLLength
+  /// After a day a page is read again once its card is on screen: titles and pictures do change, though seldom.
+  nonisolated static let secondsUntilOld: Int64 = 86_400
 
-  private var pages = Remembered<LinkPreview?>(capacity: capacity)
+  private var pages = Remembered<Page>(capacity: capacity)
   private var sizes = Remembered<PictureSize>(capacity: sizeCapacity)
+  private let now: () -> Int64
+  /// Hears that it learned something.
+  public var changed: (@MainActor () -> Void)?
 
-  public init() {}
+  private struct Page {
+    let preview: LinkPreview?
+    /// In Unix seconds.
+    let readAt: Int64
+  }
 
-  /// Keeps the pages and picture sizes among `results`.
+  public init(now: @escaping () -> Int64 = { Int64(Date().timeIntervalSince1970) }) {
+    self.now = now
+  }
+
+  /// Keeps the pages and picture sizes among `results`. The newest counts: a list keeps the one it started with
+  /// (`HomeMaterializer.apply(_:)`), the next one starts with what is true now.
   func record(_ results: [ResolveResult]) {
+    var learned = false
     for result in results {
       switch result {
-      case .preview(let url, let preview): pages.set(url, preview)
-      case .pictureSize(let url, let size) where url.utf8.count <= Self.maximumURLLength: sizes.set(url, size)
+      case .preview(let url, let preview):
+        if let known = pages[url], known.preview == preview, !isOld(known) { continue }
+        pages.set(url, Page(preview: preview, readAt: now()))
+      case .pictureSize(let url, let size) where url.utf8.count <= Self.maximumURLLength && sizes[url] != size:
+        sizes.set(url, size)
       default: continue
       }
+      learned = true
     }
+    if learned { changed?() }
   }
 
   /// What it holds, as the results that brought it: the pages, then the sizes, each in the order learned.
   var known: [ResolveResult] {
-    pages.entries.map { .preview($0.key, $0.value) } + sizes.entries.map { .pictureSize($0.key, $0.value) }
+    pages.entries.map { .preview($0.key, $0.value.preview) } + sizes.entries.map { .pictureSize($0.key, $0.value) }
   }
+
+  /// The jobs that read again the pages these posts' cards show, of those read too long ago. What they bring changes no
+  /// card of this list.
+  func pagesToReadAgain(for posts: [HomePost]) -> [ResolveJob] {
+    posts.map { $0.repostedPost ?? $0 }.compactMap { post in
+      guard !post.isCovered, post.mute == .none || post.mute == .revealed, let link = post.link, let page = pages[link],
+        isOld(page)
+      else { return nil }
+      return .preview(link)
+    }
+  }
+
+  /// Also one from the future: the device's clock was wrong then or is now.
+  private func isOld(_ page: Page) -> Bool { !(0..<Self.secondsUntilOld).contains(now() - page.readAt) }
 
   /// Values by URL in the order first learned; a newer value replaces an older one in place.
   private struct Remembered<Value> {
@@ -45,6 +81,8 @@ public final class HomeLinkMemory {
 
     init(capacity: Int) { self.capacity = capacity }
 
+    subscript(url: String) -> Value? { values[url] }
+
     mutating func set(_ url: String, _ value: Value) {
       if values.updateValue(value, forKey: url) == nil { order.append(url) }
       if order.count > capacity { values[order.removeFirst()] = nil }
@@ -52,4 +90,63 @@ public final class HomeLinkMemory {
 
     var entries: [(key: String, value: Value)] { order.compactMap { url in values[url].map { (url, $0) } } }
   }
+}
+
+// MARK: On the disk
+
+extension HomeLinkMemory {
+  /// What is kept of it for the next launch.
+  public struct Kept: Codable, Sendable {
+    /// A file of another version is not read.
+    static let currentVersion = 1
+    /// A page whose URL and texts together are longer is left out: a character can be any number of bytes, and the file
+    /// is read at every launch.
+    static let maximumPageLength = 8_192
+
+    fileprivate var version = currentVersion
+    fileprivate var pages: [KeptPage]
+    fileprivate var sizes: [KeptSize]
+  }
+
+  public var kept: Kept {
+    let pages = pages.entries.map { url, page in
+      KeptPage(
+        url: url, title: page.preview?.title, description: page.preview?.description, image: page.preview?.image,
+        width: page.preview?.imageSize?.width, height: page.preview?.imageSize?.height, readAt: page.readAt)
+    }
+    return Kept(
+      pages: pages.filter { $0.length <= Kept.maximumPageLength },
+      sizes: sizes.entries.map { KeptSize(url: $0.key, width: $0.value.width, height: $0.value.height) })
+  }
+
+  /// Takes what an earlier launch kept, unless it learned something already.
+  public func restore(_ kept: Kept) {
+    guard kept.version == Kept.currentVersion, pages.entries.isEmpty, sizes.entries.isEmpty else { return }
+    for page in kept.pages {
+      let size = page.width.flatMap { width in page.height.flatMap { PictureSize(width: width, height: $0) } }
+      let preview = LinkPreview(title: page.title, description: page.description, image: page.image, imageSize: size)
+      pages.set(page.url, Page(preview: preview.isEmpty ? nil : preview, readAt: page.readAt))
+    }
+    for size in kept.sizes {
+      if let known = PictureSize(width: size.width, height: size.height) { sizes.set(size.url, known) }
+    }
+  }
+}
+
+private struct KeptPage: Codable {
+  let url: String
+  let title: String?
+  let description: String?
+  let image: String?
+  let width: Int?
+  let height: Int?
+  let readAt: Int64
+
+  var length: Int { [url, title, description, image].reduce(0) { $0 + ($1?.utf8.count ?? 0) } }
+}
+
+private struct KeptSize: Codable {
+  let url: String
+  let width: Int
+  let height: Int
 }

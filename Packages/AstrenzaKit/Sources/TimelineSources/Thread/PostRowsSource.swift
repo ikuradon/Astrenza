@@ -133,7 +133,8 @@ public class PostRowsSource {
     let posts = drawn.filter(onScreen.contains).compactMap(post)
     let jobs = requests.jobs(
       visible: posts, ahead: [], ready: pictureReady, loadable: HomeTimelineSource.isLoadable)
+    let again = links?.pagesToReadAgain(for: posts) ?? []
     resolverFeed.send(
-      .window(visible: jobs.visible + otherJobs, ahead: []), noteHints: HomeTimelineSource.noteHints(of: posts))
+      .window(visible: jobs.visible + otherJobs + again, ahead: []), noteHints: HomeTimelineSource.noteHints(of: posts))
   }
 }

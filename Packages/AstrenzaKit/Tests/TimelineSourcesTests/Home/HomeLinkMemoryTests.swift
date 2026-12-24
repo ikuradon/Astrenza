@@ -1,3 +1,6 @@
+import Foundation
+import HomeTimeline
+import NostrKit
 import ResolverCore
 import Testing
 
@@ -39,5 +42,117 @@ struct HomeLinkMemoryTests {
     let short = "https://media.example.com/a.jpg"
     links.record([.pictureSize(long, size), .pictureSize(short, size)])
     #expect(links.known == [.pictureSize(short, size)])
+  }
+}
+
+/// What a launch knows from the ones before (docs/spec.md, "A post in a list").
+@MainActor @Suite(.hangCap)
+struct HomeLinkMemoryRelaunchTests {
+  typealias Fix = HomeFixtures
+  let alice = Fix.key(1)
+  let page = "https://example.com/page"
+  let photo = "https://media.example.com/a.jpg"
+
+  /// The device's clock.
+  private final class Clock {
+    var now: Int64 = 1_800_000_000
+  }
+
+  private func memory(_ clock: Clock) -> HomeLinkMemory { HomeLinkMemory { clock.now } }
+
+  /// As the next launch reads what this one wrote.
+  private func relaunched(_ links: HomeLinkMemory, _ clock: Clock) throws -> HomeLinkMemory {
+    let next = memory(clock)
+    next.restore(try JSONDecoder().decode(HomeLinkMemory.Kept.self, from: JSONEncoder().encode(links.kept)))
+    return next
+  }
+
+  private func makeSource(_ posts: [Event], _ links: HomeLinkMemory) -> (HomeTimelineSource, SourceBatchRecorder) {
+    let source = HomeTimelineSource(authors: [alice])
+    source.links = links
+    let recorder = SourceBatchRecorder()
+    source.addApplyObserver { recorder.batches.append($0) }
+    source.start(posts, context: [Fix.profile(alice, 1, name: "Alice")], cut: false)
+    recorder.tick(source)
+    return (source, recorder)
+  }
+
+  private func layout(_ source: HomeTimelineSource, _ event: Event) -> HomeRowLayout? {
+    guard case .post(let post)? = source.row(HomeTimelineSource.rowID(event.id))?.content else { return nil }
+    return HomeTimelineSource.layout(of: post)
+  }
+
+  @Test func aRelaunchMeasuresAKnownPictureAndCardAtTheirShape() throws {
+    let clock = Clock()
+    let (og, bare) = ("https://img.example.com/og.png", "https://example.com/bare")
+    let posts = [
+      Fix.event(alice, 100, content: "see \(page)"), Fix.event(alice, 90, content: photo),
+      Fix.event(alice, 80, content: "see \(bare)"),
+    ]
+    let learned: [ResolveResult] = [
+      .preview(page, LinkPreview(title: "T", image: og)), .preview(bare, nil),
+      .pictureSize(og, try #require(PictureSize(width: 400, height: 200))),
+      .pictureSize(photo, try #require(PictureSize(width: 400, height: 300))),
+    ]
+    let links = memory(clock)
+    links.record(learned)
+    let next = try relaunched(links, clock)
+    #expect(next.known == links.known)
+    let (source, recorder) = makeSource(posts, next)
+    #expect(layout(source, posts[0])?.link == .large(aspect: 200, title: "T", description: nil))
+    #expect(layout(source, posts[1])?.media == .single(aspect: 133))
+    #expect(layout(source, posts[2])?.link == .plain)
+    source.receive(resolved: learned)
+    recorder.tick(source)
+    #expect(recorder.batches.allSatisfy { $0.heightChanges.isEmpty })
+    // What another version of the app wrote is not read.
+    let other = try JSONDecoder().decode(
+      HomeLinkMemory.Kept.self,
+      from: Data(#"{"version":99,"pages":[],"sizes":[{"url":"\#(photo)","width":2,"height":1}]}"#.utf8))
+    let empty = memory(clock)
+    empty.restore(other)
+    #expect(empty.known.isEmpty)
+  }
+
+  /// After a day a page on screen is read again: the card that shows stays, the next list has the new one.
+  @Test func anOldPageIsReadAgainWithoutChangingItsCard() throws {
+    let clock = Clock()
+    let post = Fix.event(alice, 100, content: "see \(page)")
+    let first = memory(clock)
+    first.record([.preview(page, LinkPreview(title: "Before", image: nil))])
+    clock.now += HomeLinkMemory.secondsUntilOld - 1
+    #expect(try wanted(post, relaunched(first, clock)).isEmpty)
+    clock.now += 1
+    let links = try relaunched(first, clock)
+    let (source, recorder) = makeSource([post], links)
+    #expect(wanted(post, links) == [.preview(page)])
+    let before = HomeLinkCardLayout.compact(title: "Before", description: nil)
+    #expect(layout(source, post)?.link == before)
+    source.receive(resolved: [.preview(page, LinkPreview(title: "After", image: nil))])
+    recorder.tick(source)
+    #expect(layout(source, post)?.link == before && recorder.batches.allSatisfy { $0.heightChanges.isEmpty })
+    #expect(wanted(post, links).isEmpty, "it is asked for on and on")
+    #expect(layout(makeSource([post], links).0, post)?.link == .compact(title: "After", description: nil))
+  }
+
+  /// What a list with `post` on screen asks its resolvers for.
+  private func wanted(_ post: Event, _ links: HomeLinkMemory) -> [ResolveJob] {
+    let (source, recorder) = makeSource([post], links)
+    let hold = FakeHold()
+    hold.window = TimelineResolveWindow(visible: [HomeTimelineSource.rowID(post.id)], ahead: [])
+    source.growthHold = hold
+    let feed = WindowFeed()
+    source.resolverFeed = feed
+    recorder.tick(source)
+    return feed.wanted
+  }
+}
+
+@MainActor
+private final class WindowFeed: HomeResolverFeed {
+  var wanted: [ResolveJob] = []
+  func send(_ input: ResolveScheduler.Input) { send(input, noteHints: [:]) }
+  func send(_ input: ResolveScheduler.Input, noteHints: [EventID: NoteHints]) {
+    if case .window(let visible, let ahead) = input { wanted = visible + ahead }
   }
 }
