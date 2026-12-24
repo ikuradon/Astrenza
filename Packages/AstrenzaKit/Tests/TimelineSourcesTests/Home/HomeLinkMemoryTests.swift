@@ -67,19 +67,25 @@ struct HomeLinkMemoryRelaunchTests {
     return next
   }
 
-  private func makeSource(_ posts: [Event], _ links: HomeLinkMemory) -> (HomeTimelineSource, SourceBatchRecorder) {
+  private func makeSource(
+    _ posts: [Event], _ links: HomeLinkMemory, profile: Event? = nil
+  ) -> (HomeTimelineSource, SourceBatchRecorder) {
     let source = HomeTimelineSource(authors: [alice])
     source.links = links
     let recorder = SourceBatchRecorder()
     source.addApplyObserver { recorder.batches.append($0) }
-    source.start(posts, context: [Fix.profile(alice, 1, name: "Alice")], cut: false)
+    source.start(posts, context: [profile ?? Fix.profile(alice, 1, name: "Alice")], cut: false)
     recorder.tick(source)
     return (source, recorder)
   }
 
-  private func layout(_ source: HomeTimelineSource, _ event: Event) -> HomeRowLayout? {
+  private func shown(_ source: HomeTimelineSource, _ event: Event) -> HomePost? {
     guard case .post(let post)? = source.row(HomeTimelineSource.rowID(event.id))?.content else { return nil }
-    return HomeTimelineSource.layout(of: post)
+    return post
+  }
+
+  private func layout(_ source: HomeTimelineSource, _ event: Event) -> HomeRowLayout? {
+    shown(source, event).map(HomeTimelineSource.layout)
   }
 
   @Test func aRelaunchMeasuresAKnownPictureAndCardAtTheirShape() throws {
@@ -166,6 +172,53 @@ struct HomeLinkMemoryRelaunchTests {
     #expect(wanted(post, links).isEmpty, "it is asked for on and on")
   }
 
+  /// The next launch shows at once what an address's server said, and asks again after a week, or after a day when the
+  /// address pointed elsewhere. What it says then changes the mark and no height.
+  @Test(arguments: [(NIP05Verdict.verified, Int64(7 * 86_400)), (.notVerified, 86_400)])
+  func aRelaunchKnowsWhereAnAddressPoints(verdict: NIP05Verdict, lasts: Int64) throws {
+    let clock = Clock()
+    let post = Fix.event(alice, 100, content: "hello")
+    let address = try #require(NIP05Address("alice@example.com"))
+    let profile = Fix.event(alice, 1, kind: 0, content: #"{"name":"Alice","nip05":"alice@example.com"}"#)
+    let check = ResolveJob.nip05(alice, address: address)
+    let first = memory(clock)
+    #expect(window(post, first, profile: profile).wanted == [check])
+    first.record([.nip05(alice, address, verdict)])
+    clock.now += lasts - 1
+    let links = try relaunched(first, clock)
+    #expect(window(post, links, profile: profile).wanted.isEmpty)
+    let (source, recorder) = makeSource([post], links, profile: profile)
+    #expect(shown(source, post)?.resolved.nip05 == verdict)
+    var stored = ProfileHeader(author: alice)
+    _ = stored.ingest([profile])
+    let header = HomeTimelineSource(profile: stored, tab: .posts)
+    header.links = links
+    header.start([post], context: [profile], cut: false)
+    SourceBatchRecorder().tick(header)
+    guard case .profileHeader(let row)? = header.row(ProfileListState.headerRowID)?.content else {
+      Issue.record("no header")
+      return
+    }
+    #expect(row.header.nip05 == verdict)
+
+    clock.now += 1
+    #expect(window(post, links, profile: profile).wanted == [check])
+    let other = verdict == .verified ? NIP05Verdict.notVerified : .verified
+    source.receive(resolved: [.nip05(alice, address, other)])
+    recorder.tick(source)
+    #expect(shown(source, post)?.resolved.nip05 == other)
+    #expect(recorder.batches.allSatisfy { $0.heightChanges.isEmpty })
+    #expect(window(post, links, profile: profile).wanted.isEmpty, "it is asked for on and on")
+  }
+
+  /// A file of a version without addresses keeps its pages.
+  @Test func aFileWithoutAddressesIsStillRead() throws {
+    let file = #"{"version":1,"pages":[{"url":"\#(page)","title":"T","readAt":1}],"sizes":[]}"#
+    let links = memory(Clock())
+    links.restore(try JSONDecoder().decode(HomeLinkMemory.Kept.self, from: Data(file.utf8)))
+    #expect(links.known == [.preview(page, LinkPreview(title: "T", image: nil))])
+  }
+
   /// A damaged file can say any time: the page counts as old, and the app does not crash at every launch.
   @Test func aPageReadAtAnImpossibleTimeIsOld() throws {
     let file = #"{"version":1,"pages":[{"url":"\#(page)","title":"T","readAt":\#(Int64.min)}],"sizes":[]}"#
@@ -177,8 +230,8 @@ struct HomeLinkMemoryRelaunchTests {
   /// What a list with `post` on screen asks its resolvers for.
   private func wanted(_ post: Event, _ links: HomeLinkMemory) -> [ResolveJob] { window(post, links).wanted }
 
-  private func window(_ post: Event, _ links: HomeLinkMemory) -> WindowFeed {
-    let (source, recorder) = makeSource([post], links)
+  private func window(_ post: Event, _ links: HomeLinkMemory, profile: Event? = nil) -> WindowFeed {
+    let (source, recorder) = makeSource([post], links, profile: profile)
     let hold = FakeHold()
     hold.window = TimelineResolveWindow(visible: [HomeTimelineSource.rowID(post.id)], ahead: [])
     source.growthHold = hold

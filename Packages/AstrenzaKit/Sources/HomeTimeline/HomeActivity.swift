@@ -89,7 +89,7 @@ extension HomePost {
 
   /// The row's jobs: who did it, the emoji, and the account's post, or what its text in the card still needs.
   func activityJobs(_ wanted: (String, ImageUse) -> ResolveJob?) -> [ResolveJob] {
-    var jobs = profileJobs(wanted, badge: false)
+    var jobs = profileJobs(wanted, address: false)
     if let url = activityEmojiURL, let job = wanted(url, .emoji) { jobs.append(job) }
     guard let card, card.state != .muted else { return jobs }
     guard card.note != nil else { return jobs + [.note(card.id)] }

@@ -9,7 +9,7 @@ struct NIP05Tests {
     #expect(address.name == "alice_1.x-y" && address.domain == "example.com")
     #expect(address.documentPath == "/.well-known/nostr.json?name=alice_1.x-y")
     let bare = try #require(NIP05Address("example.com"))
-    #expect(bare.name == "_" && bare.description == "_@example.com")
+    #expect(bare.name == "_" && bare.description == "_@example.com" && bare.shown == "example.com")
   }
 
   @Test(arguments: [

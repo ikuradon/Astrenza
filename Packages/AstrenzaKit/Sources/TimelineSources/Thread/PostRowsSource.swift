@@ -127,7 +127,7 @@ public class PostRowsSource {
     windowChanged()
   }
 
-  /// What the resolvers brought: a badge, a picture, a link's page, or how a card's lookup ended.
+  /// What the resolvers brought: an address's check, a picture, a link's page, or how a card's lookup ended.
   public func receive(resolved results: [ResolveResult]) {
     requests.received(results)
     links?.record(results)
@@ -151,7 +151,7 @@ public class PostRowsSource {
     let ahead = near.compactMap(post)
     let jobs = requests.jobs(
       visible: posts, ahead: ahead, ready: pictureReady, loadable: HomeTimelineSource.isLoadable)
-    let again = links?.pagesToReadAgain(for: posts) ?? []
+    let again = links?.jobsToAskAgain(for: posts) ?? []
     resolverFeed.send(
       .window(visible: jobs.visible + otherJobs + again, ahead: jobs.ahead),
       noteHints: HomeTimelineSource.noteHints(of: posts + ahead),

@@ -214,7 +214,7 @@ struct NIP05CheckTests {
     {
       #expect(NIP05Check.verdict(for: Self.author, .failure(error)) == .notVerified, "\(error)")
     }
-    for error in [NIP05LookupError.network, .timedOut, .status(500)] {
+    for error in [NIP05LookupError.network, .timedOut, .status(500), .status(403)] {
       #expect(NIP05Check.verdict(for: Self.author, .failure(error)) == nil, "\(error)")
     }
   }

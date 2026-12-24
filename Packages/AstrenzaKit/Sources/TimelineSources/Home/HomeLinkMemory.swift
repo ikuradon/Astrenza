@@ -1,12 +1,14 @@
 import Foundation
 import HomeTimeline
+import NostrKit
 import ResolverCore
 
 /// The link pages read for an account and what was learned of pictures, their sizes and blurhashes (link preview and
 /// media pictures), for every list of it (decision 0002, "Link previews" and "Content-sized rows"): a list built later (a
 /// profile, Home rebuilt after a discovery swap or opened by the next launch) starts from them, so its cards and its
 /// single pictures without `imeta dim` have their forms and aspects in their first measure instead of growing again, and
-/// a picture another list loaded first still sizes its box. No timeline state: a cache like the picture cache, which
+/// a picture another list loaded first still sizes its box. So are the answers to whether a NIP-05 address names its
+/// writer's key, for the mark beside it. No timeline state: a cache like the picture cache, which
 /// holds what the resolvers brought, the oldest out past the capacity of each kind. The app keeps a copy of it on the
 /// disk (`Kept`).
 @MainActor
@@ -20,9 +22,14 @@ public final class HomeLinkMemory {
   nonisolated static let maximumURLLength = LinkPreview.maximumImageURLLength
   /// After a day a page is read again once its card is on screen: titles and pictures do change, though seldom.
   nonisolated static let secondsUntilOld: Int64 = 86_400
+  /// One for each writer with an address, and small.
+  nonisolated static let addressCapacity = 2_000
+  /// An address that names its writer seldom stops to; one that does not may only be new.
+  nonisolated static let secondsUntilAskedAgain: [NIP05Verdict: Int64] = [.verified: 7 * 86_400, .notVerified: 86_400]
 
   private var pages = Remembered<Page>(capacity: capacity)
   private var pictures = Remembered<PictureFacts>(capacity: sizeCapacity)
+  private var addresses = Remembered<Address>(capacity: addressCapacity)
   private let now: () -> Int64
   /// Hears that it learned something.
   public var changed: (@MainActor () -> Void)?
@@ -31,6 +38,17 @@ public final class HomeLinkMemory {
     let preview: LinkPreview?
     /// In Unix seconds.
     let readAt: Int64
+  }
+
+  private struct Address {
+    let author: PublicKey
+    let address: NIP05Address
+    let verdict: NIP05Verdict
+    /// In Unix seconds.
+    let askedAt: Int64
+
+    var key: String { Self.key(author, address) }
+    static func key(_ author: PublicKey, _ address: NIP05Address) -> String { "\(author.hex) \(address)" }
   }
 
   public init(now: @escaping () -> Int64 = { Int64(Date().timeIntervalSince1970) }) {
@@ -52,6 +70,11 @@ public final class HomeLinkMemory {
         learned = true
       case .pictureSize(let url, let size): learned = learn([url: PictureFacts(size: size)]) || learned
       case .facts(let facts): learned = learn(facts) || learned
+      case .nip05(let author, let address, let verdict):
+        let answer = Address(author: author, address: address, verdict: verdict, askedAt: now())
+        if let known = addresses[answer.key], known.verdict == verdict, !isOld(known) { continue }
+        addresses.set(answer.key, answer)
+        learned = true
       default: continue
       }
     }
@@ -71,17 +94,35 @@ public final class HomeLinkMemory {
     return learned
   }
 
-  /// What it holds, as the results that brought it: the pages, then the pictures, each in the order learned.
+  /// What it holds, as the results that brought it: the pages, the pictures, then the addresses, each in the order
+  /// learned.
   var known: [ResolveResult] {
     pages.entries.map { .preview($0.key, $0.value.preview) }
       + pictures.entries.map { url, facts in
         facts.blurhash == nil ? .pictureSize(url, facts.size) : .facts([url: facts])
       }
+      + addresses.entries.map { .nip05($0.value.author, $0.value.address, $0.value.verdict) }
+  }
+
+  /// The jobs that ask again what was learned too long ago of what these posts show.
+  func jobsToAskAgain(for posts: [HomePost]) -> [ResolveJob] {
+    pagesToReadAgain(for: posts)
+      + posts.map { $0.repostedPost ?? $0 }.compactMap { post in
+        // Only a row that shows the address asks for it (`HomePost.resolveJobs`).
+        guard post.activity == nil, post.mute == .none || post.mute == .revealed else { return nil }
+        return post.profile?.nip05.flatMap { addressToAskAgain(post.author, $0) }
+      }
+  }
+
+  /// The job that asks `address` again, once its answer is old. Until the new one is there, the old one shows.
+  func addressToAskAgain(_ author: PublicKey, _ address: NIP05Address) -> ResolveJob? {
+    guard let known = addresses[Address.key(author, address)], isOld(known) else { return nil }
+    return .nip05(author, address: address)
   }
 
   /// The jobs that read again the pages these posts' cards show, of those read too long ago. What they bring changes no
   /// card of this list.
-  func pagesToReadAgain(for posts: [HomePost]) -> [ResolveJob] {
+  private func pagesToReadAgain(for posts: [HomePost]) -> [ResolveJob] {
     posts.map { $0.repostedPost ?? $0 }.compactMap { post in
       guard !post.isCovered, post.mute == .none || post.mute == .revealed, let link = post.link, let page = pages[link],
         isOld(page)
@@ -90,10 +131,16 @@ public final class HomeLinkMemory {
     }
   }
 
+  private func isOld(_ page: Page) -> Bool { isOld(page.readAt, after: Self.secondsUntilOld) }
+
+  private func isOld(_ address: Address) -> Bool {
+    isOld(address.askedAt, after: Self.secondsUntilAskedAgain[address.verdict] ?? 0)
+  }
+
   /// Also one from the future: the device's clock was wrong then or is now. A damaged file can say any time.
-  private func isOld(_ page: Page) -> Bool {
-    let (age, overflow) = now().subtractingReportingOverflow(page.readAt)
-    return overflow || !(0..<Self.secondsUntilOld).contains(age)
+  private func isOld(_ learnedAt: Int64, after seconds: Int64) -> Bool {
+    let (age, overflow) = now().subtractingReportingOverflow(learnedAt)
+    return overflow || !(0..<seconds).contains(age)
   }
 
   /// Values by URL in the order first learned; a newer value replaces an older one in place.
@@ -129,6 +176,8 @@ extension HomeLinkMemory {
     fileprivate var version = currentVersion
     fileprivate var pages: [KeptPage]
     fileprivate var sizes: [KeptSize]
+    /// A file written before there were any has none.
+    fileprivate var addresses: [KeptAddress]?
   }
 
   public var kept: Kept {
@@ -142,12 +191,19 @@ extension HomeLinkMemory {
       pages: pages.filter { $0.length <= Kept.maximumPageLength },
       sizes: pictures.entries.map { url, facts in
         KeptSize(url: url, width: facts.size.width, height: facts.size.height, blurhash: facts.blurhash?.text)
+      },
+      addresses: addresses.entries.map { _, known in
+        KeptAddress(
+          author: known.author.hex, address: "\(known.address)", isNamed: known.verdict == .verified,
+          askedAt: known.askedAt)
       })
   }
 
   /// Takes what an earlier launch kept, unless it learned something already.
   public func restore(_ kept: Kept) {
-    guard kept.version == Kept.currentVersion, pages.entries.isEmpty, pictures.entries.isEmpty else { return }
+    guard kept.version == Kept.currentVersion, pages.entries.isEmpty, pictures.entries.isEmpty,
+      addresses.entries.isEmpty
+    else { return }
     for page in kept.pages {
       let size = page.width.flatMap { width in page.height.flatMap { PictureSize(width: width, height: $0) } }
       let preview = LinkPreview(
@@ -158,6 +214,12 @@ extension HomeLinkMemory {
     for size in kept.sizes {
       guard let known = PictureSize(width: size.width, height: size.height) else { continue }
       pictures.set(size.url, PictureFacts(size: known, blurhash: size.blurhash.flatMap(Blurhash.init)))
+    }
+    for entry in kept.addresses ?? [] {
+      guard let author = PublicKey(hex: entry.author), let address = NIP05Address(entry.address) else { continue }
+      let known = Address(
+        author: author, address: address, verdict: entry.isNamed ? .verified : .notVerified, askedAt: entry.askedAt)
+      addresses.set(known.key, known)
     }
   }
 }
@@ -180,4 +242,11 @@ private struct KeptSize: Codable {
   let width: Int
   let height: Int
   let blurhash: String?
+}
+
+private struct KeptAddress: Codable {
+  let author: String
+  let address: String
+  let isNamed: Bool
+  let askedAt: Int64
 }

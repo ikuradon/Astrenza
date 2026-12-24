@@ -19,7 +19,7 @@ public struct ProfileHeader: Hashable, Sendable {
   public private(set) var aboutEmoji: [String: String] = [:]
   /// The follows of the newest stored kind 3; `nil` until one is stored.
   public private(set) var followCount: Int?
-  /// The badge verdict for the profile's current address; `nil` until it is known.
+  /// Whether the server of the profile's current address names the author's key; `nil` while that is not known.
   public private(set) var nip05: NIP05Verdict?
   /// Counts the header's pictures that became ready in the image cache, so the header draws again.
   public private(set) var picturesReady = 0
@@ -51,7 +51,7 @@ public struct ProfileHeader: Hashable, Sendable {
         guard profileOrder.map({ order < $0 }) ?? true, let metadata = ProfileMetadata(event: event) else { continue }
         profileOrder = order
         let emoji = event.customEmojiByShortcode.mapValues(\.imageURL)
-        let profile = HomeProfile(metadata, emoji: emoji)
+        let profile = HomeProfile(metadata, of: event)
         self.profile = profile
         about = String(String.UnicodeScalarView((metadata.about ?? "").unicodeScalars.prefix(Self.bioCap)))
         aboutEmoji = HomeEmojiText.drawn(in: about, emoji: emoji)
@@ -67,7 +67,7 @@ public struct ProfileHeader: Hashable, Sendable {
     return self != before
   }
 
-  /// What resolvers brought: the badge verdict for the author's current address, and the header's pictures that became
+  /// What resolvers brought: the verdict on the author's current address, and the header's pictures that became
   /// ready. Returns whether anything shown changed.
   public mutating func apply(_ results: [ResolveResult]) -> Bool {
     let before = self
@@ -86,9 +86,9 @@ public struct ProfileHeader: Hashable, Sendable {
     return nip05 != before.nip05 || picturesReady != before.picturesReady
   }
 
-  /// The resolver jobs the header still needs, in the order it shows them: the profile, else its badge, the banner,
-  /// the avatar, and the emoji of the name and the bio. `ready` says whether a picture is in the image cache's memory;
-  /// `loadable` whether a URL may be asked for at all.
+  /// The resolver jobs the header still needs, in the order it shows them: the profile, else the check of its address,
+  /// the banner, the avatar, and the emoji of the name and the bio. `ready` says whether a picture is in the image
+  /// cache's memory; `loadable` whether a URL may be asked for at all.
   public func resolveJobs(ready: (String, ImageUse) -> Bool, loadable: (String) -> Bool) -> [ResolveJob] {
     guard let profile else { return [.profile(author)] }
     var jobs: [ResolveJob] = []

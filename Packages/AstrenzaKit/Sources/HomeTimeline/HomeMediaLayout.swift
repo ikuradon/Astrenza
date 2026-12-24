@@ -48,11 +48,6 @@ public enum HomeMediaLayout: Hashable, Sendable {
     return min(max(aspect(of: size), videoAspects.lowerBound), videoAspects.upperBound)
   }
 
-  /// A picture taller than the tallest box (`imageAspects`): its box is centre-cropped and shows a "tall" badge.
-  public static func isTall(_ size: PictureSize?) -> Bool {
-    size.map { aspect(of: $0) < imageAspects.lowerBound } ?? false
-  }
-
   /// The stacked pair's rows in hundredths of the column's width: two items whose `dim` shows both landscape, each as
   /// tall as the column's width over its aspect clamped to `imageAspects` (so between a third and the whole of the
   /// width: a wider picture is centre-cropped, as a single one is); `nil` otherwise (side by side).

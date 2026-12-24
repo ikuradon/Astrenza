@@ -29,6 +29,9 @@ public struct NIP05Address: Hashable, Sendable, CustomStringConvertible {
 
   public var description: String { "\(name)@\(domain)" }
 
+  /// As people write it: the domain alone where it stands for one person (`_`).
+  public var shown: String { name == "_" ? domain : description }
+
   /// The document's path and query on the domain: `/.well-known/nostr.json?name=<name>` (the name needs no escaping).
   public var documentPath: String { "/.well-known/nostr.json?name=\(name)" }
 

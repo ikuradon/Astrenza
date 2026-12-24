@@ -53,6 +53,12 @@ extension HomeTimelineSource {
     if !update.isEmpty { pending.append(update) }
   }
 
+  /// What the account's other lists learned before this one was made.
+  func start(with known: [ResolveResult]) {
+    _ = materializer.apply(known)
+    if hasHeader { applyHeader(known) }
+  }
+
   /// Mobile data mode without a preview server: pictures wait for a tap in it.
   public func setMobileData(_ on: Bool) { setMobileData(on, picturesWait: on) }
 
@@ -103,7 +109,7 @@ extension HomeTimelineSource {
       visible: shown, ahead: near, ready: pictureReady, loadable: Self.isLoadable)
     let header = headerJobs(in: window)
     let waiting = waitingReposts(near: window)
-    let again = links?.pagesToReadAgain(for: shown) ?? []
+    let again = links?.jobsToAskAgain(for: shown) ?? []
     let input = ResolveScheduler.Input.window(
       visible: header.visible + jobs.visible + again,
       ahead: header.ahead + jobs.ahead + waiting.map { .note($0.target) })

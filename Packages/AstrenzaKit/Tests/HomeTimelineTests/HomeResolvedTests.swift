@@ -107,6 +107,20 @@ struct HomeResolvedTests {
     #expect(home.apply([.nip05(alice.publicKey, alicesAddress, .verified)]).isEmpty)
   }
 
+  /// A row has a zap button only for somebody whose profile says where a zap goes.
+  @Test(arguments: [
+    (#"{"name":"alice","lud16":"alice@example.com"}"#, true), (#"{"name":"alice"}"#, false),
+    (#"{"name":"alice","lud16":"nowhere"}"#, false),
+  ])
+  func onlyAProfileWithALightningAddressTakesZaps(content: String, takesZaps: Bool) {
+    var home = HomeMaterializer(authors: [alice.publicKey])
+    let post = note(alice, 100, "one")
+    _ = home.start([post], cut: false)
+    #expect(home.post(post.id)?.profile == nil)
+    _ = home.ingest([alice.sign(createdAt: 50, kind: 0, content: content)])
+    #expect(home.post(post.id)?.profile?.takesZaps == takesZaps)
+  }
+
   @Test func aReadPageReachesEveryPostLinkingItAndLaterOnes() {
     var home = HomeMaterializer(authors: [alice.publicKey])
     let first = note(alice, 100, "see \(page)")
@@ -336,6 +350,19 @@ struct HomeResolveWindowTests {
       visible: [posts[0], posts[1]], ahead: Array(posts[2...]), ready: Self.ready, loadable: { _ in true })
     #expect(scrolled.visible == [.image(Self.pictures[1], .media)])
     #expect(scrolled.ahead.isEmpty)
+  }
+
+  /// The server of an address learns who looks at whom, so it is asked only for rows somebody sees.
+  @Test func anAddressIsCheckedOnScreenOnly() throws {
+    var home = HomeMaterializer(authors: [alice.publicKey])
+    let event = note(alice, 100, "hello")
+    _ = home.start([event], context: [profile(alice, 50, nip05: "alice@example.com")], cut: false)
+    let post = try #require(home.post(event.id))
+    let check = ResolveJob.nip05(alice.publicKey, address: alicesAddress)
+    var window = HomeResolveWindow()
+    let near = window.jobs(visible: [], ahead: [post], ready: Self.ready, loadable: { _ in true })
+    #expect(near.ahead.isEmpty)
+    #expect(window.jobs(visible: [post], ahead: [], ready: Self.ready, loadable: { _ in true }).visible == [check])
   }
 
   @Test func aRowThatLeftTheWindowAsksAgainWhenItComesBack() throws {

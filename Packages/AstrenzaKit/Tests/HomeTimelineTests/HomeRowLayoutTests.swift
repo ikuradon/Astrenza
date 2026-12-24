@@ -203,14 +203,6 @@ struct HomeMediaLayoutTests {
     #expect(HomeMedia(url: photo, isVideo: false, width: 100_000, height: 1).size == size(100_000, 1))
   }
 
-  @Test func theTallBadgeIsForPicturesNarrowerThanTheTallestBox() {
-    #expect(HomeMediaLayout.isTall(size(56, 100)))
-    #expect(HomeMediaLayout.isTall(size(1, 100_000)))
-    #expect(!HomeMediaLayout.isTall(size(57, 100)))
-    #expect(!HomeMediaLayout.isTall(size(1000, 1000)))
-    #expect(!HomeMediaLayout.isTall(nil))
-  }
-
   @Test func aVideosBoxComesFromItsDimElse16By9AndNeverLearns() {
     let video = "https://media.example.com/v.mp4"
     var post = post(video, tags: [imeta(video, dim: "1000x2000")])

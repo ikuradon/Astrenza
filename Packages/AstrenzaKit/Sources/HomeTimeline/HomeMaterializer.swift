@@ -276,7 +276,7 @@ public struct HomeMaterializer: Sendable {
     let key = HomeOrder(createdAt: event.createdAt, id: event.id)
     if let known = profiles[event.pubkey], !(key < known.order) { return }
     guard let metadata = ProfileMetadata(event: event) else { return }
-    let profile = HomeProfile(metadata, emoji: event.customEmojiByShortcode.mapValues(\.imageURL))
+    let profile = HomeProfile(metadata, of: event)
     profiles[event.pubkey] = (key, profile)
     for id in posts.keys where !removed.contains(id) {
       guard var post = posts[id] else { continue }

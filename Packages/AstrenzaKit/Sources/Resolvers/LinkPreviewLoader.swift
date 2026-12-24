@@ -86,7 +86,7 @@ public struct LinkPreviewLoader: Sendable {
   }
 }
 
-/// The badge's verdict from a NIP-05 lookup (decision 0002, "Resolvers"): verified only when the document names this
+/// The verdict from a NIP-05 lookup (decision 0002, "Resolvers"): verified only when the document names this
 /// author; a document that names no one or someone else, or an address that cannot be asked, is not verified; no
 /// answer gives no verdict (asked again later).
 enum NIP05Check {
@@ -98,7 +98,8 @@ enum NIP05Check {
     case .failure(let error):
       switch error {
       case .network, .timedOut: return nil
-      case .status(let code) where code >= 500 || code == 429: return nil
+      // A server that refuses this client, or has too much to do, said nothing of the address.
+      case .status(let code) where code != 404 && code != 410: return nil
       case .notAPublicHost, .redirectRefused, .notHTTPS, .status, .tooLarge, .invalidDocument, .nameNotFound,
         .otherKey:
         return .notVerified

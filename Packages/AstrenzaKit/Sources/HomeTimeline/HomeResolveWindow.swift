@@ -18,7 +18,8 @@ public struct HomeResolveWindow: Sendable {
   public init() {}
 
   /// The jobs of the rows on screen (`visible`) and of the rows within a few screens (`ahead`), each in the rows'
-  /// order (`HomePost.resolveJobs`), less the jobs delivered to rows that stayed in the window.
+  /// order (`HomePost.resolveJobs`), less the jobs delivered to rows that stayed in the window. The server of an
+  /// address (NIP-05) learns who asks about whom, so it is asked for the rows on screen only.
   public mutating func jobs(
     visible: [HomePost], ahead: [HomePost], ready: (String, ImageUse) -> Bool, loadable: (String) -> Bool
   ) -> (visible: [ResolveJob], ahead: [ResolveJob]) {
@@ -27,7 +28,7 @@ public struct HomeResolveWindow: Sendable {
     // The rows ahead first: `ready` reads the cache, which keeps the pictures read last, so the rows on screen are read
     // last and their pictures are the last the cache evicts for a load ahead.
     let aheadJobs = ahead.flatMap { $0.resolveJobs(ready: ready, loadable: loadable) }.filter {
-      !delivered.contains($0)
+      !delivered.contains($0) && !$0.checksAddress
     }
     var visibleJobs: [ResolveJob] = []
     for post in visible {

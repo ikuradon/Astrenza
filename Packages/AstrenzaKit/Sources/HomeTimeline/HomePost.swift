@@ -19,41 +19,39 @@ public struct HomeOrder: Hashable, Comparable, Sendable {
 }
 
 /// What a home row shows of its author's stored profile (kind 0): the name and the NIP-30 emoji it uses, the avatar,
-/// and the NIP-05 address its badge verifies. The banner is kept for the profile screen. Every part has a reserved box
-/// in the row (decision 0002, "Resolvers"): the avatar, the name line with its badge slot, emoji the size of a line.
+/// the NIP-05 address, and whether the author can be zapped. The banner is kept for the profile screen. Every part has
+/// a reserved box in the row (decision 0002, "Resolvers"): the avatar, the two name lines, emoji the size of a line.
 public struct HomeProfile: Hashable, Sendable {
   public let name: String?
   /// The avatar URL as written.
   public let picture: String?
   public let banner: String?
-  /// The kind 0's `name` when it shows a `display_name` too (a quote card's author line draws it as `@handle` beside the
-  /// name), cut like the name; `nil` when it has none, or the same as the name shown. Its custom emoji are not drawn.
+  /// The kind 0's `name` when it shows a `display_name` too (a row draws it as `@handle` beside the name), cut like the
+  /// name; `nil` when it has none, or one that says the same as the name shown but for upper and lower case. Its custom
+  /// emoji are not drawn.
   public let handle: String?
-  /// The NIP-05 address, when it parses (`NIP05Address`); the badge shows once it is verified for this author.
+  /// The NIP-05 address, when it parses (`NIP05Address`); whether its server names this author is the resolvers' to
+  /// say.
   public let nip05: NIP05Address?
+  /// The profile names a lightning address (NIP-57): only then a row has a zap button.
+  public let takesZaps: Bool
   /// The kind 0's custom emoji (NIP-30) that the name draws, by shortcode (`HomeEmojiText.drawn`): an event can tag
   /// thousands, and every picture that becomes ready is matched against them.
   public let emoji: [String: String]
 
   public init(
     name: String?, picture: String?, banner: String? = nil, nip05: NIP05Address? = nil, emoji: [String: String] = [:],
-    handle: String? = nil
+    handle: String? = nil, takesZaps: Bool = false
   ) {
     // A name whose first character is past the cap leaves nothing: the short key shows, never a blank name.
-    self.name = Self.cut(name)
-    let handle = Self.cut(handle)
-    self.handle = handle == self.name ? nil : handle
+    let name = Self.cut(name)
+    self.name = name
+    self.handle = Self.cut(handle).flatMap { $0.lowercased() == name?.lowercased() ? nil : $0 }
     self.picture = picture
     self.banner = banner
     self.nip05 = nip05
-    self.emoji = HomeEmojiText.drawn(in: self.name ?? "", emoji: emoji)
-  }
-
-  public init(_ metadata: ProfileMetadata, emoji: [String: String] = [:]) {
-    self.init(
-      name: metadata.shownName, picture: metadata.picture, banner: metadata.banner,
-      nip05: metadata.nip05.flatMap(NIP05Address.init), emoji: emoji,
-      handle: metadata.displayName == nil ? nil : metadata.name)
+    self.takesZaps = takesZaps
+    self.emoji = HomeEmojiText.drawn(in: name ?? "", emoji: emoji)
   }
 
   /// A name as a line shows it: cut to the display name's cap, `nil` when nothing is left.

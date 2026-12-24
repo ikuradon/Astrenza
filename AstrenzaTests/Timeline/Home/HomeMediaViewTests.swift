@@ -89,8 +89,6 @@ struct HomeMediaViewTests {
       #expect(
         abs(measured - Self.pixels(expected.height)) <= 1, "\(hundredths), width \(width), \(size): \(measured) px")
       #expect(Self.pixels(post, column: column, size: size) == measured, "measured twice")
-      // The tall badge is the post's (from its size), never the key's.
-      #expect(HomeMediaLayout.isTall(post.singlePictureSize) == (hundredths < 57))
     }
   }
 

@@ -1,11 +1,12 @@
 import AstrenzaCore
 import NostrKit
 
-/// What the NIP-05 badge shows for an author's address.
+/// Whether an author's NIP-05 address points to their key. It says nothing of who somebody is, and no text of the app
+/// says "verified".
 public enum NIP05Verdict: Hashable, Sendable {
-  /// The address's document names this author: the badge shows.
+  /// The address's document names this author.
   case verified
-  /// The document was read and does not name this author, or the address is unusable: no badge.
+  /// The document was read and does not name this author, or the address is unusable.
   case notVerified
 }
 
