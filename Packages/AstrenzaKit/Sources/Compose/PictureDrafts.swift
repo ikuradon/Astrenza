@@ -10,20 +10,26 @@ public struct UploadedPicture: Hashable, Sendable {
   public let sha256: String
   public let width: Int
   public let height: Int
+  /// The picture blurred, in a few characters, for boxes that wait for it; nil: a draft from before the app made one.
+  public let blurhash: String?
   /// What it shows, for people who cannot see it; empty: nobody said.
   public let alt: String
 
-  public init(url: String, mediaType: String, sha256: String, width: Int, height: Int, alt: String) {
+  public init(
+    url: String, mediaType: String, sha256: String, width: Int, height: Int, blurhash: String? = nil, alt: String
+  ) {
     self.url = url
     self.mediaType = mediaType
     self.sha256 = sha256
     self.width = width
     self.height = height
+    self.blurhash = blurhash
     self.alt = alt
   }
 
   var attachment: MediaAttachment? {
     var fields = ["imeta", "url \(url)", "m \(mediaType)", "x \(sha256)", "dim \(width)x\(height)"]
+    if let blurhash { fields.append("blurhash \(blurhash)") }
     if !alt.allSatisfy(\.isWhitespace) { fields.append("alt \(alt)") }
     return MediaAttachment(tag: Tag(fields))
   }

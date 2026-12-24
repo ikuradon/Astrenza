@@ -79,6 +79,8 @@ row without a post to show (someone who only replies, on "Posts") the last row w
   asks no server. While a picture is on its way the avatar is a plain colour, from the key too.
 - Pictures keep their shape, up to a height limit. Very tall ones are cropped in the centre with a badge. Several
   pictures form a grid; from five on, the fourth tile says "+N".
+- Until a picture is there, its box shows it blurred, when the post brings that (a blurhash, NIP-92), else it is grey.
+  Videos show theirs too. It changes no height, and under a content warning nothing of it shows.
 - A repost shows who reposted and when, then the original as a full post. Reposts of one post are not merged.
 - A quote is a card with its author, up to six lines of text and its media. A tap opens the quoted post's detail.
 - A content warning covers text and media until it is tapped.
@@ -142,7 +144,8 @@ behind "N more pinned" follows the profile and has no pull of its own.
 
 - Reads each person's posts from the relays they write to (outbox), 20 relays at most, 8 on mobile data.
 - Opens at once from what is stored, and looks for changed follows and relay lists in the background.
-- On mobile data, pictures not stored yet load on a tap.
+- On mobile data, pictures not stored yet load on a tap. Until then their box shows what the post brings of them,
+  blurred, under the Load button.
 - Tabs: Home, Mentions, Messages, Search, Profile, in the order the user gives them ("Tabs"). They are those of the
   account shown.
 - Settings are a sheet over the tabs, not a tab: an iPhone shows five. They open from the menu of the account's picture on
@@ -333,6 +336,8 @@ The first thing after the first release. An account opened with an npub stays re
   and one to describe it for people who cannot see it.
 - **Nothing is uploaded before Post is tapped.** Then the pictures go to a server, their addresses below the text, and
   the post to the relays. The post shows them like any other post with pictures.
+- The post says how large each picture is and brings it blurred (a blurhash, NIP-92), so that other people's apps have
+  something to show until it has loaded.
 - **Nothing private leaves with a picture.** It is drawn again on the device and turned upright: place, camera, date and
   everything else in the file stay behind.
 - The server is a Blossom server, and which one is the user's choice: the first on the account's own list (kind 10063),
@@ -349,6 +354,8 @@ The first thing after the first release. An account opened with an npub stays re
   picture (GIF) loses its movement: its first picture is posted. Colours are those of sRGB.
 - Pictures without a text can be posted, also as a quote. The same picture twice is one.
 - A picture that cannot be read, or has more than 67 million pixels, is left out, and the app says so. The others stay.
+- The blurred picture is four parts by three, made on the device. Where one can see through a picture, it is white
+  there. A picture in a draft from before the app made them is posted without one.
 - A line under the text says where Post sends the pictures. When no server is known, Post opens the question; the post
   goes out with the next tap on Post. When the server is another one than the line said, Post stops, says the new one
   and sends the pictures there with the next tap.

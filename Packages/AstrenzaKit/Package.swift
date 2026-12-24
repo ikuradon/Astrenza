@@ -42,7 +42,7 @@ var products: [Product] = [
   // share; and direct messages, sealed, wrapped and opened. Pure.
   .library(name: "Compose", targets: ["Compose"]),
   // When the resolvers fetch (the rows' needs, the list's motion, mobile data mode), NIP-05 verdicts with their expiry,
-  // and the Open Graph reader of link previews (decision 0002, "Resolvers"); pure, sans-I/O.
+  // the Open Graph reader of link previews (decision 0002, "Resolvers"), and the blurhash; pure, sans-I/O.
   .library(name: "ResolverCore", targets: ["ResolverCore"]),
   // The timeline logic the list drives, without UIKit or SwiftUI (decision 0002, "Timeline sources"): the source
   // protocol and row model, the change owner and the momentum hold, and the home and profile sources over stored events
@@ -261,11 +261,9 @@ var targets: [Target] = [
     .target(name: "HTTPFetch", dependencies: ["SyncCore"]),
     .testTarget(name: "HTTPFetchTests", dependencies: ["HTTPFetch", "SyncCore"]),
   ]
-#endif
 
-// What an account has of its own, all Apple-only (R2). The Keychain code compiles for iOS only: package tests run on a
-// developer's Mac and must not reach its keychain, so the app's unit tests cover it in the simulator (decision 0006).
-#if !os(Linux)
+  // What an account has of its own, all Apple-only (R2). The Keychain code compiles for iOS only: package tests run on a
+  // developer's Mac and must not reach its keychain, so the app's unit tests cover it in the simulator (decision 0006).
   products += [
     // Pictures for a post: redrawn on the device, kept with the draft and uploaded to a Blossom server.
     .library(name: "Pictures", targets: ["Pictures"]),
@@ -279,10 +277,12 @@ var targets: [Target] = [
   targets += [
     .target(
       name: "Pictures",
-      dependencies: ["Compose", "ContentParser", "HTTPFetch", "NostrKit", "Store", "SyncCore"]),
+      dependencies: ["Compose", "ContentParser", "HTTPFetch", "NostrKit", "ResolverCore", "Store", "SyncCore"]),
     .testTarget(
       name: "PicturesTests",
-      dependencies: ["Pictures", "Compose", "HTTPFetch", "NostrCrypto", "NostrKit", "NostrTestSupport", "Store"]),
+      dependencies: [
+        "Pictures", "Compose", "HTTPFetch", "NostrCrypto", "NostrKit", "NostrTestSupport", "ResolverCore", "Store",
+      ]),
     .target(name: "AccountKeys", dependencies: ["NostrCrypto", "NostrKit", "SignerCore", "WalletCore"]),
     .testTarget(
       name: "AccountKeysTests",

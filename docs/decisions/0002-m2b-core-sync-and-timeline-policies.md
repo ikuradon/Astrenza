@@ -1780,6 +1780,14 @@ each a declared height change of the row ("Content-sized rows").
   already learned. No fetch is made only to learn a size: in mobile data mode a box learns from the cache or after the
   tap that loads its picture, and a picture that fails or is refused keeps the cap box. A video never learns (no
   picture of it loads), a grid's frame is known from its event, and media under a content warning stay under its cover.
+- **Blurhash.** A box whose picture is not there draws the `imeta blurhash` of its item instead of grey: a single
+  picture, a tile, a video, a quote card's note, and under mobile data mode's load button. It is drawn inside the box
+  the layout gives and is no part of the layout, so no height depends on it; under a content warning's cover there is no
+  box to draw it. The text is untrusted: digits of base 83, as many as its first one says and 166 at most, else there is
+  none (`Blurhash`, in `ResolverCore`, written from the algorithm's description: a dependency for some hundred lines is
+  not worth it). It is decoded to 32 by 32 pixels, once, where it is drawn (0.04 ms on a Mac, optimised; elsewhere it
+  would show a frame of grey first), stretched to the picture's shape and cropped like the picture, or to the box when
+  the shape is not known. The last 200 are kept in memory (`HomeMediaBlur`).
 - **Media viewer.** A media box's pictures open full screen through a plain `Button` on each tile (in mobile data mode,
   while the pictures wait, the box's load button takes the tap instead; a video has no action yet). The viewer is an
   overlay above the tabs (`MediaViewerOverlay`), not a full-screen cover: a cover can take the tabs out of the

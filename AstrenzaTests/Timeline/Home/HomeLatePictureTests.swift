@@ -8,7 +8,8 @@ import UIKit
 
 @testable import Astrenza
 
-/// A picture that loads after its row is on screen shows without the row being made again.
+/// What a row shows of a picture before it is there, and that one that loads later shows without the row being made
+/// again.
 @MainActor @Suite(.serialized)
 struct HomeLatePictureTests {
   static let author = HomeFixtures.key(1)
@@ -28,11 +29,7 @@ struct HomeLatePictureTests {
     _ = home.start([note, profile], cut: false)
 
     let host = UIHostingController(rootView: HomePostRowContent(post: try #require(home.post(note.id))))
-    let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
-    let window = UIWindow(windowScene: scene)
-    window.frame = CGRect(x: 0, y: 0, width: 370, height: 300)
-    window.rootViewController = host
-    window.isHidden = false
+    let window = try Self.window(showing: host)
     defer { window.isHidden = true }
     #expect(!Self.showsThePicture(window))
 
@@ -40,6 +37,36 @@ struct HomeLatePictureTests {
     #expect(home.apply([.image(Self.avatar, .avatar)]) == [note.id])
     host.rootView = HomePostRowContent(post: try #require(home.post(note.id)))
     #expect(Self.showsThePicture(window))
+  }
+
+  /// A picture that is not there: its box shows the blurhash the post names, here of one colour, and a content warning's
+  /// cover shows nothing of it.
+  @Test(arguments: [false, true])
+  func aBlurhashShowsInTheBoxButNotUnderACover(covered: Bool) throws {
+    let display = ResolverDisplay.shared
+    let saved = (display.images, display.mobileData)
+    defer { (display.images, display.mobileData) = saved }
+    (display.images, display.mobileData) = (nil, false)
+    let url = "https://media.example.com/a.jpg"
+    var home = HomeMaterializer(authors: [Self.author])
+    let note = HomeFixtures.event(
+      Self.author, 100,
+      tags: [["imeta", "url \(url)", "dim 400x300", "blurhash 00NYjj"]] + (covered ? [["content-warning"]] : []),
+      content: url)
+    _ = home.start([note], cut: false)
+    let row = HomePostRowContent(post: try #require(home.post(note.id)))
+    let window = try Self.window(showing: UIHostingController(rootView: row))
+    defer { window.isHidden = true }
+    #expect(Self.showsThePicture(window) == !covered)
+  }
+
+  static func window(showing host: UIViewController) throws -> UIWindow {
+    let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+    let window = UIWindow(windowScene: scene)
+    window.frame = CGRect(x: 0, y: 0, width: 370, height: 300)
+    window.rootViewController = host
+    window.isHidden = false
+    return window
   }
 
   /// Whether enough of what `window` draws has the colour of `HomeResolverLayoutTests.picture`.

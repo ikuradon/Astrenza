@@ -84,10 +84,10 @@ struct QuoteDraftTests {
 struct PictureDraftTests {
   static let hash = String(repeating: "ab", count: 32)
 
-  private func picture(_ name: String, alt: String = "") -> UploadedPicture {
+  private func picture(_ name: String, blurhash: String? = nil, alt: String = "") -> UploadedPicture {
     UploadedPicture(
       url: "https://cdn.example.com/\(name)", mediaType: "image/jpeg", sha256: Self.hash, width: 2048, height: 1536,
-      alt: alt)
+      blurhash: blurhash, alt: alt)
   }
 
   private func imeta(_ name: String, _ more: String...) -> NostrKit.Tag {
@@ -96,10 +96,12 @@ struct PictureDraftTests {
 
   /// The addresses stand under the text, each described by its `imeta`; the app itself shows the post as pictures only.
   @Test func aPostNamesItsPicturesUnderItsText() throws {
-    let pictures = [picture("1.jpg", alt: "A hill\nin the rain"), picture("2", alt: " ")]
+    let blurhash = "LkHm.r$iWWNbXqNbj@so1PWVj@jt"
+    let pictures = [picture("1.jpg", blurhash: blurhash, alt: "A hill\nin the rain"), picture("2", alt: " ")]
     let draft = try EventDraft.note("look #x", pictures: pictures, createdAt: now)
     #expect(draft.content == "look #x\nhttps://cdn.example.com/1.jpg\nhttps://cdn.example.com/2")
-    #expect(draft.tags == [["t", "x"], imeta("1.jpg", "alt A hill\nin the rain"), imeta("2")])
+    #expect(
+      draft.tags == [["t", "x"], imeta("1.jpg", "blurhash \(blurhash)", "alt A hill\nin the rain"), imeta("2")])
     let post = try #require(HomePost(event: signed(draft)))
     #expect(post.text == "look #x")
     guard case .media(let shown) = post.body else {
@@ -107,6 +109,7 @@ struct PictureDraftTests {
       return
     }
     #expect(shown.map(\.alt) == ["A hill\nin the rain", nil])
+    #expect(shown.map(\.blurhash?.text) == [blurhash, nil])
     #expect(try EventDraft.note(" \n", pictures: [picture("2")], createdAt: now).content == "https://cdn.example.com/2")
   }
 

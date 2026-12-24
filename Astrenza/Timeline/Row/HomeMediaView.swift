@@ -32,6 +32,7 @@ struct HomeMediaView: View {
         ForEach(Array(shown.enumerated()), id: \.offset) { index, item in
           let tile = HomeMediaTile(
             item: item, picture: item.isVideo ? nil : display.image(item.url, use),
+            size: item.size ?? (media.count == 1 ? post.resolved.mediaSize : nil),
             more: index == shown.count - 1 ? HomeMediaGeometry.hiddenCount(media.count) : 0,
             tall: media.count == 1 && HomeMediaLayout.isTall(post.singlePictureSize),
             cornerRadius: media.count == 1 ? Self.cornerRadius : 0)
@@ -64,19 +65,23 @@ struct HomeMediaView: View {
           } label: {
             Label("Load", systemImage: "arrow.down.circle").font(.footnote).lineLimit(1)
           }
-          .buttonStyle(.bordered)
+          // White on dark, as the badges: it lies on any colours a blurhash has.
+          .buttonStyle(.borderedProminent).tint(Color(white: 0.15).opacity(0.75))
         }
       }
     }
   }
 }
 
-/// One box or tile: its picture cropped into it, else a placeholder; a video's play symbol; the badges, overlays of a
-/// fixed font that size nothing: "ALT" bottom right when `imeta alt` names one, "tall" bottom left on a picture taller
-/// than its box, and on the last tile of a grid with more items than tiles, that tile's picture blurred under "+N".
+/// One box or tile: its picture cropped into it, else its blurhash, else grey; a video's play symbol; the badges,
+/// overlays of a fixed font that size nothing: "ALT" bottom right when `imeta alt` names one, "tall" bottom left on a
+/// picture taller than its box, and on the last tile of a grid with more items than tiles, that tile's picture blurred
+/// under "+N".
 private struct HomeMediaTile: View {
   let item: HomeMedia
   let picture: DecodedImage?
+  /// The picture's, as far as it is known before it is there.
+  let size: PictureSize?
   /// Items not shown, counted on this tile (zero: none).
   let more: Int
   let tall: Bool
@@ -93,12 +98,21 @@ private struct HomeMediaTile: View {
           } else {
             Image(decorative: picture.cgImage, scale: 1).resizable().scaledToFill()
           }
+        } else if let blurred = item.blurhash.flatMap(HomeMediaBlur.shared.placeholder) {
+          let blurred = Image(decorative: blurred, scale: 1).resizable().interpolation(.high)
+          // Cropped as the picture will be; not known, it fills the box.
+          if let size {
+            blurred.aspectRatio(min(max(CGFloat(size.width) / CGFloat(size.height), 0.1), 10), contentMode: .fill)
+          } else {
+            blurred
+          }
         }
       }
       .clipped()
       .overlay {
         if item.isVideo, more == 0 {
           Image(systemName: "play.fill").font(.system(size: 20)).foregroundStyle(.white.opacity(0.9))
+            .padding(12).background(Color(white: 0.15).opacity(0.5), in: Circle())
         }
       }
       .overlay {
@@ -242,43 +256,5 @@ enum HomeMediaGeometry {
   /// `count - 3` from five items on; none up to four.
   static func hiddenCount(_ count: Int) -> Int {
     count > HomeMediaLayout.shownTiles ? count - (HomeMediaLayout.shownTiles - 1) : 0
-  }
-}
-
-/// The blurred picture of a grid's "+N" tile: a tiny downsample of its thumbnail, drawn scaled up, made once per
-/// picture URL, so no blur filter runs while the list scrolls.
-@MainActor
-final class HomeMediaBlur {
-  static let shared = HomeMediaBlur()
-
-  /// The downsample's longer side, in pixels.
-  static let side = 12
-  /// The downsamples kept, the oldest made out first past `capacity` (each a few hundred bytes).
-  static let capacity = 200
-  private var made: [String: CGImage] = [:]
-  private var order: [String] = []
-
-  func tiny(_ url: String, _ picture: DecodedImage) -> CGImage? {
-    if let known = made[url] { return known }
-    guard let tiny = Self.downsample(picture.cgImage) else { return nil }
-    made[url] = tiny
-    order.append(url)
-    if order.count > Self.capacity { made[order.removeFirst()] = nil }
-    return tiny
-  }
-
-  static func downsample(_ image: CGImage) -> CGImage? {
-    guard image.width > 0, image.height > 0 else { return nil }
-    let scale = CGFloat(side) / CGFloat(max(image.width, image.height))
-    let width = max(1, Int((CGFloat(image.width) * scale).rounded()))
-    let height = max(1, Int((CGFloat(image.height) * scale).rounded()))
-    guard
-      let context = CGContext(
-        data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
-        space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
-    else { return nil }
-    context.interpolationQuality = .medium
-    context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
-    return context.makeImage()
   }
 }

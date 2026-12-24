@@ -1,4 +1,5 @@
 import NostrKit
+import ResolverCore
 
 @testable import HomeTimeline
 
@@ -74,7 +75,8 @@ struct WordSplitHomeText {
   static func media(_ url: String, attachment: MediaAttachment?, isVideo: Bool) -> HomeMedia {
     let dimensions = attachment?.dimensions
     return HomeMedia(
-      url: url, isVideo: isVideo, width: dimensions?.width, height: dimensions?.height, alt: attachment?.alt)
+      url: url, isVideo: isVideo, width: dimensions?.width, height: dimensions?.height, alt: attachment?.alt,
+      blurhash: attachment?.blurhash.flatMap(Blurhash.init))
   }
 
   static func isVideo(_ url: String, _ attachment: MediaAttachment?) -> Bool {

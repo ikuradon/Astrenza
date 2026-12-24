@@ -36,6 +36,7 @@ import TimelineSources
   /// A remote signer (`FixtureSigner`) that holds the same key takes the app's code in every mode, as an app on this phone
   /// would. It signs a post after three seconds, and wants a page opened before it signs a reaction.
   /// In `account-two` the account that writes is on the device beside the one shown.
+  /// In `account-pictures` its newest posts have pictures that never load, in `account-pictures-mobile` on mobile data.
   /// The first of its relays searches; in `account-no-search` none does.
   /// The reading position is kept in memory, or with `-AstrenzaFixturePositions fresh` (a new file) or `kept` (the file
   /// of the launch before) in the account store's tables in a file, as the app keeps it: a relaunch restores it.
@@ -76,6 +77,7 @@ import TimelineSources
     private let refuses: Bool
     private let asksWhoReads: Bool
     private let searches: Bool
+    private var isOnMobileData = false
     private var stores: [PublicKey: FixtureEventStore] = [:]
     private var positions: [PublicKey: MemoryHomePosition] = [:]
     /// The file positions are kept in across launches (`-AstrenzaFixturePositions`), and its store once opened.
@@ -142,6 +144,10 @@ import TimelineSources
       if mode == "account-two" {
         try? backend.keys.save(FixtureData.writerKey, for: FixtureData.writerKey.publicKey)
         backend.accounts.append(FixtureData.writerKey.publicKey)
+      }
+      if mode.hasPrefix("account-pictures") {
+        backend.store(for: FixtureData.account).add(FixtureTimeline.waitingPictures)
+        backend.isOnMobileData = mode == "account-pictures-mobile"
       }
       return backend
     }
@@ -251,7 +257,9 @@ import TimelineSources
     func discardUnconfirmed(_ account: PublicKey) {}
 
     func networkPaths() -> AsyncStream<NetworkPathStatus> {
-      AsyncStream { $0.yield(NetworkPathStatus(available: true, interfaces: ["wifi"])) }
+      let path = NetworkPathStatus(
+        available: true, interfaces: [isOnMobileData ? "cellular" : "wifi"], isExpensive: isOnMobileData)
+      return AsyncStream { $0.yield(path) }
     }
   }
 #endif
