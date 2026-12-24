@@ -1797,20 +1797,21 @@ each a declared height change of the row ("Content-sized rows").
   not worth it). It is decoded to 32 by 32 pixels, once, where it is drawn (0.04 ms on a Mac, optimised; elsewhere it
   would show a frame of grey first), stretched to the picture's shape and cropped like the picture, or to the box when
   the shape is not known. The last 200 are kept in memory (`HomeMediaBlur`).
-- **Media viewer.** A media box's pictures open full screen through a plain `Button` on each tile (in mobile data mode,
-  while the pictures wait, the box's load button takes the tap instead; a video has no action yet). The viewer is an
-  overlay above the tabs (`MediaViewerOverlay`), not a full-screen cover: a cover can take the tabs out of the window,
-  which ends Home's appearance and stops its source, while the overlay leaves the list mounted, its frames and rules
-  running, and sends nothing to the source, so opening and closing apply no batch and move no anchor. It shows the
-  tapped picture fit to the screen (the `.media` picture, loaded through the picture cache and so `PublicHTTPSLoader`,
-  outside the list's resolvers; the tap allows that download in mobile data mode), then the same picture decoded larger
-  over it, 4,096 pixels on its longer side at most, unless the thumbnail is the whole of it (`ImageCache.full`). Both
-  are drawn in the shape the file states, so nothing moves. The larger one is made from the downloaded file on the disk
-  and never asks the network: without the file the thumbnail stays. One is decoded at a time (some 64 MB each at most),
-  one that waits when the viewer has paged on is skipped, and none is kept in the memory of the thumbnails. The viewer
-  shows its `alt` text, a close button and buttons to the previous and next picture (no paging view, which brings a pan,
-  and no zoom). It holds only the shown picture itself: paging drops it, a load that ends after its picture was paged
-  away is dropped, and the picture cache keeps the others within its budget.
+- **Media viewer.** A media box's pictures and videos open full screen through a plain `Button` on each tile (in mobile
+  data mode, while the pictures wait, a tap on one loads them instead). How a picture is enlarged and a video played is
+  in decision 0009. The viewer is an overlay above the tabs (`MediaViewerOverlay`), not a full-screen cover: a cover
+  can take the tabs out of the window, which ends Home's appearance and stops its source, while the overlay leaves the
+  list mounted, its frames and rules running, and sends nothing to the source, so opening and closing apply no batch
+  and move no anchor. It shows the tapped picture fit to the screen (the `.media` picture, loaded through the picture
+  cache and so `PublicHTTPSLoader`, outside the list's resolvers; the tap allows that download in mobile data mode),
+  then the same picture decoded larger over it, 4,096 pixels on its longer side at most, unless the thumbnail is the
+  whole of it (`ImageCache.full`). Both are drawn in the shape the file states, so nothing moves. The larger one is
+  made from the downloaded file on the disk and never asks the network: without the file the thumbnail stays. One is
+  decoded at a time (some 64 MB each at most), one that waits when the viewer has paged on is skipped, and none is kept
+  in the memory of the thumbnails. The viewer shows its `alt` text, a close button and buttons to the previous and next
+  one (no paging view, whose pan would take an enlarged picture's). It holds only the shown picture itself: paging
+  drops it, a load that ends after its picture was paged away is dropped, and the picture cache keeps the others within
+  its budget.
 - **Mobile data mode (R7).** No picture downloads on its own, and no link page is read: avatars, custom emoji, media and
   link preview pictures come from the cache only (owner decisions 2026-12-12). What memory or the disk holds always
   shows; nothing else is downloaded until the user taps its box. A miss keeps the placeholder in its reserved box: a

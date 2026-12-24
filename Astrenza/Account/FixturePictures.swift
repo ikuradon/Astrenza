@@ -54,13 +54,21 @@
     /// The fixture loads no pictures: its lists show those that were uploaded from here.
     private static func show(_ file: Data, _ url: String) async {
       guard replacesPicker, let picture = ImageThumbnail.decode(file, maximumPixelSize: 1320) else { return }
-      await MainActor.run {
-        let images =
-          ResolverDisplay.shared.images
-          ?? ImageCache(pixelSizes: ImageCache.appPixelSizes, directory: nil) { (_, _) -> Data? in nil }
-        ResolverDisplay.shared.images = images
-        for use in [.media, .mediaCell] as [ImageUse] { images.keep(picture, for: url, use) }
-      }
+      await keep(picture, for: url)
+    }
+
+    @MainActor private static func keep(_ picture: DecodedImage, for url: String) {
+      let images =
+        ResolverDisplay.shared.images
+        ?? ImageCache(pixelSizes: ImageCache.appPixelSizes, directory: nil) { (_, _) -> Data? in nil }
+      ResolverDisplay.shared.images = images
+      for use in [.media, .mediaCell] as [ImageUse] { images.keep(picture, for: url, use) }
+    }
+
+    /// The lists show the picture of that number for `url`, as if it had been loaded.
+    @MainActor static func keepPicture(_ number: Int, for url: String) {
+      guard let picture = photo(number).flatMap({ ImageThumbnail.decode($0, maximumPixelSize: 1320) }) else { return }
+      keep(picture, for: url)
     }
 
     /// Another picture each time, with a place and a camera in it as a photo has them.

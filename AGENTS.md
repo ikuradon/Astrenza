@@ -77,7 +77,8 @@ The app (`Astrenza/`) links every library above except the test and debug ones:
 
 - `Account/`: app model, account entry, `AccountSession` and `AccountSync` (runs `Sync`), `AccountWriter` (what the
   account writes) and the composer, Home, profile, settings, diagnostics; `Account/Zaps/`: the zap sheet, the account's
-  wallet and the payments it was asked for (`WalletModel`, the only caller of a payment), "Wallet and zaps".
+  wallet and the payments it was asked for (`WalletModel`, the only caller of a payment), "Wallet and zaps"; the
+  full-screen viewer (`MediaViewer`), which enlarges pictures and plays videos (`VideoPlayback`).
 - `Licences/`: the licences of the code by others in the app, as `Account/LicencesView.swift` names them: a new package
   brings its own.
 - `Messages/`: the direct messages: `MessagesModel` over `DirectMessages`' `MessageBox` (which relays are asked, what is

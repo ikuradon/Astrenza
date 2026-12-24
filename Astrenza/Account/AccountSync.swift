@@ -207,6 +207,8 @@ protocol AccountBackend: AnyObject {
   func mutes(for account: PublicKey) throws -> any DeviceMutes
   /// The pictures of the account's posts until they are posted, and where they go (docs/spec.md, "Pictures in a post").
   func pictures(for account: PublicKey) throws -> PostPictures
+  /// What the videos of the posts are played with.
+  var videos: VideoParts { get }
   /// Where what the account's lists learned of links and pictures is kept across launches; nil: nowhere.
   func linkFile(for account: PublicKey) -> LinkMemoryFile?
   /// Where the account stands with its mentions (docs/spec.md, "Mentions").
@@ -270,6 +272,7 @@ extension AccountBackend {
   func makeResolvers(for sync: any AccountSync) -> Resolvers? { nil }
 
   var signerApp: SignerApp { .system }
+  var videos: VideoParts { .app }
 }
 
 /// An app on this phone that takes `nostrconnect://` links.

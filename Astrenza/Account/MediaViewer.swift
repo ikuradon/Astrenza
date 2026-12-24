@@ -1,15 +1,38 @@
-import HTTPFetch
-import Observation
-import ResolverCore
-import Resolvers
 import SwiftUI
 import TimelineSources
 
-/// The picture the app shows full screen, if any: set by a media box's tap (`TimelineOpenMedia`), cleared by the
-/// viewer's close button.
+/// What the app shows full screen, if anything: opened by a media box's tap (`TimelineOpenMedia`), paged and closed by
+/// the viewer's buttons. A video plays from the tap on its play mark; one that was paged to, or opened from "+N", waits
+/// for a tap of its own.
 @MainActor @Observable
 final class MediaViewerPresenter {
-  var item: MediaViewerItem?
+  private(set) var item: MediaViewerItem?
+  /// The shown video's; nil: a picture.
+  private(set) var playback: VideoPlayback?
+  @ObservationIgnored private let videos: VideoParts
+
+  init(videos: VideoParts) {
+    self.videos = videos
+  }
+
+  func open(_ item: MediaViewerItem) {
+    show(item)
+    if item.plays { playback?.start() }
+  }
+
+  func page(by step: Int) {
+    if let next = item?.paged(by: step) { show(next) }
+  }
+
+  func close() { show(nil) }
+
+  func appLeftTheScreen() { playback?.interrupt() }
+
+  private func show(_ item: MediaViewerItem?) {
+    playback?.stop()
+    playback = item.flatMap { $0.shown.isVideo ? VideoPlayback($0.shown.url, parts: videos) : nil }
+    self.item = item
+  }
 }
 
 /// The full-screen viewer, an overlay above the account's tabs (decision 0002, "Media viewer"). Not a
@@ -20,134 +43,151 @@ final class MediaViewerPresenter {
 /// are not drawn again when it opens or closes.
 struct MediaViewerOverlay: View {
   let presenter: MediaViewerPresenter
+  @Environment(\.scenePhase) private var scenePhase
 
   var body: some View {
     ZStack {
+      CoveredLists(areCovered: presenter.item != nil)
+        .frame(width: 0, height: 0).allowsHitTesting(false).accessibilityHidden(true)
       if let item = presenter.item {
-        MediaViewer(item: item) { presenter.item = nil }
+        MediaViewer(item: item, playback: presenter.playback, presenter: presenter)
           .transition(.opacity)
       }
     }
-    .animation(.easeInOut(duration: 0.2), value: presenter.item)
+    .animation(.easeInOut(duration: 0.2), value: presenter.item == nil)
+    .onChange(of: scenePhase) { _, phase in
+      if phase == .background { presenter.appLeftTheScreen() }
+    }
+    // The account's screens are left with it open.
+    .onDisappear { presenter.close() }
   }
 }
 
-/// A post's pictures fit to the screen, one at a time: a close button, previous and next buttons when there are
-/// several (no paging view: it brings a pan of its own), and the picture's `imeta alt` below it. No zoom. It shows the
-/// best thumbnail in memory at once (the box's, else the cell's) and asks the app's picture cache for the box's
-/// thumbnail directly, through the public loader, outside the list's resolvers, so nothing reaches the timeline. The
-/// tap that opened it allows that download in mobile data mode too: the user asked for this picture. Then the picture
-/// itself, decoded larger from the file that is on the disk by now, takes the thumbnail's place.
+/// A post's pictures and videos fit to the screen, one at a time: a close button, previous and next buttons when there
+/// are several (no paging view: its pan would take an enlarged picture's), and the `imeta alt` of the shown one. On a
+/// wide screen the buttons stand beside the picture, which needs the height.
 private struct MediaViewer: View {
-  @State var item: MediaViewerItem
-  let close: () -> Void
-  @State private var loaded = MediaViewerLoaded()
+  let item: MediaViewerItem
+  let playback: VideoPlayback?
+  let presenter: MediaViewerPresenter
+  @Environment(\.verticalSizeClass) private var height
+  @Environment(\.dynamicTypeSize) private var textSize
+
+  private var isWide: Bool { height == .compact }
+  private var hasPages: Bool { item.media.count > 1 }
 
   var body: some View {
-    let display = ResolverDisplay.shared
-    let url = item.url
-    let picture = loaded.image(url) ?? display.image(url, .media) ?? display.image(url, .mediaCell)
-    ZStack {
-      Color.black.ignoresSafeArea()
-      VStack(spacing: 12) {
-        HStack {
-          Spacer()
-          Button(action: close) {
-            Image(systemName: "xmark").font(.title3.weight(.semibold)).foregroundStyle(.white).padding(8)
-          }
-          .accessibilityLabel("Close")
-          .accessibilityIdentifier("media.viewer.close")
-        }
-        Spacer(minLength: 0)
-        Group {
-          if let picture {
-            // The source's shape, not the decode's, whose sides are rounded: a sharper one does not move it.
-            Image(decorative: picture.cgImage, scale: 1).resizable()
-              .aspectRatio(CGSize(width: picture.sourceWidth, height: picture.sourceHeight), contentMode: .fit)
-          } else {
-            Image(systemName: "photo").font(.largeTitle).foregroundStyle(.white.opacity(0.5))
-          }
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .accessibilityLabel(item.alt ?? "Picture")
-        Spacer(minLength: 0)
-        if let alt = item.alt {
-          Text(verbatim: alt).font(.footnote).foregroundStyle(.white).lineLimit(8)
-            .frame(maxWidth: .infinity, alignment: .leading)
-        }
-        if item.pictures.count > 1 {
-          HStack {
-            Button {
-              item.index -= 1
-            } label: {
-              Image(systemName: "chevron.left").padding(8)
+    page
+      .frame(maxWidth: .infinity, maxHeight: .infinity)
+      // A fresh one for each page: it starts whole.
+      .id(item.index)
+      .safeAreaInset(edge: .bottom, spacing: 0) { bottom }
+      .safeAreaInset(edge: .top, spacing: 0) {
+        if !isWide { closeButton.frame(maxWidth: .infinity, alignment: .trailing).padding(.horizontal, 12) }
+      }
+      .safeAreaInset(edge: .leading, spacing: 0) {
+        if isWide { (hasPages ? previousButton : nil).frame(width: ViewerButtonStyle.side) }
+      }
+      .safeAreaInset(edge: .trailing, spacing: 0) {
+        if isWide {
+          ZStack {
+            closeButton.frame(maxHeight: .infinity, alignment: .top)
+            if hasPages {
+              nextButton
+              pageNumber.frame(maxHeight: .infinity, alignment: .bottom)
             }
-            .disabled(item.index == 0)
-            .accessibilityLabel("Previous picture")
-            Spacer()
-            Text(verbatim: "\(item.index + 1) / \(item.pictures.count)").font(.footnote).monospacedDigit()
-            Spacer()
-            Button {
-              item.index += 1
-            } label: {
-              Image(systemName: "chevron.right").padding(8)
-            }
-            .disabled(item.index == item.pictures.count - 1)
-            .accessibilityLabel("Next picture")
           }
-          .foregroundStyle(.white)
+          .padding(.vertical, 8)
+          .frame(width: ViewerButtonStyle.side)
         }
       }
-      .padding()
-    }
-    .accessibilityElement(children: .contain)
-    .accessibilityAddTraits(.isModal)
-    .accessibilityIdentifier("media.viewer")
-    .task(id: url) {
-      loaded.show(url)
-      await load(url)
+      .buttonStyle(ViewerButtonStyle())
+      .foregroundStyle(.white)
+      .background(Color.black.ignoresSafeArea())
+      // Black in the light too, and what the system draws on it goes by that.
+      .environment(\.colorScheme, .dark)
+      .accessibilityElement(children: .contain)
+      .accessibilityAddTraits(.isModal)
+      .accessibilityAction(.escape) { presenter.close() }
+      .accessibilityIdentifier("media.viewer")
+  }
+
+  @ViewBuilder private var page: some View {
+    if let playback {
+      ViewerVideo(media: item.shown, playback: playback)
+    } else {
+      ViewerPicture(media: item.shown)
     }
   }
 
-  /// The box's thumbnail of `url`, when memory does not hold it: through the app's picture cache, so through the
-  /// public loader. Then the sharp picture, unless the thumbnail is as sharp.
-  private func load(_ url: String) async {
-    guard HomeTimelineSource.isLoadable(url), let images = ResolverDisplay.shared.images else { return }
-    if images.image(url, .media) == nil {
-      guard await images.load(url, .media), let image = images.image(url, .media) else { return }
-      loaded.finished(url, image)
+  private var bottom: some View {
+    VStack(spacing: 8) {
+      if let alt = item.shown.alt {
+        Text(verbatim: alt).font(.footnote)
+          .lineLimit(isWide ? 2 : textSize.isAccessibilitySize ? 4 : 8)
+          .padding(.horizontal, 8).padding(.vertical, 4)
+          .background(ViewerButtonStyle.shade, in: RoundedRectangle(cornerRadius: 8))
+          .frame(maxWidth: .infinity, alignment: .leading)
+          // An enlarged picture lies under it, and takes the finger.
+          .allowsHitTesting(false)
+      }
+      if let playback { VideoControls(playback: playback) }
+      if hasPages, !isWide {
+        HStack {
+          previousButton
+          Spacer()
+          pageNumber
+          Spacer()
+          nextButton
+        }
+      }
     }
-    guard images.image(url, .media)?.isWhole != true, let image = await images.full(url) else { return }
-    loaded.finished(url, image)
+    .padding(.horizontal, 12)
+    .padding(.bottom, 8)
+  }
+
+  private var closeButton: some View {
+    Button("Close", systemImage: "xmark") { presenter.close() }
+      .accessibilityIdentifier("media.viewer.close")
+  }
+
+  private var previousButton: some View {
+    Button("Previous", systemImage: "chevron.left") { presenter.page(by: -1) }
+      .disabled(!item.hasPrevious)
+      .accessibilityIdentifier("media.viewer.previous")
+  }
+
+  private var nextButton: some View {
+    Button("Next", systemImage: "chevron.right") { presenter.page(by: 1) }
+      .disabled(!item.hasNext)
+      .accessibilityIdentifier("media.viewer.next")
+  }
+
+  private var pageNumber: some View {
+    Text(verbatim: "\(item.index + 1) / \(item.media.count)").font(.footnote).monospacedDigit().lineLimit(1).fixedSize()
+      .dynamicTypeSize(...ViewerButtonStyle.largestText)
+      .padding(.horizontal, 8).padding(.vertical, 4)
+      .background(ViewerButtonStyle.shade, in: Capsule())
+      .allowsHitTesting(false)
+      .accessibilityIdentifier("media.viewer.page")
   }
 }
 
-/// The one picture the viewer holds itself: the shown one's, once a load of it ends, a sharper one in its place. Paging
-/// drops it, and a load that ends after its picture was paged away is dropped too (a task's cancel does not stop a
-/// download), so paging through a post's pictures never piles them up: the app's picture cache keeps the others within
-/// its budget.
-struct MediaViewerLoaded {
-  private(set) var url: String?
-  private var picture: DecodedImage?
+/// A symbol on a dark disc: an enlarged picture of any colours can lie under it. Its size does not follow the text's,
+/// which would leave no room for what is shown.
+struct ViewerButtonStyle: ButtonStyle {
+  static let side: CGFloat = 44
+  static let shade = Color.black.opacity(0.55)
+  static let largestText = DynamicTypeSize.accessibility1
+  @Environment(\.isEnabled) private var isEnabled
 
-  /// The pictures it holds: at most one.
-  var count: Int { picture == nil ? 0 : 1 }
-  var isEmpty: Bool { picture == nil }
-
-  func image(_ url: String) -> DecodedImage? {
-    url == self.url ? picture : nil
-  }
-
-  /// `url` is shown now.
-  mutating func show(_ url: String) {
-    guard url != self.url else { return }
-    self.url = url
-    picture = nil
-  }
-
-  /// The load of `url` ended with `image`: kept while `url` is shown.
-  mutating func finished(_ url: String, _ image: DecodedImage) {
-    guard url == self.url else { return }
-    picture = image
+  func makeBody(configuration: Configuration) -> some View {
+    configuration.label
+      .labelStyle(.iconOnly)
+      .font(.system(size: 18, weight: .semibold))
+      .frame(width: Self.side, height: Self.side)
+      .background(Self.shade, in: Circle())
+      .contentShape(Circle())
+      .opacity(isEnabled ? (configuration.isPressed ? 0.6 : 1) : 0.35)
   }
 }

@@ -10,8 +10,8 @@ import TimelineSources
 /// at the column's width (`HomeMediaGeometry.frameHeight`), so nothing drawn in it, a picture loaded or evicted, a badge
 /// or the "+N" tile, can change its height: only a change of the key can, which the timeline declares. In mobile data mode,
 /// while a picture is not loaded, a button over the frame loads them (R7); a picture on disk shows without the tap, once
-/// its cache read ends: until then the button shows, an overlay, so the frame keeps its size. A tap on a picture opens
-/// the full-screen viewer (`MediaViewerOverlay`).
+/// its cache read ends: until then the button shows, an overlay, so the frame keeps its size. A tap on a picture or a
+/// video opens the full-screen viewer (`MediaViewerOverlay`); only there a video loads and plays.
 struct HomeMediaView: View {
   let post: HomePost
   let media: [HomeMedia]
@@ -30,17 +30,19 @@ struct HomeMediaView: View {
       let shown = Array(media.prefix(HomeMediaLayout.shownTiles))
       HomeMediaTileLayout(layout: layout, media: media) {
         ForEach(Array(shown.enumerated()), id: \.offset) { index, item in
+          let more = index == shown.count - 1 ? HomeMediaGeometry.hiddenCount(media.count) : 0
           let tile = HomeMediaTile(
             item: item, picture: item.isVideo ? nil : display.image(item.url, use),
             size: item.size ?? (media.count == 1 ? post.resolved.mediaSize : nil),
-            more: index == shown.count - 1 ? HomeMediaGeometry.hiddenCount(media.count) : 0,
+            more: more,
             tall: media.count == 1 && HomeMediaLayout.isTall(post.singlePictureSize),
             cornerRadius: media.count == 1 ? Self.cornerRadius : 0)
-          if let viewer = MediaViewerItem(media: media, tapped: index) {
+          if let viewer = MediaViewerItem(media: media, tapped: index, plays: more == 0) {
             // A plain button, as the avatar: a gesture of its own could hold the list's pan back. In mobile data
-            // mode, while pictures wait, the tap loads them, as the button over the frame does.
+            // mode, while pictures wait, a tap on one loads them, as the button over the frame does; a tap on a video
+            // asks for that video alone.
             Button {
-              if display.mobileData, !waiting.isEmpty {
+              if display.mobileData, !item.isVideo, !waiting.isEmpty {
                 for job in waiting { actions.perform(.load(job)) }
               } else {
                 actions.openMedia(viewer)
@@ -49,11 +51,8 @@ struct HomeMediaView: View {
               tile
             }
             .buttonStyle(.plain)
-            .accessibilityLabel(item.alt ?? "Picture")
+            .accessibilityLabel(item.spokenLabel)
             .accessibilityIdentifier("row.media")
-          } else {
-            // A video: no player yet, so no tap.
-            tile
           }
         }
       }
