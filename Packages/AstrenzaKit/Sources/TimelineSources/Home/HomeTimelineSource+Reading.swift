@@ -15,6 +15,7 @@ extension HomeTimelineSource {
     if let marker = restore.marker { unread.setMarker(marker) }
     unread.setRange(restore.unreadRange)
     unread.placed(at: restore.through)
+    partGaps(at: restore.through)
     guard let anchor = restore.anchor(in: materializer, offByOne: mutant == .restoreOffByOne) else { return }
     requestRestore(anchor, holdsPosition: true)
     restoreRequest = restore
@@ -47,7 +48,8 @@ extension HomeTimelineSource {
       guard let id = EventID(hex: pending.rowID.rawValue), let post = materializer.post(id) else { return nil }
       return HomeRestore(
         saved: HomeSavedPosition(
-          post: id, offset: Double(pending.offset), marker: unread.marker, unreadRange: unread.range),
+          post: id, offset: Double(pending.offset), marker: unread.marker, unreadRange: unread.range,
+          floor: shownDownTo),
         order: post.order)
     }
     guard let anchor = readingAnchor else { return nil }
@@ -55,7 +57,8 @@ extension HomeTimelineSource {
     guard let shown else { return nil }
     return HomeRestore(
       saved: HomeSavedPosition(
-        post: shown.id, offset: Double(shown.offset), marker: unread.marker, unreadRange: unread.range),
+        post: shown.id, offset: Double(shown.offset), marker: unread.marker, unreadRange: unread.range,
+        floor: shownDownTo),
       order: materializer.post(shown.id)?.order)
   }
 
@@ -96,7 +99,8 @@ extension HomeTimelineSource {
     let current =
       anchor.flatMap { savablePost($0.rowID) == nil && mutant != .gapAnchorStale ? placedPost(near: $0.rowID) : nil }
     return (current ?? readPost.map(shownPost)).map {
-      HomeSavedPosition(post: $0.id, offset: Double($0.offset), marker: unread.marker, unreadRange: unread.range)
+      HomeSavedPosition(
+        post: $0.id, offset: Double($0.offset), marker: unread.marker, unreadRange: unread.range, floor: shownDownTo)
     }
   }
 

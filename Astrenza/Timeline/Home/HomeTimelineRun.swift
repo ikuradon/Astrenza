@@ -13,10 +13,10 @@ final class HomeShownRun {
   let source: HomeTimelineSource
   let feed: HomeFeed
   let marks: HomeFeedMarks
-  /// The follows swaps (`AccountSession.followsSwaps`) its follows include.
+  /// The follows swaps (`HomeTimelineModel.followsSwaps`) its people include.
   let swaps: Int
   /// The sync it shows: a rebuild keeps it, a restart replaces it.
-  let sync: any AccountSync
+  let sync: any TimelinePosts
   /// Reads the store's batches into the source.
   var feeding: Task<Void, Never>?
   /// The gap rows and mobile data mode follow the sync's states.
@@ -25,8 +25,10 @@ final class HomeShownRun {
   /// The store's batches ended (the sync stopped): nothing more comes, and the run that showed it returns.
   var feedEnded = false
   private var feedingEnded = false
+  /// Someone's Home as their follow list was not found yet: it holds their own posts only.
+  var lacksFollowList = false
 
-  init(source: HomeTimelineSource, feed: HomeFeed, marks: HomeFeedMarks, swaps: Int, sync: any AccountSync) {
+  init(source: HomeTimelineSource, feed: HomeFeed, marks: HomeFeedMarks, swaps: Int, sync: any TimelinePosts) {
     self.source = source
     self.feed = feed
     self.marks = marks

@@ -94,6 +94,8 @@ public struct DiscoveryMachine: Hashable, Sendable {
   /// Filters per request: the `since` groups of a refetch can make one filter per author, and a relay may refuse a REQ
   /// with more filters than it allows without advertising it (review r1 F7). The rest go out as further requests.
   public let maxFilters: Int
+  /// Of a longer follow list only the last ones, the newest, are read; nil: all.
+  public let followLimit: Int?
   public private(set) var phase = Phase.idle
   /// The relays of each step of phases 2-4: each index relay of the list alone, in `BootstrapRelays.indexes` order,
   /// then the other relays.
@@ -118,6 +120,8 @@ public struct DiscoveryMachine: Hashable, Sendable {
   private var follows: [PublicKey] = []
   /// "My relays only": the own read relays asked so far; nil in outbox mode.
   private var ownAsked: Set<RelayURL>?
+  /// "My relays only", for the Home of somebody else than the reader: the reader's read relays.
+  private let listRelays: [RelayURL]?
   /// The number of the last request this machine sent (`discovery-n`); a later machine starts after it
   /// (`requestBase`), so a late answer to an earlier discovery is never taken for one of its own.
   public private(set) var requestNumber = 0
@@ -125,13 +129,15 @@ public struct DiscoveryMachine: Hashable, Sendable {
   /// `known`: the stored kind 0, 3 and 10002 events (any authors; other kinds are ignored), for the cheap refetch.
   /// `requestBase`: the number of the last request an earlier discovery sent; this one numbers its requests after it.
   /// `mode`: with `ownRelays`, only the read relays of the account's own relay list are asked, by the known one first.
+  /// `listRelays`: those to ask then in place of them, when `account` is not who reads; no other is asked.
   public init(
     account: PublicKey, bootstrap: [RelayURL] = BootstrapRelays.defaults, nip05Timeout: Interval = .seconds(10),
     chunkSize: Int = 100, maxFilters: Int = 16, known: [Event] = [], requestBase: Int = 0,
-    mode: ReadMode = .outbox
+    mode: ReadMode = .outbox, listRelays: [RelayURL]? = nil, followLimit: Int? = nil
   ) {
     self.account = account
     ownAsked = mode == .ownRelays ? [] : nil
+    self.listRelays = listRelays
     requestNumber = max(0, requestBase)
     relays = RouteDiscovery.unique(bootstrap)
     let relays = relays
@@ -141,6 +147,7 @@ public struct DiscoveryMachine: Hashable, Sendable {
     self.nip05Timeout = nip05Timeout
     self.chunkSize = max(1, chunkSize)
     self.maxFilters = max(1, maxFilters)
+    self.followLimit = followLimit
     keep(known)
     for event in known where [0, RelayLists.contactListKind, RelayLists.relayListKind].contains(event.kind) {
       knownAuthors[event.kind, default: []].insert(event.pubkey)
@@ -171,7 +178,8 @@ public struct DiscoveryMachine: Hashable, Sendable {
     guard ownAsked != nil else {
       return fetch(authors: [account], kinds: [0, 3, RelayLists.relayListKind], on: relays)
     }
-    let commands = askOwnRelays() ?? fetch(authors: [account], kinds: [RelayLists.relayListKind], on: relays)
+    let elsewhere = listRelays == nil ? relays : []
+    let commands = askOwnRelays() ?? fetch(authors: [account], kinds: [RelayLists.relayListKind], on: elsewhere)
     return commands.isEmpty ? finish() : commands
   }
 
@@ -195,6 +203,7 @@ public struct DiscoveryMachine: Hashable, Sendable {
     case .account:
       if let commands = askOwnRelays() { return commands }
       follows = contactLists[account].map(RelayLists.follows(contactList:)) ?? []
+      if let followLimit { follows = follows.suffix(followLimit) }
       guard ownAsked == nil else { return finish() }
       phase = .relayLists
       return fetchOrAdvance(follows, kind: RelayLists.relayListKind, now: now)
@@ -218,7 +227,7 @@ public struct DiscoveryMachine: Hashable, Sendable {
   /// relay list found there may name others, which are asked in their turn.
   private mutating func askOwnRelays() -> [Command]? {
     guard let asked = ownAsked else { return nil }
-    let next = ownReadRelays.filter { !asked.contains($0) }
+    let next = (listRelays ?? ownReadRelays).filter { !asked.contains($0) }
     guard !next.isEmpty else { return nil }
     ownAsked = asked.union(next)
     return fetch(authors: [account], kinds: [0, 3, RelayLists.relayListKind], on: next)

@@ -27,17 +27,28 @@ extension Sync {
       // would end there as refused.
       if discoveryResult == nil { await restoreOutbox() }
     case .ifDue: await discoverIfDue()
+    case .personIfDue:
+      askForPersonIfDue()
+      await startPendingDiscovery()
     case .placeWaiting: await placeWaitingDiscovery()
     }
   }
 
-  func beginDiscovery() async {
+  /// `person`: whose Home a timeline shows; `nil`: the account.
+  func beginDiscovery(of person: PublicKey? = nil) async {
     // A discovery that is running goes on; a new one starts after it finished.
     if let phase = discovery?.phase, phase != .idle, phase != .done { return }
+    discoveryPerson = person
     discovery = DiscoveryMachine(
-      account: account, bootstrap: settings.bootstrap, known: knownLists(), requestBase: discoveryRequests,
-      mode: readRule.mode)
+      account: person ?? account, bootstrap: settings.bootstrap, known: knownLists(of: person),
+      requestBase: discoveryRequests, mode: readRule.mode, listRelays: person == nil ? nil : listRelays,
+      followLimit: person == nil ? nil : TimelineSubject.followLimit)
     discoveryCutShort = false
+    guard person == nil else {
+      side?.discoveryPending = false
+      discoveryInBackground = true
+      return await feedDiscovery(.start)
+    }
     backgroundDiscoveryPending = false
     // With a home sync on a result, that result stays until this one finished: the home sync goes on reading it.
     discoveryInBackground = discoveryResult != nil && homeRuns
@@ -77,7 +88,7 @@ extension Sync {
   /// Pull to refresh: a background discovery when the last one in this run finished more than 15 minutes ago, or none
   /// did, and none runs. The refresh does not wait for it.
   func discoverIfDue() async {
-    guard discoveryResult != nil, !discoveryRunning else { return }
+    guard discoveryResult != nil, !discoveryRunning || discoveryPerson != nil else { return }
     if let last = lastDiscoveryFinish, now - last <= Self.discoveryRefreshInterval { return }
     backgroundDiscoveryPending = true
     await startPendingDiscovery()
@@ -87,12 +98,16 @@ extension Sync {
     if let phase = discovery?.phase { phase != .idle && phase != .done } else { false }
   }
 
-  /// Starts the background discovery that waits, once the home sync runs, in the foreground with a path.
+  /// Starts the background discovery that waits, once the home sync runs, in the foreground with a path: first that of
+  /// a person whose timeline has nothing to show yet, the account's, then any other.
   func startPendingDiscovery() async {
-    guard backgroundDiscoveryPending, !stopped, homeRuns, foreground, pathAvailable, !discoveryRunning else {
-      return
+    guard !stopped, homeRuns, foreground, pathAvailable, !discoveryRunning else { return }
+    let person = side?.discoveryPending == true ? sidePerson : nil
+    if let person, side?.result == nil || !backgroundDiscoveryPending {
+      await beginDiscovery(of: person)
+    } else if backgroundDiscoveryPending {
+      await beginDiscovery()
     }
-    await beginDiscovery()
   }
 
   /// The background or a lost path: the background discovery ends without a result (the pool is about to close its
@@ -100,7 +115,8 @@ extension Sync {
   func interruptBackgroundDiscovery() async {
     guard discoveryInBackground, let machine = discovery else { return }
     discoveryRequests = machine.requestNumber
-    discovery = nil
+    let person = discoveryPerson
+    (discovery, discoveryPerson) = (nil, nil)
     discoveryInBackground = false
     state.discovery.background = nil
     timers.cancel(.discovery)
@@ -111,7 +127,7 @@ extension Sync {
     wantSlots()
     for (id, relay) in fetches { await pool.cancel(id, on: key(relay)) }
     await closeDiscoverySessions()
-    backgroundDiscoveryPending = true
+    if person == nil { backgroundDiscoveryPending = true } else { side?.discoveryPending = true }
   }
 
   func feedDiscovery(_ input: DiscoveryMachine.Input) async {
@@ -119,7 +135,9 @@ extension Sync {
     let commands = machine.handle(input, now: now)
     discovery = machine
     discoveryRequests = machine.requestNumber
-    if discoveryInBackground {
+    if discoveryPerson != nil {
+      // Relay diagnostics are about the account.
+    } else if discoveryInBackground {
       state.discovery.background = machine.phase == .done ? nil : machine.phase
     } else {
       state.discovery.phase = machine.phase == .done ? .finished : .running(machine.phase)
@@ -133,6 +151,9 @@ extension Sync {
     case .submit(let relay, let spec):
       // No session there: the fetch ends at once without an answer, as an unreachable relay's would.
       if await !submitDiscovery(relay, spec) { inbox.append(.discovery(.failed(spec.id))) }
+    case .lookupNIP05(let authors) where discoveryPerson != nil:
+      // The domains of people the account does not follow are not told that it reads them.
+      inbox += authors.map { .discovery(.nip05($0, relays: nil)) }
     case .lookupNIP05(let authors):
       nip05Queue += authors
       startLookups()
@@ -210,7 +231,7 @@ extension Sync {
   var discoveryOnlySessions: [RelayURL] {
     let planned = Set(machine?.plan.relays ?? [])
     return sessions.filter {
-      $0.value == .discovery && !planned.contains($0.key) && !queryUses($0.key)
+      $0.value == .discovery && !planned.contains($0.key) && !queryUses($0.key) && !sideUses($0.key)
     }.keys.sorted()
   }
 
@@ -229,7 +250,7 @@ extension Sync {
   func wantSlots() {
     let fetching = Set(discoveryFetches.values)
     let kept = discoveryInBackground ? slotsWanted : []
-    let wanted = fetching.union(kept).filter { machine?.relays[$0] != nil }
+    let wanted = fetching.union(kept).filter { machine?.relays[$0] != nil || side?.machine?.relays[$0] != nil }
     for relay in wanted.subtracting(slotsWanted).sorted() { inbox.append(.sync(.slotWanted(relay, true))) }
     for relay in slotsWanted.subtracting(wanted).sorted() { inbox.append(.sync(.slotWanted(relay, false))) }
     slotsWanted = wanted
@@ -258,10 +279,14 @@ extension Sync {
     discoveryFetches = [:]
     let background = discoveryInBackground
     discoveryInBackground = false
+    let person = discoveryPerson
+    discoveryPerson = nil
     wantSlots()
     state.discovery.background = nil
     defer { discoveryCutShort = false }
-    if background, discoveryCutShort {
+    if person != nil {
+      await personFound(result, cutShort: discoveryCutShort)
+    } else if background, discoveryCutShort {
       // Not a finished discovery for pull to refresh's rule: the next pull runs one again.
       note(.backgroundDiscoveryCutShort)
     } else {
@@ -274,6 +299,7 @@ extension Sync {
       }
     }
     await closeDiscoverySessions()
+    await startPendingDiscovery()
   }
 
   /// A background result: one that reads like the result in use only renews it; one that differs moves the home sync to
@@ -293,6 +319,7 @@ extension Sync {
           coverage: loadCoverage(relays.sorted(), kinds: machine.config.kinds))))
     pendingReroles.formUnion(misroledSessions())
     await reroleSessions()
+    if Set(old.ownReadRelays) != Set(result.ownReadRelays) { await moveSide() }
   }
 
   private func use(_ result: DiscoveryResult, finishedAt: Int64, source: DiscoveryState.ResultSource) async {
@@ -312,14 +339,17 @@ extension Sync {
     }
   }
 
-  /// The stored kind 0, 3 and 10002 of the account and of the follows of its stored kind 3, for the cheap refetch
+  /// The stored kind 0, 3 and 10002 of the account, or of `person`, and of the follows of its stored kind 3, for the cheap refetch
   /// (decision 0002): discovery asks only for versions newer than these. A store that cannot be read gives none, which
   /// only fetches everything again.
-  func knownLists() -> [Event] {
+  func knownLists(of person: PublicKey? = nil) -> [Event] {
+    let account = person ?? account
     let kinds = [0, 3, 10_002]
     guard let own = try? store.events(matching: Filter(authors: [account], kinds: kinds)) else { return [] }
     let contactList = own.filter { $0.kind == 3 }.max { $0.createdAt < $1.createdAt }
-    let follows = contactList.map(RelayLists.follows(contactList:)) ?? []
+    var follows = contactList.map(RelayLists.follows(contactList:)) ?? []
+    // Of somebody else's list, which may be of any length, discovery asks for these.
+    if person != nil { follows = follows.suffix(TimelineSubject.followLimit) }
     guard !follows.isEmpty else { return own }
     var known = own
     let size = max(1, environment.knownListChunk)

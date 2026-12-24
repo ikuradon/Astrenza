@@ -15,6 +15,9 @@ public struct SyncState: Hashable, Sendable {
   /// live stream went out counts as covered while it runs on an open connection; the seconds before, back to its
   /// resume, are paged (`SyncMachine.homeGaps`, `pageUpToLive`).
   public var gaps: [ClosedRange<Int64>] = []
+  /// A timeline of its own (`TimelineSync.states()`): the part of `gaps` that relays reached in this run have to send.
+  /// Nil: Home, or a sync that does not tell them apart.
+  public var reachedGaps: [ClosedRange<Int64>]?
   /// Followed authors with at least one gap.
   public var authorsWithGaps = 0
   /// The missing ranges of each author listed as unreachable (its relays were all down and none connected since): not
@@ -43,6 +46,8 @@ public struct SyncState: Hashable, Sendable {
   public var fillingGap = false
   /// What the account wrote that is still on its way, by event id (`Sync.publish`): an event not listed here is done.
   public var outbox: [EventID: OutboxItem] = [:]
+  /// A hashtag's timeline (`TimelineSync.states()`): the account's read relays it is not read from now, and why.
+  public var leftOut: [RelayURL: String] = [:]
 
   public init() {}
 
@@ -72,6 +77,8 @@ public struct DiscoveryState: Hashable, Sendable {
   /// Newer results that changed the follows: the home timeline is built again for each. Not one that only adds the
   /// account to its own follows or drops it: Home shows its posts either way.
   public var followsChanges = 0
+  /// Someone's Home: no relay had their follow list yet, so only their own posts show.
+  public var missesFollowList = false
 
   public enum ResultSource: Hashable, Sendable {
     /// The account's stored snapshot, at launch or at a restart.

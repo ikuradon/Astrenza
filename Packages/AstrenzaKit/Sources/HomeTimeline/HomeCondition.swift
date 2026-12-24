@@ -3,13 +3,15 @@ import NostrKit
 
 /// What a timeline the user defined shows of Home (docs/spec.md, "Timelines"). It is Home's own list with fewer rows, so
 /// every read, batch and count of it asks here, and a count is always what the list shows.
-public enum HomeCondition: String, Hashable, Sendable, CaseIterable {
+public enum HomeCondition: Hashable, Sendable {
   /// Posts with a picture or a video.
   case media
   /// Posts with a web link that is neither.
   case links
   /// Reposts only.
   case reposts
+  /// Posts whose text has all the words, as the search on this device finds them.
+  case words(SearchWords)
 
   /// The kinds the store is asked for: where they say it all, no other post is read.
   public var kinds: [Int] { self == .reposts ? [6] : [1, 6] }
@@ -26,7 +28,7 @@ public enum HomeCondition: String, Hashable, Sendable, CaseIterable {
   public func judge(_ event: Event, target: Event? = nil) -> Verdict {
     switch (event.kind, self) {
     case (6, .reposts): return .fits
-    case (1, .media), (1, .links): return shows(event) ? .fits : .doesNotFit
+    case (1, _): return shows(event) ? .fits : .doesNotFit
     case (6, _):
       if let target { return target.kind == 1 && shows(target) ? .fits : .doesNotFit }
       return Repost(event: event)?.target == nil ? .doesNotFit : .unknown
@@ -34,11 +36,14 @@ public enum HomeCondition: String, Hashable, Sendable, CaseIterable {
     }
   }
 
-  /// Judged by the parts the row draws, so the two never disagree.
+  /// Media and links are judged by the parts the row draws, so the two never disagree.
   private func shows(_ event: Event) -> Bool {
-    guard Self.mayHaveLink(event) else { return false }
-    let content = NoteContent(event: event)
-    return self == .media ? content.hasMedia : content.hasLink
+    switch self {
+    case .media: Self.mayHaveLink(event) && NoteContent(event: event).hasMedia
+    case .links: Self.mayHaveLink(event) && NoteContent(event: event).hasLink
+    case .reposts: false
+    case .words(let words): words.areIn([FoldedText(event.content)])
+    }
   }
 
   /// Most posts have no link: they are not split into parts for it. An `imeta` tag brings a picture the text does not

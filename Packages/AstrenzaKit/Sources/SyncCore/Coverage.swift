@@ -86,7 +86,8 @@ public struct GapReport: Hashable, Sendable {
   public var missing: [PublicKey: [ClosedRange<Int64>]] = [:]
   /// Authors listed in relay diagnostics instead of shown as gaps, with the reason.
   public var listed: [PublicKey: UnroutedReason] = [:]
-  /// The missing ranges of the authors listed as unreachable, merged and sorted: not gaps while they are listed.
+  /// The missing ranges of the authors listed as unreachable, merged and sorted: not gaps while they are listed. Also
+  /// those of a hashtag's relays that do not answer now (`OwnRelayGaps.isAway`), without a listing.
   public var unreachable: [PublicKey: [ClosedRange<Int64>]] = [:]
 
   public init() {}
@@ -130,15 +131,14 @@ public struct GapReport: Hashable, Sendable {
       }
       let covered = ClosedRange.merged(
         routeRelays(of: author, plan: plan, routes: routes).flatMap { coverage.covered(author, on: $0) })
-      var missing = subtract(covered, from: lower...window.upperBound)
-      if let own {
-        let relays = plan.relaysByAuthor[author] ?? []
-        missing = ClosedRange.merged(
-          missing + own.missing(of: author, on: relays, coverage: coverage, window: window))
-      }
+      let uncovered = subtract(covered, from: lower...window.upperBound)
+      let relays = plan.relaysByAuthor[author] ?? []
+      let each = own?.missing(of: author, on: relays, coverage: coverage, window: window)
+      let all = each.map { ClosedRange.merged(uncovered + $0) } ?? uncovered
+      let missing = own?.isAlone == true ? each ?? [] : all
+      if listedUnreachable || own?.isAway(relays) == true, !all.isEmpty { report.unreachable[author] = all }
       if listedUnreachable {
         report.listed[author] = .unreachable
-        if !missing.isEmpty { report.unreachable[author] = missing }
       } else if !missing.isEmpty {
         report.missing[author] = missing
       }

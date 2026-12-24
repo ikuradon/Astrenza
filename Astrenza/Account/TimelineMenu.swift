@@ -1,5 +1,7 @@
 import HomeTimeline
+import NostrKit
 import SwiftUI
+import SyncCore
 import TimelineSources
 
 /// Home's title: the name of the timeline shown, and the menu of Home and the user's own ones (docs/spec.md,
@@ -12,7 +14,7 @@ struct TimelineMenu: View {
       Picker("Timeline", selection: Binding(get: { timelines.shown?.id }, set: { timelines.show($0) })) {
         Label("Home", systemImage: AccountTabsModel.Tab.home.symbol).tag(UserTimeline.ID?.none)
         ForEach(timelines.listed) { timeline in
-          Label(timeline.title, systemImage: timeline.symbol).tag(UserTimeline.ID?.some(timeline.id))
+          Label(timelines.title(of: timeline), systemImage: timeline.symbol).tag(UserTimeline.ID?.some(timeline.id))
         }
       }
       .pickerStyle(.inline)
@@ -50,7 +52,12 @@ extension View {
 /// The user's own timelines, to add, name, drag into order and delete.
 private struct TimelinesEditor: View {
   @Bindable var timelines: TimelinesModel
+  @State private var entry: TimelineEntry?
   @Environment(\.dismiss) private var dismiss
+
+  private static let conditions: [(name: String, condition: HomeCondition)] = [
+    ("media", .media), ("links", .links), ("reposts", .reposts),
+  ]
 
   var body: some View {
     NavigationStack {
@@ -63,40 +70,101 @@ private struct TimelinesEditor: View {
           }
         }
         Section {
-          ForEach(HomeCondition.allCases, id: \.self) { condition in
-            Button {
-              timelines.add(condition)
-            } label: {
-              Label {
-                VStack(alignment: .leading, spacing: 2) {
-                  Text(condition.title)
-                  Text(condition.detail).font(.footnote).foregroundStyle(.secondary)
-                }
-              } icon: {
-                Image(systemName: condition.symbol)
-              }
+          ForEach(Self.conditions, id: \.name) { name, condition in
+            TimelineSortRow(condition.title, detail: condition.detail, symbol: condition.symbol) {
+              timelines.add(.home(condition))
             }
-            .accessibilityIdentifier("timelines.add.\(condition.rawValue)")
+            .accessibilityIdentifier("timelines.add.\(name)")
           }
+          row(of: .words)
         } header: {
           Text("Add")
         } footer: {
           Text("Each shows some of the posts of Home and keeps its own place. They stay on this device.")
+        }
+        Section {
+          row(of: .hashtag)
+          row(of: .person)
+        } footer: {
+          Text(
+            """
+            These have posts of their own, which load while they are shown. Of somebody who follows more than \
+            \(TimelineSubject.followLimit) people, the \(TimelineSubject.followLimit) they followed last are read.
+            """)
         }
       }
       // The handles show at once: this is what the screen is for.
       .environment(\.editMode, .constant(.active))
       .navigationTitle("Timelines")
       .navigationBarTitleDisplayMode(.inline)
+      .navigationDestination(item: $entry) { TimelineEntryView(entry: $0, timelines: timelines) }
       .toolbar {
         ToolbarItem(placement: .confirmationAction) {
           Button("Done") { dismiss() }.accessibilityIdentifier("timelines.done")
         }
       }
-      .alert("The timelines were not changed", isPresented: $timelines.couldNotSave) {
-        Button("OK", role: .cancel) {}
-      } message: {
-        Text("This device's storage could not be written.")
+      .saysTimelinesWereNotSaved($timelines.couldNotSave)
+    }
+  }
+
+  private func row(of entry: TimelineEntry) -> some View {
+    TimelineSortRow(entry.title, detail: entry.detail, symbol: entry.symbol) { self.entry = entry }
+      .accessibilityIdentifier("timelines.add.\(entry.rawValue)")
+  }
+}
+
+extension View {
+  fileprivate func saysTimelinesWereNotSaved(_ isShown: Binding<Bool>) -> some View {
+    alert("The timelines were not changed", isPresented: isShown) {
+      Button("OK", role: .cancel) {}
+    } message: {
+      Text("This device's storage could not be written.")
+    }
+  }
+
+  /// Over all tabs: a timeline was added from a profile or a hashtag's list, or could not be. `show`: shows it.
+  func announcesTimelines(_ timelines: TimelinesModel, show: @escaping (UserTimeline) -> Void) -> some View {
+    saysTimelinesWereNotSaved(
+      Binding(get: { timelines.couldNotSave && !timelines.isEditing }, set: { timelines.couldNotSave = $0 })
+    )
+    .alert(
+      "Added to timelines",
+      isPresented: Binding(get: { timelines.announced != nil }, set: { if !$0 { timelines.announced = nil } }),
+      presenting: timelines.announced
+    ) { timeline in
+      Button("Show it") { show(timeline) }
+      Button("OK", role: .cancel) {}
+    } message: { timeline in
+      Text("“\(timelines.title(of: timeline))” is in the menu of Home’s title.")
+    }
+  }
+}
+
+/// A sort of timeline to add.
+struct TimelineSortRow: View {
+  private let title: String
+  private let detail: String
+  private let symbol: String
+  private let action: () -> Void
+  @ScaledMetric private var iconWidth: CGFloat = 26
+
+  init(
+    _ title: String, detail: String, symbol: String, action: @escaping () -> Void
+  ) {
+    (self.title, self.detail, self.symbol, self.action) = (title, detail, symbol, action)
+  }
+
+  var body: some View {
+    Button(action: action) {
+      // Not a `Label`, as in `TimelineRow`.
+      HStack(spacing: 16) {
+        Image(systemName: symbol)
+          .frame(width: iconWidth)
+          .accessibilityHidden(true)
+        VStack(alignment: .leading, spacing: 2) {
+          Text(verbatim: title)
+          Text(verbatim: detail).font(.footnote).foregroundStyle(.secondary)
+        }
       }
     }
   }
@@ -115,11 +183,30 @@ private struct TimelineRow: View {
       Image(systemName: timeline.symbol)
         .foregroundStyle(.tint)
         .accessibilityHidden(true)
-      TextField(timeline.kindTitle, text: $name)
-        .focused($isNaming)
-        .submitLabel(.done)
-        .accessibilityLabel("Name of the timeline \(timeline.kindTitle)")
-        .accessibilityIdentifier("timelines.name")
+      VStack(alignment: .leading, spacing: 2) {
+        ZStack(alignment: .topLeading) {
+          // Not the field's own prompt, which shrinks to one line: at large text sizes nobody could read it.
+          if name.isEmpty {
+            Button {
+              isNaming = true
+            } label: {
+              Text(verbatim: timelines.kindTitle(of: timeline)).multilineTextAlignment(.leading)
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(.placeholder)
+            .accessibilityHidden(true)
+          }
+          TextField(text: $name) { EmptyView() }
+            .focused($isNaming)
+            .submitLabel(.done)
+            .accessibilityLabel("Name of the timeline \(timelines.kindTitle(of: timeline))")
+            .accessibilityIdentifier("timelines.name")
+        }
+        // What a name of its own hides.
+        if !timeline.name.isEmpty {
+          Text(verbatim: timelines.detail(of: timeline)).font(.footnote).foregroundStyle(.secondary)
+        }
+      }
     }
     .onAppear { name = timeline.name }
     .onChange(of: isNaming) { if !isNaming { save() } }
@@ -132,13 +219,40 @@ private struct TimelineRow: View {
 
 extension TimelinesModel {
   /// The name of the timeline shown.
-  var title: String { shown?.title ?? String(localized: "Home") }
+  var title: String { shown.map(title(of:)) ?? String(localized: "Home") }
+
+  func title(of timeline: UserTimeline) -> String { timeline.name.isEmpty ? kindTitle(of: timeline) : timeline.name }
+
+  fileprivate func kindTitle(of timeline: UserTimeline) -> String {
+    switch timeline.sort {
+    case .home(let condition): condition.title
+    case .own(.home(let person)): String(localized: "\(name(of: person))’s Home")
+    case .own(.hashtag(let hashtag)): NotSentSection.line("#\(hashtag)")
+    case nil: ""
+    }
+  }
+
+  fileprivate func detail(of timeline: UserTimeline) -> String {
+    switch timeline.sort {
+    case .home(let condition): condition.detail
+    case .own(.home(let person)): String(localized: "Posts of the people \(name(of: person)) follows")
+    case .own(.hashtag(let hashtag)): String(localized: "Everybody’s posts with \(NotSentSection.line("#\(hashtag)"))")
+    case nil: ""
+    }
+  }
+
+  private func name(of person: PublicKey) -> String { names[person] ?? HomeKeyLabel.short(person) }
 }
 
 extension UserTimeline {
-  var title: String { name.isEmpty ? kindTitle : name }
-  fileprivate var kindTitle: String { condition?.title ?? "" }
-  fileprivate var symbol: String { condition?.symbol ?? "" }
+  fileprivate var symbol: String {
+    switch sort {
+    case .home(let condition): condition.symbol
+    case .own(.home): TimelineEntry.person.symbol
+    case .own(.hashtag): TimelineEntry.hashtag.symbol
+    case nil: ""
+    }
+  }
 }
 
 extension HomeCondition {
@@ -147,6 +261,7 @@ extension HomeCondition {
     case .media: String(localized: "Media")
     case .links: String(localized: "Links")
     case .reposts: String(localized: "Reposts")
+    case .words(let words): words.text
     }
   }
 
@@ -155,6 +270,7 @@ extension HomeCondition {
     case .media: String(localized: "Posts with a picture or a video")
     case .links: String(localized: "Posts with a link to a web page")
     case .reposts: String(localized: "What people reposted")
+    case .words(let words): String(localized: "Posts with “\(words.text)”")
     }
   }
 
@@ -163,6 +279,7 @@ extension HomeCondition {
     case .media: "photo"
     case .links: "link"
     case .reposts: "arrow.2.squarepath"
+    case .words: TimelineEntry.words.symbol
     }
   }
 }

@@ -18,7 +18,7 @@ import TimelineSources
 /// the sync marks their end in the feed with an empty batch (`AccountSync.storedEventsCountingMarks()`), numbered, and
 /// the batches before it were handed to the source first, in order.
 ///
-/// A newer discovery result with other follows (`AccountSession.followsSwaps`) rebuilds the timeline within the run,
+/// A newer discovery result with other follows (`followsSwaps`) rebuilds the timeline within the run,
 /// but not while Home is on screen: only once it leaves the screen (another tab, a pushed screen, the app in the
 /// background) or at the next pull to refresh (decision 0002, "Launch from the stored discovery snapshot"). Until the
 /// rebuilt list replaces it, the shown one keeps working. A rebuild taken when Home left that finds Home on screen
@@ -34,6 +34,10 @@ final class HomeTimelineModel {
   @ObservationIgnored let session: AccountSession
   /// The user's own timeline it shows in Home's place; `nil`: Home.
   let timeline: UserTimeline?
+  /// The sync of a timeline with posts of its own while it runs (`HomeTimelineModel+Own.swift`).
+  @ObservationIgnored var own: OwnTimelineRun?
+  /// Whose posts it shows is being looked for, and there is no list yet.
+  var looksForPeople = false
   /// Home is on screen: the source applies its changes once per display frame only then.
   @ObservationIgnored private var visible = false
   /// The app is in the background: Home is not on screen, whatever the tab shows.
@@ -42,7 +46,7 @@ final class HomeTimelineModel {
   @ObservationIgnored private(set) var shown: HomeShownRun?
   /// Wakes the run for a rebuild (or the end of its feed).
   @ObservationIgnored private var wake: AsyncStream<Void>.Continuation?
-  /// The follows swaps (`AccountSession.followsSwaps`) the timeline shows or is being rebuilt for.
+  /// The follows swaps (`followsSwaps`) the timeline shows or is being rebuilt for.
   @ObservationIgnored private(set) var swapsTaken = 0
   /// The rebuild that waits was taken by a pull the user started after the swap was found: it replaces the list on
   /// screen once the pull ended. Taken when Home left, it replaces the list only while Home is still off screen.
@@ -88,12 +92,17 @@ final class HomeTimelineModel {
   }
 
   func run() async {
+    // The model that runs takes the swaps (a model whose run ended does not).
+    let own = await openPosts { [weak self] in self?.followsSwapped() }
+    if own != nil || timeline?.subject == nil { await runList() }
+    await close(own)
+  }
+
+  private func runList() async {
     let (wakes, wake) = AsyncStream.makeStream(of: Void.self, bufferingPolicy: .bufferingNewest(1))
     self.wake = wake
     defer { wake.finish() }
-    // The model that runs takes the swaps (a model whose run ended does not).
-    session.followsSwapped = { [weak self] in self?.followsSwapped() }
-    swapsTaken = session.followsSwaps
+    swapsTaken = followsSwaps
     takenByPull = false
     var woken = wakes.makeAsyncIterator()
     var current = await show(rebuilding: nil)
@@ -123,13 +132,13 @@ final class HomeTimelineModel {
     } else {
       problem = nil
     }
-    let swaps = session.followsSwaps
+    let swaps = followsSwaps
     guard let inputs = await readInputs() else { return kept.map(keep) }
     guard !Task.isCancelled else { return nil }
     let rules = session.mutes.rules
     let feed = HomeFeed(
-      store: inputs.store, authors: inputs.authors, account: session.account, mutes: rules,
-      condition: timeline?.condition, positions: inputs.positions)
+      store: inputs.store, authors: inputs.authors ?? [], account: session.account, mutes: rules,
+      condition: timeline?.condition, hashtag: timeline?.hashtag, positions: inputs.positions)
     let marks = HomeFeedMarks(before: inputs.marksBefore)
     let source = makeSource(inputs, feed: feed, marks: marks, mutes: rules)
     let run = HomeShownRun(source: source, feed: feed, marks: marks, swaps: swaps, sync: inputs.sync)
@@ -146,7 +155,7 @@ final class HomeTimelineModel {
   /// store cannot be opened.
   private func readInputs() async -> HomeTimelineInputs? {
     do {
-      return try await session.timelineInputs(for: timeline)
+      return try await session.timelineInputs(for: timeline, own: own?.sync)
     } catch {
       problem = Self.readProblem
       return nil
@@ -160,6 +169,7 @@ final class HomeTimelineModel {
   ) {
     let wake = wake
     previous?.end()
+    run.lacksFollowList = first.discovery.missesFollowList
     shown = run
     source = run.source
     judgeAgainIfChanged(run.source)
@@ -227,7 +237,7 @@ final class HomeTimelineModel {
       #if DEBUG
         let readStarted = CACurrentMediaTime()
       #endif
-      let read = await firstWindow(run.feed, placing: placed)
+      let read = await firstWindow(run.feed, placing: placed, sync: inputs.sync)
       #if DEBUG
         let readEnded = CACurrentMediaTime()
       #endif
@@ -250,19 +260,11 @@ final class HomeTimelineModel {
     }
   }
 
-  /// Waits frame by frame until the list is at rest. False when the run was cancelled meanwhile.
-  private func waitForRest(_ source: HomeTimelineSource?) async -> Bool {
-    while !atRest(source) {
-      await nextFrame()
-      guard !Task.isCancelled else { return false }
-    }
-    return !Task.isCancelled
-  }
-
   /// A rebuild may replace the list shown while Home is off screen, or at a pull the user started after the swap was
-  /// found. Taken when Home left, it would otherwise replace the list under a reader who came back (R11).
+  /// found. Taken when Home left, it would otherwise replace the list under a reader who came back (R11). A list that
+  /// waited for its people is replaced at once: that is what the user opened it for.
   private var mayReplaceShown: Bool {
-    var may = !visible || inBackground || takenByPull
+    var may = !visible || inBackground || takenByPull || shown?.lacksFollowList == true
     #if DEBUG
       may = may || rebuildsFollowsAtOnce
     #endif
@@ -274,17 +276,6 @@ final class HomeTimelineModel {
     swapsTaken = run.swaps
     takenByPull = false
     return run
-  }
-
-  /// The list shows no finger and no momentum, and no pull spins on it (a list not shown is at rest).
-  private func atRest(_ source: HomeTimelineSource?) -> Bool {
-    guard let source else { return true }
-    let motion = source.growthHold?.scrollState ?? .atRest
-    var pulling = source.isRefreshing
-    #if DEBUG
-      if rebuildsDuringPull { pulling = false }
-    #endif
-    return !motion.tracking && !motion.decelerating && !pulling
   }
 
   /// The source of a run: a pull takes the follows swaps that wait (the rebuild follows once the pull ended), refreshes
@@ -299,8 +290,9 @@ final class HomeTimelineModel {
     _ inputs: HomeTimelineInputs, feed: HomeFeed, marks: HomeFeedMarks, mutes rules: MuteRules
   ) -> HomeTimelineSource {
     let source = HomeTimelineSource(
-      authors: Set(inputs.authors), account: session.account, mutes: rules, host: .display())
-    if timeline != nil { source.narrows() }
+      authors: inputs.authors.map(Set.init), account: session.account, mutes: rules, host: .display())
+    if timeline?.condition != nil || timeline?.hashtag != nil { source.narrows() }
+    if let subject = timeline?.listSubject { source.isAbout(subject) }
     source.links = session.links
     source.mutes.judge = { try? await feed.judge($0) }
     source.mutes.atPull = { [session] in session.refreshMutes() }
@@ -335,10 +327,14 @@ final class HomeTimelineModel {
   }
 
   /// The window around the saved reading position with the position to restore (`placing`: a rebuild's restore of
-  /// what the list shows while a fallback holds, read around instead); `nil` when it cannot be read or the run was cancelled.
-  private func firstWindow(_ feed: HomeFeed, placing: HomeRestore?) async -> HomeOpening? {
+  /// what the list shows while a fallback holds, read around instead); `nil` when it cannot be read or the run was
+  /// cancelled. A timeline with posts of its own begins where its sync does.
+  private func firstWindow(
+    _ feed: HomeFeed, placing: HomeRestore?, sync: any TimelinePosts
+  ) async -> HomeOpening? {
+    let limit = timeline?.subject == nil ? nil : await Self.firstState(sync).homeFloor
     do {
-      return try await feed.restoringWindow(placing: placing)
+      return try await feed.restoringWindow(placing: placing, limit: limit)
     } catch {
       if !(error is CancellationError) { problem = Self.readProblem }
       return nil
@@ -382,7 +378,7 @@ extension HomeTimelineModel {
   /// Home leaves the screen or the next pull (a list that changes under the reader without an action of theirs would
   /// break R11).
   private func followsSwapped() {
-    var atOnce = !visible || inBackground
+    var atOnce = !visible || inBackground || shown?.lacksFollowList == true
     #if DEBUG
       atOnce = atOnce || rebuildsFollowsAtOnce
     #endif
@@ -392,9 +388,9 @@ extension HomeTimelineModel {
   /// Takes the follows swaps that wait: the run rebuilds once, for the newest follows. A pull also makes a rebuild
   /// already taken its own: the user pulled after the swap was found.
   private func takeSwaps(byPull: Bool = false) {
-    if byPull, swapsTaken != shown?.swaps || swapsTaken != session.followsSwaps { takenByPull = true }
-    guard swapsTaken != session.followsSwaps else { return }
-    swapsTaken = session.followsSwaps
+    if byPull, swapsTaken != shown?.swaps || swapsTaken != followsSwaps { takenByPull = true }
+    guard swapsTaken != followsSwaps else { return }
+    swapsTaken = followsSwaps
     wake?.yield()
   }
 }

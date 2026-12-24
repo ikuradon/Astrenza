@@ -12,7 +12,7 @@ extension HomeTimelineModel {
   /// The source loads older posts by itself (`HomeTimelineSource+End`): the next page from the feed's store, the next
   /// slice of time from the sync, whose posts it then reads from the store. A rebuilt list starts at its window's end
   /// again: what an earlier list asked is covered, so the sync answers it without asking a relay.
-  static func loadOlder(on source: HomeTimelineSource, from feed: HomeFeed, sync: any AccountSync) {
+  static func loadOlder(on source: HomeTimelineSource, from feed: HomeFeed, sync: any TimelinePosts) {
     source.loadsOlderPosts(
       read: { [weak source] request in
         Task {
@@ -40,6 +40,7 @@ extension HomeTimelineModel {
     conditions.homeFloor = state.homeFloor
     conditions.pathAvailable = state.paused != .networkPathDown
     conditions.costly = state.meteredPath || state.mobileData
+    conditions.missesFollowList = state.discovery.missesFollowList
     return conditions
   }
 }

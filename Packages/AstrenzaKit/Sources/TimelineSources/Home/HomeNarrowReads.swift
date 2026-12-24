@@ -10,15 +10,17 @@ public struct HomeWaitingRepost: Hashable, Sendable {
   let hints: NoteHints
 }
 
-/// Home's reads (`HomeStoreReads`) for a timeline with a condition. They walk Home's posts in the store and hand on only
-/// those that fit, with the last post they looked at, so the next read goes on from there. A count walks too, and judges
-/// each post as the rows are judged.
+/// Home's reads (`HomeStoreReads`) for a timeline with a condition, or of everybody's posts with a hashtag. They walk the
+/// posts in the store and hand on only those that fit, with the last post they looked at, so the next read goes on from
+/// there. A count walks too, and judges each post as the rows are judged.
 struct HomeNarrowReads {
   let store: any EventStore
-  let authors: [PublicKey]
+  /// The posts it is a part of: Home's, or those with the hashtag.
+  let posts: Filter
   let account: PublicKey?
   let mutes: MuteRules
-  let condition: HomeCondition
+  /// `nil`: all of them fit.
+  let condition: HomeCondition?
   /// Between two steps of a walk: lets go of the feed for a moment, and throws when the walk is to end.
   let pause: () async throws -> Void
 
@@ -27,7 +29,13 @@ struct HomeNarrowReads {
   /// The posts a read brings at least, while the store has them: a screen of small ones, and some.
   static let screenful = 30
 
-  private var home: Filter { Filter(authors: authors, kinds: condition.kinds) }
+  private var home: Filter {
+    var home = posts
+    home.kinds = condition?.kinds ?? posts.kinds
+    return home
+  }
+  /// Home of nobody: a read with no author walks the whole time index.
+  private var isNobodys: Bool { posts.authors?.isEmpty == true }
 
   // MARK: Walking the store
 
@@ -87,6 +95,7 @@ struct HomeNarrowReads {
 
   /// Which of `posts` fit.
   private func sort(_ posts: [Event]) throws -> Sorted {
+    guard let condition else { return Sorted(fitting: posts, targets: []) }
     let ids = Set(posts.compactMap { Repost(event: $0)?.target?.id })
     let targets = ids.isEmpty ? [] : try store.events(matching: Filter(ids: ids.sorted()))
     let byID = Dictionary(targets.map { ($0.id, $0) }) { first, _ in first }
@@ -109,18 +118,19 @@ struct HomeNarrowReads {
   /// The window around `cursor`, as `HomeStoreReads.window`. Without a saved post it opens at Home's newest post, not at
   /// the newest that fits: the end goes on from there, and what is older may miss other authors' posts.
   nonisolated(nonsending) func window(
-    around cursor: HomeOrder?, marker: HomeOrder?, now: Int64 = HomeStoreReads.now()
+    around cursor: HomeOrder?, marker: HomeOrder?, limit: Int64? = nil, now: Int64 = HomeStoreReads.now()
   ) async throws -> HomeStoreWindow {
     let newest =
-      cursor != nil || authors.isEmpty
+      cursor != nil || isNobodys
       ? nil
       : try store.timelinePage(
-        matching: Filter(authors: authors, kinds: [1, 6]), from: nil, direction: .older, inclusive: false, limit: 1
+        matching: posts, from: nil, direction: .older, inclusive: false, limit: 1
       ).first?.homeOrder
-    guard !authors.isEmpty, let place = (cursor ?? newest).map({ min($0.createdAt, now) }) else {
-      return HomeStoreWindow(read: HomeWindowRead(newest: [], tailUnloaded: false))
+    guard !isNobodys, let place = (cursor ?? newest).map({ min($0.createdAt, now) }) else {
+      return HomeStoreWindow(read: HomeWindowRead(newest: [], tailUnloaded: false), limit: limit)
     }
-    let below = try await walk(from: cursor, inclusive: true, floor: HomeStoreReads.floor(below: place))
+    let below = try await walk(
+      from: cursor, inclusive: true, floor: HomeStoreReads.floor(below: place, limit: limit))
     var read = HomeWindowRead(newest: below.posts, tailUnloaded: !below.reachedEnd)
     var edges = HomeWindowRead.Edges(lowest: below.readTo ?? cursor)
     var (waiting, spanUnread) = (below.waiting, 0)
@@ -143,7 +153,7 @@ struct HomeNarrowReads {
     }
     read.edges = edges
     read.context = try HomeStoreReads.context(for: read.newest + read.around, in: store) { _ in false }
-    var window = HomeStoreWindow(read: read, spanUnread: spanUnread, place: place)
+    var window = HomeStoreWindow(read: read, spanUnread: spanUnread, place: place, limit: limit)
     window.waiting = waiting
     return window
   }
@@ -152,7 +162,7 @@ struct HomeNarrowReads {
   nonisolated(nonsending) func older(
     _ request: HomeOlderRequest, hasProfile: (PublicKey) -> Bool
   ) async throws -> HomeOlderPage {
-    guard !authors.isEmpty else { return HomeOlderPage(events: [], context: [], reachedEnd: true) }
+    guard !isNobodys else { return HomeOlderPage(events: [], context: [], reachedEnd: true) }
     let found = try await walk(from: request.below, floor: request.floor)
     let context = try HomeStoreReads.context(for: found.posts, in: store, hasProfile: hasProfile)
     var page = HomeOlderPage(events: found.posts, context: context, reachedEnd: found.reachedEnd)
@@ -162,7 +172,7 @@ struct HomeNarrowReads {
 
   /// A tap on the scan row, as `HomeStoreReads.scan`.
   nonisolated(nonsending) func scan(_ request: HomeScanRequest) async throws -> HomeScanRead {
-    guard !authors.isEmpty else { return HomeScanRead(request: request, page: [], reachedEnd: true) }
+    guard !isNobodys else { return HomeScanRead(request: request, page: [], reachedEnd: true) }
     let isNewer = request.end == .newer
     let found =
       isNewer
@@ -192,20 +202,31 @@ struct HomeNarrowReads {
 
   /// A batch the sync stored: its posts that fit, and the stored reposts of those, which were not judged before.
   func batch(_ batch: [Event]) throws -> Batch {
-    let posts = batch.filter { $0.kind == 1 || $0.kind == 6 }
-    let targets = condition == .reposts ? [] : posts.filter { condition.judge($0) == .fits }.map(\.id.hex).sorted()
-    let followed = Set(authors)
-    var candidates = posts.filter { followed.contains($0.pubkey) }
-    if !targets.isEmpty, !authors.isEmpty {
-      let known = Set(candidates.map(\.id))
-      candidates += try store.events(matching: Filter(authors: authors, kinds: [6], tagValues: ["e": targets]))
-        .filter { !known.contains($0.id) }
+    let arrived = batch.filter { $0.kind == 1 || $0.kind == 6 }
+    var candidates = arrived
+    if let authors = posts.authors {
+      let followed = Set(authors)
+      candidates = arrived.filter { followed.contains($0.pubkey) }
+      candidates += try reposts(of: arrived, by: authors, besides: Set(candidates.map(\.id)))
+    } else {
+      candidates = arrived.filter(posts.matches)
     }
     let sorted = try sort(candidates)
     let fitting = Set(sorted.fitting.map(\.id))
     return Batch(
       events: sorted.fitting + batch.filter { $0.kind != 1 && $0.kind != 6 }, waiting: sorted.waiting,
-      rest: posts.filter { !fitting.contains($0.id) })
+      rest: arrived.filter { !fitting.contains($0.id) })
+  }
+
+  /// The stored reposts of the posts among `arrived` that fit.
+  private func reposts(
+    of arrived: [Event], by authors: [PublicKey], besides known: Set<EventID>
+  ) throws -> [Event] {
+    guard let condition, condition != .reposts, !authors.isEmpty else { return [] }
+    let targets = arrived.filter { condition.judge($0) == .fits }.map(\.id.hex).sorted()
+    guard !targets.isEmpty else { return [] }
+    return try store.events(matching: Filter(authors: authors, kinds: [6], tagValues: ["e": targets]))
+      .filter { !known.contains($0.id) }
   }
 
   // MARK: Counts

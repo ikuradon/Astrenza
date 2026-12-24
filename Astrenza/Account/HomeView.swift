@@ -27,6 +27,14 @@ struct HomeView: View {
             .foregroundStyle(.secondary)
             .accessibilityIdentifier("home.discovery")
         }
+      } else if model.looksForPeople {
+        VStack(spacing: 12) {
+          ProgressView()
+          Text("Looking for the people they follow")
+            .font(.callout)
+            .foregroundStyle(.secondary)
+            .accessibilityIdentifier("home.people")
+        }
       } else {
         Color.clear
       }
@@ -39,7 +47,7 @@ struct HomeView: View {
       ToolbarItem(placement: .principal) { TimelineMenu(timelines: tabs.timelines) }
       ToolbarItem(placement: .topBarTrailing) {
         NavigationLink {
-          DiagnosticsView(session: session)
+          DiagnosticsView(session: session, timeline: model)
         } label: {
           Label("Relay diagnostics", systemImage: "antenna.radiowaves.left.and.right")
         }
@@ -54,6 +62,8 @@ struct HomeView: View {
     .task(id: session.state.discovery.account) { await app.refreshAccounts() }
     .task(id: session.homeStarts) { await app.refreshAccounts() }
     .task(id: ObjectIdentifier(model)) { await model.savePositionWhileShown() }
+    // Looking for the people found the person's profile too.
+    .onChange(of: model.looksForPeople) { if !model.looksForPeople { tabs.timelines.readNames() } }
     // The reading position is saved when the app leaves the foreground (UX-2); a follows swap that waits rebuilds the
     // timeline once the app is in the background.
     .onChange(of: scenePhase) { _, phase in

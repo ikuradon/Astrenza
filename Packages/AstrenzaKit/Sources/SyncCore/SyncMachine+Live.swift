@@ -12,7 +12,7 @@ extension SyncMachine {
     cancelLive(relay, &output)
     let upper = min(knownCoverage.upper(of: state.authors, on: relay) ?? unixNow, unixNow)
     let since = max(0, upper - config.liveOverlap)
-    let filter = Filter(authors: state.authors, kinds: config.kinds, since: since, limit: config.pageLimit)
+    let filter = streamFilter(state.authors, since: since)
     let requests = reqCount(filter, on: relay)
     if requests >= slots(relay), othersWaitForSlots(relay) || slicesWaitForSlots(relay) {
       if !othersWaitForSlots(relay) { noteStreamHeldForSlices(relay) }
@@ -158,6 +158,6 @@ extension SyncMachine {
 
   mutating func newRequestID(_ kind: String) -> RequestID {
     nextRequest += 1
-    return RequestID("sync-\(kind)-\(nextRequest)")
+    return RequestID("\(config.requestPrefix)-\(kind)-\(nextRequest)")
   }
 }

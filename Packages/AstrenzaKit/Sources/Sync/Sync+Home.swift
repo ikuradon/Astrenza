@@ -22,6 +22,7 @@ extension Sync {
       account: account, follows: result.follows, routes: result.routes, ownReadRelays: result.ownReadRelays,
       coverage: loadCoverage(relays.sorted(), kinds: machine.config.kinds), reservedSockets: reserved)
     await feedSync(.start(setup))
+    await startSide()
     await restoreOutbox()
     // A launch from the snapshot: discovery runs now, in the sockets the plan left.
     await startPendingDiscovery()
@@ -45,16 +46,20 @@ extension Sync {
   public func setMobileData(_ on: Bool) async {
     guard !stopped, on != state.mobileData else { return }
     state.mobileData = on
-    await pool.setSessionLimits(Self.sessionLimits(settings, mobileData: on))
+    await pool.setSessionLimits(sessionLimits)
     await enqueue(.sync(.mobileData(on)))
   }
 
   /// Keeps the lifecycle and path values the shell handled, for discovery.
   func remember(_ input: SyncInput) {
     switch input {
-    case .foreground: foreground = true
+    case .foreground:
+      foreground = true
+      askForPersonAgain()
     case .background: foreground = false
-    case .networkPath(let available): pathAvailable = available
+    case .networkPath(let available):
+      pathAvailable = available
+      if available { askForPersonAgain() }
     case .meteredPath(let metered): meteredPath = metered
     case .gapsOnScreen(let ranges): gapsOnScreen = ranges
     default: break
@@ -70,7 +75,7 @@ extension Sync {
     return snapshot
   }
 
-  private func noteUnreadable(_ unreadable: [RelayURL: String]) {
+  func noteUnreadable(_ unreadable: [RelayURL: String]) {
     for (relay, error) in unreadable.sorted(by: { $0.key < $1.key }) {
       note(.coverageStoreFailed("\(relay): \(error)"))
     }
@@ -102,10 +107,7 @@ extension Sync {
       }
     }
     commandLists -= 1
-    if retentionDue, !stopped {
-      retentionDue = false
-      await runRetention()
-    }
+    await runRetentionIfDue()
     // A plan keeps the role of a relay's open session (`planned`): one a query opened before the start or before this
     // plan has the discovery role, so it is opened again with its plan role, once no query uses it.
     if replanned, !stopped {
@@ -113,6 +115,7 @@ extension Sync {
       await reroleSessions()
     }
     if !stopped { await releaseQuerySessions() }
+    await sideHears(input, homeReplanned: replanned)
   }
 
   private func resumingRelays(_ machine: SyncMachine) -> Set<RelayURL> {
@@ -162,7 +165,7 @@ extension Sync {
     case .cancel(let relay, let id):
       queryStreams.requests[id] = nil
       await pool.cancel(id, on: key(relay))
-    case .recordFilterShape, .recordCompleted, .withdrawCoverage: executeCoverage(command)
+    case .recordFilterShape, .recordCompleted, .withdrawCoverage: executeCoverage(command, of: .home)
     case .runRetention: retentionDue = true
     case .scheduleTimer(let timer, let at): timers.schedule(.sync(timer), at: at)
     case .cancelTimer(let timer): timers.cancel(.sync(timer))
@@ -191,48 +194,6 @@ extension Sync {
     case .routeCannotServe(let relay, let reason): updateRelay(relay) { $0.cannotServe = reason }
     case .undecodableCoverageShape(let shape): note(.undecodableCoverageShape(shape))
     }
-  }
-
-  // MARK: - Retention
-
-  /// The retention slot, after the commands of the input that opened it: eviction under the requested policy with the
-  /// coverage read back in its transaction, fed to the machine (`retentionFinished`) as soon as that call returns and
-  /// before any other input, so the machine never holds coverage over evicted events. The `event_seen` sweep follows
-  /// as its own store call. Coverage writes still queued are taken first: the read back already holds them.
-  private func runRetention() async {
-    let queued = inbox.filter(\.isCoverageRecorded)
-    inbox.removeAll(where: \.isCoverageRecorded)
-    for case .sync(let input) in queued { await feedSync(input) }
-    guard let machine else { return }
-    var policy = retentionPolicy ?? RetentionPolicy(before: Int64.min, accounts: [])
-    // Whatever the policy names, the account keeps what it wrote, and the reactions, reposts and deletions its screens
-    // show as its own (`OwnActivity`).
-    policy.accounts.insert(account)
-    let relays = Set(machine.routes.values.flatMap(\.relays)).union(machine.ownReadRelays).union(machine.plan.relays)
-    let outcome: StoreWriter.EvictionOutcome
-    do {
-      outcome = try await writer.evict(policy, account: account, relays: relays.sorted(), kinds: machine.config.kinds)
-    } catch {
-      note(.retentionFailed("\(error)"))
-      // The eviction's transaction failed: nothing changed, and the machine keeps the coverage it holds.
-      await feedSync(.retentionFinished(undecodableShapes: [], coverage: self.machine?.coverage ?? machine.coverage))
-      return
-    }
-    guard !stopped else { return }
-    noteUnreadable(outcome.unreadable)
-    await feedSync(
-      .retentionFinished(undecodableShapes: outcome.report.undecodableShapes, coverage: outcome.coverage))
-    inbox.append(.sweep(evicted: outcome.report.evicted.count, shrunkCoverage: outcome.report.shrunkCoverage))
-  }
-
-  /// The slot's `event_seen` sweep (bounded; the next slot goes on), then the slot's note.
-  func sweep(evicted: Int, shrunkCoverage: Int) async {
-    var swept = 0
-    switch await writer.sweep() {
-    case .success(let count): swept = count
-    case .failure(let failure): note(.retentionFailed("event_seen sweep: \(failure.description)"))
-    }
-    note(.retention(evicted: evicted, shrunkCoverage: shrunkCoverage, sweptRelayRecords: swept))
   }
 
   // MARK: - Stored events

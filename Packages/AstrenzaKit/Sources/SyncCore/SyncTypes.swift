@@ -58,6 +58,11 @@ public struct SyncConfig: Hashable, Sendable {
   public var backfillPosts = 1000
   public var mobileData = false
   public var mode = ReadMode.outbox
+  /// Every author has one relay that nobody else writes to and no other stands in for (`HashtagMask`): an author's gaps
+  /// are what that relay has to send, and one that was not reached makes none (`OwnRelayGaps`).
+  public var authorsAreRelays = false
+  /// What the machine's request ids start with: two machines on the same sessions never use one id.
+  public var requestPrefix = "sync"
 
   public init() {}
 }
@@ -71,6 +76,11 @@ public struct SyncSetup: Hashable, Sendable {
   public var ownReadRelays: [RelayURL]
   public var coverage: CoverageSnapshot
   public var reservedSockets: Set<RelayURL>
+  /// Relays another machine of the shell found not to serve this account, with the reason.
+  public var cannotServe: [RelayURL: String] = [:]
+  /// A timeline of its own beside Home: the oldest second its list shows at first. What is missing above it is a gap
+  /// for every author alike; nil: Home.
+  public var shownFrom: Int64?
 
   public init(
     account: PublicKey, follows: [PublicKey], routes: [PublicKey: AuthorRoute], ownReadRelays: [RelayURL] = [],
@@ -204,24 +214,6 @@ public enum SyncInput: Hashable, Sendable {
   case heard(RelayURL)
   /// The query layer (`QueryPagers`).
   case query(QueryInput)
-}
-
-/// What a newer discovery result gives the running home sync (`SyncInput.routesChanged`).
-public struct SyncRoutes: Hashable, Sendable {
-  public var follows: [PublicKey]
-  public var routes: [PublicKey: AuthorRoute]
-  public var ownReadRelays: [RelayURL]
-  /// The stored coverage of the relays the sync did not read before: they resume from it, as at the start.
-  public var coverage: CoverageSnapshot
-
-  public init(
-    follows: [PublicKey], routes: [PublicKey: AuthorRoute], ownReadRelays: [RelayURL], coverage: CoverageSnapshot
-  ) {
-    self.follows = follows
-    self.routes = routes
-    self.ownReadRelays = ownReadRelays
-    self.coverage = coverage
-  }
 }
 
 /// Timers of the sync machine, scheduled and cancelled through commands (R1: the machine has no clock).

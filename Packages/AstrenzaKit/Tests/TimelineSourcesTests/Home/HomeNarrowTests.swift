@@ -65,21 +65,27 @@ struct HomeNarrowTests {
     private var now = 1.0
 
     init(
-      _ events: [Event], condition: HomeCondition? = .media, saved: HomeSavedPosition? = nil,
-      gaps: [ClosedRange<Int64>] = [], homeFloor: Int64 = HomeNarrowTests.newest - 90_000
+      _ events: [Event], condition: HomeCondition? = .media, hashtag: String? = nil, mutes: MuteRules = .none,
+      saved: HomeSavedPosition? = nil, gaps: [ClosedRange<Int64>] = [], reached: [ClosedRange<Int64>]? = nil,
+      homeFloor: Int64 = HomeNarrowTests.newest - 90_000
     ) async throws {
       store.add(events)
-      feed = HomeFeed(store: store, authors: [alice], condition: condition, positions: MemoryHomePosition(saved))
-      source = HomeTimelineSource(authors: [alice])
-      if condition != nil { source.narrows() }
+      let account = hashtag == nil ? nil : alice
+      feed = HomeFeed(
+        store: store, authors: hashtag == nil ? [alice] : [], account: account, mutes: mutes, condition: condition,
+        hashtag: hashtag, positions: MemoryHomePosition(saved))
+      source = HomeTimelineSource(
+        authors: hashtag == nil ? [alice] : nil, account: account, mutes: mutes, host: .manual())
+      if condition != nil || hashtag != nil { source.narrows() }
+      if let hashtag { source.isAbout(.hashtag(hashtag)) }
       connect()
       var conditions = HomeEndConditions()
       (conditions.started, conditions.homeFloor, conditions.costly) = (true, homeFloor, false)
       source.setEndConditions(conditions)
-      source.showGaps(gaps)
+      source.showGaps(gaps, reached: reached)
       hold.distance = 10
       source.growthHold = hold
-      let opening = try await feed.restoringWindow()
+      let opening = try await feed.restoringWindow(limit: hashtag == nil ? nil : homeFloor)
       source.start(opening.window)
       if let restore = opening.restore { source.restore(restore) }
       tick()

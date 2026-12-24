@@ -107,19 +107,40 @@ final class AccountSession {
   /// What the Home timeline reads for the home sync running now: the sync, its authors, the store, and the events the
   /// store inserts from now on (subscribed before anything is read, so nothing stored in between is missed). `nil` when
   /// the session stopped or a restart replaced the sync meanwhile. The mutes are read by then (`mutes.rules`).
-  /// `timeline`: the user's own one in Home's place, which has its own reading position.
-  func timelineInputs(for timeline: UserTimeline? = nil) async throws -> HomeTimelineInputs? {
+  /// `timeline`: the user's own one in Home's place, which has its own reading position; `own`: the sync of its posts,
+  /// when they are not Home's.
+  func timelineInputs(
+    for timeline: UserTimeline? = nil, own: (any OwnTimelineSync)? = nil
+  ) async throws -> HomeTimelineInputs? {
     let sync = sync
     let stored = await sync.storedEventsCountingMarks()
-    let authors = await sync.homeAuthors()
+    let authors = if let own { await own.authors() } else { await sync.homeAuthors() }
     await mutes.load()
-    guard isCurrent(sync), let authors else { return nil }
+    guard isCurrent(sync), authors != nil || timeline?.hashtag != nil else { return nil }
     return HomeTimelineInputs(
-      sync: sync, authors: authors, events: stored.events, marksBefore: stored.marksBefore,
+      sync: own ?? sync, authors: authors, events: stored.events, marksBefore: stored.marksBefore,
       store: try backend.timelineStore(for: account),
       positions: try timeline.map { try backend.timelines(for: account).position(in: $0.place, of: account) }
         ?? backend.positionStore(for: account),
       resolvers: backend.makeResolvers(for: sync))
+  }
+
+  /// Reads the posts of `timeline`, which has posts of its own, beside Home, until it is closed. `nil` when the session
+  /// stopped or a restart replaced the sync meanwhile.
+  func open(_ subject: TimelineSubject, of timeline: UserTimeline) async -> (any OwnTimelineSync)? {
+    let sync = sync
+    let place = try? backend.timelines(for: account).position(in: timeline.place, of: account)
+    let own = await sync.open(subject, shownDownTo: Self.floor(of: place))
+    guard isCurrent(sync) else {
+      await own.close()
+      return nil
+    }
+    return own
+  }
+
+  /// How far down the timeline went when it was left. Off the main actor, as the lists read their places.
+  private nonisolated static func floor(of place: (any HomePositionStore)?) async -> Int64? {
+    (try? place?.homePosition())?.floor
   }
 
   /// What a profile or a post's detail reads for the sync running now (decision 0002, "Profiles"): the sync, the
@@ -153,7 +174,12 @@ final class AccountSession {
   }
 
   func makeTimelines() -> TimelinesModel {
-    TimelinesModel(account: account, store: try? backend.timelines(for: account))
+    TimelinesModel(
+      account: account, store: try? backend.timelines(for: account), events: try? backend.timelineStore(for: account),
+      lookUp: { [weak self] address throws(AccountEntry.Failure) in
+        guard let self else { throw .unrecognised }
+        return try await lookUp(address: address)
+      })
   }
 
   /// Whom a NIP-05 address names, asked from its domain.
@@ -323,8 +349,9 @@ struct ProfileTimelineInputs: Sendable {
 struct HomeTimelineInputs: Sendable {
   /// The sync whose stored events `events` lists: a pull refreshes this one, whose refresh marks the end of what it
   /// stored in `events`, also while a restart's new sync waits for its discovery.
-  let sync: any AccountSync
-  let authors: [PublicKey]
+  let sync: any TimelinePosts
+  /// `nil`: anybody's posts with the timeline's hashtag.
+  let authors: [PublicKey]?
   let events: AsyncStream<[Event]>
   /// The refresh marks the sync sent before `events` (`StoredEvents.marksBefore`).
   let marksBefore: Int

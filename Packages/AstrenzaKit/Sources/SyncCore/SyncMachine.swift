@@ -65,6 +65,8 @@ public struct SyncMachine: Hashable, Sendable {
   var failureBase: [RelayURL: Int] = [:]
   /// Relays whose cooldown ended and that have not opened since: their next failure degrades them again.
   var failedAfterCooldown: Set<RelayURL> = []
+  /// Relays that were open since the machine started, with no AUTH question in the way: what they lack can be loaded.
+  var reached: Set<RelayURL> = []
   /// A batched replan is scheduled (`SyncTimer.replan`).
   var replanScheduled = false
   public internal(set) var relays: [RelayURL: RelaySync] = [:]
@@ -75,6 +77,8 @@ public struct SyncMachine: Hashable, Sendable {
   public internal(set) var windowStart: Int64 = 0
   /// The oldest second an author's gaps may reach (set at start, `gapReach` before it, never after `windowStart`).
   public internal(set) var reachStart: Int64 = 0
+  /// Where a timeline of its own starts (`SyncSetup.shownFrom`, never after `windowStart`).
+  var shownFrom: Int64?
   /// The coverage the store held when the sync started, and what newer discovery results added: where each author's
   /// gaps start below the window (`gapLowerBounds`). It changes only then, so this run's coverage (also of a relay
   /// dropped and added again) never moves an author's floor during the run.
@@ -209,9 +213,10 @@ public struct SyncMachine: Hashable, Sendable {
     reservedSockets = setup.reservedSockets
     coverage = setup.coverage
     loadStoredFloor(setup)
-    cannotServe = [:]
+    cannotServe = setup.cannotServe
     windowStart = max(0, unixNow - config.initialWindow)
     reachStart = min(windowStart, max(0, unixNow - config.gapReach))
+    shownFrom = setup.shownFrom.map { min($0, windowStart) }
     armBackfill()
     apply(replan(), &output)
   }
@@ -287,6 +292,7 @@ public struct SyncMachine: Hashable, Sendable {
   private mutating func statusChanged(_ relay: RelayURL, _ status: RelayStatus, _ output: inout [SyncCommand]) {
     let old = statuses[relay]
     statuses[relay] = status
+    reached.formUnion([relay].filter(isReached))
     noteFailures(relay, old: old, new: status, &output)
     queryStatusChanged(relay, old: old, status, &output)
     let wasOpen = old?.link == .open

@@ -107,6 +107,24 @@
         content: "Another walk a relay found, newer than the one above it. #synthetic"),
     ]
 
+    /// Whose Home another timeline can show: an author the account follows, who follows one it does not. Those posts are
+    /// stored once that timeline is opened, among the ones Home shows.
+    static let reader = FixtureData.key(5)
+    static let readersFollows = [6, 7, 125].map(FixtureData.key)
+    static let readersPosts = (0..<20).map { number in
+      event(
+        author: 125, at: start + Int64(number) * 1200 + 60, kind: 1, tags: [],
+        content: "Someone else's note \(number), by a person the fixture account does not follow.")
+    }
+
+    /// Posts with the hashtag of `links`, by people the account does not follow: stored once that hashtag's timeline is
+    /// opened.
+    static let tagged = (0..<20).map { number in
+      event(
+        author: 126 + number % 2, at: start + Int64(number) * 1200 + 90, kind: 1, tags: [["t", "synthetic"]],
+        content: "Tagged note \(number) by somebody, with a few more words so that it wraps. #synthetic")
+    }
+
     /// The post of the account that writes, right below the newest note.
     static let written: [Event] = {
       let draft = EventDraft(

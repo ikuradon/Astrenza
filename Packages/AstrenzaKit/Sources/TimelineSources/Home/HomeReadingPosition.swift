@@ -30,20 +30,26 @@ public struct HomeSavedPosition: Hashable, Sendable {
   public internal(set) var offset: Double
   public internal(set) var marker: HomeOrder?
   public internal(set) var unreadRange: HomeUnreadRange?
+  /// A list with posts of its own: the oldest second it showed (`HomeTimelineSource.shownDownTo`).
+  public internal(set) var floor: Int64?
 
-  public init(post: EventID, offset: Double, marker: HomeOrder? = nil, unreadRange: HomeUnreadRange? = nil) {
+  public init(
+    post: EventID, offset: Double, marker: HomeOrder? = nil, unreadRange: HomeUnreadRange? = nil, floor: Int64? = nil
+  ) {
     self.post = post
     self.offset = offset
     self.marker = marker
     self.unreadRange = unreadRange
+    self.floor = floor
   }
 
   /// The saved anchor's post and offset with the stored read state.
-  public init(post: EventID, offset: Double, state: TimelineReadState) {
+  public init(post: EventID, offset: Double, state: TimelineReadState, floor: Int64? = nil) {
     let order = { (cursor: TimelineCursor) in HomeOrder(createdAt: cursor.createdAt, id: cursor.id) }
     self.init(
       post: post, offset: offset, marker: state.marker.map(order),
-      unreadRange: state.unreadRange.flatMap { HomeUnreadRange(upper: order($0.upper), lower: order($0.lower)) })
+      unreadRange: state.unreadRange.flatMap { HomeUnreadRange(upper: order($0.upper), lower: order($0.lower)) },
+      floor: floor)
   }
 
   /// The read state to save in place of `stored`, whole (`ReadStateStore.saveReadState` replaces every part): this

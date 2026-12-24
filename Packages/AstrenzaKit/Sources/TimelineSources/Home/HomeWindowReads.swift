@@ -10,14 +10,19 @@ public struct HomeStoreWindow: Sendable {
   public var spanUnread: Int
   /// The second of the post it was read around: the saved one, else the newest, never later than the read (`nil`: the
   /// store holds none). The end of the list goes on from there (`HomeTimelineSource+End.swift`).
-  public var place: Int64?
+  public let place: Int64?
+  /// The oldest second the list shows at first.
+  let floor: Int64?
   /// A list with a condition: the reposts it cannot judge yet.
   var waiting: [HomeWaitingRepost] = []
 
-  public init(read: HomeWindowRead, spanUnread: Int = 0, place: Int64? = nil) {
+  /// `limit`: the oldest second a list with posts of its own may show; it opens there when everything stored is older.
+  public init(read: HomeWindowRead, spanUnread: Int = 0, place: Int64? = nil, limit: Int64? = nil) {
     self.read = read
     self.spanUnread = spanUnread
+    let place = limit.map { max(place ?? $0, $0) } ?? place
     self.place = place
+    floor = place.map { HomeStoreReads.floor(below: $0, limit: limit) }
   }
 
   /// Every post read, newest first, the newest page first.

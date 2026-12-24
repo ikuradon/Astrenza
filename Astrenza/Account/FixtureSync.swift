@@ -221,6 +221,18 @@ import TimelineSources
     }
 
     func unseenFollows() -> [PublicKey]? { FixtureData.unseenFollows }
+
+    /// What it shows is stored by the time it is open. Nobody but the reader has a follow list.
+    func open(_ subject: TimelineSubject, shownDownTo: Int64?) -> any OwnTimelineSync {
+      guard case .home(let person) = subject else {
+        stored(FixtureTimeline.tagged.filter { (try? store.event(id: $0.id)) == .none })
+        return BorrowedTimeline(self)
+      }
+      guard person == FixtureTimeline.reader else { return BorrowedTimeline(self, people: [person]) }
+      stored(FixtureTimeline.readersPosts.filter { (try? store.event(id: $0.id)) == .none })
+      return BorrowedTimeline(self, people: FixtureTimeline.readersFollows + [person])
+    }
+
     func homeAuthors() -> [PublicKey]? { state.discovery.phase == .finished ? follows + [account] : nil }
     func lookUpProfiles(_ authors: [PublicKey]) -> ProfileLookupResult { ProfileLookupResult(notFound: Set(authors)) }
 

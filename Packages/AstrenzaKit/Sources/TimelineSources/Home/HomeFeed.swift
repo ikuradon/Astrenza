@@ -2,8 +2,9 @@ import Dispatch
 import HomeTimeline
 import NostrKit
 import StoreCore
+import SyncCore
 
-/// What Home opens with (`HomeFeed.restoringWindow(placing:)`).
+/// What Home opens with (`HomeFeed.restoringWindow(placing:limit:)`).
 public struct HomeOpening: Sendable {
   public let window: HomeStoreWindow
   public let restore: HomeRestore?
@@ -26,6 +27,8 @@ public actor HomeFeed {
   private var mutes: MuteRules
   /// What a timeline the user defined shows of Home; `nil`: Home, all of it.
   private let condition: HomeCondition?
+  /// The timeline is everybody's posts with this hashtag instead.
+  private let hashtag: String?
   /// The numbers of the last counts asked for: a longer walk that a newer one overtook ends.
   private var (lastSpanCount, lastRangeCount) = (0, 0)
   private var knownProfiles: Set<PublicKey> = []
@@ -34,22 +37,24 @@ public actor HomeFeed {
 
   public init(
     store: any EventStore & Sendable, authors: [PublicKey], account: PublicKey? = nil,
-    mutes: MuteRules = .none, condition: HomeCondition? = nil, positions: (any HomePositionStore)? = nil
+    mutes: MuteRules = .none, condition: HomeCondition? = nil, hashtag: String? = nil,
+    positions: (any HomePositionStore)? = nil
   ) {
     self.store = store
     self.authors = authors
     self.account = account
     self.mutes = mutes
     self.condition = condition
+    self.hashtag = hashtag
     self.positions = positions
   }
 
   private var narrowed: HomeNarrowReads? {
-    condition.map {
-      HomeNarrowReads(
-        store: store, authors: authors, account: account, mutes: mutes, condition: $0, pause: { try await self.pause() }
-      )
-    }
+    let posts = hashtag.map { TimelineSubject.hashtag($0).filter(authors: []) }
+    guard condition != nil || posts != nil else { return nil }
+    return HomeNarrowReads(
+      store: store, posts: posts ?? Filter(authors: authors, kinds: [1, 6]), account: account, mutes: mutes,
+      condition: condition, pause: { try await self.pause() })
   }
 
   /// Between two steps of a walk through the store, which a list with few posts far apart makes long: what waits for the
@@ -78,23 +83,29 @@ public actor HomeFeed {
   /// timeline opens at its newest post, but not as a first launch (`HomeOpening.isFirst`). `placing`: a rebuild's restore of what its list shows while a fallback holds
   /// (`HomeTimelineSource.heldRebuildRestore`), read around instead of the saved position, which names the post the
   /// fallback stands in for.
-  public func restoringWindow(placing: HomeRestore? = nil) async throws -> HomeOpening {
+  ///
+  /// `limit`: for a list with posts of its own, where its sync began to cover them (`SyncState.homeFloor`). What the
+  /// store holds below, it holds for Home or a profile, of some of these people only, so it shows once the relays were
+  /// asked for the others' too: when the list was there before (`HomeSavedPosition.floor`), or comes down to it.
+  public func restoringWindow(placing: HomeRestore? = nil, limit: Int64? = nil) async throws -> HomeOpening {
     dispatchPrecondition(condition: .notOnQueue(.main))
-    if let placing {
-      return HomeOpening(window: try await window(placing), restore: placing, isFirst: false)
-    }
-    let saved = Result { try positions?.homePosition() }
-    let restore = (try? saved.get()).map { HomeStoreReads.restore($0, in: store) }
+    let saved = Result { try placing?.saved ?? positions?.homePosition() }
+    var restore = placing ?? (try? saved.get()).map { HomeStoreReads.restore($0, in: store) }
+    let limit = limit.map { min($0, restore?.saved.floor ?? $0) }
+    if let limit, let place = restore?.through, place.createdAt < limit { restore = nil }
     let isFirst = if case .success(nil) = saved { true } else { false }
-    return HomeOpening(window: try await window(restore), restore: restore, isFirst: isFirst)
+    return HomeOpening(window: try await window(restore, limit: limit), restore: restore, isFirst: isFirst)
   }
 
-  private func window(_ restore: HomeRestore?) async throws -> HomeStoreWindow {
-    if let narrowed { return judged(try await narrowed.window(around: restore?.through, marker: restore?.marker)) }
+  private func window(_ restore: HomeRestore?, limit: Int64?) async throws -> HomeStoreWindow {
+    if let narrowed {
+      return judged(
+        try await narrowed.window(around: restore?.through, marker: restore?.marker, limit: limit))
+    }
     return judged(
       try HomeStoreReads.window(
         store, authors: authors, account: account, muted: mutes.people, around: restore?.through,
-        marker: restore?.marker))
+        marker: restore?.marker, limit: limit))
   }
 
   private func judged(_ window: HomeStoreWindow) -> HomeStoreWindow {
@@ -195,7 +206,8 @@ public actor HomeFeed {
   /// A batch whose context could not be read: it shows without, as judged by no rules, so the list judges again
   /// (`HomeTimelineSource.check`). Whether its posts fit a condition cannot be told then: they come at the next launch.
   public nonisolated func unread(_ batch: [Event]) -> HomeStorePage {
-    let events = condition == nil ? batch : batch.filter { $0.kind != 1 && $0.kind != 6 }
+    let isWhole = condition == nil && hashtag == nil
+    let events = isWhole ? batch : batch.filter { $0.kind != 1 && $0.kind != 6 }
     return HomeStorePage(events: events, context: [], cut: false)
   }
 

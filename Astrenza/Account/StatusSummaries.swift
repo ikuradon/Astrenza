@@ -84,6 +84,12 @@ struct DiagnosticsSummary: Equatable {
     var until: Date
   }
 
+  struct LeftOut: Equatable, Identifiable {
+    var id: String { relay }
+    var relay: String
+    var reason: String
+  }
+
   struct Results: Equatable, Identifiable {
     var id: String { relay }
     var relay: String
@@ -97,6 +103,9 @@ struct DiagnosticsSummary: Equatable {
   var routeSources: [Count] = []
   var notes: [String] = []
   var resumeResults: [Results] = []
+  /// A hashtag's timeline: how many of the account's read relays it is read from, and why not from the others.
+  var reach: String?
+  var leftOut: [LeftOut] = []
 
   init(_ state: SyncState) {
     if let plan = state.plan {
@@ -119,6 +128,11 @@ struct DiagnosticsSummary: Equatable {
       }
     }
     .sorted { $0.relay < $1.relay }
+    if let plan = state.plan {
+      let relays = Set(plan.relays).union(state.leftOut.keys)
+      reach = "Read from \(relays.count - state.leftOut.count) of \(relays.count) read relays"
+    }
+    leftOut = state.leftOut.sorted { $0.key < $1.key }.map { LeftOut(relay: $0.key.string, reason: $0.value) }
     notes = state.notes.map(Self.describe)
     resumeResults = state.relays.filter { !$0.value.resumeResults.isEmpty }
       .map { Results(relay: $0.key.string, results: $0.value.resumeResults.map(Self.describe)) }

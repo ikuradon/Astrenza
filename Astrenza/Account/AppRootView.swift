@@ -115,6 +115,7 @@ struct AccountTabs: View {
         .modifier(AppDialogs(app: app))
         .modifier(WritingDialogs(writer: tabs.session.writer))
     }
+    .announcesTimelines(tabs.timelines) { tabs.showHome($0) }
     .onChange(of: scenePhase) { _, phase in
       guard phase == .active else { return }
       tabs.mentions.appBecameActive()
@@ -162,7 +163,7 @@ struct AccountTabs: View {
       }
     case .profile:
       NavigationStack(path: $tabs.profilePath) {
-        ProfileView(model: tabs.profile)
+        ProfileView(model: tabs.profile, timelines: tabs.timelines)
           .pushedScreens(tabs, on: .profile)
       }
     }
@@ -197,12 +198,13 @@ extension View {
       .navigationDestination(for: PushedRoute.self) { route in
         Group {
           switch tabs.screen(for: route) {
-          case .profile(let model): ProfileView(model: model)
+          case .profile(let model): ProfileView(model: model, timelines: tabs.timelines)
           case .post(let model): PostDetailView(model: model)
           case .conversation(let model): ConversationView(model: model)
           case .messageRequests(let model): MessageRequestsView(model: model)
           case .messageRelays(let model): OwnRelaysView(model: model)
-          case .hashtag(let model, let hashtag): HashtagView(model: model, hashtag: hashtag)
+          case .hashtag(let model, let hashtag):
+            HashtagView(model: model, hashtag: hashtag, timelines: tabs.timelines)
           case .pins(let model): PinnedPostsView(model: model)
           case nil: EmptyView()
           }

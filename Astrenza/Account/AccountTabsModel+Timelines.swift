@@ -38,4 +38,11 @@ extension AccountTabsModel {
     homeRun?.cancel()
     return placeSaved
   }
+
+  /// The Home tab comes to the front with this timeline.
+  func showHome(_ timeline: UserTimeline) {
+    homePath = []
+    timelines.show(timeline.id)
+    selection = .home
+  }
 }

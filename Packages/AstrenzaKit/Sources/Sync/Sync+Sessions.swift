@@ -10,6 +10,7 @@ extension Sync {
     guard timers.fire(key, token: token) else { return }
     switch key {
     case .sync(let timer): await feedSync(.timer(timer))
+    case .side(let timer): await feedSide(.timer(timer))
     case .discovery: await feedDiscovery(.timer)
     case .profileLookup(let lookup): await profileLookupExpired(lookup)
     case .noteLookup(let lookup): await noteLookupExpired(lookup)
@@ -51,7 +52,7 @@ extension Sync {
   /// not used), else one queries use (their requests there end as refused).
   func ensureHomeSession(_ relay: RelayURL, role: RelayRole) async -> Bool {
     if await ensureSession(relay, role: role) { return true }
-    guard !stopped, sessions.count >= settings.socketCap, mayOpen(relay, for: .posts) else { return false }
+    guard !stopped, sessions.count >= socketCap, mayOpen(relay, for: .posts) else { return false }
     let discovery = discoveryOnlySessions.filter { $0 != relay }
     guard
       let victim = discovery.first(where: { !busyDiscoverySessions.contains($0) })
@@ -102,6 +103,7 @@ extension Sync {
     querySessionClosed(relay)
     noteSessionClosed(relay)
     outboxSessionClosed(relay)
+    sideSessionClosed(relay)
     await pool.closeSession(key(relay))
     updateRelay(relay) {
       $0.role = nil
@@ -110,12 +112,12 @@ extension Sync {
     if let afterSessionClose { await afterSessionClose() }
   }
 
-  /// The machine forgets the closed session's status in the same turn, not through the input queue: the start's plan
+  /// The machines forget the closed session's status in the same turn, not through the input queue: the start's plan
   /// may be made before a queued input would reach it. The pool sends no status for a session it closes.
   func forgetStatus(of relay: RelayURL) {
-    guard var machine else { return }
-    let commands = machine.handle(.sessionClosed(relay), now: now, unixTime: unixNow)
-    self.machine = machine
-    assert(commands.isEmpty, "a closed session's status sends no command")
+    let closed = SyncInput.sessionClosed(relay)
+    let commands = machine?.handle(closed, now: now, unixTime: unixNow) ?? []
+    let others = side?.machine?.handle(closed, now: now, unixTime: unixNow) ?? []
+    assert(commands.isEmpty && others.isEmpty, "a closed session's status sends no command")
   }
 }

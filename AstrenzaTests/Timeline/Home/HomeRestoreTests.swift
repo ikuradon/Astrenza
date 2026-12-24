@@ -49,6 +49,20 @@ struct HomeRestoreTests {
     #expect(source.pendingRestore == TimelineAnchor(rowID: HomeTimelineSource.rowID(page[2].id), offset: -37.5))
   }
 
+  /// How far down a timeline with posts of its own went stays with its place, and goes with it.
+  @Test func theDepthOfATimelineIsKeptWithItsPlace() throws {
+    let store = try GRDBStore()
+    let post = Fix.event(alice, 900)
+    let saved = HomeSavedPosition(post: post.id, offset: 2, marker: order(post), floor: 500)
+    let position = store.position(in: "timeline-a", of: alice)
+    try position.saveHomePosition(saved)
+    #expect(try position.homePosition() == saved)
+    #expect(try StoredHomePosition(store: store, account: alice).homePosition() == nil)
+    try store.deletePlace("timeline-a", of: alice)
+    try position.saveHomePosition(HomeSavedPosition(post: post.id, offset: 0))
+    #expect(try position.homePosition()?.floor == nil)
+  }
+
   /// The unread range is saved with the read marker as one read state (`saveReadState`) and the anchor in its own row,
   /// and reads back from the store file opened again. A position without a range (the jump cleared it) removes the
   /// stored range; one without a marker keeps the stored marker.
