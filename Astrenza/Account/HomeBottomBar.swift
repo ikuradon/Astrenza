@@ -3,17 +3,18 @@ import RelayPool
 import SwiftUI
 
 /// The bottom of Home, over the list: the button that opens the composer, and beside it one banner at a time: the remote
-/// signer's, a problem, a relay's question, the preview server's. Beside and not above, so the button stays where it is when a banner comes;
-/// the list's last row keeps room for both (`TimelineLayoutPolicy.endRowRoom`).
+/// signer's, a problem, a relay's question, the preview server's.
 struct HomeBottomBar: View {
   let session: AccountSession
   let problem: String?
 
   var body: some View {
-    HStack(alignment: .bottom, spacing: 12) {
-      if session.writer.remote.wantsBanner {
-        SignerBanner(remote: session.writer.remote)
-      } else if let problem {
+    ListBottomBar(
+      // On a read-only account too, where the writer says what is missing.
+      button: ComposeButton(identifier: "home.compose") { session.writer.compose(at: .newPost) },
+      remote: session.writer.remote
+    ) {
+      if let problem {
         NavigationLink {
           DiagnosticsView(session: session)
         } label: {
@@ -28,33 +29,8 @@ struct HomeBottomBar: View {
         RelayQuestionBanner(question: question).id(question.id)
       } else if let trouble = session.mediaServer.trouble, !session.mediaServer.isLineRead {
         MediaServerBanner(model: session.mediaServer, trouble: trouble)
-      } else {
-        Spacer(minLength: 0)
       }
-      composeButton
     }
-    .padding(.horizontal, 12)
-    .padding(.bottom, 8)
-  }
-
-  /// On a read-only account too, where the writer says what is missing.
-  private var composeButton: some View {
-    Button {
-      session.writer.compose(at: .newPost)
-    } label: {
-      Image(systemName: "square.and.pencil")
-        .resizable()
-        .scaledToFit()
-        .fontWeight(.medium)
-        .frame(width: 24, height: 24)
-        .padding(.horizontal, 4)
-        .padding(.vertical, 8)
-    }
-    .buttonStyle(.glassProminent)
-    .buttonBorderShape(.circle)
-    .accessibilityShowsLargeContentViewer { Label("New post", systemImage: "square.and.pencil") }
-    .accessibilityLabel("New post")
-    .accessibilityIdentifier("home.compose")
   }
 }
 

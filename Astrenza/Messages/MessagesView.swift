@@ -59,25 +59,22 @@ struct MessagesView: View {
     .listStyle(.plain)
     // Pulling goes on through it, but for the one with a button.
     .overlay { if isEmpty { nothing.allowsHitTesting(!canWrite) } }
+    // The last conversation can be scrolled out from under the button.
+    .contentMargins(.bottom, canWrite ? ComposeButton.size + 16 : 0, for: .scrollContent)
     .overlay(alignment: .bottom) {
-      if let problem = model.problem {
-        BottomBanner(problem, systemImage: "exclamationmark.triangle")
-          .padding(.horizontal, 12)
-          .padding(.bottom, 8)
-          .accessibilityIdentifier("messages.problem")
+      ListBottomBar(
+        button: canWrite ? ComposeButton("New message", identifier: "messages.new") { isWritingNew = true } : nil,
+        remote: model.session.writer.remote
+      ) {
+        if let problem = model.problem {
+          BottomBanner(problem, systemImage: "exclamationmark.triangle")
+            .accessibilityIdentifier("messages.problem")
+        }
       }
     }
     .refreshable { await model.pull() }
     .navigationTitle("Messages")
     .navigationBarTitleDisplayMode(.inline)
-    .toolbar {
-      if canWrite {
-        ToolbarItem(placement: .topBarTrailing) {
-          Button("New message", systemImage: "square.and.pencil") { isWritingNew = true }
-            .accessibilityIdentifier("messages.new")
-        }
-      }
-    }
     .sheet(isPresented: $isWritingNew) {
       NewMessageView(messages: model) { open?.handler($0) }
     }

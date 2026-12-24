@@ -26,9 +26,7 @@ struct HashtagView: View {
         ProgressView()
       }
     }
-    .overlay(alignment: .bottom) {
-      if let problem = model.problem { ListProblemLabel(problem).accessibilityIdentifier("hashtag.problem") }
-    }
+    .composesOverList(problem: model.problem, identifier: "hashtag")
     .navigationTitle(Text(verbatim: title))
     .navigationBarTitleDisplayMode(.inline)
     .toolbar {

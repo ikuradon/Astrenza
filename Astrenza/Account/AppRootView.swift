@@ -208,8 +208,8 @@ extension View {
   /// pushed screen opens more the same way.
   func pushedScreens(_ tabs: AccountTabsModel, on tab: AccountTabsModel.Tab) -> some View {
     opensScreens(tabs, on: tab)
-      // Home has a place for it beside its button.
-      .signerBanner(tab == .home ? nil : tabs.session.writer.remote)
+      // The others have a place for it beside their button.
+      .signerBanner(tab == .search ? tabs.session.writer.remote : nil)
       .navigationDestination(for: PushedRoute.self) { route in
         Group {
           switch tabs.screen(for: route) {

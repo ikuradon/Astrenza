@@ -26,9 +26,7 @@ struct MentionsView: View {
         ProgressView()
       }
     }
-    .overlay(alignment: .bottom) {
-      if let problem = model.problem { ListProblemLabel(problem).accessibilityIdentifier("mentions.problem") }
-    }
+    .composesOverList(problem: model.problem, identifier: "mentions")
     .navigationTitle("Mentions")
     .navigationBarTitleDisplayMode(.inline)
     .onAppear {
