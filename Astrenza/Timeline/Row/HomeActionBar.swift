@@ -1,29 +1,33 @@
+import HomeTimeline
 import NostrKit
 import SwiftUI
 import ZapCore
 
-/// The action buttons under a post: reply, repost, react, zap, share (docs/spec.md, "A post in a list" and "Writing").
-/// A post of the account's own has a menu in the zap's place, since nobody zaps themselves, and one no relay took says
-/// so instead of the buttons. One height in every state, from the first frame on. They write through the account's
-/// writer, handed to the rows like `TimelineRowActions`; a list without an account shows them disabled.
+/// The action buttons under a post: reply, repost, react, zap, share, and the menu (docs/spec.md, "A post in a list"
+/// and "Writing"), each at its own place (`PostBarPlace`) on every post, in lists and in the detail. The zap's is empty
+/// for somebody who cannot be zapped and on the account's own posts. One no relay took says so instead of the buttons.
+/// One height in every state, from the first frame on. They write through the account's writer, handed to the rows like
+/// `TimelineRowActions`; a list without an account shows them disabled.
 ///
-/// Plain buttons that open a dialog, never a `Menu`: a finger that rests on one for a moment could not scroll the list.
+/// Plain buttons that open a dialog or a menu of their own, never a `Menu`: a finger that rests on one for a moment
+/// could not scroll the list.
 struct HomeActionBar: View {
-  let post: EventID
-  let author: PublicKey
+  let post: HomePost
+  /// The opened post of a detail: nothing here opens it again.
+  var isOpened = false
   @ScaledMetric(relativeTo: .footnote) private var height = TimelineLayoutPolicy.postActionBarHeight
   @Environment(\.accountWriter) private var writer
 
   var body: some View {
-    let isOwn = writer?.account == author
+    let isOwn = writer?.account == post.author
     // Only the account's posts can be unsent: the other bars do not follow the outbox and are not drawn again with it.
-    let unsent = isOwn ? writer?.unsent[post] : nil
+    let unsent = isOwn ? writer?.unsent[post.id] : nil
     Group {
       if let writer, unsent?.status == .failed {
-        HomeNotSentBar(post: post, writer: writer)
+        HomeNotSentBar(post: post.id, writer: writer)
       } else {
         HomeActionButtons(
-          post: post, author: author, writer: writer, isOwn: isOwn, waitingSince: unsent?.createdAt, height: height)
+          post: post, isOpened: isOpened, writer: writer, isOwn: isOwn, waitingSince: unsent?.createdAt)
       }
     }
     .frame(height: height)
@@ -31,52 +35,46 @@ struct HomeActionBar: View {
 }
 
 private struct HomeActionButtons: View {
-  let post: EventID
-  let author: PublicKey
+  let post: HomePost
+  let isOpened: Bool
   let writer: AccountWriter?
   let isOwn: Bool
   /// When the account wrote it, while no relay has it yet.
   let waitingSince: Int64?
-  let height: CGFloat
+  @State private var anchor = PostBarAnchor()
+  @Environment(\.timelineRowActions) private var actions
 
   var body: some View {
-    HStack(spacing: 0) {
-      Group {
-        Button {
-          writer?.compose(at: .reply(to: post))
-        } label: {
-          HomeActionIcon(symbol: "bubble.left", height: height)
-        }
-        .accessibilityLabel("Reply")
-        .accessibilityIdentifier("row.action.reply")
-        HomeRepostButton(post: post, writer: writer, height: height)
-        HomeReactButton(post: post, writer: writer, height: height)
-        if isOwn {
-          HStack(spacing: 0) {
-            HomeOwnPostMenu(post: post, writer: writer, height: height)
-            if let waitingSince { HomeWaitingSign(since: waitingSince) }
-          }
-        } else {
-          Button {
-            writer?.zap(author, for: post)
-          } label: {
-            HomeActionIcon(symbol: "bolt", height: height)
-          }
-          .disabled(!ZapFeature.isOn)
-          .accessibilityLabel("Zap")
-          .accessibilityIdentifier("row.action.zap")
-        }
-      }
-      .frame(maxWidth: .infinity, alignment: .leading)
-      // At the column's end, below the post's time.
+    PostBarLayout {
       Button {
-        Task { await writer?.share(post, by: author) }
+        writer?.compose(at: .reply(to: post.id))
       } label: {
-        HomeActionIcon(symbol: "square.and.arrow.up", height: height, alignment: .trailing)
+        HomeActionIcon(symbol: "bubble.left")
+      }
+      .accessibilityLabel("Reply")
+      .accessibilityIdentifier("row.action.reply")
+      .pressMenu(menu, at: .reply)
+      HomeRepostButton(post: post.id, writer: writer).pressMenu(menu, at: .repost)
+      HomeReactButton(post: post.id, writer: writer).pressMenu(menu, at: .react)
+      zap
+      Button {
+        Task { await writer?.share(post.id, by: post.author) }
+      } label: {
+        HomeActionIcon(symbol: "square.and.arrow.up")
       }
       .accessibilityLabel("Share")
       .accessibilityIdentifier("row.action.share")
+      .pressMenu(menu, at: .share)
+      Button {
+        if let menu { anchor.open(PostMenuItem.menu(menu.more)) }
+      } label: {
+        HomeActionIcon(symbol: "ellipsis")
+      }
+      .accessibilityLabel("More")
+      .accessibilityIdentifier("row.action.more")
+      .pressMenu(menu, at: .more)
     }
+    .background { PostBarAnchorArea(anchor: anchor) }
     .buttonStyle(QuietButtonStyle())
     .disabled(writer == nil)
     // Larger symbols would only widen the gaps between the icons and the text above them.
@@ -84,16 +82,36 @@ private struct HomeActionButtons: View {
     .imageScale(.medium)
     .foregroundStyle(.secondary)
   }
+
+  private var menu: PostMenu? {
+    writer.map { PostMenu(post: post, writer: $0, open: isOpened ? nil : actions.openNote) }
+  }
+
+  @ViewBuilder private var zap: some View {
+    if let waitingSince {
+      HomeWaitingSign(since: waitingSince)
+    } else if ZapFeature.isOn, !isOwn, post.profile?.takesZaps == true {
+      Button {
+        writer?.zap(post.author, for: post.id)
+      } label: {
+        HomeActionIcon(symbol: "bolt")
+      }
+      .accessibilityLabel("Zap")
+      .accessibilityIdentifier("row.action.zap")
+      .pressMenu(menu, at: .zap)
+    } else {
+      // Its place stays: the bolt comes late with the profile.
+      Color.clear.accessibilityHidden(true).allowsHitTesting(false)
+    }
+  }
 }
 
 private struct HomeActionIcon: View {
   let symbol: String
-  let height: CGFloat
-  var alignment = Alignment.leading
 
   var body: some View {
     Image(systemName: symbol)
-      .frame(minWidth: 44, minHeight: height, alignment: alignment)
+      .frame(maxWidth: .infinity, maxHeight: .infinity)
       .contentShape(Rectangle())
   }
 }
@@ -102,7 +120,6 @@ private struct HomeActionIcon: View {
 private struct HomeRepostButton: View {
   let post: EventID
   let writer: AccountWriter?
-  let height: CGFloat
   @State private var asked: EventID?
 
   var body: some View {
@@ -110,7 +127,7 @@ private struct HomeRepostButton: View {
     Button {
       if writer?.canWrite == true { asked = post } else { writer?.problem = .readOnly }
     } label: {
-      HomeActionIcon(symbol: "arrow.2.squarepath", height: height)
+      HomeActionIcon(symbol: "arrow.2.squarepath")
         .foregroundStyle(isReposted ? AnyShapeStyle(.green) : AnyShapeStyle(.secondary))
     }
     .accessibilityLabel("Repost")
@@ -143,7 +160,6 @@ extension View {
 private struct HomeReactButton: View {
   let post: EventID
   let writer: AccountWriter?
-  let height: CGFloat
   /// Counts the taps, not the reactions: a cell that takes over another post must not tick or bounce.
   @State private var taps = 0
 
@@ -153,7 +169,7 @@ private struct HomeReactButton: View {
       if writer?.canWrite == true { taps += 1 }
       Task { await writer?.toggleReaction(to: post) }
     } label: {
-      HomeActionIcon(symbol: isReacted ? "heart.fill" : "heart", height: height)
+      HomeActionIcon(symbol: isReacted ? "heart.fill" : "heart")
         .foregroundStyle(isReacted ? AnyShapeStyle(.pink) : AnyShapeStyle(.secondary))
         .symbolEffect(.bounce, value: taps)
     }
@@ -162,26 +178,6 @@ private struct HomeReactButton: View {
     .accessibilityAddTraits(isReacted ? .isSelected : [])
     .accessibilityHint(isReacted ? Text("Takes your reaction back") : Text(verbatim: ""))
     .accessibilityIdentifier("row.action.react")
-  }
-}
-
-private struct HomeOwnPostMenu: View {
-  let post: EventID
-  let writer: AccountWriter?
-  let height: CGFloat
-  @State private var asked: EventID?
-
-  var body: some View {
-    Button {
-      asked = post
-    } label: {
-      HomeActionIcon(symbol: "ellipsis", height: height)
-    }
-    .accessibilityLabel("More")
-    .accessibilityIdentifier("row.action.more")
-    .rowDialog(for: $asked) { post in
-      Button("Delete post", role: .destructive) { writer?.deleting = post }
-    }
   }
 }
 

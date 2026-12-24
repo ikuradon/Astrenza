@@ -34,7 +34,7 @@ final class ZapModel {
   var asking: ZapOrder?
   /// What was tapped for, once it was.
   private(set) var order: ZapOrder?
-  var chosen = ZapModel.amounts[0]
+  var chosen: Int64
   /// The field for an amount of one's own; it counts while something is in it.
   var typed = "" { didSet { if typed != oldValue { problem = nil } } }
   var comment = ""
@@ -51,6 +51,7 @@ final class ZapModel {
 
   init(writer: AccountWriter, subject: ZapSubject) {
     (self.writer, self.subject) = (writer, subject)
+    chosen = subject.satoshis ?? Self.amounts[0]
   }
 
   private var servers: any ZapAddressServers { writer.backend.zaps.servers }

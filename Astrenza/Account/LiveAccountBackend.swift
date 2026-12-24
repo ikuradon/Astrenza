@@ -120,6 +120,13 @@ final class LiveAccountBackend: AccountBackend {
     set { defaults.set(newValue.isEmpty ? nil : newValue, forKey: Self.tabOrderKey) }
   }
 
+  static let absoluteTimesKey = "absoluteTimes"
+
+  var absoluteTimes: Bool {
+    get { defaults.bool(forKey: Self.absoluteTimesKey) }
+    set { defaults.set(newValue, forKey: Self.absoluteTimesKey) }
+  }
+
   var accounts: [PublicKey] {
     var accounts = (defaults.stringArray(forKey: Self.confirmedAccountsKey) ?? []).compactMap(PublicKey.init(hex:))
     if let current = currentAccount, !accounts.contains(current) { accounts.append(current) }

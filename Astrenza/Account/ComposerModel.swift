@@ -102,10 +102,11 @@ final class ComposerModel {
     case .newPost: return
     case .reply(let post), .quote(let post): id = post
     }
-    subject = await writer.read { try Self.post(id, in: $0) }.map(Subject.post) ?? .missing
+    let post = await writer.read { try Self.post(id, in: $0) } ?? writer.lent[id]?.post
+    subject = post.map(Subject.post) ?? .missing
   }
 
-  nonisolated private static func post(_ id: EventID, in store: any EventStore) throws -> HomePost? {
+  nonisolated static func post(_ id: EventID, in store: any EventStore) throws -> HomePost? {
     guard var post = try store.event(id: id).flatMap(HomePost.init(event:)) else { return nil }
     post.profile = try profile(of: post.author, in: store)
     for person in post.mentions { post.mentionNames[person] = try profile(of: person, in: store)?.name }

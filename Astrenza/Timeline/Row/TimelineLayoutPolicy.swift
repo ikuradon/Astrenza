@@ -6,7 +6,12 @@ import TimelineSpikeKit
 enum TimelineLayoutPolicy {
   static let avatarSize: CGFloat = 40
   static let nameLineHeight: CGFloat = 22
+  /// The synthetic rows' badge.
   static let nip05SlotWidth: CGFloat = 18
+  /// The line under a name, on a home row, a profile's header and an opened post, and the place of the mark after an
+  /// address: with the name line, a row's two lines are as high as its avatar.
+  static let addressLineHeight: CGFloat = 18
+  static let addressMarkWidth: CGFloat = 14
   static let replyContextHeight: CGFloat = 18
   /// The synthetic rows' repost header.
   static let repostHeaderHeight: CGFloat = 18
@@ -54,13 +59,12 @@ enum TimelineLayoutPolicy {
   /// Blank room below the last row of Home, part of its fixed height: the button that opens the composer and a banner lie
   /// over it, not over the row's own button.
   static let endRowRoom: CGFloat = 128
-  /// A profile header (decision 0002, "Profiles"): the banner's aspect (width / height), the avatar, the name line
-  /// with its badge slot, the address line, the bio's lines before "more", the line of "more" and the follow count, and
+  /// A profile header (decision 0002, "Profiles"): the banner's aspect (width / height), the avatar, the name line (the
+  /// address line is a row's), the bio's lines before "more", the line of "more" and the follow count, and
   /// the tab bar.
   static let profileBannerAspect: CGFloat = 3
   static let profileAvatarSize: CGFloat = 72
   static let profileNameLineHeight: CGFloat = 28
-  static let profileAddressLineHeight: CGFloat = 18
   static let profileBioLines = 4
   static let profileMoreLineHeight: CGFloat = 22
   static let profileTabBarHeight: CGFloat = 40

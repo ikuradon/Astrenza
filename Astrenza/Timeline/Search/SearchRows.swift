@@ -108,8 +108,8 @@ struct SearchMoreRow: View {
   }
 }
 
-/// Somebody found: the address is what their profile says, so it has no badge here; "Following" tells the one the account
-/// follows from another who took the same name.
+/// Somebody found: the address is what their profile says, so it has no mark here; "Following" tells the one the
+/// account follows from another who took the same name.
 struct SearchPersonRow: View {
   let person: SearchPerson
   let picturesReady: Int
@@ -123,7 +123,7 @@ struct SearchPersonRow: View {
         HomeAvatarCircle(author: person.id, profile: person.profile, picturesReady: picturesReady, size: size)
         VStack(alignment: .leading, spacing: 2) {
           name.font(.headline)
-          Text(verbatim: person.profile.nip05.map { NotSentSection.line("\($0)") } ?? HomeKeyLabel.short(person.id))
+          Text(verbatim: person.profile.nip05.map { NotSentSection.line($0.shown) } ?? HomeKeyLabel.short(person.id))
             .font(.subheadline)
             .foregroundStyle(.secondary)
           if person.isFollowed { Text("Following").font(.caption).foregroundStyle(.secondary) }

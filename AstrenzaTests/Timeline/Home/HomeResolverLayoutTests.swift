@@ -40,12 +40,12 @@ struct HomeResolverLayoutTests {
   static let longTitle = String(repeating: "A very long page title that the card clamps to two lines ", count: 6)
   static let longDescription = String(repeating: "A long description of the page, clamped as well ", count: 8)
 
-  /// The profile: a long name with emoji, an avatar, a NIP-05 address.
+  /// The profile: a long name with emoji and another one after it, an avatar, a NIP-05 address, and zaps.
   static var profile: Event {
     HomeFixtures.event(
       author, 50, kind: 0, tags: [["emoji", "blob", blob], ["emoji", "wave", wave]],
       content: #"{"display_name":"A rather long display name :blob::wave: with :blob: emoji in it :wave:","#
-        + #""picture":"\#(avatar)","nip05":"\#(address)"}"#)
+        + #""name":"someone","picture":"\#(avatar)","nip05":"\#(address)","lud16":"\#(address)"}"#)
   }
 
   /// The author of the notes the cards show, and their profile's very long name.
@@ -125,10 +125,9 @@ struct HomeResolverLayoutTests {
   }
 
   static let resolvers = [
-    "profile", "nip05", "avatar", "emoji", "media", "media size learned", "facts ahead",
+    "profile", "nip05", "nip05 of another", "avatar", "emoji", "media", "media size learned", "facts ahead",
     "media in mobile data after a tap", "preview", "preview with its picture's size", "preview without a picture",
-    "page that names nothing",
-    "picture's size learned", "mobile data",
+    "page that names nothing", "picture's size learned", "mobile data",
   ]
   /// The resolvers that change a link card's layout (`HomeLinkCardLayout`).
   static let linkResolvers: Set<String> = [
@@ -141,7 +140,7 @@ struct HomeResolverLayoutTests {
   /// The (post, resolver) cases that change the row's layout, which the timeline declares: a link card's form or
   /// picture, a single picture without `dim` (a note's own, the note a repost draws, or the note a quote card draws), and
   /// a repost's or a quote card's note stored (a kind 1, with a content warning or not). Every other case keeps the
-  /// row's height to the pixel: a quoted note's author, badge, avatar and emoji among them, and a picture under the
+  /// row's height to the pixel: a quoted note's author, address, avatar and emoji among them, and a picture under the
   /// quoted note's content warning learning its size.
   static let declared: [String: Set<String>] = [
     "a link": linkResolvers, "everything": linkResolvers, "a picture without dim": mediaResolvers,
@@ -149,8 +148,8 @@ struct HomeResolverLayoutTests {
     "a quote": ["note", "content warning", "all"], "a quote of a picture without dim": mediaResolvers,
     "a repost of a link": linkResolvers, "a repost of a picture without dim": mediaResolvers,
   ]
-  /// The resolvers that fill a part of the stored profile's name line.
-  static let profileResolvers: Set<String> = ["nip05", "avatar"]
+  /// The resolvers that fill a part of the stored profile's name lines.
+  static let profileResolvers: Set<String> = ["nip05", "nip05 of another", "avatar"]
   /// Each state of a card: what a lookup or the store brings it. "All" applies the note.
   static let cardResolvers = [
     "note", "not found", "failed", "deleted", "content warning", "unsupported", "not found in mobile data",
@@ -233,7 +232,7 @@ struct HomeResolverLayoutTests {
         _ = home.start([event], context: Self.context(of: name), cut: false)
         display.images = nil
         display.mobileData = false
-        // The badge and the avatar fill the name line of a stored profile: it is there before they resolve.
+        // The address's mark and the avatar fill the name lines of a stored profile: it is there before they resolve.
         let onProfile = Self.profileResolvers.contains(resolver)
         if onProfile { _ = home.ingest([Self.profile]) }
         let first = try #require(home.post(event.id))

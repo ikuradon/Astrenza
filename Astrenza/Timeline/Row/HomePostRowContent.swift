@@ -47,15 +47,15 @@ struct HomePostRowContent: View {
 }
 
 /// A note's block (decision 0002, M2b-6b layout policy, "Resolvers" and "Content-sized rows"), a note's row or the note a
-/// repost draws. What has a fixed size from the first frame: the avatar and the name line with its NIP-05 badge slot (a
-/// stored profile, a verdict or a loaded picture later changes what they draw, never their size) and the
+/// repost draws. What has a fixed size from the first frame: the avatar and the two name lines (a stored profile, an
+/// address's check, the time or a loaded picture later changes what they draw, never their size) and the
 /// content-warning cover. The media frame is sized from `imeta dim`, else a single picture's loaded size, else a fixed
 /// aspect (`HomeMediaView`; a loaded picture is cropped into its box), the link card to its page's preview
 /// (`HomeLinkCard`) and the quote card to its note (`HomeQuoteCard`), and the text changes when the name of a person it
 /// mentions arrives: a change of any is a declared height change of the row. Its custom emoji are glyphs of one fixed
 /// size, loaded or not.
 ///
-/// The avatar and the name line are buttons that open the author's profile, the text one that opens the post
+/// The avatar and the name lines are buttons that open the author's profile, the text one that opens the post
 /// (`HomePostText`), and so do the empty places of the block: a picture without a text has no other way to its detail.
 struct HomePostBlock: View {
   let post: HomePost
@@ -78,17 +78,13 @@ struct HomePostBlock: View {
         } label: {
           // The whole line takes the tap: a plain button's label takes it only where it draws, so a tap between the
           // name and the time went to the cell.
-          HomeNameLine(
-            author: post.author, profile: post.profile, picturesReady: post.resolved.picturesReady,
-            verified: post.resolved.nip05 == .verified, createdAt: post.createdAt
-          )
-          .contentShape(Rectangle())
+          HomeNameLines(post: post).contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityIdentifier("row.name")
         ReplyingToLine(answered: post.answered)
         HomePostBody(post: post, row: row)
-        HomeActionBar(post: post.id, author: post.author)
+        HomeActionBar(post: post)
       }
     }
     .background { HomeOpensNote(id: post.id, hasText: !post.runs.isEmpty && !post.isCovered) }
@@ -146,69 +142,6 @@ struct HomeAvatar: View {
     .buttonStyle(.plain)
     .accessibilityLabel(waiting.isEmpty ? "Open profile" : "Load picture")
     .accessibilityIdentifier(waiting.isEmpty ? "row.avatar" : "row.avatar.load")
-  }
-}
-
-/// A row's time, relative to now, on one line at the end of a line of a fixed height (the name line, a repost's strip):
-/// a newer text as time passes or a longer one never changes the line's height, and the text before it truncates first.
-struct HomeRowTime: View {
-  let createdAt: Int64
-
-  var body: some View {
-    Self.text(createdAt)
-      .font(.footnote)
-      .foregroundStyle(.secondary)
-      .lineLimit(1)
-      .layoutPriority(1)
-  }
-
-  /// The time as the row shows it, also for an accessibility value.
-  static func text(_ createdAt: Int64) -> Text {
-    let date = Date(timeIntervalSince1970: TimeInterval(createdAt))
-    let now = Date.now
-    // What was written this second would read "in 0s".
-    return Text(
-      0..<1 ~= now.timeIntervalSince(date) ? now.addingTimeInterval(-1) : date,
-      format: .relative(presentation: .numeric, unitsStyle: .narrow))
-  }
-}
-
-/// The fixed-height name line: the stored profile's name (its custom emoji as fixed glyphs), else the short key; the
-/// NIP-05 badge in a slot of a fixed width, empty until the address is verified; the time.
-struct HomeNameLine: View {
-  let author: PublicKey
-  let profile: HomeProfile?
-  /// See `HomeAvatarCircle.picturesReady`: the name draws its custom emoji.
-  let picturesReady: Int
-  let verified: Bool
-  let createdAt: Int64
-  @ScaledMetric(relativeTo: .subheadline) private var height = TimelineLayoutPolicy.nameLineHeight
-  @ScaledMetric(relativeTo: .subheadline) private var badgeWidth = TimelineLayoutPolicy.nip05SlotWidth
-  @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-
-  var body: some View {
-    HStack(spacing: 4) {
-      name
-        .font(.subheadline.weight(.semibold))
-        .lineLimit(1)
-      ZStack {
-        if verified {
-          Image(systemName: "checkmark.seal.fill").font(.footnote).foregroundStyle(.tint)
-            .accessibilityLabel("Verified address")
-        }
-      }
-      .frame(width: badgeWidth)
-      Spacer(minLength: 4)
-      HomeRowTime(createdAt: createdAt)
-    }
-    .frame(height: height)
-  }
-
-  private var name: Text {
-    guard let profile, let shown = profile.name else { return Text(verbatim: HomeKeyLabel.short(author)) }
-    return HomeRichText.text(
-      HomeEmojiText.runs(shown, emoji: profile.emoji), style: .subheadline, size: dynamicTypeSize
-    ) { ResolverDisplay.shared.image($0, .emoji) }
   }
 }
 

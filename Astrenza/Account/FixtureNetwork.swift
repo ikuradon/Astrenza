@@ -3,9 +3,12 @@
   import RelayPool
   import Sync
 
-  /// Knows one address, the fixture account's.
+  /// Knows the fixture account's address, and those of the people in `account-writer-rows`.
   struct FixtureNIP05: NIP05Resolving {
     func resolve(_ address: NIP05Address) async throws(NIP05LookupError) -> NIP05Resolution {
+      if let person = FixtureTimeline.addressed["\(address)"] {
+        return NIP05Resolution(address: address, publicKey: FixtureData.key(person), relays: [])
+      }
       guard "\(address)" == FixtureAccountBackend.address else { throw .nameNotFound }
       return NIP05Resolution(address: address, publicKey: FixtureData.account, relays: [])
     }

@@ -62,7 +62,6 @@ final class PostActionsUITests: XCTestCase {
   @MainActor
   func testAnOwnPostIsDeletedAfterAQuestion() {
     let app = launch("account-writer")
-    XCTAssertFalse(row(app, Self.note).buttons["row.action.more"].exists, "somebody else's post offers to be deleted")
     app.staticTexts[Self.own].firstMatch.tap()
     let post = app.descendants(matching: .any)["post.opened"]
     XCTAssertTrue(post.waitForExistence(timeout: 10))

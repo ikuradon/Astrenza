@@ -5,75 +5,233 @@ import TimelineSources
 import UIKit
 import ZapCore
 
-/// What a long press on a post offers (docs/spec.md, W10): the actions of the buttons under it, and what has no button.
-/// The timelines and a post's detail show it as a menu of UIKit's, the lists SwiftUI draws (`ListedPost`) as one of
-/// SwiftUI's (`PostMenuButtons`).
-@MainActor
+/// One entry of a post's menus. The timelines and a post's detail show them as a menu of UIKit's, the lists SwiftUI draws
+/// (`ListedPost`) as one of SwiftUI's (`PostMenuButtons`).
 struct PostMenuItem {
   let title: String
   let symbol: String
   var isDestructive = false
   let perform: @MainActor () -> Void
 
-  /// The groups of the menu, in order. `post` is the one the row draws: a repost's is the post it reposts.
-  static func groups(for post: HomePost, writer: AccountWriter) -> [[PostMenuItem]] {
-    let id = post.id
-    let isReacted = writer.activity.isReacted(id)
-    let isReposted = writer.activity.isReposted(id)
-    let write = [
-      PostMenuItem(title: String(localized: "Reply"), symbol: "bubble.left") { writer.compose(at: .reply(to: id)) },
-      PostMenuItem(
-        title: isReposted ? String(localized: "Undo repost") : String(localized: "Repost"),
-        symbol: "arrow.2.squarepath"
-      ) { Task { if isReposted { await writer.undoRepost(of: id) } else { await writer.repost(id) } } },
-      PostMenuItem(title: String(localized: "Quote"), symbol: "quote.bubble") {
-        writer.compose(at: .quote(of: id))
-      },
-      PostMenuItem(
-        title: isReacted ? String(localized: "Take reaction back") : String(localized: "React"),
-        symbol: isReacted ? "heart.slash" : "heart"
-      ) { Task { await writer.toggleReaction(to: id) } },
-    ]
-    let take = [
-      PostMenuItem(title: String(localized: "Copy text"), symbol: "doc.on.doc") {
-        Task { if let text = await writer.text(about: id) { UIPasteboard.general.string = text } }
-      },
-      PostMenuItem(title: String(localized: "Copy address"), symbol: "link") {
-        Task { UIPasteboard.general.string = await writer.address(of: id, by: post.author) }
-      },
-      PostMenuItem(title: String(localized: "Share"), symbol: "square.and.arrow.up") {
-        Task { await writer.share(id, by: post.author) }
-      },
-    ]
-    guard post.author == writer.account else {
-      let name = NotSentSection.line(post.profile?.name ?? HomeKeyLabel.short(post.author))
-      let isMuted = writer.mutes.isMuted(post.author)
-      let mute = PostMenuItem(
-        title: isMuted ? String(localized: "Unmute @\(name)") : String(localized: "Mute @\(name)"),
-        symbol: isMuted ? "speaker.wave.2" : "speaker.slash"
-      ) { writer.mutes.tapped(post.author, name: name) }
-      let zap = PostMenuItem(title: String(localized: "Zap"), symbol: "bolt") { writer.zap(post.author, for: id) }
-      return [write + (ZapFeature.isOn ? [zap] : []), take, [mute]]
-    }
-    let delete = PostMenuItem(title: String(localized: "Delete post"), symbol: "trash", isDestructive: true) {
-      writer.deleting = id
-    }
-    return [write, take, [delete]]
+  /// The groups as UIKit shows them, a line between two.
+  @MainActor static func menu(_ groups: [[PostMenuItem]]) -> UIMenu {
+    UIMenu(
+      children: groups.map { group in
+        UIMenu(
+          options: .displayInline,
+          children: group.map { item in
+            UIAction(
+              title: item.title, image: UIImage(systemName: item.symbol),
+              attributes: item.isDestructive ? .destructive : []
+            ) { _ in item.perform() }
+          })
+      })
   }
 }
 
-struct PostMenuButtons: View {
+/// What a post's menus offer (docs/spec.md, W10), in groups: the menu button's, a long press on one of the buttons, and
+/// a long press on the post, which has it all. The same for everybody's posts, but for zapping, muting and deleting.
+@MainActor
+struct PostMenu {
+  /// The one the row draws: a repost's is the post it reposts.
   let post: HomePost
-  let writer: AccountWriter?
+  let writer: AccountWriter
+  /// Opens the post's detail; nil where that is open.
+  let open: (@MainActor (EventID) -> Void)?
+
+  private var id: EventID { post.id }
+  private var isOwn: Bool { post.author == writer.account }
+
+  /// The menu button's. What stands on a button of its own is not in it.
+  var more: [[PostMenuItem]] {
+    // Its first place is kept for the post's relays.
+    filled([[translate], [copyAddress, browser], [details], isOwn ? [delete] : [mute]])
+  }
+
+  /// A long press on the post.
+  var whole: [[PostMenuItem]] {
+    filled([
+      [reply, repost, quote, react, zap], [translate, copyText, copyAddress, share, browser], isOwn ? [delete] : [mute],
+    ])
+  }
+
+  /// A long press on a button; nil where that button is missing or has nothing of its own to offer.
+  func groups(at place: PostBarPlace) -> [[PostMenuItem]]? {
+    let groups = entries(at: place)
+    return groups.isEmpty ? nil : groups
+  }
+
+  private func entries(at place: PostBarPlace) -> [[PostMenuItem]] {
+    switch place {
+    case .reply:
+      filled([
+        others {
+          String(localized: "Reply from \($0)")
+        } does: {
+          .reply(to: $0)
+        }, [conversation],
+      ])
+    case .repost:
+      filled([
+        others {
+          String(localized: "Repost from \($0)")
+        } does: {
+          .repost($0)
+        }, [quote, repost],
+      ])
+    case .react:
+      filled([
+        others {
+          String(localized: "React from \($0)")
+        } does: {
+          .react(to: $0)
+        }, [react],
+      ])
+    case .zap: zap == nil ? [] : [ZapModel.amounts.map(zapping)]
+    case .share: filled([[copyAddress, copyText, browser]])
+    case .more: more
+    }
+  }
+
+  private func filled(_ groups: [[PostMenuItem?]]) -> [[PostMenuItem]] {
+    groups.map { $0.compactMap(\.self) }.filter { !$0.isEmpty }
+  }
+
+  // MARK: What the buttons do
+
+  private var reply: PostMenuItem {
+    PostMenuItem(title: String(localized: "Reply"), symbol: "bubble.left") { writer.compose(at: .reply(to: id)) }
+  }
+
+  private var repost: PostMenuItem {
+    let isReposted = writer.activity.isReposted(id)
+    return PostMenuItem(
+      title: isReposted ? String(localized: "Undo repost") : String(localized: "Repost"), symbol: "arrow.2.squarepath"
+    ) { Task { if isReposted { await writer.undoRepost(of: id) } else { await writer.repost(id) } } }
+  }
+
+  private var quote: PostMenuItem {
+    PostMenuItem(title: String(localized: "Quote"), symbol: "quote.bubble") { writer.compose(at: .quote(of: id)) }
+  }
+
+  private var react: PostMenuItem {
+    let isReacted = writer.activity.isReacted(id)
+    return PostMenuItem(
+      title: isReacted ? String(localized: "Take reaction back") : String(localized: "React"),
+      symbol: isReacted ? "heart.slash" : "heart"
+    ) { Task { await writer.toggleReaction(to: id) } }
+  }
+
+  private var zap: PostMenuItem? {
+    guard ZapFeature.isOn, !isOwn, post.profile?.takesZaps == true else { return nil }
+    return PostMenuItem(title: String(localized: "Zap"), symbol: "bolt") { writer.zap(post.author, for: id) }
+  }
+
+  /// Opens the zap sheet with this amount: a comment is written there, and nothing is paid before its button.
+  private func zapping(with satoshis: Int64) -> PostMenuItem {
+    PostMenuItem(title: ZapText.sats(satoshis), symbol: "bolt") { writer.zap(post.author, for: id, satoshis: satoshis) }
+  }
+
+  private var share: PostMenuItem {
+    PostMenuItem(title: String(localized: "Share"), symbol: "square.and.arrow.up") {
+      Task { await writer.share(id, by: post.author) }
+    }
+  }
+
+  // MARK: What has no button
+
+  /// The account's other accounts on this device that can sign, one entry each.
+  private func others(
+    _ title: (String) -> String, does tap: @escaping (EventID) -> OtherAccountTap
+  ) -> [PostMenuItem] {
+    (writer.others?.signingAccounts(besides: writer.account) ?? []).map { other in
+      PostMenuItem(title: title(other.title), symbol: "person.crop.circle") {
+        writer.others?.carryOut(tap(id), as: other.account, for: writer)
+      }
+    }
+  }
+
+  private var conversation: PostMenuItem? {
+    open.map { open in
+      PostMenuItem(title: String(localized: "Open conversation"), symbol: "bubble.left.and.bubble.right") { open(id) }
+    }
+  }
+
+  private var details: PostMenuItem? {
+    open.map { open in
+      PostMenuItem(title: String(localized: "View details"), symbol: "doc.text.magnifyingglass") { open(id) }
+    }
+  }
+
+  private var translate: PostMenuItem? {
+    guard PostTranslation.isOffered(for: post) else { return nil }
+    return PostMenuItem(title: String(localized: "Translate"), symbol: "translate") {
+      writer.translating = PostTranslation.text(of: post)
+    }
+  }
+
+  private var copyText: PostMenuItem {
+    PostMenuItem(title: String(localized: "Copy text"), symbol: "doc.on.doc") {
+      Task { if let text = await writer.text(about: id) { UIPasteboard.general.string = text } }
+    }
+  }
+
+  private var copyAddress: PostMenuItem {
+    PostMenuItem(title: String(localized: "Copy address"), symbol: "link") {
+      Task { UIPasteboard.general.string = await writer.address(of: id, by: post.author) }
+    }
+  }
+
+  private var browser: PostMenuItem {
+    PostMenuItem(title: String(localized: "Open in browser"), symbol: "safari") {
+      Task {
+        guard let page = PostWebPage.url(for: await writer.address(of: id, by: post.author)) else { return }
+        await UIApplication.shared.open(page)
+      }
+    }
+  }
+
+  private var mute: PostMenuItem {
+    let name = NotSentSection.line(post.profile?.name ?? HomeKeyLabel.short(post.author))
+    let isMuted = writer.mutes.isMuted(post.author)
+    return PostMenuItem(
+      title: isMuted ? String(localized: "Unmute @\(name)") : String(localized: "Mute @\(name)"),
+      symbol: isMuted ? "speaker.wave.2" : "speaker.slash"
+    ) { writer.mutes.tapped(post.author, name: name) }
+  }
+
+  private var delete: PostMenuItem {
+    PostMenuItem(title: String(localized: "Delete post"), symbol: "trash", isDestructive: true) { writer.deleting = id }
+  }
+}
+
+/// The page that shows a post to whoever has no Nostr app. The app itself asks it nothing: only a tap opens it, in the
+/// browser.
+enum PostWebPage {
+  static func url(for address: String) -> URL? {
+    URL(string: "https://njump.me/" + (address.hasPrefix("nostr:") ? String(address.dropFirst(6)) : address))
+  }
+}
+
+/// A menu's entries where SwiftUI shows it: `place`'s, or without one those of the whole post.
+struct PostMenuButtons: View {
+  let menu: PostMenu?
+  var place: PostBarPlace?
+
+  init(_ menu: PostMenu?, at place: PostBarPlace? = nil) { (self.menu, self.place) = (menu, place) }
+
+  init(post: HomePost, writer: AccountWriter?, open: (@MainActor (EventID) -> Void)?) {
+    menu = writer.flatMap { writer in post.drawn.map { PostMenu(post: $0, writer: writer, open: open) } }
+  }
 
   var body: some View {
-    if let writer, let post = post.drawn {
-      ForEach(Array(PostMenuItem.groups(for: post, writer: writer).enumerated()), id: \.offset) { _, group in
-        Section {
-          ForEach(group, id: \.title) { item in
-            Button(item.title, systemImage: item.symbol, role: item.isDestructive ? .destructive : nil) {
-              item.perform()
-            }
+    let groups = menu.map { menu in place.flatMap(menu.groups) ?? menu.whole } ?? []
+    ForEach(Array(groups.enumerated()), id: \.offset) { _, group in
+      Section {
+        // Two accounts may have one name.
+        ForEach(Array(group.enumerated()), id: \.offset) { _, item in
+          Button(item.title, systemImage: item.symbol, role: item.isDestructive ? .destructive : nil) {
+            item.perform()
           }
         }
       }

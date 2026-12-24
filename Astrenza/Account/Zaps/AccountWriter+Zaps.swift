@@ -12,6 +12,8 @@ import ZapCore
 struct ZapSubject: Identifiable, Hashable {
   let person: PublicKey
   let post: EventID?
+  /// The amount the sheet starts with; nil: its first one.
+  var satoshis: Int64?
   var id: ZapSubject { self }
 }
 
@@ -30,13 +32,13 @@ struct ZapPerson {
 
 extension AccountWriter {
   /// Opens the zap sheet, or says why the account cannot zap. Nobody zaps themselves.
-  func zap(_ person: PublicKey, for post: EventID? = nil) {
+  func zap(_ person: PublicKey, for post: EventID? = nil, satoshis: Int64? = nil) {
     guard ZapFeature.isOn, person != account else { return }
     guard canWrite else {
       problem = .readOnly
       return
     }
-    zapping = ZapSubject(person: person, post: post)
+    zapping = ZapSubject(person: person, post: post, satoshis: satoshis)
   }
 
   /// The zap sheet closed, however it did.

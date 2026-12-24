@@ -27,7 +27,7 @@ final class AppModel {
   /// The account the user is asked about, whether to remove it, with what it has not sent.
   var removing: AccountListEntry?
   var problem: Problem?
-  @ObservationIgnored private let backend: any AccountBackend
+  @ObservationIgnored let backend: any AccountBackend
   let tabOrder: TabOrder
   @ObservationIgnored let pictures = AccountPictures()
   var videos: VideoParts { backend.videos }
@@ -40,13 +40,17 @@ final class AppModel {
   @ObservationIgnored private var wanted: PublicKey?
   @ObservationIgnored private var lastChange: Task<Void, Never>?
   /// The accounts left whose session has not stopped yet, and those whose outbox is being sent.
-  @ObservationIgnored private var closing: [PublicKey: (signer: RemoteSignerModel, end: Task<Void, Never>)] = [:]
+  @ObservationIgnored var closing: [PublicKey: (signer: RemoteSignerModel, end: Task<Void, Never>)] = [:]
   @ObservationIgnored private var senders: [PublicKey: OutboxSender] = [:]
   @ObservationIgnored private var refreshes = 0
+  /// The accounts not shown that write just now, and the composer that is open for one of them (`OtherAccounts`).
+  @ObservationIgnored var guests: [PublicKey: GuestAccount] = [:]
+  var guestReply: GuestReply?
 
   init(backend: any AccountBackend) {
     self.backend = backend
     tabOrder = TabOrder(backend: backend)
+    PostTimes.shared.use(backend)
     let listed = backend.accounts
     accounts = listed.map { AccountListEntry(account: $0) }
     // One whose store cannot be opened leaves the place to the next.
@@ -58,6 +62,7 @@ final class AppModel {
   func launch() async {
     guard !launched else { return }
     launched = true
+    tabs?.session.writer.others = self
     if let tabs { await Self.start(tabs.session, launches: true) }
     await change { [self] in
       for account in backend.accounts { send(for: account) }
@@ -166,7 +171,7 @@ final class AppModel {
 
   // MARK: - Opening and leaving
 
-  private func change(_ work: @escaping () async -> Void) async {
+  func change(_ work: @escaping () async -> Void) async {
     let earlier = lastChange
     let change = Task {
       await earlier?.value
@@ -182,6 +187,7 @@ final class AppModel {
 
   private func show(_ next: AccountTabsModel, launches: Bool) {
     let account = next.session.account
+    next.session.writer.others = self
     tabs = next
     backend.currentAccount = account
     if !accounts.contains(where: { $0.account == account }) { accounts.append(AccountListEntry(account: account)) }
@@ -213,7 +219,7 @@ final class AppModel {
 
   /// Returns once nothing of the account runs: not the session it was left with, not its sender. A remote signer that is
   /// still waited for behind the next screen holds nobody up here: it may never answer.
-  private func free(_ account: PublicKey) async {
+  func free(_ account: PublicKey) async {
     while true {
       if let closing = closing[account] {
         await closing.signer.close()
@@ -229,7 +235,7 @@ final class AppModel {
 
   /// Sends what an account not shown has written. Only from a change or at the end of leaving one: elsewhere it could
   /// come between `free` and the session that waited for it.
-  private func send(for account: PublicKey) {
+  func send(for account: PublicKey) {
     guard tabs?.session.account != account, closing[account] == nil, senders[account] == nil,
       backend.accounts.contains(account), let sender = try? OutboxSender(account: account, backend: backend)
     else { return }

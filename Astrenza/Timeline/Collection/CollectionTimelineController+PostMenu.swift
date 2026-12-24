@@ -3,8 +3,8 @@ import TimelineSources
 import TimelineSpikeKit
 import UIKit
 
-/// A long press on a post opens its menu (`PostMenuItem`). UIKit's own menu for a list: its recognizers hold neither the
-/// list's pan nor a tap back.
+/// A long press on a post opens its menu, and one on a button under it that button's (`PostMenu`). UIKit's own menu for
+/// a list: its recognizers hold neither the list's pan nor a tap back.
 extension CollectionTimelineController {
   func collectionView(
     _ collectionView: UICollectionView, didEndDisplaying cell: UICollectionViewCell, forItemAt indexPath: IndexPath
@@ -21,30 +21,34 @@ extension CollectionTimelineController {
     }
   }
 
+  private func isOpened(_ id: TimelineRowID) -> Bool {
+    if case .thread(.opened) = source.row(id)?.content { true } else { false }
+  }
+
   func collectionView(
     _ collectionView: UICollectionView, contextMenuConfigurationForItemsAt indexPaths: [IndexPath], point: CGPoint
   ) -> UIContextMenuConfiguration? {
-    if let indexPath = indexPaths.first, let menu = reactionMenu(at: point, of: indexPath, in: collectionView) {
-      return menu
-    }
-    guard let writer, let index = indexPaths.first?.item, ids.indices.contains(index), let post = drawnPost(ids[index])
+    guard let indexPath = indexPaths.first else { return nil }
+    if let menu = reactionMenu(at: point, of: indexPath, in: collectionView) { return menu }
+    guard let writer, ids.indices.contains(indexPath.item), let post = drawnPost(ids[indexPath.item])
     else { return nil }
-    return UIContextMenuConfiguration(actionProvider: { _ in
-      UIMenu(
-        children: PostMenuItem.groups(for: post, writer: writer).map { group in
-          UIMenu(
-            options: .displayInline,
-            children: group.map { item in
-              UIAction(
-                title: item.title, image: UIImage(systemName: item.symbol),
-                attributes: item.isDestructive ? .destructive : []
-              ) { _ in item.perform() }
-            })
-        })
-    })
+    let openNote = openNote
+    // The opened post of a detail is not opened again.
+    let menu = PostMenu(post: post, writer: writer, open: isOpened(ids[indexPath.item]) ? nil : { openNote.handler($0) })
+    // Under the finger may be one of the buttons, which has a menu of its own.
+    let cell = collectionView.cellForItem(at: indexPath)
+    if let cell, let bar = PostBarAnchorView.find(in: cell.contentView),
+      let place = bar.place(at: collectionView.convert(point, to: bar)), let groups = menu.groups(at: place)
+    {
+      let button = bar.convert(bar.symbolFrame(of: place).insetBy(dx: -10, dy: -7), to: cell)
+      return UIContextMenuConfiguration(
+        identifier: PartOfRow(frame: button), actionProvider: { _ in PostMenuItem.menu(groups) })
+    }
+    return UIContextMenuConfiguration(actionProvider: { _ in PostMenuItem.menu(menu.whole) })
   }
 
-  /// The row as it stands, on the list's own colour: a cell has none, and the lifted row would show what is behind it.
+  /// The row as it stands, or the button the menu is for, on the list's own colour: a cell has none, and what is lifted
+  /// would show what is behind it.
   func collectionView(
     _ collectionView: UICollectionView, contextMenuConfiguration configuration: UIContextMenuConfiguration,
     highlightPreviewForItemAt indexPath: IndexPath
@@ -54,5 +58,13 @@ extension CollectionTimelineController {
     let parameters = UIPreviewParameters()
     parameters.backgroundColor = .systemBackground
     return UITargetedPreview(view: cell, parameters: parameters)
+  }
+
+  /// A button or a chip goes back to its place; nil leaves the row to UIKit.
+  func collectionView(
+    _ collectionView: UICollectionView, contextMenuConfiguration configuration: UIContextMenuConfiguration,
+    dismissalPreviewForItemAt indexPath: IndexPath
+  ) -> UITargetedPreview? {
+    collectionView.cellForItem(at: indexPath).flatMap { chipPreview(configuration, of: $0, in: collectionView) }
   }
 }

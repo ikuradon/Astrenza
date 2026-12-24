@@ -44,6 +44,8 @@ final class AccountWriter {
   var reacting: ReactionSheet? { didSet { if reacting != nil { isReactionSheetOpen = true } } }
   /// Until it has closed.
   @ObservationIgnored private var isReactionSheetOpen = false
+  /// The text the system's translation is open for.
+  var translating: String?
   /// What the share sheet is open for.
   var sharing: SharedAddress?
   /// The account's posts no relay took, or not yet, by id: only those a row or a list has something to say about.
@@ -72,6 +74,10 @@ final class AccountWriter {
   @ObservationIgnored let taps = OpenTaps()
   /// The time of the last event written.
   @ObservationIgnored private var lastWritten: Int64 = 0
+  /// The device's other accounts, for a tap from one of them; nil for such an account itself.
+  @ObservationIgnored weak var others: (any OtherAccounts)?
+  /// The posts of the account shown that this one was made to answer (`GuestAccount`).
+  @ObservationIgnored var lent: [EventID: LentPost] = [:]
   /// The sync was given what signs for the account.
   @ObservationIgnored var syncSigns = false
 
@@ -95,10 +101,10 @@ final class AccountWriter {
   // MARK: - The sync
 
   /// The session's sync, also after a restart made another one.
-  func attach(_ sync: any AccountSync) async {
+  func attach(_ sync: any AccountSync, opensWallet: Bool = true) async {
     self.sync = sync
     refreshKey()
-    wallet.open()
+    if opensWallet { wallet.open() }
     await handOverSigner()
   }
 
@@ -131,7 +137,7 @@ final class AccountWriter {
   func reply(_ text: String, pictures: [UploadedPicture] = [], to post: EventID) async throws(WriteProblem) {
     try await taps.carryOut { () async throws(WriteProblem) in
       let parent = try await stored(post)
-      let hint = await sync?.relayHint(for: parent.pubkey)
+      let hint = await relayHint(for: parent.pubkey)
       try await publish { [account] createdAt throws(ComposeRefusal) in
         try .reply(text, pictures: pictures, to: parent, seenOn: hint, by: account, createdAt: createdAt)
       }
@@ -141,7 +147,7 @@ final class AccountWriter {
   func quote(_ text: String, pictures: [UploadedPicture] = [], of post: EventID) async throws(WriteProblem) {
     try await taps.carryOut { () async throws(WriteProblem) in
       let quoted = try await stored(post)
-      let hint = await sync?.relayHint(for: quoted.pubkey)
+      let hint = await relayHint(for: quoted.pubkey)
       try await publish { [account] createdAt throws(ComposeRefusal) in
         try .quote(text, pictures: pictures, of: quoted, seenOn: hint, by: account, createdAt: createdAt)
       }
@@ -168,7 +174,7 @@ final class AccountWriter {
       activity.expect(mark, !isReacted, on: post)
       if isReacted { return try await takeBack(activity.events(for: mark, on: post)) }
       let event = try await stored(post)
-      let hint = await sync?.relayHint(for: event.pubkey)
+      let hint = await relayHint(for: event.pubkey)
       try await publish { createdAt throws(ComposeRefusal) in
         .reaction(to: event, with: emoji, seenOn: hint, createdAt: createdAt)
       }
@@ -180,7 +186,7 @@ final class AccountWriter {
       guard !activity.isReposted(post) else { return }
       activity.expect(.repost, true, on: post)
       let event = try await stored(post)
-      let hint = await sync?.relayHint(for: event.pubkey)
+      let hint = await relayHint(for: event.pubkey)
       try await publish { createdAt throws(ComposeRefusal) in
         try .repost(of: event, seenOn: hint, createdAt: createdAt)
       }
@@ -252,7 +258,7 @@ final class AccountWriter {
 
   /// The `nostr:` address to share a post with; no key is needed for it.
   func address(of post: EventID, by author: PublicKey, kind: Int = 1) async -> String {
-    let hint = await sync?.relayHint(for: author)
+    let hint = await relayHint(for: author)
     return NostrURI.address(of: post, author: author, kind: kind, seenOn: hint.map { [$0] } ?? [])
   }
 
@@ -321,6 +327,7 @@ final class AccountWriter {
   }
 
   func stored(_ id: EventID) async throws(WriteProblem) -> Event {
+    if let lent = lent[id] { return lent.event }
     guard let event = await read({ try $0.event(id: id) }) else { throw .notStored }
     return event
   }

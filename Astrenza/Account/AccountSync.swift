@@ -171,6 +171,8 @@ protocol AccountBackend: AnyObject {
   var accounts: [PublicKey] { get }
   /// The names of the tabs in the user's order, one for all accounts (`TabOrder`); empty: the default.
   var tabOrder: [String] { get set }
+  /// Whether posts show their date and time instead of their age, one choice for all accounts (`PostTimes`).
+  var absoluteTimes: Bool { get set }
   /// What the list of accounts says of one, from what is stored.
   func entry(for account: PublicKey) async -> AccountListEntry
   /// Takes the account off this device: its wallet's connection, what signs in to its preview server and its key, then

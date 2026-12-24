@@ -25,7 +25,7 @@ struct PostDetailOpenedPost: View {
       .accessibilityIdentifier("post.date")
       VStack(spacing: 4) {
         Divider()
-        HomeActionBar(post: post.id, author: post.author)
+        HomeActionBar(post: post, isOpened: true)
       }
     }
     .padding(.horizontal, 16)
@@ -39,7 +39,7 @@ struct PostDetailOpenedPost: View {
   }
 }
 
-/// The avatar, the name with its NIP-05 badge, and under it the address, else the short key.
+/// The avatar, the name with the `@name`, and under it the line every row has (`HomeAddressLine`).
 private struct PostDetailAuthor: View {
   let post: HomePost
   @Environment(\.timelineRowActions) private var actions
@@ -58,14 +58,8 @@ private struct PostDetailAuthor: View {
         actions.openAuthor(post.author)
       } label: {
         VStack(alignment: .leading, spacing: 2) {
-          HStack(spacing: 4) {
-            name.font(.headline)
-            if post.resolved.nip05 == .verified {
-              Image(systemName: "checkmark.seal.fill").font(.footnote).foregroundStyle(.tint)
-                .accessibilityLabel("Verified address")
-            }
-          }
-          if let address { Text(verbatim: address).font(.subheadline).foregroundStyle(.secondary) }
+          NameAndHandle(name: name.font(.headline), handle: post.profile?.handle, handleFont: .subheadline)
+          HomeAddressLine(author: post.author, profile: post.profile, verdict: post.resolved.nip05)
         }
         .lineLimit(1)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -74,12 +68,6 @@ private struct PostDetailAuthor: View {
       .buttonStyle(.plain)
       .accessibilityIdentifier("post.author")
     }
-  }
-
-  /// The NIP-05 address, else the short key, unless that stands in for the name already.
-  private var address: String? {
-    if let nip05 = post.profile?.nip05 { return "\(nip05)" }
-    return post.profile?.name == nil ? nil : HomeKeyLabel.short(post.author)
   }
 
   private var name: Text {

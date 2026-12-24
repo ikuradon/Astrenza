@@ -42,6 +42,8 @@ actor ListedSync: AccountSync {
     sending?.resume()
   }
 
+  func publish(_ event: NostrKit.Event) async { await backend.publishes(event) }
+
   /// The relays say nothing of the follow list.
   func newest(_ record: AccountRecord) async -> NewestRecord {
     await backend.asksForFollows(account)
@@ -87,6 +89,8 @@ final class AccountsBackend: AccountBackend {
   /// The question for a follow list that waits until `releaseFollows()`.
   private(set) var heldFollows: CheckedContinuation<Void, Never>?
   private var running: Set<PublicKey> = []
+  /// What the accounts' syncs were given to send.
+  private(set) var published: [NostrKit.Event] = []
   private var positions: [PublicKey: MemoryHomePosition] = [:]
 
   init(author: PublicKey) { self.author = author }
@@ -96,6 +100,8 @@ final class AccountsBackend: AccountBackend {
     events[account, default: []].append(.made)
     return ListedSync(account: account, backend: self)
   }
+
+  func publishes(_ event: NostrKit.Event) { published.append(event) }
 
   func sends(_ account: PublicKey) { events[account, default: []].append(.sends) }
 
@@ -132,6 +138,10 @@ final class AccountsBackend: AccountBackend {
   var tabOrder: [String] {
     get { base.tabOrder }
     set { base.tabOrder = newValue }
+  }
+  var absoluteTimes: Bool {
+    get { base.absoluteTimes }
+    set { base.absoluteTimes = newValue }
   }
   var keys: any AccountKeyStore { base.keys }
   var connections: any SignerConnectionStore { base.connections }

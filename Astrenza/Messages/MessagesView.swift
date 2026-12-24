@@ -210,7 +210,8 @@ private struct ConversationRow: View {
         .fontWeight(summary.isUnread ? .bold : .semibold)
         .lineLimit(1)
         .frame(maxWidth: .infinity, alignment: .leading)
-      HomeRowTime(createdAt: last.time)
+      HomeRowTime(
+        createdAt: last.time, alignment: dynamicTypeSize.isAccessibilitySize ? .leading : .trailing)
     }
   }
 }

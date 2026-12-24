@@ -39,6 +39,8 @@ import TimelineSources
   /// would. It signs a post after three seconds, and wants a page opened before it signs a reaction.
   /// In `account-two` the account that writes is on the device beside the one shown.
   /// In `account-reactions` and `account-writer-reactions` people reacted to a post (`FixtureReactions`).
+  /// In `account-writer-rows` another one that signs is beside it, and the newest posts are of every sort
+  /// (`FixtureTimeline.rows`).
   /// In `account-pictures` its newest posts have pictures that never load, in `account-pictures-mobile` on mobile data.
   /// `FixtureMediaMode` lists the ones with a preview server; in the others there is none to reach.
   /// In `account-videos` they have videos (`FixtureVideos`), in `account-videos-mobile` on mobile data and with the
@@ -60,6 +62,7 @@ import TimelineSources
     }
     private(set) var accounts: [PublicKey] = []
     var tabOrder: [String] = []
+    var absoluteTimes = false
     let keys: any AccountKeyStore = InMemoryAccountKeyStore()
     let connections: any SignerConnectionStore = InMemorySignerConnectionStore()
     private let signer = FixtureSigner()
@@ -154,6 +157,12 @@ import TimelineSources
       if mode == "account-two" {
         try? backend.keys.save(FixtureData.writerKey, for: FixtureData.writerKey.publicKey)
         backend.accounts.append(FixtureData.writerKey.publicKey)
+      }
+      if mode == "account-writer-rows" {
+        let second = FixtureSigner.own.publicKey
+        try? backend.keys.save(FixtureSigner.own, for: second)
+        backend.accounts.append(second)
+        backend.store(for: second).add(FixtureTimeline.secondWriter)
       }
       if mode.hasPrefix("account-pictures") {
         backend.store(for: FixtureData.account).add(FixtureTimeline.waitingPictures)

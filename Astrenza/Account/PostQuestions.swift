@@ -1,6 +1,7 @@
 import NostrKit
 import SwiftUI
 import TimelineSources
+import Translation
 
 /// What a tap or a swipe on a post asks or opens: whether to repost, delete or discard it, for how long to mute its
 /// author, and the share sheet (`presentsWriting` shows them).
@@ -41,6 +42,7 @@ struct PostQuestions: ViewModifier {
           : Text("No relay took it. Its text will be lost.")
       }
       .modifier(MuteQuestions(mutes: writer.mutes, isCovered: isCovered))
+      .translationPresentation(isPresented: isSet(\.translating), text: writer.translating ?? "")
       .sheet(item: $writer.sharing, onDismiss: writer.sheetClosed) { address in
         ShareSheet(text: address.text) { writer.sharing = nil }
           .presentationDetents([.medium, .large])
