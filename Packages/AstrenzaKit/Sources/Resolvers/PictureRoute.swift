@@ -6,8 +6,8 @@ import NostrKit
 import ResolverCore
 import Synchronization
 
-/// The way one account's pictures and link previews take to this phone: through its picture server or from their own
-/// sites, by the settings, the network and how it goes with the server (docs/spec.md, "Picture server";
+/// The way one account's pictures and link previews take to this phone: through its preview server or from their own
+/// sites, by the settings, the network and how it goes with the server (docs/spec.md, "Preview server";
 /// docs/decisions/0010).
 ///
 /// One for each account that is open. Every list, the account menu and the full screen load that account's pictures by
@@ -117,7 +117,7 @@ public final class PictureRoute: Sendable {
   }
 
   /// Asks a server what it says of this phone, without the account's name, and uses it from then on when it answers as
-  /// a picture server; else everything stays as it was. The key of a server used before is forgotten. The Keychain may
+  /// a preview server; else everything stays as it was. The key of a server used before is forgotten. The Keychain may
   /// still have one for this server when the app was deleted and installed again: whoever runs the server may have it on
   /// the list, so it is used, without the grant that went with it.
   public func connect(to server: MediaServerAddress) async throws(AccountKeyError) -> MediaServerCheck {

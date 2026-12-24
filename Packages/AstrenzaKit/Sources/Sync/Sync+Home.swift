@@ -45,7 +45,7 @@ extension Sync {
   /// refuses no session the new plan keeps, since a new plan closes the relays it drops before it opens others.
   public func setMobileData(_ on: Bool) async { await setMobileData(on, picturesWait: on) }
 
-  /// As `setMobileData(_:)`, with what pictures do there (`PictureLoading.waitsForTap`): through the user's picture
+  /// As `setMobileData(_:)`, with what pictures do there (`PictureLoading.waitsForTap`): through the user's preview
   /// server they load on mobile data too, and the relays' budget stays the small one. Low Data Mode coming on during
   /// mobile data changes only this, and every list hears of it from the state.
   public func setMobileData(_ on: Bool, picturesWait: Bool) async {

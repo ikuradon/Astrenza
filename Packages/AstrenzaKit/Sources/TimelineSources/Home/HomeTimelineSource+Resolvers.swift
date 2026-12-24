@@ -13,7 +13,7 @@ public protocol HomeResolverFeed: AnyObject {
   /// A window, with the hints of its cards' notes (`HomeTimelineSource.noteHints`) for the lookups it starts.
   func send(_ input: ResolveScheduler.Input, noteHints: [EventID: NoteHints])
   /// As above, with the pictures of the window's rows whose size or blurhash nobody said yet, the visible rows' first:
-  /// the user's picture server may know, where there is one.
+  /// the user's preview server may know, where there is one.
   func send(_ input: ResolveScheduler.Input, noteHints: [EventID: NoteHints], unknownPictures: [String])
 }
 
@@ -53,7 +53,7 @@ extension HomeTimelineSource {
     if !update.isEmpty { pending.append(update) }
   }
 
-  /// Mobile data mode without a picture server: pictures wait for a tap in it.
+  /// Mobile data mode without a preview server: pictures wait for a tap in it.
   public func setMobileData(_ on: Bool) { setMobileData(on, picturesWait: on) }
 
   /// Mobile data mode changed (R7), or whether pictures wait for a tap: the resolvers hold link pages back, take

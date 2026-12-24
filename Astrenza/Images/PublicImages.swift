@@ -59,10 +59,10 @@ final class ResolverDisplay {
   /// The app's picture cache; `nil` (placeholders only) until an account's resolvers run, and for the fixture account.
   @ObservationIgnored var images: ImageCache?
   /// Mobile data mode (R7): a link card's page waits for a tap on the card, and every picture shows only what the cache
-  /// holds until a tap on its box (the avatar, the media box), unless the account's picture server hands them over. A
+  /// holds until a tap on its box (the avatar, the media box), unless the account's preview server hands them over. A
   /// tap's load goes to the row's list (`TimelineRowActions`).
   var network = ResolveNetwork(mobileData: false)
-  /// Setting it is a network without a picture server.
+  /// Setting it is a network without a preview server.
   var mobileData: Bool {
     get { network.mobileData }
     set { network = ResolveNetwork(mobileData: newValue) }

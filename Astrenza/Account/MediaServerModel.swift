@@ -7,7 +7,7 @@ import Observation
 import Resolvers
 import StoreCore
 
-/// The picture server of the account shown (docs/spec.md, "Picture server"): what Settings show and change of it, the
+/// The preview server of the account shown (docs/spec.md, "Preview server"): what Settings show and change of it, the
 /// one sign-in, and what is wrong with it for longer than a moment. It owns `route`, by which every list and screen of
 /// the account loads its pictures. Only `signIn()` asks the account's signer, and only a tap calls that.
 @MainActor @Observable
@@ -77,7 +77,7 @@ final class MediaServerModel {
 
   // MARK: - The server
 
-  /// Uses the server at `text` from now on, when a picture server answers there.
+  /// Uses the server at `text` from now on, when a preview server answers there.
   func connect(to text: String) async {
     guard !isAsking else { return }
     guard let server = MediaServerAddress(text) else {
@@ -283,13 +283,13 @@ final class MediaServerModel {
 }
 
 extension MediaServerModel.Trouble {
-  /// For Home, and under "Picture server" in the settings.
+  /// For Home, and under "Preview server" in the settings.
   var line: LocalizedStringResource {
     switch self {
-    case .fails: "Your picture server does not work right now"
-    case .refuses(.signIn): "Your picture server wants you to sign in again"
-    case .refuses(.name): "Your picture server has another address now"
-    case .refuses(.notAllowed): "Your picture server does not let you in"
+    case .fails: "Your preview server does not work right now"
+    case .refuses(.signIn): "Your preview server wants you to sign in again"
+    case .refuses(.name): "Your preview server has another address now"
+    case .refuses(.notAllowed): "Your preview server does not let you in"
     }
   }
 }
@@ -308,7 +308,7 @@ extension MediaServerCheck {
         localized: "Whoever runs the server has not finished setting it up. Its own web page says what is missing.")
     case .unavailable: String(localized: "The server does not answer right now. Try again later.")
     case .notPublic: String(localized: "This address leads into a local network. Only public servers are asked.")
-    case .notAPictureServer: String(localized: "There is no picture server at this address.")
+    case .notAPictureServer: String(localized: "There is no preview server at this address.")
     }
   }
 }

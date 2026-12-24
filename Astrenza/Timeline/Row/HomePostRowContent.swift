@@ -287,7 +287,7 @@ struct HomePostBody: View {
 /// else the default until the picture loaded, then the picture's own), cropped into that box. The row's layout, not the
 /// picture cache, sizes it, so a picture evicted or loaded later changes no height; a change of layout is a declared
 /// height change of the row. A tap opens the page in the browser. In mobile data mode a page not read yet waits for a tap
-/// on the card's load button, and a picture not in the cache for a tap on the picture's (R7), through the user's picture
+/// on the card's load button, and a picture not in the cache for a tap on the picture's (R7), through the user's preview
 /// server only those that failed: siblings of the buttons that open the page, none nested.
 private struct HomeLinkCard: View {
   let url: String

@@ -56,7 +56,7 @@ final class AccountWriter {
   @ObservationIgnored let backend: any AccountBackend
   @ObservationIgnored private(set) var sync: (any AccountSync)?
   @ObservationIgnored private let now: () -> Int64
-  /// The time a picture server compares a permission with.
+  /// The time a preview server compares a permission with.
   @ObservationIgnored var clock: () -> Int64 = { Int64(Date.now.timeIntervalSince1970) }
   /// Posts with a tap being carried out: a second one meanwhile does nothing, or a quick double tap would send two.
   @ObservationIgnored private var busy: Set<EventID> = []

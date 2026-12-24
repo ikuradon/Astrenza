@@ -11,7 +11,7 @@ import Resolvers
 import Synchronization
 import Testing
 
-/// A picture server without a network. It reads the sign-in as the real one does and draws its copies.
+/// A preview server without a network. It reads the sign-in as the real one does and draws its copies.
 final class FakeMediaServer: Sendable {
   enum Mood: Sendable {
     case well

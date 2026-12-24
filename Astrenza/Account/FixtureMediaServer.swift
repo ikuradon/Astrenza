@@ -11,7 +11,7 @@
   import Resolvers
   import Synchronization
 
-  /// A made-up picture server at `pictures.example.com`, for the fixture accounts and the tests: no network. Its copies
+  /// A made-up preview server at `pictures.example.com`, for the fixture accounts and the tests: no network. Its copies
   /// are drawn (`FixturePictures`) and always weigh 312 KB, and it knows the pages of `FixtureTimeline.linked`. Their own
   /// sites answer too, but for a server that fails, which then stands for a phone that reaches nobody.
   final class FixtureMediaServer: Sendable {
@@ -172,7 +172,7 @@
     }
   }
 
-  /// The fixture accounts with a picture server.
+  /// The fixture accounts with a preview server.
   struct FixtureMediaMode {
     let server: FixtureMediaServer
     /// The account uses it already.

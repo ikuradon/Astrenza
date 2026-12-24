@@ -39,7 +39,7 @@ import TimelineSources
   /// would. It signs a post after three seconds, and wants a page opened before it signs a reaction.
   /// In `account-two` the account that writes is on the device beside the one shown.
   /// In `account-pictures` its newest posts have pictures that never load, in `account-pictures-mobile` on mobile data.
-  /// `FixtureMediaMode` lists the ones with a picture server; in the others there is none to reach.
+  /// `FixtureMediaMode` lists the ones with a preview server; in the others there is none to reach.
   /// In `account-videos` they have videos (`FixtureVideos`), in `account-videos-mobile` on mobile data and with the
   /// picture beside one not loaded.
   /// The first of its relays searches; in `account-no-search` none does.
@@ -281,7 +281,7 @@ import TimelineSources
     }
     func pictures(for account: PublicKey) throws -> PostPictures { try pictures.pictures(of: account) }
 
-    /// Only a picture server's accounts load anything.
+    /// Only a preview server's accounts load anything.
     func makeResolvers(for sync: any AccountSync, pictures: PictureRoute) -> Resolvers? {
       media?.server.resolvers(for: sync, by: pictures)
     }

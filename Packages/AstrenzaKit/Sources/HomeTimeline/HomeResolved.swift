@@ -11,7 +11,7 @@ public struct HomeResolved: Hashable, Sendable {
   /// The link card's page was read: `linkPreview` is what it names (`nil`: nothing, the card keeps the URL).
   public var linkRead = false
   public var linkPreview: LinkPreview?
-  /// The size of the preview's picture as it loaded or as the picture server said it before, for a page that did not
+  /// The size of the preview's picture as it loaded or as the preview server said it before, for a page that did not
   /// state it (`LinkPreview.imageSize`).
   public var linkPictureSize: PictureSize?
   /// The size of a single media picture, learned in the same ways, for an event whose `imeta dim` does not state it (the

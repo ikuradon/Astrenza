@@ -14,7 +14,7 @@ import Synchronization
 ///   recently used past `memoryCapacity` bytes of decoded pixels. A row reads them synchronously while it draws.
 /// - Disk: the downloaded bytes in the app's caches directory (`ResolverImages`, which the system may purge and which
 ///   is not backed up), a file per URL named by its SHA-256, trimmed to 80 % of `diskCapacity` past it, oldest used
-///   first. Bytes that do not decode are never written. A small copy from a picture server is a file of another kind,
+///   first. Bytes that do not decode are never written. A small copy from a preview server is a file of another kind,
 ///   with the original's size (`SmallCopy`), and never taken for the original.
 /// - Both are kept under the picture's own address, whoever handed it over: without the server, after a relaunch and
 ///   offline the same pictures are there.
@@ -51,7 +51,7 @@ public final class ImageCache: Sendable {
     case ready
     /// Not now: it may load later.
     case failed
-    /// Never as it is: not a loadable URL, larger than its use's `maximumDownload(_:)` where no picture server may bring
+    /// Never as it is: not a loadable URL, larger than its use's `maximumDownload(_:)` where no preview server may bring
     /// it, or bytes that are not a picture.
     case refused
     /// Neither memory nor the disk holds it, and the load was not to download it, or its route waits for a tap.
@@ -121,7 +121,7 @@ public final class ImageCache: Sendable {
     }
   }
 
-  /// The largest small copy a picture server may send for `use`: much more than it needs.
+  /// The largest small copy a preview server may send for `use`: much more than it needs.
   static func maximumCopy(_ use: ImageUse) -> Int { min(maximumDownload(use), 2 << 20) }
 
   /// The thumbnail in memory, if it is there.
@@ -241,7 +241,7 @@ public final class ImageCache: Sendable {
     return await fullDecoder.decode(data)
   }
 
-  /// As `full(_:)`, and without the original on the disk it is downloaded from its own site: a picture server hands
+  /// As `full(_:)`, and without the original on the disk it is downloaded from its own site: a preview server hands
   /// over small copies only. For a tap that asks for this picture.
   public func original(_ url: String) async -> DecodedImage? {
     if let image = await full(url) { return image }

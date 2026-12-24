@@ -11,11 +11,11 @@ private func started(_ commands: [ResolveScheduler.Command]) -> [ResolveJob] {
   commands.compactMap { if case .start(let job) = $0 { job } else { nil } }
 }
 
-/// What the scheduler does with pictures and link pages that come through the user's picture server.
+/// What the scheduler does with pictures and link pages that come through the user's preview server.
 struct ResolveSchedulerPictureTests {
   let now = Instant.seconds(100)
 
-  /// Through a picture server pictures and link pages load on mobile data without a tap, while the full search for a
+  /// Through a preview server pictures and link pages load on mobile data without a tap, while the full search for a
   /// note still waits for one. In Low Data Mode, which comes on while the phone stays on mobile data, they wait again.
   @Test func picturesAndPagesMayLoadOnMobileDataUntilLowDataMode() {
     var scheduler = ResolveScheduler()
@@ -53,7 +53,7 @@ struct ResolveSchedulerPictureTests {
     #expect(started(scheduler.handle(window, now: now)).isEmpty, "there it waits like any other")
   }
 
-  /// What the picture server knows ahead: at rest, one question at a time for many pictures. What it did not know waits
+  /// What the preview server knows ahead: at rest, one question at a time for many pictures. What it did not know waits
   /// like a job that failed, and nothing is asked where pictures wait for a tap.
   @Test func theServerIsAskedInBatchesAtRest() {
     var scheduler = ResolveScheduler()

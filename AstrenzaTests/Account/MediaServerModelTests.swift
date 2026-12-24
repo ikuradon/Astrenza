@@ -14,7 +14,7 @@ import Testing
 @testable import Astrenza
 @testable import TimelineSources
 
-/// The account's picture server (docs/spec.md, "Picture server"), over the real route and a made-up server in this
+/// The account's preview server (docs/spec.md, "Preview server"), over the real route and a made-up server in this
 /// process. The account's signer is a remote one, which writes down what it was asked.
 @MainActor @Suite(.hangCap)
 struct MediaServerModelTests {

@@ -79,7 +79,7 @@ row without a post to show (someone who only replies, on "Posts") the last row w
   In a list nothing of a video loads or plays, and on mobile data the tap is the permission. Until its first frame is
   there it shows as in the list, with a spinner. One that cannot be played says so and offers the browser.
 - Next and previous go through all pictures and videos of the post. Closing leaves the list as it was.
-- Through the user's own picture server the lists show small copies (see "Picture server"). Full screen then loads the
+- Through the user's own preview server the lists show small copies (see "Preview server"). Full screen then loads the
   picture itself from its own site.
 - Someone without a picture, or whose picture cannot be loaded, has a planet for an avatar, the same one everywhere and
   always: [stellarid](https://github.com/ikuradon/stellarid) draws it from the public key. The app draws it itself and
@@ -87,7 +87,7 @@ row without a post to show (someone who only replies, on "Posts") the last row w
 - Pictures keep their shape, up to a height limit. Very tall ones are cropped in the centre with a badge. Several
   pictures form a grid; from five on, the fourth tile says "+N".
 - Until a picture is there, its box shows it blurred, when the post brings that (a blurhash, NIP-92) or the user's own
-  picture server knows it, else it is grey. Videos show theirs too. It changes no height, and under a content warning
+  preview server knows it, else it is grey. Videos show theirs too. It changes no height, and under a content warning
   nothing of it shows.
 - After a relaunch, pictures and link cards that were seen before have their shape from the start.
 - A repost shows who reposted and when, then the original as a full post. Reposts of one post are not merged.
@@ -113,7 +113,7 @@ keeps its colour under the icon, and one without a tap of its own shows the plan
 
 What the app read of linked pages, 1,000 of them, and the sizes and blurhashes of 2,000 pictures stay on the device, in
 a file for each account. It is in no backup, the system may delete it, and it goes with the account. A page is read
-again when its card is on screen a day later or more, on mobile data only through the user's picture server. The card
+again when its card is on screen a day later or more, on mobile data only through the user's preview server. The card
 that shows keeps what it says; the next list has the new one. The size a list first learned of a picture counts for as
 long as the list is there, so no post grows twice.
 
@@ -174,8 +174,8 @@ behind "N more pinned" follows the profile and has no pull of its own.
 - Opens at once from what is stored, and looks for changed follows and relay lists in the background.
 - On mobile data, pictures not stored yet load on a tap. Until then their box shows what the post brings of them,
   blurred, under the Load button. A link shows its card after a tap, too, and one whose page was read before has it
-  without a tap in every list opened after that. Through the user's own picture server both load without a tap there
-  ("Picture server").
+  without a tap in every list opened after that. Through the user's own preview server both load without a tap there
+  ("Preview server").
 - Tabs: Home, Mentions, Messages, Search, Profile, in the order the user gives them ("Tabs"). They are those of the
   account shown.
 - Settings are a sheet over the tabs, not a tab: an iPhone shows five. They open from the menu of the account's picture on
@@ -224,7 +224,7 @@ behind "N more pinned" follows the profile and has no pull of its own.
 - The number counts posts and reposts of the last 30 days. It is looked for when the setting or the diagnostics are open,
   not on mobile data, and is left out when a relay did not answer.
 - Pictures, link previews and verified addresses come from web servers, which are no relays: they load as before, and
-  so does the user's own picture server.
+  so does the user's own preview server.
 
 ## Writing
 
@@ -846,13 +846,13 @@ The first thing after the first release. An account opened with an npub stays re
   account that never followed anybody sees every post whole.
 - Neither Home, somebody else's Home, a profile, Mentions, a conversation nor messages fold such posts.
 
-## Picture server
+## Preview server
 
 A server between the app and the web that hands this phone small copies of the pictures in its lists, and what linked
 pages say of themselves: the user's own, or one they may use. Without one the app loads every picture and reads every
 page from its own site, and it suggests none.
 
-- Settings have "Picture server" for every account, one that only reads too. The address is typed there, and the app
+- Settings have "Preview server" for every account, one that only reads too. The address is typed there, and the app
   says at once what the server answers. Only public `https` addresses are asked.
 - **A server that lets this phone in works without a signature.** Else the settings offer two ways: "Sign in with your
   account", and "Copy this phone's key" to send to whoever runs the server, who can let this phone in. The key is no
@@ -885,7 +885,7 @@ page from its own site, and it suggests none.
   own sites: "38 MB instead of 410 MB". With a limit they say what is left for today. To the owner of the server they
   also say what it sent to everybody together, today and this month, and how much it keeps.
 - When the server fails for longer, or does not let this phone in any more, one quiet line says so: at the bottom of
-  Home, where the app says what is wrong, and under "Picture server" in the settings. Pictures go on as when it fails.
+  Home, where the app says what is wrong, and under "Preview server" in the settings. Pictures go on as when it fails.
   A server that answers, but hands over no more pictures today, counts as one that fails.
 - A copy changes no box: shapes come from the original's size, and what is kept is kept under the original's address.
   With the server gone, after a relaunch and offline, the pictures that are there show.
@@ -943,14 +943,14 @@ In this order unless daily use says otherwise. Each starts from a short look at 
    NIP-47), above: done.
 4. **Conditions for timelines**, see "Timelines": done. Left are a query language, if the form is ever missing something,
    and columns, on an iPad only.
-5. **A picture server the user can host**, see "Picture server": pictures, their shapes and link cards come through it.
-   Done; what was decided for later is under "More from the picture server" below.
+5. **A preview server the user can host**, see "Preview server": pictures, their shapes and link cards come through it.
+   Done; what was decided for later is under "More from the preview server" below.
 6. **Ideas to research first:** Negentropy and COUNT to sync faster, and a model on the device that detects spam, only if
    the rules under "Search and hashtags" are not enough.
 
-### More from the picture server
+### More from the preview server
 
-Decided by the owner up to 2026-12-24: what stays as it is, and what may come. What there is, see "Picture server".
+Decided by the owner up to 2026-12-24: what stays as it is, and what may come. What there is, see "Preview server".
 
 - Direct from the phone stay: the original in full screen, uploads, verified addresses, zap addresses and relays.
 - Whoever runs the server chooses who may use it: only themself, people they name (until a date, if they like), people

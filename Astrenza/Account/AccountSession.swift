@@ -53,7 +53,7 @@ final class AccountSession {
   let writer: AccountWriter
   /// What the account mutes, for every timeline and the settings.
   var mutes: MuteModel { writer.mutes }
-  /// The account's picture server, and the way its pictures take.
+  /// The account's preview server, and the way its pictures take.
   let mediaServer: MediaServerModel
   /// What the network of now means for pictures, for the user's own setting.
   @ObservationIgnored private(set) var pictureNetwork: PictureNetwork
@@ -252,7 +252,7 @@ final class AccountSession {
     mediaServer.route.setNetwork(pictureNetwork)
   }
 
-  /// Mobile data mode, and whether pictures and link pages wait for a tap: through the account's picture server they load
+  /// Mobile data mode, and whether pictures and link pages wait for a tap: through the account's preview server they load
   /// there too.
   private func tellNetwork(to target: any AccountSync) async {
     let network = ResolveNetwork(

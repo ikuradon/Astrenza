@@ -5,7 +5,7 @@ import NostrKit
 import RelayPool
 import Resolvers
 
-/// What the accounts' picture servers are asked with (docs/spec.md, "Picture server"): the sign-ins kept on this device,
+/// What the accounts' preview servers are asked with (docs/spec.md, "Preview server"): the sign-ins kept on this device,
 /// and the way there.
 struct MediaServerParts {
   let signIns: any MediaServerSignInStore

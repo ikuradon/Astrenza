@@ -1,5 +1,5 @@
 /// What a picture's box can use before the picture is there: from the picture as it loaded before, or from the user's
-/// picture server, which nobody has to believe more than a page.
+/// preview server, which nobody has to believe more than a page.
 public struct PictureFacts: Hashable, Sendable {
   public let size: PictureSize
   /// What the box draws until the picture is there.

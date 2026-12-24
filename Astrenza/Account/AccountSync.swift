@@ -83,7 +83,7 @@ protocol AccountSync: TimelinePosts, MessageCarrier {
   func retryAuth() async
   func stop() async
   func setNetworkPath(_ status: NetworkPathStatus) async
-  /// `picturesWait`: pictures wait for a tap there; not when the account's picture server hands them over.
+  /// `picturesWait`: pictures wait for a tap there; not when the account's preview server hands them over.
   func setMobileData(_ on: Bool, picturesWait: Bool) async
   /// Follows the app's lifecycle until the returned task is cancelled (subscribe first, then the snapshot).
   func follow(lifecycle source: some ApplicationLifecycleSource) async -> Task<Void, Never>
@@ -173,7 +173,7 @@ protocol AccountBackend: AnyObject {
   var tabOrder: [String] { get set }
   /// What the list of accounts says of one, from what is stored.
   func entry(for account: PublicKey) async -> AccountListEntry
-  /// Takes the account off this device: its wallet's connection, what signs in to its picture server and its key, then
+  /// Takes the account off this device: its wallet's connection, what signs in to its preview server and its key, then
   /// its place on the list, then its store with everything in it.
   /// Nothing happens when the Keychain refuses. Its session and its outbox sender must have stopped. No account is the
   /// current one after it was removed.
@@ -201,9 +201,9 @@ protocol AccountBackend: AnyObject {
   var signerApp: SignerApp { get }
   /// What zaps are made with, the connections to the accounts' wallets among it (docs/spec.md, "Zaps").
   var zaps: ZapParts { get }
-  /// Where the account keeps what `ZapBook` reads, and the settings of its picture server.
+  /// Where the account keeps what `ZapBook` reads, and the settings of its preview server.
   func records(for account: PublicKey) throws -> any AccountRecords
-  /// What the accounts' picture servers are asked with (docs/spec.md, "Picture server").
+  /// What the accounts' preview servers are asked with (docs/spec.md, "Preview server").
   var mediaServers: MediaServerParts { get }
   /// The texts written and not posted (docs/spec.md, W7).
   func drafts(for account: PublicKey) throws -> any ComposerDrafts

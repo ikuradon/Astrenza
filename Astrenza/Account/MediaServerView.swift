@@ -3,7 +3,7 @@ import NostrKit
 import Resolvers
 import SwiftUI
 
-/// "Picture server" in the settings (docs/spec.md, "Picture server"): the server small copies of all pictures and the
+/// "Preview server" in the settings (docs/spec.md, "Preview server"): the server small copies of all pictures and the
 /// link previews come from, for an account that only reads too. No server is suggested, since whoever runs one sees what
 /// this phone looks at.
 struct MediaServerView: View {
@@ -21,7 +21,7 @@ struct MediaServerView: View {
         ConnectMediaServerSection(model: model)
       }
     }
-    .navigationTitle("Picture server")
+    .navigationTitle("Preview server")
     .navigationBarTitleDisplayMode(.inline)
     .signerBanner(model.writer.remote)
     .task { await model.ask() }
@@ -37,7 +37,7 @@ struct MediaServerLink: View {
       MediaServerView(model: model)
     } label: {
       VStack(alignment: .leading, spacing: 2) {
-        Text("Picture server")
+        Text("Preview server")
         if let trouble = model.trouble {
           Text(trouble.line).font(.caption).foregroundStyle(.secondary)
             .accessibilityIdentifier("settings.mediaServer.trouble")
@@ -85,7 +85,7 @@ private struct ConnectMediaServerSection: View {
       VStack(alignment: .leading, spacing: 8) {
         Text(
           """
-          A picture server hands this phone small pictures and link previews for your lists. They load faster, use \
+          A preview server hands this phone small pictures and link previews for your lists. They load faster, use \
           less data, and come on mobile data without a tap.
           """)
         Text("Somebody you trust runs it, or you do: Astrenza suggests none. \(MediaServerPrivacy.sentence)")
@@ -343,7 +343,7 @@ private struct DisconnectMediaServerSection: View {
     Section {
       Button("Disconnect", role: .destructive) { asks = true }
         .accessibilityIdentifier("mediaServer.disconnect")
-        .confirmationDialog("Disconnect the picture server?", isPresented: $asks, titleVisibility: .visible) {
+        .confirmationDialog("Disconnect the preview server?", isPresented: $asks, titleVisibility: .visible) {
           Button("Disconnect", role: .destructive) { model.disconnect() }
         } message: {
           Text(

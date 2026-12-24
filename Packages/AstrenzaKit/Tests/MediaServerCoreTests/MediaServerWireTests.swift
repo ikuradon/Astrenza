@@ -41,7 +41,7 @@ struct MediaServerWireTests {
       "200": .fine, "400 bad_request": .wrongRequest, "404 not_found": .wrongRequest, "401 pass": .passEnded,
       "401 sign_in": .refused(.signIn), "401 name": .refused(.name), "403 not_allowed": .refused(.notAllowed),
       "422 gone": .noPicture, "503 busy": .trouble(.busy), "503 not_set_up": .trouble(.notSetUp),
-      // Of somebody in front of the server, or of no picture server at all.
+      // Of somebody in front of the server, or of no preview server at all.
       "400": .trouble(.other), "401": .trouble(.other), "403": .trouble(.other), "404": .trouble(.other),
       "502": .trouble(.other),
     ] as [String: MediaServerReply])

@@ -52,7 +52,7 @@
       media(author: 5, minutes: 70, "A lamp.", [Item("lamp.jpg")]),
     ]
 
-    /// What a made-up picture server knows of them.
+    /// What a made-up preview server knows of them.
     static let pictureFacts = {
       let facts = [
         ("hills", 1_600, 900, sky), ("sea", 1_600, 1_200, sea), ("leaves", 900, 1_200, leaves),

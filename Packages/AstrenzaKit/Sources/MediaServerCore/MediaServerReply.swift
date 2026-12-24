@@ -122,7 +122,7 @@ public struct MediaServerStatus: Hashable, Sendable {
     let can: [String]?
   }
 
-  /// Nil when the answer is not a picture server's.
+  /// Nil when the answer is not a preview server's.
   public init?(_ body: Data) {
     guard let answer = try? JSONDecoder().decode(Answer.self, from: body), let person = PublicKey(hex: answer.person),
       answer.can?.contains("picture") ?? true

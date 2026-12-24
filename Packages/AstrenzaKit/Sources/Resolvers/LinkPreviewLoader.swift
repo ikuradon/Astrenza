@@ -4,7 +4,7 @@ import NostrKit
 import ResolverCore
 import Sync
 
-/// What a link's page says of itself, for its card (decision 0002, "Resolvers"): from the account's picture server, or
+/// What a link's page says of itself, for its card (decision 0002, "Resolvers"): from the account's preview server, or
 /// read here. Then it goes through the public loader (HTTPS, public hosts, a few redirects followed, each checked, no
 /// cookies), the first `maximumSize` bytes only, within `timeout`, HTML only, and nothing in it runs: `OpenGraph` reads
 /// the title and the image from the bytes.

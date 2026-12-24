@@ -111,7 +111,7 @@ struct LiveAccountBackendTests {
     #expect(throws: AccountNotListed.self) { try next.records(for: kept) }
   }
 
-  /// So does the sign-in with its picture server.
+  /// So does the sign-in with its preview server.
   @Test func anAccountTakesItsPictureServerAlong() throws {
     defer { cleanUp() }
     let first = try backend()

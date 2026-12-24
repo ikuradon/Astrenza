@@ -181,6 +181,6 @@ final class FakeBackend: AccountBackend {
 }
 
 extension MediaServerParts {
-  /// For accounts without a picture server.
+  /// For accounts without a preview server.
   @MainActor static var unreachable: MediaServerParts { FixtureMediaServer(.silent).parts }
 }

@@ -89,7 +89,7 @@ extension HomeResolverLayoutTests {
     }
   }
 
-  /// What the user's picture server says of the pictures before they load.
+  /// What the user's preview server says of the pictures before they load.
   private static var facts: [String: PictureFacts] {
     let blurhash = Blurhash("LEHV6nWB2yk8pyo0adR*.7kCMdnj")
     let known = mediaSizes.enumerated().map { index, size in

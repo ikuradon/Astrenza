@@ -53,7 +53,7 @@ extension HomePost {
 
 extension HomeResolveWindow {
   /// The pictures that `jobs` ask for and whose size or blurhash the posts do not know, in the posts' order: what the
-  /// user's picture server is asked about ahead. One that is ready is among them only while its box still learns its
+  /// user's preview server is asked about ahead. One that is ready is among them only while its box still learns its
   /// size from it; the resolvers have it on the device and leave it out.
   public static func unknownPictures(
     of posts: [HomePost], in jobs: (visible: [ResolveJob], ahead: [ResolveJob])
@@ -66,7 +66,7 @@ extension HomeResolveWindow {
 }
 
 extension HomeMaterializer {
-  /// More is known of these pictures: a picture loaded, or the picture server knew of it before. It reaches the posts
+  /// More is known of these pictures: a picture loaded, or the preview server knew of it before. It reaches the posts
   /// that show one as a link preview's picture, or in their media, as far as their page or event does not say it (`take`).
   /// The first size counts for this list's life, so that no row grows twice: a picture that was exchanged on its server
   /// is cropped into the box its earlier one had.

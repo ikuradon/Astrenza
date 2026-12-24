@@ -130,7 +130,7 @@ final class AppModel {
     pictures.drawPlanets(of: read.map(\.account))
   }
 
-  /// Each through the picture server of its own account, if that has one: never with another account's sign-in.
+  /// Each through the preview server of its own account, if that has one: never with another account's sign-in.
   private func loadPictures(of entries: [AccountListEntry]) {
     let session = tabs?.session
     for entry in entries {

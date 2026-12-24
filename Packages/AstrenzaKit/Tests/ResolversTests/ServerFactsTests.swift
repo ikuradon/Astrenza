@@ -7,7 +7,7 @@ import Testing
 
 @testable import Resolvers
 
-/// What the user's picture server knows of pictures ahead of them (docs/spec.md, "Picture server").
+/// What the user's preview server knows of pictures ahead of them (docs/spec.md, "Preview server").
 @Suite(.hangCap)
 struct ServerFactsTests {
   static let hash = "LEHV6nWB2yk8pyo0adR*.7kCMdnj"

@@ -165,7 +165,7 @@ final class WorkloadResolvers: HomeResolverFeed {
           results.append(.notes(notFound: ended.notFound, failed: ended.failed))
         }
         send(.notesFinished(ids, found: ended.found))
-      // Only a picture server is asked for them, and the workloads have none.
+      // Only a preview server is asked for them, and the workloads have none.
       case .lookUpFacts: break
       case .start(let job) where !ended.mayDownload && !cached(job):
         tally.missed += 1

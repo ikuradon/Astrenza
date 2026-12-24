@@ -4,7 +4,7 @@ import HTTPFetch
 import MediaServerCore
 import ResolverCore
 
-/// A small copy of a picture from a picture server, as it is kept on the disk: with the original's size, since every
+/// A small copy of a picture from a preview server, as it is kept on the disk: with the original's size, since every
 /// size the app keeps or lays out is the original's.
 struct SmallCopy: Sendable {
   let bytes: Data

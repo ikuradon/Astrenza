@@ -3,7 +3,7 @@ import RelayPool
 import SwiftUI
 
 /// The bottom of Home, over the list: the button that opens the composer, and beside it one banner at a time: the remote
-/// signer's, a problem, a relay's question, the picture server's. Beside and not above, so the button stays where it is when a banner comes;
+/// signer's, a problem, a relay's question, the preview server's. Beside and not above, so the button stays where it is when a banner comes;
 /// the list's last row keeps room for both (`TimelineLayoutPolicy.endRowRoom`).
 struct HomeBottomBar: View {
   let session: AccountSession

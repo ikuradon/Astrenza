@@ -45,7 +45,7 @@ struct AvatarStandInTests {
     #expect(!display.standsIn(for: person, named), "it loads now")
   }
 
-  /// Through a picture server pictures wait for no tap on mobile data, so only one that failed offers its load.
+  /// Through a preview server pictures wait for no tap on mobile data, so only one that failed offers its load.
   @Test func onlyAFailedPictureWaitsForATapThroughAPictureServer() {
     let display = ResolverDisplay()
     display.network = ResolveNetwork(mobileData: true, picturesWait: false)

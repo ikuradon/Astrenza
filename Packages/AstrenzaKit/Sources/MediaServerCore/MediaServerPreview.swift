@@ -35,7 +35,7 @@ public struct MediaServerPreview: Hashable, Sendable {
     let blurhash: String?
   }
 
-  /// Nil when the answer is not a picture server's. A word this version does not know, and a card without anything to
+  /// Nil when the answer is not a preview server's. A word this version does not know, and a card without anything to
   /// show, are a page that was not read.
   public init?(_ body: Data) {
     guard let answer = try? JSONDecoder().decode(Answer.self, from: body) else { return nil }

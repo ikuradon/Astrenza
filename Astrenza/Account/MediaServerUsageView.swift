@@ -2,7 +2,7 @@ import Foundation
 import MediaServerCore
 import SwiftUI
 
-/// How much came through the picture server, beside what the originals would have weighed; for whoever it belongs to also
+/// How much came through the preview server, beside what the originals would have weighed; for whoever it belongs to also
 /// what it sent to everybody.
 struct MediaServerUsageSections: View {
   let usage: MediaServerUsage

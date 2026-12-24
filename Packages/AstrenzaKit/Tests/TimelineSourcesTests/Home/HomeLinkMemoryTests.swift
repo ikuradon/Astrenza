@@ -114,7 +114,7 @@ struct HomeLinkMemoryRelaunchTests {
     #expect(empty.known.isEmpty)
   }
 
-  /// What the picture server said of a picture is there at the next launch, and nobody is asked for it again. A
+  /// What the preview server said of a picture is there at the next launch, and nobody is asked for it again. A
   /// picture that then loads without a word of its blurhash does not take it away.
   @Test func aRelaunchKnowsTheBlurhashOfAPicture() throws {
     let clock = Clock()

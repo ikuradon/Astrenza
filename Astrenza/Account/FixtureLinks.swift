@@ -2,7 +2,7 @@
   import Foundation
   import NostrKit
 
-  /// Posts with links, for a made-up picture server that reads them: newer than every other post.
+  /// Posts with links, for a made-up preview server that reads them: newer than every other post.
   extension FixtureTimeline {
     static let linked: [Event] = [
       link(author: 2, minutes: 73, "Lights on the water.", "https://news.example.com/harbour"),

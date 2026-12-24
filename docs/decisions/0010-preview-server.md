@@ -1,6 +1,6 @@
-# 0010: The picture server is signed in to with a key of the phone, and its copies are files of their own
+# 0010: The preview server is signed in to with a key of the phone, and its copies are files of their own
 
-Status: accepted (docs/spec.md, "Picture server").
+Status: accepted (docs/spec.md, "Preview server").
 Date: 2026-12-24.
 
 ## The sign-in

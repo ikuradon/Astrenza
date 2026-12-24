@@ -40,7 +40,7 @@ public struct MediaServerPictures: Hashable, Sendable {
   }
 
   /// What an answer says of the pictures that were asked about, as untrusted as the pictures: one without a size says
-  /// nothing. Nil when the answer is not a picture server's.
+  /// nothing. Nil when the answer is not a preview server's.
   public func facts(in body: Data) -> [String: PictureFacts]? {
     guard let said = try? JSONDecoder().decode(Answer.self, from: body).pictures else { return nil }
     return addresses.reduce(into: [:]) { facts, address in

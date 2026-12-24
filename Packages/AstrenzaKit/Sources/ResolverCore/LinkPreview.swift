@@ -13,7 +13,7 @@ public struct LinkPreview: Hashable, Sendable {
   /// `og:image:width` and `og:image:height` of `image`, when the page states both as whole numbers of pixels within
   /// `PictureSize.sides`; a page's numbers are untrusted, so anything else is left out.
   public let imageSize: PictureSize?
-  /// `image` in a few characters, from the user's picture server: no page states it.
+  /// `image` in a few characters, from the user's preview server: no page states it.
   public let imageBlurhash: Blurhash?
 
   public static let maximumTitleLength = 300
@@ -34,7 +34,7 @@ public struct LinkPreview: Hashable, Sendable {
 
   public var isEmpty: Bool { title == nil && description == nil && image == nil }
 
-  /// A page as somebody else read it, such as the user's picture server: untrusted like the page, so its words are cut
+  /// A page as somebody else read it, such as the user's preview server: untrusted like the page, so its words are cut
   /// and cleaned and its picture's address is checked as `OpenGraph` does. Nil when nothing is left to show.
   public static func readElsewhere(
     title: String?, description: String?, image: String?, imageSize: PictureSize?, imageBlurhash: Blurhash?

@@ -17,7 +17,7 @@ private func note(_ signer: TestSigner, _ second: Int64, _ content: String, tags
   signer.sign(createdAt: second, kind: 1, tags: tags, content: content)
 }
 
-/// What is known of a picture before it is there gives its box the shape and the blurhash (docs/spec.md, "Picture
+/// What is known of a picture before it is there gives its box the shape and the blurhash (docs/spec.md, "Preview
 /// server").
 struct HomePictureFactsTests {
   private func facts(_ width: Int, _ height: Int, _ hash: String? = learned) throws -> PictureFacts {

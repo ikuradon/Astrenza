@@ -30,7 +30,7 @@ var products: [Product] = [
   .library(name: "ZapCore", targets: ["ZapCore"]),
   // The user's wallet (NIP-47): its messages, and the state machine that sends a payment once; pure (decision 0006).
   .library(name: "WalletCore", targets: ["WalletCore"]),
-  // The user's picture server: its requests, answers and sign-in, and how a picture loads; pure (decision 0010).
+  // The user's preview server: its requests, answers and sign-in, and how a picture loads; pure (decision 0010).
   .library(name: "MediaServerCore", targets: ["MediaServerCore"]),
   // The home timeline's rows from stored events: order, inserts, deletions, profiles (0002, M2b-6b); pure.
   .library(name: "HomeTimeline", targets: ["HomeTimeline"]),
@@ -266,7 +266,7 @@ var targets: [Target] = [
   products += [
     // Pictures for a post: redrawn on the device, kept with the draft and uploaded to a Blossom server.
     .library(name: "Pictures", targets: ["Pictures"]),
-    // Where accounts keep keys and connections (signer, wallet, picture server), and the signer that reads a key.
+    // Where accounts keep keys and connections (signer, wallet, preview server), and the signer that reads a key.
     .library(name: "AccountKeys", targets: ["AccountKeys"]),
     // Direct messages opened, kept sealed beside their events, and written; the pure part is in Compose.
     .library(name: "DirectMessages", targets: ["DirectMessages"]),

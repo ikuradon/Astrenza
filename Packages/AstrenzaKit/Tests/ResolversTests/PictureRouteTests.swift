@@ -9,7 +9,7 @@ import Testing
 
 @testable import Resolvers
 
-/// Pictures through the user's picture server (docs/spec.md, "Picture server").
+/// Pictures through the user's preview server (docs/spec.md, "Preview server").
 @Suite(.hangCap)
 struct PictureRouteTests {
   static let photo = MediaWorld.photo

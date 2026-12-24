@@ -1,6 +1,6 @@
 import XCTest
 
-/// The picture server (docs/spec.md, "Picture server") on the fixture accounts, with a made-up server in the app
+/// The preview server (docs/spec.md, "Preview server") on the fixture accounts, with a made-up server in the app
 /// (`FixtureMediaMode`). No network.
 final class MediaServerUITests: XCTestCase {
   override func setUp() {
@@ -14,7 +14,7 @@ final class MediaServerUITests: XCTestCase {
   @MainActor
   func testAnAccountSignsInAndTriesAPicture() {
     let app = launch("account-writer-media-server")
-    openPictureServer(app)
+    openPreviewServer(app)
     attach(app, "media-server-none")
     connect(app)
     XCTAssertTrue(app.buttons["mediaServer.signIn"].waitForExistence(timeout: 5))
@@ -43,7 +43,7 @@ final class MediaServerUITests: XCTestCase {
   func testAnAccountThatOnlyReadsCopiesThePhonesKey() {
     for look in Self.looks {
       let app = launch("account-media-server", look)
-      openPictureServer(app)
+      openPreviewServer(app)
       attach(app, "media-server-none-\(look.name)")
       connect(app)
       let copy = app.buttons["mediaServer.copyKey"]
@@ -100,7 +100,7 @@ final class MediaServerUITests: XCTestCase {
       attach(app, "media-server-links-read-here-\(look.name)")
 
       app.openSettings()
-      reachPictureServer(app).tap()
+      reachPreviewServer(app).tap()
       for (part, last) in [("usage", "month"), ("total", "cache")] {
         let row = element(app, "mediaServer.\(part).\(last)")
         for _ in 0..<8 where !(row.exists && row.isHittable) { app.swipeUp(velocity: .slow) }
@@ -148,7 +148,7 @@ final class MediaServerUITests: XCTestCase {
       close.tap()
       XCTAssertTrue(line.waitForNonExistence(timeout: 5))
       app.openSettings()
-      reachPictureServer(app)
+      reachPreviewServer(app)
       attach(app, "media-server-fails-row")
     }
   }
@@ -175,14 +175,14 @@ final class MediaServerUITests: XCTestCase {
   }
 
   @MainActor
-  private func openPictureServer(_ app: XCUIApplication) {
+  private func openPreviewServer(_ app: XCUIApplication) {
     app.openSettings()
-    reachPictureServer(app).tap()
+    reachPreviewServer(app).tap()
     XCTAssertTrue(app.textFields["mediaServer.address"].waitForExistence(timeout: 5))
   }
 
   @MainActor @discardableResult
-  private func reachPictureServer(_ app: XCUIApplication) -> XCUIElement {
+  private func reachPreviewServer(_ app: XCUIApplication) -> XCUIElement {
     let row = app.buttons["settings.mediaServer"]
     for _ in 0..<16 where !row.isHittable { app.swipeUp() }
     return row

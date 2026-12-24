@@ -109,7 +109,7 @@ public actor Resolvers {
   /// A window with the hints of its cards' notes (merged across the rows that reference each, in the window's order):
   /// they replace the hints before, and the lookups the window starts take them. The jobs are keyed by id only, so
   /// two rows quoting one note share its lookup.
-  /// `unknownPictures`: those of the window's rows whose size or blurhash nobody said yet. The account's picture server
+  /// `unknownPictures`: those of the window's rows whose size or blurhash nobody said yet. The account's preview server
   /// is asked about them; nobody else ever is.
   public func send(
     _ input: ResolveScheduler.Input, noteHints: [EventID: NoteHints], unknownPictures: [String] = []
@@ -247,7 +247,7 @@ public actor Resolvers {
     }
   }
 
-  /// What the picture server knows of pictures that are not on the device. One that is there shows at once, and nobody is
+  /// What the preview server knows of pictures that are not on the device. One that is there shows at once, and nobody is
   /// asked about it.
   private static func facts(of pictures: [String], _ environment: Environment) async -> [String: PictureFacts] {
     var missing: [String] = []
@@ -259,7 +259,7 @@ public actor Resolvers {
   /// `imeta dim`, shows it at its own aspect (a grid's cells keep theirs, and the link memory keeps every size). The
   /// size is the source picture's, orientation applied, never the thumbnail's: thumbnails of other sizes round to other
   /// aspects, and the same bytes must always give the same box. None when the thumbnail left memory already: it comes
-  /// with the next load. Avatars and emoji are drawn in boxes of their own. A copy from the picture server brings its
+  /// with the next load. Avatars and emoji are drawn in boxes of their own. A copy from the preview server brings its
   /// blurhash too.
   private static func pictureSize(_ url: String, _ use: ImageUse, _ environment: Environment) -> [ResolveResult] {
     guard use != .avatar, use != .emoji, let image = environment.images.image(url, use),

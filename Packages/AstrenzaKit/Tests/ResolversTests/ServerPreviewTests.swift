@@ -8,7 +8,7 @@ import Testing
 
 @testable import Resolvers
 
-/// Link previews through the user's picture server (docs/spec.md, "Picture server").
+/// Link previews through the user's preview server (docs/spec.md, "Preview server").
 @Suite(.hangCap)
 struct ServerPreviewTests {
   static let page = "https://news.example.com/123"

@@ -1,4 +1,4 @@
-/// What the user set for the picture server, kept per account beside its other settings. What signs in is not in here
+/// What the user set for the preview server, kept per account beside its other settings. What signs in is not in here
 /// (`MediaServerSignIn`).
 public struct MediaServerSettings: Hashable, Sendable, Codable {
   /// The server's address, as `MediaServerAddress.name` writes it; nil: there is none.

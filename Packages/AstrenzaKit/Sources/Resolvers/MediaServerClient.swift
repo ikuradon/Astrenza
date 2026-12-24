@@ -5,7 +5,7 @@ import MediaServerCore
 import ResolverCore
 import Synchronization
 
-/// What asking a picture server takes: the way there and the clocks.
+/// What asking a preview server takes: the way there and the clocks.
 public struct MediaServerEnvironment: Sendable {
   /// Sends a request and returns the answer, whatever its status is, with the headers `MediaServerReply.headers` names.
   public var ask: @Sendable (MediaServerRequest, _ maximumSize: Int) async throws(HTTPSLoadError) -> HTTPSResource
@@ -53,7 +53,7 @@ public enum MediaServerCheck: Hashable, Sendable {
   case notAPictureServer
 }
 
-/// Asks one picture server with one sign-in: it makes the passes, knows the server's time and leaves the server alone
+/// Asks one preview server with one sign-in: it makes the passes, knows the server's time and leaves the server alone
 /// after silence, trouble or a refusal. It has no way to an account's signer. Another sign-in is another client, so an
 /// answer that comes late says nothing about the new one.
 final class MediaServerClient: Sendable {

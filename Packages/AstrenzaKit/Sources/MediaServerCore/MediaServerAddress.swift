@@ -1,8 +1,8 @@
 import Foundation
 import SyncCore
 
-/// The user's picture server, "Picture server" in the settings: it hands over small copies of pictures from anywhere
-/// (docs/spec.md, "Picture server"). An `https` address on a public host. Not where the user's own pictures are
+/// The user's preview server, "Preview server" in the settings: it hands over small copies of pictures from anywhere
+/// (docs/spec.md, "Preview server"). An `https` address on a public host. Not where the user's own pictures are
 /// uploaded to: that is `PictureServer`, the settings' "Upload server".
 public struct MediaServerAddress: Hashable, Sendable {
   /// In lower case: what the sign-in names. It is the one the person typed, never one the server says.

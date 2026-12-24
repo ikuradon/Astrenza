@@ -146,7 +146,7 @@ struct AccountKeyStoreTests {
     #expect(try items().isEmpty)
   }
 
-  /// So is what lets this phone load pictures through the account's picture server.
+  /// So is what lets this phone load pictures through the account's preview server.
   @Test func aSignInWithAPictureServerIsKeptLikeAKeyAndRemoved() throws {
     let store = KeychainMediaServerSignInStore(service: service)
     defer { try? store.remove(for: alice.publicKey) }

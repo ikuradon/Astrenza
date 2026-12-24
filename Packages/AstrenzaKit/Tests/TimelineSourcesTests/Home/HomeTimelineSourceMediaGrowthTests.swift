@@ -88,7 +88,7 @@ struct HomeTimelineSourceMediaGrowthTests {
     }
   }
 
-  /// What the picture server said ahead enters like a loaded picture's size: declared, once, and a grid's blurhashes
+  /// What the preview server said ahead enters like a loaded picture's size: declared, once, and a grid's blurhashes
   /// change no height.
   @Test func aSizeKnownAheadIsDeclaredAndThePictureThenChangesNothing() {
     let second = "https://media.example.com/b.jpg"

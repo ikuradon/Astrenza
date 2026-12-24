@@ -29,7 +29,7 @@ public enum ResolveJob: Hashable, Sendable {
   /// A link preview (Open Graph title and image) by URL.
   case preview(String)
   /// The size and the blurhash of the picture at a URL, ahead of it (batched: `lookUpFacts`). Only the user's own
-  /// picture server is asked: without one nobody wants this job.
+  /// preview server is asked: without one nobody wants this job.
   case facts(String)
   /// A quoted or reposted note the store does not hold, looked up by id and written to the store (batched:
   /// `lookUpNotes`).
@@ -67,7 +67,7 @@ public struct ResolveNetwork: Hashable, Sendable {
   /// Mobile data mode (R7): notes are asked of the open sessions only.
   public var mobileData: Bool
   /// Pictures come from the cache only until a tap, and link pages are not read. Mobile data mode alone does not say
-  /// so: through the user's picture server both load there too (`PictureLoading`).
+  /// so: through the user's preview server both load there too (`PictureLoading`).
   public var picturesWait: Bool
 
   public init(mobileData: Bool, picturesWait: Bool) {
@@ -75,7 +75,7 @@ public struct ResolveNetwork: Hashable, Sendable {
     self.picturesWait = picturesWait
   }
 
-  /// Without a picture server the two are one.
+  /// Without a preview server the two are one.
   public init(mobileData: Bool) { self.init(mobileData: mobileData, picturesWait: mobileData) }
 }
 
@@ -92,7 +92,7 @@ public struct ResolveNetwork: Hashable, Sendable {
 ///   (`mayDownload(_:)`), and a link page starts only after the user tapped its card.
 /// - Each kind has a concurrency limit. Profiles go out in batches of authors (one relay lookup per batch), notes in
 ///   batches of ids (one by-id lookup per batch; the notes a tap allowed in a batch of their own, which runs the full
-///   plan in mobile data mode), and what the picture server knows of pictures in batches of their URLs.
+///   plan in mobile data mode), and what the preview server knows of pictures in batches of their URLs.
 /// - A job that failed is not started again before `retryAfterFailure` (a later window brings it back), unless the
 ///   user taps it. A job the shell refused (a download too large for its use, bytes that are not a picture, a picture
 ///   the cache does not hold while pictures wait) is not started again until the network allows something else or the
@@ -107,7 +107,7 @@ public struct ResolveScheduler: Sendable {
     public var profileBatch = 50
     /// Notes in one by-id lookup.
     public var noteBatch = 50
-    /// Pictures in one question to the picture server, which takes no more.
+    /// Pictures in one question to the preview server, which takes no more.
     public var factsBatch = 50
     public var retryAfterFailure: Interval = .minutes(5)
 
@@ -136,11 +136,11 @@ public struct ResolveScheduler: Sendable {
     /// A by-id lookup ended; `found` are the notes the store holds. The others (not found or failed) wait
     /// `retryAfterFailure`.
     case notesFinished([EventID], found: Set<EventID>)
-    /// The picture server was asked about these; `found` are those it said all of. The others wait `retryAfterFailure`:
+    /// The preview server was asked about these; `found` are those it said all of. The others wait `retryAfterFailure`:
     /// their pictures are on their way and bring the same.
     case factsFinished([String], found: Set<String>)
 
-    /// Mobile data mode on or off, without a picture server.
+    /// Mobile data mode on or off, without a preview server.
     public static func mobileData(_ on: Bool) -> Input { .network(ResolveNetwork(mobileData: on)) }
   }
 
@@ -151,7 +151,7 @@ public struct ResolveScheduler: Sendable {
     /// Look up these notes by id (one batch). `tapped`: the user tapped their cards' load buttons, which allows the
     /// full plan in mobile data mode (R7).
     case lookUpNotes([EventID], tapped: Bool)
-    /// Ask the picture server about these pictures (one batch).
+    /// Ask the preview server about these pictures (one batch).
     case lookUpFacts([String])
   }
 
@@ -240,7 +240,7 @@ public struct ResolveScheduler: Sendable {
 
   /// A change lets every refused job start again: what was refused may be answered otherwise now. Leaving mobile data
   /// mode also ends the waits of what asked less there: a note's lookup asked only the open sessions, and a picture
-  /// or a link page that did not wait for a tap only the picture server, never its own site. They ask again at the next
+  /// or a link page that did not wait for a tap only the preview server, never its own site. They ask again at the next
   /// window, also when the job of before ends after the change.
   private mutating func setNetwork(_ new: ResolveNetwork) {
     if new != network { refused.removeAll() }
