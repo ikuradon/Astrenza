@@ -30,7 +30,7 @@ struct SmallCopy: Sendable {
 
   func decode(_ use: ImageUse, side: Int) -> DecodedImage? {
     ImageCache.decode(bytes, use, side: side).map {
-      DecodedImage(cgImage: $0.cgImage, sourceWidth: width, sourceHeight: height)
+      DecodedImage(cgImage: $0.cgImage, sourceWidth: width, sourceHeight: height, isFromCopy: true)
     }
   }
 

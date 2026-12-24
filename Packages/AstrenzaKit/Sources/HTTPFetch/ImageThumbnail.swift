@@ -9,13 +9,16 @@ public struct DecodedImage: @unchecked Sendable {
   /// thumbnail of the same bytes, whatever size the thumbnail has.
   public let sourceWidth: Int
   public let sourceHeight: Int
+  /// It was decoded from a copy that was compressed again: the original shows more, however small it is.
+  public let isFromCopy: Bool
 
   /// A picture made on the device is its own source.
   public init(cgImage: CGImage) {
     self.init(cgImage: cgImage, sourceWidth: cgImage.width, sourceHeight: cgImage.height)
   }
 
-  public init(cgImage: CGImage, sourceWidth: Int, sourceHeight: Int) {
+  public init(cgImage: CGImage, sourceWidth: Int, sourceHeight: Int, isFromCopy: Bool = false) {
+    self.isFromCopy = isFromCopy
     self.cgImage = cgImage
     self.sourceWidth = sourceWidth
     self.sourceHeight = sourceHeight
@@ -24,7 +27,7 @@ public struct DecodedImage: @unchecked Sendable {
   public var pixelWidth: Int { cgImage.width }
   public var pixelHeight: Int { cgImage.height }
   /// It has every pixel of its source: no other decode of it is sharper.
-  public var isWhole: Bool { pixelWidth >= sourceWidth && pixelHeight >= sourceHeight }
+  public var isWhole: Bool { !isFromCopy && pixelWidth >= sourceWidth && pixelHeight >= sourceHeight }
 }
 
 /// Why an image did not load.

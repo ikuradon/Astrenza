@@ -40,6 +40,18 @@ struct PictureRouteTests {
     #expect(files == [ImageDiskCache.fileName(Self.photo)], "the original takes the copy's place")
   }
 
+  /// The server compresses a picture again that is no larger than its box: the original still shows more.
+  @Test func aCopyOfASmallPictureIsNotWhole() async throws {
+    let world = try MediaWorld()
+    defer { try? FileManager.default.removeItem(at: world.directory) }
+    let small = try #require(try world.add(1).first)
+    let route = try await world.openRoute()
+    #expect(await world.images.loadOutcome(small, .media, by: route) == .ready)
+    let copy = try #require(world.images.image(small, .media))
+    #expect(copy.pixelWidth == copy.sourceWidth && !copy.isWhole)
+    #expect(await world.images.original(small)?.isWhole == true)
+  }
+
   @Test func aCopyServesWhatNeedsNoMorePixels() async throws {
     let world = try MediaWorld()
     defer { try? FileManager.default.removeItem(at: world.directory) }
