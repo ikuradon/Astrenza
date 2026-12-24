@@ -14,6 +14,7 @@ import Synchronization
 /// - Disk: the downloaded bytes in the app's caches directory (`ResolverImages`, which the system may purge and which
 ///   is not backed up), one file per URL named by its SHA-256, trimmed to 80 % of `diskCapacity` past it, oldest used
 ///   first. Bytes that do not decode are never written.
+/// - The full screen shows a larger decode of those bytes (`full(_:)`), which the cache does not keep.
 public final class ImageCache: Sendable {
   /// What a thumbnail draws. A person's planet has a kind of its own: a profile names any string as its picture, and none
   /// may reach somebody's planet.
@@ -29,6 +30,7 @@ public final class ImageCache: Sendable {
   private let disk: ImageDiskCache?
   private let fetch: @Sendable (URL, _ maximumSize: Int) async -> Download
   private let ended: @Sendable (String, ImageUse, Outcome) -> Void
+  private let fullDecoder = FullPictureDecoder()
 
   /// What a download brought.
   public enum Download: Sendable {
@@ -168,6 +170,14 @@ public final class ImageCache: Sendable {
     }
   }
 
+  /// The picture at `url` for the full screen, from the file on the disk, its longer side at most
+  /// `FullPictureDecoder.side` pixels. Nil when the disk has no such file: nothing is downloaded, `load(_:_:)` brings the
+  /// file with a thumbnail. Whoever shows it holds it: one can be larger than every thumbnail in memory together.
+  public func full(_ url: String) async -> DecodedImage? {
+    guard let data = await disk?.data(for: url) else { return nil }
+    return await fullDecoder.decode(data)
+  }
+
   /// Puts a decoded thumbnail in memory as the picture of `url` for `use` (pictures made on the device: tests, the
   /// synthetic timelines).
   public func keep(_ image: DecodedImage, for url: String, _ use: ImageUse) {
@@ -180,6 +190,17 @@ public final class ImageCache: Sendable {
   func keep(_ image: DecodedImage, _ key: Key) {
     let cost = max(1, image.pixelWidth * image.pixelHeight * 4)
     memory.withLock { $0.insert(image, for: key, cost: cost) }
+  }
+}
+
+/// Decodes for the full screen, one picture after the other: it can take 64 MB, and paging fast asks for many. One that
+/// was paged away before its turn is left out.
+actor FullPictureDecoder {
+  /// More than any iPhone's screen has.
+  static let side = 4_096
+
+  func decode(_ data: Data) -> DecodedImage? {
+    Task.isCancelled ? nil : ImageThumbnail.decode(data, maximumPixelSize: Self.side)
   }
 }
 

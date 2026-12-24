@@ -23,6 +23,8 @@ public struct DecodedImage: @unchecked Sendable {
 
   public var pixelWidth: Int { cgImage.width }
   public var pixelHeight: Int { cgImage.height }
+  /// It has every pixel of its source: no other decode of it is sharper.
+  public var isWhole: Bool { pixelWidth >= sourceWidth && pixelHeight >= sourceHeight }
 }
 
 /// Why an image did not load.

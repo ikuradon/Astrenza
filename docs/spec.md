@@ -73,7 +73,8 @@ row without a post to show (someone who only replies, on "Posts") the last row w
   react, zap, share; see "Writing" and "Zaps").
 - Text longer than 10 lines folds at 10 with "Read more". A tap on the text or on "Read more" opens the post's detail;
   nothing expands in the list.
-- The avatar and the name open the profile. A picture opens full screen.
+- The avatar and the name open the profile. A picture opens full screen, sharp: as the list shows it at once, then with
+  all the detail it was downloaded with.
 - Someone without a picture, or whose picture cannot be loaded, has a planet for an avatar, the same one everywhere and
   always: [stellarid](https://github.com/ikuradon/stellarid) draws it from the public key. The app draws it itself and
   asks no server. While a picture is on its way the avatar is a plain colour, from the key too.
@@ -107,6 +108,9 @@ What the app read of linked pages, 1,000 of them, and the sizes of 2,000 picture
 account. It is in no backup, the system may delete it, and it goes with the account. A page is read again when its card
 is on screen a day later or more, on mobile data not at all. The card that shows keeps what it says; the next list has
 the new one. The size a list first learned of a picture counts for as long as the list is there, so no post grows twice.
+
+Full screen shows up to 4,096 pixels on the longer side. That comes from the file on the device: nothing is downloaded a
+second time, and when the system deleted the file, the picture stays as the list shows it.
 
 ### Post detail
 
