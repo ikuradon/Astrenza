@@ -145,7 +145,7 @@ public final class HomeTimelineSource: TimelineSource {
   /// Where the rows' jobs, the list's motion and mobile data mode go; none: nothing is resolved but stored profiles. A
   /// feed hears the mode first (`setMobileData`), before any window.
   @ObservationIgnored public var resolverFeed: (any HomeResolverFeed)? {
-    didSet { resolverFeed?.send(.mobileData(resolverState.mobileData)) }
+    didSet { resolverFeed?.send(.network(resolverState.network)) }
   }
   @ObservationIgnored public var resolverState = HomeResolverState()
   /// Whether a picture is ready to draw (the host's, `HomeSourceHost.pictureReady`).

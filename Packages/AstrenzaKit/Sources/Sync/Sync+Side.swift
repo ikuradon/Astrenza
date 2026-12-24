@@ -273,6 +273,7 @@ extension Sync {
       }
     }
     side?.state.mobileData = state.mobileData
+    side?.state.picturesWait = state.picturesWait
     side?.state.meteredPath = meteredPath
   }
 

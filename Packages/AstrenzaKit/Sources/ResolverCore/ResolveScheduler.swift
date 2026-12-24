@@ -1,8 +1,8 @@
 import AstrenzaCore
 import NostrKit
 
-/// What a picture is for: it sizes the thumbnail and caps the download. Mobile data mode (R7) treats every use alike: it
-/// shows what the cache holds and downloads a picture only after a tap on its box (`ResolveScheduler.mayDownload(_:)`).
+/// What a picture is for: it sizes the thumbnail and caps the download. While pictures wait for a tap (R7), every use
+/// does: a box shows what the cache holds and downloads only after a tap on it (`ResolveScheduler.mayDownload(_:)`).
 public enum ImageUse: Hashable, Sendable {
   /// An author's avatar (a small thumbnail).
   case avatar
@@ -48,14 +48,31 @@ public enum ResolveJob: Hashable, Sendable {
   }
 
   /// Mobile data mode does not start it without a tap (R7): a link page, which only the network can read. Pictures
-  /// start, but take only what the cache holds (`ResolveScheduler.mayDownload(_:)`); a note's lookup starts, on the
-  /// open sessions only, until a tap allows the full plan.
+  /// start, but take only what the cache holds while they wait for a tap (`ResolveScheduler.mayDownload(_:)`); a note's
+  /// lookup starts, on the open sessions only, until a tap allows the full plan.
   public var waitsForTapOnMobileData: Bool {
     switch self {
     case .preview: true
     case .image, .profile, .nip05, .note: false
     }
   }
+}
+
+/// What the network allows the resolvers without a tap.
+public struct ResolveNetwork: Hashable, Sendable {
+  /// Mobile data mode (R7): notes are asked of the open sessions only, and link pages wait for a tap.
+  public var mobileData: Bool
+  /// Pictures come from the cache only until a tap. Mobile data mode alone does not say so: through the user's picture
+  /// server they load there too (`PictureLoading`).
+  public var picturesWait: Bool
+
+  public init(mobileData: Bool, picturesWait: Bool) {
+    self.mobileData = mobileData
+    self.picturesWait = picturesWait
+  }
+
+  /// Without a picture server the two are one.
+  public init(mobileData: Bool) { self.init(mobileData: mobileData, picturesWait: mobileData) }
 }
 
 /// When the resolvers fetch (decision 0002, "Resolvers"; plan 4.5 c): a sans-I/O machine (R1) that the resolver shell
@@ -67,15 +84,15 @@ public enum ResolveJob: Hashable, Sendable {
 ///   reports, in its order): those rows are resolved before they scroll into view.
 /// - A new window replaces the wanted jobs; a job no longer wanted does not start (one already running finishes, and
 ///   its result is cached). A job that ended leaves the window, so it starts again only when a later window wants it.
-/// - Mobile data mode (R7) starts a link page only after the user tapped its card, and lets every picture take only
-///   what the cache holds until the user taps its box (`mayDownload(_:)`).
+/// - Mobile data mode (R7) starts a link page only after the user tapped its card. While pictures wait for a tap, one
+///   takes only what the cache holds until the user taps its box (`mayDownload(_:)`).
 /// - Each kind has a concurrency limit. Profiles go out in batches of authors (one relay lookup per batch), notes in
 ///   batches of ids (one by-id lookup per batch; the notes a tap allowed in a batch of their own, which runs the full
 ///   plan in mobile data mode).
 /// - A job that failed is not started again before `retryAfterFailure` (a later window brings it back), unless the
 ///   user taps it. A job the shell refused (a download too large for its use, bytes that are not a picture, a picture
-///   the cache does not hold in mobile data mode) is not started again until mobile data mode changes or the user taps
-///   it: asking again would bring the same answer.
+///   the cache does not hold while pictures wait) is not started again until the network allows something else or the
+///   user taps it: asking again would bring the same answer.
 public struct ResolveScheduler: Sendable {
   public struct Config: Hashable, Sendable {
     /// Jobs running at a time, by kind (a profile batch counts as one).
@@ -95,22 +112,25 @@ public struct ResolveScheduler: Sendable {
     case window(visible: [ResolveJob], ahead: [ResolveJob])
     /// The list started (true) or stopped (false) moving: a drag, or a momentum.
     case moving(Bool)
-    case mobileData(Bool)
-    /// The user tapped a box whose load waits in mobile data mode: it starts first, in any mode, even within the wait
-    /// after a failure.
+    case network(ResolveNetwork)
+    /// The user tapped a box whose load waits or failed: it starts first, on any network, even within the wait after a
+    /// failure.
     case tapped(ResolveJob)
     /// A job ended. `succeeded` false: it is not started again before `retryAfterFailure`.
     case finished(ResolveJob, succeeded: Bool)
-    /// A job ended, or did not start, with an answer that stays the same while the mode does (`refused`).
+    /// A job ended, or did not start, with an answer that stays the same while the network does (`refused`).
     case refused(ResolveJob)
     /// A picture job that might not download (`mayDownload(_:)` when it started) found nothing in the cache. Judged
-    /// now: a tap or a change of mode while the cache was read lets it start again and download; else it is refused.
+    /// now: a tap or a change of network while the cache was read lets it start again and download; else it is refused.
     case cacheMiss(ResolveJob)
     /// A profile lookup ended; `found` are the authors whose kind 0 it stored.
     case profilesFinished([PublicKey], found: Set<PublicKey>)
     /// A by-id lookup ended; `found` are the notes the store holds. The others (not found or failed) wait
     /// `retryAfterFailure`.
     case notesFinished([EventID], found: Set<EventID>)
+
+    /// Mobile data mode on or off, without a picture server.
+    public static func mobileData(_ on: Bool) -> Input { .network(ResolveNetwork(mobileData: on)) }
   }
 
   public enum Command: Hashable, Sendable {
@@ -124,12 +144,13 @@ public struct ResolveScheduler: Sendable {
 
   public let config: Config
   public private(set) var moving = false
-  public private(set) var mobileData = false
+  public private(set) var network = ResolveNetwork(mobileData: false)
+  public var mobileData: Bool { network.mobileData }
   public private(set) var visible: [ResolveJob] = []
   public private(set) var ahead: [ResolveJob] = []
   /// Taps not started yet, in tap order.
   public private(set) var tapped: [ResolveJob] = []
-  /// Jobs a tap allowed in mobile data mode. They stay allowed when a later window wants them again, but for a link
+  /// Jobs a tap allowed. They stay allowed when a later window wants them again, but for a link
   /// page: the tap was for one read of it, and once it is old the list wants it again without a tap.
   public private(set) var allowed: Set<ResolveJob> = []
   public private(set) var running: Set<ResolveJob> = []
@@ -139,9 +160,9 @@ public struct ResolveScheduler: Sendable {
   public private(set) var noteBatches: [[EventID]] = []
   /// Failed jobs, by the time they may start again.
   public private(set) var failedUntil: [ResolveJob: Instant] = [:]
-  /// Jobs the shell refused, until mobile data mode changes or the user taps them.
+  /// Jobs the shell refused, until the network changes or the user taps them.
   public private(set) var refused: Set<ResolveJob> = []
-  /// Note jobs that ran with the restricted plan when mobile data mode ended: they get no wait when they end.
+  /// Jobs that asked less than they may now when mobile data mode ended: they get no wait when they end.
   private var leftRestricted: Set<ResolveJob> = []
 
   public init(config: Config = Config()) {
@@ -156,8 +177,8 @@ public struct ResolveScheduler: Sendable {
       self.ahead = Self.unique(ahead).filter { !shown.contains($0) }
     case .moving(let moving):
       self.moving = moving
-    case .mobileData(let on):
-      setMobileData(on)
+    case .network(let new):
+      setNetwork(new)
     case .tapped(let job):
       tap(job)
     case .finished, .refused, .cacheMiss, .profilesFinished, .notesFinished:
@@ -181,7 +202,7 @@ public struct ResolveScheduler: Sendable {
     case .notesFinished(let ids, let found):
       noteBatches.removeFirst(ids)
       batchEnded(ids.map(ResolveJob.note), found: Set(found.map(ResolveJob.note)), now: now)
-    case .window, .moving, .mobileData, .tapped:
+    case .window, .moving, .network, .tapped:
       return
     }
   }
@@ -200,19 +221,24 @@ public struct ResolveScheduler: Sendable {
     if allowed.contains(job), !tapped.contains(job) { tapped.append(job) }
   }
 
-  /// A change of mode lets every refused job start again: what was refused may be answered otherwise now. Leaving
-  /// mobile data mode also ends the notes' waits: a lookup in that mode asked only the open sessions, so a card left not
-  /// found or failed asks with the full plan at the next window, also when its restricted lookup ends after the change.
-  private mutating func setMobileData(_ on: Bool) {
-    if on != mobileData { refused.removeAll() }
-    if mobileData, !on {
-      failedUntil = failedUntil.filter { $0.key.kind != .note }
-      leftRestricted.formUnion(running.filter { $0.kind == .note && !allowed.contains($0) })
+  /// A change lets every refused job start again: what was refused may be answered otherwise now. Leaving mobile data
+  /// mode also ends the waits of what asked less there: a note's lookup asked only the open sessions, and a picture
+  /// that did not wait for a tap only the picture server, never its own site. They ask again at the next window, also
+  /// when the job of before ends after the change.
+  private mutating func setNetwork(_ new: ResolveNetwork) {
+    if new != network { refused.removeAll() }
+    if network.mobileData, !new.mobileData {
+      let picturesWaited = network.picturesWait
+      func askedLess(_ job: ResolveJob) -> Bool {
+        job.kind == .note || (job.kind == .image && !picturesWaited)
+      }
+      failedUntil = failedUntil.filter { !askedLess($0.key) }
+      leftRestricted.formUnion(running.filter { askedLess($0) && !allowed.contains($0) })
     }
-    mobileData = on
+    network = new
   }
 
-  /// No retry time: once the mode changes, it may start at once.
+  /// No retry time: once the network changes, it may start at once.
   private mutating func refuse(_ job: ResolveJob, now: Instant) {
     ended(job, succeeded: true, now: now)
     refused.insert(job)
@@ -299,10 +325,10 @@ public struct ResolveScheduler: Sendable {
     return batches
   }
 
-  /// Whether a started picture job may download what the cache does not hold: not in mobile data mode before the user
+  /// Whether a started picture job may download what the cache does not hold: not while pictures wait, before the user
   /// tapped its box (R7). Read when the job starts.
   public func mayDownload(_ job: ResolveJob) -> Bool {
-    !mobileData || allowed.contains(job)
+    !network.picturesWait || allowed.contains(job)
   }
 
   private func canStart(_ job: ResolveJob) -> Bool {

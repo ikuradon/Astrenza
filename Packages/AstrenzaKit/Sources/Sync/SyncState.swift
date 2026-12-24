@@ -35,6 +35,9 @@ public struct SyncState: Hashable, Sendable {
   public var outage = false
   /// Mobile data mode is on (R7): the plan uses the mobile data budget.
   public var mobileData = false
+  /// Pictures come from the device only until a tap: in mobile data mode, unless the user's picture server hands them
+  /// over (`Sync.setMobileData(_:picturesWait:)`). The sync only passes it on, to every list alike.
+  public var picturesWait = false
   /// The path is expensive or constrained, or not known yet: older posts load from the relays on a tap only.
   public var meteredPath = true
   /// Relays that want to know who the account is, and are not its own: the user answers each once (`Sync.answerAuth`),

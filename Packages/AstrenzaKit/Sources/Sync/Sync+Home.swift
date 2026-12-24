@@ -43,8 +43,15 @@ extension Sync {
   /// Mobile data mode on or off (R7; the app decides from the setting and the network path): the pool's relay budget
   /// and the plan follow the mobile data budget, or the normal one again. The pool's limit changes first: a lower one
   /// refuses no session the new plan keeps, since a new plan closes the relays it drops before it opens others.
-  public func setMobileData(_ on: Bool) async {
-    guard !stopped, on != state.mobileData else { return }
+  public func setMobileData(_ on: Bool) async { await setMobileData(on, picturesWait: on) }
+
+  /// As `setMobileData(_:)`, with what pictures do there (`PictureLoading.waitsForTap`): through the user's picture
+  /// server they load on mobile data too, and the relays' budget stays the small one. Low Data Mode coming on during
+  /// mobile data changes only this, and every list hears of it from the state.
+  public func setMobileData(_ on: Bool, picturesWait: Bool) async {
+    guard !stopped, on != state.mobileData || picturesWait != state.picturesWait else { return }
+    state.picturesWait = picturesWait
+    guard on != state.mobileData else { return publish() }
     state.mobileData = on
     await pool.setSessionLimits(sessionLimits)
     await enqueue(.sync(.mobileData(on)))

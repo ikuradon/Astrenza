@@ -92,6 +92,23 @@ struct SyncShellSharedSessionTests {
     #expect(await bed.sync.discoveryFetches.isEmpty)
   }
 
+  /// Whether pictures wait for a tap reaches every list by the state, also when mobile data mode stays as it is, and is
+  /// no matter of the relays: the plan stays the small one.
+  @Test func whetherPicturesWaitTravelsWithTheStateAlone() async throws {
+    let bed = try await Self.twoRelaysLaunched(silent: []) { $0.mobileDataBudget = 1 }
+    await bed.sync.setMobileData(true, picturesWait: false)
+    await bed.settle()
+    var states = await bed.sync.states().makeAsyncIterator()
+    let first = try #require(await states.next())
+    #expect(first.mobileData && !first.picturesWait)
+    let plan = await bed.sync.machine?.plan.relays
+    #expect(plan?.count == 1)
+    await bed.sync.setMobileData(true, picturesWait: true)
+    let second = try #require(await states.next())
+    #expect(second.mobileData && second.picturesWait)
+    #expect(await bed.sync.machine?.plan.relays == plan)
+  }
+
   /// Boot A, a relay of the home plan, holds one subscription at a time, and the live stream holds it: the background
   /// discovery's fetch there would queue behind the stream for good. The stream yields the slot, the fetch runs and the
   /// discovery finishes, and the stream goes out again.
