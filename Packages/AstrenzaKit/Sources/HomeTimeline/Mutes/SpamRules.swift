@@ -96,12 +96,20 @@ public struct SpamSigns: Hashable, Sendable {
   let text: Int?
   /// Only so many posts of its author are whole.
   let isCounted: Bool
+
+  /// `hasRoom`: the list may have one more whole post of its author.
+  fileprivate func reason(isRepeated: Bool, hasRoom: Bool) -> SpamReason? {
+    if isKnown { return nil }
+    if hasManyHashtags { return .manyHashtags }
+    if isRepeated { return .repeatedText }
+    return isCounted && !hasRoom ? .manyPosts : nil
+  }
 }
 
 /// What a list knows about spam among its posts. It lives as long as the list: another one judges again.
 struct ListedSpam: Sendable {
   private var signs: [EventID: SpamSigns] = [:]
-  /// The post that said each text first.
+  /// The whole post that said each text first. Not one that is a line for another reason: nobody could read the text.
   private var first: [Int: EventID] = [:]
   /// The posts judged whole that count towards `SpamRules.mostPosts`, by author and time. What is near a post is in its
   /// own stretch of time and the two beside it, and each holds a few at most: a post costs the same however many its
@@ -124,7 +132,7 @@ struct ListedSpam: Sendable {
   /// Newer signs replace older ones: the account may follow somebody else by now.
   mutating func learn(_ signs: [EventID: SpamSigns]) { self.signs.merge(signs) { $1 } }
 
-  /// The post that said the text of `id` first, itself perhaps.
+  /// The whole post that said the text of `id` first, itself perhaps.
   func first(sayingTheSameAs id: EventID) -> EventID? { signs[id]?.text.flatMap { first[$0] } }
 
   /// The posts of its author judged whole within `SpamRules.postsSpan` before or after `post`, where these count. The
@@ -141,23 +149,17 @@ struct ListedSpam: Sendable {
     for post in posts { whole[Stretch(author, post.createdAt)]?.remove(post) }
   }
 
-  /// Why the post the list takes or has is one line; `nil`: it is whole. The first post with a text stays whole for as
-  /// long as the list holds it (`isFirstHeld`), whatever comes after it, and so does one of the few of its author.
+  /// Why the post the list takes or has is one line; `nil`: it is whole. The first whole post with a text stays so for
+  /// as long as the list holds it (`isFirstHeld`), whatever comes after it, and so does one of the few of its author.
   /// `wholeNearby`: how many of `whole(near:)` the list holds.
   mutating func reason(for post: HomePost, isFirstHeld: Bool, wholeNearby: Int) -> SpamReason? {
     guard let signs = signs[post.id] else { return nil }
-    var isRepeated = false
-    if let text = signs.text {
-      if isFirstHeld, first[text] != post.id { isRepeated = true } else { first[text] = post.id }
-    }
+    let isRepeated = isFirstHeld && signs.text.map { first[$0] != post.id } ?? false
     let stretch = Stretch(post.author, post.createdAt)
     let wasWhole = whole[stretch]?.remove(post.order) != nil
-    if signs.isKnown { return nil }
-    if signs.hasManyHashtags { return .manyHashtags }
-    if isRepeated { return .repeatedText }
-    guard signs.isCounted else { return nil }
-    guard wasWhole || wholeNearby < SpamRules.mostPosts else { return .manyPosts }
-    whole[stretch, default: []].insert(post.order)
-    return nil
+    let reason = signs.reason(isRepeated: isRepeated, hasRoom: wasWhole || wholeNearby < SpamRules.mostPosts)
+    if let text = signs.text, !isRepeated { first[text] = reason == nil ? post.id : nil }
+    if reason == nil, signs.isCounted { whole[stretch, default: []].insert(post.order) }
+    return reason
   }
 }

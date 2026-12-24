@@ -57,6 +57,39 @@ extension SearchModelTests {
     #expect(model.source.post(posts[1].id)?.mute == HomeMute.none)
   }
 
+  /// How strongly to fold was changed with the words still in the field: once relays are asked for them all that is listed
+  /// goes by the new choice, so of one person the posts of this device and those the relays find count together.
+  @Test func askingRelaysFoldsAsTheSettingsSayByNow() async throws {
+    let me = TestSigner(label: "search-model-me")
+    let follows = me.sign(createdAt: 1, kind: 3, tags: [["p", bob.publicKey.hex]], content: "")
+    let tags = (0..<30).map { NostrKit.Tag(["t", "tag\($0)"]) }
+    let many = alice.sign(createdAt: 1, kind: 1, tags: tags, content: "walk")
+    let few = (0..<SpamRules.mostPosts).map { note(Int64(1_000 - $0), "walk \($0)") }
+    let run = try await running([follows, many] + few, account: me.publicKey)
+    defer { run.task.cancel() }
+    let (model, find) = (run.model, note(2_000, "one more walk"))
+    await run.sync.setSearchFinds([[find]])
+    func mutes() -> [HomeMute] { (model.source.stored + model.source.found).compactMap { model.source.post($0)?.mute } }
+    model.text = "walk"
+    await eventually { !model.isReading }
+    let whole = few.map { _ in HomeMute.none }
+    #expect(mutes() == whole + [.folded(.manyHashtags)])
+
+    var settings = model.session.settings
+    for (folding, asked) in [
+      (SyncSettings.SpamFolding.strong, whole + [.folded(.manyHashtags), .folded(.manyPosts)]),
+      (.off, whole + [.none, .none]),
+    ] {
+      let before = mutes()
+      settings.spamFolding = folding
+      try await model.session.apply(settings)
+      #expect(mutes() == before, "it changed by itself")
+      model.submit()
+      await eventually { if case .ended = model.asking { !model.isReading } else { false } }
+      #expect(model.source.found == [find.id] && mutes() == asked)
+    }
+  }
+
   /// A store that cannot be opened ends the search with a word about it, not with a spinner that never stops.
   @Test func aSearchThatCannotStartSaysSo() async throws {
     backend.failTimelineStore = true

@@ -101,6 +101,22 @@ struct SpamRulesTests {
     #expect(shown[1] == .folded(.manyHashtags) && shown.last == HomeMute.none)
   }
 
+  /// Nobody could read the text without a tap otherwise.
+  @Test func whatAFoldedPostSaysIsWholeInTheNextOne() {
+    let often = posts(1_000, last: 900).dropLast() + [note(Self.offer, at: 900)]
+    let whole = Array(repeating: HomeMute.none, count: SpamRules.mostPosts)
+    let copies = [note(Self.offer, by: other, at: 800), note(Self.offer, by: me, at: 700), note(Self.offer, at: 600)]
+    #expect(
+      shown(together: often + copies, Self.strong) == whole + [
+        .folded(.manyPosts), .none, .none, .folded(.repeatedText),
+      ])
+    let tagged = note(Self.offer, tags: Self.names, at: 900)
+    #expect(
+      shown(together: [tagged] + copies, Self.standard) == [
+        .folded(.manyHashtags), .none, .none, .folded(.repeatedText),
+      ])
+  }
+
   @Test func offFoldsNothing() {
     let copies = [note(Self.offer, at: 200), note(Self.offer, by: other), note("many", tags: Self.names)]
     #expect(shown(together: copies, Self.standard) == [.none, .folded(.repeatedText), .folded(.manyHashtags)])

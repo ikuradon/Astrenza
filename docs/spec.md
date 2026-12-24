@@ -824,16 +824,17 @@ The first thing after the first release. An account opened with an npub stays re
   emoji. It needs 40 letters, or 20 Chinese characters and kana: people say the same in few words by chance.
 - Who wrote it does not matter, since spam comes from many keys. The first post of a text that the list took in stays
   whole, and the others fold: of posts that come together the upper one, and in a timeline that opens again the one that
-  was being read.
+  was being read. A post that is one line for another reason is not that first one: the next with its text stays whole.
 - That is decided when the list takes a post in. A copy that comes later folds itself, and nothing that shows changes. The
   posts of somebody followed since show at the next pull, or when the list opens again.
 - With "Strong" a post folds when the list holds 5 whole ones by its author within 24 hours before or after it, by the
-  times the author gave them: of posts that come together the upper ones are whole, and a whole one stays whole when newer
-  ones come.
+  times the author gave them: of posts that come together the upper ones are whole, in a timeline that opens again also the
+  one that was being read, and a whole one stays whole when newer ones come.
 - A post that is muted or folded, for another reason too, does not count towards the 5. When a whole one was deleted or
   muted, the next pull shows another in full.
 - The choice is kept for each account on this device and saved like the other settings, as "Read from" is. An open list
-  takes it over at the next pull, a search when it runs again.
+  takes it over at the next pull. A search takes it over when the words change or when relays are asked, and then lists
+  what this device has anew as well.
 - A muted post is treated as muted, and a post that was opened with a tap stays open until the list is built again.
 - Whom the account follows is what its newest follow list on this device says. Until one was found nothing folds, so an
   account that never followed anybody sees every post whole.

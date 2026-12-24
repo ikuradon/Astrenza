@@ -23,6 +23,8 @@ extension SearchModel {
   /// Asks the relays for the words. What each finds shows below what is listed, in its order.
   func askRelays() {
     if case .running = asking { return }
+    // Not only new rules for what is found: what is listed counts too, for a repeated text and for many posts.
+    if let folding, folding != session.settings.spamFolding { read() }
     guard let asked = SearchTerm.askable(text), let relays, let sync, let feed else { return }
     var spec = QuerySpec(authors: [], kinds: [1], search: asked, pages: 1, recordsCoverage: false)
     spec.relays = relays.relays
