@@ -131,8 +131,9 @@ extension HomeMaterializer {
 
   /// How a post that nothing mutes shows.
   private mutating func unmuted(_ id: EventID) -> HomeMute {
-    let (posts, removed) = (posts, removed)
-    return spam.reason(for: id) { posts[$0] != nil && !removed.contains($0) }.map(HomeMute.folded) ?? .none
+    // One that a mute takes out of the list is no post that another repeats.
+    let isHeld = spam.first(sayingTheSameAs: id).map { posts[$0] != nil && !removed.contains($0) && !leaves($0) }
+    return spam.reason(for: id, isFirstHeld: isHeld ?? false).map(HomeMute.folded) ?? .none
   }
 
   /// `post` as this list takes it: collapsed when it is muted, or `nil` where muted posts are left out; folded when it

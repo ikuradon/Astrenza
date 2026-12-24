@@ -55,7 +55,8 @@ public struct SpamRules: Sendable {
     let written = content.parts.filter { $0.kind == .text }.map { content[$0] }.joined()
     let scalars = MuteText(written).scalars.filter { $0 != " " }
     let letters = scalars.filter(\.properties.isAlphabetic)
-    let hanAndKana = letters.count(where: \.isHanOrKana)
+    // The long vowel mark is in no script of its own.
+    let hanAndKana = letters.count { $0.isHanOrKana || $0 == "ー" }
     // A text in both needs its share of each.
     let share = (letters.count - hanAndKana) * fewestHanAndKana + hanAndKana * fewestLetters
     return share >= fewestLetters * fewestHanAndKana ? scalars.hashValue : nil
@@ -81,13 +82,16 @@ struct ListedSpam: Sendable {
   /// Newer signs replace older ones: the account may follow somebody else by now.
   mutating func learn(_ signs: [EventID: SpamSigns]) { self.signs.merge(signs) { $1 } }
 
+  /// The post that said the text of `id` first, itself perhaps.
+  func first(sayingTheSameAs id: EventID) -> EventID? { signs[id]?.text.flatMap { first[$0] } }
+
   /// Why the post the list takes or has is one line; `nil`: it is whole. The first post with a text stays whole for as
-  /// long as the list `holds` it, whatever comes after it.
-  mutating func reason(for id: EventID, holds: (EventID) -> Bool) -> SpamReason? {
+  /// long as the list holds it (`isFirstHeld`), whatever comes after it.
+  mutating func reason(for id: EventID, isFirstHeld: Bool) -> SpamReason? {
     guard let signs = signs[id] else { return nil }
     var isRepeated = false
     if let text = signs.text {
-      if let first = first[text], first != id, holds(first) { isRepeated = true } else { first[text] = id }
+      if isFirstHeld, first[text] != id { isRepeated = true } else { first[text] = id }
     }
     if signs.isKnown { return nil }
     return signs.hasManyHashtags ? .manyHashtags : isRepeated ? .repeatedText : nil

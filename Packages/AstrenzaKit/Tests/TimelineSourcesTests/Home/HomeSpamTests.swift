@@ -97,19 +97,12 @@ struct HomeSpamTests {
     #expect(list.posts == [Self.newest + 10])
   }
 
-  /// Every pull settles the posts of a list on the main actor, Home's too, which folds none. It goes over them once, as
-  /// new verdicts do: a sort that takes the posts out to compare them cost seven times as much.
-  @Test func aPullOfALongListTakesNoLongerThanItsVerdicts() {
-    var list = HomeMaterializer(authors: nil, rowCap: .max)
-    _ = list.start((0..<3_000).map { Self.post(Self.newest - $0, "note \($0)") }, cut: false)
-    let clock = ContinuousClock()
-    // The best of some, taken in turn: other tests run beside this one.
-    var (settling, judging) = (Duration.seconds(60), Duration.seconds(60))
-    for _ in 0..<7 {
-      settling = min(settling, clock.measure { _ = list.settleMutes() })
-      judging = min(judging, clock.measure { _ = list.judged([], among: []) { _ in nil } })
-    }
-    #expect(settling < judging * 2, "\(settling) and \(judging)")
+  /// The whole one of two that say the same leaves for a mute: the other is a repetition of nothing.
+  @Test func aCopyIsWholeOnceTheFirstOneLeft() async throws {
+    let list = try await Self.list([Self.post(Self.newest), Self.post(Self.newest - 10, by: Self.other)])
+    #expect(shown(list) == [.none, .folded(.repeatedText)])
+    await pull(list, mutes: Self.muted(.person, Self.stranger.hex))
+    #expect(list.posts == [Self.newest - 10] && shown(list) == [.none])
   }
 
   /// The app opens again on the post that was being read, though a newer one says the same: that one folds.

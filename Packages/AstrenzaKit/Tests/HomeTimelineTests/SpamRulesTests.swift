@@ -43,12 +43,14 @@ struct SpamRulesTests {
   private static let mention = (try? NostrURI.uri(for: .npub(friend.publicKey))) ?? "none"
   private static let kana = String(repeating: "灯りが安い", count: SpamRules.fewestHanAndKana / 5)
 
+  private static let vowels = String(repeating: "カレー安い", count: SpamRules.fewestHanAndKana / 5)
+
   @Test(arguments: [
     (offer, offer, true), (offer, offer.uppercased(), true), (offer, "\n" + offer.map { "\($0) " }.joined(), true),
     (offer, String(repeating: "ｌａｍｐｓ", count: offer.count / 5), true),
     (offer, "#lamps \(offer) https://www.example.com/lamps \(mention)", true),
     (offer, offer + "today", false), (short, short, false), (kana, kana, true),
-    (String(kana.dropLast()), String(kana.dropLast()), false),
+    (String(kana.dropLast()), String(kana.dropLast()), false), (vowels, vowels, true),
   ])
   func theSameTextFoldsALaterPost(first: String, later: String, isRepeated: Bool) {
     #expect(
