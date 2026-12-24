@@ -29,7 +29,7 @@ final class OwnZapReceiver {
   }
 
   private func book() -> ZapBook? {
-    (try? writer.backend.zapRecords(for: writer.account)).map { ZapBook(records: $0, account: writer.account) }
+    (try? writer.backend.records(for: writer.account)).map { ZapBook(records: $0, account: writer.account) }
   }
 
   private func receiver(_ address: LightningAddress, _ key: PublicKey) -> ZapReceiver {

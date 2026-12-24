@@ -1,5 +1,6 @@
 import HomeTimeline
 import NostrKit
+import ResolverCore
 import Resolvers
 import SyncCore
 import Testing
@@ -21,9 +22,9 @@ struct AvatarStandInTests {
     #expect(display.standsIn(for: person, HomeProfile(name: "Example", picture: nil)))
     #expect(display.standsIn(for: person, HomeProfile(name: "Example", picture: "not a url")))
 
-    display.ended(avatar: url, .failed)
+    display.ended(url, .avatar, .failed)
     #expect(display.standsIn(for: person, named))
-    display.ended(avatar: url, .ready)
+    display.ended(url, .avatar, .ready)
     #expect(!display.standsIn(for: person, named))
 
     display.lookedUp(ProfileLookupResult())
@@ -38,9 +39,25 @@ struct AvatarStandInTests {
     let display = ResolverDisplay()
     let named = HomeProfile(name: "Example", picture: url)
     display.mobileData = true
-    display.ended(avatar: url, .notCached)
+    display.ended(url, .avatar, .notCached)
     #expect(display.standsIn(for: person, named))
     display.mobileData = false
     #expect(!display.standsIn(for: person, named), "it loads now")
+  }
+
+  /// Through a picture server pictures wait for no tap on mobile data, so only one that failed offers its load.
+  @Test func onlyAFailedPictureWaitsForATapThroughAPictureServer() {
+    let display = ResolverDisplay()
+    display.network = ResolveNetwork(mobileData: true, picturesWait: false)
+    #expect(!display.waitsForTap(url, .media), "it is on its way")
+    display.ended(url, .media, .failed)
+    #expect(display.waitsForTap(url, .media) && !display.waitsForTap(url, .mediaCell))
+    display.mobileData = false
+    #expect(!display.waitsForTap(url, .media), "on Wi-Fi it is tried again")
+    display.network = ResolveNetwork(mobileData: true, picturesWait: true)
+    #expect(display.waitsForTap(url, .mediaCell))
+    display.network.picturesWait = false
+    display.ended(url, .media, .ready)
+    #expect(!display.waitsForTap(url, .media))
   }
 }

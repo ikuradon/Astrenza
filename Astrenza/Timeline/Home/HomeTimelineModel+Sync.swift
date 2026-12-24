@@ -1,5 +1,6 @@
 import Foundation
 import HomeTimeline
+import ResolverCore
 import Resolvers
 import Sync
 import SyncCore
@@ -65,20 +66,20 @@ extension HomeTimelineModel {
     return !motion.tracking && !motion.decelerating && !pulling
   }
 
-  /// The gap rows and the end follow the sync's state, and the resolvers and the rows its mobile data mode (R7), told
-  /// `mobileData` already.
+  /// The gap rows and the end follow the sync's state, and the resolvers and the rows its mobile data mode (R7) and
+  /// whether pictures wait there, told `network` already.
   static func follow(
-    _ sync: any TimelinePosts, into source: HomeTimelineSource, mobileData told: Bool
+    _ sync: any TimelinePosts, into source: HomeTimelineSource, network told: ResolveNetwork
   ) -> Task<Void, Never> {
     Task { [weak source] in
-      var mobileData = told
+      var network = told
       for await state in await sync.states() {
         source?.showGaps(state.gaps, unreachable: state.unreachableGaps, reached: state.reachedGaps)
         source?.setEndConditions(endConditions(state))
-        guard state.mobileData != mobileData else { continue }
-        mobileData = state.mobileData
-        ResolverDisplay.shared.mobileData = mobileData
-        source?.setMobileData(mobileData)
+        guard state.resolveNetwork != network else { continue }
+        network = state.resolveNetwork
+        ResolverDisplay.shared.network = network
+        source?.setMobileData(network.mobileData, picturesWait: network.picturesWait)
       }
     }
   }
@@ -100,8 +101,8 @@ extension HomeTimelineModel {
   static func show(_ first: SyncState, on source: HomeTimelineSource) {
     source.showGaps(first.gaps, unreachable: first.unreachableGaps, reached: first.reachedGaps)
     source.setEndConditions(endConditions(first))
-    ResolverDisplay.shared.mobileData = first.mobileData
-    source.setMobileData(first.mobileData)
+    ResolverDisplay.shared.network = first.resolveNetwork
+    source.setMobileData(first.mobileData, picturesWait: first.picturesWait)
   }
 
   /// The sync's first state (none: an empty one).

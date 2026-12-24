@@ -181,7 +181,7 @@ final class HomeTimelineModel {
     if rebuilt { problem = nil }
     builds += 1
     if visible, !inBackground { startFrames(run.source) }
-    run.gaps = Self.follow(inputs.sync, into: run.source, mobileData: first.mobileData)
+    run.gaps = Self.follow(inputs.sync, into: run.source, network: first.resolveNetwork)
     run.feeding = Task { [weak self] in
       await self?.feed(inputs.events, into: run)
       guard !Task.isCancelled else { return }

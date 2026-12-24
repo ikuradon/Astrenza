@@ -53,3 +53,23 @@ copies that are smaller than the original and worse.
 - **The copy as if it were the original:** the full screen and a larger use would find it and never load better.
 - **One file for each size and strength:** the same picture up to thirty times, and each change of a setting would load
   everything again.
+
+## In the app
+
+- **The session owns the route** (`MediaServerModel`, one for each `AccountSession`) and closes it when the account is
+  left. Lists get it with their resolvers, sheets and the full screen by the environment (`pictureRoute`). The account
+  menu shows the pictures of other accounts: each is loaded by a route made for its own account.
+- **"Mobile data" and "pictures wait for a tap" are two things** since then (`ResolveNetwork`). Link pages and notes ask
+  the first, pictures the second. The session tells its sync both, again whenever the route says that one changed, and
+  every list hears it there.
+- With the server, a box on mobile data offers its load only once the picture failed. So `ResolverDisplay` remembers
+  which pictures failed, for each use; the button is an overlay, as before, and changes no height.
+- **The one line** (`MediaServerModel.trouble`) comes from the route's state, not from the requests, so a hundred
+  pictures that fail are one line. A list with nothing left to load asks nobody, so the model asks once itself before it
+  says that a server still fails.
+
+### Why not
+
+- **A route for the whole app that changes with the account shown:** a load that began before a switch would end with the
+  next account's sign-in.
+- **An alert when the server fails:** pictures go on without it, and the user may be able to do nothing about it.

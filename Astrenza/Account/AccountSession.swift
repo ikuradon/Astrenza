@@ -2,11 +2,13 @@ import Compose
 import DirectMessages
 import Foundation
 import HomeTimeline
+import MediaServerCore
 import NostrKit
 import Observation
 import Pictures
 import RelayCore
 import RelayPool
+import ResolverCore
 import Resolvers
 import StoreCore
 import Sync
@@ -51,6 +53,12 @@ final class AccountSession {
   let writer: AccountWriter
   /// What the account mutes, for every timeline and the settings.
   var mutes: MuteModel { writer.mutes }
+  /// The account's picture server, and the way its pictures take.
+  let mediaServer: MediaServerModel
+  /// What the network of now means for pictures, for the user's own setting.
+  @ObservationIgnored private(set) var pictureNetwork: PictureNetwork
+  /// What the sync running now was told last of the network; nil before its first path.
+  @ObservationIgnored private var told: ResolveNetwork?
   /// The keys that sign people's zap receipts, by their address: asked once per launch (`AccountSession+Zaps`).
   @ObservationIgnored var receiptKeys: [LightningAddress: PublicKey] = [:]
   /// The question for the account's own lists that runs.
@@ -67,6 +75,10 @@ final class AccountSession {
     let settings = backend.settings(for: account)
     self.settings = settings
     sync = try backend.makeSync(account: account, settings: settings)
+    pictureNetwork = PictureNetwork(mobileData: settings.mobileData, isConstrained: false)
+    // After the sync: the store opens for an account that is being looked up only then.
+    mediaServer = MediaServerModel(writer: writer, network: pictureNetwork)
+    mediaServer.changed = { [weak self] in await self?.pictureLoadingChanged() }
   }
 
   /// Follows the sync's states, the lifecycle and the network path, then runs discovery (the entry screen), or, with
@@ -126,7 +138,7 @@ final class AccountSession {
       store: try backend.timelineStore(for: account),
       positions: try timeline.map { try backend.timelines(for: account).position(in: $0.place, of: account) }
         ?? backend.positionStore(for: account),
-      resolvers: backend.makeResolvers(for: sync))
+      resolvers: backend.makeResolvers(for: sync, pictures: mediaServer.route))
   }
 
   /// Reads the posts of `timeline`, which has posts of its own, beside Home, until it is closed. `nil` when the session
@@ -159,7 +171,7 @@ final class AccountSession {
     guard isCurrent(sync) else { return nil }
     return ProfileTimelineInputs(
       sync: sync, events: stored.events, store: try backend.timelineStore(for: account),
-      resolvers: backend.makeResolvers(for: sync))
+      resolvers: backend.makeResolvers(for: sync, pictures: mediaServer.route))
   }
 
   /// Once the account's relays are known.
@@ -167,28 +179,6 @@ final class AccountSession {
     guard !stopped, let account = state.discovery.account else { return }
     unseen.look(with: sync, account: account)
   }
-
-  func mentionMarks() throws -> any MentionMarkStore { try backend.mentionMarks(for: account) }
-
-  func messageBox() throws -> MessageBox { try backend.messageBox(for: account) }
-
-  /// How many events held no message that could be shown, by why, for the diagnostics.
-  func messageProblems() async -> [MessageProblem: Int] {
-    guard let box = try? messageBox() else { return [:] }
-    return await Task.detached { (try? box.problems()) ?? [:] }.value
-  }
-
-  func makeTimelines() -> TimelinesModel {
-    TimelinesModel(
-      account: account, store: try? backend.timelines(for: account), events: try? backend.timelineStore(for: account),
-      lookUp: { [weak self] address throws(AccountEntry.Failure) in
-        guard let self else { throw .unrecognised }
-        return try await lookUp(address: address)
-      })
-  }
-
-  /// Whom a NIP-05 address names, asked from its domain.
-  func lookUp(address: String) async throws(AccountEntry.Failure) -> PublicKey { try await backend.resolve(address) }
 
   /// A pull to refresh in any list: mutes that ended by now end at once, and the account's list from other apps is asked
   /// for again. Returns the rules now; a newer list reaches the timelines through `mutes.updates()`.
@@ -218,6 +208,7 @@ final class AccountSession {
   func stop() async {
     guard !stopped else { return }
     stopped = true
+    mediaServer.close()
     ownListsQuery?.cancel()
     for task in tasks { task.cancel() }
     tasks = []
@@ -242,7 +233,8 @@ final class AccountSession {
     if restart {
       await restartSync()
     } else if let lastPath, lastPath.available {
-      await sync.setMobileData(mobileData(for: lastPath))
+      setPictureNetwork(for: lastPath)
+      await tellNetwork(to: sync)
     }
   }
 
@@ -253,6 +245,25 @@ final class AccountSession {
 
   func mobileData(for path: NetworkPathStatus) -> Bool {
     settings.mobileData(constrained: path.isConstrained, expensive: path.isExpensive)
+  }
+
+  private func setPictureNetwork(for path: NetworkPathStatus) {
+    pictureNetwork = PictureNetwork(mobileData: mobileData(for: path), isConstrained: path.isConstrained)
+    mediaServer.route.setNetwork(pictureNetwork)
+  }
+
+  /// Mobile data mode, and whether pictures wait for a tap: through the account's picture server they load there too.
+  private func tellNetwork(to target: any AccountSync) async {
+    let network = ResolveNetwork(
+      mobileData: pictureNetwork != .wifi, picturesWait: mediaServer.route.status.loading.waitsForTap)
+    told = network
+    await target.setMobileData(network.mobileData, picturesWait: network.picturesWait)
+  }
+
+  /// A server came, went or takes this phone no longer.
+  private func pictureLoadingChanged() async {
+    guard !stopped, let told, told.picturesWait != mediaServer.route.status.loading.waitsForTap else { return }
+    await tellNetwork(to: sync)
   }
 
   /// Stops the sync and starts a new one with the current settings. Only the latest restart makes a sync, and none is
@@ -274,6 +285,7 @@ final class AccountSession {
     }
     syncProblem = nil
     sync = replacement
+    told = nil
     homeStarted = false
     followsChanges = 0
     state = SyncState()
@@ -306,7 +318,11 @@ final class AccountSession {
   private func apply(_ path: NetworkPathStatus, to target: any AccountSync) async {
     guard isCurrent(target) else { return }
     lastPath = path
-    if path.available { await target.setMobileData(mobileData(for: path)) }
+    mediaServer.isOnline = path.available
+    if path.available {
+      setPictureNetwork(for: path)
+      await tellNetwork(to: target)
+    }
     guard isCurrent(target) else { return }
     await target.setNetworkPath(path)
   }
@@ -333,44 +349,29 @@ final class AccountSession {
   }
 }
 
-/// A relay asks who is reading, with the sync it asked on: a restart's new sync counts its questions from the start
-/// again, so an answer given late must not reach that one.
-struct RelayQuestion: Identifiable {
-  let question: AuthQuestion
-  let sync: any AccountSync
-  var id: AuthQuestionID { question.id }
-
-  var relayName: String { question.relay.shownHost }
-
-  func answer(_ answer: AuthAnswer) async { await sync.answerAuth(question.id, answer) }
-}
-
-/// What the Home timeline reads for one home sync (`AccountSession.timelineInputs()`).
-struct ProfileTimelineInputs: Sendable {
-  let sync: any AccountSync
-  let events: AsyncStream<[Event]>
-  let store: any EventStore & Sendable
-  /// The profile's resolvers; nil: the header and the rows show stored profiles only.
-  var resolvers: Resolvers?
-}
-
-struct HomeTimelineInputs: Sendable {
-  /// The sync whose stored events `events` lists: a pull refreshes this one, whose refresh marks the end of what it
-  /// stored in `events`, also while a restart's new sync waits for its discovery.
-  let sync: any TimelinePosts
-  /// `nil`: anybody's posts with the timeline's hashtag.
-  let authors: [PublicKey]?
-  let events: AsyncStream<[Event]>
-  /// The refresh marks the sync sent before `events` (`StoredEvents.marksBefore`).
-  let marksBefore: Int
-  let store: any EventStore & Sendable
-  /// Where the account's reading position is kept (UX-2).
-  let positions: any HomePositionStore
-  /// The run's resolvers (decision 0002, "Resolvers"); nil: rows show stored profiles only.
-  var resolvers: Resolvers?
-}
-
 extension AccountSession {
+  func mentionMarks() throws -> any MentionMarkStore { try backend.mentionMarks(for: account) }
+
+  func messageBox() throws -> MessageBox { try backend.messageBox(for: account) }
+
+  /// How many events held no message that could be shown, by why, for the diagnostics.
+  func messageProblems() async -> [MessageProblem: Int] {
+    guard let box = try? messageBox() else { return [:] }
+    return await Task.detached { (try? box.problems()) ?? [:] }.value
+  }
+
+  func makeTimelines() -> TimelinesModel {
+    TimelinesModel(
+      account: account, store: try? backend.timelines(for: account), events: try? backend.timelineStore(for: account),
+      lookUp: { [weak self] address throws(AccountEntry.Failure) in
+        guard let self else { throw .unrecognised }
+        return try await lookUp(address: address)
+      })
+  }
+
+  /// Whom a NIP-05 address names, asked from its domain.
+  func lookUp(address: String) async throws(AccountEntry.Failure) -> PublicKey { try await backend.resolve(address) }
+
   /// What a hashtag's posts, or those a search found, are folded by (docs/spec.md, "Search and hashtags"): as strongly as
   /// the settings say, by the newest follow list the store has. `nil` without one: nobody could be told from a stranger.
   /// Not by `homeAuthors()`: a discovery that found no list ends with the account alone.

@@ -96,7 +96,7 @@ final class WalletModel {
   }
 
   private func readBook() {
-    guard book == nil, let records = try? backend.zapRecords(for: account) else { return }
+    guard book == nil, let records = try? backend.records(for: account) else { return }
     let book = ZapBook(records: records, account: account)
     guard let kept = try? book.payments() else { return }
     (self.book, payments) = (book, kept)

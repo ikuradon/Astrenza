@@ -8,10 +8,10 @@ import TimelineSources
 /// A post's media (decision 0002, "Content-sized rows"): a frame whose height is the row layout's media key
 /// (`HomeMediaLayout`) at the column's width, and the boxes and tiles drawn inside it. The frame's height is the key's
 /// at the column's width (`HomeMediaGeometry.frameHeight`), so nothing drawn in it, a picture loaded or evicted, a badge
-/// or the "+N" tile, can change its height: only a change of the key can, which the timeline declares. In mobile data mode,
-/// while a picture is not loaded, a button over the frame loads them (R7); a picture on disk shows without the tap, once
-/// its cache read ends: until then the button shows, an overlay, so the frame keeps its size. A tap on a picture or a
-/// video opens the full-screen viewer (`MediaViewerOverlay`); only there a video loads and plays.
+/// or the "+N" tile, can change its height: only a change of the key can, which the timeline declares. While pictures wait
+/// for a tap (`ResolverDisplay.waitsForTap`), a button over the frame loads them (R7); a picture on disk shows without the
+/// tap, once its cache read ends: until then the button shows, an overlay, so the frame keeps its size. A tap on a picture
+/// or a video opens the full-screen viewer (`MediaViewerOverlay`); only there a video loads and plays.
 struct HomeMediaView: View {
   let post: HomePost
   let media: [HomeMedia]
@@ -26,7 +26,7 @@ struct HomeMediaView: View {
       let display = ResolverDisplay.shared
       let use = HomeMedia.use(count: media.count)
       let waiting = HomeMedia.waitingForTap(
-        media, ready: { display.image($0, $1) != nil }, loadable: HomeTimelineSource.isLoadable)
+        media, ready: { !display.waitsForTap($0, $1) }, loadable: HomeTimelineSource.isLoadable)
       let shown = Array(media.prefix(HomeMediaLayout.shownTiles))
       HomeMediaTileLayout(layout: layout, media: media) {
         ForEach(Array(shown.enumerated()), id: \.offset) { index, item in
@@ -38,11 +38,11 @@ struct HomeMediaView: View {
             tall: media.count == 1 && HomeMediaLayout.isTall(post.singlePictureSize),
             cornerRadius: media.count == 1 ? Self.cornerRadius : 0)
           if let viewer = MediaViewerItem(media: media, tapped: index, plays: more == 0) {
-            // A plain button, as the avatar: a gesture of its own could hold the list's pan back. In mobile data
-            // mode, while pictures wait, a tap on one loads them, as the button over the frame does; a tap on a video
-            // asks for that video alone.
+            // A plain button, as the avatar: a gesture of its own could hold the list's pan back. A tap on a picture
+            // that waits loads all that do, as the button over the frame does; a tap on a video asks for that video
+            // alone.
             Button {
-              if display.mobileData, !item.isVideo, !waiting.isEmpty {
+              if waiting.contains(.image(item.url, use)) {
                 for job in waiting { actions.perform(.load(job)) }
               } else {
                 actions.openMedia(viewer)
@@ -58,7 +58,7 @@ struct HomeMediaView: View {
       }
       .clipShape(RoundedRectangle(cornerRadius: Self.cornerRadius))
       .overlay {
-        if display.mobileData, !waiting.isEmpty {
+        if !waiting.isEmpty {
           Button {
             for job in waiting { actions.perform(.load(job)) }
           } label: {

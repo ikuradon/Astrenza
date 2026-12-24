@@ -71,7 +71,7 @@ enum WriteProblem: Error, Hashable {
     case .picture(let problem): problem.message
     case .pictureNotKept: "There is no room on this device to keep the picture. It was left out."
     case .pictureGone: "A picture is not on this device any more. Remove it and add it again."
-    case .pictureServerUnknown: "Your relays did not say which picture server you use. Try again."
+    case .pictureServerUnknown: "Your relays did not say which server your pictures go to. Try again."
     case .pictureServerChanged(let name):
       "Your pictures go to \(name) now. Tap Post again to send them there."
     case .notUploaded(let problem, let server): problem.message(server) + " Nothing was posted."

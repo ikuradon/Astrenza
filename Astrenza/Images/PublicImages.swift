@@ -58,33 +58,52 @@ final class ResolverDisplay {
 
   /// The app's picture cache; `nil` (placeholders only) until an account's resolvers run, and for the fixture account.
   @ObservationIgnored var images: ImageCache?
-  /// Mobile data mode (R7): every picture shows only what the cache holds until a tap on its box (the avatar, the media
-  /// box), and a link card's page waits for a tap on the card. A tap's load goes to the row's list
-  /// (`TimelineRowActions`).
-  var mobileData = false
+  /// Mobile data mode (R7): a link card's page waits for a tap on the card, and every picture shows only what the cache
+  /// holds until a tap on its box (the avatar, the media box), unless the account's picture server hands it over. A
+  /// tap's load goes to the row's list (`TimelineRowActions`).
+  var network = ResolveNetwork(mobileData: false)
+  /// Setting it is a network without a picture server.
+  var mobileData: Bool {
+    get { network.mobileData }
+    set { network = ResolveNetwork(mobileData: newValue) }
+  }
+  var picturesWait: Bool { network.picturesWait }
   /// The account shown reads its own relays only: what was not found was asked nowhere else, and its place says so.
   var ownRelaysOnly = false
 
-  /// The avatars that could not be loaded, those mobile data mode holds back, and the people a relay has no profile of.
-  private var failed: Set<String> = []
+  private struct Picture: Hashable {
+    let url: String
+    let use: ImageUse
+  }
+
+  /// The pictures that could not be loaded, the avatars that wait for a tap, and the people a relay has no profile of.
+  private var failed: Set<Picture> = []
   private var held: Set<String> = []
   private var unknown: Set<PublicKey> = []
 
   func image(_ url: String, _ use: ImageUse) -> DecodedImage? { images?.image(url, use) }
+
+  /// Whether the picture is not there and only a tap brings it: pictures wait for one, or this one failed on mobile
+  /// data, where nothing asks the picture's own site by itself.
+  func waitsForTap(_ url: String, _ use: ImageUse) -> Bool {
+    guard mobileData, image(url, use) == nil else { return false }
+    return picturesWait || failed.contains(Picture(url: url, use: use))
+  }
 
   /// Whether somebody's planet stands for a picture that is not there: they have none, or it did not come. Not while it
   /// or their profile (`nil`) may still arrive.
   func standsIn(for person: PublicKey, _ profile: HomeProfile?) -> Bool {
     guard let profile else { return unknown.contains(person) }
     guard let picture = profile.picture, HomeTimelineSource.isLoadable(picture) else { return true }
-    return failed.contains(picture) || (mobileData && held.contains(picture))
+    return failed.contains(Picture(url: picture, use: .avatar)) || (picturesWait && held.contains(picture))
   }
 
-  /// An avatar's load ended. It may load later.
-  func ended(avatar url: String, _ outcome: ImageCache.Outcome) {
+  /// A picture's load ended. It may load later.
+  func ended(_ url: String, _ use: ImageUse, _ outcome: ImageCache.Outcome) {
+    let picture = Picture(url: url, use: use)
     let (fails, holds) = (outcome == .failed || outcome == .refused, outcome == .notCached)
-    if failed.contains(url) != fails { failed.formSymmetricDifference([url]) }
-    if held.contains(url) != holds { held.formSymmetricDifference([url]) }
+    if failed.contains(picture) != fails { failed.formSymmetricDifference([picture]) }
+    if use == .avatar, held.contains(url) != holds { held.formSymmetricDifference([url]) }
   }
 
   /// Profiles were looked up. One not found may be found later, and one nobody answered about stays as it was.
@@ -103,10 +122,12 @@ extension ImageCache {
   ]
 
   /// The app's picture cache, over the app's one image loader.
-  static let app = ImageCache.standard(loader: PublicImageLoader.app.loader, pixelSizes: appPixelSizes) {
-    url, use, outcome in
-    guard use == .avatar else { return }
-    Task { @MainActor in ResolverDisplay.shared.ended(avatar: url, outcome) }
+  static let app = ImageCache.standard(
+    loader: PublicImageLoader.app.loader, pixelSizes: appPixelSizes, ended: tellDisplay)
+
+  /// How every load ended, for the rows.
+  static let tellDisplay: @Sendable (String, ImageUse, Outcome) -> Void = { url, use, outcome in
+    Task { @MainActor in ResolverDisplay.shared.ended(url, use, outcome) }
   }
 }
 

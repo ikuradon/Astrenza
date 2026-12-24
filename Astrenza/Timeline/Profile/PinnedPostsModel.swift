@@ -1,6 +1,7 @@
 import HomeTimeline
 import NostrKit
 import Observation
+import ResolverCore
 import SyncCore
 import TimelineSources
 
@@ -38,8 +39,8 @@ final class PinnedPostsModel {
     let first = await HomeTimelineModel.firstState(inputs.sync)
     guard !Task.isCancelled else { return }
     if session.mutes.rules.version > rules.version { setMutes(session.mutes.rules) }
-    let resolvers = source.connect(inputs.resolvers, mobileData: first.mobileData)
-    let mode = Task { await self.follow(inputs.sync, mobileData: first.mobileData) }
+    let resolvers = source.connect(inputs.resolvers, network: first.resolveNetwork)
+    let mode = Task { await self.follow(inputs.sync, network: first.resolveNetwork) }
     defer {
       mode.cancel()
       resolvers?.end()
@@ -63,11 +64,11 @@ final class PinnedPostsModel {
     batch.contains { $0.pubkey == author || $0.kind == 0 || source.waitsForCard($0.id) }
   }
 
-  private func follow(_ sync: any AccountSync, mobileData: Bool) async {
-    var before = mobileData
-    for await state in await sync.states() where state.mobileData != before {
-      before = state.mobileData
-      source.setMobileData(before)
+  private func follow(_ sync: any AccountSync, network: ResolveNetwork) async {
+    var before = network
+    for await state in await sync.states() where state.resolveNetwork != before {
+      before = state.resolveNetwork
+      source.setMobileData(before.mobileData, picturesWait: before.picturesWait)
     }
   }
 

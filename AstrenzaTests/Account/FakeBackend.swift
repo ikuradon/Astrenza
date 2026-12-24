@@ -61,6 +61,7 @@ final class FakeBackend: AccountBackend {
 
   func removeAccount(_ account: PublicKey) throws(AccountKeyError) {
     try zaps.connections.remove(for: account)
+    try mediaServers.signIns.remove(for: account)
     try forgetCredentials(of: account)
     fixtureZaps.records.removeAll(of: account)
     accounts.removeAll { $0 == account }
@@ -131,8 +132,9 @@ final class FakeBackend: AccountBackend {
   /// The address servers, the wallet and the records of its accounts' zaps.
   let fixtureZaps = FixtureZaps()
   var zaps: ZapParts { fixtureZaps.parts }
+  var mediaServers = MediaServerParts.unreachable
   var failZapRecords = false
-  func zapRecords(for account: PublicKey) throws -> any AccountRecords {
+  func records(for account: PublicKey) throws -> any AccountRecords {
     if failZapRecords { throw CocoaError(.fileReadUnknown) }
     return fixtureZaps.records
   }
@@ -176,4 +178,9 @@ final class FakeBackend: AccountBackend {
   }
 
   var lastSync: FakeSync? { syncs.last }
+}
+
+extension MediaServerParts {
+  /// For accounts without a picture server.
+  @MainActor static var unreachable: MediaServerParts { FixtureMediaServer(.silent).parts }
 }

@@ -4,11 +4,13 @@ import TimelineSources
   import AccountKeys
   import DirectMessages
   import Foundation
+  import MediaServerCore
   import NostrCrypto
   import NostrKit
   import RelayCore
   import RelayPool
   import RemoteSigner
+  import Resolvers
   import SignerCore
   import Store
   import StoreCore
@@ -37,6 +39,7 @@ import TimelineSources
   /// would. It signs a post after three seconds, and wants a page opened before it signs a reaction.
   /// In `account-two` the account that writes is on the device beside the one shown.
   /// In `account-pictures` its newest posts have pictures that never load, in `account-pictures-mobile` on mobile data.
+  /// `FixtureMediaMode` lists the ones with a picture server; in the others there is none to reach.
   /// In `account-videos` they have videos (`FixtureVideos`), in `account-videos-mobile` on mobile data and with the
   /// picture beside one not loaded.
   /// The first of its relays searches; in `account-no-search` none does.
@@ -68,6 +71,9 @@ import TimelineSources
     private let fixtureZaps = FixtureZaps()
     var zaps: ZapParts { fixtureZaps.parts }
     private let pictures = FixturePictures()
+    private var media: FixtureMediaMode?
+    private let noServer = FixtureMediaServer(.silent).parts
+    var mediaServers: MediaServerParts { media?.server.parts ?? noServer }
     let videos = FixtureVideos.parts
     private let messages: FixtureMessages?
     private var saved: [PublicKey: SyncSettings] = [:]
@@ -152,12 +158,24 @@ import TimelineSources
         backend.store(for: FixtureData.account).add(FixtureTimeline.waitingPictures)
         backend.isOnMobileData = mode == "account-pictures-mobile"
       }
+      if let media = FixtureMediaMode(mode) { backend.uses(media) }
       if mode.hasPrefix("account-videos") {
         backend.store(for: FixtureData.account).add(FixtureTimeline.videos)
         backend.isOnMobileData = mode == "account-videos-mobile"
         if !backend.isOnMobileData { FixturePictures.keepPicture(1, for: FixtureTimeline.photo) }
       }
       return backend
+    }
+
+    private func uses(_ media: FixtureMediaMode) {
+      guard let account = currentAccount else { return }
+      self.media = media
+      isOnMobileData = media.isOnMobileData
+      store(for: account).add(FixtureTimeline.waitingPictures + FixtureTimeline.picturedAuthors)
+      guard media.isConnected else { return }
+      var settings = MediaServerSettings()
+      settings.server = FixtureMediaServer.address
+      try? save(settings, for: account)
     }
 
     /// The positions file `-AstrenzaFixturePositions` names: `fresh` removes the one of the launch before.
@@ -185,6 +203,7 @@ import TimelineSources
 
     func removeAccount(_ account: PublicKey) throws(AccountKeyError) {
       try zaps.connections.remove(for: account)
+      try mediaServers.signIns.remove(for: account)
       try forgetCredentials(of: account)
       fixtureZaps.records.removeAll(of: account)
       accounts.removeAll { $0 == account }
@@ -250,7 +269,7 @@ import TimelineSources
     func drafts(for account: PublicKey) throws -> any ComposerDrafts { texts }
     func mutes(for account: PublicKey) throws -> any DeviceMutes { muted }
     func mentionMarks(for account: PublicKey) throws -> any MentionMarkStore { marks }
-    func zapRecords(for account: PublicKey) throws -> any AccountRecords { fixtureZaps.records }
+    func records(for account: PublicKey) throws -> any AccountRecords { fixtureZaps.records }
     func messageBox(for account: PublicKey) throws -> MessageBox {
       MessageBox(
         account: account, store: try messages?.store ?? GRDBStore(),
@@ -261,6 +280,11 @@ import TimelineSources
       if let store = messages?.store { try? MessageBox.forget(account, in: store) }
     }
     func pictures(for account: PublicKey) throws -> PostPictures { try pictures.pictures(of: account) }
+
+    /// Only a picture server's accounts load anything.
+    func makeResolvers(for sync: any AccountSync, pictures: PictureRoute) -> Resolvers? {
+      media?.server.resolvers(for: sync, by: pictures)
+    }
 
     func discardUnconfirmed(_ account: PublicKey) {}
 

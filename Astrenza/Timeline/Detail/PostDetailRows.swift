@@ -48,7 +48,7 @@ private struct PostDetailAuthor: View {
   var body: some View {
     let display = ResolverDisplay.shared
     let waiting =
-      display.mobileData
+      display.picturesWait
       ? post.waitingForAvatarTap(ready: { display.image($0, $1) != nil }, loadable: HomeTimelineSource.isLoadable)
       : []
     HStack(spacing: 10) {

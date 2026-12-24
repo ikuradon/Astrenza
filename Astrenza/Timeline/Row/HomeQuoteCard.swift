@@ -81,7 +81,7 @@ private struct HomeQuoteAuthorLine: View {
   var body: some View {
     let display = ResolverDisplay.shared
     let waiting =
-      display.mobileData
+      display.picturesWait
       ? HomeQuoteCard.waitingForAvatarTap(post, drawsText: drawsText, ready: { display.image($0, $1) != nil }) : []
     Button {
       if waiting.isEmpty {

@@ -57,7 +57,7 @@ actor ListedSync: AccountSync {
   func queryCoverage(_ spec: QuerySpec, leavingOut: Set<RelayURL>) -> [ClosedRange<Int64>] { [] }
   func storedEventsCountingMarks() -> StoredEvents { StoredEvents(events: AsyncStream { _ in }, marksBefore: 0) }
   func setNetworkPath(_ status: NetworkPathStatus) {}
-  func setMobileData(_ on: Bool) {}
+  func setMobileData(_ on: Bool, picturesWait: Bool) {}
   func states() -> AsyncStream<SyncState> {
     let (stream, continuation) = AsyncStream.makeStream(of: SyncState.self)
     continuation.yield(state)
@@ -137,7 +137,8 @@ final class AccountsBackend: AccountBackend {
   var connections: any SignerConnectionStore { base.connections }
   var signerEnvironment: SignerEnvironment { base.signerEnvironment }
   var zaps: ZapParts { base.zaps }
-  func zapRecords(for account: PublicKey) throws -> any AccountRecords { try base.zapRecords(for: account) }
+  func records(for account: PublicKey) throws -> any AccountRecords { try base.records(for: account) }
+  var mediaServers: MediaServerParts { base.mediaServers }
   var lifecycle: any ApplicationLifecycleSource { base.lifecycle }
   func entry(for account: PublicKey) async -> AccountListEntry { await base.entry(for: account) }
   func removeAccount(_ account: PublicKey) throws(AccountKeyError) { try base.removeAccount(account) }

@@ -95,7 +95,9 @@ final class MessagePeople {
   }
 
   private func loadPictures() {
-    pictures.load(pictured.compactMap { profiles[$0]?.picture }, mayDownload: !session.state.mobileData)
+    pictures.load(
+      pictured.compactMap { profiles[$0]?.picture }, by: session.mediaServer.route,
+      mayDownload: !session.state.picturesWait)
   }
 
   /// A profile of somebody shown changed, or came at last.

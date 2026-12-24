@@ -178,12 +178,12 @@ struct ComposerPictureBar: View {
       Text("Post sends the pictures to \(server.name)")
         .accessibilityIdentifier("composer.pictureServer")
     } else if pictures.isLookingForServer {
-      Text("Looking for your picture server…")
+      Text("Looking for your upload server…")
     } else if pictures.isServerUnknown {
       Button {
         Task { await pictures.findServer() }
       } label: {
-        Text("Your picture server is not known. Look again").multilineTextAlignment(.leading)
+        Text("Your upload server is not known. Look again").multilineTextAlignment(.leading)
       }
       .foregroundStyle(.tint)
       .disabled(model.isPosting)

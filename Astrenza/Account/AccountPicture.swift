@@ -7,7 +7,14 @@ import Resolvers
 import SwiftUI
 import TimelineSources
 
-/// The pictures of this device's accounts, read from the app's picture cache; on mobile data only what it holds (R7).
+extension EnvironmentValues {
+  /// How the pictures of the account shown come to this phone, for the screens that load one themselves
+  /// (docs/spec.md, "Picture server"). Nil: from their own sites.
+  @Entry var pictureRoute: PictureRoute?
+}
+
+/// The pictures of this device's accounts, read from the app's picture cache; while pictures wait for a tap, only what
+/// it holds (R7).
 @MainActor @Observable
 final class AccountPictures {
   private(set) var loaded: [String: DecodedImage] = [:]
@@ -19,12 +26,14 @@ final class AccountPictures {
   @ObservationIgnored private var added: Set<PublicKey> = []
   @ObservationIgnored private var loading: Set<String> = []
 
-  /// Each on its own: a host that does not answer holds no other picture back.
-  func load(_ urls: [String], mayDownload: Bool) {
+  /// Each on its own: a host that does not answer holds no other picture back. `route`: the one of the account whose
+  /// screen shows them, or whose they are.
+  func load(_ urls: [String], by route: PictureRoute?, mayDownload: Bool) {
+    let images = ResolverDisplay.shared.images ?? .app
     for url in urls where loaded[url] == nil && loading.insert(url).inserted {
       Task {
-        if await ImageCache.app.loadOutcome(url, .avatar, mayDownload: mayDownload) == .ready {
-          loaded[url] = ImageCache.app.image(url, .avatar)
+        if await images.loadOutcome(url, .avatar, by: route, mayDownload: mayDownload) == .ready {
+          loaded[url] = images.image(url, .avatar)
         }
         loading.remove(url)
       }
@@ -68,6 +77,7 @@ struct SheetAvatar: View {
   let profile: HomeProfile?
   let size: CGFloat
   @State private var pictures = AccountPictures()
+  @Environment(\.pictureRoute) private var route
 
   private struct Wanted: Hashable {
     let picture: String?
@@ -75,10 +85,10 @@ struct SheetAvatar: View {
   }
 
   var body: some View {
-    let wanted = Wanted(picture: profile?.picture, mayDownload: !ResolverDisplay.shared.mobileData)
+    let wanted = Wanted(picture: profile?.picture, mayDownload: !ResolverDisplay.shared.picturesWait)
     HomeAvatarCircle(author: author, profile: profile, picturesReady: pictures.ready, size: size, pictures: pictures)
       .task(id: wanted) {
-        if let picture = wanted.picture { pictures.load([picture], mayDownload: wanted.mayDownload) }
+        if let picture = wanted.picture { pictures.load([picture], by: route, mayDownload: wanted.mayDownload) }
       }
   }
 }
