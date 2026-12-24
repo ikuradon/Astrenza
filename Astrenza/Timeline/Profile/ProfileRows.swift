@@ -156,7 +156,7 @@ struct ProfileHeaderRowContent: View {
           .accessibilityIdentifier("profile.more")
       }
       Spacer(minLength: 8)
-      Text(header.followCount.map { "\($0) following" } ?? String(localized: "Following not known"))
+      Text(header.followCount.map { String(localized: "\($0) following") } ?? String(localized: "Following not known"))
         .foregroundStyle(.secondary)
         .lineLimit(1)
         .accessibilityIdentifier("profile.following")

@@ -50,7 +50,7 @@ public struct SyncState: Hashable, Sendable {
   /// What the account wrote that is still on its way, by event id (`Sync.publish`): an event not listed here is done.
   public var outbox: [EventID: OutboxItem] = [:]
   /// A hashtag's timeline (`TimelineSync.states()`): the account's read relays it is not read from now, and why.
-  public var leftOut: [RelayURL: String] = [:]
+  public var leftOut: [RelayURL: LeftOutReason] = [:]
 
   public init() {}
 

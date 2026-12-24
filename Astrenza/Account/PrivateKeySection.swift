@@ -27,7 +27,7 @@ final class PrivateKeyModel {
     problem = nil
     connecting = SignerPairingModel(backend: writer.backend) { [writer] paired in
       guard paired.account == writer.account else {
-        return "This signer signs for another account. Nothing was changed."
+        return String(localized: "This signer signs for another account. Nothing was changed.")
       }
       // On its own: what waited for the signer ends with the screen, which closes meanwhile.
       return await Task {
@@ -35,7 +35,8 @@ final class PrivateKeyModel {
           try await writer.keep(.signer(paired))
           return nil
         } catch {
-          return "The connection could not be saved in this device's Keychain. Unlock the device and try again."
+          return String(
+            localized: "The connection could not be saved in this device's Keychain. Unlock the device and try again.")
         }
       }.value
     }
@@ -45,7 +46,7 @@ final class PrivateKeyModel {
     let key = AccountEntry.privateKey(entry)
     entry = ""
     guard let key else {
-      problem = "This is not a whole, valid private key (nsec). Copy it again."
+      problem = String(localized: "This is not a whole, valid private key (nsec). Copy it again.")
       return
     }
     do {
@@ -61,15 +62,16 @@ final class PrivateKeyModel {
       try await writer.removeKey()
       problem = nil
     } catch {
-      problem = "The key could not be removed from this device's Keychain. Unlock the device and try again."
+      problem = String(
+        localized: "The key could not be removed from this device's Keychain. Unlock the device and try again.")
     }
   }
 
   private static func message(_ error: AccountKeyError) -> String {
     switch error {
-    case .wrongAccount: "This private key belongs to another account. It was not saved."
+    case .wrongAccount: String(localized: "This private key belongs to another account. It was not saved.")
     case .noKey, .keychain:
-      "The key could not be saved in this device's Keychain. Unlock the device and try again."
+      String(localized: "The key could not be saved in this device's Keychain. Unlock the device and try again.")
     }
   }
 }
@@ -95,9 +97,11 @@ struct PrivateKeySection: View {
             Button("Remove private key", role: .destructive) { Task { await model.remove() } }
           } message: {
             Text(
-              "The account stays open and can only read. The key is deleted from this device: to write again you need "
-                + "your own copy of it. Your messages leave this device too. With the key they can be read again, but "
-                + "not the drafts of messages, nor those that were not sent yet.")
+              """
+              The account stays open and can only read. The key is deleted from this device: to write again you \
+              need your own copy of it. Your messages leave this device too. With the key they can be read again, \
+              but not the drafts of messages, nor those that were not sent yet.
+              """)
           }
       } else {
         SecureField("nsec of this account", text: $model.entry)
@@ -126,8 +130,10 @@ struct PrivateKeySection: View {
       Text(
         model.writer.canWrite
           ? "The key is kept in this device's Keychain. Astrenza never shows it and never sends it anywhere."
-          : "This account is read-only. With its private key it can post, reply, react and repost. The key is kept in this "
-            + "device's Keychain and never shown. With a remote signer it can do the same, and the key stays there.")
+          : """
+          This account is read-only. With its private key it can post, reply, react and repost. The key is kept in \
+          this device's Keychain and never shown. With a remote signer it can do the same, and the key stays there.
+          """)
     }
   }
 }

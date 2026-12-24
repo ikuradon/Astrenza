@@ -42,7 +42,8 @@ struct HomeRepostStrip: View {
           HomeAvatarCircle(
             author: post.author, profile: post.profile, picturesReady: post.resolved.picturesReady, size: avatarSize,
             waiting: !waiting.isEmpty)
-          Text("\(name) \(Text("reposted").foregroundStyle(.secondary))")
+          Text("\(name.foregroundStyle(.primary)) reposted")
+            .foregroundStyle(.secondary)
             .font(.footnote.weight(.semibold))
             .lineLimit(1)
         }

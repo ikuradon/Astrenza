@@ -56,7 +56,7 @@ struct ZapSettingsView: View {
     Section {
       Picker("Ask again above", selection: Binding(get: { wallet.limit }, set: { _ = wallet.setLimit($0) })) {
         ForEach(Self.limits, id: \.self) { limit in
-          Text(verbatim: limit == 0 ? "Always ask" : ZapText.sats(limit)).tag(limit)
+          Text(verbatim: limit == 0 ? String(localized: "Always ask") : ZapText.sats(limit)).tag(limit)
         }
       }
       .accessibilityIdentifier("zaps.limit")
@@ -72,9 +72,13 @@ private struct OpenPaymentHead: View {
   let writer: AccountWriter
   @State private var name: String?
 
+  private func paid(to name: String) -> String {
+    String(localized: "\(ZapText.sats(payment.satoshis)) to \(name)", comment: "An amount, and who a payment goes to")
+  }
+
   var body: some View {
     HStack(alignment: .firstTextBaseline) {
-      Text(verbatim: name.map { "\(ZapText.sats(payment.satoshis)) to \($0)" } ?? ZapText.sats(payment.satoshis))
+      Text(verbatim: name.map(paid(to:)) ?? ZapText.sats(payment.satoshis))
         .font(.headline)
       Spacer(minLength: 8)
       HomeRowTime(createdAt: payment.startedAt)
@@ -96,7 +100,7 @@ private struct ConnectedWalletSection: View {
 
   var body: some View {
     Section {
-      LabeledContent("Wallet") { Text(verbatim: connected.name ?? "Connected") }
+      LabeledContent("Wallet") { Text(verbatim: connected.name ?? String(localized: "Connected")) }
         .accessibilityIdentifier("zaps.wallet")
       ForEach(connected.relays, id: \.self) { relay in
         LabeledContent("Relay") { Text(verbatim: relay.shownHost) }
@@ -118,16 +122,19 @@ private struct ConnectedWalletSection: View {
       Text("Wallet")
     } footer: {
       Text(
-        "Its connection is kept in this device's Keychain and never shown. How much this app may spend in all is set in "
-          + "the wallet.")
+        """
+        Its connection is kept in this device's Keychain and never shown. How much this app may spend in all is set \
+        in the wallet.
+        """)
     }
   }
 
   private var message: String {
-    let common =
-      "The connection is deleted from this device. Your wallet is not told: remove Astrenza there too."
+    let common = String(
+      localized: "The connection is deleted from this device. Your wallet is not told: remove Astrenza there too.")
     guard !wallet.payments.isEmpty else { return common }
-    return common + " It is not known yet whether all payments were made, and nobody else can say it."
+    return Sentences.joined(
+      common, String(localized: "It is not known yet whether all payments were made, and nobody else can say it."))
   }
 
   private func disconnect() {
@@ -135,7 +142,8 @@ private struct ConnectedWalletSection: View {
       try wallet.disconnect()
       problem = nil
     } catch {
-      problem = "The connection could not be removed from this device's Keychain. Unlock the device and try again."
+      problem = String(
+        localized: "The connection could not be removed from this device's Keychain. Unlock the device and try again.")
     }
   }
 }
@@ -176,8 +184,10 @@ private struct ConnectWalletSection: View {
       Text("Wallet")
     } footer: {
       Text(
-        "A wallet with Nostr Wallet Connect gives you an address to paste here. Whoever has it can spend from the wallet: "
-          + "give this app a budget there. Without a wallet, an invoice opens in a wallet app instead.")
+        """
+        A wallet with Nostr Wallet Connect gives you an address to paste here. Whoever has it can spend from the \
+        wallet: give this app a budget there. Without a wallet, an invoice opens in a wallet app instead.
+        """)
     }
     .onChange(of: entry) { if !entry.isEmpty { problem = nil } }
   }

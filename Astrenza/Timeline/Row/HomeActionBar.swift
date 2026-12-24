@@ -160,7 +160,7 @@ private struct HomeReactButton: View {
     .sensoryFeedback(.impact(weight: .light), trigger: taps)
     .accessibilityLabel("React")
     .accessibilityAddTraits(isReacted ? .isSelected : [])
-    .accessibilityHint(isReacted ? "Takes your reaction back" : "")
+    .accessibilityHint(isReacted ? Text("Takes your reaction back") : Text(verbatim: ""))
     .accessibilityIdentifier("row.action.react")
   }
 }

@@ -25,13 +25,13 @@ struct DiagnosticsView: View {
         }
         LabeledContent("Discovery", value: status.discovery)
           .accessibilityIdentifier("diagnostics.discovery")
-        LabeledContent("Plan", value: status.plan ?? "Not planned yet")
-        LabeledContent("Newest events", value: "\(status.newestEvents)")
+        LabeledContent("Plan", value: status.plan ?? String(localized: "Not planned yet"))
+        LabeledContent("Newest events", value: status.newestEvents.formatted())
           .accessibilityIdentifier("diagnostics.events")
         if let paused = status.paused { Text(paused).foregroundStyle(.orange) }
       }
       Section("Plan") {
-        Text(summary.coverage ?? "No plan yet").accessibilityIdentifier("diagnostics.coverage")
+        Text(summary.coverage ?? String(localized: "No plan yet")).accessibilityIdentifier("diagnostics.coverage")
         ForEach(summary.relays) { row in
           VStack(alignment: .leading, spacing: 2) {
             Text(row.relay).font(.callout.monospaced())
@@ -44,7 +44,7 @@ struct DiagnosticsView: View {
       if readsOwnRelays { unseen }
       Section("Authors without a usable route") {
         if summary.unrouted.isEmpty { Text("None") }
-        ForEach(summary.unrouted) { LabeledContent($0.label, value: "\($0.count)") }
+        ForEach(summary.unrouted) { LabeledContent($0.label, value: $0.count.formatted()) }
       }
       if let shown = timeline?.own { OwnPostsSection(subject: timeline?.timeline?.subject, state: shown.state) }
       Section("Degraded relays") {
@@ -58,7 +58,7 @@ struct DiagnosticsView: View {
       // Everybody is read from the account's own relays then, whatever route they have.
       if !readsOwnRelays {
         Section("Route sources") {
-          ForEach(summary.routeSources) { LabeledContent($0.label, value: "\($0.count)") }
+          ForEach(summary.routeSources) { LabeledContent($0.label, value: $0.count.formatted()) }
         }
       }
       Section("Resume results") {
@@ -66,14 +66,14 @@ struct DiagnosticsView: View {
         ForEach(summary.resumeResults) { relay in
           VStack(alignment: .leading, spacing: 2) {
             Text(relay.relay).font(.callout.monospaced())
-            Text(relay.results.joined(separator: ", ")).font(.caption).foregroundStyle(.secondary)
+            Text(relay.results.formatted(.list(type: .and, width: .narrow))).font(.caption).foregroundStyle(.secondary)
           }
         }
       }
       if !messageProblems.isEmpty {
         Section("Messages left out") {
           ForEach(MessageProblem.allCases, id: \.self) { problem in
-            if let count = messageProblems[problem] { LabeledContent(problem.label, value: "\(count)") }
+            if let count = messageProblems[problem] { LabeledContent(problem.label, value: count.formatted()) }
           }
         }
       }
@@ -119,18 +119,20 @@ private struct OwnPostsSection: View {
     switch subject {
     case .home:
       Section("Someone’s Home") {
-        Text(summary.coverage ?? "No plan yet").accessibilityIdentifier("diagnostics.timeline")
-        ForEach(summary.unrouted) { LabeledContent($0.label, value: "\($0.count)") }
+        Text(summary.coverage ?? String(localized: "No plan yet")).accessibilityIdentifier("diagnostics.timeline")
+        ForEach(summary.unrouted) { LabeledContent($0.label, value: $0.count.formatted()) }
       }
     case .hashtag(let hashtag):
-      Section("#\(hashtag)") {
-        Text(summary.reach ?? "No plan yet").accessibilityIdentifier("diagnostics.timeline")
+      Section {
+        Text(summary.reach ?? String(localized: "No plan yet")).accessibilityIdentifier("diagnostics.timeline")
         ForEach(summary.leftOut) { relay in
           VStack(alignment: .leading, spacing: 2) {
             Text(relay.relay).font(.callout.monospaced())
             Text(relay.reason).font(.caption).foregroundStyle(.secondary)
           }
         }
+      } header: {
+        Text(verbatim: "#\(hashtag)")
       }
     case nil: EmptyView()
     }

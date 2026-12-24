@@ -41,7 +41,7 @@ struct ZapView: View {
       if phase == .active { Task { await model.checkInvoice() } }
     }
     .onChange(of: model.problem) { _, problem in
-      if let problem { AccessibilityNotification.Announcement("\(problem.title). \(problem.message)").post() }
+      if let problem { AccessibilityNotification.Announcement("\(problem.title)\n\(problem.message)").post() }
     }
     .alert(
       model.asking.map { Text("Zap \(ZapText.sats($0.satoshis)) to \(model.name)?") } ?? Text(verbatim: ""),

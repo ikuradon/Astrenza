@@ -44,7 +44,7 @@ struct MessagesView: View {
           HStack {
             Label("Requests", systemImage: "tray")
             Spacer(minLength: 8)
-            Text("\(model.requests.count)").foregroundStyle(.secondary)
+            Text(model.requests.count, format: .number).foregroundStyle(.secondary)
             Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
           }
           .contentShape(.rect)
@@ -90,8 +90,10 @@ struct MessagesView: View {
         Label("Read-only account", systemImage: "lock")
       } description: {
         Text(
-          "Messages are encrypted for your private key, and it is not on this device. Add it in Settings, or connect a "
-            + "signer there, to read and write them.")
+          """
+          Messages are encrypted for your private key, and it is not on this device. Add it in Settings, or connect \
+          a signer there, to read and write them.
+          """)
       } actions: {
         if let showSettings {
           Button("Open Settings", action: showSettings.handler)

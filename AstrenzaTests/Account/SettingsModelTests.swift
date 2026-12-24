@@ -40,9 +40,9 @@ struct SettingsModelTests {
     let model = try await model()
     #expect(model.saveHint == nil)
     model.draft.mobileDataBudget = model.draft.outboxBudget + 1
-    #expect(model.problems == [SyncSettings.Problem.budgetsOutOfOrder.description])
+    #expect(model.problems == [SyncSettings.Problem.budgetsOutOfOrder.message])
     #expect(!model.canSave)
-    #expect(model.saveHint == "Cannot save yet: \(SyncSettings.Problem.budgetsOutOfOrder.description).")
+    #expect(model.saveHint == "Cannot save yet. The mobile data budget must not exceed the relay budget.")
     await model.save()
     #expect(backend.saved.isEmpty)
   }
@@ -192,12 +192,12 @@ struct SettingsModelTests {
     #expect(model.draft.bootstrapRelays == ["wss://relay.example.com"])
     model.draft.bootstrapRelays = ["wss://purplepag.es", "wss://relay.example.com"]
     model.removeRelay(at: 1)
-    #expect(model.problems == [SyncSettings.Problem.onlyIndexRelays.description])
+    #expect(model.problems == [SyncSettings.Problem.onlyIndexRelays.message])
     #expect(!model.canSave)
     model.newRelay = "wss://yabu.me"
     model.addRelay()
     #expect(model.relayRefusal == nil)
-    #expect(model.problems == [SyncSettings.Problem.noNonJapaneseRelay.description])
+    #expect(model.problems == [SyncSettings.Problem.noNonJapaneseRelay.message])
     model.newRelay = "wss://relay.example.com"
     model.addRelay()
     #expect(model.problems.isEmpty)
@@ -325,7 +325,7 @@ extension SettingsModelTests {
       return settings
     }()
     let model = try await model()
-    #expect(model.problems == ["not a usable relay: wss://relay.example.com/\u{FFFD}"])
+    #expect(model.problems == ["Not a usable relay: wss://relay.example.com/\u{FFFD}"])
   }
 }
 

@@ -15,8 +15,10 @@ struct HomeStatus: Equatable {
   init(_ state: SyncState) {
     discovery = Self.describe(state.discovery)
     if let plan = state.plan {
-      let mode = plan.mode == .outbox ? "outbox" : "own relays"
-      self.plan = "\(plan.relays.count) relays, \(mode) mode"
+      self.plan =
+        plan.mode == .outbox
+        ? String(localized: "\(plan.relays.count) relays, outbox mode")
+        : String(localized: "\(plan.relays.count) relays, own relays mode")
       coverage = DiagnosticsSummary.coverage(plan)
     }
     newestEvents = state.relays.values.reduce(0) { $0 + $1.events }
@@ -25,37 +27,37 @@ struct HomeStatus: Equatable {
 
   /// The phase, where the result in use came from, and a discovery running in the background (decision 0002, M2b-L).
   static func describe(_ discovery: DiscoveryState) -> String {
-    var text = describe(discovery.phase)
-    if discovery.phase == .finished, discovery.source == .snapshot { text += " (stored result)" }
-    if let step = discovery.background { text += "; running again in the background: \(describe(step))" }
-    return text
+    let isStored = discovery.phase == .finished && discovery.source == .snapshot
+    let phase = isStored ? String(localized: "Finished (stored result)") : describe(discovery.phase)
+    guard let step = discovery.background else { return phase }
+    return String(localized: "\(phase); running again in the background: \(describe(step))")
   }
 
   static func describe(_ phase: DiscoveryState.Phase) -> String {
     switch phase {
-    case .idle: "Not started"
-    case .finished: "Finished"
-    case .running(let step): "Running: \(describe(step))"
+    case .idle: String(localized: "Not started")
+    case .finished: String(localized: "Finished")
+    case .running(let step): String(localized: "Running: \(describe(step))")
     }
   }
 
   static func describe(_ step: DiscoveryMachine.Phase) -> String {
     switch step {
-    case .idle: "starting"
-    case .account: "the account's lists"
-    case .relayLists: "relay lists of the follows"
-    case .contactLists: "contact lists of the follows"
-    case .profiles: "profiles of the follows"
-    case .nip05: "NIP-05 addresses of the follows"
-    case .done: "done"
+    case .idle: String(localized: "starting")
+    case .account: String(localized: "the account's lists")
+    case .relayLists: String(localized: "relay lists of the follows")
+    case .contactLists: String(localized: "contact lists of the follows")
+    case .profiles: String(localized: "profiles of the follows")
+    case .nip05: String(localized: "NIP-05 addresses of the follows")
+    case .done: String(localized: "done")
     }
   }
 
   static func describe(paused: PauseReason?, outage: Bool) -> String? {
     switch paused {
-    case .networkPathDown: return "Paused: no network"
-    case .background: return "Paused: in the background"
-    case nil: return outage ? "Most relays are failing; this device's network may be down" : nil
+    case .networkPathDown: return String(localized: "Paused: no network")
+    case .background: return String(localized: "Paused: in the background")
+    case nil: return outage ? String(localized: "Most relays are failing; this device's network may be down") : nil
     }
   }
 }
@@ -116,10 +118,10 @@ struct DiagnosticsSummary: Equatable {
           relay: relay.string, authors: diagnostics.authors, link: Self.describe(diagnostics.link),
           events: diagnostics.events, failures: diagnostics.failures)
       }
-      unrouted = plan.unrouted.map { Count(label: $0.key.description, count: $0.value.count) }
+      unrouted = plan.unrouted.map { Count(label: Self.describe($0.key), count: $0.value.count) }
         .sorted { ($0.count, $1.label) > ($1.count, $0.label) }
       routeSources = plan.routeSources.sorted { $0.key < $1.key }.map {
-        Count(label: $0.key.description, count: $0.value)
+        Count(label: Self.describe($0.key), count: $0.value)
       }
     }
     degraded = state.relays.compactMap { relay, diagnostics in
@@ -130,9 +132,11 @@ struct DiagnosticsSummary: Equatable {
     .sorted { $0.relay < $1.relay }
     if let plan = state.plan {
       let relays = Set(plan.relays).union(state.leftOut.keys)
-      reach = "Read from \(relays.count - state.leftOut.count) of \(relays.count) read relays"
+      reach = String(localized: "Read from \(relays.count - state.leftOut.count) of \(relays.count) read relays")
     }
-    leftOut = state.leftOut.sorted { $0.key < $1.key }.map { LeftOut(relay: $0.key.string, reason: $0.value) }
+    leftOut = state.leftOut.sorted { $0.key < $1.key }.map {
+      LeftOut(relay: $0.key.string, reason: Self.describe($0.value))
+    }
     notes = state.notes.map(Self.describe)
     resumeResults = state.relays.filter { !$0.value.resumeResults.isEmpty }
       .map { Results(relay: $0.key.string, results: $0.value.resumeResults.map(Self.describe)) }
@@ -140,54 +144,83 @@ struct DiagnosticsSummary: Equatable {
   }
 
   static func coverage(_ plan: PlanSummary) -> String {
-    let percent = (plan.coveredShare * 100).formatted(.number.precision(.fractionLength(0)))
-    return "\(plan.covered) of \(plan.follows) follows covered (\(percent)%)"
+    let share = plan.coveredShare.formatted(.percent.precision(.fractionLength(0)))
+    return String(localized: "\(plan.covered) of \(plan.follows) follows covered (\(share))")
+  }
+
+  static func describe(_ reason: UnroutedReason) -> String {
+    switch reason {
+    case .noRoute: String(localized: "no route")
+    case .cannotServe: String(localized: "cannot serve")
+    case .outsideBudget: String(localized: "outside the budget")
+    case .unreachable: String(localized: "unreachable for now")
+    }
+  }
+
+  /// Event kinds and NIPs have the same name in every language.
+  static func describe(_ source: RouteSource) -> String {
+    source == .bootstrap ? String(localized: "bootstrap") : source.description
+  }
+
+  static func describe(_ reason: LeftOutReason) -> String {
+    switch reason {
+    case .unrouted(let reason): describe(reason)
+    case .notConnected: String(localized: "not connected yet")
+    case .waitsForAuth: String(localized: "waits for AUTH")
+    case .refused(let words): words
+    }
   }
 
   static func describe(_ link: RelayStatus.Link?) -> String {
     switch link {
-    case nil: "no session"
-    case .idle: "idle"
-    case .connecting: "connecting"
-    case .open: "open"
-    case .waiting: "waiting to retry"
-    case .offline: "offline"
-    case .background: "background"
-    case .closedForGood: "closed"
+    case nil: String(localized: "no session")
+    case .idle: String(localized: "idle")
+    case .connecting: String(localized: "connecting")
+    case .open: String(localized: "open")
+    case .waiting: String(localized: "waiting to retry")
+    case .offline: String(localized: "offline")
+    case .background: String(localized: "background")
+    case .closedForGood: String(localized: "closed")
     }
   }
 
   static func describe(_ result: ResumeResult) -> String {
     switch result {
-    case .complete: "complete"
-    case .gap(let range): "gap of \(range.upperBound - range.lowerBound) s"
-    case .incomplete(let stop): "incomplete: \(describe(stop))"
+    case .complete: String(localized: "complete")
+    case .gap(let range): String(localized: "gap of \(range.upperBound - range.lowerBound) s")
+    case .incomplete(let stop): String(localized: "incomplete: \(describe(stop))")
     }
   }
 
   static func describe(_ stop: RangeStop) -> String {
     switch stop {
-    case .stalled: "stalled"
-    case .paused(.networkPathDown): "paused, no network"
-    case .paused(.background): "paused, background"
-    case .cannotServe: "relay cannot serve"
-    case .replanned: "replanned"
-    case .timeLimit: "time limit"
-    case .backfillStopped: "backfill stopped"
+    case .stalled: String(localized: "stalled")
+    case .paused(.networkPathDown): String(localized: "paused, no network")
+    case .paused(.background): String(localized: "paused, background")
+    case .cannotServe: String(localized: "relay cannot serve")
+    case .replanned: String(localized: "replanned")
+    case .timeLimit: String(localized: "time limit")
+    case .backfillStopped: String(localized: "backfill stopped")
     }
   }
 
   static func describe(_ note: SyncNote) -> String {
     switch note {
-    case .undecodableCoverageShape: "A stored coverage entry could not be read; its coverage was dropped."
-    case .storeFailed(let relay, let events, _): "\(events) events from \(relay.string) could not be stored."
-    case .coverageStoreFailed: "Coverage could not be written or read."
+    case .undecodableCoverageShape:
+      String(localized: "A stored coverage entry could not be read; its coverage was dropped.")
+    case .storeFailed(let relay, let events, _):
+      String(localized: "\(events) events from \(relay.string) could not be stored.")
+    case .coverageStoreFailed: String(localized: "Coverage could not be written or read.")
     case .retention(let evicted, let shrunk, let swept):
-      "Retention removed \(evicted) events, shrank \(shrunk) coverage entries and swept \(swept) relay records."
-    case .retentionFailed: "Retention failed."
-    case .snapshotUnusable: "The stored discovery result could not be used; discovery ran first."
-    case .snapshotSaveFailed: "The discovery result could not be saved for the next launch."
-    case .backgroundDiscoveryCutShort: "A background discovery could not ask every relay; its result was not used."
+      String(
+        localized: """
+          Retention removed \(evicted) events, shrank \(shrunk) coverage entries and swept \(swept) relay records.
+          """)
+    case .retentionFailed: String(localized: "Retention failed.")
+    case .snapshotUnusable: String(localized: "The stored discovery result could not be used; discovery ran first.")
+    case .snapshotSaveFailed: String(localized: "The discovery result could not be saved for the next launch.")
+    case .backgroundDiscoveryCutShort:
+      String(localized: "A background discovery could not ask every relay; its result was not used.")
     }
   }
 }

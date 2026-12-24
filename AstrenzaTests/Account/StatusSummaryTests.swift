@@ -75,19 +75,19 @@ struct StatusSummaryTests {
   @Test func diagnosticsShowResumeResultsPerRelayAndNotes() {
     let summary = DiagnosticsSummary(homeState)
     #expect(summary.resumeResults.map(\.relay) == ["wss://relay.example.com", "wss://relay.example.org"])
-    #expect(summary.resumeResults.first?.results == ["complete", "gap of 3600 s"])
+    #expect(summary.resumeResults.first?.results == ["complete", "gap of 3,600 s"])
     #expect(summary.notes.count == 1)
     #expect(DiagnosticsSummary.describe(.incomplete(.paused(.background))) == "incomplete: paused, background")
   }
 
   @Test func diagnosticsNameTheRelaysAHashtagIsNotReadFrom() {
     var state = homeState
-    state.leftOut = [RelayURL("wss://relay.example.net"): "cannot serve"]
+    state.leftOut = [RelayURL("wss://relay.example.net"): .unrouted(.cannotServe)]
     let summary = DiagnosticsSummary(state)
     #expect(summary.reach == "Read from 2 of 3 read relays")
     #expect(summary.leftOut == [.init(relay: "wss://relay.example.net", reason: "cannot serve")])
     // One it should read and does not reach is counted once.
-    state.leftOut[RelayURL("wss://relay.example.com")] = "unreachable for now"
+    state.leftOut[RelayURL("wss://relay.example.com")] = .unrouted(.unreachable)
     #expect(DiagnosticsSummary(state).reach == "Read from 1 of 3 read relays")
   }
 

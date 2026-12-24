@@ -16,7 +16,7 @@ enum SignerNotice: Equatable {
   case left(Int)
 
   /// Nil: it opened everything.
-  init?(_ reading: SignerReading) {
+  @MainActor init?(_ reading: SignerReading) {
     switch reading.stopped {
     case .refused?:
       guard case .refused(let words)? = reading.failure else {
@@ -37,7 +37,6 @@ enum SignerNotice: Equatable {
     case .silent: "Your signer does not answer"
     case .unreachable: "Your signer cannot be reached"
     case .notRunning: "Your signer on this iPhone does not answer"
-    case .left(1): "Your signer did not open 1 message"
     case .left(let count): "Your signer did not open \(count) messages"
     }
   }
@@ -45,12 +44,15 @@ enum SignerNotice: Equatable {
   var advice: String {
     switch self {
     case .refused:
-      "Allow Astrenza to read and write messages there. If you connected it before Astrenza had messages, disconnect it "
-        + "in Settings and connect it again."
-    case .silent: "Open it and see whether it waits for you."
-    case .unreachable: "Your messages are opened once it is there again."
+      String(
+        localized: """
+          Allow Astrenza to read and write messages there. If you connected it before Astrenza had messages, \
+          disconnect it in Settings and connect it again.
+          """)
+    case .silent: String(localized: "Open it and see whether it waits for you.")
+    case .unreachable: String(localized: "Your messages are opened once it is there again.")
     case .notRunning: String(localized: "Open it and see whether it runs. Your messages are opened once it answers.")
-    case .left: "It said no, or nothing."
+    case .left: String(localized: "It said no, or nothing.")
     }
   }
 

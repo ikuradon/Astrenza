@@ -47,69 +47,90 @@ enum WriteProblem: Error, Hashable {
 
   var title: String {
     switch self {
-    case .readOnly: "Read-only account"
+    case .readOnly: String(localized: "Read-only account")
     case .zap(let news): news.title
-    default: "Nothing was sent"
+    default: String(localized: "Nothing was sent")
     }
   }
 
   var message: String {
     switch self {
-    case .readOnly: "This account is read-only. Add its private key or connect a signer in Settings to write."
+    case .readOnly:
+      String(localized: "This account is read-only. Add its private key or connect a signer in Settings to write.")
     case .refused(let refusal): Self.message(refusal)
-    case .notSigned: "This could not be signed. Unlock the device and try again."
+    case .notSigned: String(localized: "This could not be signed. Unlock the device and try again.")
     case .signer(let failure): failure.message
     case .noWriteRelays:
-      "No relay list of this account was found, so there is no relay to send this to. Add one in Settings, under Your "
-        + "relays."
-    case .notStored: "This could not be saved on the device. Nothing was sent."
-    case .notReady: "The app is still busy with this account. Try again in a moment."
+      String(
+        localized: """
+          No relay list of this account was found, so there is no relay to send this to. Add one in Settings, under \
+          Your relays.
+          """)
+    case .notStored: String(localized: "This could not be saved on the device. Nothing was sent.")
+    case .notReady: String(localized: "The app is still busy with this account. Try again in a moment.")
     case .newestUnknown(let record, let silent):
-      "Your relays did not say what your newest \(Self.name(record)) is, so it was not changed."
-        + Self.noAnswer(from: silent) + " Try again later"
-        + (isForSettings ? ", or change your relays in Settings, under Your relays, if they are gone." : ".")
+      Sentences.joined(
+        Self.notChanged(record), Self.noAnswer(from: silent),
+        isForSettings
+          ? String(
+            localized: "Try again later, or change your relays in Settings, under Your relays, if they are gone.")
+          : String(localized: "Try again later."))
     case .picture(let problem): problem.message
-    case .pictureNotKept: "There is no room on this device to keep the picture. It was left out."
-    case .pictureGone: "A picture is not on this device any more. Remove it and add it again."
-    case .pictureServerUnknown: "Your relays did not say which server your pictures go to. Try again."
+    case .pictureNotKept: String(localized: "There is no room on this device to keep the picture. It was left out.")
+    case .pictureGone: String(localized: "A picture is not on this device any more. Remove it and add it again.")
+    case .pictureServerUnknown:
+      String(localized: "Your relays did not say which server your pictures go to. Try again.")
     case .pictureServerChanged(let name):
-      "Your pictures go to \(name) now. Tap Post again to send them there."
-    case .notUploaded(let problem, let server): problem.message(server) + " Nothing was posted."
-    case .permissionLate: "Your signer took too long to allow the upload. Nothing was posted. Try again."
+      String(localized: "Your pictures go to \(name) now. Tap Post again to send them there.")
+    case .notUploaded(let problem, let server):
+      Sentences.joined(problem.message(server), String(localized: "Nothing was posted."))
+    case .permissionLate:
+      String(localized: "Your signer took too long to allow the upload. Nothing was posted. Try again.")
     case .zap(let news): news.message
     }
   }
 
-  private static func name(_ record: AccountRecord) -> String {
+  private static func notChanged(_ record: AccountRecord) -> String {
     switch record {
-    case .profile: "profile"
-    case .follows: "follow list"
-    case .relays: "relay list"
-    case .messageRelays: "list of message relays"
+    case .profile:
+      String(localized: "Your relays did not say what your newest profile is, so it was not changed.")
+    case .follows:
+      String(localized: "Your relays did not say what your newest follow list is, so it was not changed.")
+    case .relays:
+      String(localized: "Your relays did not say what your newest relay list is, so it was not changed.")
+    case .messageRelays:
+      String(localized: "Your relays did not say what your newest list of message relays is, so it was not changed.")
     }
   }
 
   /// The first three, so that the user can see which relay is down.
   private static func noAnswer(from silent: [RelayURL]) -> String {
     guard !silent.isEmpty else { return "" }
-    let further = silent.count > 3 ? " and \(silent.count - 3) more" : ""
-    return " No answer from " + silent.prefix(3).map(\.shownHost).joined(separator: ", ") + further + "."
+    let named = silent.prefix(3).map(\.shownHost).formatted(.list(type: .and, width: .narrow))
+    guard silent.count > 3 else { return String(localized: "No answer from \(named).") }
+    return String(localized: "No answer from \(named) and \(silent.count - 3) more.")
   }
 
   private static func message(_ refusal: ComposeRefusal) -> String {
     switch refusal {
-    case .empty: "There is no text to post."
-    case .containsPrivateKey: "The text or a description contains a private key. It was not posted."
-    case .tooLong: "The text is too long to post."
-    case .unsupportedKind: "This kind of post cannot be answered yet."
-    case .protected: "Its author does not allow this post to be reposted."
-    case .notOwnEvent: "Only your own posts can be deleted."
+    case .empty: String(localized: "There is no text to post.")
+    case .containsPrivateKey:
+      String(localized: "The text or a description contains a private key. It was not posted.")
+    case .tooLong: String(localized: "The text is too long to post.")
+    case .unsupportedKind: String(localized: "This kind of post cannot be answered yet.")
+    case .protected: String(localized: "Its author does not allow this post to be reposted.")
+    case .notOwnEvent: String(localized: "Only your own posts can be deleted.")
     case .unreadableProfile:
-      "Your newest profile could not be read, so it was not changed: what other apps keep in it would be lost."
-    case .noWriteRelay: "At least one relay must be for writing, or you could not post. The relays were not saved."
+      String(
+        localized: """
+          Your newest profile could not be read, so it was not changed: what other apps keep in it would be lost.
+          """)
+    case .noWriteRelay:
+      String(localized: "At least one relay must be for writing, or you could not post. The relays were not saved.")
     case .noReadRelay:
-      "At least one relay must be for reading, or nobody could reach you. The relays were not saved."
-    case .noMessageRelay: "At least one relay must take your messages. The relays were not saved."
+      String(
+        localized: "At least one relay must be for reading, or nobody could reach you. The relays were not saved.")
+    case .noMessageRelay: String(localized: "At least one relay must take your messages. The relays were not saved.")
     }
   }
 }

@@ -69,12 +69,9 @@ extension AccountListEntry {
     ]
     let unsent = waiting + failed
     let lost = [
-      unsent == 0
-        ? nil : unsent == 1 ? String(localized: "1 unsent post") : String(localized: "\(unsent) unsent posts"),
-      messages == 0
-        ? nil
-        : messages == 1 ? String(localized: "1 unsent message") : String(localized: "\(messages) unsent messages"),
-      drafts == 0 ? nil : drafts == 1 ? String(localized: "1 draft") : String(localized: "\(drafts) drafts"),
+      unsent == 0 ? nil : String(localized: "\(unsent) unsent posts"),
+      messages == 0 ? nil : String(localized: "\(messages) unsent messages"),
+      drafts == 0 ? nil : String(localized: "\(drafts) drafts"),
     ].compactMap(\.self)
     if !lost.isEmpty { sentences.append(String(localized: "Lost with it: \(lost.formatted(.list(type: .and))).")) }
     if signsRemotely {
@@ -82,6 +79,6 @@ extension AccountListEntry {
     } else if canWrite {
       sentences.append(String(localized: "To write again you need your own copy of its private key."))
     }
-    return sentences.joined(separator: " ")
+    return Sentences.joined(sentences)
   }
 }

@@ -281,7 +281,8 @@ final class AccountSession {
     do {
       replacement = try backend.makeSync(account: account, settings: settings)
     } catch {
-      syncProblem = "The sync could not restart with the new settings. Relaunch the app to try again."
+      syncProblem = String(
+        localized: "The sync could not restart with the new settings. Relaunch the app to try again.")
       return
     }
     syncProblem = nil

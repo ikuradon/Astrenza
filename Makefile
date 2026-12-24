@@ -51,7 +51,7 @@ XCODEBUILD = xcodebuild \
   -derivedDataPath $(DERIVED_DATA) \
   $(SIGNING)
 
-.PHONY: format lint build test test-app test-ui test-package test-scripts spike-probe gate-local probe-relays probe-sync \
+.PHONY: format lint build strings test test-app test-ui test-package test-scripts spike-probe gate-local probe-relays probe-sync \
   check-release-symbols
 
 format:
@@ -64,6 +64,13 @@ lint:
 
 build:
 	$(XCODEBUILD) build
+
+# The texts the last build found in the app go into its String Catalog (docs/localisation.md), as Xcode does after a
+# build of its own. The package's texts are written there by hand.
+strings:
+	find '$(DERIVED_DATA)/Build/Intermediates.noindex/Astrenza.build/Debug-iphonesimulator/Astrenza.build' \
+	  -name '*.stringsdata' -exec printf '%s\0' --stringsdata {} \; | \
+	  xargs -0 xcrun xcstringstool sync Astrenza/Localizable.xcstrings
 
 test: test-package test-app
 

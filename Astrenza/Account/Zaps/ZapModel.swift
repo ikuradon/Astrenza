@@ -111,9 +111,12 @@ final class ZapModel {
   /// for it, and it may well name an address.
   func missingAddress(ownRelaysOnly: Bool) -> String {
     if ownRelaysOnly, person.profile == nil {
-      return "The profile of \(name) was not found, so there is nowhere to send a zap. Only your own relays were asked."
+      return String(
+        localized: """
+          The profile of \(name) was not found, so there is nowhere to send a zap. Only your own relays were asked.
+          """)
     }
-    return "\(name) has no lightning address in their profile, so there is nowhere to send a zap."
+    return String(localized: "\(name) has no lightning address in their profile, so there is nowhere to send a zap.")
   }
 
   // MARK: - The form
@@ -140,13 +143,15 @@ final class ZapModel {
     guard let service else { return nil }
     let length = comment.unicodeScalars.count
     if length > EventDraft.zapCommentLimit {
-      return "The comment is \(length - EventDraft.zapCommentLimit) characters too long."
+      return String(localized: "The comment is \(length - EventDraft.zapCommentLimit) characters too long.")
     }
-    guard let satoshis else { return "The amount is a whole number of sats." }
+    guard let satoshis else { return String(localized: "The amount is a whole number of sats.") }
     guard !takes(satoshis) else { return nil }
     let range = service.satoshis
-    guard let least = range.first, let most = range.last else { return "This address takes no whole number of sats." }
-    return "This address takes from \(ZapText.sats(least)) to \(ZapText.sats(most))."
+    guard let least = range.first, let most = range.last else {
+      return String(localized: "This address takes no whole number of sats.")
+    }
+    return String(localized: "This address takes from \(ZapText.sats(least)) to \(ZapText.sats(most)).")
   }
 
   var canZap: Bool { stage == .form && service != nil && hint == nil && !isCancelled }

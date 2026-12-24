@@ -117,14 +117,15 @@ extension SignerFailure {
   /// Why, in the words the user reads.
   var message: String {
     switch self {
-    case .unreachable: "The relays of your signer could not be reached. Check the connection and try again."
+    case .unreachable:
+      String(localized: "The relays of your signer could not be reached. Check the connection and try again.")
     case .notRunning:
       String(
         localized: """
           Your signer on this iPhone does not answer. Open it and see whether it runs and whether its certificate is \
           trusted, then try again.
           """)
-    case .notTaken: "The relays of your signer did not take the request."
+    case .notTaken: String(localized: "The relays of your signer did not take the request.")
     case .addressNotTaken:
       String(
         localized: """
@@ -137,18 +138,25 @@ extension SignerFailure {
           Your signer on this iPhone did not take the request. If Astrenza is no longer on its list, disconnect the \
           signer in Settings and connect it again.
           """)
-    case .silent: "Your signer did not answer. Open it, see whether it waits for you, and try again."
+    case .silent:
+      String(localized: "Your signer did not answer. Open it, see whether it waits for you, and try again.")
     case .tooLong:
-      "Your signer did not answer. What it was asked about is very long, such as a list of many people, and not every "
-        + "signer and relay takes that."
-    case .refused(let words?): "Your signer refused: \(words)"
-    case .refused(nil): "Your signer refused."
+      String(
+        localized: """
+          Your signer did not answer. What it was asked about is very long, such as a list of many people, and not \
+          every signer and relay takes that.
+          """)
+    case .refused(let words?): String(localized: "Your signer refused: \(words)")
+    case .refused(nil): String(localized: "Your signer refused.")
     case .otherAccount:
-      "Your signer signs for another account now, so what it signed was not used. Connect it again in Settings."
-    case .wrongAnswer: "Your signer answered with something else than it was asked for."
-    case .unusablePage: "Your signer wants a page opened that is not safe to open."
-    case .declined: "The page of your signer was not opened, so it did not go on."
-    case .ended: "Nobody waited for your signer any longer."
+      String(
+        localized: """
+          Your signer signs for another account now, so what it signed was not used. Connect it again in Settings.
+          """)
+    case .wrongAnswer: String(localized: "Your signer answered with something else than it was asked for.")
+    case .unusablePage: String(localized: "Your signer wants a page opened that is not safe to open.")
+    case .declined: String(localized: "The page of your signer was not opened, so it did not go on.")
+    case .ended: String(localized: "Nobody waited for your signer any longer.")
     }
   }
 }

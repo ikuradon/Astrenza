@@ -280,6 +280,7 @@
 			knownRegions = (
 				en,
 				Base,
+				ja,
 			);
 			mainGroup = A10000000000000000000501;
 			minimizedProjectReferenceProxies = 1;

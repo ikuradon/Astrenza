@@ -42,7 +42,11 @@ struct ProfileEditorView: View {
         }
       }
       .signerInset(model.writer.remote)
-      .navigationTitle("Edit profile")
+      .navigationTitle(
+        String(
+          localized: "editor.title", defaultValue: "Edit profile",
+          comment: "The title of the screen that edits the profile, between two buttons")
+      )
       .navigationBarTitleDisplayMode(.inline)
       .toolbar { buttons }
     }

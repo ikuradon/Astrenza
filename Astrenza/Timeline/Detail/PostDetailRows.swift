@@ -189,7 +189,7 @@ struct PostMissingRow: View {
     case .notFound: Text("This post could not be found")
     case .failed: Text("This post could not be loaded. Pull down to try again.")
     case .deleted: Text("This post was deleted")
-    case .unsupported(let kind): Text("This kind of post cannot be shown yet (kind \(kind))")
+    case .unsupported(let kind): Text("This kind of post cannot be shown yet (kind \(String(kind)))")
     }
   }
 

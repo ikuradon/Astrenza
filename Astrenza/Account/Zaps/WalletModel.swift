@@ -151,7 +151,8 @@ final class WalletModel {
     }
     do { try backend.zaps.connections.save(connection, for: account) } catch {
       await new.close()
-      return "The connection could not be saved in this device's Keychain. Unlock the device and try again."
+      return String(
+        localized: "The connection could not be saved in this device's Keychain. Unlock the device and try again.")
     }
     use(new, connection)
     return nil
@@ -163,17 +164,21 @@ final class WalletModel {
   }
 
   private static func refusal(of information: WalletInformation) -> String? {
-    if information.isTestNetwork { return "This wallet is for a test network. It was not connected." }
+    if information.isTestNetwork {
+      return String(localized: "This wallet is for a test network. It was not connected.")
+    }
     if !information.mayPay {
-      return "This connection may not pay. Make one in your wallet that may, and paste its address."
+      return String(
+        localized: "This connection may not pay. Make one in your wallet that may, and paste its address.")
     }
     return nil
   }
 
   private static func message(_ refusal: WalletConnection.Refusal) -> String {
     switch refusal {
-    case .notAnAddress: "This is not a whole wallet address (nostr+walletconnect://). Copy it again."
-    case .noRelay: "This wallet address names no relay that Astrenza may use."
+    case .notAnAddress:
+      String(localized: "This is not a whole wallet address (nostr+walletconnect://). Copy it again.")
+    case .noRelay: String(localized: "This wallet address names no relay that Astrenza may use.")
     }
   }
 

@@ -33,6 +33,7 @@ had no way to read a long post to its end. So:
 | --- | --- |
 | [docs/spec.md](docs/spec.md) | What the app does. Changed in the same pull request as the behaviour |
 | [docs/pitfalls.md](docs/pitfalls.md) | Constraints by area: timeline rows, tests, build, relays, test data. Read the section your change touches |
+| [docs/localisation.md](docs/localisation.md) | How the app speaks Japanese: the style, the words, and how a text gets into the String Catalogs. Read it before adding or changing a text the user sees |
 | [docs/decisions/](docs/decisions/) | Why things are built the way they are, with the mechanics. A new dependency or a new use of UIKit gets a record; other changes do not need one |
 | [docs/plan/v1-plan.md](docs/plan/v1-plan.md) | The first plan, kept as background |
 | Commit message | Why the change was made |
@@ -109,6 +110,7 @@ Tests: `Packages/AstrenzaKit/Tests/` (one target per module, world-loop scenario
 ```sh
 make lint                       # SwiftLint and swift-format, both strict (make format applies fixes)
 make build                      # app for the simulator, signed ad hoc
+make strings                    # new texts of that build into the String Catalog
 make test-package               # swift test in Packages/AstrenzaKit (macOS); a warning fails it
 make test-app TEST_ONLY=AstrenzaTests/SomeSuite   # app unit tests, one suite; TEST_SKIP excludes one
 make check                      # lint, package tests, app unit tests without the slow timeline suites

@@ -1,3 +1,4 @@
+import Foundation
 import HomeTimeline
 import NostrKit
 
@@ -30,21 +31,22 @@ public struct HomeNoteCardContent: Equatable {
     _ post: HomePost, targetAuthor: PublicKey?, mobileData: Bool, ownRelaysOnly: Bool = false
   ) -> HomeNoteCardContent {
     HomeNoteCardContent(
-      card: post.card, namedAuthor: targetAuthor, placeholder: "Loading note", mobileData: mobileData,
+      card: post.card, namedAuthor: targetAuthor, placeholder: String(localized: "Loading note"),
+      mobileData: mobileData,
       ownRelaysOnly: ownRelaysOnly)
   }
 
   /// A quote's card.
   public static func quote(_ post: HomePost, mobileData: Bool, ownRelaysOnly: Bool = false) -> HomeNoteCardContent {
     HomeNoteCardContent(
-      card: post.card, namedAuthor: nil, placeholder: "Quoted note", mobileData: mobileData,
+      card: post.card, namedAuthor: nil, placeholder: String(localized: "Quoted note"), mobileData: mobileData,
       ownRelaysOnly: ownRelaysOnly)
   }
 
   /// The card of the account's post that somebody reacted to or reposted.
   public static func activity(_ post: HomePost, mobileData: Bool, ownRelaysOnly: Bool = false) -> HomeNoteCardContent {
     HomeNoteCardContent(
-      card: post.card, namedAuthor: nil, placeholder: "Your post", mobileData: mobileData,
+      card: post.card, namedAuthor: nil, placeholder: String(localized: "Your post"), mobileData: mobileData,
       ownRelaysOnly: ownRelaysOnly)
   }
 
@@ -68,14 +70,20 @@ public struct HomeNoteCardContent: Equatable {
   private static func status(of state: HomeCardNote.State?, placeholder: String, ownRelaysOnly: Bool) -> Status {
     switch state {
     case .note(let note):
-      if note.isDeleted { return Status(text: "Deleted note", symbol: "trash") }
-      if !note.isSupported { return Status(text: "Unsupported note (kind \(note.kind))", symbol: "doc") }
+      if note.isDeleted { return Status(text: String(localized: "Deleted note"), symbol: "trash") }
+      if !note.isSupported {
+        return Status(text: String(localized: "Unsupported note (kind \(String(note.kind)))"), symbol: "doc")
+      }
       let warning = note.contentWarning ?? ""
-      return Status(text: warning.isEmpty ? "Content warning" : "Content warning: \(warning)", symbol: "eye.slash")
+      return Status(
+        text: warning.isEmpty ? String(localized: "Content warning") : String(localized: "Content warning: \(warning)"),
+        symbol: "eye.slash")
     case .notFound:
-      return Status(text: ownRelaysOnly ? "Not found on your relays" : "Note not found", symbol: "questionmark.circle")
-    case .failed: return Status(text: "Couldn't load note", symbol: "exclamationmark.triangle")
-    case .muted: return Status(text: "Muted", symbol: "speaker.slash")
+      return Status(
+        text: ownRelaysOnly ? String(localized: "Not found on your relays") : String(localized: "Note not found"),
+        symbol: "questionmark.circle")
+    case .failed: return Status(text: String(localized: "Couldn't load note"), symbol: "exclamationmark.triangle")
+    case .muted: return Status(text: String(localized: "Muted"), symbol: "speaker.slash")
     case .loading, nil: return Status(text: placeholder, symbol: "quote.opening")
     }
   }

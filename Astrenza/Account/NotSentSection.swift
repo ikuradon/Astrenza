@@ -71,7 +71,7 @@ private struct NotSentRow: View {
     case 7: "Reaction"
     case 10_002: "Relay list"
     case 10_050: "Message relays"
-    default: "Event of kind \(notSent.item.kind)"
+    default: "Event of kind \(String(notSent.item.kind))"
     }
   }
 

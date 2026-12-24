@@ -120,7 +120,7 @@ private struct HomeMediaTile: View {
         if item.alt != nil, more == 0 { HomeMediaBadge(text: "ALT") }
       }
       .overlay(alignment: .bottomLeading) {
-        if tall { HomeMediaBadge(text: "tall") }
+        if tall { HomeMediaBadge(text: String(localized: "tall", comment: "On a picture cut because it is very tall")) }
       }
       .clipShape(RoundedRectangle(cornerRadius: cornerRadius))
   }
