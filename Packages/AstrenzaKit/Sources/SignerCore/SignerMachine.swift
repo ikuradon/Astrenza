@@ -13,8 +13,11 @@ public struct SignerLimits: Hashable, Sendable {
   public var check: Interval = .seconds(20)
   /// While none of its relays is reached.
   public var reach: Interval = .seconds(25)
-  /// The same for a signer on this device: a try fails there at once, so waiting longer finds nothing.
+  /// The same for a signer on this device, where a try fails at once: several of them fit in.
   public var reachOnThisDevice: Interval = .seconds(10)
+  /// The longest wait between two of these tries. The app says to open the signer, so it has to find it soon after, and
+  /// a try there costs nobody anything.
+  public var retryOnThisDevice: Interval = .seconds(2)
   /// Once the signer wants a page opened.
   public var page: Interval = .minutes(5)
   /// At least this much is left when the app comes back to the front.

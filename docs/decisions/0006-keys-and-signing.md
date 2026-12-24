@@ -140,7 +140,11 @@ device (NIP-46). The screens, the writer, the messages and the sync learn one th
 - **The system decides whether its certificate is trusted.** There is no delegate that accepts another one: that trust is
   what keeps a third app from posing as the signer on its port. The app cannot tell "not trusted" from "not running",
   because the transport reports a closed connection only, so one failure (`SignerFailure.notRunning`) names both.
-- **It is asked without a network path:** the link does not follow the path when one of its relays is on this device.
+- **It is asked without a network path:** the link does not follow the path when one of its relays is on this device. So no
+  change of the network ends the wait between two tries. That wait is two seconds at most there, not the thirty other
+  relays get: the user opens the signer because the app says so, and a longer wait would outlast the request.
+- **It stays when the signer names other relays** (`switch_relays`): those are asked beside it. A signer that names both
+  loses its own address in the strict rule, and the only way to it without a network would go with it.
 - **It gets the same event again after a reconnect,** where another signer gets a new one. Such a signer is the relay too:
   it sees that it has the event already and does not ask its user a second time. That holds for `connect` too. After five
   minutes it gets a new event, since signers refuse old ones.

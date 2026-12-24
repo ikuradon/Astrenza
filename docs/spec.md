@@ -292,14 +292,16 @@ The first thing after the first release. An account opened with an npub stays re
   was typed stays in the fields.
 - The signer is asked for its account once when the account opens, so Settings can say whether it answers. "Ask it
   again" asks once more.
-- When the signer wants to be reached on other relays, the app follows, to public `wss` relays only.
+- When the signer wants to be reached on other relays, the app follows, to public `wss` relays only. An address of this
+  iPhone that the user entered is used beside them.
 - An address of this iPhone (`wss`, `127.0.0.1` or `localhost`, any port) is used for a signer only, when the user typed
   or pasted it, and stays with the account. Relay lists, posts, links, pictures, wallets and a signer that names other
   relays never lead the app there. iOS has to trust the certificate of the signer; the app takes no other. Settings say
   "On this iPhone" in place of the relay's name.
 - A signer on this iPhone that is not reached within ten seconds does not run, or its certificate is not trusted. The app
-  cannot tell which, so it names both and says to open the signer. When it refuses its address, that was used or is too
-  old, and the app says to make a new one. When it refuses a request, the app says that it may have to be connected again.
+  cannot tell which, so it names both and says to open the signer. It tries again about every two seconds, so a signer
+  that was just opened is found soon. When it refuses its address, that was used or is too old, and the app says to
+  make a new one. When it refuses a request, the app says that it may have to be connected again.
 - A signer on this iPhone is asked once. When the app comes back before the signer's user decided, it sends the same
   question again, for up to five minutes, and not a second one.
 - Disconnecting does not tell the signer: the app says to remove Astrenza there too.

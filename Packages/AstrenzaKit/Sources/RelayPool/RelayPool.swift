@@ -126,8 +126,8 @@ public actor RelayPool {
       mayAsk: role != .discovery)
     let session = RelaySession(
       relay: relay, account: account, policy: role.policy, auth: context, random: random.fork(UInt64(incarnations)),
-      connectionConfig: configuration.connection, requestConfig: configuration.request,
-      authConfig: configuration.auth)
+      connectionConfig: configuration.connections[relay] ?? configuration.connection,
+      requestConfig: configuration.request, authConfig: configuration.auth)
     slots[key] = Slot(session: session, incarnation: incarnations, role: role)
     if !slots.keys.contains(where: { $0.relay == relay && $0 != key }) {
       runOutage(outage.handle(.relayAdded(relay), now: now))

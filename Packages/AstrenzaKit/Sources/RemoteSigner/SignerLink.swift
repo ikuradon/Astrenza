@@ -80,6 +80,10 @@ actor SignerLink {
     var configuration = RelayPoolConfiguration(seed: .random(in: .min ... .max))
     // Some relays never say that they passed an ephemeral event on, and the next request waits that long there.
     configuration.request.publishTimeout = .seconds(10)
+    for relay in relays where relay.isOnThisDevice {
+      configuration.connections[relay, default: configuration.connection].backoffCap =
+        environment.limits.retryOnThisDevice
+    }
     let output = PoolOutputForwarder()
     let pool = RelayPool(
       configuration: configuration,
@@ -232,8 +236,9 @@ actor SignerLink {
   }
 
   /// The signer decides where it is asked (`switch_relays`).
-  func use(_ new: [RelayURL]) {
-    guard !isClosed, !new.isEmpty, Set(new) != Set(relays) else { return }
+  func use(_ named: [RelayURL]) {
+    let new = SignerRelays.named(named, after: relays)
+    guard !isClosed, !named.isEmpty, Set(new) != Set(relays) else { return }
     let (left, added) = (relays.filter { !new.contains($0) }, new.filter { !relays.contains($0) })
     relays = new
     followPaths()

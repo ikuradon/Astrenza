@@ -27,6 +27,12 @@ public enum SignerRelays {
     return relays
   }
 
+  /// Where a signer that was asked on `old` is asked once it named `new`. An address of this device stays: the user
+  /// entered it, and what a signer names is never taken for one.
+  public static func named(_ new: [RelayURL], after old: [RelayURL]) -> [RelayURL] {
+    Array((old.filter(\.isOnThisDevice) + new).prefix(limit))
+  }
+
   private static func onThisDevice(_ text: String) -> RelayURL? {
     guard text.utf8.count <= 256, let relay = RelayURL(normalizing: text), relay.isOnThisDevice else { return nil }
     return relay
