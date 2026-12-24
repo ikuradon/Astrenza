@@ -73,6 +73,27 @@ copies that are smaller than the original and worse.
 - The card names the link's own host and not the one where the server ended (the answer has both): the tap opens the
   link, and a site can send a server to a good name and the reader elsewhere.
 
+## Facts ahead
+
+What the server knows of a picture, its size and blurhash, reaches the rows as results of the resolvers like all else
+(`ResolveResult.facts`): a new size is a declared change of the row's layout, held while the list decelerates.
+
+- **One question for many** (`ResolveJob.facts`): at rest, for the rows on screen and two screens around them, 50
+  pictures at most, one question at a time. The rows name the pictures (`HomeResolveWindow.unknownPictures`): those they
+  will load and whose size or blurhash neither the post, the page nor the memory has. What is on the device is left out.
+- The server answers after 300 ms with what it knows by then and fetches the rest meanwhile. What it left out is not
+  asked again for five minutes, since the picture itself is on its way: a copy's headers have the same facts.
+- **It never decides about the pictures.** It is not asked where the server may not be asked or is left alone. An answer
+  that fails ends only these questions for a while, an hour where an older server has no such call.
+- What the post says goes first, for a card's picture what its page says. The first size and the first blurhash count as
+  long as a list is there. The memory (`HomeLinkMemory`) takes the newest, for the lists after it.
+
+### Why not
+
+- **With the post, before it is shown:** a post would wait for a server.
+- **Asking the sites for the first bytes of a picture:** each would see this phone for a row that may never be reached,
+  and on mobile data it costs what waiting for a tap saves.
+
 ## In the app
 
 - **The session owns the route** (`MediaServerModel`, one for each `AccountSession`) and closes it when the account is

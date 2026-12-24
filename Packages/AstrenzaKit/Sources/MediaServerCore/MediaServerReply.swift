@@ -1,6 +1,7 @@
 import AstrenzaCore
 import Foundation
 import NostrKit
+import ResolverCore
 
 /// Why the server does not take this phone: only the user can change that, or whoever runs the server.
 public enum MediaServerRefusal: Hashable, Sendable {
@@ -38,6 +39,7 @@ public enum MediaServerReply: Hashable, Sendable {
   /// The headers of an answer that are read.
   public static let headers = [
     reasonHeader, "Date", "Retry-After", MediaServerCopy.sizeHeader, MediaServerCopy.bytesHeader,
+    MediaServerCopy.blurhashHeader,
   ]
 
   /// `headers`: by their names in lower case.
@@ -82,9 +84,12 @@ public struct MediaServerCopy: Hashable, Sendable {
   public let height: Int
   /// How many bytes the original has, when the server says so.
   public let originalBytes: Int?
+  /// For the next time, when the picture may have gone from the device.
+  public let blurhash: Blurhash?
 
   static let sizeHeader = "Picture-Size"
   static let bytesHeader = "Picture-Bytes"
+  static let blurhashHeader = "Picture-Blurhash"
 
   /// Nil when the server did not say how large the original is.
   public init?(bytes: Data, headers: [String: String]) {
@@ -94,6 +99,7 @@ public struct MediaServerCopy: Hashable, Sendable {
     self.bytes = bytes
     (width, height) = (sides[0], sides[1])
     originalBytes = headers[Self.bytesHeader.lowercased()].flatMap { Int($0) }.flatMap { $0 > 0 ? $0 : nil }
+    blurhash = headers[Self.blurhashHeader.lowercased()].flatMap(Blurhash.init)
   }
 }
 

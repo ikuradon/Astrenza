@@ -3,6 +3,7 @@ import Foundation
 import MediaServerCore
 import NostrCrypto
 import NostrKit
+import ResolverCore
 import Synchronization
 
 /// The way one account's pictures and link previews take to this phone: through its picture server or from their own
@@ -209,6 +210,17 @@ public final class PictureRoute: Sendable {
   func preview(of url: String, insists: Bool) async -> LinkPreviewLoader.Outcome {
     guard let page = MediaServerPage(address: url) else { return .failed }
     return await client?.preview(of: page, insists: insists) ?? .failed
+  }
+
+  /// Whether the server may be asked for something nobody tapped.
+  var asksServer: Bool {
+    sources(tapped: false).contains { if case .server = $0 { true } else { false } }
+  }
+
+  /// What the server knows of pictures ahead of them, which is nothing without one: no other site is asked for that.
+  func facts(of pictures: [String]) async -> [String: PictureFacts] {
+    guard asksServer, let pictures = MediaServerPictures(addresses: pictures) else { return [:] }
+    return await client?.facts(of: pictures) ?? [:]
   }
 
   // MARK: -

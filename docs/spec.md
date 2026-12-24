@@ -86,8 +86,9 @@ row without a post to show (someone who only replies, on "Posts") the last row w
   asks no server. While a picture is on its way the avatar is a plain colour, from the key too.
 - Pictures keep their shape, up to a height limit. Very tall ones are cropped in the centre with a badge. Several
   pictures form a grid; from five on, the fourth tile says "+N".
-- Until a picture is there, its box shows it blurred, when the post brings that (a blurhash, NIP-92), else it is grey.
-  Videos show theirs too. It changes no height, and under a content warning nothing of it shows.
+- Until a picture is there, its box shows it blurred, when the post brings that (a blurhash, NIP-92) or the user's own
+  picture server knows it, else it is grey. Videos show theirs too. It changes no height, and under a content warning
+  nothing of it shows.
 - After a relaunch, pictures and link cards that were seen before have their shape from the start.
 - A repost shows who reposted and when, then the original as a full post. Reposts of one post are not merged.
 - A quote is a card with its author, up to six lines of text and its media. A tap opens the quoted post's detail.
@@ -110,11 +111,11 @@ and rings are lost at this size. The colour also stands while the profile is on 
 once a relay answered that it has none; while nobody answers, it stays. On mobile data an avatar that waits for a tap
 keeps its colour under the icon, and one without a tap of its own shows the planet. Planets are kept in memory only.
 
-What the app read of linked pages, 1,000 of them, and the sizes of 2,000 pictures stay on the device, in a file for each
-account. It is in no backup, the system may delete it, and it goes with the account. A page is read again when its card
-is on screen a day later or more, on mobile data only through the user's picture server. The card that shows keeps what
-it says; the next list has the new one. The size a list first learned of a picture counts for as long as the list is
-there, so no post grows twice.
+What the app read of linked pages, 1,000 of them, and the sizes and blurhashes of 2,000 pictures stay on the device, in
+a file for each account. It is in no backup, the system may delete it, and it goes with the account. A page is read
+again when its card is on screen a day later or more, on mobile data only through the user's picture server. The card
+that shows keeps what it says; the next list has the new one. The size a list first learned of a picture counts for as
+long as the list is there, so no post grows twice.
 
 Full screen shows up to 4,096 pixels on the longer side. That comes from the file on the device: nothing is downloaded a
 second time, and when the system deleted the file, the picture stays as the list shows it. A double tap fills the screen
@@ -870,6 +871,10 @@ page from its own site, and it suggests none.
   names nothing is a plain link and is remembered as one. A site that lets no server read it is asked by the phone
   itself on Wi-Fi, as for a picture (below). Elsewhere the link stays plain for now, and the server is asked again once
   it may know more.
+- **Boxes have their shape sooner.** The app asks the server once for many pictures near the screen of which the post
+  does not say how large they are or how they look blurred. The box takes the shape and shows the colours before the
+  picture is there. No post waits for it, and the post being read does not move. What was learned is there after a
+  relaunch.
 - Full screen shows what is there at once and then loads the original from its own site: the tap allows that.
 - **On mobile data pictures and link cards load without a tap** when they come through the server. One that failed shows
   Load, and the tap asks its own site too, unless the settings turned that off. In Low Data Mode they all wait for a tap.
@@ -892,6 +897,12 @@ page from its own site, and it suggests none.
 - A link card names the host of the link in the post, also when the page is on another one in the end: the tap opens that
   link, and a site could send the server elsewhere than the reader.
 - The server does not get what follows a `#` in a link. The page's site learns the first language of this phone from it.
+- The server is asked about pictures only while the list rests, for the screen and two screens around it, up to 50 in
+  one question. What it does not know within 300 ms comes with the picture. New posts right at the top are measured at
+  once, so there a shape often comes late, and the row grows as it does without a server.
+- In Low Data Mode, and while the server fails or does not let this phone in, it is not asked about pictures. Nobody
+  else ever is.
+- What the post says of its pictures goes before what the server says.
 - How much came through is asked whenever the settings of the server open, never by itself. A server that cannot say it
   shows nothing there. Days and months are the server's, which end at midnight UTC.
 - Five steps say how small pictures get. They start at "Detailed" on Wi-Fi and "Small" on mobile data.
@@ -932,25 +943,18 @@ In this order unless daily use says otherwise. Each starts from a short look at 
    NIP-47), above: done.
 4. **Conditions for timelines**, see "Timelines": done. Left are a query language, if the form is ever missing something,
    and columns, on an iPad only.
-5. **A picture server the user can host**, see "Picture server": pictures and link cards come through it. Left is what it
-   knows of a picture ahead, see "More from the picture server" below.
+5. **A picture server the user can host**, see "Picture server": pictures, their shapes and link cards come through it.
+   Done; what was decided for later is under "More from the picture server" below.
 6. **Ideas to research first:** Negentropy and COUNT to sync faster, and a model on the device that detects spam, only if
    the rules under "Search and hashtags" are not enough.
 
 ### More from the picture server
 
-Planned, not built; decided by the owner up to 2026-12-24. What there is, see "Picture server".
-
-| | What it brings |
-| --- | --- |
-| Sizes | It says how large a picture is when the post does not (no `dim`), so that more boxes have their shape before the picture shows. |
-| Placeholders | It makes the blurhash of a picture whose post has none. |
+Decided by the owner up to 2026-12-24: what stays as it is, and what may come. What there is, see "Picture server".
 
 - Direct from the phone stay: the original in full screen, uploads, verified addresses, zap addresses and relays.
 - Whoever runs the server chooses who may use it: only themself, people they name (until a date, if they like), people
   they follow, or everybody. Paying may come later, on the server's own web page and never from the app.
-- A size that comes late grows the row as it does today: declared, and the post being read stays. New posts right at the
-  top are measured at once, so there it often does come late.
 - Several accounts on one phone each sign in for themselves. One may later use another's sign-in, if the user says so.
 - The server is a program of its own, in Go, in a container that is easy to start on a hosting service with one click. It
   takes the place of two that exist, imagor for pictures and summaly for link previews, which together do most of this.

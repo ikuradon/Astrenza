@@ -32,6 +32,7 @@ public struct MediaServerPreview: Hashable, Sendable {
     let url: String?
     let width: Int?
     let height: Int?
+    let blurhash: String?
   }
 
   /// Nil when the answer is not a picture server's. A word this version does not know, and a card without anything to
@@ -51,6 +52,8 @@ public struct MediaServerPreview: Hashable, Sendable {
     let size = card.image?.width.flatMap { width in
       card.image?.height.flatMap { PictureSize(width: width, height: $0) }
     }
-    return .readElsewhere(title: card.title, description: card.text, image: card.image?.url, imageSize: size)
+    return .readElsewhere(
+      title: card.title, description: card.text, image: card.image?.url, imageSize: size,
+      imageBlurhash: card.image?.blurhash.flatMap(Blurhash.init))
   }
 }

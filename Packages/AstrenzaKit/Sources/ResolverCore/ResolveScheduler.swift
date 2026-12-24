@@ -28,13 +28,16 @@ public enum ResolveJob: Hashable, Sendable {
   case image(String, ImageUse)
   /// A link preview (Open Graph title and image) by URL.
   case preview(String)
+  /// The size and the blurhash of the picture at a URL, ahead of it (batched: `lookUpFacts`). Only the user's own
+  /// picture server is asked: without one nobody wants this job.
+  case facts(String)
   /// A quoted or reposted note the store does not hold, looked up by id and written to the store (batched:
   /// `lookUpNotes`).
   case note(EventID)
 
   /// Jobs of one class share a concurrency limit.
   public enum Kind: Hashable, Sendable, CaseIterable {
-    case profile, nip05, image, preview, note
+    case profile, nip05, image, preview, facts, note
   }
 
   public var kind: Kind {
@@ -43,16 +46,17 @@ public enum ResolveJob: Hashable, Sendable {
     case .nip05: .nip05
     case .image: .image
     case .preview: .preview
+    case .facts: .facts
     case .note: .note
     }
   }
 
   /// Where pictures wait for a tap it does not even start without one (R7): a link page, which only the network can
-  /// read. Pictures start, but take only what the cache holds (`ResolveScheduler.mayDownload(_:)`); a note's lookup
+  /// read, and what is asked ahead of a picture. Pictures start, but take only what the cache holds (`ResolveScheduler.mayDownload(_:)`); a note's lookup
   /// starts in mobile data mode, on the open sessions only, until a tap allows the full plan.
   public var startsOnlyByTap: Bool {
     switch self {
-    case .preview: true
+    case .preview, .facts: true
     case .image, .profile, .nip05, .note: false
     }
   }
@@ -88,7 +92,7 @@ public struct ResolveNetwork: Hashable, Sendable {
 ///   (`mayDownload(_:)`), and a link page starts only after the user tapped its card.
 /// - Each kind has a concurrency limit. Profiles go out in batches of authors (one relay lookup per batch), notes in
 ///   batches of ids (one by-id lookup per batch; the notes a tap allowed in a batch of their own, which runs the full
-///   plan in mobile data mode).
+///   plan in mobile data mode), and what the picture server knows of pictures in batches of their URLs.
 /// - A job that failed is not started again before `retryAfterFailure` (a later window brings it back), unless the
 ///   user taps it. A job the shell refused (a download too large for its use, bytes that are not a picture, a picture
 ///   the cache does not hold while pictures wait) is not started again until the network allows something else or the
@@ -96,11 +100,15 @@ public struct ResolveNetwork: Hashable, Sendable {
 public struct ResolveScheduler: Sendable {
   public struct Config: Hashable, Sendable {
     /// Jobs running at a time, by kind (a profile batch counts as one).
-    public var limits: [ResolveJob.Kind: Int] = [.profile: 2, .nip05: 2, .image: 4, .preview: 2, .note: 2]
+    public var limits: [ResolveJob.Kind: Int] = [
+      .profile: 2, .nip05: 2, .image: 4, .preview: 2, .facts: 1, .note: 2,
+    ]
     /// Authors in one profile lookup.
     public var profileBatch = 50
     /// Notes in one by-id lookup.
     public var noteBatch = 50
+    /// Pictures in one question to the picture server, which takes no more.
+    public var factsBatch = 50
     public var retryAfterFailure: Interval = .minutes(5)
 
     public init() {}
@@ -128,6 +136,9 @@ public struct ResolveScheduler: Sendable {
     /// A by-id lookup ended; `found` are the notes the store holds. The others (not found or failed) wait
     /// `retryAfterFailure`.
     case notesFinished([EventID], found: Set<EventID>)
+    /// The picture server was asked about these; `found` are those it said all of. The others wait `retryAfterFailure`:
+    /// their pictures are on their way and bring the same.
+    case factsFinished([String], found: Set<String>)
 
     /// Mobile data mode on or off, without a picture server.
     public static func mobileData(_ on: Bool) -> Input { .network(ResolveNetwork(mobileData: on)) }
@@ -140,6 +151,8 @@ public struct ResolveScheduler: Sendable {
     /// Look up these notes by id (one batch). `tapped`: the user tapped their cards' load buttons, which allows the
     /// full plan in mobile data mode (R7).
     case lookUpNotes([EventID], tapped: Bool)
+    /// Ask the picture server about these pictures (one batch).
+    case lookUpFacts([String])
   }
 
   public let config: Config
@@ -158,6 +171,7 @@ public struct ResolveScheduler: Sendable {
   public private(set) var profileBatches: [[PublicKey]] = []
   /// Note batches running, each with its notes.
   public private(set) var noteBatches: [[EventID]] = []
+  private var factsBatches = 0
   /// Failed jobs, by the time they may start again.
   public private(set) var failedUntil: [ResolveJob: Instant] = [:]
   /// Jobs the shell refused, until the network changes or the user taps them.
@@ -181,7 +195,7 @@ public struct ResolveScheduler: Sendable {
       setNetwork(new)
     case .tapped(let job):
       tap(job)
-    case .finished, .refused, .cacheMiss, .profilesFinished, .notesFinished:
+    case .finished, .refused, .cacheMiss, .profilesFinished, .notesFinished, .factsFinished:
       end(input, now: now)
     }
     return startable(now: now)
@@ -202,6 +216,9 @@ public struct ResolveScheduler: Sendable {
     case .notesFinished(let ids, let found):
       noteBatches.removeFirst(ids)
       batchEnded(ids.map(ResolveJob.note), found: Set(found.map(ResolveJob.note)), now: now)
+    case .factsFinished(let pictures, let found):
+      factsBatches -= 1
+      batchEnded(pictures.map(ResolveJob.facts), found: Set(found.map(ResolveJob.facts)), now: now)
     case .window, .moving, .network, .tapped:
       return
     }
@@ -274,11 +291,13 @@ public struct ResolveScheduler: Sendable {
     var commands: [Command] = []
     var authors: [PublicKey] = []
     var notes: [EventID] = []
+    var pictures: [String] = []
     var started: Set<ResolveJob> = []
     for job in tapped + visible + ahead where canStart(job) {
       switch job {
       case .profile(let author): authors.append(author)
       case .note(let id): notes.append(id)
+      case .facts(let url): pictures.append(url)
       default:
         guard count(job.kind) < limit(job.kind) else { continue }
         commands.append(.start(job))
@@ -292,17 +311,26 @@ public struct ResolveScheduler: Sendable {
       profileBatches.append(batch)
       commands.append(.lookUpProfiles(batch))
     }
-    // The notes a tap allowed go first, in batches of their own: in mobile data mode only they run the full plan.
+    for batch in batches(pictures, size: config.factsBatch, room: limit(.facts) - factsBatches, ResolveJob.facts) {
+      factsBatches += 1
+      commands.append(.lookUpFacts(batch))
+    }
+    commands += noteLookups(notes)
+    // Only what this pass started leaves `tapped`: a tap on a job already running waits for its end.
+    tapped.removeAll { started.contains($0) && running.contains($0) }
+    return commands
+  }
+
+  /// The notes a tap allowed go first, in batches of their own: in mobile data mode only they run the full plan.
+  private mutating func noteLookups(_ notes: [EventID]) -> [Command] {
     let allowedNotes = notes.filter { mobileData && allowed.contains(.note($0)) }
-    let groups = [(allowedNotes, true), (notes.filter { !allowedNotes.contains($0) }, false)]
-    for (ids, full) in groups {
+    var commands: [Command] = []
+    for (ids, full) in [(allowedNotes, true), (notes.filter { !allowedNotes.contains($0) }, false)] {
       for batch in batches(ids, size: config.noteBatch, room: limit(.note) - noteBatches.count, ResolveJob.note) {
         noteBatches.append(batch)
         commands.append(.lookUpNotes(batch, tapped: full))
       }
     }
-    // Only what this pass started leaves `tapped`: a tap on a job already running waits for its end.
-    tapped.removeAll { started.contains($0) && running.contains($0) }
     return commands
   }
 
@@ -340,6 +368,7 @@ public struct ResolveScheduler: Sendable {
     switch kind {
     case .profile: profileBatches.count
     case .note: noteBatches.count
+    case .facts: factsBatches
     default: running.lazy.filter { $0.kind == kind }.count
     }
   }

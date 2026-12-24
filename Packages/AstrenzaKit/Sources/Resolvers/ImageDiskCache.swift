@@ -13,10 +13,13 @@ struct SmallCopy: Sendable {
   let height: Int
   /// How long the longer side was asked to be: it serves everything that asks for no more.
   let longerSide: Int
+  /// Not in its file: whoever hears of it when the copy arrives keeps it with the picture's size.
+  var blurhash: String?
 
   init(_ copy: MediaServerCopy, _ use: ImageUse, side: Int) {
     (bytes, width, height) = (copy.bytes, copy.width, copy.height)
     longerSide = Self.longerSide(use, side: side, width: width, height: height)
+    blurhash = copy.blurhash?.text
   }
 
   private static func longerSide(_ use: ImageUse, side: Int, width: Int, height: Int) -> Int {
@@ -30,7 +33,8 @@ struct SmallCopy: Sendable {
 
   func decode(_ use: ImageUse, side: Int) -> DecodedImage? {
     ImageCache.decode(bytes, use, side: side).map {
-      DecodedImage(cgImage: $0.cgImage, sourceWidth: width, sourceHeight: height, isFromCopy: true)
+      DecodedImage(
+        cgImage: $0.cgImage, sourceWidth: width, sourceHeight: height, isFromCopy: true, blurhash: blurhash)
     }
   }
 
@@ -80,6 +84,13 @@ actor ImageDiskCache {
   func data(for url: String) -> Data? { read(Self.fileName(url)) }
 
   func copy(for url: String) -> SmallCopy? { read(Self.copyFileName(url)).flatMap(SmallCopy.init(file:)) }
+
+  /// Whether either is there.
+  func holds(_ url: String) -> Bool {
+    [Self.fileName(url), Self.copyFileName(url)].contains {
+      FileManager.default.fileExists(atPath: directory.appending(path: $0).path(percentEncoded: false))
+    }
+  }
 
   private func read(_ name: String) -> Data? {
     let file = directory.appending(path: name)

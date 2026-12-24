@@ -125,8 +125,9 @@ struct HomeResolverLayoutTests {
   }
 
   static let resolvers = [
-    "profile", "nip05", "avatar", "emoji", "media", "media size learned", "media in mobile data after a tap",
-    "preview", "preview with its picture's size", "preview without a picture", "page that names nothing",
+    "profile", "nip05", "avatar", "emoji", "media", "media size learned", "facts ahead",
+    "media in mobile data after a tap", "preview", "preview with its picture's size", "preview without a picture",
+    "page that names nothing",
     "picture's size learned", "mobile data",
   ]
   /// The resolvers that change a link card's layout (`HomeLinkCardLayout`).
@@ -134,7 +135,9 @@ struct HomeResolverLayoutTests {
     "preview", "preview with its picture's size", "preview without a picture", "picture's size learned", "all",
   ]
   /// The resolvers that bring a media picture's size (`HomeMediaLayout`).
-  static let mediaResolvers: Set<String> = ["media", "media size learned", "media in mobile data after a tap", "all"]
+  static let mediaResolvers: Set<String> = [
+    "media", "media size learned", "facts ahead", "media in mobile data after a tap", "all",
+  ]
   /// The (post, resolver) cases that change the row's layout, which the timeline declares: a link card's form or
   /// picture, a single picture without `dim` (a note's own, the note a repost draws, or the note a quote card draws), and
   /// a repost's or a quote card's note stored (a kind 1, with a content warning or not). Every other case keeps the

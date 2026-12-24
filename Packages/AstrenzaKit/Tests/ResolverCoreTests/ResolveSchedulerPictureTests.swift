@@ -52,4 +52,26 @@ struct ResolveSchedulerPictureTests {
     for job in [image(1), page] { _ = scheduler.handle(.finished(job, succeeded: false), now: now) }
     #expect(started(scheduler.handle(window, now: now)).isEmpty, "there it waits like any other")
   }
+
+  /// What the picture server knows ahead: at rest, one question at a time for many pictures. What it did not know waits
+  /// like a job that failed, and nothing is asked where pictures wait for a tap.
+  @Test func theServerIsAskedInBatchesAtRest() {
+    var scheduler = ResolveScheduler()
+    let pictures = (0..<60).map { "https://example.com/\($0).png" }
+    let window = ResolveScheduler.Input.window(visible: [], ahead: pictures.map(ResolveJob.facts))
+    _ = scheduler.handle(.moving(true), now: now)
+    #expect(scheduler.handle(window, now: now).isEmpty)
+    let first = Array(pictures.prefix(50))
+    #expect(scheduler.handle(.moving(false), now: now) == [.lookUpFacts(first)])
+    #expect(scheduler.handle(window, now: now).isEmpty)
+    let rest = Array(pictures.suffix(10))
+    #expect(scheduler.handle(.factsFinished(first, found: Set(first.dropLast())), now: now) == [.lookUpFacts(rest)])
+    #expect(scheduler.handle(.factsFinished(rest, found: Set(rest)), now: now).isEmpty)
+    let unknown = ResolveScheduler.Input.window(visible: [], ahead: [.facts(pictures[49])])
+    #expect(scheduler.handle(unknown, now: now + .seconds(299)).isEmpty)
+    #expect(scheduler.handle(unknown, now: now + .seconds(300)) == [.lookUpFacts([pictures[49]])])
+    var waiting = ResolveScheduler()
+    _ = waiting.handle(.mobileData(true), now: now)
+    #expect(waiting.handle(window, now: now).isEmpty)
+  }
 }

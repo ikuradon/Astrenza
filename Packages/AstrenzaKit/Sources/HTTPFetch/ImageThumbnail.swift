@@ -11,14 +11,19 @@ public struct DecodedImage: @unchecked Sendable {
   public let sourceHeight: Int
   /// It was decoded from a copy that was compressed again: the original shows more, however small it is.
   public let isFromCopy: Bool
+  /// What the server that sent the copy says it looks like, blurred (a blurhash, as it was written).
+  public let blurhash: String?
 
   /// A picture made on the device is its own source.
   public init(cgImage: CGImage) {
     self.init(cgImage: cgImage, sourceWidth: cgImage.width, sourceHeight: cgImage.height)
   }
 
-  public init(cgImage: CGImage, sourceWidth: Int, sourceHeight: Int, isFromCopy: Bool = false) {
+  public init(
+    cgImage: CGImage, sourceWidth: Int, sourceHeight: Int, isFromCopy: Bool = false, blurhash: String? = nil
+  ) {
     self.isFromCopy = isFromCopy
+    self.blurhash = blurhash
     self.cgImage = cgImage
     self.sourceWidth = sourceWidth
     self.sourceHeight = sourceHeight

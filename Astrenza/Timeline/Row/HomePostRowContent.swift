@@ -300,8 +300,7 @@ private struct HomeLinkCard: View {
     let layout = HomeTimelineSource.layout(of: post).link ?? .plain
     VStack(alignment: .leading, spacing: 0) {
       if case .large(let aspect, _, _) = layout, let image = post.resolved.linkPreview?.image {
-        HomeLinkPicture(
-          url: image, aspect: aspect, picturesReady: post.resolved.picturesReady, open: open)
+        HomeLinkPicture(url: image, aspect: aspect, post: post, open: open)
       }
       HStack(alignment: .top, spacing: 0) {
         Button(action: open) {
@@ -354,46 +353,6 @@ private struct HomeLinkCard: View {
           Text(verbatim: description).font(.footnote).foregroundStyle(.secondary).lineLimit(2)
             .fixedSize(horizontal: false, vertical: true)
         }
-      }
-    }
-  }
-}
-
-/// A link card's picture at the card's width and `aspect` (hundredths), cropped into that box; while it waits for a tap,
-/// a button over it loads it (R7), an overlay, so the box keeps its size.
-private struct HomeLinkPicture: View {
-  let url: String
-  let aspect: Int
-  /// See `HomeAvatarCircle.picturesReady`.
-  let picturesReady: Int
-  let open: () -> Void
-  @Environment(\.timelineRowActions) private var actions
-
-  var body: some View {
-    let display = ResolverDisplay.shared
-    let picture = display.image(url, .preview)
-    Button(action: open) {
-      Rectangle()
-        .fill(Color.gray.opacity(0.2))
-        .aspectRatio(CGFloat(aspect) / 100, contentMode: .fit)
-        .frame(maxWidth: .infinity)
-        .overlay {
-          if let picture { Image(decorative: picture.cgImage, scale: 1).resizable().scaledToFill() }
-        }
-        .clipped()
-        .contentShape(Rectangle())
-    }
-    .buttonStyle(.plain)
-    // The card's lines are the same button for VoiceOver.
-    .accessibilityHidden(true)
-    .overlay {
-      if display.waitsForTap(url, .preview), HomeTimelineSource.isLoadable(url) {
-        Button {
-          actions.perform(.load(.image(url, .preview)))
-        } label: {
-          Label("Load", systemImage: "arrow.down.circle").font(.footnote).lineLimit(1)
-        }
-        .buttonStyle(.bordered)
       }
     }
   }

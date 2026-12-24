@@ -30,7 +30,8 @@ public struct MediaServerEnvironment: Sendable {
     return MediaServerEnvironment(
       ask: { request, maximumSize throws(HTTPSLoadError) in
         try await loader.ask(
-          request.url, headers: request.headers, reading: MediaServerReply.headers, maximumSize: maximumSize)
+          request.url, headers: request.headers, json: request.body, reading: MediaServerReply.headers,
+          maximumSize: maximumSize)
       },
       unixNow: { Int64(Date().timeIntervalSince1970) },
       now: { Instant(milliseconds: Int64(ProcessInfo.processInfo.systemUptime * 1000)) })
@@ -72,6 +73,8 @@ final class MediaServerClient: Sendable {
     var last: (picture: MediaServerPicture, maximumSize: Int)?
     /// The pages it could not read, and until when it says the same again.
     var unread: [MediaServerPage: Instant] = [:]
+    /// Until when it is not asked about pictures ahead of them.
+    var noFactsUntil: Instant?
 
     mutating func cannotRead(_ page: MediaServerPage, for holds: Interval, now: Instant) {
       unread[page] = now + holds
@@ -174,6 +177,26 @@ final class MediaServerClient: Sendable {
 
   private func cannotRead(_ page: MediaServerPage, for holds: Interval) {
     state.withLock { $0.cannotRead(page, for: holds, now: environment.now()) }
+  }
+
+  /// What the server knows of pictures ahead of them: asked only while all is well with it. What goes wrong with this
+  /// question ends this question alone for a while; whether pictures come, they find out themselves.
+  func facts(of pictures: MediaServerPictures) async -> [String: PictureFacts] {
+    let mayAsk = state.withLock { $0.gate.isOpen && $0.noFactsUntil.map { environment.now() >= $0 } ?? true }
+    guard mayAsk else { return [:] }
+    let pause: Interval
+    // Fifty addresses come back with it, and JSON can take six characters for one.
+    switch await answer(maximumSize: 1 << 20, { .facts(of: pictures, signIn.server, signedBy: $0) }) {
+    case .success(let (resource, .fine)):
+      if let facts = pictures.facts(in: resource.body) { return facts }
+      pause = .hours(1)
+    // An older server, which cannot say.
+    case .success((_, .wrongRequest)): pause = .hours(1)
+    case .success((_, .limited(let wait))): pause = wait
+    default: pause = .minutes(1)
+    }
+    if !Task.isCancelled { state.withLock { $0.noFactsUntil = environment.now() + pause } }
+    return [:]
   }
 
   /// How much came through the server. Nil when it does not say; that says nothing about its pictures.

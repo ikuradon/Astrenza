@@ -96,19 +96,28 @@ final class HomeFeedMarks {
 @MainActor
 final class ResolversFeed: HomeResolverFeed {
   private let resolvers: Resolvers
-  /// Each input, and for a window the hints of its cards' notes.
-  private let continuation: AsyncStream<(ResolveScheduler.Input, [EventID: NoteHints]?)>.Continuation
+  /// What goes with a window: the hints of its cards' notes, and the pictures nobody said enough of.
+  private struct Window {
+    let noteHints: [EventID: NoteHints]
+    let unknownPictures: [String]
+  }
+
+  private let continuation: AsyncStream<(ResolveScheduler.Input, Window?)>.Continuation
   private let forwarding: Task<Void, Never>
   /// Reads the resolvers' results into the source.
   var results: Task<Void, Never>?
 
   init(_ resolvers: Resolvers) {
     self.resolvers = resolvers
-    let (stream, continuation) = AsyncStream.makeStream(of: (ResolveScheduler.Input, [EventID: NoteHints]?).self)
+    let (stream, continuation) = AsyncStream.makeStream(of: (ResolveScheduler.Input, Window?).self)
     self.continuation = continuation
     forwarding = Task {
-      for await (input, hints) in stream {
-        if let hints { await resolvers.send(input, noteHints: hints) } else { await resolvers.send(input) }
+      for await (input, window) in stream {
+        if let window {
+          await resolvers.send(input, noteHints: window.noteHints, unknownPictures: window.unknownPictures)
+        } else {
+          await resolvers.send(input)
+        }
       }
     }
   }
@@ -118,7 +127,11 @@ final class ResolversFeed: HomeResolverFeed {
   }
 
   func send(_ input: ResolveScheduler.Input, noteHints: [EventID: NoteHints]) {
-    continuation.yield((input, noteHints))
+    send(input, noteHints: noteHints, unknownPictures: [])
+  }
+
+  func send(_ input: ResolveScheduler.Input, noteHints: [EventID: NoteHints], unknownPictures: [String]) {
+    continuation.yield((input, Window(noteHints: noteHints, unknownPictures: unknownPictures)))
   }
 
   /// The run ended: no input goes out any more, and every job ends.

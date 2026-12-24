@@ -110,6 +110,25 @@ final class MediaServerUITests: XCTestCase {
     }
   }
 
+  /// The posts say nothing of their pictures, and none of them is there: the boxes have the shape and the blurred colours
+  /// that the server knew.
+  @MainActor
+  func testBoxesHaveTheirShapeBeforeThePictureIsThere() {
+    for look in Self.looks {
+      let app = launch("account-media-server-facts", look)
+      let box = app.buttons["row.media"].firstMatch
+      XCTAssertTrue(box.waitForExistence(timeout: 10))
+      let isWide = XCTNSPredicateExpectation(
+        predicate: NSPredicate { _, _ in abs(box.frame.width / box.frame.height - 16.0 / 9) < 0.05 }, object: nil)
+      XCTAssertEqual(XCTWaiter().wait(for: [isWide], timeout: 10), .completed, "\(box.frame)")
+      attach(app, "media-server-facts-\(look.name)")
+      let card = card(app, "The harbour at night")
+      for _ in 0..<4 where !(card.exists && card.isHittable) { app.swipeUp(velocity: .slow) }
+      XCTAssertTrue(card.exists)
+      attach(app, "media-server-facts-card-\(look.name)")
+    }
+  }
+
   /// The boxes offer their load, and Home says one line, which leads to the settings and can be put away.
   @MainActor
   func testAServerThatFailsIsSaidOnce() {

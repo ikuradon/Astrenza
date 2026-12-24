@@ -230,6 +230,9 @@ public final class ImageCache: Sendable {
     }
   }
 
+  /// Whether the picture at `url` is on the disk, in whatever size.
+  func isOnDevice(_ url: String) async -> Bool { await disk?.holds(url) ?? false }
+
   /// The picture at `url` for the full screen, from the original on the disk, its longer side at most
   /// `FullPictureDecoder.side` pixels. Nil when the disk has no original: nothing is downloaded. Whoever shows it holds
   /// it: one can be larger than every thumbnail in memory together.

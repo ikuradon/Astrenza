@@ -114,6 +114,25 @@ struct HomeLinkMemoryRelaunchTests {
     #expect(empty.known.isEmpty)
   }
 
+  /// What the picture server said of a picture is there at the next launch, and nobody is asked for it again. A
+  /// picture that then loads without a word of its blurhash does not take it away.
+  @Test func aRelaunchKnowsTheBlurhashOfAPicture() throws {
+    let clock = Clock()
+    let post = Fix.event(alice, 100, content: photo)
+    let size = try #require(PictureSize(width: 400, height: 300))
+    let facts = PictureFacts(size: size, blurhash: Blurhash("LEHV6nWB2yk8pyo0adR*.7kCMdnj"))
+    let links = memory(clock)
+    #expect(window(post, links).unknown == [photo])
+    links.record([.facts([photo: facts]), .pictureSize(photo, size)])
+    links.record([.preview(page, LinkPreview(title: "T", image: photo, imageSize: size, imageBlurhash: facts.blurhash))]
+    )
+    let next = try relaunched(links, clock)
+    #expect(next.known == links.known && next.known.last == .facts([photo: facts]))
+    let shown = window(post, next)
+    #expect(shown.unknown.isEmpty && shown.wanted.contains(.image(photo, .media)))
+    #expect(layout(makeSource([post], next).0, post)?.media == .single(aspect: 133))
+  }
+
   /// After a day a page on screen is read again: the card that shows stays, the next list has the new one.
   @Test func anOldPageIsReadAgainWithoutChangingItsCard() throws {
     let clock = Clock()
@@ -156,7 +175,9 @@ struct HomeLinkMemoryRelaunchTests {
   }
 
   /// What a list with `post` on screen asks its resolvers for.
-  private func wanted(_ post: Event, _ links: HomeLinkMemory) -> [ResolveJob] {
+  private func wanted(_ post: Event, _ links: HomeLinkMemory) -> [ResolveJob] { window(post, links).wanted }
+
+  private func window(_ post: Event, _ links: HomeLinkMemory) -> WindowFeed {
     let (source, recorder) = makeSource([post], links)
     let hold = FakeHold()
     hold.window = TimelineResolveWindow(visible: [HomeTimelineSource.rowID(post.id)], ahead: [])
@@ -164,15 +185,20 @@ struct HomeLinkMemoryRelaunchTests {
     let feed = WindowFeed()
     source.resolverFeed = feed
     recorder.tick(source)
-    return feed.wanted
+    return feed
   }
 }
 
 @MainActor
 private final class WindowFeed: HomeResolverFeed {
   var wanted: [ResolveJob] = []
+  var unknown: [String] = []
   func send(_ input: ResolveScheduler.Input) { send(input, noteHints: [:]) }
   func send(_ input: ResolveScheduler.Input, noteHints: [EventID: NoteHints]) {
     if case .window(let visible, let ahead) = input { wanted = visible + ahead }
+  }
+  func send(_ input: ResolveScheduler.Input, noteHints: [EventID: NoteHints], unknownPictures: [String]) {
+    unknown = unknownPictures
+    send(input, noteHints: noteHints)
   }
 }

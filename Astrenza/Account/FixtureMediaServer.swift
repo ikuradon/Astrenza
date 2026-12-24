@@ -27,6 +27,8 @@
       /// Knows everybody and hands over nothing until midnight: the day's amount is used up.
       case usedUp
       case silent
+      /// Knows what its pictures look like, and hands over none of them.
+      case slow
     }
 
     static let address = "pictures.example.com"
@@ -52,7 +54,13 @@
       MediaServerParts(
         signIns: signIns,
         environment: MediaServerEnvironment(
-          ask: { request, _ throws(HTTPSLoadError) in try self.answer(request) },
+          ask: { request, _ throws(HTTPSLoadError) in
+            if self.kind.withLock({ $0 == .slow }), request.url.lastPathComponent == "picture" {
+              try? await Task.sleep(for: .seconds(3_600))
+              throw .timedOut
+            }
+            return try self.answer(request)
+          },
           unixNow: { Int64(Date.now.timeIntervalSince1970) },
           now: { Instant(milliseconds: Int64(ProcessInfo.processInfo.systemUptime * 1000)) }),
         patience: patience)
@@ -69,25 +77,25 @@
       let grant = Self.event(request.headers["Nostr-Grant"])
       let person = grant?.pubkey ?? phone.pubkey
       asked.withLock { $0.append((address, person)) }
-      let isAllowed: Bool
-      switch kind {
-      case .silent: throw .timedOut
-      case .open, .own, .usedUp: isAllowed = true
-      case .accounts: isAllowed = grant != nil
-      case .list: isAllowed = false
-      }
+      if kind == .silent { throw .timedOut }
+      let isAllowed = kind != .list && (kind != .accounts || grant != nil)
       if call == "status" {
         let until = kind == .accounts && isAllowed ? #""2027-02-01T00:00:00Z""# : "null"
         return Self.json(
           """
           {"version":"1.0.0","person":"\(person.hex)","allowed":\(isAllowed),"until":\(until),
-          "can":["picture","preview","usage"]}
+          "can":["picture","preview","facts","usage"]}
           """)
       }
       guard isAllowed else { return Self.refusal(403, "not_allowed") }
       if call == "usage" { return Self.json(kind == .own ? Self.ownersUsage : Self.usage) }
       guard kind != .usedUp else { return Self.refusal(429, "limit", ["retry-after": "40000"]) }
-      return call == "preview" ? Self.json(Self.page(address)) : Self.copy(of: address)
+      switch call {
+      case "preview": return Self.json(Self.page(address))
+      // Only what it was asked for is read of it.
+      case "facts": return Self.json(FixtureTimeline.pictureFacts)
+      default: return Self.copy(of: address)
+      }
     }
 
     private static func page(_ address: String) -> String {
@@ -175,7 +183,8 @@
     /// `account-writer-media-server`: the server lets the account in once it signed in; `account-media-server`: one that
     /// only reads, on a server that does not know its phone; `account-media-server-mobile`: on mobile data, with a server
     /// that lets everybody in; `account-media-server-links`: there too, with the account's own server and posts with
-    /// links; `account-media-server-fails`: on mobile data with one that does not answer.
+    /// links; `account-media-server-facts`: pictures nothing was said of, still on their way from a server that knows
+    /// what they look like; `account-media-server-fails`: on mobile data with one that does not answer.
     init?(_ mode: String) {
       switch mode {
       case "account-writer-media-server": self.init(server: FixtureMediaServer(.accounts))
@@ -185,6 +194,9 @@
       case "account-media-server-links":
         self.init(server: FixtureMediaServer(.own), isConnected: true, isOnMobileData: true)
         posts = FixtureTimeline.linked + FixtureTimeline.picturedAuthors
+      case "account-media-server-facts":
+        self.init(server: FixtureMediaServer(.slow), isConnected: true)
+        posts = FixtureTimeline.unsaidPictures
       case "account-media-server-fails":
         self.init(
           server: FixtureMediaServer(.silent, patience: .seconds(1)), isConnected: true, isOnMobileData: true)

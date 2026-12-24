@@ -39,6 +39,27 @@ extension PublicHTTPSLoaderTests {
       ])
   }
 
+  /// What is sent goes to the server that was named, or nowhere, like the headers.
+  @Test func aQuestionInJSONIsPosted() async throws {
+    StubHTTPS.reset([
+      "media.example.com": .body(status: 200, headers: ["Content-Type": "application/json"], Data("[]".utf8)),
+      "moved.example.com": .redirect(to: "https://media.example.com/v1/facts"),
+    ])
+    let (loader, json) = (Self.loader(), Data(#"{"a":1}"#.utf8))
+    func ask(_ host: String) async throws -> HTTPSResource {
+      try await loader.ask(
+        try Self.url("https://\(host)/v1/facts"), headers: ["Authorization": "Nostr pass"], json: json, reading: [],
+        maximumSize: 1_024)
+    }
+    #expect(try await ask("media.example.com").body == Data("[]".utf8))
+    let request = try #require(StubHTTPS.requests.first)
+    #expect(request.httpMethod == "POST" && request.httpBodyStream.map(Self.read) == json)
+    #expect(request.value(forHTTPHeaderField: "Content-Type") == "application/json")
+    #expect(request.value(forHTTPHeaderField: "Authorization") == "Nostr pass")
+    await #expect(throws: HTTPSLoadError.redirectRefused) { _ = try await ask("moved.example.com") }
+    #expect(StubHTTPS.requests.compactMap(\.url?.host) == ["media.example.com", "moved.example.com"])
+  }
+
   /// Time for the body counts only once the answer began: a silent server is given up at the first limit, a slow line
   /// is not.
   @Test func aSlowAnswerHasMoreTimeThanNone() async throws {

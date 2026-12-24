@@ -102,7 +102,11 @@ struct MediaServerWireTests {
       #"{"title":" A\n title ","text":"T","site":"S","image":{"url":"https://a.example/i.jpg","width":1200,"height":630}}"#
     )
     #expect(whole?.title == "A title" && whole?.description == "T" && whole?.image == "https://a.example/i.jpg")
-    #expect(whole?.imageSize == PictureSize(width: 1_200, height: 630))
+    #expect(whole?.imageSize == PictureSize(width: 1_200, height: 630) && whole?.imageBlurhash == nil)
+    for (text, isOne) in [("LEHV6nWB2yk8pyo0adR*.7kCMdnj", true), ("no blurhash", false)] {
+      let blurred = card(#"{"title":"T","image":{"url":"https://a.example/i.jpg","blurhash":"\#(text)"}}"#)
+      #expect((blurred?.imageBlurhash != nil) == isOne && blurred?.image != nil)
+    }
     #expect(card(#"{"title":"\#(String(repeating: "a", count: 5_000))"}"#)?.title?.count == 300)
     for image in [
       #""http://a.example/i.jpg""#, #""/i.jpg""#, #""https://a.example/\#(String(repeating: "i", count: 2_048))""#,
@@ -121,6 +125,38 @@ struct MediaServerWireTests {
     }
     #expect(said(#"{"status":"failed","keep":-5}"#)?.holds == .seconds(30))
     #expect(said(#"{"status":"failed","keep":999999999}"#)?.holds == .hours(24))
+    #expect(said("<html>") == nil && said("{}") == nil)
+  }
+
+  /// Fifty at most, and none the server never fetches. What it says of one it was not asked about, or without a size,
+  /// is nothing.
+  @Test func manyPicturesAreAskedAboutInOneQuestion() throws {
+    let server = try #require(MediaServerAddress("media.example.com"))
+    let (first, second) = ("https://pics.example/a.jpg?w=1&h=2", "https://pics.example/b.png")
+    let pictures = try #require(
+      MediaServerPictures(addresses: ["https://pics.example:8443/x.jpg", first, second]))
+    let request = try #require(MediaServerRequest.facts(of: pictures, server, signedBy: ["X": "y"]))
+    #expect(request.url.absoluteString == "https://media.example.com/v1/facts" && request.headers == ["X": "y"])
+    #expect(
+      request.body.flatMap { String(bytes: $0, encoding: .utf8) }
+        == #"{"pictures":["\#(first)","\#(second)"],"wait_ms":300}"#)
+    #expect(MediaServerPictures(addresses: ["https://pics.example:8443/x.jpg"]) == nil)
+    let many = MediaServerPictures(addresses: (0..<60).map { "https://pics.example/\($0).jpg" })
+    #expect(many?.addresses.count == 50)
+
+    func said(_ json: String) -> [String: PictureFacts]? { pictures.facts(in: Data(json.utf8)) }
+    let (hash, wide) = ("LEHV6nWB2yk8pyo0adR*.7kCMdnj", try #require(PictureSize(width: 4_032, height: 3_024)))
+    // As the server writes it: an ampersand is escaped, and a blurhash it could not make is empty.
+    let answer =
+      #"{"pictures":{"https://pics.example/a.jpg?w=1\u0026h=2":{"width":4032,"height":3024,"blurhash":"\#(hash)"},"#
+      + #""\#(second)":{"width":4032,"height":3024,"blurhash":""},"https://pics.example/c":{"width":1,"height":1}}}"#
+    #expect(
+      said(answer) == [
+        first: PictureFacts(size: wide, blurhash: Blurhash(hash)), second: PictureFacts(size: wide),
+      ])
+    for fact in [#"{"width":0,"height":5}"#, #"{"width":-3,"height":5}"#, #"{"blurhash":"\#(hash)"}"#] {
+      #expect(said(#"{"pictures":{"\#(second)":\#(fact)}}"#) == [:], "\(fact)")
+    }
     #expect(said("<html>") == nil && said("{}") == nil)
   }
 

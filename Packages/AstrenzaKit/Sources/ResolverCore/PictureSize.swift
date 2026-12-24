@@ -1,3 +1,16 @@
+/// What a picture's box can use before the picture is there: from the picture as it loaded before, or from the user's
+/// picture server, which nobody has to believe more than a page.
+public struct PictureFacts: Hashable, Sendable {
+  public let size: PictureSize
+  /// What the box draws until the picture is there.
+  public let blurhash: Blurhash?
+
+  public init(size: PictureSize, blurhash: Blurhash? = nil) {
+    self.size = size
+    self.blurhash = blurhash
+  }
+}
+
 /// A picture's size in pixels, as a page states it or as its decoded picture has it. Both sides are within `sides`.
 public struct PictureSize: Hashable, Sendable {
   public let width: Int

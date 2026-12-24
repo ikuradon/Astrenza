@@ -26,6 +26,8 @@ public struct MediaServerAddress: Hashable, Sendable {
 
   var usage: URL? { URL(string: "https://\(name)/v1/usage") }
 
+  var facts: URL? { URL(string: "https://\(name)/v1/facts") }
+
   func picture(_ request: MediaServerPicture) -> URL? {
     guard let address = Self.escaped(request.address) else { return nil }
     let (fit, side, strength) = (request.fit.rawValue, request.side, request.strength.rawValue)
@@ -103,6 +105,14 @@ public struct MediaServerPage: Hashable, Sendable {
 public struct MediaServerRequest: Sendable {
   public let url: URL
   public let headers: [String: String]
+  /// JSON to post; nil: it is a GET.
+  public let body: Data?
+
+  init(url: URL, headers: [String: String], body: Data? = nil) {
+    self.url = url
+    self.headers = headers
+    self.body = body
+  }
 
   public static func status(_ server: MediaServerAddress, signedBy headers: [String: String]) -> MediaServerRequest? {
     server.status.map { MediaServerRequest(url: $0, headers: headers) }
@@ -126,6 +136,12 @@ public struct MediaServerRequest: Sendable {
 
   public static func usage(_ server: MediaServerAddress, signedBy headers: [String: String]) -> MediaServerRequest? {
     server.usage.map { MediaServerRequest(url: $0, headers: headers) }
+  }
+
+  public static func facts(
+    of pictures: MediaServerPictures, _ server: MediaServerAddress, signedBy headers: [String: String]
+  ) -> MediaServerRequest? {
+    server.facts.map { MediaServerRequest(url: $0, headers: headers, body: pictures.question) }
   }
 }
 

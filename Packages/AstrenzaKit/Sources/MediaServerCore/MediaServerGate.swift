@@ -37,6 +37,9 @@ public struct MediaServerGate: Sendable {
 
   public init() {}
 
+  /// All is well with the server, or it was not asked yet. What is only nice to have is asked for then alone.
+  public var isOpen: Bool { closedUntil == nil }
+
   /// Whether one more request may go out; it is taken as sent. After a pause only one goes, and the others do without
   /// the server until that one was answered. `insists`: the user tapped this very picture and there is no other way.
   public mutating func mayAsk(now: Instant, insists: Bool = false) -> Bool {

@@ -20,6 +20,8 @@ struct HomeMediaView: View {
   @Environment(\.timelineRowActions) private var actions
 
   static let cornerRadius: CGFloat = 8
+  /// Under a load button's white label, as the badges: it lies on any colours a blurhash has.
+  static let buttonTint = Color(white: 0.15).opacity(0.75)
 
   var body: some View {
     if let layout = layout ?? HomeTimelineSource.layout(of: post).media {
@@ -32,8 +34,8 @@ struct HomeMediaView: View {
         ForEach(Array(shown.enumerated()), id: \.offset) { index, item in
           let more = index == shown.count - 1 ? HomeMediaGeometry.hiddenCount(media.count) : 0
           let tile = HomeMediaTile(
-            item: item, picture: item.isVideo ? nil : display.image(item.url, use),
-            size: item.size ?? (media.count == 1 ? post.resolved.mediaSize : nil),
+            item: item, picture: item.isVideo ? nil : display.image(item.url, use), blurhash: post.blurhash(of: item),
+            size: post.pictureSize(of: item),
             more: more,
             tall: media.count == 1 && HomeMediaLayout.isTall(post.singlePictureSize),
             cornerRadius: media.count == 1 ? Self.cornerRadius : 0)
@@ -64,8 +66,7 @@ struct HomeMediaView: View {
           } label: {
             Label("Load", systemImage: "arrow.down.circle").font(.footnote).lineLimit(1)
           }
-          // White on dark, as the badges: it lies on any colours a blurhash has.
-          .buttonStyle(.borderedProminent).tint(Color(white: 0.15).opacity(0.75))
+          .buttonStyle(.borderedProminent).tint(Self.buttonTint)
         }
       }
     }
@@ -79,7 +80,7 @@ struct HomeMediaView: View {
 private struct HomeMediaTile: View {
   let item: HomeMedia
   let picture: DecodedImage?
-  /// The picture's, as far as it is known before it is there.
+  let blurhash: Blurhash?
   let size: PictureSize?
   /// Items not shown, counted on this tile (zero: none).
   let more: Int
@@ -97,14 +98,8 @@ private struct HomeMediaTile: View {
           } else {
             Image(decorative: picture.cgImage, scale: 1).resizable().scaledToFill()
           }
-        } else if let blurred = item.blurhash.flatMap(HomeMediaBlur.shared.placeholder) {
-          let blurred = Image(decorative: blurred, scale: 1).resizable().interpolation(.high)
-          // Cropped as the picture will be; not known, it fills the box.
-          if let size {
-            blurred.aspectRatio(min(max(CGFloat(size.width) / CGFloat(size.height), 0.1), 10), contentMode: .fill)
-          } else {
-            blurred
-          }
+        } else {
+          HomeBlurredPicture(blurhash: blurhash, size: size)
         }
       }
       .clipped()
@@ -128,6 +123,24 @@ private struct HomeMediaTile: View {
         if tall { HomeMediaBadge(text: "tall") }
       }
       .clipShape(RoundedRectangle(cornerRadius: cornerRadius))
+  }
+}
+
+/// A picture that is not there yet, blurred, as far as anybody said how it looks. It is cropped as the picture will be
+/// when its size is known, else it fills the box.
+struct HomeBlurredPicture: View {
+  let blurhash: Blurhash?
+  let size: PictureSize?
+
+  var body: some View {
+    if let blurred = blurhash.flatMap(HomeMediaBlur.shared.placeholder) {
+      let blurred = Image(decorative: blurred, scale: 1).resizable().interpolation(.high)
+      if let size {
+        blurred.aspectRatio(min(max(CGFloat(size.width) / CGFloat(size.height), 0.1), 10), contentMode: .fill)
+      } else {
+        blurred
+      }
+    }
   }
 }
 
