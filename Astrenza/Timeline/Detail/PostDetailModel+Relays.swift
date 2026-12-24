@@ -70,12 +70,16 @@ extension PostDetailModel {
     }
   }
 
-  /// Asks for the newest replies, while the screen is open. A query ends once it is answered, so it is asked again and
+  /// Asks for the newest replies and reactions, while the screen is open. A query ends once it is answered, so it is asked again and
   /// again; nothing in the query layer stays open for one screen.
   func askForNews() {
     let now = Self.second
     guard !isMobileData, !isPaused, knownUntil > 0, .seconds(now - lastAsked) >= newsInterval else { return }
-    if handle(.news(since: knownUntil - Self.newsSlack)) { lastAsked = now }
+    guard handle(.news(since: knownUntil - Self.newsSlack)) else { return }
+    lastAsked = now
+    guard let sync, reactionsKnownUntil > 0 else { return }
+    let since = reactionsKnownUntil - Self.newsSlack
+    start { await self.askForReactions(on: sync, since: since) }
   }
 
   /// Until the relays asked for the replies to the post, and to the start of its conversation, answered or gave up.
@@ -97,11 +101,7 @@ extension PostDetailModel {
   private func completed(_ question: ConversationWalk.Question, on sync: any AccountSync) async -> QuerySpec {
     var spec = question.spec
     guard !isMobileData else { return spec }
-    if question.isTop {
-      let tops = (spec.tags["e"] ?? []).compactMap(EventID.init(hex:))
-      let seen = (try? await feed?.relays(seen: tops)) ?? []
-      spec.hints = seen + ((hints?.explicit ?? []) + source.namedRelays).map { RelayURL($0) }
-    }
+    if question.isTop { spec.hints = await places(of: (spec.tags["e"] ?? []).compactMap(EventID.init(hex:))) }
     let unknown = spec.others.filter { learned.insert($0).inserted }
     guard !unknown.isEmpty else { return spec }
     let known = await readable(unknown)
@@ -114,6 +114,14 @@ extension PostDetailModel {
       group.cancelAll()
     }
     return spec
+  }
+
+  /// Where these posts of the conversation were seen, and what the opened one's tags or the link to it name; on mobile
+  /// data only the usual relays are asked.
+  func places(of posts: [EventID]) async -> [RelayURL] {
+    guard !isMobileData else { return [] }
+    let seen = (try? await feed?.relays(seen: posts)) ?? []
+    return seen + ((hints?.explicit ?? []) + source.namedRelays).map { RelayURL($0) }
   }
 
   private static func relayListsSpec(of people: [PublicKey]) -> QuerySpec {

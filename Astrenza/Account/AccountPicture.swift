@@ -28,12 +28,12 @@ final class AccountPictures {
 
   /// Each on its own: a host that does not answer holds no other picture back. `route`: the one of the account whose
   /// screen shows them, or whose they are.
-  func load(_ urls: [String], by route: PictureRoute?, mayDownload: Bool) {
+  func load(_ urls: [String], as use: ImageUse = .avatar, by route: PictureRoute?, mayDownload: Bool) {
     let images = ResolverDisplay.shared.images ?? .app
     for url in urls where loaded[url] == nil && loading.insert(url).inserted {
       Task {
-        if await images.loadOutcome(url, .avatar, by: route, mayDownload: mayDownload) == .ready {
-          loaded[url] = images.image(url, .avatar)
+        if await images.loadOutcome(url, use, by: route, mayDownload: mayDownload) == .ready {
+          loaded[url] = images.image(url, use)
         }
         loading.remove(url)
       }

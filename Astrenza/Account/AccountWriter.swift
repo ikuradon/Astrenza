@@ -40,6 +40,10 @@ final class AccountWriter {
   var zapping: ZapSubject?
   /// The model of the sheet that is open, until it has closed.
   @ObservationIgnored weak var zapSheet: ZapModel?
+  /// The sheet with the reactions to a post: to choose an emoji for it, or who reacted.
+  var reacting: ReactionSheet? { didSet { if reacting != nil { isReactionSheetOpen = true } } }
+  /// Until it has closed.
+  @ObservationIgnored private var isReactionSheetOpen = false
   /// What the share sheet is open for.
   var sharing: SharedAddress?
   /// The account's posts no relay took, or not yet, by id: only those a row or a list has something to say about.
@@ -53,13 +57,15 @@ final class AccountWriter {
   @ObservationIgnored let remote: RemoteSignerModel
   /// The account's wallet, and the payments it was asked for.
   @ObservationIgnored let wallet: WalletModel
+  /// The account's custom emoji.
+  @ObservationIgnored private(set) lazy var emoji = AccountEmoji(writer: self)
   @ObservationIgnored let backend: any AccountBackend
   @ObservationIgnored private(set) var sync: (any AccountSync)?
   @ObservationIgnored private let now: () -> Int64
   /// The time a preview server compares a permission with.
   @ObservationIgnored var clock: () -> Int64 = { Int64(Date.now.timeIntervalSince1970) }
-  /// Posts with a tap being carried out: a second one meanwhile does nothing, or a quick double tap would send two.
-  @ObservationIgnored private var busy: Set<EventID> = []
+  /// The taps on posts being carried out: the same one meanwhile does nothing, or a quick double tap would send two.
+  @ObservationIgnored private var busy: Set<PostTap> = []
   /// Lets go of what was read with the key before it is deleted (`MessagesModel.close`).
   @ObservationIgnored var keyGoes: (@MainActor () async -> Void)?
   /// What `finishTaps` waits for.
@@ -153,24 +159,26 @@ final class AccountWriter {
 
   // MARK: - Taps on a post
 
-  /// The heart: reacts, or takes every reaction of the account to the post back.
-  func toggleReaction(to post: EventID) async {
-    await tap(post, confirmed: false) { [self] () async throws(WriteProblem) in
-      let isReacted = activity.isReacted(post)
-      activity.expect(.reacted(!isReacted), of: post)
-      if isReacted { return try await takeBack(activity.reactions(to: post)) }
+  /// The heart, and an emoji under an opened post: reacts with it, or takes the account's reactions with it back and
+  /// leaves those with another.
+  func toggleReaction(to post: EventID, with emoji: ReactionEmoji = .heart) async {
+    let mark = OwnActivity.Mark.reaction(emoji)
+    await tap(post, mark, confirmed: false) { [self] () async throws(WriteProblem) in
+      let isReacted = activity.emoji(on: post).contains(emoji)
+      activity.expect(mark, !isReacted, on: post)
+      if isReacted { return try await takeBack(activity.events(for: mark, on: post)) }
       let event = try await stored(post)
       let hint = await sync?.relayHint(for: event.pubkey)
       try await publish { createdAt throws(ComposeRefusal) in
-        .reaction(to: event, seenOn: hint, createdAt: createdAt)
+        .reaction(to: event, with: emoji, seenOn: hint, createdAt: createdAt)
       }
     }
   }
 
   func repost(_ post: EventID) async {
-    await tap(post) { [self] () async throws(WriteProblem) in
+    await tap(post, .repost) { [self] () async throws(WriteProblem) in
       guard !activity.isReposted(post) else { return }
-      activity.expect(.reposted(true), of: post)
+      activity.expect(.repost, true, on: post)
       let event = try await stored(post)
       let hint = await sync?.relayHint(for: event.pubkey)
       try await publish { createdAt throws(ComposeRefusal) in
@@ -180,9 +188,9 @@ final class AccountWriter {
   }
 
   func undoRepost(of post: EventID) async {
-    await tap(post) { [self] () async throws(WriteProblem) in
-      activity.expect(.reposted(false), of: post)
-      try await takeBack(activity.reposts(of: post))
+    await tap(post, .repost) { [self] () async throws(WriteProblem) in
+      activity.expect(.repost, false, on: post)
+      try await takeBack(activity.events(for: .repost, on: post))
     }
   }
 
@@ -250,8 +258,9 @@ final class AccountWriter {
 
   // MARK: - Signing and handing over
 
-  /// The composer, the profile's editor, the zap sheet or the share sheet closed.
+  /// The composer, the profile's editor, the zap sheet, the share sheet or one with reactions closed.
   func sheetClosed() {
+    isReactionSheetOpen = false
     if let laterProblem { problem = laterProblem }
     laterProblem = nil
   }
@@ -260,23 +269,26 @@ final class AccountWriter {
   var untold: WriteProblem? { problem ?? laterProblem }
 
   func tell(_ new: WriteProblem) {
-    let isSheetOpen = composing != nil || sharing != nil || zapping != nil || zapSheet != nil || isEditingProfile
+    let isSheetOpen =
+      composing != nil || sharing != nil || zapping != nil || zapSheet != nil || isReactionSheetOpen || isEditingProfile
     if isSheetOpen { laterProblem = new } else { problem = new }
   }
 
-  /// `confirmed`: the user answered a question for it, so it is never dropped without a word while an earlier tap on the
-  /// post is still being carried out. A second tap on the heart is.
+  /// `mark`: what the tap gives the post or takes back. `confirmed`: the user answered a question for it, so it is never
+  /// dropped without a word while an earlier one is still being carried out. A second tap on the heart is.
   private func tap(
-    _ post: EventID, confirmed: Bool = true, _ work: () async throws(WriteProblem) -> Void
+    _ post: EventID, _ mark: OwnActivity.Mark? = nil, confirmed: Bool = true,
+    _ work: () async throws(WriteProblem) -> Void
   ) async {
     guard canWrite else { return tell(.readOnly) }
-    guard busy.insert(post).inserted else {
+    let tap = PostTap(post: post, mark: mark)
+    guard busy.insert(tap).inserted else {
       if confirmed { tell(.notReady) }
       return
     }
     defer {
-      busy.remove(post)
-      activity.settle(post)
+      busy.remove(tap)
+      if let mark { activity.settle(mark, on: post) }
     }
     await carryOut(work)
   }
@@ -344,6 +356,12 @@ final class AccountWriter {
     // Before the store's own word of it arrives, so the button the user tapped changes at once.
     activity.apply([event])
   }
+}
+
+/// A tap on a post that is being carried out; without a mark: the post is being deleted.
+private struct PostTap: Hashable {
+  let post: EventID
+  let mark: OwnActivity.Mark?
 }
 
 /// Something no relay took.

@@ -80,14 +80,21 @@ public struct ZapTotal: Hashable, Sendable {
   /// In millisatoshis.
   public private(set) var amount: Int64 = 0
   public private(set) var count = 0
+  /// Who sent it, and how much of it.
+  public private(set) var senders: [PublicKey: Int64] = [:]
 
   public init(_ receipts: [ZapReceipt]) {
     var seen: Set<String> = []
     for receipt in receipts where seen.insert(receipt.paymentHash).inserted {
-      let (sum, overflow) = amount.addingReportingOverflow(receipt.amount)
-      amount = overflow ? .max : sum
+      amount = Self.sum(amount, receipt.amount)
+      senders[receipt.sender] = Self.sum(senders[receipt.sender, default: 0], receipt.amount)
       count += 1
     }
+  }
+
+  private static func sum(_ one: Int64, _ other: Int64) -> Int64 {
+    let (sum, overflow) = one.addingReportingOverflow(other)
+    return overflow ? .max : sum
   }
 
   public var satoshis: Int64 { amount / 1_000 }

@@ -57,12 +57,12 @@
       await keep(picture, for: url)
     }
 
-    @MainActor private static func keep(_ picture: DecodedImage, for url: String) {
+    @MainActor static func keep(_ picture: DecodedImage, for url: String, as uses: [ImageUse] = [.media, .mediaCell]) {
       let images =
         ResolverDisplay.shared.images
         ?? ImageCache(pixelSizes: ImageCache.appPixelSizes, directory: nil) { (_, _) -> Data? in nil }
       ResolverDisplay.shared.images = images
-      for use in [.media, .mediaCell] as [ImageUse] { images.keep(picture, for: url, use) }
+      for use in uses { images.keep(picture, for: url, use) }
     }
 
     /// The lists show the picture of that number for `url`, as if it had been loaded.

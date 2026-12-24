@@ -1,31 +1,32 @@
+import HomeTimeline
 import NostrKit
 import Observation
 import StoreCore
 
-/// `OwnActivity` for the action buttons of the rows: a view that reads `isReacted` or `isReposted` is drawn again only
-/// when the answer for its own post changes. Each post asked about has its own observed marks, because an observed
-/// dictionary would draw every row of the list again at each tap.
+/// `OwnActivity` for the action buttons of the rows and the reactions under an opened post: a view that reads one of its
+/// answers is drawn again only when that answer for its own post changes. Each post asked about has its own observed
+/// marks, because an observed dictionary would draw every row of the list again at each tap.
 @MainActor @Observable
 public final class OwnActivityModel {
   @MainActor @Observable
   final class Marks {
+    fileprivate(set) var emoji: [ReactionEmoji]
+    /// The heart is one of them: apart, so that another emoji draws no row again.
     fileprivate(set) var reacted: Bool
     fileprivate(set) var reposted: Bool
 
-    init(reacted: Bool, reposted: Bool) {
-      self.reacted = reacted
-      self.reposted = reposted
-    }
+    fileprivate init(_ shown: Shown) { (emoji, reacted, reposted) = (shown.emoji, shown.reacted, shown.reposted) }
   }
 
-  /// What a tap on a post asks for, shown from the tap on (`expect`).
-  public enum Expectation: Hashable, Sendable {
-    case reacted(Bool)
-    case reposted(Bool)
+  fileprivate struct Shown {
+    var emoji: [ReactionEmoji]
+    var reposted: Bool
+    var reacted: Bool { emoji.contains(.heart) }
   }
 
   @ObservationIgnored private var activity: OwnActivity
-  @ObservationIgnored private var expected: [EventID: Expectation] = [:]
+  /// What taps ask for, shown from the tap on (`expect`): whether the post has the mark.
+  @ObservationIgnored private var expected: [EventID: [OwnActivity.Mark: Bool]] = [:]
   @ObservationIgnored private var marks: [EventID: Marks] = [:]
 
   /// The people the account follows, by its newest stored list.
@@ -37,27 +38,32 @@ public final class OwnActivityModel {
 
   public var account: PublicKey { activity.account }
 
-  /// Whether the account's heart on the post is filled.
+  /// Whether the account's heart on the post is filled: another emoji does not fill it.
   public func isReacted(_ post: EventID) -> Bool { marks(of: post).reacted }
+
+  /// The emoji the account reacted to the post with.
+  public func emoji(on post: EventID) -> [ReactionEmoji] { marks(of: post).emoji }
 
   /// Whether the account reposted the post.
   public func isReposted(_ post: EventID) -> Bool { marks(of: post).reposted }
 
-  /// The account's reactions a deletion names to take the heart back. Not observed: read at the tap.
-  public func reactions(to post: EventID) -> [EventID] { activity.reactions(to: post) }
+  /// The account's events a deletion names to take the mark back. Not observed: read at the tap.
+  public func events(for mark: OwnActivity.Mark, on post: EventID) -> [EventID] { activity.events(for: mark, on: post) }
 
-  /// The account's reposts a deletion names to take the repost back. Not observed: read at the tap.
-  public func reposts(of post: EventID) -> [EventID] { activity.reposts(of: post) }
+  /// The emoji the account reacted with last. Not observed: read when the sheet to choose one opens.
+  public func lastEmoji(_ most: Int) -> [ReactionEmoji] { activity.lastEmoji(most) }
 
   /// The button shows what the tap asked for at once, before the event is signed and stored, until `settle`.
-  public func expect(_ expectation: Expectation, of post: EventID) {
-    expected[post] = expectation
+  public func expect(_ mark: OwnActivity.Mark, _ isSet: Bool, on post: EventID) {
+    expected[post, default: [:]][mark] = isSet
     refresh([post])
   }
 
   /// The tap was carried out or failed: the button shows what the account's events say again.
-  public func settle(_ post: EventID) {
-    if expected.removeValue(forKey: post) != nil { refresh([post]) }
+  public func settle(_ mark: OwnActivity.Mark, on post: EventID) {
+    guard expected[post]?.removeValue(forKey: mark) != nil else { return }
+    if expected[post]?.isEmpty == true { expected[post] = nil }
+    refresh([post])
   }
 
   /// Applies events of the account that are stored, or about to be; the same event may come again from the store.
@@ -91,19 +97,25 @@ public final class OwnActivityModel {
 
   private func marks(of post: EventID) -> Marks {
     if let known = marks[post] { return known }
-    let (reacted, reposted) = shown(post)
-    let new = Marks(reacted: reacted, reposted: reposted)
+    let new = Marks(shown(post))
     marks[post] = new
     return new
   }
 
-  private func shown(_ post: EventID) -> (reacted: Bool, reposted: Bool) {
-    let (reacted, reposted) = (activity.isReacted(post), activity.isReposted(post))
-    return switch expected[post] {
-    case .reacted(let expected): (expected, reposted)
-    case .reposted(let expected): (reacted, expected)
-    case nil: (reacted, reposted)
+  private func shown(_ post: EventID) -> Shown {
+    var shown = Shown(emoji: activity.emoji(on: post), reposted: !activity.events(for: .repost, on: post).isEmpty)
+    for (mark, isSet) in expected[post] ?? [:] {
+      switch mark {
+      case .repost: shown.reposted = isSet
+      case .reaction(let emoji):
+        if !isSet {
+          shown.emoji.removeAll { $0 == emoji }
+        } else if !shown.emoji.contains(emoji) {
+          shown.emoji.append(emoji)
+        }
+      }
     }
+    return shown
   }
 
   private func refreshFollows() {
@@ -115,9 +127,10 @@ public final class OwnActivityModel {
   private func refresh(_ posts: some Sequence<EventID>) {
     for post in posts {
       guard let marks = marks[post] else { continue }
-      let (reacted, reposted) = shown(post)
-      if marks.reacted != reacted { marks.reacted = reacted }
-      if marks.reposted != reposted { marks.reposted = reposted }
+      let shown = shown(post)
+      if marks.emoji != shown.emoji { marks.emoji = shown.emoji }
+      if marks.reacted != shown.reacted { marks.reacted = shown.reacted }
+      if marks.reposted != shown.reposted { marks.reposted = shown.reposted }
     }
   }
 }

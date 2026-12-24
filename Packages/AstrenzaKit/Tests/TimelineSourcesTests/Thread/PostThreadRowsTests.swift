@@ -113,14 +113,14 @@ struct PostThreadRowsTests {
     let gone = note(200, to: opened)
     let (nested, other) = (note(300, to: gone, root: opened), note(250, to: opened))
     let detail = try await Detail(opened, [nested, other])
-    #expect(detail.rows.rowIDs.dropFirst(2).dropLast() == [row(other), row(gone), row(nested)])
+    #expect(detail.rows.rowIDs.dropFirst(3).dropLast() == [row(other), row(gone), row(nested)])
     detail.hold.decelerating = true
     try await detail.take([gone])
     #expect(detail.batches.count == 1 && detail.rows.hasUnappliedChanges)
     detail.hold.decelerating = false
     detail.rows.tick(now: 2)
     let batch = try #require(detail.batches.last)
-    #expect(batch.rowIDs.dropFirst(2).dropLast() == [row(gone), row(nested), row(other)])
+    #expect(batch.rowIDs.dropFirst(3).dropLast() == [row(gone), row(nested), row(other)])
     #expect(Set(batch.insertedIDs) == Set(batch.removedIDs) && !batch.insertedIDs.isEmpty)
     detail.rows.tick(now: 3)
     #expect(detail.batches.count == 2, "a frame without a change sends nothing")

@@ -10,6 +10,10 @@ collection view. The long press is the collection view's own menu
 (`collectionView(_:contextMenuConfigurationForItemsAt:point:)`), also in a post's detail, which has no swipes; the lists
 SwiftUI draws (`ListedPost`) use its `.contextMenu`. Both show the same items (`PostMenuItem`).
 
+On the reactions under an opened post the same long press shows who it was, for the chip under the finger
+(`reactionMenu`). A view behind each chip, which takes no touch, says where the chip is. A menu and not the whole list at
+once: when the delegate returns none, nothing cancels the chip's button, and the finger that lifts would react.
+
 Before this the lists had none (decision 0001: a recognizer can hold the list's pan back, which looks like a late pan
 begin). What keeps that true:
 

@@ -12,8 +12,19 @@ public final class PostThreadSource: PostRowsSource {
   public private(set) var thread: PostThread?
   @ObservationIgnored private var read: PostThreadRead?
   @ObservationIgnored private var lookups: [EventID: PostThread.Missing] = [:]
+  /// What people did with the opened post.
+  public let reactions: PostReactionsSource
   /// The people drawn, the authors and those a text or a reply line names: a newer profile of one changes a row.
   @ObservationIgnored private var people: Set<PublicKey> = []
+
+  /// `own`: what the account did, which shows among the reactions.
+  public init(
+    links: HomeLinkMemory? = nil, mutes: MuteRules = .none, own: OwnActivityModel? = nil,
+    pictureReady: @escaping (String, ImageUse) -> Bool = { _, _ in false }
+  ) {
+    reactions = PostReactionsSource(own: own)
+    super.init(links: links, mutes: mutes, pictureReady: pictureReady)
+  }
 
   override func prepare(_ materializer: inout HomeMaterializer) {
     // A conversation keeps the place of a muted note: what answers it stands below it.
@@ -46,6 +57,51 @@ public final class PostThreadSource: PostRowsSource {
       opened: post(thread.opened.id), start: thread.start.map(post),
       replies: thread.replies.lazy.map(\.id).filter { read.notes[$0] != nil }.map(post), isCut: thread.isCut,
       missing: thread.wantedInOrder)
+  }
+
+  // MARK: The people who reacted
+
+  /// The stored profile of somebody the list of them or a menu shows; `reactions.peopleReady` counts what comes.
+  public func profile(of person: PublicKey) -> HomeProfile? { materializer.profile(person) }
+
+  public func appeared(person: PublicKey) {
+    reactions.appeared(person)
+    windowChanged()
+  }
+
+  public func disappeared(person: PublicKey) {
+    reactions.disappeared(person)
+    windowChanged()
+  }
+
+  /// Profiles read for them.
+  public func take(profiles: [Event]) {
+    guard !profiles.isEmpty else { return }
+    _ = materializer.ingest([], context: profiles)
+    reactions.peopleCame()
+    windowChanged()
+  }
+
+  /// Those of a batch the store inserted that are waited for.
+  public func takeProfiles(in batch: [Event]) {
+    take(profiles: batch.filter { $0.kind == 0 && reactions.shows($0.pubkey) })
+  }
+
+  override var otherJobs: [ResolveJob] {
+    guard let thread else { return [] }
+    return reactions.jobs(on: thread.opened.id, profile: materializer.profile, ready: pictureReady)
+  }
+
+  override public func receive(resolved results: [ResolveResult]) {
+    if let thread { reactions.receive(results, on: thread.opened.id, profile: materializer.profile) }
+    super.receive(resolved: results)
+  }
+
+  /// What the reactions need may have changed.
+  public func take(_ read: PostReactionsRead) {
+    reactions.take(read)
+    take(profiles: read.profiles)
+    windowChanged()
   }
 
   // MARK: The store

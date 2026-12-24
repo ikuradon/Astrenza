@@ -26,6 +26,8 @@ struct PostThreadRowView: View {
             if isReply { PostThreadLine(above: true, below: false).padding(.leading, 16) }
           }
       }
+    case .reactions(let reactions):
+      PostReactionsRow(reactions: reactions)
     case .replies(let replies):
       PostRepliesHeader(replies: replies)
     case .reply(let place):

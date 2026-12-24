@@ -189,12 +189,13 @@ final class AccountSession {
   }
 
   /// Nothing else asks for the mute list (NIP-51, kind 10000), the relays the account searches on (kind 10007), the relays
-  /// for messages (kind 10050) and the picture servers (kind 10063). The store keeps the newest of each, whatever a relay
+  /// for messages (kind 10050), the picture servers (kind 10063) and its emoji (kind 10030). The store keeps the newest of each, whatever a relay
   /// sends.
   private func askForOwnLists(isPull: Bool = false) {
     let sync = sync
     let kinds = [
       MuteItem.listKind, RelayLists.searchListKind, RelayLists.messageRelayKind, PictureServer.listKind,
+      EmojiLists.listKind,
     ]
     let spec = QuerySpec(authors: [account], kinds: kinds, pages: 1, recordsCoverage: false)
     ownListsQuery?.cancel()

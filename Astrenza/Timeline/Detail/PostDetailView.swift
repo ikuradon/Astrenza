@@ -28,6 +28,7 @@ struct PostDetailView: View {
         if id != source.thread?.opened.id { openNote.handler(id) }
       }
     )
+    .presentsReactions(of: model.source)
     .navigationTitle("Post")
     .navigationBarTitleDisplayMode(.inline)
     .onAppear { model.appeared() }

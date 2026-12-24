@@ -18,15 +18,16 @@ public final class PostThreadRows: TimelineSource {
   @ObservationIgnored private var rows: [TimelineRowID: TimelineRowModel] = [:]
   @ObservationIgnored private let source: PostThreadSource
   @ObservationIgnored private let host: HomeSourceHost
-  /// What asking the relays is doing, and the post's zaps.
+  /// What asking the relays for replies is doing.
   public var status = ConversationWalk.Status.looking
-  public var satoshis: Int64?
   /// The user opened the "N earlier posts".
   public private(set) var showsEarlier = false
   /// Pull to refresh.
   @ObservationIgnored public var refreshAction: (@MainActor () async -> Void)?
   /// The row under the replies was tapped.
   @ObservationIgnored public var askAgain: (@MainActor () -> Void)?
+  /// The list of who did something with the post was asked for, or, without a part, the emoji to react with.
+  @ObservationIgnored public var openReactions: (@MainActor (PostReactionsPart?) -> Void)?
 
   /// Something the rows show changed since the last batch.
   @ObservationIgnored private var isStale = true
@@ -49,6 +50,7 @@ public final class PostThreadRows: TimelineSource {
   static let openParents = 3
   static let nearParents = 2
   static let earlierID = TimelineRowID("post-earlier")
+  static let reactionsID = TimelineRowID("post-reactions")
   static let repliesID = TimelineRowID("post-replies")
   static let endID = TimelineRowID("post-end")
 
@@ -113,8 +115,11 @@ public final class PostThreadRows: TimelineSource {
     }
     let opened = place(thread.opened)
     list.append((HomeTimelineSource.rowID(thread.opened.id), .opened(opened, isReply: !thread.parents.isEmpty)))
+    if opened.post != nil {
+      list.append((Self.reactionsID, .reactions(source.reactions.shown(on: thread.opened.id))))
+    }
     let isEmpty = thread.replies.isEmpty
-    list.append((Self.repliesID, .replies(.init(status: status, isEmpty: isEmpty, satoshis: satoshis))))
+    list.append((Self.repliesID, .replies(.init(status: status, isEmpty: isEmpty))))
     for reply in thread.replies {
       list.append((HomeTimelineSource.rowID(reply.id), .reply(place(reply))))
     }
@@ -191,12 +196,20 @@ public final class PostThreadRows: TimelineSource {
   }
 
   /// The batch about to apply leaves the post where it is on the screen. The list alone would keep the row at its top
-  /// edge: a parent that shows there and grows would push the post down.
+  /// edge: a parent that shows there and grows would push the post down. With the reactions at the top edge the first
+  /// reply is what is read, and they would push it down.
   private func keepOpened() {
-    guard !isHeld, pendingRestore == nil, let openedID, let screens = growthHold?.screens(to: openedID),
-      (0...0.5).contains(screens + 1), let offset = rowPlacement?.rulerOffset(of: openedID)
-    else { return }
-    (pendingRestore, pendingRestoreHolds) = (TimelineAnchor(rowID: openedID, offset: offset), false)
+    guard !isHeld, pendingRestore == nil, let openedID, let screens = growthHold?.screens(to: openedID) else { return }
+    let top = readingAnchor?.rowID
+    let isPassed = top == Self.reactionsID || top == Self.repliesID
+    let kept =
+      isPassed ? rowIDs.drop { $0 != Self.repliesID }.dropFirst() : (0...0.5).contains(screens + 1) ? [openedID] : []
+    for id in kept {
+      // A reply that comes in with this batch has no place yet.
+      guard let offset = rowPlacement?.rulerOffset(of: id) else { continue }
+      (pendingRestore, pendingRestoreHolds) = (TimelineAnchor(rowID: id, offset: offset), false)
+      return
+    }
   }
 
   public func didRestore() { pendingRestore = nil }
@@ -213,8 +226,17 @@ public final class PostThreadRows: TimelineSource {
     case .conversation(.showEarlier): showsEarlier = true
     case .conversation(.showParent): showParent()
     case .conversation(.askAgain): askAgain?()
+    case .conversation(.showPeople(let part)): openReactions?(part)
+    case .conversation(.chooseReaction): openReactions?(nil)
     default: source.perform(action)
     }
+  }
+
+  /// The first who did `part` with the opened post, for the menu of its chip, and how many did.
+  public func people(of part: PostReactionsPart) -> (first: [(person: PublicKey, profile: HomeProfile?)], count: Int) {
+    guard let id = source.thread?.opened.id else { return ([], 0) }
+    let people = source.reactions.people(of: part, on: id)
+    return (people.prefix(PostReactions.namedOfEach).map { ($0, source.profile(of: $0)) }, people.count)
   }
 
   private func showParent() {

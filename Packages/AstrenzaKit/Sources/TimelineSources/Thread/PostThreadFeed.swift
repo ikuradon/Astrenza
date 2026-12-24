@@ -26,7 +26,7 @@ public struct PostThreadRead: Sendable {
 /// it is small, and a second copy kept in step with the store batch by batch would have to know every rule by which a
 /// late note connects two others.
 public actor PostThreadFeed {
-  private let store: any EventStore & Sendable
+  let store: any EventStore & Sendable
   private var reads = 0
 
   /// Posts read upwards, at most. Above them the conversation starts at the oldest one read.
@@ -45,8 +45,7 @@ public actor PostThreadFeed {
   /// The conversation around `id`; around the post it reposts when it is a repost. It lists `limit` replies.
   public func read(_ id: EventID, mutes: MuteRules = .none, limit: Int = replyLimit) throws -> PostThreadRead {
     dispatchPrecondition(condition: .notOnQueue(.main))
-    let named = try store.event(id: id)
-    let opened = named.flatMap(HomePost.init(event:))?.repostTarget ?? id
+    let opened = try opened(by: id)
     var notes = ConversationNotes()
     try readParents(of: opened, into: &notes)
     let start = PostThread(opened: opened, notes: notes).start
@@ -55,14 +54,23 @@ public actor PostThreadFeed {
     if let start { try readBranches(from: start, opened: opened, most: most, into: &notes) }
     let thread = PostThread(opened: opened, notes: notes, deleted: try deleted(among: notes), limit: limit)
 
-    reads += 1
     let listed = (thread.parents + [thread.opened] + thread.replies).compactMap { notes[$0.id] }
     let context = try HomeStoreReads.context(for: listed.sorted(by: Event.listedBefore), in: store) { _ in false }
     return PostThreadRead(
-      number: reads, thread: thread, notes: Dictionary(uniqueKeysWithValues: listed.map { ($0.id, $0) }),
+      number: nextRead(), thread: thread, notes: Dictionary(uniqueKeysWithValues: listed.map { ($0.id, $0) }),
       context: context, muted: mutes.verdict(on: listed + context),
       known: Set(notes.events.keys).union([opened, start].compactMap(\.self)),
       authors: Set(notes.events.values.map(\.pubkey)))
+  }
+
+  /// The post a detail of `id` is of: the one it reposts, when it is a repost.
+  func opened(by id: EventID) throws -> EventID {
+    try store.event(id: id).flatMap(HomePost.init(event:))?.repostTarget ?? id
+  }
+
+  func nextRead() -> Int {
+    reads += 1
+    return reads
   }
 
   /// The stored relay lists of `authors` (kind 10002 and the older one in kind 3): the relays they read replies from.

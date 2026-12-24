@@ -2,7 +2,6 @@ import HomeTimeline
 import NostrKit
 import SwiftUI
 import TimelineSources
-import ZapCore
 
 /// The opened post: its author over the full width, its whole text larger than a row's, its media, link card and quote,
 /// the exact date and time, and the action buttons. A content warning covers it until it is tapped.
@@ -93,31 +92,19 @@ private struct PostDetailAuthor: View {
   }
 }
 
-/// Between the post and its replies, one line whatever it says: that relays are asked, or that there are none. And at its
-/// end what the post got in zaps, which comes late and moves nothing here.
+/// Between the post and its replies, one line whatever it says: that relays are asked, or that there are none.
 struct PostRepliesHeader: View {
   let replies: PostThreadReplies
   @ScaledMetric(relativeTo: .subheadline) private var height: CGFloat = 40
 
   var body: some View {
     HStack(spacing: 8) {
-      HStack(spacing: 8) {
-        text
-        if replies.isEmpty, replies.status == .looking { ProgressView().controlSize(.small) }
-        Spacer(minLength: 0)
-      }
-      .accessibilityElement(children: .combine)
-      .accessibilityIdentifier("post.replies")
-      if let satoshis = replies.satoshis {
-        Label(ZapText.sats(satoshis), systemImage: "bolt.fill")
-          .labelIconToTitleSpacing(4)
-          .foregroundStyle(.orange)
-          .layoutPriority(1)
-          .accessibilityElement(children: .ignore)
-          .accessibilityLabel("\(ZapText.sats(satoshis)) in zaps")
-          .accessibilityIdentifier("post.zaps")
-      }
+      text
+      if replies.isEmpty, replies.status == .looking { ProgressView().controlSize(.small) }
+      Spacer(minLength: 0)
     }
+    .accessibilityElement(children: .combine)
+    .accessibilityIdentifier("post.replies")
     .lineLimit(1)
     .minimumScaleFactor(0.7)
     .font(.subheadline.weight(.semibold))

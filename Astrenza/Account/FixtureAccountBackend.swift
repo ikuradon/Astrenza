@@ -38,6 +38,7 @@ import TimelineSources
   /// A remote signer (`FixtureSigner`) that holds the same key takes the app's code in every mode, as an app on this phone
   /// would. It signs a post after three seconds, and wants a page opened before it signs a reaction.
   /// In `account-two` the account that writes is on the device beside the one shown.
+  /// In `account-reactions` and `account-writer-reactions` people reacted to a post (`FixtureReactions`).
   /// In `account-pictures` its newest posts have pictures that never load, in `account-pictures-mobile` on mobile data.
   /// `FixtureMediaMode` lists the ones with a preview server; in the others there is none to reach.
   /// In `account-videos` they have videos (`FixtureVideos`), in `account-videos-mobile` on mobile data and with the
@@ -157,6 +158,10 @@ import TimelineSources
       if mode.hasPrefix("account-pictures") {
         backend.store(for: FixtureData.account).add(FixtureTimeline.waitingPictures)
         backend.isOnMobileData = mode == "account-pictures-mobile"
+      }
+      if mode.hasSuffix("-reactions"), let account = backend.currentAccount {
+        backend.store(for: account).add(FixtureTimeline.reactions + FixtureTimeline.emoji(of: account))
+        FixtureTimeline.keepEmojiPictures()
       }
       if let media = FixtureMediaMode(mode) { backend.uses(media) }
       if mode.hasPrefix("account-videos") {

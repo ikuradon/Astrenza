@@ -18,10 +18,10 @@ final class PostDetailModel {
   let source: PostThreadSource
   let rows: PostThreadRows
   /// What the post got in zaps, once a receipt was found that counts.
-  private(set) var zaps: ZapTotal?
+  var zaps: ZapTotal?
   /// Set when the store could not be read.
   private(set) var problem: String?
-  @ObservationIgnored private let session: AccountSession
+  @ObservationIgnored let session: AccountSession
   /// Where the address that named the post says it is (NIP-19).
   @ObservationIgnored let hints: NoteHints?
   /// Kept over a restart of the sync: the store stays, and its reads go on counting.
@@ -48,7 +48,12 @@ final class PostDetailModel {
   @ObservationIgnored private var news: Task<Void, Never>?
   /// How often they are asked again while the screen is open. Tests set it.
   @ObservationIgnored var newsInterval = Duration.seconds(30)
-  @ObservationIgnored private var zapsAreDue = false
+  /// Relays are to be asked for what people did with the post.
+  @ObservationIgnored private var actsAreDue = false
+  /// Until when the reactions the relays have are known, in seconds.
+  @ObservationIgnored var reactionsKnownUntil: Int64 = 0
+  /// The reactions of which relays were asked whether they were taken back.
+  @ObservationIgnored var deletionsAsked: Set<EventID> = []
   /// Stored batches that came while the conversation was read.
   @ObservationIgnored private var unread: [Event] = []
   @ObservationIgnored private var isReading = false
@@ -57,12 +62,13 @@ final class PostDetailModel {
     self.session = session
     self.hints = hints
     named = post
-    source = PostThreadSource(links: session.links, mutes: session.mutes.rules) {
+    source = PostThreadSource(links: session.links, mutes: session.mutes.rules, own: session.ownActivity) {
       ResolverDisplay.shared.image($0, $1) != nil
     }
     rows = PostThreadRows(source, host: .display())
     rows.refreshAction = { [weak self] in await self?.refresh() }
     rows.askAgain = { [weak self] in self?.askAgain() }
+    rows.openReactions = { [weak self] in self?.openReactions(at: $0) }
   }
 
   /// Relays are asked now.
@@ -107,6 +113,8 @@ final class PostDetailModel {
     self.sync = sync
     // A new run may have begun when this one sees that it is over.
     defer { if run == runs { endTasks() } }
+    // First, so the detail opens with them.
+    await readReactions()
     await reload()
     let first = await HomeTimelineModel.firstState(sync)
     guard !Task.isCancelled else { return }
@@ -165,6 +173,8 @@ final class PostDetailModel {
       while !unread.isEmpty, !Task.isCancelled {
         let batch = unread
         unread = []
+        source.takeProfiles(in: batch)
+        if source.reactions.touches(batch) { await readReactions() }
         guard source.touches(batch) else { continue }
         source.noteDeletions(in: batch)
         await reload()
@@ -183,8 +193,10 @@ final class PostDetailModel {
       problem = Self.readProblem
     }
     guard !Task.isCancelled else { return }
+    // Of a repost, once the post it is of is known.
+    if let opened = source.thread?.opened.id, source.reactions.post != opened { await readReactions() }
     if let stored = source.stored { handle(.stored(stored)) }
-    askForDueZaps()
+    askForDueActs()
   }
 
   private static let readProblem = String(localized: "The post could not be read from this device's store.")
@@ -192,13 +204,18 @@ final class PostDetailModel {
   /// The account's mutes changed: what shows dims now, and collapses at the next pull.
   func setMutes(_ rules: MuteRules) {
     source.setMutes(rules)
-    Task { await reload() }
+    Task {
+      await readReactions()
+      await reload()
+    }
   }
 
   /// Pull to refresh: the mutes as of now, then the relays, until those asked for the first replies answered.
   func refresh() async {
     let rules = session.refreshMutes()
     if rules.version > source.mutes.version { source.setMutes(rules) }
+    source.reactions.sortAgain()
+    await readReactions()
     await reload()
     source.settleMutes()
     guard walk != nil, problem == nil else { return }
@@ -211,46 +228,15 @@ final class PostDetailModel {
     if walk == nil { walk = ConversationWalk() }
     handle(.begin)
     if let stored = source.stored { handle(.stored(stored)) }
-    zapsAreDue = true
-    askForDueZaps()
+    actsAreDue = true
+    askForDueActs()
   }
 
   /// Once it is known who wrote the post.
-  private func askForDueZaps() {
-    guard zapsAreDue, let sync, source.openedAuthor != nil else { return }
-    zapsAreDue = false
+  private func askForDueActs() {
+    guard actsAreDue, let sync, source.openedAuthor != nil else { return }
+    actsAreDue = false
+    start { await self.askForReactions(on: sync) }
     start { await self.askForZaps(sync) }
-  }
-}
-
-/// The post's zaps (docs/spec.md, "Zaps"): the receipts the store and the relays have, of which only those count that
-/// the server of the author's address signed.
-extension PostDetailModel {
-  static func zapsSpec(of post: EventID, author: PublicKey) -> QuerySpec {
-    // No coverage, as for the replies.
-    var spec = QuerySpec(
-      authors: [], kinds: [ZapReceipt.kind], tags: ["e": [post.hex]], pages: 10, recordsCoverage: false)
-    spec.recipients = [author]
-    return spec
-  }
-
-  private func askForZaps(_ sync: any AccountSync) async {
-    guard ZapFeature.isOn, let author = source.openedAuthor, let post = source.thread?.opened.id else { return }
-    await countZaps(of: post, by: author)
-    guard await ended(Self.zapsSpec(of: post, author: author), on: sync) != nil, isCurrent(sync) else { return }
-    await countZaps(of: post, by: author)
-  }
-
-  /// The author's server is asked for its key only when there is a receipt to check.
-  private func countZaps(of post: EventID, by author: PublicKey) async {
-    let filter = Filter(kinds: [ZapReceipt.kind], tagValues: ["e": [post.hex]])
-    let receipts = await session.writer.read {
-      try $0.events(matching: filter).compactMap(ZapReceipt.init).filter { $0.post == post && $0.recipient == author }
-    }
-    guard let receipts, !receipts.isEmpty, let receiver = await session.zapReceiver(of: author) else { return }
-    let total = await Task.detached { ZapTotal(receipts.filter { $0.counts(for: receiver) }) }.value
-    guard total.amount > 0, total != zaps else { return }
-    zaps = total
-    rows.satoshis = total.satoshis
   }
 }

@@ -9,6 +9,8 @@ public enum PostThreadRow: Hashable, Sendable {
   /// A post above the opened one. `continues`: another row of the conversation stands above it.
   case parent(PostThreadPlace, continues: Bool)
   case opened(PostThreadPlace, isReply: Bool)
+  /// What people did with the opened post. A row of its own: it comes late and grows, under the text being read.
+  case reactions(PostThreadReactions)
   /// Between the post and its replies.
   case replies(PostThreadReplies)
   case reply(PostThreadPlace)
@@ -16,7 +18,7 @@ public enum PostThreadRow: Hashable, Sendable {
   case end(ConversationWalk.Status, isEmpty: Bool)
 
   /// Whether the row keeps its height as it becomes `next`, a row of the same id. The opened post is measured whenever it
-  /// changes: its text is drawn whole.
+  /// changes: its text is drawn whole. So are the reactions, which wrap.
   func keepsHeight(as next: PostThreadRow) -> Bool {
     switch (self, next) {
     case (.parent(let old, _), .parent(let new, _)), (.reply(let old), .reply(let new)): old.keepsHeight(as: new)
@@ -28,7 +30,7 @@ public enum PostThreadRow: Hashable, Sendable {
   var place: PostThreadPlace? {
     switch self {
     case .parent(let place, _), .opened(let place, _), .reply(let place): place
-    case .earlier, .replies, .end: nil
+    case .earlier, .reactions, .replies, .end: nil
     }
   }
 
@@ -38,7 +40,9 @@ public enum PostThreadRow: Hashable, Sendable {
   /// Whether a line ends it: what is joined by the lines between a post and its answers is not cut by one.
   public var endsWithLine: Bool {
     switch self {
-    case .opened: true
+    // The reactions follow a post that shows.
+    case .opened(let place, _): place.post == nil
+    case .reactions: true
     case .reply(let place): place.entry.endsBranch
     case .earlier, .parent, .replies, .end: false
     }
@@ -66,11 +70,9 @@ public struct PostThreadPlace: Hashable, Sendable {
 public struct PostThreadReplies: Hashable, Sendable {
   public var status = ConversationWalk.Status.looking
   public var isEmpty = true
-  /// What the post got in zaps.
-  public var satoshis: Int64?
 
-  public init(status: ConversationWalk.Status = .looking, isEmpty: Bool = true, satoshis: Int64? = nil) {
-    (self.status, self.isEmpty, self.satoshis) = (status, isEmpty, satoshis)
+  public init(status: ConversationWalk.Status = .looking, isEmpty: Bool = true) {
+    (self.status, self.isEmpty) = (status, isEmpty)
   }
 }
 
@@ -82,4 +84,8 @@ public enum PostThreadAction: Hashable, Sendable {
   case showParent
   /// The row under the replies: try the relays again, or load more.
   case askAgain
+  /// Who reacted, reposted or zapped, from this part on.
+  case showPeople(PostReactionsPart)
+  /// Another emoji to react with.
+  case chooseReaction
 }
