@@ -877,9 +877,14 @@ link previews: the user's own, or one they may use. The app works without one as
 | Link previews | It reads the linked page and hands over title, text and picture with its size. The phone asks no linked site. |
 
 - Direct from the phone stay: the original in full screen, uploads, verified addresses, zap addresses and relays.
-- In Settings it is one address, and a test that shows what a picture weighs with it and without.
-- Users prove their Nostr key to it once (NIP-98 or close to it). Whoever runs the server chooses who may use it: only
-  themself, people they name, people who pay, or everybody.
+- In Settings it is one address, a test that shows what a picture weighs with it and without, and how much the server
+  sent today and this month, beside what the originals would have weighed.
+- **The account signs once**, when the user taps "Sign in": that a key made on this phone may use the server. After that
+  nothing asks for a signature, whatever loads. NIP-98 would ask a remote signer at every picture. The app never asks a
+  signer for it by itself: when the server does not take the sign-in any more, loading goes on as when the server fails,
+  and one quiet line says so. An account that only reads hands the phone's key to whoever runs the server.
+- Whoever runs the server chooses who may use it: only themself, people they name (until a date, if they like), people
+  they follow, or everybody. Paying may come later, on the server's own web page and never from the app.
 - Through the server pictures load on mobile data without a tap. In Low Data Mode a tap stays necessary.
 - When it fails, a picture on Wi-Fi comes from its own host after all, unless the user turned that off, since that host
   then sees the phone. On mobile data the box offers Load instead. Some sites refuse servers, so this is no rare case.
@@ -887,9 +892,9 @@ link previews: the user's own, or one they may use. The app works without one as
   address is entered.
 - A size that comes late grows the row as it does today: declared, and the post being read stays. New posts right at the
   top are measured at once, so there it often does come late.
-- It is a program of its own, in Go or Rust (not decided yet), in a container that is easy to start on a hosting service
-  with one click. It takes the place of two that exist, imagor for pictures and summaly for link previews, which together
-  do most of this. The app asks it for three things only: a picture, what is known of a picture, and a link's preview.
+- It is a program of its own, in Go, in a container that is easy to start on a hosting service with one click. It takes
+  the place of two that exist, imagor for pictures and summaly for link previews, which together do most of this. The app
+  asks it for three things only: a picture, what is known of a picture, and a link's preview.
 - Bluesky does it otherwise: there the author's app fetches the link preview and writes it and the picture's shape into
   the post, so readers ask nobody. No NIP says how to write a preview into a post. For the pictures it uploads the app
   writes their shape and blurhash (NIP-92).
