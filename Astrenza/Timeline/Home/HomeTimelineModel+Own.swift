@@ -17,12 +17,15 @@ final class OwnTimelineRun {
 
   init(_ sync: any OwnTimelineSync) { self.sync = sync }
 
-  /// Returns once it is known whom it shows, and tells `swapped` of every change from then on. False: the sync ended
-  /// first, or the task was cancelled.
-  func follow(swapped: @escaping @MainActor () -> Void) async -> Bool {
+  /// Returns once it is known whom it shows, and tells `swapped` of every change from then on. `looking`: relays are
+  /// asked for that first, which may take any time. False: the sync ended first, or the task was cancelled.
+  func follow(looking: @MainActor () -> Void, swapped: @escaping @MainActor () -> Void) async -> Bool {
     var states = await sync.states().makeAsyncIterator()
     while let state = await states.next() {
-      guard state.discovery.phase == .finished else { continue }
+      guard state.discovery.phase == .finished else {
+        looking()
+        continue
+      }
       let known = state.discovery.followsChanges
       self.states = Task { [weak self, sync] in
         for await state in await sync.states() {
@@ -64,7 +67,7 @@ extension HomeTimelineModel {
     guard let sync = await session.open(subject, of: timeline) else { return nil }
     let run = OwnTimelineRun(sync)
     own = run
-    guard await run.follow(swapped: swapped) else {
+    guard await run.follow(looking: session.homeFirst.end, swapped: swapped) else {
       await close(run)
       return nil
     }

@@ -88,7 +88,7 @@ import TimelineSources
       publish()
     }
 
-    func startHome() {
+    func startHome(discoversLater: Bool) {
       FixtureData.home(&state, now: Date(), readsOwnRelays: readsOwnRelays)
       state.homeFloor = FixtureTimeline.start
       state.meteredPath = false

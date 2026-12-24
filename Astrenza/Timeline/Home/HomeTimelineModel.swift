@@ -125,9 +125,7 @@ final class HomeTimelineModel {
   /// rest and replaces it only if it may (`mayReplaceShown`); one that may not, or that cannot read the store, keeps
   /// `kept` and returns it. `nil` when the task was cancelled first, or the first timeline of the run could not be
   /// read.
-  private func show(rebuilding kept: HomeShownRun?) async
-    -> HomeShownRun?
-  {
+  private func show(rebuilding kept: HomeShownRun?) async -> HomeShownRun? {
     let previous = shown
     if let kept {
       guard await waitForRest(kept.source) else { return nil }
@@ -182,6 +180,7 @@ final class HomeTimelineModel {
     if rebuilt { problem = nil }
     builds += 1
     if visible, !inBackground { startFrames(run.source) }
+    session.homeFirst.listComes(of: run.source, onScreen: visible && !inBackground)
     run.gaps = Self.follow(inputs.sync, into: run.source, network: first.resolveNetwork)
     run.feeding = Task { [weak self] in
       await self?.feed(inputs.events, into: run)
@@ -372,6 +371,7 @@ extension HomeTimelineModel {
   func sceneChanged(background: Bool) {
     inBackground = background
     if background {
+      session.homeFirst.end()
       takeSwaps()
     } else if visible, let source {
       startFrames(source)

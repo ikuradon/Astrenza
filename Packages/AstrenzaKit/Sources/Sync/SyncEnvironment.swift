@@ -232,8 +232,8 @@ actor StoreWriter: PoolEventStore {
   /// What an eviction did, and the coverage it left.
   struct EvictionOutcome: Sendable {
     let report: RetentionReport
-    /// The coverage as eviction left it, read back relay by relay in the eviction's transaction: a relay that could not
-    /// be read has none.
+    /// The coverage as eviction left it, read back in the eviction's transaction: a relay that could not be read has
+    /// none.
     let coverage: CoverageSnapshot
     /// The relays whose coverage could not be read back, and why.
     let unreadable: [RelayURL: String]
@@ -250,7 +250,9 @@ actor StoreWriter: PoolEventStore {
   ) async throws -> EvictionOutcome {
     if let beforeEviction { await beforeEviction() }
     let (report, readBack) = try store.evict(policy) { coverage in
-      CoverageSnapshot.loadEachRelay(from: coverage, account: account, relays: relays, kinds: kinds)
+      CoverageSnapshot.load(of: relays, kinds: kinds) {
+        try coverage.storedCoverage(account: account, relays: relays)
+      }
     }
     return EvictionOutcome(report: report, coverage: readBack.0, unreadable: readBack.unreadable)
   }
@@ -279,27 +281,18 @@ actor StoreWriter: PoolEventStore {
 }
 
 extension CoverageSnapshot {
-  /// The stored coverage of the relays, read relay by relay: a relay whose coverage cannot be read (a stored shape that
-  /// does not decode) gets none, which only fetches more, and is returned with the reason.
-  static func loadEachRelay(
-    from store: some CoverageStore, account: PublicKey, relays: [RelayURL], kinds: [Int]
+  /// The stored coverage of the relays, from one read of the store. A relay with a stored shape that does not decode gets
+  /// none, which only fetches more, and is returned with the reason; so are all of them when the read fails.
+  static func load(
+    of relays: [RelayURL], kinds: [Int], from read: () throws -> StoredCoverage
   ) -> (CoverageSnapshot, unreadable: [RelayURL: String]) {
     var snapshot = CoverageSnapshot(kinds: kinds)
-    var unreadable: [RelayURL: String] = [:]
-    for relay in Set(relays).sorted() {
-      do {
-        let loaded = try CoverageSnapshot.load(from: store, account: account, relays: [relay], kinds: kinds)
-        for (author, ranges) in loaded.ranges[relay] ?? [:] {
-          let shape = Filter(authors: [author], kinds: kinds).shape
-          for range in ranges {
-            snapshot.record(
-              CoverageInterval(relay: relay, shape: shape, since: range.lowerBound, until: range.upperBound))
-          }
-        }
-      } catch {
-        unreadable[relay] = "\(error)"
-      }
+    do {
+      let stored = try read()
+      for interval in stored.intervals { snapshot.record(interval) }
+      return (snapshot, stored.unreadable)
+    } catch {
+      return (snapshot, Dictionary(uniqueKeysWithValues: Set(relays).map { ($0, "\(error)") }))
     }
-    return (snapshot, unreadable)
   }
 }

@@ -22,7 +22,7 @@ actor GatedSync: AccountSync {
 
   func discover() { calls.append("discover") }
   func launch() { calls.append("launch") }
-  func startHome() { calls.append("startHome") }
+  func startHome(discoversLater: Bool) { calls.append("startHome") }
   func refresh() -> Int { 0 }
   func fillGap(_ range: ClosedRange<Int64>, end: GapEnd) -> GapFillResult { GapFillResult(stops: [], gaps: []) }
   func homeAuthors() -> [PublicKey]? { nil }

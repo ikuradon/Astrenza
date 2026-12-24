@@ -50,7 +50,7 @@ actor ListedSync: AccountSync {
     return .unknown(silent: [])
   }
 
-  func startHome() {}
+  func startHome(discoversLater: Bool) {}
   func refresh() -> Int { 0 }
   func fillGap(_ range: ClosedRange<Int64>, end: GapEnd) -> GapFillResult { GapFillResult(stops: [], gaps: []) }
   func homeAuthors() async -> [PublicKey]? { [backend.author] }

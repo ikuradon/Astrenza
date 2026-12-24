@@ -38,7 +38,9 @@ protocol AccountSync: TimelinePosts, MessageCarrier {
   /// The account screen's start: the stored discovery snapshot is the result at once and discovery runs again in the
   /// background once the home sync started; without a usable snapshot, `discover()` (decision 0002, M2b-L).
   func launch() async
-  func startHome() async
+  /// `discoversLater`: that discovery waits for `homeOpened()`.
+  func startHome(discoversLater: Bool) async
+  func homeOpened() async
   /// The home timeline's authors (the follows discovery found, and the account itself), once discovery finished.
   func homeAuthors() async -> [PublicKey]?
   /// Reads a timeline with posts of its own beside Home, in place of the one opened before, until it is closed.
@@ -139,6 +141,9 @@ extension TimelinePosts {
 }
 
 extension AccountSync {
+  /// A sync that looks for nothing behind Home.
+  func homeOpened() async {}
+
   /// A sync that knows nobody else's follow list.
   func open(_ subject: TimelineSubject, shownDownTo: Int64?) async -> any OwnTimelineSync { BorrowedTimeline(self) }
 

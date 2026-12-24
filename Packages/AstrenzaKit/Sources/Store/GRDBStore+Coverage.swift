@@ -112,6 +112,51 @@ extension GRDBStore: CoverageStore {
   }
 }
 
+/// What was read from some relays for an account, as one read finds it (`GRDBStore.storedCoverage(account:relays:)`).
+public struct StoredCoverage: Hashable, Sendable {
+  public private(set) var intervals: [CoverageInterval] = []
+  /// The relays with a stored shape that does not decode, and why: `intervals` has nothing of theirs.
+  public private(set) var unreadable: [RelayURL: String] = [:]
+
+  /// The relays' recorded shapes with their completed intervals. Not shape by shape as `filterShapes` and
+  /// `completedIntervals` read them: Home records a shape for each person on each of their relays, and a start would
+  /// wait for thousands of reads.
+  init(of relays: [RelayURL], account: PublicKey, in db: Database) throws {
+    let rows = try Row.fetchCursor(
+      db,
+      sql: """
+        SELECT relay, shape, since, until FROM filter_shape LEFT JOIN coverage USING (account, relay, shape)
+        WHERE account = ? AND relay IN (\(databaseQuestionMarks(count: relays.count)))
+        """, arguments: StatementArguments([account.hex] + relays.map(\.string)))
+    // Several relays are asked for the same.
+    var shapes: [String: Result<FilterShape, any Error>] = [:]
+    while let row = try rows.next() {
+      let (relay, text) = (RelayURL(row[0] as String), row[1] as String)
+      let shape = shapes[text] ?? Result { try GRDBStore.shape(text) }
+      shapes[text] = shape
+      switch shape {
+      case .failure(let error): unreadable[relay] = "\(error)"
+      case .success(let shape):
+        guard let since = row[2] as Int64?, let until = row[3] as Int64? else { continue }
+        intervals.append(CoverageInterval(relay: relay, shape: shape, since: since, until: until))
+      }
+    }
+    if !unreadable.isEmpty { intervals.removeAll { unreadable[$0.relay] != nil } }
+  }
+}
+
+extension GRDBStore {
+  public func storedCoverage(account: PublicKey, relays: [RelayURL]) throws -> StoredCoverage {
+    try database.read { try StoredCoverage(of: relays, account: account, in: $0) }
+  }
+}
+
+extension TransactionCoverage {
+  public func storedCoverage(account: PublicKey, relays: [RelayURL]) throws -> StoredCoverage {
+    try StoredCoverage(of: relays, account: account, in: db)
+  }
+}
+
 /// The coverage tables inside a transaction the store already holds (`GRDBStore.evict(_:readingBack:)`): reads see
 /// that transaction's writes, and no other write comes in between.
 public struct TransactionCoverage: CoverageStore {

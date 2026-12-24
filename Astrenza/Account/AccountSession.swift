@@ -47,6 +47,8 @@ final class AccountSession {
   var links: HomeLinkMemory { keptLinks.memory }
   /// What the account reacted to and reposted, for the action buttons of every list and a post's detail.
   let ownActivity: OwnActivityModel
+  /// What Home does not need waits for its first posts.
+  let homeFirst = HomeFirst()
   /// Whom "My relays only" leaves out, once a screen asked.
   let unseen = UnseenFollows()
   /// What the account writes: signed here, sent by the sync running now.
@@ -338,17 +340,18 @@ final class AccountSession {
     let sync = sync
     await followOwnActivity(sync)
     guard isCurrent(sync) else { return }
-    await sync.startHome()
+    await sync.startHome(discoversLater: !homeFirst.isOver)
     homeStarts += 1
+    tasks.append(homeFirst.then { await sync.homeOpened() })
     askForOwnLists()
   }
 
-  /// The action buttons follow what the account does, from before the home sync stores anything. A store that cannot be
-  /// opened is said on Home, which reads the same one.
+  /// The action buttons follow what the account does, from before the home sync stores anything: what is stored while
+  /// they wait for Home is kept for them. A store that cannot be opened is said on Home, which reads the same one.
   private func followOwnActivity(_ sync: any AccountSync) async {
     let events = await sync.storedEventsCountingMarks().events
     guard isCurrent(sync), let store = try? backend.timelineStore(for: account) else { return }
-    tasks.append(Task { [ownActivity] in await ownActivity.follow(store: store, events: events) })
+    tasks.append(homeFirst.then { [ownActivity] in await ownActivity.follow(store: store, events: events) })
   }
 }
 

@@ -31,6 +31,9 @@ extension Sync {
       askForPersonIfDue()
       await startPendingDiscovery()
     case .placeWaiting: await placeWaitingDiscovery()
+    case .homeOpened:
+      homeOpens = false
+      await startPendingDiscovery()
     }
   }
 
@@ -99,14 +102,16 @@ extension Sync {
   }
 
   /// Starts the background discovery that waits, once the home sync runs, in the foreground with a path: first that of
-  /// a person whose timeline has nothing to show yet, the account's, then any other.
+  /// a person whose timeline has nothing to show yet, then, once Home opened, the account's, then any other.
   func startPendingDiscovery() async {
     guard !stopped, homeRuns, foreground, pathAvailable, !discoveryRunning else { return }
     let person = side?.discoveryPending == true ? sidePerson : nil
-    if let person, side?.result == nil || !backgroundDiscoveryPending {
-      await beginDiscovery(of: person)
-    } else if backgroundDiscoveryPending {
+    if let person, side?.result == nil { return await beginDiscovery(of: person) }
+    guard !homeOpens else { return }
+    if backgroundDiscoveryPending {
       await beginDiscovery()
+    } else if let person {
+      await beginDiscovery(of: person)
     }
   }
 
@@ -337,27 +342,6 @@ extension Sync {
     } catch {
       note(.snapshotSaveFailed("\(error)"))
     }
-  }
-
-  /// The stored kind 0, 3 and 10002 of the account, or of `person`, and of the follows of its stored kind 3, for the cheap refetch
-  /// (decision 0002): discovery asks only for versions newer than these. A store that cannot be read gives none, which
-  /// only fetches everything again.
-  func knownLists(of person: PublicKey? = nil) -> [Event] {
-    let account = person ?? account
-    let kinds = [0, 3, 10_002]
-    guard let own = try? store.events(matching: Filter(authors: [account], kinds: kinds)) else { return [] }
-    let contactList = own.filter { $0.kind == 3 }.max { $0.createdAt < $1.createdAt }
-    var follows = contactList.map(RelayLists.follows(contactList:)) ?? []
-    // Of somebody else's list, which may be of any length, discovery asks for these.
-    if person != nil { follows = follows.suffix(TimelineSubject.followLimit) }
-    guard !follows.isEmpty else { return own }
-    var known = own
-    let size = max(1, environment.knownListChunk)
-    for start in stride(from: 0, to: follows.count, by: size) {
-      let chunk = Array(follows[start..<min(start + size, follows.count)])
-      known += (try? store.events(matching: Filter(authors: chunk, kinds: kinds))) ?? []
-    }
-    return known
   }
 
   // MARK: - NIP-05 (route step 3)

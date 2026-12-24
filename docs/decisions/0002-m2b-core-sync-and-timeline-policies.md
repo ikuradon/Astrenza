@@ -2468,9 +2468,19 @@ for an account without a usable stored result.
   snapshot usable: its bootstrap routes read the new list, and the background discovery confirms or swaps the rest.
   The account's profile is read from the store's kind 0, not kept in the snapshot.
 - **Launch.** With a usable snapshot the sync takes it as its result, Home starts the home sync at once (no loading
-  card) and discovery starts in the background once the home sync runs. Without one, launch is as before: discovery
-  first behind the loading card, then the home sync. A settings restart launches the new sync the same way, and Home
-  stays up: the shown timeline stays until the new sync's one replaces it (below).
+  card) and discovery starts in the background once the home sync runs and Home opened. Without one, launch is as before:
+  discovery first behind the loading card, then the home sync. A settings restart launches the new sync the same way, and
+  Home stays up: the shown timeline stays until the new sync's one replaces it (below).
+- **Home opens first.** Reading the lists of every follow and planning took the store and the sync's actor for a second
+  and more, and Home's first page waited for both. So the home sync starts with `startHome(discoversLater:)`, discovery
+  waits for `homeOpened()`, and the app runs Mentions, the messages, the search, the account's profile and its own
+  activity only then (`HomeFirst`). It is over at the first tick of the display that finds the list laid out: the frame
+  before drew it. A tick comes before its frame's layout, so the one right after the source was set is too early, and one
+  that finds the list only made can be too. It is over at once when there is no such frame to wait for (Home is not on
+  screen, its run ended without a list, it looks for people first), and when Home or the app leaves the screen. No timer
+  ends it. The discovery of a person whose timeline has nothing to show yet does not wait: Home would wait for it.
+- **Coverage.** The home sync reads the stored coverage of all its relays in one query (`GRDBStore.storedCoverage`): one
+  per recorded shape made thousands for a long follow list.
 - **Sockets.** The home plan comes first and keeps its full relay budget. A background discovery uses the sessions of
   the plan's relays it reads (with the role they have) and opens discovery sessions only on the sockets left under the
   socket cap. When none is left, an idle discovery session gives its socket, else a session by-id lookups alone use
@@ -2611,7 +2621,9 @@ for an account without a usable stored result.
     such a relay at its first failure in its next session; opening, or any lift, clears it.
   - Cheap refetch: discovery is given the stored kind 0, 3 and 10002 versions; an author with a known version of a kind is asked for it with `since` = its `created_at` + 1 (saturating), and an empty answer means unchanged (the stored version is used). A fetch that failed (relay down, interrupted, refused) is no answer: its authors are asked at the next step. A discovery request carries at most 16 filters (the `since` groups of a refetch can make one per author); the rest go out as further requests. Done in M2b-5c: the shell gives discovery the stored kind 0, 3
     and 10002 of the account and of the follows of its newest kind 3, and a fetch that ended without EOSE from every
-    relay it asked, or that had no session to ask, ends as `failed`.
+    relay it asked, or that had no session to ask, ends as `failed`. Of a follow whose route in use comes from
+    their relay list it gives that list alone: discovery asks for no other, and follow lists are long to decode. When it
+    has to after all, it fetches the other whole (`Sync.knownLists`).
 - Relay traces in tests are written by hand in the shape of observed messages rather than captured and scrubbed; a captured trace would carry other people's keys, content and URLs (R12).
 - The eight default relays are public relays, named here on purpose.
 

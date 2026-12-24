@@ -114,6 +114,7 @@ final class AccountTabsModel {
 
   init(session: AccountSession) {
     self.session = session
+    session.homeFirst.begin()
     timelines = session.makeTimelines()
     home = HomeTimelineModel(session: session, timeline: timelines.shown)
     mentions = MentionsTimelineModel(session: session)
@@ -145,29 +146,37 @@ final class AccountTabsModel {
     guard session.homeStarts > 0 else { return }
     homeRuns += 1
     await runShownTimeline()
+    // Without a list: the store could not be opened, or the sync ended.
+    if !Task.isCancelled { session.homeFirst.end() }
+  }
+
+  /// A home sync runs, and Home, which comes first, has opened.
+  private func homeOpened() async -> Bool {
+    guard session.homeStarts > 0 else { return false }
+    return await session.homeFirst.wait()
   }
 
   /// Runs the account's profile for the sync running now, until the task is cancelled (with Home's run: a restart
   /// with new settings builds it again).
   func runProfile() async {
-    guard session.homeStarts > 0 else { return }
+    guard await homeOpened() else { return }
     await profile.run()
   }
 
   /// Runs Mentions with Home's run, also while another tab is shown: its badge counts.
   func runMentions() async {
-    guard session.homeStarts > 0 else { return }
+    guard await homeOpened() else { return }
     await mentions.run()
   }
 
   /// Runs the messages beside Home's run (`messagesRunKey`), also while another tab is shown: their badge counts.
   func runMessages() async {
-    guard session.homeStarts > 0 else { return }
+    guard await homeOpened() else { return }
     await messages.run()
   }
 
   func runSearch() async {
-    guard session.homeStarts > 0 else { return }
+    guard await homeOpened() else { return }
     await search.run()
   }
 
@@ -205,6 +214,7 @@ final class AccountTabsModel {
   /// Home left the screen. With its account it saves nothing any more: that save is not waited for, and could come after
   /// the account opened again.
   func homeDisappeared() {
+    session.homeFirst.end()
     if isLeft { home.source?.stop() } else { home.disappeared() }
   }
 

@@ -37,6 +37,10 @@ Pull to refresh fetches the newest posts and keeps the place.
   are left out of its count once the reader is above them.
 - Late posts that belong between two posts on screen go in once that place is off screen, when a pull to refresh starts
   or ends, when the pill is tapped, or at once while the list follows; the app shows no count for them.
+- A launch shows the posts on the device before anything else. What Home does not need for them waits until they are on
+  the screen: mentions, messages, the search, the account's own profile and likes, and the look for whom it followed with
+  another app. The wait also ends when Home has no posts, cannot read them or first looks for people, when another screen
+  is opened and when the app leaves the screen, so none of these stays out.
 - An account's first launch has no place to come back to: it opens at the newest post and follows until the user
   scrolls.
 - At the top everything counts as read, also posts the user skipped on the way (as after the pill's tap).
