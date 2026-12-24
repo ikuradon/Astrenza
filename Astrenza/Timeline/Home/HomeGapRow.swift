@@ -43,9 +43,9 @@ struct HomeGapRowContent: View {
           } else if gap.load == .loaded {
             Image(systemName: "checkmark.circle")
             Text("All posts of this range loaded")
-          } else if case .unreachable(let people) = gap.load {
+          } else if let label = gap.load.unreachableLabel {
             Image(systemName: "exclamationmark.circle")
-            Text(Self.unreachableLabel(people))
+            Text(verbatim: label)
           } else {
             Image(systemName: end.arrow)
             Text(verbatim: HomeGap.label(gap.range))
@@ -73,15 +73,8 @@ struct HomeGapRowContent: View {
   private var isTappable: Bool {
     switch gap.load {
     case .idle, .failed: true
-    case .loading, .loaded, .unreachable: false
+    case .loading, .loaded, .unreachable, .relaysUnreachable: false
     }
-  }
-
-  /// "Posts from N people can't be loaded right now": the row leaves because their relays are all down.
-  static func unreachableLabel(_ people: Int) -> String {
-    people == 1
-      ? String(localized: "Posts from 1 person can't be loaded right now")
-      : String(localized: "Posts from \(people) people can't be loaded right now")
   }
 
   /// The failed load's reason; a blank line otherwise (the space is reserved).

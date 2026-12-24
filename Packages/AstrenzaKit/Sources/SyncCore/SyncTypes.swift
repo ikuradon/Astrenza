@@ -58,6 +58,9 @@ public struct SyncConfig: Hashable, Sendable {
   public var backfillPosts = 1000
   public var mobileData = false
   public var mode = ReadMode.outbox
+  /// Every author has one relay that nobody else writes to and no other stands in for (`HashtagMask`): an author's gaps
+  /// are what that relay has to send, and one that was not reached makes none (`OwnRelayGaps`).
+  public var authorsAreRelays = false
   /// What the machine's request ids start with: two machines on the same sessions never use one id.
   public var requestPrefix = "sync"
 

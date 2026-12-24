@@ -129,7 +129,8 @@ struct DiagnosticsSummary: Equatable {
     }
     .sorted { $0.relay < $1.relay }
     if let plan = state.plan {
-      reach = "Read from \(plan.relays.count) of \(plan.relays.count + state.leftOut.count) read relays"
+      let relays = Set(plan.relays).union(state.leftOut.keys)
+      reach = "Read from \(relays.count - state.leftOut.count) of \(relays.count) read relays"
     }
     leftOut = state.leftOut.sorted { $0.key < $1.key }.map { LeftOut(relay: $0.key.string, reason: $0.value) }
     notes = state.notes.map(Self.describe)

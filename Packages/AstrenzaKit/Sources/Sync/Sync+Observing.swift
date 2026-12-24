@@ -46,6 +46,7 @@ extension SyncState {
   mutating func follow(_ machine: SyncMachine, unixNow: Int64) {
     let report = machine.homeGaps(unixNow: unixNow)
     gaps = report.rows
+    reachedGaps = machine.reachedRows(of: report)
     authorsWithGaps = report.missing.count
     unreachableGaps = report.unreachableRanges
     homeFloor = machine.homeFloor

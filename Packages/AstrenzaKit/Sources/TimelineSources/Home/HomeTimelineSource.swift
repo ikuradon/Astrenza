@@ -138,8 +138,8 @@ public final class HomeTimelineSource: TimelineSource {
   @ObservationIgnored var narrow: HomeNarrowState?
   /// Whom or what a timeline with posts of its own is about (`isAbout(_:)`).
   @ObservationIgnored var subject: PostListSubject?
-  /// The second it opened at, when it was there before (`parted(_:)`).
-  @ObservationIgnored var partsGapsAt: Int64?
+  /// Where it opened, when it was there before (`parted(_:)`).
+  @ObservationIgnored var parting = HomeGapParting()
 
   // Resolvers (decision 0002, "Resolvers"; `HomeTimelineSource+Resolvers.swift`).
   /// Where the rows' jobs, the list's motion and mobile data mode go; none: nothing is resolved but stored profiles. A

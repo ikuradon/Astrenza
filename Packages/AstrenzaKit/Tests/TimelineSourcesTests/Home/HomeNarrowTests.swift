@@ -66,8 +66,8 @@ struct HomeNarrowTests {
 
     init(
       _ events: [Event], condition: HomeCondition? = HomeCondition(.media), hashtag: String? = nil,
-      mutes: MuteRules = .none,
-      saved: HomeSavedPosition? = nil, gaps: [ClosedRange<Int64>] = [],
+      mutes: MuteRules = .none, saved: HomeSavedPosition? = nil, gaps: [ClosedRange<Int64>] = [],
+      reached: [ClosedRange<Int64>]? = nil,
       homeFloor: Int64 = HomeNarrowTests.newest - 90_000
     ) async throws {
       store.add(events)
@@ -83,7 +83,7 @@ struct HomeNarrowTests {
       var conditions = HomeEndConditions()
       (conditions.started, conditions.homeFloor, conditions.costly) = (true, homeFloor, false)
       source.setEndConditions(conditions)
-      source.showGaps(gaps)
+      source.showGaps(gaps, reached: reached)
       hold.distance = 10
       source.growthHold = hold
       let opening = try await feed.restoringWindow(limit: hashtag == nil ? nil : homeFloor)

@@ -65,6 +65,8 @@ public struct SyncMachine: Hashable, Sendable {
   var failureBase: [RelayURL: Int] = [:]
   /// Relays whose cooldown ended and that have not opened since: their next failure degrades them again.
   var failedAfterCooldown: Set<RelayURL> = []
+  /// Relays that were open since the machine started, with no AUTH question in the way: what they lack can be loaded.
+  var reached: Set<RelayURL> = []
   /// A batched replan is scheduled (`SyncTimer.replan`).
   var replanScheduled = false
   public internal(set) var relays: [RelayURL: RelaySync] = [:]
@@ -290,6 +292,7 @@ public struct SyncMachine: Hashable, Sendable {
   private mutating func statusChanged(_ relay: RelayURL, _ status: RelayStatus, _ output: inout [SyncCommand]) {
     let old = statuses[relay]
     statuses[relay] = status
+    reached.formUnion([relay].filter(isReached))
     noteFailures(relay, old: old, new: status, &output)
     queryStatusChanged(relay, old: old, status, &output)
     let wasOpen = old?.link == .open
