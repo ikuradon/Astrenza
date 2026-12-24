@@ -1,4 +1,4 @@
-# 0008: One pan recognizer for the swipes, and UIKit's menu for the long press
+# 0008: One pan recognizer for the swipes, and UIKit's menus for a post
 
 Status: accepted (docs/spec.md, "Writing", W10).
 Date: 2026-12-23.
@@ -13,6 +13,14 @@ SwiftUI draws (`ListedPost`) use its `.contextMenu`. Both show the same items (`
 On the reactions under an opened post the same long press shows who it was, for the chip under the finger
 (`reactionMenu`). A view behind each chip, which takes no touch, says where the chip is. A menu and not the whole list at
 once: when the delegate returns none, nothing cancels the chip's button, and the finger that lifts would react.
+
+A long press that begins on one of the buttons under a post opens that button's menu instead, and lifts the button
+alone. The collection view asks the same method for it: a view without touches of its own behind the buttons (`PostBarAnchor`)
+says which place is under the finger, and what is lifted is a snapshot of it. In a detail each button has a
+`.contextMenu` of its own.
+
+The "…" button is a plain SwiftUI button. Its tap makes the `UIMenu` and opens it with a `UIButton` that the view behind
+the buttons makes at that moment, puts at the last place and fires (`performPrimaryAction()`). That button takes no touch.
 
 Before this the lists had none (decision 0001: a recognizer can hold the list's pan back, which looks like a late pan
 begin). What keeps that true:
@@ -32,6 +40,9 @@ begin). What keeps that true:
   lists; the timeline has a layout of its own.
 - **A SwiftUI `DragGesture` in the row:** it runs inside the cell, and a drag that begins on it can keep the list from
   scrolling, as a `Menu` in a row did.
+- **A SwiftUI `Menu` for "…":** it holds the list's pan back while a finger rests on it, in every row.
+- **A confirmation dialog for "…":** it has no symbols, no sections and room for a few entries only.
+- **A `UIContextMenuInteraction` in each row:** its long press recognizer competes with the collection view's own.
 - **A scroll view in each cell:** a second pan for every row, and the list's own waits for it.
 
 A swipe to the right does nothing of its own on a pushed screen: there it goes back, as everywhere in iOS.

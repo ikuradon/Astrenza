@@ -69,10 +69,22 @@ row without a post to show (someone who only replies, on "Posts") the last row w
 
 ### A post in a list
 
-- Avatar, name and time on one line, then the text, media, link card and quote, then the action buttons (reply, repost,
-  react, zap, share; see "Writing" and "Zaps").
+- Two lines beside the avatar. The first: the display name, then in a fainter colour the `@name` when it says something
+  else, and the time at the right edge. The second: the NIP-05 address, else the short npub. Then the text, media, link
+  card and quote, then the buttons.
 - **A reply says whom and what it answers**: above its text stand "Replying to" with the name and one line of that post,
   in every list. A tap opens the post answered.
+- The time is an age ("20s", "9m", "3h", "2d") that counts on by itself, and the date after a week. Settings, "Date
+  format", show the date and the time instead, as the phone's region writes them.
+- Beside an address a small mark says whether it points to that account, or to somebody else. It never says "verified":
+  the address says nothing about who somebody is.
+- **The buttons stand at the same places on every post**, whoever wrote it: reply, repost, heart, zap, share and "…",
+  even steps from the text's left edge to the right one. The zap's place is empty for somebody who cannot be zapped and
+  on the account's own posts.
+- **"…" opens the same menu on every post**: Translate, Copy address, Open in browser, View details, and at its end
+  Mute, or Delete post on one's own.
+- **Translate** shows the text in the user's language, for a post in another one. The phone translates it by itself: the
+  text goes to no server.
 - Text longer than 10 lines folds at 10 with "Read more". A tap on the text or on "Read more" opens the post's detail;
   nothing expands in the list.
 - The avatar and the name open the profile. A picture opens full screen, sharp: as the list shows it at once, then with
@@ -86,8 +98,8 @@ row without a post to show (someone who only replies, on "Posts") the last row w
 - Someone without a picture, or whose picture cannot be loaded, has a planet for an avatar, the same one everywhere and
   always: [stellarid](https://github.com/ikuradon/stellarid) draws it from the public key. The app draws it itself and
   asks no server. While a picture is on its way the avatar is a plain colour, from the key too.
-- Pictures keep their shape, up to a height limit. Very tall ones are cropped in the centre with a badge. Several
-  pictures form a grid; from five on, the fourth tile says "+N".
+- Pictures keep their shape, up to a height limit. Very tall ones are cropped in the centre. Several pictures form a
+  grid; from five on, the fourth tile says "+N".
 - Until a picture is there, its box shows it blurred, when the post brings that (a blurhash, NIP-92) or the user's own
   preview server knows it, else it is grey. Videos show theirs too. It changes no height, and under a content warning
   nothing of it shows.
@@ -112,6 +124,16 @@ device lacks is looked for by its id, as a quoted one is, and its line says mean
 shown. Of a post without words it says what it is ("Picture"), of one with a content warning only that, and a muted
 person's shows neither the words nor the name, also while the post is looked for. A repost shows the lines of the reply
 it reposts. In a quote card they are not there.
+
+An age below five seconds is "now": clocks differ by more. It changes every second in the first minute, then every
+minute, hour and day, and moves nothing. The date has a year only when it is not this one. The second line stays blank
+for somebody without a name and an address, whose npub is the name already. An address like `_@example.com` shows as
+`example.com`, as NIP-05 asks for. Whether an address points to its account is asked only of those on screen, and kept
+on the device: seven days when it does, one day when it does not. A server that cannot be reached changes nothing.
+
+"Open in browser" opens the post's page on njump.me, which shows any post to whoever has no Nostr app. The app itself
+asks that site nothing. Translate stands on a post when the phone recognises its language and it is none of those in the
+phone's settings; for a language it does not have yet, iOS offers a download.
 
 The text a planet is drawn from is the public key in hexadecimal digits, in lower case: stellarid takes any text and
 says nothing about keys. The avatar is the middle of its picture, the planet and a rim of the sky around it, since moons
@@ -201,8 +223,8 @@ data only the first two kinds.
 
 ### Profile
 
-Header image, avatar, name, NIP-05 mark, a bio of up to four lines with "more", and the follow count. Below it "Posts"
-and "With replies". Opened from any avatar or name, and as a tab for the account itself.
+Header image, avatar, the two name lines of a post without the time, a bio of up to four lines with "more", and the
+follow count. Below it "Posts" and "With replies". Opened from any avatar or name, and as a tab for the account itself.
 
 - The newest post the person pinned (NIP-51, kind 10001) stands above "Posts", marked "Pinned", a full post like the
   others. It stays in its own place among them too. With more than one, "N more pinned" under it opens the others in a
@@ -276,8 +298,8 @@ behind "N more pinned" follows the profile and has no pull of its own.
   reached makes no new marker.
 - The number counts posts and reposts of the last 30 days. It is looked for when the setting or the diagnostics are open,
   not on mobile data, and is left out when a relay did not answer.
-- Pictures, link previews and verified addresses come from web servers, which are no relays: they load as before, and
-  so does the user's own preview server.
+- Pictures, link previews and the check of an address come from web servers, which are no relays: they load as before,
+  and so does the user's own preview server.
 
 ## Writing
 
@@ -373,7 +395,7 @@ The first thing after the first release. An account opened with an npub stays re
 | W7 | **Nothing written is lost.** Closing the composer keeps the text and the pictures as the draft of that place (a new post, a reply to that post, or a quote of it). |
 | W8 | **Quote** is beside Repost. It opens the composer with the quoted post below the text; the post shows it as its quote card. |
 | W9 | **Follow and unfollow** on a person's profile. Nobody else is ever lost from the list: it is read from the relays again before every change, and without their answer nothing is changed. |
-| W10 | **Swipe a post** to the right to reply, to the left to repost, further to the left to open the conversation. **A long press** opens a menu with every action, Copy text and Copy address. |
+| W10 | **Swipe a post** to the right to reply, to the left to repost, further to the left to open the conversation. **A long press** on a post opens a menu with every action, Copy text and Copy address. **A long press on a button** opens what belongs to that button. |
 
 **Chosen here:**
 
@@ -386,16 +408,23 @@ The first thing after the first release. An account opened with an npub stays re
 - Deleting a post that no relay can have yet takes it back: nothing is sent.
 - The heart and the repost button show the tap at once. When it could not be carried out they go back, and the app says
   why.
-- A post of one's own has a menu with "Delete post" where the others have the zap.
-- A post of one's own that no relay has after five seconds shows a small clock beside that menu. One no relay took says
-  "Not sent" in place of the buttons, and Discard asks first, because the text is lost with it.
+- A long press on a button offers: on reply, the conversation; on repost, Quote and Repost; on the heart, the reaction;
+  on the zap, the amounts, each of which opens the zap sheet with that amount; on share, Copy address, Copy text and
+  Open in browser.
+- With another account on the device that can sign, the long presses on reply, repost and the heart begin with "Reply
+  from …", "Repost from …" and "React from …" for each such account. The account shown stays the shown one, and its
+  buttons say nothing of it. It only adds: what the other account did is taken back on that account. A reply opens the
+  composer of the other account, with its name in the title and its own draft.
+- A post of one's own that no relay has after five seconds shows a small clock in the zap's place. One no relay took
+  says "Not sent" in place of the buttons, and Discard asks first, because the text is lost with it.
 - Settings list everything no relay took, reactions, reposts and deletions too, with what the relay said, Try again and
   Discard. A badge on the account's picture on Home shows how many there are, and "Settings" in its menu says so.
   Discarding a deletion asks too: what it deleted comes back.
   Discarding something a relay may have without having said so sends a deletion request.
 - A post deleted with another app is not sent any more to the relays that did not have it yet.
-- The button that opens the composer is a round one at the bottom right of Home, and only there. On a read-only account it
-  says what is missing and leads to Settings.
+- The button that opens the composer is a round one at the bottom right of Home, Mentions, a profile, a hashtag's list
+  and the user's timelines, always at the same place, in the glass and the size of the buttons at the top. Messages have
+  it too, for a new message. On a read-only account it says what is missing and leads to Settings.
 - A draft is kept when the composer closes, when the app leaves the screen, and at every pause in the writing, so a crash
   loses little. A post that failed leaves the composer open with its text and the reason. A private key in the text is
   left out of the draft.
@@ -778,8 +807,8 @@ The first thing after the first release. An account opened with an npub stays re
 ## Zaps
 
 - The bolt on a post, in its long press's menu and on a profile opens a small sheet: 21, 100, 500, 1,000 or 5,000 sats or
-  an amount of one's own, a comment, and Zap. A person without a lightning address in their profile cannot be zapped, and
-  the sheet says so.
+  an amount of one's own, a comment, and Zap. A person without a lightning address in their profile cannot be zapped:
+  their posts have no bolt, and the sheet says so where it opens all the same.
 - **Money moves only after a tap on Zap, whose button says the amount and the person.** Never by itself and never twice.
 - With a connected wallet (Nostr Wallet Connect, NIP-47) the app pays. Without one the invoice opens in a wallet app
   (`lightning:`), or can be copied.
@@ -874,7 +903,7 @@ The first thing after the first release. An account opened with an npub stays re
   about 1.5 seconds on a Mac to say that none has the words. What relays find does not wait for that.
 - The profiles of the people followed are asked for from the relays Home reads them from, 50 people at a time and once
   each time the sync starts. Who is not found is found once a post of theirs was seen.
-- A NIP-05 address beside a name found has no badge: it is what that person says of themselves. "Following" marks the one
+- A NIP-05 address beside a name found has no mark: it is what that person says of themselves. "Following" marks the one
   the account follows, whoever else took the name.
 - A relay entered on this device goes before the read relays that say they search. Up to three relays are asked, two on
   mobile data, each once for one answer. The private part of the search list is not read.

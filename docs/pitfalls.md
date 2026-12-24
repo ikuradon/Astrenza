@@ -189,6 +189,12 @@ Every change that moves rows goes through the container's batches. The rules (de
   scroll view corrects its offset by that, and the correction changes the estimate: with one post taller than the screen
   the two can go on for ever, and the app hangs. The search hung so at a large text size, on the first swipe. It is a
   `List`.
+- **A button that comes late leaves its place empty until then**, and a time or a mark that changes keeps its width: the
+  zap comes with the profile, the mark beside an address with its server's answer, "9m" becomes "10m".
+- **UIKit hides the view a context menu lifts.** A preview of the cell with a `visiblePath` around one button hides the
+  whole row while the menu is open: lift a snapshot of that part, placed over the list.
+- **A width that a `Layout` returned comes back rounded to pixels.** Comparing it with what a text wants, without a
+  tolerance of a point, finds no room for the text it was made for.
 
 ## Tests
 

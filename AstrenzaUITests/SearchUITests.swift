@@ -61,10 +61,10 @@ final class SearchUITests: XCTestCase {
     XCTAssertTrue(post("found on a relay", in: app).waitForExistence(timeout: 5))
     attach(app, "search-relays")
 
-    // The hashtag of the last post found.
-    let hashtag = app.links["#synthetic"].firstMatch
-    XCTAssertTrue(hashtag.waitForExistence(timeout: 5))
-    hashtag.tap()
+    // The hashtag of the last post found. The first one's may be under the field, where a tap scrolls the list to it.
+    let hashtags = app.links.matching(identifier: "#synthetic")
+    XCTAssertTrue(hashtags.firstMatch.waitForExistence(timeout: 5))
+    hashtags.element(boundBy: hashtags.count - 1).tap()
     XCTAssertTrue(app.navigationBars["#synthetic"].waitForExistence(timeout: 5))
     XCTAssertTrue(post("for the walk", in: app).waitForExistence(timeout: 5))
     attach(app, "hashtag")
