@@ -57,7 +57,7 @@ public struct LinkPreviewLoader: Sendable {
         switch source {
         // Nothing else can bring what the user tapped.
         case .server: await route?.preview(of: url, insists: tapped && sources.count == 1) ?? .failed
-        case .site: await read(url, loadable)
+        case .site: route?.stillAsksSite(tapped: tapped) ?? true ? await read(url, loadable) : .failed
         }
     }
     // Nowhere to ask: the page waits for a tap, or the account was left.

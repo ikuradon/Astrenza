@@ -35,6 +35,8 @@ final class FakeMediaServer: Sendable {
     /// How much it says it sent.
     var usage = "{}"
     var mood = Mood.well
+    /// What happens on the phone while the server is asked.
+    var meanwhile: (@Sendable () -> Void)?
     var isOpen = false
     /// Accounts and phones.
     var allowed: Set<PublicKey> = []
@@ -80,6 +82,7 @@ final class FakeMediaServer: Sendable {
       return state
     }
     #expect(request.url.scheme == "https" && request.url.host() == Self.address)
+    state.meanwhile?()
     switch state.mood {
     case .silent: throw .timedOut
     case .busy: return Self.refusal(503, "busy", state)

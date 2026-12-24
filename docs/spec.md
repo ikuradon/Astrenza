@@ -896,6 +896,9 @@ page from its own site, and it suggests none.
 
 - A link card names the host of the link in the post, also when the page is on another one in the end: the tap opens that
   link, and a site could send the server elsewhere than the reader.
+- A card from the server is read again a day later, like every other, also when the server says that it holds for less.
+- When the phone leaves the Wi-Fi, or the user turns the original sites off, while the server is being asked, no site is
+  asked after it.
 - The server does not get what follows a `#` in a link. The page's site learns the first language of this phone from it.
 - The server is asked about pictures only while the list rests, for the screen and two screens around it, up to 50 in
   one question. What it does not know within 300 ms comes with the picture. New posts right at the top are measured at
@@ -906,10 +909,11 @@ page from its own site, and it suggests none.
 - How much came through is asked whenever the settings of the server open, never by itself. A server that cannot say it
   shows nothing there. Days and months are the server's, which end at midnight UTC.
 - Five steps say how small pictures get. They start at "Detailed" on Wi-Fi and "Small" on mobile data.
-- A failure is said after 70 seconds, when the server was asked for a picture once more and still fails, or said itself
-  that it lasts longer, and only with a network. A refusal is said at once. A line that was put away comes back when the
-  server worked in between and fails again, or with the next launch. The remote signer, a problem of the timeline and a
-  relay's question go before it.
+- A failure is said after 70 seconds, when the server was asked once more and still fails, or said itself that it lasts
+  longer, and only with a network. It is asked for the last picture, or for the last linked page when no picture was
+  asked for since the app started. A refusal is said at once. A line that was put away comes back when the server worked
+  in between and fails again, or with the next launch. The remote signer, a problem of the timeline and a relay's
+  question go before it.
 - On mobile data an avatar that failed is the person's planet, and its tap opens the profile. On the profile itself the
   tap loads it, with the banner.
 - On mobile data, while the server does not let this phone in, every picture and link card waits for a tap, as without a

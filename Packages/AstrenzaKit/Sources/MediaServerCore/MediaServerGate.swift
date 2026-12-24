@@ -23,16 +23,18 @@ public struct MediaServerGate: Sendable {
   public private(set) var state = MediaServerState.unknown
   private var closedUntil: Instant?
   private var silent = 0
-  /// An answer for a picture or a page said that nothing comes now. The status may be good all the same, as once the
-  /// day's amount is used up, and so may be a page the server still knows: only a picture ends this.
-  private var loadsFail = false
+  /// What has to be answered well to end the trouble: what the server failed at. The status may be good all the same, as
+  /// once the day's amount is used up, and so may be a page the server still knows while no picture comes.
+  private var proof = Question.status
 
-  /// What the server was asked for.
-  public enum Question: Hashable, Sendable {
-    case picture
+  /// What the server was asked for. A good answer says something of itself and of what stands before it.
+  public enum Question: Int, Comparable, Sendable {
+    case status
     /// What a linked page says of itself.
     case page
-    case status
+    case picture
+
+    public static func < (one: Question, other: Question) -> Bool { one.rawValue < other.rawValue }
   }
 
   public init() {}
@@ -53,14 +55,14 @@ public struct MediaServerGate: Sendable {
     silent = 0
     switch reply {
     case .fine, .noPicture, .wrongRequest:
-      guard question == .picture || !loadsFail else {
+      guard question >= proof else {
         // The page had the one try after the pause, and a picture has to have it, too.
         if question == .page, closedUntil != nil { closedUntil = now }
         return
       }
-      (state, closedUntil, loadsFail) = (.works, nil, false)
+      (state, closedUntil, proof) = (.works, nil, .status)
     case .refused(let refusal):
-      (state, closedUntil, loadsFail) = (.refuses(refusal), now + Self.afterRefusal, false)
+      (state, closedUntil, proof) = (.refuses(refusal), now + Self.afterRefusal, .status)
     case .limited(let wait): fails(until: now + wait, question)
     // A pass that ended after it was just made: another one would not help.
     case .trouble, .passEnded: fails(until: now + Self.pause, question)
@@ -68,7 +70,7 @@ public struct MediaServerGate: Sendable {
   }
 
   private mutating func fails(until: Instant, _ question: Question) {
-    (state, closedUntil, loadsFail) = (.fails, until, loadsFail || question != .status)
+    (state, closedUntil, proof) = (.fails, until, max(proof, question))
   }
 
   /// No answer came.

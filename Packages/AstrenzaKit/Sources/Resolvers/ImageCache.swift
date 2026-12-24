@@ -168,6 +168,7 @@ public final class ImageCache: Sendable {
     for source in sources where !Task.isCancelled {
       outcome =
         switch source {
+        case .site where !(route?.stillAsksSite(tapped: tapped) ?? true): .failed
         // The server takes larger originals than this phone, so it may hand over later what is too large here. What the
         // user tapped asks again by another tap: it may be mobile data.
         case .site:

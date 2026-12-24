@@ -140,7 +140,7 @@ public final class PictureRoute: Sendable {
   public func check() async -> MediaServerCheck? { await client?.check() }
 
   /// Finds out whether a server that failed still does: nobody else asks while the lists have nothing to load. By the
-  /// last picture, or by the status where a picture waits for a tap.
+  /// last picture or page, or by the status where they wait for a tap.
   public func tryAgain() async {
     let client = client
     if status.loading.waitsForTap { _ = await client?.check() } else { await client?.tryAgain() }
@@ -202,6 +202,10 @@ public final class PictureRoute: Sendable {
       return tapped ? loading.onTap : loading.byItself
     }
   }
+
+  /// Whether the picture's or the page's own site may still be asked, now that the server was: losing the Wi-Fi is itself
+  /// what makes the server's answer fail, and on mobile data no site is asked without a tap.
+  func stillAsksSite(tapped: Bool) -> Bool { sources(tapped: tapped).contains(.site) }
 
   func copy(of picture: MediaServerPicture, maximumSize: Int, insists: Bool) async -> MediaServerClient.Answer {
     await client?.copy(of: picture, maximumSize: maximumSize, insists: insists) ?? .failed

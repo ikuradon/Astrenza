@@ -107,6 +107,36 @@ struct ServerPreviewTests {
     #expect(world.server.asked == [Self.page, pictures[1]] && route.status.state == .fails)
   }
 
+  /// The pictures on the screen are on the device, so none is asked for: one link card's passing trouble is not said of
+  /// a server that is well again, and another card ends it as well.
+  @Test func aPageEndsWhatAPageSaid() async throws {
+    let route = try await world.openRoute()
+    let second = Self.page + "/2"
+    world.server.set { ($0.mood, $0.pages) = (.busy, [Self.page: Self.answer, second: Self.answer]) }
+    #expect(await sites.previews.preview(second, by: route) == .read(Self.fromSite) && route.status.state == .fails)
+    world.server.set { ($0.mood, $0.now, $0.asked) = (.well, $0.now + 70, []) }
+    await route.tryAgain()
+    #expect(world.server.asked == [second] && route.status.state == .works)
+
+    world.server.set { $0.mood = .busy }
+    #expect(await sites.previews.preview(second, by: route) == .read(Self.fromSite))
+    world.server.set { ($0.mood, $0.now) = (.well, $0.now + 61) }
+    #expect(await route.check() != nil && route.status.state == .fails, "a good status does not say it")
+    #expect(await sites.previews.preview(Self.page, by: route) == .read(Self.fromServer))
+    #expect(route.status.state == .works)
+  }
+
+  /// Leaving the Wi-Fi is itself what makes the question fail, and on mobile data no site is asked without a tap.
+  @Test func noSiteIsAskedOnceThePhoneLeftTheWiFi() async throws {
+    let route = try await world.openRoute()
+    world.server.set { ($0.mood, $0.meanwhile) = (.silent, { [weak route] in route?.setNetwork(.mobileData) }) }
+    #expect(await sites.previews.preview(Self.page, by: route) == .failed)
+    route.setNetwork(.wifi)
+    #expect(await world.images.loadOutcome(MediaWorld.photo, .media, by: route) == .failed)
+    #expect(world.server.asked == [Self.page, MediaWorld.photo])
+    #expect(sites.asked.isEmpty && world.sites.asked.isEmpty)
+  }
+
   /// A list on mobile data: the card comes without a tap, with its picture, and no site is asked. In Low Data Mode both
   /// wait for one.
   @Test func aListOnMobileDataReadsItsLinksThroughTheServer() async throws {

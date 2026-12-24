@@ -29,8 +29,9 @@ asked again after a day, or when the settings are. In between only a tap on a pi
 picture's own site may not be asked.
 
 The server's status is good also when the day's amount is used up or pictures alone fail, and so is its answer for a
-page it still knows. So these end a silence and a refusal. When the server said for a picture or a page that it hands
-over nothing now, only a picture that comes ends that.
+page it still knows. So these end a silence and a refusal. When the server said for a picture that it hands over nothing
+now, only a picture that comes ends that. When it said so for a page, a page that comes does, too: where every picture
+is on the device, none may be asked for in hours.
 
 ### Why not
 
@@ -64,7 +65,9 @@ copies that are smaller than the original and worse.
 ## Link previews
 
 - `LinkPreviewLoader` asks by the same route as the pictures, in the same order and with the same pauses
-  (`PictureRoute.sources(tapped:)`): the server first, then on Wi-Fi or after a tap the page's own site.
+  (`PictureRoute.sources(tapped:)`): the server first, then on Wi-Fi or after a tap the page's own site. Before a site
+  is asked the route is asked again (`stillAsksSite(tapped:)`), for pictures too: a phone that leaves the Wi-Fi loses
+  the server's answer by that, and would go on to the site on mobile data.
 - **The server tells "names nothing" from "could not be read"**, since a site that refuses servers often lets a phone in.
   The first is remembered like a page the phone read. The second is kept in memory only, for as long as the server says
   the same again, so that a list on mobile data does not ask it in vain.
@@ -106,7 +109,8 @@ What the server knows of a picture, its size and blurhash, reaches the rows as r
   which pictures failed, for each use, and which pages; the buttons have their places, as before, and change no height.
 - **The one line** (`MediaServerModel.trouble`) comes from the route's state, not from the requests, so a hundred
   pictures that fail are one line. A list with nothing left to load asks nobody, so the model asks once itself before it
-  says that a server still fails: for the last picture again, since a good status does not say it.
+  says that a server still fails: for the last picture again, or without one the last page, since a good status does not
+  say it.
 
 ### Why not
 

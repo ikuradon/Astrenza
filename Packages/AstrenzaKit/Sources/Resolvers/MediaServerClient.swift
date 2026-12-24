@@ -71,10 +71,18 @@ final class MediaServerClient: Sendable {
     var pass: MediaServerPass?
     /// The picture it was asked for last, and at most how many bytes of it.
     var last: (picture: MediaServerPicture, maximumSize: Int)?
+    var lastPage: MediaServerPage?
     /// The pages it could not read, and until when it says the same again.
     var unread: [MediaServerPage: Instant] = [:]
     /// Until when it is not asked about pictures ahead of them.
     var noFactsUntil: Instant?
+
+    mutating func mayAsk(_ page: MediaServerPage, insists: Bool, now: Instant) -> Bool {
+      if !insists, let until = unread[page], now < until { return false }
+      guard gate.mayAsk(now: now, insists: insists) else { return false }
+      lastPage = page
+      return true
+    }
 
     mutating func cannotRead(_ page: MediaServerPage, for holds: Interval, now: Instant) {
       unread[page] = now + holds
@@ -143,12 +151,7 @@ final class MediaServerClient: Sendable {
   /// What a linked page says of itself, read by the server. Nobody is asked while the server is left alone, nor for a
   /// page of which it said shortly before that it cannot read it, unless the user `insists`.
   func preview(of page: MediaServerPage, insists: Bool) async -> LinkPreviewLoader.Outcome {
-    let mayAsk = state.withLock { state in
-      let now = environment.now()
-      if !insists, let until = state.unread[page], now < until { return false }
-      return state.gate.mayAsk(now: now, insists: insists)
-    }
-    guard mayAsk else { return .failed }
+    guard state.withLock({ $0.mayAsk(page, insists: insists, now: environment.now()) }) else { return .failed }
     let answer = await answer(maximumSize: Self.maximumAnswer) {
       .preview(page, signIn.server, languages: Locale.preferredLanguages, signedBy: $0)
     }
@@ -209,17 +212,20 @@ final class MediaServerClient: Sendable {
   }
 
   /// Asks for the last picture again, unless the server is left alone now: whether pictures still fail, only a picture
-  /// says. The status when there was none.
+  /// says. Without one, as when all of them were on the device, for the last page, and without that for the status.
   func tryAgain() async {
-    if let last = state.withLock({ $0.last }) {
+    let (last, lastPage) = state.withLock { ($0.last, $0.lastPage) }
+    if let last {
       _ = await copy(of: last.picture, maximumSize: last.maximumSize, insists: false)
+    } else if let lastPage {
+      _ = await preview(of: lastPage, insists: false)
     } else {
       _ = await check()
     }
   }
 
   /// Asks what the server says of this phone, also while pictures leave it alone. A good answer ends a silence and a
-  /// refusal, but not what the server said for a picture.
+  /// refusal, but not what the server said for a picture or a page.
   func check() async -> MediaServerCheck {
     switch await answer(maximumSize: Self.maximumAnswer, { .status(signIn.server, signedBy: $0) }) {
     case .failure(let error):
