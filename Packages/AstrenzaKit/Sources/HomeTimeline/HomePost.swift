@@ -243,7 +243,7 @@ public struct HomePost: Hashable, Sendable, Identifiable {
   public let contentWarning: String?
   /// The user revealed what the content warning covers, in this row of this list (a tap, one way).
   public var isRevealed = false
-  /// How the mutes show in the row.
+  /// How the mutes, and what looks like spam, show in the row.
   public var mute = HomeMute.none
   public var body: Body
   /// The first link that is not media: a fixed-height preview card (not fetched yet).

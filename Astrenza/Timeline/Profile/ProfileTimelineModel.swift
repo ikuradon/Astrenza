@@ -110,7 +110,7 @@ final class ProfileTimelineModel {
       return
     }
     let rules = session.mutes.rules
-    let feed = ProfileFeed(store: inputs.store, subject: subject, mutes: rules)
+    let feed = ProfileFeed(store: inputs.store, subject: subject, mutes: rules, spam: await spamRules())
     let (header, page) = await readStored(feed, sync: inputs.sync)
     let pins = author == nil ? nil : try? await feed.pins()
     guard !Task.isCancelled else { return }
@@ -199,6 +199,12 @@ final class ProfileTimelineModel {
     }
   }
 
+  /// What folds a hashtag's posts, which anybody writes; nothing on a profile.
+  private func spamRules() async -> SpamRules? {
+    guard case .hashtag(let hashtag) = subject else { return nil }
+    return await session.spamRules(hashtag: hashtag)
+  }
+
   /// The lists take `page`, read down from the newest post or from where the page before it ended.
   func noteRead(_ page: HomeStorePage) {
     storedBelow = page.cut ? page.events.last.map { TimelineCursor($0) } : nil
@@ -221,7 +227,7 @@ final class ProfileTimelineModel {
       list.opensAtNewest = true
     }
     list.links = session.links
-    list.mutes.judge = { try? await feed.judge($0) }
+    list.mutes.judge = { [weak self] in try? await feed.judge($0, spam: await self?.spamRules()) }
     list.mutes.atPull = { [session] in session.refreshMutes() }
     list.setTab(tab)
     list.profile?.actions = { [weak self] in self?.perform($0) }

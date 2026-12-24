@@ -93,7 +93,7 @@ extension HomePost {
   /// The row's layout (`HomeRowLayout`). `loadable` says whether a picture URL may be asked for at all: a picture
   /// that may not gives the card no picture.
   public func rowLayout(loadable: (String) -> Bool) -> HomeRowLayout {
-    guard mute != .collapsed else { return HomeRowLayout(isCollapsed: true) }
+    guard !mute.isOneLine else { return HomeRowLayout(isCollapsed: true) }
     return HomeRowLayout(
       link: linkCardLayout(loadable: loadable), media: mediaLayout, repost: repostLayout(loadable: loadable),
       quote: quoteLayout, mentions: drawnMentionNames, isCovered: isCovered, pin: pinLayout)

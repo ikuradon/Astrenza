@@ -182,4 +182,21 @@ struct ProfilePinTests {
     #expect(muted.list.post(pinned)?.repostedPost?.id == posts[0].id)
     #expect(muted.list.post(pinned)?.mute == .revealed)
   }
+
+  /// A pin muted while it shows dims, and a pull takes its row away, as it does with the post in its own place.
+  @Test func aPinMutedWhileItShowsLeavesAtThePull() async throws {
+    let posts = [note(300, "loud words"), note(200)]
+    let feed = ProfileFeed(store: Store(posts + [pins(400, [posts[0].id])]), subject: .author(alice))
+    let profile = open(posts)
+    profile.list.setPins(try await feed.pins())
+    profile.tick()
+    profile.list.mutes.judge = { try? await feed.judge($0) }
+    profile.list.setMutes(MuteRules([MuteItem(kind: .word, value: "loud")], account: nil, at: 0, version: 1))
+    await profile.list.mutes.judging?.value
+    profile.tick()
+    #expect(profile.list.post(pinned)?.mute == .dimmed)
+    profile.list.refresh()
+    profile.tick()
+    #expect(profile.list.rowIDs == [header] + ids([posts[1]]) + [end])
+  }
 }

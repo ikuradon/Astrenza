@@ -9,21 +9,33 @@ public enum HomeMute: Hashable, Sendable {
   case dimmed
   /// One line of a fixed height in place of the post, until a tap (a conversation, a muted person's own profile).
   case collapsed
-  /// Collapsed, then tapped: the row draws the post from now on in this list.
+  /// The same line for a post that nothing mutes and that looks like spam (docs/spec.md, "Search and hashtags").
+  case folded(SpamReason)
+  /// Collapsed or folded, then tapped: the row draws the post from now on in this list.
   case revealed
+
+  public var isOneLine: Bool {
+    switch self {
+    case .collapsed, .folded: true
+    case .none, .dimmed, .revealed: false
+    }
+  }
 }
 
 /// The muted ones among some events, as one set of rules judged them.
 public struct HomeMuteVerdict: Hashable, Sendable {
   public static let none = HomeMuteVerdict(ids: [], version: 0)
 
-  public let ids: Set<EventID>
+  public var ids: Set<EventID>
   /// The rules' (`MuteRules.version`): a source that has newer ones judges again.
   public let version: Int
+  /// What looks like spam in the posts, in a list that folds it (`SpamRules`).
+  public var spam: [EventID: SpamSigns] = [:]
 
-  public init(ids: Set<EventID>, version: Int) {
+  public init(ids: Set<EventID>, version: Int, spam: [EventID: SpamSigns] = [:]) {
     self.ids = ids
     self.version = version
+    self.spam = spam
   }
 }
 
@@ -40,6 +52,11 @@ extension MuteRules {
     HomeMuteVerdict(ids: muted(among: events), version: version)
   }
 
+  /// With what looks like spam among the `posts`, in a list that folds it.
+  public func verdict(on posts: [Event], context: [Event], spam: SpamRules?) -> HomeMuteVerdict {
+    HomeMuteVerdict(ids: muted(among: posts + context), version: version, spam: spam?.signs(in: posts) ?? [:])
+  }
+
   /// `muted(amongMentions:)`.
   public func verdict(onMentions events: [Event]) -> HomeMuteVerdict {
     HomeMuteVerdict(ids: muted(amongMentions: events), version: version)
@@ -52,6 +69,9 @@ extension MuteRules {
 /// Two times: a new verdict changes only what a row draws at the height it has (`judged`), and a pull to refresh brings
 /// the list to what the verdicts say (`settleMutes`). Between them a muted post that has a row stays accepted, so the
 /// bounds, the order and the rows agree; once its row is gone (`removalApplied(_:)`) it is one of the `hidden` ones.
+///
+/// A post that looks like spam folds when the list takes it in, so a later copy folds itself and never the one that
+/// shows. A pull judges it again too: somebody followed meanwhile has their posts whole.
 extension HomeMaterializer {
   func isMuted(_ post: HomePost) -> Bool {
     guard post.id != alwaysShown else { return false }
@@ -106,11 +126,25 @@ extension HomeMaterializer {
     mutedNotes.formUnion(muted.filter { posts[$0] == nil && targets[$0] == nil })
   }
 
-  /// `post` as this list takes it: collapsed when it is muted, or `nil` where muted posts are left out.
+  /// What looks like spam in some posts, before the list takes them in or judges those it has again.
+  public mutating func learn(_ spam: [EventID: SpamSigns]) { self.spam.learn(spam) }
+
+  /// How a post that nothing mutes shows.
+  private mutating func unmuted(_ id: EventID) -> HomeMute {
+    // One that a mute takes out of the list is no post that another repeats.
+    let isHeld = spam.first(sayingTheSameAs: id).map { posts[$0] != nil && !removed.contains($0) && !leaves($0) }
+    return spam.reason(for: id, isFirstHeld: isHeld ?? false).map(HomeMute.folded) ?? .none
+  }
+
+  /// `post` as this list takes it: collapsed when it is muted, or `nil` where muted posts are left out; folded when it
+  /// looks like spam.
   mutating func taken(_ post: HomePost) -> HomePost? {
     var post = post
     hidden[post.id] = nil
-    guard isMuted(post) else { return post }
+    guard isMuted(post) else {
+      post.mute = unmuted(post.id)
+      return post
+    }
     guard collapsesMuted else {
       hidden[post.id] = HomeHiddenPost(post)
       return nil
@@ -146,12 +180,7 @@ extension HomeMaterializer {
       }
       guard let before = posts[id] else { continue }
       var post = before
-      switch (isMuted(post), post.mute) {
-      case (true, .none): post.mute = row == nil ? .collapsed : .dimmed
-      case (false, .dimmed), (false, .revealed): post.mute = .none
-      case (false, .collapsed) where row == nil: post.mute = .none
-      default: break
-      }
+      post.mute = judgedMute(of: post, hasRow: row != nil)
       post = withMutedCards(post, drawn: row)
       guard post != before else { continue }
       posts[id] = post
@@ -160,22 +189,34 @@ extension HomeMaterializer {
     return (changed, left)
   }
 
+  /// How `post` shows under new verdicts, at the height of the row it has.
+  private mutating func judgedMute(of post: HomePost, hasRow: Bool) -> HomeMute {
+    switch (isMuted(post), post.mute) {
+    case (true, .none): hasRow ? .dimmed : .collapsed
+    case (true, .folded): .collapsed
+    // What a tap opened in a list without muted posts was folded as spam.
+    case (true, .revealed) where !collapsesMuted: .dimmed
+    case (false, .dimmed), (false, .revealed): unmuted(post.id).isOneLine ? .revealed : .none
+    case (false, .collapsed) where !hasRow, (false, .folded) where !hasRow: unmuted(post.id)
+    default: post.mute
+    }
+  }
+
   /// A pull to refresh: every post and card shows what the verdicts say, a change of the row's layout where its height
   /// changes. `leaving`: the muted posts this list leaves out, whose rows go.
   public mutating func settleMutes() -> (changed: [EventID], leaving: [EventID]) {
     var (changed, leaving): ([EventID], [EventID]) = ([], [])
-    for id in posts.keys.sorted() where !removed.contains(id) {
+    // From the top: of posts that say the same and were not judged before, the upper one stays whole. `order` has them
+    // so, without the pinned one. No sort: every pull comes here, on the main actor.
+    for id in [Self.pinRow] + order.map(\.id) {
       guard !leaves(id) else {
         leaving.append(id)
         continue
       }
       guard let before = posts[id] else { continue }
       var post = before
-      if !isMuted(post) {
-        post.mute = .none
-      } else if post.mute != .revealed {
-        post.mute = .collapsed
-      }
+      let settled = isMuted(post) ? .collapsed : unmuted(id)
+      if !settled.isOneLine || post.mute != .revealed { post.mute = settled }
       post = withMutedCards(post, drawn: nil)
       guard post != before else { continue }
       posts[id] = post

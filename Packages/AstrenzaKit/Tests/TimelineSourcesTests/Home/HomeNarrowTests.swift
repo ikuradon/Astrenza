@@ -66,15 +66,15 @@ struct HomeNarrowTests {
 
     init(
       _ events: [Event], condition: HomeCondition? = HomeCondition(.media), hashtag: String? = nil,
-      mutes: MuteRules = .none, saved: HomeSavedPosition? = nil, gaps: [ClosedRange<Int64>] = [],
-      reached: [ClosedRange<Int64>]? = nil,
+      mutes: MuteRules = .none, spam: SpamRules? = nil, saved: HomeSavedPosition? = nil,
+      gaps: [ClosedRange<Int64>] = [], reached: [ClosedRange<Int64>]? = nil,
       homeFloor: Int64 = HomeNarrowTests.newest - 90_000
     ) async throws {
       store.add(events)
       let account = hashtag == nil ? nil : alice
       feed = HomeFeed(
         store: store, authors: hashtag == nil ? [alice] : [], account: account, mutes: mutes, condition: condition,
-        hashtag: hashtag, positions: MemoryHomePosition(saved))
+        hashtag: hashtag, spam: spam, positions: MemoryHomePosition(saved))
       source = HomeTimelineSource(
         authors: hashtag == nil ? [alice] : nil, account: account, mutes: mutes, host: .manual())
       if condition != nil || hashtag != nil { source.narrows() }

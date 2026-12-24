@@ -9,15 +9,16 @@ import TimelineSpikeKit
 /// A home post's row (decision 0002, M2b-6b layout policy, "Resolvers", "Content-sized rows" and "Reposts"): a note's
 /// block (`HomePostBlock`), or a repost's strip above the block of the note it reposts, or above a placeholder of a fixed
 /// height until that note is stored (`HomeRepostPlaceholder`). The note's arrival, and its deletion after it showed, are
-/// declared height changes of the row (`HomeRowLayout.repost`). A muted post is one line (`HomeMutedRow`), or dims at the
-/// height it has when it was muted after it showed. In Mentions a reaction and a repost have a row of their own
-/// (`HomeActivityRow`). A profile's pinned post is drawn as a reposted one, between "Pinned" and the way to the others.
+/// declared height changes of the row (`HomeRowLayout.repost`). A post that is muted or looks like spam is one line
+/// (`HomeMutedRow`); one muted after it showed dims at the height it has. In Mentions a reaction and a repost have a row
+/// of their own (`HomeActivityRow`). A profile's pinned post is drawn as a reposted one, between "Pinned" and the way
+/// to the others.
 struct HomePostRowContent: View {
   let post: HomePost
 
   var body: some View {
-    if post.mute == .collapsed {
-      HomeMutedRow(row: post.id)
+    if post.mute.isOneLine {
+      HomeMutedRow(row: post.id, mute: post.mute)
     } else {
       content.opacity(post.mute == .dimmed ? 0.35 : 1)
     }

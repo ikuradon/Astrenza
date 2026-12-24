@@ -15,7 +15,7 @@ struct ListedPost: View {
       HomePostRowContent(post: post)
         .padding(.horizontal, 16)
         .padding(.top, 12)
-        .padding(.bottom, post.mute == .collapsed ? 12 : TimelineLayoutPolicy.postBottomPadding)
+        .padding(.bottom, post.mute.isOneLine ? 12 : TimelineLayoutPolicy.postBottomPadding)
         .frame(maxWidth: .infinity, alignment: .leading)
         .contextMenu { PostMenuButtons(post: post, writer: writer) }
         .accessibilityElement(children: .contain)
