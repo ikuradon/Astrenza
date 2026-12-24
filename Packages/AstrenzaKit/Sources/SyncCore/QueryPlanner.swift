@@ -10,6 +10,12 @@ public struct QuerySpec: Hashable, Sendable {
   /// For a query without authors: the people it looks for answers to. The relays they read from are asked too, since
   /// an answer is written there (NIP-65), often to none of the account's own relays.
   public var recipients: [PublicKey] = []
+  /// More of them, however many: of the relays they read, the few most of them share are asked too
+  /// (`QueryPlanner.extras`). What only such a relay would have had is not counted as missing when it stays silent.
+  public var others: [PublicKey] = []
+  /// Relays where what is looked for was seen, or that a link or a tag names: a few of them are asked, as those of
+  /// `others` are.
+  public var hints: [RelayURL] = []
   public var kinds: [Int]
   public var tags: [String: [String]]
   /// A NIP-50 search: its order is the relay's, and it records nothing (decision 0005, section 4). Each relay answers
@@ -62,8 +68,8 @@ public struct QuerySpec: Hashable, Sendable {
   }
 
   public static func == (lhs: QuerySpec, rhs: QuerySpec) -> Bool {
-    lhs.authors == rhs.authors && lhs.recipients == rhs.recipients && lhs.kinds == rhs.kinds
-      && lhs.tagBytes == rhs.tagBytes
+    lhs.authors == rhs.authors && lhs.recipients == rhs.recipients && lhs.others == rhs.others
+      && lhs.hints == rhs.hints && lhs.kinds == rhs.kinds && lhs.tagBytes == rhs.tagBytes
       && lhs.search.map { Array($0.utf8) } == rhs.search.map { Array($0.utf8) } && lhs.until == rhs.until
       && lhs.since == rhs.since && lhs.pages == rhs.pages && lhs.recordsCoverage == rhs.recordsCoverage
       && lhs.asksAgain == rhs.asksAgain && lhs.relays == rhs.relays
@@ -72,6 +78,8 @@ public struct QuerySpec: Hashable, Sendable {
   public func hash(into hasher: inout Hasher) {
     hasher.combine(authors)
     hasher.combine(recipients)
+    hasher.combine(others)
+    hasher.combine(hints)
     hasher.combine(kinds)
     hasher.combine(tagBytes)
     hasher.combine(search.map { Array($0.utf8) })
@@ -91,7 +99,8 @@ public struct QuerySpec: Hashable, Sendable {
 /// "own relays" mode every query reads only the own read relays, and what is not there stays not found. Never an index
 /// relay, a relay that cannot serve the account or a degraded one; at most `relayLimit` per person (fewer in mobile
 /// data mode), relays with an open session first, then in their list's order; `ownRelayLimit` of the own read relays
-/// where only they are asked: for a query that names nobody (a hashtag's), and for every one in "own relays" mode. Relay
+/// where only they are asked: for a query that names nobody (a hashtag's), and for every one in "own relays" mode. A few
+/// more relays may be asked beside these (`extras`). Relay
 /// lists are untrusted: every URL passed the relay URL and public-host rules when the route was read (`RouteDiscovery`).
 public enum QueryPlanner {
   public static let relayLimit = 3
@@ -101,11 +110,17 @@ public enum QueryPlanner {
   public static let mobileDataOwnRelayLimit = 3
   public static let pageLimit = 50
   public static let mobileDataPageLimit = 20
+  /// Relays that `QuerySpec.others` read, and those of `QuerySpec.hints`, asked beside the others.
+  public static let otherRelayLimit = 4
+  public static let hintRelayLimit = 2
 
   public struct Input: Hashable, Sendable {
     public var authors: [PublicKey]
     /// `QuerySpec.recipients`.
     public var recipients: [PublicKey] = []
+    /// `QuerySpec.others` and `QuerySpec.hints`.
+    public var others: [PublicKey] = []
+    public var hints: [RelayURL] = []
     /// Stored kind 10002 and kind 3 events (any authors; the newest of each author counts).
     public var lists: [Event]
     /// The relays the home plan reads each author from.
@@ -153,6 +168,24 @@ public enum QueryPlanner {
       }
     }
     return order.map { ($0, authors[$0] ?? []) }
+  }
+
+  /// The relays asked beside `planned`, for a query without authors: those most of its `others` read, then its hints,
+  /// the open ones first. None in "own relays" mode, and none in mobile data mode.
+  public static func extras(_ input: Input, beside planned: [RelayURL]) -> [RelayURL] {
+    guard input.authors.isEmpty, input.mode != .ownRelays, !input.mobileData else { return [] }
+    var readers: [RelayURL: Int] = [:]
+    for person in OutboxPlanner.uniqueKeys(input.others) {
+      for relay in limited(readRelays(of: person, lists: input.lists), input) { readers[relay, default: 0] += 1 }
+    }
+    let ranked = readers.keys.filter { !planned.contains($0) }.sorted { lhs, rhs in
+      if readers[lhs] != readers[rhs] { return readers[lhs, default: 0] > readers[rhs, default: 0] }
+      let (left, right) = (input.open.contains(lhs), input.open.contains(rhs))
+      return left != right ? left : lhs < rhs
+    }
+    let shared = Array(ranked.prefix(otherRelayLimit))
+    let hinted = limited(input.hints.compactMap { RouteDiscovery.usableRelay($0.string) }, input)
+    return shared + hinted.filter { !planned.contains($0) && !shared.contains($0) }.prefix(hintRelayLimit)
   }
 
   /// The relays `author` is read from (a query without authors when `nil`).

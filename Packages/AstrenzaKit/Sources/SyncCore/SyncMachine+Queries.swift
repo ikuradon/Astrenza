@@ -34,6 +34,8 @@ extension SyncMachine {
       output.append(.report(.queryEnded(id, .partial([.paused(pathAvailable ? .background : .networkPathDown)]))))
       return
     }
+    let extras = queryExtras(spec, lists: lists)
+    query.extras = Set(extras)
     let planned = queryPlan(spec, lists: lists)
     if mobileData { query.reasons.append(.mobileData) }
     // An author no planned relay names was never asked: the query cannot be complete for it.
@@ -41,8 +43,9 @@ extension SyncMachine {
     if planned.isEmpty || spec.authors.contains(where: { !routed.contains($0) }) { query.reasons.append(.noRelay) }
     query.starting = true
     queries.queries[id] = query
-    for (relay, _) in planned { loadStoredFloor(relay, from: coverage) }
-    for (relay, authors) in planned {
+    let asked = planned + extras.map { ($0, []) }
+    for (relay, _) in asked { loadStoredFloor(relay, from: coverage) }
+    for (relay, authors) in asked {
       for range in queryRanges(id, spec, relay: relay, authors: authors, coverage: coverage) {
         startQueryRange(range, &output)
       }
@@ -54,7 +57,14 @@ extension SyncMachine {
   /// The relays a query started now reads (`QueryPlanner` over the machine's state): the shell loads their stored
   /// coverage for `QueryInput.start` in the same input, so the plan cannot change in between.
   public func queryRelays(_ spec: QuerySpec, lists: [Event]) -> [RelayURL] {
-    queryPlan(spec, lists: lists).map(\.relay)
+    queryPlan(spec, lists: lists).map(\.relay) + queryExtras(spec, lists: lists)
+  }
+
+  /// The relays asked beside the planned ones (`QueryPlanner.extras`).
+  private func queryExtras(_ spec: QuerySpec, lists: [Event]) -> [RelayURL] {
+    guard spec.relays == nil, !spec.others.isEmpty || !spec.hints.isEmpty else { return [] }
+    let input = plannerInput(spec, lists: lists)
+    return QueryPlanner.extras(input, beside: QueryPlanner.plan(input).map(\.relay))
   }
 
   /// The relays a query started now reads, with the authors each is asked for (`QueryPlanner.plan`).
@@ -68,7 +78,7 @@ extension SyncMachine {
       authors: spec.authors, lists: lists, homeRelays: plan.relaysByAuthor, ownReadRelays: ownReadRelays,
       mode: config.mode, mobileData: mobileData, open: Set(statuses.filter { $0.value.link == .open }.keys),
       unavailable: Set(cannotServe.keys).union(degraded.keys))
-    input.recipients = spec.recipients
+    (input.recipients, input.others, input.hints) = (spec.recipients, spec.others, spec.hints)
     return input
   }
 
@@ -149,7 +159,7 @@ extension SyncMachine {
   private mutating func startQueryRange(_ plan: QueryRangePlan, restarts: Int = 0, _ output: inout [SyncCommand]) {
     let relay = plan.relay
     guard cannotServe[relay] == nil else {
-      queries.queries[plan.query]?.reasons.append(.stopped(relay, .cannotServe))
+      noteQueryReason(.stopped(relay, .cannotServe), on: relay, plan.query)
       return
     }
     guard retention == .idle || queryMutant == .retentionIgnoresQueries else {
@@ -245,10 +255,14 @@ extension SyncMachine {
       startRetentionIfIdle(&output)
       return
     }
-    if let reason = claimQueryRange(range, how, &output) { queries.queries[range.query]?.reasons.append(reason) }
+    if let reason = claimQueryRange(range, how, &output) { noteQueryReason(reason, on: range.relay, range.query) }
     finishQueryIfDone(range.query, &output)
     queryRangeLeft(range.relay, &output)
     startRetentionIfIdle(&output)
+  }
+
+  private mutating func noteQueryReason(_ reason: QueryPartialReason, on relay: RelayURL, _ id: QueryID) {
+    if queries.queries[id]?.extras.contains(relay) == false { queries.queries[id]?.reasons.append(reason) }
   }
 
   private mutating func cancelRequests(of range: QueryRange, _ output: inout [SyncCommand]) {
@@ -327,7 +341,7 @@ extension SyncMachine {
   /// Every query range of the relay ends as `stop` (a relay that cannot serve the account, a pause).
   mutating func stopQueryRanges(_ stop: RangeStop, on relay: RelayURL? = nil, _ output: inout [SyncCommand]) {
     for plan in queries.held where relay == nil || plan.relay == relay {
-      queries.queries[plan.query]?.reasons.append(.stopped(plan.relay, stop))
+      noteQueryReason(.stopped(plan.relay, stop), on: plan.relay, plan.query)
     }
     let droppedPlans = queries.held.filter { relay == nil || $0.relay == relay }
     queries.held.removeAll { relay == nil || $0.relay == relay }
