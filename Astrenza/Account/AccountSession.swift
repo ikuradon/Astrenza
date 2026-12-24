@@ -157,6 +157,12 @@ final class AccountSession {
       resolvers: backend.makeResolvers(for: sync))
   }
 
+  /// What a hashtag's posts, or those a search found, are folded by (docs/spec.md, "Search and hashtags"), by whom the
+  /// account follows now. `nil` until that is known: nobody could be told from a stranger.
+  func spamRules(hashtag: String? = nil) async -> SpamRules? {
+    await sync.homeAuthors().map { SpamRules(known: Set($0).union([account]), hashtag: hashtag) }
+  }
+
   /// Once the account's relays are known.
   func lookForUnseenFollows() {
     guard !stopped, let account = state.discovery.account else { return }

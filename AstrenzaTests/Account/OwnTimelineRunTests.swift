@@ -22,8 +22,10 @@ struct OwnTimelineRunTests {
     author.sign(createdAt: second, kind: 1, content: "words \(second)")
   }
 
-  /// Bob's Home in Home's place, over a store that holds this.
-  private func opened(_ events: [Event]) async throws -> (HomeTimelineModel, FakeSync) {
+  /// Bob's Home, or another subject, in Home's place, over a store that holds this. The account follows Alice.
+  private func opened(
+    _ events: [Event], _ subject: TimelineSubject? = nil
+  ) async throws -> (HomeTimelineModel, FakeSync) {
     backend.timelineStore = RecordingStore(events)
     let session = try AccountSession(account: FixtureData.account, backend: backend)
     await session.start()
@@ -33,7 +35,7 @@ struct OwnTimelineRunTests {
     await session.startHome()
     await eventually { session.homeStarts == 1 }
     let timelines = session.makeTimelines()
-    timelines.add(.own(.home(of: bob.publicKey)))
+    timelines.add(.own(subject ?? .home(of: bob.publicKey)))
     let timeline = try #require(timelines.listed.first)
     let model = HomeTimelineModel(session: session, timeline: timeline)
     model.nextFrame = { await Task.yield() }
@@ -115,5 +117,24 @@ struct OwnTimelineRunTests {
     let after = try await list(model, after: before)
     #expect(posts(after) == [1_000, 900])
     #expect(after.pendingRestore == place)
+  }
+
+  /// Of two posts with as many hashtags only the stranger's folds in a hashtag's timeline, and a pull shows it once the
+  /// account follows them.
+  @Test func aHashtagsTimelineFoldsWhatAStrangerSends() async throws {
+    let tags = (0..<30).map { NostrKit.Tag(["t", "tag\($0)"]) }
+    let posts = [alice, bob].map { $0.sign(createdAt: 1_000, kind: 1, tags: tags, content: "words") }
+    let (model, sync) = try await opened(posts, .hashtag("tag0"))
+    let run = Task { await model.run() }
+    defer { run.cancel() }
+    try await own(sync, 1).find(nil, floor: 500)
+    let source = try await list(model)
+    func shown() -> [HomeMute] { posts.compactMap { source.post(HomeTimelineSource.rowID($0.id))?.mute } }
+    #expect(shown() == [.none, .folded(.manyHashtags)])
+
+    await sync.setAuthors([alice.publicKey, bob.publicKey])
+    source.refresh()
+    await eventually { !source.isRefreshing }
+    #expect(shown() == [.none, .none])
   }
 }

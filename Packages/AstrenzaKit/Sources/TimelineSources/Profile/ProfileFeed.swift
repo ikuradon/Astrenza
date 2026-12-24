@@ -11,14 +11,19 @@ public actor ProfileFeed {
   let store: any EventStore & Sendable
   let subject: PostListSubject
   private(set) var mutes: MuteRules
+  /// What a hashtag's posts are folded by; `nil`: nothing.
+  private var spam: SpamRules?
   private var knownProfiles: Set<PublicKey> = []
 
   static let pageLimit = 100
 
-  public init(store: any EventStore & Sendable, subject: PostListSubject, mutes: MuteRules = .none) {
+  public init(
+    store: any EventStore & Sendable, subject: PostListSubject, mutes: MuteRules = .none, spam: SpamRules? = nil
+  ) {
     self.store = store
     self.subject = subject
     self.mutes = mutes
+    self.spam = spam
   }
 
   /// The author's stored kind 0 and kind 3 (the header) and kind 10002 (the relays the profile's queries read). Not
@@ -42,7 +47,7 @@ public actor ProfileFeed {
     let context = try HomeStoreReads.context(for: page, in: store) { knownProfiles.contains($0) }
     learnProfiles(context)
     var result = HomeStorePage(events: page, context: context, cut: page.count == Self.pageLimit)
-    result.muted = mutes.verdict(on: page + context)
+    result.muted = mutes.verdict(on: page, context: context, spam: spam)
     return result
   }
 
@@ -59,15 +64,16 @@ public actor ProfileFeed {
   public func judged(_ batch: [Event]) throws -> HomeStorePage {
     let context = try context(for: batch)
     var page = HomeStorePage(events: batch, context: context, cut: false)
-    page.muted = mutes.verdict(on: batch + context)
+    page.muted = mutes.verdict(on: batch, context: context, spam: spam)
     return page
   }
 
   /// New rules, for what a list holds and for every later read (`HomeFeed.judge`).
-  public func judge(_ request: HomeMuteRequest) throws -> HomeMuteAnswer {
+  public func judge(_ request: HomeMuteRequest, spam rules: SpamRules? = nil) throws -> HomeMuteAnswer {
     dispatchPrecondition(condition: .notOnQueue(.main))
     mutes = request.rules
-    return try HomeStoreReads.judge(request, in: store)
+    spam = rules ?? spam
+    return try HomeStoreReads.judge(request, in: store, spam: spam)
   }
 
   private func learnProfiles(_ events: [Event]) {

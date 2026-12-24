@@ -121,6 +121,28 @@ struct SearchFeedTests {
     #expect(source.found.isEmpty && source.post(posts[0].id) == nil)
   }
 
+  /// A search is one list: what a relay finds folds when a post of this device says the same, and of two finds the
+  /// lower one does, whichever is older.
+  @Test func whatLooksLikeSpamFoldsWhereverItWasFound() async throws {
+    let texts = ["Lamps", "Chairs"].map { String(repeating: "\($0) for everybody, today! ", count: 5) }
+    let stored = [Self.note(400, texts[0]), Self.note(300, texts[0], by: Self.bob)]
+    let finds = [
+      Self.note(100, texts[1]), Self.note(200, texts[1], by: Self.bob), Self.note(50, texts[0], by: Self.carol),
+      Self.note(40, texts[1], by: Self.me),
+    ]
+    let feed = SearchFeed(store: Store(stored + finds))
+    await feed.fold(by: SpamRules(known: [Self.me.publicKey]))
+    let source = SearchSource()
+    source.append(stored: try await feed.posts(Self.words("lamps"), limit: 2).page)
+    source.append(found: try await feed.shown(finds))
+    func shown(_ posts: [EventID]) -> [HomeMute] { posts.compactMap { source.post($0)?.mute } }
+    #expect(shown(source.stored) == [.none, .folded(.repeatedText)])
+    #expect(source.found == finds.map(\.id))
+    #expect(shown(source.found) == [.none, .folded(.repeatedText), .folded(.repeatedText), .none])
+    source.perform(.revealPost(stored[1].id))
+    #expect(shown(source.stored) == [.none, .revealed])
+  }
+
   // MARK: A hashtag's list
 
   /// The stored posts with the tag as NIP-24 has it written, whoever wrote them; no other post of a page or a batch.

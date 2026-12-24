@@ -46,6 +46,7 @@ extension SearchModel {
   private func read(_ words: SearchWords, from feed: SearchFeed) async {
     do {
       let people = try await people(words, from: feed)
+      await feed.fold(by: session.spamRules())
       guard !Task.isCancelled else { return }
       startOver()
       source.show(people: people)

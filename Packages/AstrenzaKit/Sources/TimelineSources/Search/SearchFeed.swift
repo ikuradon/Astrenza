@@ -29,6 +29,8 @@ public actor SearchFeed {
 
   private let store: any EventStore & Sendable
   private var mutes: MuteRules
+  /// What the posts found are folded by; `nil`: nothing.
+  private var spam: SpamRules?
   /// Every stored profile by its person, once read; kept up to date with what the store inserts.
   private var people: [PublicKey: Known]?
 
@@ -114,6 +116,9 @@ public actor SearchFeed {
 
   // MARK: Posts
 
+  /// The rules for the posts read from now on, by whom the account follows now.
+  public func fold(by rules: SpamRules?) { spam = rules }
+
   /// The next stored posts whose text holds all the words, below `below` (`nil`: from the newest): `limit` at most, and
   /// those of a few steps down the store, which may be none.
   public func posts(
@@ -122,7 +127,7 @@ public actor SearchFeed {
     dispatchPrecondition(condition: .notOnQueue(.main))
     var events: [Event] = []
     var context: [Event] = []
-    var muted: Set<EventID> = []
+    var verdict = HomeMuteVerdict(ids: [], version: mutes.version)
     var (cursor, more, steps) = (below, true, 0)
     while more, events.count < limit, steps < Self.stepLimit {
       try Task.checkCancellation()
@@ -143,10 +148,11 @@ public actor SearchFeed {
       let page = try shown(holding)
       events += page.events
       context += page.context
-      muted.formUnion(page.muted.ids)
+      verdict.ids.formUnion(page.muted.ids)
+      verdict.spam.merge(page.muted.spam) { $1 }
     }
     var page = HomeStorePage(events: events, context: context, cut: more)
-    page.muted = HomeMuteVerdict(ids: muted, version: mutes.version)
+    page.muted = verdict
     return SearchPosts(page: page, next: more ? cursor : nil)
   }
 
@@ -154,7 +160,7 @@ public actor SearchFeed {
   public func shown(_ posts: [Event]) throws -> HomeStorePage {
     dispatchPrecondition(condition: .notOnQueue(.main))
     let context = try HomeStoreReads.context(for: posts, in: store) { _ in false }
-    let verdict = mutes.verdict(on: posts + context)
+    let verdict = mutes.verdict(on: posts, context: context, spam: spam)
     let events = posts.filter { !verdict.ids.contains($0.id) && !HomeStoreReads.isDeleted($0, by: context) }
     var page = HomeStorePage(events: events, context: context, cut: false)
     page.muted = verdict
@@ -174,6 +180,6 @@ public actor SearchFeed {
   public func judge(_ request: HomeMuteRequest) throws -> HomeMuteAnswer {
     dispatchPrecondition(condition: .notOnQueue(.main))
     mutes = request.rules
-    return try HomeStoreReads.judge(request, in: store)
+    return try HomeStoreReads.judge(request, in: store, spam: spam)
   }
 }

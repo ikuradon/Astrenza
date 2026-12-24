@@ -27,12 +27,12 @@ extension HomeMaterializer {
 
   // MARK: Reveal
 
-  /// The user tapped what stands for row `id`'s post: the line of a collapsed muted post, or the content warning of its
-  /// note or of the note its repost draws. One tap opens one of them, for good in this list: a muted post under a content
-  /// warning shows the warning first. Returns the row when it changed.
+  /// The user tapped what stands for row `id`'s post: the line of a collapsed or folded post, or the content warning of
+  /// its note or of the note its repost draws. One tap opens one of them, for good in this list: a muted post under a
+  /// content warning shows the warning first. Returns the row when it changed.
   public mutating func revealPost(of id: EventID) -> [EventID] {
     guard !isRemoved(id), var post = posts[id] else { return [] }
-    if post.mute == .collapsed {
+    if post.mute.isOneLine {
       post.mute = .revealed
     } else if case .repost(let target, let targetAuthor, var shown?) = post.body, shown.isCovered {
       shown.isRevealed = true

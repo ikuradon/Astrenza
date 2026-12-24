@@ -49,8 +49,10 @@ extension HomeTimelineSource {
   }
 
   /// The verdict that came with some events, as the materializer takes it: one by the rules the list has now replaces
-  /// what was known of them, one by other rules (set while a read ran) does not.
+  /// what was known of them, one by other rules (set while a read ran) does not. What looks like spam does not depend on
+  /// the mutes.
   func ruling(_ verdict: HomeMuteVerdict?) -> Set<EventID>? {
+    if let verdict { materializer.learn(verdict.spam) }
     guard let verdict, verdict.version != mutes.rules.version else { return verdict?.ids }
     materializer.presume(verdict.ids)
     return nil
@@ -75,6 +77,7 @@ extension HomeTimelineSource {
     let request = HomeMuteRequest(
       rules: mutes.rules, held: materializer.heldNotes, hidden: hidden, returnsMuted: materializer.collapsesMuted)
     guard let answer = await judge(request), request.rules.version == mutes.rules.version else { return }
+    materializer.learn(answer.spam)
     let change = materializer.judged(answer.muted, among: answer.judged) { drawnPost($0) }
     for id in change.left { unread.leftUnshown(id) }
     resolved(change.changed)
@@ -84,7 +87,7 @@ extension HomeTimelineSource {
     if !answer.returning.isEmpty {
       receive(
         answer.returning, context: answer.context,
-        muted: HomeMuteVerdict(ids: answer.muted, version: request.rules.version))
+        muted: HomeMuteVerdict(ids: answer.muted, version: request.rules.version, spam: answer.spam))
     }
   }
 

@@ -427,8 +427,8 @@ The first thing after the first release. An account opened with an npub stays re
   in place of Home. The app opens again on the one that was shown.
 - "Edit timelines" adds, names, orders and deletes them, and changes what they show. A timeline has one source:
   - **Home**;
-  - **a hashtag**: everybody's posts with it on the account's own read relays, as the hashtag's list has them. Also "Add to
-    timelines" in the menu of that list;
+  - **a hashtag**: everybody's posts with it on the account's own read relays, as the hashtag's list has them, and what
+    looks like spam is one line as there ("Search and hashtags"). Also "Add to timelines" in the menu of that list;
   - **someone else's Home**: the posts and reposts of the people that person follows, from the relays those write to.
     Also "Add their Home to timelines" in the menu of a profile.
 - It can have conditions, and shows the posts for which **all of them** hold. So "someone's Home, media only", "#nostr in
@@ -751,6 +751,10 @@ The first thing after the first release. An account opened with an npub stays re
 - **A tap on a hashtag** in a post opens the list of the posts that have it, on the same tab. It is an ordinary list (see
   "Every other list") of what the account's own read relays have, by anyone. Up to 8 are asked, or 3 on mobile data.
 - What is muted is left out of both.
+- **What looks like spam is one line** in a hashtag's list, a hashtag's timeline and the posts a search finds: a post by
+  somebody the account does not follow that has too many hashtags, or that says the same as another post of that list. The
+  line says which ("Many hashtags", "Repeated text") and nothing of the post itself, and a tap shows the post. It counts as
+  unread like any other.
 
 **Chosen here:**
 
@@ -779,6 +783,18 @@ The first thing after the first release. An account opened with an npub stays re
 - The list of a hashtag that is muted opens with its posts as single lines, as a muted person's profile does.
 - The author's deletion of a post found by its hashtag cannot be asked for: such a post stays until its deletion comes with
   something else.
+- Too many are more than 10 different hashtags, in the tags and in the text together, without the one the list is about.
+  Of public posts with more than 5 or 8, no more were spam than of the rest.
+- A text is the same without regard to case, width and white space, and without its links, mentions, hashtags and custom
+  emoji. It needs 40 letters, or 20 Chinese characters and kana: people say the same in few words by chance.
+- Who wrote it does not matter, since spam comes from many keys. The first post of a text that the list took in stays
+  whole, and the others fold: of posts that come together the upper one, and in a timeline that opens again the one that
+  was being read.
+- That is decided when the list takes a post in. A copy that comes later folds itself, and nothing that shows changes. The
+  posts of somebody followed since show at the next pull, or when the list opens again.
+- A muted post is treated as muted, and a post that was opened with a tap stays open until the list is built again. Until
+  it is known whom the account follows, nothing folds.
+- Neither Home, somebody else's Home, a profile, Mentions, a conversation nor messages fold such posts.
 
 ## Tabs
 
@@ -800,7 +816,8 @@ In this order unless daily use says otherwise. Each starts from a short look at 
 4. **Conditions for timelines**, see "Timelines": done. Left are a query language, if the form is ever missing something,
    and columns, on an iPad only.
 5. **Ideas to research first:** an image proxy the user can host (compression per network, sizes, blurhash, link
-   previews), on-device spam detection, Negentropy and COUNT to sync faster.
+   previews), Negentropy and COUNT to sync faster, and a model on the device that detects spam, only if the two rules
+   under "Search and hashtags" are not enough.
 
 Not in v1: iPad columns, long-form posts, communities, push notifications through a server, comments (kind 1111),
 picture posts (kind 20), generic reposts (kind 16).

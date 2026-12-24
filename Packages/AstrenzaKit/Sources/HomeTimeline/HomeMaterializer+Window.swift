@@ -183,8 +183,11 @@ extension HomeMaterializer {
     var update = HomeUpdate()
     var resolved = Set<EventID>()
     take(read.muted.ids, on: read.newest + read.around + read.context)
+    learn(read.muted.spam)
     let batch = applyContext(read.context + read.newest + read.around, &update, &resolved)
-    for event in candidates(read.newest + read.around) { load(event, batch: batch, &update) }
+    let posts = candidates(read.newest + read.around)
+    // The post being read first: of all that say the same, it is the one that stays whole.
+    for event in posts.filter({ $0.id == read.reading }) + posts { load(event, batch: batch, &update) }
     let newestEdge = read.edges?.newest ?? readCursor(read.newest, toward: .older)
     let around = (
       read.edges?.upper ?? readCursor(read.around, toward: .newer),
