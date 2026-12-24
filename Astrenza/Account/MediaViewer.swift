@@ -46,6 +46,8 @@ struct MediaViewerOverlay: View {
 
   var body: some View {
     ZStack {
+      CoveredLists(areCovered: presenter.item != nil)
+        .frame(width: 0, height: 0).allowsHitTesting(false).accessibilityHidden(true)
       if let item = presenter.item {
         MediaViewer(item: item, playback: presenter.playback, presenter: presenter)
           .transition(.opacity)

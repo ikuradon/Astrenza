@@ -35,7 +35,7 @@ final class VideoPlayback {
   @ObservationIgnored private var asset: AVURLAsset?
   @ObservationIgnored private var watches: [NSKeyValueObservation] = []
   @ObservationIgnored private var clock: Any?
-  @ObservationIgnored private var failure: (any NSObjectProtocol)?
+  @ObservationIgnored private var ends: [any NSObjectProtocol] = []
   /// The user wants it to play: what still has to happen for it stops when they do not any more.
   @ObservationIgnored private var isWanted = false
   /// The phone's sound is being changed for it, and it plays right after.
@@ -48,6 +48,8 @@ final class VideoPlayback {
   @ObservationIgnored private var playsAfterMove = false
   /// Moves the player has not made yet: until then it still says the time before.
   @ObservationIgnored private var seeks = 0
+  /// The player came to the end, and was not moved since.
+  @ObservationIgnored private var hasEnded = false
   @ObservationIgnored private var isOver = false
 
   init(_ address: String, parts: VideoParts) {
@@ -105,6 +107,7 @@ final class VideoPlayback {
 
   func move(to seconds: Double) {
     time = min(max(seconds, 0), length ?? 0)
+    hasEnded = false
     guard let player else { return }
     seeks += 1
     player.seek(to: CMTime(seconds: time, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero) {
@@ -140,7 +143,9 @@ final class VideoPlayback {
   /// The file was looked at, or its page was left before (tests).
   func opened() async { await opening?.value }
 
-  private var isAtEnd: Bool { length.map { time >= $0 - 0.1 } ?? false }
+  /// Not by the time alone: a stream can end well before the length its playlist states, and a player told to go on
+  /// from there waits for ever.
+  private var isAtEnd: Bool { hasEnded || length.map { time >= $0 - 0.1 } ?? false }
 
   private func fail() {
     phase = .failed
@@ -153,8 +158,8 @@ final class VideoPlayback {
     pause()
     watches = []
     if let clock { player?.removeTimeObserver(clock) }
-    if let failure { NotificationCenter.default.removeObserver(failure) }
-    (clock, failure) = (nil, nil)
+    ends.forEach(NotificationCenter.default.removeObserver)
+    (clock, ends) = (nil, [])
     player?.replaceCurrentItem(with: nil)
     isWaiting = false
     giveSoundBack()
@@ -207,11 +212,21 @@ final class VideoPlayback {
       [weak self] _ in
       MainActor.assumeIsolated { self?.update() }
     }
-    failure = NotificationCenter.default.addObserver(
-      forName: AVPlayerItem.failedToPlayToEndTimeNotification, object: item, queue: .main
-    ) { [weak self] _ in
-      MainActor.assumeIsolated { self?.fail() }
-    }
+    ends = [
+      NotificationCenter.default.addObserver(
+        forName: AVPlayerItem.failedToPlayToEndTimeNotification, object: item, queue: .main
+      ) { [weak self] _ in
+        MainActor.assumeIsolated { self?.fail() }
+      },
+      NotificationCenter.default.addObserver(
+        forName: AVPlayerItem.didPlayToEndTimeNotification, object: item, queue: .main
+      ) { [weak self] _ in
+        MainActor.assumeIsolated {
+          self?.hasEnded = true
+          self?.update()
+        }
+      },
+    ]
   }
 
   private func update() {

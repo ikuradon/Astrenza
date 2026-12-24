@@ -179,6 +179,7 @@ Every change that moves rows goes through the container's batches. The rules (de
   (the app and `TimelineSources`). A media box opens the full-screen viewer through a plain `Button`; the viewer is an
   overlay above the tabs, not a cover, so the list stays mounted and opening or closing it sends nothing to the source.
   AVKit's player is such a cover: its controls always have a button that presents one (decision 0009).
+  UIKit scrolls a covered list to its top all the same at a tap on the status bar, which `CoveredLists` prevents.
 - **Do not swap the container for a SwiftUI list** without passing the probe: ScrollView and List failed anchoring and
   stalled after height changes (0001).
 - **No `LazyVStack` where a post stands among a few short rows.** It estimates the height of what it did not draw, the

@@ -116,7 +116,8 @@ the new one. The size a list first learned of a picture counts for as long as th
 Full screen shows up to 4,096 pixels on the longer side. That comes from the file on the device: nothing is downloaded a
 second time, and when the system deleted the file, the picture stays as the list shows it. A double tap fills the screen
 with the picture, and another one shows it whole again. Every page starts whole, and the buttons stay above an enlarged
-picture. On a wide screen they stand beside it.
+picture. On a wide screen they stand beside it. A tap on the status bar does nothing there, so the list below keeps its
+place.
 
 Only the video that was tapped plays at once; one reached with next or previous waits for a tap of its own. A video stops
 when it is closed or paged away. When the app leaves the screen it waits where it was. Other apps' sound comes back in

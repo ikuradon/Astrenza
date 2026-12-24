@@ -62,6 +62,32 @@ final class MediaViewerUITests: XCTestCase {
     XCTAssertEqual(video.frame.height, place.height, accuracy: 0.5, "the box changed its height")
   }
 
+  /// UIKit scrolls a list to its top although the viewer covers it.
+  @MainActor
+  func testATapOnTheStatusBarLeavesTheListUnderTheViewerWhereItIs() {
+    let app = launch()
+    let video = app.buttons["Video: The sun crosses the sky"]
+    XCTAssertTrue(video.waitForExistence(timeout: 10))
+    let top = video.frame.minY
+    scrollALittle(app)
+    let place = video.frame.minY
+    XCTAssertLessThan(place, top - 30, "the list did not scroll")
+    video.tap()
+    XCTAssertTrue(app.staticTexts["media.viewer.time"].waitForExistence(timeout: 20))
+    tapStatusBar(app)
+    app.buttons["media.viewer.next"].tap()
+    XCTAssertTrue(app.images["media.viewer.picture"].waitForExistence(timeout: 5))
+    tapStatusBar(app)
+    app.buttons["media.viewer.close"].tap()
+    XCTAssertTrue(app.descendants(matching: .any)["media.viewer"].waitForNonExistence(timeout: 5))
+    XCTAssertEqual(video.frame.minY, place, accuracy: 0.5, "the list moved")
+    // Without the viewer the tap is the list's again.
+    tapStatusBar(app)
+    let isAtTop = NSPredicate { _, _ in MainActor.assumeIsolated { abs(video.frame.minY - top) < 1 } }
+    let wait = expectation(for: isAtTop, evaluatedWith: video)
+    XCTAssertEqual(XCTWaiter.wait(for: [wait], timeout: 20), .completed, "the list did not scroll to its top")
+  }
+
   @MainActor
   func testAVideoThatCannotBePlayedSaysSo() {
     let app = launch()
@@ -115,6 +141,20 @@ final class MediaViewerUITests: XCTestCase {
     if let size { app.launchArguments += ["-UIPreferredContentSizeCategoryName", size] }
     app.launch()
     return app
+  }
+
+  @MainActor
+  private func scrollALittle(_ app: XCUIApplication) {
+    let edge = app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.02, dy: 0.7))
+    edge.press(
+      forDuration: 0.05, thenDragTo: edge.withOffset(CGVector(dx: 0, dy: -90)), withVelocity: .slow,
+      thenHoldForDuration: 0.3)
+  }
+
+  /// On the clock.
+  @MainActor
+  private func tapStatusBar(_ app: XCUIApplication) {
+    app.windows.firstMatch.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 70, dy: 35)).tap()
   }
 
   @MainActor

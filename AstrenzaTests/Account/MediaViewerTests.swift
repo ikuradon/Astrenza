@@ -149,4 +149,20 @@ struct MediaViewerTests {
     await eventually { player.rate == 1 }
     viewer.close()
   }
+
+  /// A stream's playlist can state more than it holds: the player stops for good before the stated length.
+  @Test func aVideoThatEndsBeforeItsStatedLengthGivesTheSoundBackAndPlaysAgain() async throws {
+    let asked = Asked()
+    let open = try await Open(Self.media("a.mp4"), asked)
+    let (viewer, playback, player) = (open.viewer, open.playback, open.player)
+    await eventually { playback.length != nil }
+    try #require(player.currentItem).forwardPlaybackEndTime = CMTime(seconds: 2, preferredTimescale: 600)
+    await eventually { !playback.isPlaying }
+    #expect(try playback.time < #require(playback.length) - 1)
+    #expect(asked.sound.withLock { $0 } == [.heard, .over])
+    playback.play()
+    #expect(playback.time == 0)
+    await eventually { player.rate == 1 }
+    viewer.close()
+  }
 }

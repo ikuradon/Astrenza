@@ -18,6 +18,11 @@ stays mounted.
 `scripts/tests/test_gesture_sources.py` allows the double tap in that one file. The list is not in these
 recognizers' view, so they cannot hold its pan back.
 
+A tap on the status bar goes past the viewer: UIKit looks for a scroll view to take to its top without regard to what
+covers it, and found the list. So while the viewer is open no scroll view in the window has `scrollsToTop`
+(`CoveredLists`). It is one view beside the viewer, because the viewer's own are made anew for each page, and the old
+page's would give the lists back after the new page's had taken them.
+
 ## Why not
 
 - **AVKit's controls** (`VideoPlayer`, `AVPlayerViewController`): on iOS they always have a button for AVKit's own
@@ -52,3 +57,6 @@ The audio session is `playback` from the moment a video with sound plays, so it 
 and is given up with `notifyOthersOnDeactivation` when it ends, is closed or paged away, or the app goes to the
 background. A video without a sound track plays as `ambient` and interrupts nobody. A session change can take a
 moment, so they run on a queue of their own, in order.
+
+The end is where the player says it is (`didPlayToEndTimeNotification`), not only where the time reaches the length: a
+stream's playlist can state more than it holds, and a player told to go on from its real end waits for ever.

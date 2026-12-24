@@ -39,6 +39,8 @@ final class PictureZoomView: UIScrollView, UIScrollViewDelegate {
     showsVerticalScrollIndicator = false
     showsHorizontalScrollIndicator = false
     contentInsetAdjustmentBehavior = .never
+    // A tap on the status bar is for no one while the viewer is open (`CoveredLists`).
+    scrollsToTop = false
     decelerationRate = .fast
     pictureView.isAccessibilityElement = true
     pictureView.accessibilityTraits = .image
