@@ -9,7 +9,7 @@ final class AccountRecordsUITests: XCTestCase {
 
   @MainActor
   private func launch(_ fixture: String = "account-writer") -> XCUIApplication {
-    let app = XCUIApplication()
+    let app = XCUIApplication.inEnglish()
     app.launchArguments += ["-AstrenzaAccountFixture", fixture]
     app.launch()
     XCTAssertTrue(app.descendants(matching: .any)["timeline.list"].waitForExistence(timeout: 10))

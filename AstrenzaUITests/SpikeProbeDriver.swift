@@ -155,7 +155,7 @@ enum SpikeProbeError: Error {
 /// Launches the spike harness, performs the real drags and flings it asks for, and returns its status.
 @MainActor
 final class SpikeProbeDriver {
-  let app = XCUIApplication()
+  let app = XCUIApplication.inEnglish()
   private(set) var lastJSON = ""
 
   /// `harness`: the launch arguments that show the harness (the spike's, or the home replay's).
@@ -174,7 +174,7 @@ final class SpikeProbeDriver {
     if SpikeEnvironment.value("TIMELINE_GROWTH_DURING_MOMENTUM") != nil {
       base += ["-TimelineGrowthDuringMomentum", "YES"]
     }
-    app.launchArguments = base + arguments
+    app.launchArguments += base + arguments
   }
 
   func launch(extraArguments: [String] = []) {

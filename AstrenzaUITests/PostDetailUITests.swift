@@ -22,7 +22,7 @@ final class PostDetailUITests: XCTestCase {
 
   @MainActor
   private func launch() -> XCUIApplication {
-    let app = XCUIApplication()
+    let app = XCUIApplication.inEnglish()
     app.launchArguments += ["-AstrenzaAccountFixture", "account"]
     app.launch()
     XCTAssertTrue(element(app, containing: "Synthetic note 39").waitForExistence(timeout: 10))

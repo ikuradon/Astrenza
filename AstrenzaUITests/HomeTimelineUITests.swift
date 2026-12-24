@@ -13,7 +13,7 @@ final class HomeTimelineUITests: XCTestCase {
   /// is terminated. Launched again, the same post is at the top of the list, at the same place within 1 pt.
   @MainActor
   func testARelaunchRestoresTheReadingPosition() throws {
-    let app = XCUIApplication()
+    let app = XCUIApplication.inEnglish()
     app.launchArguments += ["-AstrenzaAccountFixture", "account", "-AstrenzaFixturePositions", "fresh"]
     app.launch()
     let list = app.descendants(matching: .any)["timeline.list"]
@@ -28,7 +28,7 @@ final class HomeTimelineUITests: XCTestCase {
     sleep(2)
     app.terminate()
 
-    let relaunched = XCUIApplication()
+    let relaunched = XCUIApplication.inEnglish()
     relaunched.launchArguments += ["-AstrenzaAccountFixture", "account", "-AstrenzaFixturePositions", "kept"]
     relaunched.launch()
     let restored = element(relaunched, containing: read.prefix)

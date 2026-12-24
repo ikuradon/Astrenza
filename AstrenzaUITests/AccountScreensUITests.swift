@@ -10,7 +10,7 @@ final class AccountScreensUITests: XCTestCase {
 
   @MainActor
   func launch(_ fixture: String) -> XCUIApplication {
-    let app = XCUIApplication()
+    let app = XCUIApplication.inEnglish()
     app.launchArguments += ["-AstrenzaAccountFixture", fixture]
     app.launch()
     return app
@@ -95,7 +95,7 @@ final class AccountScreensUITests: XCTestCase {
     for size in ["default", "UICTContentSizeCategoryAccessibilityXL"] {
       for card in cards {
         let name = "\(card.id)-\(size)"
-        let app = XCUIApplication()
+        let app = XCUIApplication.inEnglish()
         app.launchArguments += ["-AstrenzaAccountFixture", card.fixture]
         if size != "default" { app.launchArguments += ["-UIPreferredContentSizeCategoryName", size] }
         app.launch()

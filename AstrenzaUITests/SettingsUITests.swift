@@ -10,7 +10,7 @@ final class SettingsUITests: XCTestCase {
 
   @MainActor
   func launchSettings(size: String? = nil) -> XCUIApplication {
-    let app = XCUIApplication()
+    let app = XCUIApplication.inEnglish()
     app.launchArguments += ["-AstrenzaAccountFixture", "account"]
     if let size { app.launchArguments += ["-UIPreferredContentSizeCategoryName", size] }
     app.launch()

@@ -9,7 +9,7 @@ final class ComposerPicturesUITests: XCTestCase {
 
   @MainActor
   private func launch(_ arguments: [String] = []) -> XCUIApplication {
-    let app = XCUIApplication()
+    let app = XCUIApplication.inEnglish()
     app.launchArguments +=
       ["-AstrenzaAccountFixture", "account-writer", "-AstrenzaFixturePicker", "synthetic"] + arguments
     app.launch()

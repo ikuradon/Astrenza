@@ -148,7 +148,7 @@ final class ZapUITests: XCTestCase {
 
   @MainActor
   private func launch(_ account: String, _ arguments: [String] = []) -> XCUIApplication {
-    let app = XCUIApplication()
+    let app = XCUIApplication.inEnglish()
     app.launchArguments += ["-AstrenzaAccountFixture", account] + arguments
     app.launch()
     XCTAssertTrue(app.cells.firstMatch.waitForExistence(timeout: 10))
