@@ -60,4 +60,21 @@ struct AvatarStandInTests {
     display.ended(url, .media, .ready)
     #expect(!display.waitsForTap(url, .media))
   }
+
+  /// So does a link's card, whose page the server reads.
+  @Test func onlyAPageThatCouldNotBeReadWaitsForATapThroughAPictureServer() {
+    let display = ResolverDisplay()
+    let page = "https://news.example.com/123"
+    display.network = ResolveNetwork(mobileData: true, picturesWait: false)
+    #expect(!display.waitsForTap(page: page), "it is on its way")
+    display.ended(page: page, .failed)
+    #expect(display.waitsForTap(page: page))
+    display.mobileData = false
+    #expect(!display.waitsForTap(page: page), "on Wi-Fi it is tried again")
+    display.ended(page: page, .read(nil))
+    display.network = ResolveNetwork(mobileData: true, picturesWait: false)
+    #expect(!display.waitsForTap(page: page))
+    display.network = ResolveNetwork(mobileData: true)
+    #expect(display.waitsForTap(page: page))
+  }
 }

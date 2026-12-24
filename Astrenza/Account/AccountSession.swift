@@ -252,7 +252,8 @@ final class AccountSession {
     mediaServer.route.setNetwork(pictureNetwork)
   }
 
-  /// Mobile data mode, and whether pictures wait for a tap: through the account's picture server they load there too.
+  /// Mobile data mode, and whether pictures and link pages wait for a tap: through the account's picture server they load
+  /// there too.
   private func tellNetwork(to target: any AccountSync) async {
     let network = ResolveNetwork(
       mobileData: pictureNetwork != .wifi, picturesWait: mediaServer.route.status.loading.waitsForTap)

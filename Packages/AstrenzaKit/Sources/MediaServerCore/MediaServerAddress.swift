@@ -24,12 +24,26 @@ public struct MediaServerAddress: Hashable, Sendable {
 
   var status: URL? { URL(string: "https://\(name)/v1/status") }
 
+  var usage: URL? { URL(string: "https://\(name)/v1/usage") }
+
   func picture(_ request: MediaServerPicture) -> URL? {
-    guard let address = request.address.addingPercentEncoding(withAllowedCharacters: Self.unreserved) else {
-      return nil
-    }
+    guard let address = Self.escaped(request.address) else { return nil }
     let (fit, side, strength) = (request.fit.rawValue, request.side, request.strength.rawValue)
     return URL(string: "https://\(name)/v1/picture?url=\(address)&fit=\(fit)&size=\(side)&q=\(strength)")
+  }
+
+  func preview(_ page: MediaServerPage) -> URL? {
+    Self.escaped(page.address).flatMap { URL(string: "https://\(name)/v1/preview?url=\($0)") }
+  }
+
+  private static func escaped(_ address: String) -> String? {
+    address.addingPercentEncoding(withAllowedCharacters: unreserved)
+  }
+
+  /// Whether the server fetches anything from such an address, so that nobody asks it in vain: not when it is too long,
+  /// or names another port than the usual one.
+  static func fetches(_ address: String) -> Bool {
+    address.utf8.count <= 2_048 && URL(string: address).map { ($0.port ?? 443) == 443 } ?? false
   }
 
   /// Everything else is escaped, `+` too, which a query reads as a space.
@@ -61,18 +75,26 @@ public struct MediaServerPicture: Hashable, Sendable {
   let side: Int
   let strength: MediaServerStrength
 
-  /// The server reads no longer address.
-  static let maximumAddress = 2_048
-
-  /// Nil when the server fetches nothing from such an address, so that nobody asks it: it is too long, or names another
-  /// port than the usual one.
+  /// Nil when the server fetches nothing from such an address.
   public init?(address: String, fit: Fit, side: Int, strength: MediaServerStrength) {
-    guard address.utf8.count <= Self.maximumAddress, let url = URL(string: address), (url.port ?? 443) == 443
-    else { return nil }
+    guard MediaServerAddress.fetches(address) else { return nil }
     self.address = address
     self.fit = fit
     self.side = side
     self.strength = strength
+  }
+}
+
+/// A linked page the server is asked to read.
+public struct MediaServerPage: Hashable, Sendable {
+  /// Without what follows a `#`: a site never gets to see that, and it may be a secret.
+  let address: String
+
+  /// Nil when the server fetches nothing from such an address.
+  public init?(address: String) {
+    let address = String(address.prefix { $0 != "#" })
+    guard MediaServerAddress.fetches(address) else { return nil }
+    self.address = address
   }
 }
 
@@ -92,6 +114,18 @@ public struct MediaServerRequest: Sendable {
     server.picture(picture).map {
       MediaServerRequest(url: $0, headers: headers.merging(["Accept": "image/webp"]) { $1 })
     }
+  }
+
+  /// `languages`: the user's, the first of which the page's site gets to know from the server.
+  public static func preview(
+    _ page: MediaServerPage, _ server: MediaServerAddress, languages: [String], signedBy headers: [String: String]
+  ) -> MediaServerRequest? {
+    let language = languages.first.map { ["Accept-Language": $0] } ?? [:]
+    return server.preview(page).map { MediaServerRequest(url: $0, headers: headers.merging(language) { $1 }) }
+  }
+
+  public static func usage(_ server: MediaServerAddress, signedBy headers: [String: String]) -> MediaServerRequest? {
+    server.usage.map { MediaServerRequest(url: $0, headers: headers) }
   }
 }
 

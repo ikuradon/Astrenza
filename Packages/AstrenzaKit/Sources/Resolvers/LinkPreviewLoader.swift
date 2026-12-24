@@ -4,9 +4,10 @@ import NostrKit
 import ResolverCore
 import Sync
 
-/// Reads a link's page for its card (decision 0002, "Resolvers"): through the public loader (HTTPS, public hosts,
-/// a few redirects followed, each checked, no cookies), the first `maximumSize` bytes only, within `timeout`, HTML only, and nothing in it
-/// runs: `OpenGraph` reads the title and the image from the bytes.
+/// What a link's page says of itself, for its card (decision 0002, "Resolvers"): from the account's picture server, or
+/// read here. Then it goes through the public loader (HTTPS, public hosts, a few redirects followed, each checked, no
+/// cookies), the first `maximumSize` bytes only, within `timeout`, HTML only, and nothing in it runs: `OpenGraph` reads
+/// the title and the image from the bytes.
 public struct LinkPreviewLoader: Sendable {
   /// YouTube names its preview after some 830 KiB of scripts.
   public static let maximumSize = 1024 * 1024
@@ -15,30 +16,56 @@ public struct LinkPreviewLoader: Sendable {
   public enum Outcome: Hashable, Sendable {
     /// The page was read (or cannot be): its preview, or `nil` when it names none. Not asked again.
     case read(LinkPreview?)
-    /// No answer (the network, a timeout, a server error): asked again later.
+    /// No answer (the network, a timeout, a server error, a site that lets no server read it): asked again later.
     case failed
   }
 
   private let fetch: @Sendable (URL) async throws(HTTPSLoadError) -> HTTPSResource
+  private let ended: @Sendable (String, Outcome) -> Void
 
-  public init(fetch: @escaping @Sendable (URL) async throws(HTTPSLoadError) -> HTTPSResource) {
+  /// `ended`: hears how every page ended that was asked for, but not one that was cut off.
+  public init(
+    ended: @escaping @Sendable (String, Outcome) -> Void = { _, _ in },
+    fetch: @escaping @Sendable (URL) async throws(HTTPSLoadError) -> HTTPSResource
+  ) {
     self.fetch = fetch
+    self.ended = ended
   }
 
   /// The loader the app uses: its own session with the short timeout.
-  public static func standard(userAgent: String) -> LinkPreviewLoader {
+  public static func standard(
+    userAgent: String, ended: @escaping @Sendable (String, Outcome) -> Void
+  ) -> LinkPreviewLoader {
     let loader = PublicHTTPSLoader(userAgent: userAgent, timeout: timeout)
-    return LinkPreviewLoader { url throws(HTTPSLoadError) in
+    return LinkPreviewLoader(ended: ended) { url throws(HTTPSLoadError) in
       try await loader.loadPrefix(
         url, accept: "text/html,application/xhtml+xml", maximumSize: maximumSize,
         redirects: PublicHTTPSLoader.pictureRedirects)
     }
   }
 
-  public func preview(_ url: String) async -> Outcome {
+  /// `route`: how the previews of the account that asks come here; nil: from the pages' own sites. `tapped`: the user
+  /// asked for this one.
+  public func preview(_ url: String, by route: PictureRoute? = nil, tapped: Bool = false) async -> Outcome {
     guard let parsed = URL(string: url), let loadable = PublicHTTPSLoader.loadableURL(parsed) else {
       return .read(nil)
     }
+    let sources = route?.sources(tapped: tapped) ?? [.site]
+    var outcome = Outcome.failed
+    for source in sources where outcome == .failed && !Task.isCancelled {
+      outcome =
+        switch source {
+        // Nothing else can bring what the user tapped.
+        case .server: await route?.preview(of: url, insists: tapped && sources.count == 1) ?? .failed
+        case .site: await read(url, loadable)
+        }
+    }
+    // Nowhere to ask: the page waits for a tap, or the account was left.
+    if !sources.isEmpty, !Task.isCancelled { ended(url, outcome) }
+    return outcome
+  }
+
+  private func read(_ url: String, _ loadable: URL) async -> Outcome {
     let page: HTTPSResource
     do {
       page = try await fetch(loadable)

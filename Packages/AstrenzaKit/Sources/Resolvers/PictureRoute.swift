@@ -5,12 +5,14 @@ import NostrCrypto
 import NostrKit
 import Synchronization
 
-/// The way one account's pictures take to this phone: through its picture server or from their own sites, by the
-/// settings, the network and how it goes with the server (docs/spec.md, "Picture server"; docs/decisions/0010).
+/// The way one account's pictures and link previews take to this phone: through its picture server or from their own
+/// sites, by the settings, the network and how it goes with the server (docs/spec.md, "Picture server";
+/// docs/decisions/0010).
 ///
 /// One for each account that is open. Every list, the account menu and the full screen load that account's pictures by
-/// it (`ImageCache.loadOutcome(_:_:by:mayDownload:tapped:)`), so none goes out with another account's sign-in, not
-/// during a switch either. It asks no signer, ever: `signIn(with:)` takes what the user's tap had signed.
+/// it (`ImageCache.loadOutcome(_:_:by:mayDownload:tapped:)`), and the lists its link previews
+/// (`LinkPreviewLoader.preview(_:by:tapped:)`), so none goes out with another account's sign-in, not during a switch
+/// either. It asks no signer, ever: `signIn(with:)` takes what the user's tap had signed.
 public final class PictureRoute: Sendable {
   /// What the app shows of it and tells the lists.
   public struct Status: Hashable, Sendable {
@@ -185,10 +187,13 @@ public final class PictureRoute: Sendable {
     return (copy.bytes.count, original)
   }
 
-  // MARK: - Pictures
+  /// How much came through the server, for the settings. Nil without one, and when it does not say.
+  public func usage() async -> MediaServerUsage? { await client?.usage() }
 
-  /// Where a picture is asked for now, one place after the other. Nowhere once the account is left, whose list may be on
-  /// the screen a moment longer.
+  // MARK: - Pictures and pages
+
+  /// Where a picture or a linked page is asked for now, one place after the other. Nowhere once the account is left,
+  /// whose list may be on the screen a moment longer.
   func sources(tapped: Bool) -> [PictureLoading.Source] {
     current.withLock { current in
       guard !current.isClosed else { return [] }
@@ -199,6 +204,11 @@ public final class PictureRoute: Sendable {
 
   func copy(of picture: MediaServerPicture, maximumSize: Int, insists: Bool) async -> MediaServerClient.Answer {
     await client?.copy(of: picture, maximumSize: maximumSize, insists: insists) ?? .failed
+  }
+
+  func preview(of url: String, insists: Bool) async -> LinkPreviewLoader.Outcome {
+    guard let page = MediaServerPage(address: url) else { return .failed }
+    return await client?.preview(of: page, insists: insists) ?? .failed
   }
 
   // MARK: -

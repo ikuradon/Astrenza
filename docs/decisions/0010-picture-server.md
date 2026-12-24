@@ -28,8 +28,9 @@ Then a single picture tries, and the others do without the server until that one
 asked again after a day, or when the settings are. In between only a tap on a picture gets through, and only where the
 picture's own site may not be asked.
 
-The server's status is good also when the day's amount is used up or pictures alone fail. So a good status ends a silence
-and a refusal, but never what the server said for a picture: that ends with a picture.
+The server's status is good also when the day's amount is used up or pictures alone fail, and so is its answer for a
+page it still knows. So these end a silence and a refusal. When the server said for a picture or a page that it hands
+over nothing now, only a picture that comes ends that.
 
 ### Why not
 
@@ -60,16 +61,28 @@ copies that are smaller than the original and worse.
 - **One file for each size and strength:** the same picture up to thirty times, and each change of a setting would load
   everything again.
 
+## Link previews
+
+- `LinkPreviewLoader` asks by the same route as the pictures, in the same order and with the same pauses
+  (`PictureRoute.sources(tapped:)`): the server first, then on Wi-Fi or after a tap the page's own site.
+- **The server tells "names nothing" from "could not be read"**, since a site that refuses servers often lets a phone in.
+  The first is remembered like a page the phone read. The second is kept in memory only, for as long as the server says
+  the same again, so that a list on mobile data does not ask it in vain.
+- What it says of a page goes through the same cleaning as a page's own words (`LinkPreview.readElsewhere`). The size of
+  the card's picture is the original's, so the card has its shape before the picture came.
+- The card names the link's own host and not the one where the server ended (the answer has both): the tap opens the
+  link, and a site can send a server to a good name and the reader elsewhere.
+
 ## In the app
 
 - **The session owns the route** (`MediaServerModel`, one for each `AccountSession`) and closes it when the account is
   left. Lists get it with their resolvers, sheets and the full screen by the environment (`pictureRoute`). The account
   menu shows the pictures of other accounts: each is loaded by a route made for its own account.
-- **"Mobile data" and "pictures wait for a tap" are two things** since then (`ResolveNetwork`). Link pages and notes ask
-  the first, pictures the second. The session tells its sync both, again whenever the route says that one changed, and
+- **"Mobile data" and "pictures wait for a tap" are two things** since then (`ResolveNetwork`). Notes ask the first,
+  pictures and link pages the second. The session tells its sync both, again whenever the route says that one changed, and
   every list hears it there.
 - With the server, a box on mobile data offers its load only once the picture failed. So `ResolverDisplay` remembers
-  which pictures failed, for each use; the button is an overlay, as before, and changes no height.
+  which pictures failed, for each use, and which pages; the buttons have their places, as before, and change no height.
 - **The one line** (`MediaServerModel.trouble`) comes from the route's state, not from the requests, so a hundred
   pictures that fail are one line. A list with nothing left to load asks nobody, so the model asks once itself before it
   says that a server still fails: for the last picture again, since a good status does not say it.

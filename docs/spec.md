@@ -112,8 +112,9 @@ keeps its colour under the icon, and one without a tap of its own shows the plan
 
 What the app read of linked pages, 1,000 of them, and the sizes of 2,000 pictures stay on the device, in a file for each
 account. It is in no backup, the system may delete it, and it goes with the account. A page is read again when its card
-is on screen a day later or more, on mobile data not at all. The card that shows keeps what it says; the next list has
-the new one. The size a list first learned of a picture counts for as long as the list is there, so no post grows twice.
+is on screen a day later or more, on mobile data only through the user's picture server. The card that shows keeps what
+it says; the next list has the new one. The size a list first learned of a picture counts for as long as the list is
+there, so no post grows twice.
 
 Full screen shows up to 4,096 pixels on the longer side. That comes from the file on the device: nothing is downloaded a
 second time, and when the system deleted the file, the picture stays as the list shows it. A double tap fills the screen
@@ -171,8 +172,9 @@ behind "N more pinned" follows the profile and has no pull of its own.
 - Reads each person's posts from the relays they write to (outbox), 20 relays at most, 8 on mobile data.
 - Opens at once from what is stored, and looks for changed follows and relay lists in the background.
 - On mobile data, pictures not stored yet load on a tap. Until then their box shows what the post brings of them,
-  blurred, under the Load button. Through the user's own picture server they load without a tap there too ("Picture
-  server"). A link whose page was read before has its card without a tap in every list opened after that.
+  blurred, under the Load button. A link shows its card after a tap, too, and one whose page was read before has it
+  without a tap in every list opened after that. Through the user's own picture server both load without a tap there
+  ("Picture server").
 - Tabs: Home, Mentions, Messages, Search, Profile, in the order the user gives them ("Tabs"). They are those of the
   account shown.
 - Settings are a sheet over the tabs, not a tab: an iPhone shows five. They open from the menu of the account's picture on
@@ -845,8 +847,9 @@ The first thing after the first release. An account opened with an npub stays re
 
 ## Picture server
 
-A server between the app and the web that hands this phone small copies of the pictures in its lists: the user's own,
-or one they may use. Without one the app loads every picture from its own site, and it suggests none.
+A server between the app and the web that hands this phone small copies of the pictures in its lists, and what linked
+pages say of themselves: the user's own, or one they may use. Without one the app loads every picture and reads every
+page from its own site, and it suggests none.
 
 - Settings have "Picture server" for every account, one that only reads too. The address is typed there, and the app
   says at once what the server answers. Only public `https` addresses are asked.
@@ -858,15 +861,24 @@ or one they may use. Without one the app loads every picture from its own site, 
 - Then the settings show whom the server knows, the account or this phone, and until which day it lets them in; how
   small pictures get, on Wi-Fi and on mobile data; and a try with one of the newest pictures, "312 KB instead of
   3.1 MB".
-- **Whoever runs the server can see which pictures this phone asks for, and when.** The settings say so before the
-  address is entered, and after.
+- **Whoever runs the server can see which pictures and links this phone asks for, and when.** The settings say so before
+  the address is entered, and after.
 - Every list loads through it: avatars, pictures, grids, quote cards, banners, custom emoji and the pictures of link
   cards. A picture that is on the device is shown without asking anybody.
+- **Link cards come from it.** It reads the linked page and hands over title, text and picture with its size, so no
+  linked site sees this phone. Japanese pages in old encodings (Shift_JIS, EUC-JP) are readable that way. A page that
+  names nothing is a plain link and is remembered as one. A site that lets no server read it is asked by the phone
+  itself on Wi-Fi, as for a picture (below). Elsewhere the link stays plain for now, and the server is asked again once
+  it may know more.
 - Full screen shows what is there at once and then loads the original from its own site: the tap allows that.
-- **On mobile data pictures load without a tap** when they come through the server. One that failed shows Load, and the
-  tap asks its own site too, unless the settings turned that off. In Low Data Mode every picture waits for a tap.
-- **When the server fails, a picture on Wi-Fi comes from its own site.** That site then sees this phone, so the settings
-  can turn it off. A server that does not answer costs one short wait, not one for each picture, on every network.
+- **On mobile data pictures and link cards load without a tap** when they come through the server. One that failed shows
+  Load, and the tap asks its own site too, unless the settings turned that off. In Low Data Mode they all wait for a tap.
+- **When the server fails, a picture or a link card on Wi-Fi comes from its own site.** That site then sees this phone,
+  so the settings can turn it off. A server that does not answer costs one short wait, not one for each picture, on every
+  network.
+- **The settings say how much came through the server**, today and this month, beside what the pictures weigh on their
+  own sites: "38 MB instead of 410 MB". With a limit they say what is left for today. To the owner of the server they
+  also say what it sent to everybody together, today and this month, and how much it keeps.
 - When the server fails for longer, or does not let this phone in any more, one quiet line says so: at the bottom of
   Home, where the app says what is wrong, and under "Picture server" in the settings. Pictures go on as when it fails.
   A server that answers, but hands over no more pictures today, counts as one that fails.
@@ -877,6 +889,11 @@ or one they may use. Without one the app loads every picture from its own site, 
 
 **Chosen here:**
 
+- A link card names the host of the link in the post, also when the page is on another one in the end: the tap opens that
+  link, and a site could send the server elsewhere than the reader.
+- The server does not get what follows a `#` in a link. The page's site learns the first language of this phone from it.
+- How much came through is asked whenever the settings of the server open, never by itself. A server that cannot say it
+  shows nothing there. Days and months are the server's, which end at midnight UTC.
 - Five steps say how small pictures get. They start at "Detailed" on Wi-Fi and "Small" on mobile data.
 - A failure is said after 70 seconds, when the server was asked for a picture once more and still fails, or said itself
   that it lasts longer, and only with a network. A refusal is said at once. A line that was put away comes back when the
@@ -884,7 +901,8 @@ or one they may use. Without one the app loads every picture from its own site, 
   relay's question go before it.
 - On mobile data an avatar that failed is the person's planet, and its tap opens the profile. On the profile itself the
   tap loads it, with the banner.
-- On mobile data, while the server does not let this phone in, every picture waits for a tap, as without a server.
+- On mobile data, while the server does not let this phone in, every picture and link card waits for a tap, as without a
+  server.
 - A picture that is too large for the phone itself, and that the server did not hand over, is asked for again after five
   minutes: the server takes larger ones.
 - After the app was deleted and installed again, the server's address is typed again. The phone's key is still the same,
@@ -914,8 +932,8 @@ In this order unless daily use says otherwise. Each starts from a short look at 
    NIP-47), above: done.
 4. **Conditions for timelines**, see "Timelines": done. Left are a query language, if the form is ever missing something,
    and columns, on an iPad only.
-5. **A picture server the user can host**, see "Picture server": pictures come through it. Left are link previews and
-   what it knows of a picture ahead, see "More from the picture server" below.
+5. **A picture server the user can host**, see "Picture server": pictures and link cards come through it. Left is what it
+   knows of a picture ahead, see "More from the picture server" below.
 6. **Ideas to research first:** Negentropy and COUNT to sync faster, and a model on the device that detects spam, only if
    the rules under "Search and hashtags" are not enough.
 
@@ -927,11 +945,8 @@ Planned, not built; decided by the owner up to 2026-12-24. What there is, see "P
 | --- | --- |
 | Sizes | It says how large a picture is when the post does not (no `dim`), so that more boxes have their shape before the picture shows. |
 | Placeholders | It makes the blurhash of a picture whose post has none. |
-| Link previews | It reads the linked page and hands over title, text and picture with its size. The phone asks no linked site. |
-| Use | The settings say how much the server sent today and this month, beside what the originals would have weighed. |
 
 - Direct from the phone stay: the original in full screen, uploads, verified addresses, zap addresses and relays.
-- Whoever runs the server then sees which links the phone asks for, too. The settings will say so.
 - Whoever runs the server chooses who may use it: only themself, people they name (until a date, if they like), people
   they follow, or everybody. Paying may come later, on the server's own web page and never from the app.
 - A size that comes late grows the row as it does today: declared, and the post being read stays. New posts right at the
@@ -939,7 +954,7 @@ Planned, not built; decided by the owner up to 2026-12-24. What there is, see "P
 - Several accounts on one phone each sign in for themselves. One may later use another's sign-in, if the user says so.
 - The server is a program of its own, in Go, in a container that is easy to start on a hosting service with one click. It
   takes the place of two that exist, imagor for pictures and summaly for link previews, which together do most of this.
-  The app asks it for three things only: a picture, what is known of a picture, and a link's preview.
+  The app asks it for few things only: a picture, a link's preview, how much it sent, and what is known of a picture.
 - Bluesky does it otherwise: there the author's app fetches the link preview and writes it and the picture's shape into
   the post, so readers ask nobody. No NIP says how to write a preview into a post. For the pictures it uploads the app
   writes their shape and blurhash (NIP-92).

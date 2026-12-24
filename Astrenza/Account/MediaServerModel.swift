@@ -36,6 +36,8 @@ final class MediaServerModel {
   private(set) var isAsking = false
   private(set) var isSigningIn = false
   private(set) var weight: Weight?
+  /// How much came through the server, as it said last; nil when it does not say.
+  private(set) var usage: MediaServerUsage?
   /// Why the last tap did nothing, in the words the user reads.
   var problem: String?
   private(set) var trouble: Trouble?
@@ -94,6 +96,7 @@ final class MediaServerModel {
       }
       said = check
       keep()
+      await askUsage()
     } catch {
       problem = Self.keychainProblem
     }
@@ -106,7 +109,20 @@ final class MediaServerModel {
     defer { isAsking = false }
     let check = await route.check()
     // It may have been disconnected meanwhile.
-    if route.status.server == server { said = check }
+    guard route.status.server == server else { return }
+    said = check
+    await askUsage()
+  }
+
+  /// Asks how much came through a server that lets this phone in, unless it is an older one that cannot say.
+  private func askUsage() async {
+    guard case .answered(let answer) = said, answer.isAllowed, answer.tellsUsage, let server = route.status.server
+    else {
+      usage = nil
+      return
+    }
+    let new = await route.usage()
+    if route.status.server == server { usage = new }
   }
 
   func change(_ edit: (inout MediaServerSettings) -> Void) {
@@ -126,7 +142,7 @@ final class MediaServerModel {
       problem = Self.keychainProblem
       return
     }
-    (said, weight, problem) = (nil, nil, nil)
+    (said, weight, usage, problem) = (nil, nil, nil, nil)
     keep()
   }
 
@@ -175,7 +191,9 @@ final class MediaServerModel {
       return
     }
     do {
-      if let check = try await route.signIn(with: grant) { said = check }
+      guard let check = try await route.signIn(with: grant) else { return }
+      said = check
+      await askUsage()
     } catch {
       problem = Self.keychainProblem
     }
@@ -209,6 +227,8 @@ final class MediaServerModel {
       break
     }
     weight = status.server == nil ? nil : found
+    // The try counts, too.
+    await askUsage()
   }
 
   @concurrent

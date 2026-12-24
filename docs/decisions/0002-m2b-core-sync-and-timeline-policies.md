@@ -1743,7 +1743,8 @@ each a declared height change of the row ("Content-sized rows").
   paragraph of runs, an author can repeat a shortcode thousands of times, and each different one is a download. The runs are joined as a balanced tree, since joining them one after the
   other nests the text once per run and SwiftUI resolves the nesting recursively (a note of 1,200 emoji overflowed
   the main thread's stack).
-- **Link previews.** The first link of a note gets a card. A page is
+- **Link previews.** The first link of a note gets a card. With a picture server the user set, that reads the page
+  (decision 0010). Else, and where the server could not, the page is
   read through the public loader: HTTPS and a public host, redirects checked, `text/html` only, its first 1 MiB (YouTube names its preview after some
   830 KiB), 5 s.
   `OpenGraph` scans the bytes of the head, with no JavaScript and no web view, for `og:title` (else `<title>`),
@@ -1774,8 +1775,9 @@ each a declared height change of the row ("Content-sized rows").
   leaves the screen. A list is built once the file is read, so its first measure has it: 7 ms off the main actor for a
   full one (0.9 MB, on a Mac, optimised). A file that cannot be read, or of another version, is an empty one; its sizes
   are checked like those a page states, and a page with more than 8 KB of text is left out.
-  A page read more than a day ago is read again when its card is on screen, but not in mobile data mode, where a card
-  that shows its page has no button: the tap that let a page be read there counts for that one read. The answer goes
+  A page read more than a day ago is read again when its card is on screen, but not where link pages wait for a tap
+  (mobile data mode without a picture server), where a card that shows its page has no button: the tap that let a page
+  be read there counts for that one read. The answer goes
   to the account's memory, for the lists built later: in a list the first page and the first size of a picture count
   for its life (`HomeResolved`), so a card that shows does not change and no row grows twice.
 - **Media boxes.** A post's media come from its text's media URLs and its `imeta` entries. `imeta dim` and `alt` are
@@ -1812,7 +1814,8 @@ each a declared height change of the row ("Content-sized rows").
   one (no paging view, whose pan would take an enlarged picture's). It holds only the shown picture itself: paging
   drops it, a load that ends after its picture was paged away is dropped, and the picture cache keeps the others within
   its budget.
-- **Mobile data mode (R7).** No picture downloads on its own, and no link page is read: avatars, custom emoji, media and
+- **Mobile data mode (R7).** With a picture server the user set, pictures and link previews come by it (decision 0010).
+  Without one no picture downloads on its own, and no link page is read: avatars, custom emoji, media and
   link preview pictures come from the cache only (owner decisions 2026-12-12). What memory or the disk holds always
   shows; nothing else is downloaded until the user taps its box. A miss keeps the placeholder in its reserved box: a
   button inside the avatar's circle loads the avatar, the name's emoji and the post text's emoji (a tap on the text opens

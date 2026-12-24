@@ -40,12 +40,12 @@ public enum PictureNetwork: Hashable, Sendable {
   }
 }
 
-/// How a picture that is not on the device loads: where it is asked for, one place after the other, and whether that
-/// waits for a tap. The one place that decides it.
+/// How a picture that is not on the device loads, or what a linked page says of itself: where it is asked for, one place
+/// after the other, and whether that waits for a tap. The one place that decides it.
 public struct PictureLoading: Hashable, Sendable {
   public enum Source: Hashable, Sendable {
     case server(MediaServerStrength)
-    /// The host of the picture's own address, which then sees this phone.
+    /// The host of the picture's or the page's own address, which then sees this phone.
     case site
   }
 

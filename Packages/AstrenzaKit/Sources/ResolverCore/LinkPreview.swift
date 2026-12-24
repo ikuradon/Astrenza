@@ -27,6 +27,17 @@ public struct LinkPreview: Hashable, Sendable {
   }
 
   public var isEmpty: Bool { title == nil && description == nil && image == nil }
+
+  /// A page as somebody else read it, such as the user's picture server: untrusted like the page, so its words are cut
+  /// and cleaned and its picture's address is checked as `OpenGraph` does. Nil when nothing is left to show.
+  public static func readElsewhere(
+    title: String?, description: String?, image: String?, imageSize: PictureSize?
+  ) -> LinkPreview? {
+    let preview = LinkPreview(
+      title: title.flatMap(OpenGraph.cleanTitle), description: description.flatMap(OpenGraph.cleanDescription),
+      image: image.flatMap { OpenGraph.absoluteHTTPS($0, pageURL: "") }, imageSize: imageSize)
+    return preview.isEmpty ? nil : preview
+  }
 }
 
 /// Reads the Open Graph tags of an HTML page (decision 0002, "Resolvers"): a byte scanner over the head, no script,

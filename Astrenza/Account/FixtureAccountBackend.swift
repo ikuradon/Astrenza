@@ -171,7 +171,7 @@ import TimelineSources
       guard let account = currentAccount else { return }
       self.media = media
       isOnMobileData = media.isOnMobileData
-      store(for: account).add(FixtureTimeline.waitingPictures + FixtureTimeline.picturedAuthors)
+      store(for: account).add(media.posts)
       guard media.isConnected else { return }
       var settings = MediaServerSettings()
       settings.server = FixtureMediaServer.address

@@ -57,8 +57,8 @@ public actor Resolvers {
     public var memory: ResolverMemory
     /// The monotonic clock (expiries, retries).
     public var now: @Sendable () -> Instant
-    /// How the pictures of the account whose list this is come here; nil: from their own sites. Never another
-    /// account's: the list keeps it for its life.
+    /// How the pictures and link previews of the account whose list this is come here; nil: from their own sites. Never
+    /// another account's: the list keeps it for its life.
     public var pictures: PictureRoute?
 
     public init(
@@ -216,7 +216,7 @@ public actor Resolvers {
     case .image(let url, let use):
       return await image(url, use, environment, mayDownload: mayDownload, tapped: tapped)
     case .preview(let url):
-      return await preview(url, environment)
+      return await preview(url, environment, tapped: tapped)
     }
   }
 
@@ -247,11 +247,13 @@ public actor Resolvers {
   }
 
   /// A link page's preview: from memory while it holds, else read.
-  private static func preview(_ url: String, _ environment: Environment) async -> (ResolveJobEnding, [ResolveResult]) {
+  private static func preview(
+    _ url: String, _ environment: Environment, tapped: Bool
+  ) async -> (ResolveJobEnding, [ResolveResult]) {
     if let known = await environment.memory.preview(url, now: environment.now()) {
       return (.succeeded, [.preview(url, known)])
     }
-    switch await environment.previews.preview(url) {
+    switch await environment.previews.preview(url, by: environment.pictures, tapped: tapped) {
     case .read(let preview):
       await environment.memory.record(preview, for: url, now: environment.now())
       return (.succeeded, [.preview(url, preview)])

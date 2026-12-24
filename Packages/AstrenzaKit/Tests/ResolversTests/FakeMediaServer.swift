@@ -26,6 +26,10 @@ final class FakeMediaServer: Sendable {
   struct State: Sendable {
     /// The originals' sizes by their address; any other address fails at its site.
     var pictures: [String: PictureSides] = [:]
+    /// What it says of linked pages, by their address; the site of any other one lets no server in.
+    var pages: [String: String] = [:]
+    /// How much it says it sent.
+    var usage = "{}"
     var mood = Mood.well
     var isOpen = false
     /// Accounts and phones.
@@ -33,7 +37,7 @@ final class FakeMediaServer: Sendable {
     /// Its own clock, and how the phone's differs from it.
     var now: Int64 = 1_798_095_600
     var phoneAhead: Int64 = 0
-    /// The addresses it was asked for, or "status".
+    /// The addresses it was asked for, or "status" or "usage".
     var asked: [String] = []
     /// Who asked, by account and by phone, and with which passes.
     var persons: [PublicKey] = []
@@ -62,7 +66,7 @@ final class FakeMediaServer: Sendable {
     let query = URLComponents(url: request.url, resolvingAgainstBaseURL: false)?.queryItems ?? []
     let items = Dictionary(uniqueKeysWithValues: query.map { ($0.name, $0.value ?? "") })
     let state = state.withLock { state in
-      state.asked.append(items["url"] ?? "status")
+      state.asked.append(items["url"] ?? request.url.lastPathComponent)
       return state
     }
     #expect(request.url.scheme == "https" && request.url.host() == Self.address)
@@ -84,16 +88,31 @@ final class FakeMediaServer: Sendable {
       $0.passes.insert(pass.id)
     }
     let isAllowed = state.isOpen || !state.allowed.isDisjoint(with: [person, pass.pubkey])
-    guard let picture = items["url"] else {
-      let json =
-        #"{"version":"1.0.0","person":"\#(person.hex)","allowed":\#(isAllowed),"until":null,"can":["picture"]}"#
-      return HTTPSResource(
-        body: Data(json.utf8), mediaType: "application/json", headers: ["date": Self.date(state.now)])
+    if request.url.lastPathComponent == "status" {
+      return Self.json(
+        #"{"version":"1.0.0","person":"\#(person.hex)","allowed":\#(isAllowed),"until":null,"can":["picture"]}"#, state)
     }
     guard isAllowed else { return Self.refusal(403, "not_allowed", state) }
-    if case .withoutPictures(let status, let reason) = state.mood { return Self.refusal(status, reason, state) }
-    guard let sides = state.pictures[picture] else { return Self.refusal(422, "refused", state) }
-    return try Self.copy(of: sides, items, maximumSize)
+    return try Self.answer(request.url.lastPathComponent, items, state, maximumSize)
+  }
+
+  private static func answer(
+    _ call: String, _ items: [String: String], _ state: State, _ maximumSize: Int
+  ) throws(HTTPSLoadError) -> HTTPSResource {
+    let address = items["url"] ?? ""
+    switch call {
+    case "usage": return json(state.usage, state)
+    case "preview":
+      return json(state.pages[address] ?? #"{"status":"failed","reason":"refused","keep":21600}"#, state)
+    default:
+      if case .withoutPictures(let status, let reason) = state.mood { return refusal(status, reason, state) }
+      guard let sides = state.pictures[address] else { return refusal(422, "refused", state) }
+      return try copy(of: sides, items, maximumSize)
+    }
+  }
+
+  private static func json(_ text: String, _ state: State) -> HTTPSResource {
+    HTTPSResource(body: Data(text.utf8), mediaType: "application/json", headers: ["date": date(state.now)])
   }
 
   private static func copy(

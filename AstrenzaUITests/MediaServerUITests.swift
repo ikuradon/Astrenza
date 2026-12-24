@@ -76,6 +76,40 @@ final class MediaServerUITests: XCTestCase {
     }
   }
 
+  /// The cards come from the server without a tap, on mobile data too. The page it could not read waits for one, and is
+  /// read by this phone. The settings say how much came through, and to the server's owner how much it sent in all.
+  @MainActor
+  func testLinkCardsComeFromTheServerAndItSaysHowMuchItSent() {
+    for look in Self.looks {
+      let app = launch("account-media-server-links", look)
+      XCTAssertTrue(card(app, "The harbour at night").waitForExistence(timeout: 10))
+      // Its picture comes after it.
+      sleep(1)
+      attach(app, "media-server-links-\(look.name)")
+      let old = card(app, "海辺の散歩道")
+      for _ in 0..<4 where !old.exists { app.swipeUp(velocity: .slow) }
+      XCTAssertTrue(old.exists)
+      attach(app, "media-server-links-old-page-\(look.name)")
+      let load = app.buttons["Load preview"].firstMatch
+      for _ in 0..<4 where !(load.exists && load.isHittable) { app.swipeUp(velocity: .slow) }
+      XCTAssertTrue(load.waitForExistence(timeout: 5))
+      XCTAssertEqual(app.buttons.matching(identifier: "Load preview").count, 1)
+      load.tap()
+      XCTAssertTrue(card(app, "A story from its own site").waitForExistence(timeout: 5))
+      XCTAssertFalse(load.exists)
+      attach(app, "media-server-links-read-here-\(look.name)")
+
+      app.openSettings()
+      reachPictureServer(app).tap()
+      for (part, last) in [("usage", "month"), ("total", "cache")] {
+        let row = element(app, "mediaServer.\(part).\(last)")
+        for _ in 0..<8 where !(row.exists && row.isHittable) { app.swipeUp(velocity: .slow) }
+        XCTAssertTrue(row.isHittable)
+        attach(app, "media-server-\(part)-\(look.name)")
+      }
+    }
+  }
+
   /// The boxes offer their load, and Home says one line, which leads to the settings and can be put away.
   @MainActor
   func testAServerThatFailsIsSaidOnce() {
@@ -140,6 +174,11 @@ final class MediaServerUITests: XCTestCase {
     let address = app.textFields["mediaServer.address"]
     address.tap()
     address.typeText("pictures.example.com\n")
+  }
+
+  @MainActor
+  private func card(_ app: XCUIApplication, _ words: String) -> XCUIElement {
+    app.buttons.matching(identifier: "row.link").matching(NSPredicate(format: "label CONTAINS %@", words)).firstMatch
   }
 
   @MainActor

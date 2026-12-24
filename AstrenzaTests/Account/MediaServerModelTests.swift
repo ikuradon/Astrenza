@@ -105,6 +105,23 @@ struct MediaServerModelTests {
     #expect(server.signIns.signIn(for: Self.account)?.grant == nil)
   }
 
+  /// The settings show what came through once the server lets the account in, and the totals to its owner alone.
+  @Test func theSettingsSayHowMuchCameThrough() async throws {
+    let model = model()
+    await model.connect(to: FixtureMediaServer.address)
+    #expect(model.usage == nil && !server.requests.contains { $0.what == "usage" })
+    model.signIn()
+    await eventually { !model.isSigningIn }
+    let usage = try #require(model.usage)
+    #expect(MediaServerUsageSections.words(usage.today) == "38 MB instead of 410 MB")
+    #expect(usage.leftToday == 462_000_000 && usage.total == nil)
+    server.becomes(.own)
+    await model.ask()
+    #expect(model.usage?.leftToday == nil && model.usage?.total?.sentToday == 121_000_000)
+    model.disconnect()
+    #expect(model.usage == nil)
+  }
+
   @Test func whatIsNoPictureServerIsNotKept() async {
     let model = model()
     await model.connect(to: "localhost")

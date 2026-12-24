@@ -101,7 +101,8 @@ final class LiveAccountBackend: AccountBackend {
   }
 
   /// The app's link page loader: its own session with the short timeout (`LinkPreviewLoader`).
-  static let previews = LinkPreviewLoader.standard(userAgent: RelayPoolConfiguration(seed: 0).userAgent)
+  static let previews = LinkPreviewLoader.standard(
+    userAgent: RelayPoolConfiguration(seed: 0).userAgent, ended: LinkPreviewLoader.tellDisplay)
 
   var currentAccount: PublicKey? {
     get { defaults.string(forKey: Self.currentAccountKey).flatMap(PublicKey.init(hex:)) }

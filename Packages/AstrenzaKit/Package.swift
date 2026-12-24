@@ -113,10 +113,11 @@ var targets: [Target] = [
       "WalletCore", "WalletTestSupport", "AstrenzaCore", "NostrCrypto", "NostrKit", "NostrTestSupport", "RelayCore",
       "ZapCore",
     ]),
-  .target(name: "MediaServerCore", dependencies: ["AstrenzaCore", "NostrCrypto", "NostrKit", "SyncCore"]),
+  .target(
+    name: "MediaServerCore", dependencies: ["AstrenzaCore", "NostrCrypto", "NostrKit", "ResolverCore", "SyncCore"]),
   .testTarget(
     name: "MediaServerCoreTests",
-    dependencies: ["MediaServerCore", "AstrenzaCore", "NostrCrypto", "NostrKit", "NostrTestSupport"]),
+    dependencies: ["MediaServerCore", "AstrenzaCore", "NostrCrypto", "NostrKit", "NostrTestSupport", "ResolverCore"]),
   .target(name: "ContentParser", dependencies: ["NostrKit"]),
   .testTarget(name: "ContentParserTests", dependencies: ["ContentParser", "NostrKit", "NostrTestSupport"]),
   .target(name: "Compose", dependencies: ["ContentParser", "NostrCrypto", "NostrKit", "RelayCore", "SyncCore"]),
@@ -152,8 +153,7 @@ var targets: [Target] = [
   .target(name: "FakeRelay", dependencies: ["NostrKit", "NostrCrypto", "RelayCore"]),
   .testTarget(name: "FakeRelayTests", dependencies: ["FakeRelay", "NostrKit", "RelayCore", "NostrTestSupport"]),
   // The deterministic world loop: virtual time, one queue, fake relays, sessions, pagers, the sync and discovery
-  // machines, a store written inline. No product of its own; it reaches the app project only inside the debug harness
-  // product (`DebugTimelineWorld`, test bundles only).
+  // machines, a store written inline. No product of its own; it reaches the app project as `FakeRelay` does.
   .target(
     name: "RelayWorld",
     dependencies: [

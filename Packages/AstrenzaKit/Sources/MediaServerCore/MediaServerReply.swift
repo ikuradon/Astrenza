@@ -105,6 +105,8 @@ public struct MediaServerStatus: Hashable, Sendable {
   /// The end of the permission in Unix seconds, for people who have one: the first second after their last day (UTC).
   public let until: Int64?
   public let version: String?
+  /// It says how much it sent (`MediaServerUsage`).
+  public let tellsUsage: Bool
 
   private struct Answer: Decodable {
     let person: String
@@ -124,5 +126,6 @@ public struct MediaServerStatus: Hashable, Sendable {
     until = answer.until.flatMap { try? Date.ISO8601FormatStyle().parse($0) }.map { Int64($0.timeIntervalSince1970) }
     // Shown as it is, so nothing long.
     version = answer.version.map { String($0.prefix(40)) }
+    tellsUsage = answer.can?.contains("usage") ?? false
   }
 }
