@@ -119,12 +119,12 @@ with the picture, and another one shows it whole again. Every page starts whole,
 picture. On a wide screen they stand beside it. A tap on the status bar does nothing there, so the list below keeps its
 place.
 
-Only the video that was tapped plays at once; one reached with next or previous waits for a tap of its own. A video stops
-when it is closed or paged away. When the app leaves the screen it waits where it was. Other apps' sound comes back in
-each case, and at the video's end. A video is heard with the silent switch on too, and one without sound leaves the
-music of another app alone. There is no picture in picture. An address that is not HTTPS on a public host is not asked
-for. The system's player loads the video itself, so where a server sends it on to is not checked as for a picture; the
-app sends no cookies and keeps nothing of the video.
+Only the video that was tapped plays at once; one reached with next or previous, or under the "+3" that counts the rest
+of a post's media, waits for a tap of its own. A video stops when it is closed or paged away. When the app leaves the
+screen it waits where it was. Other apps' sound comes back in each case, and at the video's end. A video is heard with
+the silent switch on too, and one without sound leaves the music of another app alone. There is no picture in picture.
+An address that is not HTTPS on a public host is not asked for. The system's player loads the video itself, so where a
+server sends it on to is not checked as for a picture; the app sends no cookies and keeps nothing of the video.
 
 ### Post detail
 

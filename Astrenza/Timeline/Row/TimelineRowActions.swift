@@ -67,10 +67,13 @@ struct TimelineOpenMedia: Sendable {
 struct MediaViewerItem: Hashable, Sendable {
   let media: [HomeMedia]
   private(set) var index: Int
+  /// A video plays from the tap. Not from one on "+N", which covers its play mark: it asks for the rest.
+  let plays: Bool
 
-  init?(media: [HomeMedia], tapped: Int) {
+  init?(media: [HomeMedia], tapped: Int, plays: Bool = true) {
     guard media.indices.contains(tapped) else { return nil }
     self.media = media
+    self.plays = plays
     index = tapped
   }
 

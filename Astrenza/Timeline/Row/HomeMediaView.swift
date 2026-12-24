@@ -30,13 +30,14 @@ struct HomeMediaView: View {
       let shown = Array(media.prefix(HomeMediaLayout.shownTiles))
       HomeMediaTileLayout(layout: layout, media: media) {
         ForEach(Array(shown.enumerated()), id: \.offset) { index, item in
+          let more = index == shown.count - 1 ? HomeMediaGeometry.hiddenCount(media.count) : 0
           let tile = HomeMediaTile(
             item: item, picture: item.isVideo ? nil : display.image(item.url, use),
             size: item.size ?? (media.count == 1 ? post.resolved.mediaSize : nil),
-            more: index == shown.count - 1 ? HomeMediaGeometry.hiddenCount(media.count) : 0,
+            more: more,
             tall: media.count == 1 && HomeMediaLayout.isTall(post.singlePictureSize),
             cornerRadius: media.count == 1 ? Self.cornerRadius : 0)
-          if let viewer = MediaViewerItem(media: media, tapped: index) {
+          if let viewer = MediaViewerItem(media: media, tapped: index, plays: more == 0) {
             // A plain button, as the avatar: a gesture of its own could hold the list's pan back. In mobile data
             // mode, while pictures wait, a tap on one loads them, as the button over the frame does; a tap on a video
             // asks for that video alone.

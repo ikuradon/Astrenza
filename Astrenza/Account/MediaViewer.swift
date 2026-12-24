@@ -2,7 +2,8 @@ import SwiftUI
 import TimelineSources
 
 /// What the app shows full screen, if anything: opened by a media box's tap (`TimelineOpenMedia`), paged and closed by
-/// the viewer's buttons. A video plays from the tap on its box; one that was paged to waits for a tap of its own.
+/// the viewer's buttons. A video plays from the tap on its play mark; one that was paged to, or opened from "+N", waits
+/// for a tap of its own.
 @MainActor @Observable
 final class MediaViewerPresenter {
   private(set) var item: MediaViewerItem?
@@ -16,7 +17,7 @@ final class MediaViewerPresenter {
 
   func open(_ item: MediaViewerItem) {
     show(item)
-    playback?.start()
+    if item.plays { playback?.start() }
   }
 
   func page(by step: Int) {

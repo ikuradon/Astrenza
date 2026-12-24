@@ -74,6 +74,15 @@ struct MediaViewerTests {
     #expect(asked.files.withLock { $0 } == ["b.mp4"])
   }
 
+  /// The tile that counts the rest shows no play mark, so nobody asked for its sound.
+  @Test func aVideoUnderTheCountOfTheRestWaitsForATapOfItsOwn() throws {
+    let asked = Asked()
+    let viewer = MediaViewerPresenter(videos: asked.parts())
+    viewer.open(try #require(MediaViewerItem(media: Self.media("a.jpg", "b.mp4"), tapped: 1, plays: false)))
+    #expect(viewer.playback?.phase == .still)
+    #expect(asked.files.withLock { $0 }.isEmpty)
+  }
+
   @Test func closingStopsTheVideoAndGivesTheSoundBack() async throws {
     let asked = Asked()
     let open = try await Open(Self.media("a.mp4"), asked)
