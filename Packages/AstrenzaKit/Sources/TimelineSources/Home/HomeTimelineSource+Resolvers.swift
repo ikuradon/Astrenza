@@ -88,8 +88,10 @@ extension HomeTimelineSource {
       loadable: Self.isLoadable)
     let header = headerJobs(in: window)
     let waiting = waitingReposts(near: window)
+    let again = links?.pagesToReadAgain(for: window.visible.compactMap(post)) ?? []
     let input = ResolveScheduler.Input.window(
-      visible: header.visible + jobs.visible, ahead: header.ahead + jobs.ahead + waiting.map { .note($0.target) })
+      visible: header.visible + jobs.visible + again,
+      ahead: header.ahead + jobs.ahead + waiting.map { .note($0.target) })
     let hints = Self.noteHints(of: (window.visible + window.ahead).compactMap(post))
     feed.send(
       input,

@@ -1,6 +1,7 @@
 import CoreGraphics
 import Foundation
 import ImageIO
+import ResolverCore
 import Testing
 import UniformTypeIdentifiers
 
@@ -107,6 +108,21 @@ struct PreparedPictureTests {
     #expect(picture.mediaType == "image/jpeg" && picture.width == 1024 && picture.height == 2048)
     #expect(left[kCGImagePropertyOrientation] as? Int ?? 1 == 1)
     #expect(try Self.isRed(picture, 0.75, 0.25) && !Self.isRed(picture, 0.25, 0.25) && !Self.isRed(picture, 0.75, 0.75))
+  }
+
+  /// Others see it until the picture has loaded: the same colours in the same places, turned with it.
+  @Test func aPictureComesWithItsBlurhash() throws {
+    let photo = try Self.encode(
+      [try Self.image(width: 3000, height: 1500)], .jpeg, [kCGImagePropertyOrientation: 6])
+    let picture = try Self.prepare(photo)
+    let blurhash = try #require(picture.blurhash.flatMap { Blurhash($0) })
+    let pixels = blurhash.pixels(width: 4, height: 8)
+    func red(_ x: Int, _ y: Int) -> UInt8 { pixels[(y * 4 + x) * 4] }
+    func blue(_ x: Int, _ y: Int) -> UInt8 { pixels[(y * 4 + x) * 4 + 2] }
+    // Red at the top right, as in the picture. So few waves leave a trace of it below.
+    #expect(red(3, 0) > 200 && blue(3, 0) < 120, "\(red(3, 0)), \(blue(3, 0))")
+    for (x, y) in [(0, 0), (0, 7), (3, 7)] { #expect(blue(x, y) > 200 && red(x, y) < 150, "\(x), \(y)") }
+    #expect(blurhash.text.count == 28 && blurhash.text.hasPrefix("T"))
   }
 
   @Test func onlyAPictureOneCanSeeThroughStaysAPNG() throws {

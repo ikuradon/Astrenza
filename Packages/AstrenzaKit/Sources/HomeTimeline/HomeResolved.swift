@@ -282,8 +282,10 @@ extension HomeMaterializer {
     return changed
   }
 
-  /// A link's page was read: the posts linking it that had not read it.
+  /// A link's page was read: the posts linking it that had not read it. The first answer counts for this list's life: a
+  /// page read again, because it was read long ago, changes no card that shows.
   private mutating func pageRead(_ url: String, _ preview: LinkPreview?) -> [EventID] {
+    guard !previews.keys.contains(url) else { return [] }
     previews[url] = .some(preview)
     let pictureSize = preview?.image.flatMap { pictureSizes[$0] }
     return updateShown { post in
@@ -296,8 +298,10 @@ extension HomeMaterializer {
 
   /// A picture loaded at `size`: the posts showing it as a link preview's picture whose page did not state its size,
   /// and those showing it as their single media picture whose event did not (`learningMediaURL`). A stated size keeps
-  /// its box: the card or the box is already at that aspect.
+  /// its box: the card or the box is already at that aspect. The first size counts for this list's life, so that no row
+  /// grows twice: a picture that was exchanged on its server is cropped into the box its earlier one had.
   private mutating func pictureSized(_ url: String, _ size: PictureSize) -> [EventID] {
+    guard pictureSizes[url] == nil else { return [] }
     pictureSizes[url] = size
     return updateShown { post in
       if post.resolved.linkPreview?.image == url && post.resolved.linkPreview?.imageSize == nil {

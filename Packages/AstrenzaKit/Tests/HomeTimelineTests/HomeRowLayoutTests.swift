@@ -286,8 +286,8 @@ struct HomeMediaLayoutTests {
     return home
   }
 
-  /// A loaded picture's size reaches the single pictures without `dim` that show it, once (the same size again changes
-  /// nothing; a new one does); never one with `dim`, a grid's cell, a video, nor a post that shows it as something else.
+  /// A loaded picture's size reaches the single pictures without `dim` that show it, once: the first one counts, so no
+  /// row grows twice. Never one with `dim`, a grid's cell, a video, nor a post that shows it as something else.
   @Test func aLoadedSizeMarksOnlyTheSinglePicturesWithoutDimOnce() throws {
     let learning = note(100, photo)
     let dimmed = note(101, "\(photo) ", tags: [imeta(photo, dim: "1200x800")])
@@ -300,8 +300,8 @@ struct HomeMediaLayoutTests {
     #expect(home.post(grid.id)?.resolved.mediaSize == nil)
     #expect(home.post(other.id)?.resolved.mediaSize == nil)
     #expect(home.apply([.pictureSize(photo, size(400, 300))]).isEmpty)
-    #expect(home.apply([.pictureSize(photo, size(300, 600))]) == [learning.id])
-    #expect(home.post(learning.id)?.rowLayout(loadable: everything).media == .single(aspect: 57))
+    #expect(home.apply([.pictureSize(photo, size(300, 600))]).isEmpty)
+    #expect(home.post(learning.id)?.rowLayout(loadable: everything).media == .single(aspect: 133))
     let video = "https://media.example.com/v.mp4"
     let clip = note(104, video)
     _ = home.ingest([clip])

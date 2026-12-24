@@ -10,6 +10,7 @@ import Store
 import StoreCore
 import Sync
 import Testing
+import TimelineSources
 
 @testable import Astrenza
 
@@ -107,6 +108,7 @@ struct LiveAccountListTests {
       try backend.drafts(for: account).saveDraft("a draft", at: .newPost, account: account)
       try addPicture(to: .newPost, of: account, in: backend)
     }
+    let links = try [gone, kept].map { try keepLinks(of: $0, in: backend) }
     let held = try backend.store(for: gone)
     let pictures = try backend.pictures(for: gone).files
     try Data().write(to: files.directory.appending(path: "\(gone.hex).sqlite-wal"))
@@ -114,6 +116,7 @@ struct LiveAccountListTests {
 
     #expect(backend.accounts == [kept] && backend.currentAccount == nil)
     #expect(try !backend.keys.hasKey(for: gone) && backend.keys.hasKey(for: kept))
+    #expect(links[0].read() == nil && links[1].read() != nil)
     #expect(throws: (any Error).self) { try held.events(matching: Filter(kinds: [1])) }
     #expect(throws: (any Error).self) { try held.saveDraft("late", at: .newPost, account: gone) }
     #expect(throws: AccountNotListed.self) { try backend.timelineStore(for: gone) }
@@ -133,6 +136,14 @@ struct LiveAccountListTests {
     backend.currentAccount = gone
     #expect(try backend.drafts(for: gone).draft(at: .newPost, account: gone) == nil)
     #expect(try backend.pictures(for: gone).files.places().isEmpty)
+  }
+
+  /// What the lists of the account learned of links and pictures.
+  private func keepLinks(of account: PublicKey, in backend: LiveAccountBackend) throws -> LinkMemoryFile {
+    let file = try #require(backend.linkFile(for: account))
+    file.write(HomeLinkMemory().kept)
+    #expect(file.read() != nil)
+    return file
   }
 
   private func addPicture(to place: DraftPlace, of account: PublicKey, in backend: LiveAccountBackend) throws {
@@ -157,7 +168,8 @@ struct LiveAccountListTests {
     let locked = LockableKeyStore(locked: true)
     try locked.keep(bob.accountKey)
     let backend = LiveAccountBackend(
-      defaults: try #require(UserDefaults(suiteName: files.suite)), directory: files.directory, keys: locked)
+      defaults: try #require(UserDefaults(suiteName: files.suite)), directory: files.directory,
+      caches: files.caches, keys: locked)
     backend.currentAccount = bob.publicKey
     try backend.drafts(for: bob.publicKey).saveDraft("a draft", at: .newPost, account: bob.publicKey)
     #expect(throws: AccountKeyError.self) { try backend.removeAccount(bob.publicKey) }
@@ -173,10 +185,12 @@ struct LiveAccountListTests {
     let first = try backend()
     try Data().write(to: files.directory.appending(path: "\(bob.publicKey.hex).sqlite-journal"))
     try addPicture(to: .newPost, of: bob.publicKey, in: first)
+    let links = try [bob, alice].map { try keepLinks(of: $0.publicKey, in: first) }
     let defaults = try #require(UserDefaults(suiteName: files.suite))
     defaults.set([alice.publicKey.hex], forKey: LiveAccountBackend.confirmedAccountsKey)
     defaults.set(alice.publicKey.hex, forKey: LiveAccountBackend.currentAccountKey)
     #expect(try files.backend().accounts == [alice.publicKey])
     #expect(files.files() == ["\(alice.publicKey.hex).sqlite"])
+    #expect(links[0].read() == nil && links[1].read() != nil)
   }
 }

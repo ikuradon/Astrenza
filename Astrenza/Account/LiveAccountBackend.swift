@@ -26,6 +26,8 @@ final class LiveAccountBackend: AccountBackend {
 
   private let defaults: UserDefaults
   private let directory: URL
+  /// Of what the system may delete, a file for each account.
+  private let caches: URL
   private let resolver = URLSessionNIP05Resolver(userAgent: RelayPoolConfiguration(seed: 0).userAgent)
   private var stores: [PublicKey: GRDBStore] = [:]
   /// Accounts a sync was made for before they were on the list: the entry screen looks them up.
@@ -42,6 +44,7 @@ final class LiveAccountBackend: AccountBackend {
   /// `environment`: the sockets and the clocks of the syncs.
   init(
     defaults: UserDefaults = .standard, directory: URL = LiveAccountBackend.defaultDirectory,
+    caches: URL = LiveAccountBackend.defaultCaches,
     keys: any AccountKeyStore = KeychainKeyStore(),
     connections: any SignerConnectionStore = KeychainSignerConnectionStore(),
     wallets: any WalletConnectionStore = KeychainWalletConnectionStore(),
@@ -51,6 +54,7 @@ final class LiveAccountBackend: AccountBackend {
   ) {
     self.defaults = defaults
     self.directory = directory
+    self.caches = caches
     self.keys = keys
     self.vaults = vaults
     self.connections = connections
@@ -62,6 +66,10 @@ final class LiveAccountBackend: AccountBackend {
 
   nonisolated static var defaultDirectory: URL {
     URL.applicationSupportDirectory.appending(path: "Accounts", directoryHint: .isDirectory)
+  }
+
+  nonisolated static var defaultCaches: URL {
+    URL.cachesDirectory.appending(path: "Links", directoryHint: .isDirectory)
   }
 
   /// The resolvers of a home timeline on `sync`: kind 0 and by-id note lookups through it, NIP-05 badges through this
@@ -175,6 +183,7 @@ final class LiveAccountBackend: AccountBackend {
         at: directory.appending(path: "\(account.hex).sqlite\(suffix)", directoryHint: .notDirectory))
     }
     try? FileManager.default.removeItem(at: pictureDirectory(of: account))
+    try? FileManager.default.removeItem(at: linkURL(of: account))
   }
 
   func resolve(_ entry: String) async throws(AccountEntry.Failure) -> PublicKey {
@@ -239,6 +248,14 @@ final class LiveAccountBackend: AccountBackend {
 
   private static let pictureSuffix = ".pictures"
 
+  func linkFile(for account: PublicKey) -> LinkMemoryFile? { LinkMemoryFile(url: linkURL(of: account)) }
+
+  private func linkURL(of account: PublicKey) -> URL {
+    caches.appending(path: account.hex + Self.linkSuffix, directoryHint: .notDirectory)
+  }
+
+  private static let linkSuffix = ".links.json"
+
   func networkPaths() -> AsyncStream<NetworkPathStatus> {
     paths.statuses()
   }
@@ -259,19 +276,21 @@ final class LiveAccountBackend: AccountBackend {
     return store
   }
 
-  /// The stores, with their journals, and the pictures of the accounts not on the list. Only files named for a key are
-  /// touched.
+  /// The stores, with their journals, and the pictures and links of the accounts not on the list. Only files named for a
+  /// key are touched.
   private func removeUnconfirmedStores() {
-    let names = (try? FileManager.default.contentsOfDirectory(atPath: directory.path(percentEncoded: false))) ?? []
     let listed = Set(accounts.map(\.hex))
-    for name in names {
-      let hex = String(name.prefix(64))
-      let suffix = name.dropFirst(64)
-      guard suffix.hasPrefix(".sqlite") || suffix == Self.pictureSuffix, PublicKey(hex: hex)?.hex == hex,
-        !listed.contains(hex)
-      else { continue }
-      try? FileManager.default.removeItem(at: directory.appending(path: name))
-      if let account = PublicKey(hex: hex) { try? vaults.remove(for: account) }
+    for folder in [directory, caches] {
+      let names = (try? FileManager.default.contentsOfDirectory(atPath: folder.path(percentEncoded: false))) ?? []
+      for name in names {
+        let hex = String(name.prefix(64))
+        let suffix = name.dropFirst(64)
+        guard suffix.hasPrefix(".sqlite") || suffix == Self.pictureSuffix || suffix == Self.linkSuffix,
+          let account = PublicKey(hex: hex), account.hex == hex, !listed.contains(hex)
+        else { continue }
+        try? FileManager.default.removeItem(at: folder.appending(path: name))
+        try? vaults.remove(for: account)
+      }
     }
   }
 }

@@ -54,17 +54,18 @@ struct HomeTimelineSourceMediaGrowthTests {
 
   /// A single picture without `imeta dim` that loads at a size of another aspect than the cap box declares its row's
   /// height change in the batch that applies it, a smaller one too; a size of the same aspect after rounding, a picture
-  /// with `dim` and a grid declare nothing. The `mediaGrowthUndeclared` mutant leaves it undeclared.
+  /// with `dim` and a grid declare nothing, and neither does another size of a picture whose size is known. The `mediaGrowthUndeclared` mutant leaves it undeclared.
   @Test(arguments: [nil, HomeTimelineMutant.mediaGrowthUndeclared])
   func aLearnedMediaSizeDeclaresItsRowsHeightChange(mutant: HomeTimelineMutant?) {
-    let second = "https://media.example.com/b.jpg"
+    let (second, third) = ("https://media.example.com/b.jpg", "https://media.example.com/c.jpg")
     let learning = Fix.event(alice, 100, content: photo)
+    let same = Fix.event(alice, 95, content: third)
     let dimmed = Fix.event(bob, 90, tags: [["imeta", "url \(second)", "dim 300x200"]], content: second)
     let grid = Fix.event(bob, 80, content: "\(photo) \(second)")
-    let (source, recorder) = makeSource([learning, dimmed, grid], mutant: mutant)
+    let (source, recorder) = makeSource([learning, same, dimmed, grid], mutant: mutant)
     #expect(mediaLayout(source, learning) == .single(aspect: HomeMediaLayout.capAspect))
     source.receive(resolved: [
-      .pictureSize(photo, size(1140, 1000)), .image(photo, .media), .pictureSize(second, size(100, 100)),
+      .pictureSize(third, size(1140, 1000)), .image(third, .media), .pictureSize(second, size(100, 100)),
     ])
     recorder.tick(source)
     #expect(recorder.batches.last?.heightChanges.isEmpty == true, "the same aspect after rounding: content only")
@@ -74,6 +75,11 @@ struct HomeTimelineSourceMediaGrowthTests {
     #expect(batch?.updatedIDs.contains(ids([learning])[0]) == true)
     #expect(mediaLayout(source, learning) == .single(aspect: 178))
     #expect(mediaLayout(source, dimmed) == .single(aspect: 150))
+    let grown = recorder.batches.count
+    source.receive(resolved: [.pictureSize(photo, size(900, 1600)), .image(photo, .media)])
+    recorder.tick(source)
+    #expect(mediaLayout(source, learning) == .single(aspect: 178), "a row grew twice")
+    #expect(recorder.batches.dropFirst(grown).allSatisfy { $0.heightChanges.isEmpty })
     if mutant == nil {
       #expect(batch?.heightChanges.keys.sorted() == ids([learning]))
       #expect(batch?.heightChanges[ids([learning])[0]] == .some(nil))

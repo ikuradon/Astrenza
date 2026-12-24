@@ -3,6 +3,7 @@ import CryptoKit
 import Foundation
 import HTTPFetch
 import ImageIO
+import ResolverCore
 import UniformTypeIdentifiers
 
 /// Why a picture cannot be added to a post.
@@ -28,6 +29,8 @@ public struct PreparedPicture: Sendable {
   public let mediaType: String
   public let width: Int
   public let height: Int
+  /// The picture blurred, in a few characters (NIP-92 `blurhash`): what others see of it until it has loaded.
+  public let blurhash: String?
   /// Of `file`, in lowercase hex.
   public let sha256: String
 
@@ -60,7 +63,7 @@ public struct PreparedPicture: Sendable {
       guard let drawn = autoreleasepool(invoking: { Self.draw(source, longestSide: side) }) else { throw .unreadable }
       if drawn.file.count <= maximumFileSize {
         (file, mediaType) = (drawn.file, drawn.mediaType)
-        (self.width, self.height) = (drawn.width, drawn.height)
+        (self.width, self.height, blurhash) = (drawn.width, drawn.height, drawn.blurhash)
         sha256 = SHA256.hash(data: file).map { String(format: "%02x", $0) }.joined()
         return
       }
@@ -74,6 +77,7 @@ public struct PreparedPicture: Sendable {
     let mediaType: String
     let width: Int
     let height: Int
+    let blurhash: String?
   }
 
   private static func draw(_ source: CGImageSource, longestSide: Int) -> Drawn? {
@@ -95,7 +99,29 @@ public struct PreparedPicture: Sendable {
     let type = mayBeTransparent && isTransparent(context) ? UTType.png : .jpeg
     guard let image = context.makeImage(), let file = encode(image, as: type), let name = type.preferredMIMEType
     else { return nil }
-    return Drawn(file: file, mediaType: name, width: small.width, height: small.height)
+    return Drawn(
+      file: file, mediaType: name, width: small.width, height: small.height, blurhash: blurhash(of: image, in: space))
+  }
+
+  /// Made of the picture scaled down: a blurhash keeps nothing smaller than a quarter of it. Where one can see through
+  /// the picture it is white.
+  private static func blurhash(of image: CGImage, in space: CGColorSpace) -> String? {
+    let scale = 32 / Double(max(image.width, image.height))
+    let width = max(1, Int((Double(image.width) * scale).rounded()))
+    let height = max(1, Int((Double(image.height) * scale).rounded()))
+    guard
+      let context = CGContext(
+        data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4, space: space,
+        bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)
+    else { return nil }
+    let frame = CGRect(x: 0, y: 0, width: width, height: height)
+    context.setFillColor(CGColor(srgbRed: 1, green: 1, blue: 1, alpha: 1))
+    context.fill(frame)
+    context.interpolationQuality = .high
+    context.draw(image, in: frame)
+    guard let data = context.data else { return nil }
+    let pixels = [UInt8](UnsafeRawBufferPointer(start: data, count: width * height * 4))
+    return Blurhash(pixels: pixels, width: width, height: height)?.text
   }
 
   /// Most pictures that could be transparent, such as screenshots, are not.

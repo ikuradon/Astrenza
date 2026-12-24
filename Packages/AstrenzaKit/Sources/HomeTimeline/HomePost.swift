@@ -73,17 +73,22 @@ public struct HomeMedia: Hashable, Sendable {
   public let height: Int?
   /// `imeta alt`, at most `maximumAltBytes` bytes of it; `nil` when empty or blank.
   public let alt: String?
+  /// `imeta blurhash`, when it is one: what the box draws until the picture is there. It never sizes the box.
+  public let blurhash: Blurhash?
 
   /// An `alt` drawn in the full-screen viewer, at most: an event's text is untrusted and may be any length.
   public static let maximumAltBytes = 1_000
 
-  public init(url: String, isVideo: Bool, width: Int? = nil, height: Int? = nil, alt: String? = nil) {
+  public init(
+    url: String, isVideo: Bool, width: Int? = nil, height: Int? = nil, alt: String? = nil, blurhash: Blurhash? = nil
+  ) {
     let size = width.flatMap { width in height.flatMap { PictureSize(width: width, height: $0) } }
     self.url = url
     self.isVideo = isVideo
     self.width = size?.width
     self.height = size?.height
     self.alt = alt.flatMap(Self.cut)
+    self.blurhash = blurhash
   }
 
   /// `alt`'s first `maximumAltBytes` bytes, ending at a scalar; `nil` when nothing but whitespace is left.
@@ -383,11 +388,11 @@ struct HomeText {
 }
 
 extension HomeMedia {
-  /// An item with the `imeta dim` and `alt` of its URL.
+  /// An item with the `imeta dim`, `alt` and `blurhash` of its URL.
   init(_ link: WebLink) {
     let dimensions = link.attachment?.dimensions
     self.init(
       url: link.url, isVideo: link.kind == .video, width: dimensions?.width, height: dimensions?.height,
-      alt: link.attachment?.alt)
+      alt: link.attachment?.alt, blurhash: link.attachment?.blurhash.flatMap(Blurhash.init))
   }
 }

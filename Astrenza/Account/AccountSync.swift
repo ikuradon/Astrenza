@@ -207,6 +207,8 @@ protocol AccountBackend: AnyObject {
   func mutes(for account: PublicKey) throws -> any DeviceMutes
   /// The pictures of the account's posts until they are posted, and where they go (docs/spec.md, "Pictures in a post").
   func pictures(for account: PublicKey) throws -> PostPictures
+  /// Where what the account's lists learned of links and pictures is kept across launches; nil: nowhere.
+  func linkFile(for account: PublicKey) -> LinkMemoryFile?
   /// Where the account stands with its mentions (docs/spec.md, "Mentions").
   func mentionMarks(for account: PublicKey) throws -> any MentionMarkStore
   /// The account's direct messages (docs/spec.md, "Direct messages"), a new one at each call. A Keychain that cannot be
@@ -260,6 +262,9 @@ extension AccountBackend {
   }
 
   func forgetMessages(of account: PublicKey) throws(AccountKeyError) {}
+
+  /// Backends without files (the fixture account, test fakes) learn links anew at each launch.
+  func linkFile(for account: PublicKey) -> LinkMemoryFile? { nil }
 
   /// Backends without network loads (the fixture account, test fakes) resolve nothing.
   func makeResolvers(for sync: any AccountSync) -> Resolvers? { nil }

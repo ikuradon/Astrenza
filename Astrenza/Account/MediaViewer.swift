@@ -36,7 +36,8 @@ struct MediaViewerOverlay: View {
 /// several (no paging view: it brings a pan of its own), and the picture's `imeta alt` below it. No zoom. It shows the
 /// best thumbnail in memory at once (the box's, else the cell's) and asks the app's picture cache for the box's
 /// thumbnail directly, through the public loader, outside the list's resolvers, so nothing reaches the timeline. The
-/// tap that opened it allows that download in mobile data mode too: the user asked for this picture.
+/// tap that opened it allows that download in mobile data mode too: the user asked for this picture. Then the picture
+/// itself, decoded larger from the file that is on the disk by now, takes the thumbnail's place.
 private struct MediaViewer: View {
   @State var item: MediaViewerItem
   let close: () -> Void
@@ -60,7 +61,9 @@ private struct MediaViewer: View {
         Spacer(minLength: 0)
         Group {
           if let picture {
-            Image(decorative: picture.cgImage, scale: 1).resizable().scaledToFit()
+            // The source's shape, not the decode's, whose sides are rounded: a sharper one does not move it.
+            Image(decorative: picture.cgImage, scale: 1).resizable()
+              .aspectRatio(CGSize(width: picture.sourceWidth, height: picture.sourceHeight), contentMode: .fit)
           } else {
             Image(systemName: "photo").font(.largeTitle).foregroundStyle(.white.opacity(0.5))
           }
@@ -107,20 +110,22 @@ private struct MediaViewer: View {
   }
 
   /// The box's thumbnail of `url`, when memory does not hold it: through the app's picture cache, so through the
-  /// public loader.
+  /// public loader. Then the sharp picture, unless the thumbnail is as sharp.
   private func load(_ url: String) async {
-    let display = ResolverDisplay.shared
-    guard loaded.image(url) == nil, display.image(url, .media) == nil, HomeTimelineSource.isLoadable(url),
-      let images = display.images
-    else { return }
-    guard await images.load(url, .media), let image = images.image(url, .media) else { return }
+    guard HomeTimelineSource.isLoadable(url), let images = ResolverDisplay.shared.images else { return }
+    if images.image(url, .media) == nil {
+      guard await images.load(url, .media), let image = images.image(url, .media) else { return }
+      loaded.finished(url, image)
+    }
+    guard images.image(url, .media)?.isWhole != true, let image = await images.full(url) else { return }
     loaded.finished(url, image)
   }
 }
 
-/// The one picture the viewer holds itself: the shown one's, once its load ends. Paging drops it, and a load that ends
-/// after its picture was paged away is dropped too (a task's cancel does not stop a download), so paging through a
-/// post's pictures never piles them up: the app's picture cache keeps the others within its budget.
+/// The one picture the viewer holds itself: the shown one's, once a load of it ends, a sharper one in its place. Paging
+/// drops it, and a load that ends after its picture was paged away is dropped too (a task's cancel does not stop a
+/// download), so paging through a post's pictures never piles them up: the app's picture cache keeps the others within
+/// its budget.
 struct MediaViewerLoaded {
   private(set) var url: String?
   private var picture: DecodedImage?

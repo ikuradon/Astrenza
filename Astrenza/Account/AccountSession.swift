@@ -41,7 +41,8 @@ final class AccountSession {
   @ObservationIgnored private var followsChanges = 0
   @ObservationIgnored private(set) var stopped = false
   /// The link pages and picture sizes its lists learned: Home, its rebuilds and every profile start from them.
-  @ObservationIgnored let links = HomeLinkMemory()
+  @ObservationIgnored let keptLinks: KeptLinks
+  var links: HomeLinkMemory { keptLinks.memory }
   /// What the account reacted to and reposted, for the action buttons of every list and a post's detail.
   let ownActivity: OwnActivityModel
   /// Whom "My relays only" leaves out, once a screen asked.
@@ -60,6 +61,7 @@ final class AccountSession {
   init(account: PublicKey, backend: any AccountBackend) throws {
     self.account = account
     self.backend = backend
+    keptLinks = KeptLinks(file: backend.linkFile(for: account))
     ownActivity = OwnActivityModel(account: account)
     writer = AccountWriter(account: account, activity: ownActivity, backend: backend)
     let settings = backend.settings(for: account)
@@ -106,7 +108,8 @@ final class AccountSession {
 
   /// What the Home timeline reads for the home sync running now: the sync, its authors, the store, and the events the
   /// store inserts from now on (subscribed before anything is read, so nothing stored in between is missed). `nil` when
-  /// the session stopped or a restart replaced the sync meanwhile. The mutes are read by then (`mutes.rules`).
+  /// the session stopped or a restart replaced the sync meanwhile. The mutes and what was kept of links are read by then
+  /// (`mutes.rules`, `links`).
   /// `timeline`: the user's own one in Home's place, which has its own reading position; `own`: the sync of its posts,
   /// when they are not Home's.
   func timelineInputs(
@@ -116,6 +119,7 @@ final class AccountSession {
     let stored = await sync.storedEventsCountingMarks()
     let authors = if let own { await own.authors() } else { await sync.homeAuthors() }
     await mutes.load()
+    await keptLinks.opened()
     guard isCurrent(sync), authors != nil || timeline?.hashtag != nil else { return nil }
     return HomeTimelineInputs(
       sync: own ?? sync, authors: authors, events: stored.events, marksBefore: stored.marksBefore,
@@ -145,12 +149,13 @@ final class AccountSession {
 
   /// What a profile or a post's detail reads for the sync running now (decision 0002, "Profiles"): the sync, the
   /// store, the events the store inserts from now on (subscribed before anything is read) and resolvers of its own.
-  /// `nil` when the session stopped or a restart replaced the sync meanwhile. The mutes are read by then
-  /// (`mutes.rules`).
+  /// `nil` when the session stopped or a restart replaced the sync meanwhile. The mutes and what was kept of links are
+  /// read by then (`mutes.rules`, `links`).
   func profileInputs() async throws -> ProfileTimelineInputs? {
     let sync = sync
     let stored = await sync.storedEventsCountingMarks()
     await mutes.load()
+    await keptLinks.opened()
     guard isCurrent(sync) else { return nil }
     return ProfileTimelineInputs(
       sync: sync, events: stored.events, store: try backend.timelineStore(for: account),
@@ -234,7 +239,9 @@ final class AccountSession {
     ownListsQuery?.cancel()
     for task in tasks { task.cancel() }
     tasks = []
-    // First: the sync may wait for a signature.
+    // Before the account can be removed or opened again.
+    await keptLinks.close()
+    // Before the sync, which may wait for a signature.
     await writer.remote.close()
     await writer.wallet.close()
     await sync.stop()

@@ -1,3 +1,4 @@
+import Foundation
 import HomeTimeline
 import NostrKit
 import NostrTestSupport
@@ -34,10 +35,8 @@ struct HomeLinkMemoryTests {
     return HomeTimelineSource.layout(of: post).link
   }
 
-  @Test func homeStartsFromTheLinksTheSessionLearned() async throws {
-    let backend = FakeBackend()
-    let post = linking(100)
-    backend.timelineStore = RecordingStore([post])
+  /// A session whose home sync runs.
+  private func session(_ backend: FakeBackend) async throws -> AccountSession {
     let session = try AccountSession(account: FixtureData.account, backend: backend)
     await session.start()
     let sync = try #require(backend.lastSync)
@@ -45,8 +44,41 @@ struct HomeLinkMemoryTests {
     await sync.finishDiscovery()
     await session.startHome()
     await eventually { session.homeStarts == 1 }
+    return session
+  }
+
+  @Test func homeStartsFromTheLinksTheSessionLearned() async throws {
+    let backend = FakeBackend()
+    let post = linking(100)
+    backend.timelineStore = RecordingStore([post])
+    let session = try await session(backend)
     session.links.record(try Self.learned())
     let model = HomeTimelineModel(session: session)
+    let task = Task { await model.run() }
+    defer { task.cancel() }
+    await eventually { model.source?.materializer.post(post.id) != nil }
+    #expect(card(model.source, post) == Self.card)
+  }
+
+  /// The first list of a launch has the card in its shape, without a page read again. A file that is no such file is as
+  /// none, and is written again.
+  @Test func aRelaunchStartsFromTheLinksOfTheLaunchBefore() async throws {
+    let folder = URL.temporaryDirectory.appending(path: "links-\(UUID().uuidString)", directoryHint: .isDirectory)
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let file = LinkMemoryFile(url: folder.appending(path: "account.json"))
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    try Data("{\"version\":1,".utf8).write(to: file.url)
+    let backend = FakeBackend()
+    let post = linking(100)
+    backend.timelineStore = RecordingStore([post])
+    backend.linkFile = file
+    let before = try AccountSession(account: FixtureData.account, backend: backend)
+    await before.keptLinks.opened()
+    #expect(before.links.known.isEmpty)
+    before.links.record(try Self.learned())
+    await before.stop()
+
+    let model = HomeTimelineModel(session: try await session(backend))
     let task = Task { await model.run() }
     defer { task.cancel() }
     await eventually { model.source?.materializer.post(post.id) != nil }

@@ -45,6 +45,23 @@ struct DraftPictureFilesTests {
     #expect(try FileManager.default.contentsOfDirectory(atPath: directory.path(percentEncoded: false)).isEmpty)
   }
 
+  /// The app before this one kept a list without blurhashes.
+  @Test func aDraftFromBeforeStillOpens() throws {
+    let files = DraftPictureFiles(directory: directory)
+    let (picture, server) = (try picture(10), try #require(PictureServer("pictures.example.com")))
+    try files.write(picture, at: .newPost)
+    let list = directory.appending(path: "new").appending(path: "pictures.json")
+    try Data(
+      #"""
+      [{"sha256":"\#(picture.sha256)","mediaType":"image/jpeg","width":1,"height":1,"alt":"A grey square",
+      "upload":{"server":"\#(server.name)","url":"https://cdn.example.com/1.jpg"}}]
+      """#.utf8
+    ).write(to: list)
+    let opened = try #require(files.pictures(at: .newPost).first)
+    #expect(opened.alt == "A grey square" && opened.address(on: server) == "https://cdn.example.com/1.jpg")
+    #expect(opened.uploaded(at: "https://cdn.example.com/1.jpg").blurhash == nil)
+  }
+
   /// The app ended after a file was written and before the draft had it.
   @Test func aFileNoDraftHasIsDeleted() throws {
     let files = DraftPictureFiles(directory: directory)

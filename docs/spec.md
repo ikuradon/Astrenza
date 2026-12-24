@@ -73,12 +73,16 @@ row without a post to show (someone who only replies, on "Posts") the last row w
   react, zap, share; see "Writing" and "Zaps").
 - Text longer than 10 lines folds at 10 with "Read more". A tap on the text or on "Read more" opens the post's detail;
   nothing expands in the list.
-- The avatar and the name open the profile. A picture opens full screen.
+- The avatar and the name open the profile. A picture opens full screen, sharp: as the list shows it at once, then with
+  all the detail it was downloaded with.
 - Someone without a picture, or whose picture cannot be loaded, has a planet for an avatar, the same one everywhere and
   always: [stellarid](https://github.com/ikuradon/stellarid) draws it from the public key. The app draws it itself and
   asks no server. While a picture is on its way the avatar is a plain colour, from the key too.
 - Pictures keep their shape, up to a height limit. Very tall ones are cropped in the centre with a badge. Several
   pictures form a grid; from five on, the fourth tile says "+N".
+- Until a picture is there, its box shows it blurred, when the post brings that (a blurhash, NIP-92), else it is grey.
+  Videos show theirs too. It changes no height, and under a content warning nothing of it shows.
+- After a relaunch, pictures and link cards that were seen before have their shape from the start.
 - A repost shows who reposted and when, then the original as a full post. Reposts of one post are not merged.
 - A quote is a card with its author, up to six lines of text and its media. A tap opens the quoted post's detail.
 - A content warning covers text and media until it is tapped.
@@ -99,6 +103,14 @@ says nothing about keys. The avatar is the middle of its picture, the planet and
 and rings are lost at this size. The colour also stands while the profile is on its way, and gives way to the planet
 once a relay answered that it has none; while nobody answers, it stays. On mobile data an avatar that waits for a tap
 keeps its colour under the icon, and one without a tap of its own shows the planet. Planets are kept in memory only.
+
+What the app read of linked pages, 1,000 of them, and the sizes of 2,000 pictures stay on the device, in a file for each
+account. It is in no backup, the system may delete it, and it goes with the account. A page is read again when its card
+is on screen a day later or more, on mobile data not at all. The card that shows keeps what it says; the next list has
+the new one. The size a list first learned of a picture counts for as long as the list is there, so no post grows twice.
+
+Full screen shows up to 4,096 pixels on the longer side. That comes from the file on the device: nothing is downloaded a
+second time, and when the system deleted the file, the picture stays as the list shows it.
 
 ### Post detail
 
@@ -142,7 +154,9 @@ behind "N more pinned" follows the profile and has no pull of its own.
 
 - Reads each person's posts from the relays they write to (outbox), 20 relays at most, 8 on mobile data.
 - Opens at once from what is stored, and looks for changed follows and relay lists in the background.
-- On mobile data, pictures not stored yet load on a tap.
+- On mobile data, pictures not stored yet load on a tap. Until then their box shows what the post brings of them,
+  blurred, under the Load button. A link whose page was read before has its card without a tap in every
+  list opened after that.
 - Tabs: Home, Mentions, Messages, Search, Profile, in the order the user gives them ("Tabs"). They are those of the
   account shown.
 - Settings are a sheet over the tabs, not a tab: an iPhone shows five. They open from the menu of the account's picture on
@@ -333,6 +347,8 @@ The first thing after the first release. An account opened with an npub stays re
   and one to describe it for people who cannot see it.
 - **Nothing is uploaded before Post is tapped.** Then the pictures go to a server, their addresses below the text, and
   the post to the relays. The post shows them like any other post with pictures.
+- The post says how large each picture is and brings it blurred (a blurhash, NIP-92), so that other people's apps have
+  something to show until it has loaded.
 - **Nothing private leaves with a picture.** It is drawn again on the device and turned upright: place, camera, date and
   everything else in the file stay behind.
 - The server is a Blossom server, and which one is the user's choice: the first on the account's own list (kind 10063),
@@ -349,6 +365,8 @@ The first thing after the first release. An account opened with an npub stays re
   picture (GIF) loses its movement: its first picture is posted. Colours are those of sRGB.
 - Pictures without a text can be posted, also as a quote. The same picture twice is one.
 - A picture that cannot be read, or has more than 67 million pixels, is left out, and the app says so. The others stay.
+- The blurred picture is four parts by three, made on the device. Where one can see through a picture, it is white
+  there. A picture in a draft from before the app made them is posted without one.
 - A line under the text says where Post sends the pictures. When no server is known, Post opens the question; the post
   goes out with the next tap on Post. When the server is another one than the line said, Post stops, says the new one
   and sends the pictures there with the next tap.
@@ -816,9 +834,42 @@ In this order unless daily use says otherwise. Each starts from a short look at 
    NIP-47), above: done.
 4. **Conditions for timelines**, see "Timelines": done. Left are a query language, if the form is ever missing something,
    and columns, on an iPad only.
-5. **Ideas to research first:** an image proxy the user can host (compression per network, sizes, blurhash, link
-   previews), Negentropy and COUNT to sync faster, and a model on the device that detects spam, only if the two rules
-   under "Search and hashtags" are not enough.
+5. **A picture server the user can host**, see "Picture server" below: looked into, not built.
+6. **Ideas to research first:** Negentropy and COUNT to sync faster, and a model on the device that detects spam, only if
+   the two rules under "Search and hashtags" are not enough.
+
+### Picture server
+
+Planned, not built. A server that the user runs stands between the app and the web, for pictures and link previews. The
+app works without one as it does now, and suggests none.
+
+| | What it brings |
+| --- | --- |
+| Smaller pictures | The phone gets a picture at the size it is shown. The strength is set apart for Wi-Fi and for mobile data; the network the phone is on picks it. |
+| Sizes | It says how large a picture is when the post does not (no `dim`), so that more boxes have their shape before the picture shows. |
+| Placeholders | It makes the blurhash of a picture whose post has none. |
+| Cache | It keeps what it fetched and made, within a size limit. |
+| Link previews | It reads the linked page and hands over title, text and picture with its size. The phone asks no linked site. |
+
+- Direct from the phone stay: the original in full screen, uploads, verified addresses, zap addresses and relays.
+- In Settings it is one address with a secret, so that strangers cannot use the server, and a test that shows what a
+  picture weighs with it and without.
+- When it fails, a picture on Wi-Fi comes from its own host after all, unless the user turned that off, since that host
+  then sees the phone. On mobile data the box offers Load instead. Some sites refuse servers, so this is no rare case.
+- Whoever runs the server can see which pictures and links the phone asks for, and when. The app says so where the
+  address is entered.
+- A size that comes late grows the row as it does today: declared, and the post being read stays. New posts right at the
+  top are measured at once, so there it often does come late.
+- Software that exists covers it in two parts behind one address: imagor for pictures (sizes, blurhash and a cache
+  included) and summaly for link previews. imgproxy has blurhash and the cache only in its paid version, and no link
+  previews. The app asks for three things only (a picture, what is known of a picture, a link's preview), so that one
+  program can take their place later.
+- Bluesky does it otherwise: there the author's app fetches the link preview and writes it and the picture's shape into
+  the post, so readers ask nobody. No NIP says how to write a preview into a post. For the pictures it uploads the app
+  writes their shape and blurhash (NIP-92).
+
+Open: whether pictures may load on mobile data without a tap once a server makes them small. Proposed: yes on mobile
+data, no in Low Data Mode.
 
 Not in v1: iPad columns, long-form posts, communities, push notifications through a server, comments (kind 1111),
 picture posts (kind 20), generic reposts (kind 16).
