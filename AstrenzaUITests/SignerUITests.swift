@@ -1,3 +1,4 @@
+import NostrTestSupport
 import XCTest
 
 /// Writing with a remote signer (docs/spec.md, "Signing in"): the synthetic one (`FixtureSigner`), in the app's own
@@ -89,6 +90,28 @@ final class SignerUITests: XCTestCase {
     app.openSettings()
     XCTAssertTrue(element(app, "settings.signer").waitForExistence(timeout: 5))
     attach(app, "signer-dark-settings")
+  }
+
+  /// The address of a signer on this iPhone, while its app does not run.
+  @MainActor
+  func testASignerOnThisIPhoneThatDoesNotAnswerSaysWhatToDo() {
+    addTeardownBlock { @MainActor in XCUIDevice.shared.appearance = .light }
+    let large = ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXL"]
+    for isLight in [true, false] {
+      XCUIDevice.shared.appearance = isLight ? .light : .dark
+      let app = launch(isLight ? [] : large)
+      let field = app.textFields["entry.field"]
+      XCTAssertTrue(field.waitForExistence(timeout: 10))
+      field.tap()
+      // Nobody listens on port 1.
+      let signer = TestSigner(label: "signer-own").publicKey.hex
+      field.typeText("bunker://\(signer)?relay=wss%3A%2F%2F127.0.0.1%3A1&secret=abc\n")
+      let problem = element(app, "entry.problem")
+      XCTAssertTrue(problem.waitForExistence(timeout: 20))
+      XCTAssertTrue(problem.label.contains("on this iPhone does not answer"), problem.label)
+      if !isLight { app.swipeUp() }
+      attach(app, isLight ? "signer-here-light" : "signer-here-dark")
+    }
   }
 
   /// From the entry screen to Home, the signer's app on this phone taking the code's address.

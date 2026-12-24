@@ -309,3 +309,43 @@ struct SignerMachineTests {
     #expect(SignerFailure.refused(words).saysUnreadable == isUnreadable)
   }
 }
+
+/// The signer is another app on this device (docs/spec.md, "Signing in").
+struct SignerOnThisDeviceTests {
+  private let here = RelayURL("wss://" + "127.0.0.1:4848")
+
+  /// Its user has the question on the screen: a second one would ask them twice for one signature.
+  @Test func getsTheSameEventAgainAsLongAsItKnowsIt() throws {
+    var talk = Talk(relays: [here])
+    talk.feed(.served(here))
+    let id = talk.ask(.connect(ConnectionSecret("open-sesame")))
+    for seconds: Int64 in [20, 40, 60, 80] {
+      talk.feed(.unserved(here))
+      talk.now = .seconds(seconds)
+      talk.feed(.served(here))
+    }
+    #expect(talk.sent.count == 5 && Set(talk.sent.map(\.outgoing)).count == 1)
+    // Away for so long that a signer refuses the old event.
+    talk.feed(.paused)
+    talk.feed(.unserved(here))
+    talk.now = .seconds(360)
+    talk.feed(.resumed)
+    talk.feed(.served(here))
+    #expect(try talk.sent.last?.outgoing.attempt == 2 && talk.message(5)["method"] as? String == "get_public_key")
+    #expect(talk.ended[id] == nil)
+  }
+
+  @Test func saysWhatIsWrongWithIt() throws {
+    var talk = Talk(relays: [here])
+    let unreached = talk.ask(.sign(draft), "unreached")
+    try talk.expire()
+    #expect(talk.failure(unreached) == .notRunning && talk.now == .seconds(10))
+    talk.feed(.served(here))
+    let connect = talk.ask(.connect(ConnectionSecret("open-sesame")), "connect")
+    talk.feed(.notTaken(connect, by: here))
+    #expect(talk.failure(connect) == .addressNotTaken)
+    let later = talk.ask(.sign(draft), "later")
+    talk.feed(.notTaken(later, by: here))
+    #expect(talk.failure(later) == .notListed)
+  }
+}

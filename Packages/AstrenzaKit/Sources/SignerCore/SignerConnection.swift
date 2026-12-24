@@ -36,7 +36,7 @@ public struct SignerConnection: Sendable {
       let clientKey = Hex.decode(stored.key).flatMap({ SecretKey(bytes: $0) }),
       let signer = PublicKey(hex: stored.signer)
     else { return nil }
-    let relays = SignerRelays.usable(stored.relays)
+    let relays = SignerRelays.usable(stored.relays, orOnThisDevice: true)
     guard !relays.isEmpty else { return nil }
     self.init(clientKey: clientKey, signer: signer, relays: relays)
   }

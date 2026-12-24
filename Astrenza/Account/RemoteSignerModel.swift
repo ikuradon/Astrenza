@@ -118,7 +118,25 @@ extension SignerFailure {
   var message: String {
     switch self {
     case .unreachable: "The relays of your signer could not be reached. Check the connection and try again."
+    case .notRunning:
+      String(
+        localized: """
+          Your signer on this iPhone does not answer. Open it and see whether it runs and whether its certificate is \
+          trusted, then try again.
+          """)
     case .notTaken: "The relays of your signer did not take the request."
+    case .addressNotTaken:
+      String(
+        localized: """
+          Your signer did not take this address. It may have been used already or be too old. Make a new one in your \
+          signer.
+          """)
+    case .notListed:
+      String(
+        localized: """
+          Your signer on this iPhone did not take the request. If Astrenza is no longer on its list, disconnect the \
+          signer in Settings and connect it again.
+          """)
     case .silent: "Your signer did not answer. Open it, see whether it waits for you, and try again."
     case .tooLong:
       "Your signer did not answer. What it was asked about is very long, such as a list of many people, and not every "

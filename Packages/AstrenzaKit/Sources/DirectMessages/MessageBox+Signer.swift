@@ -79,9 +79,10 @@ extension MessageBox {
     let stop: SignerReading.Stop
     switch failure {
     // Nobody was asked, so it says nothing about the message.
-    case .unreachable, .ended: throw failure
+    case .unreachable, .notRunning, .ended: throw failure
     case .silent, .notTaken: stop = .silent
-    case .tooLong, .refused, .declined, .unusablePage, .wrongAnswer, .otherAccount: stop = .refused
+    case .tooLong, .refused, .addressNotTaken, .notListed, .declined, .unusablePage, .wrongAnswer, .otherAccount:
+      stop = .refused
     }
     questions.failure = failure
     let before = marks

@@ -101,7 +101,8 @@ device (NIP-46). The screens, the writer, the messages and the sync learn one th
   the last one, so two relays that drop together are one more time and not two. The older event is taken back from
   the relays that have not taken it yet. `connect` never goes out again: its secret counts once. Whether it arrived
   shows by asking for the account.
-- **Limits:** 120 seconds for an answer, 20 for what a signer answers by itself, 25 to reach a relay, 5 minutes for a page.
+- **Limits:** 120 seconds for an answer, 20 for what a signer answers by itself, 25 to reach a relay (10 on this
+  device), 5 minutes for a page.
 - **Leaving closes the connection before the sync stops:** everything that waits for the signer ends then. What a tap
   began has 30 seconds behind the next account's screen first (`AccountWriter.finishTaps`). Going back to the account or
   removing it ends that at once, so a silent signer holds up neither.
@@ -130,6 +131,19 @@ device (NIP-46). The screens, the writer, the messages and the sync learn one th
   answer comes later goes out again when the app is back. A code cannot be asked for again, because the app does not
   know its signer yet. It goes on waiting with the same code, and the screen says to open the signer again if it already
   agreed: it then returns the same secret.
+- **Its address may name this device,** and nobody else's may: `wss`, exactly `127.0.0.1` or `localhost`, a port. The rule
+  against the local network (`RouteDiscovery.usableRelay`) is for addresses that strangers write. `SignerRelays` makes the
+  one exception, for an address the user entered (`BunkerAddress`) and the connection kept from it. The function that
+  makes it is not visible outside `SignerCore`, and the relays a signer names later go through the strict rule. A crafted
+  address that its user pastes can make the app open a TLS connection to a port of the same device and send one message
+  encrypted under a throwaway key, no more.
+- **The system decides whether its certificate is trusted.** There is no delegate that accepts another one: that trust is
+  what keeps a third app from posing as the signer on its port. The app cannot tell "not trusted" from "not running",
+  because the transport reports a closed connection only, so one failure (`SignerFailure.notRunning`) names both.
+- **It is asked without a network path:** the link does not follow the path when one of its relays is on this device.
+- **It gets the same event again after a reconnect,** where another signer gets a new one. Such a signer is the relay too:
+  it sees that it has the event already and does not ask its user a second time. That holds for `connect` too. After five
+  minutes it gets a new event, since signers refuse old ones.
 - UIKit is used for two calls: `canOpenURL` and `open` for `nostrconnect://`, which SwiftUI's `openURL` cannot ask about.
   The scheme is named in `Config/Info.plist`, the one key Xcode cannot generate.
 
@@ -137,7 +151,8 @@ Known limits: `logout` is not sent, so a connection that was dropped here stays 
 removes it. An account that is not shown cannot ask about a page while it finishes sending. A follow list of more than
 some 800 people makes a request of more than 65,535 bytes, all that NIP-44 allowed before June 2026: older signers cannot
 read it, and some relays do not take it. There is no other way to ask, so the change fails, and the app says that the
-length may be why. The same holds for reading a very long private mute list.
+length may be why. The same holds for reading a very long private mute list. A signer on this device that ignores an
+event it saw before would not answer after a lost connection until the time limit; none is known.
 
 ## A wallet's connection
 

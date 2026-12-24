@@ -19,7 +19,11 @@ extension MessagesModel {
     signerReads = false
     guard let box else { return }
     signerNotice =
-      failure as? SignerFailure == .unreachable ? .unreachable : SignerNotice(await box.reading)
+      switch failure as? SignerFailure {
+      case .unreachable: .unreachable
+      case .notRunning: .notRunning
+      default: SignerNotice(await box.reading)
+      }
   }
 
   /// The user wants to read: the signer is asked again, also about what it said no to.

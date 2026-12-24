@@ -22,14 +22,34 @@ struct BunkerAddressTests {
     #expect(address.secret?.isSame(as: "a&b=c") == true)
   }
 
-  /// Only public relays with `wss`: the address comes from a clipboard.
+  /// Only `wss`, and nothing in the user's own network but this device: the address comes from a clipboard.
   @Test func leavesOutRelaysItMayNotUse() throws {
+    let refused = [
+      "home.local", "192.168.0.2:4848", "127.1", "127.0.0.2", "0x7f000001", "[::1]:4848", "signer.localhost",
+      "127.0.0.1:0", "127.0.0.1:65536", "127.0.0.1:4848/path", "127.0.0.1.example.com@127.0.0.1", "localhost:1:2",
+    ]
     let query =
-      "relay=ws://relay.example.com&relay=wss%3A%2F%2F127.0.0.1&relay=wss%3A%2F%2Fhome.local&relay=wss://relay.example.com"
+      refused.map { "relay=wss%3A%2F%2F\($0)&" }.joined()
+      + "relay=ws%3A%2F%2F127.0.0.1:4848&relay=ws://relay.example.com&relay=wss://relay.example.com"
     #expect(try BunkerAddress("bunker://\(signer.hex)?\(query)").relays == [RelayURL("wss://relay.example.com")])
     #expect(throws: BunkerAddress.Refusal.noRelay) {
       try BunkerAddress("bunker://\(signer.hex)?relay=ws://relay.example.com&secret=abc")
     }
+  }
+
+  /// A signer that is another app on this device: the address the user entered works, and so does the connection kept
+  /// from it. Nobody else leads the app there.
+  @Test(arguments: ["127.0.0.1:4848", "localhost:4848", "127.0.0.1", "localhost"])
+  func takesASignerOnThisDeviceFromTheUserAlone(_ host: String) throws {
+    let relay = RelayURL("wss://" + host)
+    let address = try BunkerAddress("bunker://\(signer.hex)?relay=wss%3A%2F%2F\(host)%2F&secret=abc")
+    #expect(address.relays == [relay] && SignerRelays.areOnThisDevice(address.relays))
+    let client = TestSigner(label: "signer-client").accountKey
+    let connection = SignerConnection(clientKey: client, signer: signer, relays: address.relays)
+    #expect(SignerConnection(stored: connection.stored)?.relays == [relay])
+    #expect(SignerCall.relays.answer("[\"\(relay)\"]") == .relays([]))
+    #expect(SignerRelays.usable([relay.string]).isEmpty)
+    #expect(SignerRelays.forInvitation(bootstrap: [relay.string]).allSatisfy { !$0.isOnThisDevice })
   }
 
   @Test(arguments: ["bunker://", "bunker://name@example.com?relay=wss://relay.example.com", "nostrconnect://abc"])

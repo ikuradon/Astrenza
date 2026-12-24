@@ -53,8 +53,10 @@
     }
 
     /// Its own address, which its user would paste.
-    var bunker: String {
-      "bunker://\(Self.own.publicKey.hex)?relay=wss%3A%2F%2Frelay.example.com%2Fsigner&secret=\(Self.secret)"
+    var bunker: String { bunker(on: "relay.example.com%2Fsigner") }
+
+    func bunker(on relay: String) -> String {
+      "bunker://\(Self.own.publicKey.hex)?relay=wss%3A%2F%2F\(relay)&secret=\(Self.secret)"
     }
 
     /// The methods it was asked, in order.
@@ -80,10 +82,15 @@
 
     func fetch(_ relay: RelayURL) async throws -> RelayInformationDocument { RelayInformationDocument() }
 
+    /// Nobody listens on port 1: a signer on this device that does not run.
     func connect(
       _ request: WebSocketRequest, events: @escaping @Sendable (TransportEvent) async -> Void
     ) -> any WebSocketConnection {
       let socket = FixtureSignerSocket(signer: self, events: events)
+      guard request.url.port != 1 else {
+        socket.deliver(.closed(code: nil))
+        return socket
+      }
       state.withLock { $0.sockets[ObjectIdentifier(socket)] = socket }
       socket.deliver(.opened)
       return socket

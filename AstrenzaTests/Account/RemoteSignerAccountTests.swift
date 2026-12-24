@@ -47,13 +47,14 @@ struct RemoteSignerAccountTests {
 
   // MARK: - Connecting
 
-  /// The account is shown first, and nothing is kept before the user confirmed it.
-  @Test(arguments: [true, false])
-  func aConnectedSignersAccountOpensAsOneThatWrites(byAddress: Bool) async throws {
+  /// The account is shown first, and nothing is kept before the user confirmed it. The signer comes by its address, on
+  /// a relay or on this iPhone, or with the code.
+  @Test(arguments: ["relay.example.com%2Fsigner", "127.0.0.1%3A4848", nil])
+  func aConnectedSignersAccountOpensAsOneThatWrites(byAddressOn relay: String?) async throws {
     let confirmed = EntryModelTests.Confirmed()
     let model = EntryModel(backend: backend) { confirmed.sessions.append($0) }
-    if byAddress {
-      model.text = signer.bunker
+    if let relay {
+      model.text = signer.bunker(on: relay)
       await model.lookUp()
     } else {
       model.connectSigner()

@@ -123,8 +123,15 @@ public enum SignerAnswer: Hashable, Sendable {
 public enum SignerFailure: Error, Hashable, Sendable {
   /// None of its relays could be reached.
   case unreachable
+  /// The signer is an app on this device, and nothing answers at its address: it does not run, or the device does not
+  /// trust its certificate, which looks the same from here.
+  case notRunning
   /// Its relays, or the format, refused the request.
   case notTaken
+  /// A signer on this device refused the address it was connected with: it was used already, or is too old.
+  case addressNotTaken
+  /// A signer on this device refused a request before it read it: most likely its user removed this app there.
+  case notListed
   /// The request went out and nothing came back in time.
   case silent
   /// The same, or no relay took it, for a request longer than every signer and relay takes: the length may be why.
@@ -144,6 +151,9 @@ public enum SignerFailure: Error, Hashable, Sendable {
 }
 
 extension SignerFailure {
+  /// Nobody could be asked, so nothing was refused.
+  public var wasNotReached: Bool { self == .unreachable || self == .notRunning }
+
   /// The signer said that it cannot read a text, so asking again would change nothing. NIP-46 has words for that, no
   /// codes: what is not clearly this is a refusal, since a text given up by mistake is lost.
   public var saysUnreadable: Bool {

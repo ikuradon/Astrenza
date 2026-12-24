@@ -10,6 +10,8 @@ enum SignerNotice: Equatable {
   case silent
   /// Nobody could ask it. That happens by itself again.
   case unreachable
+  /// The same, and it is an app on this device.
+  case notRunning
   /// It opened others.
   case left(Int)
 
@@ -34,6 +36,7 @@ enum SignerNotice: Equatable {
     case .refused: "Your signer does not open your messages"
     case .silent: "Your signer does not answer"
     case .unreachable: "Your signer cannot be reached"
+    case .notRunning: "Your signer on this iPhone does not answer"
     case .left(1): "Your signer did not open 1 message"
     case .left(let count): "Your signer did not open \(count) messages"
     }
@@ -46,6 +49,7 @@ enum SignerNotice: Equatable {
         + "in Settings and connect it again."
     case .silent: "Open it and see whether it waits for you."
     case .unreachable: "Your messages are opened once it is there again."
+    case .notRunning: String(localized: "Open it and see whether it runs. Your messages are opened once it answers.")
     case .left: "It said no, or nothing."
     }
   }

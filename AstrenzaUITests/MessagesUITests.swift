@@ -296,6 +296,8 @@ extension MessagesUITests {
     attachDark(app, "messages-signer-dark")
     app.buttons["messages.openSettings"].tap()
     XCTAssertTrue(app.descendants(matching: .any)["settings.signer"].waitForExistence(timeout: 5))
+    XCTAssertTrue(
+      app.descendants(matching: .any)["settings.signer.relay"].firstMatch.label.contains("On this iPhone"))
     attach(app, "messages-signer-settings")
     app.closeSettings()
 

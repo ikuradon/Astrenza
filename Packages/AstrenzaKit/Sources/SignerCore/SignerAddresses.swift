@@ -11,14 +11,30 @@ public enum SignerRelays {
   /// The first relays of `texts` that may be used, each once: `wss` only and a public host
   /// (`RouteDiscovery.usableRelay`), since they come from an address somebody wrote or from the signer. The rest of a
   /// long list is not read.
-  public static func usable(_ texts: [String]) -> [RelayURL] {
+  public static func usable(_ texts: [String]) -> [RelayURL] { usable(texts, orOnThisDevice: false) }
+
+  /// `orOnThisDevice`: also an address of this device, where a signer that is another app listens. Only for what the
+  /// user entered (`BunkerAddress`) and the connection kept from it. Nothing outside this module can ask for it, so no
+  /// wallet, relay list, post or signer's answer leads the app there.
+  static func usable(_ texts: [String], orOnThisDevice: Bool) -> [RelayURL] {
     var relays: [RelayURL] = []
     for text in texts where relays.count < limit {
-      guard let relay = RouteDiscovery.usableRelay(text), relay.string.hasPrefix("wss://"), !relays.contains(relay)
+      guard let relay = RouteDiscovery.usableRelay(text) ?? (orOnThisDevice ? onThisDevice(text) : nil),
+        relay.string.hasPrefix("wss://"), !relays.contains(relay)
       else { continue }
       relays.append(relay)
     }
     return relays
+  }
+
+  private static func onThisDevice(_ text: String) -> RelayURL? {
+    guard text.utf8.count <= 256, let relay = RelayURL(normalizing: text), relay.isOnThisDevice else { return nil }
+    return relay
+  }
+
+  /// The signer is an app on this device, whose relay it is too: it is asked without a network.
+  public static func areOnThisDevice(_ relays: some Collection<RelayURL>) -> Bool {
+    !relays.isEmpty && relays.allSatisfy(\.isOnThisDevice)
   }
 
   /// Where the app waits for a signer that scans its code: the first two of its bootstrap relays that are no index
@@ -29,7 +45,21 @@ public enum SignerRelays {
   }
 }
 
-/// `bunker://…`: a remote signer's own address, which its user copied.
+extension RelayURL {
+  /// `wss`, exactly `127.0.0.1` or `localhost`, a port when there is one, and nothing else. No other spelling of the
+  /// same address and no other network of the user's.
+  public var isOnThisDevice: Bool {
+    guard let host = ["wss://127.0.0.1", "wss://localhost"].first(where: string.hasPrefix) else { return false }
+    let rest = string.dropFirst(host.count)
+    guard !rest.isEmpty else { return true }
+    let port = rest.dropFirst()
+    return rest.first == ":" && port.allSatisfy { $0.isASCII && $0.isNumber }
+      && (1...65_535).contains(Int(port) ?? 0)
+  }
+}
+
+/// `bunker://…`: a remote signer's own address, which its user copied. Made only from what they entered: it may name
+/// this device (`SignerRelays.usable(_:orOnThisDevice:)`).
 public struct BunkerAddress: Sendable {
   public enum Refusal: Error, Hashable, Sendable {
     /// Not `bunker://` and a public key.
@@ -59,7 +89,7 @@ public struct BunkerAddress: Sendable {
       let signer = PublicKey(hex: host.lowercased())
     else { throw .notAnAddress }
     let items = components.queryItems ?? []
-    relays = SignerRelays.usable(items.filter { $0.name == "relay" }.compactMap(\.value))
+    relays = SignerRelays.usable(items.filter { $0.name == "relay" }.compactMap(\.value), orOnThisDevice: true)
     guard !relays.isEmpty else { throw .noRelay }
     self.signer = signer
     secret = items.first { $0.name == "secret" }?.value.flatMap(ConnectionSecret.init)

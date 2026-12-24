@@ -50,7 +50,7 @@ struct AccountMutes: MuteSource {
     } catch let failure as SignerFailure {
       switch failure {
       // Its user was not asked, or nobody waited for the answer.
-      case .unreachable, .notTaken, .ended: throw failure
+      case .unreachable, .notRunning, .notTaken, .notListed, .ended: throw failure
       default: throw MuteReadingRefused()
       }
     }

@@ -56,6 +56,7 @@ actor SignerLink {
   private var condition = SignerCondition.asking
   private var followers: [Task<Void, Never>] = []
   private var isOpen = false
+  private var followsPaths = false
   private var isClosed = false
   /// Relays that ended the subscription for good; the next request asks them once more.
   private var unsubscribed: Set<RelayURL> = []
@@ -197,13 +198,18 @@ actor SignerLink {
           await self?.setForeground(change.isForeground)
         }
       })
-    if let paths = environment.paths {
-      let statuses = paths.statuses()
-      followers.append(
-        Task { [weak self] in
-          for await status in statuses { await self?.setPath(status) }
-        })
-    }
+    followPaths()
+  }
+
+  /// A signer on this device is there without a network, and stays while the network changes.
+  private func followPaths() {
+    guard !followsPaths, !relays.contains(where: \.isOnThisDevice), let paths = environment.paths else { return }
+    followsPaths = true
+    let statuses = paths.statuses()
+    followers.append(
+      Task { [weak self] in
+        for await status in statuses { await self?.setPath(status) }
+      })
   }
 
   private func connect(_ relays: [RelayURL]) {
@@ -230,6 +236,7 @@ actor SignerLink {
     guard !isClosed, !new.isEmpty, Set(new) != Set(relays) else { return }
     let (left, added) = (relays.filter { !new.contains($0) }, new.filter { !relays.contains($0) })
     relays = new
+    followPaths()
     feed(.relays(new))
     connect(added)
     let client = clientKey.publicKey
