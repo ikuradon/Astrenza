@@ -4,17 +4,23 @@ import ResolverCore
 /// Pictures the server is asked about in one question, ahead of them (`POST /v1/facts`): how large each is and how it
 /// looks blurred. It answers soon with what it knows by then, and fetches the others meanwhile.
 public struct MediaServerPictures: Hashable, Sendable {
-  /// It takes no more at once.
+  /// It takes no more at once, and 128 KiB.
   public static let most = 50
   /// How long it may look before it answers. Nobody waits for the answer, but later ones come after it.
   private static let milliseconds = 300
 
   let addresses: [String]
 
-  /// Nil when the server fetches nothing from any of these addresses. Those past `most` are left out.
+  /// Nil when the server fetches nothing from any of these addresses. Those past `most` are left out, and those that
+  /// JSON writes longer than they are: no real address has such a character, and fifty made of them are a question the
+  /// server refuses.
   public init?(addresses: [String]) {
-    self.addresses = Array(addresses.filter(MediaServerAddress.fetches).prefix(Self.most))
+    self.addresses = Array(addresses.filter { Self.isPlain($0) && MediaServerAddress.fetches($0) }.prefix(Self.most))
     if self.addresses.isEmpty { return nil }
+  }
+
+  private static func isPlain(_ address: String) -> Bool {
+    address.utf8.allSatisfy { $0 > 0x20 && $0 != UInt8(ascii: "\"") && $0 != UInt8(ascii: "\\") }
   }
 
   var question: Data? {

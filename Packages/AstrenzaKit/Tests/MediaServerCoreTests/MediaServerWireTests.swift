@@ -90,6 +90,9 @@ struct MediaServerWireTests {
         == "https://media.example.com/v1/preview?url=https%3A%2F%2Fnews.example%2Fa%3Fb%3D1%26c%3D%E6%95%A3%E6%AD%A9")
     #expect(request?.headers == ["Accept-Language": "ja-JP", "X": "y"])
     #expect(MediaServerPage(address: "https://news.example:8443/a") == nil)
+    // A mark that makes one character with the `#`.
+    let marked = MediaServerPage(address: "https://news.example/a#\u{FE0F}\u{20E3}secret")
+    #expect(marked?.address == "https://news.example/a")
   }
 
   /// Nothing of an answer is believed that a page itself could not say.
@@ -143,6 +146,9 @@ struct MediaServerWireTests {
     #expect(MediaServerPictures(addresses: ["https://pics.example:8443/x.jpg"]) == nil)
     let many = MediaServerPictures(addresses: (0..<60).map { "https://pics.example/\($0).jpg" })
     #expect(many?.addresses.count == 50)
+    // The server takes 128 KiB, and a question it refuses would end them all for an hour.
+    let quoted = (0..<50).map { "https://pics.example/\($0)/" + String(repeating: "\"", count: 2_000) }
+    #expect(MediaServerPictures(addresses: quoted + [first])?.question.map { $0.count <= 128 << 10 } == true)
 
     func said(_ json: String) -> [String: PictureFacts]? { pictures.facts(in: Data(json.utf8)) }
     let (hash, wide) = ("LEHV6nWB2yk8pyo0adR*.7kCMdnj", try #require(PictureSize(width: 4_032, height: 3_024)))

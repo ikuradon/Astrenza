@@ -94,7 +94,8 @@ public struct MediaServerPage: Hashable, Sendable {
 
   /// Nil when the server fetches nothing from such an address.
   public init?(address: String) {
-    let address = String(address.prefix { $0 != "#" })
+    // By scalars: with a mark behind it a `#` is another character.
+    let address = String(address.unicodeScalars.prefix { $0 != "#" })
     guard MediaServerAddress.fetches(address) else { return nil }
     self.address = address
   }
