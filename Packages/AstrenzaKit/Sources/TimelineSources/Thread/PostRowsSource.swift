@@ -105,7 +105,7 @@ public class PostRowsSource {
     resolverFeed?.send(.moving(moves))
   }
 
-  /// Mobile data mode without a picture server: pictures wait for a tap in it.
+  /// Mobile data mode without a preview server: pictures wait for a tap in it.
   public func setMobileData(_ on: Bool) { setMobileData(on, picturesWait: on) }
 
   /// Mobile data mode changed, or whether pictures wait for a tap: the rows' jobs go out again, since the ones it held
@@ -140,6 +140,7 @@ public class PostRowsSource {
       visible: posts, ahead: [], ready: pictureReady, loadable: HomeTimelineSource.isLoadable)
     let again = links?.pagesToReadAgain(for: posts) ?? []
     resolverFeed.send(
-      .window(visible: jobs.visible + otherJobs + again, ahead: []), noteHints: HomeTimelineSource.noteHints(of: posts))
+      .window(visible: jobs.visible + otherJobs + again, ahead: []), noteHints: HomeTimelineSource.noteHints(of: posts),
+      unknownPictures: HomeResolveWindow.unknownPictures(of: posts, in: jobs))
   }
 }

@@ -2,7 +2,7 @@ import Foundation
 import NostrCrypto
 import NostrKit
 
-/// What lets this phone use one picture server for one account (docs/decisions/0010): a key of its own, made here, and
+/// What lets this phone use one preview server for one account (docs/decisions/0010): a key of its own, made here, and
 /// the grant, by which the account allowed that key once. The phone signs a pass with its key every day; no signer is
 /// asked for that.
 ///

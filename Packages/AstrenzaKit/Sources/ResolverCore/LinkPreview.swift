@@ -13,20 +13,38 @@ public struct LinkPreview: Hashable, Sendable {
   /// `og:image:width` and `og:image:height` of `image`, when the page states both as whole numbers of pixels within
   /// `PictureSize.sides`; a page's numbers are untrusted, so anything else is left out.
   public let imageSize: PictureSize?
+  /// `image` in a few characters, from the user's preview server: no page states it.
+  public let imageBlurhash: Blurhash?
 
   public static let maximumTitleLength = 300
   public static let maximumDescriptionLength = 300
   /// A timeline keeps every preview it applied for its life, and a page may name an image URL as long as itself.
   public static let maximumImageURLLength = 2_048
 
-  public init(title: String?, description: String? = nil, image: String?, imageSize: PictureSize? = nil) {
+  public init(
+    title: String?, description: String? = nil, image: String?, imageSize: PictureSize? = nil,
+    imageBlurhash: Blurhash? = nil
+  ) {
     self.title = title
     self.description = description
     self.image = image
     self.imageSize = image == nil ? nil : imageSize
+    self.imageBlurhash = image == nil ? nil : imageBlurhash
   }
 
   public var isEmpty: Bool { title == nil && description == nil && image == nil }
+
+  /// A page as somebody else read it, such as the user's preview server: untrusted like the page, so its words are cut
+  /// and cleaned and its picture's address is checked as `OpenGraph` does. Nil when nothing is left to show.
+  public static func readElsewhere(
+    title: String?, description: String?, image: String?, imageSize: PictureSize?, imageBlurhash: Blurhash?
+  ) -> LinkPreview? {
+    let preview = LinkPreview(
+      title: title.flatMap(OpenGraph.cleanTitle), description: description.flatMap(OpenGraph.cleanDescription),
+      image: image.flatMap { OpenGraph.absoluteHTTPS($0, pageURL: "") }, imageSize: imageSize,
+      imageBlurhash: imageBlurhash)
+    return preview.isEmpty ? nil : preview
+  }
 }
 
 /// Reads the Open Graph tags of an HTML page (decision 0002, "Resolvers"): a byte scanner over the head, no script,

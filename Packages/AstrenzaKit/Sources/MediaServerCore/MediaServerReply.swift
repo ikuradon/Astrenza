@@ -1,6 +1,7 @@
 import AstrenzaCore
 import Foundation
 import NostrKit
+import ResolverCore
 
 /// Why the server does not take this phone: only the user can change that, or whoever runs the server.
 public enum MediaServerRefusal: Hashable, Sendable {
@@ -38,6 +39,7 @@ public enum MediaServerReply: Hashable, Sendable {
   /// The headers of an answer that are read.
   public static let headers = [
     reasonHeader, "Date", "Retry-After", MediaServerCopy.sizeHeader, MediaServerCopy.bytesHeader,
+    MediaServerCopy.blurhashHeader,
   ]
 
   /// `headers`: by their names in lower case.
@@ -82,9 +84,12 @@ public struct MediaServerCopy: Hashable, Sendable {
   public let height: Int
   /// How many bytes the original has, when the server says so.
   public let originalBytes: Int?
+  /// For the next time, when the picture may have gone from the device.
+  public let blurhash: Blurhash?
 
   static let sizeHeader = "Picture-Size"
   static let bytesHeader = "Picture-Bytes"
+  static let blurhashHeader = "Picture-Blurhash"
 
   /// Nil when the server did not say how large the original is.
   public init?(bytes: Data, headers: [String: String]) {
@@ -94,6 +99,7 @@ public struct MediaServerCopy: Hashable, Sendable {
     self.bytes = bytes
     (width, height) = (sides[0], sides[1])
     originalBytes = headers[Self.bytesHeader.lowercased()].flatMap { Int($0) }.flatMap { $0 > 0 ? $0 : nil }
+    blurhash = headers[Self.blurhashHeader.lowercased()].flatMap(Blurhash.init)
   }
 }
 
@@ -105,6 +111,8 @@ public struct MediaServerStatus: Hashable, Sendable {
   /// The end of the permission in Unix seconds, for people who have one: the first second after their last day (UTC).
   public let until: Int64?
   public let version: String?
+  /// It says how much it sent (`MediaServerUsage`).
+  public let tellsUsage: Bool
 
   private struct Answer: Decodable {
     let person: String
@@ -114,7 +122,7 @@ public struct MediaServerStatus: Hashable, Sendable {
     let can: [String]?
   }
 
-  /// Nil when the answer is not a picture server's.
+  /// Nil when the answer is not a preview server's.
   public init?(_ body: Data) {
     guard let answer = try? JSONDecoder().decode(Answer.self, from: body), let person = PublicKey(hex: answer.person),
       answer.can?.contains("picture") ?? true
@@ -124,5 +132,6 @@ public struct MediaServerStatus: Hashable, Sendable {
     until = answer.until.flatMap { try? Date.ISO8601FormatStyle().parse($0) }.map { Int64($0.timeIntervalSince1970) }
     // Shown as it is, so nothing long.
     version = answer.version.map { String($0.prefix(40)) }
+    tellsUsage = answer.can?.contains("usage") ?? false
   }
 }

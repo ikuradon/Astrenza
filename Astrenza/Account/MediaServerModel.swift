@@ -7,7 +7,7 @@ import Observation
 import Resolvers
 import StoreCore
 
-/// The picture server of the account shown (docs/spec.md, "Picture server"): what Settings show and change of it, the
+/// The preview server of the account shown (docs/spec.md, "Preview server"): what Settings show and change of it, the
 /// one sign-in, and what is wrong with it for longer than a moment. It owns `route`, by which every list and screen of
 /// the account loads its pictures. Only `signIn()` asks the account's signer, and only a tap calls that.
 @MainActor @Observable
@@ -36,6 +36,8 @@ final class MediaServerModel {
   private(set) var isAsking = false
   private(set) var isSigningIn = false
   private(set) var weight: Weight?
+  /// How much came through the server, as it said last; nil when it does not say.
+  private(set) var usage: MediaServerUsage?
   /// Why the last tap did nothing, in the words the user reads.
   var problem: String?
   private(set) var trouble: Trouble?
@@ -75,7 +77,7 @@ final class MediaServerModel {
 
   // MARK: - The server
 
-  /// Uses the server at `text` from now on, when a picture server answers there.
+  /// Uses the server at `text` from now on, when a preview server answers there.
   func connect(to text: String) async {
     guard !isAsking else { return }
     guard let server = MediaServerAddress(text) else {
@@ -94,6 +96,7 @@ final class MediaServerModel {
       }
       said = check
       keep()
+      await askUsage()
     } catch {
       problem = Self.keychainProblem
     }
@@ -106,7 +109,20 @@ final class MediaServerModel {
     defer { isAsking = false }
     let check = await route.check()
     // It may have been disconnected meanwhile.
-    if route.status.server == server { said = check }
+    guard route.status.server == server else { return }
+    said = check
+    await askUsage()
+  }
+
+  /// Asks how much came through a server that lets this phone in, unless it is an older one that cannot say.
+  private func askUsage() async {
+    guard case .answered(let answer) = said, answer.isAllowed, answer.tellsUsage, let server = route.status.server
+    else {
+      usage = nil
+      return
+    }
+    let new = await route.usage()
+    if route.status.server == server { usage = new }
   }
 
   func change(_ edit: (inout MediaServerSettings) -> Void) {
@@ -126,7 +142,7 @@ final class MediaServerModel {
       problem = Self.keychainProblem
       return
     }
-    (said, weight, problem) = (nil, nil, nil)
+    (said, weight, usage, problem) = (nil, nil, nil, nil)
     keep()
   }
 
@@ -175,7 +191,9 @@ final class MediaServerModel {
       return
     }
     do {
-      if let check = try await route.signIn(with: grant) { said = check }
+      guard let check = try await route.signIn(with: grant) else { return }
+      said = check
+      await askUsage()
     } catch {
       problem = Self.keychainProblem
     }
@@ -209,6 +227,8 @@ final class MediaServerModel {
       break
     }
     weight = status.server == nil ? nil : found
+    // The try counts, too.
+    await askUsage()
   }
 
   @concurrent
@@ -263,13 +283,13 @@ final class MediaServerModel {
 }
 
 extension MediaServerModel.Trouble {
-  /// For Home, and under "Picture server" in the settings.
+  /// For Home, and under "Preview server" in the settings.
   var line: LocalizedStringResource {
     switch self {
-    case .fails: "Your picture server does not work right now"
-    case .refuses(.signIn): "Your picture server wants you to sign in again"
-    case .refuses(.name): "Your picture server has another address now"
-    case .refuses(.notAllowed): "Your picture server does not let you in"
+    case .fails: "Your preview server does not work right now"
+    case .refuses(.signIn): "Your preview server wants you to sign in again"
+    case .refuses(.name): "Your preview server has another address now"
+    case .refuses(.notAllowed): "Your preview server does not let you in"
     }
   }
 }
@@ -288,7 +308,7 @@ extension MediaServerCheck {
         localized: "Whoever runs the server has not finished setting it up. Its own web page says what is missing.")
     case .unavailable: String(localized: "The server does not answer right now. Try again later.")
     case .notPublic: String(localized: "This address leads into a local network. Only public servers are asked.")
-    case .notAPictureServer: String(localized: "There is no picture server at this address.")
+    case .notAPictureServer: String(localized: "There is no preview server at this address.")
     }
   }
 }

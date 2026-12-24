@@ -331,7 +331,7 @@ extension HomeTimelineSourceTests {
     #expect(feed.inputs == [.mobileData(true), window, .mobileData(true), .mobileData(false), window])
   }
 
-  /// Low Data Mode comes on while the phone is on mobile data: the pictures that loaded through the picture server wait
+  /// Low Data Mode comes on while the phone is on mobile data: the pictures that loaded through the preview server wait
   /// from then on, and the window goes again with that.
   @Test func picturesThatBeginToWaitSendTheWindowAgain() {
     let post = Fix.event(alice, 100)

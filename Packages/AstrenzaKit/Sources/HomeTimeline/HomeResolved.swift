@@ -11,11 +11,14 @@ public struct HomeResolved: Hashable, Sendable {
   /// The link card's page was read: `linkPreview` is what it names (`nil`: nothing, the card keeps the URL).
   public var linkRead = false
   public var linkPreview: LinkPreview?
-  /// The size of the preview's picture as it loaded, for a page that did not state it (`LinkPreview.imageSize`).
+  /// The size of the preview's picture as it loaded or as the preview server said it before, for a page that did not
+  /// state it (`LinkPreview.imageSize`).
   public var linkPictureSize: PictureSize?
-  /// The size of a single media picture as it loaded, for an event whose `imeta dim` does not state it (the box sizes
-  /// to it: `HomeMediaLayout`).
+  /// The size of a single media picture, learned in the same ways, for an event whose `imeta dim` does not state it (the
+  /// box sizes to it: `HomeMediaLayout`).
   public var mediaSize: PictureSize?
+  /// The blurhashes, each with its picture's size, of the row's media and link pictures that came without one, by URL.
+  public var pictures: [String: PictureFacts] = [:]
   /// Counts the pictures of the row that became ready in the image cache, so the row draws again; the row reads the
   /// pictures from the cache, which may evict them (then they load again and count again).
   public var picturesReady = 0
@@ -235,12 +238,12 @@ extension HomePost {
 extension HomeMaterializer {
   /// Applies what resolvers brought (decision 0002, "Resolvers"): a badge verdict to the author's posts while the
   /// address is still their profile's, a read page to the posts linking it, a ready picture to the posts that draw it,
-  /// a picture's size to the posts whose link page or event did not state it (`pictureSized`), a lookup's end to the
-  /// cards that wait for its notes (`notesEnded`).
+  /// a picture's size and blurhash to the posts whose link page or event did not state them (`learned`), a lookup's end
+  /// to the cards that wait for its notes (`notesEnded`).
   /// Each rule reaches a post and the post its repost draws, keyed by what each shows (a repost reports the change).
   /// Returns the posts whose content changed, in timeline order; a read page and a picture's size may change a row's
-  /// layout (`HomeRowLayout`), which the timeline declares. Verdicts, pages and picture sizes are kept for posts
-  /// accepted later.
+  /// layout (`HomeRowLayout`), which the timeline declares. Verdicts, pages and what is known of pictures are kept
+  /// for posts accepted later.
   public mutating func apply(_ results: [ResolveResult]) -> [EventID] {
     var changed = Set<EventID>()
     for result in results {
@@ -255,7 +258,9 @@ extension HomeMaterializer {
       case .preview(let url, let preview):
         changed.formUnion(pageRead(url, preview))
       case .pictureSize(let url, let size):
-        changed.formUnion(pictureSized(url, size))
+        changed.formUnion(learned([url: PictureFacts(size: size)]))
+      case .facts(let facts):
+        changed.formUnion(learned(facts))
       case .image(let url, _):
         changed.formUnion(
           updateShown { post in
@@ -287,27 +292,12 @@ extension HomeMaterializer {
   private mutating func pageRead(_ url: String, _ preview: LinkPreview?) -> [EventID] {
     guard !previews.keys.contains(url) else { return [] }
     previews[url] = .some(preview)
-    let pictureSize = preview?.image.flatMap { pictureSizes[$0] }
+    let pictures = pictures
     return updateShown { post in
       guard post.link == url, !post.resolved.linkRead else { return }
       post.resolved.linkRead = true
       post.resolved.linkPreview = preview
-      post.resolved.linkPictureSize = pictureSize
-    }
-  }
-
-  /// A picture loaded at `size`: the posts showing it as a link preview's picture whose page did not state its size,
-  /// and those showing it as their single media picture whose event did not (`learningMediaURL`). A stated size keeps
-  /// its box: the card or the box is already at that aspect. The first size counts for this list's life, so that no row
-  /// grows twice: a picture that was exchanged on its server is cropped into the box its earlier one had.
-  private mutating func pictureSized(_ url: String, _ size: PictureSize) -> [EventID] {
-    guard pictureSizes[url] == nil else { return [] }
-    pictureSizes[url] = size
-    return updateShown { post in
-      if post.resolved.linkPreview?.image == url && post.resolved.linkPreview?.imageSize == nil {
-        post.resolved.linkPictureSize = size
-      }
-      if post.learningMediaURL == url { post.resolved.mediaSize = size }
+      post.take(pictures)
     }
   }
 
@@ -323,9 +313,8 @@ extension HomeMaterializer {
     if let link = post.link, let read = previews[link] {
       post.resolved.linkRead = true
       post.resolved.linkPreview = read
-      post.resolved.linkPictureSize = read?.image.flatMap { pictureSizes[$0] }
     }
-    if let url = post.learningMediaURL { post.resolved.mediaSize = pictureSizes[url] }
+    post.take(pictures)
     return post
   }
 }

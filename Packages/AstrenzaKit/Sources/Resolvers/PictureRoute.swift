@@ -3,14 +3,17 @@ import Foundation
 import MediaServerCore
 import NostrCrypto
 import NostrKit
+import ResolverCore
 import Synchronization
 
-/// The way one account's pictures take to this phone: through its picture server or from their own sites, by the
-/// settings, the network and how it goes with the server (docs/spec.md, "Picture server"; docs/decisions/0010).
+/// The way one account's pictures and link previews take to this phone: through its preview server or from their own
+/// sites, by the settings, the network and how it goes with the server (docs/spec.md, "Preview server";
+/// docs/decisions/0010).
 ///
 /// One for each account that is open. Every list, the account menu and the full screen load that account's pictures by
-/// it (`ImageCache.loadOutcome(_:_:by:mayDownload:tapped:)`), so none goes out with another account's sign-in, not
-/// during a switch either. It asks no signer, ever: `signIn(with:)` takes what the user's tap had signed.
+/// it (`ImageCache.loadOutcome(_:_:by:mayDownload:tapped:)`), and the lists its link previews
+/// (`LinkPreviewLoader.preview(_:by:tapped:)`), so none goes out with another account's sign-in, not during a switch
+/// either. It asks no signer, ever: `signIn(with:)` takes what the user's tap had signed.
 public final class PictureRoute: Sendable {
   /// What the app shows of it and tells the lists.
   public struct Status: Hashable, Sendable {
@@ -114,7 +117,7 @@ public final class PictureRoute: Sendable {
   }
 
   /// Asks a server what it says of this phone, without the account's name, and uses it from then on when it answers as
-  /// a picture server; else everything stays as it was. The key of a server used before is forgotten. The Keychain may
+  /// a preview server; else everything stays as it was. The key of a server used before is forgotten. The Keychain may
   /// still have one for this server when the app was deleted and installed again: whoever runs the server may have it on
   /// the list, so it is used, without the grant that went with it.
   public func connect(to server: MediaServerAddress) async throws(AccountKeyError) -> MediaServerCheck {
@@ -137,7 +140,7 @@ public final class PictureRoute: Sendable {
   public func check() async -> MediaServerCheck? { await client?.check() }
 
   /// Finds out whether a server that failed still does: nobody else asks while the lists have nothing to load. By the
-  /// last picture, or by the status where a picture waits for a tap.
+  /// last picture or page, or by the status where they wait for a tap.
   public func tryAgain() async {
     let client = client
     if status.loading.waitsForTap { _ = await client?.check() } else { await client?.tryAgain() }
@@ -185,10 +188,13 @@ public final class PictureRoute: Sendable {
     return (copy.bytes.count, original)
   }
 
-  // MARK: - Pictures
+  /// How much came through the server, for the settings. Nil without one, and when it does not say.
+  public func usage() async -> MediaServerUsage? { await client?.usage() }
 
-  /// Where a picture is asked for now, one place after the other. Nowhere once the account is left, whose list may be on
-  /// the screen a moment longer.
+  // MARK: - Pictures and pages
+
+  /// Where a picture or a linked page is asked for now, one place after the other. Nowhere once the account is left,
+  /// whose list may be on the screen a moment longer.
   func sources(tapped: Bool) -> [PictureLoading.Source] {
     current.withLock { current in
       guard !current.isClosed else { return [] }
@@ -197,8 +203,28 @@ public final class PictureRoute: Sendable {
     }
   }
 
+  /// Whether the picture's or the page's own site may still be asked, now that the server was: losing the Wi-Fi is itself
+  /// what makes the server's answer fail, and on mobile data no site is asked without a tap.
+  func stillAsksSite(tapped: Bool) -> Bool { sources(tapped: tapped).contains(.site) }
+
   func copy(of picture: MediaServerPicture, maximumSize: Int, insists: Bool) async -> MediaServerClient.Answer {
     await client?.copy(of: picture, maximumSize: maximumSize, insists: insists) ?? .failed
+  }
+
+  func preview(of url: String, insists: Bool) async -> LinkPreviewLoader.Outcome {
+    guard let page = MediaServerPage(address: url) else { return .failed }
+    return await client?.preview(of: page, insists: insists) ?? .failed
+  }
+
+  /// Whether the server may be asked for something nobody tapped.
+  var asksServer: Bool {
+    sources(tapped: false).contains { if case .server = $0 { true } else { false } }
+  }
+
+  /// What the server knows of pictures ahead of them, which is nothing without one: no other site is asked for that.
+  func facts(of pictures: [String]) async -> [String: PictureFacts] {
+    guard asksServer, let pictures = MediaServerPictures(addresses: pictures) else { return [:] }
+    return await client?.facts(of: pictures) ?? [:]
   }
 
   // MARK: -

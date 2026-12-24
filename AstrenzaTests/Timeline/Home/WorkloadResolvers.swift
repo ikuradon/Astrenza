@@ -156,8 +156,7 @@ final class WorkloadResolvers: HomeResolverFeed {
       let ended = running.remove(at: next)
       switch ended.command {
       case .lookUpProfiles(let authors):
-        let found = lookUp(authors, store: store)
-        send(.profilesFinished(authors, found: found))
+        send(.profilesFinished(authors, found: lookUp(authors, store: store)))
       case .lookUpNotes(let ids, _) where parksGrowth && ended.parks && !parksLookup && lookupGrowsRow(ids):
         parked.append(ended)
       case .lookUpNotes(let ids, _):
@@ -166,6 +165,8 @@ final class WorkloadResolvers: HomeResolverFeed {
           results.append(.notes(notFound: ended.notFound, failed: ended.failed))
         }
         send(.notesFinished(ids, found: ended.found))
+      // Only a preview server is asked for them, and the workloads have none.
+      case .lookUpFacts: break
       case .start(let job) where !ended.mayDownload && !cached(job):
         tally.missed += 1
         send(.cacheMiss(job))
@@ -174,7 +175,6 @@ final class WorkloadResolvers: HomeResolverFeed {
       case .start(let job):
         let tapLoad = ended.mobileData && tappedJobs.contains(job)
         if let result = finish(job, tapLoad: tapLoad) {
-          if case .image(_, let use) = job, tapLoad { tally.tappedLoaded[use, default: 0] += 1 }
           results += pictureSize(of: result)
           results.append(result)
           send(.finished(job, succeeded: true))
@@ -194,7 +194,7 @@ final class WorkloadResolvers: HomeResolverFeed {
       let frames: ClosedRange<Int64>
       var mayDownload = true
       switch command {
-      case .lookUpProfiles: frames = 4...40
+      case .lookUpProfiles, .lookUpFacts: frames = 4...40
       case .lookUpNotes:
         frames = 4...40
         tally.noteLookups += 1
@@ -294,7 +294,7 @@ final class WorkloadResolvers: HomeResolverFeed {
     if case .image(let url, _) = job, alwaysLoads.contains(url) { fails = false }
     guard !fails else { return nil }
     switch job {
-    case .profile, .note:
+    case .profile, .facts, .note:
       return nil
     case .nip05(let author, let address):
       tally.verdicts += 1
@@ -302,6 +302,7 @@ final class WorkloadResolvers: HomeResolverFeed {
     case .image(let url, let use):
       images.keep(Self.picture(for: url), for: url, use)
       tally.pictures += 1
+      tally.tappedLoaded[use, default: 0] += tapLoad ? 1 : 0
       return .image(url, use)
     case .preview(let url):
       tally.previews += 1

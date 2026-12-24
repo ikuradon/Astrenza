@@ -23,11 +23,24 @@ public struct MediaServerGate: Sendable {
   public private(set) var state = MediaServerState.unknown
   private var closedUntil: Instant?
   private var silent = 0
-  /// An answer for a picture said that none come now. The status may be good all the same, as once the day's amount is
-  /// used up, so only a picture ends this.
-  private var picturesFail = false
+  /// What has to be answered well to end the trouble: what the server failed at. The status may be good all the same, as
+  /// once the day's amount is used up, and so may be a page the server still knows while no picture comes.
+  private var proof = Question.status
+
+  /// What the server was asked for. A good answer says something of itself and of what stands before it.
+  public enum Question: Int, Comparable, Sendable {
+    case status
+    /// What a linked page says of itself.
+    case page
+    case picture
+
+    public static func < (one: Question, other: Question) -> Bool { one.rawValue < other.rawValue }
+  }
 
   public init() {}
+
+  /// All is well with the server, or it was not asked yet. What is only nice to have is asked for then alone.
+  public var isOpen: Bool { closedUntil == nil }
 
   /// Whether one more request may go out; it is taken as sent. After a pause only one goes, and the others do without
   /// the server until that one was answered. `insists`: the user tapped this very picture and there is no other way.
@@ -38,23 +51,26 @@ public struct MediaServerGate: Sendable {
     return true
   }
 
-  /// `ofPicture` false: the answer was the status.
-  public mutating func heard(_ reply: MediaServerReply, ofPicture: Bool = true, now: Instant) {
+  public mutating func heard(_ reply: MediaServerReply, to question: Question = .picture, now: Instant) {
     silent = 0
     switch reply {
     case .fine, .noPicture, .wrongRequest:
-      guard ofPicture || !picturesFail else { return }
-      (state, closedUntil, picturesFail) = (.works, nil, false)
+      guard question >= proof else {
+        // The page had the one try after the pause, and a picture has to have it, too.
+        if question == .page, closedUntil != nil { closedUntil = now }
+        return
+      }
+      (state, closedUntil, proof) = (.works, nil, .status)
     case .refused(let refusal):
-      (state, closedUntil, picturesFail) = (.refuses(refusal), now + Self.afterRefusal, false)
-    case .limited(let wait): fails(until: now + wait, ofPicture)
+      (state, closedUntil, proof) = (.refuses(refusal), now + Self.afterRefusal, .status)
+    case .limited(let wait): fails(until: now + wait, question)
     // A pass that ended after it was just made: another one would not help.
-    case .trouble, .passEnded: fails(until: now + Self.pause, ofPicture)
+    case .trouble, .passEnded: fails(until: now + Self.pause, question)
     }
   }
 
-  private mutating func fails(until: Instant, _ ofPicture: Bool) {
-    (state, closedUntil, picturesFail) = (.fails, until, picturesFail || ofPicture)
+  private mutating func fails(until: Instant, _ question: Question) {
+    (state, closedUntil, proof) = (.fails, until, max(proof, question))
   }
 
   /// No answer came.

@@ -57,8 +57,8 @@ public actor Resolvers {
     public var memory: ResolverMemory
     /// The monotonic clock (expiries, retries).
     public var now: @Sendable () -> Instant
-    /// How the pictures of the account whose list this is come here; nil: from their own sites. Never another
-    /// account's: the list keeps it for its life.
+    /// How the pictures and link previews of the account whose list this is come here; nil: from their own sites. Never
+    /// another account's: the list keeps it for its life.
     public var pictures: PictureRoute?
 
     public init(
@@ -109,10 +109,19 @@ public actor Resolvers {
   /// A window with the hints of its cards' notes (merged across the rows that reference each, in the window's order):
   /// they replace the hints before, and the lookups the window starts take them. The jobs are keyed by id only, so
   /// two rows quoting one note share its lookup.
-  public func send(_ input: ResolveScheduler.Input, noteHints: [EventID: NoteHints]) {
+  /// `unknownPictures`: those of the window's rows whose size or blurhash nobody said yet. The account's preview server
+  /// is asked about them; nobody else ever is.
+  public func send(
+    _ input: ResolveScheduler.Input, noteHints: [EventID: NoteHints], unknownPictures: [String] = []
+  ) {
     guard !stopped else { return }
     self.noteHints = noteHints
-    send(input)
+    if case .window(let visible, let ahead) = input, !unknownPictures.isEmpty, environment.pictures?.asksServer == true
+    {
+      send(.window(visible: visible, ahead: ahead + unknownPictures.map(ResolveJob.facts)))
+    } else {
+      send(input)
+    }
   }
 
   /// Returns once every job started so far, and every job their ends started, has ended (tests wait on it instead of
@@ -156,6 +165,10 @@ public actor Resolvers {
         case .lookUpNotes(let ids, let tapped):
           let result = await environment.lookUpNotes(ids, hints, tapped)
           self.ended(number, Self.results(of: result), .notesFinished(ids, found: result.found))
+        case .lookUpFacts(let pictures):
+          let facts = await Self.facts(of: pictures, environment)
+          let found = Set(facts.filter { $0.value.blurhash != nil }.keys)
+          self.ended(number, facts.isEmpty ? [] : [.facts(facts)], .factsFinished(pictures, found: found))
         }
       }
     }
@@ -196,8 +209,8 @@ public actor Resolvers {
     _ job: ResolveJob, _ environment: Environment, mayDownload: Bool = true, tapped: Bool = false
   ) async -> (ResolveJobEnding, [ResolveResult]) {
     switch job {
-    case .profile, .note:
-      // Profiles and notes go out in batches (`lookUpProfiles`, `lookUpNotes`), never one by one.
+    case .profile, .note, .facts:
+      // These go out in batches (`lookUpProfiles`, `lookUpNotes`, `lookUpFacts`), never one by one.
       return (.failed, [])
     case .nip05(let author, let address):
       let key = NIP05Verdicts.Key(author: author, address: address)
@@ -216,7 +229,7 @@ public actor Resolvers {
     case .image(let url, let use):
       return await image(url, use, environment, mayDownload: mayDownload, tapped: tapped)
     case .preview(let url):
-      return await preview(url, environment)
+      return await preview(url, environment, tapped: tapped)
     }
   }
 
@@ -234,24 +247,36 @@ public actor Resolvers {
     }
   }
 
+  /// What the preview server knows of pictures that are not on the device. One that is there shows at once, and nobody is
+  /// asked about it.
+  private static func facts(of pictures: [String], _ environment: Environment) async -> [String: PictureFacts] {
+    var missing: [String] = []
+    for picture in pictures where await !environment.images.isOnDevice(picture) { missing.append(picture) }
+    return await environment.pictures?.facts(of: missing) ?? [:]
+  }
+
   /// A link preview's or a post's media picture also brings its size: the card, or a single picture's box without
   /// `imeta dim`, shows it at its own aspect (a grid's cells keep theirs, and the link memory keeps every size). The
   /// size is the source picture's, orientation applied, never the thumbnail's: thumbnails of other sizes round to other
   /// aspects, and the same bytes must always give the same box. None when the thumbnail left memory already: it comes
-  /// with the next load. Avatars and emoji are drawn in boxes of their own.
+  /// with the next load. Avatars and emoji are drawn in boxes of their own. A copy from the preview server brings its
+  /// blurhash too.
   private static func pictureSize(_ url: String, _ use: ImageUse, _ environment: Environment) -> [ResolveResult] {
     guard use != .avatar, use != .emoji, let image = environment.images.image(url, use),
       let size = PictureSize(scaling: image.sourceWidth, image.sourceHeight)
     else { return [] }
-    return [.pictureSize(url, size)]
+    guard let blurhash = image.blurhash.flatMap(Blurhash.init) else { return [.pictureSize(url, size)] }
+    return [.facts([url: PictureFacts(size: size, blurhash: blurhash)])]
   }
 
   /// A link page's preview: from memory while it holds, else read.
-  private static func preview(_ url: String, _ environment: Environment) async -> (ResolveJobEnding, [ResolveResult]) {
+  private static func preview(
+    _ url: String, _ environment: Environment, tapped: Bool
+  ) async -> (ResolveJobEnding, [ResolveResult]) {
     if let known = await environment.memory.preview(url, now: environment.now()) {
       return (.succeeded, [.preview(url, known)])
     }
-    switch await environment.previews.preview(url) {
+    switch await environment.previews.preview(url, by: environment.pictures, tapped: tapped) {
     case .read(let preview):
       await environment.memory.record(preview, for: url, now: environment.now())
       return (.succeeded, [.preview(url, preview)])

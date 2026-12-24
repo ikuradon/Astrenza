@@ -9,7 +9,7 @@ import TimelineSources
 
 extension EnvironmentValues {
   /// How the pictures of the account shown come to this phone, for the screens that load one themselves
-  /// (docs/spec.md, "Picture server"). Nil: from their own sites.
+  /// (docs/spec.md, "Preview server"). Nil: from their own sites.
   @Entry var pictureRoute: PictureRoute?
 }
 

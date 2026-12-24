@@ -9,7 +9,7 @@ import Testing
 
 @testable import Resolvers
 
-/// Pictures through the user's picture server (docs/spec.md, "Picture server").
+/// Pictures through the user's preview server (docs/spec.md, "Preview server").
 @Suite(.hangCap)
 struct PictureRouteTests {
   static let photo = MediaWorld.photo
@@ -211,8 +211,8 @@ struct PictureRouteTests {
     #expect(await route.weigh("https://pics.example.com/gone.jpg") == nil)
   }
 
-  /// The list of one account on mobile data: its pictures come by themselves, its link pages still wait. In Low Data
-  /// Mode both do, also while the list has not heard of it yet, which must not start the job over and over.
+  /// The list of one account on mobile data: its pictures come by themselves. In Low Data Mode they wait, also while the
+  /// list has not heard of it yet, which must not start the job over and over.
   @Test func aListOnMobileDataLoadsPicturesThroughTheServer() async throws {
     let world = try MediaWorld()
     defer { try? FileManager.default.removeItem(at: world.directory) }
@@ -221,11 +221,9 @@ struct PictureRouteTests {
     (environment.images, environment.pictures) = (world.images, route)
     let resolvers = Resolvers(environment: environment)
     await resolvers.send(.network(ResolveNetwork(mobileData: true, picturesWait: route.status.loading.waitsForTap)))
-    let page = ResolveJob.preview("https://example.com/page")
-    await resolvers.send(.window(visible: [.image(Self.photo, .media), page], ahead: []))
+    await resolvers.send(.window(visible: [.image(Self.photo, .media)], ahead: []))
     await resolvers.jobsEnded()
     #expect(world.images.image(Self.photo, .media) != nil && world.sites.asked.isEmpty)
-    #expect(await resolvers.scheduler.failedUntil.isEmpty, "the page was not read")
 
     let second = ResolveJob.image(try #require(try world.add(1).first), .media)
     route.setNetwork(.lowData)

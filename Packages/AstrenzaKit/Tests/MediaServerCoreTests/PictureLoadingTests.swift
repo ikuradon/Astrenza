@@ -4,7 +4,7 @@ import Testing
 
 @testable import MediaServerCore
 
-/// Where a picture comes from on which network (docs/spec.md, "Picture server"), and when the server is left alone.
+/// Where a picture comes from on which network (docs/spec.md, "Preview server"), and when the server is left alone.
 struct PictureLoadingTests {
   static func settings(asksSite: Bool = true) -> MediaServerSettings {
     var settings = MediaServerSettings()

@@ -9,7 +9,7 @@ import TimelineSources
 /// the app's picture cache for the box's thumbnail directly, through the public loader, outside the list's resolvers, so
 /// nothing reaches the timeline. The tap that opened it allows that download in mobile data mode too: the user asked for
 /// this picture. Then the picture itself takes the thumbnail's place, decoded larger from the file that is on the disk by
-/// now, or downloaded from its own site when a picture server handed over the small copy. It holds that one itself, some
+/// now, or downloaded from its own site when a preview server handed over the small copy. It holds that one itself, some
 /// 64 MB at most, and each page is a view of its own, so paging lets go of it.
 struct ViewerPicture: View {
   let media: HomeMedia
@@ -34,7 +34,7 @@ struct ViewerPicture: View {
   }
 
   /// The box's thumbnail of `url`, when memory does not hold it: through the app's picture cache, so through the
-  /// account's picture server or the public loader. Then the sharp picture, unless the thumbnail is as sharp.
+  /// account's preview server or the public loader. Then the sharp picture, unless the thumbnail is as sharp.
   private func load(_ url: String) async {
     guard HomeTimelineSource.isLoadable(url), let images = ResolverDisplay.shared.images else { return }
     if images.image(url, .media) == nil {

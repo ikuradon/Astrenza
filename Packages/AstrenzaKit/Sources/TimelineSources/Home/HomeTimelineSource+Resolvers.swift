@@ -12,6 +12,15 @@ public protocol HomeResolverFeed: AnyObject {
   func send(_ input: ResolveScheduler.Input)
   /// A window, with the hints of its cards' notes (`HomeTimelineSource.noteHints`) for the lookups it starts.
   func send(_ input: ResolveScheduler.Input, noteHints: [EventID: NoteHints])
+  /// As above, with the pictures of the window's rows whose size or blurhash nobody said yet, the visible rows' first:
+  /// the user's preview server may know, where there is one.
+  func send(_ input: ResolveScheduler.Input, noteHints: [EventID: NoteHints], unknownPictures: [String])
+}
+
+extension HomeResolverFeed {
+  public func send(_ input: ResolveScheduler.Input, noteHints: [EventID: NoteHints], unknownPictures: [String]) {
+    send(input, noteHints: noteHints)
+  }
 }
 
 /// What the timeline told the resolvers last, so it tells them only what changed.
@@ -44,7 +53,7 @@ extension HomeTimelineSource {
     if !update.isEmpty { pending.append(update) }
   }
 
-  /// Mobile data mode without a picture server: pictures wait for a tap in it.
+  /// Mobile data mode without a preview server: pictures wait for a tap in it.
   public func setMobileData(_ on: Bool) { setMobileData(on, picturesWait: on) }
 
   /// Mobile data mode changed (R7), or whether pictures wait for a tap: the resolvers hold link pages back, take
@@ -88,19 +97,20 @@ extension HomeTimelineSource {
     guard resolverState.stale || window != resolverState.window else { return }
     resolverState.window = window
     resolverState.stale = false
+    let (shown, near) = (window.visible.compactMap(post), window.ahead.compactMap(post))
     let jobs = resolverState.requests.jobs(
-      visible: window.visible.compactMap(post), ahead: window.ahead.compactMap(post), ready: pictureReady,
-      loadable: Self.isLoadable)
+      visible: shown, ahead: near, ready: pictureReady, loadable: Self.isLoadable)
     let header = headerJobs(in: window)
     let waiting = waitingReposts(near: window)
-    let again = links?.pagesToReadAgain(for: window.visible.compactMap(post)) ?? []
+    let again = links?.pagesToReadAgain(for: shown) ?? []
     let input = ResolveScheduler.Input.window(
       visible: header.visible + jobs.visible + again,
       ahead: header.ahead + jobs.ahead + waiting.map { .note($0.target) })
-    let hints = Self.noteHints(of: (window.visible + window.ahead).compactMap(post))
+    let hints = Self.noteHints(of: shown + near)
     feed.send(
       input,
-      noteHints: waiting.reduce(into: hints) { $0[$1.target] = $0[$1.target]?.merged(with: $1.hints) ?? $1.hints })
+      noteHints: waiting.reduce(into: hints) { $0[$1.target] = $0[$1.target]?.merged(with: $1.hints) ?? $1.hints },
+      unknownPictures: HomeResolveWindow.unknownPictures(of: shown + near, in: jobs))
   }
 
   /// Where the notes of the cards without one may be found (decision 0002, "Resolvers", by-id reads): each card's

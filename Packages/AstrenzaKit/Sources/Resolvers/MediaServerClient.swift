@@ -2,9 +2,10 @@ import AstrenzaCore
 import Foundation
 import HTTPFetch
 import MediaServerCore
+import ResolverCore
 import Synchronization
 
-/// What asking a picture server takes: the way there and the clocks.
+/// What asking a preview server takes: the way there and the clocks.
 public struct MediaServerEnvironment: Sendable {
   /// Sends a request and returns the answer, whatever its status is, with the headers `MediaServerReply.headers` names.
   public var ask: @Sendable (MediaServerRequest, _ maximumSize: Int) async throws(HTTPSLoadError) -> HTTPSResource
@@ -29,7 +30,8 @@ public struct MediaServerEnvironment: Sendable {
     return MediaServerEnvironment(
       ask: { request, maximumSize throws(HTTPSLoadError) in
         try await loader.ask(
-          request.url, headers: request.headers, reading: MediaServerReply.headers, maximumSize: maximumSize)
+          request.url, headers: request.headers, json: request.body, reading: MediaServerReply.headers,
+          maximumSize: maximumSize)
       },
       unixNow: { Int64(Date().timeIntervalSince1970) },
       now: { Instant(milliseconds: Int64(ProcessInfo.processInfo.systemUptime * 1000)) })
@@ -51,7 +53,7 @@ public enum MediaServerCheck: Hashable, Sendable {
   case notAPictureServer
 }
 
-/// Asks one picture server with one sign-in: it makes the passes, knows the server's time and leaves the server alone
+/// Asks one preview server with one sign-in: it makes the passes, knows the server's time and leaves the server alone
 /// after silence, trouble or a refusal. It has no way to an account's signer. Another sign-in is another client, so an
 /// answer that comes late says nothing about the new one.
 final class MediaServerClient: Sendable {
@@ -69,7 +71,30 @@ final class MediaServerClient: Sendable {
     var pass: MediaServerPass?
     /// The picture it was asked for last, and at most how many bytes of it.
     var last: (picture: MediaServerPicture, maximumSize: Int)?
+    var lastPage: MediaServerPage?
+    /// The pages it could not read, and until when it says the same again.
+    var unread: [MediaServerPage: Instant] = [:]
+    /// Until when it is not asked about pictures ahead of them.
+    var noFactsUntil: Instant?
+
+    mutating func mayAsk(_ page: MediaServerPage, insists: Bool, now: Instant) -> Bool {
+      if !insists, let until = unread[page], now < until { return false }
+      guard gate.mayAsk(now: now, insists: insists) else { return false }
+      lastPage = page
+      return true
+    }
+
+    mutating func cannotRead(_ page: MediaServerPage, for holds: Interval, now: Instant) {
+      unread[page] = now + holds
+      guard unread.count > 500 else { return }
+      unread = unread.filter { now < $0.value }
+      // All of them still hold: asking again costs little.
+      if unread.count > 500 { unread = [:] }
+    }
   }
+
+  /// The most that is read of an answer in words.
+  private static let maximumAnswer = 64 << 10
 
   let signIn: MediaServerSignIn
   private let environment: MediaServerEnvironment
@@ -123,22 +148,88 @@ final class MediaServerClient: Sendable {
     return .failed
   }
 
+  /// What a linked page says of itself, read by the server. Nobody is asked while the server is left alone, nor for a
+  /// page of which it said shortly before that it cannot read it, unless the user `insists`.
+  func preview(of page: MediaServerPage, insists: Bool) async -> LinkPreviewLoader.Outcome {
+    guard state.withLock({ $0.mayAsk(page, insists: insists, now: environment.now()) }) else { return .failed }
+    let answer = await answer(maximumSize: Self.maximumAnswer) {
+      .preview(page, signIn.server, languages: Locale.preferredLanguages, signedBy: $0)
+    }
+    switch answer {
+    case .failure(let error): heard(error, to: .page)
+    case .success(let (resource, reply)):
+      guard reply == .fine else {
+        heard(reply, to: .page)
+        // An address it does not take, or an older server that reads no pages.
+        if reply == .wrongRequest { cannotRead(page, for: .hours(1)) }
+        return .failed
+      }
+      guard let said = MediaServerPreview(resource.body) else {
+        heard(.trouble(.other), to: .page)
+        return .failed
+      }
+      heard(.fine, to: .page)
+      switch said.finding {
+      case .card(let preview): return .read(preview)
+      case .nothing: return .read(nil)
+      case .notRead: cannotRead(page, for: said.holds)
+      }
+    }
+    return .failed
+  }
+
+  private func cannotRead(_ page: MediaServerPage, for holds: Interval) {
+    state.withLock { $0.cannotRead(page, for: holds, now: environment.now()) }
+  }
+
+  /// What the server knows of pictures ahead of them: asked only while all is well with it. What goes wrong with this
+  /// question ends this question alone for a while; whether pictures come, they find out themselves.
+  func facts(of pictures: MediaServerPictures) async -> [String: PictureFacts] {
+    let mayAsk = state.withLock { $0.gate.isOpen && $0.noFactsUntil.map { environment.now() >= $0 } ?? true }
+    guard mayAsk else { return [:] }
+    let pause: Interval
+    // Fifty addresses come back with it, and JSON can take six characters for one.
+    switch await answer(maximumSize: 1 << 20, { .facts(of: pictures, signIn.server, signedBy: $0) }) {
+    case .success(let (resource, .fine)):
+      if let facts = pictures.facts(in: resource.body) { return facts }
+      pause = .hours(1)
+    // An older server, which cannot say.
+    case .success((_, .wrongRequest)): pause = .hours(1)
+    case .success((_, .limited(let wait))): pause = wait
+    default: pause = .minutes(1)
+    }
+    if !Task.isCancelled { state.withLock { $0.noFactsUntil = environment.now() + pause } }
+    return [:]
+  }
+
+  /// How much came through the server. Nil when it does not say; that says nothing about its pictures.
+  func usage() async -> MediaServerUsage? {
+    guard
+      case .success(let (resource, .fine)) = await answer(
+        maximumSize: Self.maximumAnswer, { .usage(signIn.server, signedBy: $0) })
+    else { return nil }
+    return MediaServerUsage(resource.body)
+  }
+
   /// Asks for the last picture again, unless the server is left alone now: whether pictures still fail, only a picture
-  /// says. The status when there was none.
+  /// says. Without one, as when all of them were on the device, for the last page, and without that for the status.
   func tryAgain() async {
-    if let last = state.withLock({ $0.last }) {
+    let (last, lastPage) = state.withLock { ($0.last, $0.lastPage) }
+    if let last {
       _ = await copy(of: last.picture, maximumSize: last.maximumSize, insists: false)
+    } else if let lastPage {
+      _ = await preview(of: lastPage, insists: false)
     } else {
       _ = await check()
     }
   }
 
   /// Asks what the server says of this phone, also while pictures leave it alone. A good answer ends a silence and a
-  /// refusal, but not what the server said for a picture.
+  /// refusal, but not what the server said for a picture or a page.
   func check() async -> MediaServerCheck {
-    switch await answer(maximumSize: 64 << 10, { .status(signIn.server, signedBy: $0) }) {
+    switch await answer(maximumSize: Self.maximumAnswer, { .status(signIn.server, signedBy: $0) }) {
     case .failure(let error):
-      heard(error, ofPicture: false)
+      heard(error, to: .status)
       switch error {
       case .network, .timedOut: return .unavailable
       case .notAPublicHost: return .notPublic
@@ -147,14 +238,14 @@ final class MediaServerClient: Sendable {
     case .success(let (resource, reply)):
       state.withLock { $0.clock.heard(date: resource.headers["date"], phone: environment.unixNow()) }
       guard reply == .fine else {
-        heard(reply, ofPicture: false)
+        heard(reply, to: .status)
         return Self.check(reply, status: resource.status)
       }
       guard let status = MediaServerStatus(resource.body) else {
-        heard(.trouble(.other), ofPicture: false)
+        heard(.trouble(.other), to: .status)
         return .notAPictureServer
       }
-      heard(status.isAllowed ? .fine : .refused(.notAllowed), ofPicture: false)
+      heard(status.isAllowed ? .fine : .refused(.notAllowed), to: .status)
       return .answered(status)
     }
   }
@@ -218,7 +309,7 @@ final class MediaServerClient: Sendable {
     }
   }
 
-  private func heard(_ error: HTTPSLoadError, ofPicture: Bool = true) {
+  private func heard(_ error: HTTPSLoadError, to question: MediaServerGate.Question = .picture) {
     // The list that asked was left: that is no silence of the server.
     guard !Task.isCancelled else { return }
     switch error {
@@ -226,12 +317,12 @@ final class MediaServerClient: Sendable {
       state.withLock { $0.gate.heardNothing(now: environment.now()) }
       changed()
     case .notAPublicHost, .notHTTPS, .redirectRefused, .status, .tooLarge:
-      heard(.trouble(.other), ofPicture: ofPicture)
+      heard(.trouble(.other), to: question)
     }
   }
 
-  private func heard(_ reply: MediaServerReply, ofPicture: Bool = true) {
-    state.withLock { $0.gate.heard(reply, ofPicture: ofPicture, now: environment.now()) }
+  private func heard(_ reply: MediaServerReply, to question: MediaServerGate.Question = .picture) {
+    state.withLock { $0.gate.heard(reply, to: question, now: environment.now()) }
     changed()
   }
 }

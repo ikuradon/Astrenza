@@ -158,17 +158,19 @@ public final class PublicHTTPSLoader: Sendable {
     )
   }
 
-  /// One GET to a server the user named in the settings, with `headers` for it alone. Unlike a load's, its answer
-  /// counts whatever its status is, with the headers that `reading` names and, when it is a 200, its body. The rules of
-  /// `load(_:accept:maximumSize:redirects:)` hold, and no redirect is followed: the headers go to the server that was
-  /// named, or nowhere.
+  /// One GET to a server the user named in the settings, with `headers` for it alone, or with `json` a POST of that.
+  /// Unlike a load's, its answer counts whatever its status is, with the headers that `reading` names and, when it is a
+  /// 200, its body. The rules of `load(_:accept:maximumSize:redirects:)` hold, and no redirect is followed: the headers
+  /// go to the server that was named, or nowhere.
   public func ask(
-    _ url: URL, headers: [String: String], reading: [String], maximumSize: Int
+    _ url: URL, headers: [String: String], json: Data? = nil, reading: [String], maximumSize: Int
   ) async throws(HTTPSLoadError) -> HTTPSResource {
-    try await load(
+    let upload = json.map { HTTPSUpload(body: $0, mediaType: "application/json") }
+    return try await load(
       url,
       Limits(
-        accept: "*/*", maximumSize: maximumSize, prefixOnly: false, redirects: 0, headers: headers, reading: reading))
+        accept: "*/*", maximumSize: maximumSize, prefixOnly: false, redirects: 0, upload: upload, headers: headers,
+        reading: reading))
   }
 
   /// What a load asks for and where it stops.
@@ -191,7 +193,7 @@ public final class PublicHTTPSLoader: Sendable {
       request.setValue(userAgent, forHTTPHeaderField: "User-Agent")
       for (name, value) in headers { request.setValue(value, forHTTPHeaderField: name) }
       if let upload {
-        request.httpMethod = "PUT"
+        request.httpMethod = reading == nil ? "PUT" : "POST"
         request.httpBody = upload.body
         request.setValue(upload.mediaType, forHTTPHeaderField: "Content-Type")
         for (name, value) in upload.headers { request.setValue(value, forHTTPHeaderField: name) }

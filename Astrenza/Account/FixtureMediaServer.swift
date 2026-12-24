@@ -11,13 +11,15 @@
   import Resolvers
   import Synchronization
 
-  /// A made-up picture server at `pictures.example.com`, for the fixture accounts and the tests: no network. Its copies
-  /// are drawn (`FixturePictures`) and always weigh 312 KB. The pictures' own sites answer too, but for a server that
-  /// fails, which then stands for a phone that reaches nobody.
+  /// A made-up preview server at `pictures.example.com`, for the fixture accounts and the tests: no network. Its copies
+  /// are drawn (`FixturePictures`) and always weigh 312 KB, and it knows the pages of `FixtureTimeline.linked`. Their own
+  /// sites answer too, but for a server that fails, which then stands for a phone that reaches nobody.
   final class FixtureMediaServer: Sendable {
     enum Kind: Sendable {
       /// Lets everybody in.
       case open
+      /// Belongs to whoever asks.
+      case own
       /// Lets the accounts in that signed in, until the end of January 2027.
       case accounts
       /// Lets nobody in whose key it was not sent.
@@ -25,6 +27,8 @@
       /// Knows everybody and hands over nothing until midnight: the day's amount is used up.
       case usedUp
       case silent
+      /// Knows what its pictures look like, and hands over none of them.
+      case slow
     }
 
     static let address = "pictures.example.com"
@@ -43,14 +47,20 @@
 
     func becomes(_ new: Kind) { kind.withLock { $0 = new } }
 
-    /// The pictures it was asked for, or "status", and by whom.
+    /// The pictures and pages it was asked for, or "status" or "usage", and by whom.
     var requests: [(what: String, person: PublicKey)] { asked.withLock { $0 } }
 
     var parts: MediaServerParts {
       MediaServerParts(
         signIns: signIns,
         environment: MediaServerEnvironment(
-          ask: { request, _ throws(HTTPSLoadError) in try self.answer(request) },
+          ask: { request, _ throws(HTTPSLoadError) in
+            if self.kind.withLock({ $0 == .slow }), request.url.lastPathComponent == "picture" {
+              try? await Task.sleep(for: .seconds(3_600))
+              throw .timedOut
+            }
+            return try self.answer(request)
+          },
           unixNow: { Int64(Date.now.timeIntervalSince1970) },
           now: { Instant(milliseconds: Int64(ProcessInfo.processInfo.systemUptime * 1000)) }),
         patience: patience)
@@ -59,34 +69,60 @@
     private func answer(_ request: MediaServerRequest) throws(HTTPSLoadError) -> HTTPSResource {
       let kind = kind.withLock { $0 }
       let query = URLComponents(url: request.url, resolvingAgainstBaseURL: false)?.queryItems ?? []
-      let picture = query.first { $0.name == "url" }?.value
+      let call = request.url.lastPathComponent
+      let address = query.first { $0.name == "url" }?.value ?? call
       guard request.url.host() == Self.address,
         let phone = Self.event(request.headers["Authorization"]?.replacing("Nostr ", with: ""))
       else { throw .network }
       let grant = Self.event(request.headers["Nostr-Grant"])
       let person = grant?.pubkey ?? phone.pubkey
-      asked.withLock { $0.append((picture ?? "status", person)) }
-      let isAllowed: Bool
-      switch kind {
-      case .silent: throw .timedOut
-      case .open, .usedUp: isAllowed = true
-      case .accounts: isAllowed = grant != nil
-      case .list: isAllowed = false
-      }
-      guard let picture else {
+      asked.withLock { $0.append((address, person)) }
+      if kind == .silent { throw .timedOut }
+      let isAllowed = kind != .list && (kind != .accounts || grant != nil)
+      if call == "status" {
         let until = kind == .accounts && isAllowed ? #""2027-02-01T00:00:00Z""# : "null"
-        let status =
-          #"{"version":"1.0.0","person":"\#(person.hex)","allowed":\#(isAllowed),"until":\#(until),"can":["picture"]}"#
-        return HTTPSResource(body: Data(status.utf8), mediaType: "application/json")
+        return Self.json(
+          """
+          {"version":"1.0.0","person":"\(person.hex)","allowed":\(isAllowed),"until":\(until),
+          "can":["picture","preview","facts","usage"]}
+          """)
       }
       guard isAllowed else { return Self.refusal(403, "not_allowed") }
+      if call == "usage" { return Self.json(kind == .own ? Self.ownersUsage : Self.usage) }
       guard kind != .usedUp else { return Self.refusal(429, "limit", ["retry-after": "40000"]) }
-      guard picture != Self.refused, let copy = Self.picture(picture) else { return Self.refusal(422, "refused") }
-      let isTall = Self.number(picture).isMultiple(of: 2)
+      switch call {
+      case "preview": return Self.json(Self.page(address))
+      // Only what it was asked for is read of it.
+      case "facts": return Self.json(FixtureTimeline.pictureFacts)
+      default: return Self.copy(of: address)
+      }
+    }
+
+    private static func page(_ address: String) -> String {
+      FixtureTimeline.linkedPages[address] ?? #"{"status":"failed","reason":"refused","keep":21600}"#
+    }
+
+    private static func copy(of address: String) -> HTTPSResource {
+      guard address != refused, let copy = picture(address) else { return refusal(422, "refused") }
+      let isTall = number(address).isMultiple(of: 2)
       return HTTPSResource(
         // What follows a picture's end is not read.
         body: copy + Data(count: max(0, 312_000 - copy.count)), mediaType: "image/jpeg",
         headers: ["picture-size": isTall ? "900x1200" : "1600x1200", "picture-bytes": "3120442"])
+    }
+
+    private static let amounts = """
+      "today":{"sent":38000000,"fetched":900000000,"originals":410000000},
+      "month":{"sent":612000000,"fetched":9000000000,"originals":7400000000}
+      """
+    private static let usage = "{\(amounts),\"left\":{\"sent\":462000000,\"fetched\":4100000000}}"
+    private static let ownersUsage = """
+      {\(amounts),"left":null,"server":{"today":{"sent":121000000},"month":{"sent":2900000000},
+      "cache":{"bytes":3200000000,"limit":4294967296}}}
+      """
+
+    private static func json(_ text: String) -> HTTPSResource {
+      HTTPSResource(body: Data(text.utf8), mediaType: "application/json")
     }
 
     private static func refusal(_ status: Int, _ word: String, _ headers: [String: String] = [:]) -> HTTPSResource {
@@ -126,28 +162,41 @@
         environment: Resolvers.Environment(
           lookUpProfiles: { [sync] in await sync.lookUpProfiles($0).found },
           lookUpNotes: { [sync] in await sync.lookUpNotes($0, hints: $1, tapped: $2) }, nip05: FixtureNIP05(),
-          images: images, previews: LinkPreviewLoader { _ throws(HTTPSLoadError) in throw .network },
+          images: images,
+          previews: LinkPreviewLoader(ended: LinkPreviewLoader.tellDisplay) { url throws(HTTPSLoadError) in
+            guard isReached else { throw .network }
+            return HTTPSResource(body: FixtureTimeline.site(of: url), mediaType: "text/html")
+          },
           memory: ResolverMemory(), now: { Instant(milliseconds: Int64(ProcessInfo.processInfo.systemUptime * 1000)) },
           pictures: route))
     }
   }
 
-  /// The fixture accounts with a picture server.
+  /// The fixture accounts with a preview server.
   struct FixtureMediaMode {
     let server: FixtureMediaServer
     /// The account uses it already.
     var isConnected = false
     var isOnMobileData = false
+    var posts = FixtureTimeline.waitingPictures + FixtureTimeline.picturedAuthors
 
     /// `account-writer-media-server`: the server lets the account in once it signed in; `account-media-server`: one that
     /// only reads, on a server that does not know its phone; `account-media-server-mobile`: on mobile data, with a server
-    /// that lets everybody in; `account-media-server-fails`: there too, with one that does not answer.
+    /// that lets everybody in; `account-media-server-links`: there too, with the account's own server and posts with
+    /// links; `account-media-server-facts`: pictures nothing was said of, still on their way from a server that knows
+    /// what they look like; `account-media-server-fails`: on mobile data with one that does not answer.
     init?(_ mode: String) {
       switch mode {
       case "account-writer-media-server": self.init(server: FixtureMediaServer(.accounts))
       case "account-media-server": self.init(server: FixtureMediaServer(.list))
       case "account-media-server-mobile":
         self.init(server: FixtureMediaServer(.open), isConnected: true, isOnMobileData: true)
+      case "account-media-server-links":
+        self.init(server: FixtureMediaServer(.own), isConnected: true, isOnMobileData: true)
+        posts = FixtureTimeline.linked + FixtureTimeline.picturedAuthors
+      case "account-media-server-facts":
+        self.init(server: FixtureMediaServer(.slow), isConnected: true)
+        posts = FixtureTimeline.unsaidPictures
       case "account-media-server-fails":
         self.init(
           server: FixtureMediaServer(.silent, patience: .seconds(1)), isConnected: true, isOnMobileData: true)

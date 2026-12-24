@@ -287,8 +287,8 @@ struct HomePostBody: View {
 /// else the default until the picture loaded, then the picture's own), cropped into that box. The row's layout, not the
 /// picture cache, sizes it, so a picture evicted or loaded later changes no height; a change of layout is a declared
 /// height change of the row. A tap opens the page in the browser. In mobile data mode a page not read yet waits for a tap
-/// on the card's load button, and a picture not in the cache for a tap on the picture's (R7): siblings of the buttons
-/// that open the page, none nested.
+/// on the card's load button, and a picture not in the cache for a tap on the picture's (R7), through the user's preview
+/// server only those that failed: siblings of the buttons that open the page, none nested.
 private struct HomeLinkCard: View {
   let url: String
   let post: HomePost
@@ -300,8 +300,7 @@ private struct HomeLinkCard: View {
     let layout = HomeTimelineSource.layout(of: post).link ?? .plain
     VStack(alignment: .leading, spacing: 0) {
       if case .large(let aspect, _, _) = layout, let image = post.resolved.linkPreview?.image {
-        HomeLinkPicture(
-          url: image, aspect: aspect, picturesReady: post.resolved.picturesReady, open: open)
+        HomeLinkPicture(url: image, aspect: aspect, post: post, open: open)
       }
       HStack(alignment: .top, spacing: 0) {
         Button(action: open) {
@@ -316,7 +315,7 @@ private struct HomeLinkCard: View {
         if layout == .plain {
           // Reserved in the plain card's every state, so its URL keeps its width whether the button shows or not.
           ZStack(alignment: .top) {
-            if ResolverDisplay.shared.mobileData, !post.resolved.linkRead, HomeTimelineSource.isLoadable(url) {
+            if !post.resolved.linkRead, ResolverDisplay.shared.waitsForTap(page: url) {
               Button {
                 actions.perform(.load(.preview(url)))
               } label: {
@@ -354,46 +353,6 @@ private struct HomeLinkCard: View {
           Text(verbatim: description).font(.footnote).foregroundStyle(.secondary).lineLimit(2)
             .fixedSize(horizontal: false, vertical: true)
         }
-      }
-    }
-  }
-}
-
-/// A link card's picture at the card's width and `aspect` (hundredths), cropped into that box; while it waits for a tap,
-/// a button over it loads it (R7), an overlay, so the box keeps its size.
-private struct HomeLinkPicture: View {
-  let url: String
-  let aspect: Int
-  /// See `HomeAvatarCircle.picturesReady`.
-  let picturesReady: Int
-  let open: () -> Void
-  @Environment(\.timelineRowActions) private var actions
-
-  var body: some View {
-    let display = ResolverDisplay.shared
-    let picture = display.image(url, .preview)
-    Button(action: open) {
-      Rectangle()
-        .fill(Color.gray.opacity(0.2))
-        .aspectRatio(CGFloat(aspect) / 100, contentMode: .fit)
-        .frame(maxWidth: .infinity)
-        .overlay {
-          if let picture { Image(decorative: picture.cgImage, scale: 1).resizable().scaledToFill() }
-        }
-        .clipped()
-        .contentShape(Rectangle())
-    }
-    .buttonStyle(.plain)
-    // The card's lines are the same button for VoiceOver.
-    .accessibilityHidden(true)
-    .overlay {
-      if display.waitsForTap(url, .preview), HomeTimelineSource.isLoadable(url) {
-        Button {
-          actions.perform(.load(.image(url, .preview)))
-        } label: {
-          Label("Load", systemImage: "arrow.down.circle").font(.footnote).lineLimit(1)
-        }
-        .buttonStyle(.bordered)
       }
     }
   }

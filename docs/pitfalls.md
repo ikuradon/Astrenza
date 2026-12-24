@@ -21,8 +21,9 @@ Every change that moves rows goes through the container's batches. The rules (de
   a box except as a declared layout change. Today the names of the people a text mentions (`HomeRowLayout.mentions`:
   text, not a fixed-size image as in the synthetic rows, which could not be a link; the short key stands in until the
   profile is stored), the link card (its page's preview, then its picture's size) and a single picture without `imeta
-  dim` (its picture's first size once loaded, kept with the account, never read from the picture cache) size to what
-  resolves; a picture with `dim`, a video and a grid keep the size the event gives at the first measure, media under a
+  dim` (the first size learned of it: from the user's preview server ahead, else from the picture once loaded; kept with
+  the account, never read from the picture cache) size to what resolves; a picture with `dim`, a video and a grid keep
+  the size the event gives at the first measure, media under a
   content warning stay under its one cover, and a quote card sizes to the note it draws (0002 "Quote cards"): one
   fixed line until the note is stored, then its author line, its text up to six lines, its media and the line of its
   own quote, or under a content warning one fixed line until a tap reveals the note. A repost draws a strip of one
@@ -36,10 +37,12 @@ Every change that moves rows goes through the container's batches. The rules (de
   NIP-05 verdict, a picture, a custom emoji, and a change between the states of a quote's small card or of a repost's
   placeholder (loading, deleted, an unsupported kind, not found, failed, and mobile data mode's load button in the
   slot each reserves) change what a row draws, never its size; a link page and its picture's size change the link
-  card's layout, the size a single picture without `dim` learns from its picture changes its media box's layout, a
+  card's layout, the size learned of a single picture without `dim` changes its media box's layout, a
   reposted note stored or deleted after it showed changes what the repost draws under its strip, and a quoted note
   stored or deleted after it showed, its picture's learned size and a tap's reveal change the quote card's layout,
-  declared. No fetch is made only to learn a size. No resolver job starts while the list moves. A new resolver gets a
+  declared. A blurhash is content and changes no height. Only the user's own preview server is asked for sizes (0010,
+  "Facts ahead"): no picture is fetched only to learn its size, and no other site is asked. No resolver job starts while
+  the list moves. A new resolver gets a
   case in `HomeResolverLayoutTests` (it keeps the height to the pixel, or its layout changes and the timeline declares
   it) and a path in the home workload's scripted resolvers; one that changes height also gets a path in the home
   replay (`HomeReplayPreviews`), so the gate's real-data mode grows real rows.

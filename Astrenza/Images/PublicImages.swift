@@ -59,10 +59,10 @@ final class ResolverDisplay {
   /// The app's picture cache; `nil` (placeholders only) until an account's resolvers run, and for the fixture account.
   @ObservationIgnored var images: ImageCache?
   /// Mobile data mode (R7): a link card's page waits for a tap on the card, and every picture shows only what the cache
-  /// holds until a tap on its box (the avatar, the media box), unless the account's picture server hands it over. A
+  /// holds until a tap on its box (the avatar, the media box), unless the account's preview server hands them over. A
   /// tap's load goes to the row's list (`TimelineRowActions`).
   var network = ResolveNetwork(mobileData: false)
-  /// Setting it is a network without a picture server.
+  /// Setting it is a network without a preview server.
   var mobileData: Bool {
     get { network.mobileData }
     set { network = ResolveNetwork(mobileData: newValue) }
@@ -76,8 +76,10 @@ final class ResolverDisplay {
     let use: ImageUse
   }
 
-  /// The pictures that could not be loaded, the avatars that wait for a tap, and the people a relay has no profile of.
+  /// The pictures that could not be loaded, the linked pages that could not be read, the avatars that wait for a tap, and
+  /// the people a relay has no profile of.
   private var failed: Set<Picture> = []
+  private var unread: Set<String> = []
   private var held: Set<String> = []
   private var unknown: Set<PublicKey> = []
 
@@ -88,6 +90,11 @@ final class ResolverDisplay {
   func waitsForTap(_ url: String, _ use: ImageUse) -> Bool {
     guard mobileData, image(url, use) == nil else { return false }
     return picturesWait || failed.contains(Picture(url: url, use: use))
+  }
+
+  /// Whether only a tap brings what a linked page says of itself: as for a picture.
+  func waitsForTap(page url: String) -> Bool {
+    mobileData && (picturesWait || unread.contains(url)) && HomeTimelineSource.isLoadable(url)
   }
 
   /// Whether somebody's planet stands for a picture that is not there: they have none, or it did not come. Not while it
@@ -104,6 +111,11 @@ final class ResolverDisplay {
     let (fails, holds) = (outcome == .failed || outcome == .refused, outcome == .notCached)
     if failed.contains(picture) != fails { failed.formSymmetricDifference([picture]) }
     if use == .avatar, held.contains(url) != holds { held.formSymmetricDifference([url]) }
+  }
+
+  /// A linked page was read, or could not be. It may be later.
+  func ended(page url: String, _ outcome: LinkPreviewLoader.Outcome) {
+    if unread.contains(url) != (outcome == .failed) { unread.formSymmetricDifference([url]) }
   }
 
   /// Profiles were looked up. One not found may be found later, and one nobody answered about stays as it was.
@@ -128,6 +140,13 @@ extension ImageCache {
   /// How every load ended, for the rows.
   static let tellDisplay: @Sendable (String, ImageUse, Outcome) -> Void = { url, use, outcome in
     Task { @MainActor in ResolverDisplay.shared.ended(url, use, outcome) }
+  }
+}
+
+extension LinkPreviewLoader {
+  /// How every linked page ended, for the rows.
+  static let tellDisplay: @Sendable (String, Outcome) -> Void = { url, outcome in
+    Task { @MainActor in ResolverDisplay.shared.ended(page: url, outcome) }
   }
 }
 

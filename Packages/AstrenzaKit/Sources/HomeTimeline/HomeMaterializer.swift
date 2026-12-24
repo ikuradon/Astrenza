@@ -105,8 +105,8 @@ public struct HomeMaterializer: Sendable {
   /// Resolver results kept for later posts (`HomeResolved.swift`): the last verdict on each author's address, the pages.
   var nip05Verdicts: [PublicKey: (address: NIP05Address, verdict: NIP05Verdict)] = [:]
   var previews: [String: LinkPreview?] = [:]
-  /// The sizes of pictures as they loaded (link preview and media pictures), by picture URL, kept like the pages.
-  var pictureSizes: [String: PictureSize] = [:]
+  /// What is known of pictures (link preview and media pictures), by picture URL, kept like the pages.
+  var pictures: [String: PictureFacts] = [:]
   /// Authors of stored deletion requests, by the id they name.
   var deletions: [EventID: Set<PublicKey>] = [:]
   var removed: Set<EventID> = []

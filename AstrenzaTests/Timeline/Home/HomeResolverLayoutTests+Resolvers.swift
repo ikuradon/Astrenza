@@ -84,8 +84,19 @@ extension HomeResolverLayoutTests {
     case "emoji": return [.image(blob, .emoji), .image(wave, .emoji)]
     case "media", "media in mobile data after a tap": return media
     case "media size learned": return sizes
+    case "facts ahead": return [.facts(facts)]
     default: return linkResults(resolver)
     }
+  }
+
+  /// What the user's preview server says of the pictures before they load.
+  private static var facts: [String: PictureFacts] {
+    let blurhash = Blurhash("LEHV6nWB2yk8pyo0adR*.7kCMdnj")
+    let known = mediaSizes.enumerated().map { index, size in
+      ("https://media.example.com/\(index).jpg", pictureSize(width: size.0, height: size.1))
+    }
+    return Dictionary(uniqueKeysWithValues: known + [(pageImage, pictureSize(width: 4_000, height: 30))])
+      .mapValues { PictureFacts(size: $0, blurhash: blurhash) }
   }
 
   /// The link resolvers' results: the page, then its picture's size and the picture.

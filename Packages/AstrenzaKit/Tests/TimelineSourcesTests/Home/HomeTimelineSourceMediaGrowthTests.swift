@@ -88,6 +88,26 @@ struct HomeTimelineSourceMediaGrowthTests {
     }
   }
 
+  /// What the preview server said ahead enters like a loaded picture's size: declared, once, and a grid's blurhashes
+  /// change no height.
+  @Test func aSizeKnownAheadIsDeclaredAndThePictureThenChangesNothing() {
+    let second = "https://media.example.com/b.jpg"
+    let post = Fix.event(alice, 100, content: photo)
+    let grid = Fix.event(bob, 80, content: "\(photo) \(second)")
+    let (source, recorder) = makeSource([post, grid])
+    let facts = PictureFacts(size: size(1600, 900), blurhash: Blurhash("LEHV6nWB2yk8pyo0adR*.7kCMdnj"))
+    source.receive(resolved: [.facts([photo: facts, second: facts])])
+    recorder.tick(source)
+    #expect(recorder.batches.last?.heightChanges.keys.sorted() == ids([post]))
+    #expect(recorder.batches.last?.updatedIDs.contains(ids([grid])[0]) == true)
+    #expect(mediaLayout(source, post) == .single(aspect: 178))
+    let known = recorder.batches.count
+    source.receive(resolved: [.pictureSize(photo, size(1601, 900)), .image(photo, .media)])
+    recorder.tick(source)
+    #expect(recorder.batches.dropFirst(known).allSatisfy { $0.heightChanges.isEmpty })
+    #expect(mediaLayout(source, post) == .single(aspect: 178))
+  }
+
   /// A media growth that resolves during a momentum waits, with everything its post gets meanwhile, and applies,
   /// declared, in the batch that ends the momentum, with the held top insert. The `mediaGrowthIgnoresHold` mutant
   /// applies it at once, while the list decelerates.

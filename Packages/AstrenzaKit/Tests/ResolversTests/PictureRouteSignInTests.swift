@@ -9,7 +9,7 @@ import Testing
 
 @testable import Resolvers
 
-/// The sign-in with a picture server (docs/decisions/0010).
+/// The sign-in with a preview server (docs/decisions/0010).
 @Suite(.hangCap)
 struct PictureRouteSignInTests {
   static func address(_ text: String = FakeMediaServer.address) throws -> MediaServerAddress {
@@ -93,7 +93,7 @@ struct PictureRouteSignInTests {
     #expect(world.sites.asked.isEmpty)
   }
 
-  /// What is no picture server is not taken, and a working one stays.
+  /// What is no preview server is not taken, and a working one stays.
   @Test func anAddressThatIsNoPictureServerChangesNothing() async throws {
     let world = try MediaWorld()
     world.server.set { $0.mood = .replaced }

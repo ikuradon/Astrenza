@@ -3,8 +3,9 @@ import NostrKit
 import Resolvers
 import SwiftUI
 
-/// "Picture server" in the settings (docs/spec.md, "Picture server"): the server small copies of all pictures come from,
-/// for an account that only reads too. No server is suggested, since whoever runs one sees what this phone looks at.
+/// "Preview server" in the settings (docs/spec.md, "Preview server"): the server small copies of all pictures and the
+/// link previews come from, for an account that only reads too. No server is suggested, since whoever runs one sees what
+/// this phone looks at.
 struct MediaServerView: View {
   let model: MediaServerModel
 
@@ -14,12 +15,13 @@ struct MediaServerView: View {
         MediaServerSection(model: model, server: server)
         if let person = model.notLetIn { MediaServerAccessSection(model: model, person: person) }
         MediaServerLoadingSections(model: model)
+        if let usage = model.usage { MediaServerUsageSections(usage: usage) }
         DisconnectMediaServerSection(model: model)
       } else {
         ConnectMediaServerSection(model: model)
       }
     }
-    .navigationTitle("Picture server")
+    .navigationTitle("Preview server")
     .navigationBarTitleDisplayMode(.inline)
     .signerBanner(model.writer.remote)
     .task { await model.ask() }
@@ -35,7 +37,7 @@ struct MediaServerLink: View {
       MediaServerView(model: model)
     } label: {
       VStack(alignment: .leading, spacing: 2) {
-        Text("Picture server")
+        Text("Preview server")
         if let trouble = model.trouble {
           Text(trouble.line).font(.caption).foregroundStyle(.secondary)
             .accessibilityIdentifier("settings.mediaServer.trouble")
@@ -83,8 +85,8 @@ private struct ConnectMediaServerSection: View {
       VStack(alignment: .leading, spacing: 8) {
         Text(
           """
-          A picture server hands this phone small copies of the pictures in your lists. They load faster, use less \
-          data, and come on mobile data without a tap.
+          A preview server hands this phone small pictures and link previews for your lists. They load faster, use \
+          less data, and come on mobile data without a tap.
           """)
         Text("Somebody you trust runs it, or you do: Astrenza suggests none. \(MediaServerPrivacy.sentence)")
       }
@@ -100,7 +102,7 @@ private struct ConnectMediaServerSection: View {
 
 private enum MediaServerPrivacy {
   static let sentence = String(
-    localized: "Whoever runs the server can see which pictures this phone asks for, and when.")
+    localized: "Whoever runs the server can see which pictures and links this phone asks for, and when.")
 }
 
 private struct MediaServerProblem: View {
@@ -134,12 +136,12 @@ private struct MediaServerSection: View {
         .accessibilityIdentifier("mediaServer.person")
         if status.isAllowed {
           if let trouble = model.trouble, trouble == .fails {
-            // It answers this page, and hands over no pictures.
+            // It answers this page, and hands over nothing else.
             Label(String(localized: trouble.line), systemImage: "exclamationmark.triangle")
               .accessibilityElement(children: .combine)
               .accessibilityIdentifier("mediaServer.said")
           } else {
-            LabeledContent("Pictures") { Text("Come through it") }
+            LabeledContent("Pictures and link previews") { Text("Come through it") }
               .accessibilityIdentifier("mediaServer.allowed")
           }
           if let until = status.until {
@@ -292,8 +294,8 @@ private struct MediaServerLoadingSections: View {
     } footer: {
       Text(
         """
-        By itself on Wi-Fi only. On mobile data a picture that failed shows Load. The site then sees this phone's \
-        IP address.
+        By itself on Wi-Fi only. On mobile data a picture or link that failed has a button to load it. The site then \
+        sees this phone's IP address.
         """)
     }
   }
@@ -313,14 +315,12 @@ private struct MediaServerLoadingSections: View {
   private var result: String? {
     switch model.weight {
     case .known(let copy, let original):
-      String(localized: "\(Self.size(copy)) instead of \(Self.size(original))")
+      String(localized: "\(MediaServerUsageSections.size(copy)) instead of \(MediaServerUsageSections.size(original))")
     case .noPicture: String(localized: "This device has no post with a picture yet.")
     case .notHandedOver: String(localized: "The server handed over none of the newest pictures. Try again later.")
     case .asking, nil: nil
     }
   }
-
-  static func size(_ bytes: Int) -> String { bytes.formatted(.byteCount(style: .file)) }
 }
 
 extension MediaServerStrength {
@@ -343,11 +343,14 @@ private struct DisconnectMediaServerSection: View {
     Section {
       Button("Disconnect", role: .destructive) { asks = true }
         .accessibilityIdentifier("mediaServer.disconnect")
-        .confirmationDialog("Disconnect the picture server?", isPresented: $asks, titleVisibility: .visible) {
+        .confirmationDialog("Disconnect the preview server?", isPresented: $asks, titleVisibility: .visible) {
           Button("Disconnect", role: .destructive) { model.disconnect() }
         } message: {
           Text(
-            "Your sign-in and this phone's key for it are deleted from this device. Pictures then load from their own sites."
+            """
+            Your sign-in and this phone's key for it are deleted from this device. Pictures and link previews then \
+            load from their own sites.
+            """
           )
         }
       MediaServerProblem(model: model)
