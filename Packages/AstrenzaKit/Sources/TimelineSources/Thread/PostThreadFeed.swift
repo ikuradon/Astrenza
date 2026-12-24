@@ -19,8 +19,6 @@ public struct PostThreadRead: Sendable {
   public let muted: HomeMuteVerdict
   /// Every note read, also those with no place yet, and the start: a new note that names one may belong here.
   let known: Set<EventID>
-  /// Whom the rows name beside the posts' authors (`PostThread.Entry.answers`).
-  let named: [PublicKey]
   let authors: Set<PublicKey>
 }
 
@@ -59,14 +57,11 @@ public actor PostThreadFeed {
 
     reads += 1
     let listed = (thread.parents + [thread.opened] + thread.replies).compactMap { notes[$0.id] }
-    var context = try HomeStoreReads.context(for: listed.sorted(by: Event.listedBefore), in: store) { _ in false }
-    let telling = [thread.opened] + thread.replies.filter(\.saysWhom)
-    let answered = Set(telling.compactMap(\.answers?.author)).subtracting(listed.map(\.pubkey)).sorted()
-    if !answered.isEmpty { context += try store.events(matching: Filter(authors: answered, kinds: [0])) }
+    let context = try HomeStoreReads.context(for: listed.sorted(by: Event.listedBefore), in: store) { _ in false }
     return PostThreadRead(
       number: reads, thread: thread, notes: Dictionary(uniqueKeysWithValues: listed.map { ($0.id, $0) }),
       context: context, muted: mutes.verdict(on: listed + context),
-      known: Set(notes.events.keys).union([opened, start].compactMap(\.self)), named: answered,
+      known: Set(notes.events.keys).union([opened, start].compactMap(\.self)),
       authors: Set(notes.events.values.map(\.pubkey)))
   }
 

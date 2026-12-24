@@ -36,11 +36,14 @@ public struct ConversationNotes: Sendable {
     }
   }
 
-  /// The author the tags of `id` give the note it answers. Without one in the `e` tag: a note with one `p` tag answers
-  /// that person.
+  /// The author the tags of `id` give the note it answers.
   func author(namedFor place: Place, by id: EventID) -> PublicKey? {
-    if let author = place.parent.author { return author }
-    let named = events[id]?.tags.filter { $0.name == "p" } ?? []
+    place.parent.author ?? events[id].flatMap(Self.onlyPerson)
+  }
+
+  /// Whom a note without an author in its `e` tag answers: the person of its one `p` tag.
+  static func onlyPerson(named event: Event) -> PublicKey? {
+    let named = event.tags.filter { $0.name == "p" }
     return named.count == 1 ? named.first?.value.flatMap(PublicKey.init(hex:)) : nil
   }
 }

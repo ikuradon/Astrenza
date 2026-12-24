@@ -19,7 +19,7 @@ struct PostThreadRowView: View {
         .accessibilityIdentifier("post.parent")
     case .opened(let place, let isReply):
       if let post = place.post {
-        PostDetailOpenedPost(post: post, answers: place.answers, isReply: isReply)
+        PostDetailOpenedPost(post: post, isReply: isReply)
       } else {
         PostPlaceRow(place: place)
           .background(alignment: .topLeading) {
@@ -48,7 +48,7 @@ private struct PostPlaceRow: View {
     Group {
       if let post = place.post {
         HomePostRowContent(post: post)
-          .environment(\.replyingTo, place.answers.map { ReplyingTo(whom: $0, action: .open(place.entry.answers?.id)) })
+          .environment(\.replyingTo, place.entry.saysWhom ? .opens : .hidden)
       } else {
         PostMissingRow(missing: place.entry.missing ?? .loading)
       }

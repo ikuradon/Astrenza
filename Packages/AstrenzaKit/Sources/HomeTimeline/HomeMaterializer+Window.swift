@@ -143,14 +143,17 @@ extension HomeMaterializer {
     return post.id
   }
 
-  /// Parks a post of the part a read of it runs for, with the notes of its batch its cards can show.
+  /// Parks a post of the part a read of it runs for, with the notes of its batch its cards and its reply line can show.
   private mutating func park(_ event: Event, batch: [EventID: Event], in part: HomeWindowPart) {
     guard var read = shape.read(of: part) else { return }
     var notes: [EventID: Event] = [:]
-    if let card = HomePost(event: event)?.card?.id, let note = batch[card] {
+    func take(_ post: HomePost?) -> Event? {
+      if let parent = post?.answered?.id { notes[parent] = batch[parent] }
+      guard let card = post?.card?.id, let note = batch[card] else { return nil }
       notes[card] = note
-      if let quoted = HomePost(event: note)?.card?.id, let quote = batch[quoted] { notes[quoted] = quote }
+      return note
     }
+    if let note = take(HomePost(event: event)) { _ = take(HomePost(event: note)) }
     read.parked[event.id] = HomePartRead.Parked(event: event, notes: notes)
     shape.setRead(read, of: part)
   }

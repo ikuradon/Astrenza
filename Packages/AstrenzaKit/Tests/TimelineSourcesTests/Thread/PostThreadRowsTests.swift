@@ -146,7 +146,7 @@ struct PostThreadRowsTests {
     let second = note(400, to: first, root: opened)
     let detail = try await Detail(
       opened, [first, between, second, Self.bob.sign(createdAt: 10, kind: 0, content: #"{"name":"Bob"}"#)])
-    let answers = detail.rows.rowIDs.compactMap { detail.rows.row($0)?.threadRow?.place?.answers }
-    #expect(answers == [.init(author: Self.bob.publicKey, name: "Bob")])
+    let places = detail.rows.rowIDs.compactMap { detail.rows.row($0)?.threadRow?.place }
+    #expect(places.filter(\.entry.saysWhom).map(\.post?.answered?.name) == ["Bob"])
   }
 }

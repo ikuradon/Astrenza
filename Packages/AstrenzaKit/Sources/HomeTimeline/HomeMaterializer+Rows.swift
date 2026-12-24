@@ -23,9 +23,6 @@ extension HomeMaterializer {
     return post
   }
 
-  /// The name of a person whose profile is stored.
-  public func name(of person: PublicKey) -> String? { profiles[person]?.profile.mentionName }
-
   // MARK: Reveal
 
   /// The user tapped what stands for row `id`'s post: the line of a collapsed or folded post, or the content warning of
@@ -77,6 +74,7 @@ extension HomeMaterializer {
         for postID in waitingCards[id] ?? [] {
           let updated = posts[postID]?.updatingShown { post in
             if post.card?.id == id { post.card?.state = state }
+            if post.answered?.id == id { post.answered?.card.state = state }
           }
           if updated == true { changed.insert(postID) }
         }

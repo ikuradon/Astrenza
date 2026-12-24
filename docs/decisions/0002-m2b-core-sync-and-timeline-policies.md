@@ -527,6 +527,8 @@ Also adopted for the timeline: resolves (profiles, quotes, emoji), not only meas
     - the avatar (40 pt) and the name line (22 pt), which a stored profile later changes in text and colour only;
     - a repost's strip, one line (the reposter's small avatar and name, "reposted" and the repost's time), and its
       placeholder while it draws no note (see "Reposts");
+    - the two lines of a reply above its text (18 pt each), whom and what it answers: its tags say that they are there,
+      and the post answered, which may come later, changes only what they say (`HomeAnswered`);
     - the content-warning cover;
     - the media boxes (`HomeMediaView`), but a single picture without `dim` (below), in the column beside the avatar:
       - a single picture at the aspect of its `dim`, clamped to 0.57:1 through 3:1 and cropped past them (a taller one

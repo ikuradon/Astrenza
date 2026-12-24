@@ -108,23 +108,23 @@ extension HomeMedia {
 
 extension HomePost {
   /// The pictures a tap on the avatar's load button asks for in mobile data mode (R7): the avatar and the name's emoji,
-  /// and the emoji of the text the row draws (none under a content warning's cover), each once. The text has no button
+  /// and the emoji of the texts the row draws (none under a content warning's cover), each once. The text has no button
   /// of its own, so the avatar's loads it too. None: the avatar offers no button. A repost's are the reposter's (its
   /// strip's button); the post it draws has its own.
   public func waitingForAvatarTap(ready: (String, ImageUse) -> Bool, loadable: (String) -> Bool) -> [ResolveJob] {
     var jobs = profile?.waitingForTap(ready: ready, loadable: loadable) ?? []
     if case .repost = body { return jobs }
     if let url = activityEmojiURL, loadable(url), !ready(url, .emoji) { jobs.append(.image(url, .emoji)) }
-    guard !isCovered else { return jobs }
-    for job in HomeEmojiText.waitingForTap(text, emoji: emoji, ready: ready, loadable: loadable)
-    where !jobs.contains(job) {
-      jobs.append(job)
+    // The reply line has no button of its own either.
+    for text in [self, answered?.card.post].compactMap(\.self) where !text.isCovered {
+      for job in HomeEmojiText.waitingForTap(text.text, emoji: text.emoji, ready: ready, loadable: loadable)
+      where !jobs.contains(job) { jobs.append(job) }
     }
     return jobs
   }
 
   /// The resolver jobs the row still needs, in the order the row shows their parts: the author's profile, the badge,
-  /// the avatar, the name's and the text's emoji, the media pictures (a single one without `imeta dim` also when ready,
+  /// the avatar, the name's emoji, what a reply's line needs (also above a content warning's cover), the text's emoji, the media pictures (a single one without `imeta dim` also when ready,
   /// while its box knows no size for it), the link's preview and its picture (also when ready, while the card knows no
   /// size for it), the quote card's note or the jobs of the note it draws (none of the body's under a content warning).
   /// A repost's: its strip's (the reposter's profile, avatar and name emoji; the strip has no badge), then the jobs of
@@ -144,8 +144,9 @@ extension HomePost {
     if case .activity = body { return activityJobs(wanted) }
     var jobs = profileJobs(wanted, badge: true)
     // A post under a content warning draws only the cover: no text, media or link card to fill.
+    let ownBody = isCovered ? [] : bodyJobs(wanted, loadable: loadable)
+    jobs += answeredJobs(wanted).filter { !jobs.contains($0) && !ownBody.contains($0) } + ownBody
     guard !isCovered else { return jobs }
-    jobs += bodyJobs(wanted, loadable: loadable)
     if let link, !resolved.linkRead {
       if loadable(link) { jobs.append(.preview(link)) }
     } else if let preview = resolved.linkPreview, let image = preview.image, loadable(image),

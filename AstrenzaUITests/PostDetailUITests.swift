@@ -128,7 +128,8 @@ final class PostDetailUITests: XCTestCase {
     let detail = app.descendants(matching: .any)["post.detail"]
     XCTAssertTrue(detail.waitForExistence(timeout: 10), "no post opened")
     // The opened post names whom it answers.
-    XCTAssertTrue(app.buttons["Replying to Example Guest 125"].waitForExistence(timeout: 5))
+    let answered = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Replying to Example Guest 125'"))
+    XCTAssertTrue(answered.firstMatch.waitForExistence(timeout: 5))
     let again = app.buttons["post.end"]
     for step in 0..<12 where !(again.exists && again.isHittable) {
       attach(app, "\(name)-\(step)")

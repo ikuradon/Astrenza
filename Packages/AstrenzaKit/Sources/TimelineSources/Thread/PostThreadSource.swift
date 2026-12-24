@@ -12,7 +12,7 @@ public final class PostThreadSource: PostRowsSource {
   public private(set) var thread: PostThread?
   @ObservationIgnored private var read: PostThreadRead?
   @ObservationIgnored private var lookups: [EventID: PostThread.Missing] = [:]
-  /// The people drawn, the authors and those a text names: a newer profile of one changes a row.
+  /// The people drawn, the authors and those a text or a reply line names: a newer profile of one changes a row.
   @ObservationIgnored private var people: Set<PublicKey> = []
 
   override func prepare(_ materializer: inout HomeMaterializer) {
@@ -26,14 +26,6 @@ public final class PostThreadSource: PostRowsSource {
 
   /// The author of a listed note that is stored.
   public func author(of id: EventID) -> PublicKey? { read?.notes[id]?.pubkey }
-
-  /// The name of a person whose profile is stored.
-  func name(of person: PublicKey) -> String? { materializer.name(of: person) }
-
-  /// The profiles of those the opened post and the replies say they answer.
-  override var otherJobs: [ResolveJob] {
-    (read?.named ?? []).filter { materializer.name(of: $0) == nil }.map(ResolveJob.profile)
-  }
 
   /// The author of the opened post, once it is stored: who the replies are written to.
   public var openedAuthor: PublicKey? { (thread?.opened.id).flatMap(author) }
@@ -67,8 +59,11 @@ public final class PostThreadSource: PostRowsSource {
     _ = materializer.judged(read.muted.ids, among: Set((events + read.context).map(\.id))) { drawn.post($0) }
     _ = materializer.ingest(events, context: read.context, muted: read.muted.ids)
     let posts = read.notes.keys.compactMap(materializer.post)
-    let named = posts.flatMap { $0.mentions + ($0.quotedPost?.mentions ?? []) }
-    people = Set(read.notes.values.map(\.pubkey) + read.context.map(\.pubkey) + read.named + named)
+    let named = posts.flatMap { post in
+      [post, post.quotedPost, post.answered?.card.post].compactMap(\.self).flatMap(\.mentions)
+        + [post.answered?.author].compactMap(\.self)
+    }
+    people = Set(read.notes.values.map(\.pubkey) + read.context.map(\.pubkey) + named)
     arrange()
     windowChanged()
   }

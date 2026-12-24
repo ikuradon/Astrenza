@@ -74,10 +74,11 @@ extension Character {
 extension HomePost {
   /// The row of `event`; with `showsActivity` a reaction (kind 7), a repost (kind 6) or a zap (kind 9735) is one about
   /// the account's post (`Body.activity`), and without it as Home draws it. With it no relay the event names is a hint for the note in its
-  /// card: anybody can write to the account, and would choose where the app connects.
+  /// card or the one it answers: anybody can write to the account, and would choose where the app connects.
   public init?(event: Event, showsActivity: Bool) {
     guard showsActivity, [6, 7, ZapReceipt.kind].contains(event.kind) else {
       self.init(event: event)
+      if showsActivity { answered = answered?.withoutNamedRelays }
       if showsActivity, let card {
         let hints = NoteHints(author: card.hints.author, referencing: card.hints.referencing)
         self.card = HomeCardNote(id: card.id, hints: hints, state: card.state)

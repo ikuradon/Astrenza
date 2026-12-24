@@ -111,22 +111,19 @@ public final class PostThreadRows: TimelineSource {
     for (index, parent) in parents.enumerated() {
       list.append((HomeTimelineSource.rowID(parent.id), .parent(place(parent), continues: collapses || index > 0)))
     }
-    let opened = place(thread.opened, saysWhom: true)
+    let opened = place(thread.opened)
     list.append((HomeTimelineSource.rowID(thread.opened.id), .opened(opened, isReply: !thread.parents.isEmpty)))
     let isEmpty = thread.replies.isEmpty
     list.append((Self.repliesID, .replies(.init(status: status, isEmpty: isEmpty, satoshis: satoshis))))
     for reply in thread.replies {
-      list.append((HomeTimelineSource.rowID(reply.id), .reply(place(reply, saysWhom: reply.saysWhom))))
+      list.append((HomeTimelineSource.rowID(reply.id), .reply(place(reply))))
     }
     list.append((Self.endID, .end(status, isEmpty: isEmpty)))
     return list
   }
 
-  private func place(_ entry: PostThread.Entry, saysWhom: Bool = false) -> PostThreadPlace {
-    let answers = saysWhom ? entry.answers : nil
-    return PostThreadPlace(
-      entry: entry, post: entry.missing == nil ? source.post(entry.id) : nil,
-      answers: answers.map { .init(author: $0.author, name: $0.author.flatMap(source.name)) })
+  private func place(_ entry: PostThread.Entry) -> PostThreadPlace {
+    PostThreadPlace(entry: entry, post: entry.missing == nil ? source.post(entry.id) : nil)
   }
 
   /// Everything that changed, as one batch.

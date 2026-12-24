@@ -114,13 +114,15 @@ extension HomeTimelineSource {
       unknownPictures: HomeResolveWindow.unknownPictures(of: shown + near, in: jobs))
   }
 
-  /// Where the notes of the cards without one may be found (decision 0002, "Resolvers", by-id reads): each card's
-  /// hints (a repost's target's quote card too), merged across the rows that reference the same note, in the rows'
+  /// Where the notes of the cards and the reply lines without one may be found (decision 0002, "Resolvers", by-id
+  /// reads): each one's hints (a repost's target's too), merged across the rows that reference the same note, in the rows'
   /// order. The lookup jobs are keyed by id only, so the hints go beside them.
   nonisolated static func noteHints(of posts: [HomePost]) -> [EventID: NoteHints] {
     var hints: [EventID: NoteHints] = [:]
     for post in posts {
-      for card in [post.card, post.repostedPost?.card].compactMap(\.self) where card.note == nil {
+      let shown = post.repostedPost
+      for card in [post.answered?.card, post.card, shown?.answered?.card, shown?.card].compactMap(\.self)
+      where card.note == nil {
         hints[card.id] = hints[card.id].map { $0.merged(with: card.hints) } ?? card.hints
       }
     }

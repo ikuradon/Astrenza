@@ -49,23 +49,11 @@ public enum PostThreadRow: Hashable, Sendable {
 public struct PostThreadPlace: Hashable, Sendable {
   public let entry: PostThread.Entry
   public let post: HomePost?
-  /// Whom the post answers, where the row says it.
-  public let answers: Whom?
 
-  /// `author` is `nil` when nothing says who wrote the post answered, `name` while no profile of theirs is stored.
-  public struct Whom: Hashable, Sendable {
-    public let author: PublicKey?
-    public let name: String?
-
-    public init(author: PublicKey?, name: String?) { (self.author, self.name) = (author, name) }
-  }
-
-  public init(entry: PostThread.Entry, post: HomePost?, answers: Whom? = nil) {
-    (self.entry, self.post, self.answers) = (entry, post, answers)
-  }
+  public init(entry: PostThread.Entry, post: HomePost?) { (self.entry, self.post) = (entry, post) }
 
   func keepsHeight(as next: PostThreadPlace) -> Bool {
-    guard entry.depth == next.entry.depth, (answers == nil) == (next.answers == nil) else { return false }
+    guard entry.depth == next.entry.depth, entry.saysWhom == next.entry.saysWhom else { return false }
     switch (post, next.post) {
     case (nil, nil): return entry.missing == next.entry.missing
     case (let old?, let new?): return HomeTimelineSource.layout(of: old) == HomeTimelineSource.layout(of: new)

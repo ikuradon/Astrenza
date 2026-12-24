@@ -73,6 +73,19 @@ struct HomeQuoteSourceTests {
     }
   }
 
+  /// What a reply answers has two lines of its own from the start: they fill without a change of the row's height.
+  @Test func thePostAReplyAnswersArrivesWithoutAHeightChange() {
+    let parent = Fix.event(carol, 50, content: "the post answered")
+    let reply = Fix.event(alice, 100, tags: [["e", parent.id.hex, "", "reply"]], content: "yes")
+    let (source, recorder) = makeSource([reply, Fix.event(bob, 90)])
+    let before = recorder.batches.count
+    source.receive([parent])
+    recorder.tick(source)
+    let batch = since(before, recorder).first
+    #expect(batch?.updatedIDs == Set(ids([reply])) && batch?.heightChanges.isEmpty == true)
+    #expect(source.materializer.post(reply.id)?.answered?.card.post?.text == "the post answered")
+  }
+
   /// A lookup that ends without the note ("not found", then "failed" for another) keeps the small card: its line
   /// changes, its height does not.
   @Test func aNoteNotFoundOrFailedDeclaresNothing() {

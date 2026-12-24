@@ -220,26 +220,28 @@ enum HomeStoreReads {
   /// author's profile (a newer one comes in a batch of its own). It reads the stored notes their cards show (a quote's,
   /// a repost's target; any kind, since a quote card shows another kind as unsupported), and one level down the notes
   /// the quote cards of the reposts' targets show (a repost draws its target as a full post, quote card included), the
-  /// stored deletions naming any of those posts or notes (kind 5 is kept forever, also for a note stored or evicted long
-  /// ago), and the stored profiles not known yet of their authors, the cards' notes' authors and the people their texts
-  /// mention. `activity`: the reactions and reposts among them are rows of their own (Mentions).
+  /// notes the replies among all of these answer, the stored deletions naming any of them (kind 5 is kept forever, also
+  /// for a note stored or evicted long ago), and the stored profiles not known yet of their authors and the people their
+  /// texts mention. `activity`: the reactions and reposts among them are rows of their own (Mentions).
   static func context(
     for events: [Event], in store: any EventStore, activity: Bool = false, hasProfile: (PublicKey) -> Bool
   ) throws -> [Event] {
     let posts = events.compactMap { HomePost(event: $0, showsActivity: activity) }
     guard !posts.isEmpty else { return [] }
-    let cardIDs = Set(posts.compactMap(\.card?.id))
+    let notes = { (posts: [HomePost]) in Set(posts.flatMap { [$0.card?.id, $0.answered?.id].compactMap(\.self) }) }
+    let cardIDs = notes(posts)
     let targets = cardIDs.isEmpty ? [] : try store.events(matching: Filter(ids: cardIDs.sorted()))
     let repostTargets = Set(posts.compactMap(\.repostTarget))
     let drawnTargets = targets.filter { $0.kind == 1 }.compactMap(HomePost.init(event:))
-    let quotedIDs = Set(drawnTargets.filter { repostTargets.contains($0.id) }.compactMap(\.card?.id))
-      .subtracting(cardIDs)
+    let reposted = drawnTargets.filter { repostTargets.contains($0.id) }
+    let quotedIDs = notes(reposted).subtracting(cardIDs)
     let quoted = quotedIDs.isEmpty ? [] : try store.events(matching: Filter(ids: quotedIDs.sorted()))
     let drawnQuotes = quoted.filter { $0.kind == 1 }.compactMap(HomePost.init(event:))
     let named = Set(posts.map(\.id)).union(cardIDs).union(quotedIDs).map(\.hex).sorted()
     let deletions = try store.events(matching: Filter(kinds: [5], tagValues: ["e": named]))
     let mentioned = (posts + drawnTargets + drawnQuotes).flatMap(\.mentions)
-    let people = Set(posts.map(\.author) + targets.map(\.pubkey) + quoted.map(\.pubkey) + mentioned)
+    let answered = (posts + reposted).compactMap(\.answered?.author)
+    let people = Set(posts.map(\.author) + targets.map(\.pubkey) + quoted.map(\.pubkey) + mentioned + answered)
       .filter { !hasProfile($0) }.sorted()
     let profiles = people.isEmpty ? [] : try store.events(matching: Filter(authors: people, kinds: [0]))
     return deletions + profiles + quoted + targets

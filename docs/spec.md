@@ -71,6 +71,8 @@ row without a post to show (someone who only replies, on "Posts") the last row w
 
 - Avatar, name and time on one line, then the text, media, link card and quote, then the action buttons (reply, repost,
   react, zap, share; see "Writing" and "Zaps").
+- **A reply says whom and what it answers**: above its text stand "Replying to" with the name and one line of that post,
+  in every list. A tap opens the post answered.
 - Text longer than 10 lines folds at 10 with "Read more". A tap on the text or on "Read more" opens the post's detail;
   nothing expands in the list.
 - The avatar and the name open the profile. A picture opens full screen, sharp: as the list shows it at once, then with
@@ -105,6 +107,12 @@ articles (`naddr`) are short text without a tap. A revealed content warning stay
 tap on an empty place of a post opens its detail too, which is how a picture without a text gets there, and one on an
 empty place of a quote card the quoted post's.
 
+The two lines of a reply have their place from the start and one height whatever they say. A post answered that the
+device lacks is looked for by its id, as a quoted one is, and its line says meanwhile that it loads, or why it cannot be
+shown. Of a post without words it says what it is ("Picture"), of one with a content warning only that, and a muted
+person's shows neither the words nor the name. A repost shows the lines of the reply it reposts. In a quote card they
+are not there.
+
 The text a planet is drawn from is the public key in hexadecimal digits, in lower case: stellarid takes any text and
 says nothing about keys. The avatar is the middle of its picture, the planet and a rim of the sky around it, since moons
 and rings are lost at this size. The colour also stands while the profile is on its way, and gives way to the planet
@@ -137,7 +145,7 @@ server sends it on to is not checked as for a picture; the app sends no cookies 
   collapse into "N earlier posts", which a tap opens.
 - Below it, every reply, oldest first, with replies to replies under the one they answer, and what it got in zaps. Lines
   lead from a post to the answers to it. Where the row above a reply is not the post it answers, the reply says
-  "Replying to" and the name.
+  whom and what it answers, as in a list.
 - What the device has shows at once; the relays fill in the rest. The opened post does not move meanwhile, whatever
   arrives above or below it.
 - A post that is missing between two others has a place there, with the answers to it below, and is looked for by its id.

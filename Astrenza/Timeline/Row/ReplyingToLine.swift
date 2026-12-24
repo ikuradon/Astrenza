@@ -3,47 +3,49 @@ import NostrKit
 import SwiftUI
 import TimelineSources
 
-/// Whom the post of a row answers, set where the row's place does not say it, and what a tap on that does.
-struct ReplyingTo {
-  enum Action: Hashable {
-    /// Opens the post answered.
-    case open(EventID?)
-    /// Goes up to it: it stands above the opened post.
-    case showParent
-  }
-
-  let whom: PostThreadPlace.Whom
-  let action: Action
+/// How the rows of a list say what a reply answers.
+enum ReplyingTo {
+  /// A tap opens the post answered.
+  case opens
+  /// The post answered stands above, and a tap goes up to it.
+  case goesUp
+  /// The row's place says it already.
+  case hidden
 }
 
 extension EnvironmentValues {
-  @Entry var replyingTo: ReplyingTo?
+  @Entry var replyingTo = ReplyingTo.opens
 }
 
-/// "Replying to" and a name, on one line above a post's text; nothing where the row need not say it. One height whatever
-/// the name, which arrives late.
+/// What a reply answers, above its text: "Replying to" and a name, and one line of that post, or why it does not show.
+/// Two lines whatever is known of it, since most of it arrives late; nothing for a post that answers none.
 struct ReplyingToLine: View {
-  @Environment(\.replyingTo) private var answered
+  let answered: HomeAnswered?
+  @Environment(\.replyingTo) private var place
   @Environment(\.timelineRowActions) private var actions
+  @Environment(\.dynamicTypeSize) private var dynamicTypeSize
   @ScaledMetric(relativeTo: .footnote) private var height = TimelineLayoutPolicy.replyContextHeight
+  @ScaledMetric(relativeTo: .footnote) private var column: CGFloat = 18
 
   var body: some View {
-    if let answered {
+    if let answered, place != .hidden {
       Button {
-        switch answered.action {
-        case .open(let post): if let post { actions.openNote(post) }
-        case .showParent: actions.perform(.conversation(.showParent))
-        }
+        if place == .goesUp { actions.perform(.conversation(.showParent)) } else { actions.openNote(answered.id) }
       } label: {
-        HStack(spacing: 4) {
-          Image(systemName: "arrowshape.turn.up.left").imageScale(.small).accessibilityHidden(true)
-          text(answered.whom)
-          Spacer(minLength: 0)
+        VStack(alignment: .leading, spacing: 0) {
+          HStack(spacing: 0) {
+            Image(systemName: "arrowshape.turn.up.left").imageScale(.small)
+              .frame(width: column, alignment: .leading)
+              .accessibilityHidden(true)
+            whom(answered)
+          }
+          .frame(height: height)
+          said(answered.card).padding(.leading, column).frame(height: height)
         }
         .font(.footnote)
         .foregroundStyle(.secondary)
         .lineLimit(1)
-        .frame(height: height)
+        .frame(maxWidth: .infinity, alignment: .leading)
         .contentShape(Rectangle())
       }
       .buttonStyle(.plain)
@@ -51,9 +53,38 @@ struct ReplyingToLine: View {
     }
   }
 
-  private func text(_ whom: PostThreadPlace.Whom) -> Text {
-    guard let author = whom.author else { return Text("Replying to a post") }
-    let name = whom.name.flatMap { $0.isEmpty ? nil : $0 } ?? HomeKeyLabel.short(author)
-    return Text("Replying to \(name)")
+  private func whom(_ answered: HomeAnswered) -> Text {
+    guard let author = answered.author else { return Text("Replying to a post") }
+    return Text("Replying to \(answered.name ?? HomeKeyLabel.short(author))")
+  }
+
+  private func said(_ card: HomeCardNote) -> Text {
+    switch card.state {
+    case .loading: return Text("Loading post")
+    case .notFound: return Text("This post could not be found")
+    case .failed: return Text("This post could not be loaded")
+    case .muted: return Text("Muted")
+    case .note(let note):
+      if note.isDeleted { return Text("This post was deleted") }
+      guard let line = card.post else { return Text("This kind of post cannot be shown yet (kind \(note.kind))") }
+      return text(line)
+    }
+  }
+
+  private func text(_ line: HomePost) -> Text {
+    if let warning = line.contentWarning {
+      return warning.isEmpty ? Text("Content warning") : Text("Content warning: \(warning)")
+    }
+    if case .media(let media) = line.body, let first = media.first {
+      return first.isVideo ? Text("Video") : Text("Picture")
+    }
+    guard !line.runs.isEmpty else { return Text("Quotes another note") }
+    // A link in the text would take the taps that open the post.
+    let runs = line.runs.map { run in
+      if case .emoji = run { run } else { HomeTextRun.text(HomeRichText.label(run, names: line.mentionNames)) }
+    }
+    return HomeRichText.text(runs, style: .footnote, size: dynamicTypeSize) {
+      ResolverDisplay.shared.image($0, .emoji)
+    }
   }
 }

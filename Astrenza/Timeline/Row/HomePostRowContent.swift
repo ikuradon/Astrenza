@@ -86,7 +86,7 @@ struct HomePostBlock: View {
         }
         .buttonStyle(.plain)
         .accessibilityIdentifier("row.name")
-        ReplyingToLine()
+        ReplyingToLine(answered: post.answered)
         HomePostBody(post: post, row: row)
         HomeActionBar(post: post.id, author: post.author)
       }

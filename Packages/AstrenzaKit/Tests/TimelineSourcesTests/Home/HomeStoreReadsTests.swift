@@ -44,6 +44,21 @@ struct HomeStoreReadsTests {
     signer.sign(createdAt: second, kind: 5, tags: [["e", id.hex]], content: "")
   }
 
+  /// A page brings what its replies answer, also the reply a repost shows, with the names.
+  @Test func aPageBringsThePostsItsRepliesAnswer() throws {
+    let (parent, other) = (note(bob, 50), note(carol, 60))
+    let reply = note(alice, 100, tags: [["e", parent.id.hex, "", "reply"]])
+    let reposted = note(bob, 110, tags: [["e", other.id.hex, "", "reply"]])
+    let (names, share) = ([profile(bob, 10, "Bob"), profile(carol, 10, "Carol")], repost(alice, 200, of: reposted))
+    let page = try HomeStoreReads.firstPage(
+      store([parent, other, reply, reposted, share] + names), authors: [alice.publicKey])
+    var home = HomeMaterializer(authors: [alice.publicKey])
+    _ = home.start(page.events, context: page.context, cut: page.cut)
+    let lines = [home.post(reply.id)?.answered, home.post(share.id)?.repostedPost?.answered]
+    #expect(lines.map { $0?.name } == ["Bob", "Carol"])
+    #expect(lines.map { $0?.card.post?.text } == ["note 50", "note 60"])
+  }
+
   /// Scenarios C and D: a later batch brings a post of an author with a stored profile but nothing on the page, and a
   /// post whose deletion is stored (older than the page, or the post was evicted).
   @Test func aLaterBatchGetsTheStoredProfileAndDeletion() throws {

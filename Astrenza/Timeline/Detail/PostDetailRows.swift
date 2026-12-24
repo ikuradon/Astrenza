@@ -8,15 +8,13 @@ import ZapCore
 /// the exact date and time, and the action buttons. A content warning covers it until it is tapped.
 struct PostDetailOpenedPost: View {
   let post: HomePost
-  /// Whom it answers, when it is a reply.
-  let answers: PostThreadPlace.Whom?
   /// It has parents above: a line joins its avatar to theirs.
   let isReply: Bool
 
   var body: some View {
     VStack(alignment: .leading, spacing: 12) {
       PostDetailAuthor(post: post)
-      ReplyingToLine().environment(\.replyingTo, answers.map { ReplyingTo(whom: $0, action: .showParent) })
+      ReplyingToLine(answered: post.answered).environment(\.replyingTo, .goesUp)
       HomePostBody(post: post, row: post.id, isOpened: true)
         .frame(maxWidth: .infinity, alignment: .leading)
       Text(
