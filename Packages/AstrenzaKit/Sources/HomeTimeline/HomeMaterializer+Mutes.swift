@@ -205,8 +205,9 @@ extension HomeMaterializer {
   /// changes. `leaving`: the muted posts this list leaves out, whose rows go.
   public mutating func settleMutes() -> (changed: [EventID], leaving: [EventID]) {
     var (changed, leaving): ([EventID], [EventID]) = ([], [])
-    // From the top: of posts that say the same and were not judged before, the upper one stays whole.
-    for id in posts.keys.sorted(by: { order(of: $0) < order(of: $1) }) where !removed.contains(id) {
+    // From the top: of posts that say the same and were not judged before, the upper one stays whole. `order` has them
+    // so, without the pinned one. No sort: every pull comes here, on the main actor.
+    for id in [Self.pinRow] + order.map(\.id) {
       guard !leaves(id) else {
         leaving.append(id)
         continue

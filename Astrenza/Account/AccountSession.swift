@@ -157,10 +157,22 @@ final class AccountSession {
       resolvers: backend.makeResolvers(for: sync))
   }
 
-  /// What a hashtag's posts, or those a search found, are folded by (docs/spec.md, "Search and hashtags"), by whom the
-  /// account follows now. `nil` until that is known: nobody could be told from a stranger.
+  /// What a hashtag's posts, or those a search found, are folded by (docs/spec.md, "Search and hashtags"), by the
+  /// newest follow list the store has. `nil` without one: nobody could be told from a stranger. Not by
+  /// `homeAuthors()`: a discovery that found no list ends with the account alone.
   func spamRules(hashtag: String? = nil) async -> SpamRules? {
-    await sync.homeAuthors().map { SpamRules(known: Set($0).union([account]), hashtag: hashtag) }
+    guard let store = try? backend.timelineStore(for: account),
+      let list = await Self.followList(of: account, in: store)
+    else { return nil }
+    return SpamRules(known: Set(RelayLists.follows(contactList: list)).union([account]), hashtag: hashtag)
+  }
+
+  @concurrent
+  private nonisolated static func followList(
+    of account: PublicKey, in store: any EventStore & Sendable
+  ) async -> Event? {
+    let filter = Filter(authors: [account], kinds: [RelayLists.contactListKind], limit: 1)
+    return try? store.events(matching: filter).first
   }
 
   /// Once the account's relays are known.

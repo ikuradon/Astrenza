@@ -792,8 +792,9 @@ The first thing after the first release. An account opened with an npub stays re
   was being read.
 - That is decided when the list takes a post in. A copy that comes later folds itself, and nothing that shows changes. The
   posts of somebody followed since show at the next pull, or when the list opens again.
-- A muted post is treated as muted, and a post that was opened with a tap stays open until the list is built again. Until
-  it is known whom the account follows, nothing folds.
+- A muted post is treated as muted, and a post that was opened with a tap stays open until the list is built again.
+- Whom the account follows is what its newest follow list on this device says. Until one was found nothing folds, so an
+  account that never followed anybody sees every post whole.
 - Neither Home, somebody else's Home, a profile, Mentions, a conversation nor messages fold such posts.
 
 ## Tabs

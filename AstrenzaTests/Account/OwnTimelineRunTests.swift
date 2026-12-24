@@ -15,8 +15,10 @@ import TimelineRows
 @MainActor @Suite(.hangCap)
 struct OwnTimelineRunTests {
   let backend = FakeBackend()
+  let me = TestSigner(label: "own-run-me")
   let alice = TestSigner(label: "own-run-alice")
   let bob = TestSigner(label: "own-run-bob")
+  let store = RecordingStore([])
 
   private func note(_ author: TestSigner, _ second: Int64) -> Event {
     author.sign(createdAt: second, kind: 1, content: "words \(second)")
@@ -26,8 +28,9 @@ struct OwnTimelineRunTests {
   private func opened(
     _ events: [Event], _ subject: TimelineSubject? = nil
   ) async throws -> (HomeTimelineModel, FakeSync) {
-    backend.timelineStore = RecordingStore(events)
-    let session = try AccountSession(account: FixtureData.account, backend: backend)
+    backend.timelineStore = store
+    store.add(events)
+    let session = try AccountSession(account: me.publicKey, backend: backend)
     await session.start()
     let sync = try #require(backend.lastSync)
     await sync.setAuthors([alice.publicKey])
@@ -119,22 +122,32 @@ struct OwnTimelineRunTests {
     #expect(after.pendingRestore == place)
   }
 
+  /// The account's follow list, as the device has it.
+  private func follows(_ people: TestSigner..., second: Int64) -> Event {
+    me.sign(createdAt: second, kind: 3, tags: people.map { ["p", $0.publicKey.hex] }, content: "")
+  }
+
   /// Of two posts with as many hashtags only the stranger's folds in a hashtag's timeline, and a pull shows it once the
-  /// account follows them.
+  /// account follows them. While no follow list was found nobody is a stranger, though discovery has ended.
   @Test func aHashtagsTimelineFoldsWhatAStrangerSends() async throws {
     let tags = (0..<30).map { NostrKit.Tag(["t", "tag\($0)"]) }
     let posts = [alice, bob].map { $0.sign(createdAt: 1_000, kind: 1, tags: tags, content: "words") }
     let (model, sync) = try await opened(posts, .hashtag("tag0"))
+    await sync.setAuthors([me.publicKey])
     let run = Task { await model.run() }
     defer { run.cancel() }
     try await own(sync, 1).find(nil, floor: 500)
     let source = try await list(model)
     func shown() -> [HomeMute] { posts.compactMap { source.post(HomeTimelineSource.rowID($0.id))?.mute } }
+    func pull(finding list: Event) async {
+      store.add([list])
+      source.refresh()
+      await eventually { !source.isRefreshing }
+    }
+    #expect(shown() == [.none, .none])
+    await pull(finding: follows(alice, second: 1))
     #expect(shown() == [.none, .folded(.manyHashtags)])
-
-    await sync.setAuthors([alice.publicKey, bob.publicKey])
-    source.refresh()
-    await eventually { !source.isRefreshing }
+    await pull(finding: follows(alice, bob, second: 2))
     #expect(shown() == [.none, .none])
   }
 }
