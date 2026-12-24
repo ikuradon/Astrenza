@@ -136,6 +136,8 @@ public struct HomeWindowRead: Sendable {
   public var tailUnloaded: Bool
   /// The muted ones among all of these events.
   public var muted = HomeMuteVerdict.none
+  /// The saved post.
+  public var reading: EventID?
   /// How far the read went, where that is further than the posts it brought: a timeline with a condition reads past the
   /// posts it does not show.
   public var edges: Edges?

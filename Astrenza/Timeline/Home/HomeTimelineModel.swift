@@ -140,7 +140,8 @@ final class HomeTimelineModel {
     let rules = session.mutes.rules
     let feed = HomeFeed(
       store: inputs.store, authors: inputs.authors ?? [], account: session.account, mutes: rules,
-      condition: timeline?.condition, languages: languages, hashtag: timeline?.hashtag, positions: inputs.positions)
+      condition: timeline?.condition, languages: languages, hashtag: timeline?.hashtag, spam: await spamRules(),
+      positions: inputs.positions)
     let marks = HomeFeedMarks(before: inputs.marksBefore)
     let source = makeSource(inputs, feed: feed, marks: marks, mutes: rules)
     let run = HomeShownRun(source: source, feed: feed, marks: marks, swaps: swaps, sync: inputs.sync)
@@ -296,7 +297,7 @@ final class HomeTimelineModel {
     if timeline?.condition != nil || timeline?.hashtag != nil { source.narrows(to: timeline?.condition?.title) }
     if let subject = timeline?.listSubject { source.isAbout(subject) }
     source.links = session.links
-    source.mutes.judge = { try? await feed.judge($0) }
+    source.mutes.judge = { [weak self] in try? await feed.judge($0, spam: await self?.spamRules()) }
     source.mutes.atPull = { [session] in session.refreshMutes() }
     source.refreshAction = { [weak self, sync = inputs.sync] in
       self?.takeSwaps(byPull: true)

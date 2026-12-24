@@ -61,6 +61,7 @@ public class PostRowsSource {
   /// A post muted after it showed dims where it is.
   public func receive(_ answer: HomeMuteAnswer) {
     let before = materializer
+    materializer.learn(answer.spam)
     _ = materializer.judged(answer.muted, among: answer.judged) { before.post($0) }
   }
 

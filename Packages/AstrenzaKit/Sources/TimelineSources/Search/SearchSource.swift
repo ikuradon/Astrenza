@@ -41,9 +41,12 @@ public final class SearchSource: PostRowsSource {
     found += take(page)
   }
 
-  /// The posts of the page not listed yet.
+  /// The posts of the page not listed yet. The list takes them one at a time, in the order they show: of two that say the
+  /// same, the upper one is whole. What they need comes last, and fills them.
   private func take(_ page: HomeStorePage) -> [EventID] {
-    _ = materializer.ingest(page.events, context: page.context, muted: page.muted.ids)
+    materializer.learn(page.muted.spam)
+    for post in page.events { _ = materializer.ingest([post], muted: page.muted.ids) }
+    _ = materializer.ingest([], context: page.events + page.context, muted: page.muted.ids)
     var listed = Set(drawn)
     windowChanged()
     return page.events.map(\.id).filter { materializer.post($0) != nil && listed.insert($0).inserted }

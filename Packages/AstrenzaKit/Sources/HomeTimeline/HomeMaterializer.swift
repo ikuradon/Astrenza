@@ -102,8 +102,7 @@ public struct HomeMaterializer: Sendable {
     public var windowMutant: HomeWindowMutant?
   #endif
   var posts: [EventID: HomePost] = [:]
-  /// Resolver results kept for posts accepted later (`HomeResolved.swift`): the last badge verdict per author with its
-  /// address, and every link page read.
+  /// Resolver results kept for later posts (`HomeResolved.swift`): the last verdict on each author's address, the pages.
   var nip05Verdicts: [PublicKey: (address: NIP05Address, verdict: NIP05Verdict)] = [:]
   var previews: [String: LinkPreview?] = [:]
   /// The sizes of pictures as they loaded (link preview and media pictures), by picture URL, kept like the pages.
@@ -111,7 +110,8 @@ public struct HomeMaterializer: Sendable {
   /// Authors of stored deletion requests, by the id they name.
   var deletions: [EventID: Set<PublicKey>] = [:]
   var removed: Set<EventID> = []
-  // Mutes (`HomeMaterializer+Mutes.swift`).
+  // Mutes, and what looks like spam (`HomeMaterializer+Mutes.swift`).
+  var spam = ListedSpam()
   /// Muted posts are rows of one line (a conversation, a muted person's own profile), not left out.
   public var collapsesMuted = false
   /// The post that shows whatever is muted: the one a detail was opened for.

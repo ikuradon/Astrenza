@@ -25,6 +25,8 @@ public actor HomeFeed {
   private let positions: (any HomePositionStore)?
   /// Every read is judged by these, here off the main actor: a mute may be a regular expression over a whole post.
   private var mutes: MuteRules
+  /// What a hashtag's posts are folded by; `nil`: nothing.
+  private var spam: SpamRules?
   /// What a timeline the user defined shows of these posts; `nil`: all of them.
   private let condition: HomeCondition?
   /// What a condition that asks for a language found out, kept by the timeline: a rebuild reads with another feed.
@@ -40,7 +42,7 @@ public actor HomeFeed {
   public init(
     store: any EventStore & Sendable, authors: [PublicKey], account: PublicKey? = nil,
     mutes: MuteRules = .none, condition: HomeCondition? = nil, languages: PostLanguages = PostLanguages(),
-    hashtag: String? = nil, positions: (any HomePositionStore)? = nil
+    hashtag: String? = nil, spam: SpamRules? = nil, positions: (any HomePositionStore)? = nil
   ) {
     self.store = store
     self.authors = authors
@@ -49,6 +51,7 @@ public actor HomeFeed {
     self.condition = condition
     self.languages = languages
     self.hashtag = hashtag
+    self.spam = spam
     self.positions = positions
   }
 
@@ -74,9 +77,13 @@ public actor HomeFeed {
   public func firstPage() throws -> HomeStorePage {
     dispatchPrecondition(condition: .notOnQueue(.main))
     var page = try HomeStoreReads.firstPage(store, authors: authors)
-    page.muted = mutes.verdict(on: page.events + page.context)
+    page.muted = verdict(on: page.events, page.context)
     learnProfiles(page.context)
     return page
+  }
+
+  private func verdict(on posts: [Event], _ context: [Event]) -> HomeMuteVerdict {
+    mutes.verdict(on: posts, context: context, spam: spam)
   }
 
   /// The window of a launch (decision 0005, section 6): with a saved reading position, the posts at and below its post
@@ -102,8 +109,9 @@ public actor HomeFeed {
 
   private func window(_ restore: HomeRestore?, limit: Int64?) async throws -> HomeStoreWindow {
     if let narrowed {
-      return judged(
-        try await narrowed.window(around: restore?.through, marker: restore?.marker, limit: limit))
+      var window = try await narrowed.window(around: restore?.through, marker: restore?.marker, limit: limit)
+      window.read.reading = restore?.through?.id
+      return judged(window)
     }
     return judged(
       try HomeStoreReads.window(
@@ -113,7 +121,7 @@ public actor HomeFeed {
 
   private func judged(_ window: HomeStoreWindow) -> HomeStoreWindow {
     var window = window
-    window.read.muted = mutes.verdict(on: window.posts + window.read.context)
+    window.read.muted = verdict(on: window.posts, window.read.context)
     learnProfiles(window.read.context)
     return window
   }
@@ -124,7 +132,7 @@ public actor HomeFeed {
     var read =
       try await narrowed?.scan(request)
       ?? HomeStoreReads.scan(store, authors: authors, account: account, muted: mutes.people, request: request)
-    read.muted = mutes.verdict(on: read.page + read.context)
+    read.muted = verdict(on: read.page, read.context)
     learnProfiles(read.context)
     return read
   }
@@ -135,7 +143,7 @@ public actor HomeFeed {
     var page =
       try await narrowed?.older(request) { knownProfiles.contains($0) }
       ?? HomeStoreReads.older(store, authors: authors, request: request) { knownProfiles.contains($0) }
-    page.muted = mutes.verdict(on: page.events + page.context)
+    page.muted = verdict(on: page.events, page.context)
     learnProfiles(page.context)
     return page
   }
@@ -201,7 +209,7 @@ public actor HomeFeed {
     // Of the rest a row may draw one: the post of a repost, looked up. It comes with its author and its quote.
     let context = try context(for: sorted.events + sorted.rest) + sorted.rest
     var page = HomeStorePage(events: sorted.events, context: context, cut: false)
-    page.muted = mutes.verdict(on: sorted.events + context)
+    page.muted = verdict(on: sorted.events, context)
     page.waiting = sorted.waiting
     return page
   }
@@ -214,11 +222,13 @@ public actor HomeFeed {
     return HomeStorePage(events: events, context: [], cut: false)
   }
 
-  /// New rules, for what the list holds (`HomeStoreReads.judge`) and for every later read.
-  public func judge(_ request: HomeMuteRequest) throws -> HomeMuteAnswer {
+  /// New rules, for what the list holds (`HomeStoreReads.judge`) and for every later read. `rules`: by whom the account
+  /// follows now, when that is known.
+  public func judge(_ request: HomeMuteRequest, spam rules: SpamRules? = nil) throws -> HomeMuteAnswer {
     dispatchPrecondition(condition: .notOnQueue(.main))
     mutes = request.rules
-    return try HomeStoreReads.judge(request, in: store)
+    spam = rules ?? spam
+    return try HomeStoreReads.judge(request, in: store, spam: spam)
   }
 
   private func learnProfiles(_ events: [Event]) {

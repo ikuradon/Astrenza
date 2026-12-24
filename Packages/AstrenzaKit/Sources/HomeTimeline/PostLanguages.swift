@@ -154,6 +154,14 @@ private enum Script {
 }
 
 extension Unicode.Scalar {
+  /// A Chinese character, or a kana.
+  var isHanOrKana: Bool {
+    switch script {
+    case .han, .of("ja"): true
+    default: false
+    }
+  }
+
   fileprivate var script: Script {
     switch value {
     // The long-vowel and voicing marks and the middle dot, which stand in faces and between Latin words too.
