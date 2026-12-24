@@ -22,6 +22,8 @@
       case accounts
       /// Lets nobody in whose key it was not sent.
       case list
+      /// Knows everybody and hands over nothing until midnight: the day's amount is used up.
+      case usedUp
       case silent
     }
 
@@ -67,7 +69,7 @@
       let isAllowed: Bool
       switch kind {
       case .silent: throw .timedOut
-      case .open: isAllowed = true
+      case .open, .usedUp: isAllowed = true
       case .accounts: isAllowed = grant != nil
       case .list: isAllowed = false
       }
@@ -78,6 +80,7 @@
         return HTTPSResource(body: Data(status.utf8), mediaType: "application/json")
       }
       guard isAllowed else { return Self.refusal(403, "not_allowed") }
+      guard kind != .usedUp else { return Self.refusal(429, "limit", ["retry-after": "40000"]) }
       guard picture != Self.refused, let copy = Self.picture(picture) else { return Self.refusal(422, "refused") }
       let isTall = Self.number(picture).isMultiple(of: 2)
       return HTTPSResource(
@@ -86,8 +89,8 @@
         headers: ["picture-size": isTall ? "900x1200" : "1600x1200", "picture-bytes": "3120442"])
     }
 
-    private static func refusal(_ status: Int, _ word: String) -> HTTPSResource {
-      HTTPSResource(body: Data(), mediaType: nil, status: status, headers: ["x-reason": word])
+    private static func refusal(_ status: Int, _ word: String, _ headers: [String: String] = [:]) -> HTTPSResource {
+      HTTPSResource(body: Data(), mediaType: nil, status: status, headers: headers.merging(["x-reason": word]) { $1 })
     }
 
     private static func event(_ encoded: String?) -> Event? {

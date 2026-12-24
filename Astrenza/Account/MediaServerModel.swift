@@ -181,6 +181,16 @@ final class MediaServerModel {
     }
   }
 
+  /// Who the server knows and does not let in: the account, once it signed in, or this phone. Nil when it lets them in,
+  /// or says nothing.
+  var notLetIn: PublicKey? {
+    switch said {
+    case .answered(let status): status.isAllowed ? nil : status.person
+    case .refused(.signIn): route.phone
+    case .refused, .notSetUp, .unavailable, .notPublic, .notAPictureServer, nil: nil
+    }
+  }
+
   /// This phone's key for the server, as whoever runs it writes it on the list. It is no secret.
   var phoneKey: String? { route.phone.flatMap { try? NIP19Entity.npub($0).bech32() } }
 
@@ -245,8 +255,7 @@ final class MediaServerModel {
   }
 
   private func stillFails() async {
-    // Nobody else asks while the lists have nothing to load.
-    _ = await route.check()
+    await route.tryAgain()
     guard !Task.isCancelled else { return }
     waiting = nil
     if case .fails = route.status.state { (trouble, isLineRead) = (.fails, false) }

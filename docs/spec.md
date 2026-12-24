@@ -864,11 +864,12 @@ or one they may use. Without one the app loads every picture from its own site, 
   cards. A picture that is on the device is shown without asking anybody.
 - Full screen shows what is there at once and then loads the original from its own site: the tap allows that.
 - **On mobile data pictures load without a tap** when they come through the server. One that failed shows Load, and the
-  tap asks its own site too. In Low Data Mode every picture waits for a tap.
+  tap asks its own site too, unless the settings turned that off. In Low Data Mode every picture waits for a tap.
 - **When the server fails, a picture on Wi-Fi comes from its own site.** That site then sees this phone, so the settings
-  can turn it off. A server that does not answer costs one short wait, not one for each picture.
+  can turn it off. A server that does not answer costs one short wait, not one for each picture, on every network.
 - When the server fails for longer, or does not let this phone in any more, one quiet line says so: at the bottom of
   Home, where the app says what is wrong, and under "Picture server" in the settings. Pictures go on as when it fails.
+  A server that answers, but hands over no more pictures today, counts as one that fails.
 - A copy changes no box: shapes come from the original's size, and what is kept is kept under the original's address.
   With the server gone, after a relaunch and offline, the pictures that are there show.
 - The sign-in belongs to one account on this device. It goes with "Disconnect" and with the account. The pictures of
@@ -877,12 +878,17 @@ or one they may use. Without one the app loads every picture from its own site, 
 **Chosen here:**
 
 - Five steps say how small pictures get. They start at "Detailed" on Wi-Fi and "Small" on mobile data.
-- A failure is said after 70 seconds, when the server was asked once more and still fails, and only with a network. A
-  refusal is said at once. A line that was put away comes back when the server worked in between and fails again, or
-  with the next launch. The remote signer, a problem of the timeline and a relay's question go before it.
+- A failure is said after 70 seconds, when the server was asked for a picture once more and still fails, or said itself
+  that it lasts longer, and only with a network. A refusal is said at once. A line that was put away comes back when the
+  server worked in between and fails again, or with the next launch. The remote signer, a problem of the timeline and a
+  relay's question go before it.
 - On mobile data an avatar that failed is the person's planet, and its tap opens the profile. On the profile itself the
   tap loads it, with the banner.
 - On mobile data, while the server does not let this phone in, every picture waits for a tap, as without a server.
+- A picture that is too large for the phone itself, and that the server did not hand over, is asked for again after five
+  minutes: the server takes larger ones.
+- After the app was deleted and installed again, the server's address is typed again. The phone's key is still the same,
+  for a server that lists it, but the account signs in again.
 - The account menu shows all accounts. Each picture there goes through the server of its own account, or to its site.
 - Taking the private key off this device leaves the sign-in: what was signed goes on without it.
 - The setting for one's own pictures in posts is another one, "Upload server".

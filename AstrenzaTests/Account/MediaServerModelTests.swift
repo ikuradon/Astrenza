@@ -152,6 +152,18 @@ struct MediaServerModelTests {
     #expect(!model.isLineRead)
   }
 
+  /// The day's amount is used up. The server still answers the settings that it lets the account in, which must not take
+  /// the line away again and again.
+  @Test func homeSaysThatNoPicturesComeWhileTheStatusIsGood() async throws {
+    let model = await signedIn()
+    server.becomes(.usedUp)
+    #expect(await pictures().loadOutcome(Self.photo, .media, by: model.route) == .failed)
+    await eventually { model.trouble == .fails }
+    await model.ask()
+    for _ in 0..<20 { await Task.yield() }
+    #expect(isLetIn(model) && model.trouble == .fails)
+  }
+
   // MARK: - The session
 
   /// Uses a server that lets everybody in, as the settings of `account` had it before.

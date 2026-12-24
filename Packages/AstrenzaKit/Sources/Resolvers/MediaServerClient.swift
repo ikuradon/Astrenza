@@ -67,6 +67,8 @@ final class MediaServerClient: Sendable {
     var gate = MediaServerGate()
     var clock: MediaServerClock
     var pass: MediaServerPass?
+    /// The picture it was asked for last, and at most how many bytes of it.
+    var last: (picture: MediaServerPicture, maximumSize: Int)?
   }
 
   let signIn: MediaServerSignIn
@@ -96,7 +98,11 @@ final class MediaServerClient: Sendable {
 
   /// A small copy of a picture. Nobody is asked while the server is left alone.
   func copy(of picture: MediaServerPicture, maximumSize: Int, insists: Bool) async -> Answer {
-    let mayAsk = state.withLock { $0.gate.mayAsk(now: environment.now(), insists: insists) }
+    let mayAsk = state.withLock { state in
+      guard state.gate.mayAsk(now: environment.now(), insists: insists) else { return false }
+      state.last = (picture, maximumSize)
+      return true
+    }
     guard mayAsk else { return .failed }
     let answer = await answer(maximumSize: maximumSize) { .picture(picture, signIn.server, signedBy: $0) }
     switch answer {
@@ -117,11 +123,22 @@ final class MediaServerClient: Sendable {
     return .failed
   }
 
-  /// Asks what the server says of this phone, also while pictures leave it alone.
+  /// Asks for the last picture again, unless the server is left alone now: whether pictures still fail, only a picture
+  /// says. The status when there was none.
+  func tryAgain() async {
+    if let last = state.withLock({ $0.last }) {
+      _ = await copy(of: last.picture, maximumSize: last.maximumSize, insists: false)
+    } else {
+      _ = await check()
+    }
+  }
+
+  /// Asks what the server says of this phone, also while pictures leave it alone. A good answer ends a silence and a
+  /// refusal, but not what the server said for a picture.
   func check() async -> MediaServerCheck {
     switch await answer(maximumSize: 64 << 10, { .status(signIn.server, signedBy: $0) }) {
     case .failure(let error):
-      heard(error)
+      heard(error, ofPicture: false)
       switch error {
       case .network, .timedOut: return .unavailable
       case .notAPublicHost: return .notPublic
@@ -130,14 +147,14 @@ final class MediaServerClient: Sendable {
     case .success(let (resource, reply)):
       state.withLock { $0.clock.heard(date: resource.headers["date"], phone: environment.unixNow()) }
       guard reply == .fine else {
-        heard(reply)
+        heard(reply, ofPicture: false)
         return Self.check(reply, status: resource.status)
       }
       guard let status = MediaServerStatus(resource.body) else {
-        heard(.trouble(.other))
+        heard(.trouble(.other), ofPicture: false)
         return .notAPictureServer
       }
-      heard(status.isAllowed ? .fine : .refused(.notAllowed))
+      heard(status.isAllowed ? .fine : .refused(.notAllowed), ofPicture: false)
       return .answered(status)
     }
   }
@@ -201,19 +218,20 @@ final class MediaServerClient: Sendable {
     }
   }
 
-  private func heard(_ error: HTTPSLoadError) {
+  private func heard(_ error: HTTPSLoadError, ofPicture: Bool = true) {
     // The list that asked was left: that is no silence of the server.
     guard !Task.isCancelled else { return }
     switch error {
     case .network, .timedOut:
       state.withLock { $0.gate.heardNothing(now: environment.now()) }
       changed()
-    case .notAPublicHost, .notHTTPS, .redirectRefused, .status, .tooLarge: heard(.trouble(.other))
+    case .notAPublicHost, .notHTTPS, .redirectRefused, .status, .tooLarge:
+      heard(.trouble(.other), ofPicture: ofPicture)
     }
   }
 
-  private func heard(_ reply: MediaServerReply) {
-    state.withLock { $0.gate.heard(reply, now: environment.now()) }
+  private func heard(_ reply: MediaServerReply, ofPicture: Bool = true) {
+    state.withLock { $0.gate.heard(reply, ofPicture: ofPicture, now: environment.now()) }
     changed()
   }
 }

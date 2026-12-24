@@ -51,8 +51,8 @@ public final class ImageCache: Sendable {
     case ready
     /// Not now: it may load later.
     case failed
-    /// Never as it is: not a loadable URL, larger than its use's `maximumDownload(_:)`, or bytes that are not a
-    /// picture.
+    /// Never as it is: not a loadable URL, larger than its use's `maximumDownload(_:)` where no picture server may bring
+    /// it, or bytes that are not a picture.
     case refused
     /// Neither memory nor the disk holds it, and the load was not to download it, or its route waits for a tap.
     case notCached
@@ -141,13 +141,14 @@ public final class ImageCache: Sendable {
   public func loadOutcome(
     _ url: String, _ use: ImageUse, by route: PictureRoute? = nil, mayDownload: Bool = true, tapped: Bool = false
   ) async -> Outcome {
-    let outcome = await outcome(url, use, mayDownload ? route?.sources(tapped: tapped) ?? [.site] : [], route)
+    let sources = mayDownload ? route?.sources(tapped: tapped) ?? [.site] : []
+    let outcome = await outcome(url, use, sources, route, tapped: tapped)
     if !Task.isCancelled { ended(url, use, outcome) }
     return outcome
   }
 
   private func outcome(
-    _ url: String, _ use: ImageUse, _ sources: [PictureLoading.Source], _ route: PictureRoute?
+    _ url: String, _ use: ImageUse, _ sources: [PictureLoading.Source], _ route: PictureRoute?, tapped: Bool
   ) async -> Outcome {
     let key = Key.picture(url, use)
     if image(key) != nil { return .ready }
@@ -167,10 +168,13 @@ public final class ImageCache: Sendable {
     for source in sources where !Task.isCancelled {
       outcome =
         switch source {
-        case .site: await downloadOriginal(url, loadable, use)
-        // Nothing else can bring what the user asked for.
+        // The server takes larger originals than this phone, so it may hand over later what is too large here. What the
+        // user tapped asks again by another tap: it may be mobile data.
+        case .site:
+          await downloadOriginal(url, loadable, use, tooLarge: sources.count > 1 && !tapped ? .failed : .refused)
+        // Nothing else can bring what the user tapped.
         case .server(let strength):
-          await downloadCopy(url, use, by: route, strength, insists: sources.count == 1)
+          await downloadCopy(url, use, by: route, strength, insists: tapped && sources.count == 1)
         }
       if outcome != .failed { return outcome }
     }
@@ -179,10 +183,12 @@ public final class ImageCache: Sendable {
 
   private func side(of use: ImageUse) -> Int { pixelSizes[use] ?? 256 }
 
-  private func downloadOriginal(_ url: String, _ loadable: URL, _ use: ImageUse) async -> Outcome {
+  private func downloadOriginal(
+    _ url: String, _ loadable: URL, _ use: ImageUse, tooLarge: Outcome
+  ) async -> Outcome {
     switch await fetch(loadable, Self.maximumDownload(use)) {
     case .failed: return .failed
-    case .tooLarge: return .refused
+    case .tooLarge: return tooLarge
     case .bytes(let data):
       guard let image = Self.decode(data, use, side: side(of: use)) else { return .refused }
       await disk?.store(data, for: url)

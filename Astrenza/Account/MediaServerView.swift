@@ -47,16 +47,6 @@ struct MediaServerLink: View {
 }
 
 extension MediaServerModel {
-  /// Who the server knows and does not let in: the account, once it signed in, or this phone. Nil when it lets them in,
-  /// or says nothing.
-  var notLetIn: PublicKey? {
-    switch said {
-    case .answered(let status): status.isAllowed ? nil : status.person
-    case .refused(.signIn): route.phone
-    case .refused, .notSetUp, .unavailable, .notPublic, .notAPictureServer, nil: nil
-    }
-  }
-
   fileprivate func isAccount(_ person: PublicKey) -> Bool { person == writer.account }
 }
 
@@ -143,8 +133,15 @@ private struct MediaServerSection: View {
         }
         .accessibilityIdentifier("mediaServer.person")
         if status.isAllowed {
-          LabeledContent("Pictures") { Text("Come through it") }
-            .accessibilityIdentifier("mediaServer.allowed")
+          if let trouble = model.trouble, trouble == .fails {
+            // It answers this page, and hands over no pictures.
+            Label(String(localized: trouble.line), systemImage: "exclamationmark.triangle")
+              .accessibilityElement(children: .combine)
+              .accessibilityIdentifier("mediaServer.said")
+          } else {
+            LabeledContent("Pictures") { Text("Come through it") }
+              .accessibilityIdentifier("mediaServer.allowed")
+          }
           if let until = status.until {
             LabeledContent("Until") { Text(Self.lastDay(before: until)) }
               .accessibilityIdentifier("mediaServer.until")

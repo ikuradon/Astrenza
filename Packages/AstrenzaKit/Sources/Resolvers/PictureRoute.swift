@@ -114,12 +114,14 @@ public final class PictureRoute: Sendable {
   }
 
   /// Asks a server what it says of this phone, without the account's name, and uses it from then on when it answers as
-  /// a picture server; else everything stays as it was. The key of a server used before is forgotten.
+  /// a picture server; else everything stays as it was. The key of a server used before is forgotten. The Keychain may
+  /// still have one for this server when the app was deleted and installed again: whoever runs the server may have it on
+  /// the list, so it is used, without the grant that went with it.
   public func connect(to server: MediaServerAddress) async throws(AccountKeyError) -> MediaServerCheck {
     guard !current.withLock({ $0.isClosed }) else { return .unavailable }
     if let client = client(of: server) { return await client.check() }
     let kept = try? store.signIn(for: account)
-    let signIn = kept.flatMap { $0.server == server ? $0 : nil } ?? MediaServerSignIn(server: server)
+    let signIn = kept.flatMap { $0.server == server ? $0.withoutGrant : nil } ?? MediaServerSignIn(server: server)
     let client = makeClient(signIn)
     let check = await client.check()
     guard case .answered = check, !current.withLock({ $0.isClosed }) else { return check }
@@ -133,6 +135,13 @@ public final class PictureRoute: Sendable {
 
   /// Asks the server that is set again. Nil without one.
   public func check() async -> MediaServerCheck? { await client?.check() }
+
+  /// Finds out whether a server that failed still does: nobody else asks while the lists have nothing to load. By the
+  /// last picture, or by the status where a picture waits for a tap.
+  public func tryAgain() async {
+    let client = client
+    if status.loading.waitsForTap { _ = await client?.check() } else { await client?.tryAgain() }
+  }
 
   /// What the account signs when the user taps "Sign in", dated by the server's clock: ask the server first. Nil
   /// without a server.
@@ -178,10 +187,14 @@ public final class PictureRoute: Sendable {
 
   // MARK: - Pictures
 
-  /// Where a picture is asked for now, one place after the other.
+  /// Where a picture is asked for now, one place after the other. Nowhere once the account is left, whose list may be on
+  /// the screen a moment longer.
   func sources(tapped: Bool) -> [PictureLoading.Source] {
-    let loading = status.loading
-    return tapped ? loading.onTap : loading.byItself
+    current.withLock { current in
+      guard !current.isClosed else { return [] }
+      let loading = current.status.loading
+      return tapped ? loading.onTap : loading.byItself
+    }
   }
 
   func copy(of picture: MediaServerPicture, maximumSize: Int, insists: Bool) async -> MediaServerClient.Answer {

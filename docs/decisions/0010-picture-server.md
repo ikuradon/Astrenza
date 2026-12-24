@@ -14,6 +14,8 @@ may be another device that shows every request, so it is asked once and never fo
 - **The pass:** the phone's key signs that it may be asked for a day. A new one is made when less than half a day is
   left, or once when the server says that it ended, with the time of the server's `Date`: a wrong clock on the phone
   does not lock its owner out.
+- The Keychain keeps its items when the app is deleted. What it still has for a server that is typed anew is the phone's
+  key, which the server may list. The grant is dropped, since it would name the account before the tap.
 - The key and the grant are one Keychain item on this device only. They go with the account and with Disconnect. The
   pass is in memory. The types print nothing of what they hold, and `PublicHTTPSLoader.ask` follows no redirect, so the
   headers reach the host that was typed or nobody.
@@ -23,7 +25,11 @@ may be another device that shows every request, so it is asked once and never fo
 
 Three silences in a row, one answer that says trouble, or a limit end the asking for a minute (a limit up to an hour).
 Then a single picture tries, and the others do without the server until that one was answered. After a refusal it is
-asked again after a day, or when the settings are.
+asked again after a day, or when the settings are. In between only a tap on a picture gets through, and only where the
+picture's own site may not be asked.
+
+The server's status is good also when the day's amount is used up or pictures alone fail. So a good status ends a silence
+and a refusal, but never what the server said for a picture: that ends with a picture.
 
 ### Why not
 
@@ -66,7 +72,7 @@ copies that are smaller than the original and worse.
   which pictures failed, for each use; the button is an overlay, as before, and changes no height.
 - **The one line** (`MediaServerModel.trouble`) comes from the route's state, not from the requests, so a hundred
   pictures that fail are one line. A list with nothing left to load asks nobody, so the model asks once itself before it
-  says that a server still fails.
+  says that a server still fails: for the last picture again, since a good status does not say it.
 
 ### Why not
 

@@ -148,14 +148,37 @@ struct PictureRouteSignInTests {
     #expect(world.store.signIn(for: world.signer.publicKey)?.grant == nil)
   }
 
-  /// The account was removed while the server was asked: nothing is kept for it.
+  /// The app was deleted and installed again, and the Keychain kept the sign-in. The server may know the phone's key; the
+  /// account's name waits for a tap again, also when the server takes the old grant no longer.
+  @Test func whatADeletedAppLeftNamesNoAccount() async throws {
+    let world = try MediaWorld()
+    let before = try await Self.signedIn(world)
+    let phone = try #require(before.phone)
+    before.close()
+    world.server.forget()
+    let route = world.route()
+    guard case .answered(let status) = try await route.connect(to: Self.address()) else {
+      Issue.record("no answer")
+      return
+    }
+    #expect(!status.isAllowed && world.server.state.withLock { $0.persons } == [phone])
+    #expect(world.store.signIn(for: world.signer.publicKey)?.grant == nil && world.signer.asked == 1)
+  }
+
+  /// The account was removed while the server was asked: nothing is kept for it. Its list is on the screen a moment
+  /// longer, and no site hears of that.
   @Test func aClosedRouteKeepsNothingAndTellsNobody() async throws {
     let world = try MediaWorld()
+    defer { try? FileManager.default.removeItem(at: world.directory) }
     let route = try await world.openRoute()
     world.store.remove(for: world.signer.publicKey)
     route.close()
     world.server.forget()
     #expect(try await route.connect(to: Self.address()) == .unavailable && world.server.asked.isEmpty)
+    for tapped in [false, true] {
+      #expect(await world.images.loadOutcome(MediaWorld.photo, .media, by: route, tapped: tapped) == .notCached)
+    }
+    #expect(world.server.asked.isEmpty && world.sites.asked.isEmpty)
     route.open()
     #expect(world.store.signIn(for: world.signer.publicKey) == nil && route.phone == nil)
     var told = 0

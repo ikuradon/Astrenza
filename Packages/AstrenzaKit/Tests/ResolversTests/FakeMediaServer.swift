@@ -17,6 +17,8 @@ final class FakeMediaServer: Sendable {
     case well
     case silent
     case busy
+    /// Its status is good, and each picture gets this answer: the day's amount is used up, or pictures alone fail.
+    case withoutPictures(Int, String)
     /// Another program answers there.
     case replaced
   }
@@ -68,7 +70,7 @@ final class FakeMediaServer: Sendable {
     case .silent: throw .timedOut
     case .busy: return Self.refusal(503, "busy", state)
     case .replaced: return HTTPSResource(body: Data("<html>".utf8), mediaType: "text/html")
-    case .well: break
+    case .well, .withoutPictures: break
     }
     guard let pass = Self.pass(request, now: state.now) else { return Self.refusal(401, "pass", state) }
     let grant = Self.event(request.headers["Nostr-Grant"])
@@ -89,6 +91,7 @@ final class FakeMediaServer: Sendable {
         body: Data(json.utf8), mediaType: "application/json", headers: ["date": Self.date(state.now)])
     }
     guard isAllowed else { return Self.refusal(403, "not_allowed", state) }
+    if case .withoutPictures(let status, let reason) = state.mood { return Self.refusal(status, reason, state) }
     guard let sides = state.pictures[picture] else { return Self.refusal(422, "refused", state) }
     return try Self.copy(of: sides, items, maximumSize)
   }
@@ -124,7 +127,10 @@ final class FakeMediaServer: Sendable {
   }
 
   private static func refusal(_ status: Int, _ word: String, _ state: State) -> HTTPSResource {
-    HTTPSResource(body: Data(), mediaType: nil, status: status, headers: ["x-reason": word, "date": date(state.now)])
+    var headers = ["x-reason": word, "date": date(state.now)]
+    // Until midnight.
+    if status == 429 { headers["retry-after"] = "40000" }
+    return HTTPSResource(body: Data(), mediaType: nil, status: status, headers: headers)
   }
 
   private static func date(_ time: Int64) -> String {

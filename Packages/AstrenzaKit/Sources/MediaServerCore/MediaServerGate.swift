@@ -23,11 +23,14 @@ public struct MediaServerGate: Sendable {
   public private(set) var state = MediaServerState.unknown
   private var closedUntil: Instant?
   private var silent = 0
+  /// An answer for a picture said that none come now. The status may be good all the same, as once the day's amount is
+  /// used up, so only a picture ends this.
+  private var picturesFail = false
 
   public init() {}
 
   /// Whether one more request may go out; it is taken as sent. After a pause only one goes, and the others do without
-  /// the server until that one was answered. `insists`: the user asked for this very picture and there is no other way.
+  /// the server until that one was answered. `insists`: the user tapped this very picture and there is no other way.
   public mutating func mayAsk(now: Instant, insists: Bool = false) -> Bool {
     guard let until = closedUntil else { return true }
     guard now >= until || insists else { return false }
@@ -35,15 +38,23 @@ public struct MediaServerGate: Sendable {
     return true
   }
 
-  public mutating func heard(_ reply: MediaServerReply, now: Instant) {
+  /// `ofPicture` false: the answer was the status.
+  public mutating func heard(_ reply: MediaServerReply, ofPicture: Bool = true, now: Instant) {
     silent = 0
     switch reply {
-    case .fine, .noPicture, .wrongRequest: (state, closedUntil) = (.works, nil)
-    case .refused(let refusal): (state, closedUntil) = (.refuses(refusal), now + Self.afterRefusal)
-    case .limited(let wait): (state, closedUntil) = (.fails, now + wait)
+    case .fine, .noPicture, .wrongRequest:
+      guard ofPicture || !picturesFail else { return }
+      (state, closedUntil, picturesFail) = (.works, nil, false)
+    case .refused(let refusal):
+      (state, closedUntil, picturesFail) = (.refuses(refusal), now + Self.afterRefusal, false)
+    case .limited(let wait): fails(until: now + wait, ofPicture)
     // A pass that ended after it was just made: another one would not help.
-    case .trouble, .passEnded: (state, closedUntil) = (.fails, now + Self.pause)
+    case .trouble, .passEnded: fails(until: now + Self.pause, ofPicture)
     }
+  }
+
+  private mutating func fails(until: Instant, _ ofPicture: Bool) {
+    (state, closedUntil, picturesFail) = (.fails, until, picturesFail || ofPicture)
   }
 
   /// No answer came.

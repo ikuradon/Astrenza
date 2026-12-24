@@ -107,6 +107,92 @@ struct PictureRouteTests {
     #expect(world.server.asked.count == 4 && route.status.state == .works)
   }
 
+  /// Also where nothing else may be asked: only a tap gets through to it.
+  @Test(arguments: [(PictureNetwork.mobileData, true), (.wifi, false)])
+  func aServerThatIsDownIsLeftAloneWhereNoSiteIsAsked(_ network: PictureNetwork, _ asksSite: Bool) async throws {
+    let world = try MediaWorld()
+    defer { try? FileManager.default.removeItem(at: world.directory) }
+    let route = try await world.openRoute(network)
+    var settings = route.settings
+    settings.asksSite = asksSite
+    route.apply(settings)
+    let pictures = try world.add(12)
+    world.server.set { $0.mood = .silent }
+    for url in pictures { #expect(await world.images.loadOutcome(url, .media, by: route) == .failed) }
+    #expect(world.server.asked.count == 3 && route.status.state == .fails)
+    // One that lets nobody in any more is asked by one picture, not by every one.
+    world.server.set { ($0.mood, $0.isOpen, $0.now) = (.well, false, $0.now + 61) }
+    for url in pictures { _ = await world.images.loadOutcome(url, .media, by: route) }
+    #expect(world.server.asked.count == 4 && route.status.state == .refuses(.notAllowed))
+    #expect(world.sites.asked.isEmpty)
+    settings.asksSite = false
+    route.apply(settings)
+    #expect(await world.images.loadOutcome(pictures[0], .media, by: route, tapped: true) == .failed)
+    #expect(world.server.asked.count == 5)
+  }
+
+  /// The status is good also when the day's amount is used up: that ends neither the failure nor the pause.
+  @Test(arguments: [(429, "limit"), (503, "busy")])
+  func aGoodStatusDoesNotHideThatPicturesFail(_ status: Int, _ reason: String) async throws {
+    let world = try MediaWorld()
+    defer { try? FileManager.default.removeItem(at: world.directory) }
+    let route = try await world.openRoute()
+    let pictures = try world.add(3)
+    world.server.set { $0.mood = .withoutPictures(status, reason) }
+    #expect(await world.images.loadOutcome(pictures[0], .media, by: route) == .ready)
+    #expect(route.status.state == .fails)
+    guard case .answered(let said) = await route.check() else {
+      Issue.record("no answer")
+      return
+    }
+    #expect(said.isAllowed && route.status.state == .fails)
+    #expect(await world.images.loadOutcome(pictures[1], .media, by: route) == .ready)
+    #expect(world.server.asked == [pictures[0], "status"] && world.sites.asked.count == 2)
+    // At last a picture finds out that it is over.
+    world.server.set { ($0.mood, $0.now) = (.well, $0.now + 3_601) }
+    #expect(await world.images.loadOutcome(pictures[2], .media, by: route) == .ready)
+    #expect(world.sites.asked.count == 2 && route.status.state == .works)
+  }
+
+  /// While the lists have nothing to load, the last picture says whether the server still fails. A limit is taken at its
+  /// word, and in Low Data Mode no picture comes without a tap.
+  @Test func theLastPictureSaysWhetherTheServerStillFails() async throws {
+    let world = try MediaWorld()
+    defer { try? FileManager.default.removeItem(at: world.directory) }
+    let route = try await world.openRoute()
+    func tryAgain(_ mood: FakeMediaServer.Mood) async {
+      world.server.set { ($0.mood, $0.now, $0.asked) = (mood, $0.now + 70, []) }
+      await route.tryAgain()
+    }
+    world.server.set { $0.mood = .withoutPictures(503, "busy") }
+    _ = await world.images.loadOutcome(Self.photo, .media, by: route)
+    await tryAgain(.withoutPictures(503, "busy"))
+    #expect(world.server.asked == [Self.photo] && route.status.state == .fails)
+    await tryAgain(.well)
+    #expect(world.server.asked == [Self.photo] && route.status.state == .works)
+
+    let second = try #require(try world.add(1).first)
+    world.server.set { $0.mood = .withoutPictures(429, "limit") }
+    _ = await world.images.loadOutcome(second, .media, by: route)
+    await tryAgain(.well)
+    #expect(world.server.asked.isEmpty && route.status.state == .fails)
+    route.setNetwork(.lowData)
+    await tryAgain(.well)
+    #expect(world.server.asked == ["status"])
+  }
+
+  /// The server takes larger originals than the phone: one it could not hand over now is not given up.
+  @Test func aPictureTooLargeForThePhoneWaitsForTheServer() async throws {
+    let world = try MediaWorld()
+    defer { try? FileManager.default.removeItem(at: world.directory) }
+    let route = try await world.openRoute()
+    world.sites.add(Self.photo, Data(count: 9 << 20))
+    world.server.set { $0.mood = .busy }
+    #expect(await world.images.loadOutcome(Self.photo, .media, by: route) == .failed, "not refused")
+    #expect(world.sites.asked == [Self.photo])
+    #expect(await world.images.loadOutcome(Self.photo, .media) == .refused, "without a server it stays too large")
+  }
+
   @Test func inLowDataModeAPictureWaitsForATapAndThenComesThroughTheServer() async throws {
     let world = try MediaWorld()
     defer { try? FileManager.default.removeItem(at: world.directory) }

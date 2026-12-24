@@ -32,6 +32,9 @@ public struct MediaServerSignIn: Sendable {
     return signIn
   }
 
+  /// This phone's key alone, which names no account.
+  public var withoutGrant: MediaServerSignIn { MediaServerSignIn(server: server, key: key) }
+
   /// A pass for the next day; nil when it cannot be signed.
   public func pass(now: Int64) -> MediaServerPass? {
     (try? key.sign(.mediaServerPass(for: server, now: now))).map { MediaServerPass(event: $0, ends: now + .passLasts) }
