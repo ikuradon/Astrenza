@@ -142,7 +142,12 @@ struct MessageRow: View {
   // MARK: - Not sent
 
   private func notSent(_ missed: [PublicKey], _ why: MessageFailure, nobodyGotIt: Bool) -> some View {
-    let names = missed.prefix(3).map(people.name).formatted(.list(type: .and))
+    let names = missed.prefix(3).map {
+      String(
+        localized: "person.addressed", defaultValue: "\(people.name(of: $0))",
+        comment: "A person, or each of several, in a sentence about who got a message: さん follows the name in Japanese")
+    }
+    .formatted(.list(type: .and))
     return VStack(alignment: .trailing, spacing: 0) {
       Label {
         Text(nobodyGotIt ? "Not sent. \(reason(why, names))" : "Not sent to \(names). \(reason(why, names))")

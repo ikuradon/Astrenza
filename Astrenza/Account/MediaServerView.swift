@@ -88,7 +88,7 @@ private struct ConnectMediaServerSection: View {
           A preview server hands this phone small pictures and link previews for your lists. They load faster, use \
           less data, and come on mobile data without a tap.
           """)
-        Text("Somebody you trust runs it, or you do: Astrenza suggests none. \(MediaServerPrivacy.sentence)")
+        Text("Use one of your own or of somebody you trust: Astrenza suggests none. \(MediaServerPrivacy.sentence)")
       }
     }
     .onChange(of: address) { model.problem = nil }
@@ -145,7 +145,7 @@ private struct MediaServerSection: View {
               .accessibilityIdentifier("mediaServer.allowed")
           }
           if let until = status.until {
-            LabeledContent("Until") { Text(Self.lastDay(before: until)) }
+            LabeledContent("Allowed until") { Text(Self.lastDay(before: until)) }
               .accessibilityIdentifier("mediaServer.until")
           }
         }

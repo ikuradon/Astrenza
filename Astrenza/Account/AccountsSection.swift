@@ -54,19 +54,7 @@ private struct AccountRow: View {
 extension AccountListEntry {
   /// What removing it from this device does, and what is lost with it.
   var removalWarning: String {
-    var sentences = [
-      signsRemotely
-        ? String(
-          localized: """
-            Its connection to your signer, posts, messages, drafts, mutes and settings are deleted from this device. \
-            Nothing is deleted from the relays.
-            """)
-        : String(
-          localized: """
-            Its key, posts, messages, drafts, mutes and settings are deleted from this device. Nothing is deleted from \
-            the relays.
-            """)
-    ]
+    var sentences = [deleted]
     let unsent = waiting + failed
     let lost = [
       unsent == 0 ? nil : String(localized: "\(unsent) unsent posts"),
@@ -75,10 +63,32 @@ extension AccountListEntry {
     ].compactMap(\.self)
     if !lost.isEmpty { sentences.append(String(localized: "Lost with it: \(lost.formatted(.list(type: .and))).")) }
     if signsRemotely {
-      sentences.append(String(localized: "To write again you connect your signer again."))
+      sentences.append(String(localized: "To write again, connect your signer again."))
     } else if canWrite {
       sentences.append(String(localized: "To write again you need your own copy of its private key."))
     }
     return Sentences.joined(sentences)
+  }
+
+  /// A read-only account has no key here to speak of, and without one no messages.
+  private var deleted: String {
+    if signsRemotely {
+      String(
+        localized: """
+          Its connection to your signer, posts, messages, drafts, mutes and settings are deleted from this device. \
+          Nothing is deleted from the relays.
+          """)
+    } else if canWrite {
+      String(
+        localized: """
+          Its key, posts, messages, drafts, mutes and settings are deleted from this device. Nothing is deleted from \
+          the relays.
+          """)
+    } else {
+      String(
+        localized: """
+          Its posts, drafts, mutes and settings are deleted from this device. Nothing is deleted from the relays.
+          """)
+    }
   }
 }

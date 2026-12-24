@@ -65,7 +65,7 @@ struct ZapNews: Hashable {
   static let saidFailed = String(localized: "Your wallet says that this payment failed")
   static let lookFirst =
     String(
-      localized: "Look into your wallet before you zap again. If this was paid after all, another zap pays once more.")
+      localized: "Look in your wallet before you zap again. If this was paid after all, another zap pays once more.")
 
   var title: String {
     switch end {

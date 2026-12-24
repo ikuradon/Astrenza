@@ -18,7 +18,7 @@ struct MediaServerUsageSections: View {
     } header: {
       Text("How much came through it")
     } footer: {
-      Text("Beside it is what the pictures weigh on their own sites. A day of the server ends at midnight UTC.")
+      Text("The second size is what the pictures weigh on their own sites. The server's day ends at midnight UTC.")
     }
     if let total = usage.total {
       Section {

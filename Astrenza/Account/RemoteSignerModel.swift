@@ -156,7 +156,7 @@ extension SignerFailure {
     case .wrongAnswer: String(localized: "Your signer answered with something else than it was asked for.")
     case .unusablePage: String(localized: "Your signer wants a page opened that is not safe to open.")
     case .declined: String(localized: "The page of your signer was not opened, so it did not go on.")
-    case .ended: String(localized: "Nobody waited for your signer any longer.")
+    case .ended: String(localized: "Astrenza stopped waiting for your signer.")
     }
   }
 }

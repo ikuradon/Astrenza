@@ -134,7 +134,11 @@ private struct ConnectedWalletSection: View {
       localized: "The connection is deleted from this device. Your wallet is not told: remove Astrenza there too.")
     guard !wallet.payments.isEmpty else { return common }
     return Sentences.joined(
-      common, String(localized: "It is not known yet whether all payments were made, and nobody else can say it."))
+      common,
+      String(
+        localized: """
+          It is not known yet whether every payment was made. Once disconnected, Astrenza cannot find out.
+          """))
   }
 
   private func disconnect() {

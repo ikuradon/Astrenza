@@ -169,7 +169,7 @@ final class WalletModel {
     }
     if !information.mayPay {
       return String(
-        localized: "This connection may not pay. Make one in your wallet that may, and paste its address.")
+        localized: "This connection is not allowed to pay. Make one in your wallet that is, and paste its address.")
     }
     return nil
   }

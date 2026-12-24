@@ -26,7 +26,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "このアカウントには読み取り用リレーのあるリレーリストがないため、「自分のリレーだけ」は選べません。"
+            "value" : "このアカウントには、読み取り用リレーを含むリレーリストがないため、「自分のリレーだけ」は選べません。"
           }
         }
       }
@@ -36,7 +36,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "「自分のリレーだけ」を使うには、読み取り用リレーのあるリレーリストが必要です。「自分のリレー」で作れます。"
+            "value" : "「自分のリレーだけ」を使うには、読み取り用リレーを含むリレーリストが必要です。設定の「自分のリレー」で作成できます。"
           }
         }
       }
@@ -109,7 +109,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@から、画像の置き場所を正しく受け取れませんでした。"
+            "value" : "%@から、画像の保存先を正しく受け取れませんでした。"
           }
         }
       }
@@ -197,7 +197,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@さんがメッセージ用リレーを設定していないため、送り先がありません。"
+            "value" : "%@がメッセージ用リレーを設定していないため、送り先がありません。"
           }
         }
       }
@@ -378,7 +378,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@が、誰が読んでいるかの確認を求めています"
+            "value" : "%@が、閲覧中のアカウントの確認を求めています"
           }
         }
       }
@@ -429,7 +429,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%1$@さんから自分の投稿に%2$@のZapが届きました"
+            "value" : "%1$@さんから、自分の投稿に%2$@のZapが届きました"
           }
         }
       }
@@ -642,7 +642,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "前の投稿%lld件"
+            "value" : "これより前の投稿%lld件"
           }
         }
       }
@@ -703,7 +703,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "ほかの固定された投稿%lld件"
+            "value" : "ほかに固定された投稿%lld件"
           }
         }
       }
@@ -918,7 +918,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "バックグラウンドでの確認ですべてのリレーに問い合わせられなかったので、その結果は使っていません。"
+            "value" : "バックグラウンドでのフォロー情報の取得で、一部のリレーに問い合わせられませんでした。その結果は使っていません。"
           }
         }
       }
@@ -958,7 +958,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "このiPhoneに残っていない画像があります。その画像を外して、もう一度追加してください。"
+            "value" : "このiPhoneに残っていない画像があります。その画像を外して、追加し直してください。"
           }
         }
       }
@@ -978,7 +978,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "文章のない投稿"
+            "value" : "本文のない投稿"
           }
         }
       }
@@ -988,7 +988,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "プレビューサーバは、一覧に表示する小さな画像とリンクのプレビューをこのiPhoneに届けます。表示が速くなり、通信量も減ります。モバイルデータ通信でも、タップせずに表示されます。"
+            "value" : "プレビューサーバは、一覧に表示する小さな画像とリンクのプレビューを、このiPhoneに届けます。表示が速くなり、通信量も減ります。モバイルデータ通信でも、タップせずに表示されます。"
           }
         }
       }
@@ -1042,7 +1042,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "検索は、自分で選んだリレーに送ります。"
+            "value" : "リレーでの検索は、自分で選んだリレーに送ります。"
           }
         }
       }
@@ -1052,7 +1052,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "取得済み範囲の記録を1件読み取れなかったので、破棄しました。"
+            "value" : "取得済み範囲の記録を1件読み取れなかったため、破棄しました。"
           }
         }
       }
@@ -1062,7 +1062,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "ホームを絞り込んだもの、ほかの人のホーム、ハッシュタグをタイムラインにできます。読んでいた位置は、タイムラインごとに覚えます。タイムラインはこのiPhoneだけに保存します。"
+            "value" : "ホームの投稿を絞り込んだもの、ほかの人のホーム、ハッシュタグを、それぞれタイムラインとして追加できます。読んだ位置は、タイムラインごとに記憶します。タイムラインはこのiPhoneだけに保存します。"
           }
         }
       }
@@ -1072,7 +1072,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Nostr Wallet Connectに対応したウォレットのアドレスを、ここに貼り付けます。このアドレスを知っている人は、ウォレットから支払えます。ウォレットで、このアプリの予算を決めておいてください。接続しない場合は、請求書をウォレットアプリで開いて支払います。"
+            "value" : "Nostr Wallet Connectに対応したウォレットで接続用のアドレスを作り、ここにペーストしてください。このアドレスを知っている人は誰でも、ウォレットから支払えます。このアプリが使える予算を、ウォレットで決めておいてください。接続しない場合は、請求書をウォレットアプリで開いて支払います。"
           }
         }
       }
@@ -1253,7 +1253,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "すべてのキーワードを含む投稿を表示します。大文字と小文字は区別しません。単語の一部に含まれていても一致します。"
+            "value" : "すべてのキーワードを含む投稿を表示します。大文字と小文字は区別しません。単語の一部にあるだけでも一致します。"
           }
         }
       }
@@ -1284,6 +1284,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "署名アプリで、Astrenzaにメッセージの読み書きを許可してください。Astrenzaがメッセージに対応する前に接続した場合は、設定で接続を解除して、もう一度接続してください。"
+          }
+        }
+      }
+    },
+    "Allowed until" : {
+      "comment" : "Preview server: the last day this person may use it",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "利用期限"
           }
         }
       }
@@ -1334,7 +1345,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "npubかNIP-05アドレスを入れると、閲覧専用で開きます。秘密鍵（nsec）を入れると投稿もできます。鍵はこのiPhoneのキーチェーンに保存し、表示することはありません。"
+            "value" : "npubかNIP-05アドレスを入力すると、閲覧専用で開きます。秘密鍵（nsec）を入力すると、投稿もできます。秘密鍵はこのiPhoneのキーチェーンに保存し、画面に表示することはありません。"
           }
         }
       }
@@ -1377,7 +1388,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "確認なしの上限"
+            "value" : "確認なしで送れる上限"
           }
         }
       }
@@ -1482,6 +1493,16 @@
         }
       }
     },
+    "Astrenza and your signer meet on %@. Only the two of them can read what they say there. The code is for one connection: show it to nobody else." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "リレー（%@）を経由して接続します。やり取りの内容を読めるのは、Astrenzaと署名アプリだけです。コードは1回の接続だけに使えます。ほかの人に見せないでください。"
+          }
+        }
+      }
+    },
     "Astrenza asked once, and does not pay this a second time." : {
       "localizations" : {
         "ja" : {
@@ -1507,7 +1528,17 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "金額と、このZap用の請求書であることを確認しました。支払えるのは1回だけです。"
+            "value" : "請求書の金額と、このZapのための請求書であることを確認済みです。支払えるのは1回だけです。"
+          }
+        }
+      }
+    },
+    "Astrenza stopped waiting for your signer." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "署名アプリの応答を待つのをやめました。"
           }
         }
       }
@@ -1567,7 +1598,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "最大%lld文字です。"
+            "value" : "%lld文字以内で入力してください。"
           }
         }
       }
@@ -1610,16 +1641,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "バックグラウンドで停止中"
-          }
-        }
-      }
-    },
-    "Beside it is what the pictures weigh on their own sites. A day of the server ends at midnight UTC." : {
-      "localizations" : {
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "かっこの中は、元のサイトにある画像の大きさです。サーバの日付は、協定世界時（UTC）の0時に変わります。"
           }
         }
       }
@@ -1701,7 +1722,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "リレーが応じない"
+            "value" : "リレーが対応していない"
           }
         }
       }
@@ -1783,7 +1804,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "切断"
+            "value" : "切断済み"
           }
         }
       }
@@ -1866,7 +1887,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "接続を試行中"
+            "value" : "接続中…"
           }
         }
       }
@@ -1888,7 +1909,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "含むキーワード"
+            "value" : "含めるキーワード"
           }
         }
       }
@@ -1977,7 +1998,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "文章をコピー"
+            "value" : "本文をコピー"
           }
         }
       }
@@ -2028,7 +2049,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "一部を読み込めませんでした"
+            "value" : "読み込めなかった投稿があります"
           }
         }
       }
@@ -2213,7 +2234,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "プレビューサーバの接続を解除しますか？"
+            "value" : "プレビューサーバとの接続を解除しますか？"
           }
         }
       }
@@ -2243,7 +2264,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "リレーの確認"
+            "value" : "フォロー情報の取得"
           }
         }
       }
@@ -2254,7 +2275,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "準備中（%@）"
+            "value" : "ホームの準備: %@"
           }
         }
       }
@@ -2354,7 +2375,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "編集"
+            "value" : "プロフィール"
           }
         }
       }
@@ -2424,7 +2445,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Zapは、必ずボタンをタップしてから送ります。この金額を超えるときは、送る前にもう一度確認します。"
+            "value" : "Zapは、ボタンをタップしたときだけ送ります。この金額を超えるときは、送る前にもう一度確認します。"
           }
         }
       }
@@ -2455,7 +2476,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "すべて自分の読み取り用リレーから読み取り、ほかのリレーには接続しません。そのリレーに投稿していない人は表示されません。"
+            "value" : "読み取りには、自分の読み取り用リレーだけを使います。ほかのリレーには問い合わせません。自分のリレーに投稿していない人の投稿は表示されません。"
           }
         }
       }
@@ -2529,7 +2550,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "フォロー中で、この30日間の投稿が自分のリレーにない人"
+            "value" : "フォロー中の人のうち、この30日間の投稿が自分のリレーにない人"
           }
         }
       }
@@ -2603,7 +2624,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "ずっと"
+            "value" : "無期限"
           }
         }
       }
@@ -2623,7 +2644,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "ハッシュタグの一覧と検索で、フォローしていない人の投稿が対象です。「標準」では、ハッシュタグの多い投稿や同じ文章の繰り返しを1行に折りたたみます。「強め」では、同じ人の24時間以内の投稿も%lld件を超えた分から折りたたみます。変更は、一覧を次に更新したときに反映されます。"
+            "value" : "対象は、ハッシュタグの一覧と検索に表示される、フォローしていない人の投稿です。「標準」では、ハッシュタグの多い投稿や同じ文章の繰り返しを1行に折りたたみます。「強め」では、同じ人が24時間以内に%lld件を超えて投稿した分も折りたたみます。変更は、次に一覧を更新したときに反映されます。"
           }
         }
       }
@@ -2714,7 +2735,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "ヘッダー画像のアドレス"
+            "value" : "バナー画像のアドレス"
           }
         }
       }
@@ -2745,7 +2766,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "サーバ経由の通信量"
+            "value" : "このサーバ経由の通信量"
           }
         }
       }
@@ -2776,7 +2797,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "署名アプリで承認済みなら、もう一度署名アプリを開いてください。"
+            "value" : "署名アプリですでに承認した場合は、署名アプリをもう一度開いてください。"
           }
         }
       }
@@ -2817,7 +2838,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "ここからはすぐに消え、投稿を持っているリレーにも削除を依頼します。削除に応じないリレーもあります。"
+            "value" : "Astrenzaからはすぐに消えます。投稿を保存しているリレーにも削除を依頼しますが、応じないリレーもあります。"
           }
         }
       }
@@ -2842,7 +2863,7 @@
         }
       }
     },
-    "It is not known yet whether all payments were made, and nobody else can say it." : {
+    "It is not known yet whether every payment was made. Once disconnected, Astrenza cannot find out." : {
       "localizations" : {
         "ja" : {
           "stringUnit" : {
@@ -2858,7 +2879,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "接続元"
+            "value" : "利用者"
           }
         }
       }
@@ -2905,7 +2926,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "この投稿は、投稿した人がリポストを許可していません。"
+            "value" : "投稿した人が、この投稿のリポストを許可していません。"
           }
         }
       }
@@ -2915,7 +2936,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "接続の情報はこのiPhoneのキーチェーンに保存し、表示することはありません。このアプリが使える金額の合計は、ウォレットで設定します。"
+            "value" : "接続の情報はこのiPhoneのキーチェーンに保存し、画面に表示することはありません。このアプリが使える金額の合計は、ウォレットで設定します。"
           }
         }
       }
@@ -2925,7 +2946,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "このアカウントの署名アプリとの接続、投稿、メッセージ、下書き、ミュート、設定をこのiPhoneから削除します。リレーからは何も削除しません。"
+            "value" : "このアカウントの投稿、メッセージ、下書き、ミュート、設定と、署名アプリとの接続をこのiPhoneから削除します。リレーにあるものは削除しません。"
           }
         }
       }
@@ -2935,7 +2956,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "秘密鍵をこのiPhoneのキーチェーンから削除できなかったので、何も削除していません。ロックを解除して、もう一度試してください。"
+            "value" : "秘密鍵をこのiPhoneのキーチェーンから削除できなかったため、何も削除していません。ロックを解除して、もう一度試してください。"
           }
         }
       }
@@ -2945,7 +2966,17 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "このアカウントの秘密鍵、投稿、メッセージ、下書き、ミュート、設定をこのiPhoneから削除します。リレーからは何も削除しません。"
+            "value" : "このアカウントの秘密鍵、投稿、メッセージ、下書き、ミュート、設定をこのiPhoneから削除します。リレーにあるものは削除しません。"
+          }
+        }
+      }
+    },
+    "Its posts, drafts, mutes and settings are deleted from this device. Nothing is deleted from the relays." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このアカウントの投稿、下書き、ミュート、設定をこのiPhoneから削除します。リレーにあるものは削除しません。"
           }
         }
       }
@@ -2975,7 +3006,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "索引用リレーのほかに、日本以外のリレーを1件以上残してください。"
+            "value" : "索引用以外で、日本国外にあるリレーを1件以上残してください。"
           }
         }
       }
@@ -2985,7 +3016,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "索引用リレーではないリレーを1件以上残してください。索引用リレーからは、投稿を読み取れません。"
+            "value" : "索引用以外のリレーを1件以上残してください。索引用リレーからは、投稿を読み取れません。"
           }
         }
       }
@@ -2995,7 +3026,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "文章は下書きに残ります"
+            "value" : "入力した内容は下書きに残ります"
           }
         }
       }
@@ -3005,7 +3036,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "サーバに保存中"
+            "value" : "サーバの保存量"
           }
         }
       }
@@ -3098,7 +3129,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "重複しています: %@"
+            "value" : "リレーが重複しています: %@"
           }
         }
       }
@@ -3230,6 +3261,16 @@
         }
       }
     },
+    "Look in your wallet before you zap again. If this was paid after all, another zap pays once more." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "もう一度Zapする前に、ウォレットを確認してください。支払い済みだった場合、二重に支払うことになります。"
+          }
+        }
+      }
+    },
     "Look in your wallet first. If this was paid, zapping again pays again." : {
       "localizations" : {
         "ja" : {
@@ -3240,22 +3281,12 @@
         }
       }
     },
-    "Look into your wallet before you zap again. If this was paid after all, another zap pays once more." : {
-      "localizations" : {
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "もう一度Zapする前に、ウォレットを確認してください。実際には支払われていた場合、二重に支払うことになります。"
-          }
-        }
-      }
-    },
     "Look up" : {
       "localizations" : {
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "探す"
+            "value" : "確認"
           }
         }
       }
@@ -3325,7 +3356,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "失われるもの: %@。"
+            "value" : "%@は失われ、元に戻せません。"
           }
         }
       }
@@ -3347,7 +3378,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "短時間に多数の投稿"
+            "value" : "1日に多数の投稿"
           }
         }
       }
@@ -3440,7 +3471,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "メッセージはメッセージ用リレーから届きます。署名アプリとウォレットとは、それぞれが使うリレーで通信します。"
+            "value" : "メッセージは、メッセージ用リレーから受け取ります。署名アプリやウォレットとは、それぞれが指定するリレーで通信します。"
           }
         }
       }
@@ -3460,7 +3491,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "メッセージは、自分で選んだリレーに届きます。リレーをまだ選んでいません。"
+            "value" : "メッセージは、自分で選んだリレーに届きます。まだリレーを選んでいません。"
           }
         }
       }
@@ -3523,7 +3554,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "ほとんどのリレーに接続できません。このiPhoneの通信状況を確かめてください"
+            "value" : "ほとんどのリレーに接続できません。このiPhoneの通信状況を確かめてください。"
           }
         }
       }
@@ -3563,7 +3594,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "人のミュートは、投稿のメニューかプロフィールからできます。一覧には、次に更新したときに反映されます。"
+            "value" : "ユーザをミュートするには、投稿のメニューかプロフィールを開きます。変更は、次に一覧を更新したときに反映されます。"
           }
         }
       }
@@ -3775,7 +3806,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "請求書を開けるアプリが、このiPhoneにありません。コピーして、ウォレットに貼り付けてください。"
+            "value" : "請求書を開けるアプリが、このiPhoneにありません。請求書をコピーして、ウォレットにペーストしてください。"
           }
         }
       }
@@ -3786,7 +3817,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "接続がありません"
+            "value" : "インターネット接続がありません"
           }
         }
       }
@@ -3816,7 +3847,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "以前のメッセージはありません"
+            "value" : "以前のメッセージは見つかりません"
           }
         }
       }
@@ -3827,7 +3858,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "以前の投稿はありません"
+            "value" : "以前の投稿は見つかりません"
           }
         }
       }
@@ -3857,7 +3888,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "この言葉を含む投稿は、このiPhoneの中にありません。"
+            "value" : "このキーワードを含む投稿は、このiPhone内にありません。"
           }
         }
       }
@@ -3878,7 +3909,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@までさかのぼっても投稿がありません"
+            "value" : "%@までさかのぼっても投稿が見つかりません"
           }
         }
       }
@@ -3909,7 +3940,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@さんのメッセージ用リレーを、どのリレーにも確認できませんでした。"
+            "value" : "%@のメッセージ用リレーを、どのリレーでも確認できませんでした。"
           }
         }
       }
@@ -3929,7 +3960,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "このアカウントのリレーリストは見つかりませんでした。設定にあるすべての初期リレーで、リストがないと確認できたときだけ、新しく保存します。"
+            "value" : "このアカウントのリレーリストは見つかりませんでした。新しいリレーリストを保存できるのは、設定にあるすべての初期リレーで、リストがないと確認できたときだけです。"
           }
         }
       }
@@ -3939,7 +3970,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@さんのリレーから応答がありませんでした。"
+            "value" : "%@のリレーから応答がありませんでした。"
           }
         }
       }
@@ -3959,7 +3990,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "どのリレーにも届きませんでした。破棄すると、文章は失われます。"
+            "value" : "どのリレーにも届きませんでした。破棄すると、投稿の内容は元に戻せません。"
           }
         }
       }
@@ -4066,16 +4097,6 @@
         }
       }
     },
-    "Nobody waited for your signer any longer." : {
-      "localizations" : {
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "署名アプリの応答を待つのをやめました。"
-          }
-        }
-      }
-    },
     "None" : {
       "localizations" : {
         "ja" : {
@@ -4091,7 +4112,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "どれか1つでも含む投稿を除外します。ミュートと同じく単語ごとに調べるので、「art」では「start」を除外しません。日本語、中国語、韓国語、タイ語では、文章のどこにあっても一致します。"
+            "value" : "1つでも含む投稿を除外します。ミュートと同じように単語単位で判定するため、「art」を指定しても「start」は除外しません。日本語、中国語、韓国語、タイ語では、文章のどこにあっても一致します。"
           }
         }
       }
@@ -4101,7 +4122,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "自分のリレーに、検索できるリレーがありません。使いたいリレーを入力してください。「リレーで検索」をタップすると、入力した言葉がそのリレーに送られます。Astrenza独自のリレーはありません。"
+            "value" : "自分のリレーの中に、検索できるリレーが見つかりません。検索に使うリレーを入力してください。「リレーで検索」をタップすると、入力したキーワードがそのリレーに送られます。Astrenzaが用意しているリレーはありません。"
           }
         }
       }
@@ -4131,7 +4152,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "サーバのアドレスではありません。pictures.example.comのように入力してください。IPアドレスやローカルの名前は使えません。"
+            "value" : "サーバのアドレスとして正しくありません。pictures.example.comのように入力してください。IPアドレスやローカルの名前は使えません。"
           }
         }
       }
@@ -4161,7 +4182,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@は使えないため、追加しませんでした。リレーのアドレスは、wss://で始まる公開サーバのものです。IPアドレスやローカルの名前は使えません。"
+            "value" : "%@は使えないため、追加しませんでした。wss://で始まる、公開サーバのアドレスを入力してください。IPアドレスやローカルの名前は使えません。"
           }
         }
       }
@@ -4171,7 +4192,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@は使えないため、追加しませんでした。リレーのアドレスは、wss://かws://で始まる公開サーバのものです。IPアドレスやローカルの名前は使えません。"
+            "value" : "%@は使えないため、追加しませんでした。wss://かws://で始まる、公開サーバのアドレスを入力してください。IPアドレスやローカルの名前は使えません。"
           }
         }
       }
@@ -4181,7 +4202,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@はプロフィールとリストだけを扱うリレーのため、追加しませんでした。投稿は送れません。"
+            "value" : "%@はプロフィールとリストだけを扱うリレーです。投稿を送れないため、追加しませんでした。"
           }
         }
       }
@@ -4232,7 +4253,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "自分のリレーにはありません"
+            "value" : "自分のリレーで見つかりません"
           }
         }
       }
@@ -4253,7 +4274,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "わかりません。応答のないリレーがあるか、モバイルデータ通信モードがオンです。"
+            "value" : "わかりません。応答のないリレーがあるか、モバイルデータ通信モードがオンになっています。"
           }
         }
       }
@@ -4310,7 +4331,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%1$@さんに送れませんでした。%2$@"
+            "value" : "%1$@に送れませんでした。%2$@"
           }
         }
       }
@@ -4419,7 +4440,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "フォロー中の%2$lld人のうち%1$lld人は、この30日間の投稿が見つかりませんでした。「リレーの診断」で確認できます。"
+            "value" : "フォロー中の%2$lld人のうち%1$lld人は、この30日間の投稿が自分のリレーに見つかりませんでした。誰なのかは「リレーの診断」で確認できます。"
           }
         }
       }
@@ -4429,7 +4450,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "支払っていません"
+            "value" : "支払いはしていません"
           }
         }
       }
@@ -4459,7 +4480,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@から送れませんでした"
+            "value" : "「%@」から送れませんでした"
           }
         }
       }
@@ -4479,7 +4500,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "npubかname@example.com"
+            "value" : "npubまたはname@example.com"
           }
         }
       }
@@ -4584,7 +4605,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "このiPhoneの中"
+            "value" : "このiPhone内"
           }
         }
       }
@@ -4615,7 +4636,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "接続中"
+            "value" : "接続済み"
           }
         }
       }
@@ -4676,7 +4697,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "署名アプリを開いて、確認待ちになっていないか見てください。"
+            "value" : "署名アプリを開いて、承認待ちがないか確かめてください。"
           }
         }
       }
@@ -4806,7 +4827,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "アドレスを入力する"
+            "value" : "またはアドレスを入力"
           }
         }
       }
@@ -4870,7 +4891,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "バックグラウンドで停止しました"
+            "value" : "バックグラウンドで中断しました"
           }
         }
       }
@@ -4880,7 +4901,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "バックグラウンドで停止中"
+            "value" : "バックグラウンドで中断"
           }
         }
       }
@@ -4890,7 +4911,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "接続がなく停止中"
+            "value" : "インターネット接続がなく中断"
           }
         }
       }
@@ -4900,7 +4921,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "停止中: バックグラウンドにあります"
+            "value" : "一時停止中: アプリがバックグラウンドにあります"
           }
         }
       }
@@ -4910,7 +4931,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "停止中: 接続がありません"
+            "value" : "一時停止中: インターネット接続がありません"
           }
         }
       }
@@ -4951,6 +4972,24 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "ユーザ"
+          }
+        }
+      }
+    },
+    "person.addressed" : {
+      "comment" : "A person, or each of several, in a sentence about who got a message: さん follows the name in Japanese",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%@"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@さん"
           }
         }
       }
@@ -5026,6 +5065,24 @@
         }
       }
     },
+    "pins.title" : {
+      "comment" : "The title of the list of the other pinned posts",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Pinned"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "固定された投稿"
+          }
+        }
+      }
+    },
     "Plan" : {
       "comment" : "Diagnostics: which relays are read for whom",
       "localizations" : {
@@ -5073,7 +5130,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "投稿すると、画像は%@に送られます"
+            "value" : "画像は、投稿するときに%@へアップロードします"
           }
         }
       }
@@ -5095,7 +5152,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "自分のリレー%lld件から、今は投稿を読み込めません"
+            "value" : "今は自分のリレー%lld件から投稿を読み込めません"
           }
         }
       }
@@ -5106,7 +5163,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%lld人の投稿は、今は読み込めません"
+            "value" : "今は%lld人分の投稿を読み込めません"
           }
         }
       }
@@ -5117,7 +5174,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "自分のリレー1件から、今は投稿を読み込めません"
+            "value" : "今は自分のリレー1件から投稿を読み込めません"
           }
         }
       }
@@ -5128,7 +5185,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "1人の投稿は、今は読み込めません"
+            "value" : "今は1人分の投稿を読み込めません"
           }
         }
       }
@@ -5369,7 +5426,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "読み取り用リレー%2$lld件中%1$lld件から読み取り"
+            "value" : "読み取り用リレー%2$lld件のうち%1$lld件から読み取り"
           }
         }
       }
@@ -5451,7 +5508,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "フォロー中の人それぞれが投稿しているリレーから、リレー数の上限の範囲で読み取ります。"
+            "value" : "フォロー中の人が投稿しているリレーから読み取ります。使うリレーの数は、リレー数の上限までです。"
           }
         }
       }
@@ -5518,7 +5575,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "リレーが応じない"
+            "value" : "リレーが対応していない"
           }
         }
       }
@@ -5569,7 +5626,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "リレーには画像を保存できないため、画像はBlossomサーバに送ります。使うサーバは自分で決めます。Astrenzaがすすめるサーバはありません。"
+            "value" : "リレーには画像を保存できないため、画像はBlossomサーバにアップロードします。使うサーバは自分で選んでください。Astrenzaが特定のサーバをすすめることはありません。"
           }
         }
       }
@@ -5630,7 +5687,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@を削除しますか？"
+            "value" : "アカウント「%@」を削除しますか？"
           }
         }
       }
@@ -5773,7 +5830,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "元の順番に戻す"
+            "value" : "初期設定の順番に戻す"
           }
         }
       }
@@ -5783,7 +5840,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "元のリレーに戻す"
+            "value" : "初期設定のリレーに戻す"
           }
         }
       }
@@ -5819,7 +5876,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "古いデータの整理で、イベント%1$lld件とリレーの記録%3$lld件を削除し、取得済み範囲の記録%2$lld件を縮めました。"
+            "value" : "古いデータの整理で、イベント%1$lld件とリレーの記録%3$lld件を削除し、取得済み範囲の記録%2$lld件を縮小しました。"
           }
         }
       }
@@ -5840,7 +5897,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "リレーを知った元"
+            "value" : "リレー情報の取得元"
           }
         }
       }
@@ -5901,7 +5958,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "書いた人と封をした人が違うもの"
+            "value" : "差出人と署名した人が違うもの"
           }
         }
       }
@@ -5969,7 +6026,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "このiPhoneの鍵をサーバの管理者に送り、利用者に加えてもらってください。この鍵は人に見せても問題ありません。"
+            "value" : "このiPhoneの鍵をサーバの管理者に送り、利用者に加えてもらってください。この鍵は秘密ではないので、人に送っても問題ありません。"
           }
         }
       }
@@ -6079,7 +6136,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "あと%lld件の投稿を表示"
+            "value" : "さらに%lld件の投稿を表示"
           }
         }
       }
@@ -6090,7 +6147,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "あと999件以上の投稿を表示"
+            "value" : "さらに999件以上の投稿を表示"
           }
         }
       }
@@ -6157,7 +6214,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "表示する投稿"
+            "value" : "投稿の種類"
           }
         }
       }
@@ -6167,7 +6224,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "選んだ言語のどれかで書かれた投稿を表示します。とても短い投稿や画像だけの投稿など、言語がわからないものも表示します。"
+            "value" : "選んだ言語のいずれかで書かれた投稿を表示します。とても短い投稿や画像だけの投稿など、言語を判定できないものも表示します。"
           }
         }
       }
@@ -6197,7 +6254,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "アカウントでログイン"
+            "value" : "自分のアカウントでログイン"
           }
         }
       }
@@ -6207,7 +6264,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "ログインでは、アカウントの署名を1回だけ使います。"
+            "value" : "ログインするときに、自分のアカウントで1回だけ署名します。"
           }
         }
       }
@@ -6281,17 +6338,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "bunker://で始まるアドレスを表示する署名アプリもあります。"
-          }
-        }
-      }
-    },
-    "Somebody you trust runs it, or you do: Astrenza suggests none. %@" : {
-      "localizations" : {
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "自分で動かすか、信頼できる人のサーバを使います。Astrenzaがすすめるサーバはありません。%@"
+            "value" : "署名アプリにbunker://で始まるアドレスが表示される場合は、ここに入力してください。"
           }
         }
       }
@@ -6311,7 +6358,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "フォロー中の人全員について、この30日間の投稿が見つかりました。"
+            "value" : "フォロー中の全員について、この30日間の投稿が自分のリレーにあります。"
           }
         }
       }
@@ -6412,7 +6459,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "ホームの左上にある画像から切り替えられます。"
+            "value" : "ホームの左上にあるアイコンから切り替えられます。"
           }
         }
       }
@@ -6494,7 +6541,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "どのアカウントで読んでいるかをリレーに伝えます"
+            "value" : "閲覧中のアカウントをリレーに伝えます"
           }
         }
       }
@@ -6514,7 +6561,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "これは今のアカウントです。そのホームは「ホーム」で見られます。"
+            "value" : "今使っているアカウントです。このアカウントのホームは「ホーム」で見られます。"
           }
         }
       }
@@ -6554,7 +6601,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "署名アプリを接続し直すまで、アカウントは閲覧専用になります。メッセージはこのiPhoneから消えます。接続し直せばまた読めますが、メッセージの下書きと未送信のメッセージは戻りません。解除したことは署名アプリに伝わらないので、署名アプリでもAstrenzaを削除してください。"
+            "value" : "署名アプリを接続し直すまで、アカウントは閲覧専用になります。メッセージはこのiPhoneから消えます。接続し直せばまた読めますが、メッセージの下書きと未送信のメッセージは戻りません。解除したことは署名アプリには伝わりません。署名アプリ側でも、Astrenzaとの接続を削除してください。"
           }
         }
       }
@@ -6564,7 +6611,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "秘密鍵をこのiPhoneから削除し、アカウントは閲覧専用になります。もう一度投稿するには、自分で控えた秘密鍵が必要です。メッセージもこのiPhoneから消えます。鍵を入れ直せばまた読めますが、メッセージの下書きと未送信のメッセージは戻りません。"
+            "value" : "秘密鍵をこのiPhoneから削除します。アカウントは残りますが、閲覧専用になります。また投稿するには、自分で控えておいた秘密鍵が必要です。メッセージもこのiPhoneから消えます。秘密鍵を入れ直せばまた読めますが、メッセージの下書きと未送信のメッセージは戻りません。"
           }
         }
       }
@@ -6693,7 +6740,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "接続の情報をこのiPhoneから削除します。解除したことはウォレットに伝わらないので、ウォレットでもAstrenzaを削除してください。"
+            "value" : "接続の情報をこのiPhoneから削除します。解除したことはウォレットには伝わりません。ウォレット側でも、Astrenzaとの接続を削除してください。"
           }
         }
       }
@@ -6713,7 +6760,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "リレーの確認結果を、次の起動用に保存できませんでした。"
+            "value" : "取得したフォロー情報を、次の起動用に保存できませんでした。"
           }
         }
       }
@@ -6723,7 +6770,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "ほかのアプリで作った、このアカウントの画像サーバのリストにある1番目のサーバです。変更は、そのアプリでしてください。%@"
+            "value" : "このアカウントの画像サーバのリストにある、先頭のサーバを使います。変更は、リストを作ったアプリで行ってください。%@"
           }
         }
       }
@@ -6753,7 +6800,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "秘密鍵は、このiPhoneのキーチェーンに保存しています。Astrenzaが表示したり、どこかへ送ったりすることはありません。"
+            "value" : "秘密鍵は、このiPhoneのキーチェーンに保存しています。画面に表示したり、どこかへ送ったりすることはありません。"
           }
         }
       }
@@ -6779,7 +6826,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "ホームで読み取るリレーの最大数です。フォロー先のリレーと、自分の読み取り用リレーを合わせて数えます。初期設定は%1$lld件、モバイルデータ通信モードでは%2$lld件です。モバイルデータ通信時の上限は、リレー数の上限を超えられません。"
+            "value" : "ホームの読み取りに使うリレーの最大数です。フォロー先のリレーと、自分の読み取り用リレーを合わせて数えます。初期設定は%1$lld件、モバイルデータ通信モードでは%2$lld件です。モバイルデータ通信時の上限は、リレー数の上限以下にしてください。"
           }
         }
       }
@@ -6889,7 +6936,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "署名アプリのページを開かなかったので、ここで中止しました。"
+            "value" : "署名アプリのページを開かなかったため、中止しました。"
           }
         }
       }
@@ -6899,7 +6946,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "支払いの記録をこのiPhoneに保存できなかったので、ウォレットに依頼していません。"
+            "value" : "支払いの記録をこのiPhoneに保存できなかったため、ウォレットには依頼していません。"
           }
         }
       }
@@ -6939,7 +6986,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "画像を設定していない人に表示する惑星は、これらのコードを移植して描いています。"
+            "value" : "アイコン画像のない人には、惑星を表示します。惑星を描くコードは、これらを移植したものです。"
           }
         }
       }
@@ -6949,7 +6996,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "惑星の絵"
+            "value" : "惑星のアイコン"
           }
         }
       }
@@ -6989,7 +7036,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "秘密鍵は署名アプリの中にあり、Astrenzaには渡りません。投稿するときは内容を署名アプリに送って署名します。メッセージの暗号化と復号も署名アプリがします。"
+            "value" : "秘密鍵は署名アプリの中にあり、Astrenzaには渡りません。このアカウントから送るものは、すべて先に署名アプリへ渡して署名します。メッセージの暗号化と復号にも、署名アプリを使います。"
           }
         }
       }
@@ -7009,7 +7056,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "このリストの非公開の部分は、署名アプリが復号していないため読み取れません。ホームを引き下げると、もう一度頼みます。"
+            "value" : "このリストの非公開の部分は、署名アプリが復号していないため読み取れません。ホームを下に引っ張って更新すると、もう一度依頼します。"
           }
         }
       }
@@ -7060,7 +7107,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "リレーが混み合っています。少し待ってください"
+            "value" : "リレーが混み合っています。少し待ってください。"
           }
         }
       }
@@ -7081,6 +7128,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "署名アプリのリレーが、依頼を受け付けませんでした。"
+          }
+        }
+      }
+    },
+    "The second size is what the pictures weigh on their own sites. The server's day ends at midnight UTC." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "かっこ内は、元のサイトにある画像のデータ量です。サーバの1日は、協定世界時（UTC）の0時に切り替わります。"
           }
         }
       }
@@ -7110,7 +7167,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "サーバの正しいアドレスは別のものです。サーバの管理者に確認してください。"
+            "value" : "サーバの正しいアドレスは別にあります。サーバの管理者に確認してください。"
           }
         }
       }
@@ -7120,7 +7177,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "サーバにアカウントが伝わりました。サーバの管理者に、利用の許可を頼んでください。"
+            "value" : "サーバにアカウントが伝わりました。サーバの管理者に、利用を許可してもらってください。"
           }
         }
       }
@@ -7256,7 +7313,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "このサーバへのログインの期限が切れました。"
+            "value" : "このサーバへのログインが無効になりました。"
           }
         }
       }
@@ -7276,7 +7333,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "保存済みの確認結果を使えなかったので、リレーを確認し直しました。"
+            "value" : "保存済みのフォロー情報を使えなかったため、取得し直しました。"
           }
         }
       }
@@ -7286,7 +7343,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "新しい設定で同期を再開できませんでした。アプリを開き直してください。"
+            "value" : "新しい設定で同期を再開できませんでした。アプリを一度終了して、開き直してください。"
           }
         }
       }
@@ -7296,7 +7353,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "文章が長すぎて投稿できません。"
+            "value" : "本文が長すぎて投稿できません。"
           }
         }
       }
@@ -7306,7 +7363,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "文章か画像の説明に秘密鍵が含まれているため、投稿していません。"
+            "value" : "本文か画像の説明に秘密鍵が含まれているため、投稿していません。"
           }
         }
       }
@@ -7326,7 +7383,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "このiPhoneに保存した投稿を読み取れませんでした。アプリを開き直してください。"
+            "value" : "このiPhoneに保存した投稿を読み取れませんでした。アプリを一度終了して、開き直してください。"
           }
         }
       }
@@ -7356,7 +7413,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Zapを支払いました"
+            "value" : "支払いが完了しました"
           }
         }
       }
@@ -7376,7 +7433,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "この人の投稿は、次に更新したときに一覧から消えます。ミュートしたことは、このiPhoneの外には伝わりません。"
+            "value" : "次に一覧を更新すると、この人の投稿は表示されなくなります。ミュートしたことは、このiPhoneの外には伝わりません。"
           }
         }
       }
@@ -7396,7 +7453,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "このiPhoneに空きがなく、画像を追加できませんでした。"
+            "value" : "このiPhoneの空き容量が足りないため、画像を追加できませんでした。"
           }
         }
       }
@@ -7406,7 +7463,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "投稿する文章がありません。"
+            "value" : "投稿する本文がありません。"
           }
         }
       }
@@ -7436,7 +7493,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "読み取り用リレーから候補を出しています。保存するまで、メッセージは届きません。"
+            "value" : "読み取り用リレーを候補として表示しています。保存するまで、メッセージは届きません。"
           }
         }
       }
@@ -7446,7 +7503,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "投稿を読み取れませんでした。タップしてもう一度試してください。"
+            "value" : "投稿を読み取れませんでした。タップすると、もう一度試します。"
           }
         }
       }
@@ -7457,16 +7514,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "このiPhoneに保存できませんでした。もう一度試してください。"
-          }
-        }
-      }
-    },
-    "They meet on %@, where only the two of them can read what they say. The code is for one connection: show it to nobody else." : {
-      "localizations" : {
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@を通して接続します。やり取りの内容は、Astrenzaと署名アプリにしか読めません。コードは1回の接続だけに使います。ほかの人に見せないでください。"
           }
         }
       }
@@ -7536,7 +7583,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "このアカウントは閲覧専用です。秘密鍵を追加すると、投稿、返信、リアクション、リポストができます。鍵はこのiPhoneのキーチェーンに保存し、表示することはありません。署名アプリを使えば、鍵を渡さずに同じことができます。"
+            "value" : "このアカウントは閲覧専用です。秘密鍵を追加すると、投稿、返信、リアクション、リポストができます。秘密鍵はこのiPhoneのキーチェーンに保存し、画面に表示することはありません。署名アプリを使えば、秘密鍵を渡さずに同じことができます。"
           }
         }
       }
@@ -7546,7 +7593,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "署名アプリを使って投稿します"
+            "value" : "署名アプリを使って投稿できます"
           }
         }
       }
@@ -7556,7 +7603,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "これはローカルネットワークのアドレスです。公開されたサーバだけが使えます。"
+            "value" : "これはローカルネットワークのアドレスです。使えるのは、公開サーバだけです。"
           }
         }
       }
@@ -7597,12 +7644,12 @@
         }
       }
     },
-    "This connection may not pay. Make one in your wallet that may, and paste its address." : {
+    "This connection is not allowed to pay. Make one in your wallet that is, and paste its address." : {
       "localizations" : {
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "この接続では支払いができません。支払いを許可した接続をウォレットで作り、そのアドレスを貼り付けてください。"
+            "value" : "この接続では支払いができません。支払いを許可した接続をウォレットで作り、そのアドレスをペーストしてください。"
           }
         }
       }
@@ -7642,7 +7689,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "このiPhoneに保存できませんでした。次にアプリを開くと元に戻ります。"
+            "value" : "このiPhoneに保存できませんでした。次にアプリを起動すると元に戻ります。"
           }
         }
       }
@@ -7652,7 +7699,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "このiPhoneに保存できなかったので、送っていません。"
+            "value" : "このiPhoneに保存できなかったため、送っていません。"
           }
         }
       }
@@ -7682,7 +7729,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "このiPhoneのキーチェーンを使えなかったので、何も変更していません。ロックを解除して、もう一度試してください。"
+            "value" : "このiPhoneのキーチェーンを使えなかったため、何も変更していません。ロックを解除して、もう一度試してください。"
           }
         }
       }
@@ -7702,7 +7749,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "このiPhoneの中を検索できませんでした。"
+            "value" : "このiPhone内を検索できませんでした。"
           }
         }
       }
@@ -7732,7 +7779,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "確認なしの上限（%@）を超えています。"
+            "value" : "確認なしで送れる上限（%@）を超えています。"
           }
         }
       }
@@ -7742,7 +7789,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "使えないリレーです。wss://で始まる、公開サーバのアドレスを入力してください。"
+            "value" : "このリレーは使えません。wss://で始まる、公開サーバのアドレスを入力してください。"
           }
         }
       }
@@ -7782,7 +7829,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "npub、nprofile、name@example.comのようなアドレスのどれでもありません。"
+            "value" : "npub、nprofile、またはname@example.comのようなアドレスを入力してください。"
           }
         }
       }
@@ -7802,7 +7849,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "長すぎます。最大%lld文字です。"
+            "value" : "長すぎます。%lld文字以内で入力してください。"
           }
         }
       }
@@ -7822,7 +7869,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "まだ表示できない種類の投稿です（kind %@）"
+            "value" : "この種類の投稿はまだ表示できません（kind %@）"
           }
         }
       }
@@ -7842,7 +7889,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "このリストには非公開の部分があります。署名アプリに復号を頼んでいます。"
+            "value" : "このリストには非公開の部分があります。署名アプリに復号を依頼しています。"
           }
         }
       }
@@ -7893,7 +7940,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "このiPhone"
+            "value" : "このiPhoneの鍵"
           }
         }
       }
@@ -7923,7 +7970,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "投稿を読み込めませんでした。引き下げると、もう一度読み込みます。"
+            "value" : "投稿を読み込めませんでした。下に引っ張ると、もう一度読み込みます。"
           }
         }
       }
@@ -8063,22 +8110,22 @@
         }
       }
     },
-    "To write again you connect your signer again." : {
-      "localizations" : {
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "もう一度投稿するには、署名アプリを接続し直します。"
-          }
-        }
-      }
-    },
     "To write again you need your own copy of its private key." : {
       "localizations" : {
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "もう一度投稿するには、自分で控えた秘密鍵が必要です。"
+            "value" : "また投稿するには、自分で控えておいた秘密鍵が必要です。"
+          }
+        }
+      }
+    },
+    "To write again, connect your signer again." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "また投稿するには、署名アプリを接続し直す必要があります。"
           }
         }
       }
@@ -8170,7 +8217,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "フォロー解除"
+            "value" : "フォローを解除"
           }
         }
       }
@@ -8180,7 +8227,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "ミュート解除"
+            "value" : "ミュートを解除"
           }
         }
       }
@@ -8237,17 +8284,6 @@
         }
       }
     },
-    "Until" : {
-      "comment" : "Preview server: when the sign-in ends",
-      "localizations" : {
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "期限"
-          }
-        }
-      }
-    },
     "until %@" : {
       "comment" : "Diagnostics: the time until which a relay is left out",
       "localizations" : {
@@ -8291,6 +8327,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%@の用途"
+          }
+        }
+      }
+    },
+    "Use one of your own or of somebody you trust: Astrenza suggests none. %@" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "自分で用意するか、信頼できる人が運営するサーバを使ってください。Astrenzaが特定のサーバをすすめることはありません。%@"
           }
         }
       }
@@ -8441,7 +8487,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "何が写っていますか？"
+            "value" : "どんな画像ですか？"
           }
         }
       }
@@ -8457,7 +8503,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "この人のホームに並ぶ投稿、つまりこの人がフォローしている人の投稿を表示します。フォローが%1$lld人を超えるときは、最近フォローした%2$lld人の投稿を読み取ります。"
+            "value" : "この人がフォローしている人の投稿を表示します。フォローが%1$lld人を超えるときは、最近フォローした%2$lld人の投稿だけを読み取ります。"
           }
         }
       }
@@ -8472,12 +8518,12 @@
         }
       }
     },
-    "What you type is looked for on this device. Relays get it only when you ask them.\n\n#word shows a hashtag's posts, name@example.com or an npub a profile, and a note address a post." : {
+    "What you type is looked for on this device. Relays get it only when you tap \"Search on relays\" or the keyboard's search key.\n\n#word shows a hashtag's posts, name@example.com or an npub a profile, and a note address a post." : {
       "localizations" : {
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "入力した言葉を、このiPhoneの中から探します。リレーに送るのは、リレーでの検索を選んだときだけです。\n\n#を付けるとハッシュタグの投稿、name@example.comやnpubでプロフィール、noteで始まるアドレスで投稿を開けます。"
+            "value" : "入力したキーワードで、このiPhone内を検索します。リレーに送るのは、「リレーで検索」かキーボードの検索キーをタップしたときだけです。\n\n#ハッシュタグの投稿、npubやname@example.comのプロフィール、noteで始まるアドレスの投稿も開けます。"
           }
         }
       }
@@ -8507,7 +8553,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "サーバが使えないときは元のサイトから読み込む"
+            "value" : "サーバが使えないときは、元のサイトから読み込む"
           }
         }
       }
@@ -8577,7 +8623,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "自分宛てのメッセージが届くリレーです。リレーには自分宛てだとわかりますが、内容は読めません。書いた人がわかるのは、送信者にログインを求めるリレーだけです。1〜3件で足ります。宛先の本人にだけメッセージを渡すリレーを選んでください。"
+            "value" : "自分宛てのメッセージが届くリレーです。リレーには自分宛てだとわかりますが、内容は読めません。書いた人までわかるのは、送信者にログインを求めるリレーだけです。1〜3件で十分です。メッセージを宛先の本人にだけ渡すリレーを選んでください。"
           }
         }
       }
@@ -8587,7 +8633,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "署名アプリ（NIP-46）を使うと、秘密鍵を渡さずに投稿できます。署名アプリのbunkerアドレスを上の欄に入れることもできます。"
+            "value" : "署名アプリ（NIP-46）を使うと、秘密鍵をAstrenzaに渡さずに投稿できます。署名アプリのbunkerアドレスを、上の欄に入力することもできます。"
           }
         }
       }
@@ -8651,7 +8697,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "書き込みは対象外です。投稿は書き込み用リレーに送り、返信、リアクション、メッセージは相手の読み取り用リレーにも送ります。自分のリストを変更する前には、書き込み用リレーと索引用リレーに最新のリストを確認します。自分のリレーが使えないときは、初期リレーにも確認します。"
+            "value" : "この設定は、書き込みには影響しません。投稿は書き込み用リレーに送り、返信、リアクション、メッセージは相手が読み取るリレーにも送ります。自分のリストを変更する前には、書き込み用リレーと索引用リレーに最新の内容を問い合わせます。自分のリレーが使えないときは、初期リレーにも問い合わせます。"
           }
         }
       }
@@ -8743,7 +8789,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "最新のプロフィールを読み取れなかったので、変更していません。このまま変更すると、ほかのアプリが保存した内容が失われます。"
+            "value" : "最新のプロフィールを読み取れなかったため、変更していません。このまま変更すると、ほかのアプリが保存した内容が失われます。"
           }
         }
       }
@@ -8753,7 +8799,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "ほかのアプリで作ったNostrのミュートリストに入っています。Astrenzaはこのリストを書き換えません。解除は、そのアプリでしてください。"
+            "value" : "ほかのアプリで作ったNostrのミュートリストに入っています。Astrenzaはこのリストを書き換えないため、ミュートの解除はそのアプリで行ってください。"
           }
         }
       }
@@ -8763,7 +8809,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "画像のアップロード先が%@に変わりました。ここに送るには、もう一度「投稿」をタップしてください。"
+            "value" : "画像のアップロード先が%@に変わりました。このサーバに送る場合は、もう一度「投稿」をタップしてください。"
           }
         }
       }
@@ -8784,7 +8830,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "投稿は書き込み用リレーに送られ、ほかの人もそこから読みます。返信やメンションは読み取り用リレーに届きます。それぞれ2〜4件で足ります。"
+            "value" : "投稿は書き込み用リレーに送られ、ほかの人もそこから読みます。返信やメンションは読み取り用リレーに届きます。それぞれ2〜4件で十分です。"
           }
         }
       }
@@ -8804,7 +8850,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "プレビューサーバが動いていません"
+            "value" : "今はプレビューサーバを利用できません"
           }
         }
       }
@@ -8854,7 +8900,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "最新のフォローリストをリレーに確認できなかったので、変更していません。"
+            "value" : "最新のフォローリストをリレーで確認できなかったため、変更していません。"
           }
         }
       }
@@ -8864,7 +8910,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "最新のメッセージ用リレーをリレーに確認できなかったので、変更していません。"
+            "value" : "最新のメッセージ用リレーのリストをリレーで確認できなかったため、変更していません。"
           }
         }
       }
@@ -8874,7 +8920,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "最新のプロフィールをリレーに確認できなかったので、変更していません。"
+            "value" : "最新のプロフィールをリレーで確認できなかったため、変更していません。"
           }
         }
       }
@@ -8884,7 +8930,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "最新のリレーリストをリレーに確認できなかったので、変更していません。"
+            "value" : "最新のリレーリストをリレーで確認できなかったため、変更していません。"
           }
         }
       }
@@ -8904,7 +8950,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "画像のアップロード先をリレーに確認できませんでした。もう一度試してください。"
+            "value" : "画像のアップロード先を、リレーで確認できませんでした。もう一度試してください。"
           }
         }
       }
@@ -8914,7 +8960,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@さんのメッセージ用リレーが、自分のリレーではわかりません。ほかのリレーには問い合わせません。"
+            "value" : "%@のメッセージ用リレーは、自分のリレーでは見つかりませんでした。ほかのリレーには問い合わせません。"
           }
         }
       }
@@ -8944,7 +8990,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "ログインの情報と、このサーバ用の鍵をこのiPhoneから削除します。画像とリンクのプレビューは、元のサイトから読み込みます。"
+            "value" : "ログイン情報とこのサーバ用の鍵を、このiPhoneから削除します。今後、画像とリンクのプレビューは元のサイトから読み込みます。"
           }
         }
       }
@@ -8954,7 +9000,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "署名アプリから、頼んだものと違う応答がありました。"
+            "value" : "署名アプリから、依頼した内容と違う応答がありました。"
           }
         }
       }
@@ -8984,7 +9030,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "署名アプリから応答がありません。署名アプリを開いて、確認待ちになっていないか見てから、もう一度試してください。"
+            "value" : "署名アプリから応答がありません。署名アプリを開いて、承認待ちがないか確かめてから、もう一度試してください。"
           }
         }
       }
@@ -8994,7 +9040,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "署名アプリから応答がありません。人数の多いリストなど、とても長いデータの署名を頼んだためかもしれません。長いデータを扱えない署名アプリやリレーもあります。"
+            "value" : "署名アプリから応答がありません。人数の多いリストなど、署名するデータがとても長いと、署名アプリやリレーによっては扱えないことがあります。"
           }
         }
       }
@@ -9092,7 +9138,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "署名アプリでのアップロードの承認に時間がかかりすぎたため、投稿していません。もう一度試してください。"
+            "value" : "署名アプリでのアップロードの承認が時間内に終わらなかったため、投稿していません。もう一度試してください。"
           }
         }
       }
@@ -9102,7 +9148,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "署名アプリが開くように求めたページは、安全ではないため開けません。"
+            "value" : "署名アプリが指定したページは安全ではないため、開けません。"
           }
         }
       }
@@ -9122,7 +9168,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "アップロード先のサーバがわかりません。もう一度確認"
+            "value" : "アップロード先のサーバがわかりません。タップしてもう一度確認"
           }
         }
       }
@@ -9310,7 +9356,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "入力した言葉を、読み取り用リレーのうち%@に送ります。"
+            "value" : "入力したキーワードを、読み取り用リレーのうち%@に送ります。"
           }
         }
       }
@@ -9320,7 +9366,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "入力した言葉を、アカウントの検索用リレー（%@）に送ります。"
+            "value" : "入力したキーワードを、アカウントの検索用リレー（%@）に送ります。"
           }
         }
       }
@@ -9330,7 +9376,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "入力した言葉を、登録したリレー（%@）に送ります。"
+            "value" : "入力したキーワードを、登録したリレー（%@）に送ります。"
           }
         }
       }
@@ -9413,7 +9459,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Zapは公開され、送った人、受け取った人、金額、コメントを誰でも見られます。"
+            "value" : "Zapは公開されます。送った人、受け取った人、金額、コメントは誰でも見られます。"
           }
         }
       }
@@ -9423,7 +9469,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Zapは公開され、送った人、受け取った人、金額、コメントを誰でも見られます。請求書をウォレットアプリで開いて支払います。ウォレットは設定で接続できます。"
+            "value" : "Zapは公開されます。送った人、受け取った人、金額、コメントは誰でも見られます。支払いにはウォレットアプリを使います。ウォレットは設定で接続できます。"
           }
         }
       }

@@ -89,8 +89,8 @@ struct SignerConnectView: View {
     } footer: {
       Text(
         """
-        They meet on \(model.relays.map(\.shownHost).formatted(.list(type: .and))), where only the two of them can \
-        read what they say. The code is for one connection: show it to nobody else.
+        Astrenza and your signer meet on \(model.relays.map(\.shownHost).formatted(.list(type: .and))). Only the two \
+        of them can read what they say there. The code is for one connection: show it to nobody else.
         """)
     }
   }

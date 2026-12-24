@@ -104,7 +104,7 @@ final class JapaneseUITests: XCTestCase {
     let post = app.staticTexts["A synthetic post of the account's own."].firstMatch
     try reach(post, in: app)
     post.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.3)).press(forDuration: 1)
-    let copy = app.buttons["文章をコピー"]
+    let copy = app.buttons["本文をコピー"]
     XCTAssertTrue(copy.waitForExistence(timeout: 5))
     try check(app, at: "post-menu", look)
     copy.tap()
@@ -151,7 +151,7 @@ final class JapaneseUITests: XCTestCase {
     try check(app, at: "search", look)
     field.tap()
     field.typeText("walk")
-    XCTAssertTrue(app.staticTexts["このiPhoneの中"].waitForExistence(timeout: 5))
+    XCTAssertTrue(app.staticTexts["このiPhone内"].waitForExistence(timeout: 5))
     try check(app, at: "search-found", look)
     field.typeText("\n")
     // Below what this phone holds, which at a large text is a screen away.
@@ -236,6 +236,7 @@ final class JapaneseUITests: XCTestCase {
   }
 
   /// All but the keyboard's, which speaks the language of its layout.
+  @MainActor
   private func texts(of element: any XCUIElementSnapshot) -> [String] {
     guard element.elementType != .keyboard else { return [] }
     let own = [element.label, element.value as? String, element.placeholderValue].compactMap(\.self)

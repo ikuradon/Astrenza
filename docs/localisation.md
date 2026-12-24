@@ -7,7 +7,7 @@ what a good Japanese iPhone app would say there. If a sentence sounds translated
 
 - **Buttons, menu entries, titles, setting names:** nouns or short verbs, no です・ます, no full stop. "Add an account" →
   「アカウントを追加」, "Try again" → 「再試行」, "Discard" → 「破棄」, "Delete post" → 「投稿を削除」, "Restore the default order" →
-  「元の順番に戻す」.
+  「初期設定の順番に戻す」.
 - **Explanations and messages:** short です・ます sentences with 「。」. One thought each. Say what happened and what one can
   do: 「どのリレーにも届きませんでした。もう一度送れます。」
 - **Questions in dialogs:** 「この投稿を削除しますか？」, and the button names the action (「削除」), never 「はい／いいえ」.
@@ -15,14 +15,20 @@ what a good Japanese iPhone app would say there. If a sentence sounds translated
 - **No 「あなた」「あなたの」.** Japanese leaves it out, or says 「自分の」. "Your relays" → 「自分のリレー」. "Your signer" →
   「署名アプリ」.
 - **「さん」** after a person's name in a sentence where they do or get something (「%@さんに100 satsを送りました」), and nowhere
-  else: not in titles, labels, buttons and lists, and never after 「@name」.
+  else: not in titles, labels, buttons and lists, and never after 「@name」. Several people in one sentence get it one by one
+  (「Aさん、Bさんに送れませんでした」).
 - **No stiff or translated phrases:** not 「〜することができます」 but 「〜できます」; not 「〜を行う」 but the verb; not
   「〜されました」 in a row; not 「この電話」 or 「このデバイス」 but 「このiPhone」; not 「それは」「それらは」 at the start. No passive
-  where somebody does it.
+  where somebody does it, and a sentence says who does what: 「このアカウントから送るものは、先に署名アプリへ渡して署名します」.
 - **Things do not speak like people.** "The signer answers" → 「署名アプリから応答がありました」, "The relay did not answer" →
   「リレーから応答がありません」.
 - **Dialogs and errors stay calm:** no 「！」, no 「申し訳ありません」, no 「失敗しました」 when a plain 「送れませんでした」 says it.
-- **What becomes of keys, money and private things is said exactly**, even where that takes a sentence more.
+- **What becomes of keys, money and private things is said exactly**, even where that takes a sentence more. What cannot be
+  got back is 「元に戻せません」, and a sentence that says when something leaves the phone names every way it does.
+- **A reason** is 「〜ため」: 「このiPhoneに保存できなかったため、送っていません。」 Wrong input is answered with what to enter:
+  「30文字以内で入力してください。」
+- **What was looked for and not found** is 「見つかりません」, not 「ありません」: other relays may have it.
+- **A button that a sentence speaks of** stands there word for word in 「」: 「リレーで検索」, 「投稿」.
 - Katakana as iOS writes it, without the last long mark where iOS leaves it out: サーバ, ユーザ, ブラウザ, フォルダ, but
   メニュー, リレー, エラー, プレビュー, ビューア.
 - Half-width digits and Latin letters, no space between them and Japanese (「3件」「npubをコピー」). Full-width 「」（）？。、 in
@@ -45,9 +51,10 @@ what a good Japanese iPhone app would say there. If a sentence sounds translated
 | reaction, react | リアクション, リアクションする | |
 | conversation | 会話 | |
 | zap | Zap | 「Zapする」「Zapを送る」, sats: 「100 sats」 |
-| follow, unfollow, following, followers | フォロー, フォロー解除, フォロー中, フォロワー | the people one follows: フォロー中の人, their relays: フォロー先のリレー |
-| mute, mutes | ミュート | |
-| muted word, words of a timeline | キーワード | |
+| follow, unfollow, following, followers | フォロー, フォローを解除, フォロー中, フォロワー | the people one follows: フォロー中の人, their relays: フォロー先のリレー |
+| mute, unmute | ミュート, ミュートを解除 | without an end: 無期限 |
+| muted word, words of a timeline or a search | キーワード | never 言葉 |
+| text of a post | 本文 | 文章 only for writing in general |
 | fold (a post) | 折りたたむ | |
 | pin, pinned | 固定, 固定された投稿 | badge 「固定」 |
 | bookmark | ブックマーク | |
@@ -61,18 +68,26 @@ what a good Japanese iPhone app would say there. If a sentence sounds translated
 | new posts, unread | 新しい投稿, 未読 | a count of new ones: 「新着3件」 |
 | not sent, not sent yet | 未送信, 送信待ち | no relay took it; it still waits |
 | load, loading | 読み込む, 読み込み中 | |
-| signer (remote signer, bunker) | 署名アプリ | NIP-46 stays in explanations for those who know it |
+| pull down (to refresh) | 下に引っ張る | |
+| ask (a relay), ask (a signer, a wallet) | 問い合わせる, 依頼する | not 頼む |
+| on this device | このiPhone内 | as iOS says it for files |
+| default | 初期設定 | "Revert" to what was saved: 元に戻す |
+| paste | ペースト | as in iOS, not 貼り付け |
+| signer (remote signer, bunker) | 署名アプリ | NIP-46 stays in explanations for those who know it. It waits for its user: 承認待ち |
 | sign, signature | 署名する, 署名 | |
 | decrypt, open (a message) | 復号する | |
 | private key, public key, Keychain | 秘密鍵, 公開鍵, キーチェーン | nsec, npub as they are |
 | read-only account | 閲覧専用のアカウント | |
 | sign in | ログイン | |
 | account | アカウント | |
-| connect, disconnect | 接続, 接続を解除 | a signer, a wallet, a preview server |
+| connect, disconnect | 接続, 接続を解除 | a signer, a wallet, a preview server: 「〜との接続を解除」 |
+| connecting, connected | 接続中…, 接続済み | 「接続中」 alone says either |
 | wallet, invoice, receipt | ウォレット, 請求書, 領収書 | |
 | preview server | プレビューサーバ | |
 | upload server | アップロード先のサーバ | |
+| whoever runs a server, whoever may use it | 管理者, 利用者 | |
 | picture, video, link preview, link card | 画像, 動画, リンクのプレビュー, リンクカード | |
+| a person's picture, header image | アイコン, バナー | in the profile's fields: アイコン画像, バナー画像 |
 | content warning | 閲覧注意 | |
 | alt text | 代替テキスト, 画像の説明 | badge 「ALT」 |
 | draft | 下書き | |
