@@ -126,11 +126,23 @@ final class AppModel {
     // An account may have come or gone meanwhile.
     guard refresh == refreshes, read.map(\.account) == backend.accounts else { return }
     accounts = read
-    // Whether the network is mobile data is known once Home's sync runs.
-    let session = tabs?.session
-    let mayDownload = session.map { $0.homeStarts > 0 && !$0.state.mobileData } ?? false
-    pictures.load(read.compactMap(\.picture), mayDownload: mayDownload)
+    loadPictures(of: read)
     pictures.drawPlanets(of: read.map(\.account))
+  }
+
+  /// Each through the picture server of its own account, if that has one: never with another account's sign-in.
+  private func loadPictures(of entries: [AccountListEntry]) {
+    let session = tabs?.session
+    for entry in entries {
+      guard let picture = entry.picture, pictures.loaded[picture] == nil else { continue }
+      let isShown = entry.account == session?.account
+      let route =
+        isShown
+        ? session?.mediaServer.route
+        : backend.pictureRoute(for: entry.account, network: session?.pictureNetwork ?? .lowData)
+      // Whether the network is mobile data is known once Home's sync runs.
+      pictures.load([picture], by: route, mayDownload: (session?.homeStarts ?? 0) > 0)
+    }
   }
 
   // MARK: - The entry screen

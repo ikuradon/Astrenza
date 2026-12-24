@@ -61,7 +61,7 @@ struct PictureServerView: View {
         }
       }
     }
-    .navigationTitle("Picture server")
+    .navigationTitle("Upload server")
     .navigationBarTitleDisplayMode(.inline)
     .toolbar {
       if !isListed {

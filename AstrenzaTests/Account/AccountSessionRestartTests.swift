@@ -46,7 +46,7 @@ actor GatedSync: AccountSync {
   }
 
   func setNetworkPath(_ status: NetworkPathStatus) {}
-  func setMobileData(_ on: Bool) {}
+  func setMobileData(_ on: Bool, picturesWait: Bool) {}
   func states() -> AsyncStream<SyncState> { AsyncStream { $0.yield(SyncState()) } }
   func follow(lifecycle source: some ApplicationLifecycleSource) -> Task<Void, Never> { Task {} }
   func count(_ call: String) -> Int { calls.filter { $0 == call }.count }
@@ -64,7 +64,8 @@ final class GatedBackend: AccountBackend {
   let connections: any SignerConnectionStore = InMemorySignerConnectionStore()
   let signerEnvironment = FixtureSigner().environment
   let zaps = FixtureZaps().parts
-  func zapRecords(for account: PublicKey) throws -> any AccountRecords { MemoryAccountRecords() }
+  let mediaServers = MediaServerParts.unreachable
+  func records(for account: PublicKey) throws -> any AccountRecords { MemoryAccountRecords() }
 
   func entry(for account: PublicKey) async -> AccountListEntry { AccountListEntry(account: account) }
   func removeAccount(_ account: PublicKey) {}

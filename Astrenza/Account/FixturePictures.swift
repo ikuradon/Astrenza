@@ -86,7 +86,7 @@
     }
 
     /// Hills under a sky, in the colours and the shape of its number.
-    private static func photo(_ number: Int) -> Data? {
+    static func photo(_ number: Int) -> Data? {
       let (width, height) = number.isMultiple(of: 2) ? (900, 1200) : (1600, 1200)
       guard let space = CGColorSpace(name: CGColorSpace.sRGB),
         let context = CGContext(

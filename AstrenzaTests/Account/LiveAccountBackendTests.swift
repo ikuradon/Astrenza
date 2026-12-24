@@ -1,5 +1,6 @@
 import AccountKeys
 import Foundation
+import MediaServerCore
 import NostrKit
 import Sync
 import Testing
@@ -19,11 +20,12 @@ struct LiveAccountBackendTests {
   let keys = LockableKeyStore(locked: false)
   let wallets = InMemoryWalletConnectionStore()
   let vaults = InMemoryVaultStore()
+  let mediaServer = FixtureMediaServer(.open)
 
   func backend() throws -> LiveAccountBackend {
     LiveAccountBackend(
       defaults: try #require(UserDefaults(suiteName: suite)), directory: directory, caches: caches, keys: keys,
-      wallets: wallets, vaults: vaults)
+      wallets: wallets, vaults: vaults, mediaServers: mediaServer.parts)
   }
 
   func files() -> [String] {
@@ -98,22 +100,40 @@ struct LiveAccountBackendTests {
     let first = try backend()
     first.currentAccount = kept
     try wallets.save(WalletConnection(FixtureWallet.address), for: kept)
-    try ZapBook(records: first.zapRecords(for: kept), account: kept).save(limit: 100)
+    try ZapBook(records: first.records(for: kept), account: kept).save(limit: 100)
     try first.forgetCredentials(of: kept)
     #expect(wallets.connection(for: kept) != nil)
 
     let next = try backend()
-    #expect(try ZapBook(records: next.zapRecords(for: kept), account: kept).limit() == 100)
+    #expect(try ZapBook(records: next.records(for: kept), account: kept).limit() == 100)
     try next.removeAccount(kept)
     #expect(wallets.connection(for: kept) == nil && files(of: kept).isEmpty)
-    #expect(throws: AccountNotListed.self) { try next.zapRecords(for: kept) }
+    #expect(throws: AccountNotListed.self) { try next.records(for: kept) }
+  }
+
+  /// So does the sign-in with its picture server.
+  @Test func anAccountTakesItsPictureServerAlong() throws {
+    defer { cleanUp() }
+    let first = try backend()
+    first.currentAccount = kept
+    var settings = MediaServerSettings()
+    settings.server = FixtureMediaServer.address
+    try first.save(settings, for: kept)
+    let phone = first.pictureRoute(for: kept, network: .wifi).phone
+    try first.forgetCredentials(of: kept)
+
+    let next = try backend()
+    #expect(phone != nil && next.pictureRoute(for: kept, network: .wifi).phone == phone)
+    try next.removeAccount(kept)
+    #expect(mediaServer.signIns.signIn(for: kept) == nil)
+    #expect(next.pictureRoute(for: kept, network: .wifi).status.server == nil)
   }
 
   /// R7: the tap on a card's load button reaches the sync's note lookup as tapped, which runs the full plan in mobile
   /// data mode; a lookup the window started does not.
   @Test func aCardsTapReachesTheSyncsNoteLookup() async throws {
     let sync = FakeSync()
-    let environment = LiveAccountBackend.resolverEnvironment(for: sync, nip05: FakeNIP05())
+    let environment = LiveAccountBackend.resolverEnvironment(for: sync, nip05: FakeNIP05(), pictures: nil)
     let id = try #require(EventID(hex: String(repeating: "ab", count: 32)))
     _ = await environment.lookUpNotes([id], [:], true)
     _ = await environment.lookUpNotes([id], [:], false)

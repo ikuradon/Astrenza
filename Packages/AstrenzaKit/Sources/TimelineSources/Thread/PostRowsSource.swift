@@ -105,9 +105,13 @@ public class PostRowsSource {
     resolverFeed?.send(.moving(moves))
   }
 
-  /// Mobile data mode changed: the rows' jobs go out again, since the ones it held back were dropped.
-  public func setMobileData(_ on: Bool) {
-    resolverFeed?.send(.mobileData(on))
+  /// Mobile data mode without a picture server: pictures wait for a tap in it.
+  public func setMobileData(_ on: Bool) { setMobileData(on, picturesWait: on) }
+
+  /// Mobile data mode changed, or whether pictures wait for a tap: the rows' jobs go out again, since the ones it held
+  /// back were dropped.
+  public func setMobileData(_ on: Bool, picturesWait: Bool) {
+    resolverFeed?.send(.network(ResolveNetwork(mobileData: on, picturesWait: picturesWait)))
     windowChanged()
   }
 

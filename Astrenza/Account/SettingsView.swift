@@ -42,8 +42,9 @@ struct SettingsView: View {
       Section {
         NavigationLink("Tabs") { TabOrderView(order: app.tabOrder) }
           .accessibilityIdentifier("settings.tabs")
+        MediaServerLink(model: model.session.mediaServer)
         if model.session.writer.canWrite {
-          NavigationLink("Picture server") { PictureServerView(writer: model.session.writer) }
+          NavigationLink("Upload server") { PictureServerView(writer: model.session.writer) }
             .accessibilityIdentifier("settings.pictureServer")
         }
         ZapSettingsLink(writer: model.session.writer)

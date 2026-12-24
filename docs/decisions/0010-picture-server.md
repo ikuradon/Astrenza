@@ -1,0 +1,81 @@
+# 0010: The picture server is signed in to with a key of the phone, and its copies are files of their own
+
+Status: accepted (docs/spec.md, "Picture server").
+Date: 2026-12-24.
+
+## The sign-in
+
+The server hands pictures only to people it knows, and a timeline asks it hundreds of times a day. The account's signer
+may be another device that shows every request, so it is asked once and never for a picture.
+
+- **The phone has a key of its own** for each account and server (`MediaServerSignIn`), made when the address is typed.
+- **The grant:** the account signs once, by a tap, that this key may use this server. It is dated ten years ahead, so
+  no renewal can fail in the middle of reading. A server that is open or lists the phone's key needs none.
+- **The pass:** the phone's key signs that it may be asked for a day. A new one is made when less than half a day is
+  left, or once when the server says that it ended, with the time of the server's `Date`: a wrong clock on the phone
+  does not lock its owner out.
+- The Keychain keeps its items when the app is deleted. What it still has for a server that is typed anew is the phone's
+  key, which the server may list. The grant is dropped, since it would name the account before the tap.
+- The key and the grant are one Keychain item on this device only. They go with the account and with Disconnect. The
+  pass is in memory. The types print nothing of what they hold, and `PublicHTTPSLoader.ask` follows no redirect, so the
+  headers reach the host that was typed or nobody.
+- **One `PictureRoute` for each account that is open** holds its sign-in. Whoever loads a picture names the route, so
+  there is no current sign-in that a switch of accounts could mix up. The route has no way to a signer: it hands out
+  the draft of the grant and takes what the tap had signed.
+
+Three silences in a row, one answer that says trouble, or a limit end the asking for a minute (a limit up to an hour).
+Then a single picture tries, and the others do without the server until that one was answered. After a refusal it is
+asked again after a day, or when the settings are. In between only a tap on a picture gets through, and only where the
+picture's own site may not be asked.
+
+The server's status is good also when the day's amount is used up or pictures alone fail. So a good status ends a silence
+and a refusal, but never what the server said for a picture: that ends with a picture.
+
+### Why not
+
+- **A signature of the account for each day or each server's token:** a remote signer asks its user every time, and
+  pictures wait for a device that may be off.
+- **A password or a token the server gives out:** the server would have to keep it, and a copy of it works from
+  anywhere for as long as it lives. A stolen pass ends within a day and works on one server.
+- **One key of the phone for all servers and accounts:** two servers, or one server for two accounts, could tell that
+  it is the same phone.
+
+## Two kinds of files on disk
+
+The picture cache kept originals under a hash of their address and drew every size from them. From the server come
+copies that are smaller than the original and worse.
+
+- A copy is a file of its own beside the original's (the same name with `.small`). It begins with **the original's size
+  in pixels**, which the server sends, and the longer side it was asked with. Every box is laid out by the original's
+  size, never by the copy's: a copy's sides are rounded, and a row would change its height with it (TL-1).
+- A copy serves every use that needs no more pixels than it has. A larger use asks again, and the larger copy takes its
+  place. An original that arrives takes the place of any copy.
+- Both are found by the original's address. So a picture that is on the device is shown whatever happens to the server,
+  the settings or the network, and nobody is asked for it. The strength is not part of the name: a copy made for
+  mobile data stays on Wi-Fi. The full screen loads the original.
+
+### Why not
+
+- **The copy as if it were the original:** the full screen and a larger use would find it and never load better.
+- **One file for each size and strength:** the same picture up to thirty times, and each change of a setting would load
+  everything again.
+
+## In the app
+
+- **The session owns the route** (`MediaServerModel`, one for each `AccountSession`) and closes it when the account is
+  left. Lists get it with their resolvers, sheets and the full screen by the environment (`pictureRoute`). The account
+  menu shows the pictures of other accounts: each is loaded by a route made for its own account.
+- **"Mobile data" and "pictures wait for a tap" are two things** since then (`ResolveNetwork`). Link pages and notes ask
+  the first, pictures the second. The session tells its sync both, again whenever the route says that one changed, and
+  every list hears it there.
+- With the server, a box on mobile data offers its load only once the picture failed. So `ResolverDisplay` remembers
+  which pictures failed, for each use; the button is an overlay, as before, and changes no height.
+- **The one line** (`MediaServerModel.trouble`) comes from the route's state, not from the requests, so a hundred
+  pictures that fail are one line. A list with nothing left to load asks nobody, so the model asks once itself before it
+  says that a server still fails: for the last picture again, since a good status does not say it.
+
+### Why not
+
+- **A route for the whole app that changes with the account shown:** a load that began before a switch would end with the
+  next account's sign-in.
+- **An alert when the server fails:** pictures go on without it, and the user may be able to do nothing about it.

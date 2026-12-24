@@ -281,8 +281,9 @@ private struct ProfileBanner: View {
   }
 }
 
-/// The header's avatar circle. In mobile data mode, while the header's pictures are not loaded, a tap on it loads them
-/// (the banner, the avatar and the emoji of the name and the bio, R7); an overlay, so the circle keeps its size.
+/// The header's avatar circle. While the header's pictures wait for a tap (`ResolverDisplay.waitsForTap`), one on it
+/// loads them (the banner, the avatar and the emoji of the name and the bio, R7); an overlay, so the circle keeps its
+/// size.
 private struct ProfileHeaderAvatar: View {
   let header: ProfileHeader
   @Environment(\.timelineRowActions) private var actions
@@ -292,7 +293,7 @@ private struct ProfileHeaderAvatar: View {
     let display = ResolverDisplay.shared
     let waiting =
       display.mobileData
-      ? header.waitingForTap(ready: { display.image($0, $1) != nil }, loadable: HomeTimelineSource.isLoadable) : []
+      ? header.waitingForTap(ready: { !display.waitsForTap($0, $1) }, loadable: HomeTimelineSource.isLoadable) : []
     HomeAvatarCircle(
       author: header.author, profile: header.profile, picturesReady: header.picturesReady, size: size,
       waiting: !waiting.isEmpty

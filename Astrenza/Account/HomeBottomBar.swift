@@ -3,7 +3,7 @@ import RelayPool
 import SwiftUI
 
 /// The bottom of Home, over the list: the button that opens the composer, and beside it one banner at a time: the remote
-/// signer's, a problem, a relay's question. Beside and not above, so the button stays where it is when a banner comes;
+/// signer's, a problem, a relay's question, the picture server's. Beside and not above, so the button stays where it is when a banner comes;
 /// the list's last row keeps room for both (`TimelineLayoutPolicy.endRowRoom`).
 struct HomeBottomBar: View {
   let session: AccountSession
@@ -26,6 +26,8 @@ struct HomeBottomBar: View {
         .accessibilityIdentifier("home.problem")
       } else if let question = session.relayQuestion {
         RelayQuestionBanner(question: question).id(question.id)
+      } else if let trouble = session.mediaServer.trouble, !session.mediaServer.isLineRead {
+        MediaServerBanner(model: session.mediaServer, trouble: trouble)
       } else {
         Spacer(minLength: 0)
       }

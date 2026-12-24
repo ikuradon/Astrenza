@@ -16,7 +16,7 @@ public protocol HomeResolverFeed: AnyObject {
 
 /// What the timeline told the resolvers last, so it tells them only what changed.
 public struct HomeResolverState {
-  var mobileData = false
+  var network = ResolveNetwork(mobileData: false)
   var moving = false
   var window: TimelineResolveWindow?
   /// Rows of the window changed (inserted, resolved) since the window was sent: send it again at rest.
@@ -44,14 +44,19 @@ extension HomeTimelineSource {
     if !update.isEmpty { pending.append(update) }
   }
 
-  /// Mobile data mode changed (R7): the resolvers hold link pages back, take pictures from the cache only, and the rows
-  /// offer their loads. Kept for a feed attached later, which hears it before the first window: a window the resolvers
-  /// took for one off mobile data would download its pictures and read its pages. The window goes again at
-  /// the next rest: the jobs that ended refused left the resolvers' window, and the change lets them start.
-  public func setMobileData(_ on: Bool) {
-    if on != resolverState.mobileData { resolverState.stale = true }
-    resolverState.mobileData = on
-    resolverFeed?.send(.mobileData(on))
+  /// Mobile data mode without a picture server: pictures wait for a tap in it.
+  public func setMobileData(_ on: Bool) { setMobileData(on, picturesWait: on) }
+
+  /// Mobile data mode changed (R7), or whether pictures wait for a tap: the resolvers hold link pages back, take
+  /// waiting pictures from the cache only, and the rows offer their loads. Kept for a feed attached later, which hears
+  /// it before the first window: a window the resolvers took for one off mobile data would download its pictures and
+  /// read its pages. The window goes again at the next rest: the jobs that ended refused left the resolvers' window,
+  /// and the change lets them start.
+  public func setMobileData(_ on: Bool, picturesWait: Bool) {
+    let network = ResolveNetwork(mobileData: on, picturesWait: picturesWait)
+    if network != resolverState.network { resolverState.stale = true }
+    resolverState.network = network
+    resolverFeed?.send(.network(network))
   }
 
   /// A row's tap: a load button's job starts on this list's resolvers (R7), as a tap, so it downloads in mobile data

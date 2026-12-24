@@ -9,13 +9,16 @@ public struct DecodedImage: @unchecked Sendable {
   /// thumbnail of the same bytes, whatever size the thumbnail has.
   public let sourceWidth: Int
   public let sourceHeight: Int
+  /// It was decoded from a copy that was compressed again: the original shows more, however small it is.
+  public let isFromCopy: Bool
 
   /// A picture made on the device is its own source.
   public init(cgImage: CGImage) {
     self.init(cgImage: cgImage, sourceWidth: cgImage.width, sourceHeight: cgImage.height)
   }
 
-  public init(cgImage: CGImage, sourceWidth: Int, sourceHeight: Int) {
+  public init(cgImage: CGImage, sourceWidth: Int, sourceHeight: Int, isFromCopy: Bool = false) {
+    self.isFromCopy = isFromCopy
     self.cgImage = cgImage
     self.sourceWidth = sourceWidth
     self.sourceHeight = sourceHeight
@@ -24,7 +27,7 @@ public struct DecodedImage: @unchecked Sendable {
   public var pixelWidth: Int { cgImage.width }
   public var pixelHeight: Int { cgImage.height }
   /// It has every pixel of its source: no other decode of it is sharper.
-  public var isWhole: Bool { pixelWidth >= sourceWidth && pixelHeight >= sourceHeight }
+  public var isWhole: Bool { !isFromCopy && pixelWidth >= sourceWidth && pixelHeight >= sourceHeight }
 }
 
 /// Why an image did not load.
@@ -62,11 +65,16 @@ public enum ImageThumbnail {
     _ data: Data, filling side: Int, maximumPixels: Int = ImageThumbnail.maximumPixels
   ) -> DecodedImage? {
     guard side > 0, let image = open(data, maximumPixels: maximumPixels) else { return nil }
-    let (longer, shorter) = (max(image.width, image.height), min(image.width, image.height))
+    return thumbnail(image, longerSide: longerSide(filling: side, width: image.width, height: image.height))
+  }
+
+  /// The longer side of the thumbnail that `decode(_:filling:)` makes of an image of this size; no side may be zero.
+  public static func longerSide(filling side: Int, width: Int, height: Int) -> Int {
+    let (longer, shorter) = (max(width, height), min(width, height))
     let (scaled, overflow) = side.multipliedReportingOverflow(by: longer)
     let covering = overflow ? Int.max : (scaled + shorter - 1) / shorter
     let (bound, boundOverflow) = side.multipliedReportingOverflow(by: maximumFillAspect)
-    return thumbnail(image, longerSide: min(covering, boundOverflow ? Int.max : bound, longer))
+    return min(covering, boundOverflow ? Int.max : bound, longer)
   }
 
   /// An image source and its declared size in pixels, as stored.

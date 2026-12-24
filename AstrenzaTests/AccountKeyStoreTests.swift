@@ -1,6 +1,7 @@
 import AccountKeys
 import DebugTimelineWorld
 import Foundation
+import MediaServerCore
 import NostrCrypto
 import NostrKit
 import RelayCore
@@ -136,6 +137,26 @@ struct AccountKeyStoreTests {
     try store.save(connection, for: alice.publicKey)
     let read = try #require(try store.connection(for: alice.publicKey))
     #expect(read.wallet == bob.publicKey && read.name == "Example Wallet" && read.relays == connection.relays)
+    let kept = try items()
+    #expect(kept.count == 1)
+    #expect(
+      kept.first?[kSecAttrAccessible as String] as? String == kSecAttrAccessibleWhenUnlockedThisDeviceOnly as String)
+    #expect(kept.first?[kSecAttrSynchronizable as String] as? Bool != true)
+    try store.remove(for: alice.publicKey)
+    #expect(try items().isEmpty)
+  }
+
+  /// So is what lets this phone load pictures through the account's picture server.
+  @Test func aSignInWithAPictureServerIsKeptLikeAKeyAndRemoved() throws {
+    let store = KeychainMediaServerSignInStore(service: service)
+    defer { try? store.remove(for: alice.publicKey) }
+    #expect(try store.signIn(for: alice.publicKey) == nil)
+    let phone = MediaServerSignIn(server: try #require(MediaServerAddress("media.example.com")))
+    let grant = try alice.accountKey.sign(phone.grantDraft(now: 1_700_000_000))
+    try store.save(try #require(phone.with(grant: grant, of: alice.publicKey)), for: alice.publicKey)
+    let read = try #require(try store.signIn(for: alice.publicKey))
+    #expect(read.phone == phone.phone && read.server == phone.server && read.grant?.id == grant.id)
+    #expect(try store.signIn(for: bob.publicKey) == nil)
     let kept = try items()
     #expect(kept.count == 1)
     #expect(

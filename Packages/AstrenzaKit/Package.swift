@@ -16,8 +16,7 @@ var products: [Product] = [
   .library(name: "AstrenzaCore", targets: ["AstrenzaCore"]),
   // Nostr protocol types and codecs: pure, no I/O (decision 0002, R1).
   .library(name: "NostrKit", targets: ["NostrKit"]),
-  // Event ids, BIP-340 signature verification, and the private key an account signs with and reads its own encrypted
-  // lists with (decision 0006).
+  // Event ids, BIP-340 signatures, and an account's private key (decision 0006).
   .library(name: "NostrCrypto", targets: ["NostrCrypto"]),
   // Pure relay state machines (connection, REQ planning, responses, paging, AUTH); sans-I/O (R1).
   .library(name: "RelayCore", targets: ["RelayCore"]),
@@ -25,28 +24,24 @@ var products: [Product] = [
   .library(name: "StoreCore", targets: ["StoreCore"]),
   // Pure sync decisions: routes, the outbox plan, live and backfill, coverage, gaps and resume; sans-I/O (R1).
   .library(name: "SyncCore", targets: ["SyncCore"]),
-  // A remote signer (NIP-46): its addresses, its messages, and the state machine that says what is asked where, which
-  // answers count and when waiting ends; pure, sans-I/O (decision 0006).
+  // A remote signer (NIP-46): its addresses, messages and state machine; pure, sans-I/O (decision 0006).
   .library(name: "SignerCore", targets: ["SignerCore"]),
   // Zaps (NIP-57): invoices, address servers' answers, which receipts count, the record of a payment; pure.
   .library(name: "ZapCore", targets: ["ZapCore"]),
   // The user's wallet (NIP-47): its messages, and the state machine that sends a payment once; pure (decision 0006).
   .library(name: "WalletCore", targets: ["WalletCore"]),
-  // The home timeline's rows from stored events: order, top and late inserts, deletions, profiles (decision 0002,
-  // M2b-6b); pure.
+  // The user's picture server: its requests, answers and sign-in, and how a picture loads; pure (decision 0010).
+  .library(name: "MediaServerCore", targets: ["MediaServerCore"]),
+  // The home timeline's rows from stored events: order, inserts, deletions, profiles (0002, M2b-6b); pure.
   .library(name: "HomeTimeline", targets: ["HomeTimeline"]),
-  // A note's content split once into text, web URLs, nostr: references, hashtags and custom emoji, and the tags a
-  // draft is posted with from the same parse (decision 0002, "Content parser"); pure.
+  // A note's content split once into its parts, and a draft's tags from them (0002, "Content parser"); pure.
   .library(name: "ContentParser", targets: ["ContentParser"]),
-  // The events the app writes, before they are signed: post, reply, reaction, repost, deletion; a post's address to
-  // share; and direct messages, sealed, wrapped and opened. Pure.
+  // The events the app writes, before they are signed, direct messages included; a post's address to share. Pure.
   .library(name: "Compose", targets: ["Compose"]),
-  // When the resolvers fetch (the rows' needs, the list's motion, mobile data mode), NIP-05 verdicts with their expiry,
-  // the Open Graph reader of link previews (decision 0002, "Resolvers"), and the blurhash; pure, sans-I/O.
+  // When the resolvers fetch, NIP-05 verdicts, the Open Graph reader and the blurhash (0002, "Resolvers"); pure.
   .library(name: "ResolverCore", targets: ["ResolverCore"]),
-  // The timeline logic the list drives, without UIKit or SwiftUI (decision 0002, "Timeline sources"): the source
-  // protocol and row model, the change owner and the momentum hold, and the home and profile sources over stored events
-  // with their gaps, unread count, reading position and link memory; pure.
+  // The timeline logic the list drives, without UIKit or SwiftUI (decision 0002, "Timeline sources"): the row model,
+  // the change owner and the momentum hold, and the home and profile sources over stored events; pure.
   .library(name: "TimelineSources", targets: ["TimelineSources"]),
   // A small planet drawn from a public key, for people without a picture: a port of stellarid; pure.
   .library(name: "Stellarid", targets: ["Stellarid"]),
@@ -118,6 +113,10 @@ var targets: [Target] = [
       "WalletCore", "WalletTestSupport", "AstrenzaCore", "NostrCrypto", "NostrKit", "NostrTestSupport", "RelayCore",
       "ZapCore",
     ]),
+  .target(name: "MediaServerCore", dependencies: ["AstrenzaCore", "NostrCrypto", "NostrKit", "SyncCore"]),
+  .testTarget(
+    name: "MediaServerCoreTests",
+    dependencies: ["MediaServerCore", "AstrenzaCore", "NostrCrypto", "NostrKit", "NostrTestSupport"]),
   .target(name: "ContentParser", dependencies: ["NostrKit"]),
   .testTarget(name: "ContentParserTests", dependencies: ["ContentParser", "NostrKit", "NostrTestSupport"]),
   .target(name: "Compose", dependencies: ["ContentParser", "NostrCrypto", "NostrKit", "RelayCore", "SyncCore"]),
@@ -267,11 +266,9 @@ var targets: [Target] = [
   products += [
     // Pictures for a post: redrawn on the device, kept with the draft and uploaded to a Blossom server.
     .library(name: "Pictures", targets: ["Pictures"]),
-    // Where the accounts' keys and their connections to remote signers and wallets are kept, and the signer that reads
-    // a key for the moment of signing.
+    // Where accounts keep keys and connections (signer, wallet, picture server), and the signer that reads a key.
     .library(name: "AccountKeys", targets: ["AccountKeys"]),
-    // Direct messages opened, kept sealed beside their events, and written; what a message is and how it is wrapped is
-    // pure, in Compose.
+    // Direct messages opened, kept sealed beside their events, and written; the pure part is in Compose.
     .library(name: "DirectMessages", targets: ["DirectMessages"]),
   ]
   targets += [
@@ -283,11 +280,13 @@ var targets: [Target] = [
       dependencies: [
         "Pictures", "Compose", "HTTPFetch", "NostrCrypto", "NostrKit", "NostrTestSupport", "ResolverCore", "Store",
       ]),
-    .target(name: "AccountKeys", dependencies: ["NostrCrypto", "NostrKit", "SignerCore", "WalletCore"]),
+    .target(
+      name: "AccountKeys", dependencies: ["MediaServerCore", "NostrCrypto", "NostrKit", "SignerCore", "WalletCore"]),
     .testTarget(
       name: "AccountKeysTests",
       dependencies: [
-        "AccountKeys", "NostrCrypto", "NostrKit", "NostrTestSupport", "RelayCore", "SignerCore", "WalletCore",
+        "AccountKeys", "MediaServerCore", "NostrCrypto", "NostrKit", "NostrTestSupport", "RelayCore", "SignerCore",
+        "WalletCore",
       ]),
     .target(
       name: "DirectMessages",
@@ -360,20 +359,21 @@ var targets: [Target] = [
 // The resolver shell, over the public loader, the disk and Apple's language recogniser, so Apple-only (R2).
 #if !os(Linux)
   products += [
-    // Profiles, NIP-05 badges, pictures and planets, emoji, link previews (0002, "Resolvers"), a post's language.
+    // Profiles, NIP-05 badges, pictures (also by the user's server) and planets, emoji, link previews, languages.
     .library(name: "Resolvers", targets: ["Resolvers"])
   ]
   targets += [
     .target(
       name: "Resolvers",
       dependencies: [
-        "AstrenzaCore", "HomeTimeline", "HTTPFetch", "NostrKit", "ResolverCore", "Stellarid", "Sync", "SyncCore",
+        "AccountKeys", "AstrenzaCore", "HomeTimeline", "HTTPFetch", "MediaServerCore", "NostrCrypto", "NostrKit",
+        "ResolverCore", "Stellarid", "Sync", "SyncCore",
       ]),
     .testTarget(
       name: "ResolversTests",
       dependencies: [
-        "Resolvers", "AstrenzaCore", "HTTPFetch", "HomeTimeline", "NostrKit", "ResolverCore", "Stellarid", "Sync",
-        "SyncCore", "NostrTestSupport",
+        "Resolvers", "AccountKeys", "AstrenzaCore", "HTTPFetch", "HomeTimeline", "MediaServerCore", "NostrCrypto",
+        "NostrKit", "ResolverCore", "Stellarid", "Sync", "SyncCore", "NostrTestSupport",
       ]),
   ]
 #endif

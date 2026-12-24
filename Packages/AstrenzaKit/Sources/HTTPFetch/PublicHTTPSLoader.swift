@@ -22,18 +22,24 @@ public enum HTTPSLoadError: Error, Hashable, Sendable {
   case tooLarge
 }
 
-/// What a load returned: the body of a 200 HTTPS response (or 201 for an upload) and its declared media type.
+/// What a load returned: the body of a 200 HTTPS response (or 201 for an upload) and its declared media type; from
+/// `PublicHTTPSLoader.ask(_:headers:reading:maximumSize:)` any other answer too, without its body.
 public struct HTTPSResource: Sendable, Hashable {
   public let body: Data
   /// The `Content-Type` without parameters, lower-cased (`image/png`), when the server sent one.
   public let mediaType: String?
   /// The address that answered: the last redirect's target, when the load followed one.
   public let url: URL?
+  public let status: Int
+  /// The headers that were asked for, by their name in lower case.
+  public let headers: [String: String]
 
-  public init(body: Data, mediaType: String?, url: URL? = nil) {
+  public init(body: Data, mediaType: String?, url: URL? = nil, status: Int = 200, headers: [String: String] = [:]) {
     self.body = body
     self.mediaType = mediaType
     self.url = url
+    self.status = status
+    self.headers = headers
   }
 }
 
@@ -72,19 +78,27 @@ public final class PublicHTTPSLoader: Sendable {
   /// Returns when a load has run out of time (by default after the timeout), counted from the start of its host check.
   /// It returns early when it is cancelled, which is when the load ended first.
   private let deadline: @Sendable () async -> Void
+  private let bodyTimeout: TimeInterval
   package let refusal: RedirectRefusal
 
-  public convenience init(userAgent: String, timeout: TimeInterval = PublicHTTPSLoader.defaultTimeout) {
-    self.init(userAgent: userAgent, timeout: timeout, protocolClasses: nil, resolver: SystemHostResolver())
+  /// `bodyTimeout`: how much longer a load may take whose answer began within `timeout`. A server that says nothing is
+  /// then told from a slow line soon.
+  public convenience init(
+    userAgent: String, timeout: TimeInterval = PublicHTTPSLoader.defaultTimeout, bodyTimeout: TimeInterval = 0
+  ) {
+    self.init(
+      userAgent: userAgent, timeout: timeout, bodyTimeout: bodyTimeout, protocolClasses: nil,
+      resolver: SystemHostResolver())
   }
 
   /// `protocolClasses` serve test responses and `resolver` answers host names (no network in tests); `deadline`
   /// replaces the wait for the timeout.
   package init(
-    userAgent: String, timeout: TimeInterval, protocolClasses: [AnyClass]?, resolver: any HostResolving,
-    deadline: (@Sendable () async -> Void)? = nil
+    userAgent: String, timeout: TimeInterval, bodyTimeout: TimeInterval = 0, protocolClasses: [AnyClass]?,
+    resolver: any HostResolving, deadline: (@Sendable () async -> Void)? = nil
   ) {
     self.userAgent = userAgent
+    self.bodyTimeout = bodyTimeout
     self.resolver = resolver
     self.deadline = deadline ?? { try? await Task.sleep(for: .seconds(timeout)) }
     let configuration = URLSessionConfiguration.ephemeral
@@ -96,7 +110,7 @@ public final class PublicHTTPSLoader: Sendable {
     configuration.urlCache = nil
     configuration.requestCachePolicy = .reloadIgnoringLocalCacheData
     configuration.timeoutIntervalForRequest = timeout
-    configuration.timeoutIntervalForResource = timeout
+    configuration.timeoutIntervalForResource = timeout + bodyTimeout
     refusal = RedirectRefusal()
     session = URLSession(configuration: configuration, delegate: refusal, delegateQueue: nil)
   }
@@ -144,6 +158,19 @@ public final class PublicHTTPSLoader: Sendable {
     )
   }
 
+  /// One GET to a server the user named in the settings, with `headers` for it alone. Unlike a load's, its answer
+  /// counts whatever its status is, with the headers that `reading` names and, when it is a 200, its body. The rules of
+  /// `load(_:accept:maximumSize:redirects:)` hold, and no redirect is followed: the headers go to the server that was
+  /// named, or nowhere.
+  public func ask(
+    _ url: URL, headers: [String: String], reading: [String], maximumSize: Int
+  ) async throws(HTTPSLoadError) -> HTTPSResource {
+    try await load(
+      url,
+      Limits(
+        accept: "*/*", maximumSize: maximumSize, prefixOnly: false, redirects: 0, headers: headers, reading: reading))
+  }
+
   /// What a load asks for and where it stops.
   private struct Limits {
     let accept: String
@@ -152,16 +179,45 @@ public final class PublicHTTPSLoader: Sendable {
     let redirects: Int
     /// What is sent with the request; nil: a load.
     var upload: HTTPSUpload?
+    var headers: [String: String] = [:]
+    /// The answer's headers that are wanted; not nil: any status is an answer.
+    var reading: [String]?
+    /// Set once the answer's head is there.
+    let answered = Flag()
+
+    func request(_ url: URL, userAgent: String) -> URLRequest {
+      var request = URLRequest(url: url)
+      request.setValue(accept, forHTTPHeaderField: "Accept")
+      request.setValue(userAgent, forHTTPHeaderField: "User-Agent")
+      for (name, value) in headers { request.setValue(value, forHTTPHeaderField: name) }
+      if let upload {
+        request.httpMethod = "PUT"
+        request.httpBody = upload.body
+        request.setValue(upload.mediaType, forHTTPHeaderField: "Content-Type")
+        for (name, value) in upload.headers { request.setValue(value, forHTTPHeaderField: name) }
+      }
+      return request
+    }
+
+    /// Whether an answer of this status brings what the load wants, its body.
+    func wantsBody(_ status: Int) -> Bool { status == 200 || (upload != nil && status == 201) }
+
+    func headers(of answer: HTTPURLResponse) -> [String: String] {
+      var headers: [String: String] = [:]
+      for name in reading ?? [] { headers[name.lowercased()] = answer.value(forHTTPHeaderField: name) }
+      return headers
+    }
   }
 
   private func load(_ url: URL, _ limits: Limits) async throws(HTTPSLoadError) -> HTTPSResource {
-    let deadline = deadline
+    let (deadline, bodyTimeout) = (deadline, bodyTimeout)
     let outcome = await withTaskGroup(of: Result<HTTPSResource, HTTPSLoadError>?.self) { group in
       group.addTask {
         await self.checkedLoad(url, limits)
       }
       group.addTask {
         await deadline()
+        if bodyTimeout > 0, limits.answered.isSet { try? await Task.sleep(for: .seconds(bodyTimeout)) }
         // Cancelled: the load ended first, or the caller cancelled it, and the load's own answer counts.
         return Task.isCancelled ? nil : .failure(.timedOut)
       }
@@ -209,17 +265,8 @@ public final class PublicHTTPSLoader: Sendable {
     case .notAPublicName, .resolvesToALocalAddress: throw .notAPublicHost
     case .unresolved: throw .network
     }
-    var request = URLRequest(url: url)
-    request.setValue(limits.accept, forHTTPHeaderField: "Accept")
-    request.setValue(userAgent, forHTTPHeaderField: "User-Agent")
-    if let upload = limits.upload {
-      request.httpMethod = "PUT"
-      request.httpBody = upload.body
-      request.setValue(upload.mediaType, forHTTPHeaderField: "Content-Type")
-      for (name, value) in upload.headers { request.setValue(value, forHTTPHeaderField: name) }
-    }
     do {
-      return try await read(request, limits)
+      return try await read(limits.request(url, userAgent: userAgent), limits)
     } catch let error as HTTPSLoadError {
       throw error
     } catch let error as URLError where error.code == .timedOut {
@@ -250,6 +297,7 @@ public final class PublicHTTPSLoader: Sendable {
   private func read(_ request: URLRequest, _ limits: Limits) async throws -> Answer {
     let (maximumSize, prefixOnly) = (limits.maximumSize, limits.prefixOnly)
     let (bytes, response) = try await session.bytes(for: request)
+    limits.answered.set()
     func fail(_ error: HTTPSLoadError) -> HTTPSLoadError {
       bytes.task.cancel()
       return error
@@ -260,8 +308,11 @@ public final class PublicHTTPSLoader: Sendable {
       let target = http.value(forHTTPHeaderField: "Location").flatMap { URL(string: $0, relativeTo: request.url) }
       return .redirect(to: target?.absoluteURL)
     }
-    guard http.statusCode == 200 || (limits.upload != nil && http.statusCode == 201) else {
-      throw fail(.status(http.statusCode))
+    let headers = limits.headers(of: http)
+    guard limits.wantsBody(http.statusCode) else {
+      guard limits.reading != nil else { throw fail(.status(http.statusCode)) }
+      bytes.task.cancel()
+      return .resource(HTTPSResource(body: Data(), mediaType: nil, status: http.statusCode, headers: headers))
     }
     guard http.url?.scheme?.lowercased() == "https" else { throw fail(.notHTTPS) }
     guard prefixOnly || response.expectedContentLength <= Int64(maximumSize) else { throw fail(.tooLarge) }
@@ -278,8 +329,17 @@ public final class PublicHTTPSLoader: Sendable {
       body.append(byte)
     }
     let mediaType = http.mimeType?.lowercased()
-    return .resource(HTTPSResource(body: body, mediaType: mediaType, url: request.url))
+    return .resource(HTTPSResource(body: body, mediaType: mediaType, url: request.url, headers: headers))
   }
+}
+
+/// Goes up once and stays up.
+private final class Flag: Sendable {
+  private let value = Mutex(false)
+
+  var isSet: Bool { value.withLock { $0 } }
+
+  func set() { value.withLock { $0 = true } }
 }
 
 /// The session delegate that refuses every redirect: it answers each with no request, so the session never follows

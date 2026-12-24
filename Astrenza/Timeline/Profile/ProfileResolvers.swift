@@ -24,11 +24,10 @@ enum ProfileResolvers {
   static func follow(_ sync: any AccountSync, into lists: [HomeTimelineSource]) -> Task<Void, Never> {
     let weakLists = lists.map(WeakList.init)
     return Task {
-      var told = false
-      var mobileData = false
-      for await state in await sync.states() where !told || state.mobileData != mobileData {
-        (told, mobileData) = (true, state.mobileData)
-        for list in weakLists { list.source?.setMobileData(state.mobileData) }
+      var told: ResolveNetwork?
+      for await state in await sync.states() where state.resolveNetwork != told {
+        told = state.resolveNetwork
+        for list in weakLists { list.source?.setMobileData(state.mobileData, picturesWait: state.picturesWait) }
       }
     }
   }

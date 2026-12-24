@@ -210,7 +210,7 @@ public actor Sync {
     self.account = account
     self.settings = settings
     self.adjustConfig = adjustConfig
-    state.mobileData = settings.mobileData
+    (state.mobileData, state.picturesWait) = (settings.mobileData, settings.mobileData)
     self.environment = environment
     writer = StoreWriter(store: environment.store)
     var syncConfig = settings.syncConfig

@@ -125,6 +125,7 @@ struct AccountTabs: View {
     .onChange(of: scenePhase) { _, phase in
       if phase == .background { Task { await tabs.session.keptLinks.save() } }
       guard phase == .active else { return }
+      tabs.session.mediaServer.appBecameActive()
       tabs.mentions.appBecameActive()
       tabs.messages.appBecameActive()
     }
@@ -141,6 +142,8 @@ struct AccountTabs: View {
       _ = await (home, mentions, search, profile, pushed, mutes)
     }
     .task(id: tabs.messagesRunKey) { await tabs.runMessages() }
+    // Last, so that the sheets and the full screen load by it too.
+    .environment(\.pictureRoute, tabs.session.mediaServer.route)
   }
 
   @ViewBuilder private func screen(of tab: AccountTabsModel.Tab) -> some View {

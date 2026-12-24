@@ -91,7 +91,7 @@ final class PostDetailModel {
     await reload()
     let first = await HomeTimelineModel.firstState(sync)
     guard !Task.isCancelled else { return }
-    let resolvers = source.connect(inputs.resolvers, mobileData: first.mobileData)
+    let resolvers = source.connect(inputs.resolvers, network: first.resolveNetwork)
     let states = Task { await self.follow(sync, from: first) }
     let ask = Task { await self.ask() }
     defer {
@@ -109,7 +109,9 @@ final class PostDetailModel {
   private func follow(_ sync: any AccountSync, from first: SyncState) async {
     var before = first
     for await state in await sync.states() {
-      if state.mobileData != before.mobileData { source.setMobileData(state.mobileData) }
+      if state.resolveNetwork != before.resolveNetwork {
+        source.setMobileData(state.mobileData, picturesWait: state.picturesWait)
+      }
       if before.paused == .networkPathDown, state.paused != .networkPathDown { Task { await ask() } }
       before = state
     }

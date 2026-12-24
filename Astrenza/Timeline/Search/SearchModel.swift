@@ -3,6 +3,7 @@ import HomeTimeline
 import NostrKit
 import Observation
 import RelayCore
+import ResolverCore
 import StoreCore
 import Sync
 import SyncCore
@@ -179,8 +180,8 @@ final class SearchModel {
     if session.mutes.rules.version > rules.version { setMutes(session.mutes.rules) }
     if words != nil { read() }
     let follows = Task { await self.lookUpFollows() }
-    let resolvers = source.connect(inputs.resolvers, mobileData: first.mobileData)
-    let mode = Task { await self.follow(inputs.sync, mobileData: first.mobileData) }
+    let resolvers = source.connect(inputs.resolvers, network: first.resolveNetwork)
+    let mode = Task { await self.follow(inputs.sync, network: first.resolveNetwork) }
     defer {
       mode.cancel()
       follows.cancel()
@@ -191,11 +192,11 @@ final class SearchModel {
 
   private func endReading() { (hasNoStore, isReading) = (true, false) }
 
-  private func follow(_ sync: any AccountSync, mobileData: Bool) async {
-    var before = mobileData
-    for await state in await sync.states() where state.mobileData != before {
-      before = state.mobileData
-      source.setMobileData(before)
+  private func follow(_ sync: any AccountSync, network: ResolveNetwork) async {
+    var before = network
+    for await state in await sync.states() where state.resolveNetwork != before {
+      before = state.resolveNetwork
+      source.setMobileData(before.mobileData, picturesWait: before.picturesWait)
     }
   }
 

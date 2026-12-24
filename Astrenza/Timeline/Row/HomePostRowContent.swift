@@ -66,7 +66,7 @@ struct HomePostBlock: View {
   var body: some View {
     let display = ResolverDisplay.shared
     let waiting =
-      display.mobileData
+      display.picturesWait
       ? post.waitingForAvatarTap(ready: { display.image($0, $1) != nil }, loadable: HomeTimelineSource.isLoadable)
       : []
     HStack(alignment: .top, spacing: 10) {
@@ -359,8 +359,8 @@ private struct HomeLinkCard: View {
   }
 }
 
-/// A link card's picture at the card's width and `aspect` (hundredths), cropped into that box; in mobile data mode,
-/// while it is not in the cache, a button over it loads it (R7), an overlay, so the box keeps its size.
+/// A link card's picture at the card's width and `aspect` (hundredths), cropped into that box; while it waits for a tap,
+/// a button over it loads it (R7), an overlay, so the box keeps its size.
 private struct HomeLinkPicture: View {
   let url: String
   let aspect: Int
@@ -387,7 +387,7 @@ private struct HomeLinkPicture: View {
     // The card's lines are the same button for VoiceOver.
     .accessibilityHidden(true)
     .overlay {
-      if display.mobileData, picture == nil, HomeTimelineSource.isLoadable(url) {
+      if display.waitsForTap(url, .preview), HomeTimelineSource.isLoadable(url) {
         Button {
           actions.perform(.load(.image(url, .preview)))
         } label: {

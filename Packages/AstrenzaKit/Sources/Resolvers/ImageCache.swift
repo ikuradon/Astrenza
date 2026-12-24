@@ -1,20 +1,24 @@
-import CryptoKit
 import Foundation
 import HTTPFetch
+import MediaServerCore
 import NostrKit
 import ResolverCore
 import Synchronization
 
 /// Pictures for the timeline (decision 0002, "Resolvers"): decoded thumbnails in memory, the downloaded bytes on disk,
-/// both bounded, every download through the public loader (`PublicHTTPSLoader`). No store table: the store holds
-/// events, and a picture is a cache that may be dropped at any time.
+/// both bounded, every download through the public loader (`PublicHTTPSLoader`), from the picture's own site or by the
+/// route of the account that asks (`PictureRoute`). No store table: the store holds events, and a picture is a cache
+/// that may be dropped at any time.
 ///
 /// - Memory: thumbnails keyed by what they draw, the URL and the use (each use has its own pixel size), evicted least
 ///   recently used past `memoryCapacity` bytes of decoded pixels. A row reads them synchronously while it draws.
 /// - Disk: the downloaded bytes in the app's caches directory (`ResolverImages`, which the system may purge and which
-///   is not backed up), one file per URL named by its SHA-256, trimmed to 80 % of `diskCapacity` past it, oldest used
-///   first. Bytes that do not decode are never written.
-/// - The full screen shows a larger decode of those bytes (`full(_:)`), which the cache does not keep.
+///   is not backed up), a file per URL named by its SHA-256, trimmed to 80 % of `diskCapacity` past it, oldest used
+///   first. Bytes that do not decode are never written. A small copy from a picture server is a file of another kind,
+///   with the original's size (`SmallCopy`), and never taken for the original.
+/// - Both are kept under the picture's own address, whoever handed it over: without the server, after a relaunch and
+///   offline the same pictures are there.
+/// - The full screen shows a larger decode of the original (`full(_:)`, `original(_:)`), which the cache does not keep.
 public final class ImageCache: Sendable {
   /// What a thumbnail draws. A person's planet has a kind of its own: a profile names any string as its picture, and none
   /// may reach somebody's planet.
@@ -47,17 +51,17 @@ public final class ImageCache: Sendable {
     case ready
     /// Not now: it may load later.
     case failed
-    /// Never as it is: not a loadable URL, larger than its use's `maximumDownload(_:)`, or bytes that are not a
-    /// picture.
+    /// Never as it is: not a loadable URL, larger than its use's `maximumDownload(_:)` where no picture server may bring
+    /// it, or bytes that are not a picture.
     case refused
-    /// Neither memory nor the disk holds it, and the load was not to download it.
+    /// Neither memory nor the disk holds it, and the load was not to download it, or its route waits for a tap.
     case notCached
   }
 
   /// `pixelSizes`: the side of each use's box, in pixels (`decode(_:_:side:)` says how it sizes the thumbnail).
   /// `directory`: the disk cache, or none.
   /// `ended`: hears how every load ended, but not one that was cut off.
-  /// `download`: the downloaded bytes of a URL, at most `maximumSize` of them, or why there are none.
+  /// `download`: the bytes at a URL from its own site, at most `maximumSize` of them, or why there are none.
   public init(
     pixelSizes: [ImageUse: Int], directory: URL?, memoryCapacity: Int = 48 << 20, diskCapacity: Int = 100 << 20,
     ended: @escaping @Sendable (String, ImageUse, Outcome) -> Void = { _, _, _ in },
@@ -117,6 +121,9 @@ public final class ImageCache: Sendable {
     }
   }
 
+  /// The largest small copy a picture server may send for `use`: much more than it needs.
+  static func maximumCopy(_ use: ImageUse) -> Int { min(maximumDownload(use), 2 << 20) }
+
   /// The thumbnail in memory, if it is there.
   public func image(_ url: String, _ use: ImageUse) -> DecodedImage? { image(.picture(url, use)) }
 
@@ -129,30 +136,83 @@ public final class ImageCache: Sendable {
   }
 
   /// As `load(_:_:)`, saying how it ended. `mayDownload` false: from memory or the disk only (mobile data mode before a
-  /// tap, R7).
-  public func loadOutcome(_ url: String, _ use: ImageUse, mayDownload: Bool = true) async -> Outcome {
-    let outcome = await outcome(url, use, mayDownload: mayDownload)
+  /// tap, R7). `route`: how the pictures of the account that asks come here; nil: from their own sites. `tapped`: the
+  /// user asked for this picture. What is on the device is shown without asking anybody.
+  public func loadOutcome(
+    _ url: String, _ use: ImageUse, by route: PictureRoute? = nil, mayDownload: Bool = true, tapped: Bool = false
+  ) async -> Outcome {
+    let sources = mayDownload ? route?.sources(tapped: tapped) ?? [.site] : []
+    let outcome = await outcome(url, use, sources, route, tapped: tapped)
     if !Task.isCancelled { ended(url, use, outcome) }
     return outcome
   }
 
-  private func outcome(_ url: String, _ use: ImageUse, mayDownload: Bool) async -> Outcome {
+  private func outcome(
+    _ url: String, _ use: ImageUse, _ sources: [PictureLoading.Source], _ route: PictureRoute?, tapped: Bool
+  ) async -> Outcome {
     let key = Key.picture(url, use)
     if image(key) != nil { return .ready }
     guard let parsed = URL(string: url), let loadable = PublicHTTPSLoader.loadableURL(parsed) else { return .refused }
-    let size = pixelSizes[use] ?? 256
-    if let data = await disk?.data(for: url), let image = Self.decode(data, use, side: size) {
+    let side = side(of: use)
+    if let data = await disk?.data(for: url), let image = Self.decode(data, use, side: side) {
       keep(image, key)
       return .ready
     }
-    guard mayDownload else { return .notCached }
+    if let copy = await disk?.copy(for: url), copy.isEnough(for: use, side: side),
+      let image = copy.decode(use, side: side)
+    {
+      keep(image, key)
+      return .ready
+    }
+    var outcome = Outcome.notCached
+    for source in sources where !Task.isCancelled {
+      outcome =
+        switch source {
+        // The server takes larger originals than this phone, so it may hand over later what is too large here. What the
+        // user tapped asks again by another tap: it may be mobile data.
+        case .site:
+          await downloadOriginal(url, loadable, use, tooLarge: sources.count > 1 && !tapped ? .failed : .refused)
+        // Nothing else can bring what the user tapped.
+        case .server(let strength):
+          await downloadCopy(url, use, by: route, strength, insists: tapped && sources.count == 1)
+        }
+      if outcome != .failed { return outcome }
+    }
+    return outcome
+  }
+
+  private func side(of use: ImageUse) -> Int { pixelSizes[use] ?? 256 }
+
+  private func downloadOriginal(
+    _ url: String, _ loadable: URL, _ use: ImageUse, tooLarge: Outcome
+  ) async -> Outcome {
     switch await fetch(loadable, Self.maximumDownload(use)) {
     case .failed: return .failed
-    case .tooLarge: return .refused
+    case .tooLarge: return tooLarge
     case .bytes(let data):
-      guard let image = Self.decode(data, use, side: size) else { return .refused }
+      guard let image = Self.decode(data, use, side: side(of: use)) else { return .refused }
       await disk?.store(data, for: url)
-      keep(image, key)
+      keep(image, .picture(url, use))
+      return .ready
+    }
+  }
+
+  private func downloadCopy(
+    _ url: String, _ use: ImageUse, by route: PictureRoute?, _ strength: MediaServerStrength, insists: Bool
+  ) async -> Outcome {
+    let side = side(of: use)
+    guard let route,
+      let picture = MediaServerPicture(
+        address: url, fit: use == .avatar ? .cover : .inside, side: side, strength: strength)
+    else { return .failed }
+    switch await route.copy(of: picture, maximumSize: Self.maximumCopy(use), insists: insists) {
+    case .failed: return .failed
+    case .refused: return .refused
+    case .copy(let sent):
+      let copy = SmallCopy(sent, use, side: side)
+      guard let image = copy.decode(use, side: side) else { return .failed }
+      await disk?.store(copy, for: url)
+      keep(image, .picture(url, use))
       return .ready
     }
   }
@@ -170,12 +230,24 @@ public final class ImageCache: Sendable {
     }
   }
 
-  /// The picture at `url` for the full screen, from the file on the disk, its longer side at most
-  /// `FullPictureDecoder.side` pixels. Nil when the disk has no such file: nothing is downloaded, `load(_:_:)` brings the
-  /// file with a thumbnail. Whoever shows it holds it: one can be larger than every thumbnail in memory together.
+  /// The picture at `url` for the full screen, from the original on the disk, its longer side at most
+  /// `FullPictureDecoder.side` pixels. Nil when the disk has no original: nothing is downloaded. Whoever shows it holds
+  /// it: one can be larger than every thumbnail in memory together.
   public func full(_ url: String) async -> DecodedImage? {
     guard let data = await disk?.data(for: url) else { return nil }
     return await fullDecoder.decode(data)
+  }
+
+  /// As `full(_:)`, and without the original on the disk it is downloaded from its own site: a picture server hands
+  /// over small copies only. For a tap that asks for this picture.
+  public func original(_ url: String) async -> DecodedImage? {
+    if let image = await full(url) { return image }
+    guard let parsed = URL(string: url), let loadable = PublicHTTPSLoader.loadableURL(parsed), !Task.isCancelled,
+      case .bytes(let data) = await fetch(loadable, Self.maximumDownload(.media)),
+      let image = await fullDecoder.decode(data)
+    else { return nil }
+    await disk?.store(data, for: url)
+    return image
   }
 
   /// Puts a decoded thumbnail in memory as the picture of `url` for `use` (pictures made on the device: tests, the
@@ -240,69 +312,5 @@ struct CostLRU<Key: Hashable, Value> {
       entries[oldest.key] = nil
       totalCost -= oldest.value.cost
     }
-  }
-}
-
-/// The downloaded bytes of pictures, one file per URL, trimmed by last use.
-actor ImageDiskCache {
-  let directory: URL
-  let capacity: Int
-  /// The bytes in the directory, once counted.
-  private var total: Int?
-
-  init(directory: URL, capacity: Int) {
-    self.directory = directory
-    self.capacity = capacity
-  }
-
-  static func fileName(_ url: String) -> String {
-    SHA256.hash(data: Data(url.utf8)).map { String(format: "%02x", $0) }.joined()
-  }
-
-  func data(for url: String) -> Data? {
-    let file = directory.appending(path: Self.fileName(url))
-    guard let data = try? Data(contentsOf: file) else { return nil }
-    try? FileManager.default.setAttributes([.modificationDate: Date()], ofItemAtPath: file.path)
-    return data
-  }
-
-  func store(_ data: Data, for url: String) {
-    let manager = FileManager.default
-    try? manager.createDirectory(at: directory, withIntermediateDirectories: true)
-    let file = directory.appending(path: Self.fileName(url))
-    let previous = (try? file.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
-    guard (try? data.write(to: file, options: .atomic)) != nil else { return }
-    total = (total ?? countBytes()) - previous + data.count
-    if let total, total > capacity { trim() }
-  }
-
-  private func countBytes() -> Int {
-    files().reduce(0) { $0 + $1.size }
-  }
-
-  private struct File {
-    let url: URL
-    let size: Int
-    let date: Date
-  }
-
-  private func files() -> [File] {
-    let keys: [URLResourceKey] = [.fileSizeKey, .contentModificationDateKey]
-    let urls = (try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: keys)) ?? []
-    return urls.compactMap { url in
-      guard let values = try? url.resourceValues(forKeys: Set(keys)) else { return nil }
-      return File(url: url, size: values.fileSize ?? 0, date: values.contentModificationDate ?? .distantPast)
-    }
-  }
-
-  /// Deletes the least recently used files until the directory holds at most 80 % of the capacity.
-  private func trim() {
-    var remaining = countBytes()
-    let target = capacity / 5 * 4
-    for file in files().sorted(by: { ($0.date, $0.url.lastPathComponent) < ($1.date, $1.url.lastPathComponent) }) {
-      guard remaining > target else { break }
-      if (try? FileManager.default.removeItem(at: file.url)) != nil { remaining -= file.size }
-    }
-    total = remaining
   }
 }

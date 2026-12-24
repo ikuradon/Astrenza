@@ -17,6 +17,7 @@ import Testing
 actor FakeSync: AccountSync {
   private(set) var calls: [String] = []
   private(set) var mobileData: [Bool] = []
+  private(set) var picturesWait: [Bool] = []
   private(set) var paths: [NetworkPathStatus] = []
   /// Mobile data and path calls in the order they came.
   private(set) var linkCalls: [String] = []
@@ -272,8 +273,9 @@ actor FakeSync: AccountSync {
     linkCalls.append("path \(status.available ? "up" : "down")")
   }
 
-  func setMobileData(_ on: Bool) {
+  func setMobileData(_ on: Bool, picturesWait: Bool) {
     mobileData.append(on)
+    self.picturesWait.append(picturesWait)
     linkCalls.append("mobile data \(on)")
   }
 

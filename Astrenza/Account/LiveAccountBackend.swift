@@ -40,6 +40,7 @@ final class LiveAccountBackend: AccountBackend {
   let connections: any SignerConnectionStore
   let signerEnvironment = SignerEnvironment.live()
   let zaps: ZapParts
+  let mediaServers: MediaServerParts
 
   /// `environment`: the sockets and the clocks of the syncs.
   init(
@@ -49,6 +50,7 @@ final class LiveAccountBackend: AccountBackend {
     connections: any SignerConnectionStore = KeychainSignerConnectionStore(),
     wallets: any WalletConnectionStore = KeychainWalletConnectionStore(),
     vaults: any VaultStore = KeychainVaultStore(),
+    mediaServers: MediaServerParts = .live,
     environment: @escaping (GRDBStore) -> SyncEnvironment = { .live(store: $0) },
     paths: any NetworkPathSource = SystemNetworkPathSource()
   ) {
@@ -59,6 +61,7 @@ final class LiveAccountBackend: AccountBackend {
     self.vaults = vaults
     self.connections = connections
     zaps = .live(connections: wallets, environment: signerEnvironment)
+    self.mediaServers = mediaServers
     self.environment = environment
     self.paths = paths
     removeUnconfirmedStores()
@@ -75,15 +78,15 @@ final class LiveAccountBackend: AccountBackend {
   /// The resolvers of a home timeline on `sync`: kind 0 and by-id note lookups through it, NIP-05 badges through this
   /// backend's lookups, and the app's picture cache, link page loader and resolver memory, which every home timeline
   /// shares.
-  func makeResolvers(for sync: any AccountSync) -> Resolvers? {
+  func makeResolvers(for sync: any AccountSync, pictures: PictureRoute) -> Resolvers? {
     ResolverDisplay.shared.images = .app
-    return Resolvers(environment: Self.resolverEnvironment(for: sync, nip05: resolver))
+    return Resolvers(environment: Self.resolverEnvironment(for: sync, nip05: resolver, pictures: pictures))
   }
 
   /// What the resolvers of a home timeline on `sync` run their jobs with; a card's tap reaches the sync's lookup as
   /// `tapped` (R7: the full plan in mobile data mode).
   static func resolverEnvironment(
-    for sync: any AccountSync, nip05: any NIP05Resolving
+    for sync: any AccountSync, nip05: any NIP05Resolving, pictures: PictureRoute?
   ) -> Resolvers.Environment {
     Resolvers.Environment(
       lookUpProfiles: { [sync] authors in
@@ -93,7 +96,8 @@ final class LiveAccountBackend: AccountBackend {
       },
       lookUpNotes: { [sync] ids, hints, tapped in await sync.lookUpNotes(ids, hints: hints, tapped: tapped) },
       nip05: nip05, images: .app, previews: previews, memory: .app,
-      now: { Instant(milliseconds: Int64(ProcessInfo.processInfo.systemUptime * 1000)) })
+      now: { Instant(milliseconds: Int64(ProcessInfo.processInfo.systemUptime * 1000)) },
+      pictures: pictures)
   }
 
   /// The app's link page loader: its own session with the short timeout (`LinkPreviewLoader`).
@@ -158,6 +162,7 @@ final class LiveAccountBackend: AccountBackend {
   /// The list is what decides: from the moment the account is off it, a crash leaves only files the next launch deletes.
   func removeAccount(_ account: PublicKey) throws(AccountKeyError) {
     try zaps.connections.remove(for: account)
+    try mediaServers.signIns.remove(for: account)
     try forgetCredentials(of: account)
     let others = accounts.filter { $0 != account }
     if currentAccount == account { currentAccount = nil }
@@ -220,7 +225,7 @@ final class LiveAccountBackend: AccountBackend {
 
   func mentionMarks(for account: PublicKey) throws -> any MentionMarkStore { try store(for: account) }
 
-  func zapRecords(for account: PublicKey) throws -> any AccountRecords { try store(for: account) }
+  func records(for account: PublicKey) throws -> any AccountRecords { try store(for: account) }
 
   func messageBox(for account: PublicKey) throws -> MessageBox {
     MessageBox(account: account, store: try store(for: account), vault: try vaults.vault(for: account))

@@ -330,6 +330,25 @@ extension HomeTimelineSourceTests {
     recorder.tick(source)
     #expect(feed.inputs == [.mobileData(true), window, .mobileData(true), .mobileData(false), window])
   }
+
+  /// Low Data Mode comes on while the phone is on mobile data: the pictures that loaded through the picture server wait
+  /// from then on, and the window goes again with that.
+  @Test func picturesThatBeginToWaitSendTheWindowAgain() {
+    let post = Fix.event(alice, 100)
+    let (source, recorder) = makeSource([post])
+    let hold = FakeHold()
+    hold.window = TimelineResolveWindow(visible: ids([post]), ahead: [])
+    source.growthHold = hold
+    source.setMobileData(true, picturesWait: false)
+    let feed = RecordingResolverFeed()
+    source.resolverFeed = feed
+    recorder.tick(source)
+    source.setMobileData(true, picturesWait: true)
+    recorder.tick(source)
+    let window = ResolveScheduler.Input.window(visible: [.profile(alice)], ahead: [])
+    let loads = ResolveScheduler.Input.network(ResolveNetwork(mobileData: true, picturesWait: false))
+    #expect(feed.inputs == [loads, window, .mobileData(true), window])
+  }
 }
 
 /// Records what the source tells the resolvers.

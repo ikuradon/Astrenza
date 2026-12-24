@@ -1,0 +1,237 @@
+import AstrenzaCore
+import Foundation
+import HTTPFetch
+import MediaServerCore
+import Synchronization
+
+/// What asking a picture server takes: the way there and the clocks.
+public struct MediaServerEnvironment: Sendable {
+  /// Sends a request and returns the answer, whatever its status is, with the headers `MediaServerReply.headers` names.
+  public var ask: @Sendable (MediaServerRequest, _ maximumSize: Int) async throws(HTTPSLoadError) -> HTTPSResource
+  /// The phone's time, in Unix seconds.
+  public var unixNow: @Sendable () -> Int64
+  /// The monotonic clock (pauses).
+  public var now: @Sendable () -> Instant
+
+  public init(
+    ask: @escaping @Sendable (MediaServerRequest, _ maximumSize: Int) async throws(HTTPSLoadError) -> HTTPSResource,
+    unixNow: @escaping @Sendable () -> Int64, now: @escaping @Sendable () -> Instant
+  ) {
+    self.ask = ask
+    self.unixNow = unixNow
+    self.now = now
+  }
+
+  /// Over a loader of its own, which follows no redirect here. The server answers within 6 seconds, so silence is known
+  /// after 8; a slow line may take longer for what comes then.
+  public static func live(userAgent: String) -> MediaServerEnvironment {
+    let loader = PublicHTTPSLoader(userAgent: userAgent, timeout: 8, bodyTimeout: 20)
+    return MediaServerEnvironment(
+      ask: { request, maximumSize throws(HTTPSLoadError) in
+        try await loader.ask(
+          request.url, headers: request.headers, reading: MediaServerReply.headers, maximumSize: maximumSize)
+      },
+      unixNow: { Int64(Date().timeIntervalSince1970) },
+      now: { Instant(milliseconds: Int64(ProcessInfo.processInfo.systemUptime * 1000)) })
+  }
+}
+
+/// What the server said when the settings asked it.
+public enum MediaServerCheck: Hashable, Sendable {
+  /// Whom it knows, whether they may use it and until when.
+  case answered(MediaServerStatus)
+  case refused(MediaServerRefusal)
+  /// Whoever runs it has not finished setting it up; its own page says what is missing.
+  case notSetUp
+  /// No answer, or it is in trouble. Later may be better.
+  case unavailable
+  /// The address leads into a local network, where the app asks nobody.
+  case notPublic
+  /// Something else answers there.
+  case notAPictureServer
+}
+
+/// Asks one picture server with one sign-in: it makes the passes, knows the server's time and leaves the server alone
+/// after silence, trouble or a refusal. It has no way to an account's signer. Another sign-in is another client, so an
+/// answer that comes late says nothing about the new one.
+final class MediaServerClient: Sendable {
+  enum Answer: Sendable {
+    case copy(MediaServerCopy)
+    /// Not from the server, for whatever reason.
+    case failed
+    /// The request is wrong and would be again.
+    case refused
+  }
+
+  private struct State {
+    var gate = MediaServerGate()
+    var clock: MediaServerClock
+    var pass: MediaServerPass?
+    /// The picture it was asked for last, and at most how many bytes of it.
+    var last: (picture: MediaServerPicture, maximumSize: Int)?
+  }
+
+  let signIn: MediaServerSignIn
+  private let environment: MediaServerEnvironment
+  private let state: Mutex<State>
+  /// Told when `serverState` may have changed.
+  private let changed: @Sendable () -> Void
+
+  init(
+    _ signIn: MediaServerSignIn, clock: MediaServerClock = MediaServerClock(), environment: MediaServerEnvironment,
+    changed: @escaping @Sendable () -> Void
+  ) {
+    self.signIn = signIn
+    self.environment = environment
+    self.changed = changed
+    state = Mutex(State(clock: clock))
+  }
+
+  var serverState: MediaServerState { state.withLock { $0.gate.state } }
+
+  var clock: MediaServerClock { state.withLock { $0.clock } }
+
+  /// The server's time now, as far as it was heard.
+  var serverNow: Int64 { clock.now(environment.unixNow()) }
+
+  func networkChanged() { state.withLock { $0.gate.networkChanged() } }
+
+  /// A small copy of a picture. Nobody is asked while the server is left alone.
+  func copy(of picture: MediaServerPicture, maximumSize: Int, insists: Bool) async -> Answer {
+    let mayAsk = state.withLock { state in
+      guard state.gate.mayAsk(now: environment.now(), insists: insists) else { return false }
+      state.last = (picture, maximumSize)
+      return true
+    }
+    guard mayAsk else { return .failed }
+    let answer = await answer(maximumSize: maximumSize) { .picture(picture, signIn.server, signedBy: $0) }
+    switch answer {
+    // Of this one picture, more came than it can need.
+    case .failure(.tooLarge): heard(.noPicture)
+    case .failure(let error): heard(error)
+    case .success(let (resource, reply)):
+      guard reply == .fine else {
+        heard(reply)
+        return reply == .wrongRequest ? .refused : .failed
+      }
+      if let copy = MediaServerCopy(bytes: resource.body, headers: resource.headers) {
+        heard(.fine)
+        return .copy(copy)
+      }
+      heard(.trouble(.other))
+    }
+    return .failed
+  }
+
+  /// Asks for the last picture again, unless the server is left alone now: whether pictures still fail, only a picture
+  /// says. The status when there was none.
+  func tryAgain() async {
+    if let last = state.withLock({ $0.last }) {
+      _ = await copy(of: last.picture, maximumSize: last.maximumSize, insists: false)
+    } else {
+      _ = await check()
+    }
+  }
+
+  /// Asks what the server says of this phone, also while pictures leave it alone. A good answer ends a silence and a
+  /// refusal, but not what the server said for a picture.
+  func check() async -> MediaServerCheck {
+    switch await answer(maximumSize: 64 << 10, { .status(signIn.server, signedBy: $0) }) {
+    case .failure(let error):
+      heard(error, ofPicture: false)
+      switch error {
+      case .network, .timedOut: return .unavailable
+      case .notAPublicHost: return .notPublic
+      case .notHTTPS, .redirectRefused, .status, .tooLarge: return .notAPictureServer
+      }
+    case .success(let (resource, reply)):
+      state.withLock { $0.clock.heard(date: resource.headers["date"], phone: environment.unixNow()) }
+      guard reply == .fine else {
+        heard(reply, ofPicture: false)
+        return Self.check(reply, status: resource.status)
+      }
+      guard let status = MediaServerStatus(resource.body) else {
+        heard(.trouble(.other), ofPicture: false)
+        return .notAPictureServer
+      }
+      heard(status.isAllowed ? .fine : .refused(.notAllowed), ofPicture: false)
+      return .answered(status)
+    }
+  }
+
+  private static func check(_ reply: MediaServerReply, status: Int) -> MediaServerCheck {
+    switch reply {
+    case .refused(let refusal): .refused(refusal)
+    case .trouble(.notSetUp): .notSetUp
+    case .limited, .trouble(.busy): .unavailable
+    // The hosting company answers in the server's place while that is down.
+    case .fine, .wrongRequest, .passEnded, .noPicture, .trouble(.other):
+      status >= 500 ? .unavailable : .notAPictureServer
+    }
+  }
+
+  // MARK: - One request
+
+  private typealias Heard = (HTTPSResource, MediaServerReply)
+
+  /// Sends a request with today's pass, and once more with a new one when the server says that the pass ended.
+  private func answer(
+    maximumSize: Int, _ request: ([String: String]) -> MediaServerRequest?
+  ) async -> Result<Heard, HTTPSLoadError> {
+    do throws(HTTPSLoadError) {
+      let pass = pass()
+      let first = try await send(request, pass, maximumSize)
+      guard first.1 == .passEnded, let new = newPass(after: pass, date: first.0.headers["date"]) else {
+        return .success(first)
+      }
+      return .success(try await send(request, new, maximumSize))
+    } catch {
+      return .failure(error)
+    }
+  }
+
+  private func send(
+    _ request: ([String: String]) -> MediaServerRequest?, _ pass: MediaServerPass?, _ maximumSize: Int
+  ) async throws(HTTPSLoadError) -> Heard {
+    guard let request = pass.flatMap({ request(signIn.headers($0)) }) else { throw .network }
+    let resource = try await environment.ask(request, maximumSize)
+    return (resource, MediaServerReply(status: resource.status, headers: resource.headers))
+  }
+
+  /// Signed by the phone's own key, once in half a day.
+  private func pass() -> MediaServerPass? {
+    state.withLock { state in
+      let now = state.clock.now(environment.unixNow())
+      if state.pass?.isDue(now: now) ?? true { state.pass = signIn.pass(now: now) }
+      return state.pass
+    }
+  }
+
+  /// One new pass for all requests that `old` failed.
+  private func newPass(after old: MediaServerPass?, date: String?) -> MediaServerPass? {
+    state.withLock { state in
+      guard state.pass == old else { return state.pass }
+      let phone = environment.unixNow()
+      state.clock.heard(date: date, phone: phone)
+      state.pass = signIn.pass(now: state.clock.now(phone))
+      return state.pass
+    }
+  }
+
+  private func heard(_ error: HTTPSLoadError, ofPicture: Bool = true) {
+    // The list that asked was left: that is no silence of the server.
+    guard !Task.isCancelled else { return }
+    switch error {
+    case .network, .timedOut:
+      state.withLock { $0.gate.heardNothing(now: environment.now()) }
+      changed()
+    case .notAPublicHost, .notHTTPS, .redirectRefused, .status, .tooLarge:
+      heard(.trouble(.other), ofPicture: ofPicture)
+    }
+  }
+
+  private func heard(_ reply: MediaServerReply, ofPicture: Bool = true) {
+    state.withLock { $0.gate.heard(reply, ofPicture: ofPicture, now: environment.now()) }
+    changed()
+  }
+}

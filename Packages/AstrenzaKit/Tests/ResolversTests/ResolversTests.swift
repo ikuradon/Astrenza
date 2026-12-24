@@ -40,6 +40,8 @@ final class FakeDownloads: Sendable {
 
   var asked: [String] { state.withLock { $0.asked } }
 
+  func add(_ url: String, _ body: Data) { state.withLock { $0.bodies[url] = body } }
+
   func fetch(_ url: URL, _ maximumSize: Int) -> Data? {
     if case .bytes(let data) = download(url, maximumSize) { data } else { nil }
   }

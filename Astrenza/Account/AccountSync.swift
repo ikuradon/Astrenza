@@ -83,7 +83,8 @@ protocol AccountSync: TimelinePosts, MessageCarrier {
   func retryAuth() async
   func stop() async
   func setNetworkPath(_ status: NetworkPathStatus) async
-  func setMobileData(_ on: Bool) async
+  /// `picturesWait`: pictures wait for a tap there; not when the account's picture server hands them over.
+  func setMobileData(_ on: Bool, picturesWait: Bool) async
   /// Follows the app's lifecycle until the returned task is cancelled (subscribe first, then the snapshot).
   func follow(lifecycle source: some ApplicationLifecycleSource) async -> Task<Void, Never>
 }
@@ -151,6 +152,7 @@ extension AccountSync {
   func setSigner(_ signer: (any EventSigner)?) async {}
   func answerAuth(_ id: AuthQuestionID, _ answer: AuthAnswer) async {}
   func retryAuth() async {}
+  func setMobileData(_ on: Bool) async { await setMobileData(on, picturesWait: on) }
 
   /// A sync without relays to ask (the fixtures make no resolvers): every note fails.
   func lookUpNotes(_ ids: [EventID], hints: [EventID: NoteHints], tapped: Bool) async -> NoteLookupResult {
@@ -171,8 +173,8 @@ protocol AccountBackend: AnyObject {
   var tabOrder: [String] { get set }
   /// What the list of accounts says of one, from what is stored.
   func entry(for account: PublicKey) async -> AccountListEntry
-  /// Takes the account off this device: its wallet's connection and its key, then its place on the list, then its store
-  /// with everything in it.
+  /// Takes the account off this device: its wallet's connection, what signs in to its picture server and its key, then
+  /// its place on the list, then its store with everything in it.
   /// Nothing happens when the Keychain refuses. Its session and its outbox sender must have stopped. No account is the
   /// current one after it was removed.
   func removeAccount(_ account: PublicKey) throws(AccountKeyError)
@@ -199,8 +201,10 @@ protocol AccountBackend: AnyObject {
   var signerApp: SignerApp { get }
   /// What zaps are made with, the connections to the accounts' wallets among it (docs/spec.md, "Zaps").
   var zaps: ZapParts { get }
-  /// Where the account keeps what `ZapBook` reads.
-  func zapRecords(for account: PublicKey) throws -> any AccountRecords
+  /// Where the account keeps what `ZapBook` reads, and the settings of its picture server.
+  func records(for account: PublicKey) throws -> any AccountRecords
+  /// What the accounts' picture servers are asked with (docs/spec.md, "Picture server").
+  var mediaServers: MediaServerParts { get }
   /// The texts written and not posted (docs/spec.md, W7).
   func drafts(for account: PublicKey) throws -> any ComposerDrafts
   /// The mutes made on this device (docs/spec.md, "Mutes").
@@ -221,8 +225,9 @@ protocol AccountBackend: AnyObject {
   func forgetMessages(of account: PublicKey) throws(AccountKeyError)
   var lifecycle: any ApplicationLifecycleSource { get }
   func networkPaths() -> AsyncStream<NetworkPathStatus>
-  /// The resolvers of a home timeline on `sync` (decision 0002, "Resolvers"); nil: rows show stored profiles only.
-  func makeResolvers(for sync: any AccountSync) -> Resolvers?
+  /// The resolvers of a home timeline on `sync` (decision 0002, "Resolvers"), whose pictures come by the account's
+  /// `pictures`; nil: rows show stored profiles only.
+  func makeResolvers(for sync: any AccountSync, pictures: PictureRoute) -> Resolvers?
 }
 
 /// The account is neither on the list nor being looked up: it was removed, and its store is not made again.
@@ -269,7 +274,7 @@ extension AccountBackend {
   func linkFile(for account: PublicKey) -> LinkMemoryFile? { nil }
 
   /// Backends without network loads (the fixture account, test fakes) resolve nothing.
-  func makeResolvers(for sync: any AccountSync) -> Resolvers? { nil }
+  func makeResolvers(for sync: any AccountSync, pictures: PictureRoute) -> Resolvers? { nil }
 
   var signerApp: SignerApp { .system }
   var videos: VideoParts { .app }

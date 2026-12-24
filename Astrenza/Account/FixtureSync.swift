@@ -278,7 +278,11 @@ import TimelineSources
       for subscriber in storedSubscribers { subscriber.finish() }
     }
     func setNetworkPath(_ status: NetworkPathStatus) {}
-    func setMobileData(_ on: Bool) { state.mobileData = on }
+    func setMobileData(_ on: Bool, picturesWait: Bool) {
+      guard on != state.mobileData || picturesWait != state.picturesWait else { return }
+      (state.mobileData, state.picturesWait) = (on, picturesWait)
+      publish()
+    }
 
     func states() -> AsyncStream<SyncState> {
       let (stream, continuation) = AsyncStream.makeStream(of: SyncState.self, bufferingPolicy: .bufferingNewest(1))
