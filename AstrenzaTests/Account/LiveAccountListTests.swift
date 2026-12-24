@@ -168,7 +168,8 @@ struct LiveAccountListTests {
     let locked = LockableKeyStore(locked: true)
     try locked.keep(bob.accountKey)
     let backend = LiveAccountBackend(
-      defaults: try #require(UserDefaults(suiteName: files.suite)), directory: files.directory, keys: locked)
+      defaults: try #require(UserDefaults(suiteName: files.suite)), directory: files.directory,
+      caches: files.caches, keys: locked)
     backend.currentAccount = bob.publicKey
     try backend.drafts(for: bob.publicKey).saveDraft("a draft", at: .newPost, account: bob.publicKey)
     #expect(throws: AccountKeyError.self) { try backend.removeAccount(bob.publicKey) }

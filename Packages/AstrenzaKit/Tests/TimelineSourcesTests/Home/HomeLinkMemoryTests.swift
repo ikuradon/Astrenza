@@ -135,6 +135,18 @@ struct HomeLinkMemoryRelaunchTests {
     #expect(layout(makeSource([post], links).0, post)?.link == .compact(title: "After", description: nil))
   }
 
+  /// A site that refuses the second time, as one that checks for robots may.
+  @Test func aPageThatSaysNothingTheSecondTimeKeepsItsCard() throws {
+    let clock = Clock()
+    let post = Fix.event(alice, 100, content: "see \(page)")
+    let links = memory(clock)
+    links.record([.preview(page, LinkPreview(title: "Before", image: nil))])
+    clock.now += HomeLinkMemory.secondsUntilOld
+    links.record([.preview(page, nil)])
+    #expect(layout(makeSource([post], links).0, post)?.link == .compact(title: "Before", description: nil))
+    #expect(wanted(post, links).isEmpty, "it is asked for on and on")
+  }
+
   /// A damaged file can say any time: the page counts as old, and the app does not crash at every launch.
   @Test func aPageReadAtAnImpossibleTimeIsOld() throws {
     let file = #"{"version":1,"pages":[{"url":"\#(page)","title":"T","readAt":\#(Int64.min)}],"sizes":[]}"#

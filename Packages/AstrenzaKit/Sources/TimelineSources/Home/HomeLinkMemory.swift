@@ -42,8 +42,11 @@ public final class HomeLinkMemory {
     var learned = false
     for result in results {
       switch result {
-      case .preview(let url, let preview):
-        if let known = pages[url], known.preview == preview, !isOld(known) { continue }
+      case .preview(let url, let read):
+        let known = pages[url]
+        // A site that refuses this time (a check for robots, another network) does not take a good card away.
+        let preview = read ?? known?.preview
+        if let known, known.preview == preview, !isOld(known) { continue }
         pages.set(url, Page(preview: preview, readAt: now()))
       case .pictureSize(let url, let size) where url.utf8.count <= Self.maximumURLLength && sizes[url] != size:
         sizes.set(url, size)

@@ -109,7 +109,8 @@ struct AccountMutesTests {
       defaults.removePersistentDomain(forName: suite)
     }
     func launched(at time: Int64) async throws -> MuteModel {
-      let backend = LiveAccountBackend(defaults: defaults, directory: directory)
+      let backend = LiveAccountBackend(
+        defaults: defaults, directory: directory, caches: directory.appending(path: "caches"))
       backend.currentAccount = Self.me.publicKey
       let source = AccountMutes(account: Self.me.publicKey, backend: backend)
       let mutes = MuteModel(account: Self.me.publicKey, source: source, now: { time })

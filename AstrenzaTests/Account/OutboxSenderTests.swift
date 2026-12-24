@@ -31,7 +31,7 @@ struct OutboxSenderTests {
     let network = AnsweringRelays([home, other])
     let backend = LiveAccountBackend(
       defaults: try #require(UserDefaults(suiteName: files.suite)), directory: files.directory,
-      keys: InMemoryAccountKeyStore(), environment: network.environment, paths: WiFi())
+      caches: files.caches, keys: InMemoryAccountKeyStore(), environment: network.environment, paths: WiFi())
     let now = Int64(Date.now.timeIntervalSince1970)
     for (signer, relay) in [(alice, home), (bob, other)] {
       backend.currentAccount = signer.publicKey
@@ -63,7 +63,8 @@ struct OutboxSenderTests {
     let network = AnsweringRelays([theirs, own], open: [theirs])
     let backend = LiveAccountBackend(
       defaults: try #require(UserDefaults(suiteName: files.suite)), directory: files.directory,
-      keys: InMemoryAccountKeyStore(), vaults: InMemoryVaultStore(), environment: network.environment, paths: WiFi())
+      caches: files.caches, keys: InMemoryAccountKeyStore(), vaults: InMemoryVaultStore(),
+      environment: network.environment, paths: WiFi())
     backend.currentAccount = bob.publicKey
     try backend.keys.save(bob.accountKey, for: bob.publicKey)
     let now = Int64(Date.now.timeIntervalSince1970)

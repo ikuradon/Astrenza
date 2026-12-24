@@ -155,7 +155,8 @@ behind "N more pinned" follows the profile and has no pull of its own.
 - Reads each person's posts from the relays they write to (outbox), 20 relays at most, 8 on mobile data.
 - Opens at once from what is stored, and looks for changed follows and relay lists in the background.
 - On mobile data, pictures not stored yet load on a tap. Until then their box shows what the post brings of them,
-  blurred, under the Load button. A link whose page was read before has its card without a tap.
+  blurred, under the Load button. A link whose page was read before has its card without a tap in every
+  list opened after that.
 - Tabs: Home, Mentions, Messages, Search, Profile, in the order the user gives them ("Tabs"). They are those of the
   account shown.
 - Settings are a sheet over the tabs, not a tab: an iPhone shows five. They open from the menu of the account's picture on
