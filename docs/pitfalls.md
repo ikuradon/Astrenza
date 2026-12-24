@@ -170,13 +170,15 @@ Every change that moves rows goes through the container's batches. The rules (de
   `.contextMenu`, `.swipeActions`, drag and drop, and views that bring their own (`.textSelection`, a `ScrollView` other
   than the naive list, `VideoPlayer`, `UITextView`). They can hold the list's pan back and look like a late UIKit pan
   begin. A `Menu` in a row is one too: a drag that begins on it after a rest of 0.2 s does not scroll the list at all,
-  so a row's button opens a dialog. Two exceptions. The post detail (`Timeline/Detail/PostDetailView.swift`) and
-  the lists SwiftUI draws, the search's and the pinned posts' (`Timeline/Row/ListedPost.swift`), are screens of their
-  own, with no list the probe judges: both have a `.contextMenu`, and the detail a scroll view. The swipe on a post is
-  one pan on the list that nothing waits for (`TimelineSwipe`, decision 0008), and a long press opens the collection
-  view's own menu. `scripts/tests/test_gesture_sources.py` fails on any other use (the app and `TimelineSources`). A media box opens the full-screen viewer through a plain `Button`; the
-  viewer is an overlay above the tabs, not a cover, so the list stays mounted and opening or closing it sends nothing to
-  the source.
+  so a row's button opens a dialog. Three exceptions. The post detail (`Timeline/Detail/PostDetailView.swift`) and the
+  lists SwiftUI draws, the search's and the pinned posts' (`Timeline/Row/ListedPost.swift`), are screens of their own,
+  with no list the probe judges: both have a `.contextMenu`, and the detail a scroll view. The swipe on a post is one
+  pan on the list that nothing waits for (`TimelineSwipe`, decision 0008), and a long press opens the collection view's
+  own menu. A third is the full-screen picture (`Account/ZoomedPicture.swift`, decision 0009): its scroll view and
+  double tap lie over the tabs, with no list in them. `scripts/tests/test_gesture_sources.py` fails on any other use
+  (the app and `TimelineSources`). A media box opens the full-screen viewer through a plain `Button`; the viewer is an
+  overlay above the tabs, not a cover, so the list stays mounted and opening or closing it sends nothing to the source.
+  AVKit's player is such a cover: its controls always have a button that presents one (decision 0009).
 - **Do not swap the container for a SwiftUI list** without passing the probe: ScrollView and List failed anchoring and
   stalled after height changes (0001).
 - **No `LazyVStack` where a post stands among a few short rows.** It estimates the height of what it did not draw, the

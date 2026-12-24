@@ -30,6 +30,7 @@ final class AppModel {
   @ObservationIgnored private let backend: any AccountBackend
   let tabOrder: TabOrder
   @ObservationIgnored let pictures = AccountPictures()
+  var videos: VideoParts { backend.videos }
   /// One for the app: what an entry drops must be gone before the next one looks the same account up.
   @ObservationIgnored private(set) lazy var entry = EntryModel(
     backend: backend, shownWriter: { [weak self] in self?.tabs?.session.writer },

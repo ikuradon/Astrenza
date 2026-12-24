@@ -37,6 +37,8 @@ import TimelineSources
   /// would. It signs a post after three seconds, and wants a page opened before it signs a reaction.
   /// In `account-two` the account that writes is on the device beside the one shown.
   /// In `account-pictures` its newest posts have pictures that never load, in `account-pictures-mobile` on mobile data.
+  /// In `account-videos` they have videos (`FixtureVideos`), in `account-videos-mobile` on mobile data and with the
+  /// picture beside one not loaded.
   /// The first of its relays searches; in `account-no-search` none does.
   /// The reading position is kept in memory, or with `-AstrenzaFixturePositions fresh` (a new file) or `kept` (the file
   /// of the launch before) in the account store's tables in a file, as the app keeps it: a relaunch restores it.
@@ -66,6 +68,7 @@ import TimelineSources
     private let fixtureZaps = FixtureZaps()
     var zaps: ZapParts { fixtureZaps.parts }
     private let pictures = FixturePictures()
+    let videos = FixtureVideos.parts
     private let messages: FixtureMessages?
     private var saved: [PublicKey: SyncSettings] = [:]
     let lifecycle: any ApplicationLifecycleSource = FixtureLifecycle()
@@ -148,6 +151,11 @@ import TimelineSources
       if mode.hasPrefix("account-pictures") {
         backend.store(for: FixtureData.account).add(FixtureTimeline.waitingPictures)
         backend.isOnMobileData = mode == "account-pictures-mobile"
+      }
+      if mode.hasPrefix("account-videos") {
+        backend.store(for: FixtureData.account).add(FixtureTimeline.videos)
+        backend.isOnMobileData = mode == "account-videos-mobile"
+        if !backend.isOnMobileData { FixturePictures.keepPicture(1, for: FixtureTimeline.photo) }
       }
       return backend
     }

@@ -1,3 +1,4 @@
+import Foundation
 import HomeTimeline
 import NostrKit
 import SwiftUI
@@ -55,31 +56,38 @@ struct TimelineOpenHashtag: Sendable {
   static let none = TimelineOpenHashtag { _ in }
 }
 
-/// How the app shows a post's pictures full screen (`MediaViewerOverlay`); a list without one opens nothing.
+/// How the app shows a post's pictures and videos full screen (`MediaViewerOverlay`); a list without one opens nothing.
 struct TimelineOpenMedia: Sendable {
   let handler: @MainActor @Sendable (MediaViewerItem) -> Void
 
   static let none = TimelineOpenMedia { _ in }
 }
 
-/// The pictures of a post the viewer shows (its videos are not: there is no player), the one tapped first, and their
-/// `imeta alt`.
+/// A post's media as the viewer pages through them, pictures and videos in the post's order, from the one tapped.
 struct MediaViewerItem: Hashable, Sendable {
-  let pictures: [String]
-  let alts: [String?]
-  var index: Int
+  let media: [HomeMedia]
+  private(set) var index: Int
 
-  /// The pictures of `media`, from the one at `tapped`; `nil` when that one is a video.
   init?(media: [HomeMedia], tapped: Int) {
-    guard media.indices.contains(tapped), !media[tapped].isVideo else { return nil }
-    let pictures = media.enumerated().filter { !$0.element.isVideo }
-    self.pictures = pictures.map(\.element.url)
-    alts = pictures.map(\.element.alt)
-    index = pictures.firstIndex { $0.offset == tapped } ?? 0
+    guard media.indices.contains(tapped) else { return nil }
+    self.media = media
+    index = tapped
   }
 
-  var url: String { pictures[index] }
-  var alt: String? { alts[index] }
+  var shown: HomeMedia { media[index] }
+  var hasPrevious: Bool { index > 0 }
+  var hasNext: Bool { index < media.count - 1 }
+
+  /// The neighbour `step` further on; `nil` past either end.
+  func paged(by step: Int) -> MediaViewerItem? { MediaViewerItem(media: media, tapped: index + step) }
+}
+
+extension HomeMedia {
+  /// What VoiceOver says of it: the post's own words for it, and always when it is a video.
+  var spokenLabel: String {
+    guard isVideo else { return alt ?? String(localized: "Picture") }
+    return alt.map { String(localized: "Video: \($0)") } ?? String(localized: "Video")
+  }
 }
 
 extension EnvironmentValues {

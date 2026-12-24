@@ -93,9 +93,15 @@ extension AppModel.Problem {
 struct AccountTabs: View {
   let app: AppModel
   @Bindable var tabs: AccountTabsModel
-  /// The full-screen picture viewer, an overlay above the tabs (`MediaViewerOverlay`).
-  @State private var viewer = MediaViewerPresenter()
+  /// The full-screen viewer, an overlay above the tabs (`MediaViewerOverlay`).
+  @State private var viewer: MediaViewerPresenter
   @Environment(\.scenePhase) private var scenePhase
+
+  init(app: AppModel, tabs: AccountTabsModel) {
+    self.app = app
+    self.tabs = tabs
+    _viewer = State(initialValue: MediaViewerPresenter(videos: app.videos))
+  }
 
   var body: some View {
     TabView(selection: $tabs.selection) {
@@ -106,7 +112,7 @@ struct AccountTabs: View {
           .accessibilityValue(badge(of: tab).map { Text("\($0) new") } ?? Text(verbatim: ""))
       }
     }
-    .environment(\.timelineOpenMedia, TimelineOpenMedia { [viewer] in viewer.item = $0 })
+    .environment(\.timelineOpenMedia, TimelineOpenMedia { [viewer] in viewer.open($0) })
     .overlay { MediaViewerOverlay(presenter: viewer) }
     .environment(\.showSettings, ShowSettings { [tabs] in tabs.isShowingSettings = true })
     .presentsWriting(of: tabs.session.writer, isCovered: tabs.isShowingSettings) { tabs.isShowingSettings = true }

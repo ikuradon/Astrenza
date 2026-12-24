@@ -74,7 +74,11 @@ row without a post to show (someone who only replies, on "Posts") the last row w
 - Text longer than 10 lines folds at 10 with "Read more". A tap on the text or on "Read more" opens the post's detail;
   nothing expands in the list.
 - The avatar and the name open the profile. A picture opens full screen, sharp: as the list shows it at once, then with
-  all the detail it was downloaded with.
+  all the detail it was downloaded with. A pinch or a double tap enlarges it there, and a finger moves it about.
+- **A tap on a video plays it**, full screen and with sound. It has play and pause, a slider to move in time, and mute.
+  In a list nothing of a video loads or plays, and on mobile data the tap is the permission. Until its first frame is
+  there it shows as in the list, with a spinner. One that cannot be played says so and offers the browser.
+- Next and previous go through all pictures and videos of the post. Closing leaves the list as it was.
 - Someone without a picture, or whose picture cannot be loaded, has a planet for an avatar, the same one everywhere and
   always: [stellarid](https://github.com/ikuradon/stellarid) draws it from the public key. The app draws it itself and
   asks no server. While a picture is on its way the avatar is a plain colour, from the key too.
@@ -110,7 +114,16 @@ is on screen a day later or more, on mobile data not at all. The card that shows
 the new one. The size a list first learned of a picture counts for as long as the list is there, so no post grows twice.
 
 Full screen shows up to 4,096 pixels on the longer side. That comes from the file on the device: nothing is downloaded a
-second time, and when the system deleted the file, the picture stays as the list shows it.
+second time, and when the system deleted the file, the picture stays as the list shows it. A double tap fills the screen
+with the picture, and another one shows it whole again. Every page starts whole, and the buttons stay above an enlarged
+picture. On a wide screen they stand beside it.
+
+Only the video that was tapped plays at once; one reached with next or previous waits for a tap of its own. A video stops
+when it is closed or paged away. When the app leaves the screen it waits where it was. Other apps' sound comes back in
+each case, and at the video's end. A video is heard with the silent switch on too, and one without sound leaves the
+music of another app alone. There is no picture in picture. An address that is not HTTPS on a public host is not asked
+for. The system's player loads the video itself, so where a server sends it on to is not checked as for a picture; the
+app sends no cookies and keeps nothing of the video.
 
 ### Post detail
 
