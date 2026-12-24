@@ -799,8 +799,41 @@ In this order unless daily use says otherwise. Each starts from a short look at 
    NIP-47), above: done.
 4. **Conditions for timelines**, see "Timelines": done. Left are a query language, if the form is ever missing something,
    and columns, on an iPad only.
-5. **Ideas to research first:** an image proxy the user can host (compression per network, sizes, blurhash, link
-   previews), on-device spam detection, Negentropy and COUNT to sync faster.
+5. **A picture server the user can host**, see "Picture server" below: looked into, not built.
+6. **Ideas to research first:** on-device spam detection, Negentropy and COUNT to sync faster.
+
+### Picture server
+
+Planned, not built. A server that the user runs stands between the app and the web, for pictures and link previews. The
+app works without one as it does now, and suggests none.
+
+| | What it brings |
+| --- | --- |
+| Smaller pictures | The phone gets a picture at the size it is shown. The strength is set apart for Wi-Fi and for mobile data; the network the phone is on picks it. |
+| Sizes | It says how large a picture is when the post does not (no `dim`), so that more boxes have their shape before the picture shows. |
+| Placeholders | It makes the blurhash of a picture whose post has none. |
+| Cache | It keeps what it fetched and made, within a size limit. |
+| Link previews | It reads the linked page and hands over title, text and picture with its size. The phone asks no linked site. |
+
+- Direct from the phone stay: the original in full screen, uploads, verified addresses, zap addresses and relays.
+- In Settings it is one address with a secret, so that strangers cannot use the server, and a test that shows what a
+  picture weighs with it and without.
+- When it fails, a picture on Wi-Fi comes from its own host after all, unless the user turned that off, since that host
+  then sees the phone. On mobile data the box offers Load instead. Some sites refuse servers, so this is no rare case.
+- Whoever runs the server can see which pictures and links the phone asks for, and when. The app says so where the
+  address is entered.
+- A size that comes late grows the row as it does today: declared, and the post being read stays. New posts right at the
+  top are measured at once, so there it often does come late.
+- Software that exists covers it in two parts behind one address: imagor for pictures (sizes, blurhash and a cache
+  included) and summaly for link previews. imgproxy has blurhash and the cache only in its paid version, and no link
+  previews. The app asks for three things only (a picture, what is known of a picture, a link's preview), so that one
+  program can take their place later.
+- Bluesky does it otherwise: there the author's app fetches the link preview and writes it and the picture's shape into
+  the post, so readers ask nobody. No NIP says how to write a preview into a post. For the pictures it uploads the app
+  writes their shape and blurhash (NIP-92).
+
+Open: whether pictures may load on mobile data without a tap once a server makes them small. Proposed: yes on mobile
+data, no in Low Data Mode.
 
 Not in v1: iPad columns, long-form posts, communities, push notifications through a server, comments (kind 1111),
 picture posts (kind 20), generic reposts (kind 16).
