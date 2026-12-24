@@ -24,10 +24,12 @@ struct HomeSpamTests {
     SpamRules(known: people.union([alice]), hashtag: "nostr")
   }
 
+  static let strong = SpamRules(known: [alice], hashtag: "nostr", foldsManyPosts: true)
+
   static func list(
-    _ events: [Event], mutes: MuteRules = .none, saved: HomeSavedPosition? = nil
+    _ events: [Event], mutes: MuteRules = .none, saved: HomeSavedPosition? = nil, spam: SpamRules = rules()
   ) async throws -> List {
-    try await List(events, condition: nil, hashtag: "nostr", mutes: mutes, spam: rules(), saved: saved)
+    try await List(events, condition: nil, hashtag: "nostr", mutes: mutes, spam: spam, saved: saved)
   }
 
   private static func muted(_ kind: MuteItem.Kind, _ value: String) -> MuteRules {
@@ -40,7 +42,11 @@ struct HomeSpamTests {
 
   /// Pulls, the account following `people` by now.
   private func pull(_ list: List, mutes: MuteRules? = nil, following people: Set<PublicKey> = []) async {
-    list.source.mutes.judge = { [feed = list.feed] in try? await feed.judge($0, spam: Self.rules(following: people)) }
+    await pull(list, mutes: mutes, by: Self.rules(following: people))
+  }
+
+  private func pull(_ list: List, mutes: MuteRules? = nil, by spam: SpamRules) async {
+    list.source.mutes.judge = { [feed = list.feed] in try? await feed.judge($0, spam: spam) }
     if let mutes { list.source.mutes.atPull = { mutes } }
     list.source.refreshAction = {}
     list.source.refresh()
@@ -112,5 +118,47 @@ struct HomeSpamTests {
       [Self.post(Self.newest, by: Self.other), read], saved: HomeSavedPosition(post: read.id, offset: -40))
     #expect(shown(list) == [.folded(.repeatedText), .none])
     #expect(list.source.pendingRestore == TimelineAnchor(rowID: row(read), offset: -40))
+  }
+
+  // MARK: Many posts by one person
+
+  /// As many as stay whole, newest first.
+  private static let few = (0..<SpamRules.mostPosts).map { post(newest - Int64($0), "Lamp no. \($0)") }
+  private static let whole = few.map { _ in HomeMute.none }
+
+  @Test func aNewerPostOfTheSamePersonFoldsItself() async throws {
+    let list = try await Self.list(Self.few, spam: Self.strong)
+    var resized: Set<TimelineRowID> = []
+    list.source.addApplyObserver { resized.formUnion($0.heightChanges.keys) }
+    try await list.deliver([Self.post(Self.newest + 10, "One more lamp")])
+    #expect(shown(list) == [.folded(.manyPosts)] + Self.whole)
+    await pull(list, by: Self.strong)
+    #expect(shown(list) == [.folded(.manyPosts)] + Self.whole)
+    #expect(resized.isEmpty)
+  }
+
+  /// The setting changed while the list shows: a mute judges what it holds by the new rules, and still nothing moves
+  /// before a pull.
+  @Test func anotherStrengthCountsFromTheNextPull() async throws {
+    let list = try await Self.list(Self.few + [Self.post(Self.newest - 60, "An older lamp")])
+    #expect(shown(list) == Self.whole + [.none])
+    list.source.mutes.judge = { [feed = list.feed] in try? await feed.judge($0, spam: Self.strong) }
+    list.source.setMutes(Self.muted(.word, "nobody says this"))
+    await list.source.mutes.judging?.value
+    list.tick()
+    #expect(shown(list) == Self.whole + [.none])
+    await pull(list, by: Self.strong)
+    #expect(shown(list) == Self.whole + [.folded(.manyPosts)])
+    await pull(list, by: .off)
+    #expect(shown(list) == Self.whole + [.none])
+  }
+
+  /// One of the whole ones leaves for a mute, so there is room for the next one.
+  @Test func aFoldedPostIsWholeOnceThereIsRoom() async throws {
+    let list = try await Self.list(Self.few + [Self.post(Self.newest - 60, "An older one")], spam: Self.strong)
+    #expect(shown(list) == Self.whole + [.folded(.manyPosts)])
+    await pull(list, mutes: Self.muted(.word, "no. 1"), by: Self.strong)
+    #expect(shown(list) == Self.whole)
+    #expect(list.posts.last == Self.newest - 60)
   }
 }

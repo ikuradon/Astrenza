@@ -27,13 +27,15 @@ struct SearchModelTests {
   }
 
   /// A model that runs over `stored`; one of the account's read relays searches when `searches`.
-  func running(_ stored: [Event], searches: Bool = true) async throws -> Running {
+  func running(
+    _ stored: [Event], searches: Bool = true, account: PublicKey = FixtureData.account
+  ) async throws -> Running {
     let store = RecordingStore(stored)
     backend.timelineStore = store
-    let session = try AccountSession(account: FixtureData.account, backend: backend)
+    let session = try AccountSession(account: account, backend: backend)
     await session.start()
     let sync = try #require(backend.lastSync)
-    await sync.setAuthors([FixtureData.account, bob.publicKey])
+    await sync.setAuthors([account, bob.publicKey])
     await sync.finishDiscovery()
     let relay = searching
     if searches { await sync.publish { $0.relays[relay, default: RelayDiagnostics()].searches = true } }

@@ -3,6 +3,7 @@ import Foundation
 import HomeTimeline
 import NostrKit
 import StoreCore
+import Sync
 import SyncCore
 import Testing
 import TimelineRows
@@ -128,7 +129,8 @@ struct OwnTimelineRunTests {
   }
 
   /// Of two posts with as many hashtags only the stranger's folds in a hashtag's timeline, and a pull shows it once the
-  /// account follows them. While no follow list was found nobody is a stranger, though discovery has ended.
+  /// account follows them, or the settings say to fold nothing. While no follow list was found nobody is a stranger,
+  /// though discovery has ended.
   @Test func aHashtagsTimelineFoldsWhatAStrangerSends() async throws {
     let tags = (0..<30).map { NostrKit.Tag(["t", "tag\($0)"]) }
     let posts = [alice, bob].map { $0.sign(createdAt: 1_000, kind: 1, tags: tags, content: "words") }
@@ -139,14 +141,22 @@ struct OwnTimelineRunTests {
     try await own(sync, 1).find(nil, floor: 500)
     let source = try await list(model)
     func shown() -> [HomeMute] { posts.compactMap { source.post(HomeTimelineSource.rowID($0.id))?.mute } }
-    func pull(finding list: Event) async {
-      store.add([list])
+    func pull(finding list: Event? = nil) async {
+      if let list { store.add([list]) }
       source.refresh()
       await eventually { !source.isRefreshing }
     }
     #expect(shown() == [.none, .none])
     await pull(finding: follows(alice, second: 1))
     #expect(shown() == [.none, .folded(.manyHashtags)])
+    var settings = model.session.settings
+    for (folding, mute) in [(SyncSettings.SpamFolding.off, HomeMute.none), (.standard, .folded(.manyHashtags))] {
+      settings.spamFolding = folding
+      try await model.session.apply(settings)
+      await pull()
+      #expect(shown() == [.none, mute])
+    }
+    #expect(backend.syncs.count == 1, "the sync goes on")
     await pull(finding: follows(alice, bob, second: 2))
     #expect(shown() == [.none, .none])
   }

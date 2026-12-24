@@ -162,24 +162,6 @@ final class AccountSession {
       resolvers: backend.makeResolvers(for: sync))
   }
 
-  /// What a hashtag's posts, or those a search found, are folded by (docs/spec.md, "Search and hashtags"), by the
-  /// newest follow list the store has. `nil` without one: nobody could be told from a stranger. Not by
-  /// `homeAuthors()`: a discovery that found no list ends with the account alone.
-  func spamRules(hashtag: String? = nil) async -> SpamRules? {
-    guard let store = try? backend.timelineStore(for: account),
-      let list = await Self.followList(of: account, in: store)
-    else { return nil }
-    return SpamRules(known: Set(RelayLists.follows(contactList: list)).union([account]), hashtag: hashtag)
-  }
-
-  @concurrent
-  private nonisolated static func followList(
-    of account: PublicKey, in store: any EventStore & Sendable
-  ) async -> Event? {
-    let filter = Filter(authors: [account], kinds: [RelayLists.contactListKind], limit: 1)
-    return try? store.events(matching: filter).first
-  }
-
   /// Once the account's relays are known.
   func lookForUnseenFollows() {
     guard !stopped, let account = state.discovery.account else { return }
@@ -247,13 +229,14 @@ final class AccountSession {
     await sync.stop()
   }
 
-  /// Saves the settings. A changed mobile data mode applies at once, and the sync does not read the relay searches go
-  /// to; any other change restarts the sync with them (from the stored discovery snapshot with discovery in the
-  /// background, else discovery first; then the home sync if it ran).
+  /// Saves the settings. A changed mobile data mode applies at once, and the sync reads neither the relay searches go
+  /// to nor what folds; any other change restarts the sync with them (from the stored discovery snapshot with discovery
+  /// in the background, else discovery first; then the home sync if it ran).
   func apply(_ new: SyncSettings) async throws {
     try backend.save(new, for: account)
     var unread = new
     (unread.mobileDataMode, unread.searchRelay) = (settings.mobileDataMode, settings.searchRelay)
+    unread.spamFolding = settings.spamFolding
     let restart = unread != settings
     settings = new
     if restart {
@@ -385,4 +368,28 @@ struct HomeTimelineInputs: Sendable {
   let positions: any HomePositionStore
   /// The run's resolvers (decision 0002, "Resolvers"); nil: rows show stored profiles only.
   var resolvers: Resolvers?
+}
+
+extension AccountSession {
+  /// What a hashtag's posts, or those a search found, are folded by (docs/spec.md, "Search and hashtags"): as strongly as
+  /// the settings say, by the newest follow list the store has. `nil` without one: nobody could be told from a stranger.
+  /// Not by `homeAuthors()`: a discovery that found no list ends with the account alone.
+  func spamRules(hashtag: String? = nil) async -> SpamRules? {
+    let folding = settings.spamFolding
+    guard folding != .off else { return .off }
+    guard let store = try? backend.timelineStore(for: account),
+      let list = await Self.followList(of: account, in: store)
+    else { return nil }
+    return SpamRules(
+      known: Set(RelayLists.follows(contactList: list)).union([account]), hashtag: hashtag,
+      foldsManyPosts: folding == .strong)
+  }
+
+  @concurrent
+  private nonisolated static func followList(
+    of account: PublicKey, in store: any EventStore & Sendable
+  ) async -> Event? {
+    let filter = Filter(authors: [account], kinds: [RelayLists.contactListKind], limit: 1)
+    return try? store.events(matching: filter).first
+  }
 }

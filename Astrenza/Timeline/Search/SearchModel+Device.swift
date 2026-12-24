@@ -46,9 +46,11 @@ extension SearchModel {
   private func read(_ words: SearchWords, from feed: SearchFeed) async {
     do {
       let people = try await people(words, from: feed)
+      let folding = session.settings.spamFolding
       await feed.fold(by: session.spamRules())
       guard !Task.isCancelled else { return }
       startOver()
+      self.folding = folding
       source.show(people: people)
       listed = words
       if case .words = term { try await readPosts(words, limit: SearchFeed.pageLimit, from: feed) }

@@ -787,6 +787,9 @@ The first thing after the first release. An account opened with an npub stays re
   somebody the account does not follow that has too many hashtags, or that says the same as another post of that list. The
   line says which ("Many hashtags", "Repeated text") and nothing of the post itself, and a tap shows the post. It counts as
   unread like any other.
+- **How strongly it folds** is a choice in Settings, beside "Mutes". **Off** folds nothing. **Standard** folds for those two
+  reasons, and is what everybody has until they choose. **Strong** also folds many posts by one person ("Many posts"): of
+  the same author a list keeps at most 5 posts within 24 hours whole.
 
 **Chosen here:**
 
@@ -821,9 +824,17 @@ The first thing after the first release. An account opened with an npub stays re
   emoji. It needs 40 letters, or 20 Chinese characters and kana: people say the same in few words by chance.
 - Who wrote it does not matter, since spam comes from many keys. The first post of a text that the list took in stays
   whole, and the others fold: of posts that come together the upper one, and in a timeline that opens again the one that
-  was being read.
+  was being read. A post that is one line for another reason is not that first one: the next with its text stays whole.
 - That is decided when the list takes a post in. A copy that comes later folds itself, and nothing that shows changes. The
   posts of somebody followed since show at the next pull, or when the list opens again.
+- With "Strong" a post folds when the list holds 5 whole ones by its author within 24 hours before or after it, by the
+  times the author gave them: of posts that come together the upper ones are whole, in a timeline that opens again also the
+  one that was being read, and a whole one stays whole when newer ones come.
+- A post that is muted or folded, for another reason too, does not count towards the 5. When a whole one was deleted or
+  muted, the next pull shows another in full.
+- The choice is kept for each account on this device and saved like the other settings, as "Read from" is. An open list
+  takes it over at the next pull. A search takes it over when the words change or when relays are asked, and then lists
+  what this device has anew as well.
 - A muted post is treated as muted, and a post that was opened with a tap stays open until the list is built again.
 - Whom the account follows is what its newest follow list on this device says. Until one was found nothing folds, so an
   account that never followed anybody sees every post whole.
@@ -850,12 +861,12 @@ In this order unless daily use says otherwise. Each starts from a short look at 
    and columns, on an iPad only.
 5. **A picture server the user can host**, see "Picture server" below: looked into, not built.
 6. **Ideas to research first:** Negentropy and COUNT to sync faster, and a model on the device that detects spam, only if
-   the two rules under "Search and hashtags" are not enough.
+   the rules under "Search and hashtags" are not enough.
 
 ### Picture server
 
-Planned, not built. A server that the user runs stands between the app and the web, for pictures and link previews. The
-app works without one as it does now, and suggests none.
+Planned, not built; decided by the owner up to 2026-12-24. A server stands between the app and the web, for pictures and
+link previews: the user's own, or one they may use. The app works without one as it does now, and suggests none.
 
 | | What it brings |
 | --- | --- |
@@ -866,24 +877,27 @@ app works without one as it does now, and suggests none.
 | Link previews | It reads the linked page and hands over title, text and picture with its size. The phone asks no linked site. |
 
 - Direct from the phone stay: the original in full screen, uploads, verified addresses, zap addresses and relays.
-- In Settings it is one address with a secret, so that strangers cannot use the server, and a test that shows what a
-  picture weighs with it and without.
+- In Settings it is one address, a test that shows what a picture weighs with it and without, and how much the server
+  sent today and this month, beside what the originals would have weighed.
+- **The account signs once**, when the user taps "Sign in": that a key made on this phone may use the server. After that
+  nothing asks for a signature, whatever loads. NIP-98 would ask a remote signer at every picture. The app never asks a
+  signer for it by itself: when the server does not take the sign-in any more, loading goes on as when the server fails,
+  and one quiet line says so. An account that only reads hands the phone's key to whoever runs the server.
+- Whoever runs the server chooses who may use it: only themself, people they name (until a date, if they like), people
+  they follow, or everybody. Paying may come later, on the server's own web page and never from the app.
+- Through the server pictures load on mobile data without a tap. In Low Data Mode a tap stays necessary.
 - When it fails, a picture on Wi-Fi comes from its own host after all, unless the user turned that off, since that host
   then sees the phone. On mobile data the box offers Load instead. Some sites refuse servers, so this is no rare case.
 - Whoever runs the server can see which pictures and links the phone asks for, and when. The app says so where the
   address is entered.
 - A size that comes late grows the row as it does today: declared, and the post being read stays. New posts right at the
   top are measured at once, so there it often does come late.
-- Software that exists covers it in two parts behind one address: imagor for pictures (sizes, blurhash and a cache
-  included) and summaly for link previews. imgproxy has blurhash and the cache only in its paid version, and no link
-  previews. The app asks for three things only (a picture, what is known of a picture, a link's preview), so that one
-  program can take their place later.
+- It is a program of its own, in Go, in a container that is easy to start on a hosting service with one click. It takes
+  the place of two that exist, imagor for pictures and summaly for link previews, which together do most of this. The app
+  asks it for three things only: a picture, what is known of a picture, and a link's preview.
 - Bluesky does it otherwise: there the author's app fetches the link preview and writes it and the picture's shape into
   the post, so readers ask nobody. No NIP says how to write a preview into a post. For the pictures it uploads the app
   writes their shape and blurhash (NIP-92).
-
-Open: whether pictures may load on mobile data without a tap once a server makes them small. Proposed: yes on mobile
-data, no in Low Data Mode.
 
 Not in v1: iPad columns, long-form posts, communities, push notifications through a server, comments (kind 1111),
 picture posts (kind 20), generic reposts (kind 16).

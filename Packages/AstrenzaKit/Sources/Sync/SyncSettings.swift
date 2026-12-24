@@ -62,6 +62,16 @@ public struct SyncSettings: Hashable, Sendable, Codable {
   /// The relay searches go to, entered on this device for an account without a search list (`SearchRelays`). The sync
   /// does not read it.
   public var searchRelay: String?
+  /// What folds in a list of anybody's posts (docs/spec.md, "Search and hashtags").
+  public enum SpamFolding: String, Hashable, Sendable, Codable {
+    case off
+    case standard
+    /// Many posts by one person as well.
+    case strong
+  }
+
+  /// The sync does not read it either.
+  public var spamFolding = SpamFolding.standard
 
   public init() {}
 
@@ -185,7 +195,7 @@ public struct SyncSettings: Hashable, Sendable, Codable {
 
   private enum Key: String, CodingKey {
     case outboxBudget, mobileDataBudget, redundancy, resumeBudget, socketCap, resumeGroups, resumeTimeLimitSeconds
-    case gapTimeLimitSeconds, mobileData, mobileDataMode, mode, bootstrapRelays, searchRelay
+    case gapTimeLimitSeconds, mobileData, mobileDataMode, mode, bootstrapRelays, searchRelay, spamFolding
   }
 
   /// A missing field takes its default.
@@ -211,6 +221,7 @@ public struct SyncSettings: Hashable, Sendable, Codable {
     try read(.bootstrapRelays, into: &bootstrapRelays)
     bootstrapRelays = Self.droppingRepeats(bootstrapRelays)
     searchRelay = try container.decodeIfPresent(String.self, forKey: .searchRelay)
+    try read(.spamFolding, into: &spamFolding)
   }
 
   /// The stored list without an entry that names a relay an earlier entry names. A stored list with both spellings of
@@ -237,6 +248,7 @@ public struct SyncSettings: Hashable, Sendable, Codable {
     try container.encode(mode, forKey: .mode)
     try container.encode(bootstrapRelays, forKey: .bootstrapRelays)
     try container.encodeIfPresent(searchRelay, forKey: .searchRelay)
+    try container.encode(spamFolding, forKey: .spamFolding)
   }
 }
 

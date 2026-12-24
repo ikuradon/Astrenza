@@ -41,6 +41,7 @@ struct HomeMutedRow: View {
     switch mute {
     case .folded(.manyHashtags): ("Many hashtags", "number")
     case .folded(.repeatedText): ("Repeated text", "square.on.square")
+    case .folded(.manyPosts): ("Many posts", "person.wave.2")
     case .none, .dimmed, .collapsed, .revealed: ("Muted", "speaker.slash")
     }
   }

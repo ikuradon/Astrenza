@@ -70,6 +70,8 @@ final class SearchModel {
   @ObservationIgnored private(set) var hasNoStore = false
   /// The words whose results are listed.
   @ObservationIgnored var listed: SearchWords?
+  /// How strongly what is listed was folded: the settings may say something else by now.
+  @ObservationIgnored var folding: SyncSettings.SpamFolding?
   /// Reads the people and the first posts, then the store on until the page is full: what the relays find waits for the
   /// former alone.
   @ObservationIgnored var reading: Task<Void, Never>?
