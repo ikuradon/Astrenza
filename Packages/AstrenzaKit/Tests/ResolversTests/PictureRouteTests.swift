@@ -1,0 +1,142 @@
+import AstrenzaCore
+import Foundation
+import HTTPFetch
+import MediaServerCore
+import NostrKit
+import NostrTestSupport
+import ResolverCore
+import Testing
+
+@testable import Resolvers
+
+/// Pictures through the user's picture server (docs/spec.md, "Picture server").
+@Suite(.hangCap)
+struct PictureRouteTests {
+  static let photo = MediaWorld.photo
+
+  /// Every size the app keeps is the original's, so no box changes its shape: with the copy, after a relaunch, without
+  /// the server and once the original came.
+  @Test func aSmallCopyKeepsTheOriginalsShapeAndIsNeverTakenForIt() async throws {
+    let world = try MediaWorld()
+    defer { try? FileManager.default.removeItem(at: world.directory) }
+    let route = try await world.openRoute()
+    #expect(await world.images.loadOutcome(Self.photo, .media, by: route) == .ready)
+    let copy = try #require(world.images.image(Self.photo, .media))
+    #expect(copy.pixelWidth == 1_320 && copy.sourceWidth == 2_000 && copy.sourceHeight == 1_501 && !copy.isWhole)
+    #expect(world.sites.asked.isEmpty && world.server.asked == [Self.photo])
+
+    let sites = world.sites
+    let relaunched = ImageCache(pixelSizes: MediaWorld.sizes, directory: world.directory) { sites.download($0, $1) }
+    #expect(await relaunched.loadOutcome(Self.photo, .media, mayDownload: false) == .ready)
+    let kept = try #require(relaunched.image(Self.photo, .media))
+    #expect(kept.sourceWidth == 2_000 && kept.sourceHeight == 1_501 && kept.pixelWidth == 1_320)
+    #expect(world.sites.asked.isEmpty && world.server.asked == [Self.photo], "what is on the device asks nobody")
+
+    // The full screen: the copy is no original, which comes from its own site.
+    #expect(await relaunched.full(Self.photo) == nil)
+    let original = try #require(await relaunched.original(Self.photo))
+    #expect(original.pixelWidth == 2_000 && original.isWhole && world.sites.asked == [Self.photo])
+    let files = try FileManager.default.contentsOfDirectory(atPath: world.directory.path)
+    #expect(files == [ImageDiskCache.fileName(Self.photo)], "the original takes the copy's place")
+  }
+
+  @Test func aCopyServesWhatNeedsNoMorePixels() async throws {
+    let world = try MediaWorld()
+    defer { try? FileManager.default.removeItem(at: world.directory) }
+    let route = try await world.openRoute()
+    #expect(await world.images.loadOutcome(Self.photo, .avatar, by: route) == .ready)
+    let avatar = try #require(world.images.image(Self.photo, .avatar))
+    #expect(avatar.pixelHeight == 240, "its shorter side fills the circle")
+    #expect(await world.images.loadOutcome(Self.photo, .media, by: route) == .ready)
+    #expect(world.images.image(Self.photo, .media)?.pixelWidth == 1_320 && world.server.asked.count == 2)
+    let relaunched = ImageCache(pixelSizes: MediaWorld.sizes, directory: world.directory) { _, _ in .failed }
+    for use in [ImageUse.avatar, .mediaCell, .preview] {
+      #expect(await relaunched.loadOutcome(Self.photo, use, by: route) == .ready)
+    }
+    #expect(world.server.asked.count == 2)
+  }
+
+  /// A site that refuses servers is no rare case: on Wi-Fi the phone asks it itself, on mobile data the box offers
+  /// Load.
+  @Test func whatTheServerCannotGetComesFromItsSiteOnWiFiOrOnATap() async throws {
+    let world = try MediaWorld()
+    defer { try? FileManager.default.removeItem(at: world.directory) }
+    world.server.set { $0.pictures = [:] }
+    let route = try await world.openRoute(.mobileData)
+    #expect(await world.images.loadOutcome(Self.photo, .media, by: route) == .failed)
+    #expect(world.sites.asked.isEmpty && route.status.state == .works)
+    #expect(await world.images.loadOutcome(Self.photo, .media, by: route, tapped: true) == .ready)
+    #expect(world.sites.asked == [Self.photo])
+
+    let second = try #require(try world.add(1).first)
+    world.server.set { $0.pictures = [:] }
+    route.setNetwork(.wifi)
+    var settings = route.settings
+    settings.asksSite = false
+    route.apply(settings)
+    #expect(await world.images.loadOutcome(second, .media, by: route) == .failed, "the user wants no site to be asked")
+    settings.asksSite = true
+    route.apply(settings)
+    #expect(await world.images.loadOutcome(second, .media, by: route) == .ready)
+  }
+
+  /// One that is down costs one short wait, not one for each picture.
+  @Test func aServerThatIsDownIsAskedAFewTimesAndThenLeftAlone() async throws {
+    let world = try MediaWorld()
+    defer { try? FileManager.default.removeItem(at: world.directory) }
+    let route = try await world.openRoute()
+    let pictures = try world.add(12)
+    world.server.set { $0.mood = .silent }
+    for url in pictures.prefix(10) { #expect(await world.images.loadOutcome(url, .media, by: route) == .ready) }
+    #expect(world.server.asked.count == 3 && world.sites.asked.count == 10 && route.status.state == .fails)
+    // A minute later one picture finds out that it is back.
+    world.server.set { ($0.mood, $0.now) = (.well, $0.now + 61) }
+    #expect(await world.images.loadOutcome(pictures[10], .media, by: route) == .ready)
+    #expect(world.server.asked.count == 4 && route.status.state == .works)
+  }
+
+  @Test func inLowDataModeAPictureWaitsForATapAndThenComesThroughTheServer() async throws {
+    let world = try MediaWorld()
+    defer { try? FileManager.default.removeItem(at: world.directory) }
+    let route = try await world.openRoute(.lowData)
+    #expect(await world.images.loadOutcome(Self.photo, .media, by: route) == .notCached && world.server.asked.isEmpty)
+    #expect(await world.images.loadOutcome(Self.photo, .media, by: route, tapped: true) == .ready)
+    #expect(world.server.asked == [Self.photo] && world.sites.asked.isEmpty)
+  }
+
+  /// The settings' test: "312 KB instead of 3.1 MB".
+  @Test func thePictureOfTheTestSaysWhatItWeighsBothWays() async throws {
+    let world = try MediaWorld()
+    let route = try await world.openRoute()
+    let weight = try #require(await route.weigh(Self.photo))
+    #expect(weight.original == 3_120_442 && weight.copy > 0 && weight.copy < weight.original)
+    #expect(await route.weigh("https://pics.example.com/gone.jpg") == nil)
+  }
+
+  /// The list of one account on mobile data: its pictures come by themselves, its link pages still wait. In Low Data
+  /// Mode both do, also while the list has not heard of it yet, which must not start the job over and over.
+  @Test func aListOnMobileDataLoadsPicturesThroughTheServer() async throws {
+    let world = try MediaWorld()
+    defer { try? FileManager.default.removeItem(at: world.directory) }
+    let route = try await world.openRoute(.mobileData)
+    var environment = ResolversShellTests.environment(nip05: TableNIP05([:]), downloads: FakeDownloads())
+    (environment.images, environment.pictures) = (world.images, route)
+    let resolvers = Resolvers(environment: environment)
+    await resolvers.send(.network(ResolveNetwork(mobileData: true, picturesWait: route.status.loading.waitsForTap)))
+    let page = ResolveJob.preview("https://example.com/page")
+    await resolvers.send(.window(visible: [.image(Self.photo, .media), page], ahead: []))
+    await resolvers.jobsEnded()
+    #expect(world.images.image(Self.photo, .media) != nil && world.sites.asked.isEmpty)
+    #expect(await resolvers.scheduler.failedUntil.isEmpty, "the page was not read")
+
+    let second = ResolveJob.image(try #require(try world.add(1).first), .media)
+    route.setNetwork(.lowData)
+    await resolvers.send(.window(visible: [second], ahead: []))
+    await resolvers.jobsEnded()
+    #expect(world.server.asked == [Self.photo] && world.sites.asked.isEmpty)
+    await resolvers.send(.network(ResolveNetwork(mobileData: true, picturesWait: true)))
+    await resolvers.send(.tapped(second))
+    await resolvers.jobsEnded()
+    #expect(world.server.asked.count == 2 && world.sites.asked.isEmpty)
+  }
+}

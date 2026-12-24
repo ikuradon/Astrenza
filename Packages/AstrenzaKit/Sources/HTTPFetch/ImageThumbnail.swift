@@ -62,11 +62,16 @@ public enum ImageThumbnail {
     _ data: Data, filling side: Int, maximumPixels: Int = ImageThumbnail.maximumPixels
   ) -> DecodedImage? {
     guard side > 0, let image = open(data, maximumPixels: maximumPixels) else { return nil }
-    let (longer, shorter) = (max(image.width, image.height), min(image.width, image.height))
+    return thumbnail(image, longerSide: longerSide(filling: side, width: image.width, height: image.height))
+  }
+
+  /// The longer side of the thumbnail that `decode(_:filling:)` makes of an image of this size; no side may be zero.
+  public static func longerSide(filling side: Int, width: Int, height: Int) -> Int {
+    let (longer, shorter) = (max(width, height), min(width, height))
     let (scaled, overflow) = side.multipliedReportingOverflow(by: longer)
     let covering = overflow ? Int.max : (scaled + shorter - 1) / shorter
     let (bound, boundOverflow) = side.multipliedReportingOverflow(by: maximumFillAspect)
-    return thumbnail(image, longerSide: min(covering, boundOverflow ? Int.max : bound, longer))
+    return min(covering, boundOverflow ? Int.max : bound, longer)
   }
 
   /// An image source and its declared size in pixels, as stored.

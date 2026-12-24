@@ -57,12 +57,15 @@ public actor Resolvers {
     public var memory: ResolverMemory
     /// The monotonic clock (expiries, retries).
     public var now: @Sendable () -> Instant
+    /// How the pictures of the account whose list this is come here; nil: from their own sites. Never another
+    /// account's: the list keeps it for its life.
+    public var pictures: PictureRoute?
 
     public init(
       lookUpProfiles: @escaping @Sendable ([PublicKey]) async -> Set<PublicKey>,
       lookUpNotes: @escaping @Sendable ([EventID], [EventID: NoteHints], Bool) async -> NoteLookupResult,
       nip05: any NIP05Resolving, images: ImageCache, previews: LinkPreviewLoader, memory: ResolverMemory,
-      now: @escaping @Sendable () -> Instant
+      now: @escaping @Sendable () -> Instant, pictures: PictureRoute? = nil
     ) {
       self.lookUpProfiles = lookUpProfiles
       self.lookUpNotes = lookUpNotes
@@ -71,6 +74,7 @@ public actor Resolvers {
       self.previews = previews
       self.memory = memory
       self.now = now
+      self.pictures = pictures
     }
   }
 
@@ -132,17 +136,19 @@ public actor Resolvers {
       nextTask += 1
       let number = nextTask
       let environment = environment
-      let mayDownload: Bool
-      if case .start(let job) = command { mayDownload = scheduler.mayDownload(job) } else { mayDownload = true }
+      var (mayDownload, tapped) = (true, false)
+      if case .start(let job) = command {
+        (mayDownload, tapped) = (scheduler.mayDownload(job), scheduler.allowed.contains(job))
+      }
       var collected: [EventID: NoteHints] = [:]
       if case .lookUpNotes(let ids, _) = command {
         for id in ids { collected[id] = noteHints[id] }
       }
       let hints = collected
-      tasks[number] = Task {
+      tasks[number] = Task { [mayDownload, tapped] in
         switch command {
         case .start(let job):
-          let (ending, results) = await Self.perform(job, environment, mayDownload: mayDownload)
+          let (ending, results) = await Self.perform(job, environment, mayDownload: mayDownload, tapped: tapped)
           self.ended(number, results, ending.input(job))
         case .lookUpProfiles(let authors):
           let found = await environment.lookUpProfiles(authors)
@@ -184,9 +190,10 @@ public actor Resolvers {
   }
 
   /// Runs one job: how it ended, and what it brought. `mayDownload` false: a picture comes from the cache only, and a
-  /// miss ends `notCached`, which the scheduler judges when it arrives (mobile data mode before a tap, R7).
+  /// miss ends `notCached`, which the scheduler judges when it arrives (mobile data mode before a tap, R7). `tapped`:
+  /// the user asked for this one.
   static func perform(
-    _ job: ResolveJob, _ environment: Environment, mayDownload: Bool = true
+    _ job: ResolveJob, _ environment: Environment, mayDownload: Bool = true, tapped: Bool = false
   ) async -> (ResolveJobEnding, [ResolveResult]) {
     switch job {
     case .profile, .note:
@@ -207,20 +214,23 @@ public actor Resolvers {
       await environment.memory.record(verdict, for: key, now: environment.now())
       return (.succeeded, [.nip05(author, address, verdict)])
     case .image(let url, let use):
-      return await image(url, use, environment, mayDownload: mayDownload)
+      return await image(url, use, environment, mayDownload: mayDownload, tapped: tapped)
     case .preview(let url):
       return await preview(url, environment)
     }
   }
 
   private static func image(
-    _ url: String, _ use: ImageUse, _ environment: Environment, mayDownload: Bool
+    _ url: String, _ use: ImageUse, _ environment: Environment, mayDownload: Bool, tapped: Bool
   ) async -> (ResolveJobEnding, [ResolveResult]) {
-    switch await environment.images.loadOutcome(url, use, mayDownload: mayDownload) {
+    let outcome = await environment.images.loadOutcome(
+      url, use, by: environment.pictures, mayDownload: mayDownload, tapped: tapped)
+    return switch outcome {
     case .ready: (.succeeded, pictureSize(url, use, environment) + [.image(url, use)])
     case .failed: (.failed, [])
     case .refused: (.refused, [])
-    case .notCached: (.notCached, [])
+    // The route holds pictures back and this list has not heard of it yet: a miss would start again at once.
+    case .notCached: (mayDownload ? .failed : .notCached, [])
     }
   }
 
