@@ -13,14 +13,21 @@ final class LaunchCoverUITests: XCTestCase {
 
   @MainActor
   func testASlowStartSaysWhatItWaitsForUntilThePostsAreThere() {
-    open(.light, "light")
-    open(.dark, "dark-large", size: "UICTContentSizeCategoryAccessibilityXXXL")
+    open(.inEnglish(), .light, "light", says: "Opening your posts")
+    open(
+      .inEnglish(), .dark, "dark-large", size: "UICTContentSizeCategoryAccessibilityXXXL", says: "Opening your posts")
   }
 
   @MainActor
-  private func open(_ appearance: XCUIDevice.Appearance, _ name: String, size: String? = nil) {
+  func testASlowStartSpeaksJapanese() {
+    open(.inJapanese(), .light, "ja", says: "投稿を読み込んでいます")
+  }
+
+  @MainActor
+  private func open(
+    _ app: XCUIApplication, _ appearance: XCUIDevice.Appearance, _ name: String, size: String? = nil, says words: String
+  ) {
     XCUIDevice.shared.appearance = appearance
-    let app = XCUIApplication()
     app.launchArguments += ["-AstrenzaAccountFixture", "account-slow"]
     if let size { app.launchArguments += ["-UIPreferredContentSizeCategoryName", size] }
     app.launch()
@@ -28,6 +35,7 @@ final class LaunchCoverUITests: XCTestCase {
     XCTAssertTrue(app.descendants(matching: .any)["home.opening"].waitForExistence(timeout: 10))
     XCTAssertTrue(app.descendants(matching: .any)["launch.cover"].waitForNonExistence(timeout: 5))
     XCTAssertTrue(app.buttons["home.compose"].isHittable)
+    XCTAssertTrue(app.staticTexts[words].exists)
     attach(app, "launch-home-\(name)")
     XCTAssertTrue(app.descendants(matching: .any)["timeline.list"].waitForExistence(timeout: 15))
     XCTAssertFalse(app.descendants(matching: .any)["home.opening"].exists)

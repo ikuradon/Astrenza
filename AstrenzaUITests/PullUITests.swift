@@ -10,10 +10,10 @@ final class PullUITests: XCTestCase {
 
   @MainActor
   private func launch(
-    _ fixture: String, size: String? = nil, appearance: XCUIDevice.Appearance = .light
+    _ fixture: String, size: String? = nil, appearance: XCUIDevice.Appearance = .light,
+    in app: XCUIApplication = .inEnglish()
   ) -> XCUIApplication {
     XCUIDevice.shared.appearance = appearance
-    let app = XCUIApplication()
     app.launchArguments += ["-AstrenzaAccountFixture", fixture]
     if let size { app.launchArguments += ["-UIPreferredContentSizeCategoryName", size] }
     app.launch()
@@ -58,6 +58,12 @@ final class PullUITests: XCTestCase {
       let app = launch("account-offline", size: size, appearance: appearance)
       pull(app, says: "No network", name)
     }
+  }
+
+  @MainActor
+  func testTheLineSpeaksJapanese() {
+    pull(launch("account-nothing-new", in: .inJapanese()), says: "新着はありません", "ja-home")
+    pull(launch("account-offline", in: .inJapanese()), says: "オフラインです", "ja-offline")
   }
 
   @MainActor
