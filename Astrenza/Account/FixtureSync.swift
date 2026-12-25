@@ -69,7 +69,7 @@ import TimelineSources
         return
       case .noSnapshot:
         state.discovery.phase = .running(.account)
-      case .snapshot, .swap:
+      case .snapshot, .swap, .slow:
         state.discovery.phase = .finished
         state.discovery.source = .snapshot
         state.discovery.account = FixtureData.summary(account)
@@ -88,7 +88,8 @@ import TimelineSources
       publish()
     }
 
-    func startHome(discoversLater: Bool) {
+    func startHome(discoversLater: Bool) async {
+      if launchMode == .slow { try? await Task.sleep(for: .seconds(FixtureTimeline.slowSeconds)) }
       FixtureData.home(&state, now: Date(), readsOwnRelays: readsOwnRelays)
       state.homeFloor = FixtureTimeline.start
       state.meteredPath = false

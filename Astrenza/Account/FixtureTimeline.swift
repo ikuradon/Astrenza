@@ -14,12 +14,15 @@
     case noSnapshot
     /// A stored result at once; the background discovery ends later with one more follow.
     case swap
+    /// A stored result at once, and `slowSeconds` before Home can begin.
+    case slow
 
     init(mode: String) {
       switch mode {
       case "account-snapshot": self = .snapshot
       case "account-no-snapshot": self = .noSnapshot
       case "account-swap": self = .swap
+      case "account-slow": self = .slow
       default: self = .discover
       }
     }
@@ -179,6 +182,8 @@
     /// How long after the home sync started the `account-swap` fixture's background discovery ends: time for a UI test
     /// to scroll and note the post it reads.
     static let swapSeconds = 15.0
+    /// How long the `account-slow` fixture takes before Home can begin.
+    static let slowSeconds = 8.0
 
     /// How long a refresh takes before it stores its posts.
     static let refreshLength = Duration.seconds(5)

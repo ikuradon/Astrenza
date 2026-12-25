@@ -31,6 +31,11 @@ a profile all work on real relays on the owner's iPhone.
 
 Pull to refresh fetches the newest posts and keeps the place.
 
+**The start looks calm.** Until Home stands, the app shows its plain background, the same as the system shows before it,
+so nothing flashes and nobody sees the screen being put together. A quick start shows nothing else. A longer one shows
+the turning planet (see "While something loads"), then says "Opening your posts". After three seconds at the latest the
+app shows as it is, and Home says the same in the place of the posts.
+
 **Chosen here:**
 
 - The pill sits at the top right, without avatars, and hides while the user scrolls down. Skipped posts further down
@@ -41,6 +46,12 @@ Pull to refresh fetches the newest posts and keeps the place.
   the screen: mentions, messages, the search, the account's own profile and likes, and the look for whom it followed with
   another app. The wait also ends when Home has no posts, cannot read them or first looks for people, when another screen
   is opened and when the app leaves the screen, so none of these stays out.
+- The cover of a start shows the planet after 0.8 seconds, for at least 0.3, and the words after 1.5. When Home's posts
+  are there it waits 0.3 seconds at most for the account's picture and the numbers on the tabs, asks nobody for them, and
+  fades in 0.2. These times are a first guess and stand in one place (`LaunchCover.Times`). It goes at once when there is
+  something else to see: the sign-in, a question, a problem, another page than Home, or the look for whom the account
+  follows, which says itself what it waits for. That the phone is offline is said once the posts are there. A switch to
+  another account has no cover; Home says "Opening your posts" there when it takes longer.
 - An account's first launch has no place to come back to: it opens at the newest post and follows until the user
   scrolls.
 - At the top everything counts as read, also posts the user skipped on the way (as after the pill's tap).
@@ -76,8 +87,8 @@ row without a post to show (someone who only replies, on "Posts") the last row w
 ### While something loads
 
 - **One sign everywhere: the planet of the app's icon turns, and a moon goes round it on its orbit.** It stands where a
-  list, a conversation, the replies to a post, what a relay says about a post, or a video is on its way, and in a pull.
-  Beside a line of text it is small.
+  list, a conversation, the replies to a post, what a relay says about a post, or a video is on its way, at the start of
+  the app, and in a pull. Beside a line of text it is small.
 - **A picture in a list has a short thin line** at the bottom of its box instead, which grows lighter and darker. It goes
   when the picture is there or could not be loaded. A picture that waits for a tap has none.
 - Neither changes the height of anything. With "Reduce Motion" the planet stands still and only its brightness changes.

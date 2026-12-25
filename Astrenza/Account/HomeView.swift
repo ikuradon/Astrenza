@@ -28,6 +28,8 @@ struct HomeView: View {
         LoadingNote("Discovery: \(status.discovery)").accessibilityIdentifier("home.discovery")
       } else if model.looksForPeople {
         LoadingNote("Looking for the people they follow").accessibilityIdentifier("home.people")
+      } else if model.problem == nil, session.syncProblem == nil {
+        OpeningPosts()
       } else {
         Color.clear
       }
@@ -73,6 +75,23 @@ struct HomeView: View {
   /// paused or most relays fail.
   static func banner(session: AccountSession, status: HomeStatus, model: HomeTimelineModel) -> String? {
     session.syncProblem ?? model.problem ?? status.paused
+  }
+}
+
+/// In the place of a list whose posts are on their way: nothing as long as that is quick, then what is waited for. Under
+/// the cover of a launch it waits as long, so it is there when that one goes.
+private struct OpeningPosts: View {
+  @State private var isLate = false
+
+  var body: some View {
+    ZStack {
+      Color.clear
+      if isLate { LoadingNote("Opening your posts").accessibilityIdentifier("home.opening") }
+    }
+    .task {
+      try? await Task.sleep(for: LaunchCover.Times.planet)
+      isLate = !Task.isCancelled
+    }
   }
 }
 
