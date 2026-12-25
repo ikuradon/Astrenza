@@ -13,9 +13,7 @@ public enum HomeActivity: Hashable, Sendable {
   case zap(satoshis: Int64, comment: String?)
 
   /// A like without an emoji (NIP-25).
-  public static let heart = "+"
-  /// Bytes a reaction draws at most: one emoji with its modifiers, or a shortcode. Its text is untrusted.
-  static let maximumBytes = 64
+  public static let heart = ReactionEmoji.heart.content
 
   var isZap: Bool { if case .zap = self { true } else { false } }
 
@@ -23,25 +21,14 @@ public enum HomeActivity: Hashable, Sendable {
   public init?(event: Event) {
     switch event.kind {
     case 6: self = .repost
-    case 7 where event.content != "-": self = Self.reaction(event)
+    case 7:
+      guard let emoji = ReactionEmoji(reaction: event) else { return nil }
+      self = .reaction(content: emoji.content, emojiURL: emoji.custom?.imageURL)
     case ZapReceipt.kind:
       guard let zap = ZapReceipt(event) else { return nil }
       self = .zap(satoshis: zap.satoshis, comment: ShownText.line(zap.comment, limit: 300))
     default: return nil
     }
-  }
-
-  private static func reaction(_ event: Event) -> HomeActivity {
-    let content = event.content
-    guard content.utf8.count <= maximumBytes else { return .reaction(content: heart, emojiURL: nil) }
-    if content.count > 2, content.hasPrefix(":"), content.hasSuffix(":"),
-      let emoji = event.customEmojiByShortcode[String(content.dropFirst().dropLast())]
-    {
-      return .reaction(content: content, emojiURL: emoji.imageURL)
-    }
-    // Words are a like as well: only an emoji shows as itself.
-    guard let first = content.first, first.isEmoji else { return .reaction(content: heart, emojiURL: nil) }
-    return .reaction(content: String(first), emojiURL: nil)
   }
 
   /// The post a reaction, a repost or a zap names, with the author its tags give it: an unchecked claim. A reaction's last `e`
@@ -63,21 +50,14 @@ public enum HomeActivity: Hashable, Sendable {
   }
 }
 
-extension Character {
-  /// Digits and signs that can start a keycap count as emoji in Unicode, and are not meant as one here.
-  fileprivate var isEmoji: Bool {
-    guard let scalar = unicodeScalars.first else { return false }
-    return scalar.properties.isEmojiPresentation || (scalar.properties.isEmoji && scalar.value > 0xFF)
-  }
-}
-
 extension HomePost {
   /// The row of `event`; with `showsActivity` a reaction (kind 7), a repost (kind 6) or a zap (kind 9735) is one about
   /// the account's post (`Body.activity`), and without it as Home draws it. With it no relay the event names is a hint for the note in its
-  /// card: anybody can write to the account, and would choose where the app connects.
+  /// card or the one it answers: anybody can write to the account, and would choose where the app connects.
   public init?(event: Event, showsActivity: Bool) {
     guard showsActivity, [6, 7, ZapReceipt.kind].contains(event.kind) else {
       self.init(event: event)
+      if showsActivity { answered = answered?.withoutNamedRelays }
       if showsActivity, let card {
         let hints = NoteHints(author: card.hints.author, referencing: card.hints.referencing)
         self.card = HomeCardNote(id: card.id, hints: hints, state: card.state)

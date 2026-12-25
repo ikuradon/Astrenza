@@ -265,3 +265,58 @@ extension JapaneseUITests {
     }
   }
 }
+
+/// A post with its conversation and what people did with it.
+extension JapaneseUITests {
+  @MainActor
+  func testAConversationSpeaksJapanese() throws {
+    try walkAConversation(Look(name: "default"))
+  }
+
+  @MainActor
+  func testAConversationSpeaksJapaneseAtAnAccessibilitySize() throws {
+    try walkAConversation(Look(name: "large", appearance: .dark, size: "UICTContentSizeCategoryAccessibilityL"))
+  }
+
+  @MainActor
+  private func walkAConversation(_ look: Look) throws {
+    let app = launch("account-writer-reactions", look)
+    let home = app.descendants(matching: .any)["timeline.list"]
+    XCTAssertTrue(home.waitForExistence(timeout: 10))
+    let quoted = home.buttons.matching(identifier: "row.quote.note").firstMatch
+    try reach(quoted, in: app)
+    quoted.tap()
+    let detail = app.descendants(matching: .any)["post.detail"]
+    XCTAssertTrue(detail.waitForExistence(timeout: 10))
+    XCTAssertTrue(app.buttons["row.replyingTo"].firstMatch.waitForExistence(timeout: 5))
+    try check(app, at: "conversation-post", look)
+
+    let add = app.buttons["reaction.add"]
+    for _ in 0..<8 where !(add.exists && add.isHittable) { detail.swipeUp(velocity: .slow) }
+    let hearts = app.buttons["11人がハートでリアクション"]
+    XCTAssertTrue(hearts.exists)
+    XCTAssertTrue(app.buttons["3人がリポスト"].exists)
+    try check(app, at: "reactions", look)
+    add.tap()
+    XCTAssertTrue(app.buttons["emoji.close"].waitForExistence(timeout: 5))
+    try check(app, at: "reactions-choose", look)
+    app.buttons["emoji.close"].tap()
+    XCTAssertTrue(app.buttons["emoji.close"].waitForNonExistence(timeout: 5))
+    hearts.press(forDuration: 1.2)
+    let all = app.buttons["一覧を表示（11人）"]
+    XCTAssertTrue(all.waitForExistence(timeout: 5))
+    try check(app, at: "reactions-menu", look)
+    all.tap()
+    XCTAssertTrue(app.buttons["people.close"].waitForExistence(timeout: 5))
+    try check(app, at: "reactions-people", look)
+    app.buttons["people.close"].tap()
+    XCTAssertTrue(app.buttons["people.close"].waitForNonExistence(timeout: 5))
+
+    let end = app.buttons["post.end"]
+    for step in 1...20 where !(end.exists && end.isHittable) {
+      detail.swipeUp(velocity: .slow)
+      try check(app, at: "replies-\(step)", look)
+    }
+    XCTAssertTrue(end.label.contains("応答のないリレーがあります"))
+  }
+}

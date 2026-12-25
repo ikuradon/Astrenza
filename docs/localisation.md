@@ -121,8 +121,10 @@ with the year 「2025/12/11」. VoiceOver says 「5分前」.
 - **A comment** says where a text stands or what a placeholder is, wherever the English alone does not.
 - **Markdown and links:** `Text("…")` reads both, so a text with an address in it is `Text(verbatim: String(localized: …))`.
 - **Not translated:** technical words in the diagnostics such as AUTH and NIP numbers, logs, accessibility identifiers, the
-  debug screens (marked "do not translate" in the catalog), and what the app writes into signed events for servers and
-  signers to read.
+  debug screens, and what the app writes into signed events for servers and signers to read. The debug screens' texts are
+  marked "do not translate" and "manual" in the catalog: a Release build does not contain them, and Xcode would take them
+  out after each one. A key without any letter, such as `%@%@`, must not be "manual": Xcode makes a Swift name of each
+  such key, and the build fails.
 
 **A new text in the app** gets into the catalog when Xcode builds, or after `make build` with `make strings`. Its Japanese
 is written by hand in the same change. **A new text in the package** is added by hand as a "manual" entry: no build extracts

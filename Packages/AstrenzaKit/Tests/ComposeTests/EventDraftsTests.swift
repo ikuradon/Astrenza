@@ -218,7 +218,7 @@ struct ReplyDraftTests {
     let first = signed(try EventDraft.reply("1", to: root, by: bob.publicKey, createdAt: now), by: bob)
     let second = signed(try EventDraft.reply("2", to: first, by: me.publicKey, createdAt: now + 1))
     let third = signed(try EventDraft.reply("3", to: second, by: alice.publicKey, createdAt: now + 2), by: alice)
-    let notes = Dictionary(uniqueKeysWithValues: [root, first, second, third].map { ($0.id, $0) })
+    let notes = ConversationNotes([root, first, second, third])
     let thread = PostThread(opened: root.id, notes: notes)
     #expect(thread.replies.map(\.id) == [first.id, second.id, third.id])
     #expect(thread.replies.map(\.depth) == [0, 1, 2])
@@ -275,6 +275,18 @@ struct ActionDraftTests {
           ], createdAt: now))
     #expect(
       EventDraft.reaction(to: article, createdAt: now).tags.last == ["a", "30023:\(alice.publicKey.hex):a:b"])
+  }
+
+  /// A custom emoji goes with the tag that says where its picture is (NIP-30): others read the same reaction.
+  @Test func aReactionWithACustomEmojiCarriesItsPicture() throws {
+    let tag: NostrKit.Tag = ["emoji", "cat", "https://example.com/cat.png", "30030:\(alice.publicKey.hex):cats"]
+    let cat = ReactionEmoji(try #require(CustomEmoji(tag: tag)))
+    let post = note(alice)
+    let draft = EventDraft.reaction(to: post, with: cat, createdAt: now)
+    #expect(draft.content == ":cat:" && draft.tags.last == tag)
+    let sent = signed(draft)
+    #expect(ReactionEmoji(reaction: sent) == cat && sent.customEmoji.first?.setAddress?.identifier == "cats")
+    #expect(HomeActivity.target(of: sent)?.id == post.id)
   }
 
   @Test func aRepostHoldsTheSignedEventAndNothingARelayAdded() throws {

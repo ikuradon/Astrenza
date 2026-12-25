@@ -123,7 +123,7 @@ extension HomeTimelineSource {
     case .expandBio(let open): profile?.actions?(.expandBio(open))
     case .showTab(let tab): profile?.actions?(.showTab(tab))
     case .showPins: profile?.actions?(.showPins)
-    case .load, .revealPost, .revealQuote: break
+    case .load, .revealPost, .revealQuote, .conversation: break
     }
   }
 

@@ -66,6 +66,30 @@ struct AccountWriterTests {
     #expect(activity.isReacted(Self.post.id))
   }
 
+  /// A chip under the opened post: one emoji more, about that post, and a second tap takes back only that one.
+  @Test func anEmojiIsTakenBackWithoutTheOthers() async throws {
+    let writer = try await writer()
+    let cat = ReactionEmoji(try #require(CustomEmoji(tag: ["emoji", "cat", "https://example.com/cat.png"])))
+    await writer.toggleReaction(to: Self.post.id)
+    // The second tap comes while the first is being carried out: two of one emoji, and one of another.
+    let taps = [cat, cat, try #require(ReactionEmoji("🎉"))].map { emoji in
+      Task { await writer.toggleReaction(to: Self.post.id, with: emoji) }
+    }
+    for tap in taps { await tap.value }
+    let sent = await sync.published
+    #expect(sent.map(\.content).sorted() == ["+", ":cat:", "🎉"])
+    #expect(sent.allSatisfy { $0.tags(named: "e").map(\.value) == [Self.post.id.hex] && $0.pubkey == Self.account })
+    let withCat = try #require(sent.first { $0.content == ":cat:" })
+    #expect(withCat.tags(named: "emoji") == [["emoji", "cat", "https://example.com/cat.png"]])
+    store.add(sent)
+
+    await writer.toggleReaction(to: Self.post.id, with: cat)
+    let deletion = try #require(await sync.published.last)
+    #expect(deletion.kind == 5 && deletion.tags(named: "e").map(\.value) == [withCat.id.hex])
+    #expect(activity.isReacted(Self.post.id) && !activity.emoji(on: Self.post.id).contains(cat))
+    #expect(activity.emoji(on: Self.post.id).count == 2)
+  }
+
   /// The heart shows at the tap; one that could not be sent is empty again, and says why.
   @Test func aReactionThatFailsEmptiesTheHeartAgain() async throws {
     let writer = try await writer()

@@ -1,3 +1,4 @@
+import HomeTimeline
 import NostrKit
 import StoreCore
 
@@ -10,10 +11,17 @@ public struct OwnActivity: Sendable {
 
   public let account: PublicKey
 
+  /// What the account can do with a post, and take back.
+  public enum Mark: Hashable, Sendable {
+    case reaction(ReactionEmoji)
+    case repost
+  }
+
   /// One reaction or repost of the account.
   private struct Act {
     let post: EventID
-    let isRepost: Bool
+    let mark: Mark
+    let createdAt: Int64
   }
 
   private var acts: [EventID: Act] = [:]
@@ -31,19 +39,34 @@ public struct OwnActivity: Sendable {
     self.account = account
   }
 
-  /// Whether the account likes the post: a reaction it did not take back, unless it is a "-".
-  public func isReacted(_ post: EventID) -> Bool { !reactions(to: post).isEmpty }
+  /// The emoji of the account's reactions to the post that it did not take back, in the order it gave them.
+  public func emoji(on post: EventID) -> [ReactionEmoji] {
+    var seen: Set<ReactionEmoji> = []
+    return standing(post).sorted { ($0.act.createdAt, $0.id) < ($1.act.createdAt, $1.id) }.compactMap { _, act in
+      guard case .reaction(let emoji) = act.mark, seen.insert(emoji).inserted else { return nil }
+      return emoji
+    }
+  }
 
-  public func isReposted(_ post: EventID) -> Bool { !reposts(of: post).isEmpty }
+  /// The account's reposts of the post, or its reactions to it with one emoji: a deletion of all of them takes the mark
+  /// back.
+  public func events(for mark: Mark, on post: EventID) -> [EventID] {
+    standing(post).filter { $0.act.mark == mark }.map(\.id)
+  }
 
-  /// The account's reactions that fill the post's heart: a deletion of all of them takes the heart back.
-  public func reactions(to post: EventID) -> [EventID] { standing(post, reposts: false) }
+  /// The emoji the account reacted with last, each once; not the heart, which has a button.
+  public func lastEmoji(_ most: Int) -> [ReactionEmoji] {
+    var last: [ReactionEmoji] = []
+    for (_, act) in acts.sorted(by: { ($0.value.createdAt, $0.key) > ($1.value.createdAt, $1.key) })
+    where last.count < most {
+      guard case .reaction(let emoji) = act.mark, emoji != .heart, !last.contains(emoji) else { continue }
+      last.append(emoji)
+    }
+    return last
+  }
 
-  /// The account's reposts of the post: a deletion of all of them takes the repost back.
-  public func reposts(of post: EventID) -> [EventID] { standing(post, reposts: true) }
-
-  private func standing(_ post: EventID, reposts: Bool) -> [EventID] {
-    (actsByPost[post] ?? []).filter { acts[$0]?.isRepost == reposts && !takenBack.contains($0) }
+  private func standing(_ post: EventID) -> [(id: EventID, act: Act)] {
+    (actsByPost[post] ?? []).compactMap { id in takenBack.contains(id) ? nil : acts[id].map { (id, $0) } }
   }
 
   /// Applies stored events; returns the posts whose answers may have changed.
@@ -84,12 +107,12 @@ public struct OwnActivity: Sendable {
 
   private static func act(of event: Event) -> Act? {
     if let repost = Repost(event: event) {
-      return repost.target.map { Act(post: $0.id, isRepost: true) }
+      return repost.target.map { Act(post: $0.id, mark: .repost, createdAt: event.createdAt) }
     }
-    // A "-" is a dislike (NIP-25): it fills no heart. Any other content, an emoji or none, is a like.
-    guard event.kind == 7, event.content != "-" else { return nil }
-    // The last `e` tag names the post (NIP-25); some clients put the start of its conversation before it.
-    let named = event.tags.reversed().lazy.filter { $0.name == "e" }.compactMap { $0.value.flatMap(EventID.init(hex:)) }
-    return named.first.map { Act(post: $0, isRepost: false) }
+    // A "-" is a dislike (NIP-25): it is no mark.
+    guard let emoji = ReactionEmoji(reaction: event, loadable: HomeTimelineSource.isLoadable),
+      let post = HomeActivity.target(of: event)?.id
+    else { return nil }
+    return Act(post: post, mark: .reaction(emoji), createdAt: event.createdAt)
   }
 }

@@ -50,9 +50,10 @@ extension HomeMaterializer {
     return true
   }
 
-  /// The notes that the cards of `post` waited for do not come to it any more.
+  /// The notes that the cards and the reply lines of `post` waited for do not come to it any more.
   mutating func stopWaiting(_ post: HomePost) {
-    for note in [post.card?.id, post.repostedPost?.card?.id].compactMap(\.self) {
+    let shown = post.repostedPost
+    for note in [post.card?.id, post.answered?.id, shown?.card?.id, shown?.answered?.id].compactMap(\.self) {
       waitingCards[note]?.remove(post.id)
       if waitingCards[note]?.isEmpty == true { waitingCards[note] = nil }
     }

@@ -40,6 +40,7 @@ import TimelineSources
     private var refreshes = 0
     /// Refresh marks sent: the number of the last one.
     private var marks = 0
+    private var askedForReplies = false
 
     init(
       account: PublicKey, store: FixtureEventStore, holdsDiscovery: Bool = false, offline: Bool = false,
@@ -243,7 +244,7 @@ import TimelineSources
     }
 
     /// The store holds every fixture post already: a query asks nothing and ends complete at once. A search finds what
-    /// only a relay holds.
+    /// only a relay holds. The first question for the replies to the fixture note is not answered.
     func query(_ spec: QuerySpec, readsLocal: Bool) -> AsyncStream<QueryUpdate> {
       let (stream, continuation) = AsyncStream.makeStream(of: QueryUpdate.self)
       if let words = spec.search {
@@ -256,7 +257,11 @@ import TimelineSources
       let filter = Filter(
         authors: spec.authors.isEmpty ? nil : spec.authors, kinds: spec.kinds, tagValues: spec.tags)
       if readsLocal, let local = try? store.events(matching: filter) { continuation.yield(.local(local)) }
-      continuation.yield(.ended(.complete))
+      let isSilent =
+        !askedForReplies && spec.kinds.contains(1) && spec.tags["e"]?.contains(FixtureTimeline.reposted.id.hex) == true
+      if isSilent { askedForReplies = true }
+      let silent = QueryPartialReason.stopped(RelayURL("wss://silent.example.com"), .stalled(.unreachable))
+      continuation.yield(.ended(isSilent ? .partial([silent]) : .complete))
       return stream
     }
 

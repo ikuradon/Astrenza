@@ -2,7 +2,6 @@ import HomeTimeline
 import NostrKit
 import SwiftUI
 import TimelineSources
-import ZapCore
 
 /// The opened post: its author over the full width, its whole text larger than a row's, its media, link card and quote,
 /// the exact date and time, and the action buttons. A content warning covers it until it is tapped.
@@ -14,6 +13,7 @@ struct PostDetailOpenedPost: View {
   var body: some View {
     VStack(alignment: .leading, spacing: 12) {
       PostDetailAuthor(post: post)
+      ReplyingToLine(answered: post.answered).environment(\.replyingTo, .goesUp)
       HomePostBody(post: post, row: post.id, isOpened: true)
         .frame(maxWidth: .infinity, alignment: .leading)
       Text(
@@ -92,34 +92,19 @@ private struct PostDetailAuthor: View {
   }
 }
 
-/// Between the post and its replies, one line whatever it says: that relays are asked, or that there are none. And at its
-/// end what the post got in zaps, which comes late and moves nothing here.
+/// Between the post and its replies, one line whatever it says: that relays are asked, or that there are none.
 struct PostRepliesHeader: View {
-  let asking: Bool
-  let unanswered: Bool
-  let isEmpty: Bool
-  let zaps: ZapTotal?
+  let replies: PostThreadReplies
   @ScaledMetric(relativeTo: .subheadline) private var height: CGFloat = 40
 
   var body: some View {
     HStack(spacing: 8) {
-      HStack(spacing: 8) {
-        text
-        if asking { ProgressView().controlSize(.small) }
-        Spacer(minLength: 0)
-      }
-      .accessibilityElement(children: .combine)
-      .accessibilityIdentifier("post.replies")
-      if let zaps {
-        Label(ZapText.sats(zaps.satoshis), systemImage: "bolt.fill")
-          .labelIconToTitleSpacing(4)
-          .foregroundStyle(.orange)
-          .layoutPriority(1)
-          .accessibilityElement(children: .ignore)
-          .accessibilityLabel("\(ZapText.sats(zaps.satoshis)) in zaps")
-          .accessibilityIdentifier("post.zaps")
-      }
+      text
+      if replies.isEmpty, replies.status == .looking { ProgressView().controlSize(.small) }
+      Spacer(minLength: 0)
     }
+    .accessibilityElement(children: .combine)
+    .accessibilityIdentifier("post.replies")
     .lineLimit(1)
     .minimumScaleFactor(0.7)
     .font(.subheadline.weight(.semibold))
@@ -129,9 +114,13 @@ struct PostRepliesHeader: View {
   }
 
   private var text: Text {
-    if !isEmpty { return Text("Replies") }
-    if asking { return Text("Looking for replies") }
-    return unanswered ? Text("No replies found. Some relays did not answer.") : Text("No replies yet")
+    guard replies.isEmpty else { return Text("Replies") }
+    return switch replies.status {
+    case .looking: Text("Looking for replies")
+    case .complete: Text("No replies yet")
+    // The row below says why, and asks again.
+    case .unanswered, .more: Text("No replies found")
+    }
   }
 }
 
@@ -200,21 +189,6 @@ struct PostMissingRow: View {
     case .failed: "exclamationmark.triangle"
     case .deleted: "trash"
     case .unsupported: "doc"
-    }
-  }
-}
-
-/// A thin line for each level a reply is nested, at its leading edge and as tall as its row.
-struct PostReplyIndent: View {
-  let depth: Int
-
-  var body: some View {
-    if depth > 0 {
-      HStack(spacing: 0) {
-        ForEach(0..<depth, id: \.self) { _ in
-          Rectangle().fill(Color.gray.opacity(0.3)).frame(width: 2).frame(width: 14, alignment: .leading)
-        }
-      }
     }
   }
 }

@@ -1,0 +1,54 @@
+import HomeTimeline
+import NostrKit
+
+/// What people did with the opened post, as the row under it says it.
+public struct PostThreadReactions: Hashable, Sendable {
+  /// One emoji, and how many reacted with it.
+  public struct Chip: Hashable, Sendable, Identifiable {
+    public let emoji: ReactionEmoji
+    public let count: Int
+    /// The account is one of them.
+    public let isOwn: Bool
+
+    public var id: String { emoji.id }
+  }
+
+  /// The post they are about, which a tap reacts to.
+  public let post: EventID
+  public var chips: [Chip] = []
+  /// Emoji there is no room for: the list of who reacted has them all.
+  public var others = 0
+  public var reposts = 0
+  public var isReposted = false
+  /// What the post got in zaps; `nil` while it is not known to have got any.
+  public var satoshis: Int64?
+  /// Relays have more than was read: the numbers are the least there are.
+  public var isCut = false
+  /// Counts the pictures that became ready in the image cache, so the row draws again.
+  public var picturesReady = 0
+
+  public init(post: EventID) { self.post = post }
+
+  /// Emoji shown, at most, beside the account's own: each may be a picture to load, and anybody can send any number.
+  static let maximumChips = 24
+}
+
+extension PostReactions {
+  /// The people the menu of a chip names, and those of all chips: they are looked up before anybody asks who it was.
+  public static let namedOfEach = 8
+  static let namedInAll = 80
+
+  /// The first to name of each emoji and of the reposts.
+  var named: [PublicKey] {
+    Array((groups.map(\.people) + [reposters]).flatMap { $0.prefix(Self.namedOfEach) }.prefix(Self.namedInAll))
+  }
+}
+
+/// What the list of who did something with a post is open at.
+public enum PostReactionsPart: Hashable, Sendable, Identifiable {
+  case reaction(ReactionEmoji)
+  case reposts
+  case zaps
+
+  public var id: Self { self }
+}

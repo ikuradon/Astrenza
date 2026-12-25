@@ -19,7 +19,7 @@ struct HomeActivityTests {
   }
 
   @Test(arguments: [
-    ("+", "+"), ("", "+"), ("🔥", "🔥"), ("❤️", "❤️"), ("👍🏽", "👍🏽"), ("👨‍👩‍👧 yes", "👨‍👩‍👧"), ("nice", "+"), ("1", "+"),
+    ("+", "+"), ("", "+"), ("🔥", "🔥"), ("❤️", "+"), ("1️⃣", "1️⃣"), ("👍🏽", "👍🏽"), ("👨‍👩‍👧 yes", "👨‍👩‍👧"), ("nice", "+"), ("1", "+"),
     (":wave:", "+"), ("🔥" + String(repeating: "\u{301}", count: 5_000), "+"),
   ])
   func aReactionShowsItsEmojiOrTheHeart(content: String, shown: String) {

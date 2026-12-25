@@ -118,15 +118,18 @@ public struct HomeMaterializer: Sendable {
   public var alwaysShown: EventID?
   /// The notes judged muted, as last judged.
   var mutedNotes: Set<EventID> = []
+  /// The muted people (`mute(_:)`): a reply names whom it answers before that post is stored to be judged.
+  var mutedPeople: Set<PublicKey> = []
   /// The posts read and left out for a mute.
   public internal(set) var hidden: [EventID: HomeHiddenPost] = [:]
   var profiles: [PublicKey: (order: HomeOrder, profile: HomeProfile)] = [:]
-  /// Accepted posts by the note their card waits for (a quote, a repost's target, the quote of a repost's target).
+  /// Accepted posts by the note their card waits for (a quote, a repost's target, the quote of a repost's target), or
+  /// the line that says what they answer.
   var waitingCards: [EventID: Set<EventID>] = [:]
-  /// Stored notes that cards show, by id.
+  /// Stored notes that cards and reply lines show, by id.
   var targets: [EventID: HomeRepostedNote] = [:]
-  /// The stored kind 1 notes among `targets` that their authors did not delete, as posts: what a repost draws.
-  private var targetPosts: [EventID: HomePost] = [:]
+  /// The stored kind 1 notes among `targets` that their authors did not delete, as posts: what a repost, a quote card and a reply line draw.
+  var targetPosts: [EventID: HomePost] = [:]
   /// How the last lookup of a note no card shows ended, for posts accepted later (memory only, like the verdicts).
   var cardEnds: [EventID: HomeCardNote.State] = [:]
 
@@ -234,20 +237,6 @@ public struct HomeMaterializer: Sendable {
     posts[id].map(\.order) ?? HomeOrder(createdAt: .min, id: id)
   }
 
-  // MARK: Posts
-
-  /// A new post's card: its stored note (or one of the same ingest), else the last lookup's end, waiting for the note
-  /// under `row` (the post's id, or for a repost's target the repost's).
-  mutating func withCard(_ post: HomePost, row: EventID, batch: [EventID: Event]) -> HomePost {
-    guard let card = post.card else { return post }
-    if targets[card.id] == nil, let note = batch[card.id] { storeNote(note) }
-    if let note = targets[card.id] { return filled(post, with: note, batch: batch) }
-    var post = post
-    post.card?.state = cardEnds[card.id] ?? .loading
-    waitingCards[card.id, default: []].insert(row)
-    return post
-  }
-
   // MARK: Deletions
 
   private mutating func applyDeletion(
@@ -301,6 +290,7 @@ public struct HomeMaterializer: Sendable {
           note.profile = profile
           post.card?.state = .note(note)
         }
+        if post.answered?.author == event.pubkey { post.answered?.profile = profile }
       }
       guard changed else { continue }
       posts[id] = post
@@ -325,76 +315,5 @@ public struct HomeMaterializer: Sendable {
       let isAbout = updated.repostTarget == event.id || updated.activity != nil
       if isAbout, updated.mute == .none, leaves(id) { update.muted.append(id) }
     }
-  }
-
-  /// `post` with every card of note `id` it shows (its own, or its repost target's quote card) showing `note`; `nil`
-  /// when it shows no card of that note.
-  private mutating func refilled(
-    _ post: HomePost, showing id: EventID, with note: HomeRepostedNote, batch: [EventID: Event]
-  ) -> HomePost? {
-    if post.card?.id == id { return filled(post, with: note, batch: batch) }
-    guard case .repost(let target, let targetAuthor, var shown?) = post.body, shown.card?.id == id else { return nil }
-    shown = filled(shown, with: note, batch: batch)
-    var post = post
-    post.body = .repost(target: target, targetAuthor: targetAuthor, post: shown)
-    return post
-  }
-
-  /// Keeps a stored note for the cards that show it, deleted when its author's deletion is known. Any kind: one the
-  /// card does not draw shows as unsupported. A kind 1 not deleted is kept as a post too, for the reposts that draw it.
-  private mutating func storeNote(_ event: Event) {
-    guard targets[event.id] == nil else { return }
-    cardEnds[event.id] = nil
-    guard deletions[event.id]?.contains(event.pubkey) != true else {
-      targets[event.id] = .deleted(by: event.pubkey, kind: event.kind)
-      return
-    }
-    let post = event.kind == 1 ? HomePost(event: event) : nil
-    targetPosts[event.id] = post
-    targets[event.id] = HomeRepostedNote(
-      author: event.pubkey, text: post?.text ?? "", contentWarning: event.contentWarning.map { $0.reason ?? "" },
-      kind: event.kind)
-  }
-
-  /// The post with its card showing `note` and its author's known profile. A repost draws the note as a post when it
-  /// is a kind 1 not deleted (`shownTarget`), else its placeholder; a quote card draws it as its `post`
-  /// (`quotedPost`), else its small card. A muted note is never drawn (`withholds`): the card says so.
-  mutating func filled(_ post: HomePost, with note: HomeRepostedNote, batch: [EventID: Event]) -> HomePost {
-    var post = post
-    let shown = withProfile(note)
-    guard let card = post.card else { return post }
-    let withheld = !shown.isDeleted && withholds(card.id, in: post)
-    post.card?.state = withheld ? .muted : .note(shown)
-    post.card?.isDimmed = false
-    let drawable = shown.isSupported && !shown.isDeleted && !withheld
-    if case .repost(let target, let targetAuthor, _) = post.body {
-      let drawn = drawable ? shownTarget(card.id, of: post.id, batch) : nil
-      post.body = .repost(target: target, targetAuthor: targetAuthor, post: drawn)
-    } else {
-      post.card?.post = drawable ? quotedPost(card.id) : nil
-    }
-    return post
-  }
-
-  /// The stored note `id` as a quote card draws it: with its author's known profile and the resolver results known for
-  /// it, and no card of its own (its quote is one line, never looked up).
-  private func quotedPost(_ id: EventID) -> HomePost? {
-    guard var post = targetPosts[id] else { return nil }
-    post = withKnownProfiles(post)
-    post.card = nil
-    return withKnownResults(post)
-  }
-
-  /// The stored target `id` as repost `repost` draws it: with its author's known profile, the resolver results known
-  /// for it, and its quote card (which waits under the repost while its note is not stored).
-  private mutating func shownTarget(_ id: EventID, of repost: EventID, _ batch: [EventID: Event]) -> HomePost? {
-    guard let post = targetPosts[id] else { return nil }
-    return withCard(withKnownResults(withKnownProfiles(post)), row: repost, batch: batch)
-  }
-
-  private func withProfile(_ note: HomeRepostedNote) -> HomeRepostedNote {
-    var note = note
-    note.profile = profiles[note.author]?.profile
-    return note
   }
 }

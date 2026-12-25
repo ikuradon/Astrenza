@@ -52,7 +52,7 @@ extension AccountWriter {
       for reason in reasons {
         switch reason {
         // Cut by its one page, after it sent a list. One that names no server the app can use is an answer too.
-        case .stopped(_, .stalled(.pageBudget)), .mobileData: continue
+        case .cut, .stopped(_, .stalled(.pageBudget)), .mobileData: continue
         case .stopped(let relay, _), .unstored(let relay): silent.insert(relay)
         case .noRelay, .paused: return false
         }

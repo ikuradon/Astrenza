@@ -3,6 +3,7 @@ import HomeTimeline
 import NostrCrypto
 import NostrKit
 import SwiftUI
+import SyncCore
 import Testing
 import ZapCore
 
@@ -51,13 +52,52 @@ struct PostDetailModelTests {
     await eventually { model.source.thread?.replies.count == 2 && !model.asking }
 
     #expect(model.source.thread?.replies.map(\.id) == [answer.id, nested.id])
-    #expect(model.source.thread?.parents == [PostThread.Entry(id: root.id, missing: .failed)])
-    #expect(!model.unanswered)
+    #expect(model.source.thread?.parents.map(\.id) == [root.id])
+    #expect(model.source.thread?.parents.first?.missing == .failed)
+    #expect(model.rows.status == .complete)
     let asked = await sync.postQueries
     #expect(Set(asked.prefix(2).map(\.tags)) == [["e": [opened.id.hex]], ["e": [root.id.hex]]])
     #expect(asked.allSatisfy { $0.recipients == [bob.publicKey] && $0.authors.isEmpty })
     let lookups = await sync.noteLookups
     #expect(lookups.map(\.ids) == [[root.id]] && lookups.allSatisfy(\.tapped))
+  }
+
+  /// The reactions come from where the replies do, in pages; the numbers are the least there are when relays have more. A
+  /// read-only account sees them, and is told what is missing when it wants to react.
+  @Test func theReactionsAreAskedForAndCounted() async throws {
+    let opened = alice.sign(createdAt: 100, kind: 1, content: "a post")
+    let store = RecordingStore([opened, reaction("+", 150)])
+    let (session, sync) = try await session(store)
+    await sync.setRelayPosts([])
+    let cut = QueryPartialReason.cut(FakeSync.pageRelay, 100)
+    // For the zaps, too, whichever is asked for first.
+    let answer = FakeSync.QueryAnswer(events: [reaction("🎉", 200, to: opened)], end: .partial([cut]))
+    await sync.setOtherAnswers([answer, answer])
+    let model = PostDetailModel(session: session, post: opened.id)
+    var shown: PostThreadReactions { model.source.reactions.shown(on: opened.id) }
+    let run = Task { await model.run() }
+    defer { run.cancel() }
+    await eventually { shown.chips.count == 1 && shown.isCut }
+    #expect(shown.chips.map(\.emoji.content) == ["🎉"])
+    let asked = try #require(await sync.queries.map(\.spec).first { $0.kinds == PostReactions.kinds })
+    #expect(asked.tags == ["e": [opened.id.hex]] && asked.recipients == [alice.publicKey] && asked.pages == 10)
+    // Whether it was taken back.
+    await eventually {
+      await sync.queries.contains { $0.spec.kinds == [5] && $0.spec.tags["e"] == [answer.events[0].id.hex] }
+    }
+
+    model.rows.perform(.conversation(.showPeople(.reaction(shown.chips[0].emoji))))
+    #expect(session.writer.reacting?.post == opened.id && session.writer.reacting?.source === model.source)
+    session.writer.reacting = nil
+    session.writer.sheetClosed()
+    model.rows.perform(.conversation(.chooseReaction))
+    #expect(session.writer.reacting == nil && session.writer.problem == .readOnly)
+  }
+
+  /// A reaction to `post`, or to another one.
+  private func reaction(_ content: String, _ second: Int64, to post: Event? = nil) -> Event {
+    let other = alice.sign(createdAt: 1, kind: 1, content: "another post")
+    return bob.sign(createdAt: second, kind: 7, tags: [["e", (post ?? other).id.hex]], content: content)
   }
 
   /// Only receipts that the server of the author's address signed count, for this post and each payment once.
@@ -101,38 +141,60 @@ struct PostDetailModelTests {
     defer { run.cancel() }
     await eventually { await !sync.postQueries.isEmpty && !model.asking }
     #expect(model.source.thread?.replies.map(\.id) == posts[4...].map(\.id))
-    #expect(model.source.thread?.parents == posts[..<3].map { PostThread.Entry(id: $0.id) })
+    #expect(model.source.thread?.parents.map(\.id) == posts[..<3].map(\.id))
+    #expect(model.source.thread?.wanted.isEmpty == true)
   }
 
-  /// Four parents: the two nearest stay, the others are counted until the tap. Three all show.
-  @Test func fourParentsCollapseAboveTheNearestTwo() async throws {
-    var posts = [alice.sign(createdAt: 100, kind: 1, content: "the start")]
-    for second in 1...4 { posts.append(reply(100 + Int64(second), to: posts[second - 1], root: posts[0])) }
-    let (session, _) = try await session(RecordingStore(posts))
-    func shown(_ post: Event) async -> PostDetailModel {
-      let model = PostDetailModel(session: session, post: post.id)
-      let run = Task { await model.run() }
-      await eventually { model.source.thread != nil }
-      run.cancel()
-      return model
-    }
-    let three = await shown(posts[3])
-    #expect(three.parents.collapsed == 0 && three.parents.shown.map(\.id) == posts[0...2].map(\.id))
-    let four = await shown(posts[4])
-    #expect(four.parents.collapsed == 2 && four.parents.shown.map(\.id) == posts[2...3].map(\.id))
-    four.showsEarlier = true
-    #expect(four.parents.collapsed == 0 && four.parents.shown.map(\.id) == posts[0...3].map(\.id))
+  /// The row under the replies says that a relay did not answer, and its tap asks again.
+  @Test func aSilentRelayIsAskedAgainFromTheRowUnderTheReplies() async throws {
+    let opened = alice.sign(createdAt: 100, kind: 1, content: "a post")
+    let (session, sync) = try await session(RecordingStore([opened]))
+    let silent = QueryPartialReason.stopped(FakeSync.pageRelay, .stalled(.unreachable))
+    await sync.setPostAnswers([FakeSync.QueryAnswer(end: .partial([silent]))])
+    let model = PostDetailModel(session: session, post: opened.id)
+    let run = Task { await model.run() }
+    defer { run.cancel() }
+    await eventually { model.rows.status == .unanswered }
+    let answer = reply(300, to: opened, root: opened)
+    await sync.setRelayPosts([answer])
+    model.rows.perform(.conversation(.askAgain))
+    await eventually { model.rows.status == .complete }
+    #expect(model.source.thread?.replies.map(\.id) == [answer.id])
   }
 
-  /// The post opens at the top edge with its parents above it, and stays there while the relays bring more of them.
-  @Test func thePostStaysAtTheTopEdgeWhileItsParentsArrive() async throws {
+  /// While the screen is open the relays are asked for new replies again and again, and no longer once it is left.
+  @Test func newRepliesShowWhileTheScreenIsOpen() async throws {
+    let opened = alice.sign(createdAt: 100, kind: 1, content: "a post")
+    let (session, sync) = try await session(RecordingStore([opened]))
+    await sync.setRelayPosts([])
+    let model = PostDetailModel(session: session, post: opened.id)
+    model.newsInterval = .milliseconds(50)
+    let run = Task { await model.run() }
+    defer { run.cancel() }
+    model.appeared()
+    await eventually { model.rows.status == .complete }
+    // Relays are asked for what is new only.
+    let answer = reply(Int64(Date.now.timeIntervalSince1970), to: opened, root: opened)
+    await sync.setRelayPosts([answer, reply(200, to: opened, root: opened)])
+    await eventually { model.source.thread?.replies.map(\.id) == [answer.id] }
+    #expect(model.rows.status == .complete, "the screen says that it looks for replies")
+    model.disappeared()
+    // What was asked already ends.
+    try await Task.sleep(for: .milliseconds(500))
+    let asked = await sync.postQueries.count
+    try await Task.sleep(for: .milliseconds(1_500))
+    #expect(await sync.postQueries.count == asked)
+  }
+
+  /// The post opens at the top edge with its parents above it. While parents and replies arrive it stays there, and
+  /// where the user put it once they moved the list.
+  @Test func theOpenedPostDoesNotMoveWhileOthersArrive() async throws {
     let long = Array(repeating: "a long text", count: 40).joined(separator: " ")
     let root = alice.sign(createdAt: 100, kind: 1, content: long)
     let second = alice.sign(createdAt: 200, kind: 1, tags: [["e", root.id.hex, "", "root"]], content: long)
     let parent = reply(300, to: second, root: root)
     let opened = reply(400, to: parent, root: root)
-    // No replies: the content is then the parents and one screen, not an estimate of rows no one saw.
-    let store = RecordingStore([parent, opened])
+    let store = RecordingStore([opened])
     let (session, _) = try await session(store)
     let model = PostDetailModel(session: session, post: opened.id)
     let feed = PostThreadFeed(store: store)
@@ -141,26 +203,66 @@ struct PostDetailModelTests {
     window.rootViewController = UIHostingController(rootView: PostDetailView(model: model))
     window.isHidden = false
     defer { window.isHidden = true }
-    model.source.take(try await feed.read(opened.id))
-    /// The height above the top edge, once the post is at it: a screen of content, no more and no less, is below.
-    func above() -> CGFloat? {
-      window.layoutIfNeeded()
-      guard let list = scrollView(in: window) else { return nil }
-      let above = list.contentOffset.y + list.adjustedContentInset.top
-      let screen = list.bounds.inset(by: list.adjustedContentInset).height
-      return abs(list.contentSize.height - above - screen) < 1 ? above : nil
+    /// How far below the top edge the post is.
+    func top() -> CGFloat? {
+      guard let list = collection(in: window),
+        let index = model.rows.rowIDs.firstIndex(of: HomeTimelineSource.rowID(opened.id)),
+        let frame = list.layoutAttributesForItem(at: IndexPath(item: index, section: 0))?.frame
+      else { return nil }
+      return frame.minY - list.contentOffset.y - list.contentInset.top
     }
-    await eventually { above().map { $0 > 1 } == true }
-    for late in [second, root] {
-      let before = try #require(above())
+    func take(_ late: Event) async throws {
       store.add([late])
       model.source.take(try await feed.read(opened.id))
-      await eventually { above().map { $0 > before + 100 } == true }
+      await eventually { model.rows.row(HomeTimelineSource.rowID(late.id))?.shownPost != nil }
+    }
+    model.source.take(try await feed.read(opened.id))
+    await eventually { top().map { abs($0) < 0.5 } == true }
+    for late in [parent, second] {
+      try await take(late)
+      #expect(abs(try #require(top())) < 0.5, "the post left the top edge")
+    }
+    let list = try #require(collection(in: window))
+    list.contentOffset.y -= 130
+    #expect(abs(try #require(top()) - 130) < 0.5)
+    for late in [root, reply(600, to: opened, root: root)] {
+      try await take(late)
+      #expect(abs(try #require(top()) - 130) < 0.5, "the post moved")
     }
   }
 
-  private func scrollView(in view: UIView) -> UIScrollView? {
-    (view as? UIScrollView) ?? view.subviews.lazy.compactMap { scrollView(in: $0) }.first
+  /// The reactions under the opened post push only what is below them.
+  @Test func theOpenedPostDoesNotMoveWhenItsReactionsArrive() async throws {
+    let opened = alice.sign(createdAt: 100, kind: 1, content: "a post")
+    let answer = reply(300, to: opened, root: opened)
+    let store = RecordingStore([opened, answer])
+    let (session, _) = try await session(store)
+    let model = PostDetailModel(session: session, post: opened.id)
+    let feed = PostThreadFeed(store: store)
+    let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+    let window = UIWindow(windowScene: scene)
+    window.rootViewController = UIHostingController(rootView: PostDetailView(model: model))
+    window.isHidden = false
+    defer { window.isHidden = true }
+    func place(_ id: EventID) -> CGFloat? {
+      guard let list = collection(in: window),
+        let index = model.rows.rowIDs.firstIndex(of: HomeTimelineSource.rowID(id)),
+        let frame = list.layoutAttributesForItem(at: IndexPath(item: index, section: 0))?.frame
+      else { return nil }
+      return frame.minY - list.contentOffset.y - list.contentInset.top
+    }
+    model.source.take(try await feed.read(opened.id))
+    await eventually { place(opened.id).map { abs($0) < 0.5 } == true && place(answer.id) != nil }
+    let before = try #require(place(answer.id))
+    let emoji = ["🎉", "🔥", "👀", "🙏", "👏", "💯", "✨", "💜", "🤙", "😂", "😢", "😮"]
+    store.add(emoji.map { reaction($0, 700, to: opened) })
+    model.source.take(try await feed.readReactions(to: opened.id))
+    await eventually { place(answer.id).map { $0 > before + 20 } == true }
+    #expect(abs(try #require(place(opened.id))) < 0.5, "the reactions moved the post")
+  }
+
+  private func collection(in view: UIView) -> UICollectionView? {
+    (view as? UICollectionView) ?? view.subviews.lazy.compactMap { collection(in: $0) }.first
   }
 
   /// A post opened from a list is pushed once however fast the taps come, keeps its model while a profile or another
@@ -185,5 +287,12 @@ struct PostDetailModelTests {
     let over = try #require(tabs.homePath.last)
     tabs.homePath.removeLast(2)
     #expect(model(route) === detail && model(over) == nil)
+  }
+}
+
+extension TimelineRowModel {
+  /// The post a row of a detail draws.
+  fileprivate var shownPost: HomePost? {
+    if case .thread(let row) = content { row.post } else { nil }
   }
 }

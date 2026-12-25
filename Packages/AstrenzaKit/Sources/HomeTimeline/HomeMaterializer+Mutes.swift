@@ -241,10 +241,10 @@ extension HomeMaterializer {
 
   /// `post` with its cards under the verdicts now (`judged`); `drawn` is `nil` where no row holds them to a height.
   private mutating func withMutedCards(_ post: HomePost, drawn: HomePost?) -> HomePost {
+    var post = withMutedAnswer(post)
     guard let card = post.card, let note = targets[card.id] else { return post }
     let withheld = withholds(card.id, in: post)
     let returns = card.state == .muted && drawn == nil
-    var post = post
     if case .repost(let target, let author, let shown) = post.body {
       if withheld ? drawn?.repostedPost == nil : returns { return filled(post, with: note, batch: [:]) }
       guard let shown else { return post }

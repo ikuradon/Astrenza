@@ -1,0 +1,58 @@
+#if DEBUG
+  import HTTPFetch
+  import HomeTimeline
+  import NostrKit
+  import UIKit
+
+  /// What people did with the fixture note (`FixtureTimeline.reposted`), and the account's own custom emoji: only in the
+  /// modes that end in `-reactions`. By nobody who is followed, so Home shows no row of it.
+  extension FixtureTimeline {
+    private static let cat = CustomEmoji(tag: ["emoji", "synthetic_cat", "https://media.example.com/cat.png"])
+    private static let bird = CustomEmoji(tag: ["emoji", "synthetic_bird", "https://media.example.com/bird.png"])
+    private static let fish = CustomEmoji(tag: ["emoji", "synthetic_fish", "https://media.example.com/fish.png"])
+
+    static let reactions: [Event] = {
+      let target: [Tag] = [["e", reposted.id.hex], ["p", reposted.pubkey.hex]]
+      func reaction(_ author: Int, _ content: String, _ emoji: CustomEmoji? = nil) -> Event {
+        event(
+          author: author, at: start - 100 + Int64(author), kind: 7, tags: target + [emoji?.tag].compactMap(\.self),
+          content: content)
+      }
+      let hearts = (124...135).map { reaction($0, $0.isMultiple(of: 2) ? "+" : "\u{2764}\u{FE0F}") }
+      let parties = (136...138).map { reaction($0, "\u{1F389}") }
+      let reposts = [124, 139].map { event(author: $0, at: start - 50, kind: 6, tags: target, content: "") }
+      return hearts + parties + [reaction(140, ":synthetic_cat:", cat), reaction(141, "\u{1F525}")] + reposts
+    }()
+
+    /// The emoji list of an account, which names a set by somebody else.
+    static func emoji(of account: PublicKey) -> [Event] {
+      let maker = 142
+      let list = event(
+        author: maker, at: start + 1, kind: EmojiLists.listKind,
+        tags: [bird?.tag, ["a", "\(EmojiLists.setKind):\(FixtureData.key(maker).hex):sea"]].compactMap(\.self),
+        content: "")
+      return [
+        Event(
+          id: list.id, pubkey: account, createdAt: list.createdAt, kind: list.kind, tags: list.tags, content: "",
+          sig: list.sig),
+        event(
+          author: maker, at: start, kind: EmojiLists.setKind,
+          tags: [["d", "sea"], ["title", "Synthetic sea"], fish?.tag, cat?.tag].compactMap(\.self), content: ""),
+      ]
+    }
+
+    /// The lists show the pictures as if they had been loaded.
+    @MainActor static func keepEmojiPictures() {
+      for (emoji, symbol, colour) in [
+        (cat, "cat.fill", UIColor.systemOrange), (bird, "bird.fill", .systemTeal), (fish, "fish.fill", .systemIndigo),
+      ] {
+        let image = UIImage(systemName: symbol)?.withTintColor(colour, renderingMode: .alwaysOriginal)
+        let drawn = UIGraphicsImageRenderer(size: CGSize(width: 64, height: 64)).pngData { _ in
+          image?.draw(in: CGRect(x: 4, y: 8, width: 56, height: 48))
+        }
+        guard let emoji, let picture = ImageThumbnail.decode(drawn, maximumPixelSize: 128) else { continue }
+        FixturePictures.keep(picture, for: emoji.imageURL, as: [.emoji])
+      }
+    }
+  }
+#endif

@@ -79,10 +79,15 @@ extension EventDraft {
     return draft
   }
 
-  /// A like (NIP-25, kind 7, "+").
-  public static func reaction(to event: Event, seenOn relay: RelayURL? = nil, createdAt: Int64) -> EventDraft {
+  /// A reaction (NIP-25, kind 7): a like ("+"), an emoji, or a custom one with the tag that says where its picture is
+  /// (NIP-30).
+  public static func reaction(
+    to event: Event, with emoji: ReactionEmoji = .heart, seenOn relay: RelayURL? = nil, createdAt: Int64
+  ) -> EventDraft {
     let tags = [reference(to: event, seenOn: relay), ["p", event.pubkey.hex], kindTag(event)]
-    return EventDraft(kind: 7, content: "+", tags: tags + addressTags(event, seenOn: relay), createdAt: createdAt)
+    let picture = emoji.custom.map { [$0.tag] } ?? []
+    return EventDraft(
+      kind: 7, content: emoji.content, tags: tags + addressTags(event, seenOn: relay) + picture, createdAt: createdAt)
   }
 
   /// A repost (NIP-18): kind 6 of a note, kind 16 of anything else, with the event itself as the content.

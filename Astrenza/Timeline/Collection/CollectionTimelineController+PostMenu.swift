@@ -14,13 +14,19 @@ extension CollectionTimelineController {
 
   /// The post the row draws; nil for a gap, a header, or a repost whose post is not stored yet.
   func drawnPost(_ id: TimelineRowID) -> HomePost? {
-    guard case .post(let post) = source.row(id)?.content else { return nil }
-    return post.drawn
+    switch source.row(id)?.content {
+    case .post(let post): post.drawn
+    case .thread(let row): row.post?.drawn
+    default: nil
+    }
   }
 
   func collectionView(
     _ collectionView: UICollectionView, contextMenuConfigurationForItemsAt indexPaths: [IndexPath], point: CGPoint
   ) -> UIContextMenuConfiguration? {
+    if let indexPath = indexPaths.first, let menu = reactionMenu(at: point, of: indexPath, in: collectionView) {
+      return menu
+    }
     guard let writer, let index = indexPaths.first?.item, ids.indices.contains(index), let post = drawnPost(ids[index])
     else { return nil }
     return UIContextMenuConfiguration(actionProvider: { _ in
@@ -44,6 +50,7 @@ extension CollectionTimelineController {
     highlightPreviewForItemAt indexPath: IndexPath
   ) -> UITargetedPreview? {
     guard let cell = collectionView.cellForItem(at: indexPath) else { return nil }
+    if let preview = chipPreview(configuration, of: cell, in: collectionView) { return preview }
     let parameters = UIPreviewParameters()
     parameters.backgroundColor = .systemBackground
     return UITargetedPreview(view: cell, parameters: parameters)

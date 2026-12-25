@@ -23,11 +23,17 @@ public struct HomeMutes {
 extension HomeTimelineSource {
   /// The mutes changed. What shows dims once it was judged; it leaves, and posts come back, at the next pull.
   public func setMutes(_ rules: MuteRules) {
-    mutes.rules = rules
+    follow(rules)
     // What loads on the profile of a person muted now, or for a hashtag, is one line each already. Only a pull ends
     // that.
     if mutesSubject { materializer.collapsesMuted = true }
     judgeHeld()
+  }
+
+  /// The rules from now on. The line of a reply to somebody follows at once, at the height it has.
+  private func follow(_ rules: MuteRules) {
+    mutes.rules = rules
+    resolved(materializer.mute(rules.people))
   }
 
   /// The timeline is about somebody else's Home or a hashtag. While they are muted, a muted post of it is one line, as
@@ -108,7 +114,7 @@ extension HomeTimelineSource {
   /// A pull to refresh: the list becomes what the mutes say now. A profile with two lists calls it for the one that is
   /// not shown; the one shown pulls (`refresh()`).
   public func pullMutes() async {
-    if let rules = mutes.atPull?(), rules.version > mutes.rules.version { mutes.rules = rules }
+    if let rules = mutes.atPull?(), rules.version > mutes.rules.version { follow(rules) }
     // It judges everything, by the newest rules: again when they changed meanwhile, since only a pull judges what is
     // hidden.
     var judged: Int

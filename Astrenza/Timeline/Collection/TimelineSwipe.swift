@@ -73,6 +73,8 @@ final class TimelineSwipe: NSObject, UIGestureRecognizerDelegate {
       list.writer != nil, let index = view.indexPathForItem(at: pan.location(in: view)),
       list.drawnPost(list.ids[index.item]) != nil
     else { return false }
+    // Not in a post's detail (docs/spec.md, "Writing").
+    if case .thread = list.source.row(list.ids[index.item])?.content { return false }
     let speed = pan.velocity(in: view)
     guard abs(speed.x) > 2 * abs(speed.y) else { return false }
     // On a pushed screen a movement to the right goes back, as everywhere in iOS.

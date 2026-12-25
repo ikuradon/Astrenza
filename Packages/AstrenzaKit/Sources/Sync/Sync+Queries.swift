@@ -144,7 +144,7 @@ extension Sync {
       return
     }
     let id = queryStreams.start(spec, stream: number)
-    let lists = storedLists(of: spec.authors + spec.recipients)
+    let lists = storedLists(of: spec.authors + spec.recipients) + storedLists(of: spec.others, legacy: false)
     let coverage = loadShapeCoverage(machine.queryRelays(spec, lists: lists))
     await feedSync(.query(.start(id, spec, lists: lists, coverage: coverage)))
   }
@@ -223,12 +223,12 @@ extension Sync {
     return coverage
   }
 
-  /// The stored kind 3 and kind 10002 of these people, for the query planner's routes.
-  func storedLists(of authors: [PublicKey]) -> [Event] {
+  /// The stored kind 3 and kind 10002 of these people, for the query planner's routes. `legacy` false: without kind 3,
+  /// which is long, for people of whom there can be many.
+  func storedLists(of authors: [PublicKey], legacy: Bool = true) -> [Event] {
     guard !authors.isEmpty else { return [] }
-    return
-      (try? store.events(
-        matching: Filter(authors: authors, kinds: [RelayLists.contactListKind, RelayLists.relayListKind]))) ?? []
+    let kinds = (legacy ? [RelayLists.contactListKind] : []) + [RelayLists.relayListKind]
+    return (try? store.events(matching: Filter(authors: authors, kinds: kinds))) ?? []
   }
 
   // MARK: - Sessions

@@ -26,16 +26,25 @@ struct OwnActivityTests {
     var activity = OwnActivity(account: me)
     let liked = reaction(200, to: [root.id, post.id])
     #expect(activity.apply([liked]) == [post.id])
-    #expect(activity.isReacted(post.id) && !activity.isReacted(root.id))
-    #expect(!activity.isReposted(post.id))
-    #expect(activity.reactions(to: post.id) == [liked.id])
+    #expect(activity.emoji(on: post.id) == [.heart] && activity.emoji(on: root.id).isEmpty)
+    #expect(activity.events(for: .repost, on: post.id).isEmpty)
+    #expect(activity.events(for: .reaction(.heart), on: post.id) == [liked.id])
   }
 
-  @Test(arguments: [("", true), ("\u{1F919}", true), (":wave:", true), ("-", false)])
-  func onlyADislikeFillsNoHeart(content: String, isHeart: Bool) {
+  /// The heart is one emoji among others: each is taken back alone.
+  @Test func everyEmojiIsAMarkOfItsOwn() throws {
+    let hug = try #require(ReactionEmoji("\u{1F917}"))
     var activity = OwnActivity(account: me)
-    activity.apply([reaction(200, content: content)])
-    #expect(activity.isReacted(post.id) == isHeart)
+    let (heart, red, other) = (
+      reaction(200), reaction(201, content: "\u{2764}\u{FE0F}"), reaction(202, content: hug.content)
+    )
+    activity.apply([other, red, heart, reaction(203, content: "-")])
+    #expect(activity.emoji(on: post.id) == [.heart, hug])
+    #expect(Set(activity.events(for: .reaction(.heart), on: post.id)) == [heart.id, red.id])
+    #expect(activity.events(for: .reaction(hug), on: post.id) == [other.id])
+    #expect(activity.lastEmoji(5) == [hug])
+    activity.apply([Fix.deletion(me, 300, of: [other.id])])
+    #expect(activity.emoji(on: post.id) == [.heart])
   }
 
   @Test(arguments: [6, 16])
@@ -43,8 +52,7 @@ struct OwnActivityTests {
     var activity = OwnActivity(account: me)
     let shared = repost(200, kind: kind)
     activity.apply([shared])
-    #expect(activity.isReposted(post.id) && !activity.isReacted(post.id))
-    #expect(activity.reposts(of: post.id) == [shared.id])
+    #expect(activity.events(for: .repost, on: post.id) == [shared.id] && activity.emoji(on: post.id).isEmpty)
   }
 
   @Test func onlyTheAccountsEventsCount() {
@@ -52,7 +60,7 @@ struct OwnActivityTests {
     let mine = reaction(200)
     let theirs = Fix.event(bob, 201, kind: 7, tags: [["e", root.id.hex]], content: "+")
     #expect(activity.apply([mine, theirs, Fix.deletion(bob, 300, of: [mine.id])]) == [post.id])
-    #expect(activity.isReacted(post.id) && !activity.isReacted(root.id))
+    #expect(activity.emoji(on: post.id) == [.heart] && activity.emoji(on: root.id).isEmpty)
   }
 
   /// A deletion takes back what it names, also when it is stored first; a reaction made again fills the heart again.
@@ -63,11 +71,10 @@ struct OwnActivityTests {
     let shared = repost(201)
     let deletion = Fix.deletion(me, 300, of: [liked.id])
     for event in deletionFirst ? [deletion, liked, shared] : [liked, shared, deletion] { activity.apply([event]) }
-    #expect(!activity.isReacted(post.id) && activity.isReposted(post.id))
-    #expect(activity.reactions(to: post.id).isEmpty)
+    #expect(activity.emoji(on: post.id).isEmpty && activity.events(for: .repost, on: post.id) == [shared.id])
     let again = reaction(400)
     activity.apply([again])
-    #expect(activity.isReacted(post.id) && activity.reactions(to: post.id) == [again.id])
+    #expect(activity.events(for: .reaction(.heart), on: post.id) == [again.id])
   }
 
   /// Another client may have reacted a second time: one deletion has to name both.
@@ -75,11 +82,11 @@ struct OwnActivityTests {
     var activity = OwnActivity(account: me)
     let both = [reaction(200), reaction(201)]
     activity.apply(both)
-    #expect(Set(activity.reactions(to: post.id)) == Set(both.map(\.id)))
+    #expect(Set(activity.events(for: .reaction(.heart), on: post.id)) == Set(both.map(\.id)))
     activity.apply([Fix.deletion(me, 300, of: [both[0].id])])
-    #expect(activity.isReacted(post.id))
+    #expect(activity.emoji(on: post.id) == [.heart])
     activity.apply([Fix.deletion(me, 301, of: [both[1].id])])
-    #expect(!activity.isReacted(post.id))
+    #expect(activity.emoji(on: post.id).isEmpty)
   }
 }
 
@@ -117,12 +124,27 @@ struct OwnActivityModelTests {
     let model = OwnActivityModel(account: me)
     let post = Fix.event(Fix.key(2), 100)
     #expect(!model.isReacted(post.id))
-    model.expect(.reacted(true), of: post.id)
+    model.expect(.reaction(.heart), true, on: post.id)
     // Another batch of the account's events meanwhile says nothing about the tap.
     model.apply([Fix.event(me, 150, kind: 6, tags: [["e", post.id.hex]])])
     #expect(model.isReacted(post.id) && model.isReposted(post.id))
-    model.settle(post.id)
+    model.settle(.reaction(.heart), on: post.id)
     #expect(!model.isReacted(post.id) && model.isReposted(post.id))
+  }
+
+  /// Two taps on one post at a time, each shown until its own end.
+  @Test func tapsOnTwoEmojiOfOnePostAreApart() throws {
+    let hug = try #require(ReactionEmoji("\u{1F917}"))
+    let model = OwnActivityModel(account: me)
+    let post = Fix.event(Fix.key(2), 100)
+    model.apply([like(post, 200)])
+    model.expect(.reaction(.heart), false, on: post.id)
+    model.expect(.reaction(hug), true, on: post.id)
+    #expect(model.emoji(on: post.id) == [hug] && !model.isReacted(post.id))
+    model.settle(.reaction(.heart), on: post.id)
+    #expect(model.emoji(on: post.id) == [.heart, hug])
+    model.settle(.reaction(hug), on: post.id)
+    #expect(model.emoji(on: post.id) == [.heart])
   }
 
   /// The profile's button follows the newest list, whichever order the lists come in.

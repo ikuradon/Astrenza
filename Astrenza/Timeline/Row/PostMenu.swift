@@ -6,7 +6,8 @@ import UIKit
 import ZapCore
 
 /// What a long press on a post offers (docs/spec.md, W10): the actions of the buttons under it, and what has no button.
-/// The lists show it as a menu of UIKit's, the post's detail and the search as one of SwiftUI's (`PostMenuButtons`).
+/// The timelines and a post's detail show it as a menu of UIKit's, the lists SwiftUI draws (`ListedPost`) as one of
+/// SwiftUI's (`PostMenuButtons`).
 @MainActor
 struct PostMenuItem {
   let title: String

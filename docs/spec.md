@@ -71,6 +71,8 @@ row without a post to show (someone who only replies, on "Posts") the last row w
 
 - Avatar, name and time on one line, then the text, media, link card and quote, then the action buttons (reply, repost,
   react, zap, share; see "Writing" and "Zaps").
+- **A reply says whom and what it answers**: above its text stand "Replying to" with the name and one line of that post,
+  in every list. A tap opens the post answered.
 - Text longer than 10 lines folds at 10 with "Read more". A tap on the text or on "Read more" opens the post's detail;
   nothing expands in the list.
 - The avatar and the name open the profile. A picture opens full screen, sharp: as the list shows it at once, then with
@@ -105,6 +107,12 @@ articles (`naddr`) are short text without a tap. A revealed content warning stay
 tap on an empty place of a post opens its detail too, which is how a picture without a text gets there, and one on an
 empty place of a quote card the quoted post's.
 
+The two lines of a reply have their place from the start and one height whatever they say. A post answered that the
+device lacks is looked for by its id, as a quoted one is, and its line says meanwhile that it loads, or why it cannot be
+shown. Of a post without words it says what it is ("Picture"), of one with a content warning only that, and a muted
+person's shows neither the words nor the name, also while the post is looked for. A repost shows the lines of the reply
+it reposts. In a quote card they are not there.
+
 The text a planet is drawn from is the public key in hexadecimal digits, in lower case: stellarid takes any text and
 says nothing about keys. The avatar is the middle of its picture, the planet and a rim of the sky around it, since moons
 and rings are lost at this size. The colour also stands while the profile is on its way, and gives way to the planet
@@ -135,16 +143,61 @@ server sends it on to is not checked as for a picture; the app sends no cookies 
 - The opened post stands out: full text, nothing folded, its media, the exact date and time, and the action buttons.
 - Above it, the posts it replies to, from the start of the conversation. With four or more, the ones furthest away
   collapse into "N earlier posts", which a tap opens.
-- Below it, the replies, oldest first, with replies to replies under the one they answer, and what it got in zaps.
-- What the device has shows at once; the relays fill in the rest. A post that cannot be found says so in its place.
+- Under it what people did with it, as chips: **each emoji with the number of people who reacted with it**, custom ones
+  as pictures (NIP-30), one's own marked, and beside them the reposts and what it got in zaps.
+  - A tap on an emoji reacts with the same one; a second tap takes back only that one.
+  - A plus opens a sheet with the emoji used last, common ones, the account's own custom ones (its emoji list, NIP-51
+    kind 10030, and the sets that names, kind 30030) and a search.
+  - A long press on a chip says who it was, and a tap on a name opens the profile. A tap on the reposts or the zaps
+    lists everybody.
+- Below it, every reply, oldest first, with replies to replies under the one they answer. Lines lead from a post to the
+  answers to it. Where the row above a reply is not the post it answers, the reply says whom and what it answers, as in
+  a list.
+- What the device has shows at once; the relays fill in the rest. The opened post does not move meanwhile, whatever
+  arrives above or below it.
+- A post that is missing between two others has a place there, with the answers to it below, and is looked for by its id.
+  When it cannot be found, its place says so.
+- A row under the replies says when relays did not answer, and asks them again on a tap. Where the app stopped at a
+  limit, it says that there may be more replies, and a tap looks for them.
 - Any post in it opens its own detail, and any author their profile.
 
 **Chosen here:** the screen opens with the opened post at the top edge and its parents above it, reachable by scrolling
-up. A parent that arrives late may move the list a little in this release; the 1 pt rule is Home's. When parents
-collapse, the two nearest stay. Replies are indented up to four levels, deeper ones no further. A deleted post keeps a
-place only when it is above the opened post or somebody answered it. A repost opens the post it reposts. Replies are
-asked from the account's own relays and from those the post's author reads, about 500 a relay and 1,000 in all. A quote
-of the post is not listed as a reply.
+up. "Replying to" on the opened post goes up to its parent. The post stays at the top edge until the reader moves the
+list, then where they left it, as long as it begins in the upper half of the screen. Further down, or out of sight, the
+row at the top edge stays, as in Home, also when the post it answers arrives and gives it another place. While the list
+runs on after a flick, nothing is added.
+
+What a reply answers is what its tags say: the marked ones, else the last one. A quote of a post is not a reply to it,
+also when an older client tagged it like one. Replies are indented up to four levels, deeper ones no further: there a
+straight line joins an answer to the post right above it. When parents collapse, the two nearest stay, and so does
+every one that was on the screen, since the reader may be at it. One alone does not collapse. A deleted post keeps a
+place only when it is above the opened post or somebody answered it. A repost opens the post it reposts. When posts
+answer each other in a circle, each shows once.
+
+Who reacted counts once for each emoji. "+", a red heart, words, and a custom emoji whose picture cannot be loaded are
+hearts; "-" is not counted. Reactions and reposts of muted people do not count, and the list of who zapped leaves them
+out. The emoji of the most people come first when the post opens; later ones go to the end and none changes its place
+under a finger, until a pull sorts them again. Up to 24 emoji show, and the account's own; "N more" lists the others. On
+mobile data a custom emoji that waits shows its name.
+
+Reactions are asked for from the relays the replies are asked from, 500 on each at most, 40 on mobile data, and new
+ones with the new replies; a "+" behind the numbers says that relays have more. What is stored shows with the post, and
+what comes later moves only what is below it, not a reply that is being read. The same relays are asked whether somebody
+took a reaction back, once for each reaction and not on mobile data. The long press names eight people and leads to the
+list of all. A read-only account sees all this, and a tap says what is missing.
+
+The search takes the English names of emoji, the names of the account's custom ones, and any emoji typed there, flags
+and skin tones too. The sets are asked from the relays of whoever made them, when the sheet opens. The app does not
+change the emoji list.
+
+Replies are asked for by the opened post, by the start of the conversation, and then by every reply found, until nothing
+new comes, or at 1,000 posts, 30 questions or 200 missing posts looked for by their id; from there the row under the
+replies goes on. The missing ones not looked for yet say that they could not be loaded. Asked are the account's own
+relays, those the authors of the opened post and of the start read, those most of the authors of the replies read, and
+the ones where the post was seen or that a link to it names. A relay that has more than it sends at once is asked for
+the rest. A relay of the last two kinds that does not answer at all is not mentioned. While the screen is open, the
+relays are asked for new replies every 30 seconds, not on mobile data. "My relays only" asks nobody else, and mobile
+data only the first two kinds.
 
 ### Profile
 
@@ -313,7 +366,7 @@ The first thing after the first release. An account opened with an npub stays re
 | --- | --- |
 | W1 | **A button on Home opens the composer**: a sheet with the text, the account's avatar, and Post. Without a text or a picture there is nothing to post. |
 | W2 | **Reply** opens it with the answered post above the text. The people of the conversation are told (`p` tags), and the reply names its root and its parent (NIP-10). |
-| W3 | **The heart reacts at once** and fills; a second tap takes the reaction back. |
+| W3 | **The heart reacts at once** and fills; a second tap takes that reaction back, not one with another emoji. Those are given in the post's detail. |
 | W4 | **Repost** asks once ("Repost"), then shows as done; a tap on it again offers to take it back. |
 | W5 | **A post of one's own can be deleted**, after a question. It leaves every list at once. |
 | W6 | **What was written shows at once** and is sent in the background, also after a relaunch, until a relay took it. A post no relay took says so, with Try again and Discard. |
@@ -365,7 +418,8 @@ The first thing after the first release. An account opened with an npub stays re
   hashtags; a longer one is refused and stays in the composer.
 - A reply tells the answered post's author, the people its text names and, up to 50 people in all, those the answered
   post named. A post its author marked as protected (NIP-70) cannot be reposted.
-- A reaction is "+".
+- The heart sends "+", and is filled by a red heart from another app too. A custom emoji is sent with its picture and the
+  set it is from.
 - Share offers the post's `nostr:` address, on read-only accounts too. The other buttons of a read-only account say that
   it needs its key or a signer.
 - Relays that want to know who is reading or writing (AUTH): the account's own relays are answered without a question,
@@ -771,8 +825,8 @@ The first thing after the first release. An account opened with an npub stays re
 - In Mentions a zap is a row like a reaction, with the amount and up to three lines of the comment; one for the person has
   no card. Zaps are listed once the server of the account's address has said which key signs its receipts. That is asked
   at a launch, at a pull and for a new profile, and kept.
-- What a post got stands beside "Replies" under it, at one height, so it moves nothing when it comes. The receipts are
-  asked as the replies are, and the server of the author's address only when there are any.
+- What a post got stands among the reactions under it, and a tap lists who zapped and how much. The receipts are asked as
+  the replies are, and the server of the author's address only when there are any.
 - Several receipts for one payment are one zap, in Mentions, in its badge and in a post's total.
 - A known limit: a receipt is the word of the address's server. Whoever has an account with the same provider can make it
   write receipts for sums that this account never got, and NIP-57 has no check against it.
@@ -961,8 +1015,9 @@ in an order made before, and one that is gone, as Settings are, leaves it.
 
 **Chosen here:** the technical words of "Relay diagnostics", such as AUTH and the numbers of event kinds, are the same in
 both languages. What the app writes into signed events for a server or a signer to read, such as what an upload is for,
-stays English. iOS shows the choice of a language on the app's page only when the iPhone has more than one language in
-its list; with another one than these two, the app speaks English.
+stays English. The search for an emoji knows the English names only, and in Japanese its field says so. iOS shows the
+choice of a language on the app's page only when the iPhone has more than one language in its list; with another one than
+these two, the app speaks English.
 
 ## After the first release
 

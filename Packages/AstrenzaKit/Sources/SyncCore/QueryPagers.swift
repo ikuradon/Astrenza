@@ -39,6 +39,9 @@ public enum QueryPartialReason: Hashable, Sendable {
   case noRelay
   /// A relay's range stopped before it completed: what it fetched is recorded, or nothing (`CoverageRecorder.claim`).
   case stopped(RelayURL, RangeStop)
+  /// A query that records no coverage ran out of pages or time on a relay after it fetched something: the relay may have
+  /// more from this second down, which another query with that `until` finds.
+  case cut(RelayURL, Int64)
   /// A relay's range completed, but an event in it was not stored: its claim was cut above that event.
   case unstored(RelayURL)
   /// The network path was down or the app in the background when it started: nothing was asked.
@@ -78,6 +81,8 @@ public struct RunningQuery: Hashable, Sendable {
   public internal(set) var reasons: [QueryPartialReason] = []
   /// Its ranges are being started: it does not end before the last one started.
   var starting = false
+  /// The relays asked beside the planned ones (`QueryPlanner.extras`): the query is complete without them.
+  var extras: Set<RelayURL> = []
 }
 
 /// One relay's range of a query.

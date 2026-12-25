@@ -1,6 +1,7 @@
 import HomeTimeline
 import NostrKit
 import Observation
+import ResolverCore
 import SyncCore
 
 /// What a post's detail draws: the order of the conversation (`PostThread`) and each note as a post (`PostRowsSource`).
@@ -11,8 +12,19 @@ public final class PostThreadSource: PostRowsSource {
   public private(set) var thread: PostThread?
   @ObservationIgnored private var read: PostThreadRead?
   @ObservationIgnored private var lookups: [EventID: PostThread.Missing] = [:]
-  /// The people drawn, the authors and those a text names: a newer profile of one changes a row.
+  /// What people did with the opened post.
+  public let reactions: PostReactionsSource
+  /// The people drawn, the authors and those a text or a reply line names: a newer profile of one changes a row.
   @ObservationIgnored private var people: Set<PublicKey> = []
+
+  /// `own`: what the account did, which shows among the reactions.
+  public init(
+    links: HomeLinkMemory? = nil, mutes: MuteRules = .none, own: OwnActivityModel? = nil,
+    pictureReady: @escaping (String, ImageUse) -> Bool = { _, _ in false }
+  ) {
+    reactions = PostReactionsSource(own: own)
+    super.init(links: links, mutes: mutes, pictureReady: pictureReady)
+  }
 
   override func prepare(_ materializer: inout HomeMaterializer) {
     // A conversation keeps the place of a muted note: what answers it stands below it.
@@ -23,18 +35,72 @@ public final class PostThreadSource: PostRowsSource {
     thread.map { ($0.parents + [$0.opened] + $0.replies).map(\.id) } ?? []
   }
 
-  /// The author of the opened post, once it is stored: who the replies are written to.
-  public var openedAuthor: PublicKey? { (read?.opened).flatMap { read?.notes[$0]?.pubkey } }
+  /// The author of a listed note that is stored.
+  public func author(of id: EventID) -> PublicKey? { read?.notes[id]?.pubkey }
 
-  /// The start of the conversation the opened post says it is in; `nil` for a post that answers none.
-  public var conversationStart: EventID? {
-    (read?.opened).flatMap { read?.notes[$0] }.flatMap(PostThread.references)?.root?.id
+  /// The author of the opened post, once it is stored: who the replies are written to.
+  public var openedAuthor: PublicKey? { (thread?.opened.id).flatMap(author) }
+
+  /// The relays the opened post says the posts it answers are on.
+  public var namedRelays: [String] {
+    guard let id = thread?.opened.id, let references = read?.notes[id]?.replyReferences else { return [] }
+    return [references.root?.relay, references.parent.relay].compactMap(\.self)
   }
 
-  /// The notes whose replies belong below the opened post: that post, stored or not, then its stored replies.
-  public var answerable: [EventID] {
+  /// What the relays are asked by.
+  public var stored: ConversationWalk.Stored? {
+    guard let read, let thread else { return nil }
+    func post(_ id: EventID) -> ConversationWalk.Post {
+      ConversationWalk.Post(id: id, author: read.notes[id]?.pubkey, createdAt: read.notes[id]?.createdAt ?? 0)
+    }
+    return ConversationWalk.Stored(
+      opened: post(thread.opened.id), start: thread.start.map(post),
+      replies: thread.replies.map { post($0.id) }, isCut: thread.isCut, missing: thread.wantedInOrder)
+  }
+
+  // MARK: The people who reacted
+
+  /// The stored profile of somebody the list of them or a menu shows; `reactions.peopleReady` counts what comes.
+  public func profile(of person: PublicKey) -> HomeProfile? { materializer.profile(person) }
+
+  public func appeared(person: PublicKey) {
+    reactions.appeared(person)
+    windowChanged()
+  }
+
+  public func disappeared(person: PublicKey) {
+    reactions.disappeared(person)
+    windowChanged()
+  }
+
+  /// Profiles read for them.
+  public func take(profiles: [Event]) {
+    guard !profiles.isEmpty else { return }
+    _ = materializer.ingest([], context: profiles)
+    reactions.peopleCame()
+    windowChanged()
+  }
+
+  /// Those of a batch the store inserted that are waited for.
+  public func takeProfiles(in batch: [Event]) {
+    take(profiles: batch.filter { $0.kind == 0 && reactions.shows($0.pubkey) })
+  }
+
+  override var otherJobs: [ResolveJob] {
     guard let thread else { return [] }
-    return [thread.opened.id] + thread.replies.map(\.id).filter { read?.notes[$0] != nil }
+    return reactions.jobs(on: thread.opened.id, profile: materializer.profile, ready: pictureReady)
+  }
+
+  override public func receive(resolved results: [ResolveResult]) {
+    if let thread { reactions.receive(results, on: thread.opened.id, profile: materializer.profile) }
+    super.receive(resolved: results)
+  }
+
+  /// What the reactions need may have changed.
+  public func take(_ read: PostReactionsRead) {
+    reactions.take(read)
+    take(profiles: read.profiles)
+    windowChanged()
   }
 
   // MARK: The store
@@ -42,13 +108,16 @@ public final class PostThreadSource: PostRowsSource {
   public func take(_ read: PostThreadRead) {
     guard read.number > self.read?.number ?? 0 else { return }
     self.read = read
-    materializer.alwaysShown = read.opened
+    materializer.alwaysShown = read.thread.opened.id
     let events = Array(read.notes.values)
     let drawn = materializer
     _ = materializer.judged(read.muted.ids, among: Set((events + read.context).map(\.id))) { drawn.post($0) }
     _ = materializer.ingest(events, context: read.context, muted: read.muted.ids)
     let posts = read.notes.keys.compactMap(materializer.post)
-    let named = posts.flatMap { $0.mentions + ($0.quotedPost?.mentions ?? []) }
+    let named = posts.flatMap { post in
+      [post, post.quotedPost, post.answered?.card.post].compactMap(\.self).flatMap(\.mentions)
+        + [post.answered?.author].compactMap(\.self)
+    }
     people = Set(read.notes.values.map(\.pubkey) + read.context.map(\.pubkey) + named)
     arrange()
     windowChanged()
@@ -57,15 +126,16 @@ public final class PostThreadSource: PostRowsSource {
   /// A batch the store inserted changes this conversation: a reply or a deletion naming a note of it, a note it waits
   /// for, or a profile of an author in it. Anything does before the first read, which the batch may be newer than.
   public func touches(_ batch: [Event]) -> Bool {
-    guard let read, let thread else { return !batch.isEmpty }
+    guard let read else { return !batch.isEmpty }
     return batch.contains { event in
-      if thread.wanted[event.id] != nil || materializer.waitsForCard(event.id) { return true }
+      if read.thread.wanted[event.id] != nil || materializer.waitsForCard(event.id) { return true }
       switch event.kind {
-      case 0, 5: return people.contains(event.pubkey)
+      case 0: return people.contains(event.pubkey)
+      case 5: return people.contains(event.pubkey) || read.authors.contains(event.pubkey)
       case 1:
         return event.tags.contains { tag in
           guard tag.name == "e", let id = tag.value.flatMap(EventID.init(hex:)) else { return false }
-          return read.notes[id] != nil || thread.wanted[id] != nil
+          return read.known.contains(id) || read.thread.wanted[id] != nil
         }
       default: return false
       }
@@ -85,9 +155,7 @@ public final class PostThreadSource: PostRowsSource {
 
   private func arrange() {
     guard let read else { return }
-    let next = PostThread(
-      opened: read.opened, notes: read.notes, deleted: Set(read.notes.keys.filter(materializer.isRemoved)),
-      lookups: lookups)
+    let next = read.thread.with(lookups: lookups)
     if next != thread { thread = next }
   }
 

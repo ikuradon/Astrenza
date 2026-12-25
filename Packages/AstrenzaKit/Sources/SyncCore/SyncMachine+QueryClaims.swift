@@ -41,13 +41,7 @@ extension SyncMachine {
     let whole = CoverageInterval(
       relay: range.relay, shape: range.pager.filter.shape, since: range.since, until: range.until)
     var claim = CoverageRecorder.claim(how, keepsTopWhenInterrupted: true)
-    guard range.plan.recordsCoverage else {
-      switch claim {
-      // Nothing to cut, but the caller must not take what the store holds for all the relay sent.
-      case .whole: return range.unstored.isEmpty ? nil : .unstored(range.relay)
-      case .fetchedTops(let stop), .nothing(let stop): return .stopped(range.relay, stop)
-      }
-    }
+    guard range.plan.recordsCoverage else { return reason(of: range, claim) }
     switch (queryMutant, claim) {
     case (.deadlineClaimsWhole, .fetchedTops(.timeLimit)), (.cutRangeClaimsWhole, .fetchedTops): claim = .whole(whole)
     default: break
@@ -76,5 +70,23 @@ extension SyncMachine {
       return .stopped(range.relay, stop)
     case .nothing(let stop): return .stopped(range.relay, stop)
     }
+  }
+
+  /// How a range that records nothing left the query.
+  private func reason(of range: QueryRange, _ claim: CoverageRecorder.Claim) -> QueryPartialReason? {
+    switch claim {
+    // Nothing to cut, but the caller must not take what the store holds for all the relay sent.
+    case .whole: range.unstored.isEmpty ? nil : .unstored(range.relay)
+    case .fetchedTops(let stop): cutSecond(of: range, stop).map { .cut(range.relay, $0) } ?? .stopped(range.relay, stop)
+    case .nothing(let stop): .stopped(range.relay, stop)
+    }
+  }
+
+  /// The second a range that ran out of pages or time has read down to, itself only in part; `nil` when it read nothing.
+  private func cutSecond(of range: QueryRange, _ stop: RangeStop) -> Int64? {
+    guard stop == .timeLimit || stop == .stalled(.pageBudget) else { return nil }
+    let bounds = range.pager.pieces.map { CoverageRecorder.provenBound(of: $0, since: range.since) ?? range.until + 1 }
+    guard let bound = bounds.max(), bound > range.since, bound <= range.until else { return nil }
+    return bound - 1
   }
 }

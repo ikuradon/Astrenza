@@ -73,6 +73,50 @@ struct HomeQuoteSourceTests {
     }
   }
 
+  /// A reply says nothing of the muted person it answers: not while their post is looked for, nor when it is not found.
+  /// Their name comes and goes with the mute.
+  @Test func aReplyToAMutedPersonDoesNotNameThem() {
+    func rules(_ people: [PublicKey], _ version: Int) -> MuteRules {
+      MuteRules(people.map { MuteItem(kind: .person, value: $0.hex) }, account: nil, at: 0, version: version)
+    }
+    let parent = Fix.event(carol, 50, content: "the post answered")
+    let reply = Fix.event(alice, 100, tags: [["e", parent.id.hex, "", "reply"], ["p", carol.hex]], content: "yes")
+    let profile = Fix.event(carol, 10, kind: 0, content: #"{"name":"Carol"}"#)
+    let source = HomeTimelineSource(authors: [alice, bob], mutes: rules([carol], 1), host: .manual())
+    let recorder = SourceBatchRecorder()
+    source.addApplyObserver { recorder.batches.append($0) }
+    var answered: HomeAnswered? {
+      guard case .post(let post)? = source.row(HomeTimelineSource.rowID(reply.id))?.content else { return nil }
+      return post.answered
+    }
+    source.start([reply], context: [profile], cut: false)
+    recorder.tick(source)
+    #expect(answered?.card.state == .loading && answered?.author == nil && answered?.name == nil)
+    source.receive(resolved: [.notes(notFound: [parent.id], failed: [])])
+    recorder.tick(source)
+    #expect(answered?.card.state == .notFound && answered?.name == nil)
+    source.setMutes(rules([], 2))
+    recorder.tick(source)
+    #expect(answered?.name == "Carol")
+    source.setMutes(rules([carol], 3))
+    recorder.tick(source)
+    #expect(answered?.author == nil && answered?.name == nil)
+    #expect(recorder.batches.allSatisfy { $0.heightChanges.isEmpty })
+  }
+
+  /// What a reply answers has two lines of its own from the start: they fill without a change of the row's height.
+  @Test func thePostAReplyAnswersArrivesWithoutAHeightChange() {
+    let parent = Fix.event(carol, 50, content: "the post answered")
+    let reply = Fix.event(alice, 100, tags: [["e", parent.id.hex, "", "reply"]], content: "yes")
+    let (source, recorder) = makeSource([reply, Fix.event(bob, 90)])
+    let before = recorder.batches.count
+    source.receive([parent])
+    recorder.tick(source)
+    let batch = since(before, recorder).first
+    #expect(batch?.updatedIDs == Set(ids([reply])) && batch?.heightChanges.isEmpty == true)
+    #expect(source.materializer.post(reply.id)?.answered?.card.post?.text == "the post answered")
+  }
+
   /// A lookup that ends without the note ("not found", then "failed" for another) keeps the small card: its line
   /// changes, its height does not.
   @Test func aNoteNotFoundOrFailedDeclaresNothing() {

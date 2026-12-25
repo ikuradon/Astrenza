@@ -1,10 +1,8 @@
 import NostrKit
 
 extension HomeMaterializer {
-  /// A note that replies to another note (NIP-10 `e` tags, marked or positional).
-  static func isReply(_ event: Event) -> Bool {
-    event.kind == 1 && ThreadReferences(tags: event.tags).isReply
-  }
+  /// A note that replies to another note, by the rule a conversation is drawn by.
+  static func isReply(_ event: Event) -> Bool { event.replyReferences != nil }
 
   /// Where `key` goes in `order` (binary search).
   func insertionIndex(_ key: HomeOrder) -> Int {
@@ -76,6 +74,7 @@ extension HomeMaterializer {
         for postID in waitingCards[id] ?? [] {
           let updated = posts[postID]?.updatingShown { post in
             if post.card?.id == id { post.card?.state = state }
+            if post.answered?.id == id { post.answered?.card.state = state }
           }
           if updated == true { changed.insert(postID) }
         }

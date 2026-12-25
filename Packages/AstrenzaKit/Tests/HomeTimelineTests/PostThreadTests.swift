@@ -25,9 +25,7 @@ struct PostThreadTests {
   static func thread(
     _ opened: Event, _ notes: [Event], deleted: Set<EventID> = [], lookups: [EventID: PostThread.Missing] = [:]
   ) -> PostThread {
-    PostThread(
-      opened: opened.id, notes: Dictionary(uniqueKeysWithValues: notes.map { ($0.id, $0) }), deleted: deleted,
-      lookups: lookups)
+    PostThread(opened: opened.id, notes: ConversationNotes(notes), deleted: deleted, lookups: lookups)
   }
 
   static func shown(_ entries: [PostThread.Entry]) -> [EventID] { entries.map(\.id) }
@@ -43,7 +41,7 @@ struct PostThreadTests {
     let sibling = Self.reply(450, to: middle, root: root)
     let thread = Self.thread(opened, [second, deeper, underFirst, first, sibling, opened, middle, root])
     #expect(Self.shown(thread.parents) == [root.id, middle.id])
-    #expect(thread.opened == PostThread.Entry(id: opened.id))
+    #expect(thread.opened.missing == nil && thread.opened.answers?.id == middle.id)
     #expect(Self.shown(thread.replies) == [first.id, underFirst.id, deeper.id, second.id])
     #expect(thread.replies.map(\.depth) == [0, 1, 2, 0])
     #expect(thread.wanted.isEmpty)
@@ -65,7 +63,7 @@ struct PostThreadTests {
     // Neither stored: one place, not two, and both are looked for.
     let alone = Self.thread(opened, [opened])
     #expect(Self.shown(alone.parents) == [gone.id])
-    #expect(Set(alone.wanted.keys) == [root.id, gone.id])
+    #expect(alone.wantedInOrder == [gone.id, root.id])
   }
 
   /// A reply in this conversation whose own parent is missing is not lost: it shows under the missing parent's place.
@@ -139,5 +137,102 @@ struct PostThreadTests {
     let thread = Self.thread(opened, notes.reversed())
     #expect(Self.shown(thread.replies) == notes.dropFirst().map(\.id))
     #expect(thread.replies.map(\.depth).max() == PostThread.depthCap)
+  }
+
+  // MARK: Gaps below a post in the middle
+
+  /// Opened in the middle, a reply to a post that is not stored names only the start. Where it names the opened post
+  /// between the two, it is below it: the missing post has a place. Where it does not, the missing post is looked for,
+  /// and shows with what answers it once it leads here.
+  @Test func aMissingReplyBelowAPostInTheMiddleIsLookedForAndHasAPlaceWhereItIsKnownToBeHere() {
+    let root = Self.note(100)
+    let opened = Self.reply(200, to: root, root: root)
+    let gone = Self.reply(300, to: opened, root: root)
+    let silent = Self.reply(400, to: gone, root: root)
+    let unknown = Self.thread(opened, [root, opened, silent])
+    #expect(unknown.replies.isEmpty)
+    #expect(unknown.wantedInOrder == [gone.id])
+    #expect(Self.shown(Self.thread(opened, [root, opened, gone, silent]).replies) == [gone.id, silent.id])
+
+    let positional = Self.note(500, [["e", root.id.hex], ["e", opened.id.hex], ["e", gone.id.hex]], by: Self.bob)
+    let known = Self.thread(opened, [root, opened, silent, positional])
+    #expect(Self.shown(known.replies) == [gone.id, silent.id, positional.id])
+    #expect(known.replies.map(\.depth) == [0, 1, 1])
+    // One that quotes the opened post in another branch does not place it here.
+    let quoting = Self.note(
+      600, [["e", root.id.hex], ["e", opened.id.hex], ["e", gone.id.hex], ["q", opened.id.hex]], by: Self.bob)
+    #expect(Self.thread(opened, [root, opened, quoting]).replies.isEmpty)
+  }
+
+  /// Other branches of the conversation are not listed, whether or not they are complete.
+  @Test func anotherBranchIsNotListed() {
+    let root = Self.note(100)
+    let opened = Self.reply(200, to: root, root: root)
+    let sibling = Self.reply(300, to: root, root: root)
+    let under = Self.reply(400, to: sibling, root: root)
+    let thread = Self.thread(opened, [root, opened, sibling, under])
+    #expect(thread.replies.isEmpty && thread.wanted.isEmpty)
+  }
+
+  // MARK: Whom a reply answers
+
+  /// The lines lead from each reply to its answers, and end at the last one. A reply says whom it answers where the row
+  /// above it is another one.
+  @Test func linesLeadToEveryAnswerAndARowSaysWhomWhereTheRowAboveIsAnotherOne() {
+    let opened = Self.note(100)
+    let first = Self.reply(200, to: opened, root: opened)
+    let below = Self.reply(300, to: first, root: opened, by: Self.alice)
+    let deeper = Self.reply(400, to: below, root: opened)
+    let second = Self.reply(500, to: first, root: opened)
+    let other = Self.reply(600, to: opened, root: opened)
+    let replies = Self.thread(opened, [opened, first, below, deeper, second, other]).replies
+    #expect(Self.shown(replies) == [first.id, below.id, deeper.id, second.id, other.id])
+    #expect(replies.map(\.saysWhom) == [false, false, false, true, false])
+    #expect(replies[3].answers == PostThread.Answered(id: first.id, author: Self.bob.publicKey))
+    #expect(replies.map(\.lines.hangs) == [true, true, false, false, false])
+    #expect(
+      replies.map(\.lines.top) == [
+        .none, .branch(continues: true), .branch(continues: false), .branch(continues: false), .none,
+      ])
+    #expect(replies.map(\.lines.passing) == [[], [], [0], [], []])
+    #expect(replies.map(\.endsBranch) == [false, false, false, true, true])
+  }
+
+  /// Past the last level the picture of a reply stands under that of the one it answers: a line joins them when they
+  /// follow each other, and the second answer to one of them says whom it answers.
+  @Test func pastTheLastLevelALineJoinsOnlyWhatFollowsWhatItAnswers() {
+    let opened = Self.note(100)
+    var chain = [opened]
+    for level in 0..<7 { chain.append(Self.reply(200 + Int64(level), to: chain[level], root: opened)) }
+    let second = Self.reply(900, to: chain[5], root: opened, by: Self.alice)
+    let replies = Self.thread(opened, chain + [second]).replies
+    #expect(Self.shown(replies) == chain.dropFirst().map(\.id) + [second.id])
+    #expect(replies.map(\.depth) == [0, 1, 2, 3, 4, 4, 4, 4])
+    #expect(replies.map(\.saysWhom) == [false, false, false, false, false, false, false, true])
+    #expect(replies[5].lines.top == .straight && replies[6].lines.top == .straight)
+    #expect(replies[7].lines.top == .none && replies[7].answers?.id == chain[5].id)
+    #expect(replies.map(\.lines.hangs) == [true, true, true, true, true, true, false, false])
+  }
+
+  /// A reply that names the opened post as the start and answers a post elsewhere is listed, and says whom it answers.
+  @Test func aReplyWhoseTagsLeadElsewhereSaysWhomItAnswers() {
+    let opened = Self.note(100)
+    let elsewhere = Self.note(50, by: Self.bob)
+    let odd = Self.reply(200, to: elsewhere, root: opened, by: Self.alice)
+    let under = Self.reply(150, to: odd, root: opened)
+    let replies = Self.thread(opened, [opened, elsewhere, odd, under]).replies
+    #expect(Self.shown(replies) == [odd.id, under.id])
+    #expect(replies.map(\.saysWhom) == [true, false])
+    #expect(replies[0].answers?.author == Self.bob.publicKey)
+  }
+
+  /// A long conversation is listed from its top, and says that it goes on.
+  @Test func aLongConversationIsCutAtItsEnd() {
+    let opened = Self.note(100)
+    let replies = (0..<30).map { Self.reply(200 + Int64($0), to: opened, root: opened) }
+    let notes = ConversationNotes(replies + [opened])
+    let cut = PostThread(opened: opened.id, notes: notes, limit: 20)
+    #expect(cut.isCut && Self.shown(cut.replies) == replies.prefix(20).map(\.id))
+    #expect(!PostThread(opened: opened.id, notes: notes, limit: 30).isCut)
   }
 }

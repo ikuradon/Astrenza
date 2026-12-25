@@ -1,0 +1,181 @@
+import HomeTimeline
+import NostrKit
+import Observation
+import ResolverCore
+
+/// What people did with the opened post: the others from the store (`PostThreadFeed.readReactions`), the account from its own
+/// marks, which show at the tap (`OwnActivityModel`).
+@MainActor @Observable
+public final class PostReactionsSource {
+  /// Without the account's own. An emoji keeps the place it was first shown at, so none moves away under a finger; a pull to
+  /// refresh puts those with the most people first again.
+  private var emoji: [ReactionEmoji] = []
+  private var people: [ReactionEmoji: [PublicKey]] = [:]
+  private var reposters: [PublicKey] = []
+  /// Who zapped it, and how much of it in satoshis, the most first.
+  public private(set) var zaps: [(person: PublicKey, satoshis: Int64)] = []
+  private var satoshis: Int64?
+  /// Relays have more than was asked for.
+  private var isCutByRelays = false
+  private var isCutByStore = false
+  /// The numbers are the least there are.
+  public var isCut: Bool { isCutByRelays || isCutByStore }
+  /// Counts the chips' pictures that became ready, and what came in of the people: their profiles and their pictures.
+  public private(set) var picturesReady = 0
+  public private(set) var peopleReady = 0
+  @ObservationIgnored private let own: OwnActivityModel?
+  @ObservationIgnored private var read: PostReactionsRead?
+  @ObservationIgnored private var sortsAgain = false
+  /// Asked for once: the cache may give a picture up again.
+  @ObservationIgnored private var delivered: Set<ResolveJob> = []
+  /// The people the open list of them shows.
+  @ObservationIgnored private var peopleOnScreen: Set<PublicKey> = []
+
+  init(own: OwnActivityModel?) { self.own = own }
+
+  /// The post the last read was of.
+  public var post: EventID? { read?.post }
+  /// The reactions and reposts it found, which somebody may have taken back.
+  public var events: Set<EventID> { read?.ids ?? [] }
+
+  private static let maximumParts = 200
+
+  // MARK: What shows
+
+  func shown(on post: EventID) -> PostThreadReactions {
+    var shown = PostThreadReactions(post: post)
+    let mine = own?.emoji(on: post) ?? []
+    var chips = emoji.compactMap { emoji -> PostThreadReactions.Chip? in
+      let isOwn = mine.contains(emoji)
+      let count = (people[emoji]?.count ?? 0) + (isOwn ? 1 : 0)
+      return count == 0 ? nil : .init(emoji: emoji, count: count, isOwn: isOwn)
+    }
+    for emoji in mine where !chips.contains(where: { $0.emoji == emoji }) {
+      chips.append(.init(emoji: emoji, count: 1, isOwn: true))
+    }
+    let most = PostThreadReactions.maximumChips
+    shown.chips = chips.prefix(most) + chips.dropFirst(most).filter(\.isOwn)
+    shown.others = chips.count - shown.chips.count
+    shown.isReposted = own?.isReposted(post) ?? false
+    shown.reposts = reposters.count + (shown.isReposted ? 1 : 0)
+    (shown.satoshis, shown.isCut, shown.picturesReady) = (satoshis, isCut, picturesReady)
+    return shown
+  }
+
+  /// Everybody who did it, the account first.
+  public func people(of part: PostReactionsPart, on post: EventID) -> [PublicKey] {
+    let me = own.map { [$0.account] } ?? []
+    switch part {
+    case .reaction(let emoji):
+      return (own?.emoji(on: post).contains(emoji) == true ? me : []) + (people[emoji] ?? [])
+    case .reposts: return (own?.isReposted(post) == true ? me : []) + reposters
+    case .zaps: return zaps.map(\.person)
+    }
+  }
+
+  /// Everything anybody did, for the list of who did it: of a flood of emoji the first.
+  public func parts(on post: EventID) -> [PostReactionsPart] {
+    let mine = (own?.emoji(on: post) ?? []).filter { !emoji.contains($0) }
+    let all = (mine + emoji).prefix(Self.maximumParts).map(PostReactionsPart.reaction) + [.reposts, .zaps]
+    return all.filter { !people(of: $0, on: post).isEmpty }
+  }
+
+  // MARK: What was read
+
+  public func take(_ read: PostReactionsRead) {
+    guard read.number > self.read?.number ?? 0 else { return }
+    self.read = read
+    let me = own?.account
+    let groups = read.reactions.groups
+    let next = Dictionary(uniqueKeysWithValues: groups.map { ($0.emoji, $0.people.filter { $0 != me }) })
+    if next != people { people = next }
+    let known = sortsAgain ? [] : emoji
+    sortsAgain = false
+    let isKnown = Set(known)
+    let order = known + groups.map(\.emoji).filter { !isKnown.contains($0) }
+    if order != emoji { emoji = order }
+    let shared = read.reactions.reposters.filter { $0 != me }
+    if shared != reposters { reposters = shared }
+    if read.isCut != isCutByStore { isCutByStore = read.isCut }
+  }
+
+  /// The profiles or the pictures of some people came.
+  func peopleCame() { peopleReady += 1 }
+
+  /// The next read puts the emoji with the most people first.
+  public func sortAgain() { sortsAgain = true }
+
+  /// How asking the relays ended.
+  public func asked(isCut: Bool) {
+    if isCut != isCutByRelays { isCutByRelays = isCut }
+  }
+
+  /// `senders`: in millisatoshis.
+  public func take(zaps senders: [PublicKey: Int64], satoshis: Int64) {
+    let sorted = senders.map { (person: $0.key, satoshis: $0.value / 1_000) }
+      .sorted { ($0.satoshis, $1.person) > ($1.satoshis, $0.person) }
+    if !zaps.elementsEqual(sorted, by: ==) { zaps = sorted }
+    if satoshis != self.satoshis { self.satoshis = satoshis }
+  }
+
+  /// A batch the store inserted brings a reaction to the post, or takes back one that was read.
+  public func touches(_ batch: [Event]) -> Bool {
+    guard let read else { return !batch.isEmpty }
+    return batch.contains { event in
+      if event.kind == 5 {
+        return event.tags.contains { tag in
+          tag.name == "e" && tag.value.flatMap(EventID.init(hex:)).map(read.ids.contains) == true
+        }
+      }
+      return PostReactions.kinds.contains(event.kind) && PostReactions.target(of: event) == read.post
+    }
+  }
+
+  // MARK: Pictures and people
+
+  func appeared(_ person: PublicKey) { peopleOnScreen.insert(person) }
+  func disappeared(_ person: PublicKey) { peopleOnScreen.remove(person) }
+
+  /// A profile of theirs is waited for.
+  func shows(_ person: PublicKey) -> Bool { peopleOnScreen.contains(person) || named.contains(person) }
+
+  /// The people the chips' menus name.
+  private var named: Set<PublicKey> {
+    guard let read else { return [] }
+    return Set(read.reactions.named + zaps.prefix(PostReactions.namedOfEach).map(\.person))
+  }
+
+  private func emojiJobs(on post: EventID) -> [ResolveJob] {
+    shown(on: post).chips.compactMap { $0.emoji.custom.map { .image($0.imageURL, .emoji) } }
+  }
+
+  /// The pictures of the emoji, those of the people the open list shows, and the profiles of these and of the people a
+  /// menu names.
+  func jobs(on post: EventID, profile: (PublicKey) -> HomeProfile?, ready: (String, ImageUse) -> Bool) -> [ResolveJob] {
+    let shown = peopleOnScreen.sorted().flatMap { profile($0)?.pictureJobs ?? [.profile($0)] }
+    let unknown = named.subtracting(peopleOnScreen).sorted().filter { profile($0) == nil }
+    return (emojiJobs(on: post) + shown + unknown.map(ResolveJob.profile)).filter { job in
+      guard case .image(let url, let use) = job else { return true }
+      return !delivered.contains(job) && HomeTimelineSource.isLoadable(url) && !ready(url, use)
+    }
+  }
+
+  func receive(_ results: [ResolveResult], on post: EventID, profile: (PublicKey) -> HomeProfile?) {
+    let emoji = Set(emojiJobs(on: post))
+    let people = Set(peopleOnScreen.flatMap { profile($0)?.pictureJobs ?? [] })
+    for case .image(let url, let use) in results {
+      let job = ResolveJob.image(url, use)
+      guard emoji.contains(job) || people.contains(job), delivered.insert(job).inserted else { continue }
+      if emoji.contains(job) { picturesReady += 1 }
+      if people.contains(job) { peopleReady += 1 }
+    }
+  }
+}
+
+extension HomeProfile {
+  /// What a row that shows only the person draws of them.
+  var pictureJobs: [ResolveJob] {
+    (picture.map { [.image($0, .avatar)] } ?? [])
+      + HomeEmojiText.used(in: name ?? "", emoji: emoji).map { .image($0.url, .emoji) }
+  }
+}

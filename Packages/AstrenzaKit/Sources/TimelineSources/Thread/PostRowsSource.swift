@@ -3,7 +3,7 @@ import NostrKit
 import Observation
 import ResolverCore
 
-/// The posts of a list SwiftUI draws (a post's detail, a search): each with its profile, its cards and what the
+/// The posts of a post's detail, or of a list SwiftUI draws (a search): each with its profile, its cards and what the
 /// resolvers brought (`HomeMaterializer`, the rules Home's rows have). It tells its own resolvers which rows are on
 /// screen. What is listed, and in which order, is its subclass's to say.
 @MainActor @Observable
@@ -17,6 +17,8 @@ public class PostRowsSource {
   @ObservationIgnored public var resolverFeed: (any HomeResolverFeed)? { didSet { windowChanged() } }
   @ObservationIgnored private var requests = HomeResolveWindow()
   @ObservationIgnored private var onScreen: Set<EventID> = []
+  /// The rows near the screen, where the list knows them.
+  @ObservationIgnored private var near: [EventID] = []
   @ObservationIgnored private var windowWaits = false
 
   /// `links`: the link pages and picture sizes the account's other lists learned (`HomeLinkMemory`).
@@ -33,6 +35,7 @@ public class PostRowsSource {
   /// Forgets every post. A row the next list shows as well may never leave the screen, so what is on it stays noted.
   func startOver() {
     var fresh = HomeMaterializer(authors: nil, rowCap: .max)
+    _ = fresh.mute(mutes.people)
     prepare(&fresh)
     if let links { _ = fresh.apply(links.known) }
     materializer = fresh
@@ -51,7 +54,10 @@ public class PostRowsSource {
   public func post(_ id: EventID) -> HomePost? { materializer.post(id) }
 
   /// The mutes changed: the caller reads or judges again, and that dims what shows.
-  public func setMutes(_ rules: MuteRules) { mutes = rules }
+  public func setMutes(_ rules: MuteRules) {
+    mutes = rules
+    if !materializer.mute(rules.people).isEmpty { windowChanged() }
+  }
 
   /// What the rules now are asked about: every note that shows.
   public var muteRequest: HomeMuteRequest {
@@ -79,7 +85,7 @@ public class PostRowsSource {
     case .load(let job): resolverFeed?.send(.tapped(job))
     case .revealPost(let id): revealed(materializer.revealPost(of: id))
     case .revealQuote(let id): revealed(materializer.revealQuote(of: id))
-    case .expandBio, .showTab, .showPins: break
+    case .expandBio, .showTab, .showPins, .conversation: break
     }
   }
 
@@ -95,6 +101,12 @@ public class PostRowsSource {
 
   public func disappeared(_ id: EventID) {
     onScreen.remove(id)
+    windowChanged()
+  }
+
+  /// The rows on screen and near it, from a list that knows them all at once.
+  func shows(_ ids: [EventID], near: [EventID]) {
+    (onScreen, self.near) = (Set(ids), near)
     windowChanged()
   }
 
@@ -136,11 +148,13 @@ public class PostRowsSource {
   private func sendWindow() {
     guard let resolverFeed else { return }
     let posts = drawn.filter(onScreen.contains).compactMap(post)
+    let ahead = near.compactMap(post)
     let jobs = requests.jobs(
-      visible: posts, ahead: [], ready: pictureReady, loadable: HomeTimelineSource.isLoadable)
+      visible: posts, ahead: ahead, ready: pictureReady, loadable: HomeTimelineSource.isLoadable)
     let again = links?.pagesToReadAgain(for: posts) ?? []
     resolverFeed.send(
-      .window(visible: jobs.visible + otherJobs + again, ahead: []), noteHints: HomeTimelineSource.noteHints(of: posts),
-      unknownPictures: HomeResolveWindow.unknownPictures(of: posts, in: jobs))
+      .window(visible: jobs.visible + otherJobs + again, ahead: jobs.ahead),
+      noteHints: HomeTimelineSource.noteHints(of: posts + ahead),
+      unknownPictures: HomeResolveWindow.unknownPictures(of: posts + ahead, in: jobs))
   }
 }

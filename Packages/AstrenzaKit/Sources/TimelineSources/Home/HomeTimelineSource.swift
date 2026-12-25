@@ -203,6 +203,7 @@ public final class HomeTimelineSource: TimelineSource {
     self.account = account
     self.profile = profile
     self.mutes = HomeMutes(rules: mutes)
+    _ = self.materializer.mute(mutes.people)
     #if DEBUG
       self.materializer.boundsFollowDeletions = mutant == .boundsFollowDeletions
       self.materializer.windowMutant = mutant?.windowMutant

@@ -124,7 +124,7 @@ extension Sync {
     let reasons = if case .partial(let reasons) = end { reasons } else { [QueryPartialReason]() }
     for reason in reasons {
       switch reason {
-      case .stopped(let relay, _): silent.insert(relay)
+      case .stopped(let relay, _), .cut(let relay, _): silent.insert(relay)
       case .mobileData: continue
       case .noRelay, .paused, .unstored: return nil
       }
