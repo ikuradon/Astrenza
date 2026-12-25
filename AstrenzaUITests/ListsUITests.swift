@@ -120,7 +120,7 @@ final class ListsUITests: XCTestCase {
     type("synthetic", into: "timelines.filter.hashtags", in: app)
     attach(app, "filter-form")
     let asText = app.switches["timelines.filter.asText"]
-    if !asText.isHittable { app.swipeDown(velocity: .slow) }
+    uncover(asText, in: app)
     asText.switches.firstMatch.tap()
     let text = app.descendants(matching: .any)["timelines.filter.text"].firstMatch
     XCTAssertTrue(text.waitForExistence(timeout: 5))
@@ -216,6 +216,13 @@ final class ListsUITests: XCTestCase {
   private func reach(_ element: XCUIElement, in app: XCUIApplication) {
     for _ in 0..<8 where !(element.exists && element.isHittable) { app.swipeUp(velocity: .slow) }
     XCTAssertTrue(element.isHittable)
+  }
+
+  /// Scrolls back to what the form's bar may cover: there it counts as hittable all the same.
+  @MainActor
+  private func uncover(_ element: XCUIElement, in app: XCUIApplication) {
+    let bar = app.navigationBars["New timeline"].frame
+    if !element.isHittable || element.frame.minY < bar.maxY { app.swipeDown(velocity: .slow) }
   }
 
   @MainActor
