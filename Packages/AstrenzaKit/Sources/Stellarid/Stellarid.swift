@@ -31,8 +31,12 @@ struct Scene {
   /// The planet's diameter in pixels, 32 to 63.
   let size: Int
   let palette: Palette
-  private let planets: [Planet]
-  private let satellites: [Satellite]
+  let mode: ColorMode
+  /// The planet, and its clouds if it has any.
+  let planets: [Planet]
+  /// Moons, or the stones of the ring.
+  let satellites: [Satellite]
+  let hasRing: Bool
   private let stars: [Star]
 
   private struct Star {
@@ -75,11 +79,13 @@ struct Scene {
     }
     self.size = Int(size)
     self.palette = palette
+    self.mode = mode
     self.planets = planets
+    hasRing = ring
   }
 
   /// As stellarid seeds itself: everything but ASCII letters, digits and "_" is "?" (a space is "_"), in capitals.
-  private static func normalized(_ text: String) -> [UInt16] {
+  static func normalized(_ text: String) -> [UInt16] {
     text.utf16.map { unit in
       switch unit {
       case 97...122: unit - 32
