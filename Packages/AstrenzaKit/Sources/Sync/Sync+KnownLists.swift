@@ -28,7 +28,7 @@ extension Sync {
       + known(of: people.suffix(TimelineSubject.followLimit), side?.result?.routes ?? [:])
   }
 
-  private func known(of people: [PublicKey], _ routes: [PublicKey: AuthorRoute]) -> [Event] {
+  func known(of people: [PublicKey], _ routes: [PublicKey: AuthorRoute]) -> [Event] {
     newestStored(of: people, kinds: [10_002])
       + newestStored(of: people.filter { routes[$0]?.source != .relayList }, kinds: [0, 3])
   }

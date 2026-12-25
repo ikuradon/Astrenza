@@ -52,7 +52,9 @@ extension Sync {
   func takeSnapshot(of subject: TimelineSubject) {
     let stored = try? store.discoverySnapshot(of: subject, account: account, bootstrap: settings.bootstrap)
     if case .success(let snapshot) = stored {
-      side?.result = snapshot.result
+      let result = withPeopleOfStoredList(snapshot.result)
+      if result.follows != snapshot.result.follows { sides.discovered[subject] = nil }
+      side?.result = result
       side?.state.discovery.finishedAt = snapshot.finishedAt
       noteList()
     }
@@ -74,8 +76,10 @@ extension Sync {
   /// and neither does one that found no follows count as an answer, but for a list: that may name nobody. With no
   /// earlier one either is what there is to show for now; it is asked for again (`askForPersonAgain`), as the next pull
   /// does.
-  func personFound(_ result: DiscoveryResult, cutShort: Bool) async {
-    guard let subject = side?.subject, subject.owner == result.account else { return }
+  func personFound(_ found: DiscoveryResult, cutShort: Bool) async {
+    guard let subject = side?.subject, subject.owner == found.account else { return }
+    // A list may have been changed since the discovery began, which then has not looked for all its people.
+    let result = withPeopleOfStoredList(found)
     let old = side?.result
     let isFirst = old?.follows.isEmpty ?? true
     noteList()
@@ -84,7 +88,7 @@ extension Sync {
     side?.state.discovery.missesFollowList = isMissing
     if isFirst || !cutShort && isAnswer { side?.peopleUnsure = isMissing || cutShort }
     guard old == nil || isAnswer && (isFirst || !cutShort) else { return }
-    if !cutShort, isAnswer {
+    if !cutShort, isAnswer, result.follows == found.follows {
       sides.discovered[subject] = now
       do {
         try store.save(DiscoverySnapshot(result: result, finishedAt: unixNow), of: subject, account: account)
@@ -92,9 +96,16 @@ extension Sync {
         note(.snapshotSaveFailed("\(error)"))
       }
     }
-    side?.result = result
     side?.state.discovery.finishedAt = unixNow
-    guard let old else { return await startSide() }
+    guard let old else {
+      side?.result = result
+      return await startSide()
+    }
+    await moveSide(from: old, to: result)
+  }
+
+  func moveSide(from old: DiscoveryResult, to result: DiscoveryResult) async {
+    side?.result = result
     guard !old.readsLike(result) else { return }
     side?.state.discovery.changes += 1
     if Set(old.homeAuthors) != Set(result.homeAuthors) { side?.state.discovery.followsChanges += 1 }
@@ -102,7 +113,7 @@ extension Sync {
   }
 
   /// What the newest version of the list says besides the people it shows.
-  private func noteList() {
+  func noteList() {
     guard case .list(let address, _) = side?.subject else { return }
     side?.state.discovery.list = (try? storedList(address)).flatMap { $0 }.flatMap(PeopleList.init(event:)).map {
       DiscoveryState.List(isEmpty: $0.people.isEmpty, hasPrivatePart: $0.hasPrivatePart)

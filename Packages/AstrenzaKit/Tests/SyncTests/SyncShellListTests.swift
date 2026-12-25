@@ -73,8 +73,9 @@ struct SyncShellListTests {
     #expect(!discovery.missesFollowList && discovery.list == .init(isEmpty: true, hasPrivatePart: false))
   }
 
-  /// The account puts somebody on its list, whose timeline is open: that reads them from now on.
-  @Test func aChangeOfAnOpenListIsTakenOverAtOnce() async throws {
+  /// The account puts somebody on its list, whose timeline is open: that reads them from now on, also while a relay that
+  /// is asked where they write says nothing.
+  @Test(arguments: [false, true]) func aChangeOfAnOpenListIsTakenOverAtOnce(isSilent: Bool) async throws {
     let (alice, bob) = (Fix.authors[0], Fix.authors[1])
     let bed = try World.make(
       notes: [Fix.own: [Self.list([alice], by: Fix.account)], Fix.relayB: Fix.notes(bob, count: 2)])
@@ -83,13 +84,31 @@ struct SyncShellListTests {
     let timeline = await bed.open(.list(own))
     #expect(await timeline.authors() == [alice.publicKey])
     let changed = Self.list([alice, bob], by: Fix.account, at: Fix.now)
+    bed.network.state.withLock { $0.relays[Fix.bootB]?.config.neverAnswer = isSilent }
     try await bed.sync.publish(changed)
     await bed.settle()
     #expect(await timeline.authors() == [alice.publicKey, bob.publicKey])
+    if isSilent { await bed.advance(by: .seconds(60)) }
     #expect(await bed.side.discovery.followsChanges == 1)
     #expect(try bed.stored(Filter(authors: [bob.publicKey], kinds: [1])).count == 2)
     #expect(try bed.store.relays(seen: changed.id).contains(Fix.relayB) == false)
     #expect(bed.network.relay(Fix.relayB)?.events.contains { $0.id == changed.id } != true, "nobody on it is told")
+  }
+
+  /// The account changes a list whose timeline is closed: it opens with those the list names now, soon after as well.
+  @Test func aChangeOfAClosedListIsThereWhenItsTimelineOpens() async throws {
+    let (alice, bob) = (Fix.authors[0], Fix.authors[1])
+    let own = EventCoordinate(kind: 30_000, pubkey: Fix.account.publicKey, identifier: "friends")
+    let bed = try World.make(
+      notes: [Fix.own: [Self.list([alice], by: Fix.account)], Fix.relayB: Fix.notes(bob, count: 2)])
+    await bed.discoverAndStart()
+    await bed.open(.list(own)).close()
+    try await bed.sync.publish(Self.list([bob], by: Fix.account, at: Fix.now))
+    await bed.advance(by: .seconds(60))
+    let timeline = await bed.open(.list(own))
+    #expect(await timeline.authors() == [bob.publicKey])
+    #expect(try bed.stored(Filter(authors: [bob.publicKey], kinds: [1])).count == 2)
+    #expect(await bed.side.plan?.follows == 1)
   }
 
   /// A change is written on the newest version alone: what another app wrote is found, and with silent relays there is

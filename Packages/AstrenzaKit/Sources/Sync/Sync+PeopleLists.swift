@@ -46,11 +46,32 @@ extension Sync {
       .max { ReplaceableKey.replaces($1, $0) }
   }
 
-  /// The account changed a list, or discarded a change of one: the timeline on it moves to the people it names now.
+  /// The account changed a list, or discarded a change of one: the timeline on it moves to the people it names now, or
+  /// opens with them. Where those new on it write is looked up behind that, since one silent relay holds that up.
   func listChanged(_ event: Event) async {
-    guard let address = PeopleList(event: event)?.address, address == sideList?.address else { return }
+    guard let address = PeopleList(event: event)?.address else { return }
+    sides.discovered = sides.discovered.filter { if case .list(address, _) = $0.key { false } else { true } }
+    guard address == sideList?.address else { return }
     side?.discoveryPending = true
+    noteList()
+    if let old = side?.result { await moveSide(from: old, to: withPeopleOfStoredList(old)) }
     await startPendingDiscovery()
+  }
+
+  /// `result` with the people the stored version of the open list names. Who is new on it is read where the store says
+  /// they write, else on the bootstrap relays, until a look-up knows more.
+  func withPeopleOfStoredList(_ result: DiscoveryResult) -> DiscoveryResult {
+    guard let address = sideList?.address, let stored = try? storedList(address), let list = PeopleList(event: stored)
+    else { return result }
+    let people = Array(list.people.suffix(TimelineSubject.followLimit))
+    guard people != result.follows else { return result }
+    let known = known(of: people.filter { result.routes[$0] == nil }, [:])
+    let routes = RouteDiscovery.routes(
+      for: people, from: RouteInputs(relayLists: known, contactLists: known, bootstrap: settings.bootstrap))
+    var result = result
+    result.follows = people
+    result.routes = routes.merging(result.routes.filter { routes[$0.key] != nil }) { $1 }
+    return result
   }
 
   var sideList: (address: EventCoordinate, hints: [RelayURL])? {

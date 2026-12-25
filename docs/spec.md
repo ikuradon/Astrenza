@@ -971,13 +971,16 @@ The first thing after the first release. An account opened with an npub stays re
 - **A change never overwrites what another app wrote.** A list is replaced as a whole, so it is changed as the follow list
   is ("Writing"): only on its newest version, asked for from the account's write relays at that moment, and not at all
   when fewer than half of them answer. Everything the app does not know in a list stays, its private part included.
-- The open timeline of a list takes a change over at once. That of a deleted list goes with it, which the question says.
+- The timeline of a list takes a change over at once, or opens with it. That of a deleted list goes with it, which the
+  question says.
 
 **Chosen here:**
 
 - A new list is a follow set. Its address is a random text nobody sees, so two lists can have the same name.
 - The people put on a list are not told: the relays they read from are not sent it. Everybody can see it all the same, and
   the screens say so.
+- Whoever is new on a list is read where this device knows that they write, else on the bootstrap relays, until it was
+  looked up.
 - The lists are asked for when a screen that shows them opens. When not every relay answered, it says that a list may be
   missing. Index relays are neither asked for lists nor sent any.
 - A list is deleted by a request to the relays (NIP-09), by its address. One that a relay goes on sending stays away here.
