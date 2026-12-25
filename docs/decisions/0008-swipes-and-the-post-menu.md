@@ -16,8 +16,8 @@ once: when the delegate returns none, nothing cancels the chip's button, and the
 
 A long press that begins on one of the buttons under a post opens that button's menu instead, and lifts the button
 alone. The collection view asks the same method for it: a view without touches of its own behind the buttons (`PostBarAnchor`)
-says which place is under the finger, and what is lifted is a snapshot of it. In a detail each button has a
-`.contextMenu` of its own.
+says which place is under the finger, and what is lifted is a snapshot of it, as it is for a chip. In the lists SwiftUI
+draws each button has a `.contextMenu` of its own.
 
 The "…" button is a plain SwiftUI button. Its tap makes the `UIMenu` and opens it with a `UIButton` that the view behind
 the buttons makes at that moment, puts at the last place and fires (`performPrimaryAction()`). That button takes no touch.

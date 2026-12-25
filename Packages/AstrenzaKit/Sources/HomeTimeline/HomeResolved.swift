@@ -305,15 +305,19 @@ extension HomeMaterializer {
     }
   }
 
+  /// What the server of the address on the stored profile of `person` said, if it was asked.
+  public func addressVerdict(of person: PublicKey) -> NIP05Verdict? { addressVerdict(of: person, on: profile(person)) }
+
+  private func addressVerdict(of person: PublicKey, on profile: HomeProfile?) -> NIP05Verdict? {
+    guard let address = profile?.nip05, let known = nip05Verdicts[person], known.address == address else { return nil }
+    return known.verdict
+  }
+
   /// What resolvers brought before the post was accepted, or before its author's profile changed. A repost's target
   /// gets them when it is filled (`HomeMaterializer.shownTarget`).
   func withKnownResults(_ post: HomePost) -> HomePost {
     var post = post
-    if let address = post.profile?.nip05, let known = nip05Verdicts[post.author], known.address == address {
-      post.resolved.nip05 = known.verdict
-    } else {
-      post.resolved.nip05 = nil
-    }
+    post.resolved.nip05 = addressVerdict(of: post.author, on: post.profile)
     if let link = post.link, let read = previews[link] {
       post.resolved.linkRead = true
       post.resolved.linkPreview = read

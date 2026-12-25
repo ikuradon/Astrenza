@@ -66,7 +66,7 @@ final class PostRowsUITests: XCTestCase {
       app.staticTexts[Self.sorts[5]].firstMatch.tap()
       let opened = app.descendants(matching: .any)["post.opened"]
       XCTAssertTrue(opened.waitForExistence(timeout: 10))
-      check(opened, zaps: true, against: &places, "the opened post, \(name)", inset: true)
+      check(opened, zaps: true, against: &places, "the opened post, \(name)")
       attach(app, "rows-\(name)-detail")
       app.terminate()
     }
@@ -80,18 +80,14 @@ final class PostRowsUITests: XCTestCase {
     XCTAssertEqual(XCTWaiter.wait(for: [said], timeout: 10), .completed, name.label)
   }
 
-  /// `inset`: the opened post's buttons begin at its own left edge, not beside an avatar.
   @MainActor
-  private func check(
-    _ post: XCUIElement, zaps: Bool, against places: inout [String: CGFloat], _ what: String, inset: Bool = false
-  ) {
+  private func check(_ post: XCUIElement, zaps: Bool, against places: inout [String: CGFloat], _ what: String) {
     XCTAssertEqual(post.buttons["row.action.zap"].exists, zaps, what)
     var found: [CGFloat] = []
     for button in ["reply", "repost", "react", "zap", "share", "more"] where button != "zap" || zaps {
       let element = post.buttons["row.action.\(button)"]
       XCTAssertTrue(element.exists, "\(what): \(button)")
       found.append(element.frame.midX)
-      if inset { continue }
       XCTAssertEqual(element.frame.midX, places[button] ?? element.frame.midX, accuracy: 0.5, "\(what): \(button)")
       places[button] = element.frame.midX
     }

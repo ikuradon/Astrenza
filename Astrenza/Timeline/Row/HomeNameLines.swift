@@ -49,6 +49,31 @@ struct HomeNameLine: View {
   }
 }
 
+/// The two lines where somebody is shown larger than beside a post and without a time: in an opened post, and in a list
+/// of people.
+struct HomePersonLines: View {
+  let person: PublicKey
+  let profile: HomeProfile?
+  /// See `HomeAvatarCircle.picturesReady`: the name draws its custom emoji.
+  let picturesReady: Int
+  let verdict: NIP05Verdict?
+  @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 2) {
+      NameAndHandle(name: name.font(.headline), handle: profile?.handle, handleFont: .subheadline)
+      HomeAddressLine(author: person, profile: profile, verdict: verdict)
+    }
+  }
+
+  private var name: Text {
+    guard let profile, let shown = profile.name else { return Text(verbatim: HomeKeyLabel.short(person)) }
+    return HomeRichText.text(
+      HomeEmojiText.runs(shown, emoji: profile.emoji), style: .headline, size: dynamicTypeSize
+    ) { ResolverDisplay.shared.image($0, .emoji) }
+  }
+}
+
 /// A name and after it, fainter, the `@name`, on one line of a post, a profile or an opened post.
 struct NameAndHandle: View {
   let name: Text

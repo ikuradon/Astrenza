@@ -1,4 +1,5 @@
 import HomeTimeline
+import NostrKit
 import TimelineSources
 import TimelineSpikeKit
 import UIKit
@@ -32,9 +33,9 @@ extension CollectionTimelineController {
     if let menu = reactionMenu(at: point, of: indexPath, in: collectionView) { return menu }
     guard let writer, ids.indices.contains(indexPath.item), let post = drawnPost(ids[indexPath.item])
     else { return nil }
-    let openNote = openNote
     // The opened post of a detail is not opened again.
-    let menu = PostMenu(post: post, writer: writer, open: isOpened(ids[indexPath.item]) ? nil : { openNote.handler($0) })
+    let open: (@MainActor (EventID) -> Void)? = isOpened(ids[indexPath.item]) ? nil : openNote.handler
+    let menu = PostMenu(post: post, writer: writer, open: open)
     // Under the finger may be one of the buttons, which has a menu of its own.
     let cell = collectionView.cellForItem(at: indexPath)
     if let cell, let bar = PostBarAnchorView.find(in: cell.contentView),

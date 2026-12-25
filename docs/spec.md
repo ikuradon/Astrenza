@@ -79,8 +79,8 @@ row without a post to show (someone who only replies, on "Posts") the last row w
 - Beside an address a small mark says whether it points to that account, or to somebody else or nobody. It never says
   "verified": the address says nothing about who somebody is. Without an answer there is no mark.
 - **The buttons stand at the same places on every post**, whoever wrote it: reply, repost, heart, zap, share and "…",
-  even steps from the text's left edge to the right one. The zap's place is empty for somebody who cannot be zapped and
-  on the account's own posts.
+  even steps from the text's left edge to the right one, and under the opened post of a detail where they are under every
+  other. The zap's place is empty for somebody who cannot be zapped and on the account's own posts.
 - **"…" opens the same menu on every post**: Relays, Translate, Copy address, Open in browser, View details, and at its
   end Mute, or Delete post on one's own. While a post is sent, a ring around "…" shows how many relays took it (see "How
   a post went out").
@@ -208,7 +208,8 @@ Reactions are asked for from the relays the replies are asked from, 500 on each 
 ones with the new replies; a "+" behind the numbers says that relays have more. What is stored shows with the post, and
 what comes later moves only what is below it, not a reply that is being read. The same relays are asked whether somebody
 took a reaction back, once for each reaction and not on mobile data. The long press names eight people and leads to the
-list of all. A read-only account sees all this, and a tap says what is missing.
+list of all, which shows each with the two name lines of a post; no server is asked about their addresses for it. A
+read-only account sees all this, and a tap says what is missing.
 
 The search takes the English names of emoji, the names of the account's custom ones, and any emoji typed there, flags
 and skin tones too. The sets are asked from the relays of whoever made them, when the sheet opens. The app does not

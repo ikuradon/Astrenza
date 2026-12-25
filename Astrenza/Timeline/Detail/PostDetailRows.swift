@@ -4,11 +4,13 @@ import SwiftUI
 import TimelineSources
 
 /// The opened post: its author over the full width, its whole text larger than a row's, its media, link card and quote,
-/// the exact date and time, and the action buttons. A content warning covers it until it is tapped.
+/// the exact date and time, and the action buttons at the places they have under every other post. A content warning
+/// covers it until it is tapped.
 struct PostDetailOpenedPost: View {
   let post: HomePost
   /// It has parents above: a line joins its avatar to theirs.
   let isReply: Bool
+  @ScaledMetric(relativeTo: .body) private var avatar = TimelineLayoutPolicy.avatarSize
 
   var body: some View {
     VStack(alignment: .leading, spacing: 12) {
@@ -25,7 +27,8 @@ struct PostDetailOpenedPost: View {
       .accessibilityIdentifier("post.date")
       VStack(spacing: 4) {
         Divider()
-        HomeActionBar(post: post, isOpened: true)
+        // A row's text, and with it the buttons, begin beside the picture.
+        HomeActionBar(post: post, isOpened: true).padding(.leading, avatar + 10)
       }
     }
     .padding(.horizontal, 16)
@@ -39,11 +42,10 @@ struct PostDetailOpenedPost: View {
   }
 }
 
-/// The avatar, the name with the `@name`, and under it the line every row has (`HomeAddressLine`).
+/// The avatar and the two name lines every row has.
 private struct PostDetailAuthor: View {
   let post: HomePost
   @Environment(\.timelineRowActions) private var actions
-  @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
   var body: some View {
     let display = ResolverDisplay.shared
@@ -57,26 +59,16 @@ private struct PostDetailAuthor: View {
       Button {
         actions.openAuthor(post.author)
       } label: {
-        VStack(alignment: .leading, spacing: 2) {
-          NameAndHandle(name: name.font(.headline), handle: post.profile?.handle, handleFont: .subheadline)
-          HomeAddressLine(author: post.author, profile: post.profile, verdict: post.resolved.nip05)
-        }
-        .lineLimit(1)
+        HomePersonLines(
+          person: post.author, profile: post.profile, picturesReady: post.resolved.picturesReady,
+          verdict: post.resolved.nip05
+        )
         .frame(maxWidth: .infinity, alignment: .leading)
         .contentShape(Rectangle())
       }
       .buttonStyle(.plain)
       .accessibilityIdentifier("post.author")
     }
-  }
-
-  private var name: Text {
-    guard let profile = post.profile, let shown = profile.name else {
-      return Text(verbatim: HomeKeyLabel.short(post.author))
-    }
-    return HomeRichText.text(
-      HomeEmojiText.runs(shown, emoji: profile.emoji), style: .headline, size: dynamicTypeSize
-    ) { ResolverDisplay.shared.image($0, .emoji) }
   }
 }
 
