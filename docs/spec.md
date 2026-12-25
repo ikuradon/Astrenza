@@ -1214,7 +1214,8 @@ page from its own site, and it suggests none.
   nothing goes over a network.
 - The numbers are kept in memory and written once a minute and when the app is left. If iOS ends the app in between,
   up to a minute is not counted, and around midnight up to a minute counts for the next day.
-- A video counts when it is left, with the network used at that moment.
+- A video counts when it is left, with the network used at that moment. What still comes of it while its last frame
+  goes back to its place in the list counts too.
 - When the last account is removed from this device, everything counted goes too.
 
 ## Tabs
