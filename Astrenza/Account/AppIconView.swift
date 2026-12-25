@@ -1,0 +1,98 @@
+import SwiftUI
+import UIKit
+
+/// The icons the home screen can show (docs/spec.md, "Icon and colour"). The raw value is the name of the Icon Composer
+/// document: `AppIcon.icon` is the app's own, the others lie in `AlternateIcons/` and are named in
+/// `Config/Signing.xcconfig` as well, without which iOS does not know them.
+enum AppIcon: String, CaseIterable {
+  case pixelPlanet = "AppIcon"
+  case stripedPlanet = "StripedPlanet"
+  case ringedLetter = "RingedLetter"
+  case comet = "Comet"
+  case sunrise = "Sunrise"
+  case speechBubble = "SpeechBubble"
+
+  /// What iOS calls it: the app's own icon has no name there.
+  var alternateName: String? { self == .pixelPlanet ? nil : rawValue }
+
+  init(alternateName: String?) {
+    self = alternateName.flatMap(AppIcon.init(rawValue:)) ?? .pixelPlanet
+  }
+
+  /// The document as Icon Composer draws it at 60 points, light and dark. An app cannot draw an icon document itself.
+  var picture: String { "AppIcons/\(rawValue)" }
+
+  var title: LocalizedStringKey {
+    switch self {
+    case .pixelPlanet: "Pixel planet"
+    case .stripedPlanet: "Striped planet"
+    case .ringedLetter: "Ringed A"
+    case .comet: "Comet"
+    case .sunrise: "Sunrise"
+    case .speechBubble: "Speech bubble"
+    }
+  }
+}
+
+/// The settings' "App icon": a tap on one makes it the app's. iOS keeps the choice, and says itself that it changed.
+struct AppIconView: View {
+  @State private var shown = AppIcon(alternateName: UIApplication.shared.alternateIconName)
+  @State private var isChanging = false
+  @State private var isRefused = false
+
+  var body: some View {
+    Form {
+      Section {
+        ForEach(AppIcon.allCases, id: \.self) { icon in
+          Button {
+            Task { await choose(icon) }
+          } label: {
+            AppIconRow(icon: icon, isShown: icon == shown)
+          }
+          .accessibilityAddTraits(icon == shown ? .isSelected : [])
+          .accessibilityIdentifier("appIcon.\(icon.rawValue)")
+        }
+        .disabled(isChanging)
+      } footer: {
+        if isRefused {
+          Text("The icon was not changed. Try again.")
+            .foregroundStyle(.red)
+            .accessibilityIdentifier("appIcon.problem")
+        }
+      }
+    }
+    .navigationTitle("App icon")
+    .navigationBarTitleDisplayMode(.inline)
+  }
+
+  private func choose(_ icon: AppIcon) async {
+    guard icon != shown else { return }
+    isChanging = true
+    do {
+      try await UIApplication.shared.setAlternateIconName(icon.alternateName)
+      isRefused = false
+    } catch {
+      isRefused = true
+    }
+    shown = AppIcon(alternateName: UIApplication.shared.alternateIconName)
+    isChanging = false
+  }
+}
+
+private struct AppIconRow: View {
+  let icon: AppIcon
+  let isShown: Bool
+
+  var body: some View {
+    HStack(spacing: 16) {
+      Image(icon.picture)
+        .accessibilityHidden(true)
+      // The colour itself: in a button, the primary style is the tint.
+      Text(icon.title).foregroundStyle(Color.primary)
+      Spacer(minLength: 0)
+      if isShown {
+        Image(systemName: "checkmark").fontWeight(.semibold).foregroundStyle(.tint).accessibilityHidden(true)
+      }
+    }
+  }
+}

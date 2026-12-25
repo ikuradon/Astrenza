@@ -1156,6 +1156,14 @@ stays English. The search for an emoji knows the English names only, and in Japa
 choice of a language on the app's page only when the iPhone has more than one language in its list; with another one than
 these two, the app speaks English.
 
+## Icon and colour
+
+- The app's icon is a ringed planet in large pixels, a relative of the planets that stand for people without a picture. It
+  is drawn for a light, a dark, a clear and a tinted home screen, and iOS picks the one that fits.
+- "App icon" in Settings shows six to choose from, each with its name: that one, a striped planet, an A with a ring, a
+  comet, a sunrise and a speech bubble with a ring. The one in use has a check, and a tap on another one changes it. iOS
+  says so itself. It is one choice for the whole app, whatever account is shown.
+
 ## After the first release
 
 In this order unless daily use says otherwise. Each starts from a short look at what the owner wants then.

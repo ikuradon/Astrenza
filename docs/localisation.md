@@ -90,6 +90,7 @@ what a good Japanese iPhone app would say there. If a sentence sounds translated
 | whoever runs a server, whoever may use it | 管理者, 利用者 | |
 | picture, video, link preview, link card | 画像, 動画, リンクのプレビュー, リンクカード | |
 | a person's picture, header image | アイコン, バナー | in the profile's fields: アイコン画像, バナー画像 |
+| app icon | アプリアイコン | 「アイコン」 alone is a person's picture |
 | content warning | 閲覧注意 | |
 | alt text | 代替テキスト, 画像の説明 | badge 「ALT」 |
 | draft | 下書き | |

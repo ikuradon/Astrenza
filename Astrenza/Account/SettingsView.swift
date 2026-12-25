@@ -43,6 +43,8 @@ struct SettingsView: View {
         NavigationLink("Tabs") { TabOrderView(order: app.tabOrder) }
           .accessibilityIdentifier("settings.tabs")
         DateFormatPicker()
+        NavigationLink("App icon") { AppIconView() }
+          .accessibilityIdentifier("settings.appIcon")
         MediaServerLink(model: model.session.mediaServer)
         if model.session.writer.canWrite {
           NavigationLink("Upload server") { PictureServerView(writer: model.session.writer) }

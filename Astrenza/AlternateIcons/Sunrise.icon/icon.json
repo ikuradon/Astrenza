@@ -1,0 +1,127 @@
+{
+  "fill-specializations": [
+    {
+      "value": {
+        "linear-gradient": [
+          "srgb:0.23137,0.20784,0.56863,1.00000",
+          "srgb:1.00000,0.63922,0.48627,1.00000"
+        ],
+        "orientation": {
+          "start": {
+            "x": 0.5,
+            "y": 0
+          },
+          "stop": {
+            "x": 0.5,
+            "y": 1
+          }
+        }
+      }
+    },
+    {
+      "appearance": "dark",
+      "value": {
+        "linear-gradient": [
+          "srgb:0.03922,0.05098,0.14118,1.00000",
+          "srgb:0.29020,0.20392,0.47059,1.00000"
+        ],
+        "orientation": {
+          "start": {
+            "x": 0.5,
+            "y": 0
+          },
+          "stop": {
+            "x": 0.5,
+            "y": 1
+          }
+        }
+      }
+    }
+  ],
+  "groups": [
+    {
+      "name": "ground",
+      "layers": [
+        {
+          "name": "3-ground",
+          "glass": true,
+          "image-name-specializations": [
+            {
+              "value": "3-ground.svg"
+            },
+            {
+              "appearance": "dark",
+              "value": "3-ground-dark.svg"
+            },
+            {
+              "appearance": "tinted",
+              "value": "3-ground-tinted.svg"
+            }
+          ]
+        }
+      ],
+      "shadow": {
+        "kind": "neutral",
+        "opacity": 0.45
+      },
+      "translucency": {
+        "enabled": false,
+        "value": 0.5
+      },
+      "specular": true,
+      "lighting": "individual"
+    },
+    {
+      "name": "sun",
+      "layers": [
+        {
+          "name": "2-sun",
+          "image-name": "2-sun.svg",
+          "glass": true
+        }
+      ],
+      "shadow": {
+        "kind": "neutral",
+        "opacity": 0.45
+      },
+      "translucency": {
+        "enabled": false,
+        "value": 0.5
+      },
+      "specular": true,
+      "lighting": "individual"
+    },
+    {
+      "name": "ring",
+      "layers": [
+        {
+          "name": "1-ring",
+          "image-name": "1-ring.svg",
+          "glass": true,
+          "opacity-specializations": [
+            {
+              "value": 0.92
+            },
+            {
+              "appearance": "tinted",
+              "value": 0.75
+            }
+          ]
+        }
+      ],
+      "shadow": {
+        "kind": "neutral",
+        "opacity": 0.45
+      },
+      "translucency": {
+        "enabled": false,
+        "value": 0.5
+      },
+      "specular": true,
+      "lighting": "individual"
+    }
+  ],
+  "supported-platforms": {
+    "squares": "shared"
+  }
+}

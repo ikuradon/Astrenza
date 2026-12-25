@@ -1,0 +1,122 @@
+{
+  "fill-specializations": [
+    {
+      "value": {
+        "linear-gradient": [
+          "srgb:0.47843,0.45490,0.94118,1.00000",
+          "srgb:0.22745,0.20392,0.65098,1.00000"
+        ],
+        "orientation": {
+          "start": {
+            "x": 0.5,
+            "y": 0
+          },
+          "stop": {
+            "x": 0.5,
+            "y": 1
+          }
+        }
+      }
+    },
+    {
+      "appearance": "dark",
+      "value": {
+        "linear-gradient": [
+          "srgb:0.12549,0.12941,0.29020,1.00000",
+          "srgb:0.04314,0.04706,0.10980,1.00000"
+        ],
+        "orientation": {
+          "start": {
+            "x": 0.5,
+            "y": 0
+          },
+          "stop": {
+            "x": 0.5,
+            "y": 1
+          }
+        }
+      }
+    }
+  ],
+  "groups": [
+    {
+      "name": "ring",
+      "layers": [
+        {
+          "name": "3-ring",
+          "glass": true,
+          "image-name-specializations": [
+            {
+              "value": "3-ring.svg"
+            },
+            {
+              "appearance": "tinted",
+              "value": "3-ring-tinted.svg"
+            }
+          ]
+        }
+      ],
+      "shadow": {
+        "kind": "neutral",
+        "opacity": 0.45
+      },
+      "translucency": {
+        "enabled": false,
+        "value": 0.5
+      },
+      "specular": true,
+      "lighting": "individual"
+    },
+    {
+      "name": "planet",
+      "layers": [
+        {
+          "name": "2-planet",
+          "glass": true,
+          "image-name-specializations": [
+            {
+              "value": "2-planet.svg"
+            },
+            {
+              "appearance": "tinted",
+              "value": "2-planet-tinted.svg"
+            }
+          ]
+        }
+      ],
+      "shadow": {
+        "kind": "neutral",
+        "opacity": 0.45
+      },
+      "translucency": {
+        "enabled": false,
+        "value": 0.5
+      },
+      "specular": true,
+      "lighting": "individual"
+    },
+    {
+      "name": "stars",
+      "layers": [
+        {
+          "name": "1-stars",
+          "image-name": "1-stars.svg",
+          "glass": false
+        }
+      ],
+      "shadow": {
+        "kind": "none",
+        "opacity": 0
+      },
+      "translucency": {
+        "enabled": false,
+        "value": 0.5
+      },
+      "specular": true,
+      "lighting": "individual"
+    }
+  ],
+  "supported-platforms": {
+    "squares": "shared"
+  }
+}

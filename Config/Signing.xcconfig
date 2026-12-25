@@ -9,4 +9,8 @@
 
 CODE_SIGN_STYLE = Automatic
 
+// The icons to choose from beside the app's own ("App icon" in the settings, `AppIcon` in AppIconView.swift). The build
+// names them to iOS in the app's Info.plist. They stand here because this is the only file of build settings.
+ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES = StripedPlanet RingedLetter Comet Sunrise SpeechBubble
+
 #include? "Local.xcconfig"

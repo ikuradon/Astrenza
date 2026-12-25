@@ -84,6 +84,8 @@ The app (`Astrenza/`) links every library above except the test and debug ones:
   settings and quiet line (`MediaServerModel`; `PictureServerView` is the one for uploads).
 - `Loading/`: what shows that something is on its way (decision 0011): the turning planet, also in a pull, and the line of
   a picture.
+- `AppIcon.icon` and `AlternateIcons/`: the app's icon and those to choose from (`Account/AppIconView.swift`,
+  decision 0011).
 - `Licences/`: the licences of the code by others in the app, as `Account/LicencesView.swift` names them: a new package
   brings its own.
 - `Messages/`: the direct messages: `MessagesModel` over `DirectMessages`' `MessageBox` (which relays are asked, what is
