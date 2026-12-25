@@ -265,9 +265,11 @@ final class VideoPlayback {
     isWaiting = player.timeControlStatus == .waitingToPlayAtSpecifiedRate
     length = item.duration.isNumeric && item.duration.seconds > 0 ? item.duration.seconds : nil
     if !isMoving, seeks == 0, player.currentTime().isNumeric { time = player.currentTime().seconds }
-    // A stream does not say that it holds sound alone: no frame comes, but it plays on.
+    // A stream does not say that it holds sound alone: no frame comes, but it plays on. One that was stopped before
+    // does not, and is known by its size: a video has one as soon as it is ready.
     let playsOn = player.timeControlStatus == .playing && time >= 0.5
-    if hasFrames ? playsOn : item.status == .readyToPlay { showsFrame() }
+    let hasNoFrame = !hasFrames || !isPlaying && item.presentationSize == .zero
+    if playsOn || hasNoFrame && item.status == .readyToPlay { showsFrame() }
     // Played to its end.
     if !isPlaying, isAtEnd { giveSoundBack() }
   }

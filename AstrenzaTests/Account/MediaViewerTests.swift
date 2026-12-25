@@ -141,6 +141,41 @@ struct MediaViewerTests {
     #expect(asked.sound.withLock { $0 } == [.heard, .over, .heard, .over])
   }
 
+  /// It names no tracks, as a stream does not, so nobody knows that no frame will come.
+  final class SoundStream: AVURLAsset, @unchecked Sendable {
+    override func loadTracks(
+      withMediaType mediaType: AVMediaType,
+      completionHandler: @escaping @Sendable ([AVAssetTrack]?, (any Error)?) -> Void
+    ) {
+      completionHandler([], nil)
+    }
+
+    /// Ten seconds of silence.
+    static func file() throws -> URL {
+      let url = URL.temporaryDirectory.appending(path: "sound-alone.wav")
+      let format = try #require(AVAudioFormat(standardFormatWithSampleRate: 8000, channels: 1))
+      let silence = try #require(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 80_000))
+      silence.frameLength = silence.frameCapacity
+      try AVAudioFile(forWriting: url, settings: format.settings).write(from: silence)
+      return url
+    }
+  }
+
+  /// Without a frame to wait for it must not stay on its way: only what is open can be played.
+  @Test func aStreamOfSoundAloneThatWasStoppedAsItOpenedCanBePlayed() async throws {
+    let file = try SoundStream.file()
+    let viewer = MediaViewerPresenter(
+      videos: VideoParts(asset: { _ in SoundStream(url: file) }, sound: { _, done in done() }))
+    viewer.open(try #require(MediaViewerItem(media: Self.media("a.m3u8"), tapped: 0)))
+    let playback = try #require(viewer.playback)
+    viewer.appLeftTheScreen()
+    await eventually { playback.phase == .open }
+    #expect(!playback.isPlaying)
+    playback.play()
+    await eventually { playback.player?.rate == 1 }
+    viewer.close()
+  }
+
   /// The file comes after its page was left: it must not start behind the list.
   @Test func aVideoClosedWhileItLoadsNeverPlays() async throws {
     let asked = Asked()
