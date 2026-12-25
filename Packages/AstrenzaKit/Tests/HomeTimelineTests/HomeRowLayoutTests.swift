@@ -260,16 +260,16 @@ struct HomeMediaLayoutTests {
     #expect(post("no media")?.rowLayout(loadable: everything).media == nil)
   }
 
-  /// `imeta alt` is kept for the badge and the viewer, at most 1,000 bytes of it, cut at a scalar; a blank one is none.
+  /// `imeta alt` is kept for the badge and the viewer, at most 6,000 bytes of it, cut at a scalar; a blank one is none.
   @Test func anAltIsKeptCutAndABlankOneIsNone() {
     #expect(post(photo, tags: [imeta(photo, alt: "a cat")]).flatMap(media)?.alt == "a cat")
     #expect(post(photo, tags: [imeta(photo, alt: "   ")]).flatMap(media)?.alt == nil)
     #expect(post(photo).flatMap(media)?.alt == nil)
-    let long = String(repeating: "あ", count: 400)
+    let long = "a" + String(repeating: "あ", count: 2_400)
     let cut = HomeMedia(url: photo, isVideo: false, alt: long).alt
-    #expect(cut?.utf8.count == 999)
+    #expect(cut?.utf8.count == 5_998)
     #expect(long.hasPrefix(cut ?? "-"))
-    #expect(HomeMedia(url: photo, isVideo: false, alt: String(repeating: "a", count: 5_000)).alt?.utf8.count == 1_000)
+    #expect(HomeMedia(url: photo, isVideo: false, alt: String(repeating: "a", count: 9_000)).alt?.utf8.count == 6_000)
   }
 
   private func materializer(_ events: [Event]) -> HomeMaterializer {

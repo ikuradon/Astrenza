@@ -555,7 +555,7 @@ Also adopted for the timeline: resolves (profiles, quotes, emoji), not only meas
         four tiles with the fourth blurred under "+N" (the items not shown); two that `dim` shows both landscape are
         stacked at their heights (each at most 3:1, cropped past it) with the tiles' gap between them, at most the cap
         height;
-      - an ALT badge on a picture with `imeta alt` (cut to 1,000 bytes) and the "+N" are overlays of a
+      - an ALT badge on a picture with `imeta alt` (cut to 6,000 bytes) and the "+N" are overlays of a
         fixed font and size nothing; under a content warning the media stay under its cover and size nothing;
     - the quote card, sized to the note it draws ("Quote cards (Content rows 4)");
   - the text folds at 10 lines with "Read more", known at the first measure; the full note opens in its detail (docs/spec.md, "A post in a list");
@@ -1809,7 +1809,7 @@ each a declared height change of the row ("Content-sized rows").
   for its life (`HomeResolved`), so a card that shows does not change and no row grows twice.
 - **Media boxes.** A post's media come from its text's media URLs and its `imeta` entries. `imeta dim` and `alt` are
   untrusted: a size is kept only when both sides are numbers from 1 to 100,000, else the item has none (zero, negative,
-  huge and non-numeric sides never trap), and `alt` is cut to 1,000 bytes. A single picture whose event states no size
+  huge and non-numeric sides never trap), and `alt` is cut to 6,000 bytes. A single picture whose event states no size
   starts in the cap box and takes its picture's size when the user's preview server says it ahead, else when the
   picture has loaded (`HomeResolved.mediaSize`, from what the resolvers announce, the first word counts): the box's
   aspect, rounded to hundredths and clamped like a `dim`, is part of the row's

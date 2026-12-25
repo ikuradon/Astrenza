@@ -75,7 +75,8 @@ public struct HomeMedia: Hashable, Sendable {
   public let blurhash: Blurhash?
 
   /// An `alt` drawn in the full-screen viewer, at most: an event's text is untrusted and may be any length.
-  public static let maximumAltBytes = 1_000
+  /// Some 2,000 letters of Japanese; the viewer scrolls it.
+  public static let maximumAltBytes = 6_000
 
   public init(
     url: String, isVideo: Bool, width: Int? = nil, height: Int? = nil, alt: String? = nil, blurhash: Blurhash? = nil
