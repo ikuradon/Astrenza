@@ -201,7 +201,7 @@ private struct ProfileButtonStyle: ButtonStyle {
       .padding(.horizontal, 14)
       .frame(height: 34)
       .foregroundStyle(isProminent ? AnyShapeStyle(.white) : AnyShapeStyle(.primary))
-      .background(isProminent ? AnyShapeStyle(.tint) : AnyShapeStyle(Color.gray.opacity(0.2)), in: .capsule)
+      .background(isProminent ? AnyShapeStyle(.accentFill) : AnyShapeStyle(Color.gray.opacity(0.2)), in: .capsule)
       .opacity(configuration.isPressed ? 0.6 : 1)
       .dynamicTypeSize(...DynamicTypeSize.xxLarge)
       .fixedSize()

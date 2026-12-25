@@ -1505,6 +1505,17 @@
         }
       }
     },
+    "App icon" : {
+      "comment" : "In the settings, and the title of its page: which icon the home screen shows",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "アプリアイコン"
+          }
+        }
+      }
+    },
     "Ask again" : {
       "localizations" : {
         "ja" : {
@@ -2083,6 +2094,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "このサーバ経由"
+          }
+        }
+      }
+    },
+    "Comet" : {
+      "comment" : "The name of an app icon",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ほうき星"
           }
         }
       }
@@ -5609,6 +5631,17 @@
         }
       }
     },
+    "Pixel planet" : {
+      "comment" : "The name of an app icon: a ringed planet in large pixels",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ドット絵の惑星"
+          }
+        }
+      }
+    },
     "Plan" : {
       "comment" : "Diagnostics: which relays are read for whom",
       "localizations" : {
@@ -6582,6 +6615,17 @@
         }
       }
     },
+    "Ringed A" : {
+      "comment" : "The name of an app icon: the letter A with a planet's ring",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "環のあるA"
+          }
+        }
+      }
+    },
     "Route sources" : {
       "localizations" : {
         "ja" : {
@@ -7105,6 +7149,17 @@
         }
       }
     },
+    "Speech bubble" : {
+      "comment" : "The name of an app icon: a speech bubble with a planet's ring",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "吹き出しの惑星"
+          }
+        }
+      }
+    },
     "stalled" : {
       "localizations" : {
         "ja" : {
@@ -7186,12 +7241,34 @@
         }
       }
     },
+    "Striped planet" : {
+      "comment" : "The name of an app icon: a planet whose stripes look like a post",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "しま模様の惑星"
+          }
+        }
+      }
+    },
     "Strong" : {
       "localizations" : {
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "強め"
+          }
+        }
+      }
+    },
+    "Sunrise" : {
+      "comment" : "The name of an app icon: the sun rises on a planet, with the planet's rings in the sky",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "日の出"
           }
         }
       }
@@ -7524,6 +7601,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "このアカウントの画像サーバのリストにある、先頭のサーバを使います。変更は、リストを作ったアプリで行ってください。%@"
+          }
+        }
+      }
+    },
+    "The icon was not changed. Try again." : {
+      "comment" : "On the page \"App icon\", when iOS refused",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "アプリアイコンを変更できませんでした。もう一度試してください。"
           }
         }
       }

@@ -39,9 +39,8 @@ final class TimelineSwipe: NSObject, UIGestureRecognizerDelegate {
 
     var color: UIColor {
       switch self {
-      case .reply: .systemBlue
+      case .reply, .open: .accent
       case .repost: .systemGreen
-      case .open: .systemIndigo
       }
     }
   }

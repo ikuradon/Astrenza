@@ -227,6 +227,7 @@ private struct MessageRelaysRow: View {
         .foregroundStyle(.secondary)
       Button("Choose relays", action: choose)
         .buttonStyle(.borderedProminent)
+        .tint(.accentFill)
         .accessibilityIdentifier("messages.chooseRelays")
     }
     .padding(.vertical, 6)
