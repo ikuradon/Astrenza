@@ -62,7 +62,7 @@ private final class RefreshPlanetView: UIView {
     // The control says itself what it does.
     accessibilityElementsHidden = true
     // Not the control's, which is clear.
-    planet.tintColor = UIColor(Color.accentColor)
+    planet.tintColor = .accent
     planet.isHidden = true
     addSubview(planet)
   }

@@ -6,7 +6,7 @@ Date: 2026-12-25.
 ## Icons
 
 - **Icon Composer documents.** `Astrenza/AppIcon.icon` is the app's icon, `Astrenza/AlternateIcons/` holds the five
-  others. Each is a few SVG layers, from which iOS 26 draws the light, dark, clear and tinted icon itself.
+  others. Each is a few SVG layers, from which iOS draws the light, dark, clear and tinted icon itself.
 - **The names stand in two places**: in `AppIcon` (`AppIconView.swift`), and for the build in
   `ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES` (`Config/Signing.xcconfig`), which puts them into the app's
   Info.plist. iOS refuses a name that is not there. `AppIconTests` compares the two.
@@ -27,6 +27,8 @@ Date: 2026-12-25.
 - **What it costs.** The documents are small, but Xcode adds three finished pictures of 1,024 pixels for each icon, once
   for iPhone and once for iPad, and no option of its compiler leaves them out. On an iPhone that is about 2.8 MB for
   each icon, 14 MB for the five to choose from.
+- **The planet stands in the app a second time**: `TurningPlanet` (decision 0011) has its cells and colours, as an app
+  cannot read them out of an icon document. A change of `AppIcon.icon/Assets/2-planet.svg` is made there too.
 
 ## Colour
 
