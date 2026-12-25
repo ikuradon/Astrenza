@@ -7682,16 +7682,6 @@
         }
       }
     },
-    "This address names no relay that can be used. Copy it again in your signer." : {
-      "localizations" : {
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "このアドレスには、使えるリレーが含まれていません。署名アプリでもう一度コピーしてください。"
-          }
-        }
-      }
-    },
     "This address takes from %@ to %@." : {
       "localizations" : {
         "en" : {
@@ -9544,6 +9534,76 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Zapは公開されます。送った人、受け取った人、金額、コメントは誰でも見られます。支払いにはウォレットアプリを使います。ウォレットは設定で接続できます。"
+          }
+        }
+      }
+    },
+    "Your signer on this iPhone does not answer. Open it and see whether it runs and whether its certificate is trusted, then try again." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このiPhoneの署名アプリから応答がありません。署名アプリを開いて、動いているか、証明書が信頼されているかを確かめてから、もう一度試してください。"
+          }
+        }
+      }
+    },
+    "Your signer did not take this address. It may have been used already or be too old. Make a new one in your signer." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "署名アプリがこのアドレスを受け付けませんでした。使用済みか、期限切れかもしれません。署名アプリで新しいアドレスを作ってください。"
+          }
+        }
+      }
+    },
+    "Your signer on this iPhone did not take the request. If Astrenza is no longer on its list, disconnect the signer in Settings and connect it again." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このiPhoneの署名アプリが依頼を受け付けませんでした。署名アプリの一覧にAstrenzaがなければ、設定で署名アプリとの接続を解除して、接続し直してください。"
+          }
+        }
+      }
+    },
+    "This address names no relay that Astrenza may use. It needs one that starts with wss://, on the internet or on this iPhone." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このアドレスには、Astrenzaで使えるリレーがありません。使えるのは、インターネット上かこのiPhoneの、wss://で始まるリレーです。"
+          }
+        }
+      }
+    },
+    "On this iPhone" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このiPhone"
+          }
+        }
+      }
+    },
+    "Your signer on this iPhone does not answer" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このiPhoneの署名アプリから応答がありません"
+          }
+        }
+      }
+    },
+    "Open it and see whether it runs. Your messages are opened once it answers." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "署名アプリを開いて、動いているか確かめてください。応答があれば、メッセージを復号します。"
           }
         }
       }
