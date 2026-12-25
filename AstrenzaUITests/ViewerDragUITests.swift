@@ -83,6 +83,23 @@ final class ViewerDragUITests: XCTestCase {
     }
   }
 
+  /// It cannot be loaded, so there is only the symbol for it.
+  @MainActor
+  func testAShortDragOnAPictureThatIsNotThereGoesBackToo() {
+    let app = launch("account-videos-mobile")
+    // Beside the button that loads the picture, which lies over the middle of both.
+    app.buttons["Video: The sun crosses the sky"].coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.3)).tap()
+    XCTAssertTrue(app.descendants(matching: .any)["media.viewer"].waitForExistence(timeout: 5))
+    app.swipeLeft()
+    let symbol = app.images["Hills"]
+    XCTAssertTrue(symbol.waitForExistence(timeout: 5))
+    waitUntil { symbol.frame.minX == 0 }
+    let whole = symbol.frame
+    drag(app, by: CGVector(dx: 10, dy: 100))
+    waitUntil { symbol.frame == whole }
+    attach(app, "viewer-symbol-after-a-short-drag")
+  }
+
   @MainActor
   func testADragSidewaysOnAVideoAloneMovesItsTime() {
     let app = launch()
@@ -118,7 +135,7 @@ final class ViewerDragUITests: XCTestCase {
     XCTAssertTrue(app.buttons["media.viewer.close"].waitForExistence(timeout: 5))
     attach(app, "viewer-dark-large")
     app.terminate()
-    app = launch(.inJapanese())
+    app = launch(in: .inJapanese())
     app.buttons["動画: The sun, alone"].tap()
     XCTAssertTrue(app.descendants(matching: .any)["media.viewer"].waitForExistence(timeout: 5))
     tapPicture(app)
@@ -129,10 +146,11 @@ final class ViewerDragUITests: XCTestCase {
 
   @MainActor
   private func launch(
-    _ app: XCUIApplication = .inEnglish(), appearance: XCUIDevice.Appearance = .light, size: String? = nil
+    _ fixture: String = "account-viewer", in app: XCUIApplication = .inEnglish(),
+    appearance: XCUIDevice.Appearance = .light, size: String? = nil
   ) -> XCUIApplication {
     XCUIDevice.shared.appearance = appearance
-    app.launchArguments += ["-AstrenzaAccountFixture", "account-viewer"]
+    app.launchArguments += ["-AstrenzaAccountFixture", fixture]
     if let size { app.launchArguments += ["-UIPreferredContentSizeCategoryName", size] }
     app.launch()
     XCTAssertTrue(boxes(app).firstMatch.waitForExistence(timeout: 10))

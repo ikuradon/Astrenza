@@ -22,10 +22,12 @@ extension ViewerStageView {
 
   /// A drag that was too short.
   func comeBack() {
-    guard let page, let shown = page.shown else { return tell(.dragging(nil)) }
+    guard let page else { return tell(.dragging(nil)) }
+    // A page without its picture went with the finger too, but as a whole.
+    let shown = page.mask == nil ? nil : page.shown
     UIView.animate(springDuration: 0.35, bounce: 0.15, options: .allowUserInteraction) {
       page.transform = .identity
-      page.cut(to: shown, radius: 0)
+      if let shown { page.cut(to: shown, radius: 0) }
       self.backdrop.alpha = 1
     } completion: { isDone in
       if isDone, !self.isHeld { page.makeWhole() }
