@@ -59,7 +59,7 @@ final class ViewerPicture: UIView {
     let picture = display.image(media.url, .media) ?? display.image(media.url, .mediaCell)
     symbol.isHidden = picture != nil
     zoom.isHidden = picture == nil
-    if let picture { zoom.show(picture, label: media.spokenLabel) }
+    if let picture { zoom.show(picture, label: media.spokenLabel) } else { zoom.letGo() }
   }
 
   private func show(_ picture: DecodedImage) {

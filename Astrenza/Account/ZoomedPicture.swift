@@ -61,6 +61,9 @@ final class PictureZoomView: UIScrollView, UIScrollViewDelegate {
     setNeedsLayout()
   }
 
+  /// Nothing took the picture's place, and it can take 64 MB.
+  func letGo() { pictureView.image = nil }
+
   func keep(_ room: UIEdgeInsets) {
     guard place.room != room else { return }
     place.room = room
