@@ -1180,9 +1180,10 @@ page from its own site, and it suggests none.
 - "How old" is told by the clock, but never by more than the newest post stored on this device allows: a clock set
   months ahead must not make every post old.
 - A day below the oldest reading place stays too, since a list opens with it.
-- The daily clean-up starts half a minute after the app came to the front, works in short steps between which the
-  timeline reads, and stops when the app is left. What is done stays done, and the rest goes on the next time. It does
-  not start while the page asks whether old posts may go.
+- The daily clean-up starts half a minute after the app came to the front, but never before Home has shown its first posts.
+  It works in short steps between which the timeline reads, waits again when another account is opened meanwhile, and
+  stops when the app is left. What is done stays done, and the rest goes on the next time. It does not start while the
+  page asks whether old posts may go.
 - A store that an earlier version made keeps its size until "Free up space" writes it anew. That takes a moment in which
   the account's screens wait, and needs room on the device; when there is too little, the page says how much.
 

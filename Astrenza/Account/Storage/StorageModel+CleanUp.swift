@@ -87,18 +87,25 @@ extension StorageModel {
   /// Once a day while the app is in front: pictures nobody looked at go, and posts older than the limit the user chose.
   /// Cancelled when the app is left: it ends between two steps, and starts anew the next time.
   func cleanUpDaily() async {
-    guard (try? await Task.sleep(for: patience)) != nil, isIdle, limits.isDue(now: now()) else { return }
+    guard (try? await Task.sleep(for: patience)) != nil, await homeHasOpened(), isIdle, limits.isDue(now: now())
+    else { return }
     await backend.pictureCache.deleteUnused()
     guard isIdle, !Task.isCancelled else { return }
     if limits.postDays > 0 {
-      work = .deletingPosts(0)
+      (work, makesWay) = (.deletingPosts(0), true)
       let isDone = await deleteOldPosts { _ in }
-      work = nil
+      (work, makesWay) = (nil, false)
       guard isDone else { return }
     }
     noteCleaned()
     // The page may be open, or be opened again with these numbers.
     if accounts != nil { await read() }
+  }
+
+  /// The first posts of the account shown are on the screen, or there are none to wait for (`HomeFirst`): a slow phone or
+  /// an account just switched to can take longer than `patience`. False: the task was cancelled first.
+  private func homeHasOpened() async -> Bool {
+    await app?.tabs?.session.homeFirst.wait() ?? !Task.isCancelled
   }
 
   /// Nothing runs, and no question is open: its answer cleans up, and would find the work begun without it.
@@ -133,6 +140,7 @@ extension StorageModel {
     let drafts = await storage.draftTargets()
     var from = Int64.min
     while !Task.isCancelled {
+      if makesWay { guard await homeHasOpened() else { return false } }
       let isShown = app?.tabs?.session.account == account
       guard let report = await step(account, storage, before: second, keeping: drafts, from: from) else { return false }
       deleted(report.evicted.count)

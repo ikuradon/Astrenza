@@ -66,6 +66,8 @@ final class StorageModel {
   @ObservationIgnored var now: () -> Date = { .now }
   /// After the app came to the front, before it cleans by itself: the timeline comes first.
   @ObservationIgnored var patience = Duration.seconds(30)
+  /// Nobody asked for the clean-up that runs, so it makes way for a Home that opens meanwhile.
+  @ObservationIgnored var makesWay = false
   @ObservationIgnored private var reads = 0
 
   init(backend: any AccountBackend) {

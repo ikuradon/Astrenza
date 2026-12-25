@@ -29,11 +29,13 @@ struct StorageModelTests {
     backend.stores = [shown: try GRDBStore(), other: try GRDBStore()]
   }
 
-  private func launched() async -> AppModel {
+  /// `opensHome`: no view shows Home's list here, so its wait for the first posts is ended.
+  private func launched(opensHome: Bool = true) async -> AppModel {
     let app = AppModel(backend: backend)
     app.storage.now = { Date(timeIntervalSince1970: TimeInterval(Self.now)) }
     app.storage.patience = .zero
     await app.launch()
+    if opensHome { app.tabs?.session.homeFirst.end() }
     return app
   }
 
@@ -88,6 +90,23 @@ struct StorageModelTests {
     await app.storage.cleanUpDaily()
     #expect(try kept(by: shown).count == 1)
     #expect(backend.storageLimits.cleanedAt != nil)
+  }
+
+  /// Its steps take the store from Home, which needs it for its first posts.
+  @Test func theDailyCleanUpWaitsForHomesFirstPosts() async throws {
+    backend.storageLimits.postDays = 30
+    let (old, new) = (note(1, daysAgo: 40), note(2, daysAgo: 2))
+    for account in [shown, other] { try add([old, new], to: account) }
+    let app = await launched(opensHome: false)
+    let session = try #require(app.tabs).session
+    // The account's own likes, and the look for follows made elsewhere.
+    await eventually { session.homeFirst.waiting.count == 2 }
+    let cleaning = Task { await app.storage.cleanUpDaily() }
+    await eventually { session.homeFirst.waiting.count == 3 }
+    for account in [shown, other] { #expect(try kept(by: account) == [old.id, new.id]) }
+    session.homeFirst.end()
+    await cleaning.value
+    for account in [shown, other] { #expect(try kept(by: account) == [new.id]) }
   }
 
   /// The daily clean-up does not begin under the question, whose answer would then do nothing.

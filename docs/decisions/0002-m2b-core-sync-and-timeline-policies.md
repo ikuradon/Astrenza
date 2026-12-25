@@ -2604,6 +2604,8 @@ for an account without a usable stored result.
   Everybody whose coverage lay above the cut starts where they did: the app never had what is below.
 - **The running sync hears of it**: `retentionFinished` raises the second above which Home and the open timeline look for
   gaps. Without that a gap row for deleted posts stood in Home until the next launch.
+- **Home comes first.** The daily clean-up waits for `HomeFirst` before it begins and before each step, so an account
+  opened meanwhile gets the store to itself for its first posts. One the user asked for does not wait: they look at it.
 - **Whose turn it is.** The account shown is cleaned by its sync, in the retention slot, and the policy is asked for in
   that slot, after the reading place was saved: a place of a moment ago could be above what is on screen now. An account
   that is not shown has no sync that pages; its store is cleaned directly, as a change of the app model, so that it is not
