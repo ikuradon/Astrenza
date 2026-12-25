@@ -33,6 +33,8 @@ struct HomeNarrowTests {
   final class Events: EventStore, Sendable {
     private let byID = Mutex<[EventID: Event]>([:])
     private let seen = Mutex<[EventID: Set<RelayURL>]>([:])
+    /// The events read from it so far.
+    let handedOut = Mutex(0)
 
     func add(_ events: [Event], from relay: RelayURL? = nil) {
       byID.withLock { for event in events { $0[event.id] = event } }
@@ -43,7 +45,9 @@ struct HomeNarrowTests {
     func relays(seen id: EventID) throws -> Set<RelayURL> { seen.withLock { $0[id] ?? [] } }
     func events(matching filter: Filter) throws -> [Event] {
       let found = byID.withLock { $0.values.filter(filter.matches) }.sorted { $0.homeOrder < $1.homeOrder }
-      return Array(found.prefix(filter.limit ?? .max))
+      let page = Array(found.prefix(filter.limit ?? .max))
+      handedOut.withLock { $0 += page.count }
+      return page
     }
   }
 

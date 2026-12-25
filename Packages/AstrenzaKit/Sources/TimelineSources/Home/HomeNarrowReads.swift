@@ -134,10 +134,14 @@ struct HomeNarrowReads {
   nonisolated(nonsending) func window(
     around cursor: HomeOrder?, marker: HomeOrder?, limit: Int64? = nil, now: Int64 = HomeStoreReads.now()
   ) async throws -> HomeStoreWindow {
+    // Nothing before `limit` shows. Without that bound a relay that sent nothing would be looked for in every event the
+    // store holds, and all other reads would wait.
+    var first = posts
+    first.since = limit
     let newest =
       cursor != nil || isNobodys
       ? nil
-      : try stored(posts, from: nil, .older, inclusive: false, limit: 1).first?.homeOrder
+      : try stored(first, from: nil, .older, inclusive: false, limit: 1).first?.homeOrder
     guard !isNobodys, let place = (cursor ?? newest).map({ min($0.createdAt, now) }) else {
       return HomeStoreWindow(read: HomeWindowRead(newest: [], tailUnloaded: false), limit: limit)
     }

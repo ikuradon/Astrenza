@@ -96,6 +96,14 @@ struct HomeHashtagTests {
     #expect(list.posts == [Self.newest - 1])
   }
 
+  /// A relay that sent nothing yet: that is known without going through all the store holds from before the timeline.
+  @Test func openingARelaysTimelineDoesNotReadWhatIsOlder() async throws {
+    let subject = TimelineSubject.filter(try #require(PostFilter(relays: [RelayURL("wss://relay.example.com")])))
+    let older = (0..<300).map { HomeNarrowTests.text(Self.newest - 100_000 - $0) }
+    let list = try await List(older, condition: nil, subject: subject, from: RelayURL("wss://other.example.com"))
+    #expect(list.posts.isEmpty && list.store.handedOut.withLock(\.self) == 0)
+  }
+
   /// Muted posts leave Home. Whoever opens the timeline of a muted hashtag came to look at it, as with its own list.
   @Test func aMutedHashtagsPostsAreOneLineEach() async throws {
     let rules = MuteRules([MuteItem(kind: .hashtag, value: "nostr")], account: nil, at: 0, version: 1)
