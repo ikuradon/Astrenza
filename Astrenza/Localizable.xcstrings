@@ -214,6 +214,7 @@
       }
     },
     "%@ not implemented" : {
+      "extractionState" : "manual",
       "shouldTranslate" : false
     },
     "%@ of %@" : {
@@ -565,6 +566,7 @@
       }
     },
     "%@%@" : {
+      "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -710,6 +712,7 @@
       }
     },
     "%lld new" : {
+      "extractionState" : "manual",
       "shouldTranslate" : false
     },
     "%lld new messages" : {
@@ -941,6 +944,7 @@
       }
     },
     "2m" : {
+      "extractionState" : "manual",
       "shouldTranslate" : false
     },
     "A background discovery could not ask every relay; its result was not used." : {
@@ -2577,6 +2581,7 @@
       }
     },
     "example.com" : {
+      "extractionState" : "manual",
       "shouldTranslate" : false
     },
     "Files, reactions and other kinds" : {
@@ -3263,6 +3268,7 @@
       }
     },
     "Load more" : {
+      "extractionState" : "manual",
       "shouldTranslate" : false
     },
     "Load more replies" : {
@@ -3758,6 +3764,7 @@
       }
     },
     "Muted quote" : {
+      "extractionState" : "manual",
       "shouldTranslate" : false
     },
     "Mutes" : {
@@ -5461,9 +5468,11 @@
       }
     },
     "probe" : {
+      "extractionState" : "manual",
       "shouldTranslate" : false
     },
     "Probe status" : {
+      "extractionState" : "manual",
       "shouldTranslate" : false
     },
     "Profile" : {
@@ -6467,9 +6476,11 @@
       }
     },
     "Show less" : {
+      "extractionState" : "manual",
       "shouldTranslate" : false
     },
     "Show more" : {
+      "extractionState" : "manual",
       "shouldTranslate" : false
     },
     "Show more posts" : {
@@ -8342,6 +8353,7 @@
       }
     },
     "This timeline implementation is part of the row-stability spike." : {
+      "extractionState" : "manual",
       "shouldTranslate" : false
     },
     "This video can't be played here." : {
