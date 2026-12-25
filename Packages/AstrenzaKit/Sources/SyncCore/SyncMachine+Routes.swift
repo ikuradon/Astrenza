@@ -22,6 +22,7 @@ extension SyncMachine {
         }
       }
     }
+    storedCoverage.takeCut(of: new.coverage)
     storedRelays.formUnion(Self.relays(new.routes, new.ownReadRelays, new.coverage))
     apply(replan(), &output)
   }

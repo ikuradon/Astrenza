@@ -149,6 +149,24 @@ public protocol CoverageStore {
   /// Withdraws a claim: cuts `since...until` from every completed interval of the account on the interval's relay
   /// whose shape may hold the same events (`FilterShape.mayShareEvents`). It only ever removes coverage.
   mutating func withdrawCompleted(_ interval: CoverageInterval, account: PublicKey) throws
+  /// What clean-ups by age took of the account's coverage on the relay; nil: nothing.
+  func cutCoverage(relay: RelayURL, account: PublicKey) throws -> CutCoverage?
+}
+
+extension CoverageStore {
+  // A store that deletes nothing for its age cuts nothing.
+  public func cutCoverage(relay: RelayURL, account: PublicKey) throws -> CutCoverage? { nil }
+}
+
+/// The coverage of people a clean-up by age cut (docs/spec.md, "Storage"). They were covered before, so what they lack
+/// after `through` is a hole, which the coverage that is left cannot tell when nothing of the older one is.
+public struct CutCoverage: Hashable, Sendable {
+  /// The newest second an event was deleted from.
+  public let through: Int64
+  /// The shapes that lost something, each with everybody in one of its kinds together.
+  public let shapes: Set<FilterShape>
+
+  public init(through: Int64, shapes: Set<FilterShape>) { (self.through, self.shapes) = (through, shapes) }
 }
 
 public typealias SyncStore = CoverageStore & EventStore

@@ -9,6 +9,10 @@ import StoreCore
 public struct CoverageSnapshot: Hashable, Sendable {
   public let kinds: [Int]
   public private(set) var ranges: [RelayURL: [PublicKey: [ClosedRange<Int64>]]] = [:]
+  /// Who was covered on a relay up to `cutThrough` or before, until a clean-up by age deleted what was there.
+  private var cutAuthors: [RelayURL: Set<PublicKey>] = [:]
+  /// The newest second a clean-up deleted from.
+  private var cutThrough = Int64.min
 
   public init(kinds: [Int]) {
     self.kinds = Array(Set(kinds)).sorted()
@@ -40,11 +44,37 @@ public struct CoverageSnapshot: Hashable, Sendable {
     }
   }
 
-  /// Nobody is covered up to this second any more.
+  /// Nobody is covered up to this second any more, and it is known who was.
   mutating func cut(through second: Int64) {
     for (relay, authors) in ranges {
+      noteCut(authors.filter { ($0.value.first?.lowerBound ?? .max) <= second }.keys, on: relay, through: second)
       ranges[relay] = authors.mapValues { ClosedRange.cutting(.min...second, from: $0) }
     }
+    cutThrough = max(cutThrough, second)
+  }
+
+  private mutating func noteCut(_ authors: some Sequence<PublicKey>, on relay: RelayURL, through second: Int64) {
+    cutAuthors[relay, default: []].formUnion(authors)
+    cutThrough = max(cutThrough, second)
+  }
+
+  /// Takes over what clean-ups cut on the relay, as the store wrote it down.
+  public mutating func takeCut(_ cut: CutCoverage, on relay: RelayURL) {
+    for shape in cut.shapes where covers(shape) { noteCut(shape.authors ?? [], on: relay, through: cut.through) }
+  }
+
+  /// Takes over what clean-ups cut in the other one.
+  public mutating func takeCut(of other: CoverageSnapshot) {
+    cutAuthors.merge(other.cutAuthors) { $0.union($1) }
+    cutThrough = max(cutThrough, other.cutThrough)
+  }
+
+  /// Since when the author has been covered on the relay: what is missing after it is a hole. A clean-up moves it to
+  /// what it left, also when it left none of the author's coverage before a hole.
+  func start(of author: PublicKey, on relay: RelayURL) -> Int64? {
+    let oldest = covered(author, on: relay).first?.lowerBound
+    guard cutAuthors[relay]?.contains(author) == true else { return oldest }
+    return min(oldest ?? .max, cutThrough + 1)
   }
 
   /// The ranges of the author completed on the relay, merged and sorted.
@@ -64,7 +94,7 @@ public struct CoverageSnapshot: Hashable, Sendable {
   }
 
   /// Reads the coverage of the relays from the store: every recorded filter shape of each relay that covers the home
-  /// kinds, and its completed intervals.
+  /// kinds, its completed intervals, and what a clean-up cut of them.
   public static func load(
     from store: some CoverageStore, account: PublicKey, relays: [RelayURL], kinds: [Int]
   ) throws -> CoverageSnapshot {
@@ -76,6 +106,7 @@ public struct CoverageSnapshot: Hashable, Sendable {
             CoverageInterval(relay: relay, shape: shape, since: range.lowerBound, until: range.upperBound))
         }
       }
+      if let cut = try store.cutCoverage(relay: relay, account: account) { snapshot.takeCut(cut, on: relay) }
     }
     return snapshot
   }

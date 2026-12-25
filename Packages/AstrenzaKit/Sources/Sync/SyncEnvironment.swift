@@ -301,6 +301,7 @@ extension CoverageSnapshot {
     do {
       let stored = try read()
       for interval in stored.intervals { snapshot.record(interval) }
+      for (relay, cut) in stored.cuts { snapshot.takeCut(cut, on: relay) }
       return (snapshot, stored.unreadable)
     } catch {
       return (snapshot, Dictionary(uniqueKeysWithValues: Set(relays).map { ($0, "\(error)") }))

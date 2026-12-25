@@ -2585,12 +2585,22 @@ for an account without a usable stored result.
   no marker stops the clean-up: nothing says what would be above it.
 - **Steps, oldest first, 500 events each** (`GRDBStore.evict`), each a transaction of its own. The store is one serial
   queue, so a step is what the timeline waits for: about 100 ms on a Mac with 200,000 events, and 270 ms with 2,000 a
-  step. What stays is a condition in SQL (`GRDBStore.mayGo`); its joins have a fixed order, because the one SQLite picks
-  walks every tag of the store. A step says up to which second it deleted, and the next starts there.
+  step. A step says up to which second it deleted, and the next starts there.
+- **What stays** is put together in each step: `GRDBStore.hold` collects what stays for itself, and the condition `mayGo`
+  climbs from a post to those that quote, repost or answer it, and on to those that do so with them, until one is new or
+  stays. A quote can be a link in the text alone, and who paid for a zap can be named only in the request inside the
+  receipt. The store has no index for either, so the first clean-up after a start of the app reads all posts and receipts
+  once for them, 2,000 events at a time, into a temporary table; later ones read what is new. An index for good would
+  be a data migration for something read once a day. The joins have a fixed order, because the one SQLite picks walks
+  every tag of the store.
 - **Coverage is cut in the same transaction.** A shape of people loses everything up to the newest deleted second, also
   when none of these people lost a post: the coverage of one person lies in many shapes with other people in each, and
   shapes cut one by one leave a hole between two of them, which shows as a gap. The stored depth of the user's own
   timelines (`TimelineDepth`) is raised to the cut there too, since their gaps start at it.
+- **Home remembers whose coverage was cut** (`CutCoverage`, in `account_settings`). An author's gaps in Home start at
+  the oldest coverage, so when a clean-up takes all of it below a hole, the coverage that is left begins after the hole
+  and the gap row would go, with the posts in it never asked for. The author's gaps start right above the cut instead.
+  Everybody whose coverage lay above the cut starts where they did: the app never had what is below.
 - **The running sync hears of it**: `retentionFinished` raises the second above which Home and the open timeline look for
   gaps. Without that a gap row for deleted posts stood in Home until the next launch.
 - **Whose turn it is.** The account shown is cleaned by its sync, in the retention slot, and the policy is asked for in

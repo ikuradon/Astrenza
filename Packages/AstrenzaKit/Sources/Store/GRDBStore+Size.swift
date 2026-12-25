@@ -107,10 +107,13 @@ extension GRDBStore {
       return estimate
     }
     if cut < policy.before { estimate.heldSince = cut }
+    try noteLinks()
     var length: Int64 = 0
     try eachSlice { slice in
-      let row = try database.read { db in
-        try Row.fetchOne(
+      // A write for the temporary tables only.
+      let row = try database.write { db in
+        try Self.hold(policy, in: db)
+        return try Row.fetchOne(
           db,
           sql: """
             SELECT COUNT(*) AS count, TOTAL(LENGTH(event.raw_json)) AS length FROM event NOT INDEXED

@@ -61,10 +61,12 @@ extension SyncMachine {
 
 extension SyncMachine {
   /// What was deleted is history, and no gap: every author's gaps start above it (`gapLowerBounds`,
-  /// `ownGapLowerBounds`), as they will when the coverage is loaded at the next launch.
+  /// `ownGapLowerBounds`), as they will when the coverage is loaded at the next launch. A hole that goes on above it is
+  /// a gap still.
   private mutating func startGaps(after through: Int64) {
+    guard through > .min else { return }
     storedCoverage.cut(through: through)
-    guard through > .min, let from = shownFrom else { return }
+    guard let from = shownFrom else { return }
     shownFrom = min(windowStart, max(from, through + 1))
   }
 }

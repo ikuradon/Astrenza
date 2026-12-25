@@ -72,6 +72,37 @@ struct SyncShellCleanUpTests {
     #expect(notes == [.retention(evicted: 6, shrunkCoverage: 6, sweptRelayRecords: 0)], "one line, not one each step")
   }
 
+  /// Somebody's posts are missing from before the newest deleted post until long after it: they were covered before, and
+  /// none of that coverage is left. What the user keeps of the hole is a gap still, also after the next launch, and
+  /// loading it brings the posts.
+  @Test func aHoleThatGoesOnAboveWhatWasDeletedStaysAGap() async throws {
+    let (store, _) = try Self.covered()
+    let (author, account) = (Fix.authors[1], Fix.account.publicKey)
+    let shape = Filter(authors: [author.publicKey], kinds: SyncConfig().kinds).shape
+    let hole = (Fix.now - 35 * Self.day)...(Fix.now - 7 * Self.day)
+    try store.withdrawCompleted(
+      CoverageInterval(relay: Fix.relayB, shape: shape, since: hole.lowerBound, until: hole.upperBound),
+      account: account)
+    let missing = author.sign(createdAt: Fix.now - 15 * Self.day, kind: 1, content: "missing")
+    let bed = try SyncWorld.make(notes: [1: [missing]], store: store)
+    await bed.discoverAndStart()
+    #expect(await bed.state.gaps == [hole])
+    _ = await Self.cleanUp(bed)
+    // The newest post deleted is 31 days old.
+    let left = (Fix.now - 31 * Self.day + 1)...hole.upperBound
+    #expect(await bed.state.gaps == [left])
+    await bed.sync.stop()
+
+    let next = try SyncWorld.make(notes: [1: [missing]], store: store)
+    await next.discoverAndStart()
+    #expect(await next.state.gaps == [left], "after the next launch")
+    let fill = Task { await next.sync.fillGap(left) }
+    guard await spin(until: { await next.state.fillingGap }) else { return }
+    await next.settle()
+    #expect(await fill.value.gaps.isEmpty)
+    #expect(try store.event(id: missing.id) != nil)
+  }
+
   /// A timeline of the user's has one start for everybody. It rises with the posts deleted below it, in the list that
   /// is open and in what the store keeps for the next time.
   @Test func aTimelineHasNoGapWhereOldPostsWereDeleted() async throws {

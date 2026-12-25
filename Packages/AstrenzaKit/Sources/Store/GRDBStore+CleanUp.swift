@@ -7,10 +7,10 @@ import StoreCore
 /// `before`, oldest first, a step at a time. It names what may go, not what stays: a profile, a list, a message, a
 /// deletion or a kind nobody thought of here is never deleted for its age.
 ///
-/// Whatever its age, everything stays from a day below the oldest reading place on, and besides (`GRDBStore.mayGo`):
-/// what the accounts wrote, what is on its way, what a draft answers or quotes, what names the accounts, what they
-/// answered, reposted, quoted, bookmarked, reacted to or zapped, what anybody pinned whose list is stored, and what a
-/// post that stays shows in its row.
+/// Whatever its age, everything stays from a day below the oldest reading place on, and besides (`GRDBStore.hold`,
+/// `GRDBStore.mayGo`): what the accounts wrote, what is on its way, what a draft answers or quotes, what names the
+/// accounts, what they answered, reposted, quoted, bookmarked, reacted to or zapped, what anybody pinned whose list is
+/// stored, and what a post that stays shows in its row.
 public struct RetentionPolicy: Hashable, Sendable {
   /// Nothing else is ever deleted for its age.
   public static let kinds = [1, 6, 7, 16, 9735]
@@ -78,10 +78,12 @@ extension GRDBStore {
   /// One step of a clean-up, in one transaction, so that one broken off leaves whole steps behind. The coverage of
   /// what was deleted goes with it: it then starts after the newest deleted event, so no stretch is claimed that the
   /// store no longer holds. So does how far down a timeline of the user's went, where everybody's gaps start there:
-  /// what was deleted is history, and no gap (`TimelineDepth`). The relay records go with the events; deletion requests
-  /// stay, also when their targets go.
+  /// what was deleted is history, and no gap (`TimelineDepth`). Whose coverage was cut is written down, since a hole
+  /// after it is still one (`noteCut`). The relay records go with the events; deletion requests stay, also when their
+  /// targets go.
   public func evict(_ policy: RetentionPolicy) throws -> RetentionReport {
-    try database.write { try Self.evict(policy, in: $0) }
+    try noteLinks()
+    return try database.write { try Self.evict(policy, in: $0) }
   }
 
   /// `evict(_:)`, then `readBack` in the same transaction: it reads the coverage as the eviction left it, before any
@@ -89,7 +91,8 @@ extension GRDBStore {
   public func evict<Value>(
     _ policy: RetentionPolicy, readingBack readBack: (TransactionCoverage) throws -> Value
   ) throws -> (RetentionReport, Value) {
-    try database.write { db in
+    try noteLinks()
+    return try database.write { db in
       let report = try Self.evict(policy, in: db)
       return (report, try readBack(TransactionCoverage(db: db)))
     }
@@ -98,6 +101,9 @@ extension GRDBStore {
   private static func evict(_ policy: RetentionPolicy, in db: Database) throws -> RetentionReport {
     var report = RetentionReport()
     guard case .at(let cut) = try cut(policy, in: db) else { return report }
+    // What came since the caller looked.
+    while try noteLinks(in: db) {}
+    try hold(policy, in: db)
     let going = try Row.fetchAll(
       db,
       sql: """
@@ -147,54 +153,6 @@ extension GRDBStore {
     return .at(min(policy.before, max(.min + RetentionPolicy.margin, oldest) - RetentionPolicy.margin))
   }
 
-  /// The condition on `event` for what may go below `:cut`: the kinds of a policy, without what stays whatever its age.
-  /// The cross joins keep SQLite to this order: by itself it goes through every tag of the store to find a few.
-  static let mayGo = """
-    event.created_at < :cut
-    AND event.kind IN (\(RetentionPolicy.kinds.map(String.init).joined(separator: ", ")))
-    AND event.pubkey NOT IN (SELECT value FROM json_each(:accounts))
-    AND event.id NOT IN (SELECT value FROM json_each(:kept))
-    AND event.id NOT IN (SELECT event_id FROM outbox)
-    AND event.id NOT IN (
-      SELECT substr(name, -64) FROM account_settings WHERE name LIKE 'draft/reply/%' OR name LIKE 'draft/quote/%')
-    -- What names the accounts: replies, mentions, reactions, reposts and zaps, those they paid too.
-    AND event.seq NOT IN (
-      SELECT event_seq FROM event_tag
-      WHERE name IN ('p', 'P') AND value IN (SELECT value FROM json_each(:accounts)))
-    -- What the accounts' own events name: posts answered, reposted, quoted, reacted to, and those on their lists.
-    AND event.id NOT IN (
-      SELECT target.value FROM event AS own CROSS JOIN event_tag AS target INDEXED BY event_tag_by_event
-        ON target.event_seq = own.seq
-      WHERE own.pubkey IN (SELECT value FROM json_each(:accounts)) AND target.name IN ('e', 'q'))
-    -- What they zapped.
-    AND event.id NOT IN (
-      SELECT target.value FROM event_tag AS payer
-        CROSS JOIN event_tag AS target INDEXED BY event_tag_by_event ON target.event_seq = payer.event_seq
-      WHERE payer.name = 'P' AND payer.value IN (SELECT value FROM json_each(:accounts)) AND target.name = 'e')
-    -- What anybody pinned.
-    AND event.id NOT IN (
-      SELECT target.value FROM event AS pins CROSS JOIN event_tag AS target INDEXED BY event_tag_by_event
-        ON target.event_seq = pins.seq
-      WHERE pins.kind = 10001 AND target.name = 'e')
-    -- What a post that stays reposts, quotes or answers: its row shows it.
-    AND NOT EXISTS (
-      SELECT 1 FROM event_tag AS reference INDEXED BY event_tag_by_value
-        CROSS JOIN event AS later ON later.seq = reference.event_seq
-      WHERE reference.name IN ('e', 'q') AND reference.value = event.id
-        AND later.kind IN (1, 6, 16)
-        AND (later.created_at >= :cut OR later.id IN (SELECT value FROM json_each(:kept))))
-    """
-
-  static func arguments(
-    _ policy: RetentionPolicy, cut: Int64, _ others: [String: any DatabaseValueConvertible]
-  ) -> StatementArguments {
-    var values = others
-    values["cut"] = cut
-    values["accounts"] = json(policy.accounts.map(\.hex))
-    values["kept"] = json(policy.keptEvents.map(\.hex))
-    return StatementArguments(values)
-  }
-
   /// Cuts the coverage of what goes, counting the entries that changed. A shape of people loses everything up to the
   /// newest deleted second, also when nothing of these people went: the coverage of one person lies in many shapes, each
   /// of other people together, and cut one by one they would leave a hole between two of them, which is a false gap. Any
@@ -202,6 +160,8 @@ extension GRDBStore {
   /// matched everything: the pass cannot tell, and coverage must never claim an evicted event.
   private static func shrinkCoverage(through: Int64, _ report: inout RetentionReport, in db: Database) throws {
     var newestEvicted: [String: Int64?] = [:]
+    var people: [String: FilterShape] = [:]
+    var cut: [String: [String: [FilterShape]]] = [:]
     let keys = try Row.fetchAll(
       db, sql: "SELECT DISTINCT account, relay, shape FROM coverage WHERE since <= ?", arguments: [through]
     ).map { row in CoverageKey(account: row["account"], relay: row["relay"], shape: row["shape"]) }
@@ -214,8 +174,10 @@ extension GRDBStore {
         if shape == nil { report.undecodableShapes.append(key.shape) }
         newest = try shape.map { try newestGone(of: $0, through: through, in: db) } ?? through
         newestEvicted[key.shape] = newest
+        if let shape, isOfPeople(shape) { people[key.shape] = shape }
       }
       guard let newest else { continue }
+      if let shape = people[key.shape] { cut[key.account, default: [:]][key.relay, default: []].append(shape) }
       let ranges = try Self.ranges(key, in: db)
       let kept = ranges.compactMap { range in
         range.upperBound <= newest ? nil : Swift.max(range.lowerBound, newest + 1)...range.upperBound
@@ -225,12 +187,17 @@ extension GRDBStore {
       report.shrunkCoverage += 1
     }
     report.undecodableShapes.sort()
+    try noteCut(cut, through: through, in: db)
+  }
+
+  private static func isOfPeople(_ shape: FilterShape) -> Bool {
+    shape.authors != nil && shape.ids == nil && shape.tagValues.isEmpty
   }
 
   /// The newest second the shape may not claim any more; nil: it lost nothing.
   private static func newestGone(of shape: FilterShape, through: Int64, in db: Database) throws -> Int64? {
     if let kinds = shape.kinds, Set(kinds).isDisjoint(with: RetentionPolicy.kinds) { return nil }
-    if shape.authors != nil, shape.ids == nil, shape.tagValues.isEmpty { return through }
+    if isOfPeople(shape) { return through }
     guard let condition = try? FilterSQL(shape.filter) else { return through }
     return try Int64.fetchOne(
       db,

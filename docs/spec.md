@@ -1159,13 +1159,14 @@ page from its own site, and it suggests none.
   it goes on once a day, for every account on the device.
 - Never deleted for their age: messages, profiles, lists of any kind, drafts, and what is not sent yet.
 - These stay however old they are: what the account wrote, answered, reposted, quoted, reacted to, zapped, bookmarked or
-  pinned; what names the account; what somebody else pinned; what a draft answers or quotes; what a post that stays
-  shows in it; and what a screen shows that is open.
+  pinned; what names the account; what somebody else pinned; what a draft answers or quotes; and what a screen shows
+  that is open. With every post that stays, whatever keeps it, stays what it shows: the post it quotes, reposts or
+  answers, and what that one shows.
 - **Nothing goes from where the user stopped reading on**, in Home or in any timeline of theirs: the place stays, and so
   does everything newer. A timeline that is open keeps what it reaches in the same way. When it is not known where the
   user stopped, no post of the account is deleted. The page says for each account since when posts stay for that reason.
-- What was deleted leaves no gap behind. Further down than what is left, a timeline loads older posts from the relays
-  again, as it does today.
+- What was deleted leaves no gap behind. A gap that was there before and goes on above it stays, for its part above.
+  Further down than what is left, a timeline loads older posts from the relays again, as it does today.
 - "Free up space" does all of it now and makes the files smaller.
 
 **Chosen here:**
