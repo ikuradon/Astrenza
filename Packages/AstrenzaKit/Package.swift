@@ -1,4 +1,4 @@
-// swift-tools-version: 6.2
+// swift-tools-version: 6.4
 
 import PackageDescription
 
@@ -379,7 +379,7 @@ var targets: [Target] = [
 #endif
 
 // A warning fails the build of every target here, tests included, with `ASTRENZA_WARNINGS_AS_ERRORS=1` (`make
-// test-package` and the Linux job), as it does in the app target. Not always: Xcode 26 builds this package as the app's
+// test-package` and the Linux job), as it does in the app target. Not always: Xcode 27 builds this package as the app's
 // dependency with `-suppress-warnings`, which conflicts with it. Never the package's own dependencies.
 if Context.environment["ASTRENZA_WARNINGS_AS_ERRORS"] == "1" {
   let warningsAsErrors: [SwiftSetting] = [.treatAllWarnings(as: .error)]
@@ -391,8 +391,8 @@ if Context.environment["ASTRENZA_WARNINGS_AS_ERRORS"] == "1" {
 let package = Package(
   name: "AstrenzaKit",
   platforms: [
-    .iOS(.v26),
-    .macOS(.v26),
+    .iOS(.v27),
+    .macOS(.v27),
   ],
   products: products,
   dependencies: dependencies,

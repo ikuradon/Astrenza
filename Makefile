@@ -1,11 +1,11 @@
 # Developer and CI entry points. CI calls these targets so local and CI commands stay identical.
 #
 # Override the simulator destination when your machine or CI runner differs:
-#   make test DESTINATION='platform=iOS Simulator,name=iPhone 17,OS=26.5'
+#   make test DESTINATION='platform=iOS Simulator,name=iPhone 17,OS=27.3'
 
 PROJECT      ?= Astrenza.xcodeproj
 SCHEME       ?= Astrenza
-DESTINATION  ?= platform=iOS Simulator,name=iPhone 17,OS=26.5
+DESTINATION  ?= platform=iOS Simulator,name=iPhone 17,OS=27.3
 DERIVED_DATA ?= DerivedData
 PACKAGE_DIR  ?= Packages/AstrenzaKit
 SWIFT_FORMAT ?= xcrun swift-format
@@ -146,13 +146,13 @@ test-timeline:
 	$(call APP_TESTS,$(TIMELINE_SUITES),)
 
 # The app tests on the iOS version and iPhone model CI tests on, to reproduce locally a failure that only CI's text
-# layout shows. CI takes the first iPhone on the newest iOS 26 runtime of its runner image
-# (.github/scripts/pick-simulator.sh); the model and version here are what it picked. This uses an existing simulator
+# layout shows. CI takes the iPhone 17 on the newest iOS 27 runtime of its runner image that has one
+# (.github/scripts/pick-simulator.sh); the model and version here are what it picks. This uses an existing simulator
 # of that model and version and fails, printing the command that creates one, when there is none: a device created on
 # every run would pile up. Without TEST_ONLY it runs AstrenzaTests.
 #   make test-app-ci-runtime TEST_ONLY=AstrenzaTests/HomeWorkloadTests
-CI_SIMULATOR_MODEL ?= iPhone 17 Pro
-CI_SIMULATOR_OS    ?= 26.5
+CI_SIMULATOR_MODEL ?= iPhone 17
+CI_SIMULATOR_OS    ?= 27.2
 CI_DESTINATION = $(shell python3 scripts/ci_simulator.py '$(CI_SIMULATOR_MODEL)' '$(CI_SIMULATOR_OS)')
 
 .PHONY: test-app-ci-runtime

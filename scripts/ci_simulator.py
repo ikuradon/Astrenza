@@ -1,9 +1,9 @@
 """Prints the xcodebuild destination of an existing simulator of the model and iOS version CI tests on, for
-`make test-app-ci-runtime`. CI takes the first available iPhone on its newest iOS 26 runtime
+`make test-app-ci-runtime`. CI takes the iPhone 17 on its newest iOS 27 runtime that has one
 (.github/scripts/pick-simulator.sh), which is the model given here. Creates nothing: a device made on every run would
 pile up, so with none available it fails and prints the command that makes one.
 
-    python3 scripts/ci_simulator.py 'iPhone 17 Pro' 26.5"""
+    python3 scripts/ci_simulator.py 'iPhone 17' 27.2"""
 import json
 import subprocess
 import sys

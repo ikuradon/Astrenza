@@ -16,7 +16,7 @@ env:
   # Preferred Xcode major version. The select step falls back to the newest installed Xcode.
   PREFERRED_XCODE: "27"
   # iOS simulator runtime major version to test against.
-  IOS_RUNTIME_MAJOR: "26"
+  IOS_RUNTIME_MAJOR: "27"
 
 # Deterministic checks only. The live timeline probe (candidate gate, probe controls, soak) depends on the
 # runner's frame timing and runs locally before a pull request instead: `make gate-local`.
@@ -91,7 +91,8 @@ jobs:
     name: Package tests and release check
     needs: changes
     if: needs.changes.outputs.code == 'true'
-    runs-on: macos-26
+    # GitHub's image with macOS 27 and Xcode 27. Not `macos-26`: its Xcode is 26, which cannot build for iOS 27.
+    runs-on: xcode-27
     # About 12 minutes on a hosted runner (package tests 4 to 6, script tests 2 to 3, Release build and check 3 to 6);
     # the limit only stops a hung run.
     timeout-minutes: 30
@@ -132,7 +133,7 @@ jobs:
     name: App tests (${{ matrix.shard }})
     needs: changes
     if: needs.changes.outputs.code == 'true'
-    runs-on: macos-26
+    runs-on: xcode-27
     timeout-minutes: 50
     strategy:
       fail-fast: false
