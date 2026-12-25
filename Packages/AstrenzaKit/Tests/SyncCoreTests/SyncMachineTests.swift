@@ -240,4 +240,18 @@ struct SyncMachineTests {
     }
     #expect(Set(driver.recorded.map(\.relay)) == [Fix.relayA, Fix.relayB, Fix.relayC])
   }
+
+  /// Relays that are down would keep the few places from the one that can answer a pull.
+  @Test func aPullAsksTheConnectedRelaysFirst() {
+    var config = Fix.config
+    config.budget.resume = 1
+    var driver = SyncDriver(config: config)
+    driver.send(.start(Fix.setup([0: [Fix.relayA], 1: [Fix.relayB], 2: [Fix.relayC]])))
+    for relay in [Fix.relayA, Fix.relayB] { driver.send(.relayStatus(relay, SyncDriver.status(.waiting))) }
+    driver.send(.relayStatus(Fix.relayC, SyncDriver.status(.open)))
+    driver.autoAnswer = false
+    driver.unix += 100
+    driver.send(.resume)
+    #expect(driver.pending.values.map(\.relay) == [Fix.relayC])
+  }
 }

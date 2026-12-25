@@ -128,6 +128,24 @@ struct PostReactionsSourceTests {
     #expect(batches.last?.heightChanges.keys.contains(PostThreadRows.reactionsID) == true)
   }
 
+  /// A pull that brings one more reaction brought something, though no post came.
+  @Test func aReactionAPullBringsIsNew() async throws {
+    let bed = try await Bed([Self.reaction(Self.people[1], 200, "+")])
+    var host = HomeSourceHost.manual()
+    host.pulls = HandClock().host
+    let rows = PostThreadRows(bed.source, host: host)
+    for (late, said) in [([Self.reaction(Self.people[2], 201, "+")], nil), ([], PullResult.nothingNew)] {
+      rows.refreshAction = { round in
+        try? await bed.read(late)
+        round.hear(.answered)
+        return true
+      }
+      rows.refresh()
+      while rows.isRefreshing { await Task.yield() }
+      #expect(rows.pulls?.said == said)
+    }
+  }
+
   /// With the reactions at the top edge the first reply is what is read.
   @Test func reactionsThatComeAtTheTopEdgeLeaveTheReplyBeingRead() async throws {
     let reply = Self.people[1].sign(

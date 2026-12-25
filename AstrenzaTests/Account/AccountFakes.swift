@@ -30,12 +30,12 @@ actor FakeSync: AccountSync {
   private(set) var marks = 0
   /// What `homeAuthors()` answers.
   var authors: [PublicKey]?
+  /// One relay answers each pull and query at once, before the hold of the rest.
+  var answersPulls = false
   /// When set, each refresh waits for `finishRefresh()`.
   var holdRefreshes = false
   private var heldRefreshes: [CheckedContinuation<Void, Never>] = []
   var heldRefreshCount: Int { heldRefreshes.count }
-  /// The tasks (`currentTaskID()`) that called each refresh held so far.
-  private(set) var heldRefreshCallers: [Int] = []
   /// When set, each gap fill waits for `finishFills()` before it marks its end.
   var holdFills = false
   private var heldFills: [CheckedContinuation<Void, Never>] = []
@@ -100,17 +100,20 @@ actor FakeSync: AccountSync {
 
   func discover() { calls.append("discover") }
   func launch() { calls.append("launch") }
-  func startHome() { calls.append("startHome") }
+  func startHome(discoversLater: Bool) { calls.append("startHome") }
+  func homeOpened() { calls.append("homeOpened") }
 
-  /// As the sync's: once the resume ended, an empty batch marks the end of what it stored; returns its number.
-  func refresh() async -> Int {
+  /// As the sync's, of two relays: one answers at once with `answersPulls`, the other once the refresh is not held.
+  func pull() -> AsyncStream<Void> {
     calls.append("refresh")
-    if holdRefreshes {
-      heldRefreshCallers.append(currentTaskID())
-      await withCheckedContinuation { heldRefreshes.append($0) }
+    let (stream, answers) = AsyncStream.makeStream(of: Void.self)
+    if answersPulls { answers.yield() }
+    Task {
+      if holdRefreshes { await withCheckedContinuation { heldRefreshes.append($0) } }
+      answers.yield()
+      answers.finish()
     }
-    store([])
-    return marks
+    return stream
   }
 
   /// The gap rows on screen the app reported, in order.
@@ -207,6 +210,7 @@ actor FakeSync: AccountSync {
     let relay = spec.asksAgain ? spec.relays?.first : nil
     if spec.search != nil { for found in searchFinds { continuation.yield(.found(found)) } }
     let posts = spec.kinds.contains(1)
+    if answersPulls { continuation.yield(.answered) }
     if holdQueries || (holdListQueries && !posts) || relay.map({ inbox[$0]?.isSlow ?? false }) ?? false {
       await withCheckedContinuation { heldQueries.append($0) }
     }
@@ -367,14 +371,6 @@ extension FakeSync {
       } else {
         stateSubscribers[id]?.pending = state
       }
-    }
-  }
-
-  /// Discovery finished with the fixture's account summary.
-  func finishDiscovery(account: PublicKey = FixtureData.account) {
-    publish {
-      $0.discovery.phase = .finished
-      $0.discovery.account = FixtureData.summary(account)
     }
   }
 

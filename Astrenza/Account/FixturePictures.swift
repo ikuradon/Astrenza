@@ -57,11 +57,17 @@
       await keep(picture, for: url)
     }
 
-    @MainActor static func keep(_ picture: DecodedImage, for url: String, as uses: [ImageUse] = [.media, .mediaCell]) {
+    /// The lists show the pictures that are kept, and that the others are on their way.
+    @MainActor @discardableResult static func awaitsPictures() -> ImageCache {
       let images =
         ResolverDisplay.shared.images
         ?? ImageCache(pixelSizes: ImageCache.appPixelSizes, directory: nil) { (_, _) -> Data? in nil }
       ResolverDisplay.shared.images = images
+      return images
+    }
+
+    @MainActor static func keep(_ picture: DecodedImage, for url: String, as uses: [ImageUse] = [.media, .mediaCell]) {
+      let images = awaitsPictures()
       for use in uses { images.keep(picture, for: url, use) }
     }
 

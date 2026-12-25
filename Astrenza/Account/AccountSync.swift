@@ -16,12 +16,15 @@ import UIKit
 /// What the Home tab's list asks of the sync its posts come from: the account's for Home, a second one for a timeline with
 /// posts of its own (`OwnTimelineSync`).
 protocol TimelinePosts: AnyObject, Sendable {
-  /// Pull-to-refresh: resumes and returns once that resume has ended, with the number of the empty batch that marks
-  /// the end of what it stored (`storedEventsCountingMarks()`).
-  @discardableResult func refresh() async -> Int
+  /// Pull-to-refresh: asks every relay for its newest posts. An element each time one answered, whose posts are stored
+  /// by then; the stream ends once all have or were given up. They are asked to the end, whether or not it is read on.
+  func pull() async -> AsyncStream<Void>
+  /// Marks the end of what is stored so far with an empty batch in the stored events, and returns the mark's number
+  /// (`storedEventsCountingMarks()`).
+  func markStored() async -> Int
   /// A gap row's load (UX-3): pages the range's missing pieces from `end` and returns once that fill has ended, with
-  /// how it ended; like `refresh()`, an empty batch in the stored events marks the end of what it stored before it
-  /// returns (`GapFillResult.mark`).
+  /// how it ended; as `markStored()` does, an empty batch in the stored events marks the end of what it stored before
+  /// it returns (`GapFillResult.mark`).
   func fillGap(_ range: ClosedRange<Int64>, end: GapEnd) async -> GapFillResult
   /// The next slice of time at Home's end (decision 0002, "End slices"): what the relays hold of it is stored before it
   /// returns. `below`: the lowest post shown, for the count of posts it brought; nil counts all of the slice.
@@ -38,7 +41,9 @@ protocol AccountSync: TimelinePosts, MessageCarrier {
   /// The account screen's start: the stored discovery snapshot is the result at once and discovery runs again in the
   /// background once the home sync started; without a usable snapshot, `discover()` (decision 0002, M2b-L).
   func launch() async
-  func startHome() async
+  /// `discoversLater`: that discovery waits for `homeOpened()`.
+  func startHome(discoversLater: Bool) async
+  func homeOpened() async
   /// The home timeline's authors (the follows discovery found, and the account itself), once discovery finished.
   func homeAuthors() async -> [PublicKey]?
   /// Reads a timeline with posts of its own beside Home, in place of the one opened before, until it is closed.
@@ -57,7 +62,7 @@ protocol AccountSync: TimelinePosts, MessageCarrier {
   /// Where the query is covered now, without what the relays in `leavingOut` lack (`Sync.queryCoverage`).
   func queryCoverage(_ spec: QuerySpec, leavingOut: Set<RelayURL>) async -> [ClosedRange<Int64>]
   /// Every batch of events the store inserts from now on (the home timeline's feed after its first page), with the
-  /// marks sent before it. An empty batch marks the end of what a `refresh()` or `fillGap` stored: it comes after those
+  /// marks sent before it. An empty batch marks the end of what is stored (`markStored()`, `fillGap`): it comes after those
   /// batches, before the call returns its number; the n-th one listed is mark `marksBefore + n`.
   func storedEventsCountingMarks() async -> StoredEvents
   /// Stores a signed event of the account, so every list shows it, and sends it until a relay took it. Wrapped messages
@@ -114,7 +119,8 @@ final class BorrowedTimeline: OwnTimelineSync {
 
   func authors() async -> [PublicKey]? { people }
   func close() async {}
-  func refresh() async -> Int { await sync.refresh() }
+  func pull() async -> AsyncStream<Void> { await sync.pull() }
+  func markStored() async -> Int { await sync.markStored() }
   func fillGap(_ range: ClosedRange<Int64>, end: GapEnd) async -> GapFillResult { await sync.fillGap(range, end: end) }
   func loadOlder(through: Int64, span: Int64, tapped: Bool, below: TimelineCursor?) async -> EndSliceResult {
     await sync.loadOlder(through: through, span: span, tapped: tapped, below: below)
@@ -139,6 +145,9 @@ extension TimelinePosts {
 }
 
 extension AccountSync {
+  /// A sync that looks for nothing behind Home.
+  func homeOpened() async {}
+
   /// A sync that knows nobody else's follow list.
   func open(_ subject: TimelineSubject, shownDownTo: Int64?) async -> any OwnTimelineSync { BorrowedTimeline(self) }
 
@@ -232,6 +241,8 @@ protocol AccountBackend: AnyObject {
   /// be read again. No box of the account may be open. Nothing happens when the Keychain refuses.
   func forgetMessages(of account: PublicKey) throws(AccountKeyError)
   var lifecycle: any ApplicationLifecycleSource { get }
+  /// The clock of the pulls (`PullHost`).
+  var pullWait: @Sendable (Duration) async -> Void { get }
   func networkPaths() -> AsyncStream<NetworkPathStatus>
   /// The resolvers of a home timeline on `sync` (decision 0002, "Resolvers"), whose pictures come by the account's
   /// `pictures`; nil: rows show stored profiles only.
@@ -284,6 +295,7 @@ extension AccountBackend {
   /// Backends without network loads (the fixture account, test fakes) resolve nothing.
   func makeResolvers(for sync: any AccountSync, pictures: PictureRoute) -> Resolvers? { nil }
 
+  var pullWait: @Sendable (Duration) async -> Void { PullHost.sleep }
   var signerApp: SignerApp { .system }
   var videos: VideoParts { .app }
 }

@@ -50,8 +50,9 @@ actor ListedSync: AccountSync {
     return .unknown(silent: [])
   }
 
-  func startHome() {}
-  func refresh() -> Int { 0 }
+  func startHome(discoversLater: Bool) {}
+  func pull() -> AsyncStream<Void> { AsyncStream { $0.finish() } }
+  func markStored() -> Int { 0 }
   func fillGap(_ range: ClosedRange<Int64>, end: GapEnd) -> GapFillResult { GapFillResult(stops: [], gaps: []) }
   func homeAuthors() async -> [PublicKey]? { [backend.author] }
   func lookUpProfiles(_ authors: [PublicKey]) -> ProfileLookupResult { ProfileLookupResult() }

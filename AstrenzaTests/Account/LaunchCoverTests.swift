@@ -1,0 +1,127 @@
+import NostrKit
+import RelayPool
+import Sync
+import SyncCore
+import Testing
+
+@testable import Astrenza
+
+/// The cover over the app while it opens (docs/spec.md, "Home"). The times are given to it: nothing here waits.
+@MainActor @Suite(.hangCap)
+struct LaunchCoverTests {
+  private typealias Times = LaunchCover.Times
+
+  @Test func aQuickStartShowsNothingButThePlainBackground() {
+    var cover = LaunchCover()
+    #expect(cover.update(over: .opening, at: .zero) == Times.planet)
+    #expect(cover.update(over: .opened(isSettled: true), at: .milliseconds(700)) == nil)
+    #expect(cover.look == .gone)
+  }
+
+  @Test func aSlowOneSaysMoreAndMoreAndGivesWayInTheEnd() {
+    var cover = LaunchCover()
+    #expect(cover.update(over: .opening, at: Times.planet) == Times.words)
+    #expect(cover.look == .planet)
+    #expect(cover.update(over: .opening, at: Times.words) == Times.longest)
+    #expect(cover.look == .words)
+    #expect(cover.update(over: .opening, at: Times.longest) == nil)
+    #expect(cover.look == .gone)
+  }
+
+  @Test func aPlanetThatJustCameDoesNotFlash() {
+    var cover = LaunchCover()
+    _ = cover.update(over: .opening, at: Times.planet)
+    let end = Times.planet + Times.planetStays
+    #expect(cover.update(over: .opened(isSettled: true), at: Times.planet + .milliseconds(20)) == end)
+    #expect(cover.look == .planet)
+    #expect(cover.update(over: .opened(isSettled: true), at: end) == nil)
+    #expect(cover.look == .gone)
+  }
+
+  @Test func thePostsWaitOnlyAMomentForWhatStandsAroundThem() {
+    var cover = LaunchCover()
+    let end = Duration.milliseconds(500) + Times.settling
+    #expect(cover.update(over: .opened(isSettled: false), at: .milliseconds(500)) == end)
+    #expect(cover.update(over: .opened(isSettled: false), at: .milliseconds(600)) == end)
+    #expect(cover.look == .plain)
+    #expect(cover.update(over: .opened(isSettled: false), at: end) == nil)
+    #expect(cover.look == .gone)
+  }
+
+  @Test func whatWantsToBeSeenEndsItAtOnce() {
+    var cover = LaunchCover()
+    _ = cover.update(over: .opening, at: Times.planet)
+    #expect(cover.update(over: .wanted, at: Times.planet + .milliseconds(1)) == nil)
+    #expect(cover.look == .gone)
+    _ = cover.update(over: .opening, at: Times.planet + .milliseconds(2))
+    #expect(cover.look == .gone, "it came back")
+  }
+
+  /// The hearts and repost marks of the first posts would change colour before the user's eyes.
+  @Test func itWaitsForTheAccountsOwnLikes() async throws {
+    let (backend, store) = (FakeBackend(), RecordingStore([]))
+    backend.timelineStore = store
+    backend.currentAccount = FixtureData.account
+    let app = AppModel(backend: backend)
+    let tabs = try #require(app.tabs)
+    let isOfOwnLikes: @Sendable (Filter) -> Bool = {
+      $0.authors == [FixtureData.account] && $0.kinds?.contains(7) == true
+    }
+    store.setHolding(where: isOfOwnLikes)
+    defer { store.setHolding(false) }
+    await app.launch()
+    let sync = try #require(backend.lastSync)
+    await sync.setAuthors([FixtureData.key(7)])
+    await sync.finishDiscovery()
+    await eventually { tabs.session.homeStarts == 1 }
+    await app.refreshAccounts()
+    let runs = [Task { await tabs.runHome() }, Task { await tabs.runMentions() }]
+    defer { for run in runs { run.cancel() } }
+    tabs.session.homeFirst.end()
+    await eventually {
+      tabs.mentions.source != nil && app.pictures.planets[FixtureData.account] != nil
+        && store.reads.contains { isOfOwnLikes($0.filter) }
+    }
+    #expect(LaunchCover.Under(app) == .opened(isSettled: false))
+    store.setHolding(false)
+    await eventually { LaunchCover.Under(app) == .opened(isSettled: true) }
+  }
+
+  /// What a launch meets that the cover may not hide.
+  enum Wanted: CaseIterable {
+    case signIn, problem, relayQuestion, discovery, peopleLookedFor, page, otherTab, settings
+  }
+
+  @Test(arguments: Wanted.allCases)
+  func nothingThatNeedsTheUserIsCovered(_ wanted: Wanted) async throws {
+    let backend = FakeBackend()
+    if wanted != .signIn { backend.currentAccount = FixtureData.account }
+    let app = AppModel(backend: backend)
+    if wanted != .signIn {
+      #expect(LaunchCover.Under(app) == .opening)
+      let tabs = try #require(app.tabs)
+      await app.launch()
+      let sync = try #require(backend.lastSync)
+      switch wanted {
+      case .signIn: break
+      case .problem: app.problem = .notOpened
+      case .relayQuestion:
+        await sync.publish {
+          $0.authQuestions = [
+            AuthQuestion(
+              id: AuthQuestionID(value: 1), relay: FixtureData.relays[0], account: FixtureData.account)
+          ]
+        }
+        await eventually { tabs.session.relayQuestion != nil }
+      case .discovery:
+        await sync.publish { $0.discovery.phase = .running(.account) }
+        await eventually { tabs.session.state.discovery.phase == .running(.account) }
+      case .peopleLookedFor: tabs.home.looksForPeople = true
+      case .page: tabs.open(FixtureData.key(7), on: .home)
+      case .otherTab: tabs.selection = .mentions
+      case .settings: tabs.isShowingSettings = true
+      }
+    }
+    #expect(LaunchCover.Under(app) == .wanted)
+  }
+}

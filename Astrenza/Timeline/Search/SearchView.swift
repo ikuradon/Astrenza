@@ -28,6 +28,9 @@ struct SearchView: View {
         .listStyle(.plain)
         .environment(\.defaultMinListRowHeight, 0)
         .scrollDismissesKeyboard(.immediately)
+        .refreshable { await model.pull() }
+        .refreshesWithPlanet()
+        .saysWhatPullsBrought(model.pulls)
         .onScrollPhaseChange { _, phase in source.moving(phase != .idle) }
         .onChange(of: model.term) { scroll.scrollTo(Self.top, anchor: .top) }
       }
@@ -131,7 +134,7 @@ struct SearchView: View {
     posts(source.stored)
     if model.isReading {
       // As high as the line that may take its place, so what is below stays where it is.
-      noneStored.hidden().overlay { ProgressView() }
+      noneStored.hidden().overlay { LoadingPlanet(size: .small) }
     } else if model.hasMore {
       SearchMoreRow("Show more posts") { model.showMore() }.accessibilityIdentifier("search.more")
     } else if source.stored.isEmpty, model.problem == nil {

@@ -8,8 +8,9 @@ struct AppRootView: View {
 
   var body: some View {
     Group {
-      if let model { AppScreen(app: model) } else { ProgressView() }
+      if let model { AppScreen(app: model) } else { Color.clear }
     }
+    .coveredAtLaunch(model)
     .task {
       guard model == nil else { return }
       let model = AppModel(backend: makeBackend())

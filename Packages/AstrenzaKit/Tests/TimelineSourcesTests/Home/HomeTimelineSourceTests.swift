@@ -250,7 +250,7 @@ struct HomeTimelineSourceTests {
   @Test func refreshKeepsRefreshingUntilItsFetchReturns() async {
     let (source, _) = makeSource([Fix.event(alice, 100)])
     let gate = AsyncGate()
-    source.refreshAction = { await gate.wait() }
+    source.refreshAction = { _ in await gate.wait() }
     source.refresh()
     #expect(source.isRefreshing)
     await Task.yield()

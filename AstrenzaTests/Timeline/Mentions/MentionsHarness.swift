@@ -32,6 +32,7 @@ final class MentionsHarness {
     let account = me.publicKey
     if let marks { backend.marks.saveMentionMarks(marks, of: account) }
     backend.timelineStore = store
+    backend.waitsForNoOtherRelay()
     session = try AccountSession(account: me.publicKey, backend: backend)
   }
 
@@ -72,7 +73,7 @@ final class MentionsHarness {
       $0.discovery.account = summary
       $0.mobileData = mobileData
     }
-    return (MentionsTimelineModel(session: session, patience: .zero, clock: { [clock] in clock.now }), sync)
+    return (MentionsTimelineModel(session: session, clock: { [clock] in clock.now }), sync)
   }
 
   /// Runs the model until the look of its launch ended.
@@ -95,6 +96,12 @@ final class MentionsHarness {
     frame += 1.0 / 60
     source.tick(now: frame)
     return source.rowIDs.compactMap { source.post($0)?.createdAt }
+  }
+
+  /// A pull, until it ended.
+  func pull(_ model: MentionsTimelineModel) async {
+    model.source?.refresh()
+    await eventually { model.source?.isRefreshing == false }
   }
 
   /// The reader comes to the end row, and what it loads arrives.

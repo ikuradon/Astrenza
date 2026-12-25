@@ -46,8 +46,9 @@ final class MessagesModel {
   @ObservationIgnored private(set) var box: MessageBox?
   @ObservationIgnored let clock: @MainActor () -> Int64
   @ObservationIgnored var sync: (any AccountSync)?
-  @ObservationIgnored private let patience: Duration
   @ObservationIgnored private(set) var lines: RelayLines
+  /// The pulls of the list, and what the last one came to.
+  let pulls: ListPulls
   /// How far back the relays were asked.
   @ObservationIgnored var floor: Int64 = 0
   @ObservationIgnored var olderSpan = MessagesModel.firstOlderSpan
@@ -59,10 +60,13 @@ final class MessagesModel {
   /// The look that waits for a relay or for its turn, and the one that runs.
   @ObservationIgnored var owed: MessageLook?
   @ObservationIgnored var looking: Task<Void, Never>?
+  /// How long that one waits, and the pull that waits for the next.
+  @ObservationIgnored var round: PullRound?
+  @ObservationIgnored var pulled: PullRound?
   @ObservationIgnored var olderLoading: Task<Void, Never>?
   /// How the outbox's wrapped messages stand.
   @ObservationIgnored var onTheirWay: [EventID: OutboxEntry.Status] = [:]
-  @ObservationIgnored private var opening: Task<Void, Never>?
+  @ObservationIgnored private(set) var opening: Task<Void, Never>?
   /// What is being sent, each on its own: a message does not wait for the relays another one's receiver is looked for on.
   @ObservationIgnored private var deliveries: [Int: Task<Void, Never>] = [:]
   @ObservationIgnored private var deliveriesStarted = 0
@@ -81,13 +85,13 @@ final class MessagesModel {
   static let loadsAloneLimit = 5_000
 
   init(
-    session: AccountSession, patience: Duration = .seconds(3),
+    session: AccountSession,
     clock: @escaping @MainActor () -> Int64 = { Int64(Date().timeIntervalSince1970) }
   ) {
     self.session = session
     people = MessagePeople(session: session)
-    self.patience = patience
-    lines = RelayLines(patience: patience)
+    lines = RelayLines(session.pullHost)
+    pulls = ListPulls(session.pullHost)
     self.clock = clock
     session.writer.keyGoes = { [weak self] in await self?.close() }
   }
@@ -113,7 +117,7 @@ final class MessagesModel {
   func run() async {
     (sync, owed, looking, olderLoading, isReady) = (nil, nil, nil, nil, false)
     onTheirWay = [:]
-    (lines, olderSpan, end, opened) = (RelayLines(patience: patience), Self.firstOlderSpan, .loading, 0)
+    (lines, olderSpan, end, opened) = (RelayLines(session.pullHost), Self.firstOlderSpan, .loading, 0)
     let inputs: ProfileTimelineInputs
     do {
       guard let read = try await session.profileInputs(), !isLeft else { return }
@@ -255,7 +259,4 @@ final class MessagesModel {
       try? await Task.sleep(for: pause)
     }
   }
-
-  /// A pull.
-  func pull() async { await Task { await look(.deep) }.value }
 }

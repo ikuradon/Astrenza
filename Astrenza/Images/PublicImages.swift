@@ -92,6 +92,12 @@ final class ResolverDisplay {
     return picturesWait || failed.contains(Picture(url: url, use: use))
   }
 
+  /// Whether the picture is not there and may still come by itself: not one that could not be loaded.
+  func isComing(_ url: String, _ use: ImageUse) -> Bool {
+    images != nil && image(url, use) == nil && !waitsForTap(url, use) && !failed.contains(Picture(url: url, use: use))
+      && HomeTimelineSource.isLoadable(url)
+  }
+
   /// Whether only a tap brings what a linked page says of itself: as for a picture.
   func waitsForTap(page url: String) -> Bool {
     mobileData && (picturesWait || unread.contains(url)) && HomeTimelineSource.isLoadable(url)

@@ -31,7 +31,8 @@ actor FakeOwnTimeline: OwnTimelineSync {
 
   func authors() -> [PublicKey]? { people }
   func close() { isClosed = true }
-  func refresh() async -> Int { await account.refresh() }
+  func pull() async -> AsyncStream<Void> { await account.pull() }
+  func markStored() async -> Int { await account.markStored() }
   func fillGap(_ range: ClosedRange<Int64>, end: GapEnd) async -> GapFillResult {
     await account.fillGap(range, end: end)
   }

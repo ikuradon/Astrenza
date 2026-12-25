@@ -155,8 +155,16 @@ import SyncCore
       case .coverageCut, .liveUnstored, .undecodableCoverageShape: describeCoverage(report)
       case .paused(let reason): "paused \(reason)"
       case .routeCannotServe(let relay, let reason): "cannot serve \(relay) \(reason)"
+      case .queryAnswered, .queryEnded, .queryFound: describeQuery(report)
+      }
+    }
+
+    private static func describeQuery(_ report: SyncReport) -> String {
+      switch report {
+      case .queryAnswered(let id, let relay): "\(id) answered by \(relay)"
       case .queryEnded(let id, let end): "\(id) ended \(end)"
       case .queryFound(let id, let relay, let events): "\(id) found \(events.count) on \(relay)"
+      default: "\(report)"
       }
     }
 

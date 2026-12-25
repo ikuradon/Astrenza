@@ -77,6 +77,10 @@ final class SearchModel {
   /// former alone.
   @ObservationIgnored var reading: Task<Void, Never>?
   @ObservationIgnored var filling: Task<Void, Never>?
+  /// What the relays found for the words, in the order it came: a pull lists it again.
+  @ObservationIgnored var finds: [HomeStorePage] = []
+  /// The pulls, and what the last one came to.
+  let pulls: ListPulls
   /// The tab shows, and in this run of the sync the profiles of the people followed are asked for already.
   @ObservationIgnored private var isOnScreen = false
   @ObservationIgnored private var asksForFollows = false
@@ -86,6 +90,7 @@ final class SearchModel {
   init(session: AccountSession, pause: Duration = .milliseconds(200)) {
     self.session = session
     self.pause = pause
+    pulls = ListPulls(session.pullHost)
     source = SearchSource(links: session.links, mutes: session.mutes.rules) {
       ResolverDisplay.shared.image($0, $1) != nil
     }
@@ -115,7 +120,7 @@ final class SearchModel {
   /// would go empty at every letter.
   private func enter(_ next: SearchTerm) {
     question?.cancel()
-    (term, asking, lookup) = (next, .notAsked, nil)
+    (term, asking, lookup, finds) = (next, .notAsked, nil, [])
     read(after: pause)
   }
 
@@ -161,6 +166,7 @@ final class SearchModel {
   func run() async {
     question?.cancel()
     (sync, feed, asking, lookup, isReady) = (nil, nil, .notAsked, nil, false)
+    finds = []
     (hasNoStore, asksForFollows) = (false, false)
     let inputs: ProfileTimelineInputs
     do {

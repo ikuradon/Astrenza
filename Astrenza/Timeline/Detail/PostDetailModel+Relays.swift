@@ -22,7 +22,7 @@ extension PostDetailModel {
     if rows.status != walk.status { rows.status = walk.status }
     let leftOut = Set(walk.leftOut)
     if !leftOut.isEmpty { source.lookupEnded(NoteLookupResult(failed: leftOut)) }
-    for command in commands { start { await self.carryOut(command, on: sync) } }
+    for command in commands { start(asks: true) { await self.carryOut(command, on: sync) } }
     wake?.cancel()
     wake = walk.wake.map { wake in
       Task {
@@ -30,7 +30,7 @@ extension PostDetailModel {
         if !Task.isCancelled { handle(.tick) }
       }
     }
-    if !walk.awaitsFirstAnswers { firstAnswersCame() }
+    questionEnded()
     return !commands.isEmpty
   }
 
@@ -47,7 +47,7 @@ extension PostDetailModel {
       lastAsked = max(lastAsked, knownUntil)
       await reload()
       handle(.ended(question, end))
-    case .lookUp(let ids): await lookUp(ids, on: sync)
+    case .lookUp(let lookup): await lookUp(lookup, on: sync)
     case .learn(let people):
       var known = await readable(people)
       let unknown = people.filter { !known.contains($0) }
@@ -81,19 +81,7 @@ extension PostDetailModel {
     lastAsked = now
     guard let sync, reactionsKnownUntil > 0 else { return }
     let since = reactionsKnownUntil - Self.newsSlack
-    start { await self.askForReactions(on: sync, since: since) }
-  }
-
-  /// Until the relays asked for the replies to the post, and to the start of its conversation, answered or gave up.
-  func firstAnswers() async {
-    guard walk?.awaitsFirstAnswers == true else { return }
-    await withCheckedContinuation { waiting.append($0) }
-  }
-
-  func firstAnswersCame() {
-    let waited = waiting
-    waiting = []
-    for continuation in waited { continuation.resume() }
+    start(asks: true) { await self.askForReactions(on: sync, since: since) }
   }
 
   // MARK: Relays
@@ -136,23 +124,36 @@ extension PostDetailModel {
     return Set(people.filter { !QueryPlanner.readRelays(of: $0, lists: lists).isEmpty })
   }
 
-  private func lookUp(_ ids: [EventID], on sync: any AccountSync) async {
+  private func lookUp(_ lookup: ConversationWalk.Lookup, on sync: any AccountSync) async {
+    let ids = lookup.ids
     source.lookupBegan(ids)
     // As a tap, which mobile data mode allows the full plan: the user opened this conversation.
     var known = (source.thread?.wanted ?? [:]).filter { ids.contains($0.key) }
     if ids.contains(named), let hints { known[named] = hints }
     let result = await sync.lookUpNotes(ids, hints: known, tapped: true)
     guard isCurrent(sync) else { return }
+    if !result.found.isEmpty || !result.notFound.isEmpty { pull?.hear(.answered) }
     await reload()
+    // A pull that began meanwhile looks for the same posts again: they are not given up yet.
+    guard isCurrent(sync) else { return }
     source.lookupEnded(result)
-    handle(.lookedUp(ids))
+    handle(.lookedUp(lookup))
   }
 
   /// Runs `spec` and returns how it ended; `nil` when the task was cancelled or the sync stopped first. What it brings
-  /// reaches the screen as the store's batches.
+  /// reaches the screen as the store's batches. A pull hears who answered, but not for a relay list: other relays have
+  /// that one.
   func ended(_ spec: QuerySpec, on sync: any AccountSync) async -> QueryEnd? {
+    let answersPull = spec.kinds != [RelayLists.relayListKind]
     for await update in await sync.query(spec, readsLocal: false) {
-      if case .ended(let end) = update { return end }
+      guard isCurrent(sync) else { return nil }
+      switch update {
+      case .answered: if answersPull { pull?.hear(.answered) }
+      case .ended(let end):
+        if end == .complete, answersPull { pull?.hear(.answered) }
+        return end
+      case .local, .stored, .found: break
+      }
     }
     return nil
   }

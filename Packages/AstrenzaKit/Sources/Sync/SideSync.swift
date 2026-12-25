@@ -30,6 +30,9 @@ struct SyncCalls {
   var gapFillNumbers: [Int: Int] = [:]
   /// `loadOlder`.
   var endSlices = EndSliceCalls()
+  /// `pull()`, until its resume has ended.
+  var pulls: [Int: AsyncStream<Void>.Continuation] = [:]
+  var lastPull = 0
 
   /// The machine took `input`; `fillsBefore`: the fills it had taken before.
   mutating func noteHandled(_ input: SyncInput, fillsBefore: Int?, by machine: SyncMachine?) {
@@ -150,6 +153,12 @@ public final class TimelineSync: Sendable {
 
   /// `Sync.refresh()`.
   @discardableResult public func refresh() async -> Int { await sync.refresh(lane) }
+
+  /// `Sync.pull()`.
+  public func pull() async -> AsyncStream<Void> { await sync.pull(lane) }
+
+  /// `Sync.markStored()`.
+  public func markStored() async -> Int { await sync.markStored() }
 
   /// `Sync.fillGap(_:end:)`.
   @discardableResult public func fillGap(_ range: ClosedRange<Int64>, end: GapEnd) async -> GapFillResult {

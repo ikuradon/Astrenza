@@ -25,21 +25,11 @@ struct HomeView: View {
             if let condition = model.timeline?.condition { NothingFits(source: source, condition: condition) }
           }
       } else if Self.showsLoadingCard(session.state) {
-        VStack(spacing: 12) {
-          ProgressView()
-          Text("Discovery: \(status.discovery)")
-            .font(.callout)
-            .foregroundStyle(.secondary)
-            .accessibilityIdentifier("home.discovery")
-        }
+        LoadingNote("Discovery: \(status.discovery)").accessibilityIdentifier("home.discovery")
       } else if model.looksForPeople {
-        VStack(spacing: 12) {
-          ProgressView()
-          Text("Looking for the people they follow")
-            .font(.callout)
-            .foregroundStyle(.secondary)
-            .accessibilityIdentifier("home.people")
-        }
+        LoadingNote("Looking for the people they follow").accessibilityIdentifier("home.people")
+      } else if model.problem == nil, session.syncProblem == nil {
+        OpeningPosts()
       } else {
         Color.clear
       }
@@ -85,6 +75,23 @@ struct HomeView: View {
   /// paused or most relays fail.
   static func banner(session: AccountSession, status: HomeStatus, model: HomeTimelineModel) -> String? {
     session.syncProblem ?? model.problem ?? status.paused
+  }
+}
+
+/// In the place of a list whose posts are on their way: nothing as long as that is quick, then what is waited for. Under
+/// the cover of a launch it waits as long, so it is there when that one goes.
+private struct OpeningPosts: View {
+  @State private var isLate = false
+
+  var body: some View {
+    ZStack {
+      Color.clear
+      if isLate { LoadingNote("Opening your posts").accessibilityIdentifier("home.opening") }
+    }
+    .task {
+      try? await Task.sleep(for: LaunchCover.Times.planet)
+      isLate = !Task.isCancelled
+    }
   }
 }
 

@@ -235,10 +235,16 @@ extension Sync {
     case .runRetention: self.side?.retentionReady = true
     case .scheduleTimer(let timer, let at): timers.schedule(.side(timer), at: at)
     case .cancelTimer(let timer): timers.cancel(.side(timer))
-    case .report(.planned(let plan)):
-      self.side?.state.plan = PlanSummary(plan, routes: side.machine?.routes ?? [:])
+    case .report(let report): sideReported(report, of: side)
+    }
+  }
+
+  private func sideReported(_ report: SyncReport, of side: SideSync) {
+    switch report {
+    case .planned(let plan): self.side?.state.plan = PlanSummary(plan, routes: side.machine?.routes ?? [:])
+    case .resumed(_, let result): if result.isAnswer { pullsHearAnAnswer(.side(side.number)) }
     // The relays' diagnostics are the home sync's.
-    case .report: break
+    default: break
     }
   }
 

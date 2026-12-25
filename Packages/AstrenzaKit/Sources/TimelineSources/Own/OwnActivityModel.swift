@@ -29,6 +29,9 @@ public final class OwnActivityModel {
   @ObservationIgnored private var expected: [EventID: [OwnActivity.Mark: Bool]] = [:]
   @ObservationIgnored private var marks: [EventID: Marks] = [:]
 
+  /// What the store holds of it is read: the buttons say what the account did.
+  public private(set) var isRead = false
+
   /// The people the account follows, by its newest stored list.
   public private(set) var follows: Set<PublicKey> = []
 
@@ -81,6 +84,7 @@ public final class OwnActivityModel {
     activity = stored
     refresh(marks.keys)
     refreshFollows()
+    if !isRead { isRead = true }
     for await batch in events { apply(batch) }
   }
 

@@ -94,7 +94,7 @@ struct SignerNoticeRow: View {
 struct SignerAsksRow: View {
   var body: some View {
     HStack(spacing: 10) {
-      ProgressView().controlSize(.small)
+      LoadingPlanet(size: .small).accessibilityHidden(true)
       Text("Your signer opens your messages, one after the other.")
         .font(.footnote)
         .foregroundStyle(.secondary)

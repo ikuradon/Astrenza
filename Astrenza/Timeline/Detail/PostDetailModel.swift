@@ -36,12 +36,14 @@ final class PostDetailModel {
   /// What runs for it, by number, until the run ends.
   @ObservationIgnored private var tasks: [Int: Task<Void, Never>] = [:]
   @ObservationIgnored private var lastTask = 0
+  /// Those of them that ask relays.
+  @ObservationIgnored private var questions: Set<Int> = []
+  /// The pull that waits for them.
+  @ObservationIgnored var pull: PullRound?
   @ObservationIgnored private var runs = 0
   @ObservationIgnored var wake: Task<Void, Never>?
   /// The people whose relays were asked for because a reply of theirs was found.
   @ObservationIgnored var learned: Set<PublicKey> = []
-  /// Those who wait for the first answers.
-  @ObservationIgnored var waiting: [CheckedContinuation<Void, Never>] = []
   /// When relays were last asked for the newest replies, and until when what they have is known, in seconds.
   @ObservationIgnored var lastAsked: Int64 = 0
   @ObservationIgnored var knownUntil: Int64 = 0
@@ -65,8 +67,8 @@ final class PostDetailModel {
     source = PostThreadSource(links: session.links, mutes: session.mutes.rules, own: session.ownActivity) {
       ResolverDisplay.shared.image($0, $1) != nil
     }
-    rows = PostThreadRows(source, host: .display())
-    rows.refreshAction = { [weak self] in await self?.refresh() }
+    rows = PostThreadRows(source, host: .display(pulls: session.pullHost))
+    rows.refreshAction = { [weak self] pull in await self?.refresh(until: pull) ?? false }
     rows.askAgain = { [weak self] in self?.askAgain() }
     rows.openReactions = { [weak self] in self?.openReactions(at: $0) }
   }
@@ -142,22 +144,30 @@ final class PostDetailModel {
     }
   }
 
-  /// Work of this run: it ends with it.
-  func start(_ work: @escaping @MainActor () async -> Void) {
+  /// Work of this run: it ends with it. `asks`: it asks relays, which a pull does anew.
+  func start(asks: Bool = false, _ work: @escaping @MainActor () async -> Void) {
     lastTask += 1
     let number = lastTask
+    if asks { questions.insert(number) }
     tasks[number] = Task {
       await work()
       tasks[number] = nil
+      if questions.remove(number) != nil { questionEnded() }
     }
+  }
+
+  /// A pull is over once everybody asked answered or was given up.
+  func questionEnded() {
+    if questions.isEmpty, !asking { pull?.hear(.ended) }
   }
 
   private func endTasks() {
     for task in tasks.values { task.cancel() }
     wake?.cancel()
     (sync, walk, wake) = (nil, nil, nil)
-    (tasks, isReading, unread) = ([:], false, [])
-    firstAnswersCame()
+    (tasks, questions, isReading, unread) = ([:], [], false, [])
+    pull?.hear(.ended)
+    pull = nil
   }
 
   func isCurrent(_ sync: any AccountSync) -> Bool { self.sync === sync && !Task.isCancelled }
@@ -210,23 +220,33 @@ final class PostDetailModel {
     }
   }
 
-  /// Pull to refresh: the mutes as of now, then the relays, until those asked for the first replies answered.
-  func refresh() async {
+  /// Pull to refresh: the mutes as of now, then the relays, which are asked anew when they are being asked already: those
+  /// that answered before the pull would not answer it. What comes after it shows as without a pull. While the store
+  /// cannot be read nobody is asked, and `false` is returned: what they send could not be shown.
+  private func refresh(until pull: PullRound) async -> Bool {
     let rules = session.refreshMutes()
     if rules.version > source.mutes.version { source.setMutes(rules) }
     source.reactions.sortAgain()
     await readReactions()
     await reload()
     source.settleMutes()
-    guard walk != nil, problem == nil else { return }
-    begin()
-    await firstAnswers()
+    guard walk != nil, problem == nil, pull.answer == nil else { return problem == nil }
+    for question in questions { tasks.removeValue(forKey: question)?.cancel() }
+    questions = []
+    self.pull = pull
+    begin(.pull)
+    await pull.over()
+    await readReactions()
+    await reload()
+    return problem == nil
   }
 
   /// Asks the relays for everything the conversation lacks.
-  func begin() {
+  func begin(_ input: ConversationWalk.Input = .begin) {
     if walk == nil { walk = ConversationWalk() }
-    handle(.begin)
+    // As the walk does: a pull may have ended the question where these people read.
+    learned = []
+    handle(input)
     if let stored = source.stored { handle(.stored(stored)) }
     actsAreDue = true
     askForDueActs()
@@ -236,7 +256,7 @@ final class PostDetailModel {
   private func askForDueActs() {
     guard actsAreDue, let sync, source.openedAuthor != nil else { return }
     actsAreDue = false
-    start { await self.askForReactions(on: sync) }
-    start { await self.askForZaps(sync) }
+    start(asks: true) { await self.askForReactions(on: sync) }
+    start(asks: true) { await self.askForZaps(sync) }
   }
 }

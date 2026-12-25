@@ -3,7 +3,7 @@ import HomeTimeline
 import SwiftUI
 import UIKit
 
-/// The viewer's page of a video: until its first frame is there what the list shows of it, with a spinner once it was
+/// The viewer's page of a video: until its first frame is there what the list shows of it, with the planet once it was
 /// asked for. A tap on it plays or pauses.
 struct ViewerVideo: View {
   let media: HomeMedia
@@ -19,7 +19,7 @@ struct ViewerVideo: View {
         }
         if playback.phase != .open { still }
         if playback.phase == .opening || playback.isWaiting {
-          ProgressView().controlSize(.large).tint(.white)
+          LoadingPlanet(isOnPicture: true)
         } else if !playback.isPlaying {
           Image(systemName: "play.fill").font(.system(size: 28)).foregroundStyle(.white)
             .padding(20).background(ViewerButtonStyle.shade, in: Circle())

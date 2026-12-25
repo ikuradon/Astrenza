@@ -111,6 +111,20 @@ extension HomeTimelineModel {
     return SyncState()
   }
 
+  /// A pull: asks the relays, waits as long as the rule says, and then until what they sent by then has reached the
+  /// source. What comes later goes in as posts of the live stream do. Without a network nobody is asked: the sync asks
+  /// once there is one.
+  static func pull(_ sync: any TimelinePosts, until round: PullRound, into marks: HomeFeedMarks) async {
+    if round.answer == nil {
+      Task {
+        for await _ in await sync.pull() { round.hear(.answered) }
+        round.hear(.ended)
+      }
+    }
+    await round.over()
+    await marks.wait(for: await sync.markStored())
+  }
+
   /// Returns once the timeline shown read refresh mark `mark` of `sync`, or its feed ended; a rebuild meanwhile waits
   /// on the rebuilt timeline's feed. Returns the run it read, or nil when no timeline of `sync` is shown (before, or
   /// after any wait): a restart replaced the sync, and the shown feed's marks count another sync's.

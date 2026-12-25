@@ -50,6 +50,11 @@ final class PostRelaysUITests: XCTestCase {
       XCTAssertTrue(count.waitForExistence(timeout: 5), "two of the three were not asked")
       attach(app, "relays-theirs-\(name)")
       check.tap()
+      // The words beside the planet do not say it, so VoiceOver has to.
+      let asked = app.descendants(matching: .any).matching(
+        NSPredicate(format: "identifier == 'postRelays.relay' AND label CONTAINS 'Loading'")
+      ).firstMatch
+      XCTAssertTrue(asked.waitForExistence(timeout: 5))
       let lacks = app.descendants(matching: .any).matching(
         NSPredicate(format: "label CONTAINS 'Does not have the post'")
       ).firstMatch

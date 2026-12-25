@@ -29,7 +29,12 @@ a profile all work on real relays on the owner's iPhone.
 | H8 | **Infinite scroll.** Older posts load by themselves near the bottom, from the device first, then from the relays. No "load more" tap in normal use; a tap is only for retrying after a failure, after a day with no posts, and on mobile data. |
 | H9 | **Nothing on screen moves without the user's action**, whatever loads late: names, pictures, link cards, quotes, new posts, gap fills. |
 
-Pull to refresh fetches the newest posts and keeps the place.
+Pulling the list down asks for the newest posts and keeps the place (see "A pull").
+
+**The start looks calm.** Until Home stands, the app shows its plain background, the same as the system shows before it,
+so nothing flashes and nobody sees the screen being put together. A quick start shows nothing else. A longer one shows
+the turning planet (see "While something loads"), then says "Opening your posts". After three seconds at the latest the
+app shows as it is, and Home says the same in the place of the posts.
 
 **Chosen here:**
 
@@ -37,6 +42,17 @@ Pull to refresh fetches the newest posts and keeps the place.
   are left out of its count once the reader is above them.
 - Late posts that belong between two posts on screen go in once that place is off screen, when a pull to refresh starts
   or ends, when the pill is tapped, or at once while the list follows; the app shows no count for them.
+- A launch shows the posts on the device before anything else. What Home does not need for them waits until they are on
+  the screen: mentions, messages, the search, the account's own profile and likes, and the look for whom it followed with
+  another app. The wait also ends when Home has no posts, cannot read them or first looks for people, when another screen
+  is opened and when the app leaves the screen, so none of these stays out.
+- The cover of a start shows the planet after 0.8 seconds, for at least 0.3, and the words after 1.5. When Home's posts
+  are there it waits 0.3 seconds at most for the account's own likes and reposts on them, its picture and the numbers on
+  the tabs, asks nobody for them, and fades in 0.2. These times are a first guess and stand in one place
+  (`LaunchCover.Times`). It goes at once when there is something else to see: the sign-in, a question, a problem,
+  another page than Home, or the look for whom the account follows, which says itself what it waits for. That the phone
+  is offline is said once the posts are there. A switch to another account has no cover; Home says "Opening your posts"
+  there when it takes longer.
 - An account's first launch has no place to come back to: it opens at the newest post and follows until the user
   scrolls.
 - At the top everything counts as read, also posts the user skipped on the way (as after the pill's tap).
@@ -61,13 +77,59 @@ Pull to refresh fetches the newest posts and keeps the place.
 ### Every other list
 
 A profile, a hashtag and the like are ordinary lists: they open at the newest posts, load older ones by themselves at
-the bottom, and refresh on a pull. No restored place, gap markers, pill or following: once the newest posts came, a new
-one goes in above and what is being read stays where it is. The timelines the user makes behave like Home instead (see
-"Timelines"). What a search finds is listed as "Search and hashtags" says.
+the bottom, and ask for new ones on a pull. No restored place, gap markers, pill or following: once the newest posts
+came, a new one goes in above and what is being read stays where it is. The timelines the user makes behave like Home
+instead (see "Timelines"). What a search finds is listed as "Search and hashtags" says.
 
 **Chosen here:** a profile shows what is stored at once and puts the newest posts in on top when they arrived. Posts
 that may be missing between two shown ones load by themselves as the reader comes near, unmarked. After five pages in a
 row without a post to show (someone who only replies, on "Posts") the last row waits for a tap.
+
+### A pull
+
+**One rule for every list. A pull asks the relays for the newest, now. What you are reading stays where it is. The
+planet turns until the relays that are awake have answered, and the list always says what came of it.** It holds for Home
+and the timelines the user makes, a profile, a hashtag, Mentions, Messages, a post's page and Search.
+
+- What waited to be shown goes in at once.
+- The pull ends when everybody asked has answered, or three seconds after the first answer, or after ten seconds when
+  nobody answered.
+- Then either the new posts say it, in Home with the pill and elsewhere as the new rows themselves, or a line does:
+  "Nothing new", "No relay answered" or, at once, "No network". The line lies over the top of the list for a moment and
+  moves nothing.
+- A relay that answers later is not lost: what it sends goes in as new posts do without a pull.
+- Whoever leaves Home before the pull ended, for another tab or another app, is told nothing when they come back.
+
+**Chosen here:**
+
+- "Nothing new" stays for 1.5 seconds, the other two lines for three. These times and those above stand in one place
+  (`PullRule.Times`).
+- "No relay answered" and "No network" are said also when posts went in that had only waited on this device.
+- The relays that are connected already are asked first.
+- A pull while a list is still being asked for asks anew: the relays that answered before it would not answer it.
+- In Messages a pull also waits, as long as a pull may take, until what came is opened. While a signer still opens
+  messages, nothing is said. An account that cannot read them has nothing to ask for.
+- On a post's page a new reply, a post above it that was missing, a new reaction, repost and zap count as new. They show
+  in their own place, not on top. The pull also waits for the replies to the replies, as long as a pull may take. While
+  the page says that this device's store could not be read, a pull asks nobody and says nothing more.
+- In Search a pull searches again for the same words: on this device, and on the relays only when they were asked for
+  these words before. What is listed stays until the pull ends, and for good when no relay answered. Without words there
+  is nothing to search for, and nothing is said.
+- The list behind "N more pinned" and the requests in Messages have no pull.
+
+### While something loads
+
+- **One sign everywhere: the planet of the app's icon turns, and a moon goes round it on its orbit.** It stands where a
+  list, a conversation, the replies to a post, what a relay says about a post, or a video is on its way, at the start of
+  the app, and in a pull. Beside a line of text it is small.
+- **A picture in a list has a short thin line** at the bottom of its box instead, which grows lighter and darker. It goes
+  when the picture is there or could not be loaded. A picture that waits for a tap has none.
+- Neither changes the height of anything. With "Reduce Motion" the planet stands still and only its brightness changes.
+  VoiceOver says "Loading" where no text beside it does.
+
+**Chosen here:** the planet has the icon's colours, the orbit and the moon the app's accent colour, and white over a
+picture. A button that is at work (saving, posting, signing in) keeps the system's spinner, and so do the forms of the
+settings and of zaps. An avatar on its way is its plain colour, without a line.
 
 ### A post in a list
 
@@ -94,7 +156,7 @@ row without a post to show (someone who only replies, on "Posts") the last row w
   all the detail it was downloaded with. A pinch or a double tap enlarges it there, and a finger moves it about.
 - **A tap on a video plays it**, full screen and with sound. It has play and pause, a slider to move in time, and mute.
   In a list nothing of a video loads or plays, and on mobile data the tap is the permission. Until its first frame is
-  there it shows as in the list, with a spinner. One that cannot be played says so and offers the browser.
+  there it shows as in the list, with the turning planet. One that cannot be played says so and offers the browser.
 - Next and previous go through all pictures and videos of the post. Closing leaves the list as it was.
 - Through the user's own preview server the lists show small copies (see "Preview server"). Full screen then loads the
   picture itself from its own site.
@@ -747,8 +809,8 @@ The first thing after the first release. An account opened with an npub stays re
   They are asked at launch, when the app comes back or the tab opens, on a pull, and every minute while the tab is on
   screen. Nothing is asked for an account that is not shown.
 - What each relay was asked for is kept, so one that was down, slow or left out on mobile data is asked later for what it
-  was not asked for, however long that took. Once one relay answered, the others hold a pull and the end of the list back
-  for three seconds at most.
+  was not asked for, however long that took. Unless the user pulls, the first relay may take as long as it sends: page
+  after page is no silence. Once it is through, the others hold the end of the list back for three seconds at most.
 - Something can reach a relay long after its date, so a launch and a pull also ask again for the last three days asked
   for, the others for ten minutes. It takes its place in the list, and the badge does not count it.
 - The badge says "99+" past 99, and starts at nothing for an account that is new on the device.

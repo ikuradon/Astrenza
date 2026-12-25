@@ -37,7 +37,7 @@ struct MentionsZapTests {
     task.cancel()
 
     world.backend.fixtureZaps.servers.fail(with: .unreachable)
-    let next = MentionsTimelineModel(session: world.session, patience: .zero, clock: { World.ago(0) })
+    let next = MentionsTimelineModel(session: world.session, clock: { World.ago(0) })
     let second = Task { await next.run() }
     defer { second.cancel() }
     await eventually { next.source != nil }

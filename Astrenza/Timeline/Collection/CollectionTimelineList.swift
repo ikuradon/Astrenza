@@ -13,6 +13,7 @@ import TimelineSpikeKit
 ///   animation, and `contentOffset` is shifted so the anchor row keeps its offset from the ruler.
 ///
 /// The unread pill (`TimelineUnreadPill`) overlays the top right (no layout change): its tap goes to the newest post.
+/// What a pull came to (`PullLine`) lies over the top too.
 struct CollectionTimelineList: View {
   let source: any TimelineSource
   var identifier = "timeline.list"
@@ -38,6 +39,7 @@ struct CollectionTimelineList: View {
         overlayTarget.list?.unreadPillTapped()
       }
     }
+    .saysWhatPullsBrought(source.pulls, belowPill: source.unreadCount > 0)
   }
 }
 

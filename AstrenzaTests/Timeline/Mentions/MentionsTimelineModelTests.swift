@@ -104,8 +104,9 @@ struct MentionsTimelineModelTests {
     await World.holds([new], sync, on: relays[0])
     await sync.setInbox(relays[1]) { ($0.posts, $0.isSlow) = ([late], true) }
     world.pass(30)
-    await model.refresh()
+    await world.pull(model)
     #expect(world.rows(model) == [new.createdAt])
+    #expect(model.source?.pulls?.said == nil, "the new row says it")
     await eventually { await sync.heldQueryCount == 1 }
     await sync.finishQueries()
     await eventually { world.rows(model) == [new.createdAt, late.createdAt] }
@@ -166,7 +167,7 @@ struct MentionsTimelineModelTests {
     await world.settled(model, sync, questions: 2)
     #expect(await sync.postQueries.last?.since == World.ago(600) + 1)
     #expect(world.rows(model) == [first.createdAt])
-    await model.refresh()
+    await world.pull(model)
     await eventually { world.rows(model) == [first.createdAt, second.createdAt] }
   }
 
@@ -251,9 +252,10 @@ struct MentionsTimelineModelTests {
   }
 
   /// At a launch a follow's reply is there first, and the relays bring the older ones of others: whoever opens the tab
-  /// for a moment has not seen those.
+  /// for a moment has not seen those, however long the relays take.
   @Test func whatTheFirstLookBringsIsNewThoughANewerEntryWasSeen() async throws {
     let world = try World(marks: MentionMarks(seen: .above(second: World.ago(Self.day))))
+    world.backend.pullWait = { #expect($0 != PullRule.Times.first, "a look nobody pulled for gives up") }
     world.store.add([World.mention(World.ago(60), by: world.alice, of: world.me)])
     let (model, sync) = try await world.launch()
     await World.holds([World.mention(World.ago(3_600), by: world.bob, of: world.me)], sync)

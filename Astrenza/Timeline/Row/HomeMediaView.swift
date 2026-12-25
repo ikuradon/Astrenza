@@ -34,7 +34,8 @@ struct HomeMediaView: View {
         ForEach(Array(shown.enumerated()), id: \.offset) { index, item in
           let more = index == shown.count - 1 ? HomeMediaGeometry.hiddenCount(media.count) : 0
           let tile = HomeMediaTile(
-            item: item, picture: item.isVideo ? nil : display.image(item.url, use), blurhash: post.blurhash(of: item),
+            item: item, picture: item.isVideo ? nil : display.image(item.url, use),
+            isComing: !item.isVideo && display.isComing(item.url, use), blurhash: post.blurhash(of: item),
             size: post.pictureSize(of: item), more: more,
             cornerRadius: media.count == 1 ? Self.cornerRadius : 0)
           if let viewer = MediaViewerItem(media: media, tapped: index, plays: more == 0) {
@@ -77,6 +78,8 @@ struct HomeMediaView: View {
 private struct HomeMediaTile: View {
   let item: HomeMedia
   let picture: DecodedImage?
+  /// The picture is on its way.
+  let isComing: Bool
   let blurhash: Blurhash?
   let size: PictureSize?
   /// Items not shown, counted on this tile (zero: none).
@@ -115,6 +118,7 @@ private struct HomeMediaTile: View {
       .overlay(alignment: .bottomTrailing) {
         if item.alt != nil, more == 0 { HomeMediaBadge(text: "ALT") }
       }
+      .overlay(alignment: .bottomLeading) { if isComing { LoadingLine(isOnPicture: blurhash != nil) } }
       .clipShape(RoundedRectangle(cornerRadius: cornerRadius))
   }
 }

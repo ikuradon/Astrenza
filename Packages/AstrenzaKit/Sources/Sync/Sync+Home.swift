@@ -11,10 +11,24 @@ extension Sync {
   /// The home sync runs: the machine was started (`startHome()`).
   var homeRuns: Bool { machine?.account != nil }
 
-  func beginHome() async {
+  /// Starts the home sync from the discovery result. Does nothing before discovery finished. `discoversLater`: Home is
+  /// about to show what is stored, so the discovery that a launch from the snapshot leaves for the background waits for
+  /// `homeOpened()`. Reading everybody's lists keeps the store and this actor busy, and Home needs both.
+  public func startHome(discoversLater: Bool = false) async {
+    await enqueue(.startHome(discoversLater: discoversLater))
+  }
+
+  /// Home shows its posts, or has none to show, or is not looked at: what waited for that runs, as soon as the app is in
+  /// the foreground with a path.
+  public func homeOpened() async {
+    await enqueue(.discoveryStep(.homeOpened))
+  }
+
+  func beginHome(discoversLater: Bool) async {
     // The machine already had the lifecycle, the path and every session's status: it starts paused when it should,
     // and plans with what it knows of the sessions.
     guard let result = discoveryResult, let machine, machine.account == nil else { return }
+    homeOpens = discoversLater
     let relays = Set(result.routes.values.flatMap(\.relays)).union(result.ownReadRelays)
     // A query's session is no reserved socket: the home plan comes first and takes it when it needs it.
     let reserved = Set(sessions.filter { $0.value == .discovery }.keys).subtracting(queryOnlySessions)
@@ -24,7 +38,7 @@ extension Sync {
     await feedSync(.start(setup))
     await startSide()
     await restoreOutbox()
-    // A launch from the snapshot: discovery runs now, in the sockets the plan left.
+    // A launch from the snapshot: discovery runs in the sockets the plan left.
     await startPendingDiscovery()
   }
 
@@ -73,11 +87,12 @@ extension Sync {
     }
   }
 
-  /// The stored coverage of the relays, relay by relay: a relay whose coverage cannot be read (a stored shape that does
-  /// not decode) starts with none, which only fetches more, and is noted.
+  /// The stored coverage of the relays: a relay whose coverage cannot be read (a stored shape that does not decode)
+  /// starts with none, which only fetches more, and is noted.
   func loadCoverage(_ relays: [RelayURL], kinds: [Int]) -> CoverageSnapshot {
-    let (snapshot, unreadable) = CoverageSnapshot.loadEachRelay(
-      from: store, account: account, relays: relays, kinds: kinds)
+    let (snapshot, unreadable) = CoverageSnapshot.load(of: relays, kinds: kinds) {
+      try store.storedCoverage(account: account, relays: relays)
+    }
     noteUnreadable(unreadable)
     return snapshot
   }
@@ -110,6 +125,7 @@ extension Sync {
         await planned(plan, machine: machine)
       case .report(.queryEnded(let id, let end)): await queryEnded(id, end)
       case .report(.queryFound(let id, _, let events)): await queryFound(id, events)
+      case .report(.queryAnswered(let id, _)): await queryAnswered(id)
       default: await executeSync(command, resumingBefore: resumingBefore, roundsStarted: &roundsStarted)
       }
     }
@@ -182,7 +198,7 @@ extension Sync {
 
   private func reported(_ report: SyncReport, resumingBefore: Set<RelayURL>, roundsStarted: inout Set<RelayURL>) {
     switch report {
-    case .planned, .coverageCut, .liveUnstored, .queryEnded, .queryFound: break
+    case .planned, .coverageCut, .liveUnstored, .queryEnded, .queryFound, .queryAnswered: break
     case .live(let relay, let since): updateRelay(relay) { $0.liveSince = since }
     case .liveEnded(let relay, _): updateRelay(relay) { $0.liveSince = nil }
     case .resumed(let relay, let result):
@@ -192,6 +208,7 @@ extension Sync {
         updateRelay(relay) { $0.resumeResults = [] }
       }
       updateRelay(relay) { $0.resumeResults.append(result) }
+      if result.isAnswer { pullsHearAnAnswer(.home) }
     case .rangeStopped(let relay, let range, let stop):
       updateRelay(relay) { diagnostics in
         diagnostics.rangeStops.append(RangeStopNote(range: range, stop: stop))

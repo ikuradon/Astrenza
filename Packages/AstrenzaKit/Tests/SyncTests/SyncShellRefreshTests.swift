@@ -55,6 +55,30 @@ struct SyncShellRefreshTests {
     #expect(beforeMark.contains(newer.id), "the newest note came after the refresh's mark, or never")
   }
 
+  /// A pull hears of a relay's answer while another one still says nothing, and what the first sent is stored by then.
+  @Test func aPullHearsEachAnswerAsItComes() async throws {
+    let bed = try SyncWorld.make(configure: [Fix.relayB: { $0.neverAnswer = true }])
+    await bed.discoverAndStart()
+    await bed.advance(by: .seconds(100))
+    let newer = Fix.authors[0].sign(createdAt: bed.unixNow - 5, kind: 1, content: "fetched by the pull")
+    bed.network.store([newer], on: Fix.relayA)
+    let ended = Mutex(false)
+    let answers = await bed.sync.pull()
+    let (heard, hears) = AsyncStream.makeStream(of: Void.self)
+    let pull = Task {
+      for await _ in answers { hears.yield() }
+      ended.withLock { $0 = true }
+    }
+    guard await spin(until: { await bed.state.resuming }) else { return }
+    await bed.settle()
+    for await _ in heard { break }
+    #expect(await bed.state.resuming, "every relay answered, or was given up")
+    #expect(!ended.withLock { $0 })
+    #expect(try await bed.sync.store.event(id: newer.id) != nil)
+    await bed.advance(by: .seconds(60))
+    await pull.value
+  }
+
   /// Held paging is not a running resume: a refresh without a network path returns at once.
   @Test func aRefreshWithoutAPathReturnsAtOnce() async throws {
     let bed = try SyncWorld.make()

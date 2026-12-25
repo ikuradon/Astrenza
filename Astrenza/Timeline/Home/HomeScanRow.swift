@@ -21,7 +21,7 @@ struct HomeScanRowContent: View {
       VStack(spacing: 2) {
         HStack(spacing: 6) {
           if scan.load == .loading {
-            ProgressView().controlSize(.small)
+            LoadingPlanet(size: .small).accessibilityHidden(true)
           } else {
             Image(systemName: end.arrow)
           }

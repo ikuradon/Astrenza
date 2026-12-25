@@ -3565,6 +3565,17 @@
         }
       }
     },
+    "Loading" : {
+      "comment" : "VoiceOver, for the turning planet where a list, a conversation or a video is on its way and no text beside it says so",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "読み込み中"
+          }
+        }
+      }
+    },
     "Loading messages…" : {
       "localizations" : {
         "ja" : {
@@ -4219,6 +4230,18 @@
         }
       }
     },
+    "No network" : {
+      "comment" : "Over the top of a list for a moment, after a pull while the iPhone is offline",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "オフラインです"
+          }
+        }
+      }
+    },
     "No older messages found" : {
       "localizations" : {
         "ja" : {
@@ -4848,6 +4871,18 @@
         }
       }
     },
+    "Nothing new" : {
+      "comment" : "Over the top of a list for a moment, after a pull that brought nothing",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "新着はありません"
+          }
+        }
+      }
+    },
     "Nothing was found there from %lld of the %lld people you follow in the last 30 days. Relay diagnostics lists them." : {
       "localizations" : {
         "en" : {
@@ -5268,6 +5303,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "アカウントを開いています…"
+          }
+        }
+      }
+    },
+    "Opening your posts" : {
+      "comment" : "Under the planet while a start takes long, and in Home while its posts are not there yet",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "投稿を読み込み中…"
           }
         }
       }

@@ -71,13 +71,14 @@ final class ConversationWorld {
         let end = answer(question.spec)
         commands += try await read()
         commands += walk.handle(.ended(question, end), now: now)
-      case .lookUp(let ids):
+      case .lookUp(let lookup):
+        let ids = lookup.ids
         lookups.append(ids)
         let found = (own.events + inboxes.values.flatMap(\.events) + elsewhere).filter { ids.contains($0.id) }
         store.add(found)
         source.lookupEnded(NoteLookupResult(notFound: Set(ids).subtracting(found.map(\.id))))
         commands += try await read()
-        commands += walk.handle(.lookedUp(ids), now: now)
+        commands += walk.handle(.lookedUp(lookup), now: now)
       case .learn(let people):
         commands += walk.handle(.learned(readable: Set(people).intersection(inboxes.keys)), now: now)
       }

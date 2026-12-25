@@ -161,7 +161,7 @@ struct SearchRelaySection: View {
       }
     case .running(let relays):
       HStack(spacing: 8) {
-        ProgressView()
+        LoadingPlanet(size: .small).accessibilityHidden(true)
         Text("Asking \(Self.hosts(relays))…").foregroundStyle(.secondary)
       }
       .font(.subheadline)

@@ -207,6 +207,7 @@ extension AccountTabsModelTests {
     let (tabs, sync) = try await tabs()
     let session = tabs.session
     let key = tabs.homeRunKey
+    session.homeFirst.end()
     let pushedRun = Task { await tabs.runPushed() }
     let profileRun = Task { await tabs.runProfile() }
     defer {

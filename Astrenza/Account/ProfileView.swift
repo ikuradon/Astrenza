@@ -24,7 +24,7 @@ struct ProfileView: View {
         CollectionTimelineList(source: source)
           .id(ObjectIdentifier(source))
       } else {
-        ProgressView()
+        LoadingPlanet()
       }
     }
     .composesOverList(problem: model.problem, identifier: "profile")

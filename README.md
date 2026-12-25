@@ -27,6 +27,9 @@ To run the app on a device from Xcode, set your development team once. You need 
    developer.apple.com, and it is the Organizational Unit of your "Apple Development" certificate in Keychain Access.
 3. Open `Astrenza.xcodeproj`, pick your device and Run. Xcode signs the app automatically.
 
+For the app you use every day pick the scheme "Astrenza for daily use" (Release, without the debugger); "Astrenza" is
+for working on the code, and its Debug build takes about twice as long to start.
+
 Leave the team field in the Signing & Capabilities tab alone: setting it there writes your team into the project file,
 and that value wins over `Config/Local.xcconfig`. If you already picked a team there, check `git diff` and then undo
 that change with `git restore Astrenza.xcodeproj/project.pbxproj`.

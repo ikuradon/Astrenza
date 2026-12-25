@@ -25,31 +25,90 @@ extension SearchModel {
     if case .running = asking { return }
     // Not only new rules for what is found: what is listed counts too, for a repeated text and for many posts.
     if let folding, folding != session.settings.spamFolding { read() }
-    guard let asked = SearchTerm.askable(text), let relays, let sync, let feed else { return }
+    guard let relays, ask(relays) else { return }
+    asking = .running(relays)
+  }
+
+  /// `pull`: what is found until it is over shows at its end (`pull()`). `false`: these words go to no relay.
+  private func ask(_ relays: SearchRelays, until pull: PullRound? = nil) -> Bool {
+    guard let asked = SearchTerm.askable(text), let sync, let feed else { return false }
     var spec = QuerySpec(authors: [], kinds: [1], search: asked, pages: 1, recordsCoverage: false)
     spec.relays = relays.relays
-    asking = .running(relays)
     question = Task { [spec] in
-      let end = await find(spec, on: sync, from: feed)
+      let end = await find(spec, on: sync, from: feed, until: pull)
       if !Task.isCancelled { asking = .ended(relays, unanswered: PostDetailModel.isUnanswered(end)) }
+      pull?.hear(.ended)
     }
+    return true
   }
 
   /// `nil`: the sync stopped first.
-  private func find(_ spec: QuerySpec, on sync: any AccountSync, from feed: SearchFeed) async -> QueryEnd? {
+  private func find(
+    _ spec: QuerySpec, on sync: any AccountSync, from feed: SearchFeed, until pull: PullRound?
+  ) async -> QueryEnd? {
     for await update in await sync.query(spec, readsLocal: false) {
       switch update {
+      case .answered: pull?.hear(.answered)
       case .found(let events):
         // What this device has comes first, as far as it was read by then, and a post is listed once.
         await reading?.value
         guard !Task.isCancelled, let page = try? await feed.shown(events), !Task.isCancelled else { continue }
+        finds.append(page)
+        if let pull, pull.answer == nil { continue }
         source.append(found: page)
         judgeAgain(after: page)
-      case .ended(let end): return end
+      case .ended(let end):
+        if end == .complete { pull?.hear(.answered) }
+        return end
       case .local, .stored: continue
       }
     }
     return nil
+  }
+
+  /// A pull searches again for the words there are: this device, and the relays when they were asked for these words. By
+  /// a pull alone the words go to nobody. What is listed stays until the pull is over, and for good when no relay
+  /// answered.
+  func pull() async {
+    guard let searched = words, let feed else { return }
+    await Task {
+      let pull = pulls.begin()
+      let before = Set(source.stored + source.found)
+      var answer = PullRule.Answer.answered
+      if let relays = asked {
+        if pull.answer == nil {
+          question?.cancel()
+          let earlier = finds
+          finds = []
+          if !ask(relays, until: pull) { pull.hear(.ended) }
+          await pull.over()
+          guard words == searched else { return }
+          // Below the new ones: a relay that does not answer now found them before.
+          finds += earlier
+        }
+        answer = await pull.over()
+      } else {
+        pull.hear(.ended)
+      }
+      if answer == .answered {
+        read()
+        await reading?.value
+        guard words == searched, self.feed === feed else { return }
+        for page in finds {
+          source.append(found: page)
+          judgeAgain(after: page)
+        }
+      }
+      pulls.end(answer, hasNew: !before.isSuperset(of: source.stored + source.found))
+    }.value
+  }
+
+  /// The relays these words went to.
+  private var asked: SearchRelays? {
+    switch asking {
+    case .notAsked: nil
+    case .running(let relays), .ended(let relays, _): relays
+    }
   }
 
   /// Keeps the relay entered with the account's settings, for later searches; it is asked nothing yet.

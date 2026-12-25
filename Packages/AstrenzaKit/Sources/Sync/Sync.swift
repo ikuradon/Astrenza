@@ -47,7 +47,7 @@ public actor Sync {
     case discovery(DiscoveryMachine.Input)
     case timer(TimerKey, TimerToken)
     case discoveryStep(DiscoveryStep)
-    case startHome
+    case startHome(discoversLater: Bool)
     /// The `event_seen` sweep of the retention slot that evicted this much, after the machine took the coverage.
     case sweep(evicted: Int, shrunkCoverage: Int)
     case query(QueryWork)
@@ -66,6 +66,8 @@ public actor Sync {
     case personIfDue
     /// Discovery fetches that waited for a socket go out (a session closed under others).
     case placeWaiting
+    /// Home shows: the background discovery that waited for it may start.
+    case homeOpened
   }
 
   enum TimerKey: Hashable, Sendable {
@@ -108,6 +110,8 @@ public actor Sync {
   /// A background discovery waits to start: for the home sync's start, or for the foreground and a network path after
   /// the background or a lost path cut one short.
   var backgroundDiscoveryPending = false
+  /// It also waits for `homeOpened()`.
+  var homeOpens = false
   /// The running background discovery lost a fetch (no socket, or its session closed under it): its result is not
   /// used.
   var discoveryCutShort = false
@@ -248,14 +252,9 @@ public actor Sync {
 
   /// The account screen's start (decision 0002, "Launch from the stored discovery snapshot"): the stored snapshot
   /// becomes the result at once, so the home sync can start before any relay answered, and discovery runs again in the
-  /// background once it started. Without a usable snapshot, discovery runs first (`discover()`).
+  /// background once it started (`startHome`). Without a usable snapshot, discovery runs first (`discover()`).
   public func launch() async {
     await enqueue(.discoveryStep(.launch))
-  }
-
-  /// Starts the home sync from the discovery result. Does nothing before discovery finished.
-  public func startHome() async {
-    await enqueue(.startHome)
   }
 
   /// Asks for a retention pass with this policy: it runs once no range is paging.
@@ -348,7 +347,7 @@ public actor Sync {
     case .discovery(let input): await feedDiscovery(input)
     case .timer(let key, let token): await fired(key, token: token)
     case .discoveryStep(let step): await perform(step)
-    case .startHome: await beginHome()
+    case .startHome(let discoversLater): await beginHome(discoversLater: discoversLater)
     case .sweep(let evicted, let shrunk): await sweep(evicted: evicted, shrunkCoverage: shrunk)
     case .query, .notes, .outbox, .side: await performPart(work)
     }

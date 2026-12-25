@@ -1,5 +1,4 @@
 import Compose
-import DirectMessages
 import Foundation
 import HomeTimeline
 import MediaServerCore
@@ -33,7 +32,7 @@ final class AccountSession {
   @ObservationIgnored private(set) var followsSwaps = 0
   /// Told after each follows swap (Home's timeline).
   @ObservationIgnored var followsSwapped: (@MainActor () -> Void)?
-  @ObservationIgnored private let backend: any AccountBackend
+  @ObservationIgnored let backend: any AccountBackend
   @ObservationIgnored private var sync: any AccountSync
   @ObservationIgnored private var tasks: [Task<Void, Never>] = []
   @ObservationIgnored private var lastPath: NetworkPathStatus?
@@ -47,6 +46,8 @@ final class AccountSession {
   var links: HomeLinkMemory { keptLinks.memory }
   /// What the account reacted to and reposted, for the action buttons of every list and a post's detail.
   let ownActivity: OwnActivityModel
+  /// What Home does not need waits for its first posts.
+  let homeFirst = HomeFirst()
   /// Whom "My relays only" leaves out, once a screen asked.
   let unseen = UnseenFollows()
   /// What the account writes: signed here, sent by the sync running now.
@@ -172,12 +173,6 @@ final class AccountSession {
     return ProfileTimelineInputs(
       sync: sync, events: stored.events, store: try backend.timelineStore(for: account),
       resolvers: backend.makeResolvers(for: sync, pictures: mediaServer.route))
-  }
-
-  /// Once the account's relays are known.
-  func lookForUnseenFollows() {
-    guard !stopped, let account = state.discovery.account else { return }
-    unseen.look(with: sync, account: account)
   }
 
   /// A pull to refresh in any list: mutes that ended by now end at once, and the account's list from other apps is asked
@@ -338,29 +333,26 @@ final class AccountSession {
     let sync = sync
     await followOwnActivity(sync)
     guard isCurrent(sync) else { return }
-    await sync.startHome()
+    await sync.startHome(discoversLater: !homeFirst.isOver)
     homeStarts += 1
+    tasks.append(homeFirst.then { await sync.homeOpened() })
     askForOwnLists()
   }
 
-  /// The action buttons follow what the account does, from before the home sync stores anything. A store that cannot be
-  /// opened is said on Home, which reads the same one.
+  /// The action buttons follow what the account does, from before the home sync stores anything: what is stored while
+  /// they wait for Home is kept for them. A store that cannot be opened is said on Home, which reads the same one.
   private func followOwnActivity(_ sync: any AccountSync) async {
     let events = await sync.storedEventsCountingMarks().events
     guard isCurrent(sync), let store = try? backend.timelineStore(for: account) else { return }
-    tasks.append(Task { [ownActivity] in await ownActivity.follow(store: store, events: events) })
+    tasks.append(homeFirst.then { [ownActivity] in await ownActivity.follow(store: store, events: events) })
   }
 }
 
 extension AccountSession {
-  func mentionMarks() throws -> any MentionMarkStore { try backend.mentionMarks(for: account) }
-
-  func messageBox() throws -> MessageBox { try backend.messageBox(for: account) }
-
-  /// How many events held no message that could be shown, by why, for the diagnostics.
-  func messageProblems() async -> [MessageProblem: Int] {
-    guard let box = try? messageBox() else { return [:] }
-    return await Task.detached { (try? box.problems()) ?? [:] }.value
+  /// Once the account's relays are known.
+  func lookForUnseenFollows() {
+    guard !stopped, let account = state.discovery.account else { return }
+    unseen.look(with: sync, account: account)
   }
 
   func makeTimelines() -> TimelinesModel {

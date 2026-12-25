@@ -13,14 +13,16 @@ public struct HomeSourceHost {
   var pictureReady: (String, ImageUse) -> Bool
   /// The height of a row's name line: what the `resolveGrowsRow` mutant grows a resolved row by.
   var nameLineHeight: Double
+  var pulls: PullHost
 
   public init(
     frames: any TimelineFrameDriver, clock: @escaping () -> Double, pictureReady: @escaping (String, ImageUse) -> Bool,
-    nameLineHeight: Double
+    nameLineHeight: Double, pulls: PullHost = PullHost()
   ) {
     self.frames = frames
     self.clock = clock
     self.pictureReady = pictureReady
     self.nameLineHeight = nameLineHeight
+    self.pulls = pulls
   }
 }

@@ -50,13 +50,23 @@ public struct ConversationWalk: Sendable {
     public let isNews: Bool
   }
 
+  /// Looks for missing posts by their ids.
+  public struct Lookup: Hashable, Sendable {
+    public let number: Int
+    public let ids: [EventID]
+  }
+
   public enum Input: Hashable, Sendable {
-    /// Asks for everything: the post was opened or pulled, the network came back, or the user tries again.
+    /// Asks for everything: the post was opened, the network came back, or the user tries again.
     case begin
+    /// Asks for everything anew, also while it is asked for: who answered before a pull does not answer the pull. Whatever
+    /// ran until now is over: how its questions and lookups end counts for nothing, and the caller says no `learned` for
+    /// it any more.
+    case pull
     case stored(Stored)
     /// `nil`: the sync stopped first. What the question brought is in the store and was given before.
     case ended(Question, QueryEnd?)
-    case lookedUp([EventID])
+    case lookedUp(Lookup)
     /// The people of a `learn` of whom the store can say now where they read.
     case learned(readable: Set<PublicKey>)
     /// The user wants more than the limits allowed so far. `stored` must follow, read with the new `limit`.
@@ -69,7 +79,7 @@ public struct ConversationWalk: Sendable {
 
   public enum Command: Hashable, Sendable {
     case ask(Question)
-    case lookUp([EventID])
+    case lookUp(Lookup)
     /// Find out where these people read, and answer `learned`.
     case learn([PublicKey])
   }
@@ -111,7 +121,8 @@ public struct ConversationWalk: Sendable {
   private var lastQuestion = 0
   /// Asked since the last time nothing was left to ask.
   private var questionsAsked = 0
-  private var lookupsRunning = 0
+  private var lookupsRunning: Set<Int> = []
+  private var lastLookup = 0
   private var lookupsLeft = Self.lookups
   private var sought: Set<EventID> = []
   /// Those of the `sought` whose lookup ended.
@@ -120,7 +131,6 @@ public struct ConversationWalk: Sendable {
   private var waitingSince: Instant?
   /// The tops asked for, with those of their readers whose relays were known.
   private var topsAsked: [EventID: Set<PublicKey>] = [:]
-  private var topsAnswered: Set<EventID> = []
   private var learning: Set<PublicKey> = []
   private var learnsRunning = 0
   private var readable: Set<PublicKey> = []
@@ -139,22 +149,18 @@ public struct ConversationWalk: Sendable {
     return stored?.missing.filter { !sought.contains($0) } ?? []
   }
 
-  /// The replies to the opened post and to the start were not answered for yet.
-  public var awaitsFirstAnswers: Bool {
-    isLooking && !(stored.map { tops(of: $0).allSatisfy { topsAnswered.contains($0.id) } } ?? false)
-  }
-
   public mutating func handle(_ input: Input, now: Instant) -> [Command] {
     switch input {
+    case .pull:
+      (isLooking, running, lookupsRunning, learnsRunning, waitingSince) = (false, [:], [], 0, nil)
+      fallthrough
     case .begin:
       guard !isLooking else { return [] }
-      (sought, lookedUp, asked, topsAsked, topsAnswered, learning, rests) = ([], [], [], [:], [], [], [])
+      (sought, lookedUp, asked, topsAsked, learning, rests) = ([], [], [], [:], [], [])
       (isLooking, isUnanswered, questionsAsked, lookupsLeft) = (true, false, 0, Self.lookups)
     case .stored(let conversation): stored = conversation
     case .ended(let question, let end): ended(question, end)
-    case .lookedUp(let ids):
-      lookupsRunning -= 1
-      lookedUp.formUnion(ids)
+    case .lookedUp(let lookup): ended(lookup)
     case .learned(let readable):
       learnsRunning -= 1
       self.readable.formUnion(readable)
@@ -169,10 +175,12 @@ public struct ConversationWalk: Sendable {
     return next(now)
   }
 
+  private mutating func ended(_ lookup: Lookup) {
+    if lookupsRunning.remove(lookup.number) != nil { lookedUp.formUnion(lookup.ids) }
+  }
+
   private mutating func ended(_ question: Question, _ end: QueryEnd?) {
-    guard running.removeValue(forKey: question.number) != nil else { return }
-    if question.isTop { topsAnswered.formUnion(question.spec.ids) }
-    guard !question.isNews else { return }
+    guard running.removeValue(forKey: question.number) != nil, !question.isNews else { return }
     var reasons: [QueryPartialReason] = []
     switch end {
     case .complete: return
@@ -200,22 +208,23 @@ public struct ConversationWalk: Sendable {
     guard let stored, isLooking || !topsAsked.isEmpty else { return [] }
     var commands = lookUp(stored.missing)
     // Who wrote the opened post, and what it reposts or answers, decide what else is asked for.
-    let isKnown = stored.opened.author != nil || (sought.contains(stored.opened.id) && lookupsRunning == 0)
+    let isKnown = stored.opened.author != nil || (sought.contains(stored.opened.id) && lookupsRunning.isEmpty)
     if isKnown { commands += ask(stored, now) } else { wake = nil }
-    if isKnown, running.isEmpty, lookupsRunning == 0, learnsRunning == 0, waitingSince == nil { settle(stored) }
+    if isKnown, running.isEmpty, lookupsRunning.isEmpty, learnsRunning == 0, waitingSince == nil { settle(stored) }
     return commands
   }
 
   private mutating func lookUp(_ missing: [EventID]) -> [Command] {
     var commands: [Command] = []
     var left = missing.filter { !sought.contains($0) }[...]
-    while lookupsRunning < Self.lookupsAtOnce, lookupsLeft > 0, !left.isEmpty {
+    while lookupsRunning.count < Self.lookupsAtOnce, lookupsLeft > 0, !left.isEmpty {
       let ids = Array(left.prefix(min(Self.postsPerLookup, lookupsLeft)))
       left = left.dropFirst(ids.count)
       lookupsLeft -= ids.count
       sought.formUnion(ids)
-      lookupsRunning += 1
-      commands.append(.lookUp(ids))
+      lastLookup += 1
+      lookupsRunning.insert(lastLookup)
+      commands.append(.lookUp(Lookup(number: lastLookup, ids: ids)))
     }
     return commands
   }
@@ -307,9 +316,4 @@ public struct ConversationWalk: Sendable {
     questionsAsked -= 1
     return [ask(spec, isNews: true)]
   }
-}
-
-extension QuerySpec {
-  /// The events its `e` tags name.
-  fileprivate var ids: [EventID] { (tags["e"] ?? []).compactMap(EventID.init(hex:)) }
 }

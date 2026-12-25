@@ -48,7 +48,7 @@ struct HomeSpamTests {
   private func pull(_ list: List, mutes: MuteRules? = nil, by spam: SpamRules) async {
     list.source.mutes.judge = { [feed = list.feed] in try? await feed.judge($0, spam: spam) }
     if let mutes { list.source.mutes.atPull = { mutes } }
-    list.source.refreshAction = {}
+    list.source.refreshAction = { _ in }
     list.source.refresh()
     while list.source.isRefreshing { await Task.yield() }
     list.tick()

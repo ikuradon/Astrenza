@@ -29,6 +29,13 @@ public struct PostThreadReactions: Hashable, Sendable {
 
   public init(post: EventID) { self.post = post }
 
+  /// Somebody did something with the post since `before`: a number of it grew.
+  func hasMore(than before: Self) -> Bool {
+    let counts = Dictionary(before.chips.map { ($0.emoji, $0.count) }) { first, _ in first }
+    return others > before.others || reposts > before.reposts || satoshis ?? 0 > before.satoshis ?? 0
+      || chips.contains { $0.count > counts[$0.emoji] ?? 0 }
+  }
+
   /// Emoji shown, at most, beside the account's own: each may be a picture to load, and anybody can send any number.
   static let maximumChips = 24
 }

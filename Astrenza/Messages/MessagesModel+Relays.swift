@@ -55,9 +55,9 @@ extension MessagesModel {
   }
 
   private func ask(
-    _ look: MessageLook, for stretch: RelayStretch, of sync: any AccountSync
+    _ look: MessageLook, for stretch: RelayStretch, of sync: any AccountSync, until round: PullRound? = nil
   ) async -> RelayAnswer? {
-    await lines.ask(questions(look), for: stretch, of: sync) { [weak self] in
+    await lines.ask(questions(look), for: stretch, of: sync, until: round) { [weak self] in
       self?.sync === sync
     }
   }
@@ -125,7 +125,12 @@ extension MessagesModel {
     let task = Task {
       let window = floor...max(clock(), floor)
       let stretch = RelayStretch(window: window, lead: Self.lead, questions: Self.lookQuestions)
-      let answer = await ask(look, for: stretch, of: sync)
+      let pull = pulled
+      let round = pull ?? PullRound(session.pullHost, isPull: false)
+      (self.round, pulled) = (round, nil)
+      let answer = await ask(look, for: stretch, of: sync, until: round)
+      // A pull goes on until what came is opened.
+      if pull == nil { round.hear(.ended) }
       guard self.sync === sync else { return }
       if case .silent = answer { owed = max(owed ?? look, look) }
       openWaiting()
@@ -134,6 +139,35 @@ extension MessagesModel {
     }
     looking = task
     await task.value
+  }
+
+  /// A pull. It does not wait behind the look that runs, but until what came is opened, as long as a pull may take.
+  /// While a signer still opens messages it says nothing: some of them may be new. A task of its own: SwiftUI cancels
+  /// the refresh action's when the screen draws again.
+  func pull() async {
+    guard session.writer.canWrite else { return }
+    await Task {
+      let pull = pulls.begin()
+      let before = newest
+      if pull.answer == nil {
+        round?.hear(.ended)
+        pulled = pull
+        Task {
+          await look(.deep)
+          pulled = nil
+          await openedAll()
+          pull.hear(.ended)
+        }
+      }
+      let answer = await pull.over()
+      // The key on this device opens what came at once.
+      if session.writer.signing == .key { await opening?.value }
+      pulls.end(answer, hasNew: newest != before || opening != nil)
+    }.value
+  }
+
+  private var newest: [Conversation: EventID] {
+    Dictionary(summaries.map { ($0.conversation, $0.last.id) }) { first, _ in first }
   }
 
   // MARK: - Older messages

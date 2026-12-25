@@ -45,6 +45,23 @@ struct AvatarStandInTests {
     #expect(!display.standsIn(for: person, named), "it loads now")
   }
 
+  /// The line in a box is for a picture on its way: not for one that failed, waits for a tap or is there.
+  @Test func onlyAPictureThatMayStillComeShowsThatItLoads() {
+    let display = ResolverDisplay()
+    #expect(!display.isComing(url, .media), "nothing loads pictures yet")
+    let cache = ImageCache(pixelSizes: ImageCache.appPixelSizes, directory: nil) { _, _ in nil }
+    display.images = cache
+    #expect(display.isComing(url, .media) && !display.isComing("not a url", .media))
+    display.mobileData = true
+    #expect(!display.isComing(url, .media), "a tap loads it")
+    display.mobileData = false
+    display.ended(url, .media, .failed)
+    #expect(!display.isComing(url, .media))
+    display.ended(url, .media, .ready)
+    cache.keep(HomeResolverLayoutTests.picture(width: 900, height: 300), for: url, .media)
+    #expect(!display.isComing(url, .media))
+  }
+
   /// Through a preview server pictures wait for no tap on mobile data, so only one that failed offers its load.
   @Test func onlyAFailedPictureWaitsForATapThroughAPictureServer() {
     let display = ResolverDisplay()

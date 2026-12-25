@@ -38,7 +38,7 @@ struct HomeGapRowContent: View {
       VStack(spacing: 2) {
         HStack(spacing: 6) {
           if gap.load == .loading {
-            ProgressView().controlSize(.small)
+            LoadingPlanet(size: .small).accessibilityHidden(true)
             Text("Loading posts…")
           } else if gap.load == .loaded {
             Image(systemName: "checkmark.circle")

@@ -55,7 +55,7 @@ extension MentionsTimelineModel {
 
   /// Asks every relay for what it was not asked for of `window` (`RelayLines.ask`).
   private func ask(
-    for window: ClosedRange<Int64>, lead: Int64, questions: Int, of sync: any AccountSync
+    for window: ClosedRange<Int64>, lead: Int64, questions: Int, of sync: any AccountSync, until round: PullRound? = nil
   ) async -> RelayAnswer? {
     let specs = relays.map { relay in
       var spec = QuerySpec(
@@ -64,7 +64,7 @@ extension MentionsTimelineModel {
       return spec
     }
     let stretch = RelayStretch(window: window, lead: lead, questions: questions)
-    return await lines.ask(specs, for: stretch, of: sync) { [weak self] in
+    return await lines.ask(specs, for: stretch, of: sync, until: round) { [weak self] in
       self?.sync === sync
     }
   }
@@ -92,7 +92,10 @@ extension MentionsTimelineModel {
     source?.beginEndFill()
     let now = max(clock(), floor)
     if look == .deep { askForZapKey() }
-    let answer = await ask(for: floor...now, lead: look.lead, questions: Self.lookQuestions, of: sync)
+    let round = pull ?? PullRound(session.pullHost, isPull: false)
+    (self.round, pull) = (round, nil)
+    let answer = await ask(for: floor...now, lead: look.lead, questions: Self.lookQuestions, of: sync, until: round)
+    round.hear(.ended)
     if case .silent = answer { owed = max(owed ?? look, look) }
     await readNewest(feed)
     guard self.feed === feed else { return }
