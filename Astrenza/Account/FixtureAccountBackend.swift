@@ -228,20 +228,6 @@ import TimelineSources
       try? save(settings, for: account)
     }
 
-    /// The positions file `-AstrenzaFixturePositions` names: `fresh` removes the one of the launch before.
-    private static func positionFile(_ arguments: [String]) -> URL? {
-      guard let index = arguments.firstIndex(of: positionsArgument), arguments.indices.contains(index + 1),
-        let caches = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first
-      else { return nil }
-      let file = caches.appending(path: "fixture-positions.sqlite", directoryHint: .notDirectory)
-      if arguments[index + 1] == "fresh" {
-        for suffix in ["", "-wal", "-shm"] {
-          try? FileManager.default.removeItem(at: URL(filePath: file.path(percentEncoded: false) + suffix))
-        }
-      }
-      return file
-    }
-
     func entry(for account: PublicKey) async -> AccountListEntry {
       let profile = try? store(for: account).events(matching: Filter(authors: [account], kinds: [0], limit: 1)).first
       let metadata = profile.flatMap(ProfileMetadata.init(event:))
@@ -348,6 +334,22 @@ import TimelineSources
       let path = NetworkPathStatus(
         available: true, interfaces: [isOnMobileData ? "cellular" : "wifi"], isExpensive: isOnMobileData)
       return AsyncStream { $0.yield(path) }
+    }
+  }
+
+  extension FixtureAccountBackend {
+    /// The positions file `-AstrenzaFixturePositions` names: `fresh` removes the one of the launch before.
+    private static func positionFile(_ arguments: [String]) -> URL? {
+      guard let index = arguments.firstIndex(of: positionsArgument), arguments.indices.contains(index + 1),
+        let caches = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first
+      else { return nil }
+      let file = caches.appending(path: "fixture-positions.sqlite", directoryHint: .notDirectory)
+      if arguments[index + 1] == "fresh" {
+        for suffix in ["", "-wal", "-shm"] {
+          try? FileManager.default.removeItem(at: URL(filePath: file.path(percentEncoded: false) + suffix))
+        }
+      }
+      return file
     }
   }
 #endif
