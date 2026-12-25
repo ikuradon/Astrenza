@@ -6964,6 +6964,17 @@
         }
       }
     },
+    "Show or hide the buttons" : {
+      "comment" : "VoiceOver and Voice Control, an action on a full-screen video",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ボタンの表示を切り替え"
+          }
+        }
+      }
+    },
     "Show the quoted note" : {
       "localizations" : {
         "ja" : {

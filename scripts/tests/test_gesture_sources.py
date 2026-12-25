@@ -7,9 +7,10 @@ the list and its cells actually have; this keeps any new gesture API in the app'
 The probe's passive finger observer and its pan recorder (a target on UIKit's pan, no recognizer of its own)
 are the only users, in `Astrenza/Timeline/Probe`, beside four of the app's own (decision 0008): the swipe on a post,
 one pan nothing waits for, and the menus of the post in the lists SwiftUI draws and of a message, which
-are screens of their own; and the double tap on a full-screen picture (decision 0009), whose view lies over the tabs and
-holds no list. The timeline logic the app uses from the package (`TimelineSources`) is scanned too: it imports
-no UI framework, but a gesture behind `#if canImport(SwiftUI)` would still build there.
+are screens of their own; and the full-screen viewer's drag, tap, double tap and the scrolling of its long alt text
+(decision 0009), whose views lie over the tabs and hold no list. The timeline logic the app uses from the package
+(`TimelineSources`) is scanned too: it imports no UI framework, but a gesture behind `#if canImport(SwiftUI)` would
+still build there.
 """
 import os
 import re
@@ -35,6 +36,8 @@ NAIVE_LIST = os.path.join("Astrenza", "Timeline", "Naive", "NaiveTimelineList.sw
 CONVERSATION = os.path.join("Astrenza", "Messages", "ConversationView.swift")
 MESSAGE_ROW = os.path.join("Astrenza", "Messages", "MessageRow.swift")
 ZOOMED_PICTURE = os.path.join("Astrenza", "Account", "ZoomedPicture.swift")
+VIEWER_STAGE = os.path.join("Astrenza", "Account", "ViewerStage.swift")
+VIEWER_ALT_TEXT = os.path.join("Astrenza", "Account", "ViewerAltText.swift")
 LISTED_POST = os.path.join("Astrenza", "Timeline", "Row", "ListedPost.swift")
 # What a file may use although it is forbidden elsewhere. The naive negative-control list is itself a SwiftUI scroll
 # view (the list, not a scroll view nested in a row). So is a conversation of direct messages, a screen of its own: no
@@ -42,7 +45,7 @@ LISTED_POST = os.path.join("Astrenza", "Timeline", "Row", "ListedPost.swift")
 LIST_VIEWS = {NAIVE_LIST, CONVERSATION}
 LIST_VIEW_ONLY = re.compile(r"\bScrollView\s*[({]")
 # The other uses a file may make: the swipe's recognizer without any failure requirement, and the menus of
-# the lists SwiftUI draws and of a message, and the double tap that enlarges a full-screen picture.
+# the lists SwiftUI draws and of a message, and those of the full-screen viewer, whose pages wait until its drag said no.
 ALLOWED = {
     os.path.join("Astrenza", "Timeline", "Collection", "TimelineSwipe.swift"): re.compile(
         r"UIPanGestureRecognizer|UIGestureRecognizer(Delegate)?\b|addGestureRecognizer|gestureRecognizerShouldBegin"
@@ -50,6 +53,11 @@ ALLOWED = {
     MESSAGE_ROW: re.compile(r"\.contextMenu\b"),
     LISTED_POST: re.compile(r"\.contextMenu\b"),
     ZOOMED_PICTURE: re.compile(r"UITapGestureRecognizer|addGestureRecognizer"),
+    VIEWER_STAGE: re.compile(
+        r"UI(Pan|Tap)GestureRecognizer|UIGestureRecognizer(Delegate)?\b|addGestureRecognizer|"
+        r"gestureRecognizerShouldBegin|panGestureRecognizer|require\(toFail"
+    ),
+    VIEWER_ALT_TEXT: re.compile(r"\bScrollView\s*[({]|\.onTapGesture\b"),
 }
 
 

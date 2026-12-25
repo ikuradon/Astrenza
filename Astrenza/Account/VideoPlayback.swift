@@ -3,7 +3,8 @@ import Observation
 import TimelineSources
 
 /// One video of the viewer, from the tap that plays it until its page is left (decision 0009). Before the tap nothing
-/// of it is asked for, and after `stop()` nothing of it goes on: its load, its player and its sound end.
+/// of it is asked for, and after `stop()` nothing of it goes on: its load, its player and its sound end. Only the frame
+/// it stopped at stays a moment longer, for the viewer's way out.
 @MainActor @Observable
 final class VideoPlayback {
   enum Phase: Equatable {
@@ -28,6 +29,8 @@ final class VideoPlayback {
   private(set) var hasSound = false
   private(set) var isMuted = false
   private(set) var player: AVPlayer?
+  /// The finger moves its time.
+  private(set) var isMoving = false
 
   @ObservationIgnored private let address: String
   @ObservationIgnored private let parts: VideoParts
@@ -43,9 +46,9 @@ final class VideoPlayback {
   @ObservationIgnored private var holdsSound = false
   /// False for a file with sound alone: there is no frame to wait for.
   @ObservationIgnored private var hasFrames = true
-  /// The finger is on the slider; it played before.
-  @ObservationIgnored private var isMoving = false
   @ObservationIgnored private var playsAfterMove = false
+  /// The player went near the finger's time, not to it.
+  @ObservationIgnored private var isNear = false
   /// Moves the player has not made yet: until then it still says the time before.
   @ObservationIgnored private var seeks = 0
   /// The player came to the end, and was not moved since.
@@ -67,6 +70,12 @@ final class VideoPlayback {
       let asset = await parts.asset(url)
       await self?.open(asset)
     }
+  }
+
+  /// Its width by its height, once the file said so.
+  var shape: CGFloat? {
+    guard let size = player?.currentItem?.presentationSize, size.width > 0, size.height > 0 else { return nil }
+    return size.width / size.height
   }
 
   func toggle() {
@@ -97,7 +106,7 @@ final class VideoPlayback {
     player?.isMuted = isMuted
   }
 
-  /// The finger takes the slider.
+  /// The finger takes the slider, or the video itself.
   func beginMove() {
     guard !isMoving else { return }
     let plays = isPlaying
@@ -108,17 +117,33 @@ final class VideoPlayback {
   func move(to seconds: Double) {
     time = min(max(seconds, 0), length ?? 0)
     hasEnded = false
+    if !isMoving || seeks == 0 { seek() }
+  }
+
+  /// To the time. While the finger moves only near it, and one step after the other: each new one would end the one
+  /// before it, and no frame would show until the finger rests.
+  private func seek() {
     guard let player else { return }
+    let goal = time
+    isNear = isMoving
+    let tolerance = isMoving ? CMTime(value: 1, timescale: 4) : .zero
     seeks += 1
-    player.seek(to: CMTime(seconds: time, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero) {
-      [weak self] _ in
-      Task { @MainActor in self?.seeks -= 1 }
+    player.seek(
+      to: CMTime(seconds: goal, preferredTimescale: 600), toleranceBefore: tolerance, toleranceAfter: tolerance
+    ) { [weak self] _ in
+      Task { @MainActor in
+        guard let self else { return }
+        self.seeks -= 1
+        if self.isMoving, self.seeks == 0, self.time != goal { self.seek() }
+      }
     }
   }
 
   /// The finger lets go. At the end there is nothing to go on with.
   func endMove() {
+    guard isMoving else { return }
     isMoving = false
+    if isNear { seek() }
     if playsAfterMove, !isAtEnd { play() }
   }
 
@@ -160,9 +185,12 @@ final class VideoPlayback {
     if let clock { player?.removeTimeObserver(clock) }
     ends.forEach(NotificationCenter.default.removeObserver)
     (clock, ends) = (nil, [])
-    player?.replaceCurrentItem(with: nil)
     isWaiting = false
     giveSoundBack()
+    Task { [player] in
+      try? await Task.sleep(for: .seconds(0.5))
+      player?.replaceCurrentItem(with: nil)
+    }
   }
 
   private func giveSoundBack() {

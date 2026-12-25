@@ -1841,10 +1841,10 @@ each a declared height change of the row ("Content-sized rows").
   whole of it (`ImageCache.full`). Both are drawn in the shape the file states, so nothing moves. The larger one is
   made from the downloaded file on the disk and never asks the network: without the file the thumbnail stays. One is
   decoded at a time (some 64 MB each at most), one that waits when the viewer has paged on is skipped, and none is kept
-  in the memory of the thumbnails. The viewer shows its `alt` text, a close button and buttons to the previous and next
-  one (no paging view, whose pan would take an enlarged picture's). It holds only the shown picture itself: paging
-  drops it, a load that ends after its picture was paged away is dropped, and the picture cache keeps the others within
-  its budget.
+  in the memory of the thumbnails. The viewer pages with the finger and shows its `alt` text and
+  its buttons after a tap (decision 0009). It holds only the shown picture itself, and the thumbnails of the two beside it:
+  paging drops it, a load that ends after its picture was paged away is dropped, and the picture cache keeps the others
+  within its budget.
 - **Mobile data mode (R7).** With a preview server the user set, pictures and link previews come by it (decision 0010).
   Without one no picture downloads on its own, and no link page is read: avatars, custom emoji, media and
   link preview pictures come from the cache only (owner decisions 2026-12-12). What memory or the disk holds always

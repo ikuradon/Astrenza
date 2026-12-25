@@ -61,7 +61,8 @@ struct MediaViewerTests {
     viewer.page(by: 1)
     #expect(viewer.item?.shown == media[2])
     #expect(viewer.playback == nil)
-    #expect(player.rate == 0 && player.currentItem == nil && !open.playback.isPlaying)
+    #expect(player.rate == 0 && !open.playback.isPlaying)
+    await eventually { player.currentItem == nil }
     viewer.page(by: 1)
     #expect(viewer.item?.shown == media[3])
     #expect(viewer.playback?.phase == .still)
@@ -88,10 +89,43 @@ struct MediaViewerTests {
     let open = try await Open(Self.media("a.mp4"), asked)
     let (viewer, playback, player) = (open.viewer, open.playback, open.player)
     #expect(asked.sound.withLock { $0 } == [.heard])
+    // At once, not when its picture is back in its box.
+    viewer.leave()
+    #expect(player.rate == 0 && !playback.isPlaying)
+    #expect(asked.sound.withLock { $0 } == [.heard, .over])
     viewer.close()
     #expect(viewer.item == nil)
-    #expect(player.rate == 0 && player.currentItem == nil && !playback.isPlaying)
-    #expect(asked.sound.withLock { $0 } == [.heard, .over])
+    await eventually { player.currentItem == nil }
+  }
+
+  /// The box in the list is empty while the viewer has its picture, and never afterwards.
+  @Test func theListHasItsPictureBackWhenTheViewerIsClosed() throws {
+    let media = Self.media("a.jpg", "b.jpg")
+    let place = MediaPlace()
+    let viewer = MediaViewerPresenter(videos: Asked().parts())
+    viewer.open(try #require(MediaViewerItem(media: media, tapped: 0, place: place)))
+    #expect(place.hasLent(0, of: media) && !place.hasLent(1, of: media))
+    // The same cell may show another post by now.
+    #expect(!place.hasLent(0, of: Self.media("c.jpg", "d.jpg")))
+    viewer.page(to: 1)
+    #expect(!place.hasLent(0, of: media) && place.hasLent(1, of: media))
+    viewer.leave()
+    viewer.close()
+    #expect(!place.hasLent(0, of: media) && !place.hasLent(1, of: media))
+  }
+
+  /// While the finger moves the frames are near its time, and the last one is at it.
+  @Test func aVideoAFingerMovedStandsWhereTheFingerLeftIt() async throws {
+    let open = try await Open(Self.media("a.mp4"), Asked())
+    let (viewer, playback, player) = (open.viewer, open.playback, open.player)
+    await eventually { playback.length != nil }
+    playback.pause()
+    playback.beginMove()
+    for step in 1...40 { playback.move(to: Double(step) * 0.31) }
+    playback.endMove()
+    await eventually { abs(player.currentTime().seconds - 12.4) < 0.01 }
+    #expect(player.rate == 0)
+    viewer.close()
   }
 
   @Test func theVideoWaitsWhereItIsWhileTheAppIsInTheBackground() async throws {

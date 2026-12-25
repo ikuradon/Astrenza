@@ -18,6 +18,8 @@ struct HomeMediaView: View {
   /// The frame's key, when it is not the row's (a quote card's note: `HomeQuoteLayout.note`).
   var layout: HomeMediaLayout?
   @Environment(\.timelineRowActions) private var actions
+  /// Where the full-screen viewer's picture comes from and goes back to.
+  @State private var place = MediaPlace()
 
   static let cornerRadius: CGFloat = 8
   /// Under a load button's white label, as the badges: it lies on any colours a blurhash has.
@@ -38,7 +40,7 @@ struct HomeMediaView: View {
             isComing: !item.isVideo && display.isComing(item.url, use), blurhash: post.blurhash(of: item),
             size: post.pictureSize(of: item), more: more,
             cornerRadius: media.count == 1 ? Self.cornerRadius : 0)
-          if let viewer = MediaViewerItem(media: media, tapped: index, plays: more == 0) {
+          if let viewer = MediaViewerItem(media: media, tapped: index, plays: more == 0, place: place) {
             // A plain button, as the avatar: a gesture of its own could hold the list's pan back. A tap on a picture
             // that waits loads all that do, as the button over the frame does; a tap on a video asks for that video
             // alone.
@@ -49,7 +51,7 @@ struct HomeMediaView: View {
                 actions.openMedia(viewer)
               }
             } label: {
-              tile
+              tile.opacity(place.hasLent(index, of: media) ? 0 : 1)
             }
             .buttonStyle(.plain)
             .accessibilityLabel(item.spokenLabel)
@@ -58,6 +60,7 @@ struct HomeMediaView: View {
         }
       }
       .clipShape(RoundedRectangle(cornerRadius: Self.cornerRadius))
+      .background { MediaPlaceMark(place: place, layout: layout, media: media) }
       .overlay {
         if !waiting.isEmpty {
           Button {

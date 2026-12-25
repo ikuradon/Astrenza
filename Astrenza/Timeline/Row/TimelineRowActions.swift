@@ -69,11 +69,14 @@ struct MediaViewerItem: Hashable, Sendable {
   private(set) var index: Int
   /// A video plays from the tap. Not from one on "+N", which covers its play mark: it asks for the rest.
   let plays: Bool
+  /// The boxes it was opened from; `nil`: it fades in and out.
+  let place: MediaPlace?
 
-  init?(media: [HomeMedia], tapped: Int, plays: Bool = true) {
+  init?(media: [HomeMedia], tapped: Int, plays: Bool = true, place: MediaPlace? = nil) {
     guard media.indices.contains(tapped) else { return nil }
     self.media = media
     self.plays = plays
+    self.place = place
     index = tapped
   }
 
@@ -82,7 +85,9 @@ struct MediaViewerItem: Hashable, Sendable {
   var hasNext: Bool { index < media.count - 1 }
 
   /// The neighbour `step` further on; `nil` past either end.
-  func paged(by step: Int) -> MediaViewerItem? { MediaViewerItem(media: media, tapped: index + step) }
+  func paged(by step: Int) -> MediaViewerItem? {
+    MediaViewerItem(media: media, tapped: index + step, plays: plays, place: place)
+  }
 }
 
 extension HomeMedia {

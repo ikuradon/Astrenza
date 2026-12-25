@@ -3,7 +3,7 @@ import UIKit
 
 /// Keeps a tap on the status bar from the lists under the full-screen viewer. UIKit looks for a list to scroll to its
 /// top without regard to what covers it, so while they are covered none of those in the window takes the tap. It lies
-/// beside the viewer, not in it: the viewer's views are made anew for each page.
+/// beside the viewer, not in it: it has to give the lists back once the viewer is gone.
 struct CoveredLists: UIViewRepresentable {
   let areCovered: Bool
 

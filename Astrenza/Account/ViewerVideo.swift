@@ -1,48 +1,61 @@
 import AVFoundation
 import HomeTimeline
+import ResolverCore
 import SwiftUI
 import UIKit
 
 /// The viewer's page of a video: until its first frame is there what the list shows of it, with the planet once it was
-/// asked for. A tap on it plays or pauses.
+/// asked for. It is only drawn: what a finger does on it is the stage's (`ViewerStageView`).
 struct ViewerVideo: View {
   let media: HomeMedia
-  let playback: VideoPlayback
+  /// `nil` on the pages beside the one on the screen.
+  let playback: VideoPlayback?
+  let room: EdgeInsets
+  /// The viewer's buttons are there, and with them the play mark of a video that was stopped.
+  let showsButtons: Bool
+  let toggleButtons: @MainActor () -> Void
+
+  /// How far from its middle a tap is still one on the play mark.
+  static let markReach: CGFloat = 44
 
   var body: some View {
-    if playback.phase == .failed {
-      VideoProblem(address: media.url)
-    } else {
-      ZStack {
-        if let player = playback.player {
-          VideoFrames(player: player) { [playback] in playback.showsFrame() }
+    Group {
+      if playback?.phase == .failed {
+        VideoProblem(address: media.url)
+      } else {
+        ZStack {
+          if let player = playback?.player {
+            VideoFrames(player: player) { [playback] in playback?.showsFrame() }
+              .id(ObjectIdentifier(player))
+          }
+          if playback?.phase != .open { still }
+          if playback?.phase == .opening || playback?.isWaiting == true {
+            LoadingPlanet(isOnPicture: true)
+          } else if showsMark {
+            Image(systemName: "play.fill").font(.system(size: 28)).foregroundStyle(.white)
+              .padding(20).background(ViewerButtonStyle.shade, in: Circle())
+          }
         }
-        if playback.phase != .open { still }
-        if playback.phase == .opening || playback.isWaiting {
-          LoadingPlanet(isOnPicture: true)
-        } else if !playback.isPlaying {
-          Image(systemName: "play.fill").font(.system(size: 28)).foregroundStyle(.white)
-            .padding(20).background(ViewerButtonStyle.shade, in: Circle())
-        }
-      }
-      .frame(maxWidth: .infinity, maxHeight: .infinity)
-      .contentShape(Rectangle())
-      .overlay {
-        Button {
-          playback.phase == .still ? playback.start() : playback.toggle()
-        } label: {
-          Color.clear.contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .accessibilityElement(children: .ignore)
+        .accessibilityAddTraits(.isButton)
         .accessibilityLabel(media.spokenLabel)
-        .accessibilityValue(playback.isPlaying ? "Playing" : "Paused")
+        .accessibilityValue(playback?.isPlaying == true ? "Playing" : "Paused")
+        .accessibilityAction { playback?.phase == .still ? playback?.start() : playback?.toggle() }
+        .accessibilityAction(named: "Show or hide the buttons") { toggleButtons() }
         .accessibilityIdentifier("media.viewer.video")
       }
     }
+    .padding(room)
+  }
+
+  private var showsMark: Bool {
+    guard let playback, playback.phase != .still else { return true }
+    return showsButtons && !playback.isPlaying && !playback.isMoving
   }
 
   @ViewBuilder private var still: some View {
-    let shape = media.size.map { CGFloat($0.width) / CGFloat($0.height) } ?? 16 / 9
+    let shape = media.size.map { CGFloat($0.width) / CGFloat($0.height) } ?? Self.usualShape
     Group {
       if let blurred = media.blurhash.flatMap(HomeMediaBlur.shared.placeholder) {
         Image(decorative: blurred, scale: 1).resizable().interpolation(.high)
@@ -52,9 +65,13 @@ struct ViewerVideo: View {
     }
     .aspectRatio(shape, contentMode: .fit)
   }
+
+  /// A video's width by its height where nobody said it.
+  static let usualShape: CGFloat = 16 / 9
 }
 
-/// Play and pause, the time with a slider to move in it, and the sound. Of a live stream only the first and the last.
+/// Play and pause, the time with a slider to move in it, and the sound. Of a live stream only the first and the last. On
+/// a plate, for the frames may lie under it; a finger that misses the slider by a little does not turn the page.
 struct VideoControls: View {
   let playback: VideoPlayback
 
@@ -80,7 +97,7 @@ struct VideoControls: View {
         }
         .tint(.white)
         .accessibilityValue("\(time) of \(Self.text(length))")
-        Text(verbatim: "\(time) / \(Self.text(length))").font(.footnote).monospacedDigit().lineLimit(1).fixedSize()
+        Text(verbatim: Self.text(of: playback)).font(.footnote).monospacedDigit().lineLimit(1).fixedSize()
           .dynamicTypeSize(...ViewerButtonStyle.largestText)
           .accessibilityIdentifier("media.viewer.time")
       } else {
@@ -96,16 +113,40 @@ struct VideoControls: View {
         .accessibilityIdentifier("media.viewer.mute")
       }
     }
-    // Its place is kept before there is something to control, so the video does not move when there is.
+    .padding(.horizontal, 4)
+    .background(ViewerButtonStyle.shade, in: RoundedRectangle(cornerRadius: ViewerButtonStyle.side / 2))
+    .contentShape(Rectangle())
+    // Its place is kept before there is something to control, so nothing moves when there is.
     .opacity(isOpen ? 1 : 0)
     .disabled(!isOpen)
     .accessibilityHidden(!isOpen)
+  }
+
+  /// The time a finger is moving it to, and the length.
+  static func text(of playback: VideoPlayback) -> String {
+    "\(text(playback.time)) / \(text(playback.length ?? 0))"
   }
 
   /// `1:02:03`, or `2:03` for less than an hour.
   static func text(_ seconds: Double) -> String {
     let time = Duration.seconds(seconds.rounded(.down))
     return time.formatted(.time(pattern: seconds < 3600 ? .minuteSecond : .hourMinuteSecond))
+  }
+}
+
+/// Where a finger on the video itself moves it to: large, and at the top, for the finger and the hand are below it.
+struct MovedTime: View {
+  let playback: VideoPlayback
+
+  var body: some View {
+    Text(verbatim: VideoControls.text(of: playback)).font(.title2.weight(.semibold)).monospacedDigit()
+      .lineLimit(1).fixedSize()
+      .dynamicTypeSize(...ViewerButtonStyle.largestText)
+      .padding(.horizontal, 16).padding(.vertical, 8)
+      .background(ViewerButtonStyle.shade, in: Capsule())
+      .frame(maxHeight: .infinity, alignment: .top)
+      .padding(.top, 8)
+      .allowsHitTesting(false)
   }
 }
 

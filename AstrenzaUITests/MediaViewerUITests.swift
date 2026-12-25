@@ -19,8 +19,7 @@ final class MediaViewerUITests: XCTestCase {
     let place = video.frame
     attach(app, "videos-list")
     video.tap()
-    let time = app.staticTexts["media.viewer.time"]
-    XCTAssertTrue(time.waitForExistence(timeout: 20))
+    let time = showButtons(app)
     // It plays by itself.
     waitUntil(time, "NOT (label BEGINSWITH '0:00')")
     attach(app, "video-plays")
@@ -73,7 +72,7 @@ final class MediaViewerUITests: XCTestCase {
     let place = video.frame.minY
     XCTAssertLessThan(place, top - 30, "the list did not scroll")
     video.tap()
-    XCTAssertTrue(app.staticTexts["media.viewer.time"].waitForExistence(timeout: 20))
+    showButtons(app)
     tapStatusBar(app)
     app.buttons["media.viewer.next"].tap()
     XCTAssertTrue(app.images["media.viewer.picture"].waitForExistence(timeout: 5))
@@ -110,8 +109,7 @@ final class MediaViewerUITests: XCTestCase {
     XCTAssertTrue(app.buttons["Load"].exists)
     // Not on the button that loads the picture, which lies over the middle of both.
     video.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.3)).tap()
-    let time = app.staticTexts["media.viewer.time"]
-    XCTAssertTrue(time.waitForExistence(timeout: 20))
+    let time = showButtons(app)
     waitUntil(time, "NOT (label BEGINSWITH '0:00')")
     app.buttons["media.viewer.close"].tap()
     XCTAssertTrue(app.buttons["Load"].waitForExistence(timeout: 5))
@@ -124,7 +122,7 @@ final class MediaViewerUITests: XCTestCase {
     XCTAssertTrue(video.waitForExistence(timeout: 10))
     attach(app, "videos-list-dark-large")
     video.tap()
-    XCTAssertTrue(app.staticTexts["media.viewer.time"].waitForExistence(timeout: 20))
+    showButtons(app)
     attach(app, "video-dark-large")
     app.buttons["media.viewer.next"].tap()
     XCTAssertTrue(app.images["media.viewer.picture"].waitForExistence(timeout: 5))
@@ -141,6 +139,18 @@ final class MediaViewerUITests: XCTestCase {
     if let size { app.launchArguments += ["-UIPreferredContentSizeCategoryName", size] }
     app.launch()
     return app
+  }
+
+  /// The time of the video, once it is there to be controlled.
+  @MainActor @discardableResult
+  private func showButtons(_ app: XCUIApplication) -> XCUIElement {
+    let viewer = app.descendants(matching: .any)["media.viewer"]
+    XCTAssertTrue(viewer.waitForExistence(timeout: 5))
+    XCTAssertFalse(app.buttons["media.viewer.close"].exists, "the buttons are there before a tap")
+    viewer.tap()
+    let time = app.staticTexts["media.viewer.time"]
+    XCTAssertTrue(time.waitForExistence(timeout: 20))
+    return time
   }
 
   @MainActor

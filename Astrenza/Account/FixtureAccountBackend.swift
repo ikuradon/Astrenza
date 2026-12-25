@@ -47,6 +47,7 @@ import TimelineSources
   /// `FixtureMediaMode` lists the ones with a preview server; in the others there is none to reach.
   /// In `account-videos` they have videos (`FixtureVideos`), in `account-videos-mobile` on mobile data and with the
   /// picture beside one not loaded.
+  /// In `account-viewer` they are for the full-screen viewer (`FixtureTimeline.viewed`).
   /// The first of its relays searches; in `account-no-search` none does.
   /// The reading position is kept in memory, or with `-AstrenzaFixturePositions fresh` (a new file) or `kept` (the file
   /// of the launch before) in the account store's tables in a file, as the app keeps it: a relaunch restores it.
@@ -180,6 +181,10 @@ import TimelineSources
         backend.store(for: FixtureData.account).add(FixtureTimeline.videos)
         backend.isOnMobileData = mode == "account-videos-mobile"
         if !backend.isOnMobileData { FixturePictures.keepPicture(1, for: FixtureTimeline.photo) }
+      }
+      if mode == "account-viewer" {
+        backend.store(for: FixtureData.account).add(FixtureTimeline.viewed)
+        FixtureTimeline.keepViewedPictures()
       }
       return backend
     }

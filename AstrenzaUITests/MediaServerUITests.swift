@@ -69,7 +69,7 @@ final class MediaServerUITests: XCTestCase {
       XCTAssertTrue(load.waitForNonExistence(timeout: 5))
       attach(app, "media-server-mobile-loaded")
       app.buttons["row.media"].firstMatch.tap()
-      XCTAssertTrue(app.buttons["media.viewer.close"].waitForExistence(timeout: 5))
+      XCTAssertTrue(app.images["media.viewer.picture"].waitForExistence(timeout: 5))
       // The original takes the small copy's place.
       sleep(2)
       attach(app, "media-server-full-screen")
