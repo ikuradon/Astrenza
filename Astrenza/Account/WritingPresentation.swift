@@ -2,7 +2,7 @@ import SwiftUI
 
 extension View {
   /// Hands the account's writer to everything in this view, and shows over its tabs what it opens or has to say: the
-  /// composer, the profile's editor and the zap sheet, an alert for what a tap could not write, the questions about a
+  /// composer, the profile's editor, the emoji and the zap sheet, an alert for what a tap could not write, the questions about a
   /// post and the share sheet. Once for the whole account: a row's cell is used again, and a question must not go with
   /// it. The key is asked for again whenever the app comes to the front.
   ///
@@ -25,6 +25,12 @@ private struct WritingPresentation: ViewModifier {
       .sheet(item: $writer.composing, onDismiss: writer.sheetClosed) { ComposerView(writer: writer, place: $0.place) }
       .sheet(isPresented: $writer.isEditingProfile, onDismiss: writer.sheetClosed) { ProfileEditorView(writer: writer) }
       .sheet(item: $writer.showingRelays, onDismiss: writer.sheetClosed) { PostRelaysView(post: $0.id, writer: writer) }
+      .sheet(item: $writer.choosingEmoji, onDismiss: writer.sheetClosed) { request in
+        EmojiPicker(emoji: writer.emoji, activity: writer.activity, post: request.id) { emoji in
+          writer.choosingEmoji = nil
+          Task { await writer.toggleReaction(to: request.id, with: emoji) }
+        }
+      }
       .sheet(item: $writer.zapping, onDismiss: writer.zapSheetClosed) { ZapView(writer: writer, subject: $0) }
       .onChange(of: scenePhase) { _, phase in
         if phase == .active { Task { await writer.appBecameActive() } }

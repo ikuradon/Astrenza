@@ -390,7 +390,7 @@ The first thing after the first release. An account opened with an npub stays re
 | --- | --- |
 | W1 | **A button on Home opens the composer**: a sheet with the text, the account's avatar, and Post. Without a text or a picture there is nothing to post. |
 | W2 | **Reply** opens it with the answered post above the text. The people of the conversation are told (`p` tags), and the reply names its root and its parent (NIP-10). |
-| W3 | **The heart reacts at once** and fills; a second tap takes that reaction back, not one with another emoji. Those are given in the post's detail. |
+| W3 | **The heart reacts at once** and fills; a second tap takes that reaction back, not one with another emoji. Those are given in the post's detail, and with a long press on the heart. |
 | W4 | **Repost** asks once ("Repost"), then shows as done; a tap on it again offers to take it back. |
 | W5 | **A post of one's own can be deleted**, after a question. It leaves every list at once. |
 | W6 | **What was written shows at once** and is sent in the background, also after a relaunch, until a relay took it. A post no relay took says so, with Try again and Discard. |
@@ -410,9 +410,9 @@ The first thing after the first release. An account opened with an npub stays re
 - Deleting a post that no relay can have yet takes it back: nothing is sent.
 - The heart and the repost button show the tap at once. When it could not be carried out they go back, and the app says
   why.
-- A long press on a button offers: on reply, the conversation; on repost, Quote and Repost; on the heart, the reaction;
-  on the zap, the amounts, each of which opens the zap sheet with that amount; on share, Copy address, Copy text and
-  Open in browser.
+- A long press on a button offers: on reply, the conversation; on repost, Quote and Repost; on the heart, the reaction
+  and the sheet with all emoji, which marks those one reacted with; on the zap, the amounts, each of which opens the zap
+  sheet with that amount; on share, Copy address, Copy text and Open in browser.
 - With another account on the device that can sign, the long presses on reply, repost and the heart begin with "Reply
   from …", "Repost from …" and "React from …" for each such account. The account shown stays the shown one, and its
   buttons say nothing of it. It only adds: what the other account did is taken back on that account. A reply opens the

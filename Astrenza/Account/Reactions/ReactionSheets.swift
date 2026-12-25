@@ -2,20 +2,32 @@ import NostrKit
 import SwiftUI
 import TimelineSources
 
-/// A sheet over a post's detail: who reacted to the post, or the emoji to react with.
+/// The sheet over a post's detail with who reacted to the post.
 struct ReactionSheet: Identifiable {
   /// The detail it is open over.
   let source: PostThreadSource
   let post: EventID
-  /// Whom the list begins with; nil: an emoji is chosen.
-  let part: PostReactionsPart?
+  /// Whom the list begins with.
+  let part: PostReactionsPart
 
   var id: ObjectIdentifier { ObjectIdentifier(source) }
 }
 
+/// The post an emoji is chosen for, in a detail and from every list (`WritingPresentation`).
+struct EmojiRequest: Identifiable, Hashable {
+  let id: EventID
+}
+
+extension AccountWriter {
+  /// Opens the emoji to react with, or says why the account cannot.
+  func chooseEmoji(for post: EventID) {
+    guard canWrite else { return tell(.readOnly) }
+    choosingEmoji = EmojiRequest(id: post)
+  }
+}
+
 extension View {
-  /// Shows the sheets about the reactions to the post opened here. Over the screen itself, whose navigation opens a
-  /// profile.
+  /// Shows who reacted to the post opened here. Over the screen itself, whose navigation opens a profile.
   func presentsReactions(of source: PostThreadSource) -> some View { modifier(ReactionSheets(source: source)) }
 }
 
@@ -26,16 +38,9 @@ private struct ReactionSheets: ViewModifier {
 
   func body(content: Content) -> some View {
     content.sheet(item: shown, onDismiss: writer?.sheetClosed) { sheet in
-      if let part = sheet.part {
-        PostPeopleView(source: sheet.source, post: sheet.post, first: part) { person in
-          writer?.reacting = nil
-          openAuthor.handler(person)
-        }
-      } else if let writer {
-        EmojiPicker(emoji: writer.emoji, activity: writer.activity, post: sheet.post) { emoji in
-          writer.reacting = nil
-          Task { await writer.toggleReaction(to: sheet.post, with: emoji) }
-        }
+      PostPeopleView(source: sheet.source, post: sheet.post, first: sheet.part) { person in
+        writer?.reacting = nil
+        openAuthor.handler(person)
       }
     }
   }

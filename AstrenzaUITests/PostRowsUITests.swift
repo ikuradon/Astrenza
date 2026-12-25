@@ -137,6 +137,18 @@ final class PostRowsUITests: XCTestCase {
     XCTAssertFalse(app.alerts.firstMatch.waitForExistence(timeout: 2))
     XCTAssertFalse(heart.isSelected, "the reaction is the shown account's")
 
+    let party = app.buttons.matching(NSPredicate(format: "identifier == 'emoji.choice' AND label == '🎉'")).firstMatch
+    for isGiven in [false, true] {
+      heart.press(forDuration: 1)
+      app.buttons["Choose an emoji"].tap()
+      XCTAssertTrue(party.waitForExistence(timeout: 5))
+      XCTAssertEqual(party.isSelected, isGiven, "the sheet marks what was reacted with")
+      attach(app, "press-emoji-\(isGiven)")
+      if isGiven { app.buttons["emoji.close"].tap() } else { party.tap() }
+      XCTAssertTrue(party.waitForNonExistence(timeout: 5))
+    }
+    XCTAssertFalse(heart.isSelected, "another emoji filled the heart")
+
     post.buttons["row.action.zap"].press(forDuration: 1)
     XCTAssertTrue(app.buttons["1,000 sats"].waitForExistence(timeout: 5))
     attach(app, "press-zap")

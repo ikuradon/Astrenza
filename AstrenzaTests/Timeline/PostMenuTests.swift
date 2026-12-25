@@ -55,7 +55,8 @@ struct PostMenuTests {
     #expect(amounts?.first?.count == ZapModel.amounts.count)
     let others = Others()
     others.accounts = [AccountListEntry(account: HomeFixtures.key(8), name: "Bob", canWrite: true)]
-    #expect(titles(menu(post, others: others).groups(at: .react)) == [["React from Bob"], ["React"]])
+    #expect(
+      titles(menu(post, others: others).groups(at: .react)) == [["React from Bob"], ["React", "Choose an emoji"]])
     let reply = try #require(menu(post, others: others).groups(at: .reply))
     #expect(titles(reply) == [["Reply from Bob"], ["Open conversation"]])
     reply.first?.first?.perform()

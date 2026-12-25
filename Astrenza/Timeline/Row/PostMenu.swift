@@ -50,7 +50,7 @@ struct PostMenu {
   /// A long press on the post.
   var whole: [[PostMenuItem]] {
     filled([
-      [reply, repost, quote, react, zap], [relays], [translate, copyText, copyAddress, share, browser],
+      [reply, repost, quote, react, chooseEmoji, zap], [relays], [translate, copyText, copyAddress, share, browser],
       isOwn ? [delete] : [mute],
     ])
   }
@@ -85,7 +85,7 @@ struct PostMenu {
           String(localized: "React from \($0)")
         } does: {
           .react(to: $0)
-        }, [react],
+        }, [react, chooseEmoji],
       ])
     case .zap: zap == nil ? [] : [ZapModel.amounts.map(zapping)]
     case .share: filled([[copyAddress, copyText, browser]])
@@ -120,6 +120,11 @@ struct PostMenu {
       title: isReacted ? String(localized: "Take reaction back") : String(localized: "React"),
       symbol: isReacted ? "heart.slash" : "heart"
     ) { Task { await writer.toggleReaction(to: id) } }
+  }
+
+  /// The sheet marks those the account reacted with.
+  private var chooseEmoji: PostMenuItem {
+    PostMenuItem(title: String(localized: "Choose an emoji"), symbol: "face.smiling") { writer.chooseEmoji(for: id) }
   }
 
   private var zap: PostMenuItem? {

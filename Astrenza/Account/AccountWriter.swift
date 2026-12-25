@@ -40,8 +40,9 @@ final class AccountWriter {
   var zapping: ZapSubject?
   /// The model of the sheet that is open, until it has closed.
   @ObservationIgnored weak var zapSheet: ZapModel?
-  /// The sheet with the reactions to a post: to choose an emoji for it, or who reacted.
+  /// The sheet with who reacted to a post, and the one with the emoji to react with.
   var reacting: ReactionSheet? { didSet { if reacting != nil { isReactionSheetOpen = true } } }
+  var choosingEmoji: EmojiRequest? { didSet { if choosingEmoji != nil { isReactionSheetOpen = true } } }
   /// Until it has closed.
   @ObservationIgnored private var isReactionSheetOpen = false
   /// The text the system's translation is open for.
@@ -247,26 +248,6 @@ final class AccountWriter {
       .sorted { ($0.item.createdAt, $0.id) > ($1.item.createdAt, $1.id) }
   }
 
-  /// The text of a post, or of the post a reaction, a repost or a deletion is about while it is stored.
-  func text(about id: EventID) async -> String? {
-    guard let event = try? await stored(id) else { return nil }
-    guard event.kind != 1 else { return event.content }
-    let named = event.tags.last { $0.name == "e" }?.value.flatMap(EventID.init(hex:))
-    guard let named else { return nil }
-    return (try? await stored(named))?.content
-  }
-
-  /// Opens the share sheet.
-  func share(_ post: EventID, by author: PublicKey) async {
-    sharing = SharedAddress(text: await address(of: post, by: author))
-  }
-
-  /// The `nostr:` address to share a post with; no key is needed for it.
-  func address(of post: EventID, by author: PublicKey, kind: Int = 1) async -> String {
-    let hint = await relayHint(for: author)
-    return NostrURI.address(of: post, author: author, kind: kind, seenOn: hint.map { [$0] } ?? [])
-  }
-
   // MARK: - Signing and handing over
 
   /// The composer, the profile's editor, the zap sheet, the share sheet or one with reactions closed.
@@ -368,6 +349,28 @@ final class AccountWriter {
     }
     // Before the store's own word of it arrives, so the button the user tapped changes at once.
     activity.apply([event])
+  }
+}
+
+extension AccountWriter {
+  /// The text of a post, or of the post a reaction, a repost or a deletion is about while it is stored.
+  func text(about id: EventID) async -> String? {
+    guard let event = try? await stored(id) else { return nil }
+    guard event.kind != 1 else { return event.content }
+    let named = event.tags.last { $0.name == "e" }?.value.flatMap(EventID.init(hex:))
+    guard let named else { return nil }
+    return (try? await stored(named))?.content
+  }
+
+  /// Opens the share sheet.
+  func share(_ post: EventID, by author: PublicKey) async {
+    sharing = SharedAddress(text: await address(of: post, by: author))
+  }
+
+  /// The `nostr:` address to share a post with; no key is needed for it.
+  func address(of post: EventID, by author: PublicKey, kind: Int = 1) async -> String {
+    let hint = await relayHint(for: author)
+    return NostrURI.address(of: post, author: author, kind: kind, seenOn: hint.map { [$0] } ?? [])
   }
 }
 
