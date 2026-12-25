@@ -1,5 +1,7 @@
 import HomeTimeline
 import NostrKit
+import RelayCore
+import SyncCore
 import Testing
 
 @testable import TimelineSources
@@ -49,6 +51,21 @@ struct HomeHashtagTests {
     #expect(try #require(list.source.materializer.shape.span?.total) + list.posts.count == 901)
   }
 
+  /// The timeline of a relay is about that relay: what another one sent stays out of it, though the store has it, until
+  /// that relay sends it too.
+  @Test func aRelaysTimelineShowsWhatThatRelaySentAlone() async throws {
+    let relay = RelayURL("wss://relay.example.com")
+    let subject = TimelineSubject.filter(try #require(PostFilter(relays: [relay])))
+    let elsewhere = HomeNarrowTests.text(Self.newest)
+    let list = try await List([HomeNarrowTests.text(Self.newest - 10)], condition: nil, subject: subject, from: relay)
+    try await list.deliver([elsewhere], from: RelayURL("wss://other.example.com"))
+    #expect(list.posts == [Self.newest - 10])
+    try await list.deliver([elsewhere], from: relay)
+    #expect(list.posts == [Self.newest, Self.newest - 10])
+    let again = try await list.feed.restoringWindow().window
+    #expect(again.posts.map(\.createdAt) == [Self.newest, Self.newest - 10])
+  }
+
   /// Muted posts leave Home. Whoever opens the timeline of a muted hashtag came to look at it, as with its own list.
   @Test func aMutedHashtagsPostsAreOneLineEach() async throws {
     let rules = MuteRules([MuteItem(kind: .hashtag, value: "nostr")], account: nil, at: 0, version: 1)
@@ -66,7 +83,7 @@ struct HomeHashtagTests {
     store.add([Fix.event(Self.alice, 20), Fix.event(Self.stranger, 10)])
     let feed = HomeFeed(store: store, authors: people, mutes: rules)
     let source = HomeTimelineSource(authors: Set(people), mutes: rules, host: .manual())
-    source.isAbout(.author(Self.stranger))
+    source.isAbout(.home(of: Self.stranger))
     source.start(try await feed.restoringWindow().window)
     source.tick(now: 1)
     #expect(source.rowIDs.compactMap { source.post($0)?.mute } == [HomeMute.none, .collapsed])

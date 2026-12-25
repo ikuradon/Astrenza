@@ -103,16 +103,21 @@ actor StoreWriter: PoolEventStore {
     batches += 1
     if events.contains(where: { failing.contains($0.id) }) { throw WriteFailed() }
     let inserted = try store.insert(events, from: relay).inserted
-    announce(events.map(\.event), inserted: inserted)
+    announce(events.map(\.event), inserted: inserted, from: relay)
     return inserted.count
   }
 
-  /// The events of a batch that were inserted, to every subscriber.
-  private func announce(_ events: [Event], inserted: [EventID]) {
-    guard !inserted.isEmpty, !storedSubscribers.isEmpty || !queryFeeds.isEmpty else { return }
+  /// The events of a batch that were inserted, to every subscriber; to one that is about the relay they came from, the
+  /// posts stored before as well: they belong to its timeline only from now on. An empty batch would be a mark.
+  private func announce(_ events: [Event], inserted: [EventID], from relay: RelayURL? = nil) {
     let inserted = Set(inserted)
     let stored = events.filter { inserted.contains($0.id) }
-    for continuation in storedSubscribers.values { continuation.yield(stored) }
+    for subscriber in storedSubscribers.values {
+      let isAbout = relay.map(subscriber.seenOn.contains) ?? false
+      let told = isAbout ? events.filter { inserted.contains($0.id) || PostFilter.kinds.contains($0.kind) } : stored
+      if !told.isEmpty { subscriber.stream.yield(told) }
+    }
+    guard !stored.isEmpty else { return }
     for number in queryFeeds.keys.sorted() {
       guard let filter = queryFeeds[number]?.filter else { continue }
       let matching = stored.filter(filter.matches)
@@ -137,7 +142,7 @@ actor StoreWriter: PoolEventStore {
   /// stored): they remove a post for the same reason as when a relay's deletion of it is stored.
   func discardOutbox(_ ids: [EventID], deletion: Event) throws {
     try store.discardOutbox(ids)
-    for continuation in storedSubscribers.values { continuation.yield([deletion]) }
+    for subscriber in storedSubscribers.values { subscriber.stream.yield([deletion]) }
   }
 
   /// Tests: a pool write without the pool.
@@ -145,26 +150,32 @@ actor StoreWriter: PoolEventStore {
     _ = try? store(events, from: relay)
   }
 
-  private var storedSubscribers: [Int: AsyncStream<[Event]>.Continuation] = [:]
+  private struct StoredSubscriber {
+    let stream: AsyncStream<[Event]>.Continuation
+    let seenOn: Set<RelayURL>
+  }
+
+  private var storedSubscribers: [Int: StoredSubscriber] = [:]
   private var nextStoredSubscriber = 0
   /// Refresh marks sent (`markRefreshEnded`): the number of the last one.
   private var marksSent = 0
 
   /// Every batch of events the store inserted from now on (not duplicates or superseded replaceable events), in write
-  /// order: what a timeline materializes after its first page (decision 0002, M2b-6b).
-  func storedEvents() -> AsyncStream<[Event]> {
+  /// order: what a timeline materializes after its first page (decision 0002, M2b-6b). `seenOn`: also what was stored
+  /// already, each time one of these relays sends it.
+  func storedEvents(seenOn: Set<RelayURL> = []) -> AsyncStream<[Event]> {
     let (stream, continuation) = AsyncStream.makeStream(of: [Event].self)
     nextStoredSubscriber += 1
     let number = nextStoredSubscriber
-    storedSubscribers[number] = continuation
+    storedSubscribers[number] = StoredSubscriber(stream: continuation, seenOn: seenOn)
     continuation.onTermination = { [weak self] _ in Task { await self?.unsubscribeStored(number) } }
     return stream
   }
 
   /// `storedEvents()`, and the number of refresh marks sent before it: the n-th empty batch it lists is mark
   /// `marksBefore + n`.
-  func storedEventsCountingMarks() -> StoredEvents {
-    StoredEvents(events: storedEvents(), marksBefore: marksSent)
+  func storedEventsCountingMarks(seenOn: Set<RelayURL> = []) -> StoredEvents {
+    StoredEvents(events: storedEvents(seenOn: seenOn), marksBefore: marksSent)
   }
 
   /// Pull-to-refresh: an empty batch to every `storedEvents()` subscriber, after every batch stored before it. A
@@ -173,7 +184,7 @@ actor StoreWriter: PoolEventStore {
   /// Returns the mark's number (from 1 over the writer's life), so a timeline waits for its own mark, not another's.
   @discardableResult func markRefreshEnded() -> Int {
     marksSent += 1
-    for continuation in storedSubscribers.values { continuation.yield([]) }
+    for subscriber in storedSubscribers.values { subscriber.stream.yield([]) }
     return marksSent
   }
 

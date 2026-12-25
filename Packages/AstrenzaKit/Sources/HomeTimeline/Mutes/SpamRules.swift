@@ -13,7 +13,7 @@ public enum SpamReason: Hashable, Sendable {
 /// alone; whether a list has a text already, and how many posts of one person, is for the list to say (`ListedSpam`).
 public struct SpamRules: Sendable {
   // The numbers, all of them here: they are to be tuned.
-  /// Different hashtags a post may have, the one its list is about not counted. Measured on public posts: of those with
+  /// Different hashtags a post may have, those its list is about not counted. Measured on public posts: of those with
   /// more than 5 or 8, no more were spam than of all the others.
   static let mostHashtags = 10
   /// Letters a text has at least to count as repeated: many people write the same short one.
@@ -30,19 +30,19 @@ public struct SpamRules: Sendable {
 
   /// The account and those it follows: their posts are never folded.
   private let known: Set<PublicKey>
-  private let hashtag: [Unicode.Scalar]?
+  private let hashtags: Set<[Unicode.Scalar]>
   private let foldsManyPosts: Bool
   private let isOff: Bool
 
-  /// `hashtag`: the one the list is about. `foldsManyPosts`: many posts by one person fold as well.
-  public init(known: Set<PublicKey>, hashtag: String? = nil, foldsManyPosts: Bool = false) {
+  /// `hashtags`: those the list is about. `foldsManyPosts`: many posts by one person fold as well.
+  public init(known: Set<PublicKey>, hashtags: [String] = [], foldsManyPosts: Bool = false) {
     self.known = known
-    self.hashtag = hashtag.map { MuteText($0).scalars }
+    self.hashtags = Set(hashtags.map { MuteText($0).scalars })
     self.foldsManyPosts = foldsManyPosts
     isOff = false
   }
 
-  private init() { (known, hashtag, foldsManyPosts, isOff) = ([], nil, false, true) }
+  private init() { (known, hashtags, foldsManyPosts, isOff) = ([], [], false, true) }
 
   /// What the rules see in each post among `events`.
   public func signs(in events: [Event]) -> [EventID: SpamSigns] {
@@ -67,7 +67,7 @@ public struct SpamRules: Sendable {
       if case .hashtag(let hashtag) = part.kind { hashtag.name } else { nil }
     }
     let names = Set((event.tags(named: "t").compactMap(\.value) + written).map { MuteText($0).scalars })
-    return names.count { !$0.isEmpty && $0 != hashtag } > Self.mostHashtags
+    return names.count { !$0.isEmpty && !hashtags.contains($0) } > Self.mostHashtags
   }
 
   /// The text without links, mentions, hashtags, custom emoji and white space, when enough letters are left.

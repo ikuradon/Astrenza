@@ -67,8 +67,15 @@ extension Sync {
   private func storedPosts(in seconds: ClosedRange<Int64>, below: TimelineCursor?, of lane: SyncLane) -> Int {
     var count = 0
     var filters = storedPostFilters(lane)[...]
+    let seenOn = lane == .home ? [] : side?.subject.seenOn ?? []
     while count < EndLoader.fewPosts, var filter = filters.popFirst() {
       (filter.since, filter.until) = (seconds.lowerBound, seconds.upperBound)
+      guard seenOn.isEmpty else {
+        let posts = try? store.timelinePage(
+          matching: SentFilter(filter, by: seenOn), from: below, direction: .older, inclusive: false,
+          limit: EndLoader.fewPosts)
+        return posts?.count ?? 0
+      }
       count +=
         (try? store.timelineCount(
           matching: filter, between: TimelineRange(upper: below), newerThan: nil, unreadRange: nil,
@@ -81,7 +88,7 @@ extension Sync {
   private func storedPostFilters(_ lane: SyncLane) -> [Filter] {
     let subject = lane == .home ? .home(of: account) : side?.subject
     guard let subject, machine(lane) != nil else { return [] }
-    if case .hashtag = subject { return [subject.filter(authors: [])] }
+    if let asked = subject.asked { return [asked] }
     let authors = (lane == .home ? discoveryResult : side?.result)?.homeAuthors ?? []
     let size = max(1, environment.knownListChunk)
     return stride(from: 0, to: authors.count, by: size).map {

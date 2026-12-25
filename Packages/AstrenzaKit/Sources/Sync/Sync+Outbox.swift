@@ -108,6 +108,7 @@ extension Sync {
         // A store that fails keeps the entry: it is still listed, and can be discarded again.
         try? await discard([entry], deletion: localDeletion(of: entry.event))
         if let record = AccountRecord(rawValue: entry.event.kind) { await recordChanged(record) }
+        await listChanged(entry.event)
       }
       answer(call)
     case .broadcast(let id, let relays, let call): await broadcast(id, to: relays, call: call)
@@ -134,6 +135,7 @@ extension Sync {
       answer(call)
       for input in [taken].compactMap(\.self) + copies { await feedOutbox(input) }
       if let record = AccountRecord(rawValue: event.event.kind) { await recordChanged(record) }
+      await listChanged(event.event)
     } catch {
       answer(call, .failure(error))
     }

@@ -118,6 +118,15 @@ public struct Filter: Hashable, Sendable {
     try self.init(node: try JSONParser.parse(Array(json)))
   }
 
+  /// Decodes a filter object, or an array of them as a `REQ` lists them.
+  public static func list(json: some Sequence<UInt8>) throws(NostrDecodingError) -> [Filter] {
+    let node = try JSONParser.parse(Array(json))
+    guard let nodes = node.arrayValue else { return [try Filter(node: node)] }
+    var filters: [Filter] = []
+    for node in nodes { filters.append(try Filter(node: node)) }
+    return filters
+  }
+
   init(node: JSONNode) throws(NostrDecodingError) {
     guard let members = node.objectValue else { throw .invalidField("filter: expected an object") }
     self.init()

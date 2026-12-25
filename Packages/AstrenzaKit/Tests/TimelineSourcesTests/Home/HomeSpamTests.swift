@@ -21,10 +21,10 @@ struct HomeSpamTests {
   }
 
   static func rules(following people: Set<PublicKey> = []) -> SpamRules {
-    SpamRules(known: people.union([alice]), hashtag: "nostr")
+    SpamRules(known: people.union([alice]), hashtags: ["nostr"])
   }
 
-  static let strong = SpamRules(known: [alice], hashtag: "nostr", foldsManyPosts: true)
+  static let strong = SpamRules(known: [alice], hashtags: ["nostr"], foldsManyPosts: true)
 
   static func list(
     _ events: [Event], mutes: MuteRules = .none, saved: HomeSavedPosition? = nil, spam: SpamRules = rules()

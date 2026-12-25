@@ -59,8 +59,8 @@ struct SideNumbers {
   var opened = 0
   /// Machines started: each names its requests apart, so nothing late reaches the next one.
   var machines = 0
-  /// When the last discovery of a person finished: opening their Home again soon does not ask again.
-  var discovered: [PublicKey: Instant] = [:]
+  /// When the last discovery for somebody's Home or a list finished: opening it again soon does not ask again.
+  var discovered: [TimelineSubject: Instant] = [:]
 }
 
 /// A timeline shown in Home's place whose posts are not Home's (docs/spec.md, "Timelines"): a second sync machine,
@@ -80,11 +80,11 @@ struct SideSync {
   var shownDownTo: Int64?
   /// `nil` until it is known whose posts it reads.
   var machine: SyncMachine?
-  /// A hashtag's.
-  var mask: HashtagMask?
-  /// Whom the person follows and where they write.
+  /// Of a timeline that is not made of people: a hashtag's, a filter's.
+  var mask: FilterMask?
+  /// Whom the person follows, or the list names, and where they write.
   var result: DiscoveryResult?
-  /// A discovery of the person waits to start.
+  /// A discovery of the person or the list waits to start.
   var discoveryPending = false
   /// The result came from a discovery that did not hear all it asked for, or found no follow list.
   var peopleUnsure = false
@@ -102,25 +102,25 @@ struct SideSync {
     self.number = number
     self.subject = subject
     self.shownDownTo = shownDownTo
-    if case .hashtag(let hashtag) = subject { mask = HashtagMask(hashtag: hashtag) }
+    mask = subject.asked.map(FilterMask.init)
   }
 
   /// The smaller machine's settings.
   static func config(_ base: SyncConfig, for subject: TimelineSubject) -> SyncConfig {
     var config = base
-    switch subject {
-    case .home:
+    guard let asked = subject.asked else {
       config.budget.relays = min(relays, base.budget.relays)
       config.budget.mobileData = min(mobileDataRelays, base.budget.mobileData)
-    case .hashtag:
-      // As the hashtag's list asks.
-      config.budget.relays = QueryPlanner.ownRelayLimit
-      config.budget.mobileData = QueryPlanner.mobileDataOwnRelayLimit
-      config.budget.redundancy = 1
-      config.mode = .outbox
-      config.authorsAreRelays = true
-      config.kinds = HashtagMask.kinds
+      if case .list = subject { config.readsAccount = false }
+      return config
     }
+    // As the hashtag's list asks.
+    config.budget.relays = QueryPlanner.ownRelayLimit
+    config.budget.mobileData = QueryPlanner.mobileDataOwnRelayLimit
+    config.budget.redundancy = 1
+    config.mode = .outbox
+    config.authorsAreRelays = true
+    config.kinds = FilterMask(asked).kinds
     return config
   }
 }
@@ -148,7 +148,7 @@ public final class TimelineSync: Sendable {
 
   init(_ sync: Sync, number: Int) { (self.sync, self.number) = (sync, number) }
 
-  /// The people it shows; `nil` until they are known, and for a hashtag, which is anybody's.
+  /// The people it shows; `nil` until they are known, and for one that is anybody's.
   public func authors() async -> [PublicKey]? { await sync.sideAuthors(number) }
 
   /// `Sync.refresh()`.
@@ -177,7 +177,7 @@ public final class TimelineSync: Sendable {
     await sync.enqueue(lane.work(.gapsOnScreen(ranges)))
   }
 
-  /// Its state, then every new one, until it is closed. `discovery` is about the person whose Home it is: finished once
+  /// Its state, then every new one, until it is closed. `discovery` is about the person or the list: finished once
   /// the people are known, and `followsChanges` counts the newer follow lists.
   public func states() async -> AsyncStream<SyncState> { await sync.sideStates(number) }
 

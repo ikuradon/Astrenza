@@ -58,9 +58,11 @@ public struct SyncConfig: Hashable, Sendable {
   public var backfillPosts = 1000
   public var mobileData = false
   public var mode = ReadMode.outbox
-  /// Every author has one relay that nobody else writes to and no other stands in for (`HashtagMask`): an author's gaps
+  /// Every author has one relay that nobody else writes to and no other stands in for (`FilterMask`): an author's gaps
   /// are what that relay has to send, and one that was not reached makes none (`OwnRelayGaps`).
   public var authorsAreRelays = false
+  /// The account's own posts are read beside those of its follows; not for a list, which may leave its owner out.
+  public var readsAccount = true
   /// What the machine's request ids start with: two machines on the same sessions never use one id.
   public var requestPrefix = "sync"
 
@@ -375,26 +377,4 @@ public struct SyncRange: Hashable, Sendable {
   /// The range was started and its time limit scheduled.
   var timed = false
   var dropped = DroppedAuthors()
-}
-
-/// A range to page: the authors on one relay from `since` to `until`.
-struct RangePlan: Hashable, Sendable {
-  let relay: RelayURL
-  let purpose: SyncRange.Purpose
-  var authors: [PublicKey]
-  var since: Int64
-  var until: Int64
-  /// The gap fills it pages for (`SyncMachine.fills`), none for a resume.
-  var fills: [Int] = []
-  /// A fill's piece: its queue (`FillQueue`), the pages the fill has left on the relay and when its time there runs
-  /// out (nil: the config's, from when it starts).
-  var queue: Int?
-  var maxPages: Int?
-  var deadline: Instant?
-
-  /// It pages what `other` pages (whatever fills asked for them).
-  func pages(as other: RangePlan) -> Bool {
-    relay == other.relay && purpose == other.purpose && authors == other.authors && since == other.since
-      && until == other.until
-  }
 }

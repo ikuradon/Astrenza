@@ -85,6 +85,10 @@ public protocol EventStore {
   func timelinePage(
     matching filter: Filter, from cursor: TimelineCursor?, direction: TimelineDirection, inclusive: Bool, limit: Int
   ) throws -> [Event]
+  /// The same page of the events alone that one of some relays sent.
+  func timelinePage(
+    matching sent: SentFilter, from cursor: TimelineCursor?, direction: TimelineDirection, inclusive: Bool, limit: Int
+  ) throws -> [Event]
   /// How many stored events match the filter strictly inside `range`, leaving out those their own author deleted (an
   /// `e` tag of a stored kind 5 by the same author; a deletion by anyone else keeps them), counted up to `cap` (0 when
   /// it is not positive). With a marker or an unread range, only the events strictly newer than the marker or inside
@@ -104,7 +108,22 @@ extension EventStore {
   public func timelinePage(
     matching filter: Filter, from cursor: TimelineCursor?, direction: TimelineDirection, inclusive: Bool, limit: Int
   ) throws -> [Event] {
-    guard limit > 0 else { return [] }
+    try events(near: cursor, matching: filter, direction).timelinePage(
+      matching: filter, from: cursor, direction: direction, inclusive: inclusive, limit: limit)
+  }
+
+  public func timelinePage(
+    matching sent: SentFilter, from cursor: TimelineCursor?, direction: TimelineDirection, inclusive: Bool, limit: Int
+  ) throws -> [Event] {
+    try events(near: cursor, matching: sent.filter, direction).filter {
+      try !relays(seen: $0.id).isDisjoint(with: sent.relays)
+    }
+    .timelinePage(matching: sent.filter, from: cursor, direction: direction, inclusive: inclusive, limit: limit)
+  }
+
+  private func events(
+    near cursor: TimelineCursor?, matching filter: Filter, _ direction: TimelineDirection
+  ) throws -> [Event] {
     var candidates = filter
     candidates.limit = nil
     if let cursor {
@@ -113,8 +132,7 @@ extension EventStore {
       case .newer: candidates.since = max(filter.since ?? .min, cursor.createdAt)
       }
     }
-    return try events(matching: candidates).timelinePage(
-      matching: filter, from: cursor, direction: direction, inclusive: inclusive, limit: limit)
+    return try events(matching: candidates)
   }
 
   /// Over `events(matching:)`, for stores that wrap another one.

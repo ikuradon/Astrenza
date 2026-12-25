@@ -1,4 +1,6 @@
 import HomeTimeline
+import NostrKit
+import SyncCore
 
 /// Where a timeline with posts of its own parts the gaps around the place it opened at (`HomeTimelineSource.parted`).
 struct HomeGapParting {
@@ -40,10 +42,10 @@ extension HomeTimelineSource {
     }
   }
 
-  /// The state of a row whose posts nobody can send now, by how many of the sync's authors those are of: for a hashtag
-  /// the sync's authors are the account's relays, not people.
+  /// The state of a row whose posts nobody can send now, by how many of the sync's authors those are of: where
+  /// anybody may have written them, the sync's authors are relays, not people.
   func unreachable(_ authors: Int) -> HomeGap.Load {
-    if case .hashtag = subject { .relaysUnreachable(authors) } else { .unreachable(authors) }
+    subject?.asked == nil ? .unreachable(authors) : .relaysUnreachable(authors)
   }
 
   /// Relays may be reached only once the reader went on upwards: the row then stands right above the screen, where it

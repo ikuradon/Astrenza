@@ -37,15 +37,19 @@ extension Sync {
     }
   }
 
-  /// `person`: whose Home a timeline shows; `nil`: the account.
+  /// `person`: whose Home or list a timeline shows; `nil`: the account.
   func beginDiscovery(of person: PublicKey? = nil) async {
     // A discovery that is running goes on; a new one starts after it finished.
     if let phase = discovery?.phase, phase != .idle, phase != .done { return }
     discoveryPerson = person
+    let list = person == nil ? nil : sideList
     discovery = DiscoveryMachine(
-      account: person ?? account, bootstrap: settings.bootstrap, known: knownLists(of: person),
-      requestBase: discoveryRequests, mode: readRule.mode, listRelays: person == nil ? nil : listRelays,
-      followLimit: person == nil ? nil : TimelineSubject.followLimit)
+      account: person ?? account, bootstrap: settings.bootstrap,
+      known: list.map { knownLists(for: $0.address) } ?? knownLists(of: person),
+      requestBase: discoveryRequests, mode: readRule.mode,
+      // The account's own lists are where it writes them.
+      listRelays: person == nil ? nil : listRelays + (list?.address.pubkey == account ? writeRelays() : []),
+      followLimit: person == nil ? nil : TimelineSubject.followLimit, list: list?.address, listHints: list?.hints ?? [])
     discoveryCutShort = false
     guard person == nil else {
       side?.discoveryPending = false

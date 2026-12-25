@@ -1,6 +1,7 @@
 import Foundation
 import HomeTimeline
 import NostrKit
+import RelayCore
 import SyncCore
 
 /// A timeline the user defined (docs/spec.md, "Timelines"), as it is stored: an object that says whose posts it shows and
@@ -26,11 +27,7 @@ public struct UserTimeline: Hashable, Sendable, Identifiable {
 
   public init(_ contents: Contents, id: String = UUID().uuidString.lowercased()) {
     fields = ["id": .string(id), "kind": .string(Self.kind)]
-    switch contents.subject {
-    case nil: fields["of"] = .string("home")
-    case .home(let person)?: (fields["of"], fields["person"]) = (.string("person"), .string(person.hex))
-    case .hashtag(let hashtag)?: (fields["of"], fields["hashtag"]) = (.string("hashtag"), .string(hashtag))
-    }
+    write(contents.subject)
     write(contents.condition)
   }
 
@@ -59,8 +56,7 @@ public struct UserTimeline: Hashable, Sendable, Identifiable {
     switch text("of") {
     case "home": return condition.isEmpty ? nil : .home(condition)
     case "person": return PublicKey(hex: text("person") ?? "").map { .own(.home(of: $0), condition) }
-    case "hashtag": return text("hashtag").flatMap { $0.isEmpty ? nil : .own(.hashtag($0), condition) }
-    default: return nil
+    default: return storedSubject.map { .own($0, condition) }
     }
   }
 
@@ -72,8 +68,11 @@ public struct UserTimeline: Hashable, Sendable, Identifiable {
   /// Whose posts it shows, when they are not Home's.
   public var subject: TimelineSubject? { contents?.subject }
 
-  /// The hashtag whose posts it shows, by anyone.
-  public var hashtag: String? { if case .hashtag(let hashtag) = subject { hashtag } else { nil } }
+  /// The hashtags one of which all its posts have.
+  public var hashtags: [String] { subject?.asked?.tagValues["t"] ?? [] }
+
+  /// Its posts may be anybody's.
+  public var isOfAnybody: Bool { subject?.asked.map { $0.authors == nil } ?? false }
 
   /// Where its reading position is kept (`StoredHomePosition`).
   public var place: String { "timeline-\(id)" }
@@ -82,8 +81,66 @@ public struct UserTimeline: Hashable, Sendable, Identifiable {
 
   private static let kind = "posts"
   private static let known: Set<String> = [
-    "id", "name", "kind", "of", "person", "hashtag", "shows", "words", "without", "languages",
+    "id", "name", "kind", "of", "person", "hashtag", "hashtags", "list", "relays", "filter", "shows", "words",
+    "without", "languages",
   ]
+
+  /// One hashtag is stored as the versions before several of them did, and a source with a field they do not know is not
+  /// shown by them, but kept.
+  fileprivate mutating func write(_ subject: TimelineSubject?) {
+    for field in ["person", "hashtag", "hashtags", "list", "relays", "filter"] { fields[field] = nil }
+    switch subject {
+    case nil: fields["of"] = .string("home")
+    case .home(let person)?: (fields["of"], fields["person"]) = (.string("person"), .string(person.hex))
+    case .hashtags(let hashtags)?:
+      fields["of"] = .string("hashtag")
+      if hashtags.count == 1 {
+        fields["hashtag"] = .string(hashtags[0])
+      } else {
+        fields["hashtags"] = .array(hashtags.map(StoredValue.string))
+      }
+    case .list(let address, let hints)?:
+      (fields["of"], fields["list"]) = (.string("list"), .string(address.description))
+      fields["relays"] = Self.stored(hints)
+    case .filter(let filter)?:
+      (fields["of"], fields["relays"]) = (.string("filter"), Self.stored(filter.relays))
+      fields["filter"] = (try? filter.posts.jsonBytes()).flatMap {
+        try? JSONDecoder().decode(StoredValue.self, from: Data($0))
+      }
+    }
+  }
+
+  private static func stored(_ relays: [RelayURL]) -> StoredValue? {
+    relays.isEmpty ? nil : .array(relays.map { .string($0.string) })
+  }
+
+  /// Whose posts it shows, when that is neither Home nor somebody's; `nil` for what this version does not know.
+  private var storedSubject: TimelineSubject? {
+    switch text("of") {
+    case "hashtag":
+      let hashtags = fields["hashtags"] == nil ? text("hashtag").map { [$0] } : texts("hashtags")
+      guard let hashtags, !hashtags.isEmpty, !hashtags.contains(where: \.isEmpty) else { return nil }
+      return .hashtags(hashtags)
+    case "list":
+      guard let address = text("list").flatMap(EventCoordinate.init), PeopleList.isList(address) else { return nil }
+      return .list(address, hints: (texts("relays") ?? []).compactMap(RelayURL.init(normalizing:)))
+    case "filter":
+      guard let stored = fields["filter"], let json = try? JSONEncoder().encode(stored),
+        let text = String(bytes: json, encoding: .utf8), let posts = try? PostFilter.read(text).filter
+      else { return nil }
+      let relays = fields["relays"] == nil ? [] : texts("relays")
+      guard let relays, case let known = relays.compactMap(RelayURL.init(normalizing:)), known.count == relays.count
+      else { return nil }
+      return PostFilter(relays: known, posts: posts).map(TimelineSubject.filter)
+    default: return nil
+    }
+  }
+
+  private func texts(_ field: String) -> [String]? {
+    guard case .array(let values) = fields[field] else { return nil }
+    let texts = values.compactMap { if case .string(let text) = $0 { text } else { nil } }
+    return texts.count == values.count ? texts : nil
+  }
 
   fileprivate mutating func write(_ condition: HomeCondition) {
     fields["shows"] = condition.sort == .everything ? nil : .string(condition.sort.rawValue)
@@ -167,12 +224,19 @@ public struct UserTimelines: Hashable, Sendable {
     all[index].name = name.trimmingCharacters(in: .whitespacesAndNewlines)
   }
 
-  /// Its source stays, and its place with it. One that would show all of Home stays as it is.
-  public mutating func change(_ id: String, to condition: HomeCondition) {
+  /// Its place stays. So does whose Home or which list it shows: that would be another timeline. The hashtags, relays and
+  /// filter it is made of may change. One that would show all of Home stays as it is.
+  public mutating func change(_ id: String, to contents: UserTimeline.Contents) {
     guard let index = all.firstIndex(where: { $0.id == id }), let old = all[index].contents,
-      old.subject != nil || !condition.isEmpty
+      old.subject != nil || !contents.condition.isEmpty
     else { return }
-    all[index].write(condition)
+    if let subject = contents.subject, subject != old.subject {
+      switch (old.subject, subject) {
+      case (.hashtags, .hashtags), (.filter, .filter): all[index].write(subject)
+      default: return
+      }
+    }
+    all[index].write(contents.condition)
   }
 
   public mutating func remove(_ id: String) {

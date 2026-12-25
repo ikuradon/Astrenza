@@ -53,7 +53,7 @@ public struct SyncState: Hashable, Sendable {
   /// What came of the account's posts and of what it broadcast, in earlier runs too: the newest `Delivery.limit`. One
   /// that is in `outbox` again is told there.
   public var deliveries: [EventID: Delivery] = [:]
-  /// A hashtag's timeline (`TimelineSync.states()`): the account's read relays it is not read from now, and why.
+  /// The timeline of a hashtag or a filter (`TimelineSync.states()`): the relays it is not read from now, and why.
   public var leftOut: [RelayURL: LeftOutReason] = [:]
 
   public init() {}
@@ -84,8 +84,19 @@ public struct DiscoveryState: Hashable, Sendable {
   /// Newer results that changed the follows: the home timeline is built again for each. Not one that only adds the
   /// account to its own follows or drops it: Home shows its posts either way.
   public var followsChanges = 0
-  /// Someone's Home: no relay had their follow list yet, so only their own posts show.
+  /// Someone's Home: no relay had their follow list yet, so only their own posts show. Or a list no relay had yet.
   public var missesFollowList = false
+  /// A list's timeline: what the newest version of the list says; nil while there is none.
+  public var list: List?
+
+  public struct List: Hashable, Sendable {
+    /// It names nobody everybody can read.
+    public var isEmpty: Bool
+    /// It has a part only its owner can open, whose people are not shown.
+    public var hasPrivatePart: Bool
+
+    public init(isEmpty: Bool, hasPrivatePart: Bool) { (self.isEmpty, self.hasPrivatePart) = (isEmpty, hasPrivatePart) }
+  }
 
   public enum ResultSource: Hashable, Sendable {
     /// The account's stored snapshot, at launch or at a restart.

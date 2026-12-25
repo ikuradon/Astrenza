@@ -116,18 +116,18 @@ struct HomeOwnPostsTests {
       Issue.record("the row left while it was on screen")
       return
     }
-    #expect(row.load.unreachableLabel == "Posts from 1 of your relays can't be loaded right now")
+    #expect(row.load.unreachableLabel == "Posts from 1 relay can't be loaded right now")
     #expect(
-      HomeGap.Load.relaysUnreachable(2).unreachableLabel == "Posts from 2 of your relays can't be loaded right now")
+      HomeGap.Load.relaysUnreachable(2).unreachableLabel == "Posts from 2 relays can't be loaded right now")
     #expect(HomeGap.Load.unreachable(1).unreachableLabel == "Posts from 1 person can't be loaded right now")
   }
 
   @Test func theLastRowSaysThatTheFollowListIsMissing() async throws {
     let list = try await open([Self.post(0)], floor: Self.start)
     var conditions = HomeEndConditions()
-    (conditions.started, conditions.homeFloor, conditions.missesFollowList) = (true, Self.start, true)
+    (conditions.started, conditions.homeFloor, conditions.people) = (true, Self.start, .missesFollowList)
     list.source.setEndConditions(conditions)
     list.tick()
-    #expect(list.end?.reason == TimelineEnd.peopleUnknown(loading: false).reason && list.end?.reason != nil)
+    #expect(list.end?.reason == TimelineEnd.people(.missesFollowList, loading: false).reason && list.end?.reason != nil)
   }
 }
