@@ -97,6 +97,19 @@ struct SyncShellQueryTests {
     #expect(await World.ended(reader, in: bed) == .partial([.stopped(Fix.relayA, .timeLimit)]))
   }
 
+  /// Of two relays one answers: the stream says so while the other is still waited for.
+  @Test func aQuerySaysThatARelayAnsweredBeforeItsEnd() async throws {
+    let bed = try SyncWorld.twoRelays(budget: 3, notes: Fix.notes(Fix.authors[0], count: 1))
+    bed.network.setSilent(Fix.relayB)
+    await bed.sync.discover()
+    await bed.settle()
+    let reader = await World.read(World.spec(), in: bed)
+    await bed.settle()
+    _ = await spin(until: { reader.updates.contains(.answered) })
+    #expect(reader.end == nil)
+    #expect(reader.stored.count == 1, "what it sent comes first")
+  }
+
   @Test func aQueryInMobileDataModeSaysSo() async throws {
     let bed = try await World.discovered()
     await bed.sync.setMobileData(true)

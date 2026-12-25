@@ -1,3 +1,5 @@
+import Compose
+import DirectMessages
 import NostrKit
 import RelayCore
 import RelayPool
@@ -19,6 +21,23 @@ struct RelayQuestion: Identifiable {
   func answer(_ answer: AuthAnswer) async { await sync.answerAuth(question.id, answer) }
 }
 
+extension AccountSession {
+  /// What every pull of its lists takes from the app.
+  var pullHost: PullHost {
+    PullHost(wait: backend.pullWait) { [weak self] in self?.state.paused == .networkPathDown }
+  }
+
+  func mentionMarks() throws -> any MentionMarkStore { try backend.mentionMarks(for: account) }
+
+  func messageBox() throws -> MessageBox { try backend.messageBox(for: account) }
+
+  /// How many events held no message that could be shown, by why, for the diagnostics.
+  func messageProblems() async -> [MessageProblem: Int] {
+    guard let box = try? messageBox() else { return [:] }
+    return await Task.detached { (try? box.problems()) ?? [:] }.value
+  }
+}
+
 /// What the Home timeline reads for one home sync (`AccountSession.timelineInputs()`).
 struct ProfileTimelineInputs: Sendable {
   let sync: any AccountSync
@@ -29,8 +48,8 @@ struct ProfileTimelineInputs: Sendable {
 }
 
 struct HomeTimelineInputs: Sendable {
-  /// The sync whose stored events `events` lists: a pull refreshes this one, whose refresh marks the end of what it
-  /// stored in `events`, also while a restart's new sync waits for its discovery.
+  /// The sync whose stored events `events` lists: a pull asks with this one, whose mark of what is stored by then is in
+  /// `events`, also while a restart's new sync waits for its discovery.
   let sync: any TimelinePosts
   /// `nil`: anybody's posts with the timeline's hashtag.
   let authors: [PublicKey]?

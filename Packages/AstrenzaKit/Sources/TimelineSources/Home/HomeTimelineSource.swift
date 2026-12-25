@@ -54,10 +54,12 @@ public final class HomeTimelineSource: TimelineSource {
   /// marker, until the user acts (`releaseHeldPosition()`).
   @ObservationIgnored public internal(set) var heldPosition: HomeSavedPosition?
   /// A pull-to-refresh fetch is running (`refreshAction`, until what it stored has reached this source).
-  public private(set) var isRefreshing = false
-  /// Pull-to-refresh: the fetch to run (the sync's resume, until the batches it stored were received); the control
-  /// spins until it returns, what waited at the pull is shown and what it stored has applied.
-  @ObservationIgnored public var refreshAction: (@MainActor () async -> Void)?
+  public internal(set) var isRefreshing = false
+  /// Pull-to-refresh: asks the relays, tells the round what it hears, and returns once that is over and what they sent
+  /// by then was received; the control spins until then, what waited at the pull is shown and what came has applied.
+  @ObservationIgnored public var refreshAction: (@MainActor (PullRound) async -> Void)?
+  public let pulls: ListPulls?
+  @ObservationIgnored var pull: HomePull?
   @ObservationIgnored public weak var growthHold: (any TimelineGrowthHold)? {
     didSet { changes.holdChanged() }
   }
@@ -74,7 +76,7 @@ public final class HomeTimelineSource: TimelineSource {
   /// What the source takes from the app that shows it: its frames, their clock, a layout constant (`HomeSourceHost`).
   @ObservationIgnored let host: HomeSourceHost
   @ObservationIgnored public private(set) var currentTime: Double
-  @ObservationIgnored private var refreshTask: Task<Void, Never>?
+  @ObservationIgnored var refreshTask: Task<Void, Never>?
 
   public static let gapRowID = TimelineRowID("gap-end")
 
@@ -210,6 +212,7 @@ public final class HomeTimelineSource: TimelineSource {
     #endif
     self.host = host
     pictureReady = host.pictureReady
+    pulls = ListPulls(host.pulls)
     currentTime = host.clock()
   }
 
@@ -298,28 +301,6 @@ public final class HomeTimelineSource: TimelineSource {
     if unreadCount != count { unreadCount = count }
   }
 
-  // MARK: R11 and refresh
-
-  public var waitingLateCount: Int { changes.waitingLateCount }
-  public func showWaitingChanges() { changes.showWaitingChanges() }
-  public var showsWaitingRequested: Bool { changes.showsWaitingRequested }
-  public var hasUnappliedChanges: Bool { !pending.isEmpty || changes.holdsStructure }
-
-  /// Pull-to-refresh: shows what waits and runs the fetch; `isRefreshing` stays true until the fetch returns. What it
-  /// brought is what the user pulled for, so its late posts, between two shown ones, go in with it too. So do the mutes
-  /// (`pullMutes()`).
-  public func refresh() {
-    showWaitingChanges()
-    guard let refreshAction, !isRefreshing else { return settleMutes() }
-    isRefreshing = true
-    refreshTask = Task { [weak self] in
-      await self?.pullMutes()
-      await refreshAction()
-      self?.showWaitingChanges()
-      self?.isRefreshing = false
-    }
-  }
-
   // MARK: Frames
 
   public func start() {
@@ -344,6 +325,7 @@ public final class HomeTimelineSource: TimelineSource {
   public func tick(now: Double) {
     // After the batch and the resolvers, whatever the tick applied.
     defer {
+      sayWhatThePullBrought()
       tellGapsOnScreen()
       requestSpanCounts()
       requestRangeCount()

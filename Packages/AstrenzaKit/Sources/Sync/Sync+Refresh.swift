@@ -32,6 +32,33 @@ extension Sync {
     return await writer.markRefreshEnded()
   }
 
+  /// `refresh()` as it goes on: an element each time a relay answered for its newest page, whose events are stored by
+  /// then. The stream ends once the resume has; nobody has to read it so far, and the resume goes on without a reader.
+  public func pull() -> AsyncStream<Void> { pull(.home) }
+
+  func pull(_ lane: SyncLane) -> AsyncStream<Void> {
+    let (stream, answers) = AsyncStream.makeStream(of: Void.self)
+    var number = 0
+    changeCalls(lane) {
+      $0.lastPull += 1
+      number = $0.lastPull
+      $0.pulls[number] = answers
+    }
+    Task {
+      _ = await refresh(lane)
+      answers.finish()
+      changeCalls(lane) { $0.pulls[number] = nil }
+    }
+    return stream
+  }
+
+  func pullsHearAnAnswer(_ lane: SyncLane) {
+    for answers in calls(lane).pulls.values { answers.yield() }
+  }
+
+  /// Marks the end of what is stored so far, as `refresh()` does at its end: the mark's number.
+  public func markStored() async -> Int { await writer.markRefreshEnded() }
+
   /// The user tapped a gap row (UX-3): pages the range's missing pieces from `end` (`SyncInput.fillGap`), then returns
   /// once that fill has ended (`SyncMachine.isFilling` is false for its number after it was handled), with how its own
   /// ranges stopped before they completed, what it asked for and whether a relay's budget or time cut it: another fill

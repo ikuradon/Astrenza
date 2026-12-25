@@ -51,8 +51,11 @@ public struct ConversationWalk: Sendable {
   }
 
   public enum Input: Hashable, Sendable {
-    /// Asks for everything: the post was opened or pulled, the network came back, or the user tries again.
+    /// Asks for everything: the post was opened, the network came back, or the user tries again.
     case begin
+    /// Asks for everything anew, also while it is asked for: who answered before a pull does not answer the pull. Whatever
+    /// ran until now is over, and the caller says nothing of it any more.
+    case pull
     case stored(Stored)
     /// `nil`: the sync stopped first. What the question brought is in the store and was given before.
     case ended(Question, QueryEnd?)
@@ -120,7 +123,6 @@ public struct ConversationWalk: Sendable {
   private var waitingSince: Instant?
   /// The tops asked for, with those of their readers whose relays were known.
   private var topsAsked: [EventID: Set<PublicKey>] = [:]
-  private var topsAnswered: Set<EventID> = []
   private var learning: Set<PublicKey> = []
   private var learnsRunning = 0
   private var readable: Set<PublicKey> = []
@@ -139,16 +141,14 @@ public struct ConversationWalk: Sendable {
     return stored?.missing.filter { !sought.contains($0) } ?? []
   }
 
-  /// The replies to the opened post and to the start were not answered for yet.
-  public var awaitsFirstAnswers: Bool {
-    isLooking && !(stored.map { tops(of: $0).allSatisfy { topsAnswered.contains($0.id) } } ?? false)
-  }
-
   public mutating func handle(_ input: Input, now: Instant) -> [Command] {
     switch input {
+    case .pull:
+      (isLooking, running, lookupsRunning, learnsRunning, waitingSince) = (false, [:], 0, 0, nil)
+      fallthrough
     case .begin:
       guard !isLooking else { return [] }
-      (sought, lookedUp, asked, topsAsked, topsAnswered, learning, rests) = ([], [], [], [:], [], [], [])
+      (sought, lookedUp, asked, topsAsked, learning, rests) = ([], [], [], [:], [], [])
       (isLooking, isUnanswered, questionsAsked, lookupsLeft) = (true, false, 0, Self.lookups)
     case .stored(let conversation): stored = conversation
     case .ended(let question, let end): ended(question, end)
@@ -170,9 +170,7 @@ public struct ConversationWalk: Sendable {
   }
 
   private mutating func ended(_ question: Question, _ end: QueryEnd?) {
-    guard running.removeValue(forKey: question.number) != nil else { return }
-    if question.isTop { topsAnswered.formUnion(question.spec.ids) }
-    guard !question.isNews else { return }
+    guard running.removeValue(forKey: question.number) != nil, !question.isNews else { return }
     var reasons: [QueryPartialReason] = []
     switch end {
     case .complete: return
@@ -307,9 +305,4 @@ public struct ConversationWalk: Sendable {
     questionsAsked -= 1
     return [ask(spec, isNews: true)]
   }
-}
-
-extension QuerySpec {
-  /// The events its `e` tags name.
-  fileprivate var ids: [EventID] { (tags["e"] ?? []).compactMap(EventID.init(hex:)) }
 }

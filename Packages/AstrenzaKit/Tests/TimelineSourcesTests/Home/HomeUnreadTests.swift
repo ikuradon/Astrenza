@@ -135,7 +135,7 @@ struct HomeUnreadTests {
     source.growthHold = hold
     let (newest, late) = (Fix.event(alice, 900), Fix.event(bob, 850))
     let gate = AsyncGate()
-    source.refreshAction = { await gate.wait() }
+    source.refreshAction = { _ in await gate.wait() }
     source.refresh()
     for post in [newest, late] {
       source.receive([post])

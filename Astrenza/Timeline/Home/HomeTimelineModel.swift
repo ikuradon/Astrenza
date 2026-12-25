@@ -57,8 +57,7 @@ final class HomeTimelineModel {
   @ObservationIgnored private(set) var builds = 0
   /// Told each source as it replaces the one shown, before anything draws it. Only tests set it.
   @ObservationIgnored var sourceShown: (@MainActor (HomeTimelineSource) -> Void)?
-  /// The refresh marks of the timeline shown. Only tests read it: they wait until a request waits for its mark instead
-  /// of waiting for some time.
+  /// The refresh marks of the timeline shown. Only tests read it: they wait until a request waits for its mark.
   var marks: HomeFeedMarks? { shown?.marks }
   /// A run is waiting for the reading position to be saved. Only tests read it: they wait until a new run waits for the
   /// save instead of waiting for some time.
@@ -293,16 +292,16 @@ final class HomeTimelineModel {
     _ inputs: HomeTimelineInputs, feed: HomeFeed, marks: HomeFeedMarks, mutes rules: MuteRules
   ) -> HomeTimelineSource {
     let source = HomeTimelineSource(
-      authors: inputs.authors.map(Set.init), account: session.account, mutes: rules, host: .display())
+      authors: inputs.authors.map(Set.init), account: session.account, mutes: rules,
+      host: .display(pulls: session.pullHost))
     if timeline?.condition != nil || timeline?.hashtag != nil { source.narrows(to: timeline?.condition?.title) }
     if let subject = timeline?.listSubject { source.isAbout(subject) }
     source.links = session.links
     source.mutes.judge = { [weak self] in try? await feed.judge($0, spam: await self?.spamRules()) }
     source.mutes.atPull = { [session] in session.refreshMutes() }
-    source.refreshAction = { [weak self, sync = inputs.sync] in
+    source.refreshAction = { [weak self, sync = inputs.sync] round in
       self?.takeSwaps(byPull: true)
-      let mark = await sync.refresh()
-      await marks.wait(for: mark)
+      await Self.pull(sync, until: round, into: marks)
     }
     source.gapsOnScreenChanged = { [weak self, sync = inputs.sync] ranges in
       guard let self else { return }

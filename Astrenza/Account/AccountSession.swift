@@ -1,5 +1,4 @@
 import Compose
-import DirectMessages
 import Foundation
 import HomeTimeline
 import MediaServerCore
@@ -33,7 +32,7 @@ final class AccountSession {
   @ObservationIgnored private(set) var followsSwaps = 0
   /// Told after each follows swap (Home's timeline).
   @ObservationIgnored var followsSwapped: (@MainActor () -> Void)?
-  @ObservationIgnored private let backend: any AccountBackend
+  @ObservationIgnored let backend: any AccountBackend
   @ObservationIgnored private var sync: any AccountSync
   @ObservationIgnored private var tasks: [Task<Void, Never>] = []
   @ObservationIgnored private var lastPath: NetworkPathStatus?
@@ -174,12 +173,6 @@ final class AccountSession {
     return ProfileTimelineInputs(
       sync: sync, events: stored.events, store: try backend.timelineStore(for: account),
       resolvers: backend.makeResolvers(for: sync, pictures: mediaServer.route))
-  }
-
-  /// Once the account's relays are known.
-  func lookForUnseenFollows() {
-    guard !stopped, let account = state.discovery.account else { return }
-    unseen.look(with: sync, account: account)
   }
 
   /// A pull to refresh in any list: mutes that ended by now end at once, and the account's list from other apps is asked
@@ -356,14 +349,10 @@ final class AccountSession {
 }
 
 extension AccountSession {
-  func mentionMarks() throws -> any MentionMarkStore { try backend.mentionMarks(for: account) }
-
-  func messageBox() throws -> MessageBox { try backend.messageBox(for: account) }
-
-  /// How many events held no message that could be shown, by why, for the diagnostics.
-  func messageProblems() async -> [MessageProblem: Int] {
-    guard let box = try? messageBox() else { return [:] }
-    return await Task.detached { (try? box.problems()) ?? [:] }.value
+  /// Once the account's relays are known.
+  func lookForUnseenFollows() {
+    guard !stopped, let account = state.discovery.account else { return }
+    unseen.look(with: sync, account: account)
   }
 
   func makeTimelines() -> TimelinesModel {

@@ -52,6 +52,20 @@ extension FakeSync {
     return (inbox[url]?.covered ?? []).filter { $0.overlaps(window) }.map { $0.clamped(to: window) }
   }
 
+  /// As the sync's: an empty batch marks the end of what it stored; returns its number.
+  func markStored() -> Int {
+    store([])
+    return marks
+  }
+
+  /// Discovery finished with the fixture's account summary.
+  func finishDiscovery(account: PublicKey = FixtureData.account) {
+    publish {
+      $0.discovery.phase = .finished
+      $0.discovery.account = FixtureData.summary(account)
+    }
+  }
+
   func setMuteListAnswer(_ answer: @escaping @Sendable () -> Void) { muteListAnswer = answer }
 
   func answerMuteList(_ spec: QuerySpec) -> AsyncStream<QueryUpdate> {
@@ -82,6 +96,7 @@ extension FakeSync {
   func setWriteRelays(_ relays: [RelayURL]) { ownRelays = relays }
   func setAuthors(_ authors: [PublicKey]?) { self.authors = authors }
   func setHoldRefreshes(_ hold: Bool) { holdRefreshes = hold }
+  func setAnswersPulls(_ answers: Bool) { answersPulls = answers }
   func setPostAnswers(_ answers: [QueryAnswer]) { postAnswers = answers }
   func setOtherAnswers(_ answers: [QueryAnswer]) { otherAnswers = answers }
   func setHeldNotes(_ notes: [Event]) { heldNotes = notes }

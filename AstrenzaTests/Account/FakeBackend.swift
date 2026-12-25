@@ -50,6 +50,13 @@ final class FakeBackend: AccountBackend {
   /// "make" for each sync asked for and "discard" for each store discarded, in order.
   private(set) var events: [String] = []
   let lifecycle: any ApplicationLifecycleSource = FixtureLifecycle()
+  /// Time stands still for the pulls: they end once all relays answered.
+  var pullWait: @Sendable (Duration) async -> Void = { _ in await PullHost.sleep(.seconds(36_000)) }
+
+  /// A pull ends with the first answer.
+  func waitsForNoOtherRelay() {
+    pullWait = { if $0 != PullRule.Times.others { await PullHost.sleep(.seconds(36_000)) } }
+  }
   private var pathContinuations: [AsyncStream<NetworkPathStatus>.Continuation] = []
   /// When set, each lookup takes the NIP-05 answer of the moment it began, then waits for `releaseLookup()`.
   var holdLookups = false

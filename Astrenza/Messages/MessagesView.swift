@@ -74,6 +74,7 @@ struct MessagesView: View {
     }
     .refreshable { await model.pull() }
     .refreshesWithPlanet()
+    .saysWhatPullsBrought(model.pulls)
     .navigationTitle("Messages")
     .navigationBarTitleDisplayMode(.inline)
     .sheet(isPresented: $isWritingNew) {

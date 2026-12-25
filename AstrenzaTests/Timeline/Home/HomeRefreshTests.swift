@@ -246,7 +246,7 @@ struct HomeRefreshTests {
     let source = HomeTimelineSource(authors: [author])
     source.start(page, cut: false)
     let gate = Gate()
-    source.refreshAction = { await gate.wait() }
+    source.refreshAction = { _ in await gate.wait() }
     let sim = ContainerSimulation(home: source, mutant: mutant)
     sim.idle(5)
     let top = source.rowIDs[0]

@@ -20,12 +20,6 @@ func eventually(
   }
 }
 
-/// Names the task that runs the caller, the same across actor hops. A task-local value would not do: a `Task {}` made
-/// inside the task inherits it, so a call from that other task would look like the caller's own.
-func currentTaskID() -> Int {
-  withUnsafeCurrentTask { $0?.hashValue } ?? 0
-}
-
 extension Trait where Self == TimeLimitTrait {
   /// Stops a test that hangs; it never decides a result that ends. Generous, because the limit counts from the start
   /// of the run, waiting for a thread or the main actor included, so a tighter cap fails on runner speed.

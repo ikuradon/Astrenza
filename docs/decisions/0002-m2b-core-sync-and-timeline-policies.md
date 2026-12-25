@@ -624,13 +624,17 @@ Also adopted for the timeline: resolves (profiles, quotes, emoji), not only meas
 ### Home on the account's sync (M2b-6b part 2)
 
 - **Home.** The Home tab shows the home timeline from the account's store through `HomeTimelineSource`, with the
-  unread pill and pull-to-refresh. A refresh runs `Sync.refresh()`: it resumes and returns once that resume has ended
-  (`SyncState.resuming`: a resume range is running, or a queued resume can start because the path is available and
-  the app is in the foreground). Before it returns, it hands the timeline an empty batch after every batch the resume
-  stored (the pool reports a page's end only after it stored the page's events), and Home reads up to it. The control
-  spins until then, until what waited when the user pulled is shown, and until the posts the refresh brought have
-  applied (none is queued for the next tick or held by a momentum; `TimelineSource.hasUnappliedChanges`). So they land
-  while the control is open: above the post the pull left one band below the ruler (the control's inset is outside the
+  unread pill and pull-to-refresh. A pull runs `Sync.pull()`: it resumes, and its stream says when a relay's newest page
+  came and ends once that resume has ended (`SyncState.resuming`: a resume range is running, or a queued resume can start
+  because the path is available and the app is in the foreground). How long Home waits for it is the rule of every list
+  (`PullRule` in `TimelineSources`, docs/spec.md "A pull"), a state machine that is told what happened and says how long
+  to wait; `PullRound` drives it with the app's clock. A relay still paging then goes on, and its posts come as live ones
+  do. Then `Sync.markStored()` hands the timeline an empty batch after every batch stored so far (the pool reports a
+  page's end only after it stored the page's events), and Home reads up to it. The relays connected already resume first:
+  four resume at a time, and four that do not answer would hold the others until the pull is over. The control
+  spins until Home read that mark, until what waited when the user pulled is shown, and until the posts the refresh
+  brought have applied (none is queued for the next tick or held by a momentum; `TimelineSource.hasUnappliedChanges`).
+  So they land while the control is open: above the post the pull left one band below the ruler (the control's inset is outside the
   ruler), compensated in the same update, and the post being read does not move. The control then ends with the list
   away from its top, which moves nothing: the post stays where the pull left it, a band below its place before the
   pull, and the band shows the end of the older new post. Ended at the list's top while its posts still waited for the
@@ -648,16 +652,16 @@ Also adopted for the timeline: resolves (profiles, quotes, emoji), not only meas
   answering apart bring it) goes in when the refresh ends: it is what the user pulled for. A control that ends with the
   list
   away from its top (a top insert's compensation scrolled it there) is replaced by a new one: UIKit keeps an ended
-  control's spinner turning out of view until it shows again. Every list has the same control (home, and a profile's
-  lists, whose pull only shows what waits and fetches nothing). A refresh without a network path, or before the home
-  sync started, returns once its input is handled. A restart with new settings starts another home sync, and Home
-  builds the timeline
+  control's spinner turning out of view until it shows again. Every list has the same control. What the pull came to is
+  said in the tick that ends it (`sayWhatThePullBrought`), by whether a post shows that did not before. Without a network
+  path nobody is asked, and one before the home sync started ends once its input is handled. A restart with new settings
+  starts another home sync, and Home builds the timeline
   again for it from the first page, once the shown timeline saved its reading position (the new one restores it). The
   shown timeline stays until the new one replaces it ("Launch from the stored discovery snapshot (M2b-L)"); a build
   cancelled before it shows its timeline shows nothing of its own. Until then a pull refreshes the sync the shown timeline lists, also when the
-  restart stopped it while the new one waits for its discovery: a stopped sync's refresh returns at once, still with
-  its empty batch. The empty batches a timeline waits for are its own: a timeline replaced while it still reads a
-  batch's context ends only its own refreshes. They are numbered over the sync's life (`Sync.refresh()` and a gap
+  restart stopped it while the new one waits for its discovery: a stopped sync's pull ends at once, and it still
+  sends the empty batch. The empty batches a timeline waits for are its own: a timeline replaced while it still reads a
+  batch's context ends only its own refreshes. They are numbered over the sync's life (`Sync.markStored()` and a gap
   load's `GapFillResult.mark` return theirs, `storedEventsCountingMarks()` says how many came before the feed), and
   each request waits for its own number: a pull that ends while a gap load runs does not end the load's wait before
   the posts it stored reached the timeline.
@@ -2298,7 +2302,9 @@ row opens a thread.
   a boundary between two shown rows, so it is an R11 late insert: it waits while that boundary is on screen and
   applies at once, compensated, when it is not. What waits shows when the newest query of an open ended and at a pull,
   both of which asked for it; a profile counts nothing unread, has no pill and does not follow its newest post. A pull
-  asks the newest posts and the author's lists again.
+  asks the newest posts and the author's lists again, and ends by the rule of every list ("Home on the account's sync");
+  what its query brings after that waits like any other late insert. While a newest query runs the pull ends it and asks
+  a new one, since a query that shares a running one never hears of the relays that answered before it (`Sync.query`).
 - **Older pages load by themselves.** Once the end row is within two screens of the reader, the list takes the next
   stored page (100 posts), and with none left asks the posts older than the oldest one shown. The end row has a fixed
   height and Home's states ("End slices"); a tap retries after a failure. After five pages in a row that brought
@@ -2446,6 +2452,10 @@ grow late (decision 0001 says what lazy rows do then).
   ended, and says what to ask next. The screen carries that out. Queries end, so new replies are asked for again and
   again while the screen is open: a subscription for one screen would be a second way for posts to arrive, with its own
   limits per relay, for a gain of some seconds.
+- **A pull ends by the rule of every list** ("Home on the account's sync"). It drops what the walk still asks and lets it
+  begin anew (`ConversationWalk.Input.pull`), as in a profile: a relay that answered before the pull does not answer it.
+  It is over once the walk has nothing left to ask and the reactions and zaps were answered for, or by the rule's times;
+  the walk itself goes on to its end. Relay lists do not count as an answer, since other relays have them.
 
 ### Launch from the stored discovery snapshot (M2b-L)
 

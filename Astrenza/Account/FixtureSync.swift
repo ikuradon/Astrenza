@@ -64,9 +64,7 @@ import TimelineSources
 
     func launch() {
       switch launchMode {
-      case .discover:
-        discover()
-        return
+      case .discover: return discover()
       case .noSnapshot:
         state.discovery.phase = .running(.account)
       case .snapshot, .swap, .slow:
@@ -125,7 +123,17 @@ import TimelineSources
       publish()
     }
 
-    func refresh() async -> Int {
+    func pull() -> AsyncStream<Void> {
+      let (stream, answers) = AsyncStream.makeStream(of: Void.self)
+      Task {
+        await refresh()
+        answers.yield()
+        answers.finish()
+      }
+      return stream
+    }
+
+    private func refresh() async {
       if let lateRefresh, !lateRefresh.early.isEmpty, refreshes == 0 {
         try? await Task.sleep(for: FixtureTimeline.earlyRefreshDelay)
         stored(lateRefresh.early)
@@ -134,26 +142,21 @@ import TimelineSources
       refreshes += 1
       let posts = FixtureTimeline.refreshed(refreshes)
       if let lateRefresh {
-        let number = mark()
         Task {
           try? await Task.sleep(for: lateRefresh.delay)
           self.stored(posts)
         }
-        return number
+        return
       }
-      if splitRefresh {
-        for (index, post) in posts.sorted(by: { $0.createdAt > $1.createdAt }).enumerated() {
-          if index > 0 { try? await Task.sleep(for: .seconds(1)) }
-          stored([post])
-        }
-      } else {
-        stored(posts)
+      guard splitRefresh else { return stored(posts) }
+      for (index, post) in posts.sorted(by: { $0.createdAt > $1.createdAt }).enumerated() {
+        if index > 0 { try? await Task.sleep(for: .seconds(1)) }
+        stored([post])
       }
-      return mark()
     }
 
     /// An empty batch to every subscriber; returns its number.
-    private func mark() -> Int {
+    func markStored() -> Int {
       marks += 1
       for subscriber in storedSubscribers { subscriber.yield([]) }
       return marks
@@ -161,7 +164,7 @@ import TimelineSources
 
     /// The fixture has no relays to fill a gap from: the fill ends at once, with nothing stored.
     func fillGap(_ range: ClosedRange<Int64>, end: GapEnd) async -> GapFillResult {
-      GapFillResult(stops: [], gaps: state.gaps, mark: mark(), asked: range)
+      GapFillResult(stops: [], gaps: state.gaps, mark: markStored(), asked: range)
     }
 
     /// Two days of posts lie below the stored ones, a second away; nothing older.
@@ -173,7 +176,7 @@ import TimelineSources
       stored(posts)
       return EndSliceResult(
         slice: slice, outcome: .answered(holes: false, cut: false), askedDownTo: slice.lowerBound, sent: true,
-        posts: posts.count, mark: mark())
+        posts: posts.count, mark: markStored())
     }
 
     func writeRelays() -> [RelayURL] { FixtureData.relays }

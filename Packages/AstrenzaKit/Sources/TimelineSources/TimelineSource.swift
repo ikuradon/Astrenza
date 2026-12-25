@@ -148,6 +148,8 @@ public protocol TimelineSource: AnyObject {
   var showsWaitingRequested: Bool { get }
   /// Pull-to-refresh: shows what waits (a real source also fetches the newest page).
   func refresh()
+  /// Says over the list what a pull came to; nil: nobody is asked.
+  var pulls: ListPulls? { get }
   /// The user tapped the load row `id` (a gap row, the scan row, a profile's end row), whose end the list picked by
   /// where the row was (the half-screen rule): a real source loads from `end` what the row accepts
   /// (`acceptsOlderEnd(for:)`; UX-3); the synthetic one has no such tap.
@@ -303,6 +305,7 @@ extension TimelineSource {
     set {}  // swiftlint:disable:this unused_setter_value
   }
   public var unreadCount: Int { 0 }
+  public var pulls: ListPulls? { nil }
   public func restoredReferenceEnded(_ reason: RestoredReferenceEnd) {}
   public func jumpToNewest() {}
   public var followsNewest: Bool { false }

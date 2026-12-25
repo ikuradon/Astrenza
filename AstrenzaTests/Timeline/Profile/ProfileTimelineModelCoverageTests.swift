@@ -236,7 +236,7 @@ struct ProfileTimelineModelCoverageTests {
     let model = ProfileTimelineModel(session: session, author: alice.publicKey)
     let task = await running(model)
     defer { task.cancel() }
-    await model.pulled()
+    await model.pulled(until: PullRound(session.pullHost))
     #expect(rows(model) == ["950", "900", "100"])
     let replies = try #require(model.replies)
     replies.readerComes(near: try #require(replies.row(at: 100)), now: clock.now)

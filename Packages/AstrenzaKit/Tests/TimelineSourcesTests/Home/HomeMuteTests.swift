@@ -60,7 +60,7 @@ struct HomeMuteTests {
       atPull = mutes
       source.mutes.judge = { [feed] in try? await feed.judge($0) }
       source.mutes.atPull = { [unowned self] in atPull }
-      source.refreshAction = {}
+      source.refreshAction = { _ in }
       source.addApplyObserver { [unowned self] in batches.append($0) }
       source.loadsOlderPosts(
         read: { [unowned self] request in

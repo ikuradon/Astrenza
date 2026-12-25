@@ -25,7 +25,8 @@ import TimelineSources
   /// a refresh stores its posts in two batches, newer first, as two relays answering apart do) or
   /// `account-late-refresh` (one confirmed, and a refresh ends with nothing stored, its posts coming from the live
   /// stream 100 ms later) or `account-bounce-refresh` (the same, with a 0.3 s refresh, which ends during the pull's
-  /// bounce) or `account-live` (the same, its posts coming 3 s after the refresh) or `account-early-refresh` (as
+  /// bounce) or `account-live` (the same, its posts coming 3 s after the refresh) or
+  /// `account-nothing-new` (the same, an hour after it) or `account-early-refresh` (as
   /// `account-late-refresh`, and two posts stored 0.45 s in). A launch runs discovery first in these modes; in `account-snapshot` it starts from a stored discovery result whose background
   /// discovery never ends, in `account-no-snapshot` it has none and its discovery never ends (the loading card stays),
   /// and in `account-swap` the background discovery ends `FixtureTimeline.swapSeconds` after the home sync started with
@@ -303,6 +304,9 @@ import TimelineSources
     }
 
     func discardUnconfirmed(_ account: PublicKey) {}
+
+    /// What a list says after a pull stays eight times as long: a UI test looks for it only seconds after its pull.
+    let pullWait: @Sendable (Duration) async -> Void = { await PullHost.sleep($0 * 8) }
 
     func networkPaths() -> AsyncStream<NetworkPathStatus> {
       let path = NetworkPathStatus(

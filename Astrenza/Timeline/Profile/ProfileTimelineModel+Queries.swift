@@ -17,23 +17,31 @@ extension ProfileTimelineModel {
 
   /// Runs `spec` and returns how it ended once it did; `nil` when the task was cancelled or the stream ended first.
   /// What it brings reaches the lists as the store's batches (`show`): the stream's own batches are not read.
-  func ended(_ spec: QuerySpec, on sync: any AccountSync) async -> QueryEnd? {
+  /// `answered` is called for each relay's answer.
+  func ended(
+    _ spec: QuerySpec, on sync: any AccountSync, answered: @MainActor () -> Void = {}
+  ) async -> QueryEnd? {
     for await update in await sync.query(spec, readsLocal: false) {
-      if case .ended(let end) = update { return end }
+      switch update {
+      case .answered: answered()
+      case .ended(let end): return end
+      case .local, .stored, .found: break
+      }
     }
     return nil
   }
 
-  /// The author's newest posts. A list that shows no post takes what it brings as the end row's fill.
-  func runNewest() async {
-    guard beginNewest() else { return }
+  /// The author's newest posts, for `pull` when they are asked by one. A list that shows no post takes what it brings
+  /// as the end row's fill.
+  func runNewest(for pull: PullRound? = nil) async {
+    guard beginNewest(for: pull) else { return }
     await finishNewest()
   }
 
   /// Marks the newest query running; `false` when one runs already.
-  func beginNewest() -> Bool {
+  func beginNewest(for pull: PullRound? = nil) -> Bool {
     guard sync != nil, !newestRunning else { return false }
-    newestRunning = true
+    (newestRunning, newestPull) = (true, pull)
     for list in lists { list.beginEndFill() }
     updateEnd()
     return true
@@ -50,35 +58,69 @@ extension ProfileTimelineModel {
       newestRunning = false
       return
     }
-    let end = await ended(subject.spec(), on: sync)
+    let end = await askNewest(on: sync)
+    guard self.sync === sync else { return }
     newestRunning = false
-    guard let end, self.sync === sync else { return }
+    guard let end else { return }
     await handle(end, of: .newest)
     if newestAgain {
       newestAgain = false
-      await runNewest()
+      await runNewest(for: newestPull)
+    }
+  }
+
+  /// Asks for the newest posts, and once more when a pull came meanwhile: the relays that had answered before it would
+  /// not answer it, and it may be that only a silent one is left.
+  private func askNewest(on sync: any AccountSync) async -> QueryEnd? {
+    while true {
+      newestAnew = false
+      // At once: the newest posts are asked for before the author's lists.
+      let query = Task.immediate {
+        await ended(subject.spec(), on: sync) { newestPull?.hear(.answered) }
+      }
+      newestQuery = query
+      let end = await withTaskCancellationHandler {
+        await query.value
+      } onCancel: {
+        query.cancel()
+      }
+      if end == .complete { newestPull?.hear(.answered) }
+      guard end == nil, newestAnew, !Task.isCancelled, self.sync === sync else { return end }
     }
   }
 
   /// A pull: the newest posts and the author's lists again; every stretch that may miss posts is asked for again as the
-  /// reader comes near it. It ends once the newest posts are in the lists and what the person pinned was asked for, so
-  /// both show with it; a pinned post still to be looked up by its id is not waited for. The mutes reach both lists, the
-  /// one pulled by itself.
-  func pulled() async {
+  /// reader comes near it. When the pull is over, the newest posts stored by then and what the person pinned show with
+  /// it; what comes later goes in as it does without a pull. The mutes reach both lists, the one pulled by itself.
+  func pulled(until pull: PullRound) async {
     for list in lists where list !== shown { await list.pullMutes() }
     for list in lists { list.setHoles(holes, again: true) }
     // A mute that ended, or began, may have changed which one shows.
     await readPins()
     posts?.showWaitingPins()
+    if pull.answer == nil {
+      Task {
+        await askAnew(for: pull)
+        pull.hear(.ended)
+      }
+    }
+    await pull.over()
+    if let feed, let newestShown { await receiveNewest(since: newestShown, from: feed) }
+    posts?.showWaitingPins()
+  }
+
+  /// Only the answers about posts count for the pull; it still waits for the lists while it may.
+  private func askAnew(for pull: PullRound) async {
     let relaysChanged = Task { await queryLists() }
     Task { if await relaysChanged.value { await askNewestAgain() } }
     if newestRunning {
+      (newestPull, newestAnew) = (pull, true)
+      newestQuery?.cancel()
       await withCheckedContinuation { newestWaiters.append($0) }
     } else {
-      await runNewest()
+      await runNewest(for: pull)
     }
     _ = await relaysChanged.value
-    posts?.showWaitingPins()
   }
 
   /// The author's lists. When the relay list they store names other write relays than before, the newest posts are
@@ -109,7 +151,7 @@ extension ProfileTimelineModel {
     if newestRunning {
       newestAgain = true
     } else {
-      await runNewest()
+      await runNewest(for: newestPull)
     }
   }
 
@@ -220,7 +262,8 @@ extension ProfileTimelineModel {
     for list in lists { list.receive(page.events, context: page.context, muted: page.muted) }
   }
 
-  /// How a load ended. The newest posts show now: the reader asked for them by opening the profile or by a pull.
+  /// How a load ended. The newest posts show now, since the reader asked for them by opening the profile or by a pull;
+  /// but not when that pull was over already.
   private func finish(_ load: Load, end: QueryEnd, failure: String?) {
     switch load {
     case .newest:
@@ -228,7 +271,7 @@ extension ProfileTimelineModel {
       (self.failure, complete) = (failure, end == .complete)
       for list in lists {
         list.endFillEnded()
-        list.showWaitingChanges()
+        if newestPull?.answer == nil { list.showWaitingChanges() }
         list.opened()
       }
     case .older:

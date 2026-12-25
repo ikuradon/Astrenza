@@ -43,6 +43,10 @@ final class ProfileTimelineModel {
   /// The newest posts query runs; one asked again while it runs (the author's relays changed) runs after it.
   @ObservationIgnored var newestRunning = false
   @ObservationIgnored var newestAgain = false
+  /// The query itself, the pull it runs for, and that a pull wants it asked anew.
+  @ObservationIgnored var newestQuery: Task<QueryEnd?, Never>?
+  @ObservationIgnored var newestPull: PullRound?
+  @ObservationIgnored var newestAnew = false
   /// The pulls that wait for the newest posts query that runs.
   @ObservationIgnored var newestWaiters: [CheckedContinuation<Void, Never>] = []
   /// The next older posts are read or asked. `olderUntil`: a query of them runs, up to this second, and the stored
@@ -219,10 +223,11 @@ final class ProfileTimelineModel {
     case .author(let author):
       list = HomeTimelineSource(
         profile: header ?? ProfileHeader(author: author), tab: listTab, account: session.account, mutes: rules,
-        mutant: mutant, host: .display())
+        mutant: mutant, host: .display(pulls: session.pullHost))
     case .hashtag(let hashtag):
       list = HomeTimelineSource(
-        hashtag: hashtag, account: session.account, mutes: rules, mutant: mutant, host: .display())
+        hashtag: hashtag, account: session.account, mutes: rules, mutant: mutant,
+        host: .display(pulls: session.pullHost))
       // The newest come from the relays right after the stored ones showed: until that query ended, they are on top.
       list.opensAtNewest = true
     }
@@ -232,7 +237,7 @@ final class ProfileTimelineModel {
     list.setTab(tab)
     list.profile?.actions = { [weak self] in self?.perform($0) }
     // In a task of its own: a list that leaves the screen cancels its pull, not the query.
-    list.refreshAction = { [weak self] in await Task { await self?.pulled() }.value }
+    list.refreshAction = { [weak self] pull in await Task { await self?.pulled(until: pull) }.value }
     list.start(page.events, context: page.context, cut: false, muted: page.muted)
     list.setHoles(coverage.holes(shown: page.events.map(\.createdAt)))
     return list

@@ -217,7 +217,9 @@ extension SyncMachine {
   mutating func queryPageFinished(
     _ rangeID: Int, piece: Int, _ events: [Event], _ outcome: RequestOutcome, _ output: inout [SyncCommand]
   ) {
-    guard let range = queries.ranges[rangeID], !searchAnswered(range, events, outcome, &output) else { return }
+    guard let range = queries.ranges[rangeID] else { return }
+    if outcome.allEOSE { output.append(.report(.queryAnswered(range.query, range.relay))) }
+    guard !searchAnswered(range, events, outcome, &output) else { return }
     let relay = range.relay
     var outcome = outcome
     switch queryMutant {

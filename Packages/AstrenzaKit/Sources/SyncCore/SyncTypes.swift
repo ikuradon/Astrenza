@@ -275,6 +275,11 @@ public enum ResumeResult: Hashable, Sendable {
   /// More than one page: the range from the previous coverage to the oldest event fetched is a gap, loaded on demand.
   case gap(ClosedRange<Int64>)
   case incomplete(RangeStop)
+
+  /// The relay answered, whether or not it had more than one page.
+  public var isAnswer: Bool {
+    if case .incomplete = self { false } else { true }
+  }
 }
 
 /// For relay diagnostics and the timeline.
@@ -292,6 +297,8 @@ public enum SyncReport: Hashable, Sendable {
   case routeCannotServe(RelayURL, reason: String)
   /// A stored coverage shape the store could not decode (reported by retention).
   case undecodableCoverageShape(String)
+  /// A relay answered a page of a query; before the query's end.
+  case queryAnswered(QueryID, RelayURL)
   /// A query ended (status only: what it brought reached the store).
   case queryEnded(QueryID, QueryEnd)
   /// What a relay found for a search and the store holds, in the relay's order; before the query's end.

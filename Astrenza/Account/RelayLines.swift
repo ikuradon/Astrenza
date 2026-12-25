@@ -29,49 +29,49 @@ struct RelayStretch {
 /// where it stopped.
 @MainActor
 final class RelayLines {
-  /// How long the relays that did not answer yet are waited for once one has.
-  private let patience: Duration
+  private let host: PullHost
   /// What each relay is asked, one question at a time.
   private var lines: [QuerySpec: Task<Void, Never>] = [:]
 
-  init(patience: Duration) { self.patience = patience }
+  init(_ host: PullHost) { self.host = host }
 
   /// Asks for what was not asked for of the stretch, each spec on the one relay it names and whatever window it has.
-  /// Returns down to where all of those have it that answered: all relays, or, once one has, those within `patience`.
-  /// The others go on, and what they bring shows when it comes. `nil`: the run that asked ended (`isCurrent`).
+  /// Returns down to where all of those have it that answered: all relays, or those that did while the pull's rule waits
+  /// for them (`PullRule`), whether a pull asks (`pull`) or not. The others go on, and what they bring shows when it
+  /// comes. `nil`: the run that asked ended (`isCurrent`).
   func ask(
-    _ specs: [QuerySpec], for stretch: RelayStretch, of sync: any AccountSync,
+    _ specs: [QuerySpec], for stretch: RelayStretch, of sync: any AccountSync, until pull: PullRound? = nil,
     while isCurrent: @escaping @MainActor () -> Bool
   ) async -> RelayAnswer? {
     guard !specs.isEmpty else { return .silent(String(localized: "No relay to ask")) }
+    let round = pull ?? PullRound(host)
     let (answers, answer) = AsyncStream.makeStream(of: RelayAnswer?.self)
     for var spec in specs {
       (spec.since, spec.until) = (0, nil)
       let before = lines[spec]
       lines[spec] = Task { [spec] in
         await before?.value
-        answer.yield(await Self.ask(spec, for: stretch, of: sync, while: isCurrent))
+        let one = await Self.ask(spec, for: stretch, of: sync, while: isCurrent) { pull?.hear(.answered) }
+        answer.yield(one)
       }
     }
     var (heard, reached, silent) = (0, Int64?.none, String?.none)
-    var deadline: Task<Void, Never>?
+    Task {
+      await round.over()
+      answer.finish()
+    }
     for await one in answers {
       heard += 1
       switch one {
       case .asked(let second):
         reached = max(reached ?? second, second)
-        deadline =
-          deadline
-          ?? Task { [patience] in
-            try? await Task.sleep(for: patience)
-            answer.finish()
-          }
+        round.hear(.answered)
       case .silent(let reason): silent = silent ?? reason
       case nil: break
       }
       if heard == specs.count { break }
     }
-    deadline?.cancel()
+    if pull == nil { round.hear(.ended) }
     guard isCurrent() else { return nil }
     return reached.map { .asked(downTo: $0) } ?? .silent(silent ?? ProfileCoverage.noAnswer)
   }
@@ -79,7 +79,8 @@ final class RelayLines {
   /// Asks one relay for what it was not asked for of the stretch, the newest first, and again for the `lead` below what
   /// it was asked for. What it sends comes as the store's batches.
   private static func ask(
-    _ asked: QuerySpec, for stretch: RelayStretch, of sync: any AccountSync, while isCurrent: @MainActor () -> Bool
+    _ asked: QuerySpec, for stretch: RelayStretch, of sync: any AccountSync, while isCurrent: @MainActor () -> Bool,
+    answered: @MainActor () -> Void
   ) async -> RelayAnswer? {
     let (window, lead) = (stretch.window, stretch.lead)
     var spec = asked
@@ -92,9 +93,14 @@ final class RelayLines {
       guard let hole = GapReport.subtract(asked, from: window).last else { break }
       (spec.since, spec.until) = (hole.lowerBound, hole.upperBound)
       var end: QueryEnd?
-      for await case .ended(let ended) in await sync.query(spec, readsLocal: false) {
-        end = ended
-        break
+      questions: for await update in await sync.query(spec, readsLocal: false) {
+        switch update {
+        case .answered: answered()
+        case .ended(let ended):
+          end = ended
+          break questions
+        case .local, .stored, .found: break
+        }
       }
       guard let end, isCurrent() else { return nil }
       // Its pages are in its coverage, down to where they stopped, unless it did not answer.

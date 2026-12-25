@@ -17,6 +17,8 @@ public enum QueryUpdate: Hashable, Sendable {
   /// A search: what one relay found, in its order, all of it stored by now. Also what the store held before, which
   /// `.stored` never says.
   case found([Event])
+  /// A relay answered a page of it, whether it had something or not; what it sent was stored before.
+  case answered
   /// The fetch ended: complete, or partial with its reasons. The stream goes on with `.stored` until the caller stops
   /// reading it, since a bounded list still takes what the store writes later.
   case ended(QueryEnd)
@@ -159,6 +161,10 @@ extension Sync {
   /// What a relay found for a search, to the streams that wait for it.
   func queryFound(_ id: QueryID, _ events: [Event]) async {
     for number in (queryStreams.running[id]?.streams ?? []).sorted() { await writer.sendFound(events, to: number) }
+  }
+
+  func queryAnswered(_ id: QueryID) async {
+    for number in (queryStreams.running[id]?.streams ?? []).sorted() { await writer.sendAnswered(to: number) }
   }
 
   /// The machine ended a fetch: each stream that waited for it gets its end after the batches stored before it.

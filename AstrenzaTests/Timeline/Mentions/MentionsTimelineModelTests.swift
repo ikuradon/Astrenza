@@ -104,8 +104,9 @@ struct MentionsTimelineModelTests {
     await World.holds([new], sync, on: relays[0])
     await sync.setInbox(relays[1]) { ($0.posts, $0.isSlow) = ([late], true) }
     world.pass(30)
-    await model.refresh()
+    await world.pull(model)
     #expect(world.rows(model) == [new.createdAt])
+    #expect(model.source?.pulls?.said == nil, "the new row says it")
     await eventually { await sync.heldQueryCount == 1 }
     await sync.finishQueries()
     await eventually { world.rows(model) == [new.createdAt, late.createdAt] }
@@ -166,7 +167,7 @@ struct MentionsTimelineModelTests {
     await world.settled(model, sync, questions: 2)
     #expect(await sync.postQueries.last?.since == World.ago(600) + 1)
     #expect(world.rows(model) == [first.createdAt])
-    await model.refresh()
+    await world.pull(model)
     await eventually { world.rows(model) == [first.createdAt, second.createdAt] }
   }
 

@@ -36,7 +36,7 @@ struct SyncShellSearchTests {
     let reader = await World.read(spec, in: bed)
     #expect(await World.ended(reader, in: bed) == .complete)
     #expect(reader.updates.first == .local([]), "no stored event matches a search")
-    #expect(reader.updates.dropFirst() == [.found(finds), .ended(.complete)])
+    #expect(reader.updates.dropFirst() == [.answered, .found(finds), .ended(.complete)])
     #expect(World.queryRequests(bed, since: 7) == [Fix.relayC])
     #expect(try finds.allSatisfy { try bed.store.event(id: $0.id) != nil })
     let covered = try ShapeCoverage.load(from: bed.store, account: Fix.account.publicKey, relays: [Fix.relayC])

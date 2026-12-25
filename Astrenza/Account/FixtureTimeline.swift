@@ -200,12 +200,13 @@
     /// The fixtures whose refresh ends with nothing stored: five seconds, or about 0.3 s for `account-bounce-refresh`,
     /// which then ends while the list still bounces back after the pull's lift (from the lift to about 0.65 s after
     /// it), as a fast relay's newest page does; `account-early-refresh` stores two posts first. The posts of `account-live`
-    /// come once the list rests at its top again.
+    /// come once the list rests at its top again, those of `account-nothing-new` not while a test runs.
     static let lateRefreshes: [String: LateRefresh] = [
       "account-late-refresh": LateRefresh(length: refreshLength),
       "account-bounce-refresh": LateRefresh(length: .milliseconds(300)),
       "account-early-refresh": LateRefresh(length: refreshLength, early: earlyRefreshed),
       "account-live": LateRefresh(length: .milliseconds(300), delay: .seconds(3)),
+      "account-nothing-new": LateRefresh(length: .milliseconds(300), delay: .seconds(3_600)),
     ]
 
     /// How long after its start the `account-early-refresh` fixture's refresh stores `earlyRefreshed`: while the pull's

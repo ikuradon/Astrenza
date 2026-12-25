@@ -31,8 +31,6 @@ final class MentionsTimelineModel {
   /// Unix seconds now, and how long the tab waits on screen before it asks again.
   @ObservationIgnored let clock: @MainActor () -> Int64
   @ObservationIgnored private let pause: Duration
-  /// How long the relays that did not answer yet are waited for once one has.
-  @ObservationIgnored private let patience: Duration
   @ObservationIgnored private(set) var marks = MentionMarks()
   @ObservationIgnored var feed: MentionsFeed?
   @ObservationIgnored var sync: (any AccountSync)?
@@ -64,6 +62,9 @@ final class MentionsTimelineModel {
   /// The look for new entries that waits for its turn, for a relay or for the network, and the one that runs.
   @ObservationIgnored var owed: MentionLook?
   @ObservationIgnored var looking: Task<Void, Never>?
+  /// How long that one waits, and the pull that waits for the next.
+  @ObservationIgnored var round: PullRound?
+  @ObservationIgnored var pull: PullRound?
   /// The run's first look has not ended: what it brings may be older than what shows by then, and is as new.
   @ObservationIgnored private var isFirstLook = true
   @ObservationIgnored var olderRunning = false
@@ -73,14 +74,13 @@ final class MentionsTimelineModel {
   static let readProblem = String(localized: "Mentions could not read this device's store.")
 
   init(
-    session: AccountSession, pause: Duration = .seconds(60), patience: Duration = .seconds(3),
+    session: AccountSession, pause: Duration = .seconds(60),
     clock: @escaping @MainActor () -> Int64 = { Int64(Date().timeIntervalSince1970) }
   ) {
     self.session = session
     zaps = OwnZapReceiver(writer: session.writer)
     self.pause = pause
-    self.patience = patience
-    lines = RelayLines(patience: patience)
+    lines = RelayLines(session.pullHost)
     self.clock = clock
   }
 
@@ -93,7 +93,7 @@ final class MentionsTimelineModel {
   func run() async {
     source?.stop()
     (source, feed, sync, problem, newestShown) = (nil, nil, nil, nil, nil)
-    (relays, lines, owed, looking) = ([], RelayLines(patience: patience), nil, nil)
+    (relays, lines, owed, looking) = ([], RelayLines(session.pullHost), nil, nil)
     (isFirstLook, olderRunning) = (true, false)
     (readingStored, parked, olderSpan) = (false, [], Self.firstOlderSpan)
     let rules: MuteRules
@@ -142,7 +142,7 @@ final class MentionsTimelineModel {
   }
 
   private func makeList(_ page: HomeStorePage, feed: MentionsFeed, mutes rules: MuteRules) -> HomeTimelineSource {
-    let list = HomeTimelineSource(mentionsOf: session.account, mutes: rules, host: .display())
+    let list = HomeTimelineSource(mentionsOf: session.account, mutes: rules, host: .display(pulls: session.pullHost))
     list.links = session.links
     // The first ones may come from several relays one after another: until the first look ended, the newest shows.
     list.opensAtNewest = true
@@ -150,7 +150,7 @@ final class MentionsTimelineModel {
     list.mutes.atPull = { [session] in session.refreshMutes() }
     list.profile?.actions = { [weak self] in self?.perform($0) }
     // In a task of its own: a list that leaves the screen cancels its pull, not the query.
-    list.refreshAction = { [weak self] in await Task { await self?.refresh() }.value }
+    list.refreshAction = { [weak self] pull in await Task { await self?.refresh(until: pull) }.value }
     list.start(page.events, context: page.context, cut: false, muted: page.muted)
     return list
   }
@@ -293,8 +293,13 @@ final class MentionsTimelineModel {
     Task { await look(.recent) }
   }
 
-  /// A pull.
-  func refresh() async { await look(.deep) }
+  /// A pull. It does not wait behind the look that runs: the relays that one still asks go on.
+  func refresh(until pull: PullRound) async {
+    self.pull = pull
+    round?.hear(.ended)
+    await look(.deep)
+    self.pull = nil
+  }
 }
 
 extension TimelineCursor {

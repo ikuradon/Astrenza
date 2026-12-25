@@ -24,8 +24,10 @@ public final class PostThreadRows: TimelineSource {
   public private(set) var showsEarlier = false
   /// The posts above the opened one that were on the screen. They do not collapse any more: the reader may be at them.
   @ObservationIgnored private var seenParents: Set<TimelineRowID> = []
-  /// Pull to refresh.
-  @ObservationIgnored public var refreshAction: (@MainActor () async -> Void)?
+  /// Pull to refresh: asks the relays, tells the round what it hears, and returns once that is over and what they sent by
+  /// then was read.
+  @ObservationIgnored public var refreshAction: (@MainActor (PullRound) async -> Void)?
+  public let pulls: ListPulls?
   /// The row under the replies was tapped.
   @ObservationIgnored public var askAgain: (@MainActor () -> Void)?
   /// The list of who did something with the post was asked for, or, without a part, the emoji to react with.
@@ -60,6 +62,7 @@ public final class PostThreadRows: TimelineSource {
   public init(_ source: PostThreadSource, host: HomeSourceHost) {
     self.source = source
     self.host = host
+    pulls = ListPulls(host.pulls)
     currentTime = host.clock()
   }
 
@@ -282,12 +285,26 @@ public final class PostThreadRows: TimelineSource {
   }
 
   public func refresh() {
-    guard let refreshAction, !isRefreshing else { return }
+    guard let refreshAction, !isRefreshing, let pulls else { return }
     isRefreshing = true
+    let round = pulls.begin()
+    let (posts, reactions) = found
     Task {
-      await refreshAction()
+      await refreshAction(round)
+      round.hear(.ended)
       isRefreshing = false
+      guard let answer = round.answer else { return }
+      let now = found
+      let isMore = if let reactions { now.reactions?.hasMore(than: reactions) == true } else { false }
+      pulls.end(answer, hasNew: isMore || !now.posts.isSubset(of: posts))
     }
+  }
+
+  /// What a pull can bring: the posts that are there, and what people did with the opened one.
+  private var found: (posts: Set<EventID>, reactions: PostThreadReactions?) {
+    guard let thread = source.thread else { return ([], nil) }
+    let posts = (thread.parents + [thread.opened] + thread.replies).filter { $0.missing == nil }
+    return (Set(posts.map(\.id)), source.reactions.shown(on: thread.opened.id))
   }
 
   // MARK: The list

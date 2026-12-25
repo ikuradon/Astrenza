@@ -206,10 +206,12 @@ struct SyncShellSideTests {
     let timeline = await bed.open(.home(of: World.person.publicKey))
     bed.network.store([World.contactList(Array(Fix.authors[0...2]), at: Fix.now)], on: Fix.bootA)
     await bed.advance(by: .minutes(16))
-    let pull = Task { await timeline.refresh() }
+    let answers = await timeline.pull()
     #expect(await spin(until: { await bed.sync.side?.calls.resumesAsked == 1 }))
     await bed.settle()
-    _ = await pull.value
+    var heard = 0
+    for await _ in answers { heard += 1 }
+    #expect(heard > 0, "the pull ended without hearing of an answer")
     await bed.settle()
     #expect(await bed.side.discovery.followsChanges == 1)
     #expect(await timeline.authors()?.contains(carol.publicKey) == true)

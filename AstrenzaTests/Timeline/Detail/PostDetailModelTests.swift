@@ -290,6 +290,51 @@ struct PostDetailModelTests {
   }
 }
 
+// MARK: - A pull
+
+extension PostDetailModelTests {
+  private func pull(_ model: PostDetailModel) async {
+    model.rows.refresh()
+    await eventually { !model.rows.isRefreshing }
+  }
+
+  /// A pull asks anew, also while relays are being asked, and ends with the first: what a silent one sends later shows too.
+  @Test func aPullEndsWithoutTheRelayThatStaysSilent() async throws {
+    let post = alice.sign(createdAt: 100, kind: 1, content: "the start")
+    backend.waitsForNoOtherRelay()
+    let (session, sync) = try await session(RecordingStore([post]))
+    let answer = reply(200, to: post, root: post)
+    await sync.setRelayPosts([answer])
+    await sync.setHoldQueries(true)
+    let model = PostDetailModel(session: session, post: post.id)
+    let run = Task { await model.run() }
+    defer { run.cancel() }
+    await eventually { await !sync.postQueries.isEmpty }
+    await sync.setAnswersPulls(true)
+    await pull(model)
+    #expect(model.rows.pulls?.said == .nothingNew && model.asking)
+    await sync.finishQueries()
+    await eventually { model.source.thread?.replies.map(\.id) == [answer.id] && !model.asking }
+  }
+
+  /// Once all answered, a pull that brought a reply says no more, and one that brought nothing says so.
+  @Test func aPullSaysWhenItBroughtNothing() async throws {
+    let post = alice.sign(createdAt: 100, kind: 1, content: "the start")
+    let (session, sync) = try await session(RecordingStore([post]))
+    await sync.setRelayPosts([])
+    let model = PostDetailModel(session: session, post: post.id)
+    let run = Task { await model.run() }
+    defer { run.cancel() }
+    await eventually { await !sync.postQueries.isEmpty && !model.asking }
+    let answer = reply(200, to: post, root: post)
+    await sync.setRelayPosts([answer])
+    await pull(model)
+    #expect(model.source.thread?.replies.map(\.id) == [answer.id] && model.rows.pulls?.said == nil)
+    await pull(model)
+    #expect(model.rows.pulls?.said == .nothingNew)
+  }
+}
+
 extension TimelineRowModel {
   /// The post a row of a detail draws.
   fileprivate var shownPost: HomePost? {

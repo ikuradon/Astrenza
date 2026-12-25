@@ -23,7 +23,7 @@ struct MessagesModelTests {
   typealias World = MessagesHarness
   static let day = World.day
 
-  private func follow(_ person: TestSigner, in world: World) {
+  func follow(_ person: TestSigner, in world: World) {
     world.session.ownActivity.apply([
       world.me.sign(createdAt: World.now, kind: 3, tags: [["p", person.publicKey.hex]], content: "")
     ])

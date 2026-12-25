@@ -1,0 +1,53 @@
+import NostrKit
+import Testing
+
+@testable import Astrenza
+@testable import TimelineSources
+
+/// A pull in Search (docs/spec.md, "Search and hashtags").
+extension SearchModelTests {
+  /// It searches again where the words were searched for: on this device alone, until the relays were asked for them.
+  @Test func aPullSearchesAgainForTheSameWords() async throws {
+    let first = note(100, "a long walk")
+    let run = try await running([first])
+    defer { run.task.cancel() }
+    let (model, sync) = (run.model, run.sync)
+    let store = try #require(backend.timelineStore as? RecordingStore)
+    model.text = "walk"
+    await eventually { !model.isReading }
+    await model.pull()
+    #expect(model.pulls.said == .nothingNew)
+    let second = note(200, "Walk home")
+    store.add([second])
+    await model.pull()
+    #expect(model.source.stored == [second.id, first.id] && model.pulls.said == nil)
+    #expect(await sync.queries.isEmpty, "a pull handed the words to a relay")
+
+    let finds = [note(50, "walk one", by: bob), note(60, "walk two", by: bob)]
+    await sync.setSearchFinds([[finds[0]]])
+    model.submit()
+    await eventually { model.source.found == [finds[0].id] }
+    await sync.setSearchFinds([[finds[1]]])
+    await model.pull()
+    #expect(model.source.stored == [second.id, first.id])
+    #expect(model.source.found == [finds[1].id, finds[0].id], "what a relay found before is gone")
+    #expect(await sync.queries.map(\.spec.relays) == [[searching], [searching]])
+  }
+
+  /// Without a network the pull leaves what is listed, and says why.
+  @Test func aPullWithoutANetworkKeepsWhatIsListed() async throws {
+    let run = try await running([])
+    defer { run.task.cancel() }
+    let (model, sync) = (run.model, run.sync)
+    let find = note(50, "walk one", by: bob)
+    await sync.setSearchFinds([[find]])
+    model.text = "walk"
+    model.submit()
+    await eventually { if case .ended = model.asking { true } else { false } }
+    await sync.publish { $0.paused = .networkPathDown }
+    await eventually { model.session.state.paused == .networkPathDown }
+    await model.pull()
+    #expect(model.source.found == [find.id] && model.pulls.said == .noNetwork)
+    #expect(await sync.queries.count == 1)
+  }
+}
