@@ -135,4 +135,5 @@ DerivedData per checkout, and delete it after switching to another commit when a
 or app test at a time on a machine: two simulators fill 18 GB of memory. `make -n gate-local` is no dry run.
 
 CI runs lint, the package tests on macOS and Linux, the app unit tests in three shards and the release symbol check.
-Changes to documentation only run lint only. It never runs UI tests or the gate.
+Changes to documentation only run lint only. It never runs UI tests or the gate, nor `MediaViewerTests`, whose videos
+hang on its Macs: run that suite here when the viewer or its fixture changes.

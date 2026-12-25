@@ -104,7 +104,8 @@ test-app:
 
 # The app unit tests (AstrenzaTests) in shards, so CI runs them on parallel runners. The frame-stepped simulation suites
 # dominate the run and get shards of their own; `rest` runs AstrenzaTests without the suites of every other shard, so a
-# new suite lands there and none is left out. The shard sets TEST_ONLY and TEST_SKIP itself and ignores them.
+# new suite lands there and only SHARD_NEEDS_VIDEO is left out. The shard sets TEST_ONLY and TEST_SKIP itself and
+# ignores them.
 #   make test-app-shard SHARD=container|gap-replay|rest
 SHARD ?=
 SHARD_CONTAINER  := AstrenzaTests/ContainerSimulationTests AstrenzaTests/TimelineRowLayoutPolicyTests \

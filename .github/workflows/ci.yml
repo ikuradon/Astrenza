@@ -129,7 +129,8 @@ jobs:
   app-tests:
     # AstrenzaTests only (including the frame-stepped timeline container simulation); the UI tests are the live gate
     # (`make gate-local`). The shards are defined in the Makefile (`make test-app-shard`): `rest` runs every suite the
-    # other shards do not, so a new suite is never left out. The test action builds the Debug app with the tests.
+    # other shards do not, so a new suite is never left out; only the one with videos is in no shard (Makefile,
+    # SHARD_NEEDS_VIDEO). The test action builds the Debug app with the tests.
     name: App tests (${{ matrix.shard }})
     needs: changes
     if: needs.changes.outputs.code == 'true'
