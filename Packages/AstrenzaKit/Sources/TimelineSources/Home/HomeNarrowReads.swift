@@ -215,14 +215,9 @@ struct HomeNarrowReads {
   /// A batch the sync stored: its posts that fit, and the stored reposts of those, which were not judged before.
   func batch(_ batch: [Event]) throws -> Batch {
     let arrived = batch.filter { $0.kind == 1 || $0.kind == 6 }
-    var candidates = arrived
-    if let authors = posts.authors {
-      let followed = Set(authors)
-      candidates = arrived.filter { followed.contains($0.pubkey) }
-      candidates += try reposts(of: arrived, by: authors, besides: Set(candidates.map(\.id)))
-    } else {
-      candidates = arrived.filter(posts.matches)
-    }
+    let belongs = belongs
+    var candidates = arrived.filter(belongs)
+    candidates += try reposts(of: arrived, besides: Set(candidates.map(\.id))).filter(belongs)
     if !seenOn.isEmpty {
       candidates = try candidates.filter { try !store.relays(seen: $0.id).isDisjoint(with: seenOn) }
     }
@@ -233,14 +228,20 @@ struct HomeNarrowReads {
       rest: arrived.filter { !fitting.contains($0.id) })
   }
 
+  /// `posts.matches`, with the people as a set: Home has a thousand of them.
+  private var belongs: (Event) -> Bool {
+    let people = posts.authors.map(Set.init)
+    var others = posts
+    others.authors = nil
+    return { people?.contains($0.pubkey) != false && others.matches($0) }
+  }
+
   /// The stored reposts of the posts among `arrived` that fit.
-  private func reposts(
-    of arrived: [Event], by authors: [PublicKey], besides known: Set<EventID>
-  ) throws -> [Event] {
-    guard let condition, condition.asksWhatIsReposted, !authors.isEmpty else { return [] }
+  private func reposts(of arrived: [Event], besides known: Set<EventID>) throws -> [Event] {
+    guard let condition, condition.asksWhatIsReposted, !isNobodys, posts.kinds?.contains(6) != false else { return [] }
     let targets = arrived.filter { condition.allows($0, languages: languages) }.map(\.id.hex).sorted()
     guard !targets.isEmpty else { return [] }
-    return try store.events(matching: Filter(authors: authors, kinds: [6], tagValues: ["e": targets]))
+    return try store.events(matching: Filter(authors: posts.authors, kinds: [6], tagValues: ["e": targets]))
       .filter { !known.contains($0.id) }
   }
 

@@ -66,6 +66,36 @@ struct HomeHashtagTests {
     #expect(again.posts.map(\.createdAt) == [Self.newest, Self.newest - 10])
   }
 
+  /// What a filter names holds for what arrives as for what is stored: neither another post of the person nor their
+  /// repost gets in while the timeline is open.
+  @Test(arguments: [[1], [1, 6]]) func whatArrivesFitsTheWholeFilter(kinds: [Int]) async throws {
+    let tags = kinds == [1] ? [:] : ["t": ["nostr"]]
+    let filter = try #require(PostFilter(posts: Filter(authors: [Self.alice], kinds: kinds, tagValues: tags)))
+    let post = Self.tagged(Self.newest - 10, by: Self.alice)
+    let list = try await List([post], condition: nil, subject: .filter(filter))
+    let repost = HomeNarrowTests.repost(Self.newest + 1, of: post)
+    try await list.deliver([
+      repost, Self.tagged(Self.newest + 2, by: Self.alice), Self.tagged(Self.newest + 3),
+      HomeNarrowTests.text(Self.newest),
+    ])
+    let untagged = tags.isEmpty ? [Self.newest] : []
+    #expect(list.posts == [Self.newest + 2] + untagged + [Self.newest - 10])
+    #expect(try await list.feed.restoringWindow().window.posts.map(\.createdAt) == list.posts)
+  }
+
+  /// With a condition, a repost the relay sent waits for its post there too.
+  @Test func aRepostOnARelayShowsOnceItsPostIsStored() async throws {
+    let relay = RelayURL("wss://relay.example.com")
+    let subject = TimelineSubject.filter(try #require(PostFilter(relays: [relay])))
+    let picture = HomeNarrowTests.picture(50, by: Self.stranger)
+    let elsewhere = HomeNarrowTests.repost(Self.newest - 2, of: picture)
+    let list = try await List([HomeNarrowTests.repost(Self.newest - 1, of: picture)], subject: subject, from: relay)
+    list.store.add([elsewhere])
+    #expect(list.posts.isEmpty)
+    try await list.deliver([picture])
+    #expect(list.posts == [Self.newest - 1])
+  }
+
   /// Muted posts leave Home. Whoever opens the timeline of a muted hashtag came to look at it, as with its own list.
   @Test func aMutedHashtagsPostsAreOneLineEach() async throws {
     let rules = MuteRules([MuteItem(kind: .hashtag, value: "nostr")], account: nil, at: 0, version: 1)
