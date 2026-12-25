@@ -176,7 +176,7 @@ import TimelineSources
     fileprivate var replayURL: String {
       switch self {
       case .preview(let url, _), .pictureSize(let url, _), .image(let url, _): url
-      case .nip05, .notes, .facts: ""
+      case .nip05, .notes, .facts, .profilesAsked: ""
       }
     }
 

@@ -92,7 +92,7 @@ final class LiveAccountBackend: AccountBackend {
       lookUpProfiles: { [sync] authors in
         let result = await sync.lookUpProfiles(authors)
         await ResolverDisplay.shared.lookedUp(result)
-        return result.found
+        return result
       },
       lookUpNotes: { [sync] ids, hints, tapped in await sync.lookUpNotes(ids, hints: hints, tapped: tapped) },
       nip05: nip05, images: .app, previews: previews, memory: .app,

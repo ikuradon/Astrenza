@@ -160,7 +160,7 @@
       ResolverDisplay.shared.images = images
       return Resolvers(
         environment: Resolvers.Environment(
-          lookUpProfiles: { [sync] in await sync.lookUpProfiles($0).found },
+          lookUpProfiles: { [sync] in await sync.lookUpProfiles($0) },
           lookUpNotes: { [sync] in await sync.lookUpNotes($0, hints: $1, tapped: $2) }, nip05: FixtureNIP05(),
           images: images,
           previews: LinkPreviewLoader(ended: LinkPreviewLoader.tellDisplay) { url throws(HTTPSLoadError) in

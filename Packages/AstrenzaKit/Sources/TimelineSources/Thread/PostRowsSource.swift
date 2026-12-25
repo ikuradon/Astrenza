@@ -123,6 +123,7 @@ public class PostRowsSource {
   /// Mobile data mode changed, or whether pictures wait for a tap: the rows' jobs go out again, since the ones it held
   /// back were dropped.
   public func setMobileData(_ on: Bool, picturesWait: Bool) {
+    links?.isOnMobileData = on
     resolverFeed?.send(.network(ResolveNetwork(mobileData: on, picturesWait: picturesWait)))
     windowChanged()
   }

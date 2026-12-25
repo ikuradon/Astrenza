@@ -205,6 +205,12 @@ for somebody without a name and an address, whose npub is the name already. An a
 on the device: seven days when it does, one day when it does not. A server that cannot be reached, or that sends more
 than 64 KB, changes nothing.
 
+A stored profile is asked for again when a relay last answered about it more than a day ago, on mobile data more than a
+week ago. That is done for the people whose posts, reposted and quoted ones too, are on the screen, 20 at a time and
+only while the list stands still and nothing else is loading. It goes to the relays that are connected anyway, like the
+profiles the device lacks, and a question nobody answered is asked again after five minutes. When each of 2,000 people
+was asked about is kept on the device, in the file named below.
+
 "Open in browser" opens the post's page on njump.me, which shows any post to whoever has no Nostr app. The app itself
 asks that site nothing. Translate stands on a post when the phone recognises its language and it is none of those in the
 phone's settings; for a language it does not have yet, iOS offers a download.

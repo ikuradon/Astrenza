@@ -69,6 +69,7 @@ extension HomeTimelineSource {
   /// and the change lets them start.
   public func setMobileData(_ on: Bool, picturesWait: Bool) {
     let network = ResolveNetwork(mobileData: on, picturesWait: picturesWait)
+    links?.isOnMobileData = on
     if network != resolverState.network { resolverState.stale = true }
     resolverState.network = network
     resolverFeed?.send(.network(network))
@@ -109,7 +110,8 @@ extension HomeTimelineSource {
       visible: shown, ahead: near, ready: pictureReady, loadable: Self.isLoadable)
     let header = headerJobs(in: window)
     let waiting = waitingReposts(near: window)
-    let again = links?.jobsToAskAgain(for: shown) ?? []
+    // A profile asks for its person's own when it opens.
+    let again = links?.jobsToAskAgain(for: shown, but: profile?.row?.header.author) ?? []
     let input = ResolveScheduler.Input.window(
       visible: header.visible + jobs.visible + again,
       ahead: header.ahead + jobs.ahead + waiting.map { .note($0.target) })

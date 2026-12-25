@@ -9,10 +9,14 @@ public struct ProfileLookupResult: Hashable, Sendable {
   public var found: Set<PublicKey>
   /// It does not, and a relay answered (EOSE) without it.
   public var notFound: Set<PublicKey>
+  /// A relay answered about them. One found may be in the store from before while nobody answered.
+  public var answered: Set<PublicKey>
 
-  public init(found: Set<PublicKey> = [], notFound: Set<PublicKey> = []) {
+  /// `answered`: `nil` says those of both.
+  public init(found: Set<PublicKey> = [], notFound: Set<PublicKey> = [], answered: Set<PublicKey>? = nil) {
     self.found = found
     self.notFound = notFound
+    self.answered = answered ?? found.union(notFound)
   }
 }
 

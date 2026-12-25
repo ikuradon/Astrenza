@@ -1621,7 +1621,16 @@ each a declared height change of the row ("Content-sized rows").
   (the relay budget stays the sync's), never asks an index relay, and ends after 15 s with its requests cancelled, so a
   one-slot relay busy with a page cannot hold it. What it brings is stored like any kind 0 and reaches the row from the
   store, through the materializer. An author counts as found only when the stored kind 0 is a profile (a JSON object):
-  one that is not shows nothing, and is asked for again only after the wait of a failed job. The Search tab asks the
+  one that is not shows nothing, and is asked for again only after the wait of a failed job.
+  **A stored profile is asked for again** by a job of its own (`ResolveJob.freshProfile`), wanted for the people of the
+  rows on screen, never of the prefetch, once a relay's last answer about them is a day old, or on mobile data a week
+  (`HomeLinkMemory.jobsToAskAgain(for:but:)`; who was never asked about counts as old). It starts only at rest, when no
+  job runs and none other can start, 20 authors at a time, and goes out as the same lookup, so its limits are the ones
+  above and its traffic counts as theirs. `ProfileLookupResult.answered` says about whom a relay answered at all, found
+  or not: only they count as asked, and the others wait like a failed job. That every answer is noted
+  (`ResolveResult.profilesAsked`), those of the first lookup, of an opened profile and of the Search tab too, keeps the
+  three from asking one after another. Not by the age of the stored kind 0, which says when it was written.
+  The Search tab asks the
   same way for the people followed who have none stored, 50 at a time and once per run of the sync, from when a relay of
   the home plan is read. Index relays are left out there too: one lookup of a whole follow list is the heavy fetching
   that gets a client blocked.
@@ -1794,8 +1803,8 @@ each a declared height change of the row ("Content-sized rows").
   at most); a failure that may pass (network, timeout, 5xx, 429) is not kept. A timeline keeps the pages it applied for
   its life, like the verdicts; an image URL longer than 2,048 bytes is left out, so what it keeps per page stays small.
   The account's session keeps in memory up to 1,000 pages and the sizes of 2,000 pictures any of its lists learned,
-  with the blurhash where one was said (link cards' and media pictures'; none for a URL over 2,048 bytes), dropping the
-  first learned past that
+  with the blurhash where one was said (link cards' and media pictures'; none for a URL over 2,048 bytes), and when a
+  relay last answered about the profiles of 2,000 people, dropping the first learned past that
   (`HomeLinkMemory`), and every list it builds later (a Home rebuilt, a profile) starts from them, so a card or a media
   box whose page or picture size is known there is measured at that size the first time and does not grow to it.
   **They outlast a relaunch** (`KeptLinks`): one JSON file for each account in `Caches/Links`, never backed up, which

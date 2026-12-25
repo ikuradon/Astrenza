@@ -22,6 +22,9 @@ public enum ImageUse: Hashable, Sendable {
 public enum ResolveJob: Hashable, Sendable {
   /// An author's newest kind 0, looked up on relays and written to the store (batched: `lookUpProfiles`).
   case profile(PublicKey)
+  /// The same of somebody whose stored one was asked for long ago. The rows need nothing: it waits until nothing else is
+  /// on its way.
+  case freshProfile(PublicKey)
   /// Whether the NIP-05 address an author's kind 0 names points to their key.
   case nip05(PublicKey, address: NIP05Address)
   /// A picture by URL, for a use.
@@ -37,12 +40,13 @@ public enum ResolveJob: Hashable, Sendable {
 
   /// Jobs of one class share a concurrency limit.
   public enum Kind: Hashable, Sendable, CaseIterable {
-    case profile, nip05, image, preview, facts, note
+    case profile, freshProfile, nip05, image, preview, facts, note
   }
 
   public var kind: Kind {
     switch self {
     case .profile: .profile
+    case .freshProfile: .freshProfile
     case .nip05: .nip05
     case .image: .image
     case .preview: .preview
@@ -59,26 +63,9 @@ public enum ResolveJob: Hashable, Sendable {
   public var startsOnlyByTap: Bool {
     switch self {
     case .preview, .facts: true
-    case .image, .profile, .nip05, .note: false
+    case .image, .profile, .freshProfile, .nip05, .note: false
     }
   }
-}
-
-/// What the network allows the resolvers without a tap.
-public struct ResolveNetwork: Hashable, Sendable {
-  /// Mobile data mode (R7): notes are asked of the open sessions only.
-  public var mobileData: Bool
-  /// Pictures come from the cache only until a tap, and link pages are not read. Mobile data mode alone does not say
-  /// so: through the user's preview server both load there too (`PictureLoading`).
-  public var picturesWait: Bool
-
-  public init(mobileData: Bool, picturesWait: Bool) {
-    self.mobileData = mobileData
-    self.picturesWait = picturesWait
-  }
-
-  /// Without a preview server the two are one.
-  public init(mobileData: Bool) { self.init(mobileData: mobileData, picturesWait: mobileData) }
 }
 
 /// When the resolvers fetch (decision 0002, "Resolvers"; plan 4.5 c): a sans-I/O machine (R1) that the resolver shell
@@ -95,6 +82,8 @@ public struct ResolveNetwork: Hashable, Sendable {
 /// - Each kind has a concurrency limit. Profiles go out in batches of authors (one relay lookup per batch), notes in
 ///   batches of ids (one by-id lookup per batch; the notes a tap allowed in a batch of their own, which runs the full
 ///   plan in mobile data mode), and what the preview server knows of pictures in batches of their URLs.
+/// - The stored profiles that are old are asked for again last: those of the people on screen, one small batch at a time,
+///   and only while no other job runs.
 /// - A job that failed is not started again before `retryAfterFailure` (a later window brings it back), unless the
 ///   user taps it. A job the shell refused (a download too large for its use, bytes that are not a picture, a picture
 ///   the cache does not hold while pictures wait) is not started again until the network allows something else or the
@@ -107,6 +96,8 @@ public struct ResolveScheduler: Sendable {
     ]
     /// Authors in one profile lookup.
     public var profileBatch = 50
+    /// Those in one that only asks again.
+    public var freshProfileBatch = 20
     /// Notes in one by-id lookup.
     public var noteBatch = 50
     /// Pictures in one question to the preview server, which takes no more.
@@ -133,7 +124,7 @@ public struct ResolveScheduler: Sendable {
     /// A picture job that might not download (`mayDownload(_:)` when it started) found nothing in the cache. Judged
     /// now: a tap or a change of network while the cache was read lets it start again and download; else it is refused.
     case cacheMiss(ResolveJob)
-    /// A profile lookup ended; `found` are the authors whose kind 0 it stored.
+    /// A profile lookup ended; `found` are the authors a relay answered about whose kind 0 is stored.
     case profilesFinished([PublicKey], found: Set<PublicKey>)
     /// A by-id lookup ended; `found` are the notes the store holds. The others (not found or failed) wait
     /// `retryAfterFailure`.
@@ -214,7 +205,10 @@ public struct ResolveScheduler: Sendable {
       cacheMissed(job, now: now)
     case .profilesFinished(let authors, let found):
       profileBatches.removeFirst(authors)
-      batchEnded(authors.map(ResolveJob.profile), found: Set(found.map(ResolveJob.profile)), now: now)
+      // Whichever of the two asked, the other would ask the same.
+      for job in [ResolveJob.profile, ResolveJob.freshProfile] {
+        batchEnded(authors.map(job), found: Set(found.map(job)), now: now)
+      }
     case .notesFinished(let ids, let found):
       noteBatches.removeFirst(ids)
       batchEnded(ids.map(ResolveJob.note), found: Set(found.map(ResolveJob.note)), now: now)
@@ -298,6 +292,7 @@ public struct ResolveScheduler: Sendable {
     for job in tapped + visible + ahead where canStart(job) {
       switch job {
       case .profile(let author): authors.append(author)
+      case .freshProfile: continue
       case .note(let id): notes.append(id)
       case .facts(let url): pictures.append(url)
       default:
@@ -320,7 +315,17 @@ public struct ResolveScheduler: Sendable {
     commands += noteLookups(notes)
     // Only what this pass started leaves `tapped`: a tap on a job already running waits for its end.
     tapped.removeAll { started.contains($0) && running.contains($0) }
-    return commands
+    return commands.isEmpty && running.isEmpty ? freshProfiles() : commands
+  }
+
+  /// The next people on screen whose stored profile is old.
+  private mutating func freshProfiles() -> [Command] {
+    let old = visible.filter(canStart).compactMap { if case .freshProfile(let author) = $0 { author } else { nil } }
+    let batch = Array(old.prefix(config.freshProfileBatch))
+    guard !batch.isEmpty else { return [] }
+    running.formUnion(batch.map(ResolveJob.freshProfile))
+    profileBatches.append(batch)
+    return [.lookUpProfiles(batch)]
   }
 
   /// The notes a tap allowed go first, in batches of their own: in mobile data mode only they run the full plan.

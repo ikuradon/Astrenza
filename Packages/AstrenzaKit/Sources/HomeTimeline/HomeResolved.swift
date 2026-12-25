@@ -272,6 +272,8 @@ extension HomeMaterializer {
           })
       case .notes(let notFound, let failed):
         changed.formUnion(notesEnded(notFound: notFound, failed: failed))
+      case .profilesAsked:
+        continue
       }
     }
     return changed.filter { !isRemoved($0) }.sorted { lhs, rhs in

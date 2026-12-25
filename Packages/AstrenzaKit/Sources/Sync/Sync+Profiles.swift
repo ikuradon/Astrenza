@@ -26,7 +26,8 @@ extension Sync {
       await withCheckedContinuation { profileWaiters[lookup] = $0 }
     }
     let found = storedProfiles(of: authors)
-    return ProfileLookupResult(found: found, notFound: profileLookups.takeAnswered(lookup).subtracting(found))
+    let answered = profileLookups.takeAnswered(lookup)
+    return ProfileLookupResult(found: found, notFound: answered.subtracting(found), answered: answered)
   }
 
   /// A lookup request ended, however it ended.

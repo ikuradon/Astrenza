@@ -254,7 +254,7 @@ struct ResolversShellTests {
     nip05: TableNIP05, downloads: FakeDownloads, memory: ResolverMemory = ResolverMemory(),
     previews: LinkPreviewLoader = LinkPreviewLoader { _ throws(HTTPSLoadError) in throw .network },
     directory: URL? = nil, pixelSizes: [ImageUse: Int] = [.avatar: 20],
-    lookUp: @escaping @Sendable ([PublicKey]) async -> Set<PublicKey> = { _ in [] },
+    lookUp: @escaping @Sendable ([PublicKey]) async -> ProfileLookupResult = { _ in ProfileLookupResult() },
     lookUpNotes: @escaping @Sendable ([EventID], [EventID: NoteHints], Bool) async -> NoteLookupResult = {
       ids, _, _ in NoteLookupResult(failed: Set(ids))
     },
@@ -371,7 +371,7 @@ struct ResolversShellTests {
     let resolvers = Resolvers(
       environment: Self.environment(nip05: TableNIP05([:]), downloads: FakeDownloads()) { authors in
         asked.withLock { $0.append(authors) }
-        return Set(authors)
+        return ProfileLookupResult(found: Set(authors))
       })
     await resolvers.send(.window(visible: [.profile(Self.author)], ahead: []))
     await resolvers.jobsEnded()
