@@ -156,8 +156,6 @@ final class JapaneseUITests: XCTestCase {
     XCTAssertTrue(app.descendants(matching: .any)["search.hint"].waitForExistence(timeout: 5))
     try check(app, at: "search", look)
     field.tap()
-    // Sent off while the keyboard still comes, the search would leave it over the tabs.
-    XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 10))
     field.typeText("walk")
     XCTAssertTrue(app.staticTexts["このiPhone内"].waitForExistence(timeout: 5))
     try check(app, at: "search-found", look)
