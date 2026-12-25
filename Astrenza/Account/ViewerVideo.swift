@@ -14,6 +14,8 @@ struct ViewerVideo: View {
   /// The viewer's buttons are there, and with them the play mark of a video that was stopped.
   let showsButtons: Bool
   let toggleButtons: @MainActor () -> Void
+  @Environment(\.accessibilityVoiceOverEnabled) private var hasVoiceOver
+  @Environment(\.accessibilitySwitchControlEnabled) private var hasSwitchControl
 
   /// How far from its middle a tap is still one on the play mark.
   static let markReach: CGFloat = 44
@@ -42,7 +44,10 @@ struct ViewerVideo: View {
         .accessibilityLabel(media.spokenLabel)
         .accessibilityValue(isLoading ? "Loading" : playback?.isPlaying == true ? "Playing" : "Paused")
         .accessibilityAction { playback?.phase == .still ? playback?.start() : playback?.toggle() }
-        .accessibilityAction(named: "Show or hide the buttons") { toggleButtons() }
+        // For Voice Control and Full Keyboard Access: with these two the buttons are always there (`MediaViewer`).
+        .accessibilityActions {
+          if !hasVoiceOver, !hasSwitchControl { Button("Show or hide the buttons", action: toggleButtons) }
+        }
         .accessibilityIdentifier("media.viewer.video")
       }
     }

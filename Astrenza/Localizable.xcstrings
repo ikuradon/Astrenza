@@ -6965,7 +6965,7 @@
       }
     },
     "Show or hide the buttons" : {
-      "comment" : "VoiceOver and Voice Control, an action on a full-screen video",
+      "comment" : "Voice Control and Full Keyboard Access, an action on a full-screen video",
       "localizations" : {
         "ja" : {
           "stringUnit" : {
