@@ -1,4 +1,5 @@
 import Foundation
+import TimelineSources
 import TimelineSpikeKit
 
 /// Reserved sizes of the plan 4.5(a) layout policy. Heights are base values at the default Dynamic
@@ -59,10 +60,8 @@ enum TimelineLayoutPolicy {
   /// Blank room below the last row of Home, part of its fixed height: the button that opens the composer and a banner lie
   /// over it, not over the row's own button.
   static let endRowRoom: CGFloat = 128
-  /// A profile header (decision 0002, "Profiles"): the banner's aspect (width / height), the avatar, the name line (the
-  /// address line is a row's), the bio's lines before "more", the line of "more" and the follow count, and
-  /// the tab bar.
-  static let profileBannerAspect: CGFloat = 3
+  /// A profile header (decision 0002, "Profiles"; its top: `ProfileTopPlaces`): the avatar, the name line (the address
+  /// line is a row's), the bio's lines before "more", the line of "more" and the follow count, and the tab bar.
   static let profileAvatarSize: CGFloat = 72
   static let profileNameLineHeight: CGFloat = 28
   static let profileBioLines = 4
@@ -106,6 +105,16 @@ enum TimelineLayoutPolicy {
     case 2: 2
     case 3: 3.0 / 2.0
     default: 1
+    }
+  }
+}
+
+extension TimelineRowContent {
+  /// A row of a post's detail and a profile's header bring their own.
+  var bringsMargins: Bool {
+    switch self {
+    case .thread, .profileHeader: true
+    default: false
     }
   }
 }

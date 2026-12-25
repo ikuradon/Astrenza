@@ -97,7 +97,8 @@ The app (`Astrenza/`) links every library above except the test and debug ones:
   `CollectionTimelineController`: anchor, hold, prefetch, refresh) with SwiftUI cells; `Timeline/Row/`: the rows and
   `TimelineLayoutPolicy`; `Timeline/Home/`: the home model over `TimelineSources`' `HomeTimelineSource`, its frames
   (`HomeSourceHost.display()`), the stored reading position, the gap row; `Timeline/Profile/`: a profile's model and
-  rows (its lists are the home source over one author, with its header, pinned post and end row), the list of the other
+  rows (its lists are the home source over one author, with its header, pinned post and end row; its banner and
+  avatar, `ProfileTop`, are no rows), the list of the other
   pinned posts, and a hashtag's list, the same model over a hashtag; `Timeline/Detail/`: a post's detail, the
   timeline list over `TimelineSources`' `PostThreadRows`, and what asks the relays as `SyncCore`'s `ConversationWalk`
   says; `Timeline/Search/`: the Search tab, a SwiftUI list over

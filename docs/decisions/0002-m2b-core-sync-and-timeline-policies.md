@@ -2278,9 +2278,9 @@ row opens a thread.
   tab the user tapped do not move; the list left stops its display-frame applies until it shows again. Each tab
   starts at its newest post; the profile list's position is not saved and does not survive a relaunch (it would need
   a position per author in the store).
-- **Header (TL-1 a).** A fixed size from its first frame, for a given width and Dynamic Type size: the banner box at 3:1
-  of the width (a placeholder fill until its picture loads, then the picture cropped into it); the 72 pt avatar circle;
-  the 28 pt name line; the 18 pt address line of a post; the bio box, four lines of its font whatever the bio holds (the
+- **Header (TL-1 a).** A fixed size from its first frame, for a given width and Dynamic Type size: the room of the
+  banner's lower end, a fifth of the width; under it the room of the lower half of the avatar, 72 pt at the default text
+  size, with the button beside it; the 28 pt name line; the 18 pt address line of a post; the bio box, four lines of its font whatever the bio holds (the
   text is drawn over a hidden text of four lines that each hold a custom emoji glyph, the tallest a line can be, and
   clipped to it: `lineLimit(4, reservesSpace: true)` on the bio itself reserved no line for an empty bio, and a line
   with an emoji is taller than a line of text, so the kind 0 arriving changed the height); one 22 pt line with "more"
@@ -2294,6 +2294,19 @@ row opens a thread.
   kept. The name is cut at 256 bytes as in a row, and one with nothing left after the cut shows the short key; the
   name's and the bio's emoji follow "Content parser" (no emoji inside a URL or where a `nostr:` URI begins, the parse
   caps).
+- **The banner and the avatar are no part of the row.** They reach beyond it, under the bar and into it, so the row only
+  keeps their room and the buttons that open them (`ProfileTopRoom`), and two views of the list's screen draw them
+  (`ProfileTop`): the banner behind the rows and the refresh control, inside the collection view, from the top of the
+  screen to the end of its room, and the avatar over the list, without touches. Their places are functions of where the
+  header's row is on the screen and of nothing else (`ProfileTopPlaces`), set in the collection view's `layoutSubviews`.
+  Not in `scrollViewDidScroll`, which returns early while the list compensates a change: both would be a frame late.
+  Nothing animates them, so they cannot get out of step on a fling, a pull or a turn, and the list the other tab builds,
+  its header restored where it was, has them at the same place in its first frame. No row's height depends on them.
+  The status bar's text follows neither what is under it nor `toolbarColorScheme`: black on a black banner. So a view
+  that stays at the top of the screen, over the banner and behind the rows, fades from the list's own colour to nothing.
+  UIKit's scroll edge effect covers only the status bar when the bar has no title, and the rows would pass behind the
+  buttons and the avatar as they are; with a title, or as `.hard`, it covers the whole bar from the first point scrolled,
+  the banner too. So it is `.hard` once the banner's lower end is under the bar, where the banner has nearly faded.
 - **"more" keeps the post being read.** The tap marks the header expanded and the source declares its height change
   in its next tick (measured then, `heightChanges[header] = nil`), compensated against the list's anchor like every
   declared change: when the header is the R6 anchor its top stays and the posts below move down under the user's tap;
@@ -2382,7 +2395,7 @@ row opens a thread.
 - **Header resolves.** The header asks the list's resolvers for the check of the address the newest kind 0
   names, the avatar (`.avatar`) and the banner (decoded as a media picture, `.media`: 1,320 px, 8 MiB), with the
   visible rows' jobs while the header is on screen; a kind 0 that is not stored is asked for like a row's. Mobile data
-  mode (R7) shows them from the cache only, and the header avatar's load button loads both pictures.
+  mode (R7) shows them from the cache only, and a tap on either loads all of them.
 - **Taps on a row.** The avatar and the two name lines are buttons that push the author's profile on the tab's
   `NavigationStack` (a typed route: the public key and the push's number, so the same author pushed twice is two
   screens). In mobile data mode, while the avatar's circle shows its load icon,

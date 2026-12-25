@@ -310,6 +310,12 @@ data only the first two kinds.
 Header image, avatar, the two name lines of a post without the time, a bio of up to four lines with "more", and the
 follow count. Below it "Posts" and "With replies". Opened from any avatar or name, and as a tab for the account itself.
 
+- **The header image has no frame.** It goes from edge to edge and up under the bar to the top of the screen. A pull
+  stretches it.
+- **The avatar lies half over the image's lower edge, and moves into the bar as the list scrolls**, getting smaller, as
+  far as the finger has scrolled. In the middle of the bar it stays. "Posts" and "With replies" show the same there.
+- A tap on the image or on the avatar opens it full screen. On mobile data the first tap loads the pictures of the
+  profile. A planet opens nothing.
 - The newest post the person pinned (NIP-51, kind 10001) stands above "Posts", marked "Pinned", a full post like the
   others. It stays in its own place among them too. With more than one, "N more pinned" under it opens the others in a
   list of their own, the newest pin first.
@@ -318,7 +324,14 @@ follow count. Below it "Posts" and "With replies". Opened from any avatar or nam
   by its id, like a quoted one, once for each opening and pull.
 - The app does not pin anything itself.
 
-**Chosen here:** the last entry of the list is the newest pin, as NIP-51 has it, and an entry named twice counts once.
+**Chosen here:** the name stands under the avatar, over the whole width, and the button to follow or edit beside it. The
+bar has no title of its own; VoiceOver says the person's name there. The image fades into the list's colour towards the
+top of the screen, so that the time and the battery can be read on any image, and as a whole on its way up, until the
+rows go under the bar, which covers them as in every other list. Without an image its place is plain. With Reduce Motion
+the avatar does not fly: it goes under the bar with the list, and a small one fades in in the bar. The avatar grows with
+the text size up to 104 points. Opened full screen, both fade in and out.
+
+The last entry of the list is the newest pin, as NIP-51 has it, and an entry named twice counts once.
 Of a long list the 21 newest are looked at: the one above the posts and up to 20 behind it. "N more" counts those that
 can be shown. Once the reader touched the profile, a pinned post waits until its place is off screen or for a pull, so
 nothing they read moves: the first one, another one in its place, and none at all. It does not go in with newer posts or

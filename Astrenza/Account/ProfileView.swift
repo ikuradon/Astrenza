@@ -35,8 +35,9 @@ struct ProfileView: View {
         if $0 != author { openAuthor.handler($0) }
       }
     )
-    .navigationTitle("Profile")
+    .modifier(ProfileTitle(model: model))
     .navigationBarTitleDisplayMode(.inline)
+    .toolbar(removing: .title)
     .toolbar {
       if let writer, let author = model.author {
         if ZapFeature.isOn, writer.account != author {
@@ -75,16 +76,30 @@ struct ProfileView: View {
       ) { timelines.addAndAnnounce(.home(of: author)) }
       .disabled(isTimeline)
       .accessibilityIdentifier("profile.addTimeline")
+      // The name is read at the tap: the profile may arrive after the menu was made.
       Button(
         isMuted ? "Unmute this person" : "Mute this person", systemImage: isMuted ? "speaker.wave.2" : "speaker.slash"
-      ) { writer.mutes.tapped(author, name: name(of: author)) }
+      ) { writer.mutes.tapped(author, name: model.shownName(of: author)) }
     }
     .accessibilityIdentifier("profile.menu")
   }
+}
 
-  /// The name the header shows. Read at the tap: the profile may arrive after the menu was made.
-  private func name(of author: PublicKey) -> String {
-    let row = model.shown?.row(ProfileListState.headerRowID)
+/// The person's name, for VoiceOver and the way back to the screen: in the bar the avatar stands for them (`ProfileTop`).
+/// Apart from the screen, so that a change of the rows makes the title again and nothing else.
+private struct ProfileTitle: ViewModifier {
+  let model: ProfileTimelineModel
+
+  func body(content: Content) -> some View {
+    content.navigationTitle(model.author.map { Text(verbatim: model.shownName(of: $0)) } ?? Text("Profile"))
+  }
+}
+
+extension ProfileTimelineModel {
+  /// The name the header shows. From `rows`, which can be observed as `row(_:)` cannot: the header's row comes a frame
+  /// after its list, and its profile later still.
+  fileprivate func shownName(of author: PublicKey) -> String {
+    let row = shown?.rows.first { $0.id == ProfileListState.headerRowID }
     guard case .profileHeader(let shown) = row?.content, let name = shown.header.profile?.name else {
       return HomeKeyLabel.short(author)
     }

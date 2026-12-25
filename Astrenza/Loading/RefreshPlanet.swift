@@ -3,11 +3,12 @@ import UIKit
 
 extension UIRefreshControl {
   /// Draws the planet in place of the control's spinner. The gesture, the control's size and its times stay UIKit's:
-  /// the planet lies in the control and changes nothing of it, so no row stands anywhere else.
-  func showPlanet() {
+  /// the planet lies in the control and changes nothing of it, so no row stands anywhere else. `isOnPicture`: the
+  /// control lies over one, on which the app's accent colour may be lost.
+  func showPlanet(isOnPicture: @escaping @MainActor () -> Bool = { false }) {
     guard !subviews.contains(where: { $0 is RefreshPlanetView }) else { return }
     tintColor = .clear
-    addSubview(RefreshPlanetView(frame: bounds))
+    addSubview(RefreshPlanetView(frame: bounds, isOnPicture: isOnPicture))
   }
 }
 
@@ -53,16 +54,16 @@ private struct RefreshControlFinder: UIViewRepresentable {
 /// pull and hides it at rest, and that is all this looks at.
 private final class RefreshPlanetView: UIView {
   private let planet = LoadingPlanetView(size: .regular)
+  private let isOnPicture: @MainActor () -> Bool
   private var watches: [NSKeyValueObservation] = []
 
-  override init(frame: CGRect) {
+  init(frame: CGRect, isOnPicture: @escaping @MainActor () -> Bool) {
+    self.isOnPicture = isOnPicture
     super.init(frame: frame)
     autoresizingMask = [.flexibleWidth, .flexibleHeight]
     isUserInteractionEnabled = false
     // The control says itself what it does.
     accessibilityElementsHidden = true
-    // Not the control's, which is clear.
-    planet.tintColor = .accent
     planet.isHidden = true
     addSubview(planet)
   }
@@ -93,6 +94,8 @@ private final class RefreshPlanetView: UIView {
     let half = max(control.bounds.height / 2, 1)
     let shown = min(max((-control.frame.minY - half) / half, 0), 1)
     planet.alpha = shown
+    // Not the control's, which is clear.
+    planet.tintColor = isOnPicture() ? .white : .accent
     planet.isHidden = control.isHidden || shown <= 0
   }
 }

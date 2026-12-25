@@ -3054,6 +3054,17 @@
         }
       }
     },
+    "Header image" : {
+      "comment" : "VoiceOver: the button over a person's header image, which opens it full screen",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "バナー画像"
+          }
+        }
+      }
+    },
     "Header image address" : {
       "localizations" : {
         "ja" : {
@@ -5869,8 +5880,19 @@
         }
       }
     },
+    "Profile picture" : {
+      "comment" : "VoiceOver: the button over a person's picture, which opens it full screen",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "アイコン画像"
+          }
+        }
+      }
+    },
     "profile.edit" : {
-      "comment" : "On the own profile, beside the name, which gets the room this button leaves",
+      "comment" : "On the own profile, at the right of the picture",
       "extractionState" : "extracted_with_value",
       "localizations" : {
         "en" : {

@@ -4,8 +4,8 @@ import SwiftUI
 import TimelineSources
 import TimelineSpikeKit
 
-/// A profile list's header (decision 0002, "Profiles"), every box reserved from its first frame (TL-1 a): the banner at
-/// 3:1 of the width, the avatar circle, the name line, the line of the address, the bio's four
+/// A profile list's header (decision 0002, "Profiles"), every box reserved from its first frame (TL-1 a): the room of the
+/// banner's lower end and of the avatar (`ProfileTopRoom`), the name line, the line of the address, the bio's four
 /// lines whatever the bio holds (`lineLimit(_:reservesSpace:)`), the line of "more" and the follow count, the tab bar.
 /// The profile, the address's check, the follow count and the pictures arriving change what the boxes draw, never their
 /// size. Only the user's "more" and "less" change the height, which the list declares (`HomeTimelineSource+Profile`);
@@ -23,32 +23,23 @@ struct ProfileHeaderRowContent: View {
   @State private var boxHeight: CGFloat = 0
 
   private var header: ProfileHeader { row.header }
-  /// Beside the avatar of an accessibility text size the button would leave the name room for a letter.
-  private var buttonIsOnBanner: Bool { dynamicTypeSize.isAccessibilitySize }
 
+  /// The top goes from edge to edge, so the row leaves the margins to the header.
   var body: some View {
-    VStack(alignment: .leading, spacing: 8) {
-      ProfileBanner(url: header.profile?.banner, picturesReady: header.picturesReady)
-        .overlay(alignment: .bottomTrailing) {
-          if buttonIsOnBanner {
-            ProfileHeaderButton(person: header.author)
-              .background(.regularMaterial, in: .capsule)
-              .padding(8)
-          }
-        }
-      HStack(alignment: .center, spacing: 12) {
-        ProfileHeaderAvatar(header: header)
+    VStack(spacing: 8) {
+      ProfileTopRoom(header: header) { ProfileHeaderButton(person: header.author) }
+      VStack(alignment: .leading, spacing: 8) {
         VStack(alignment: .leading, spacing: 2) {
           nameLine
           HomeAddressLine(author: header.author, profile: header.profile, verdict: header.nip05)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        if !buttonIsOnBanner { ProfileHeaderButton(person: header.author) }
+        bio
+        moreLine
+        tabBar
       }
-      bio
-      moreLine
-      tabBar
+      .padding(.horizontal, ProfileTopPlaces.margin)
     }
+    .padding(.bottom, 12)
     .accessibilityElement(children: .contain)
     .accessibilityIdentifier("profile.header")
   }
@@ -170,8 +161,8 @@ struct ProfileHeaderRowContent: View {
   }
 }
 
-/// The header's one button: follow on somebody's profile, edit on the account's own. Lower than the avatar beside it in
-/// every state and text size, so it never changes the header's height.
+/// The header's one button: follow on somebody's profile, edit on the account's own. Of one height in every state and
+/// text size, so it never changes the header's.
 private struct ProfileHeaderButton: View {
   let person: PublicKey
   @Environment(\.accountWriter) private var writer
@@ -181,7 +172,7 @@ private struct ProfileHeaderButton: View {
       Button(
         String(
           localized: "profile.edit", defaultValue: "Edit profile",
-          comment: "On the own profile, beside the name, which gets the room this button leaves")
+          comment: "On the own profile, at the right of the picture")
       ) { writer.editProfile() }
       .buttonStyle(ProfileButtonStyle(isProminent: false))
       .accessibilityLabel("Edit profile")
@@ -220,7 +211,7 @@ private struct ProfileFollowButton: View {
       Button {
         if follows, writer.canWrite { asks = true } else { change(writer, to: true) }
       } label: {
-        // Both words, so that the name beside it keeps its room when the button changes.
+        // Both words, so that the button keeps its width when it changes.
         ZStack {
           Text("Following").hidden()
           if writer.changingFollow == person {
@@ -242,55 +233,5 @@ private struct ProfileFollowButton: View {
 
   private func change(_ writer: AccountWriter, to follows: Bool) {
     Task { await writer.setFollowing(person, follows) }
-  }
-}
-
-/// The banner's box: 3:1 of the width, a placeholder fill until its picture loads, then the picture cropped into it.
-private struct ProfileBanner: View {
-  let url: String?
-  /// See `HomeAvatarCircle.picturesReady`.
-  let picturesReady: Int
-
-  var body: some View {
-    let picture = url.flatMap { ResolverDisplay.shared.image($0, ProfileHeader.bannerUse) }
-    Rectangle()
-      .fill(Color.gray.opacity(0.2))
-      .aspectRatio(TimelineLayoutPolicy.profileBannerAspect, contentMode: .fit)
-      .overlay {
-        if let picture { Image(decorative: picture.cgImage, scale: 1).resizable().scaledToFill() }
-      }
-      .clipShape(RoundedRectangle(cornerRadius: 8))
-      .accessibilityHidden(true)
-  }
-}
-
-/// The header's avatar circle. While the header's pictures wait for a tap (`ResolverDisplay.waitsForTap`), one on it
-/// loads them (the banner, the avatar and the emoji of the name and the bio, R7); an overlay, so the circle keeps its
-/// size.
-private struct ProfileHeaderAvatar: View {
-  let header: ProfileHeader
-  @Environment(\.timelineRowActions) private var actions
-  @ScaledMetric(relativeTo: .body) private var size = TimelineLayoutPolicy.profileAvatarSize
-
-  var body: some View {
-    let display = ResolverDisplay.shared
-    let waiting =
-      display.mobileData
-      ? header.waitingForTap(ready: { !display.waitsForTap($0, $1) }, loadable: HomeTimelineSource.isLoadable) : []
-    HomeAvatarCircle(
-      author: header.author, profile: header.profile, picturesReady: header.picturesReady, size: size,
-      waiting: !waiting.isEmpty
-    )
-    .overlay {
-      if !waiting.isEmpty {
-        Button {
-          for job in waiting { actions.perform(.load(job)) }
-        } label: {
-          Color.clear.contentShape(Circle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel("Load pictures")
-      }
-    }
   }
 }
