@@ -6,7 +6,8 @@ import Resolvers
 import TimelineSources
 import UIKit
 
-/// The viewer's page of a picture. It shows the best thumbnail in memory at once (the box's, else the cell's). Once it
+/// The viewer's page of a picture. It shows the best thumbnail in memory at once (the box's, else the cell's, else the
+/// avatar's). Once it
 /// is the page on the screen it asks the app's picture cache for the box's thumbnail directly, through the public
 /// loader, outside the list's resolvers, so nothing reaches the timeline. The tap that opened it allows that download in
 /// mobile data mode too: the user asked for this picture. Then the picture itself takes the thumbnail's place, decoded
@@ -110,8 +111,9 @@ final class ViewerPicture: UIView {
   }
 
   private func showThumbnail() {
-    let display = ResolverDisplay.shared
-    let picture = display.image(media.url, .media) ?? display.image(media.url, .mediaCell)
+    // Of a person's picture the lists have only the small one.
+    let uses = [.media, .mediaCell, .avatar] as [ImageUse]
+    let picture = uses.lazy.compactMap { ResolverDisplay.shared.image(self.media.url, $0) }.first
     if let picture { return show(picture) }
     zoom.letGo()
     stand(isMissing: isMissing)
