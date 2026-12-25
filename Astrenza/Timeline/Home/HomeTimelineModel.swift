@@ -371,6 +371,7 @@ extension HomeTimelineModel {
     inBackground = background
     if background {
       session.homeFirst.end()
+      source?.forgetPull()
       takeSwaps()
     } else if visible, let source {
       startFrames(source)

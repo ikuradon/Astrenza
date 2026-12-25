@@ -32,6 +32,26 @@ extension HomeTimelineModelTests {
     #expect(source.index(of: HomeTimelineSource.rowID(late.id)) != nil)
   }
 
+  /// Whoever left Home before the pull ended, for another tab or another app, hears nothing of it on the return.
+  @Test(arguments: [false, true]) func aPullThatWasLeftSaysNothing(leavesTheApp: Bool) async throws {
+    let (session, sync) = try await homeSession()
+    let model = HomeTimelineModel(session: session)
+    model.startFrames = { _ in }
+    model.appeared()
+    let (task, started) = await running(model)
+    defer { task.cancel() }
+    let source = try #require(started)
+    await sync.setHoldRefreshes(true)
+    source.refresh()
+    await eventually { await sync.heldRefreshCount == 1 }
+    if leavesTheApp { model.sceneChanged(background: true) } else { model.disappeared() }
+    await sync.finishRefresh()
+    await eventually { !source.isRefreshing }
+    if leavesTheApp { model.sceneChanged(background: false) } else { model.appeared() }
+    source.tick(now: 3_600)
+    #expect(source.pulls?.said == nil)
+  }
+
   /// Without a network a pull says so at once, and asks nobody.
   @Test func aPullWithoutANetworkSaysSoAtOnce() async throws {
     let (session, sync) = try await homeSession()

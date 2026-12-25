@@ -44,6 +44,9 @@ extension HomeTimelineSource {
     pulls?.end(answer, hasNew: hasNewPost(since: ended.before))
   }
 
+  /// The reader left the list: what a pull came to is not said to who comes back, who no longer waits for it.
+  public func forgetPull() { pull = nil }
+
   /// A post shows that did not before; not one below all those, which the end of the list loaded meanwhile.
   private func hasNewPost(since before: Set<TimelineRowID>) -> Bool {
     let old = rows.lastIndex { $0.content.isPost && before.contains($0.id) } ?? rows.endIndex

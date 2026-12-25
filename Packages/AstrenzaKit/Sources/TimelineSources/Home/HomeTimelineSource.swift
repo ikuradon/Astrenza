@@ -310,6 +310,7 @@ public final class HomeTimelineSource: TimelineSource {
   public func stop() {
     host.frames.stop()
     refreshTask?.cancel()
+    forgetPull()
     // A list whose frames stopped shows no row: the backfill may load what it showed.
     if !toldGapsOnScreen.isEmpty {
       toldGapsOnScreen = []

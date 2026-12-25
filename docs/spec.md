@@ -97,6 +97,7 @@ and the timelines the user makes, a profile, a hashtag, Mentions, Messages, a po
   "Nothing new", "No relay answered" or, at once, "No network". The line lies over the top of the list for a moment and
   moves nothing.
 - A relay that answers later is not lost: what it sends goes in as new posts do without a pull.
+- Whoever leaves Home before the pull ended, for another tab or another app, is told nothing when they come back.
 
 **Chosen here:**
 
