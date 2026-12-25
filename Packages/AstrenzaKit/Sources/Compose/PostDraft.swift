@@ -1,4 +1,5 @@
 import ContentParser
+import Foundation
 import NostrCrypto
 import NostrKit
 import RelayCore
@@ -16,23 +17,61 @@ public struct Mention: Hashable, Sendable {
 }
 
 /// A post that is being written (docs/spec.md, "The composer"), as it is kept until it is out. Its pictures are files
-/// beside it (`Pictures`).
-public struct PostDraft: Hashable, Sendable {
+/// beside it (`Pictures`), which name it by its `id`.
+public struct PostDraft: Hashable, Identifiable, Sendable {
+  /// Which post of its thread it is (`ThreadDraft`); empty for the one a draft begins with.
+  public let id: String
   public var text: String
   /// Whom the `@names` in the text stand for. A name stays its person's for as long as there is a draft, also while the
   /// text does not have it: undoing or pasting may bring it back, and must not make it somebody else.
   public private(set) var mentions: [Mention]
+  /// The custom emoji picked for it: what a `:shortcode:` in the text stands for.
+  public private(set) var emoji: [CustomEmoji]
   /// The reason the post is covered for, which may be empty; `nil`: it is not covered.
   public var contentWarning: String?
 
-  public init(_ text: String = "", mentions: [Mention] = [], contentWarning: String? = nil) {
+  public init(
+    _ text: String = "", id: String = "", mentions: [Mention] = [], emoji: [CustomEmoji] = [],
+    contentWarning: String? = nil
+  ) {
+    self.id = id
     self.text = text
     self.mentions = mentions
+    self.emoji = emoji
     self.contentWarning = contentWarning
   }
 
   /// There is nothing to keep.
   public var isEmpty: Bool { text.isEmpty && contentWarning == nil }
+
+  /// Blank space alone is nothing written.
+  public var isBlank: Bool { text.allSatisfy(\.isWhitespace) }
+
+  /// An empty one to go on with after this one: as covered as it, and with its people and emoji.
+  func following() -> PostDraft {
+    PostDraft(id: UUID().uuidString, mentions: mentions, emoji: emoji, contentWarning: contentWarning)
+  }
+
+  /// A text that is cut out of one post of a thread and put into another keeps what it stands for.
+  mutating func share(_ other: PostDraft) { (mentions, emoji) = (other.mentions, other.emoji) }
+
+  // MARK: Emoji
+
+  /// What to write for `custom`, which it stands for from now on. One that is called as another one gets a number: a
+  /// post has one picture for each shortcode.
+  public mutating func shortcode(for custom: CustomEmoji) -> String {
+    if let known = emoji.first(where: { $0.imageURL == custom.imageURL }) { return known.shortcode }
+    var named = custom
+    var number = 1
+    while emoji.contains(where: { $0.shortcode == named.shortcode }) {
+      number += 1
+      named.shortcode = "\(custom.shortcode)_\(number)"
+      // Its set has none of that name.
+      named.setAddress = nil
+    }
+    emoji.append(named)
+    return named.shortcode
+  }
 
   // MARK: People
 
@@ -133,7 +172,7 @@ extension PostDraft: ExpressibleByStringLiteral {
 /// have nothing but it.
 extension PostDraft: Codable {
   private enum CodingKeys: String, CodingKey {
-    case text, mentions, contentWarning
+    case text, id, mentions, emoji, contentWarning
   }
 
   private struct KeptMention: Codable {
@@ -144,20 +183,25 @@ extension PostDraft: Codable {
   public init(from decoder: any Decoder) throws {
     let values = try decoder.container(keyedBy: CodingKeys.self)
     let mentions = try? values.decodeIfPresent([KeptMention].self, forKey: .mentions)
+    let emoji = try? values.decodeIfPresent([[String]].self, forKey: .emoji)
     self.init(
       try values.decode(String.self, forKey: .text),
+      id: (try? values.decodeIfPresent(String.self, forKey: .id)) ?? "",
       mentions: (mentions ?? []).compactMap { kept in
         PublicKey(hex: kept.key).map { Mention(name: kept.name, key: $0) }
       },
+      emoji: (emoji ?? []).compactMap { CustomEmoji(tag: Tag($0)) },
       contentWarning: try? values.decodeIfPresent(String.self, forKey: .contentWarning))
   }
 
   public func encode(to encoder: any Encoder) throws {
     var values = encoder.container(keyedBy: CodingKeys.self)
     try values.encode(text, forKey: .text)
+    if !id.isEmpty { try values.encode(id, forKey: .id) }
     if !mentions.isEmpty {
       try values.encode(mentions.map { KeptMention(name: $0.name, key: $0.key.hex) }, forKey: .mentions)
     }
+    if !emoji.isEmpty { try values.encode(emoji.map(\.tag.fields), forKey: .emoji) }
     try values.encodeIfPresent(contentWarning, forKey: .contentWarning)
   }
 }

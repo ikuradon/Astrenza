@@ -76,6 +76,19 @@ struct PostDraftPeopleTests {
     #expect(try JSONDecoder().decode(PostDraft.self, from: JSONEncoder().encode(draft)) == draft)
   }
 
+  /// A post has one picture for each shortcode, and the same picture one shortcode.
+  @Test func twoEmojiOfOneNameAreToldApart() throws {
+    func emoji(_ name: String, _ file: String) throws -> CustomEmoji {
+      try #require(CustomEmoji(tag: ["emoji", name, "https://media.example.com/\(file)"]))
+    }
+    var draft = PostDraft()
+    #expect(draft.shortcode(for: try emoji("cat", "1.png")) == "cat")
+    #expect(draft.shortcode(for: try emoji("cat", "2.png")) == "cat_2")
+    #expect(draft.shortcode(for: try emoji("cat", "3.png")) == "cat_3")
+    #expect(draft.shortcode(for: try emoji("kitten", "1.png")) == "cat")
+    #expect(try JSONDecoder().decode(PostDraft.self, from: JSONEncoder().encode(draft)) == draft)
+  }
+
   @Test func theLengthSaysWhatIsLeftOnlyNearTheEnd() {
     #expect(PostDraft("絵文字👨‍👩‍👧").length(withAddresses: 0) == .written(4))
     #expect(PostDraft(String(repeating: "a", count: 16_000)).length(withAddresses: 0) == .left(384))
@@ -109,9 +122,17 @@ struct WordBeingWrittenTests {
     #expect(word.kind == .hashtag && word.typed == typed)
   }
 
-  /// Not in an address or a link, nor where the app would show no hashtag.
+  @Test(arguments: [(":ca|", "ca"), ("今日は:cat_1|", "cat_1"), ("：c|", "c"), (":cat::do|", "do")])
+  func anEmojiIsWritten(_ text: String, _ typed: String) throws {
+    let word = try #require(try word(text))
+    #expect(word.kind == .emoji && word.typed == typed)
+  }
+
+  /// Not in an address or a link, nor where the app would show no hashtag. A colon alone, a time and an emoji that is
+  /// written to its end look for none.
   @Test(arguments: [
-    "|", "hi |", "@ali |", "@ali\n|", "mail@exam|", "https://example.com/@al|", "https://example.com/#to|",
+    ":|", "note: |", "12:30|", "https|", "https:/|", ":cat:|", "：ね|", "|", "hi |", "@ali |", "@ali\n|", "mail@exam|",
+    "https://example.com/@al|", "https://example.com/#to|",
     "写真#タグ|", "#a-b|", "@　|", "|@ali",
   ])
   func noWordIsWritten(_ text: String) throws { #expect(try word(text) == nil) }
@@ -126,5 +147,36 @@ struct WordBeingWrittenTests {
     #expect(WordBeingWritten.needsSpace(for: .person, after: "a"))
     #expect(WordBeingWritten.needsSpace(for: .hashtag, after: "は"))
     #expect(!WordBeingWritten.needsSpace(for: .hashtag, after: "。"))
+  }
+}
+
+struct ThreadDraftTests {
+  private let alice = TestSigner(label: "thread-draft-alice").publicKey
+
+  /// Text is cut out of one post and put into another: its names stay their people's.
+  @Test func theNamesOfOnePostAreThoseOfAll() throws {
+    var thread = ThreadDraft()
+    thread[0].contentWarning = "the end of a story"
+    thread.add(after: 0)
+    #expect(thread[1].contentWarning == "the end of a story" && thread[1].text.isEmpty)
+    #expect(thread[1].mention(alice, named: "Alice", shortKey: "npub1") == "Alice")
+    thread[0].text = "hi @Alice"
+    #expect(thread[0].mentioned == [alice])
+    #expect(try JSONDecoder().decode(ThreadDraft.self, from: JSONEncoder().encode(thread)) == thread)
+  }
+
+  /// What is out is not in the draft any more, and the rest answers it.
+  @Test func theRestGoesOnFromThePostThatIsOut() throws {
+    let id = try #require(EventID(hex: String(repeating: "7", count: 64)))
+    var thread: ThreadDraft = "one"
+    thread.add(after: 0)
+    thread[1].text = "two"
+    thread.signed = id
+    let rest = thread[1]
+    thread.firstIsOut(as: id)
+    #expect(thread.posts == [rest] && thread.after == id && thread.signed == nil && !thread.isEmpty)
+    #expect(try JSONDecoder().decode(ThreadDraft.self, from: JSONEncoder().encode(thread)) == thread)
+    thread.firstIsOut(as: id)
+    #expect(thread == ThreadDraft() && thread.isEmpty)
   }
 }

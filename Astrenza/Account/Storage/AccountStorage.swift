@@ -50,7 +50,7 @@ struct AccountStorage: Sendable {
       DraftPictureFiles(directory: draftPictures).places().compactMap { place in
         switch place {
         case .reply(let post), .quote(let post): post
-        case .newPost: nil
+        case .newPost, .another: nil
         }
       })
   }

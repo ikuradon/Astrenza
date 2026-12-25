@@ -1,15 +1,18 @@
 import ContentParser
+import NostrKit
 
-/// The name or the hashtag that is being written: what stands between its sign and the cursor (docs/spec.md, "The
-/// composer"). The signs of a Japanese keyboard count as the others.
+/// The name, the hashtag or the emoji that is being written: what stands between its sign and the cursor (docs/spec.md,
+/// "The composer"). The signs of a Japanese keyboard count as the others.
 public struct WordBeingWritten: Hashable, Sendable {
   public enum Kind: Hashable, Sendable {
     case person
     case hashtag
+    /// `:shortcode`, once it has a letter: a colon alone is just that.
+    case emoji
   }
 
   public let kind: Kind
-  /// Without the sign; empty right after it.
+  /// Without the sign; empty right after that of a name or a hashtag.
   public let typed: String
   /// The sign and what was typed, in the text.
   public let range: Range<String.Index>
@@ -29,6 +32,10 @@ public struct WordBeingWritten: Hashable, Sendable {
         kind = .person
       } else if "#＃".contains(line[index]), Hashtag.mayBegin(after: previous), typed.allSatisfy(Hashtag.isPart) {
         kind = .hashtag
+      } else if ":：".contains(line[index]), Self.nameMayBegin(after: previous),
+        CustomEmoji.isValidShortcode(String(typed))
+      {
+        kind = .emoji
       } else {
         continue
       }
@@ -55,7 +62,7 @@ public struct WordBeingWritten: Hashable, Sendable {
   /// A sign put in after this character needs a space before it to begin a word.
   public static func needsSpace(for kind: Kind, after previous: Character?) -> Bool {
     switch kind {
-    case .person: !nameMayBegin(after: previous)
+    case .person, .emoji: !nameMayBegin(after: previous)
     case .hashtag: !Hashtag.mayBegin(after: previous)
     }
   }

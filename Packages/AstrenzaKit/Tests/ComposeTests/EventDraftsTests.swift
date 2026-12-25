@@ -63,6 +63,22 @@ struct NoteDraftTests {
     #expect(throws: ComposeRefusal.containsPrivateKey) { try EventDraft.note("x", warning: key, createdAt: now) }
   }
 
+  /// NIP-30, with the set it is from as in a reaction. What is only written like one stays text.
+  @Test func aCustomEmojiBringsItsPicture() throws {
+    let tag: NostrKit.Tag = [
+      "emoji", "cat", "https://media.example.com/cat.png", "30030:\(alice.publicKey.hex):cats",
+    ]
+    let cat = try #require(CustomEmoji(tag: tag))
+    let dog = try #require(CustomEmoji(tag: ["emoji", "dog", "https://media.example.com/dog.png"]))
+    let draft = try EventDraft.note("good :cat: :cat: :bird:", emoji: [cat, dog], createdAt: now)
+    #expect(draft.tags == [tag])
+    let reply = try EventDraft.reply(":dog:", emoji: [cat, dog], to: note(alice), by: me.publicKey, createdAt: now)
+    #expect(signed(reply).customEmoji == [dog])
+    #expect(
+      try EventDraft.quote(":dog:", emoji: [dog], of: note(alice), by: me.publicKey, createdAt: now).tags.contains(
+        dog.tag))
+  }
+
   /// Past what is parsed a mention would tell nobody, silently.
   @Test func aTextLongerThanWhatIsParsedIsRefused() throws {
     let longest = String(repeating: "a", count: 16_384)

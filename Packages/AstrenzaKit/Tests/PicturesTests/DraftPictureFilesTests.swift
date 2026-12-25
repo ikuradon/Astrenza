@@ -23,7 +23,7 @@ struct DraftPictureFilesTests {
   @Test func picturesStayWithTheirDraftUntilItIsGone() throws {
     let (one, two) = (try picture(10), try picture(200))
     let files = DraftPictureFiles(directory: directory)
-    var pictures = [one, two].map(DraftPicture.init)
+    var pictures = [one, two].map { DraftPicture($0) }
     pictures[1].alt = "A grey square"
     let server = try #require(PictureServer("pictures.example.com"))
     pictures[0].setUploaded(at: "https://cdn.example.com/1.jpg", on: server)
@@ -43,6 +43,22 @@ struct DraftPictureFilesTests {
     #expect(try later.file(of: pictures[0], at: answered) == one.file)
     try later.save([], at: answered)
     #expect(try FileManager.default.contentsOfDirectory(atPath: directory.path(percentEncoded: false)).isEmpty)
+  }
+
+  /// A new post is put aside for another one, with the pictures of each post of its thread.
+  @Test func picturesGoWithADraftThatIsPutAside() throws {
+    let files = DraftPictureFiles(directory: directory)
+    let picture = try picture(10)
+    let pictures = [DraftPicture(picture), DraftPicture(picture, post: "second")]
+    #expect(Set(pictures.map(\.id)).count == 2)
+    try files.write(picture, at: .newPost)
+    try files.save(pictures, at: .newPost)
+    let aside = DraftPlace.another(UUID())
+    try files.move(from: .newPost, to: aside)
+    try files.move(from: .newPost, to: .another(UUID()))
+    #expect(files.places() == [aside] && files.pictures(at: aside) == pictures)
+    #expect(files.pictures(at: aside).map(\.post) == ["", "second"])
+    #expect(try files.file(of: pictures[1], at: aside) == picture.file)
   }
 
   /// The app before this one kept a list without blurhashes.

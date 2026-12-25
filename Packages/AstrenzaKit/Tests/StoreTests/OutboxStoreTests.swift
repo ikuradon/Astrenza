@@ -64,8 +64,8 @@ struct OutboxStoreTests {
   @Test func aDraftKeepsItsPeopleAndItsWarning() throws {
     let store = try GRDBStore()
     let account = Self.account.publicKey
-    var draft = PostDraft("@Somebody", contentWarning: "")
-    _ = draft.mention(account, named: "Somebody", shortKey: "npub1")
+    var draft = ThreadDraft(PostDraft("@Somebody", contentWarning: ""))
+    _ = draft[0].mention(account, named: "Somebody", shortKey: "npub1")
     try store.saveDraft(draft, at: .newPost, account: account)
     #expect(try store.draft(at: .newPost, account: account) == draft)
     #expect(try store.draftCount(account: account) == 1)
@@ -73,5 +73,26 @@ struct OutboxStoreTests {
     try store.saveAccountSettings(
       Data(#"{"text":"older"}"#.utf8), name: DraftPlace.newPost.settingsName, account: account)
     #expect(try store.draft(at: .newPost, account: account) == "older")
+  }
+
+  /// New posts that were put aside are drafts of their own.
+  @Test func theListHasEveryDraft() throws {
+    let store = try GRDBStore()
+    let account = Self.account.publicKey
+    let (post, _) = try Self.written(10)
+    var thread: ThreadDraft = "one"
+    thread.add(after: 0)
+    thread[1].text = "two"
+    let kept: [DraftPlace: ThreadDraft] = [
+      .newPost: "a new post", .another(UUID()): "another one", .another(UUID()): thread,
+      .reply(to: post.id): "an answer",
+      .quote(of: post.id): "look",
+    ]
+    for (place, draft) in kept { try store.saveDraft(draft, at: place, account: account) }
+    try store.saveAccountSettings(Data("{}".utf8), name: "draft/reply/none", account: account)
+    try store.saveAccountSettings(Data("no draft".utf8), name: "other", account: account)
+    let listed = try store.drafts(account: account)
+    #expect(Dictionary(uniqueKeysWithValues: listed.map { ($0.place, $0.draft) }) == kept)
+    #expect(listed.allSatisfy { ($0.savedAt ?? 0) > 1_700_000_000 })
   }
 }
