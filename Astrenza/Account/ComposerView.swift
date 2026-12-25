@@ -4,23 +4,33 @@ import Store
 import SwiftUI
 import TimelineSources
 
+/// What is written in the composer.
+enum ComposerField: Hashable {
+  case text
+  case warning
+}
+
 /// The composer (docs/spec.md, W1, W2, W7 and W8): a sheet with the text and Post, above the text the post a reply
-/// answers, and below it the pictures and the one a quote shows. However it closes, what was not posted stays as the draft
-/// of its place.
+/// answers, and below it the pictures, the one a quote shows and the tools. However it closes, what was not posted stays
+/// as the draft of its place.
 struct ComposerView: View {
   @State private var model: ComposerModel
   /// The account that writes is not the one shown: the title says which it is.
   private let isGuest: Bool
   @State private var posting: Task<Void, Never>?
-  @FocusState private var isWriting: Bool
+  @FocusState private var focus: ComposerField?
   @ScaledMetric(relativeTo: .body) private var avatar = TimelineLayoutPolicy.avatarSize
   @Environment(\.dismiss) private var dismiss
   @Environment(\.dynamicTypeSize) private var dynamicTypeSize
   @Environment(\.scenePhase) private var scenePhase
 
-  init(writer: AccountWriter, place: DraftPlace, isGuest: Bool = false) {
+  init(writer: AccountWriter, place: DraftPlace, mentioning person: ComposedPerson? = nil, isGuest: Bool = false) {
+    self.init(model: ComposerModel(writer: writer, place: place, mentioning: person), isGuest: isGuest)
+  }
+
+  init(model: ComposerModel, isGuest: Bool = false) {
     self.isGuest = isGuest
-    _model = State(initialValue: ComposerModel(writer: writer, place: place))
+    _model = State(initialValue: model)
   }
 
   var body: some View {
@@ -42,6 +52,7 @@ struct ComposerView: View {
                 .lineLimit(1)
                 .accessibilityIdentifier("composer.answers")
             }
+            if model.isCovered { ComposerWarningField(model: model, focus: $focus) }
             editor
           }
         }
@@ -53,7 +64,9 @@ struct ComposerView: View {
             .overlay { RoundedRectangle(cornerRadius: 12).stroke(Color.gray.opacity(0.3)) }
             .padding(.vertical, 12)
         }
-        ComposerPictureBar(model: model)
+        ComposerPictureStatus(model: model)
+        ComposerToolBar(model: model, focus: $focus)
+          .padding(.horizontal, -16)
       }
       .padding([.horizontal, .top], 16)
       .safeAreaInset(edge: .bottom) {
@@ -74,11 +87,11 @@ struct ComposerView: View {
     .interactiveDismissDisabled(model.isPosting)
     .onAppear {
       model.open()
-      isWriting = true
+      focus = .text
     }
     .task { await model.readSurroundings() }
     // While the person pauses, so that a crash loses little.
-    .task(id: model.text) {
+    .task(id: model.toKeep) {
       try? await Task.sleep(for: .seconds(1))
       if !Task.isCancelled { model.keepDraft() }
     }
@@ -87,7 +100,7 @@ struct ComposerView: View {
     }
     .onChange(of: model.problem) { _, problem in
       guard let problem else { return }
-      isWriting = true
+      if focus == nil { focus = .text }
       AccessibilityNotification.Announcement(problem.message).post()
     }
     .onDisappear {
@@ -110,8 +123,8 @@ struct ComposerView: View {
   /// It takes the room down to the keyboard and scrolls in it, keeping the line being written in sight. Not a text field
   /// that grows inside a scroll view: that one left the line under the keyboard.
   private var editor: some View {
-    TextEditor(text: $model.text)
-      .focused($isWriting)
+    TextEditor(text: $model.text, selection: $model.selection)
+      .focused($focus, equals: .text)
       .disabled(model.isPosting)
       .scrollContentBackground(.hidden)
       .accessibilityLabel(prompt)
@@ -128,10 +141,10 @@ struct ComposerView: View {
       }
       // Its text would scroll over the line above it.
       .clipped()
-      // The editor's own margins, so its text lines up with what is around it; below the line that names who is
-      // answered the upper one is the space between the two.
+      // The editor's own margins, so its text lines up with what is around it; below another line the upper one is the
+      // space between the two.
       .padding(.horizontal, -5)
-      .padding(.top, answeredName == nil ? -8 : 0)
+      .padding(.top, answeredName == nil && !model.isCovered ? -8 : 0)
   }
 
   private var title: Text {

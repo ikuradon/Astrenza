@@ -36,24 +36,25 @@ extension EventDraft {
   /// hundreds does not call them all again.
   public static let peopleLimit = 50
 
-  /// A post (kind 1). The text is posted as written, the pictures' addresses below it.
+  /// A post (kind 1). The text is posted as written, the pictures' addresses below it. `warning`: other apps cover it
+  /// until the reader wants to see it, and say this, which may be empty.
   public static func note(
-    _ text: String, pictures: [UploadedPicture] = [], createdAt: Int64
+    _ text: String, pictures: [UploadedPicture] = [], warning: String? = nil, createdAt: Int64
   ) throws(ComposeRefusal) -> EventDraft {
     let content = content(text, pictures)
-    return EventDraft(kind: 1, content: content, tags: try tags(of: content, pictures), createdAt: createdAt)
+    return EventDraft(kind: 1, content: content, tags: try tags(of: content, pictures, warning), createdAt: createdAt)
   }
 
   /// A reply to a note (NIP-10): marked `e` tags for the start of the conversation and for `parent`, one only when
   /// they are the same note, and `p` tags for the parent's author, the people the text names and those the parent
   /// named, each once and never `account` itself.
   public static func reply(
-    _ text: String, pictures: [UploadedPicture] = [], to parent: Event, seenOn relay: RelayURL? = nil,
-    by account: PublicKey, createdAt: Int64
+    _ text: String, pictures: [UploadedPicture] = [], warning: String? = nil, to parent: Event,
+    seenOn relay: RelayURL? = nil, by account: PublicKey, createdAt: Int64
   ) throws(ComposeRefusal) -> EventDraft {
     guard parent.kind == 1 else { throw .unsupportedKind(parent.kind) }
     let content = content(text, pictures)
-    let written = try tags(of: content, pictures)
+    let written = try tags(of: content, pictures, warning)
     let tags =
       conversation(of: parent, seenOn: relay)
       + people(of: parent, named: written.filter { $0.name == "p" }, by: account)
@@ -64,15 +65,16 @@ extension EventDraft {
   /// A post with `event` as its quote card (NIP-18): the text and the pictures, then the quoted event's address on a
   /// line of its own, where other apps look for it. Its author is told.
   public static func quote(
-    _ text: String, pictures: [UploadedPicture] = [], of event: Event, seenOn relay: RelayURL? = nil,
-    by account: PublicKey, createdAt: Int64
+    _ text: String, pictures: [UploadedPicture] = [], warning: String? = nil, of event: Event,
+    seenOn relay: RelayURL? = nil, by account: PublicKey, createdAt: Int64
   ) throws(ComposeRefusal) -> EventDraft {
     let content = content(text, pictures)
     guard !content.allSatisfy(\.isWhitespace) else { throw .empty }
     let address = NostrURI.address(
       of: event.id, author: event.pubkey, kind: event.kind, seenOn: relay.map { [$0] } ?? [])
     let quoting = content + "\n" + address
-    var draft = EventDraft(kind: 1, content: quoting, tags: try tags(of: quoting, pictures), createdAt: createdAt)
+    var draft = EventDraft(
+      kind: 1, content: quoting, tags: try tags(of: quoting, pictures, warning), createdAt: createdAt)
     if event.pubkey != account, !draft.tags.contains(where: { $0.name == "p" && $0.value == event.pubkey.hex }) {
       draft.tags.insert(["p", event.pubkey.hex], at: 0)
     }
@@ -125,15 +127,20 @@ extension EventDraft {
   // MARK: Tags
 
   /// The tags the text itself asks for: mentions (each tells the person), quotes and hashtags, and what is known of the
-  /// pictures in it.
-  private static func tags(of text: String, _ pictures: [UploadedPicture]) throws(ComposeRefusal) -> [Tag] {
+  /// pictures in it; and the content warning (NIP-36), whose reason is always given a place, since not every app reads
+  /// a tag without one.
+  private static func tags(
+    of text: String, _ pictures: [UploadedPicture], _ warning: String?
+  ) throws(ComposeRefusal) -> [Tag] {
     guard !text.allSatisfy(\.isWhitespace) else { throw .empty }
+    let reason = warning?.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+    if let reason, DraftTags.containsPrivateKey(reason) { throw .containsPrivateKey }
     let media = pictures.compactMap(\.attachment)
     switch DraftTags.tags(for: text, emoji: [:], media: media, references: .init(mentions: true, quotes: true)) {
     case .refused(.containsPrivateKey): throw .containsPrivateKey
     case .tags(let tags):
       guard DraftTags.content(of: text, emoji: [:], media: media).isComplete else { throw .tooLong }
-      return tags
+      return tags + (reason.map { [["content-warning", $0]] } ?? [])
     }
   }
 

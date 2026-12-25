@@ -1,3 +1,4 @@
+import Compose
 import Foundation
 import GRDB
 import NostrKit
@@ -151,20 +152,16 @@ public enum DraftPlace: Hashable, Sendable {
 
 // The composer's drafts, one `account_settings` row per account and place.
 extension GRDBStore {
-  private struct Draft: Codable {
-    let text: String
-  }
-
-  /// Keeps the text as the draft of its place, instead of the one before. An empty text removes it.
-  public func saveDraft(_ text: String, at place: DraftPlace, account: PublicKey) throws {
-    guard !text.isEmpty else { return try removeDraft(at: place, account: account) }
-    try saveAccountSettings(try JSONEncoder().encode(Draft(text: text)), name: place.settingsName, account: account)
+  /// Keeps the draft of its place, instead of the one before. One without a text and a content warning removes it.
+  public func saveDraft(_ draft: PostDraft, at place: DraftPlace, account: PublicKey) throws {
+    guard !draft.isEmpty else { return try removeDraft(at: place, account: account) }
+    try saveAccountSettings(try JSONEncoder().encode(draft), name: place.settingsName, account: account)
   }
 
   /// The draft of the place, or nil without one.
-  public func draft(at place: DraftPlace, account: PublicKey) throws -> String? {
+  public func draft(at place: DraftPlace, account: PublicKey) throws -> PostDraft? {
     try accountSettings(name: place.settingsName, account: account)
-      .map { try JSONDecoder().decode(Draft.self, from: $0).text }
+      .map { try JSONDecoder().decode(PostDraft.self, from: $0) }
   }
 
   /// How many drafts are kept, whatever their places.

@@ -100,6 +100,7 @@ what a good Japanese iPhone app would say there. If a sentence sounds translated
 | person, people | ユーザ, 人 | 「ユーザ」 in headings and labels, 「人」 in sentences |
 | custom emoji | カスタム絵文字 | |
 | hashtag | ハッシュタグ | |
+| mention (a person in a post) | メンション | the tab "Mentions" is 通知 |
 | settings | 設定 | |
 | storage, data use | ストレージ, 通信量 | |
 | Undo, Cancel, Done, Save, Edit, Copy, Share, Open | 取り消す, キャンセル, 完了, 保存, 編集, コピー, 共有, 開く | as in iOS |

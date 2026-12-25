@@ -1,4 +1,5 @@
 import AccountKeys
+import Compose
 import DirectMessages
 import NostrCrypto
 import NostrKit
@@ -281,8 +282,8 @@ struct AccountListEntry: Identifiable, Hashable, Sendable {
 
 /// Where a text that was not posted stays, one per place and account.
 protocol ComposerDrafts: Sendable {
-  func saveDraft(_ text: String, at place: DraftPlace, account: PublicKey) throws
-  func draft(at place: DraftPlace, account: PublicKey) throws -> String?
+  func saveDraft(_ draft: PostDraft, at place: DraftPlace, account: PublicKey) throws
+  func draft(at place: DraftPlace, account: PublicKey) throws -> PostDraft?
   func removeDraft(at place: DraftPlace, account: PublicKey) throws
 }
 

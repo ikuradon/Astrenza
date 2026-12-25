@@ -68,6 +68,15 @@ public actor SearchFeed {
     }.prefix(Self.peopleLimit).map(\.person)
   }
 
+  /// These, in their order, without those whose profile is not stored.
+  func people(_ people: [PublicKey], follows: Set<PublicKey>) throws -> [SearchPerson] {
+    dispatchPrecondition(condition: .notOnQueue(.main))
+    let known = try known()
+    return people.compactMap { key in
+      known[key].map { SearchPerson(id: key, profile: $0.profile, isFollowed: follows.contains(key)) }
+    }
+  }
+
   private func known() throws -> [PublicKey: Known] {
     if let people { return people }
     var read: [PublicKey: Known] = [:]

@@ -558,8 +558,8 @@ The first thing after the first release. An account opened with an npub stays re
   and the user's timelines, always at the same place, in the glass and the size of the buttons at the top. Messages have
   it too, for a new message. On a read-only account it says what is missing and leads to Settings.
 - A draft is kept when the composer closes, when the app leaves the screen, and at every pause in the writing, so a crash
-  loses little. A post that failed leaves the composer open with its text and the reason. A private key in the text is
-  left out of the draft.
+  loses little. A post that failed leaves the composer open with its text and the reason. A private key in the text or in
+  the reason of a warning is left out of the draft.
 - Home goes on behind the composer: one that followed the newest post still does, and shows the new post at once.
 - A reply shows up to five lines of the post it answers, or its content warning, and the name of its author.
 - A quote ends with the quoted post's `nostr:` address on a line of its own, where other apps look for it, and tells its
@@ -574,9 +574,11 @@ The first thing after the first release. An account opened with an npub stays re
 - A swipe that would repost asks, as the button does. A short swipe does nothing, and the sign beside the row shows what
   lifting the finger will do. In lists only, not in a post's detail; on a pushed screen a swipe to the right goes back.
 - "Repost" in the long press's menu does not ask again: the menu was the question.
-- Hashtags and mentions in a text get their tags, a mention tells the person. A text that holds a private key is refused.
-- A text is posted as written, up to 16,384 bytes (about 5,400 Japanese characters) and 500 links, mentions and
-  hashtags; a longer one is refused and stays in the composer.
+- Hashtags and mentions in a text get their tags, a mention tells the person. A text or a warning that holds a private key
+  is refused.
+- A text is posted as written, with the addresses of picked people in place of their names ("The composer"), up to
+  16,384 bytes (about 5,400 Japanese characters) and 500 links, mentions and hashtags; a longer one is refused and stays
+  in the composer.
 - A reply tells the answered post's author, the people its text names and, up to 50 people in all, those the answered
   post named. A post its author marked as protected (NIP-70) cannot be reposted.
 - The heart sends "+", and is filled by a red heart from another app too. A custom emoji is sent with its picture and the
@@ -587,6 +589,44 @@ The first thing after the first release. An account opened with an npub stays re
   a relay Home reads from after asking once, and any other relay never, without a question. The answer is kept, a no as
   well: posts that relay shows only after AUTH are then read from other relays, or their authors are listed in Settings.
   The question is a banner at the bottom of Home, one relay at a time, and waits as long as it takes.
+
+### The composer
+
+- **A row of tools stands on the keyboard**: pictures, a content warning, a mention, a hashtag, and at its end how many
+  characters there are. A sign goes in where the cursor is, with a space before it where it needs one.
+- **A content warning covers the post** until its reader wants to see it (NIP-36). Its button opens a line above the text
+  for the reason, which may stay empty. A second tap takes the warning away.
+- **While a name or a hashtag is written, what fits it takes the row's place**: people, the followed ones first, or the
+  hashtags the account used itself, the last ones first. A tap puts it in. Right after the sign they are the people the
+  account wrote to last and the hashtags it used last.
+- **All of that comes from this device.** No relay is asked for a name or a hashtag that is being written.
+- **A picked person stands in the text as "@name"**, and is posted as their address (`nostr:nprofile…`). They are told.
+- **"Mention" in a profile's menu** opens the composer with that person.
+- **The app changes the text only at a tap**, and that can be undone like something typed. While the keyboard converts
+  Japanese, the text is the keyboard's.
+
+**Chosen here:**
+
+- A name that is typed without picking somebody stays plain text, and nobody is told.
+- A picked person counts for as long as their "@name" is in the text, and not where it goes on into a longer word: "@ali"
+  is not in "@alice". Japanese goes on right after a name, as in "@花子さん". When two picked names fit, the longer one
+  counts.
+- In one draft a name stays the person's it was picked for first, also after it was deleted and typed again. Another
+  person of that name gets a piece of their key beside it. Readers never see that: their apps show the name they know.
+- The text has one colour while it is written. Colouring names would touch it at every key.
+- The number counts characters and says nothing of an end. From about 1,500 bytes before it (500 Japanese characters) it
+  says how many are left, and then how many are too many. The limit is in bytes and holds the addresses of people,
+  pictures and a quoted post too, so that number is about right and not exact.
+- A name in katakana is found by its hiragana, before it is converted. One in kanji is found once it is converted. A name
+  with spaces is found by one of its words.
+- People come from the profiles on this device, by name and by NIP-05 address, twenty at most. The account's last 500
+  posts say whom it wrote to and which hashtags it used. Their pictures load as in every other list of people.
+- The warning and its reason are kept with the draft. A warning without a reason is not kept when there is neither text
+  nor picture. Emptying the text does not take it off a picture.
+- "Mention" goes on with the draft of a new post when there is one: the person comes at its end. Closing the composer
+  without writing more leaves that draft as it was.
+- At the largest text sizes the row stays as low as it is, so that there is room to write. A long press on a tool shows
+  it large.
 
 ### How a post went out
 
@@ -629,9 +669,9 @@ The first thing after the first release. An account opened with an npub stays re
 
 ### Pictures in a post
 
-- The composer has a button for pictures, in a new post, a reply and a quote. It opens the system's photo picker, which
-  needs no permission; a post takes up to four. They show as thumbnails under the text, each with a button to remove it
-  and one to describe it for people who cannot see it.
+- The composer's row of tools has a button for pictures, in a new post, a reply and a quote. It opens the system's photo
+  picker, which needs no permission; a post takes up to four. They show as thumbnails under the text, each with a button
+  to remove it and one to describe it for people who cannot see it.
 - **Nothing is uploaded before Post is tapped.** Then the pictures go to a server, their addresses below the text, and
   the post to the relays. The post shows them like any other post with pictures.
 - The post says how large each picture is and brings it blurred (a blurhash, NIP-92), so that other people's apps have

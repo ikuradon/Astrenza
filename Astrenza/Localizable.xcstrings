@@ -11371,6 +11371,90 @@
         }
       },
       "comment" : "Data use of a relay: how many events were new, and which part of all, as in 1,107 (9%)"
+    },
+    "%lld characters" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld character"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld characters"
+                }
+              }
+            }
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld文字"
+          }
+        }
+      },
+      "comment" : "VoiceOver: how long the post being written is"
+    },
+    "%lld left" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "残り%lld文字"
+          }
+        }
+      },
+      "comment" : "Beside the tools of the composer, near the end of what fits: characters that can still be written"
+    },
+    "%lld too many" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld文字オーバー"
+          }
+        }
+      },
+      "comment" : "Beside the tools of the composer: characters beyond what fits into a post"
+    },
+    "Mention" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "メンション"
+          }
+        }
+      },
+      "comment" : "A button in the composer that begins a name, and one in the menu of a profile that opens the composer with that person"
+    },
+    "Reason for the warning" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "閲覧注意の理由"
+          }
+        }
+      },
+      "comment" : "VoiceOver: the line over a post being written that has a content warning"
+    },
+    "Reason (optional)" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "理由（任意）"
+          }
+        }
+      },
+      "comment" : "In the line over a post being written that has a content warning, until something is written there"
     }
   },
   "version" : "1.0"

@@ -184,12 +184,16 @@ final class ComposerPictures {
 
   // MARK: - The upload
 
-  /// The pictures of the post with `text`, uploaded where they were not yet. Nil: the user stopped it, or has to name a
-  /// server first.
-  func upload(for text: String) async throws(WriteProblem) -> [UploadedPicture]? {
+  /// The pictures of the post with `text` and `warning`, uploaded where they were not yet. Nil: the user stopped it, or
+  /// has to name a server first.
+  func upload(for text: String, warning: String?) async throws(WriteProblem) -> [UploadedPicture]? {
     guard !items.isEmpty else { return [] }
     let task = Task { () -> Result<[UploadedPicture]?, WriteProblem> in
-      do throws(WriteProblem) { return .success(try await uploadAll(for: text)) } catch { return .failure(error) }
+      do throws(WriteProblem) {
+        return .success(try await uploadAll(for: text, warning: warning))
+      } catch {
+        return .failure(error)
+      }
     }
     (uploads, isUploading) = (task, true)
     let result = await task.value
@@ -200,12 +204,12 @@ final class ComposerPictures {
 
   func stopUpload() { uploads?.cancel() }
 
-  private func uploadAll(for text: String) async throws(WriteProblem) -> [UploadedPicture]? {
+  private func uploadAll(for text: String, warning: String?) async throws(WriteProblem) -> [UploadedPicture]? {
     // Refused before anything of it is on a server. The addresses are not known yet: these are as long as usual.
     let expected = items.map {
       $0.uploaded(at: $0.upload?.url ?? "https://pictures.example.com/\($0.sha256)/\($0.sha256).jpeg")
     }
-    try await writer.check(text, pictures: expected, at: place)
+    try await writer.check(text, pictures: expected, warning: warning, at: place)
     guard let server = try await serverForPost() else { return nil }
     var uploaded: [UploadedPicture] = []
     for (index, picture) in items.enumerated() {

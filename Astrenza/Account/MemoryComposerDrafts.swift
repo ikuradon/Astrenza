@@ -1,4 +1,5 @@
 #if DEBUG
+  import Compose
   import Foundation
   import NostrKit
   import Store
@@ -7,13 +8,13 @@
 
   /// Drafts in memory, for the fixture accounts and the tests.
   final class MemoryComposerDrafts: ComposerDrafts {
-    private let texts = Mutex<[PublicKey: [DraftPlace: String]]>([:])
+    private let texts = Mutex<[PublicKey: [DraftPlace: PostDraft]]>([:])
 
-    func saveDraft(_ text: String, at place: DraftPlace, account: PublicKey) {
-      texts.withLock { $0[account, default: [:]][place] = text.isEmpty ? nil : text }
+    func saveDraft(_ draft: PostDraft, at place: DraftPlace, account: PublicKey) {
+      texts.withLock { $0[account, default: [:]][place] = draft.isEmpty ? nil : draft }
     }
 
-    func draft(at place: DraftPlace, account: PublicKey) -> String? { texts.withLock { $0[account]?[place] } }
+    func draft(at place: DraftPlace, account: PublicKey) -> PostDraft? { texts.withLock { $0[account]?[place] } }
 
     func removeDraft(at place: DraftPlace, account: PublicKey) { texts.withLock { $0[account]?[place] = nil } }
 

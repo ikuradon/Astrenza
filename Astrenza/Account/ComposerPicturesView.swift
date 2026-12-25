@@ -101,71 +101,34 @@ private struct ComposerPictureTile: View {
   private var width: CGFloat { height * min(1.6, max(0.8, CGFloat(picture.width) / CGFloat(max(1, picture.height)))) }
 }
 
-/// Under the text: the button that adds pictures, and where they will go.
-struct ComposerPictureBar: View {
+/// Over the tools: where the pictures will go. Without pictures there is nothing to say.
+struct ComposerPictureStatus: View {
   let model: ComposerModel
-  @State private var picked: [PhotosPickerItem] = []
 
   var body: some View {
     @Bindable var pictures = model.pictures
-    HStack(spacing: 8) {
-      picker
-        .labelStyle(.iconOnly)
-        .font(.title3)
-        .frame(minWidth: 44, minHeight: 44)
-        .contentShape(.rect)
-        .disabled(model.isPosting || pictures.adding > 0 || pictures.room == 0)
-        .accessibilityShowsLargeContentViewer()
-        .accessibilityIdentifier("composer.addPictures")
-        .padding(.leading, -10)
-      status
-        .font(.footnote)
-        .foregroundStyle(.secondary)
-      Spacer(minLength: 0)
-    }
-    // As the system's own bars: a larger one would take the room to write.
-    .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
-    .onChange(of: picked) { _, items in
-      guard !items.isEmpty else { return }
-      picked = []
-      Task { await model.addPictures(items.map { item in { await item.prepared() } }) }
-    }
-    // However the question closed: it may have found the account's own list.
-    .onChange(of: pictures.isAskingForServer) { _, isAsking in
-      if !isAsking { Task { await pictures.readServer() } }
-    }
-    .sheet(isPresented: $pictures.isAskingForServer) {
-      NavigationStack {
-        PictureServerView(writer: model.writer) { pictures.isAskingForServer = false }
-          .toolbar {
-            ToolbarItem(placement: .cancellationAction) {
-              Button("Cancel", role: .cancel) { pictures.isAskingForServer = false }
+    // The container stays while what it says comes and goes, and the sheet with it.
+    HStack(spacing: 0) { status }
+      .font(.footnote)
+      .foregroundStyle(.secondary)
+      .frame(maxWidth: .infinity, alignment: .leading)
+      .padding(.bottom, pictures.items.isEmpty ? 0 : 6)
+      // As the system's own bars: a larger one would take the room to write.
+      .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+      // However the question closed: it may have found the account's own list.
+      .onChange(of: pictures.isAskingForServer) { _, isAsking in
+        if !isAsking { Task { await pictures.readServer() } }
+      }
+      .sheet(isPresented: $pictures.isAskingForServer) {
+        NavigationStack {
+          PictureServerView(writer: model.writer) { pictures.isAskingForServer = false }
+            .toolbar {
+              ToolbarItem(placement: .cancellationAction) {
+                Button("Cancel", role: .cancel) { pictures.isAskingForServer = false }
+              }
             }
-          }
-      }
-    }
-  }
-
-  @ViewBuilder private var picker: some View {
-    #if DEBUG
-      if FixturePictures.replacesPicker {
-        Button("Add pictures", systemImage: "photo.on.rectangle") {
-          Task { await model.addPictures([FixturePictures.next()]) }
         }
-      } else {
-        systemPicker
       }
-    #else
-      systemPicker
-    #endif
-  }
-
-  private var systemPicker: some View {
-    // As it is stored: it is drawn again here anyway.
-    PhotosPicker(
-      selection: $picked, maxSelectionCount: max(1, model.pictures.room), selectionBehavior: .ordered,
-      matching: .images, preferredItemEncoding: .current
-    ) { Label("Add pictures", systemImage: "photo.on.rectangle") }
   }
 
   @ViewBuilder private var status: some View {
@@ -256,7 +219,7 @@ private struct PickedPicture: Transferable {
 }
 
 extension PhotosPickerItem {
-  fileprivate func prepared() async -> Result<PreparedPicture, PictureProblem> {
+  func prepared() async -> Result<PreparedPicture, PictureProblem> {
     let picked = try? await loadTransferable(type: PickedPicture.self)
     return picked?.result ?? .failure(.unreadable)
   }

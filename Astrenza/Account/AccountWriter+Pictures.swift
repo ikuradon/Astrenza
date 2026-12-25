@@ -79,7 +79,9 @@ extension AccountWriter {
   }
 
   /// Refuses what `post`, `reply` or `quote` would refuse, while nothing of it is on a server.
-  func check(_ text: String, pictures: [UploadedPicture], at place: DraftPlace) async throws(WriteProblem) {
+  func check(
+    _ text: String, pictures: [UploadedPicture], warning: String?, at place: DraftPlace
+  ) async throws(WriteProblem) {
     guard canWrite else { throw .readOnly }
     guard let sync else { throw .notReady }
     guard await !sync.writeRelays().isEmpty else { throw .noWriteRelays }
@@ -91,10 +93,12 @@ extension AccountWriter {
     do throws(ComposeRefusal) {
       switch (place, subject) {
       case (.reply, let subject?):
-        _ = try EventDraft.reply(text, pictures: pictures, to: subject, seenOn: hint, by: account, createdAt: 0)
+        _ = try EventDraft.reply(
+          text, pictures: pictures, warning: warning, to: subject, seenOn: hint, by: account, createdAt: 0)
       case (.quote, let subject?):
-        _ = try EventDraft.quote(text, pictures: pictures, of: subject, seenOn: hint, by: account, createdAt: 0)
-      default: _ = try EventDraft.note(text, pictures: pictures, createdAt: 0)
+        _ = try EventDraft.quote(
+          text, pictures: pictures, warning: warning, of: subject, seenOn: hint, by: account, createdAt: 0)
+      default: _ = try EventDraft.note(text, pictures: pictures, warning: warning, createdAt: 0)
       }
     } catch {
       throw .refused(error)

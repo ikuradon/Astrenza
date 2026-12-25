@@ -1,3 +1,5 @@
+import Compose
+import Foundation
 import GRDB
 import NostrKit
 import NostrTestSupport
@@ -56,5 +58,20 @@ struct OutboxStoreTests {
     try store.saveDraft("", at: .newPost, account: account)
     #expect(try store.draft(at: reply, account: account) == nil)
     #expect(try store.draft(at: .newPost, account: account) == nil, "an empty text is no draft")
+  }
+
+  /// What the text does not say is kept with it: whom its names stand for, and that it is covered.
+  @Test func aDraftKeepsItsPeopleAndItsWarning() throws {
+    let store = try GRDBStore()
+    let account = Self.account.publicKey
+    var draft = PostDraft("@Somebody", contentWarning: "")
+    _ = draft.mention(account, named: "Somebody", shortKey: "npub1")
+    try store.saveDraft(draft, at: .newPost, account: account)
+    #expect(try store.draft(at: .newPost, account: account) == draft)
+    #expect(try store.draftCount(account: account) == 1)
+    // As the app wrote one before.
+    try store.saveAccountSettings(
+      Data(#"{"text":"older"}"#.utf8), name: DraftPlace.newPost.settingsName, account: account)
+    #expect(try store.draft(at: .newPost, account: account) == "older")
   }
 }

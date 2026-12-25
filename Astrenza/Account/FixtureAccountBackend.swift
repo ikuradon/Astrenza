@@ -43,6 +43,7 @@ import TimelineSources
   /// In `account-reactions` and `account-writer-reactions` people reacted to a post (`FixtureReactions`).
   /// In `account-writer-rows` another one that signs is beside it, and the newest posts are of every sort
   /// (`FixtureTimeline.rows`).
+  /// In `account-writer-composer` the composer has people and hashtags to suggest (`FixtureTimeline.composing`).
   /// In `account-pictures` its newest posts have pictures that never load, in `account-pictures-mobile` on mobile data.
   /// `FixtureMediaMode` lists the ones with a preview server; in the others there is none to reach.
   /// In `account-videos` they have videos (`FixtureVideos`), in `account-videos-mobile` on mobile data and with the
@@ -171,6 +172,9 @@ import TimelineSources
         try? backend.keys.save(FixtureSigner.own, for: second)
         backend.accounts.append(second)
         backend.store(for: second).add(FixtureTimeline.secondWriter)
+      }
+      if mode == "account-writer-composer" {
+        backend.store(for: FixtureData.writerKey.publicKey).add(FixtureTimeline.composing)
       }
       if mode.hasPrefix("account-pictures") {
         backend.store(for: FixtureData.account).add(FixtureTimeline.waitingPictures)

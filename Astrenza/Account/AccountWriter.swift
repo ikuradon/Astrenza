@@ -1,5 +1,4 @@
 import Compose
-import ContentParser
 import Foundation
 import NostrCrypto
 import NostrKit
@@ -119,54 +118,6 @@ final class AccountWriter {
     let shown = outbox.filter { $0.value.status == .failed && $0.value.kind != GiftWrap.kind && !$0.value.isBroadcast }
     if shown != unsent { unsent = shown }
     deliveries.follow(outbox, delivered)
-  }
-
-  // MARK: - Texts
-
-  /// Opens the composer, or says why the account cannot write.
-  func compose(at place: DraftPlace) {
-    guard canWrite else {
-      problem = .readOnly
-      return
-    }
-    composing = ComposerRequest(place: place)
-  }
-
-  func post(_ text: String, pictures: [UploadedPicture] = []) async throws(WriteProblem) {
-    try await taps.carryOut { () async throws(WriteProblem) in
-      try await publish { createdAt throws(ComposeRefusal) in
-        try .note(text, pictures: pictures, createdAt: createdAt)
-      }
-    }
-  }
-
-  func reply(_ text: String, pictures: [UploadedPicture] = [], to post: EventID) async throws(WriteProblem) {
-    try await taps.carryOut { () async throws(WriteProblem) in
-      let parent = try await stored(post)
-      let hint = await relayHint(for: parent.pubkey)
-      try await publish { [account] createdAt throws(ComposeRefusal) in
-        try .reply(text, pictures: pictures, to: parent, seenOn: hint, by: account, createdAt: createdAt)
-      }
-    }
-  }
-
-  func quote(_ text: String, pictures: [UploadedPicture] = [], of post: EventID) async throws(WriteProblem) {
-    try await taps.carryOut { () async throws(WriteProblem) in
-      let quoted = try await stored(post)
-      let hint = await relayHint(for: quoted.pubkey)
-      try await publish { [account] createdAt throws(ComposeRefusal) in
-        try .quote(text, pictures: pictures, of: quoted, seenOn: hint, by: account, createdAt: createdAt)
-      }
-    }
-  }
-
-  func draft(at place: DraftPlace) -> String {
-    (try? backend.drafts(for: account).draft(at: place, account: account)) ?? ""
-  }
-
-  /// An empty text removes the draft. Private keys are left out of it: they never go into the store.
-  func saveDraft(_ text: String, at place: DraftPlace) {
-    try? backend.drafts(for: account).saveDraft(DraftTags.withoutPrivateKeys(text), at: place, account: account)
   }
 
   // MARK: - Taps on a post
@@ -384,12 +335,6 @@ private struct PostTap: Hashable {
 struct NotSent: Identifiable, Hashable {
   let id: EventID
   let item: OutboxItem
-}
-
-/// What the composer writes: a new post, a reply to one, or a quote of one.
-struct ComposerRequest: Identifiable, Hashable {
-  let place: DraftPlace
-  var id: DraftPlace { place }
 }
 
 extension EnvironmentValues {

@@ -50,6 +50,19 @@ struct NoteDraftTests {
     }
   }
 
+  /// NIP-36. The reason may be left out, and is refused like the text when it holds a key.
+  @Test func aContentWarningGoesWithEveryPost() throws {
+    let key = "nsec1vl029mgpspedva04g90vltkh6fvh240zqtv9k0t9af8935ke9laqsnlfe5"
+    let warning: NostrKit.Tag = ["content-warning", "the end of a story"]
+    #expect(try EventDraft.note("x", warning: " the end\nof a story", createdAt: now).tags == [warning])
+    #expect(try EventDraft.note("x", warning: "", createdAt: now).tags == [["content-warning", ""]])
+    let reply = try EventDraft.reply("x", warning: warning.value, to: note(alice), by: me.publicKey, createdAt: now)
+    let quote = try EventDraft.quote("x", warning: warning.value, of: note(alice), by: me.publicKey, createdAt: now)
+    #expect(signed(reply).contentWarning?.reason == warning.value)
+    #expect(signed(quote).contentWarning?.reason == warning.value)
+    #expect(throws: ComposeRefusal.containsPrivateKey) { try EventDraft.note("x", warning: key, createdAt: now) }
+  }
+
   /// Past what is parsed a mention would tell nobody, silently.
   @Test func aTextLongerThanWhatIsParsedIsRefused() throws {
     let longest = String(repeating: "a", count: 16_384)

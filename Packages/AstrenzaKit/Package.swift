@@ -53,8 +53,7 @@ var dependencies: [Package.Dependency] = [
   .package(url: "https://github.com/apple/swift-crypto.git", .upToNextMajor(from: "5.2.0")),
 ]
 
-// The world scenarios run against the in-memory store everywhere and, on macOS, also against the GRDB store (the Store
-// block below).
+// The world scenarios run against the in-memory store everywhere and, on macOS, also against the GRDB store below.
 var relayWorldTestDependencies: [Target.Dependency] = [
   "RelayWorld", "AstrenzaCore", "NostrKit", "RelayCore", "StoreCore", "SyncCore", "FakeRelay", "NostrTestSupport",
 ]
@@ -237,13 +236,14 @@ var targets: [Target] = [
     .target(
       name: "Store",
       dependencies: [
-        "AstrenzaCore", "NostrKit", "NostrCrypto", "RelayCore", "StoreCore",
+        "AstrenzaCore", "Compose", "NostrKit", "NostrCrypto", "RelayCore", "StoreCore",
         .product(name: "GRDB", package: "GRDB.swift"),
       ]),
     .testTarget(
       name: "StoreTests",
       dependencies: [
-        "Store", "StoreCore", "StoreConformance", "AstrenzaCore", "NostrKit", "RelayCore", "NostrTestSupport",
+        "Store", "StoreCore", "StoreConformance", "AstrenzaCore", "Compose", "NostrKit", "RelayCore",
+        "NostrTestSupport",
       ]),
   ]
 #endif
