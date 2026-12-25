@@ -104,6 +104,7 @@ what a good Japanese iPhone app would say there. If a sentence sounds translated
 | hashtag | ハッシュタグ | |
 | mention (a person in a post) | メンション | the tab "Mentions" is 通知 |
 | settings | 設定 | |
+| Private key or signer, Reading and data, Mutes and spam (pages of the settings) | 秘密鍵・署名アプリ, 読み込みと通信, ミュートとスパム | a text that sends somebody there names the page in 「」 |
 | storage, data use | ストレージ, 通信量 | |
 | Undo, Cancel, Done, Save, Edit, Copy, Share, Open | 取り消す, キャンセル, 完了, 保存, 編集, コピー, 共有, 開く | as in iOS |
 

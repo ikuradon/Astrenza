@@ -2,21 +2,19 @@ import HomeTimeline
 import SwiftUI
 import Sync
 
-/// What leaves the lists or becomes one line: the mutes, and how strongly what looks like spam folds (docs/spec.md,
-/// "Search and hashtags").
+/// How strongly what looks like spam folds (docs/spec.md, "Search and hashtags"). It counts at once.
 struct FoldingSection: View {
-  @Bindable var model: SettingsModel
+  let model: SettingsModel
 
   var body: some View {
     Section {
-      NavigationLink("Mutes") { MutesView(writer: model.session.writer) }
-        .accessibilityIdentifier("settings.mutes")
-      Picker("Fold what looks like spam", selection: $model.draft.spamFolding) {
+      Picker("Fold what looks like spam", selection: folding) {
         Text("Off").tag(SyncSettings.SpamFolding.off)
         Text("Standard").tag(SyncSettings.SpamFolding.standard)
         Text("Strong").tag(SyncSettings.SpamFolding.strong)
       }
       .accessibilityIdentifier("settings.spamFolding")
+      if let error = model.foldingError { Text(error).foregroundStyle(.red) }
     } footer: {
       Text(
         """
@@ -26,5 +24,9 @@ struct FoldingSection: View {
         hours. Lists take a change over at their next refresh.
         """)
     }
+  }
+
+  private var folding: Binding<SyncSettings.SpamFolding> {
+    Binding(get: { model.session.settings.spamFolding }, set: { chosen in Task { await model.fold(chosen) } })
   }
 }

@@ -8,6 +8,9 @@ import SwiftUI
 /// one change.
 struct OwnRelaysView: View {
   let model: OwnRelaysModel
+  /// The row that leads here says that a change is not saved. Without one, going back would look like saving, and Save and
+  /// Revert are the two ways out.
+  var keepsChanges = false
 
   var body: some View {
     Form {
@@ -24,8 +27,7 @@ struct OwnRelaysView: View {
     .disabled(model.isSaving)
     .navigationTitle(model.list == .posts ? "Your relays" : "Message relays")
     .navigationBarTitleDisplayMode(.inline)
-    // Going back would look like saving: Save and Revert are the two ways out of a change.
-    .navigationBarBackButtonHidden(model.isEdited)
+    .navigationBarBackButtonHidden(model.isEdited && !keepsChanges)
     .toolbar { if model.writer.canWrite { buttons } }
     .task { await model.open() }
     .signerBanner(model.writer.remote)
@@ -71,8 +73,8 @@ struct OwnRelaysView: View {
         if model.list == .posts, model.writer.canWrite, model.isOpen, model.shown.isEmpty {
           Text(
             """
-            No relay list of this account was found. A first one is saved only when every bootstrap relay in \
-            Settings answers that there is none.
+            No relay list of this account was found. A first one is saved only when every bootstrap relay answers that \
+            there is none. They are listed in Settings, under Reading and data.
             """)
         }
       }
@@ -81,8 +83,8 @@ struct OwnRelaysView: View {
 
   @ToolbarContentBuilder private var buttons: some ToolbarContent {
     if model.isEdited {
-      ToolbarItem(placement: .cancellationAction) {
-        Button("Revert") { model.revert() }
+      ToolbarItem(placement: .topBarTrailing) {
+        RevertButton { model.revert() }
           .disabled(model.isSaving)
           .accessibilityIdentifier("relays.revert")
       }

@@ -64,10 +64,7 @@ final class ComposerPicturesUITests: XCTestCase {
     XCTAssertTrue(app.buttons["Green hills under a blue sky"].waitForExistence(timeout: 5))
     attach(app, "pictures-posted")
 
-    app.openSettings()
-    let server = app.buttons["settings.pictureServer"]
-    for _ in 0..<6 where !server.isHittable { app.swipeUp() }
-    server.tap()
+    app.openSettings("pictureServer")
     XCTAssertTrue(address.waitForExistence(timeout: 5))
     XCTAssertEqual(address.value as? String, "pictures.example.com")
     attach(app, "pictures-settings")

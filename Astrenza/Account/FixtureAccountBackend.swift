@@ -69,8 +69,7 @@ import TimelineSources
       didSet { if let currentAccount, !accounts.contains(currentAccount) { accounts.append(currentAccount) } }
     }
     private(set) var accounts: [PublicKey] = []
-    var tabOrder: [String] = []
-    var absoluteTimes = false
+    let preferences: any PreferenceStore = MemoryPreferences()
     let keys: any AccountKeyStore = InMemoryAccountKeyStore()
     let connections: any SignerConnectionStore = InMemorySignerConnectionStore()
     private let signer = FixtureSigner()
@@ -253,6 +252,10 @@ import TimelineSources
       userTimelines.removeAll(of: account)
       marks.removeAll(of: account)
       pictures.removeAll(of: account)
+    }
+
+    func reorder(_ accounts: [PublicKey]) {
+      if accounts.hasTheSame(as: self.accounts) { self.accounts = accounts }
     }
 
     func resolve(_ entry: String) async throws(AccountEntry.Failure) -> PublicKey {

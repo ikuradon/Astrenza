@@ -1,0 +1,104 @@
+import NostrKit
+import SwiftUI
+
+/// A page of the settings (docs/spec.md, "Settings"), as the stack of their sheet holds it.
+enum SettingsPage: Hashable {
+  case unsent
+  /// Of any account on this device. The pages below it are there for the one shown.
+  case account(PublicKey)
+  case signing
+  case ownRelays
+  case messageRelays
+  case reading
+  case mutes
+  case timelines
+  case mediaServer
+  case pictureServer
+  case zaps
+  // For the whole app.
+  case display
+  case tabs
+  case appIcon
+  case writing
+  case storage
+  case dataUse
+  case advanced
+  case diagnostics
+  case about
+  case licences
+
+  /// Of the row that leads to it.
+  var identifier: String { if case .account = self { "settings.account" } else { "settings.\(self)" } }
+
+  /// The pages on the way to it, itself last: Back leads through them.
+  func path(on account: PublicKey) -> [SettingsPage] {
+    switch self {
+    case .signing, .ownRelays, .messageRelays, .reading, .mutes, .timelines, .mediaServer, .pictureServer, .zaps:
+      [.account(account), self]
+    case .diagnostics: [.advanced, self]
+    case .licences: [.about, self]
+    case .unsent, .account, .display, .tabs, .appIcon, .writing, .storage, .dataUse, .advanced, .about: [self]
+    }
+  }
+}
+
+extension AccountTabsModel {
+  /// Opens the settings, at one of their pages when something there is meant.
+  func showSettings(_ page: SettingsPage? = nil) {
+    settingsPath = page?.path(on: session.account) ?? []
+    isShowingSettings = true
+  }
+}
+
+/// The page itself.
+struct SettingsPageView: View {
+  let page: SettingsPage
+  let app: AppModel
+  let tabs: AccountTabsModel
+
+  private var model: SettingsModel { tabs.settings }
+  private var writer: AccountWriter { model.session.writer }
+
+  var body: some View {
+    content.signerBanner(hasSignerBanner ? nil : writer.remote)
+  }
+
+  @ViewBuilder private var content: some View {
+    switch page {
+    case .unsent: NotSentView(writer: writer, owner: app.accounts.count > 1 ? app.title(of: writer.account) : nil)
+    case .account(let account): AccountSettingsView(account: account, app: app, tabs: tabs)
+    case .signing: SigningSettingsView(model: model.privateKey)
+    case .ownRelays: OwnRelaysView(model: model.ownRelays, keepsChanges: true)
+    case .messageRelays: OwnRelaysView(model: model.messageRelays, keepsChanges: true)
+    case .reading: ReadingSettingsView(model: model)
+    case .mutes: MutesView(writer: writer, folding: model)
+    case .timelines: TimelinesPage(timelines: tabs.timelines, people: tabs.messages.people)
+    case .mediaServer: MediaServerView(model: model.session.mediaServer)
+    case .pictureServer: PictureServerView(writer: writer)
+    case .zaps: ZapSettingsView(writer: writer)
+    case .display: DisplaySettingsView(preferences: app.preferences)
+    case .tabs: TabOrderView(preferences: app.preferences)
+    case .appIcon: AppIconView()
+    case .writing: WritingSettingsView(preferences: app.preferences)
+    case .storage: StorageView(app: app, model: app.storage)
+    case .dataUse: DataUseView(model: app.dataUse)
+    case .advanced: AdvancedSettingsView()
+    case .diagnostics: DiagnosticsView(session: model.session)
+    case .about: AboutView()
+    case .licences: LicencesView()
+    }
+  }
+
+  /// These stand elsewhere too and bring their own.
+  private var hasSignerBanner: Bool {
+    switch page {
+    case .ownRelays, .messageRelays, .mediaServer: true
+    default: false
+    }
+  }
+}
+
+extension AppModel {
+  /// What the lists of accounts call it.
+  func title(of account: PublicKey) -> String { accounts.first { $0.account == account }?.title ?? "" }
+}

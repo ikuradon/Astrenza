@@ -51,7 +51,7 @@ struct ProfileView: View {
           if writer.account != author {
             menu(of: author, writer)
           } else if let showSettings {
-            Button("Settings", systemImage: "gearshape", action: showSettings.handler)
+            Button("Settings", systemImage: "gearshape") { showSettings.handler(nil) }
               .accessibilityIdentifier("profile.settings")
           }
         }

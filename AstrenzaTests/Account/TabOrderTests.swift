@@ -1,4 +1,5 @@
 import Foundation
+import SwiftUI
 import Testing
 
 @testable import Astrenza
@@ -20,12 +21,12 @@ struct TabOrderTests {
   @Test func theOrderIsKept() throws {
     let files = LiveAccountBackendTests()
     defer { files.cleanUp() }
-    let order = TabOrder(backend: try files.backend())
-    order.move(from: [4], to: 0)
-    #expect(order.tabs == [.profile, .home, .mentions, .messages, .search])
-    let next = TabOrder(backend: try files.backend())
-    #expect(next.tabs == order.tabs)
-    next.restoreDefault()
-    #expect(TabOrder(backend: try files.backend()).isDefault)
+    let preferences = AppPreferences(store: try files.backend().preferences)
+    preferences.tabs.move(fromOffsets: [4], toOffset: 0)
+    #expect(preferences.tabs == [.profile, .home, .mentions, .messages, .search])
+    let next = AppPreferences(store: try files.backend().preferences)
+    #expect(next.tabs == preferences.tabs)
+    next.tabs = TabOrder.standard
+    #expect(AppPreferences(store: try files.backend().preferences).tabs == TabOrder.standard)
   }
 }

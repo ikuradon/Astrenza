@@ -58,7 +58,7 @@ struct AccountRecordEditorTests {
     await model.save()
     #expect(model.problem == .newestUnknown(.profile, silent: [Self.silent]) && !model.isSaved && !model.isSaving)
     #expect(model.problem?.message.contains("No answer from relay.example.com.") == true)
-    #expect(model.problem?.message.contains("under Your relays") == true && model.problem?.isForSettings == true)
+    #expect(model.problem?.message.contains("under Your relays") == true && model.problem?.settingsPage == .ownRelays)
     #expect(model.fields[.about] == "mine" && model.canSave)
     #expect(await sync.published.isEmpty)
 

@@ -31,16 +31,6 @@
         }
       }
     },
-    "\"My relays only\" needs a relay list that says where you read, and you have none. You can make one under \"Your relays\"." : {
-      "localizations" : {
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "「自分のリレーだけ」を使うには、読み取り用リレーを含むリレーリストが必要です。設定の「自分のリレー」で作成できます。"
-          }
-        }
-      }
-    },
     "@%@ stays muted" : {
       "localizations" : {
         "ja" : {
@@ -1387,16 +1377,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "許可"
-          }
-        }
-      }
-    },
-    "Allow Astrenza to read and write messages there. If you connected it before Astrenza had messages, disconnect it in Settings and connect it again." : {
-      "localizations" : {
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "署名アプリで、Astrenzaにメッセージの読み書きを許可してください。Astrenzaがメッセージに対応する前に接続した場合は、設定で接続を解除して、もう一度接続してください。"
           }
         }
       }
@@ -3836,16 +3816,6 @@
         }
       }
     },
-    "Messages are encrypted for your private key, and it is not on this device. Add it in Settings, or connect a signer there, to read and write them." : {
-      "localizations" : {
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "メッセージは暗号化されていて、読み書きには秘密鍵が必要です。設定で秘密鍵を追加するか、署名アプリを接続してください。"
-          }
-        }
-      }
-    },
     "Messages come from your message relays. A remote signer and a wallet are met on theirs." : {
       "localizations" : {
         "ja" : {
@@ -4003,16 +3973,6 @@
     "Muted quote" : {
       "extractionState" : "manual",
       "shouldTranslate" : false
-    },
-    "Mutes" : {
-      "localizations" : {
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "ミュート"
-          }
-        }
-      }
     },
     "My relays only" : {
       "localizations" : {
@@ -4365,26 +4325,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "この投稿があるリレーはわかりません。"
-          }
-        }
-      }
-    },
-    "No relay list of this account was found, so there is no relay to send this to. Add one in Settings, under Your relays." : {
-      "localizations" : {
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "このアカウントのリレーリストが見つからないため、送り先のリレーがありません。設定の「自分のリレー」で追加してください。"
-          }
-        }
-      }
-    },
-    "No relay list of this account was found. A first one is saved only when every bootstrap relay in Settings answers that there is none." : {
-      "localizations" : {
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "このアカウントのリレーリストは見つかりませんでした。新しいリレーリストを保存できるのは、設定にあるすべての初期リレーで、リストがないと確認できたときだけです。"
           }
         }
       }
@@ -4893,22 +4833,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "新着はありません"
-          }
-        }
-      }
-    },
-    "Nothing was found there from %lld of the %lld people you follow in the last 30 days. Relay diagnostics lists them." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Nothing was found there from %1$lld of the %2$lld people you follow in the last 30 days. Relay diagnostics lists them."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "フォロー中の%2$lld人のうち%1$lld人は、この30日間の投稿が自分のリレーに見つかりませんでした。誰なのかは「リレーの診断」で確認できます。"
           }
         }
       }
@@ -7249,16 +7173,6 @@
         }
       }
     },
-    "Switch between them with the picture at the top left of Home." : {
-      "localizations" : {
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "ホームの左上にあるアイコンから切り替えられます。"
-          }
-        }
-      }
-    },
     "Sync" : {
       "localizations" : {
         "ja" : {
@@ -8439,16 +8353,6 @@
         }
       }
     },
-    "This account is read-only. Add its private key or connect a signer in Settings to write." : {
-      "localizations" : {
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "このアカウントは閲覧専用です。投稿やリアクションをするには、設定で秘密鍵を追加するか、署名アプリを接続してください。"
-          }
-        }
-      }
-    },
     "This account is read-only. Changing its relays needs its private key or a signer." : {
       "localizations" : {
         "ja" : {
@@ -9081,16 +8985,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "再試行"
-          }
-        }
-      }
-    },
-    "Try again later, or change your relays in Settings, under Your relays, if they are gone." : {
-      "localizations" : {
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "しばらくしてからもう一度試してください。使えなくなったリレーは、設定の「自分のリレー」で変更できます。"
           }
         }
       }
@@ -10059,16 +9953,6 @@
         }
       }
     },
-    "Your signer on this iPhone did not take the request. If Astrenza is no longer on its list, disconnect the signer in Settings and connect it again." : {
-      "localizations" : {
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "このiPhoneの署名アプリが依頼を受け付けませんでした。署名アプリの一覧にAstrenzaがなければ、設定で署名アプリとの接続を解除して、接続し直してください。"
-          }
-        }
-      }
-    },
     "Your signer on this iPhone does not answer" : {
       "localizations" : {
         "ja" : {
@@ -10115,16 +9999,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "署名アプリが拒否しました。"
-          }
-        }
-      }
-    },
-    "Your signer signs for another account now, so what it signed was not used. Connect it again in Settings." : {
-      "localizations" : {
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "署名アプリが別のアカウントで署名したため、その署名は使っていません。設定で接続し直してください。"
           }
         }
       }
@@ -10321,22 +10195,6 @@
         }
       }
     },
-    "Your wallet was asked to pay %@ to %@ and has not said how it ended. Astrenza asks it again, and does not pay a second time. Settings, under Wallet and zaps, say what is known." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Your wallet was asked to pay %1$@ to %2$@ and has not said how it ended. Astrenza asks it again, and does not pay a second time. Settings, under Wallet and zaps, say what is known."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%2$@さんへの%1$@の支払いをウォレットに依頼しましたが、結果がまだ届いていません。Astrenzaは結果だけを確認し、同じ支払いを繰り返すことはありません。今の状況は、設定の「ウォレットとZap」で見られます。"
-          }
-        }
-      }
-    },
     "Your wallet was not found on its relay. Open it and try again. If it stays like this, connect it again." : {
       "localizations" : {
         "ja" : {
@@ -10495,16 +10353,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Zapは公開されます。送った人、受け取った人、金額、コメントは誰でも見られます。"
-          }
-        }
-      }
-    },
-    "Zaps are public: who, whom, how much and the comment. No wallet is connected, so the invoice opens in a wallet app; Settings can connect one." : {
-      "localizations" : {
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Zapは公開されます。送った人、受け取った人、金額、コメントは誰でも見られます。支払いにはウォレットアプリを使います。ウォレットは設定で接続できます。"
           }
         }
       }
@@ -12595,6 +12443,418 @@
           }
         }
       }
+    },
+    "\"My relays only\" needs a relay list that says where you read, and you have none. You can make one under \"Your relays\", on the account's page." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "「自分のリレーだけ」を使うには、読み取り用リレーを含むリレーリストが必要です。アカウントのページの「自分のリレー」で作成できます。"
+          }
+        }
+      }
+    },
+    "About Astrenza" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Astrenzaについて"
+          }
+        }
+      }
+    },
+    "Advanced" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "詳細"
+          }
+        }
+      }
+    },
+    "Allow Astrenza to read and write messages there. If you connected it before Astrenza had messages, disconnect it in Settings, under Private key or signer, and connect it again." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "署名アプリで、Astrenzaにメッセージの読み書きを許可してください。Astrenzaがメッセージに対応する前に接続した場合は、設定の「秘密鍵・署名アプリ」で接続を解除して、もう一度接続してください。"
+          }
+        }
+      }
+    },
+    "Astrenza is open source under the MIT licence. \"Licences\" lists those of the code by others in it." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "AstrenzaはMITライセンスのオープンソースです。「ライセンス」には、Astrenzaに含まれるほかのソフトウェアのライセンスがあります。"
+          }
+        }
+      }
+    },
+    "Display" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "表示"
+          }
+        }
+      }
+    },
+    "Each account has its own settings. Switch between accounts with the picture at the top left of Home." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "設定はアカウントごとに分かれています。アカウントは、ホームの左上にあるアイコンから切り替えられます。"
+          }
+        }
+      }
+    },
+    "Edit" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "編集"
+          }
+        }
+      }
+    },
+    "For the whole app, whichever account is shown." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "どのアカウントでも共通の設定です。"
+          }
+        }
+      }
+    },
+    "General" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "一般"
+          }
+        }
+      }
+    },
+    "Messages are encrypted for your private key, and it is not on this device. Add it in Settings, under Private key or signer, or connect a signer there, to read and write them." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "メッセージは暗号化されていて、読み書きには秘密鍵が必要です。設定の「秘密鍵・署名アプリ」で、秘密鍵を追加するか、署名アプリを接続してください。"
+          }
+        }
+      }
+    },
+    "Muted on this device" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このiPhoneでミュート中"
+          }
+        }
+      }
+    },
+    "Mutes and spam" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ミュートとスパム"
+          }
+        }
+      }
+    },
+    "No relay list of this account was found, so there is no relay to send this to. Add one in Settings, under Your relays on the account's page." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このアカウントのリレーリストが見つからないため、送り先のリレーがありません。設定で、このアカウントの「自分のリレー」から追加してください。"
+          }
+        }
+      }
+    },
+    "No relay list of this account was found. A first one is saved only when every bootstrap relay answers that there is none. They are listed in Settings, under Reading and data." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このアカウントのリレーリストは見つかりませんでした。新しいリレーリストを保存できるのは、すべての初期リレーで、リストがないと確認できたときだけです。初期リレーは、設定の「読み込みと通信」にあります。"
+          }
+        }
+      }
+    },
+    "No relay list was found" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "リレーリストが見つかりません"
+          }
+        }
+      }
+    },
+    "Not saved" : {
+      "comment" : "Settings were changed, not saved yet",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "未保存"
+          }
+        }
+      }
+    },
+    "Nothing was found there from %lld of the %lld people you follow in the last 30 days. Relay diagnostics, under Advanced, lists them." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "フォロー中の%2$lld人のうち%1$lld人は、この30日間の投稿が自分のリレーに見つかりませんでした。誰なのかは、設定の「詳細」にある「リレーの診断」で確認できます。"
+          }
+        }
+      }
+    },
+    "Only for this account, and only on this device." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このアカウントだけの設定で、このiPhoneだけに保存します。"
+          }
+        }
+      }
+    },
+    "Private key or signer" : {
+      "comment" : "A page of the settings, which other texts name",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "秘密鍵・署名アプリ"
+          }
+        }
+      }
+    },
+    "Put the accounts in order, or remove one." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "アカウントを並べ替えたり、削除したりできます。"
+          }
+        }
+      }
+    },
+    "Reading and data" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "読み込みと通信"
+          }
+        }
+      }
+    },
+    "Relative says how old a post is, and after a week its date. Absolute says when it was written: the time, and the date when that was not today." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "「経過時間」は投稿してからの時間で、1週間を過ぎると日付になります。「日付と時刻」は投稿した時刻で、今日の投稿でなければ日付も付きます。"
+          }
+        }
+      }
+    },
+    "Remove from this device" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このiPhoneから削除"
+          }
+        }
+      }
+    },
+    "settings.about" : {
+      "comment" : "The heading over Advanced and About Astrenza",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "About"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "情報"
+          }
+        }
+      }
+    },
+    "Show this account" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このアカウントに切り替える"
+          }
+        }
+      }
+    },
+    "Source code" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ソースコード"
+          }
+        }
+      }
+    },
+    "This account is read-only. To write, add its private key or connect a signer in Settings, under Private key or signer." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このアカウントは閲覧専用です。投稿やリアクションをするには、設定の「秘密鍵・署名アプリ」で、秘密鍵を追加するか、署名アプリを接続してください。"
+          }
+        }
+      }
+    },
+    "Try again later. If your relays are gone, change them in Settings, under Your relays on the account's page." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "しばらくしてからもう一度試してください。使えなくなったリレーは、設定で、このアカウントの「自分のリレー」から変更できます。"
+          }
+        }
+      }
+    },
+    "Version %@" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "バージョン %@"
+          }
+        }
+      }
+    },
+    "What belongs to this account can be changed while it is shown." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このアカウントの設定は、切り替えてから変更できます。"
+          }
+        }
+      }
+    },
+    "What the relays of the account shown do now, and whose posts cannot be read." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "表示中のアカウントについて、リレーの状態と、投稿を読み込めない人を確認できます。"
+          }
+        }
+      }
+    },
+    "Your signer does not sign" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "署名アプリで署名できません"
+          }
+        }
+      }
+    },
+    "Your signer on this iPhone did not take the request. If Astrenza is no longer on its list, disconnect the signer in Settings, under Private key or signer, and connect it again." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このiPhoneの署名アプリが依頼を受け付けませんでした。署名アプリの一覧にAstrenzaがなければ、設定の「秘密鍵・署名アプリ」で接続を解除して、接続し直してください。"
+          }
+        }
+      }
+    },
+    "Your signer signs for another account" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "署名アプリが別のアカウントで署名しています"
+          }
+        }
+      }
+    },
+    "Your signer signs for another account now, so what it signed was not used. Connect it again in Settings, under Private key or signer." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "署名アプリが別のアカウントで署名したため、その署名は使っていません。設定の「秘密鍵・署名アプリ」で接続し直してください。"
+          }
+        }
+      }
+    },
+    "Your wallet was asked to pay %@ to %@ and has not said how it ended. Astrenza asks it again, and does not pay a second time. What is known stands in Settings, under Wallet and zaps on the account's page." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%2$@さんへの%1$@の支払いをウォレットに依頼しましたが、結果がまだ届いていません。Astrenzaは結果だけを確認し、同じ支払いを繰り返すことはありません。今の状況は、設定で、このアカウントの「ウォレットとZap」から確認できます。"
+          }
+        }
+      }
+    },
+    "Zaps are public: who, whom, how much and the comment. No wallet is connected, so the invoice opens in a wallet app. One can be connected in Settings, under Wallet and zaps on the account's page." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zapは公開されます。送った人、受け取った人、金額、コメントは誰でも見られます。支払いにはウォレットアプリを使います。ウォレットは、設定で、このアカウントの「ウォレットとZap」から接続できます。"
+          }
+        }
+      }
+    },
+    "Writing posts" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "投稿の作成"
+          }
+        }
+      },
+      "comment" : "A page of the settings: what the composer does"
+    },
+    "Before a post goes out, the app asks when one of its pictures has no description. Whoever cannot see a picture hears its description." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "投稿する前に、説明のない画像があるかどうかを確認します。画像が見えない人には、説明が読み上げられます。"
+          }
+        }
+      },
+      "comment" : "Below the switch \"Remind me to describe pictures\""
     }
   },
   "version" : "1.0"

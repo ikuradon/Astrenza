@@ -86,7 +86,7 @@ final class AccountRecordsUITests: XCTestCase {
     app.buttons["Read and write"].tap()
     save.tap()
     XCTAssertTrue(save.wait(for: \.isEnabled, toEqual: false, timeout: 10))
-    bar.buttons.firstMatch.tap()
+    app.backToSettings()
     openRelays(app)
     XCTAssertTrue(app.staticTexts["wss://relay.example.org"].waitForExistence(timeout: 5))
     XCTAssertFalse(app.staticTexts["wss://relay.example.com"].exists)
@@ -101,7 +101,9 @@ final class AccountRecordsUITests: XCTestCase {
     let alert = app.alerts["Read-only account"]
     XCTAssertTrue(alert.waitForExistence(timeout: 5))
     alert.buttons["Open Settings"].tap()
-    XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: 5))
+    // At the page that is meant, with the account's own above it.
+    XCTAssertTrue(app.secureTextFields["settings.key"].waitForExistence(timeout: 5))
+    app.backToSettings()
     openRelays(app)
     XCTAssertTrue(app.descendants(matching: .any)["relays.readOnly"].waitForExistence(timeout: 5))
     XCTAssertFalse(app.textFields["relays.new"].exists)
@@ -109,10 +111,7 @@ final class AccountRecordsUITests: XCTestCase {
 
   @MainActor
   private func openRelays(_ app: XCUIApplication) {
-    if !app.navigationBars["Settings"].exists { app.openSettings() }
-    let link = app.buttons["settings.ownRelays"]
-    XCTAssertTrue(link.waitForExistence(timeout: 5))
-    link.tap()
+    app.openSettings("ownRelays")
     XCTAssertTrue(app.navigationBars["Your relays"].waitForExistence(timeout: 5))
   }
 

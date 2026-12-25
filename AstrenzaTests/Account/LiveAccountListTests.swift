@@ -47,6 +47,16 @@ struct LiveAccountListTests {
     #expect(try files.backend().accounts == earlier + [FixtureData.key(7), FixtureData.key(3)])
   }
 
+  /// Kept over a launch, with the account shown as it was; a list that lacks one takes no account off the device.
+  @Test func theListIsPutInOrder() throws {
+    defer { files.cleanUp() }
+    let backend = try backend()
+    backend.reorder([bob.publicKey, alice.publicKey])
+    backend.reorder([alice.publicKey])
+    let next = try files.backend()
+    #expect(next.accounts == [bob.publicKey, alice.publicKey] && next.currentAccount == bob.publicKey)
+  }
+
   @Test func anEntrySaysWhatIsStored() async throws {
     defer { files.cleanUp() }
     let backend = try backend()

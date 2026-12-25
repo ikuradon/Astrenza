@@ -124,6 +124,8 @@ final class PostActionsUITests: XCTestCase {
     XCTAssertTrue(app.buttons["home.settings"].waitForExistence(timeout: 5))
     attach(app, "not-sent-menu")
     app.buttons["home.settings"].tap()
+    XCTAssertTrue(app.buttons["settings.done"].waitForExistence(timeout: 5))
+    app.openSettings("unsent")
     let title = app.staticTexts["Reaction"]
     XCTAssertTrue(title.waitForExistence(timeout: 5))
     XCTAssertTrue(
@@ -236,9 +238,8 @@ final class PostActionsUITests: XCTestCase {
       post.buttons[button].tap()
       XCTAssertTrue(alert.waitForExistence(timeout: 5), button)
       XCTAssertTrue(
-        alert.staticTexts[
-          "This account is read-only. Add its private key or connect a signer in Settings to write."
-        ].exists, button)
+        alert.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'This account is read-only.'")).firstMatch
+          .exists, button)
       alert.buttons["OK"].tap()
       XCTAssertTrue(alert.waitForNonExistence(timeout: 5), button)
     }

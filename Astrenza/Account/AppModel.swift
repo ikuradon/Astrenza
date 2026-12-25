@@ -1,4 +1,5 @@
 import AccountKeys
+import Foundation
 import NostrKit
 import Observation
 import Sync
@@ -28,7 +29,8 @@ final class AppModel {
   var removing: AccountListEntry?
   var problem: Problem?
   @ObservationIgnored let backend: any AccountBackend
-  let tabOrder: TabOrder
+  /// What is chosen for the whole app.
+  let preferences: AppPreferences
   @ObservationIgnored let pictures = AccountPictures()
   /// What all this takes on the device, and what cleans it: it goes on when its page closes.
   let storage: StorageModel
@@ -54,10 +56,10 @@ final class AppModel {
 
   init(backend: any AccountBackend) {
     self.backend = backend
-    tabOrder = TabOrder(backend: backend)
+    preferences = AppPreferences(store: backend.preferences)
+    AppPreferences.shared = preferences
     storage = StorageModel(backend: backend)
     dataUse = DataUseModel(backend: backend)
-    PostTimes.shared.use(backend)
     let listed = backend.accounts
     accounts = listed.map { AccountListEntry(account: $0) }
     // One whose store cannot be opened leaves the place to the next.
@@ -141,6 +143,14 @@ final class AppModel {
     accounts = read
     loadPictures(of: read)
     pictures.drawPlanets(of: read.map(\.account))
+  }
+
+  /// Puts the accounts in the order the menu and the settings list them.
+  func moveAccounts(from offsets: IndexSet, to offset: Int) {
+    var moved = accounts
+    moved.move(fromOffsets: offsets, toOffset: offset)
+    backend.reorder(moved.map(\.account))
+    if backend.accounts == moved.map(\.account) { accounts = moved }
   }
 
   /// Each through the preview server of its own account, if that has one: never with another account's sign-in.

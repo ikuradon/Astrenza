@@ -30,10 +30,7 @@ final class MutesUITests: XCTestCase {
       withVelocity: .fast, thenHoldForDuration: 0)
     XCTAssertTrue(post.waitForNonExistence(timeout: 10))
 
-    app.openSettings()
-    let row = app.descendants(matching: .any)["settings.mutes"].firstMatch
-    for _ in 0..<8 where !row.exists || !row.isHittable { app.swipeUp() }
-    row.tap()
+    app.openSettings("mutes")
     XCTAssertTrue(item(app, "Example Author 5").waitForExistence(timeout: 5))
 
     let entry = app.textFields["mutes.entry"]

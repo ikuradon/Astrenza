@@ -1,10 +1,9 @@
 import Pictures
 import SwiftUI
 
-/// Asks before pictures without a description are posted, for those who want that (docs/spec.md, "Pictures in a post").
+/// Asks before pictures without a description are posted, for those who want that (docs/spec.md, "Pictures in a post";
+/// `AppPreferences.remindsOfDescriptions`).
 struct DescriptionReminder: ViewModifier {
-  static let key = "remindsOfDescriptions"
-
   let model: ComposerModel
   @Binding var isShown: Bool
   @Binding var described: DraftPicture?
@@ -24,15 +23,5 @@ struct DescriptionReminder: ViewModifier {
     } message: {
       Text("People who cannot see them are told nothing about them.")
     }
-  }
-}
-
-/// Switches it on.
-struct DescriptionReminderToggle: View {
-  @AppStorage(DescriptionReminder.key) private var reminds = false
-
-  var body: some View {
-    Toggle("Remind me to describe pictures", isOn: $reminds)
-      .accessibilityIdentifier("settings.remindsOfDescriptions")
   }
 }

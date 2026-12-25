@@ -47,7 +47,6 @@ private struct ComposerPage: View {
   @State private var described: DraftPicture?
   @State private var viewer = MediaViewerPresenter(videos: .app)
   @State private var textView: ComposerEditor
-  @AppStorage(DescriptionReminder.key) private var reminds = false
   @FocusState private var focus: ComposerField?
   @ScaledMetric(relativeTo: .body) private var avatar = TimelineLayoutPolicy.avatarSize
   @Environment(\.dismiss) private var dismiss
@@ -257,7 +256,8 @@ private struct ComposerPage: View {
     }
     ToolbarItem(placement: .confirmationAction) {
       Button {
-        if reminds, !model.pictures.undescribed.isEmpty { isReminding = true } else { post() }
+        let asks = AppPreferences.shared.remindsOfDescriptions && !model.pictures.undescribed.isEmpty
+        if asks { isReminding = true } else { post() }
       } label: {
         if model.isPosting { ProgressView() } else { Text("Post") }
       }

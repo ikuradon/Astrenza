@@ -78,17 +78,15 @@ final class SpamUITests: XCTestCase {
 
   @MainActor
   private func chooseStrong(in app: XCUIApplication, named name: String) {
-    app.openSettings()
+    app.openSettings("mutes")
     let picker = app.buttons["settings.spamFolding"]
     show(picker, in: app)
     picker.tap()
     let strong = app.buttons["Strong"]
     XCTAssertTrue(strong.waitForExistence(timeout: 5))
     strong.tap()
+    XCTAssertTrue(strong.waitForNonExistence(timeout: 5))
     attach(app, name)
-    let save = app.buttons["settings.save"]
-    save.tap()
-    XCTAssertTrue(save.wait(for: \.isEnabled, toEqual: false, timeout: 10))
     app.closeSettings()
   }
 

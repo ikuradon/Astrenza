@@ -161,7 +161,7 @@ private struct ZapForm: View {
 
   private var footer: LocalizedStringKey {
     model.writer.wallet.connected == nil
-      ? "Zaps are public: who, whom, how much and the comment. No wallet is connected, so the invoice opens in a wallet app; Settings can connect one."
+      ? "Zaps are public: who, whom, how much and the comment. No wallet is connected, so the invoice opens in a wallet app. One can be connected in Settings, under Wallet and zaps on the account's page."
       : "Zaps are public: who, whom, how much and the comment."
   }
 }

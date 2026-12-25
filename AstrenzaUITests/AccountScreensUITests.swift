@@ -190,13 +190,15 @@ final class AccountScreensUITests: XCTestCase {
   func testSettingsValidateTheBootstrapRelaysAndDiagnosticsOpen() {
     let app = launch("account")
     XCTAssertTrue(app.descendants(matching: .any)["timeline.list"].waitForExistence(timeout: 10))
-    app.openSettings()
+    app.openSettings("reading")
     XCTAssertTrue(element(app, containing: "Relay budget").waitForExistence(timeout: 10))
     attach(app, "settings")
     let newRelay = app.textFields["settings.newRelay"]
     scroll(app, to: newRelay)
     newRelay.tap()
     newRelay.typeText("https://relay.example.com")
+    attach(app, "settings-typed")
+    XCTAssertTrue(app.buttons["settings.addRelay"].isHittable, "the keyboard covers the field")
     app.buttons["settings.addRelay"].tap()
     let problem = element(app, containing: "not a usable relay")
     XCTAssertTrue(problem.waitForExistence(timeout: 5))
@@ -204,11 +206,8 @@ final class AccountScreensUITests: XCTestCase {
     attach(app, "settings-problem")
     // The keyboard stays up for the entry to be corrected, and the reason is not under it.
     XCTAssertTrue(problem.isHittable, "the keyboard covers the reason")
-    // Return puts the keyboard away (the entry is refused again); on a short screen the diagnostics link is below.
-    newRelay.typeText("\n")
-    let diagnostics = app.buttons["settings.diagnostics"]
-    scroll(app, to: diagnostics)
-    diagnostics.tap()
+    app.backToSettings()
+    app.openSettings("diagnostics")
     XCTAssertTrue(element(app, containing: "Newest events").waitForExistence(timeout: 10))
     XCTAssertTrue(element(app, containing: "110 of 120 follows covered (92%)").exists)
     attach(app, "diagnostics")
@@ -298,24 +297,26 @@ extension AccountScreensUITests {
     XCTAssertTrue(app.buttons["home.accounts"].wait(for: \.shownName, toContain: Self.second, timeout: 5))
   }
 
+  /// From the account's page, and from the list while it is edited.
   @MainActor
   func testRemovingAnAccountAsksFirst() {
     let app = launch("account-two")
-    XCTAssertTrue(app.buttons["home.accounts"].waitForExistence(timeout: 10))
     app.openSettings()
-    let accounts = app.descendants(matching: .any).matching(identifier: "settings.account")
+    let accounts = app.buttons.matching(identifier: "settings.account")
+    XCTAssertEqual(accounts.count, 2)
+    accounts.element(boundBy: 1).tap()
     let remove = app.buttons.matching(identifier: "settings.removeAccount")
       .matching(NSPredicate(format: "label CONTAINS %@", Self.second)).firstMatch
     XCTAssertTrue(remove.waitForExistence(timeout: 5))
-    scroll(app, to: app.buttons["settings.addAccount"])
-    XCTAssertEqual(accounts.count, 2)
-    attach(app, "accounts-settings")
     remove.tap()
     let question = app.alerts.firstMatch
     XCTAssertTrue(question.waitForExistence(timeout: 5))
     attach(app, "accounts-remove")
     question.buttons["Cancel"].tap()
+    app.backToSettings()
     XCTAssertEqual(accounts.count, 2)
+    app.buttons["settings.edit"].tap()
+    XCTAssertTrue(remove.waitForExistence(timeout: 5))
     remove.tap()
     question.buttons["Remove"].tap()
     XCTAssertTrue(remove.waitForNonExistence(timeout: 5))

@@ -12,7 +12,8 @@ final class PrivateKeyModel {
   }
   /// Why the last try changed nothing; never repeats the entry.
   private(set) var problem: String?
-  /// The screen that connects a remote signer. `SettingsView` shows it: the button that opens it goes with the change.
+  /// The screen that connects a remote signer. `SigningSettingsView` shows it: the button that opens it goes with the
+  /// change.
   var connecting: SignerPairingModel? {
     didSet { if connecting !== oldValue { oldValue?.stop() } }
   }

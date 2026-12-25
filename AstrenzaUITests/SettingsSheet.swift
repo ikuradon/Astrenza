@@ -1,23 +1,69 @@
 import XCTest
 
-/// The settings are a sheet over the tabs (docs/spec.md, "Tabs").
+/// The settings are a sheet over the tabs, with a page for each thing (docs/spec.md, "Settings").
 extension XCUIApplication {
-  /// Opens them from the picture at the top left of Home, which is on screen.
+  /// Opens them from the picture at the top left of Home, which is on screen, unless their first page is there already.
+  /// `page`: opens that page too, by what follows "settings." in the identifier of the row that leads to it.
   @MainActor
-  func openSettings(file: StaticString = #filePath, line: UInt = #line) {
-    let picture = buttons["home.accounts"]
-    XCTAssertTrue(picture.waitForExistence(timeout: 10), file: file, line: line)
-    picture.tap()
-    let entry = buttons["home.settings"]
-    XCTAssertTrue(entry.waitForExistence(timeout: 5), file: file, line: line)
-    entry.tap()
-    XCTAssertTrue(navigationBars["Settings"].waitForExistence(timeout: 10), file: file, line: line)
+  func openSettings(_ page: String? = nil, file: StaticString = #filePath, line: UInt = #line) {
+    let done = buttons["settings.done"]
+    if !done.exists {
+      let picture = buttons["home.accounts"]
+      XCTAssertTrue(picture.waitForExistence(timeout: 10), file: file, line: line)
+      picture.tap()
+      let entry = buttons["home.settings"]
+      XCTAssertTrue(entry.waitForExistence(timeout: 5), file: file, line: line)
+      entry.tap()
+      XCTAssertTrue(done.waitForExistence(timeout: 10), file: file, line: line)
+    }
+    guard let page else { return }
+    let first = [
+      "unsent", "account", "display", "tabs", "appIcon", "writing", "storage", "dataUse", "advanced", "about",
+    ]
+    if !first.contains(page) {
+      let above = ["diagnostics": "advanced", "licences": "about"][page] ?? "account"
+      follow("settings.\(above)", file: file, line: line)
+    }
+    follow("settings.\(page)", file: file, line: line)
   }
 
-  /// Closes them from their first screen.
+  /// Goes back to their first page.
+  @MainActor
+  func backToSettings(file: StaticString = #filePath, line: UInt = #line) {
+    let done = buttons["settings.done"]
+    for _ in 0..<3 where !done.waitForExistence(timeout: 1) { navigationBars.buttons.firstMatch.tap() }
+    XCTAssertTrue(done.waitForExistence(timeout: 5), file: file, line: line)
+  }
+
+  /// Closes them, from any page.
   @MainActor
   func closeSettings(file: StaticString = #filePath, line: UInt = #line) {
-    buttons["settings.done"].tap()
-    XCTAssertTrue(navigationBars["Settings"].waitForNonExistence(timeout: 5), file: file, line: line)
+    backToSettings(file: file, line: line)
+    let done = buttons["settings.done"]
+    done.tap()
+    XCTAssertTrue(done.waitForNonExistence(timeout: 5), file: file, line: line)
+  }
+
+  /// Taps the row, scrolled to wholly below the bar, which would take the tap, and above the end of the screen. A list
+  /// holds only the rows near the screen, so one that is not there is looked for down to the end, then back up.
+  @MainActor
+  private func follow(_ row: String, file: StaticString, line: UInt) {
+    let link = buttons[row].firstMatch
+    _ = link.waitForExistence(timeout: 2)
+    let end = windows.firstMatch.frame.maxY - 30
+    for step in 0..<40 {
+      if link.exists {
+        let isAbove = link.frame.minY < navigationBars.firstMatch.frame.maxY
+        if !isAbove, link.isHittable, link.frame.maxY < end { break }
+        if isAbove { swipeDown(velocity: .slow) } else { swipeUp(velocity: .slow) }
+      } else if step < 10 {
+        swipeUp(velocity: .slow)
+      } else {
+        swipeDown(velocity: .slow)
+      }
+    }
+    XCTAssertTrue(link.exists && link.isHittable, "no row \(row)", file: file, line: line)
+    link.tap()
+    XCTAssertTrue(link.waitForNonExistence(timeout: 5), "\(row) leads nowhere", file: file, line: line)
   }
 }

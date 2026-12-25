@@ -33,18 +33,9 @@ struct MediaServerLink: View {
   let model: MediaServerModel
 
   var body: some View {
-    NavigationLink {
-      MediaServerView(model: model)
-    } label: {
-      VStack(alignment: .leading, spacing: 2) {
-        Text("Preview server")
-        if let trouble = model.trouble {
-          Text(trouble.line).font(.caption).foregroundStyle(.secondary)
-            .accessibilityIdentifier("settings.mediaServer.trouble")
-        }
-      }
-    }
-    .accessibilityIdentifier("settings.mediaServer")
+    SettingsLink(
+      .mediaServer, "Preview server", systemImage: "photo.on.rectangle",
+      notice: model.trouble.map { String(localized: $0.line) })
   }
 }
 

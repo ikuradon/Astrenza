@@ -31,7 +31,7 @@ struct AccountSwitcher: View {
         .accessibilityIdentifier("home.addAccount")
       Divider()
       Button {
-        tabs.isShowingSettings = true
+        tabs.showSettings()
       } label: {
         // Not in a `Label`: the second line does not show in one.
         Text("Settings")

@@ -10,11 +10,11 @@ struct LanguageLink: View {
     Button {
       if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
     } label: {
-      // The colours themselves: in a button, the primary style is the tint.
       LabeledContent {
+        // The colour itself: in a button, the secondary style is a tint.
         Text(verbatim: Self.current).foregroundStyle(Color.secondary)
       } label: {
-        Text("Language").foregroundStyle(Color.primary)
+        SettingsLabel("Language", systemImage: "globe")
       }
     }
     .accessibilityHint("Opens the settings of the iPhone")

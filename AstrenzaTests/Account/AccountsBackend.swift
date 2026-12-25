@@ -158,14 +158,8 @@ final class AccountsBackend: AccountBackend {
     set { base.currentAccount = newValue }
   }
   var accounts: [PublicKey] { base.accounts }
-  var tabOrder: [String] {
-    get { base.tabOrder }
-    set { base.tabOrder = newValue }
-  }
-  var absoluteTimes: Bool {
-    get { base.absoluteTimes }
-    set { base.absoluteTimes = newValue }
-  }
+  func reorder(_ accounts: [PublicKey]) { base.reorder(accounts) }
+  var preferences: any PreferenceStore { base.preferences }
   var keys: any AccountKeyStore { base.keys }
   var connections: any SignerConnectionStore { base.connections }
   var signerEnvironment: SignerEnvironment { base.signerEnvironment }

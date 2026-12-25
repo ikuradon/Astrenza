@@ -131,10 +131,7 @@ final class SearchUITests: XCTestCase {
   @MainActor
   func testTheTabsAreReordered() {
     let app = launch()
-    app.openSettings()
-    let link = app.descendants(matching: .any)["settings.tabs"].firstMatch
-    for _ in 0..<6 where !link.isHittable { app.swipeUp() }
-    link.tap()
+    app.openSettings("tabs")
     XCTAssertTrue(app.navigationBars["Tabs"].waitForExistence(timeout: 5))
     attach(app, "tabs-default")
     let handles = app.cells.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Reorder'"))
@@ -145,7 +142,6 @@ final class SearchUITests: XCTestCase {
     XCTAssertTrue(app.buttons["tabs.restore"].wait(for: \.isEnabled, toEqual: true, timeout: 5))
     XCTAssertTrue(app.navigationBars["Tabs"].exists, "the list closed when the order changed")
     attach(app, "tabs-reordered")
-    app.navigationBars["Tabs"].buttons.firstMatch.tap()
     app.closeSettings()
     let tabs = app.tabBars.buttons.allElementsBoundByIndex.map(\.label)
     XCTAssertEqual(tabs, ["Profile", "Home", "Mentions", "Messages", "Search"])

@@ -1566,7 +1566,7 @@ on the profile, which draw resolved rows and so follow the resolvers.
   Edit button. The customization edits the iPad sidebar, and its tab order cannot be set by the app
   (`SectionCustomization.tabOrder` is read-only). So reordering on an iPhone takes an order editor of the app's own,
   with the tabs built in the stored order. Decided by the owner: it stores one order for the whole app, not one per
-  account. It came with the Search tab (`TabOrder`, in the user defaults): Settings' "Tabs", a list to drag. The tab bar
+  account. It came with the Search tab (`AppPreferences`, in the user defaults): Settings' "Tabs", a list to drag. The bar
   is a `ForEach` over that order, so a move changes no tab's identity and every navigation stack stays.
 - **Switching tabs.** The tabs keep their content: the Home and Settings models and Home's run live in one object
   owned by the account's tabs (`AccountTabsModel`), and Home's run restarts only with the home sync, never with the tab
@@ -1574,7 +1574,8 @@ on the profile, which draw resolved rows and so follow the resolvers.
   and the list are untouched: the post being read stays within 1 pt (UI test), and the tabs keep the same models,
   source and single run and start no sync (unit test). A sync restarted while Home is hidden (settings saved) runs
   Home again from the position saved on leaving.
-- **Settings screen.** Per account, over the M2b-5b settings (`SyncSettings`; no schema change). It shows the relay
+- **Settings screen.** Since the settings have pages (docs/spec.md, "Settings") this is "Reading and data" on the
+  account's page. Per account, over the M2b-5b settings (`SyncSettings`; no schema change). It shows the relay
   budget and the mobile data budget with their defaults (20 and 8, S1 and R7); each stepper offers only what the save
   takes (the mobile data budget from 1 to the relay budget, the relay budget from the mobile data budget to the socket
   cap, which the screen does not edit); the read mode with the R8/R9 note that follows who never publish to the account's own read

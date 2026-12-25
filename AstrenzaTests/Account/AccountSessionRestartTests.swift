@@ -58,8 +58,7 @@ actor GatedSync: AccountSync {
 final class GatedBackend: AccountBackend {
   var currentAccount: PublicKey?
   let accounts: [PublicKey] = []
-  var tabOrder: [String] = []
-  var absoluteTimes = false
+  let preferences: any PreferenceStore = MemoryPreferences()
   private(set) var syncs: [GatedSync] = []
   let lifecycle: any ApplicationLifecycleSource = FixtureLifecycle()
   let keys: any AccountKeyStore = InMemoryAccountKeyStore()
@@ -71,6 +70,7 @@ final class GatedBackend: AccountBackend {
 
   func entry(for account: PublicKey) async -> AccountListEntry { AccountListEntry(account: account) }
   func removeAccount(_ account: PublicKey) {}
+  func reorder(_ accounts: [PublicKey]) {}
   func resolve(_ entry: String) async throws(AccountEntry.Failure) -> PublicKey { FixtureData.account }
   func settings(for account: PublicKey) -> SyncSettings { SyncSettings() }
   func save(_ settings: SyncSettings, for account: PublicKey) throws {}

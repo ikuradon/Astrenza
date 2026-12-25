@@ -172,10 +172,8 @@ final class PostRowsUITests: XCTestCase {
     XCTAssertTrue(first.contains("second"), first)
     let moved = expectation(for: NSPredicate(format: "label != %@", first), evaluatedWith: name)
     XCTAssertEqual(XCTWaiter.wait(for: [moved], timeout: 5), .completed, "the age stands still")
-    app.openSettings()
-    let choice = app.buttons["settings.dateFormat"]
-    for _ in 0..<8 where !choice.exists || !choice.isHittable { app.swipeUp(velocity: .slow) }
-    choice.tap()
+    app.openSettings("display")
+    app.buttons["settings.dateFormat"].tap()
     app.buttons["Absolute"].tap()
     attach(app, "settings-date-format")
     app.closeSettings()
