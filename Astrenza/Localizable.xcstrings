@@ -5313,7 +5313,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "投稿を読み込んでいます"
+            "value" : "投稿を読み込み中…"
           }
         }
       }

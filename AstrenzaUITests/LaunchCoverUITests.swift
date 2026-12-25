@@ -20,7 +20,7 @@ final class LaunchCoverUITests: XCTestCase {
 
   @MainActor
   func testASlowStartSpeaksJapanese() {
-    open(.inJapanese(), .light, "ja", says: "投稿を読み込んでいます")
+    open(.inJapanese(), .light, "ja", says: "投稿を読み込み中…")
   }
 
   @MainActor
