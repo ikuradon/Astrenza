@@ -13,6 +13,7 @@ home timeline and profiles from real relays. What it is meant to become, and wha
 
 Requirements:
 
+- macOS 27 or later, which the package's tests and tools are built for (Xcode 27 alone also runs on macOS 26)
 - Xcode 27 or later with the iOS 27 SDK, and an iOS 27 simulator runtime
 - [SwiftLint](https://github.com/realm/SwiftLint) (`brew install swiftlint`); `swift-format` ships with Xcode
 
