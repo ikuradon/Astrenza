@@ -65,4 +65,17 @@ struct ReplyingToLayoutTests {
     let plain = HomeResolverLayoutTests.height(try #require(home.post(post.id)), width: width, size: size)
     #expect(heights.values.allSatisfy { $0 > plain })
   }
+
+  /// "My relays only" asks nobody else, and the line says so of a post that was not found.
+  @Test func aPostNotFoundOnTheAccountsOwnRelaysIsSaidToBeMissingThere() {
+    let display = ResolverDisplay.shared
+    let saved = display.ownRelaysOnly
+    defer { display.ownRelaysOnly = saved }
+    let line = ReplyingToLine(answered: nil)
+    let missing = HomeCardNote(id: Self.parent("not stored").id, state: .notFound)
+    display.ownRelaysOnly = false
+    #expect(line.said(missing) == Text("This post could not be found"))
+    display.ownRelaysOnly = true
+    #expect(line.said(missing) == Text("Not found on your relays"))
+  }
 }

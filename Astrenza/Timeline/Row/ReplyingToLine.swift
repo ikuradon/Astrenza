@@ -58,9 +58,11 @@ struct ReplyingToLine: View {
     return Text("Replying to \(answered.name ?? HomeKeyLabel.short(author))")
   }
 
-  private func said(_ card: HomeCardNote) -> Text {
+  func said(_ card: HomeCardNote) -> Text {
     switch card.state {
     case .loading: return Text("Loading post")
+    // One line has no room for the sentence a post's detail has.
+    case .notFound where ResolverDisplay.shared.ownRelaysOnly: return Text("Not found on your relays")
     case .notFound: return Text("This post could not be found")
     case .failed: return Text("This post could not be loaded")
     case .muted: return Text("Muted")
