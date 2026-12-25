@@ -20,6 +20,8 @@ extension PostDetailModel {
     let commands = walk.handle(input, now: Self.now)
     self.walk = walk
     if rows.status != walk.status { rows.status = walk.status }
+    let leftOut = Set(walk.leftOut)
+    if !leftOut.isEmpty { source.lookupEnded(NoteLookupResult(failed: leftOut)) }
     for command in commands { start { await self.carryOut(command, on: sync) } }
     wake?.cancel()
     wake = walk.wake.map { wake in

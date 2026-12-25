@@ -58,7 +58,9 @@ final class ConversationWorld {
     commands += try await read()
     while true {
       guard !commands.isEmpty else {
-        guard let wake = walk.wake else { return }
+        guard let wake = walk.wake else {
+          return source.lookupEnded(NoteLookupResult(failed: Set(walk.leftOut)))
+        }
         now = max(now, wake)
         commands = walk.handle(.tick, now: now)
         continue
@@ -93,7 +95,7 @@ final class ConversationWorld {
       let held = relay.events.filter(filter.matches).sorted(by: Event.listedBefore)
       let sent = held.prefix(relay.page * spec.pages)
       store.add(Array(sent))
-      if sent.count < held.count, counts { reasons.append(.cut(relay.url, sent.last?.createdAt ?? 0)) }
+      if sent.count < held.count { reasons.append(.cut(relay.url, sent.last?.createdAt ?? 0)) }
     }
     if let relays = spec.relays {
       for relay in [own] + inboxes.values where relays.contains(relay.url) { ask(relay) }

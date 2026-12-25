@@ -190,12 +190,13 @@ and skin tones too. The sets are asked from the relays of whoever made them, whe
 change the emoji list.
 
 Replies are asked for by the opened post, by the start of the conversation, and then by every reply found, until nothing
-new comes, or at 1,000 posts or 30 questions; from there the row under the replies goes on. Asked are the account's own
+new comes, or at 1,000 posts, 30 questions or 200 missing posts looked for by their id; from there the row under the
+replies goes on. The missing ones not looked for yet say that they could not be loaded. Asked are the account's own
 relays, those the authors of the opened post and of the start read, those most of the authors of the replies read, and
 the ones where the post was seen or that a link to it names. A relay that has more than it sends at once is asked for
-the rest. A relay of the last two kinds that does not answer is not mentioned. While the screen is open, the relays are
-asked for new replies every 30 seconds, not on mobile data. "My relays only" asks nobody else, and mobile data only the
-first two kinds.
+the rest. A relay of the last two kinds that does not answer at all is not mentioned. While the screen is open, the
+relays are asked for new replies every 30 seconds, not on mobile data. "My relays only" asks nobody else, and mobile
+data only the first two kinds.
 
 ### Profile
 

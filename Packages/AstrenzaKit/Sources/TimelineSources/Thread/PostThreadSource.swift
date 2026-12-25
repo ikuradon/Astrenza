@@ -55,8 +55,7 @@ public final class PostThreadSource: PostRowsSource {
     }
     return ConversationWalk.Stored(
       opened: post(thread.opened.id), start: thread.start.map(post),
-      replies: thread.replies.lazy.map(\.id).filter { read.notes[$0] != nil }.map(post), isCut: thread.isCut,
-      missing: thread.wantedInOrder)
+      replies: thread.replies.map { post($0.id) }, isCut: thread.isCut, missing: thread.wantedInOrder)
   }
 
   // MARK: The people who reacted

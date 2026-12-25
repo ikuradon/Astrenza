@@ -261,8 +261,11 @@ extension SyncMachine {
     startRetentionIfIdle(&output)
   }
 
+  /// A relay asked on the side leaves the query complete when it stops, but not when it has more than it sent.
   private mutating func noteQueryReason(_ reason: QueryPartialReason, on relay: RelayURL, _ id: QueryID) {
-    if queries.queries[id]?.extras.contains(relay) == false { queries.queries[id]?.reasons.append(reason) }
+    let isCut = if case .cut = reason { true } else { false }
+    guard isCut || queries.queries[id]?.extras.contains(relay) == false else { return }
+    queries.queries[id]?.reasons.append(reason)
   }
 
   private mutating func cancelRequests(of range: QueryRange, _ output: inout [SyncCommand]) {

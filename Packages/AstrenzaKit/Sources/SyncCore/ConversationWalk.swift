@@ -7,13 +7,14 @@ import RelayCore
 ///
 /// First what names the opened post and what names the start of the conversation, each in a question of its own, or a
 /// busy conversation would take the pages of the post's own replies. Then the replies to every reply found, since many
-/// name only the note they answer, and by id the posts that are missing between two others. A relay that runs out of
-/// pages goes on where it stopped. It ends when nothing is left to ask, or at a number of posts or of questions, from
-/// where `more` goes on.
+/// name only the note they answer, and by id the posts that are missing between two others; the replies to one that is
+/// not found are asked for all the same. A relay that runs out of pages goes on where it stopped. It ends when nothing
+/// is left to ask, or at a number of posts, of questions or of posts looked for, from where `more` goes on.
 public struct ConversationWalk: Sendable {
   /// A stored post, or one a stored post names.
   public struct Post: Hashable, Sendable {
     public let id: EventID
+    /// `nil` while it is not stored.
     public let author: PublicKey?
     public let createdAt: Int64
 
@@ -27,7 +28,7 @@ public struct ConversationWalk: Sendable {
     public var opened: Post
     /// The start of the conversation, once it is known and is not the opened post.
     public var start: Post?
-    /// The stored replies, in the order they are listed.
+    /// The replies in the order they are listed, the places of missing ones among them.
     public var replies: [Post]
     /// More of them are stored than are listed.
     public var isCut = false
@@ -85,6 +86,7 @@ public struct ConversationWalk: Sendable {
   /// Posts a conversation may bring before the user asks for more, and how many more each time.
   public static let posts = 1_000
   static let questions = 30
+  /// Posts looked for by id, before the user asks for more.
   static let lookups = 200
   /// Posts named in one question (relays limit how many tag values a filter may have) and in one lookup.
   static let postsPerQuestion = 100
@@ -110,7 +112,10 @@ public struct ConversationWalk: Sendable {
   /// Asked since the last time nothing was left to ask.
   private var questionsAsked = 0
   private var lookupsRunning = 0
+  private var lookupsLeft = Self.lookups
   private var sought: Set<EventID> = []
+  /// Those of the `sought` whose lookup ended.
+  private var lookedUp: Set<EventID> = []
   private var asked: Set<EventID> = []
   private var waitingSince: Instant?
   /// The tops asked for, with those of their readers whose relays were known.
@@ -128,6 +133,12 @@ public struct ConversationWalk: Sendable {
 
   public var status: Status { isLooking ? .looking : settled }
 
+  /// The missing posts that nobody looks for until the user wants more.
+  public var leftOut: [EventID] {
+    guard !isLooking, lookupsLeft == 0 else { return [] }
+    return stored?.missing.filter { !sought.contains($0) } ?? []
+  }
+
   /// The replies to the opened post and to the start were not answered for yet.
   public var awaitsFirstAnswers: Bool {
     isLooking && !(stored.map { tops(of: $0).allSatisfy { topsAnswered.contains($0.id) } } ?? false)
@@ -137,11 +148,13 @@ public struct ConversationWalk: Sendable {
     switch input {
     case .begin:
       guard !isLooking else { return [] }
-      (sought, asked, topsAsked, topsAnswered, learning, rests) = ([], [], [:], [], [], [])
-      (isLooking, isUnanswered, questionsAsked) = (true, false, 0)
+      (sought, lookedUp, asked, topsAsked, topsAnswered, learning, rests) = ([], [], [], [:], [], [], [])
+      (isLooking, isUnanswered, questionsAsked, lookupsLeft) = (true, false, 0, Self.lookups)
     case .stored(let conversation): stored = conversation
     case .ended(let question, let end): ended(question, end)
-    case .lookedUp: lookupsRunning -= 1
+    case .lookedUp(let ids):
+      lookupsRunning -= 1
+      lookedUp.formUnion(ids)
     case .learned(let readable):
       learnsRunning -= 1
       self.readable.formUnion(readable)
@@ -149,7 +162,7 @@ public struct ConversationWalk: Sendable {
       guard !isLooking, settled == .more else { return [] }
       limit += step
       // What is stored is read again with the new limit first.
-      (isLooking, questionsAsked, stored) = (true, 0, nil)
+      (isLooking, questionsAsked, lookupsLeft, stored) = (true, 0, Self.lookups, nil)
     case .news(let second): return news(since: second)
     case .tick: break
     }
@@ -196,9 +209,10 @@ public struct ConversationWalk: Sendable {
   private mutating func lookUp(_ missing: [EventID]) -> [Command] {
     var commands: [Command] = []
     var left = missing.filter { !sought.contains($0) }[...]
-    while lookupsRunning < Self.lookupsAtOnce, sought.count < Self.lookups, !left.isEmpty {
-      let ids = Array(left.prefix(Self.postsPerLookup))
+    while lookupsRunning < Self.lookupsAtOnce, lookupsLeft > 0, !left.isEmpty {
+      let ids = Array(left.prefix(min(Self.postsPerLookup, lookupsLeft)))
       left = left.dropFirst(ids.count)
+      lookupsLeft -= ids.count
       sought.formUnion(ids)
       lookupsRunning += 1
       commands.append(.lookUp(ids))
@@ -223,7 +237,10 @@ public struct ConversationWalk: Sendable {
       commands.append(ask(Self.spec([top.id], readers: readers), isTop: true))
     }
     wake = nil
-    let waiting = stored.replies.filter { !asked.contains($0.id) }
+    // The replies to a missing post once nobody has it: with it they are asked for where its author reads, too.
+    let waiting = stored.replies.filter {
+      !asked.contains($0.id) && ($0.author != nil || lookedUp.contains($0.id))
+    }
     waitingSince = waiting.isEmpty && rests.isEmpty ? nil : waitingSince ?? now
     guard let since = waitingSince, !isFull(stored) else {
       waitingSince = nil
@@ -271,7 +288,9 @@ public struct ConversationWalk: Sendable {
 
   /// Nothing runs and nothing waits.
   private mutating func settle(_ stored: Stored) {
-    let isLeft = !rests.isEmpty || stored.replies.contains { !asked.contains($0.id) }
+    let isLeft =
+      !rests.isEmpty || stored.replies.contains { !asked.contains($0.id) }
+      || stored.missing.contains { !sought.contains($0) }
     let hasMore = stored.isCut || isLeft
     if isLooking { settled = hasMore ? .more : isUnanswered ? .unanswered : .complete }
     if hasMore { settled = .more }

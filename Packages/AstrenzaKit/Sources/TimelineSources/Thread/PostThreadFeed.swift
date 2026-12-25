@@ -52,6 +52,11 @@ public actor PostThreadFeed {
     let most = min(limit * Self.readsPerReply, Self.readLimit)
     try readReplies(to: [opened], opened: opened, most: most, into: &notes)
     if let start { try readBranches(from: start, opened: opened, most: most, into: &notes) }
+    // A note can name nothing but the missing post it answers, which has a place here for another answer to it.
+    if notes.places.values.contains(where: { notes[$0.parent.id] == nil }) {
+      let gaps = PostThread(opened: opened, notes: notes, limit: limit).replies.filter { $0.missing == .loading }
+      try readReplies(to: gaps.map(\.id), opened: opened, most: most, into: &notes)
+    }
     let thread = PostThread(opened: opened, notes: notes, deleted: try deleted(among: notes), limit: limit)
 
     let listed = (thread.parents + [thread.opened] + thread.replies).compactMap { notes[$0.id] }

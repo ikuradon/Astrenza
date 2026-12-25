@@ -82,6 +82,21 @@ struct ConversationQueryTests {
     #expect(replies.allSatisfy { driver.stored.contains($0.id) })
   }
 
+  /// A relay asked on the side that has more than it sent says so, like the others.
+  @Test func aRelayOnTheSideSaysWhereItStopped() throws {
+    var driver = Query.driver(notes: 0)
+    driver.relayEvents[Fix.relayB] = Self.replies(130)
+    var spec = Self.spec(pages: 2)
+    spec.hints = [Fix.relayB]
+    Query.start(&driver, 1, spec, lists: [Self.reads(1, [Fix.relayA])])
+    guard case .partial(let reasons) = Query.ended(driver, 1), case .cut(let relay, _) = try #require(reasons.first)
+    else {
+      Issue.record("nothing says that there is more")
+      return
+    }
+    #expect(relay == Fix.relayB && reasons.count == 1)
+  }
+
   /// A relay asked on the side that does not answer leaves the question complete; one of the planned ones does not.
   @Test func onlyThePlannedRelaysCountAsSilent() {
     for isPlanned in [true, false] {

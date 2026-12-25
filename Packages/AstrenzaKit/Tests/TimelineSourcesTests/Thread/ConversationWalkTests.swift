@@ -83,6 +83,35 @@ struct ConversationWalkTests {
     #expect(Set(world.lookups.flatMap(\.self)) == [start.id, gone.id])
   }
 
+  /// A post that no relay has keeps a place with the answers to it, also those that name nothing but it.
+  @Test(arguments: [true, false]) func theAnswersToAPostThatIsGoneStandUnderItsPlace(areStored: Bool) async throws {
+    let start = note(100)
+    let gone = reply(200, to: start, root: start, by: 1)
+    let answers = [reply(300, to: gone, root: start, by: 2), reply(400, to: gone, by: 3)]
+    let under = reply(500, to: answers[1], by: 2)
+    let world = ConversationWorld(opened: start, stored: areStored ? answers : [], own: answers + [under])
+    try await world.run(.begin)
+    let replies = try #require(world.source.thread?.replies)
+    #expect(replies.map(\.id) == [gone.id, answers[0].id, answers[1].id, under.id])
+    #expect(replies.map(\.depth) == [0, 1, 1, 2] && replies[0].missing == .notFound)
+    #expect(world.walk.status == .complete)
+  }
+
+  /// Many posts are gone. No more than some are looked for by themselves; then the row under the replies offers to go on,
+  /// and no place says that it loads while nobody looks.
+  @Test func missingPostsPastTheLimitWaitForTheUser() async throws {
+    let start = note(100)
+    let gone = (0..<260).map { reply(200 + Int64($0), to: start, root: start, by: 1) }
+    let replies = gone.map { reply($0.createdAt + 1_000, to: $0, root: start, by: 2) }
+    let world = ConversationWorld(opened: start, own: replies)
+    func places(_ why: PostThread.Missing) -> Int { world.source.thread?.replies.count { $0.missing == why } ?? 0 }
+    try await world.run(.begin)
+    #expect(world.walk.status == .more)
+    #expect(places(.notFound) == 200 && places(.failed) == 60 && places(.loading) == 0)
+    try await world.run(.more)
+    #expect(world.walk.status == .complete && places(.notFound) == 260)
+  }
+
   /// A relay the replies are expected on that says nothing is told; one asked on the side is not. Trying again asks for
   /// everything anew.
   @Test func aSilentRelayIsToldAndTryingAgainAsksAgain() async throws {
