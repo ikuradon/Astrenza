@@ -320,3 +320,65 @@ extension JapaneseUITests {
     XCTAssertTrue(end.label.contains("応答のないリレーがあります"))
   }
 }
+
+/// The rows, their menus, the emoji to react with and the page that says how a post went out.
+extension JapaneseUITests {
+  @MainActor
+  func testHowAPostWentOutSpeaksJapanese() throws {
+    for look in [
+      Look(name: "default"), Look(name: "large", appearance: .dark, size: "UICTContentSizeCategoryAccessibilityL"),
+    ] {
+      let app = launch("account-writer-rows", look)
+      let more = app.buttons["row.action.more"].firstMatch
+      XCTAssertTrue(more.waitForExistence(timeout: 10))
+      let name = app.buttons["row.name"].firstMatch
+      let old = expectation(for: NSPredicate(format: "label MATCHES '.*[0-9]+秒前.*'"), evaluatedWith: name)
+      XCTAssertEqual(XCTWaiter.wait(for: [old], timeout: 10), .completed, name.label)
+      XCTAssertTrue(name.label.contains("NIP-05アドレスはこのアカウントを指しています"), name.label)
+      try check(app, at: "rows", look)
+
+      app.buttons["row.action.react"].firstMatch.press(forDuration: 1)
+      let choose = app.buttons["絵文字を選ぶ"]
+      XCTAssertTrue(choose.waitForExistence(timeout: 5))
+      try check(app, at: "rows-heart", look)
+      choose.tap()
+      XCTAssertTrue(app.buttons["emoji.close"].waitForExistence(timeout: 5))
+      try check(app, at: "rows-emoji", look)
+      app.buttons["emoji.close"].tap()
+      XCTAssertTrue(app.buttons["emoji.close"].waitForNonExistence(timeout: 5))
+
+      more.tap()
+      XCTAssertTrue(app.buttons["リレー"].waitForExistence(timeout: 5))
+      try check(app, at: "rows-menu", look)
+      app.buttons["リレー"].tap()
+      let ask = app.buttons["postRelays.check"]
+      try relays(app, at: "relays-theirs", look)
+      ask.tap()
+      XCTAssertTrue(app.buttons["確認"].waitForExistence(timeout: 10))
+      try relays(app, at: "relays-checked", look)
+      app.buttons["postRelays.done"].tap()
+      XCTAssertTrue(ask.waitForNonExistence(timeout: 5))
+
+      let own = app.cells.containing(NSPredicate(format: "label CONTAINS %@", "Rows: a post of the account's own."))
+      let button = own.firstMatch.buttons["row.action.more"]
+      try reach(button, in: app)
+      button.tap()
+      app.buttons["リレー（3件中1件）"].tap()
+      try relays(app, at: "relays-own", look)
+      app.terminate()
+    }
+  }
+
+  /// The page from top to bottom.
+  @MainActor
+  private func relays(_ app: XCUIApplication, at screen: String, _ look: Look) throws {
+    let ask = app.buttons["postRelays.check"]
+    XCTAssertTrue(app.buttons["postRelays.done"].waitForExistence(timeout: 5))
+    for step in 1...8 {
+      try check(app, at: "\(screen)-\(step)", look)
+      if ask.exists, ask.isHittable { return }
+      app.swipeUp(velocity: .slow)
+    }
+    XCTFail("no button to ask the relays")
+  }
+}

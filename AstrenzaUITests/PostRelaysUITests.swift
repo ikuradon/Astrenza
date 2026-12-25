@@ -12,7 +12,7 @@ final class PostRelaysUITests: XCTestCase {
 
   @MainActor
   private func launch(size: String? = nil, _ appearance: XCUIDevice.Appearance = .light) -> XCUIApplication {
-    let app = XCUIApplication()
+    let app = XCUIApplication.inEnglish()
     app.launchArguments += ["-AstrenzaAccountFixture", "account-writer-rows"]
     if let size { app.launchArguments += ["-UIPreferredContentSizeCategoryName", size] }
     XCUIDevice.shared.appearance = appearance

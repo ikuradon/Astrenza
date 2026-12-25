@@ -36,7 +36,7 @@ struct PostTimeTests {
 
   @Test func voiceOverReadsTheAgeInWords() {
     #expect(time(.spoken).format(after(359)) == "5 minutes ago")
-    #expect(time(.spoken, "ja_JP").format(after(359)) == "5 分前")
+    #expect(time(.spoken, "ja_JP").format(after(359)) == "5分前")
     #expect(time(.spoken).format(after(2)) == "now")
   }
 

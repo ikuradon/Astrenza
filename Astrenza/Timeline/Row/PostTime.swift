@@ -46,6 +46,8 @@ struct PostTime: DiscreteFormatStyle, Hashable, Codable, Sendable {
     if style == .spoken {
       let words = RelativeDateTimeFormatter()
       words.locale = locale
+      // Japanese has no shorter words for it: this one only leaves out the space between the number and its unit.
+      if locale.language.languageCode == .japanese { words.unitsStyle = .abbreviated }
       return words.localizedString(from: Self.components(unit.component, -count))
     }
     return Duration.seconds(Double(count) * unit.seconds).formatted(

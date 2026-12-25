@@ -44,11 +44,7 @@ struct PostRelaysView: View {
       let known = lines.filter(\.isKnown)
       if !known.isEmpty {
         let having = known.count { $0.standing == .has }
-        Text(
-          having == 1 && known.count == 1
-            ? "1 relay has this post" : "\(having) of \(known.count) relays have this post"
-        )
-        .accessibilityIdentifier("postRelays.count")
+        Text("\(having) of \(known.count) relays have this post").accessibilityIdentifier("postRelays.count")
       }
     } footer: {
       switch model.reach {
@@ -60,14 +56,6 @@ struct PostRelaysView: View {
     }
   }
 
-  private func broadcastTitle(_ count: Int) -> LocalizedStringKey {
-    switch count {
-    case 0: "Broadcast"
-    case 1: "Broadcast to 1 relay"
-    default: "Broadcast to \(count) relays"
-    }
-  }
-
   private var actions: some View {
     let (picked, missed) = (model.picked, model.missed)
     return Section {
@@ -75,7 +63,9 @@ struct PostRelaysView: View {
         Button {
           Task { await model.broadcast() }
         } label: {
-          Label(broadcastTitle(picked.count), systemImage: "dot.radiowaves.left.and.right")
+          Label(
+            picked.isEmpty ? "Broadcast" : "Broadcast to \(picked.count) relays",
+            systemImage: "dot.radiowaves.left.and.right")
         }
         .disabled(picked.isEmpty)
         .listItemTint(picked.isEmpty ? .fixed(.secondary) : nil)

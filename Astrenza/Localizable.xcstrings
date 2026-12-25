@@ -770,6 +770,103 @@
         }
       }
     },
+    "%lld of %lld relays" : {
+      "comment" : "Read out for the \"…\" under a post: how many of the relays it was sent to took it",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$lld of %#@relays@"
+          },
+          "substitutions" : {
+            "relays" : {
+              "argNum" : 2,
+              "formatSpecifier" : "lld",
+              "variations" : {
+                "plural" : {
+                  "one" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg relay"
+                    }
+                  },
+                  "other" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg relays"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "リレー%2$lld件中%1$lld件"
+          }
+        }
+      }
+    },
+    "%lld of %lld relays have this post" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$lld of %#@relays@ %#@have@ this post"
+          },
+          "substitutions" : {
+            "have" : {
+              "argNum" : 1,
+              "formatSpecifier" : "lld",
+              "variations" : {
+                "plural" : {
+                  "one" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "has"
+                    }
+                  },
+                  "other" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "have"
+                    }
+                  }
+                }
+              }
+            },
+            "relays" : {
+              "argNum" : 2,
+              "formatSpecifier" : "lld",
+              "variations" : {
+                "plural" : {
+                  "one" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg relay"
+                    }
+                  },
+                  "other" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg relays"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "リレー%2$lld件中%1$lld件にこの投稿があります"
+          }
+        }
+      }
+    },
     "%lld people reacted with %@" : {
       "comment" : "VoiceOver: an emoji under a post, its name or \"heart\"",
       "localizations" : {
@@ -1131,6 +1228,17 @@
         }
       }
     },
+    "Absolute" : {
+      "comment" : "Date format in the settings: the date and the time",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "日付と時刻"
+          }
+        }
+      }
+    },
     "Accounts" : {
       "localizations" : {
         "ja" : {
@@ -1400,6 +1508,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "ほかの金額"
+          }
+        }
+      }
+    },
+    "Another relay" : {
+      "comment" : "Read out for the field that takes the address of one more relay",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "別のリレー"
           }
         }
       }
@@ -1753,6 +1872,44 @@
         }
       }
     },
+    "Broadcast" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "広める"
+          }
+        }
+      }
+    },
+    "Broadcast to %lld relays" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Broadcast to %lld relay"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Broadcast to %lld relays"
+                }
+              }
+            }
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "リレー%lld件に広める"
+          }
+        }
+      }
+    },
     "By itself on Wi-Fi only. On mobile data a picture or link that failed has a button to load it. The site then sees this phone's IP address." : {
       "localizations" : {
         "ja" : {
@@ -1824,12 +1981,54 @@
         }
       }
     },
+    "Check" : {
+      "comment" : "Button: asks every relay whether it has the post",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "確認"
+          }
+        }
+      }
+    },
+    "Check asks each relay whether it has the post. A broadcast sends it as its author signed it." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "「確認」をタップすると、この投稿があるかどうかを各リレーに問い合わせます。「広める」では、投稿した人が署名した内容をそのまま送ります。"
+          }
+        }
+      }
+    },
+    "Checking…" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "確認中…"
+          }
+        }
+      }
+    },
     "Choose a server for pictures" : {
       "localizations" : {
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "画像のアップロード先を選ぶ"
+          }
+        }
+      }
+    },
+    "Choose an emoji" : {
+      "comment" : "Menu of a long press on the heart: opens the sheet with all emoji",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "絵文字を選ぶ"
           }
         }
       }
@@ -2173,6 +2372,17 @@
         }
       }
     },
+    "Date format" : {
+      "comment" : "In the settings, with \"Relative\" and \"Absolute\" to choose from",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "日時の表示"
+          }
+        }
+      }
+    },
     "Degraded relays" : {
       "localizations" : {
         "ja" : {
@@ -2395,6 +2605,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "除外するキーワード"
+          }
+        }
+      }
+    },
+    "Does not have the post" : {
+      "comment" : "How a post stands on one relay: it answered without the post",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "投稿なし"
           }
         }
       }
@@ -2819,6 +3040,17 @@
         }
       }
     },
+    "Has the post" : {
+      "comment" : "How a post stands on one relay",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "投稿あり"
+          }
+        }
+      }
+    },
     "Hashtag" : {
       "localizations" : {
         "ja" : {
@@ -3027,6 +3259,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%2$@さんへの%1$@の支払いです。"
+          }
+        }
+      }
+    },
+    "Its author deleted this post. It is not sent to more relays." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "投稿した人がこの投稿を削除したため、ほかのリレーには送りません。"
           }
         }
       }
@@ -3918,6 +4160,17 @@
         }
       }
     },
+    "No answer" : {
+      "comment" : "How a post stands on one relay",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "応答なし"
+          }
+        }
+      }
+    },
     "No answer from %@ and %lld more." : {
       "localizations" : {
         "en" : {
@@ -3940,6 +4193,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%@から応答がありません。"
+          }
+        }
+      }
+    },
+    "No answer yet. It is tried again." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "まだ応答がありません。自動で再試行します。"
           }
         }
       }
@@ -4084,6 +4347,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%@のメッセージ用リレーを、どのリレーでも確認できませんでした。"
+          }
+        }
+      }
+    },
+    "No relay is known for this post." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "この投稿があるリレーはわかりません。"
           }
         }
       }
@@ -4351,6 +4624,16 @@
         }
       }
     },
+    "Not added: %@ is not the address of a public relay." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@は使えないため、追加しませんでした。公開リレーのアドレスを入力してください。"
+          }
+        }
+      }
+    },
     "Not added: %@ only holds profiles and lists. No post can be sent there." : {
       "localizations" : {
         "ja" : {
@@ -4377,6 +4660,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "秘密鍵が含まれているため、追加しませんでした。"
+          }
+        }
+      }
+    },
+    "Not asked yet" : {
+      "comment" : "How a post stands on one relay: nothing is known",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "未確認"
+          }
+        }
+      }
+    },
+    "Not asked, because only your relays are read" : {
+      "comment" : "How a post stands on one relay: \"My relays only\" is on",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "「自分のリレーだけ」のため未確認"
           }
         }
       }
@@ -4486,17 +4791,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%1$@に送れませんでした。%2$@"
-          }
-        }
-      }
-    },
-    "Not sent yet" : {
-      "comment" : "Below a post of the account that waits for a relay",
-      "localizations" : {
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "送信待ち"
           }
         }
       }
@@ -4649,6 +4943,17 @@
         }
       }
     },
+    "now" : {
+      "comment" : "The age of a post under five seconds, at the end of its first line",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "たった今"
+          }
+        }
+      }
+    },
     "npub or name@example.com" : {
       "localizations" : {
         "ja" : {
@@ -4784,6 +5089,16 @@
         }
       }
     },
+    "Only its author can send this post to more relays." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "この投稿をほかのリレーに送れるのは、投稿した人だけです。"
+          }
+        }
+      }
+    },
     "Only your own posts can be deleted." : {
       "localizations" : {
         "ja" : {
@@ -4822,6 +5137,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%@を開く"
+          }
+        }
+      }
+    },
+    "Open conversation" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "会話を開く"
           }
         }
       }
@@ -5164,6 +5489,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%@さん"
+          }
+        }
+      }
+    },
+    "Picked relays get the post when you broadcast it, up to %lld at once." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "選んだリレーにこの投稿を送ります。一度に選べるのは%lld件までです。"
           }
         }
       }
@@ -5567,6 +5902,17 @@
         }
       }
     },
+    "React from %@" : {
+      "comment" : "The name of another account of the user",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@としてリアクション"
+          }
+        }
+      }
+    },
     "Reaction" : {
       "localizations" : {
         "ja" : {
@@ -5761,12 +6107,34 @@
         }
       }
     },
+    "Refused the post" : {
+      "comment" : "How a post stands on one relay; why follows on the next line",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "受け付けませんでした"
+          }
+        }
+      }
+    },
     "Regular expression" : {
       "localizations" : {
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "正規表現を入力"
+          }
+        }
+      }
+    },
+    "Relative" : {
+      "comment" : "Date format in the settings: ages such as \"5m\"",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "経過時間"
           }
         }
       }
@@ -5843,6 +6211,16 @@
         }
       }
     },
+    "Relays" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "リレー"
+          }
+        }
+      }
+    },
     "Relays keep no pictures. Yours go to a Blossom server, and you choose which: Astrenza suggests none." : {
       "localizations" : {
         "ja" : {
@@ -5860,6 +6238,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "読み取るリレーの数"
+          }
+        }
+      }
+    },
+    "Relays, %lld of %lld" : {
+      "comment" : "First entry of a post’s menu: how many of the relays it was sent to took it",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "リレー（%2$lld件中%1$lld件）"
           }
         }
       }
@@ -5986,6 +6375,17 @@
         }
       }
     },
+    "Reply from %@" : {
+      "comment" : "The name of another account of the user",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@として返信"
+          }
+        }
+      }
+    },
     "Replying to %@" : {
       "localizations" : {
         "ja" : {
@@ -6013,6 +6413,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "リポスト"
+          }
+        }
+      }
+    },
+    "Repost from %@" : {
+      "comment" : "The name of another account of the user",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@としてリポスト"
           }
         }
       }
@@ -6573,6 +6984,16 @@
         }
       }
     },
+    "Signing in to the relay did not work." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "リレーにログインできませんでした。"
+          }
+        }
+      }
+    },
     "Signing in…" : {
       "localizations" : {
         "ja" : {
@@ -6818,17 +7239,6 @@
         }
       }
     },
-    "tall" : {
-      "comment" : "On a picture cut because it is very tall",
-      "localizations" : {
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "縦長"
-          }
-        }
-      }
-    },
     "Tap to look further back." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -6967,6 +7377,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "アドレスを保存できませんでした。"
+          }
+        }
+      }
+    },
+    "The address does not point to this account" : {
+      "comment" : "Read out for the mark beside a NIP-05 address",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "NIP-05アドレスはこのアカウントを指していません"
+          }
+        }
+      }
+    },
+    "The address points to this account" : {
+      "comment" : "Read out for the mark beside a NIP-05 address",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "NIP-05アドレスはこのアカウントを指しています"
           }
         }
       }
@@ -7315,6 +7747,16 @@
         }
       }
     },
+    "The post could not be sent. Try again in a moment." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "投稿を送れませんでした。しばらくしてからもう一度試してください。"
+          }
+        }
+      }
+    },
     "The posts could not be read from this device's store." : {
       "localizations" : {
         "ja" : {
@@ -7375,12 +7817,53 @@
         }
       }
     },
+    "The relay could not be reached." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "リレーに接続できませんでした。"
+          }
+        }
+      }
+    },
     "The relay could not be saved." : {
       "localizations" : {
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "リレーを保存できませんでした。"
+          }
+        }
+      }
+    },
+    "The relay did not accept your sign-in: %@" : {
+      "comment" : "What the relay said",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "リレーがログインを受け付けませんでした: %@"
+          }
+        }
+      }
+    },
+    "The relay did not accept your sign-in." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "リレーがログインを受け付けませんでした。"
+          }
+        }
+      }
+    },
+    "The relay did not answer." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "リレーから応答がありませんでした。"
           }
         }
       }
@@ -7401,6 +7884,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "ウォレットのリレーが、依頼を受け付けませんでした。"
+          }
+        }
+      }
+    },
+    "The relay wants you to sign in, and this account has no key or signer here." : {
+      "comment" : "Why a post did not go out to a relay",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ログインが必要なリレーですが、このアカウントには秘密鍵も署名アプリもありません。"
+          }
+        }
+      }
+    },
+    "The relay wants you to sign in, which is not allowed for it." : {
+      "comment" : "Why a post did not go out to a relay: the user said no, or was never asked about it",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ログインが必要なリレーですが、このアカウントでのログインは許可されていません。"
           }
         }
       }
@@ -8301,6 +8806,16 @@
         }
       }
     },
+    "This post is not stored on this device, so it cannot be sent on." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "この投稿はこのiPhoneに保存されていないため、ほかのリレーに送れません。"
+          }
+        }
+      }
+    },
     "This post was deleted" : {
       "localizations" : {
         "ja" : {
@@ -8475,6 +8990,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "同じ時刻の投稿が多すぎて読み込めません"
+          }
+        }
+      }
+    },
+    "Translate" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "翻訳"
           }
         }
       }
@@ -8698,16 +9223,6 @@
         }
       }
     },
-    "Verified address" : {
-      "localizations" : {
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "確認済みのアドレス"
-          }
-        }
-      }
-    },
     "Video" : {
       "localizations" : {
         "ja" : {
@@ -8724,6 +9239,27 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "動画: %@"
+          }
+        }
+      }
+    },
+    "View details" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "詳細を表示"
+          }
+        }
+      }
+    },
+    "Waiting for its answer" : {
+      "comment" : "How a post stands on one relay",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "応答待ち"
           }
         }
       }
