@@ -46,3 +46,7 @@ begin). What keeps that true:
 - **A scroll view in each cell:** a second pan for every row, and the list's own waits for it.
 
 A swipe to the right does nothing of its own on a pushed screen: there it goes back, as everywhere in iOS.
+
+What each swipe does is the user's choice (`SwipeChoices`), read when the swipe begins and carried out by the same
+`PostMenu` that makes the menus. A side with nothing on it begins a swipe too, which moves nothing: without it the
+button under the finger, often the name, would take the movement for a tap.

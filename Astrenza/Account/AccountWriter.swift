@@ -52,6 +52,8 @@ final class AccountWriter {
   private(set) var unsent: [EventID: OutboxItem] = [:]
   /// The post whose relays are shown.
   var showingRelays: PostRelaysRequest?
+  /// What "Show event" is open for.
+  var showingEvent: EventRequest?
 
   /// What the account reacted to and reposted, a tap being carried out included.
   @ObservationIgnored let activity: OwnActivityModel
@@ -225,7 +227,7 @@ final class AccountWriter {
   func tell(_ new: WriteProblem) {
     let isSheetOpen =
       composing != nil || sharing != nil || zapping != nil || zapSheet != nil || isReactionSheetOpen || isEditingProfile
-      || showingRelays != nil || lists.choosing != nil
+      || showingRelays != nil || showingEvent != nil || lists.choosing != nil
     if isSheetOpen { laterProblem = new } else { problem = new }
   }
 

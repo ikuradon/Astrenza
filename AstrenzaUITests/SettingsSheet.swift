@@ -18,7 +18,9 @@ extension XCUIApplication {
     }
     guard let page else { return }
     let first = [
-      "unsent", "account", "display", "tabs", "appIcon", "writing", "storage", "dataUse", "advanced", "about",
+      "unsent", "account", "display", "links", "gestures", "tabs", "appIcon", "writing", "storage", "dataUse",
+      "advanced",
+      "about",
     ]
     if !first.contains(page) {
       let above = ["diagnostics": "advanced", "licences": "about"][page] ?? "account"
@@ -65,5 +67,14 @@ extension XCUIApplication {
     XCTAssertTrue(link.exists && link.isHittable, "no row \(row)", file: file, line: line)
     link.tap()
     XCTAssertTrue(link.waitForNonExistence(timeout: 5), "\(row) leads nowhere", file: file, line: line)
+  }
+}
+
+extension XCUIApplication {
+  /// Closes the menu of a long press, which has `entry`, with a tap at the right edge, beside it and the lifted post.
+  @MainActor
+  func closeMenu(with entry: String, file: StaticString = #filePath, line: UInt = #line) {
+    coordinate(withNormalizedOffset: CGVector(dx: 0.985, dy: 0.5)).tap()
+    XCTAssertTrue(buttons[entry].waitForNonExistence(timeout: 5), "the menu stays", file: file, line: line)
   }
 }

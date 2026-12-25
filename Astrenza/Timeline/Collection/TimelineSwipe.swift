@@ -5,8 +5,8 @@ import TimelineSources
 import TimelineSpikeKit
 import UIKit
 
-/// The swipes on a post (docs/spec.md, W10): right to reply, left to repost, further left to open the conversation. The
-/// row follows the finger, a sign beside it says what lifting it will do, and it returns by itself.
+/// The swipes on a post (docs/spec.md, W10), a short and a long one to each side, and what the user chose for them
+/// (`SwipeChoices`). The row follows the finger, a sign beside it says what lifting it will do, and it returns by itself.
 ///
 /// One pan recognizer of its own beside the list's (decision 0008). It begins only for a movement that is clearly
 /// sideways, and nothing waits for it: no failure requirement, so the list's own pan begins as if it were not there, and
@@ -14,44 +14,15 @@ import UIKit
 /// frame: the layout, the anchor and the heights know nothing of it (TL-1).
 @MainActor
 final class TimelineSwipe: NSObject, UIGestureRecognizerDelegate {
-  enum Action: Equatable {
-    case reply
-    case repost
-    case open
-
-    /// What lifting the finger does after a movement of `x` points.
-    init?(movedBy x: CGFloat) {
-      switch x {
-      case 64...: self = .reply
-      case ...(-168): self = .open
-      case ...(-64): self = .repost
-      default: return nil
-      }
-    }
-
-    var symbol: String {
-      switch self {
-      case .reply: "arrowshape.turn.up.left.fill"
-      case .repost: "arrow.2.squarepath"
-      case .open: "text.bubble.fill"
-      }
-    }
-
-    var color: UIColor {
-      switch self {
-      case .reply, .open: .accent
-      case .repost: .systemGreen
-      }
-    }
-  }
-
   /// The row under the finger, from the swipe's begin to its end.
   private struct Swiped {
     let row: TimelineRowID
-    let post: EventID
+    let menu: PostMenu
+    /// What this post offers of what was chosen.
+    let choices: SwipeChoices
     let cell: UICollectionViewCell
     let sign: UIImageView
-    var action: Action?
+    var action: SwipeAction?
   }
 
   private weak var list: CollectionTimelineController?
@@ -69,15 +40,25 @@ final class TimelineSwipe: NSObject, UIGestureRecognizerDelegate {
 
   func gestureRecognizerShouldBegin(_ recognizer: UIGestureRecognizer) -> Bool {
     guard let pan = recognizer as? UIPanGestureRecognizer, let view = pan.view as? UICollectionView, let list,
-      list.writer != nil, let index = view.indexPathForItem(at: pan.location(in: view)),
-      list.drawnPost(list.ids[index.item]) != nil
+      let index = view.indexPathForItem(at: pan.location(in: view)), list.menu(of: list.ids[index.item]) != nil
     else { return false }
     // Not in a post's detail (docs/spec.md, "Writing").
     if case .thread = list.source.row(list.ids[index.item])?.content { return false }
     let speed = pan.velocity(in: view)
     guard abs(speed.x) > 2 * abs(speed.y) else { return false }
-    // On a pushed screen a movement to the right goes back, as everywhere in iOS.
-    return speed.x < 0 || (list.navigationController?.viewControllers.count ?? 1) <= 1
+    // Also towards a side with nothing on it: the button under the finger would take the movement for a tap.
+    return speed.x < 0 || !isPushed(list)
+  }
+
+  /// On a pushed screen a movement to the right goes back, as everywhere in iOS.
+  private func isPushed(_ list: CollectionTimelineController) -> Bool {
+    (list.navigationController?.viewControllers.count ?? 1) > 1
+  }
+
+  private func choices(for menu: PostMenu) -> SwipeChoices {
+    var choices = AppPreferences.shared.swipes.filter { menu.offers($0) }
+    if let list, isPushed(list) { (choices[.shortRight], choices[.longRight]) = (nil, nil) }
+    return choices
   }
 
   @objc private func moved(_ pan: UIPanGestureRecognizer) {
@@ -95,24 +76,23 @@ final class TimelineSwipe: NSObject, UIGestureRecognizerDelegate {
     end(performs: false)
     guard let list, let index = view.indexPathForItem(at: pan.location(in: view)),
       let cell = view.cellForItem(at: index),
-      let post = list.drawnPost(list.ids[index.item])
+      let menu = list.menu(of: list.ids[index.item])
     else { return }
     let sign = UIImageView()
     sign.contentMode = .center
     sign.isAccessibilityElement = false
     cell.insertSubview(sign, belowSubview: cell.contentView)
-    swiped = Swiped(row: list.ids[index.item], post: post.id, cell: cell, sign: sign)
+    swiped = Swiped(row: list.ids[index.item], menu: menu, choices: choices(for: menu), cell: cell, sign: sign)
     feedback.prepare()
   }
 
   private func follow(_ x: CGFloat, in view: UICollectionView) {
-    guard var swiped, let list else { return }
+    guard var swiped else { return }
     guard isShown(swiped, in: view) else { return end(performs: false) }
-    let toTheRight = x > 0 && (list.navigationController?.viewControllers.count ?? 1) <= 1
-    let offset = x < 0 || toTheRight ? x : 0
+    let offset = swiped.choices.nearest(towards: x) == nil ? 0 : x
     swiped.cell.contentView.layer.sublayerTransform = CATransform3DMakeTranslation(offset, 0, 0)
-    let action = Action(movedBy: offset)
-    if action != swiped.action, action != nil { feedback.selectionChanged() }
+    let action = swiped.choices.action(movedBy: offset)
+    if action != swiped.action, action != nil, AppPreferences.shared.haptics { feedback.selectionChanged() }
     swiped.action = action
     show(swiped, movedBy: offset)
     self.swiped = swiped
@@ -134,9 +114,9 @@ final class TimelineSwipe: NSObject, UIGestureRecognizerDelegate {
   /// The sign stands in the room the row left, grey until lifting the finger does something.
   private func show(_ swiped: Swiped, movedBy offset: CGFloat) {
     let sign = swiped.sign
-    let next = swiped.action ?? (offset > 0 ? .reply : .repost)
-    sign.image = UIImage(systemName: next.symbol)
-    sign.tintColor = swiped.action == nil ? .tertiaryLabel : next.color
+    let next = swiped.action ?? swiped.choices.nearest(towards: offset)
+    sign.image = next.flatMap { UIImage(systemName: $0.symbol) }
+    sign.tintColor = swiped.action.map(\.color) ?? .tertiaryLabel
     let bounds = swiped.cell.bounds
     let width: CGFloat = 64
     // In the middle of what can be seen of the row: a tall one reaches beyond the screen.
@@ -161,11 +141,6 @@ final class TimelineSwipe: NSObject, UIGestureRecognizerDelegate {
     } completion: { _ in
       swiped.sign.removeFromSuperview()
     }
-    guard performs, let action = swiped.action, let list, let writer = list.writer else { return }
-    switch action {
-    case .reply: writer.compose(at: .reply(to: swiped.post))
-    case .repost: if writer.canWrite { writer.reposting = swiped.post } else { writer.problem = .readOnly }
-    case .open: list.openNote.handler(swiped.post)
-    }
+    if performs, let action = swiped.action { swiped.menu.perform(action) }
   }
 }

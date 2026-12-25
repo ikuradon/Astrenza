@@ -1,30 +1,5 @@
 import SwiftUI
 
-/// "Display": how the app looks. Rows take a change over at once.
-struct DisplaySettingsView: View {
-  @Bindable var preferences: AppPreferences
-
-  var body: some View {
-    Form {
-      Section {
-        Picker("Date format", selection: $preferences.absoluteTimes) {
-          Text("Relative").tag(false)
-          Text("Absolute").tag(true)
-        }
-        .accessibilityIdentifier("settings.dateFormat")
-      } footer: {
-        Text(
-          """
-          Relative says how old a post is, and after a week its date. Absolute says when it was written: the time, and \
-          the date when that was not today.
-          """)
-      }
-    }
-    .navigationTitle("Display")
-    .navigationBarTitleDisplayMode(.inline)
-  }
-}
-
 /// "Writing posts": what the composer does.
 struct WritingSettingsView: View {
   @Bindable var preferences: AppPreferences
@@ -49,12 +24,20 @@ struct WritingSettingsView: View {
 
 /// "Advanced": what helps to find out why something does not work.
 struct AdvancedSettingsView: View {
+  @Bindable var preferences: AppPreferences
+
   var body: some View {
     Form {
       Section {
         SettingsLink(.diagnostics, "Relay diagnostics", systemImage: "antenna.radiowaves.left.and.right")
       } footer: {
         Text("What the relays of the account shown do now, and whose posts cannot be read.")
+      }
+      Section {
+        Toggle("Developer mode", isOn: $preferences.developerMode)
+          .accessibilityIdentifier("settings.developerMode")
+      } footer: {
+        Text("\"Show event\" ends the menus of posts, people and messages. It shows what the relays sent, as it came.")
       }
     }
     .navigationTitle("Advanced")
@@ -64,8 +47,6 @@ struct AdvancedSettingsView: View {
 
 /// "About Astrenza": which version this is, where its source is, and the licences of the code by others in it.
 struct AboutView: View {
-  @Environment(\.openURL) private var openURL
-
   var body: some View {
     Form {
       Section {
@@ -81,7 +62,7 @@ struct AboutView: View {
       .listRowBackground(Color.clear)
       Section {
         Button {
-          openURL(AppMetadata.source, prefersInApp: true)
+          WebLinks.open(AppMetadata.source)
         } label: {
           SettingsLabel("Source code", systemImage: "chevron.left.forwardslash.chevron.right")
         }

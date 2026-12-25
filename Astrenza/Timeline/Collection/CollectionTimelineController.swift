@@ -15,6 +15,7 @@ final class CollectionTimelineController: UIViewController {
   let source: any TimelineSource
   let mutant: CollectionTimelineMutant?
   private(set) var dynamicTypeSize: DynamicTypeSize
+  private(set) var look: RowLook
   private(set) var activation: TimelineRowActivation
   /// How the screen around the list opens an author's profile, read at the tap.
   var openAuthor = TimelineOpenAuthor.none
@@ -59,7 +60,7 @@ final class CollectionTimelineController: UIViewController {
   var growsDuringMomentum = CollectionTimelineGrowthMeasurement.fromLaunchArguments()
   /// Test seam: the scroll state `scrollMotion` reads instead of the collection view's. `nil` in the app.
   var momentumSource: (any TimelineMomentumSource)?
-  /// A Dynamic Type size or width that arrived during a momentum: the rebuild that re-measures every row waits
+  /// A Dynamic Type size, look or width that arrived during a momentum: the rebuild that re-measures every row waits
   /// for the end of the momentum like growth (`CollectionTimelineController+Hold`). Until then the cells keep
   /// the previous size and every row keeps its height.
   var heldRebuild: RowHeightCache.Key?
@@ -104,11 +105,12 @@ final class CollectionTimelineController: UIViewController {
   var survivingTapTokenEnd: TapTokenEnd?
 
   init(
-    source: any TimelineSource, dynamicTypeSize: DynamicTypeSize, activation: TimelineRowActivation,
-    mutant: CollectionTimelineMutant?
+    source: any TimelineSource, dynamicTypeSize: DynamicTypeSize, look: RowLook = RowLook(),
+    activation: TimelineRowActivation, mutant: CollectionTimelineMutant?
   ) {
     self.source = source
     self.dynamicTypeSize = dynamicTypeSize
+    self.look = look
     self.activation = activation
     self.mutant = mutant
     self.momentum = MomentumLatch(perFrame: mutant == .perFrameHold)
@@ -178,7 +180,8 @@ final class CollectionTimelineController: UIViewController {
     extendUnderBars()
     guard let collectionView, collectionView.bounds.width > 0 else { return }
     let key = RowHeightCache.Key(
-      dynamicTypeSize: heldRebuild?.dynamicTypeSize ?? dynamicTypeSize, width: collectionView.bounds.width)
+      dynamicTypeSize: heldRebuild?.dynamicTypeSize ?? dynamicTypeSize, look: heldRebuild?.look ?? look,
+      width: collectionView.bounds.width)
     if heightCache != nil {
       rebuild(to: key)
     } else {
@@ -236,18 +239,19 @@ final class CollectionTimelineController: UIViewController {
     }
   }
 
-  /// Environment changes from SwiftUI (Dynamic Type size, row activation).
-  func update(dynamicTypeSize: DynamicTypeSize, activation: TimelineRowActivation) {
+  /// Environment changes from SwiftUI (Dynamic Type size, look of the rows, row activation).
+  func update(dynamicTypeSize: DynamicTypeSize, look: RowLook = RowLook(), activation: TimelineRowActivation) {
     self.activation = activation
     guard let heightCache else {
-      self.dynamicTypeSize = dynamicTypeSize
+      (self.dynamicTypeSize, self.look) = (dynamicTypeSize, look)
       return
     }
     rebuild(
-      to: RowHeightCache.Key(dynamicTypeSize: dynamicTypeSize, width: heldRebuild?.width ?? heightCache.key.width))
+      to: RowHeightCache.Key(
+        dynamicTypeSize: dynamicTypeSize, look: look, width: heldRebuild?.width ?? heightCache.key.width))
   }
 
-  /// Applies a new Dynamic Type size or width now, or, during a momentum or while the refresh control's band closes,
+  /// Applies a new Dynamic Type size, look or width now, or, during a momentum or while the refresh control's band closes,
   /// when that hold ends (no row changes height meanwhile; `pollMomentum()` applies it in the release tick).
   func rebuild(to key: RowHeightCache.Key) {
     guard let collectionView, let heightCache else { return }
@@ -258,13 +262,13 @@ final class CollectionTimelineController: UIViewController {
     }
     heldRebuild = nil
     guard key != heightCache.key else { return }
-    let typeChanged = key.dynamicTypeSize != dynamicTypeSize
-    dynamicTypeSize = key.dynamicTypeSize
+    let cellsChange = key.dynamicTypeSize != dynamicTypeSize || key.look != look
+    (dynamicTypeSize, look) = (key.dynamicTypeSize, key.look)
     reset(to: key)
-    if typeChanged { collectionView.reconfigureItems(at: collectionView.indexPathsForVisibleItems) }
+    if cellsChange { collectionView.reconfigureItems(at: collectionView.indexPathsForVisibleItems) }
   }
 
-  /// New size or width: forget every height, re-measure the rows near the viewport, keep the anchor.
+  /// New size, look or width: forget every height, re-measure the rows near the viewport, keep the anchor.
   private func reset(to key: RowHeightCache.Key) {
     guard let heightCache else { return }
     endTapToken(.layoutReset)
@@ -285,7 +289,7 @@ final class CollectionTimelineController: UIViewController {
     }
     cell.contentConfiguration = UIHostingConfiguration {
       CollectionRowContent(
-        row: row, dynamicTypeSize: dynamicTypeSize, activation: activation,
+        row: row, dynamicTypeSize: dynamicTypeSize, look: look, activation: activation,
         gapAction: TimelineGapAction { [weak self] id in self?.loadRowTapped(id) },
         actions: TimelineRowActions(
           perform: { [weak self] action in self?.source.perform(action) },

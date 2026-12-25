@@ -72,7 +72,7 @@ struct PostReactionsRow: View {
       .accessibilityLabel("Add a reaction")
       .accessibilityIdentifier("reaction.add")
     }
-    .sensoryFeedback(.impact(weight: .light), trigger: taps)
+    .tapFeedback(taps)
     .padding(.horizontal, 16)
     .padding(.vertical, 10)
     .frame(maxWidth: .infinity, alignment: .leading)

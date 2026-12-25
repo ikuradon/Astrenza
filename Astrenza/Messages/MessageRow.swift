@@ -17,6 +17,7 @@ struct MessageRow: View {
   let before: ShownMessage?
   let model: ConversationModel
   @State private var showsAll = false
+  @State private var showsEvent = false
   @Environment(\.dynamicTypeSize) private var dynamicTypeSize
   @Environment(\.timelineOpenAuthor) private var openAuthor
   @Environment(\.timelineOpenNote) private var openNote
@@ -93,7 +94,7 @@ struct MessageRow: View {
     .padding(.vertical, 8)
     // Light behind the account's own too: links keep the accent colour, which would not show on it.
     .background(isOwn ? AnyShapeStyle(.tint.opacity(0.18)) : AnyShapeStyle(.fill.tertiary), in: .rect(cornerRadius: 18))
-    .contextMenu { Button("Copy", systemImage: "doc.on.doc", action: copy) }
+    .contextMenu { MenuItems { menu } }
     .padding(isOwn ? .leading : .trailing, dynamicTypeSize.isAccessibilitySize ? 12 : 48)
     .sheet(isPresented: $showsAll) {
       WholeMessageView(text: message.text, writer: writer, people: people) { url in
@@ -104,6 +105,16 @@ struct MessageRow: View {
         return result
       }
     }
+    .sheet(isPresented: $showsEvent) { MessageEventView(message: message, model: model) }
+  }
+
+  private var menu: [[PostMenuItem]] {
+    let copies = PostMenuItem(title: String(localized: "Copy"), symbol: "doc.on.doc", perform: copy)
+    let event = PostMenuItem.showEvent { showsEvent = true }
+    return [
+      [copies], PostMenuItem.links(TextLink.all(in: HomeTextRun.runs(of: message.text))), event.map { [$0] } ?? [],
+    ]
+    .filter { !$0.isEmpty }
   }
 
   private var time: some View {
@@ -131,7 +142,7 @@ struct MessageRow: View {
 
   private func open(_ url: URL) -> OpenURLAction.Result {
     switch HomeTextLink(url) {
-    case .web: return .systemAction
+    case .web(let page): WebLinks.open(page)
     case .author(let key): openAuthor.handler(key)
     case .note(let id): openNote.handler(id)
     case .hashtag(let tag): openHashtag.handler(tag)

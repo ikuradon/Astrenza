@@ -3,13 +3,14 @@ import TimelineSources
 import TimelineSpikeKit
 import UIKit
 
-/// Measured row heights for one Dynamic Type size and width, from an offscreen sizing host that
+/// Measured row heights for one Dynamic Type size, look of the rows and width, from an offscreen sizing host that
 /// renders exactly what a cell renders (`CollectionRowContent`). Heights are rounded up to whole
 /// device pixels, so stacked rows stay pixel aligned.
 @MainActor
 final class RowHeightCache {
   struct Key: Hashable {
     var dynamicTypeSize: DynamicTypeSize
+    var look = RowLook()
     var width: CGFloat
   }
 
@@ -90,7 +91,7 @@ final class RowHeightCache {
     // size), so the same row is measured as a new view.
     if host.rootView?.content.row === row { generation += 1 }
     host.rootView = MeasuredRow(
-      content: CollectionRowContent(row: row, dynamicTypeSize: key.dynamicTypeSize, activation: .none),
+      content: CollectionRowContent(row: row, dynamicTypeSize: key.dynamicTypeSize, look: key.look, activation: .none),
       generation: generation)
     let fitted = host.sizeThatFits(in: CGSize(width: key.width, height: .greatestFiniteMagnitude))
     let height = aligned(fitted.height)
@@ -111,7 +112,8 @@ final class RowHeightCache {
     private func verify(_ height: CGFloat, of row: TimelineRowModel) {
       guard Self.verifiesMeasurements else { return }
       let fresh = UIHostingController(
-        rootView: CollectionRowContent(row: row, dynamicTypeSize: key.dynamicTypeSize, activation: .none))
+        rootView: CollectionRowContent(
+          row: row, dynamicTypeSize: key.dynamicTypeSize, look: key.look, activation: .none))
       let expected = aligned(fresh.sizeThatFits(in: CGSize(width: key.width, height: .greatestFiniteMagnitude)).height)
       assert(height == expected, "row \(row.id.rawValue) measured \(height), a fresh host \(expected)")
     }

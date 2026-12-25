@@ -1,5 +1,7 @@
 import Foundation
 import Observation
+import SwiftUI
+import UIKit
 
 /// What is chosen for the whole app, whichever account is shown (docs/spec.md, "Settings"): each value is kept as soon
 /// as it is set. What belongs to one account is in its store instead (`SyncSettings`).
@@ -13,6 +15,15 @@ final class AppPreferences {
     case tabOrder
     case absoluteTimes
     case remindsOfDescriptions
+    case appearance
+    case textSize
+    case rowDensity
+    case pictureSize
+    case linkPlace
+    case linksOpenTheirApps
+    case swipes
+    case haptics
+    case developerMode
   }
 
   /// The tabs in the user's order (`TabOrder`).
@@ -28,16 +39,80 @@ final class AppPreferences {
   var remindsOfDescriptions: Bool {
     didSet { keep(remindsOfDescriptions, as: .remindsOfDescriptions) }
   }
+  var appearance: Appearance {
+    didSet { keep(appearance.rawValue, as: .appearance) }
+  }
+  /// The size of every text of the app; nil: the one iOS has.
+  var textSize: DynamicTypeSize? {
+    didSet { keep(textSize.map { UIContentSizeCategory($0).rawValue }, as: .textSize) }
+  }
+  var rows: RowLook {
+    didSet {
+      keep(rows.density.rawValue, as: .rowDensity)
+      keep(rows.pictures.rawValue, as: .pictureSize)
+    }
+  }
+  /// Where `WebLinks` opens a page.
+  var linkPlace: LinkPlace {
+    didSet { keep(linkPlace.rawValue, as: .linkPlace) }
+  }
+  /// A link is offered to the app it belongs to first.
+  var linksOpenTheirApps: Bool {
+    didSet { keep(linksOpenTheirApps, as: .linksOpenTheirApps) }
+  }
+  /// What the four swipes on a post do.
+  var swipes: SwipeChoices {
+    didSet { keep(swipes.stored, as: .swipes) }
+  }
+  /// The phone answers a tap on a heart and a swipe under the finger (`tapFeedback`).
+  var haptics: Bool {
+    didSet { keep(haptics, as: .haptics) }
+  }
+  /// The menus have "Show event".
+  var developerMode: Bool {
+    didSet { keep(developerMode, as: .developerMode) }
+  }
   @ObservationIgnored private let store: any PreferenceStore
 
   init(store: any PreferenceStore) {
     self.store = store
-    tabs = TabOrder.complete(store.object(forKey: Name.tabOrder.rawValue) as? [String] ?? [])
-    absoluteTimes = store.object(forKey: Name.absoluteTimes.rawValue) as? Bool ?? false
-    remindsOfDescriptions = store.object(forKey: Name.remindsOfDescriptions.rawValue) as? Bool ?? false
+    func stored<Value>(_ name: Name, as type: Value.Type = Value.self) -> Value? {
+      store.object(forKey: name.rawValue) as? Value
+    }
+    /// A word a later version wrote and this one does not know is no choice.
+    func choice<Choice: RawRepresentable<String>>(_ name: Name) -> Choice? {
+      guard let word: String = stored(name) else { return nil }
+      return Choice(rawValue: word)
+    }
+    tabs = TabOrder.complete(stored(.tabOrder) ?? [])
+    absoluteTimes = stored(.absoluteTimes) ?? false
+    remindsOfDescriptions = stored(.remindsOfDescriptions) ?? false
+    appearance = choice(.appearance) ?? .system
+    textSize = stored(.textSize, as: String.self).flatMap {
+      DynamicTypeSize(UIContentSizeCategory(rawValue: $0))
+    }
+    rows = RowLook(density: choice(.rowDensity) ?? .normal, pictures: choice(.pictureSize) ?? .large)
+    linkPlace = choice(.linkPlace) ?? .app
+    linksOpenTheirApps = stored(.linksOpenTheirApps) ?? false
+    swipes = SwipeChoices(stored: stored(.swipes) ?? [:])
+    haptics = stored(.haptics) ?? true
+    developerMode = stored(.developerMode) ?? false
   }
 
   private func keep(_ value: Any?, as name: Name) { store.set(value, forKey: name.rawValue) }
+}
+
+/// Light or dark, for the whole app.
+enum Appearance: String, CaseIterable {
+  case system, light, dark
+
+  var style: UIUserInterfaceStyle {
+    switch self {
+    case .system: .unspecified
+    case .light: .light
+    case .dark: .dark
+    }
+  }
 }
 
 /// Where `AppPreferences` are kept: the user defaults, or memory for the fixture account and the tests.

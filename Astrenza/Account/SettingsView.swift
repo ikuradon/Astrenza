@@ -35,6 +35,8 @@ private struct SettingsFirstPage: View {
         AppIconLink()
         SettingsLink(.tabs, "Tabs", systemImage: "dock.rectangle")
         SettingsLink(.writing, "Writing posts", systemImage: "square.and.pencil")
+        SettingsLink(.gestures, "Gestures and feedback", systemImage: "hand.draw")
+        SettingsLink(.links, "Links", systemImage: "safari")
         LanguageLink()
         SettingsLink(.storage, "Storage", systemImage: "internaldrive")
         SettingsLink(.dataUse, "Data use", systemImage: "arrow.up.arrow.down")

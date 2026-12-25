@@ -6,7 +6,7 @@ import TimelineSpikeKit
 ///
 /// - Cells are SwiftUI (`UIHostingConfiguration` showing `TimelineRowView`).
 /// - Row heights are measured up front with an offscreen sizing host and cached per row, Dynamic Type
-///   size and width; `TimelineStackLayout` stacks the cached heights, so there is no estimate-to-actual
+///   size, look and width; `TimelineStackLayout` stacks the cached heights, so there is no estimate-to-actual
 ///   self-sizing pass that could move rows on screen.
 /// - Every store batch is applied synchronously in the store's apply observer (before the frame is
 ///   committed): heights of changed rows are re-measured, inserts and removals are applied without
@@ -18,6 +18,7 @@ struct CollectionTimelineList: View {
   let source: any TimelineSource
   var identifier = "timeline.list"
   @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+  @Environment(\.rowLook) private var look
   @Environment(\.timelineRowActivation) private var activation
   @Environment(\.timelineOpenAuthor) private var openAuthor
   @Environment(\.timelineOpenMedia) private var openMedia
@@ -29,7 +30,7 @@ struct CollectionTimelineList: View {
 
   var body: some View {
     CollectionTimelineRepresentable(
-      source: source, dynamicTypeSize: dynamicTypeSize, activation: activation, openAuthor: openAuthor,
+      source: source, dynamicTypeSize: dynamicTypeSize, look: look, activation: activation, openAuthor: openAuthor,
       openMedia: openMedia, openNote: openNote, openHashtag: openHashtag, writer: writer,
       scrollDirection: scrollDirection, overlayTarget: overlayTarget
     )
@@ -46,6 +47,7 @@ struct CollectionTimelineList: View {
 private struct CollectionTimelineRepresentable: UIViewControllerRepresentable {
   let source: any TimelineSource
   let dynamicTypeSize: DynamicTypeSize
+  let look: RowLook
   let activation: TimelineRowActivation
   let openAuthor: TimelineOpenAuthor
   let openMedia: TimelineOpenMedia
@@ -57,7 +59,7 @@ private struct CollectionTimelineRepresentable: UIViewControllerRepresentable {
 
   func makeUIViewController(context: Context) -> CollectionTimelineController {
     let controller = CollectionTimelineController(
-      source: source, dynamicTypeSize: dynamicTypeSize, activation: activation,
+      source: source, dynamicTypeSize: dynamicTypeSize, look: look, activation: activation,
       mutant: CollectionTimelineMutant.fromLaunchArguments())
     controller.scrollDirection = scrollDirection
     overlayTarget.list = controller
@@ -70,7 +72,7 @@ private struct CollectionTimelineRepresentable: UIViewControllerRepresentable {
   }
 
   func updateUIViewController(_ controller: CollectionTimelineController, context: Context) {
-    controller.update(dynamicTypeSize: dynamicTypeSize, activation: activation)
+    controller.update(dynamicTypeSize: dynamicTypeSize, look: look, activation: activation)
     controller.openAuthor = openAuthor
     controller.openMedia = openMedia
     controller.openNote = openNote
@@ -87,6 +89,7 @@ private struct CollectionTimelineRepresentable: UIViewControllerRepresentable {
 struct CollectionRowContent: View {
   let row: TimelineRowModel
   let dynamicTypeSize: DynamicTypeSize
+  var look = RowLook()
   let activation: TimelineRowActivation
   var gapAction = TimelineGapAction.none
   var actions = TimelineRowActions.none
@@ -97,6 +100,7 @@ struct CollectionRowContent: View {
       // The separator draws over the row's bottom edge and does not change its height.
       .overlay(alignment: .bottom) { if row.content.endsWithLine { Divider() } }
       .environment(\.dynamicTypeSize, dynamicTypeSize)
+      .environment(\.rowLook, look)
       .environment(\.timelineRowActivation, activation)
       .environment(\.timelineGapAction, gapAction)
       .environment(\.timelineRowActions, actions)

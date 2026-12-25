@@ -78,7 +78,10 @@ final class SettingsPagesUITests: XCTestCase {
       app.swipeUp()
       attach(app, "settings-\(name)-\(part)")
     }
-    for page in ["account", "signing", "reading", "mutes", "timelines", "display", "writing", "advanced", "about"] {
+    for page in [
+      "account", "signing", "reading", "mutes", "timelines", "display", "writing", "gestures", "links", "advanced",
+      "about",
+    ] {
       app.openSettings(page)
       attach(app, "settings-\(name)-\(page)")
       app.swipeUp()

@@ -21,6 +21,7 @@ struct HomeMediaView: View {
   /// The frame's key, when it is not the row's (a quote card's note: `HomeQuoteLayout.note`).
   var layout: HomeMediaLayout?
   @Environment(\.timelineRowActions) private var actions
+  @Environment(\.rowLook) private var look
 
   static let cornerRadius: CGFloat = 8
   /// Under a load button's white label, as the badges: it lies on any colours a blurhash has.
@@ -35,7 +36,7 @@ struct HomeMediaView: View {
       let shown = Array(media.prefix(HomeMediaLayout.shownTiles))
       // Where the full-screen viewer's picture comes from and goes back to.
       let place = MediaPlace(row: row ?? post.id, post: post.id)
-      HomeMediaTileLayout(layout: layout, media: media) {
+      HomeMediaTileLayout(layout: layout, media: media, scale: look.pictures.scale) {
         ForEach(Array(shown.enumerated()), id: \.offset) { index, item in
           let more = index == shown.count - 1 ? HomeMediaGeometry.hiddenCount(media.count) : 0
           let tile = HomeMediaTile(
@@ -165,15 +166,16 @@ private struct HomeMediaBadge: View {
   }
 }
 
-/// The media frame: the width it is offered, the key's height at that width (`HomeMediaGeometry.frameHeight`) whatever
+/// The media frame: the part `scale` of the width it is offered, the key's height at that width (`HomeMediaGeometry.frameHeight`) whatever
 /// height it is offered and whatever its tiles draw; the tiles placed at `HomeMediaGeometry.tiles` inside it. Not an
 /// aspect ratio: a stacked pair's frame adds a gap of fixed points to its rows.
 private struct HomeMediaTileLayout: Layout {
   let layout: HomeMediaLayout
   let media: [HomeMedia]
+  let scale: CGFloat
 
   func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-    let width = proposal.replacingUnspecifiedDimensions().width
+    let width = proposal.replacingUnspecifiedDimensions().width * scale
     return CGSize(width: width, height: HomeMediaGeometry.frameHeight(layout, media: media, width: width))
   }
 

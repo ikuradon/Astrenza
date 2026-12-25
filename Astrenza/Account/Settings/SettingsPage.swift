@@ -17,6 +17,8 @@ enum SettingsPage: Hashable {
   case zaps
   // For the whole app.
   case display
+  case links
+  case gestures
   case tabs
   case appIcon
   case writing
@@ -37,7 +39,9 @@ enum SettingsPage: Hashable {
       [.account(account), self]
     case .diagnostics: [.advanced, self]
     case .licences: [.about, self]
-    case .unsent, .account, .display, .tabs, .appIcon, .writing, .storage, .dataUse, .advanced, .about: [self]
+    case .unsent, .account, .display, .links, .gestures, .tabs, .appIcon, .writing, .storage, .dataUse, .advanced,
+      .about:
+      [self]
     }
   }
 }
@@ -77,12 +81,14 @@ struct SettingsPageView: View {
     case .pictureServer: PictureServerView(writer: writer)
     case .zaps: ZapSettingsView(writer: writer)
     case .display: DisplaySettingsView(preferences: app.preferences)
+    case .links: LinksSettingsView(preferences: app.preferences)
+    case .gestures: GestureSettingsView(preferences: app.preferences)
     case .tabs: TabOrderView(preferences: app.preferences)
     case .appIcon: AppIconView()
     case .writing: WritingSettingsView(preferences: app.preferences)
     case .storage: StorageView(app: app, model: app.storage)
     case .dataUse: DataUseView(model: app.dataUse)
-    case .advanced: AdvancedSettingsView()
+    case .advanced: AdvancedSettingsView(preferences: app.preferences)
     case .diagnostics: DiagnosticsView(session: model.session)
     case .about: AboutView()
     case .licences: LicencesView()

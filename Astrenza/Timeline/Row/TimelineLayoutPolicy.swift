@@ -73,6 +73,11 @@ enum TimelineLayoutPolicy {
   /// opens the post (docs/spec.md, "A post in a list").
   static let postLineLimit = 10
   static let readMoreHeight: CGFloat = 24
+  /// The room above a post, between its parts and between those of its body, as `RowLook` has it unless the user chose
+  /// another one.
+  static let postMargin: CGFloat = 12
+  static let postPartSpacing: CGFloat = 6
+  static let postBodySpacing: CGFloat = 8
   /// The action buttons under a post, tappable over the whole height, and the space below them.
   static let postActionBarHeight: CGFloat = 34
   static let postBottomPadding: CGFloat = 2

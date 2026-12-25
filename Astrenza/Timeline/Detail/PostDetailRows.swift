@@ -11,6 +11,7 @@ struct PostDetailOpenedPost: View {
   /// It has parents above: a line joins its avatar to theirs.
   let isReply: Bool
   @ScaledMetric(relativeTo: .body) private var avatar = TimelineLayoutPolicy.avatarSize
+  @Environment(\.rowLook) private var look
 
   var body: some View {
     VStack(alignment: .leading, spacing: 12) {
@@ -32,7 +33,9 @@ struct PostDetailOpenedPost: View {
       }
     }
     .padding(.horizontal, 16)
-    .padding(.top, 12)
+    // It is looked at by itself: its pictures are as large as they get.
+    .environment(\.rowLook, RowLook(density: look.density))
+    .padding(.top, look.margin)
     .padding(.bottom, TimelineLayoutPolicy.postBottomPadding)
     .background(alignment: .topLeading) {
       if isReply { PostThreadLine(above: true, below: false).padding(.leading, 16) }
@@ -179,10 +182,11 @@ struct PostThreadLine: View {
   let above: Bool
   let below: Bool
   @ScaledMetric(relativeTo: .body) private var avatar = TimelineLayoutPolicy.avatarSize
+  @Environment(\.rowLook) private var look
 
   var body: some View {
     VStack(spacing: 0) {
-      Rectangle().fill(above ? Color.gray.opacity(0.3) : .clear).frame(width: 2, height: 8)
+      Rectangle().fill(above ? Color.gray.opacity(0.3) : .clear).frame(width: 2, height: look.margin - 4)
       Color.clear.frame(width: 2, height: avatar + 8)
       Rectangle().fill(below ? Color.gray.opacity(0.3) : .clear).frame(width: 2)
     }

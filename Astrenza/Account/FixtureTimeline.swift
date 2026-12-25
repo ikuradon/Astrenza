@@ -79,13 +79,14 @@
       content: "A synthetic quote of a fixture note.")
 
     /// A note whose text has every part a row sets apart: a mention of an author with a stored profile and of one
-    /// without, a hashtag, a reference to a note, and a link, which becomes the card.
+    /// without, a hashtag, a reference to a note, and a link, which becomes the card. The link's host has no address
+    /// in the world, so a test that opens the page asks no server.
     static let links = event(
       author: 6, at: start + 35 * 600 + 300, kind: 1, tags: [["t", "synthetic"], ["t", "テスト"]],
       content: """
         Thanks \(uri(.npub(FixtureData.key(5)))) and \(uri(.npub(FixtureData.key(124)))) for the walk! \
         #synthetic #テスト
-        More at https://www.example.com/articles/a-long-path/2026/walks, and before it \(uri(.note(reposted.id))) \
+        More at https://news.example.com/articles/a-long-path/2026/walks, and before it \(uri(.note(reposted.id))) \
         there was \(uri(.note(picture.id))).
         """)
 

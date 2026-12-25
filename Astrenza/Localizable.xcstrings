@@ -5256,16 +5256,6 @@
         }
       }
     },
-    "Opens the browser" : {
-      "localizations" : {
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "ブラウザで開きます"
-          }
-        }
-      }
-    },
     "Opens the settings of the iPhone" : {
       "localizations" : {
         "ja" : {
@@ -12855,6 +12845,602 @@
         }
       },
       "comment" : "Below the switch \"Remind me to describe pictures\""
+    },
+    "appearance.system" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "System"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iOSに合わせる"
+          }
+        }
+      },
+      "comment" : "The app is light or dark as iOS is",
+      "extractionState" : "extracted_with_value"
+    },
+    "Appearance" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "外観モード"
+          }
+        }
+      }
+    },
+    "Light" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ライト"
+          }
+        }
+      }
+    },
+    "Dark" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ダーク"
+          }
+        }
+      }
+    },
+    "Text size" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "文字サイズ"
+          }
+        }
+      }
+    },
+    "Use the text size of iOS" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iOSの文字サイズに合わせる"
+          }
+        }
+      }
+    },
+    "When this is off, every text of the app has the size chosen here." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "オフにすると、アプリ内の文字をここで選んだサイズで表示します。"
+          }
+        }
+      }
+    },
+    "Step %lld of %lld" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%2$lld段階中の%1$lld"
+          }
+        }
+      }
+    },
+    "Spacing" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "間隔"
+          }
+        }
+      }
+    },
+    "Roomy" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ゆったり"
+          }
+        }
+      }
+    },
+    "Compact" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "コンパクト"
+          }
+        }
+      }
+    },
+    "spacing.normal" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Normal"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "標準"
+          }
+        }
+      },
+      "comment" : "The usual room between posts",
+      "extractionState" : "extracted_with_value"
+    },
+    "Picture size" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "画像のサイズ"
+          }
+        }
+      }
+    },
+    "Large" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "大"
+          }
+        }
+      }
+    },
+    "Vega" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ベガ"
+          }
+        }
+      }
+    },
+    "Altair" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "アルタイル"
+          }
+        }
+      }
+    },
+    "Clear skies tonight. Where to look: https://example.com/sky" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "今夜はよく晴れています。見どころはこちら: https://example.com/sky"
+          }
+        }
+      }
+    },
+    "Good night, everybody." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "おやすみなさい。"
+          }
+        }
+      }
+    },
+    "Two posts as an example of how posts look" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "投稿の見た目の例"
+          }
+        }
+      }
+    },
+    "Open links" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "リンクを開く場所"
+          }
+        }
+      }
+    },
+    "In Astrenza" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Astrenza内"
+          }
+        }
+      }
+    },
+    "In the default browser" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "デフォルトのブラウザ"
+          }
+        }
+      }
+    },
+    "A long press on a post opens its links the other way, or copies them." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "投稿を長押しすると、もう一方の場所で開いたり、リンクをコピーしたりできます。"
+          }
+        }
+      }
+    },
+    "Open links in their apps" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "対応するアプリで開く"
+          }
+        }
+      }
+    },
+    "A link that belongs to an app on this iPhone opens there, every other one in Astrenza." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このiPhoneに対応するアプリがあるリンクはそのアプリで、ほかのリンクはAstrenza内で開きます。"
+          }
+        }
+      }
+    },
+    "Gestures and feedback" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ジェスチャと触覚"
+          }
+        }
+      }
+    },
+    "Swipe right" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "右にスワイプ"
+          }
+        }
+      }
+    },
+    "Swipe left" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "左にスワイプ"
+          }
+        }
+      }
+    },
+    "Short" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "短く"
+          }
+        }
+      }
+    },
+    "Long" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "長く"
+          }
+        }
+      }
+    },
+    "Same as short" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "短いスワイプと同じ"
+          }
+        }
+      }
+    },
+    "On a page that was opened from another one, a swipe to the right goes back." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ほかの画面から開いた画面では、右にスワイプすると前の画面に戻ります。"
+          }
+        }
+      }
+    },
+    "What a post cannot do, a swipe leaves out: not everybody can be zapped." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "投稿によって使えない操作は、スワイプしても選ばれません。Zapを受け取れない人の投稿へのZapなどです。"
+          }
+        }
+      }
+    },
+    "Restore the default swipes" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "スワイプを初期設定に戻す"
+          }
+        }
+      }
+    },
+    "Haptics" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "触覚フィードバック"
+          }
+        }
+      }
+    },
+    "A light tap from the iPhone when you react to a post, and when a swipe is far enough." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "リアクションしたときと、スワイプが操作の位置に届いたときに、iPhoneが軽く振動します。"
+          }
+        }
+      }
+    },
+    "Developer mode" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "開発者モード"
+          }
+        }
+      }
+    },
+    "\"Show event\" ends the menus of posts, people and messages. It shows what the relays sent, as it came." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "投稿、ユーザ、メッセージのメニューの最後に「イベントを表示」が加わります。リレーから届いた内容をそのまま確認できます。"
+          }
+        }
+      }
+    },
+    "Show event" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "イベントを表示"
+          }
+        }
+      }
+    },
+    "Event" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "イベント"
+          }
+        }
+      }
+    },
+    "This device does not have it." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このiPhoneには保存されていません。"
+          }
+        }
+      }
+    },
+    "Show the follow list" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "フォローリストを表示"
+          }
+        }
+      }
+    },
+    "Show the relay list" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "リレーリストを表示"
+          }
+        }
+      }
+    },
+    "ID" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ID"
+          }
+        }
+      }
+    },
+    "Date" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "日時"
+          }
+        }
+      }
+    },
+    "Relays it came from" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "受信元のリレー"
+          }
+        }
+      }
+    },
+    "None is known." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "不明です。"
+          }
+        }
+      }
+    },
+    "This is only its start. A copy has all of it." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "先頭だけを表示しています。コピーには全体が入ります。"
+          }
+        }
+      }
+    },
+    "Copy decrypted text" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "復号した内容をコピー"
+          }
+        }
+      }
+    },
+    "As the relays have it" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "リレー上の内容"
+          }
+        }
+      }
+    },
+    "Its own copy has not come back from a relay yet." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "自分用のコピーがまだリレーから届いていません。"
+          }
+        }
+      }
+    },
+    "Show the decrypted text" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "復号した内容を表示"
+          }
+        }
+      }
+    },
+    "Decrypted on this device" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このiPhoneで復号した内容"
+          }
+        }
+      }
+    },
+    "Only you and those you write with can read this part. It has no signature of its own." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "この部分を読めるのは、会話の参加者だけです。この部分だけの署名はありません。"
+          }
+        }
+      }
+    },
+    "Open link in browser" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "リンクをブラウザで開く"
+          }
+        }
+      }
+    },
+    "Open link in Astrenza" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "リンクをAstrenza内で開く"
+          }
+        }
+      }
+    },
+    "Copy link" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "リンクをコピー"
+          }
+        }
+      }
+    },
+    "Opens the page" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ページを開きます"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

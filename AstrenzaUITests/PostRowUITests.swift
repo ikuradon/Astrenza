@@ -39,9 +39,10 @@ final class PostRowUITests: XCTestCase {
     add(attachment)
   }
 
-  /// The links of a text take their own taps, though the text is a button.
+  /// The links of a text take their own taps, though the text is a button. A page opens over the app, and Home stands as
+  /// before when it is closed; the menu of a long press has the other way, and the settings change the two.
   @MainActor
-  func testAMentionOpensTheProfileAndALinkTheBrowser() {
+  func testAMentionOpensTheProfileAndALinkItsPage() {
     let app = launch()
     let mention = app.links["@Example Author 5"]
     show(mention, in: app)
@@ -51,8 +52,35 @@ final class PostRowUITests: XCTestCase {
     XCTAssertTrue(app.staticTexts["Example Author 5"].firstMatch.waitForExistence(timeout: 5))
     app.navigationBars.buttons.element(boundBy: 0).tap()
 
-    let link = app.links.matching(NSPredicate(format: "label BEGINSWITH %@", "example.com/")).firstMatch
+    let link = app.links.matching(NSPredicate(format: "label BEGINSWITH %@", "news.example.com/")).firstMatch
     show(link, in: app)
+    let place = link.frame
+    link.tap()
+    // iOS draws the page's bar, in the language of the phone and not the app's: its first button closes it.
+    let bar = app.descendants(matching: .any)["TopBrowserBar"].firstMatch
+    XCTAssertTrue(bar.waitForExistence(timeout: 10), "the page did not open over the app")
+    attach("post-link-page")
+    // By its place: the page is another process's, and a tap on the element does not get there. One while the page still
+    // comes in does nothing.
+    let cross = bar.buttons.firstMatch.frame
+    let corner = app.windows.firstMatch.coordinate(withNormalizedOffset: .zero)
+    for _ in 0..<3 where bar.exists {
+      corner.withOffset(CGVector(dx: cross.midX, dy: cross.midY)).tap()
+      _ = bar.waitForNonExistence(timeout: 3)
+    }
+    XCTAssertFalse(bar.exists, "the page does not close")
+    XCTAssertEqual(link.frame, place)
+
+    // Under the picture of its author: iOS has a menu of its own for a link.
+    corner.withOffset(CGVector(dx: 36, dy: place.midY)).press(forDuration: 1)
+    XCTAssertTrue(app.buttons["Open link in browser"].waitForExistence(timeout: 5))
+    XCTAssertTrue(app.buttons["Copy link"].exists)
+    attach("post-link-menu")
+    app.closeMenu(with: "Copy link")
+    app.openSettings("links")
+    app.buttons["settings.linkPlace"].tap()
+    app.buttons["In the default browser"].tap()
+    app.closeSettings()
     link.tap()
     let browser = XCUIApplication(bundleIdentifier: "com.apple.mobilesafari")
     XCTAssertTrue(browser.wait(for: .runningForeground, timeout: 10), "the link did not open the browser")

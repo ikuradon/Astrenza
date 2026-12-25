@@ -1,0 +1,70 @@
+import SwiftUI
+import ZapCore
+
+/// "Gestures and feedback": what a swipe on a post does, and whether the phone answers with a tap of its own.
+struct GestureSettingsView: View {
+  @Bindable var preferences: AppPreferences
+
+  var body: some View {
+    Form {
+      Section {
+        picker("Short", .shortRight)
+        picker("Long", .longRight)
+      } header: {
+        Text("Swipe right")
+      } footer: {
+        Text("On a page that was opened from another one, a swipe to the right goes back.")
+      }
+      Section {
+        picker("Short", .shortLeft)
+        picker("Long", .longLeft)
+      } header: {
+        Text("Swipe left")
+      } footer: {
+        Text("What a post cannot do, a swipe leaves out: not everybody can be zapped.")
+      }
+      Section {
+        Button("Restore the default swipes") { preferences.swipes = SwipeChoices() }
+          .disabled(preferences.swipes == SwipeChoices())
+          .accessibilityIdentifier("settings.restoreSwipes")
+      }
+      Section {
+        Toggle("Haptics", isOn: $preferences.haptics)
+          .accessibilityIdentifier("settings.haptics")
+      } footer: {
+        Text("A light tap from the iPhone when you react to a post, and when a swipe is far enough.")
+      }
+    }
+    .navigationTitle("Gestures and feedback")
+    .navigationBarTitleDisplayMode(.inline)
+  }
+
+  private func picker(_ title: LocalizedStringKey, _ place: SwipeChoices.Place) -> some View {
+    Picker(title, selection: $preferences.swipes[place]) {
+      // A long swipe passes the short one, so it always does something when that does.
+      Text(place.isLong ? "Same as short" : "Nothing").tag(SwipeAction?.none)
+      ForEach(SwipeAction.allCases.filter { $0 != .zap || ZapFeature.isOn }, id: \.self) { action in
+        Label(action.title, systemImage: action.symbol).tag(SwipeAction?.some(action))
+      }
+    }
+    .accessibilityIdentifier("settings.swipe.\(place.rawValue)")
+  }
+}
+
+extension SwipeAction {
+  /// As the menus of a post name it.
+  fileprivate var title: LocalizedStringKey {
+    switch self {
+    case .reply: "Reply"
+    case .repost: "Repost"
+    case .quote: "Quote"
+    case .react: "React"
+    case .emoji: "Choose an emoji"
+    case .zap: "Zap"
+    case .share: "Share"
+    case .conversation: "Open conversation"
+    case .translate: "Translate"
+    case .copyAddress: "Copy address"
+    }
+  }
+}

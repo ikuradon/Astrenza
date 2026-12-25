@@ -79,7 +79,8 @@ The app (`Astrenza/`) links every library above except the test and debug ones:
 - `Account/`: app model, account entry, `AccountSession` and `AccountSync` (runs `Sync`), `AccountWriter` (what the
   account writes) and the composer, Home, profile, diagnostics; `SettingsView`, the settings' first page, and
   `Account/Settings/`, their pages (`SettingsPage` names them all) and rows; `AppPreferences`, what is chosen for the
-  whole app; `Account/Reactions/`: who reacted to a post,
+  whole app, with `WindowLook` for the appearance and the text size (decision 0015); `Account/Events/`: "Show event";
+  `Account/Reactions/`: who reacted to a post,
   the sheet to choose an emoji and the account's custom ones; `Account/Lists/`: the account's lists of people
   (`PeopleListsModel`), each changed on top of its newest version; `Account/Zaps/`: the zap sheet, the account's
   wallet and the payments it was asked for (`WalletModel`, the only caller of a payment), "Wallet and zaps"; the
@@ -88,6 +89,7 @@ The app (`Astrenza/`) links every library above except the test and debug ones:
   storage page and the clean-up of posts and pictures by age (`StorageModel`); `Account/DataUse/`: what went over the
   network and through which relay (`DataUseModel` over `RelayCore`'s `DataUseMeter`, which every pool and loader counts
   on, and `Store`'s `DataUseLog`, which keeps the days).
+- `WebLinks.swift`: the one place that opens web links.
 - `Loading/`: what shows that something is on its way (decision 0011): the turning planet, also in a pull, and the line of
   a picture.
 - `AppIcon.icon` and `AlternateIcons/`: the app's icon and those to choose from (`Account/AppIconView.swift`,
@@ -97,8 +99,9 @@ The app (`Astrenza/`) links every library above except the test and debug ones:
 - `Messages/`: the direct messages: `MessagesModel` over `DirectMessages`' `MessageBox` (which relays are asked, what is
   sent), the conversations, one of them, a new message.
 - `Timeline/Collection/`: the timeline list, a `UICollectionView` container (`TimelineStackLayout`,
-  `CollectionTimelineController`: anchor, hold, prefetch, refresh) with SwiftUI cells; `Timeline/Row/`: the rows and
-  `TimelineLayoutPolicy`; `Timeline/Home/`: the home model over `TimelineSources`' `HomeTimelineSource`, its frames
+  `CollectionTimelineController`: anchor, hold, prefetch, refresh) with SwiftUI cells, and the swipes;
+  `Timeline/Row/`: the rows, `TimelineLayoutPolicy` and the look chosen for them (`RowLook`); `Timeline/Home/`: the
+  home model over `TimelineSources`' `HomeTimelineSource`, its frames
   (`HomeSourceHost.display()`), the stored reading position, the gap row; `Timeline/Profile/`: a profile's model and
   rows (its lists are the home source over one author, with its header, pinned post and end row; its banner and
   avatar, `ProfileTop`, are no rows), the list of the other

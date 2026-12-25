@@ -10,14 +10,12 @@ struct ListedPost: View {
   let identifier: String
   @Environment(\.accountWriter) private var writer
   @Environment(\.timelineRowActions) private var actions
+  @Environment(\.rowLook) private var look
 
   var body: some View {
     VStack(spacing: 0) {
       HomePostRowContent(post: post)
-        .padding(.horizontal, 16)
-        .padding(.top, 12)
-        .padding(.bottom, post.mute.isOneLine ? 12 : TimelineLayoutPolicy.postBottomPadding)
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .listedPostPadding(of: post, look)
         .contextMenu { PostMenuButtons(post: post, writer: writer, open: actions.openNote) }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier(identifier)
@@ -35,6 +33,14 @@ extension EnvironmentValues {
 }
 
 extension View {
+  /// The room around a post in a list SwiftUI draws: that of a timeline's row.
+  func listedPostPadding(of post: HomePost, _ look: RowLook) -> some View {
+    padding(.horizontal, 16)
+      .padding(.top, look.margin)
+      .padding(.bottom, post.mute.isOneLine ? look.margin : TimelineLayoutPolicy.postBottomPadding)
+      .frame(maxWidth: .infinity, alignment: .leading)
+  }
+
   /// The menu of a long press on this button, in a list SwiftUI draws.
   func pressMenu(_ menu: PostMenu?, at place: PostBarPlace) -> some View {
     modifier(PressMenu(menu: menu, place: place))

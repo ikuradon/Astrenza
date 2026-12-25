@@ -186,9 +186,9 @@ opening. Home waits a little longer, as the cover of a start does ("Home").
 - A quote is a card with its author, up to six lines of text and its media. A tap opens the quoted post's detail.
 - A content warning covers text and media until it is tapped.
 - `nostr:` links without tags work too. A mention shows the person's name and opens their profile.
-- Web links in the text are shortened. They open in the browser, and so does the link card, whose link stays in the text.
-  Media URLs and the note that became the quote card leave the text; a further note shows as a short link that opens it.
-  A hashtag opens the list of its posts.
+- Web links in the text are shortened. A tap opens the page where "Links" in the settings says, and so does one on the
+  link card, whose link stays in the text. Media URLs and the note that became the quote card leave the text; a further
+  note shows as a short link that opens it. A hashtag opens the list of its posts.
 
 **Chosen here:** a link shows its host and the start of its path, 32 characters at most, never a user name written
 before the host. A person whose profile is not stored yet shows as a short key; their name replaces it when it arrives,
@@ -528,7 +528,7 @@ The first thing after the first release. An account opened with an npub stays re
 | W7 | **Nothing written is lost.** Closing the composer keeps the text and the pictures as the draft of that place (a new post, a reply to that post, or a quote of it). Several new posts can be kept ("Drafts"). |
 | W8 | **Quote** is beside Repost. It opens the composer with the quoted post below the text; the post shows it as its quote card. |
 | W9 | **Follow and unfollow** on a person's profile. Nobody else is ever lost from the list: it is read from the relays again before every change, and without their answer nothing is changed. |
-| W10 | **Swipe a post** to the right to reply, to the left to repost, further to the left to open the conversation. **A long press** on a post opens a menu with every action, Copy text and Copy address. **A long press on a button** opens what belongs to that button. |
+| W10 | **Swipe a post** to the right to reply, to the left to repost, further to the left to open the conversation, or to do what was chosen in the settings ("Gestures and feedback"). **A long press** on a post opens a menu with every action, its links, Copy text and Copy address. **A long press on a button** opens what belongs to that button. |
 
 **Chosen here:**
 
@@ -576,8 +576,9 @@ The first thing after the first release. An account opened with an npub stays re
   Home shows the new person's posts, or leaves out the old one's, once their relays are found: after some seconds, up to
   a minute.
 - Unfollowing asks first. The button on a profile says "Follow" until the account's list is known.
-- A swipe that would repost asks, as the button does. A short swipe does nothing, and the sign beside the row shows what
-  lifting the finger will do. In lists only, not in a post's detail; on a pushed screen a swipe to the right goes back.
+- A swipe that would repost asks, as the button does. One that is too short does nothing, and the sign beside the row
+  shows what lifting the finger will do. In lists only, not in a post's detail; on a pushed screen a swipe to the right
+  goes back.
 - "Repost" in the long press's menu does not ask again: the menu was the question.
 - Hashtags and mentions in a text get their tags, a mention tells the person. A text or a warning that holds a private key
   is refused.
@@ -1383,10 +1384,10 @@ what counts for the whole app is under "General": no setting is in both.
   data" (where posts are read from, how many relays, mobile data mode, the bootstrap relays), "Mutes and spam",
   "Timelines", "Preview server", "Upload server", "Wallet and zaps", and "Remove from this device". The page of an
   account that is not shown has "Show this account" and the removal.
-- **General**: "Display" (the date format), "App icon", "Tabs", "Writing posts" (the reminder to describe pictures),
-  "Language", "Storage" and "Data use".
-- **About**: "Advanced" with the relay diagnostics, and "About Astrenza" with the version, where the source is, and the
-  licences of the code by others in the app.
+- **General**: "Display", "App icon", "Tabs", "Writing posts" (the reminder to describe pictures), "Gestures and
+  feedback", "Links", "Language", "Storage" and "Data use".
+- **About**: "Advanced" with the relay diagnostics and "Developer mode", and "About Astrenza" with the version, where
+  the source is, and the licences of the code by others in the app.
 - **What is chosen counts at once.** Only a change that connects the relays anew or publishes something waits for Save:
   "Reading and data", "Your relays" and "Message relays". Going back or closing the settings keeps it, and "Not
   saved" stands on the row that leads there and on the account's row, until it is saved or taken back.
@@ -1406,6 +1407,60 @@ what counts for the whole app is under "General": no setting is in both.
   from Home's menu. What is typed into the form of a timeline or as the name of a list is dropped when one goes back
   without its Save, there as here: these are no settings.
 - Another account opened while something is not saved loses it, as closing the app does.
+
+### Display
+
+- Two made-up posts on top show every choice at once, and stay there while the rest scrolls.
+- **Appearance**: light, dark, or as iOS has it, which is the default.
+- **Text size** follows iOS. When that is switched off, a slider sets the size of every text of the app, with the steps
+  iOS has.
+- **Spacing**, the room between posts and in them: roomy, normal or compact. **Picture size**: large, medium or small.
+  Both count in every list, whatever account is shown.
+- **Date format**: the age of a post, or its date and time.
+- **The post being read stays** where it is when any of this changes, though every row gets another height.
+
+**Chosen here:** the slider begins at the size iOS has, and while a finger holds it only the two posts follow: the page
+would move under the finger. Smaller pictures keep their shape and stand at the text's left edge. Full screen and the
+opened post of a detail show them as large as ever. The picture of a link card gets lower instead, so that the card keeps
+its width.
+
+### Links
+
+- A web link opens **in Astrenza**, over what is on the screen, with the page iOS lends the app; or, when that is chosen,
+  **in the default browser**. It is the same for a link in a post, in a message and on a card.
+- **"Open links in their apps"**, off by default, gives a link to the app on this iPhone it belongs to first.
+- **A long press on a post** offers to open its link the other way, and "Copy link". With several links each of the two
+  asks which. The menu of a message has them too.
+
+**Chosen here:** closing the page leaves everything as it was. With the default browser there is no switch for the apps,
+since iOS gives them their links by itself then. The menu names 20 links at most and none of a covered text. A post's own
+page ("Open in browser"), the page of a signer and a video that cannot be played are no links in a text and open as they
+did.
+
+### Gestures and feedback
+
+- What the four swipes on a post do, short and long, to the right and to the left, is chosen among reply, repost, quote,
+  react, choose an emoji, zap, share, open the conversation, translate and copy the address. The default is in W10.
+- **Haptics** can be switched off: the light tap of the iPhone when one reacts, and when a swipe is far enough.
+
+**Chosen here:** a short swipe can do nothing, and a long one the same as the short one, which is the default to the
+right. What a post cannot do is left out: a long swipe does what the short one does then, and a side with nothing on it
+does not move the post. The app has no feedback for anything that did not happen under the finger.
+
+### Show event
+
+- For who wants to see what the app got: "Developer mode", off by default. With it, "Show event" is the last entry in
+  the menu of a post, of a person and of a message.
+- It shows the kind, the date, the id, the JSON in its own order of fields, set in lines, and the relays it came from.
+  Text in it can be selected, and "Copy" copies it as it was received. A repost shows itself and its post. A person shows
+  their profile, and at a tap their follow list and relay list, when this device has them.
+- **A message shows as the relays have it: encrypted.** What was in it is below, closed until a tap, in another colour,
+  and says that it has no signature of its own. It is written nowhere, not logged and not in the diagnostics, and its
+  copy button says that it copies decrypted text.
+
+**Chosen here:** nothing is asked from a relay for it. Of a very long event the first 64 KB show; the copy has all of it.
+Signs that would turn the direction of the text are written out. A message the account wrote on this device has no event
+to show until its own copy came back.
 
 ## Storage
 
@@ -1524,9 +1579,9 @@ these two, the app speaks English.
   filled buttons. It is a dark one on light screens and a light one on dark screens, readable as text on all of them.
 
 **Chosen here:** what has a meaning of its own keeps its colour: green for a repost, orange for a zap and for a warning,
-pink for a like, red for what went wrong and for what deletes, and the system's green for switches. The signs of a swipe
-that replies or opens the conversation have the app's colour, the one that reposts is green. A filled button has a deeper
-violet on dark screens than a text, so that the words on it can be read. The bars of "Storage" and "Data use" begin with
+pink for a like, red for what went wrong and for what deletes, and the system's green for switches. The signs of the
+swipes have the app's colour, but for the one that reposts, the one that reacts and the one that zaps. A filled button
+has a deeper violet on dark screens than a text, so that the words on it can be read. The bars of "Storage" and "Data use" begin with
 that violet; the other colours in them were picked so that every two can be told apart, by people who see few colours
 too, and every part has its name and its size below the bar. The planet that turns while something loads is
 the one of the app's own icon, whichever icon was chosen.

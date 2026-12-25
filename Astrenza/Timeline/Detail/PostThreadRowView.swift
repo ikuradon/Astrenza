@@ -45,6 +45,7 @@ struct PostThreadRowView: View {
 private struct PostPlaceRow: View {
   let place: PostThreadPlace
   @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+  @Environment(\.rowLook) private var look
 
   var body: some View {
     Group {
@@ -57,9 +58,11 @@ private struct PostPlaceRow: View {
     }
     .padding(.leading, CGFloat(place.entry.depth) * PostReplyLines.step(at: dynamicTypeSize))
     .padding(.horizontal, 16)
-    .padding(.top, 12)
+    .padding(.top, look.margin)
     // The action buttons under a post bring room of their own.
-    .padding(.bottom, place.post.map { $0.mute.isOneLine } ?? true ? 12 : TimelineLayoutPolicy.postBottomPadding)
+    .padding(
+      .bottom, place.post.map { $0.mute.isOneLine } ?? true ? look.margin : TimelineLayoutPolicy.postBottomPadding
+    )
     .frame(maxWidth: .infinity, alignment: .leading)
   }
 }
@@ -70,13 +73,14 @@ struct PostReplyLines: View {
   let entry: PostThread.Entry
   @ScaledMetric(relativeTo: .body) private var avatar = TimelineLayoutPolicy.avatarSize
   @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+  @Environment(\.rowLook) private var look
 
   /// How far a reply is indented for each level: less where large text needs the width.
   static func step(at size: DynamicTypeSize) -> CGFloat { size.isAccessibilitySize ? 12 : 24 }
 
   var body: some View {
     let step = Self.step(at: dynamicTypeSize)
-    PostReplyLinesShape(lines: entry.lines, depth: entry.depth, step: step, avatar: avatar)
+    PostReplyLinesShape(lines: entry.lines, depth: entry.depth, step: step, avatar: avatar, margin: look.margin)
       .stroke(Color.gray.opacity(0.3), style: StrokeStyle(lineWidth: 2))
       .accessibilityHidden(true)
   }
@@ -87,6 +91,8 @@ private struct PostReplyLinesShape: Shape {
   let depth: Int
   let step: CGFloat
   let avatar: CGFloat
+  /// The row's, above the picture.
+  let margin: CGFloat
 
   func path(in rect: CGRect) -> Path {
     var path = Path()
@@ -95,8 +101,8 @@ private struct PostReplyLinesShape: Shape {
       path.move(to: CGPoint(x: x, y: rect.minY + top))
       path.addLine(to: CGPoint(x: x, y: rect.minY + bottom))
     }
-    // The row's margin, and a gap between a picture and a line.
-    let (margin, gap, radius) = (CGFloat(12), CGFloat(4), CGFloat(6))
+    // A gap between a picture and a line, and how round a turn is.
+    let (gap, radius) = (CGFloat(4), CGFloat(6))
     let middle = margin + avatar / 2
     for level in lines.passing { line(level, from: 0, to: rect.height) }
     switch lines.top {

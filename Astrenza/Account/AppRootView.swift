@@ -11,6 +11,7 @@ struct AppRootView: View {
       if let model { AppScreen(app: model) } else { Color.clear }
     }
     .coveredAtLaunch(model)
+    .looks(as: model?.preferences ?? .shared)
     .task {
       guard model == nil else { return }
       let model = AppModel(backend: makeBackend())
