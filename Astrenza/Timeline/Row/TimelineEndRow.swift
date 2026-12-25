@@ -19,7 +19,8 @@ struct TimelineEndRowContent: View {
       VStack(spacing: 2) {
         HStack(spacing: 6) {
           switch end {
-          case .loading, .loadingPartly, .peopleUnknown(loading: true): ProgressView().controlSize(.small)
+          case .loading, .loadingPartly, .peopleUnknown(loading: true):
+            LoadingPlanet(size: .small).accessibilityHidden(true)
           case .more, .quiet, .peopleUnknown(loading: false): Image(systemName: "arrow.down.circle")
           case .failed, .exhausted: Image(systemName: "arrow.clockwise")
           }

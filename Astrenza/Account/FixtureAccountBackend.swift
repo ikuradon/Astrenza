@@ -167,6 +167,7 @@ import TimelineSources
       if mode.hasPrefix("account-pictures") {
         backend.store(for: FixtureData.account).add(FixtureTimeline.waitingPictures)
         backend.isOnMobileData = mode == "account-pictures-mobile"
+        FixturePictures.awaitsPictures()
       }
       if mode.hasSuffix("-reactions"), let account = backend.currentAccount {
         backend.store(for: account).add(FixtureTimeline.reactions + FixtureTimeline.emoji(of: account))

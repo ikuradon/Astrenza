@@ -23,7 +23,7 @@ struct MentionsView: View {
             }
           }
       } else {
-        ProgressView()
+        LoadingPlanet()
       }
     }
     .composesOverList(problem: model.problem, identifier: "mentions")

@@ -73,6 +73,20 @@ one goes in above and what is being read stays where it is. The timelines the us
 that may be missing between two shown ones load by themselves as the reader comes near, unmarked. After five pages in a
 row without a post to show (someone who only replies, on "Posts") the last row waits for a tap.
 
+### While something loads
+
+- **One sign everywhere: the planet of the app's icon turns, and a moon goes round it on its orbit.** It stands where a
+  list, a conversation, the replies to a post, what a relay says about a post, or a video is on its way, and in a pull.
+  Beside a line of text it is small.
+- **A picture in a list has a short thin line** at the bottom of its box instead, which grows lighter and darker. It goes
+  when the picture is there or could not be loaded. A picture that waits for a tap has none.
+- Neither changes the height of anything. With "Reduce Motion" the planet stands still and only its brightness changes.
+  VoiceOver says "Loading" where no text beside it does.
+
+**Chosen here:** the planet has the icon's colours, the orbit and the moon the app's accent colour, and white over a
+picture. A button that is at work (saving, posting, signing in) keeps the system's spinner, and so do the forms of the
+settings and of zaps. An avatar on its way is its plain colour, without a line.
+
 ### A post in a list
 
 - Two lines beside the avatar. The first: the display name, then in a fainter colour the `@name` when it says something
@@ -98,7 +112,7 @@ row without a post to show (someone who only replies, on "Posts") the last row w
   all the detail it was downloaded with. A pinch or a double tap enlarges it there, and a finger moves it about.
 - **A tap on a video plays it**, full screen and with sound. It has play and pause, a slider to move in time, and mute.
   In a list nothing of a video loads or plays, and on mobile data the tap is the permission. Until its first frame is
-  there it shows as in the list, with a spinner. One that cannot be played says so and offers the browser.
+  there it shows as in the list, with the turning planet. One that cannot be played says so and offers the browser.
 - Next and previous go through all pictures and videos of the post. Closing leaves the list as it was.
 - Through the user's own preview server the lists show small copies (see "Preview server"). Full screen then loads the
   picture itself from its own site.

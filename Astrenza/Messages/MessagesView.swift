@@ -73,6 +73,7 @@ struct MessagesView: View {
       }
     }
     .refreshable { await model.pull() }
+    .refreshesWithPlanet()
     .navigationTitle("Messages")
     .navigationBarTitleDisplayMode(.inline)
     .sheet(isPresented: $isWritingNew) {
@@ -106,7 +107,7 @@ struct MessagesView: View {
       EmptyView()
     } else if model.signerReads {
       ContentUnavailableView {
-        ProgressView()
+        LoadingPlanet()
       } description: {
         Text("Your signer opens your messages, one after the other.")
       }
@@ -115,7 +116,7 @@ struct MessagesView: View {
       ContentUnavailableView("No messages yet", systemImage: "envelope")
         .accessibilityIdentifier("messages.empty")
     } else if model.problem == nil {
-      ProgressView()
+      LoadingPlanet()
     }
   }
 }
@@ -250,7 +251,7 @@ struct OlderMessagesRow: View {
     } label: {
       VStack(spacing: 2) {
         HStack(spacing: 6) {
-          if model.end == .loading { ProgressView().controlSize(.small) }
+          if model.end == .loading { LoadingPlanet(size: .small).accessibilityHidden(true) }
           Text(label)
         }
         .font(.callout.weight(.medium))

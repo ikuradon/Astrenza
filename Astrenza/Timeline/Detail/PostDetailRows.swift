@@ -80,7 +80,7 @@ struct PostRepliesHeader: View {
   var body: some View {
     HStack(spacing: 8) {
       text
-      if replies.isEmpty, replies.status == .looking { ProgressView().controlSize(.small) }
+      if replies.isEmpty, replies.status == .looking { LoadingPlanet(size: .small).accessibilityHidden(true) }
       Spacer(minLength: 0)
     }
     .accessibilityElement(children: .combine)

@@ -25,21 +25,9 @@ struct HomeView: View {
             if let condition = model.timeline?.condition { NothingFits(source: source, condition: condition) }
           }
       } else if Self.showsLoadingCard(session.state) {
-        VStack(spacing: 12) {
-          ProgressView()
-          Text("Discovery: \(status.discovery)")
-            .font(.callout)
-            .foregroundStyle(.secondary)
-            .accessibilityIdentifier("home.discovery")
-        }
+        LoadingNote("Discovery: \(status.discovery)").accessibilityIdentifier("home.discovery")
       } else if model.looksForPeople {
-        VStack(spacing: 12) {
-          ProgressView()
-          Text("Looking for the people they follow")
-            .font(.callout)
-            .foregroundStyle(.secondary)
-            .accessibilityIdentifier("home.people")
-        }
+        LoadingNote("Looking for the people they follow").accessibilityIdentifier("home.people")
       } else {
         Color.clear
       }

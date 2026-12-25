@@ -32,6 +32,9 @@ struct HomeLinkPicture: View {
               size: post.resolved.linkPreview?.imageSize ?? post.resolved.linkPictureSize)
           }
         }
+        .overlay(alignment: .bottomLeading) {
+          if display.isComing(url, .preview) { LoadingLine(isOnPicture: post.linkPictureBlurhash != nil) }
+        }
         .clipped()
         .contentShape(Rectangle())
     }

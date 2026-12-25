@@ -126,7 +126,7 @@ private struct PostThreadEndRow: View {
     switch status {
     case .looking where !isEmpty:
       HStack(spacing: 6) {
-        ProgressView().controlSize(.small)
+        LoadingPlanet(size: .small).accessibilityHidden(true)
         Text("Looking for more replies").font(.callout.weight(.medium)).foregroundStyle(.secondary)
       }
       .frame(maxWidth: .infinity)

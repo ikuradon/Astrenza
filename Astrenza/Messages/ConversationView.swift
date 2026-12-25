@@ -86,7 +86,7 @@ struct ConversationView: View {
     }
     .onChange(of: model.jumps) { position.scrollTo(edge: .bottom) }
     .accessibilityIdentifier("conversation")
-    .overlay { if !model.isLoaded { ProgressView() } }
+    .overlay { if !model.isLoaded { LoadingPlanet() } }
     .safeAreaInset(edge: .bottom, spacing: 0) { bottom }
     .navigationTitle(Text(verbatim: people.title(of: model.conversation)))
     .navigationBarTitleDisplayMode(.inline)
@@ -118,7 +118,7 @@ struct ConversationView: View {
   @ViewBuilder private var top: some View {
     if model.isLoaded {
       if model.hasOlder {
-        ProgressView().controlSize(.small).frame(maxWidth: .infinity, minHeight: 44)
+        LoadingPlanet(size: .small).frame(maxWidth: .infinity, minHeight: 44)
           .task(id: isNearTop && isResting ? model.shown.count : 0) {
             if isNearTop, isResting { await model.showOlder() }
           }

@@ -20,6 +20,7 @@ extension CollectionTimelineController {
     let control = UIRefreshControl()
     control.accessibilityIdentifier = "timeline.refreshControl"
     control.addTarget(self, action: #selector(refreshControlDidTrigger), for: .valueChanged)
+    control.showPlanet()
     collectionView.refreshControl = control
   }
 

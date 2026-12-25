@@ -1,0 +1,71 @@
+import QuartzCore
+import UIKit
+
+/// A small drawing that moves by itself while something loads (decision 0011): its layers move by Core Animation, which
+/// the system's render process runs. So it asks nothing of the app while it moves, and goes on while the app is busy.
+/// Nothing runs while it is hidden or not in a window.
+class MovingView: UIView {
+  /// Seldom enough for a few steps a second, whatever the display could do.
+  private static let frames = CAFrameRateRange(minimum: 10, maximum: 30, preferred: 30)
+
+  override init(frame: CGRect) {
+    super.init(frame: frame)
+    isUserInteractionEnabled = false
+    NotificationCenter.default.addObserver(
+      self, selector: #selector(restart), name: UIAccessibility.reduceMotionStatusDidChangeNotification, object: nil)
+  }
+
+  @available(*, unavailable)
+  required init?(coder: NSCoder) { nil }
+
+  override var isHidden: Bool { didSet { if isHidden != oldValue { restart() } } }
+
+  override func didMoveToWindow() {
+    super.didMoveToWindow()
+    restart()
+  }
+
+  @objc private func restart() {
+    stop()
+    if window != nil, !isHidden { start(isStill: UIAccessibility.isReduceMotionEnabled) }
+  }
+
+  /// Sets the layers moving; `isStill`: with "Reduce Motion", where nothing may move.
+  func start(isStill: Bool) {}
+
+  /// Takes every animation off the layers.
+  func stop() {}
+
+  /// Lets `layer` go through the steps of some of its values, by their key paths, again and again: one step after
+  /// another without a way between, and all values together.
+  static func turn(_ layer: CALayer, through steps: [String: [Any]], lasting seconds: Double) {
+    let turn = CAAnimationGroup()
+    turn.animations = steps.map { path, values in
+      let animation = CAKeyframeAnimation(keyPath: path)
+      animation.values = values
+      animation.calculationMode = .discrete
+      animation.duration = seconds
+      return animation
+    }
+    turn.duration = seconds
+    add(turn, to: layer)
+  }
+
+  /// Lets `layer` grow lighter and darker, `seconds` for each breath.
+  static func breathe(_ layer: CALayer, from low: Float, to high: Float, lasting seconds: Double) {
+    let animation = CABasicAnimation(keyPath: "opacity")
+    (animation.fromValue, animation.toValue) = (low, high)
+    animation.autoreverses = true
+    animation.duration = seconds / 2
+    animation.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+    add(animation, to: layer)
+  }
+
+  private static func add(_ animation: CAAnimation, to layer: CALayer) {
+    animation.repeatCount = .infinity
+    // The system takes the others off when the app leaves the screen.
+    animation.isRemovedOnCompletion = false
+    animation.preferredFrameRateRange = frames
+    layer.add(animation, forKey: "moves")
+  }
+}
