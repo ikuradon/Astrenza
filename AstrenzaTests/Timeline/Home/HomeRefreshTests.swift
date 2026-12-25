@@ -75,11 +75,12 @@ struct HomeRefreshTests {
   /// it and R6 never reads it there.
   static let longText = (1...90).map { "word\($0)" }.joined(separator: " ")
 
-  /// Two posts newer than every shown one.
+  /// Two posts newer than every shown one; short, the older one has no text at all: with its name lines and buttons
+  /// alone its row is less than twice the control's band.
   static func newPosts(long: Bool) -> [Event] {
     [
       Fix.event(author, 3_200, content: long ? "newest " + longText : "newest"),
-      Fix.event(author, 3_100, content: long ? "older " + longText : "older"),
+      Fix.event(author, 3_100, content: long ? "older " + longText : " "),
     ]
   }
 

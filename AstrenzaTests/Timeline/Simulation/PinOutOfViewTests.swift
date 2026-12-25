@@ -30,14 +30,15 @@ struct PinOutOfViewTests {
     source.start((0..<30).map { Fix.event(Self.author, 1_000 - 10 * Int64($0)) }, cut: false)
     let profile = try JSONSerialization.data(withJSONObject: ["about": Self.bio], options: .sortedKeys)
     source.receive([Fix.event(Self.author, 50, kind: 0, content: String(bytes: profile, encoding: .utf8) ?? "")])
+    // Open before the list is laid out: the rows the collapse brings near the screen are not measured until then.
+    source.tick(now: ContainerSimulation.startTime)
+    source.setBioOpen(true)
     let sim = ContainerSimulation(home: source)
     defer { sim.tearDown() }
     sim.checkAsAWorkload()
     let header = ProfileListState.headerRowID
-    sim.beginSetup("open the bio")
-    sim.idle(2)
-    sim.step { source.setBioOpen(true) }
-    sim.idle(2)
+    sim.beginSetup("scroll into the open bio")
+    sim.step()
     let open = try #require(sim.controller.indexByID[header].map { sim.controller.layout.heights[$0] })
     // R6 keeps a row more than half of which is visible: 20 pt short of half the open header above the ruler.
     let above = (open / 2 - 20).rounded()

@@ -9,7 +9,7 @@ struct NIP05Tests {
     #expect(address.name == "alice_1.x-y" && address.domain == "example.com")
     #expect(address.documentPath == "/.well-known/nostr.json?name=alice_1.x-y")
     let bare = try #require(NIP05Address("example.com"))
-    #expect(bare.name == "_" && bare.description == "_@example.com")
+    #expect(bare.name == "_" && bare.description == "_@example.com" && bare.shown == "example.com")
   }
 
   @Test(arguments: [
@@ -35,6 +35,15 @@ struct NIP05Tests {
     #expect(NIP05Address("bob@example.com").flatMap(document.resolve) == nil, "keys must be lowercase hex")
     #expect(NIP05Address("carol@example.com").flatMap(document.resolve) == nil)
     #expect(document.relays[Synthetic.pubkeyB] == nil, "relays that are not an array of strings are left out")
+  }
+
+  /// Names are the same in capitals: a document may write them so, and an address too.
+  @Test func aNameTheDocumentWritesWithCapitalsResolves() throws {
+    let (haru, mio) = (Synthetic.pubkeyA, Synthetic.pubkeyB)
+    let json = #"{"names":{"Haru":"\#(haru.hex)","mio":"\#(mio.hex)","MIO":"\#(haru.hex)"}}"#
+    let document = try NIP05Document(json: Array(json.utf8))
+    #expect(NIP05Address("Haru@example.com").flatMap(document.resolve)?.publicKey == haru)
+    #expect(NIP05Address("Mio@example.com").flatMap(document.resolve)?.publicKey == mio, "the plain one counts")
   }
 
   @Test func aNameWithoutRelaysResolvesWithNone() throws {

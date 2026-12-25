@@ -133,7 +133,7 @@ struct AccountMutesTests {
     #expect(!session.writer.canWrite)
     func titles(_ event: Event) throws -> [String] {
       let post = try #require(HomePost(event: event))
-      return PostMenuItem.groups(for: post, writer: session.writer).joined().map(\.title)
+      return PostMenu(post: post, writer: session.writer, open: nil).whole.joined().map(\.title)
     }
     let own = Self.me.sign(createdAt: 100, kind: 1, content: "mine")
     #expect(try titles(own).allSatisfy { !$0.contains("ute @") })

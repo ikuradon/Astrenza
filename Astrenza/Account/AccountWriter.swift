@@ -40,17 +40,24 @@ final class AccountWriter {
   var zapping: ZapSubject?
   /// The model of the sheet that is open, until it has closed.
   @ObservationIgnored weak var zapSheet: ZapModel?
-  /// The sheet with the reactions to a post: to choose an emoji for it, or who reacted.
+  /// The sheet with who reacted to a post, and the one with the emoji to react with.
   var reacting: ReactionSheet? { didSet { if reacting != nil { isReactionSheetOpen = true } } }
+  var choosingEmoji: EmojiRequest? { didSet { if choosingEmoji != nil { isReactionSheetOpen = true } } }
   /// Until it has closed.
   @ObservationIgnored private var isReactionSheetOpen = false
+  /// The text the system's translation is open for.
+  var translating: String?
   /// What the share sheet is open for.
   var sharing: SharedAddress?
-  /// The account's posts no relay took, or not yet, by id: only those a row or a list has something to say about.
+  /// What the account wrote and no relay took, by id.
   private(set) var unsent: [EventID: OutboxItem] = [:]
+  /// The post whose relays are shown.
+  var showingRelays: PostRelaysRequest?
 
   /// What the account reacted to and reposted, a tap being carried out included.
   @ObservationIgnored let activity: OwnActivityModel
+  /// How the account's posts and those it sent on went out.
+  @ObservationIgnored let deliveries = PostDeliveries()
   /// What the account mutes. Not written anywhere but on this device, so a read-only account mutes too.
   @ObservationIgnored let mutes: MuteModel
   /// The account's remote signer, when it has one.
@@ -72,6 +79,10 @@ final class AccountWriter {
   @ObservationIgnored let taps = OpenTaps()
   /// The time of the last event written.
   @ObservationIgnored private var lastWritten: Int64 = 0
+  /// The device's other accounts, for a tap from one of them; nil for such an account itself.
+  @ObservationIgnored weak var others: (any OtherAccounts)?
+  /// The posts of the account shown that this one was made to answer (`GuestAccount`).
+  @ObservationIgnored var lent: [EventID: LentPost] = [:]
   /// The sync was given what signs for the account.
   @ObservationIgnored var syncSigns = false
 
@@ -95,18 +106,19 @@ final class AccountWriter {
   // MARK: - The sync
 
   /// The session's sync, also after a restart made another one.
-  func attach(_ sync: any AccountSync) async {
+  func attach(_ sync: any AccountSync, opensWallet: Bool = true) async {
     self.sync = sync
     refreshKey()
-    wallet.open()
+    if opensWallet { wallet.open() }
     await handOverSigner()
   }
 
   /// Only a change is written: every row's action bar reads this, and the sync's state changes several times a second.
   /// A message says itself that it was not sent, in its conversation: here it would be somebody's key and no more.
-  func follow(_ outbox: [EventID: OutboxItem]) {
-    let shown = outbox.filter { $0.value.status != .sent && $0.value.kind != GiftWrap.kind }
+  func follow(_ outbox: [EventID: OutboxItem], _ delivered: [EventID: Delivery] = [:]) {
+    let shown = outbox.filter { $0.value.status == .failed && $0.value.kind != GiftWrap.kind && !$0.value.isBroadcast }
     if shown != unsent { unsent = shown }
+    deliveries.follow(outbox, delivered)
   }
 
   // MARK: - Texts
@@ -131,7 +143,7 @@ final class AccountWriter {
   func reply(_ text: String, pictures: [UploadedPicture] = [], to post: EventID) async throws(WriteProblem) {
     try await taps.carryOut { () async throws(WriteProblem) in
       let parent = try await stored(post)
-      let hint = await sync?.relayHint(for: parent.pubkey)
+      let hint = await relayHint(for: parent.pubkey)
       try await publish { [account] createdAt throws(ComposeRefusal) in
         try .reply(text, pictures: pictures, to: parent, seenOn: hint, by: account, createdAt: createdAt)
       }
@@ -141,7 +153,7 @@ final class AccountWriter {
   func quote(_ text: String, pictures: [UploadedPicture] = [], of post: EventID) async throws(WriteProblem) {
     try await taps.carryOut { () async throws(WriteProblem) in
       let quoted = try await stored(post)
-      let hint = await sync?.relayHint(for: quoted.pubkey)
+      let hint = await relayHint(for: quoted.pubkey)
       try await publish { [account] createdAt throws(ComposeRefusal) in
         try .quote(text, pictures: pictures, of: quoted, seenOn: hint, by: account, createdAt: createdAt)
       }
@@ -168,7 +180,7 @@ final class AccountWriter {
       activity.expect(mark, !isReacted, on: post)
       if isReacted { return try await takeBack(activity.events(for: mark, on: post)) }
       let event = try await stored(post)
-      let hint = await sync?.relayHint(for: event.pubkey)
+      let hint = await relayHint(for: event.pubkey)
       try await publish { createdAt throws(ComposeRefusal) in
         .reaction(to: event, with: emoji, seenOn: hint, createdAt: createdAt)
       }
@@ -180,7 +192,7 @@ final class AccountWriter {
       guard !activity.isReposted(post) else { return }
       activity.expect(.repost, true, on: post)
       let event = try await stored(post)
-      let hint = await sync?.relayHint(for: event.pubkey)
+      let hint = await relayHint(for: event.pubkey)
       try await publish { createdAt throws(ComposeRefusal) in
         try .repost(of: event, seenOn: hint, createdAt: createdAt)
       }
@@ -232,28 +244,8 @@ final class AccountWriter {
 
   /// What no relay took, the newest first.
   var notSent: [NotSent] {
-    unsent.filter { $0.value.status == .failed }.map { NotSent(id: $0.key, item: $0.value) }
+    unsent.map { NotSent(id: $0.key, item: $0.value) }
       .sorted { ($0.item.createdAt, $0.id) > ($1.item.createdAt, $1.id) }
-  }
-
-  /// The text of a post, or of the post a reaction, a repost or a deletion is about while it is stored.
-  func text(about id: EventID) async -> String? {
-    guard let event = try? await stored(id) else { return nil }
-    guard event.kind != 1 else { return event.content }
-    let named = event.tags.last { $0.name == "e" }?.value.flatMap(EventID.init(hex:))
-    guard let named else { return nil }
-    return (try? await stored(named))?.content
-  }
-
-  /// Opens the share sheet.
-  func share(_ post: EventID, by author: PublicKey) async {
-    sharing = SharedAddress(text: await address(of: post, by: author))
-  }
-
-  /// The `nostr:` address to share a post with; no key is needed for it.
-  func address(of post: EventID, by author: PublicKey, kind: Int = 1) async -> String {
-    let hint = await sync?.relayHint(for: author)
-    return NostrURI.address(of: post, author: author, kind: kind, seenOn: hint.map { [$0] } ?? [])
   }
 
   // MARK: - Signing and handing over
@@ -271,6 +263,7 @@ final class AccountWriter {
   func tell(_ new: WriteProblem) {
     let isSheetOpen =
       composing != nil || sharing != nil || zapping != nil || zapSheet != nil || isReactionSheetOpen || isEditingProfile
+      || showingRelays != nil
     if isSheetOpen { laterProblem = new } else { problem = new }
   }
 
@@ -321,6 +314,7 @@ final class AccountWriter {
   }
 
   func stored(_ id: EventID) async throws(WriteProblem) -> Event {
+    if let lent = lent[id] { return lent.event }
     guard let event = await read({ try $0.event(id: id) }) else { throw .notStored }
     return event
   }
@@ -355,6 +349,28 @@ final class AccountWriter {
     }
     // Before the store's own word of it arrives, so the button the user tapped changes at once.
     activity.apply([event])
+  }
+}
+
+extension AccountWriter {
+  /// The text of a post, or of the post a reaction, a repost or a deletion is about while it is stored.
+  func text(about id: EventID) async -> String? {
+    guard let event = try? await stored(id) else { return nil }
+    guard event.kind != 1 else { return event.content }
+    let named = event.tags.last { $0.name == "e" }?.value.flatMap(EventID.init(hex:))
+    guard let named else { return nil }
+    return (try? await stored(named))?.content
+  }
+
+  /// Opens the share sheet.
+  func share(_ post: EventID, by author: PublicKey) async {
+    sharing = SharedAddress(text: await address(of: post, by: author))
+  }
+
+  /// The `nostr:` address to share a post with; no key is needed for it.
+  func address(of post: EventID, by author: PublicKey, kind: Int = 1) async -> String {
+    let hint = await relayHint(for: author)
+    return NostrURI.address(of: post, author: author, kind: kind, seenOn: hint.map { [$0] } ?? [])
   }
 }
 

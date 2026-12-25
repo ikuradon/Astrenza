@@ -184,7 +184,8 @@
     /// only reads, on a server that does not know its phone; `account-media-server-mobile`: on mobile data, with a server
     /// that lets everybody in; `account-media-server-links`: there too, with the account's own server and posts with
     /// links; `account-media-server-facts`: pictures nothing was said of, still on their way from a server that knows
-    /// what they look like; `account-media-server-fails`: on mobile data with one that does not answer.
+    /// what they look like; `account-media-server-fails`: on mobile data with one that does not answer;
+    /// `account-writer-rows`: none, but the address servers answer.
     init?(_ mode: String) {
       switch mode {
       case "account-writer-media-server": self.init(server: FixtureMediaServer(.accounts))
@@ -200,6 +201,9 @@
       case "account-media-server-fails":
         self.init(
           server: FixtureMediaServer(.silent, patience: .seconds(1)), isConnected: true, isOnMobileData: true)
+      case "account-writer-rows":
+        self.init(server: FixtureMediaServer(.silent))
+        posts = FixtureTimeline.rows(now: Int64(Date.now.timeIntervalSince1970))
       default: return nil
       }
     }

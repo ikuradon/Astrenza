@@ -23,7 +23,12 @@ struct PushedRoute: Hashable {
   let number: Int
 
   /// The screen has a place of its own for the remote signer's banner.
-  var hasSignerBanner: Bool { if case .conversation = target { true } else { false } }
+  var hasSignerBanner: Bool {
+    switch target {
+    case .conversation, .profile, .hashtag: true
+    case .post, .messageRequests, .messageRelays, .pins: false
+    }
+  }
 }
 
 /// The model of a pushed screen.

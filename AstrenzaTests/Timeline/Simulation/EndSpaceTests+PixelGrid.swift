@@ -26,7 +26,7 @@ extension EndSpaceTests {
   /// off the grid and rounded away where it is on it.
   static let subPixel: CGFloat = 1.0 / 12
 
-  /// An open home window with a 72 pt post above the tall post, which is read one pixel inside that post's height above
+  /// An open home window with a short post above the tall post, which is read one pixel inside that post's height above
   /// the ruler at the end. The tall post and every post below it are deleted and wait on screen. The list's view moves a
   /// quarter point down (the bars' inset is a quarter point), the reader scrolls the tall post to a twelfth of a point
   /// inside that post's height above the ruler, and the deletion is shown: the post above takes the tall post's top and
@@ -34,12 +34,13 @@ extension EndSpaceTests {
   func subPixelSurvivorSetUp(mutant: CollectionTimelineMutant?) throws -> SubPixelSurvivor {
     var survivor: TimelineRowID?
     let setUp = try endSetUp(
-      postsAbove: true, mutant: mutant, fits: { anchor, _ in anchor < -80 },
+      postsAbove: true, mutant: mutant, fits: { anchor, _ in anchor < 0 },
       placed: { setUp in
         guard let index = setUp.source.index(of: setUp.tall), index > 0 else { return false }
         let above = setUp.source.rowIDs[index - 1]
         guard let height = Self.height(above, in: setUp.sim) else { return false }
         survivor = above
+        guard Self.canPlace(setUp, at: -(height - 1.0 / 3)) else { return false }
         Self.place(setUp, at: -(height - 1.0 / 3))
         return true
       }, make: { openSource($0) })

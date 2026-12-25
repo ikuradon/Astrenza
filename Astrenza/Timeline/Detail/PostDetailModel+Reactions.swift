@@ -58,9 +58,8 @@ extension PostDetailModel {
   func openReactions(at part: PostReactionsPart?) {
     let writer = session.writer
     guard let post = source.thread?.opened.id else { return }
-    guard part != nil || writer.canWrite else { return writer.tell(.readOnly) }
+    guard let part else { return writer.chooseEmoji(for: post) }
     writer.reacting = ReactionSheet(source: source, post: post, part: part)
-    guard part != nil else { return }
     let people = source.reactions.parts(on: post).flatMap { source.reactions.people(of: $0, on: post) }
     start { await self.readProfiles(of: Array(Set(people).prefix(Self.peopleRead))) }
   }

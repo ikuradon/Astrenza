@@ -138,12 +138,16 @@ struct HomeGapAnchorBatchTests {
     try anchor(gap, in: sim)
     let index = try #require(source.index(of: gap))
     let around = [source.rowIDs[index - 1], source.rowIDs[index + 1]]
-    let before = around.map { sim.offset(of: $0) }
+    let before = try around.map { try #require(sim.offset(of: $0)) }
     let left: ClosedRange<Int64> = 1_500...1_800
     sim.begin("gap replaced", moving: false)
     sim.step { source.showGaps([left]) }
     sim.step()
-    #expect(source.index(of: gap) == index && around.map { sim.offset(of: $0) } == before)
+    #expect(source.index(of: gap) == index)
+    for (row, offset) in zip(around, before) {
+      let moved = try #require(sim.offset(of: row)) - offset
+      #expect(abs(moved) <= ContainerSimulation.geometryNoise, "\(row.rawValue) moved \(moved) pt")
+    }
     sim.begin("scrolled away", moving: true)
     sim.momentum.isTracking = true
     for _ in 0..<10 { sim.step(scroll: 40) }

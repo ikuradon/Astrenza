@@ -286,10 +286,10 @@ final class HomeTimelineUITests: XCTestCase {
     XCTAssertEqual(pill.label, "2 unread")
     attach(app, "home-split-refreshed")
     // Back to the top in small slow drags: the posts' insert scrolled the list away from its top by their rows' height
-    // less the band (about 520 pt on a 6.3-inch screen, where a drag takes the list about 55 pt). Each drag pulls past
+    // less the band (about 570 pt on a 6.3-inch screen, where a drag takes the list about 45 pt). Each drag pulls past
     // the top less than a refresh needs. All run, also once the top row rests: a control still refreshing would let a
     // drag stop at the resting place mid-scroll, and the last one carries it past.
-    for _ in 0..<13 {
+    for _ in 0..<16 {
       list.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).press(
         forDuration: 0.05, thenDragTo: list.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.58)),
         withVelocity: .slow, thenHoldForDuration: 0.3)

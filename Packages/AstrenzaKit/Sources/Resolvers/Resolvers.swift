@@ -223,7 +223,7 @@ public actor Resolvers {
       } catch {
         result = .failure(error)
       }
-      guard let verdict = NIP05Check.verdict(for: author, result) else { return (.failed, []) }
+      guard let verdict = NIP05Check.verdict(for: author, result) else { return (NIP05Check.ending(result), []) }
       await environment.memory.record(verdict, for: key, now: environment.now())
       return (.succeeded, [.nip05(author, address, verdict)])
     case .image(let url, let use):

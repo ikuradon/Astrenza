@@ -14,7 +14,7 @@ struct SchemaTests {
     #expect(empty.isEmpty)
     try Schema.migrator.migrate(database)
     let applied = try database.read { try Schema.migrator.appliedIdentifiers($0) }
-    #expect(applied == ["v1", "v2", "v3", "v4"])
+    #expect(applied == ["v1", "v2", "v3", "v4", "v5"])
     #expect(try database.read { try Schema.migrator.hasCompletedMigrations($0) })
     let tables = try database.read {
       try String.fetchAll($0, sql: "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'grdb_%'")
@@ -49,7 +49,7 @@ struct SchemaTests {
     _ = try GRDBStore(path: path)
     let reopened = try GRDBStore(path: path)
     let applied = try reopened.database.read { try Schema.migrator.appliedIdentifiers($0) }
-    #expect(applied == ["v1", "v2", "v3", "v4"])
+    #expect(applied == ["v1", "v2", "v3", "v4", "v5"])
   }
 
   @Test func foreignKeysAreEnforced() throws {
@@ -111,6 +111,23 @@ struct SchemaTests {
     #expect(Set(v3Schema).isSubset(of: Set(v4Schema)) && v4Schema.count == v3Schema.count + 2)
   }
 
+  /// What waits in the outbox when the app is updated is still what the account wrote.
+  @Test func v5KeepsWhatWaitsInTheOutbox() throws {
+    let database = try DatabaseQueue()
+    try Schema.migrator.migrate(database, upTo: "v4")
+    let written = TestSigner(label: "schema-v5").sign(createdAt: 20, kind: 1, content: "waiting")
+    let relays = #"[{"relay":"wss://a.example.com","progress":"waiting","attempts":2,"notBefore":30,"mayHold":true}]"#
+    try database.write { db in
+      try db.execute(
+        sql: "INSERT INTO outbox (event_id, account, raw_json, created_at, planned, relays) VALUES (?, ?, ?, 20, 1, ?)",
+        arguments: [written.id.hex, written.pubkey.hex, Data(written.rawJSON), Data(relays.utf8)])
+    }
+    let store = try GRDBStore(database: database)
+    let relay = OutboxRelay(relay: RelayURL("wss://a.example.com"), attempts: 2, notBefore: 30, mayHold: true)
+    let entry = OutboxEntry(event: written, createdAt: 20, relays: [relay], isPlanned: true)
+    #expect(try store.outbox(account: written.pubkey) == [entry])
+  }
+
   /// The in-place rollback of decision 0004: an older build whose migrator knows only v1 opens a store a later build
   /// migrated, and leaves the tables and markers it does not know in place; a later build reads the settings and the
   /// outbox again.
@@ -134,7 +151,7 @@ struct SchemaTests {
       let database = try DatabaseQueue(path: path)
       try older.migrate(database)
       let applied = try database.read { try String.fetchAll($0, sql: "SELECT identifier FROM grdb_migrations") }
-      #expect(applied == ["v1", "v2", "v3", "v4"], "the later markers stay")
+      #expect(applied == ["v1", "v2", "v3", "v4", "v5"], "the later markers stay")
       let tables = try database.read {
         try String.fetchAll(
           $0, sql: "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'account_settings'")

@@ -30,6 +30,8 @@ final class ContainerSimulation {
   static let threshold: CGFloat = 1.0
   /// iPhone 17 points; fixed, so the simulation does not depend on the simulator it runs on.
   static let windowSize = CGSize(width: 402, height: 874)
+  /// iPhone 17 Pro Max points, for a list that has to be shorter than the screen.
+  static let largeWindowSize = CGSize(width: 440, height: 956)
   /// The test clock's origin (any constant: only differences matter).
   static let startTime = 1_000.0
 
@@ -121,7 +123,8 @@ final class ContainerSimulation {
   /// the list is built and laid out before that first tick, so the first page (and a relaunch's restore) reaches it as
   /// a batch, as when the app's list appears before the source's first display frame; otherwise the tick comes first.
   init(
-    home: HomeTimelineSource, seed: UInt64 = 0, mutant: CollectionTimelineMutant? = nil, listFirst: Bool = false
+    home: HomeTimelineSource, seed: UInt64 = 0, mutant: CollectionTimelineMutant? = nil, listFirst: Bool = false,
+    windowSize: CGSize = ContainerSimulation.windowSize
   ) {
     self.seed = seed
     time = Self.startTime
@@ -135,7 +138,7 @@ final class ContainerSimulation {
     hold.controller = controller
     controller.momentumSource = momentum
     home.addApplyObserver { [beforeApply] in beforeApply.handler?($0) }
-    window = Self.makeWindow(controller)
+    window = Self.makeWindow(controller, size: windowSize)
     if listFirst {
       controller.stopMeasuringAhead()
       window.layoutIfNeeded()
@@ -150,12 +153,14 @@ final class ContainerSimulation {
     return store
   }
 
-  private static func makeWindow(_ controller: CollectionTimelineController) -> UIWindow {
+  private static func makeWindow(
+    _ controller: CollectionTimelineController, size: CGSize = ContainerSimulation.windowSize
+  ) -> UIWindow {
     guard let scene = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }).first else {
       preconditionFailure("the simulation needs the test host's window scene")
     }
     let window = UIWindow(windowScene: scene)
-    window.frame = CGRect(origin: .zero, size: Self.windowSize)
+    window.frame = CGRect(origin: .zero, size: size)
     window.rootViewController = controller
     window.isHidden = false
     return window

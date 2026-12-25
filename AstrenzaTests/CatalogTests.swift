@@ -65,10 +65,17 @@ struct CatalogTests {
     }
   }
 
-  /// The one text, or those of its variations.
+  /// The one text, or those of its variations. Words that follow a number of their own (`%#@name@`) stand as that number.
   private static func texts(_ value: Any) -> [String] {
     guard let value = value as? [String: Any] else { return [] }
-    if let unit = value["stringUnit"] as? Unit { return [unit["value"] ?? ""] }
+    if let unit = value["stringUnit"] as? Unit {
+      let words = value["substitutions"] as? [String: [String: Any]] ?? [:]
+      return [
+        words.reduce(unit["value"] ?? "") { text, words in
+          text.replacing("%#@\(words.key)@", with: "%\(words.value["argNum"] as? Int ?? 1)$lld")
+        }
+      ]
+    }
     return value.values.flatMap(texts)
   }
 

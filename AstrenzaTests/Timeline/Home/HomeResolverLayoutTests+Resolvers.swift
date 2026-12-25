@@ -80,6 +80,7 @@ extension HomeResolverLayoutTests {
     }
     switch resolver {
     case "nip05": return [.nip05(author, address, .verified)]
+    case "nip05 of another": return [.nip05(author, address, .notVerified)]
     case "avatar": return [.image(avatar, .avatar)]
     case "emoji": return [.image(blob, .emoji), .image(wave, .emoji)]
     case "media", "media in mobile data after a tap": return media

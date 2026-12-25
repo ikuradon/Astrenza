@@ -95,6 +95,7 @@ import TimelineSources
       state.relays[FixtureData.relays[0]]?.searches = searches
       if offline { state.paused = .networkPathDown }
       if refuses { for post in FixtureTimeline.written { list(post, .refused) } }
+      state.deliveries = FixtureTimeline.delivered(by: account, in: store)
       if asksWhoReads {
         state.authQuestions = FixtureData.relays.prefix(2).enumerated().map { number, relay in
           AuthQuestion(id: AuthQuestionID(value: UInt64(number)), relay: relay, account: account)
@@ -174,41 +175,12 @@ import TimelineSources
         posts: posts.count, mark: mark())
     }
 
-    /// No relay: what the account writes is only stored.
-    func publish(_ event: Event) {
-      stored([event])
-      if refuses { list(event, .refused) }
-    }
-
     func writeRelays() -> [RelayURL] { FixtureData.relays }
 
     /// The fixture's own store is all the relays there are.
     func newest(_ record: AccountRecord) -> NewestRecord {
       let stored = try? store.events(matching: Filter(authors: [account], kinds: [record.rawValue], limit: 1))
       return stored?.first.map(NewestRecord.newest) ?? .none
-    }
-
-    func retry(_ id: EventID) {
-      if let event = try? store.event(id: id) { list(event, .waiting) }
-    }
-
-    /// As the sync's: the event leaves the store, and a deletion nobody stores tells the timelines.
-    func discard(_ id: EventID) {
-      state.outbox[id] = nil
-      publish()
-      store.remove(id)
-      let deletion = EventDraft(
-        kind: 5, content: "", tags: [["e", id.hex]], createdAt: Int64(Date.now.timeIntervalSince1970))
-      guard let deletion = try? FixtureData.writerKey.sign(deletion) else { return }
-      for subscriber in storedSubscribers { subscriber.yield([deletion]) }
-    }
-
-    private func list(_ event: Event, _ progress: OutboxRelay.Progress) {
-      let relay = OutboxRelay(
-        relay: FixtureData.relays[0], progress: progress, reason: "blocked: only members may write to this relay")
-      state.outbox[event.id] = OutboxItem(
-        OutboxEntry(event: event, createdAt: event.createdAt, relays: [relay], isPlanned: true))
-      publish()
     }
 
     func answerAuth(_ id: AuthQuestionID, _ answer: AuthAnswer) {
@@ -300,6 +272,86 @@ import TimelineSources
 
     private func publish() {
       for subscriber in subscribers { subscriber.yield(state) }
+    }
+  }
+
+  // What the account writes and sends on.
+  extension FixtureSync {
+    /// No relay: what the account writes is only stored. A post looks as if three relays answered (`send`).
+    func publish(_ event: Event) {
+      stored([event])
+      if refuses {
+        list(event, .refused)
+      } else if event.kind == 1 {
+        send(OutboxEntry(event: event, createdAt: event.createdAt, relays: [], isPlanned: true), to: FixtureData.relays)
+      }
+    }
+
+    func broadcast(_ id: EventID, to relays: [RelayURL]) throws {
+      guard let event = try? store.event(id: id) else { throw PublishError.notHere }
+      let known = state.deliveries[id]?.relays ?? []
+      send(
+        OutboxEntry(event: event, createdAt: 0, relays: known, isPlanned: true, account: account, isBroadcast: true),
+        to: relays)
+    }
+
+    /// The first fixture relay has every post, the second lacks what it did not take, and the third says nothing.
+    func check(_ id: EventID, on relay: RelayURL) async -> PostCheck? {
+      let place = FixtureData.relays.firstIndex(of: relay) ?? 1
+      try? await Task.sleep(for: .milliseconds(400 * (place + 1)))
+      if state.deliveries[id]?.relays.contains(where: { $0.relay == relay && $0.progress == .taken }) == true {
+        return .has
+      }
+      return place == 0 ? .has : place == 1 ? .lacks : .silent
+    }
+
+    /// One relay answers after the other, two seconds apart. All take it but the third, which refuses the account's posts
+    /// until they are sent again.
+    private func send(_ entry: OutboxEntry, to relays: [RelayURL]) {
+      var entry = entry
+      entry.add(relays, at: entry.createdAt)
+      show(entry)
+      Task { [entry] in
+        var entry = entry
+        for index in entry.relays.indices where entry.relays[index].progress == .waiting {
+          try? await Task.sleep(for: .seconds(2))
+          let isRefused = !entry.isBroadcast && index == 2
+          entry.relays[index].progress = isRefused ? .refused : .taken
+          entry.relays[index].reason = isRefused ? FixtureTimeline.refusal : nil
+          self.show(entry)
+        }
+        self.state.outbox[entry.id] = nil
+        self.state.deliveries[entry.id] = Delivery(id: entry.id, relays: entry.relays, endedAt: 0)
+        self.publish()
+      }
+    }
+
+    private func show(_ entry: OutboxEntry) {
+      state.outbox[entry.id] = OutboxItem(entry)
+      publish()
+    }
+
+    func retry(_ id: EventID) {
+      if let event = try? store.event(id: id) { list(event, .waiting) }
+    }
+
+    /// As the sync's: the event leaves the store, and a deletion nobody stores tells the timelines.
+    func discard(_ id: EventID) {
+      state.outbox[id] = nil
+      publish()
+      store.remove(id)
+      let deletion = EventDraft(
+        kind: 5, content: "", tags: [["e", id.hex]], createdAt: Int64(Date.now.timeIntervalSince1970))
+      guard let deletion = try? FixtureData.writerKey.sign(deletion) else { return }
+      for subscriber in storedSubscribers { subscriber.yield([deletion]) }
+    }
+
+    private func list(_ event: Event, _ progress: OutboxRelay.Progress) {
+      let relay = OutboxRelay(
+        relay: FixtureData.relays[0], progress: progress, reason: FixtureTimeline.refusal)
+      state.outbox[event.id] = OutboxItem(
+        OutboxEntry(event: event, createdAt: event.createdAt, relays: [relay], isPlanned: true))
+      publish()
     }
   }
 

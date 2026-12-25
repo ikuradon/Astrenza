@@ -125,6 +125,7 @@ struct AccountTabs: View {
         .modifier(AppDialogs(app: app))
         .modifier(WritingDialogs(writer: tabs.session.writer))
     }
+    .presentsGuestReply(of: app)
     .announcesTimelines(tabs.timelines) { tabs.showHome($0) }
     .onChange(of: scenePhase) { _, phase in
       if phase == .background { Task { await tabs.session.keptLinks.save() } }
@@ -207,8 +208,8 @@ extension View {
   /// pushed screen opens more the same way.
   func pushedScreens(_ tabs: AccountTabsModel, on tab: AccountTabsModel.Tab) -> some View {
     opensScreens(tabs, on: tab)
-      // Home has a place for it beside its button.
-      .signerBanner(tab == .home ? nil : tabs.session.writer.remote)
+      // The others have a place for it beside their button.
+      .signerBanner(tab == .search ? tabs.session.writer.remote : nil)
       .navigationDestination(for: PushedRoute.self) { route in
         Group {
           switch tabs.screen(for: route) {

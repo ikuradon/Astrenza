@@ -62,7 +62,6 @@ final class PostActionsUITests: XCTestCase {
   @MainActor
   func testAnOwnPostIsDeletedAfterAQuestion() {
     let app = launch("account-writer")
-    XCTAssertFalse(row(app, Self.note).buttons["row.action.more"].exists, "somebody else's post offers to be deleted")
     app.staticTexts[Self.own].firstMatch.tap()
     let post = app.descendants(matching: .any)["post.opened"]
     XCTAssertTrue(post.waitForExistence(timeout: 10))
@@ -100,7 +99,8 @@ final class PostActionsUITests: XCTestCase {
 
     own.buttons["row.notSent.retry"].tap()
     XCTAssertTrue(own.buttons["row.action.react"].waitForExistence(timeout: 5))
-    XCTAssertTrue(own.images["row.waiting"].waitForExistence(timeout: 5), "nothing says that it still waits")
+    let more = own.buttons["row.action.more"]
+    XCTAssertEqual(more.value as? String, "0 of 1 relay", "nothing says that it still waits")
     XCTAssertEqual(own.frame.height, height, "the row changed its height")
   }
 

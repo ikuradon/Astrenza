@@ -27,9 +27,7 @@ struct ProfileView: View {
         ProgressView()
       }
     }
-    .overlay(alignment: .bottom) {
-      if let problem = model.problem { ListProblemLabel(problem).accessibilityIdentifier("profile.problem") }
-    }
+    .composesOverList(problem: model.problem, identifier: "profile")
     // A tap on the author shown here opens nothing more.
     .environment(
       \.timelineOpenAuthor,

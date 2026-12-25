@@ -86,9 +86,9 @@ public struct LinkPreviewLoader: Sendable {
   }
 }
 
-/// The badge's verdict from a NIP-05 lookup (decision 0002, "Resolvers"): verified only when the document names this
-/// author; a document that names no one or someone else, or an address that cannot be asked, is not verified; no
-/// answer gives no verdict (asked again later).
+/// The verdict from a NIP-05 lookup (decision 0002, "Resolvers"): verified only when the document names this author, and
+/// not verified when the server names somebody else or no one. A document the app did not read may well name the author:
+/// no verdict.
 enum NIP05Check {
   static func verdict(
     for author: PublicKey, _ result: Result<NIP05Resolution, NIP05LookupError>
@@ -97,12 +97,17 @@ enum NIP05Check {
     case .success(let resolution): return resolution.publicKey == author ? .verified : .notVerified
     case .failure(let error):
       switch error {
-      case .network, .timedOut: return nil
-      case .status(let code) where code >= 500 || code == 429: return nil
-      case .notAPublicHost, .redirectRefused, .notHTTPS, .status, .tooLarge, .invalidDocument, .nameNotFound,
-        .otherKey:
-        return .notVerified
+      case .status(404), .status(410), .invalidDocument, .nameNotFound, .otherKey: return .notVerified
+      case .network, .timedOut, .status, .tooLarge, .notAPublicHost, .redirectRefused, .notHTTPS: return nil
       }
+    }
+  }
+
+  /// Without a verdict: asked again after a while, or not by this list when the answer would be the same.
+  static func ending(_ result: Result<NIP05Resolution, NIP05LookupError>) -> ResolveJobEnding {
+    switch result {
+    case .failure(.tooLarge), .failure(.notAPublicHost), .failure(.redirectRefused), .failure(.notHTTPS): .refused
+    default: .failed
     }
   }
 }

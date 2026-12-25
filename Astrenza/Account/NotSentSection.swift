@@ -2,6 +2,7 @@ import NostrKit
 import RelayCore
 import SwiftUI
 import Sync
+import SyncCore
 
 /// What the account wrote and no relay took (docs/spec.md, W6), in the settings: the only way to a reaction, a repost or
 /// a deletion, which no list shows as a post. Empty when everything was sent.
@@ -79,6 +80,6 @@ private struct NotSentRow: View {
     guard let relay = notSent.item.relay, let reason = notSent.item.reason else {
       return String(localized: "No relay answered.")
     }
-    return NotSentSection.line("\(relay.string): \(reason)")
+    return NotSentSection.line("\(relay.string): \(UnsentReason(reason).text)")
   }
 }

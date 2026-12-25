@@ -3,6 +3,13 @@ import NostrKit
 
 // The connection going away, and the messages held for AUTH.
 extension RequestMachine {
+  // What an event ends with, behind `error:`, when its relay said nothing. The outbox keeps these words, so they stay as
+  // they are: by them a screen tells the app's own from a relay's.
+  public static let unreachedWords = "the relay could not be reached"
+  public static let closedForGoodWords = "relay closed for good"
+  public static let cutOffWords = "the connection closed before the relay answered"
+  public static let unansweredWords = "the relay did not answer"
+
   mutating func connection(_ input: RequestInput, _ commands: inout [RequestCommand]) {
     switch input {
     case .connected: connected = true
@@ -14,7 +21,7 @@ extension RequestMachine {
         end(subscription.id, .interrupted, &commands)
       }
       for publish in publishes.values.sorted(by: { $0.sequence < $1.sequence }) {
-        publishFailed(publish.event.id, RelayReason("error: the relay could not be reached"), &commands)
+        publishFailed(publish.event.id, RelayReason("error: \(Self.unreachedWords)"), &commands)
       }
     default:
       closedForGood = true
@@ -24,7 +31,7 @@ extension RequestMachine {
       }
       for publish in publishes.values.sorted(by: { $0.sequence < $1.sequence }) {
         commands.append(
-          .published(publish.event.id, accepted: false, reason: RelayReason("error: relay closed for good")))
+          .published(publish.event.id, accepted: false, reason: RelayReason("error: \(Self.closedForGoodWords)")))
       }
       publishes = [:]
     }
@@ -64,7 +71,7 @@ extension RequestMachine {
       if publish.phase == .active { commands.append(.cancel(.publishAnswer)) }
       // Only the event sent on this connection; one that waited out a rate limit was not on its way.
       guard publish.phase == .active || publish.phase == .awaitingAuth else { continue }
-      publishFailed(id, RelayReason("error: the connection closed before the relay answered"), &commands)
+      publishFailed(id, RelayReason("error: \(Self.cutOffWords)"), &commands)
     }
   }
 

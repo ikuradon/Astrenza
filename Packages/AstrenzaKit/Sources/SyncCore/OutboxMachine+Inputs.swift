@@ -25,6 +25,8 @@ extension OutboxMachine {
     case online(Bool)
     /// Try again: a failed entry starts over.
     case retry(EventID)
+    /// An entry goes to these relays as well (`OutboxEntry.add`).
+    case broadcast(EventID, [RelayURL])
     /// Entries the store no longer has (discarded, or deleted by a newer event): nothing of them is sent any more.
     case dropped([EventID])
     case timer
@@ -39,8 +41,8 @@ extension OutboxMachine {
     case plan(EventID)
     /// Store the entry's new state.
     case save(OutboxEntry)
-    /// The entry is done.
-    case remove(EventID)
+    /// The entry is done, with what came of it.
+    case finished(OutboxEntry)
     case scheduleTimer(at: Instant)
     case cancelTimer
   }

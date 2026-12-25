@@ -35,9 +35,7 @@ struct HomeMediaView: View {
           let more = index == shown.count - 1 ? HomeMediaGeometry.hiddenCount(media.count) : 0
           let tile = HomeMediaTile(
             item: item, picture: item.isVideo ? nil : display.image(item.url, use), blurhash: post.blurhash(of: item),
-            size: post.pictureSize(of: item),
-            more: more,
-            tall: media.count == 1 && HomeMediaLayout.isTall(post.singlePictureSize),
+            size: post.pictureSize(of: item), more: more,
             cornerRadius: media.count == 1 ? Self.cornerRadius : 0)
           if let viewer = MediaViewerItem(media: media, tapped: index, plays: more == 0) {
             // A plain button, as the avatar: a gesture of its own could hold the list's pan back. A tap on a picture
@@ -74,9 +72,8 @@ struct HomeMediaView: View {
 }
 
 /// One box or tile: its picture cropped into it, else its blurhash, else grey; a video's play symbol; the badges,
-/// overlays of a fixed font that size nothing: "ALT" bottom right when `imeta alt` names one, "tall" bottom left on a
-/// picture taller than its box, and on the last tile of a grid with more items than tiles, that tile's picture blurred
-/// under "+N".
+/// overlays of a fixed font that size nothing: "ALT" bottom right when `imeta alt` names one, and on the last tile of a
+/// grid with more items than tiles, that tile's picture blurred under "+N".
 private struct HomeMediaTile: View {
   let item: HomeMedia
   let picture: DecodedImage?
@@ -84,7 +81,6 @@ private struct HomeMediaTile: View {
   let size: PictureSize?
   /// Items not shown, counted on this tile (zero: none).
   let more: Int
-  let tall: Bool
   /// A single box rounds its own corners (it may be narrower than the frame); a grid's frame rounds the tiles'.
   let cornerRadius: CGFloat
 
@@ -118,9 +114,6 @@ private struct HomeMediaTile: View {
       }
       .overlay(alignment: .bottomTrailing) {
         if item.alt != nil, more == 0 { HomeMediaBadge(text: "ALT") }
-      }
-      .overlay(alignment: .bottomLeading) {
-        if tall { HomeMediaBadge(text: String(localized: "tall", comment: "On a picture cut because it is very tall")) }
       }
       .clipShape(RoundedRectangle(cornerRadius: cornerRadius))
   }

@@ -124,6 +124,8 @@ actor StoreWriter: PoolEventStore {
 
   func removeOutbox(_ id: EventID) throws { try store.removeOutbox(id) }
 
+  func keep(_ delivery: Delivery, account: PublicKey) throws { try store.keep(delivery, account: account) }
+
   /// Takes events back that no relay holds, and tells the timelines with a deletion that names them (`deletion`, never
   /// stored): they remove a post for the same reason as when a relay's deletion of it is stored.
   func discardOutbox(_ ids: [EventID], deletion: Event) throws {

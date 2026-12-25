@@ -12,12 +12,12 @@ extension GRDBStore: OutboxStore {
       let result = try Self.insert([event], from: nil, in: db)
       try db.execute(
         sql: """
-          INSERT OR REPLACE INTO outbox (event_id, account, raw_json, created_at, planned, relays)
-          VALUES (?, ?, ?, ?, ?, ?)
+          INSERT OR REPLACE INTO outbox (event_id, account, raw_json, created_at, planned, relays, broadcast)
+          VALUES (?, ?, ?, ?, ?, ?, ?)
           """,
         arguments: [
           entry.id.hex, entry.account.hex, Data(entry.event.rawJSON), entry.createdAt, entry.isPlanned,
-          try Self.encode(entry.relays),
+          try Self.encode(entry.relays), entry.isBroadcast,
         ])
       return result
     }
@@ -51,7 +51,8 @@ extension GRDBStore: OutboxStore {
       try Row.fetchAll(
         db,
         sql: """
-          SELECT raw_json, created_at, planned, relays FROM outbox WHERE account = ? ORDER BY created_at, event_id
+          SELECT raw_json, created_at, planned, relays, broadcast FROM outbox WHERE account = ?
+          ORDER BY created_at, event_id
           """, arguments: [account.hex])
     }
     // A row that cannot be read keeps none of the others back.
@@ -60,7 +61,36 @@ extension GRDBStore: OutboxStore {
         return nil
       }
       return OutboxEntry(
-        event: event, createdAt: row["created_at"], relays: relays, isPlanned: row["planned"], account: account)
+        event: event, createdAt: row["created_at"], relays: relays, isPlanned: row["planned"], account: account,
+        isBroadcast: row["broadcast"])
+    }
+  }
+
+  public func keep(_ delivery: Delivery, account: PublicKey) throws {
+    try database.write { db in
+      try Self.deleteEntry(delivery.id, in: db)
+      try db.execute(
+        sql: "INSERT OR REPLACE INTO delivery (event_id, account, ended_at, relays) VALUES (?, ?, ?, ?)",
+        arguments: [delivery.id.hex, account.hex, delivery.endedAt, try Self.encode(delivery.relays)])
+      try db.execute(
+        sql: """
+          DELETE FROM delivery WHERE event_id IN (
+            SELECT event_id FROM delivery WHERE account = ? ORDER BY ended_at DESC, event_id LIMIT -1 OFFSET ?)
+          """, arguments: [account.hex, Delivery.limit])
+    }
+  }
+
+  public func deliveries(account: PublicKey) throws -> [Delivery] {
+    let rows = try database.read { db in
+      try Row.fetchAll(
+        db, sql: "SELECT event_id, ended_at, relays FROM delivery WHERE account = ? ORDER BY ended_at DESC, event_id",
+        arguments: [account.hex])
+    }
+    return rows.compactMap { row in
+      guard let id = EventID(hex: row["event_id"]), let relays = try? Self.decodeRelays(row["relays"]) else {
+        return nil
+      }
+      return Delivery(id: id, relays: relays, endedAt: row["ended_at"])
     }
   }
 
@@ -75,6 +105,8 @@ extension GRDBStore: OutboxStore {
     let attempts: Int
     let notBefore: Int64
     let mayHold: Bool
+    /// Rows written before there was one have none.
+    let tookOnce: Bool?  // swiftlint:disable:this discouraged_optional_boolean
     let reason: String?
   }
 
@@ -83,7 +115,7 @@ extension GRDBStore: OutboxStore {
       relays.map {
         RelayRow(
           relay: $0.relay.string, progress: $0.progress.rawValue, attempts: $0.attempts, notBefore: $0.notBefore,
-          mayHold: $0.mayHold, reason: $0.reason)
+          mayHold: $0.mayHold, tookOnce: $0.tookOnce, reason: $0.reason)
       })
   }
 
@@ -94,7 +126,7 @@ extension GRDBStore: OutboxStore {
       }
       return OutboxRelay(
         relay: RelayURL(row.relay), progress: progress, attempts: row.attempts, notBefore: row.notBefore,
-        mayHold: row.mayHold, reason: row.reason)
+        mayHold: row.mayHold, tookOnce: row.tookOnce ?? false, reason: row.reason)
     }
   }
 }

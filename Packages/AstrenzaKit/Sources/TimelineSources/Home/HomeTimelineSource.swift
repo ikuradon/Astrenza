@@ -161,10 +161,10 @@ public final class HomeTimelineSource: TimelineSource {
   @ObservationIgnored public internal(set) var lateInsertedIDs: Set<TimelineRowID> = []
   /// A bounded list's end row, and a profile's header (`HomeTimelineSource+Profile.swift`); `nil` for the home timeline.
   @ObservationIgnored public var profile: ProfileListState?
-  /// The link pages and picture sizes the account's lists learned (`HomeLinkMemory`). Set before the first page: the
-  /// list starts from them, so its first measure has every card's form and aspect, and it records what it learns.
+  /// What the account's lists learned of pages, pictures and addresses (`HomeLinkMemory`). Set before the first page:
+  /// the list starts from it, so its first measure has every card's form and aspect, and it records what it learns.
   @ObservationIgnored public var links: HomeLinkMemory? {
-    didSet { if let links { _ = materializer.apply(links.known) } }
+    didSet { if let links { start(with: links.known) } }
   }
   /// How newer posts reach the list (its definition's `updates`).
   let updates: TimelineUpdates

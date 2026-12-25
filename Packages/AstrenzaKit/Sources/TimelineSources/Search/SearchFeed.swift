@@ -89,8 +89,7 @@ public actor SearchFeed {
     guard let metadata = ProfileMetadata(event: event) else { return }
     let texts = [metadata.name, metadata.displayName, metadata.nip05].compactMap(\.self).map(FoldedText.init)
     people[event.pubkey] = Known(
-      order: order, profile: HomeProfile(metadata, emoji: event.customEmojiByShortcode.mapValues(\.imageURL)),
-      texts: texts)
+      order: order, profile: HomeProfile(metadata, of: event), texts: texts)
   }
 
   /// Those of `follows` without a stored profile: no search finds them by name.

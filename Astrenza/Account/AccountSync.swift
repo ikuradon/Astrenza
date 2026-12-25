@@ -65,6 +65,10 @@ protocol AccountSync: TimelinePosts, MessageCarrier {
   func publish(_ event: Event) async throws
   /// An event no relay took starts over.
   func retry(_ id: EventID) async
+  /// Sends a stored post, as it is, to these relays as well.
+  func broadcast(_ id: EventID, to relays: [RelayURL]) async throws
+  /// Asks the relay whether it has the post; nil when it may not be read.
+  func check(_ id: EventID, on relay: RelayURL) async -> PostCheck?
   /// Only sends what the account wrote, for an account that is not shown: no discovery, no home sync, nothing else read.
   /// Returns once nothing is left that it could send, or after `stop()`.
   func sendOutbox() async
@@ -144,6 +148,8 @@ extension AccountSync {
   func lookUpMessageRelays(of people: [PublicKey]) async -> [PublicKey: [RelayURL]] { [:] }
   func retry(_ id: EventID) async {}
   func discard(_ id: EventID) async {}
+  func broadcast(_ id: EventID, to relays: [RelayURL]) async throws { throw PublishError.stopped }
+  func check(_ id: EventID, on relay: RelayURL) async -> PostCheck? { nil }
   func sendOutbox() async {}
   func relayHint(for author: PublicKey) async -> RelayURL? { nil }
   func writeRelays() async -> [RelayURL] { [] }
@@ -171,6 +177,8 @@ protocol AccountBackend: AnyObject {
   var accounts: [PublicKey] { get }
   /// The names of the tabs in the user's order, one for all accounts (`TabOrder`); empty: the default.
   var tabOrder: [String] { get set }
+  /// Whether posts show their date and time instead of their age, one choice for all accounts (`PostTimes`).
+  var absoluteTimes: Bool { get set }
   /// What the list of accounts says of one, from what is stored.
   func entry(for account: PublicKey) async -> AccountListEntry
   /// Takes the account off this device: its wallet's connection, what signs in to its preview server and its key, then

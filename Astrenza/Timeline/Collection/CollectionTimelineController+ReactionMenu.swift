@@ -26,7 +26,7 @@ extension CollectionTimelineController {
       image: UIImage(systemName: "person.2")
     ) { _ in rows.perform(.conversation(.showPeople(part))) }
     return UIContextMenuConfiguration(
-      identifier: ChipOfMenu(frame: chip.convert(chip.bounds, to: cell)),
+      identifier: PartOfRow(frame: chip.convert(chip.bounds, to: cell)),
       actionProvider: { _ in
         UIMenu(title: Self.title(part), children: names + [UIMenu(options: .displayInline, children: [all])])
       })
@@ -45,11 +45,11 @@ extension CollectionTimelineController {
     return view.subviews.lazy.compactMap { chip(in: $0, at: view.convert(point, to: $0)) }.first
   }
 
-  /// A picture of the chip the menu is for: UIKit hides the view it lifts, which would be the whole row.
+  /// A picture of the chip, or of the button under a post, that the menu is for: UIKit hides the view it lifts, which would be the whole row.
   func chipPreview(
     _ configuration: UIContextMenuConfiguration, of cell: UICollectionViewCell, in list: UICollectionView
   ) -> UITargetedPreview? {
-    guard let frame = (configuration.identifier as? ChipOfMenu)?.frame,
+    guard let frame = (configuration.identifier as? PartOfRow)?.frame,
       let picture = cell.resizableSnapshotView(from: frame, afterScreenUpdates: false, withCapInsets: .zero)
     else { return nil }
     let parameters = UIPreviewParameters()
@@ -61,8 +61,8 @@ extension CollectionTimelineController {
   }
 }
 
-/// Where the chip of an open menu is in its cell.
-private final class ChipOfMenu: NSObject, NSCopying {
+/// Where in its cell the chip or the button of an open menu is.
+final class PartOfRow: NSObject, NSCopying {
   let frame: CGRect
   init(frame: CGRect) { self.frame = frame }
   func copy(with zone: NSZone? = nil) -> Any { self }

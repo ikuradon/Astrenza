@@ -9,6 +9,8 @@ import TimelineSources
 /// of its place.
 struct ComposerView: View {
   @State private var model: ComposerModel
+  /// The account that writes is not the one shown: the title says which it is.
+  private let isGuest: Bool
   @State private var posting: Task<Void, Never>?
   @FocusState private var isWriting: Bool
   @ScaledMetric(relativeTo: .body) private var avatar = TimelineLayoutPolicy.avatarSize
@@ -16,7 +18,8 @@ struct ComposerView: View {
   @Environment(\.dynamicTypeSize) private var dynamicTypeSize
   @Environment(\.scenePhase) private var scenePhase
 
-  init(writer: AccountWriter, place: DraftPlace) {
+  init(writer: AccountWriter, place: DraftPlace, isGuest: Bool = false) {
+    self.isGuest = isGuest
     _model = State(initialValue: ComposerModel(writer: writer, place: place))
   }
 
@@ -132,7 +135,11 @@ struct ComposerView: View {
   }
 
   private var title: Text {
-    switch model.place {
+    if isGuest {
+      let name = NotSentSection.line(model.profile?.name ?? HomeKeyLabel.short(model.writer.account))
+      return Text("Reply from \(name)")
+    }
+    return switch model.place {
     case .newPost: Text("New post")
     case .reply: Text("Reply")
     case .quote: Text("Quote")
@@ -209,7 +216,7 @@ private struct ComposerSubjectPost: View {
             author: post.author, profile: post.profile ?? HomeProfile(name: nil, picture: nil), size: avatar)
           VStack(alignment: .leading, spacing: 4) {
             HomeNameLine(
-              author: post.author, profile: post.profile, picturesReady: 0, verified: false, createdAt: post.createdAt)
+              author: post.author, profile: post.profile, picturesReady: 0, createdAt: post.createdAt)
             text(of: post).lineLimit(lines)
           }
         }

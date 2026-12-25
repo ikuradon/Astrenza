@@ -6,7 +6,7 @@ import ResolverCore
 /// picture, a single media picture without `imeta dim` to its picture, and a quote card's to it as well
 /// (`HomeRowLayout`); every other part draws in a box reserved from the row's first frame.
 public struct HomeResolved: Hashable, Sendable {
-  /// The badge verdict for the author's current NIP-05 address; `nil` until it is known.
+  /// Whether the server of the author's current NIP-05 address names their key; `nil` while that is not known.
   public var nip05: NIP05Verdict?
   /// The link card's page was read: `linkPreview` is what it names (`nil`: nothing, the card keeps the URL).
   public var linkRead = false
@@ -123,26 +123,27 @@ extension HomePost {
     return jobs
   }
 
-  /// The resolver jobs the row still needs, in the order the row shows their parts: the author's profile, the badge,
-  /// the avatar, the name's emoji, what a reply's line needs (also above a content warning's cover), the text's emoji, the media pictures (a single one without `imeta dim` also when ready,
-  /// while its box knows no size for it), the link's preview and its picture (also when ready, while the card knows no
-  /// size for it), the quote card's note or the jobs of the note it draws (none of the body's under a content warning).
-  /// A repost's: its strip's (the reposter's profile, avatar and name emoji; the strip has no badge), then the jobs of
-  /// the post it draws, or while it draws none its target's lookup or the stored note's author. `ready` says whether a
-  /// picture is in the image cache's memory; `loadable` whether a URL may be asked for at all (HTTPS, a public host as
-  /// written). None for a muted post, until a tap shows it.
+  /// The resolver jobs the row still needs, in the order the row shows their parts: the author's profile, the check
+  /// of their address, the avatar, the name's emoji, what a reply's line needs (also above a content warning's cover),
+  /// the text's emoji, the media pictures (a single one without `imeta dim` also when ready, while its box knows no size
+  /// for it), the link's preview and its picture (also when ready, while the card knows no size for it), the quote
+  /// card's note or the jobs of the note it draws (none of the body's under a content warning). A repost's: its strip's
+  /// (the reposter's profile, avatar and name emoji; the strip has no address), then the jobs of the post it draws, or
+  /// while it draws none its target's lookup or the stored note's author. `ready` says whether a picture is in the image
+  /// cache's memory; `loadable` whether a URL may be asked for at all (HTTPS, a public host as written). None for a muted
+  /// post, until a tap shows it.
   public func resolveJobs(ready: (String, ImageUse) -> Bool, loadable: (String) -> Bool) -> [ResolveJob] {
     guard mute == .none || mute == .revealed else { return [] }
     func wanted(_ url: String, _ use: ImageUse) -> ResolveJob? {
       loadable(url) && !ready(url, use) ? .image(url, use) : nil
     }
     if case .repost(_, _, let shown) = body {
-      let jobs = profileJobs(wanted, badge: false)
+      let jobs = profileJobs(wanted, address: false)
       guard let shown else { return jobs + cardJobs(wanted, loadable: loadable) }
       return jobs + shown.resolveJobs(ready: ready, loadable: loadable).filter { !jobs.contains($0) }
     }
     if case .activity = body { return activityJobs(wanted) }
-    var jobs = profileJobs(wanted, badge: true)
+    var jobs = profileJobs(wanted, address: true)
     // A post under a content warning draws only the cover: no text, media or link card to fill.
     let ownBody = isCovered ? [] : bodyJobs(wanted, loadable: loadable)
     jobs += answeredJobs(wanted).filter { !jobs.contains($0) && !ownBody.contains($0) } + ownBody
@@ -162,7 +163,7 @@ extension HomePost {
 
   /// The card's: its note's lookup by id while the card shows none (loading, not found, failed: the scheduler holds a
   /// lookup that ended without it for its wait). Then a quote card's, while it draws its note: the jobs of the note's
-  /// author line (the profile, else the avatar and the name's emoji; no badge) and, unless its content warning covers
+  /// author line (the profile, else the avatar and the name's emoji; no address) and, unless its content warning covers
   /// it, of its text's emoji and media pictures. A repost's placeholder: the profile of the stored note's author (its
   /// title). A card without its note shows no author's name: a profile that arrived would have no note to reach, and
   /// the author a repost's tag names is untrusted. A quote's small card shows none either.
@@ -170,7 +171,7 @@ extension HomePost {
     guard let card, card.state != .muted, !card.isDimmed else { return [] }
     guard let note = card.note else { return [.note(card.id)] }
     if let quoted = card.post {
-      let author = quoted.profileJobs(wanted, badge: false)
+      let author = quoted.profileJobs(wanted, address: false)
       guard !quoted.isCovered(revealed: card.revealed) else { return author }
       return author + quoted.bodyJobs(wanted, loadable: loadable).filter { !author.contains($0) }
     }
@@ -178,11 +179,13 @@ extension HomePost {
     return note.profile == nil ? [.profile(note.author)] : []
   }
 
-  /// The author's profile, else its badge (when the row draws one), avatar and name emoji.
-  func profileJobs(_ wanted: (String, ImageUse) -> ResolveJob?, badge: Bool) -> [ResolveJob] {
+  /// The author's profile, else the check of its address (when the row draws one), avatar and name emoji.
+  func profileJobs(_ wanted: (String, ImageUse) -> ResolveJob?, address drawsAddress: Bool) -> [ResolveJob] {
     guard let profile else { return [.profile(author)] }
     var jobs: [ResolveJob] = []
-    if badge, let address = profile.nip05, resolved.nip05 == nil { jobs.append(.nip05(author, address: address)) }
+    if drawsAddress, let address = profile.nip05, resolved.nip05 == nil {
+      jobs.append(.nip05(author, address: address))
+    }
     if let url = profile.picture, let job = wanted(url, .avatar) { jobs.append(job) }
     return jobs + Self.emojiURLs(in: profile.name ?? "", profile.emoji).compactMap { wanted($0, .emoji) }
   }
@@ -237,7 +240,7 @@ extension HomePost {
 // MARK: Resolver results
 
 extension HomeMaterializer {
-  /// Applies what resolvers brought (decision 0002, "Resolvers"): a badge verdict to the author's posts while the
+  /// Applies what resolvers brought (decision 0002, "Resolvers"): an address's verdict to the author's posts while the
   /// address is still their profile's, a read page to the posts linking it, a ready picture to the posts that draw it,
   /// a picture's size and blurhash to the posts whose link page or event did not state them (`learned`), a lookup's end
   /// to the cards that wait for its notes (`notesEnded`).
@@ -302,15 +305,19 @@ extension HomeMaterializer {
     }
   }
 
+  /// What the server of the address on the stored profile of `person` said, if it was asked.
+  public func addressVerdict(of person: PublicKey) -> NIP05Verdict? { addressVerdict(of: person, on: profile(person)) }
+
+  private func addressVerdict(of person: PublicKey, on profile: HomeProfile?) -> NIP05Verdict? {
+    guard let address = profile?.nip05, let known = nip05Verdicts[person], known.address == address else { return nil }
+    return known.verdict
+  }
+
   /// What resolvers brought before the post was accepted, or before its author's profile changed. A repost's target
   /// gets them when it is filled (`HomeMaterializer.shownTarget`).
   func withKnownResults(_ post: HomePost) -> HomePost {
     var post = post
-    if let address = post.profile?.nip05, let known = nip05Verdicts[post.author], known.address == address {
-      post.resolved.nip05 = known.verdict
-    } else {
-      post.resolved.nip05 = nil
-    }
+    post.resolved.nip05 = addressVerdict(of: post.author, on: post.profile)
     if let link = post.link, let read = previews[link] {
       post.resolved.linkRead = true
       post.resolved.linkPreview = read

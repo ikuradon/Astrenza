@@ -1,5 +1,6 @@
 import HomeTimeline
 import NostrKit
+import ResolverCore
 import SwiftUI
 import TimelineSources
 
@@ -23,7 +24,7 @@ struct PostPeopleView: View {
             ForEach(people, id: \.self) { person in
               PostPersonRow(
                 person: person, profile: source.profile(of: person), picturesReady: source.reactions.peopleReady,
-                satoshis: satoshis(of: person, in: part)
+                verdict: source.addressVerdict(of: person), satoshis: satoshis(of: person, in: part)
               ) {
                 open(person)
               }
@@ -86,27 +87,23 @@ private struct PostPeopleHeader: View {
   }
 }
 
-/// Somebody, as a search lists them.
+/// Somebody, as a search lists them. The mark beside the address is one that is known already: a list of hundreds asks
+/// no server for them.
 private struct PostPersonRow: View {
   let person: PublicKey
   /// Nil while nobody has it.
   let profile: HomeProfile?
   let picturesReady: Int
+  let verdict: NIP05Verdict?
   let satoshis: Int64?
   let open: () -> Void
-  @Environment(\.dynamicTypeSize) private var dynamicTypeSize
   @ScaledMetric(relativeTo: .body) private var size = 40.0
 
   var body: some View {
     Button(action: open) {
       HStack(spacing: 12) {
         HomeAvatarCircle(author: person, profile: profile, picturesReady: picturesReady, size: size)
-        VStack(alignment: .leading, spacing: 2) {
-          name.font(.headline)
-          Text(verbatim: profile?.nip05.map { NotSentSection.line("\($0)") } ?? HomeKeyLabel.short(person))
-            .font(.subheadline)
-            .foregroundStyle(.secondary)
-        }
+        HomePersonLines(person: person, profile: profile, picturesReady: picturesReady, verdict: verdict)
         Spacer(minLength: 0)
         if let satoshis { Text(verbatim: ZapText.sats(satoshis)).font(.subheadline).foregroundStyle(.orange) }
       }
@@ -116,12 +113,5 @@ private struct PostPersonRow: View {
     .buttonStyle(.plain)
     .accessibilityElement(children: .combine)
     .accessibilityIdentifier("people.person")
-  }
-
-  private var name: Text {
-    guard let shown = profile?.name else { return Text(verbatim: HomeKeyLabel.short(person)) }
-    return HomeRichText.text(
-      HomeEmojiText.runs(shown, emoji: profile?.emoji ?? [:]), style: .headline, size: dynamicTypeSize
-    ) { ResolverDisplay.shared.image($0, .emoji) }
   }
 }

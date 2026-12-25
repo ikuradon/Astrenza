@@ -6,8 +6,8 @@ import TimelineRows
 /// A profile list (decision 0002, "Profiles"): a bounded home source over one author (`TimelineUpdates.bounded`) on a
 /// screen that counts no unread posts, with the profile's header as its first row and the end row as its last. Every
 /// timeline rule holds unchanged; what differs:
-/// - the header and the end row apply with the first tick; the header's resolves (its kind 0 and kind 3, the badge, its
-///   pictures) and the end row's states are content-only;
+/// - the header and the end row apply with the first tick; the header's resolves (its kind 0 and kind 3, its address's
+///   check, its pictures) and the end row's states are content-only;
 /// - the bio's "more" and "less" are the header's one height change, declared and measured in the batch that applies
 ///   it (`heightChanges[header] = nil`), never during a momentum;
 /// - a post newer than every shown post lands between the header and the first post, a boundary between two shown
@@ -264,9 +264,10 @@ extension HomeTimelineSource {
   func headerJobs(in window: TimelineResolveWindow) -> (visible: [ResolveJob], ahead: [ResolveJob]) {
     guard let header = profile?.row?.header else { return ([], []) }
     let id = ProfileListState.headerRowID
-    let jobs = { header.resolveJobs(ready: self.pictureReady, loadable: Self.isLoadable) }
-    if window.visible.contains(id) { return (jobs(), []) }
-    if window.ahead.contains(id) { return ([], jobs()) }
+    let jobs = header.resolveJobs(ready: pictureReady, loadable: Self.isLoadable)
+    let again = header.profile?.nip05.flatMap { links?.addressToAskAgain(header.author, $0) }
+    if window.visible.contains(id) { return (jobs + [again].compactMap(\.self), []) }
+    if window.ahead.contains(id) { return ([], jobs.filter { !$0.checksAddress }) }
     return ([], [])
   }
 }

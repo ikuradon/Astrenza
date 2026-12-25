@@ -22,19 +22,27 @@ public struct OutboxRelay: Hashable, Sendable {
   /// The relay may hold the event: it took it, or it was sent there and no answer came. Deleting such an event needs a
   /// deletion request.
   public var mayHold: Bool
+  /// It took the event before it was sent it again (`OutboxEntry.add`): a refusal now does not say that it is gone there.
+  public var tookOnce: Bool
   /// What the relay said last against the event (untrusted text, shortened).
   public var reason: String?
 
   public init(
     relay: RelayURL, progress: Progress = .waiting, attempts: Int = 0, notBefore: Int64 = 0, mayHold: Bool = false,
-    reason: String? = nil
+    tookOnce: Bool = false, reason: String? = nil
   ) {
     self.relay = relay
     self.progress = progress
     self.attempts = attempts
     self.notBefore = notBefore
     self.mayHold = mayHold
+    self.tookOnce = tookOnce
     self.reason = reason
+  }
+
+  /// To be tried from the start, with what is known of the relay.
+  public var startedOver: OutboxRelay {
+    OutboxRelay(relay: relay, mayHold: mayHold, tookOnce: tookOnce || progress == .taken, reason: reason)
   }
 }
 
@@ -58,15 +66,19 @@ public struct OutboxEntry: Hashable, Sendable {
   /// The relays of the people the event is for are among `relays`: false while their relay lists are still to be asked
   /// for.
   public var isPlanned: Bool
+  /// The event is out already, whoever wrote it, and goes to further relays: nothing is lost when none of them takes it.
+  public let isBroadcast: Bool
 
   public init(
-    event: Event, createdAt: Int64, relays: [OutboxRelay], isPlanned: Bool, account: PublicKey? = nil
+    event: Event, createdAt: Int64, relays: [OutboxRelay], isPlanned: Bool, account: PublicKey? = nil,
+    isBroadcast: Bool = false
   ) {
     self.event = event
     self.account = account ?? event.pubkey
     self.createdAt = createdAt
     self.relays = relays
     self.isPlanned = isPlanned
+    self.isBroadcast = isBroadcast
   }
 
   public var id: EventID { event.id }
@@ -74,6 +86,47 @@ public struct OutboxEntry: Hashable, Sendable {
   public var status: Status {
     if relays.contains(where: { $0.progress == .taken }) { return .sent }
     return !isPlanned || relays.contains { $0.progress == .waiting } ? .waiting : .failed
+  }
+
+  /// Nothing more is done for it. One the account wrote and no relay took is not done, but the user's to decide on.
+  public var isDone: Bool {
+    isPlanned && (status == .sent || isBroadcast) && !relays.contains { $0.progress == .waiting }
+  }
+
+  /// It is on its way as somebody would say it: a relay was not tried yet, or nobody has it. A relay that is tried again
+  /// for days does not count.
+  public var isUnderWay: Bool {
+    !isPlanned || relays.contains { $0.progress == .waiting && $0.attempts == 0 } || status == .waiting && !isBroadcast
+  }
+
+  /// It goes to these relays as well, from `time` on. One it has starts over, also one that took it: whoever asks for
+  /// that knows that the relay lost it.
+  public mutating func add(_ more: [RelayURL], at time: Int64) {
+    createdAt = time
+    for relay in more {
+      guard let index = relays.firstIndex(where: { $0.relay == relay }) else {
+        relays.append(OutboxRelay(relay: relay))
+        continue
+      }
+      relays[index] = relays[index].startedOver
+    }
+  }
+}
+
+/// What came of an event the outbox is done with: the relays it went to, each with its end.
+public struct Delivery: Hashable, Sendable {
+  /// How many are kept for an account, the newest.
+  public static let limit = 500
+
+  public let id: EventID
+  public var relays: [OutboxRelay]
+  /// Unix seconds.
+  public let endedAt: Int64
+
+  public init(id: EventID, relays: [OutboxRelay], endedAt: Int64) {
+    self.id = id
+    self.relays = relays
+    self.endedAt = endedAt
   }
 }
 
@@ -91,6 +144,11 @@ public protocol OutboxStore {
   mutating func discardOutbox(_ ids: [EventID]) throws
   /// The account's entries, oldest first.
   func outbox(account: PublicKey) throws -> [OutboxEntry]
+  /// Keeps what came of an event instead of its entry, if it still has one, and instead of what came of it before, in
+  /// one write. Beyond `Delivery.limit` the account's oldest go.
+  mutating func keep(_ delivery: Delivery, account: PublicKey) throws
+  /// What is kept, the newest first.
+  func deliveries(account: PublicKey) throws -> [Delivery]
 }
 
 extension InMemoryStore: OutboxStore {
@@ -114,5 +172,15 @@ extension InMemoryStore: OutboxStore {
 
   public func outbox(account: PublicKey) -> [OutboxEntry] {
     outboxEntries.values.filter { $0.account == account }.sorted { ($0.createdAt, $0.id) < ($1.createdAt, $1.id) }
+  }
+
+  public mutating func keep(_ delivery: Delivery, account: PublicKey) {
+    outboxEntries[delivery.id] = nil
+    delivered[account, default: [:]][delivery.id] = delivery
+    for old in deliveries(account: account).dropFirst(Delivery.limit) { delivered[account]?[old.id] = nil }
+  }
+
+  public func deliveries(account: PublicKey) -> [Delivery] {
+    (delivered[account] ?? [:]).values.sorted { ($0.endedAt, $1.id) > ($1.endedAt, $0.id) }
   }
 }

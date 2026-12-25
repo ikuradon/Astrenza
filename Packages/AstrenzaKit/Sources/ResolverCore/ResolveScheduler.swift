@@ -22,7 +22,7 @@ public enum ImageUse: Hashable, Sendable {
 public enum ResolveJob: Hashable, Sendable {
   /// An author's newest kind 0, looked up on relays and written to the store (batched: `lookUpProfiles`).
   case profile(PublicKey)
-  /// The NIP-05 address an author's kind 0 names, verified for the badge.
+  /// Whether the NIP-05 address an author's kind 0 names points to their key.
   case nip05(PublicKey, address: NIP05Address)
   /// A picture by URL, for a use.
   case image(String, ImageUse)
@@ -50,6 +50,8 @@ public enum ResolveJob: Hashable, Sendable {
     case .note: .note
     }
   }
+
+  public var checksAddress: Bool { kind == .nip05 }
 
   /// Where pictures wait for a tap it does not even start without one (R7): a link page, which only the network can
   /// read, and what is asked ahead of a picture. Pictures start, but take only what the cache holds (`ResolveScheduler.mayDownload(_:)`); a note's lookup

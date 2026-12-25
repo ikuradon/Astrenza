@@ -16,6 +16,7 @@ extension Sync {
     case .noteLookup(let lookup): await noteLookupExpired(lookup)
     case .outbox: await feedOutbox(.timer)
     case .listLookup(let lookup): await listLookupExpired(lookup)
+    case .postCheck(let request): await checkExpired(request)
     }
   }
 

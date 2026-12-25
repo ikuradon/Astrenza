@@ -22,11 +22,18 @@ public final class PostLanguages: Sendable {
   /// The language of the post's text, all of them where it is written in several; empty when that is not clear.
   public func languages(of post: Event) -> Set<String> {
     if let known = judged.withLock({ $0[post.id] }) { return known }
-    var written = WrittenText()
-    for word in Self.words(of: post) { written.add(word) }
-    let found = written.languages(guesser: guesser)
+    let found = languages(of: NoteContent(event: post))
     judged.withLock { $0[post.id] = found }
     return found
+  }
+
+  /// The languages of a text that is asked about once: nothing is kept.
+  public func languages(of text: String) -> Set<String> { languages(of: NoteContent(text)) }
+
+  private func languages(of content: NoteContent) -> Set<String> {
+    var written = WrittenText()
+    for word in Self.words(of: content) { written.add(word) }
+    return written.languages(guesser: guesser)
   }
 
   /// Of a longer text only the start is judged, which says it as well.
@@ -36,8 +43,7 @@ public final class PostLanguages: Sendable {
   private static let longestWord = 40
 
   /// What the author wrote: without links, mentions, hashtags and custom emoji.
-  private static func words(of post: Event) -> [Substring] {
-    let content = NoteContent(event: post)
+  private static func words(of content: NoteContent) -> [Substring] {
     let text = content.parts.filter { $0.kind == .text }.map { content[$0] }.joined(separator: " ")
     return text.prefix(maximumLength).split(whereSeparator: \.isWhitespace)
       .filter { $0.utf8.count <= longestWord || !$0.utf8.allSatisfy { $0 < 0x80 } }

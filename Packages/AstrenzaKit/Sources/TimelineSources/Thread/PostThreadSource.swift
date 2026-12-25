@@ -63,6 +63,9 @@ public final class PostThreadSource: PostRowsSource {
   /// The stored profile of somebody the list of them or a menu shows; `reactions.peopleReady` counts what comes.
   public func profile(of person: PublicKey) -> HomeProfile? { materializer.profile(person) }
 
+  /// Whether that profile's address names them, as far as it was asked before.
+  public func addressVerdict(of person: PublicKey) -> NIP05Verdict? { materializer.addressVerdict(of: person) }
+
   public func appeared(person: PublicKey) {
     reactions.appeared(person)
     windowChanged()

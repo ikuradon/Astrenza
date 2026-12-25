@@ -482,6 +482,21 @@ How an event the account wrote gets to the relays (spec, "Writing", W6). `Publis
   and one whose send was cut off. A kind 5 for an entry no relay may hold is not sent: both are dropped. For one a relay may hold, the entry ends,
   and the kind 5 goes to the relays that may hold it as well as to its own. Discard removes an event no relay took. The
   timelines hear of an event dropped here by a kind 5 that is neither stored nor sent.
+- **What came of it stays** (spec, "How a post went out"). A done entry of a kind 1 or of a broadcast turns into a
+  `Delivery`, each relay with its answer, in one write (`OutboxStore.keep`, table `delivery`, schema v5): the newest 500
+  of each account. Other kinds leave nothing. `SyncState.deliveries` has them for the app. A kind 5 also goes to every
+  relay a delivery says may hold what it deletes, beyond the limit of 20.
+- **A broadcast** (`Sync.broadcast`) is an entry of a stored event with `isBroadcast`: its relays are the picked ones
+  and nobody plans others. Its event is not the outbox's, so Discard never removes it, and it ends without a relay that
+  took it as well. The relays get the stored JSON byte for byte. A relay that is recorded as `taken` starts over like
+  the others, since relays lose posts; it keeps `mayHold` even when it refuses now, so a kind 5 goes there as before.
+  `Broadcast.allows` refuses messages, ephemeral events and what others marked as protected (NIP-70), before the store
+  is written. A stored kind 5 of the author refuses it too, since the store keeps what was deleted; one that comes later
+  ends it. AUTH is as for any send: no relay is answered because of a broadcast. The call returns once
+  `SyncState.outbox` shows the relays, so the page does not fall back to what was known before.
+- **A check** (`Sync.check`) is one REQ by id to one relay, over the outbox's sockets, with a deadline of 10 seconds. It
+  reads, so `ReadRule` decides: a relay it leaves out is not asked. An event found repairs the entry or the delivery. One
+  not found changes nothing, since a relay may hide what it holds from a reader without AUTH.
 - **An account that is not shown** sends through a sync of its own that runs nothing else (`Sync.sendOutbox`, the app's
   `OutboxSender`): no discovery, no home plan, only the event's relays and the index relays for missing lists. It ends
   when nothing is left that it could send; events no relay took do not keep it. Nobody can be asked there, so
@@ -524,29 +539,30 @@ Also adopted for the timeline: resolves (profiles, quotes, emoji), not only meas
   resolves after it is shown, only the link card, a single picture without `imeta dim` and a repost's target change
   their size:
   - fixed in size from the start:
-    - the avatar (40 pt) and the name line (22 pt), which a stored profile later changes in text and colour only;
+    - the avatar (40 pt), the name line (22 pt) and the address line under it (18 pt), on every post whether it has an
+      address or not: a stored profile, the check of its address and the time change their text and colour only;
     - a repost's strip, one line (the reposter's small avatar and name, "reposted" and the repost's time), and its
       placeholder while it draws no note (see "Reposts");
     - the two lines of a reply above its text (18 pt each), whom and what it answers: its tags say that they are there,
       and the post answered, which may come later, changes only what they say (`HomeAnswered`);
     - the content-warning cover;
     - the media boxes (`HomeMediaView`), but a single picture without `dim` (below), in the column beside the avatar:
-      - a single picture at the aspect of its `dim`, clamped to 0.57:1 through 3:1 and cropped past them (a taller one
-        shows a "tall" badge), at the column's width up to the cap height (the column's width / 1.14) and narrower,
-        left-aligned, below that aspect;
+      - a single picture at the aspect of its `dim`, clamped to 0.57:1 through 3:1 and cropped past them, at the
+        column's width up to the cap height (the column's width / 1.14) and narrower, left-aligned, below that aspect;
       - a video at its `dim` or 16:9, clamped to 0.75:1 through 3:1, at the column's width (no picture of it loads);
       - two or more pictures a 16:9 grid of the column's width: two side by side, three as one large and two small
         (the large one on top when all three are landscape by `dim`, else on the left), four as 2x2, five and more as
         four tiles with the fourth blurred under "+N" (the items not shown); two that `dim` shows both landscape are
         stacked at their heights (each at most 3:1, cropped past it) with the tiles' gap between them, at most the cap
         height;
-      - an ALT badge on a picture with `imeta alt` (cut to 1,000 bytes), the "tall" badge and the "+N" are overlays of a
+      - an ALT badge on a picture with `imeta alt` (cut to 1,000 bytes) and the "+N" are overlays of a
         fixed font and size nothing; under a content warning the media stay under its cover and size nothing;
     - the quote card, sized to the note it draws ("Quote cards (Content rows 4)");
   - the text folds at 10 lines with "Read more", known at the first measure; the full note opens in its detail (docs/spec.md, "A post in a list");
-  - the action buttons, one row of a fixed height;
-  - pictures, the NIP-05 badge and custom emoji load into these boxes (see "Resolvers"), and mobile data mode never
-    changes a reserved size;
+  - the action buttons, one row of a fixed height, at six places that follow from the width alone (`PostBarPlace`): one
+    that is missing, or comes with the profile as the zap does, leaves its place empty;
+  - pictures, the mark of a NIP-05 address and custom emoji load into these boxes (see "Resolvers"), and mobile data
+    mode never changes a reserved size;
   - all sizes scale with Dynamic Type and are fixed for a given size.
 
   What can still change a shown row's height:
@@ -1717,14 +1733,17 @@ each a declared height change of the row ("Content-sized rows").
   on screen last, so the pictures a load ahead evicts are theirs last. This replaces the outside note's "visible rows
   only, after scrolling stops" (see "Outside design note"): starts wait for rest, and the prefetch keeps the rows ahead
   resolved before they scroll in.
-- **NIP-05 badge.** The name line has a fixed slot for the badge, empty until the address the newest kind 0 names is
-  verified for that author (the lookup of "Loads from untrusted URLs": redirects refused, the host rule, 64 KiB).
-  Verdicts are kept in memory for the app's run, keyed by author and address: "verified" for 24 hours, "not verified"
-  (the document answered without this key, or not as JSON) for 1 hour, at most 2,000, the soonest to expire evicted
-  first. A network failure or a timeout records no verdict and is retried after 5 minutes. Not on disk: a verdict is
-  cheap to check again and would otherwise outlive a changed document. A home timeline keeps the verdicts it applied for
-  its life: a shown badge changes when the author's address changes or the timeline is built again (a new sync, a
-  relaunch), not when the verdict expires in memory.
+- **NIP-05 address.** The address line shows the address the newest kind 0 names, with a slot of a fixed width for what
+  its server says of it (the lookup of "Loads from untrusted URLs": redirects refused, the host rule, 64 KiB): a mark
+  that it points to this author, or one that it does not (the document answered without this key, or not as JSON, or is
+  not there: 404 and 410). Capitals make no difference, in the document's names either. Only the rows on screen ask,
+  never the prefetch: each question tells a stranger's server that somebody reads this author now. Answers are kept in
+  memory for the app's run, and with the link pages in the account's file (`HomeLinkMemory`): seven days when the
+  address names the author, one day when it does not, at most 2,000. A timeline starts with the kept ones, so a relaunch
+  shows the marks at once; one that is due is asked for again while its row is on screen, and the old mark stays until
+  the answer. A network failure, a timeout or any other status records nothing, takes no mark away and is retried after
+  5 minutes. A document that is too large, a redirect and a host that is not public record nothing either, since the
+  document may well name the author; that list does not ask again.
 - **Picture cache (`ImageCache`).** Avatars, custom emoji, media and link preview pictures. Memory: decoded thumbnails
   (each use's box at 3x: avatar 240 px, emoji 160, a single media box 1,320, a cell of a grid of two to four 880
   (the tallest cell, the left of three, is two thirds of the box's width), a link card's picture 1,320, the card's
@@ -1852,7 +1871,7 @@ each a declared height change of the row ("Content-sized rows").
   `dim` and a repost's target stored or deleted, that the timeline declares the change; a box never takes its size from the picture cache
   (`aMediaBoxNeverTakesItsSizeFromTheCache`). `HomeMediaViewTests` measure the real media view at the same widths and
   sizes, twice each: a single picture's box at its aspect up to the cap, a video's, every grid form in both
-  orientations, and the same frame with and without the ALT and tall badges and the "+N" tile, its picture loaded or
+  orientations, and the same frame with and without the ALT badge and the "+N" tile, its picture loaded or
   not. The real-data workload runs
   scripted resolvers (the real scheduler, seeded delays and failures, profiles through the world's store, mobile data
   mode for a third of the run with its cache misses) through the real container. In mobile data mode it taps each kind
@@ -2254,21 +2273,21 @@ row opens a thread.
   starts at its newest post; the profile list's position is not saved and does not survive a relaunch (it would need
   a position per author in the store).
 - **Header (TL-1 a).** A fixed size from its first frame, for a given width and Dynamic Type size: the banner box at 3:1
-  of the width (a placeholder fill until its picture loads, then the picture cropped into it); the 72 pt avatar
-  circle; the 28 pt name line with the NIP-05 badge slot; an 18 pt line for the address; the bio box, four lines of
-  its font whatever the bio holds (the text is drawn over a hidden text of four lines that each hold a custom emoji
-  glyph, the tallest a line can be, and clipped to it: `lineLimit(4, reservesSpace: true)` on the bio itself reserved
-  no line for an empty bio, and a line with an emoji is taller than a line of text, so the kind 0 arriving changed
-  the height); one 22 pt line with "more" (shown only when the
-  bio needs more than four lines) and the follow count; the 40 pt tab bar. The kind 0, the badge verdict, the follow
-  count (the `p` tags of the newest kind 3), the avatar and the banner are content-only resolves of the header row.
-  What can still change its height: a Dynamic Type or width change, and the bio's "more" and "less", which the user
-  starts. The bio is untrusted and has no bound but a relay's message size, and the header lays it out at every draw
-  (to know whether "more" shows) and in full when open, so it is cut at its first 4,000 Unicode scalars (scalars, not
-  characters: one character can hold any number of combining marks), like the other caps on what an event or a page
-  brings ("Resolvers": 50 and 20 emoji, a 300-character title, 2,048-byte image URLs); "more" opens what is kept.
-  The name is cut at 256 bytes as in a row, and one with nothing left after the cut shows the short key; the name's and
-  the bio's emoji follow "Content parser" (no emoji inside a URL or where a `nostr:` URI begins, the parse caps).
+  of the width (a placeholder fill until its picture loads, then the picture cropped into it); the 72 pt avatar circle;
+  the 28 pt name line; the 18 pt address line of a post; the bio box, four lines of its font whatever the bio holds (the
+  text is drawn over a hidden text of four lines that each hold a custom emoji glyph, the tallest a line can be, and
+  clipped to it: `lineLimit(4, reservesSpace: true)` on the bio itself reserved no line for an empty bio, and a line
+  with an emoji is taller than a line of text, so the kind 0 arriving changed the height); one 22 pt line with "more"
+  (shown only when the bio needs more than four lines) and the follow count; the 40 pt tab bar. The kind 0, the check of
+  the address, the follow count (the `p` tags of the newest kind 3), the avatar and the banner are content-only resolves
+  of the header row. What can still change its height: a Dynamic Type or width change, and the bio's "more" and "less",
+  which the user starts. The bio is untrusted and has no bound but a relay's message size, and the header lays it out at
+  every draw (to know whether "more" shows) and in full when open, so it is cut at its first 4,000 Unicode scalars
+  (scalars, not characters: one character can hold any number of combining marks), like the other caps on what an event
+  or a page brings ("Resolvers": 50 and 20 emoji, a 300-character title, 2,048-byte image URLs); "more" opens what is
+  kept. The name is cut at 256 bytes as in a row, and one with nothing left after the cut shows the short key; the
+  name's and the bio's emoji follow "Content parser" (no emoji inside a URL or where a `nostr:` URI begins, the parse
+  caps).
 - **"more" keeps the post being read.** The tap marks the header expanded and the source declares its height change
   in its next tick (measured then, `heightChanges[header] = nil`), compensated against the list's anchor like every
   declared change: when the header is the R6 anchor its top stays and the posts below move down under the user's tap;
@@ -2352,11 +2371,11 @@ row opens a thread.
     profile closed first) claimed nothing, so on the next open they wait below S until older posts are asked for again;
     nothing is lost. "No older posts found" never shows in mobile data mode (every query ends partial there) or while a
     write relay the query asks never answers: the end row waits for a tap after five pages that brought nothing.
-- **Header resolves.** The header asks the list's resolvers for the badge verdict of the address the newest kind 0
+- **Header resolves.** The header asks the list's resolvers for the check of the address the newest kind 0
   names, the avatar (`.avatar`) and the banner (decoded as a media picture, `.media`: 1,320 px, 8 MiB), with the
   visible rows' jobs while the header is on screen; a kind 0 that is not stored is asked for like a row's. Mobile data
   mode (R7) shows them from the cache only, and the header avatar's load button loads both pictures.
-- **Taps on a row.** The avatar and the name (with its badge) are buttons that push the author's profile on the tab's
+- **Taps on a row.** The avatar and the two name lines are buttons that push the author's profile on the tab's
   `NavigationStack` (a typed route: the public key and the push's number, so the same author pushed twice is two
   screens). In mobile data mode, while the avatar's circle shows its load icon,
   a tap on the circle loads instead: the avatar, the name's emoji and the post text's emoji, all three, then the

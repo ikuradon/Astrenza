@@ -91,7 +91,7 @@ struct PostDetailModelTests {
     session.writer.reacting = nil
     session.writer.sheetClosed()
     model.rows.perform(.conversation(.chooseReaction))
-    #expect(session.writer.reacting == nil && session.writer.problem == .readOnly)
+    #expect(session.writer.choosingEmoji == nil && session.writer.problem == .readOnly)
   }
 
   /// A reaction to `post`, or to another one.

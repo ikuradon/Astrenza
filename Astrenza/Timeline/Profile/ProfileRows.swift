@@ -5,18 +5,16 @@ import TimelineSources
 import TimelineSpikeKit
 
 /// A profile list's header (decision 0002, "Profiles"), every box reserved from its first frame (TL-1 a): the banner at
-/// 3:1 of the width, the avatar circle, the name line with the NIP-05 badge slot, the address line, the bio's four
+/// 3:1 of the width, the avatar circle, the name line, the line of the address, the bio's four
 /// lines whatever the bio holds (`lineLimit(_:reservesSpace:)`), the line of "more" and the follow count, the tab bar.
-/// The profile, the badge, the follow count and the pictures arriving change what the boxes draw, never their size.
-/// Only the user's "more" and "less" change the height, which the list declares (`HomeTimelineSource+Profile`); an
-/// open bio keeps the text it opened with (`ProfileHeaderRow.openedBio`).
+/// The profile, the address's check, the follow count and the pictures arriving change what the boxes draw, never their
+/// size. Only the user's "more" and "less" change the height, which the list declares (`HomeTimelineSource+Profile`);
+/// an open bio keeps the text it opened with (`ProfileHeaderRow.openedBio`).
 struct ProfileHeaderRowContent: View {
   let row: ProfileHeaderRow
   @Environment(\.timelineRowActions) private var actions
   @Environment(\.dynamicTypeSize) private var dynamicTypeSize
   @ScaledMetric(relativeTo: .title3) private var nameHeight = TimelineLayoutPolicy.profileNameLineHeight
-  @ScaledMetric(relativeTo: .title3) private var badgeWidth = TimelineLayoutPolicy.nip05SlotWidth
-  @ScaledMetric(relativeTo: .footnote) private var addressHeight = TimelineLayoutPolicy.profileAddressLineHeight
   @ScaledMetric(relativeTo: .subheadline) private var moreHeight = TimelineLayoutPolicy.profileMoreLineHeight
   @ScaledMetric(relativeTo: .subheadline) private var tabsHeight = TimelineLayoutPolicy.profileTabBarHeight
   /// The whole bio's height and the closed box's, to show "more" only for a bio that needs it (a fixed line either
@@ -42,11 +40,7 @@ struct ProfileHeaderRowContent: View {
         ProfileHeaderAvatar(header: header)
         VStack(alignment: .leading, spacing: 2) {
           nameLine
-          Text(verbatim: address)
-            .font(.footnote)
-            .foregroundStyle(.secondary)
-            .lineLimit(1)
-            .frame(height: addressHeight)
+          HomeAddressLine(author: header.author, profile: header.profile, verdict: header.nip05)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         if !buttonIsOnBanner { ProfileHeaderButton(person: header.author) }
@@ -60,19 +54,8 @@ struct ProfileHeaderRowContent: View {
   }
 
   private var nameLine: some View {
-    HStack(spacing: 4) {
-      name
-        .font(.title3.weight(.bold))
-        .lineLimit(1)
-      ZStack {
-        if header.nip05 == .verified {
-          Image(systemName: "checkmark.seal.fill").font(.footnote).foregroundStyle(.tint)
-            .accessibilityLabel("Verified address")
-        }
-      }
-      .frame(width: badgeWidth)
-    }
-    .frame(height: nameHeight)
+    NameAndHandle(name: name.font(.title3.weight(.bold)), handle: header.profile?.handle, handleFont: .subheadline)
+      .frame(height: nameHeight)
   }
 
   private var name: Text {
@@ -82,11 +65,6 @@ struct ProfileHeaderRowContent: View {
     return HomeRichText.text(HomeEmojiText.runs(shown, emoji: profile.emoji), style: .title3, size: dynamicTypeSize) {
       ResolverDisplay.shared.image($0, .emoji)
     }
-  }
-
-  /// The NIP-05 address the profile names, else the short key.
-  private var address: String {
-    header.profile?.nip05.map { "\($0)" } ?? HomeKeyLabel.short(header.author)
   }
 
   private func bioText(_ bio: ProfileBio) -> Text {

@@ -15,7 +15,7 @@ import UIKit
 /// The `substituteOffScreen` mutant saves the offset where none of the post shows; the `restoreOffScreen` mutant
 /// restores such an offset as it is.
 extension EndSpaceTests {
-  /// The tall post read 100 pt above the ruler at the end of an open home window, under a 72 pt post; it and the posts
+  /// The tall post read 100 pt above the ruler at the end of an open home window, under a short post; it and the posts
   /// below it are deleted and wait on screen. Returns the set-up and the post above the tall one.
   func waitingDeletionSetUp(homeMutant: HomeTimelineMutant? = nil) throws -> (setUp: ClosingSetUp, above: Event) {
     let setUp = try endSetUp(
@@ -125,13 +125,15 @@ extension EndSpaceTests {
   @Test(arguments: [false, true], [nil, CollectionTimelineMutant.restoreOffScreen])
   func aPositionSavedOffScreenIsRestoredAtTheRuler(olderPosts: Bool, mutant: CollectionTimelineMutant?) throws {
     let (setUp, above) = try waitingDeletionSetUp(homeMutant: .substituteOffScreen)
+    let aboveRow = HomeTimelineSource.rowID(above.id)
     let saved: HomeSavedPosition
+    let height: CGFloat
     do {
       defer { setUp.sim.tearDown() }
       saved = try #require(setUp.source.savedPosition)
+      height = try #require(Self.height(aboveRow, in: setUp.sim))
     }
-    let aboveRow = HomeTimelineSource.rowID(above.id)
-    #expect(saved.post == above.id && saved.offset < -72, "the position was saved at \(saved.offset)")
+    #expect(saved.post == above.id && saved.offset < -Double(height), "the position was saved at \(saved.offset)")
     let removed = Set(setUp.removed.map(\.id))
     let older = olderPosts ? (0..<3).map { Fix.event(alice, 100 - 10 * Int64($0)) } : []
     for listFirst in [false, true] {

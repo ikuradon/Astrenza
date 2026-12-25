@@ -63,10 +63,9 @@ final class ZapUITests: XCTestCase {
   @MainActor
   func testWithoutAWalletTheInvoiceIsHandedOver() {
     let app = launch("account-writer")
-    row(app, "A reposted fixture note").buttons["row.action.zap"].tap()
-    XCTAssertTrue(element(app, "zap.noAddress").waitForExistence(timeout: 10))
-    attach(app, "zaps-no-address")
-    app.buttons["zap.close"].tap()
+    let reposted = row(app, "A reposted fixture note")
+    XCTAssertTrue(reposted.buttons["row.action.share"].exists)
+    XCTAssertFalse(reposted.buttons["row.action.zap"].exists, "somebody without an address can be zapped")
     row(app, Self.note).buttons["row.action.zap"].tap()
     let send = app.buttons["zap.send"]
     XCTAssertTrue(send.waitForExistence(timeout: 10))

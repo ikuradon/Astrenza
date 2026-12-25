@@ -58,6 +58,7 @@ final class GatedBackend: AccountBackend {
   var currentAccount: PublicKey?
   let accounts: [PublicKey] = []
   var tabOrder: [String] = []
+  var absoluteTimes = false
   private(set) var syncs: [GatedSync] = []
   let lifecycle: any ApplicationLifecycleSource = FixtureLifecycle()
   let keys: any AccountKeyStore = InMemoryAccountKeyStore()

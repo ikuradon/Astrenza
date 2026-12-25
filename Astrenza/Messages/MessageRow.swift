@@ -5,6 +5,7 @@ import NostrKit
 import RelayCore
 import SwiftUI
 import Sync
+import SyncCore
 import TimelineSources
 import UIKit
 
@@ -184,7 +185,11 @@ struct MessageRow: View {
       String(localized: "Your signer did not allow it, or did not answer.")
     case .notSigned: String(localized: "It could not be signed with your key.")
     case .refused(let relay?, let words?):
-      String(localized: "\(relay.shownHost) says: \(NotSentSection.line(words))")
+      switch UnsentReason(words) {
+      case .notReached, .noAnswer: String(localized: "No relay of \(names) answered.")
+      case .said(let words): String(localized: "\(relay.shownHost) says: \(NotSentSection.line(words))")
+      case let own: "\(relay.shownHost): \(own.text)"
+      }
     case .refused: String(localized: "No relay of \(names) answered.")
     }
   }

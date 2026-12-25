@@ -259,11 +259,13 @@ struct HomeQuoteCardTests {
       try jobs(coveredQuote.id) == [.image(carolsAvatar, .avatar), .image(blob, .emoji), .image(otherPicture, .media)])
   }
 
-  /// The handle is the kind 0's `name` beside a `display_name`, cut like the name; none when it is the name shown.
+  /// The handle is the kind 0's `name` beside a `display_name`, cut like the name; none when it says what the name
+  /// shown does, in capitals or not.
   @Test func theHandleIsTheNameBesideADisplayName() throws {
     let cap = ContentLimits.standard.nameBytes
     let cases: [(String, String?)] = [
-      (#"{"display_name":"Carol","name":"carol"}"#, "carol"),
+      (#"{"display_name":"Carol Example","name":"carol"}"#, "carol"),
+      (#"{"display_name":"Carol","name":"carol"}"#, nil),
       (#"{"name":"carol"}"#, nil),
       (#"{"display_name":"Carol","name":"Carol"}"#, nil),
       (#"{"display_name":"Carol"}"#, nil),

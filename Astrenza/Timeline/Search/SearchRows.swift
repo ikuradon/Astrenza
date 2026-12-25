@@ -108,13 +108,12 @@ struct SearchMoreRow: View {
   }
 }
 
-/// Somebody found: the address is what their profile says, so it has no badge here; "Following" tells the one the account
-/// follows from another who took the same name.
+/// Somebody found: the address is what their profile says, so it has no mark here; "Following" tells the one the
+/// account follows from another who took the same name.
 struct SearchPersonRow: View {
   let person: SearchPerson
   let picturesReady: Int
   let open: () -> Void
-  @Environment(\.dynamicTypeSize) private var dynamicTypeSize
   @ScaledMetric(relativeTo: .body) private var size = 40.0
 
   var body: some View {
@@ -122,10 +121,8 @@ struct SearchPersonRow: View {
       HStack(spacing: 12) {
         HomeAvatarCircle(author: person.id, profile: person.profile, picturesReady: picturesReady, size: size)
         VStack(alignment: .leading, spacing: 2) {
-          name.font(.headline)
-          Text(verbatim: person.profile.nip05.map { NotSentSection.line("\($0)") } ?? HomeKeyLabel.short(person.id))
-            .font(.subheadline)
-            .foregroundStyle(.secondary)
+          HomePersonLines(
+            person: person.id, profile: person.profile, picturesReady: picturesReady, verdict: nil)
           if person.isFollowed { Text("Following").font(.caption).foregroundStyle(.secondary) }
         }
         .lineLimit(1)
@@ -138,13 +135,6 @@ struct SearchPersonRow: View {
     .buttonStyle(.plain)
     .accessibilityElement(children: .combine)
     .accessibilityIdentifier("search.person")
-  }
-
-  private var name: Text {
-    guard let shown = person.profile.name else { return Text(verbatim: HomeKeyLabel.short(person.id)) }
-    return HomeRichText.text(
-      HomeEmojiText.runs(shown, emoji: person.profile.emoji), style: .headline, size: dynamicTypeSize
-    ) { ResolverDisplay.shared.image($0, .emoji) }
   }
 }
 

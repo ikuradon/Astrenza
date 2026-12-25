@@ -19,7 +19,7 @@ extension AuthMachine {
       guard isWaiting else { return [] }
       timeoutScheduled = false
       phase = .failed(forNow: true)
-      return [.fail("AUTH timed out", forNow: true)]
+      return [.fail(Self.timedOut, forNow: true)]
     }
     challenge = nil
     connection += 1
@@ -37,7 +37,7 @@ extension AuthMachine {
     if case .signingFailed(let attempt, let reason) = input {
       guard attempt == pending.attempt else { return [] }
       phase = .failed(forNow: true)
-      return [.fail("signing failed: \(reason)", forNow: true)]
+      return [.fail(Self.signingFailed + reason, forNow: true)]
     }
     guard case .signed(let attempt, let event) = input, attempt == pending.attempt, event.pubkey == account,
       pending.template.matches(event)
@@ -70,7 +70,7 @@ extension AuthMachine {
       // again after its replay is ended by the request machine).
       return [.replay]
     case .failed(let forNow):
-      return [.fail("AUTH failed on this connection", forNow: forNow)]
+      return [.fail(Self.failedHere, forNow: forNow)]
     case .cannotServe:
       return cannotServe()
     case .idle:
@@ -194,9 +194,17 @@ extension AuthMachine {
   public static let noLongerPermitted = "AUTH no longer permitted"
   public static let refusedByRelay = "AUTH refused: "
 
+  // The other reasons of `fail`. An event that was held for AUTH ends with them, and the outbox keeps them: their words
+  // stay as they are.
+  public static let needsSigner = "AUTH needs a signer"
+  public static let timedOut = "AUTH timed out"
+  public static let failedHere = "AUTH failed on this connection"
+  public static let signedTooOften = "AUTH re-signed too often on this connection"
+  public static let signingFailed = "signing failed: "
+
   mutating func cannotServe() -> [Command] {
     phase = .cannotServe
-    return [.routeCannotServe(relay, reason: Self.withoutSigner), .fail("AUTH needs a signer")]
+    return [.routeCannotServe(relay, reason: Self.withoutSigner), .fail(Self.needsSigner)]
   }
 
   /// The user or the relay refused: the held messages end, and what needs AUTH here cannot be served.
@@ -224,11 +232,11 @@ extension AuthMachine {
     }
     if let signingDeadline, now >= signingDeadline {
       phase = .failed(forNow: true)
-      return [.fail("AUTH timed out", forNow: true)]
+      return [.fail(Self.timedOut, forNow: true)]
     }
     guard attemptsOnConnection < maxSigningAttempts else {
       phase = .failed(forNow: true)
-      return [.fail("AUTH re-signed too often on this connection", forNow: true)]
+      return [.fail(Self.signedTooOften, forNow: true)]
     }
     attemptsOnConnection += 1
     if signingDeadline == nil { signingDeadline = now + signingTimeout }

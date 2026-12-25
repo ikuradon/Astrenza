@@ -306,7 +306,7 @@ final class AccountSession {
   private func apply(_ state: SyncState, from source: any AccountSync) async {
     guard isCurrent(source) else { return }
     self.state = state
-    writer.follow(state.outbox)
+    writer.follow(state.outbox, state.deliveries)
     // The home sync moved to a newer result with other follows: Home builds its timeline again for them.
     if homeStarted, state.discovery.followsChanges != followsChanges {
       followsChanges = state.discovery.followsChanges
