@@ -34,6 +34,13 @@ struct AccountStorage: Sendable {
     return Use(size: size, files: files.reduce(0) { $0 + Self.bytes(at: $1) }, old: old)
   }
 
+  /// The second before which posts may go that are kept for `days`.
+  @concurrent
+  func before(days: Int, now: Date) async -> Int64 {
+    let newest = try? store.events(matching: Filter(limit: 1)).first?.createdAt
+    return StorageLimits.before(days: days, now: now, newest: newest)
+  }
+
   /// The posts answered or quoted by drafts that have pictures and no text yet: the store knows only of texts.
   @concurrent
   func draftTargets() async -> Set<EventID> {

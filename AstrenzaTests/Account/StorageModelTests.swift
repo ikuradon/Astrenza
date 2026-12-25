@@ -90,6 +90,34 @@ struct StorageModelTests {
     #expect(backend.storageLimits.cleanedAt != nil)
   }
 
+  /// The daily clean-up does not begin under the question, whose answer would then do nothing.
+  @Test func theAnswerCountsWhenTheDailyCleanUpIsDue() async throws {
+    backend.storageLimits.postDays = 90
+    let (old, new) = (note(1, daysAgo: 40), note(2, daysAgo: 2))
+    try add([old, new], to: shown)
+    let storage = await launched().storage
+    await storage.keepPosts(days: 30)
+    let question = try #require(storage.question)
+    await storage.cleanUpDaily()
+    #expect(backend.storageLimits.cleanedAt == nil)
+    await storage.delete(question)
+    #expect(try kept(by: shown) == [new.id] && backend.storageLimits.postDays == 30)
+  }
+
+  /// Months ahead, the clock makes every post old. The newest one stored says better.
+  @Test func aClockSetFarAheadDeletesOnlyWhatIsOld() async throws {
+    backend.storageLimits.postDays = 30
+    let (old, recent, new) = (note(1, daysAgo: 40), note(2, daysAgo: 20), note(3, daysAgo: 0))
+    try add([old, recent, new], to: shown)
+    let storage = await launched().storage
+    storage.now = { Date(timeIntervalSince1970: TimeInterval(Self.now + 200 * Self.day)) }
+    await storage.read()
+    #expect(storage.old.posts == 1)
+    await storage.cleanUpDaily()
+    #expect(try kept(by: shown) == [recent.id, new.id])
+    #expect(storage.old.isEmpty, "the page says what is left")
+  }
+
   /// A post gone from the store under an open list would take its row with it, and the post being read would move.
   @Test func whatTheOpenScreensShowStays() async throws {
     let (homes, opened) = (note(1, daysAgo: 50), note(2, daysAgo: 300))

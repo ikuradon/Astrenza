@@ -113,7 +113,7 @@ final class StorageModel {
       var policy: RetentionPolicy?
       if days > 0 {
         policy = await self.policy(
-          for: account, before: StorageLimits.before(days: days, now: now()), keeping: await storage.draftTargets())
+          for: account, before: await storage.before(days: days, now: now()), keeping: await storage.draftTargets())
       }
       guard let use = await storage.use(policy) else { continue }
       uses.append(AccountUse(account: account, use: use))

@@ -55,7 +55,7 @@ extension StorageModel {
   }
 
   private func cleanUp() async {
-    work = .deletingPosts(0)
+    work = limits.postDays > 0 ? .deletingPosts(0) : .makingRoom
     let before = await bytes()
     var outcome = Outcome()
     outcome.isIncomplete = !(await deleteOldPosts { outcome.deleted += $0 })
@@ -87,9 +87,9 @@ extension StorageModel {
   /// Once a day while the app is in front: pictures nobody looked at go, and posts older than the limit the user chose.
   /// Cancelled when the app is left: it ends between two steps, and starts anew the next time.
   func cleanUpDaily() async {
-    guard (try? await Task.sleep(for: patience)) != nil, work == nil, limits.isDue(now: now()) else { return }
+    guard (try? await Task.sleep(for: patience)) != nil, isIdle, limits.isDue(now: now()) else { return }
     await backend.pictureCache.deleteUnused()
-    guard work == nil, !Task.isCancelled else { return }
+    guard isIdle, !Task.isCancelled else { return }
     if limits.postDays > 0 {
       work = .deletingPosts(0)
       let isDone = await deleteOldPosts { _ in }
@@ -97,7 +97,12 @@ extension StorageModel {
       guard isDone else { return }
     }
     noteCleaned()
+    // The page may be open, or be opened again with these numbers.
+    if accounts != nil { await read() }
   }
+
+  /// Nothing runs, and no question is open: its answer cleans up, and would find the work begun without it.
+  private var isIdle: Bool { work == nil && question == nil }
 
   private func noteCleaned() {
     var new = limits
@@ -110,10 +115,10 @@ extension StorageModel {
   /// False: some are left, because the task was cancelled or an account could not be cleaned now.
   private func deleteOldPosts(_ deleted: (Int) -> Void) async -> Bool {
     guard limits.postDays > 0 else { return true }
-    let before = StorageLimits.before(days: limits.postDays, now: now())
+    let days = limits.postDays
     var isDone = true
     for account in backend.accounts {
-      let ended = await deletePosts(of: account, before: before) { count in
+      let ended = await deletePosts(of: account, olderThan: days) { count in
         deleted(count)
         if case .deletingPosts(let sofar) = work { work = .deletingPosts(sofar + count) }
       }
@@ -122,8 +127,9 @@ extension StorageModel {
     return isDone
   }
 
-  private func deletePosts(of account: PublicKey, before second: Int64, _ deleted: (Int) -> Void) async -> Bool {
+  private func deletePosts(of account: PublicKey, olderThan days: Int, _ deleted: (Int) -> Void) async -> Bool {
     guard let storage = try? backend.storage(of: account) else { return false }
+    let second = await storage.before(days: days, now: now())
     let drafts = await storage.draftTargets()
     var from = Int64.min
     while !Task.isCancelled {

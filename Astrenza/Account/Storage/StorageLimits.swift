@@ -36,8 +36,11 @@ struct StorageLimits: Hashable, Codable, Sendable {
 
   static let day: Int64 = 86_400
 
-  /// Posts written before this second may go.
-  static func before(days: Int, now: Date) -> Int64 { Int64(now.timeIntervalSince1970) - Int64(days) * day }
+  /// Posts written before this second may go. `newest`: when the newest event stored was written. A clock that is set
+  /// far ahead makes everything old, and what is stored says how late it is at least.
+  static func before(days: Int, now: Date, newest: Int64?) -> Int64 {
+    min(Int64(now.timeIntervalSince1970), newest ?? .max) - Int64(days) * day
+  }
 
   /// A day after the last one.
   func isDue(now: Date) -> Bool {
