@@ -19,10 +19,12 @@ struct ComposerPictureStrip: View {
       ForEach(items) { picture in tile(picture, among: items) }
         .reorderable()
       if pictures.adding > 0 {
-        ProgressView()
+        RoundedRectangle(cornerRadius: 10)
+          .fill(Color.gray.opacity(0.15))
+          .overlay(alignment: .bottomLeading) { LoadingLine(isOnPicture: false) }
           .frame(maxWidth: height)
           .frame(height: height)
-          .background(Color.gray.opacity(0.15), in: .rect(cornerRadius: 10))
+          .accessibilityElement()
           .accessibilityLabel("Preparing pictures")
       }
     }

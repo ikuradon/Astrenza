@@ -124,7 +124,8 @@ and the timelines the user makes, a profile, a hashtag, Mentions, Messages, a po
   its way, at the start of the app, and in a pull. Beside a line of text it is small.
 - **A profile that is not on this device has grey boxes** in the places of what is to come ("Profile").
 - **A picture in a list has a short thin line** at the bottom of its box instead, which grows lighter and darker. It goes
-  when the picture is there or could not be loaded. A picture that waits for a tap has none.
+  when the picture is there or could not be loaded. A picture that waits for a tap has none. In the composer a picture
+  that is being added has the same line.
 - None of it changes the height of anything. With "Reduce Motion" the planet stands still and only its brightness
   changes. VoiceOver says "Loading" where no text beside it does.
 
