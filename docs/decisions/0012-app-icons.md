@@ -1,4 +1,4 @@
-# 0011: Six icons as Icon Composer documents, and the icon's violet as the app's colour
+# 0012: Six icons as Icon Composer documents, and the icon's violet as the app's colour
 
 Status: accepted (docs/spec.md, "Icon and colour").
 Date: 2026-12-25.
