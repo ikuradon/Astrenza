@@ -8,7 +8,7 @@ struct LoadingPlanet: View {
   enum Size {
     /// Beside a line of text.
     case small
-    /// Alone in the place of a list, a conversation or a video.
+    /// Alone in the place of a list, a conversation, or a video or picture in full screen.
     case regular
     /// The start of the app.
     case large

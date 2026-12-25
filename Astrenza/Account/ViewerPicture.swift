@@ -11,22 +11,32 @@ import UIKit
 /// mobile data mode too: the user asked for this picture. Then the picture itself takes the thumbnail's place, decoded
 /// larger from the file that is on the disk by now, or downloaded from its own site when a preview server handed over
 /// the small copy. The page holds that one itself, some 64 MB at most, and lets go of it when it leaves the screen.
+/// While there is no picture at all the planet stands for it (docs/spec.md, "While something loads"), or a symbol when it
+/// could not be loaded; what is there already shows no sign that it gets sharper.
 final class ViewerPicture: UIView {
   let zoom = PictureZoomView()
   private let media: HomeMedia
   private let route: PictureRoute?
-  private let symbol = UIImageView(image: UIImage(systemName: "photo"))
+  /// Stands for a picture that is not there: its symbol, or nothing but the planet over it.
+  private let empty = UIImageView()
+  private let planet = LoadingPlanetView(size: .regular)
+  /// Nothing brings the picture. Else it is on its way, or will be once the page is on the screen.
+  private var isMissing: Bool
   private var loading: Task<Void, Never>?
 
   init(_ media: HomeMedia, route: PictureRoute?) {
     (self.media, self.route) = (media, route)
+    isMissing = !Self.mayCome(media.url)
     super.init(frame: .zero)
-    symbol.preferredSymbolConfiguration = UIImage.SymbolConfiguration(textStyle: .largeTitle)
-    symbol.tintColor = .white.withAlphaComponent(0.5)
-    symbol.contentMode = .center
-    symbol.isAccessibilityElement = true
-    symbol.accessibilityLabel = media.spokenLabel
-    for view in [symbol, zoom] { addSubview(view) }
+    empty.preferredSymbolConfiguration = UIImage.SymbolConfiguration(textStyle: .largeTitle)
+    empty.tintColor = .white.withAlphaComponent(0.5)
+    empty.contentMode = .center
+    empty.isAccessibilityElement = true
+    empty.accessibilityTraits = .image
+    empty.accessibilityLabel = media.spokenLabel
+    // As over a video.
+    planet.tintColor = .white
+    for view in [empty, planet, zoom] { addSubview(view) }
     showThumbnail()
   }
 
@@ -41,7 +51,11 @@ final class ViewerPicture: UIView {
       guard isOnScreen != oldValue else { return }
       loading?.cancel()
       if isOnScreen {
-        loading = Task { [weak self, media, route] in await Self.load(media.url, route) { self?.show($0) } }
+        if zoom.isHidden { stand(isMissing: !Self.mayCome(media.url)) }
+        loading = Task { [weak self, media, route] in
+          await Self.load(media.url, route) { self?.show($0) }
+          if !Task.isCancelled, let self, zoom.isHidden { stand(isMissing: true) }
+        }
       } else {
         zoom.makeWhole()
         showThumbnail()
@@ -51,19 +65,34 @@ final class ViewerPicture: UIView {
 
   override func layoutSubviews() {
     super.layoutSubviews()
-    (symbol.frame, zoom.frame) = (bounds, bounds)
+    (empty.frame, zoom.frame) = (bounds, bounds)
+    let size = planet.frame.size
+    planet.frame.origin = CGPoint(
+      x: (bounds.midX - size.width / 2).rounded(), y: (bounds.midY - size.height / 2).rounded())
+  }
+
+  private static func mayCome(_ url: String) -> Bool {
+    ResolverDisplay.shared.images != nil && HomeTimelineSource.isLoadable(url)
+  }
+
+  /// There is no picture.
+  private func stand(isMissing: Bool) {
+    self.isMissing = isMissing
+    (empty.isHidden, planet.isHidden, zoom.isHidden) = (false, isMissing, true)
+    empty.image = isMissing ? UIImage(systemName: "photo") : nil
+    empty.accessibilityValue = isMissing ? nil : String(localized: "Loading")
   }
 
   private func showThumbnail() {
     let display = ResolverDisplay.shared
     let picture = display.image(media.url, .media) ?? display.image(media.url, .mediaCell)
-    symbol.isHidden = picture != nil
-    zoom.isHidden = picture == nil
-    if let picture { zoom.show(picture, label: media.spokenLabel) } else { zoom.letGo() }
+    if let picture { return show(picture) }
+    zoom.letGo()
+    stand(isMissing: isMissing)
   }
 
   private func show(_ picture: DecodedImage) {
-    (symbol.isHidden, zoom.isHidden) = (true, false)
+    (empty.isHidden, planet.isHidden, zoom.isHidden) = (true, true, false)
     zoom.show(picture, label: media.spokenLabel)
   }
 

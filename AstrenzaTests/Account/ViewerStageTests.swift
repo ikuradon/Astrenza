@@ -7,9 +7,9 @@ import UIKit
 
 @testable import Astrenza
 
-/// The full-screen viewer's pages in a window (docs/spec.md, "A post in a list").
+/// The full-screen viewer's pages in a window (docs/spec.md, "A post in a list"). Nothing here plays a video.
 @MainActor
-@Suite(.serialized)
+@Suite(.serialized, .hangCap)
 struct ViewerStageTests {
   /// The phone is turned while the second of three pictures is shown: it is still that one, whole, in the middle of the
   /// screen, and nobody asked for another.
@@ -44,5 +44,26 @@ struct ViewerStageTests {
       #expect(abs(shown.width - screen.width) < 0.5 || abs(shown.height - screen.height) < 0.5, "\(size): \(shown)")
     }
     #expect(paged == 0)
+  }
+
+  /// The planet turns until the picture is there; a symbol stands for one that does not come.
+  @Test func thePlanetStandsForAPictureOnItsWay() async throws {
+    let display = ResolverDisplay.shared
+    let saved = display.images
+    defer { display.images = saved }
+    let (gate, open) = AsyncStream.makeStream(of: Void.self)
+    let held = Task { for await _ in gate {} }
+    display.images = ImageCache(pixelSizes: ImageCache.appPixelSizes, directory: nil) { (_, _) -> Data? in
+      await held.value
+      return nil
+    }
+    let page = ViewerPicture(MediaViewerTests.media("late.jpg")[0], route: nil)
+    func hasPlanet() -> Bool { page.subviews.contains { $0 is LoadingPlanetView && !$0.isHidden } }
+    func hasSymbol() -> Bool { page.subviews.contains { ($0 as? UIImageView)?.image != nil && !$0.isHidden } }
+    page.isOnScreen = true
+    #expect(hasPlanet() && !hasSymbol())
+    open.finish()
+    await eventually { !hasPlanet() }
+    #expect(hasSymbol())
   }
 }

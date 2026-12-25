@@ -29,7 +29,7 @@ struct ViewerVideo: View {
               .id(ObjectIdentifier(player))
           }
           if playback?.phase != .open { still }
-          if playback?.phase == .opening || playback?.isWaiting == true {
+          if isLoading {
             LoadingPlanet(isOnPicture: true)
           } else if showsMark {
             Image(systemName: "play.fill").font(.system(size: 28)).foregroundStyle(.white)
@@ -40,7 +40,7 @@ struct ViewerVideo: View {
         .accessibilityElement(children: .ignore)
         .accessibilityAddTraits(.isButton)
         .accessibilityLabel(media.spokenLabel)
-        .accessibilityValue(playback?.isPlaying == true ? "Playing" : "Paused")
+        .accessibilityValue(isLoading ? "Loading" : playback?.isPlaying == true ? "Playing" : "Paused")
         .accessibilityAction { playback?.phase == .still ? playback?.start() : playback?.toggle() }
         .accessibilityAction(named: "Show or hide the buttons") { toggleButtons() }
         .accessibilityIdentifier("media.viewer.video")
@@ -48,6 +48,8 @@ struct ViewerVideo: View {
     }
     .padding(room)
   }
+
+  private var isLoading: Bool { playback?.phase == .opening || playback?.isWaiting == true }
 
   private var showsMark: Bool {
     guard let playback, playback.phase != .still else { return true }

@@ -120,8 +120,8 @@ and the timelines the user makes, a profile, a hashtag, Mentions, Messages, a po
 ### While something loads
 
 - **One sign everywhere: the planet of the app's icon turns, and a moon goes round it on its orbit.** It stands where a
-  list, a conversation, the replies to a post, what a relay says about a post, or a video is on its way, at the start of
-  the app, and in a pull. Beside a line of text it is small.
+  list, a conversation, the replies to a post, what a relay says about a post, or a video or picture in full screen is on
+  its way, at the start of the app, and in a pull. Beside a line of text it is small.
 - **A picture in a list has a short thin line** at the bottom of its box instead, which grows lighter and darker. It goes
   when the picture is there or could not be loaded. A picture that waits for a tap has none.
 - Neither changes the height of anything. With "Reduce Motion" the planet stands still and only its brightness changes.
@@ -153,7 +153,8 @@ settings and of zaps. An avatar on its way is its plain colour, without a line.
 - Text longer than 10 lines folds at 10 with "Read more". A tap on the text or on "Read more" opens the post's detail;
   nothing expands in the list.
 - The avatar and the name open the profile. A picture opens full screen, sharp: as the list shows it at once, then with
-  all the detail it was downloaded with. A pinch or a double tap enlarges it there, and a finger moves it about.
+  all the detail it was downloaded with. Of one the list does not have yet the turning planet shows until it is there. A
+  pinch or a double tap enlarges it, and a finger moves it about.
 - **Full screen shows the picture and nothing else.** A tap shows what lies over it, the close button and the picture's
   description included, and another tap hides it. The description stands at the bottom and scrolls when it is long.
 - **A drag up or down closes it:** the picture follows the finger like a card, gets a little smaller, and the list
