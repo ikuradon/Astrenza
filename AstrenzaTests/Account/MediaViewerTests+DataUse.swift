@@ -9,9 +9,7 @@ import Testing
 
 /// What a video took is counted by the player's own log (docs/spec.md, "Data use"), which knows only of a load over a
 /// network: here the clip comes from a server on this device.
-@MainActor
-@Suite(.hangCap)
-struct VideoDataUseTests {
+extension MediaViewerTests {
   /// Sends one file a little at a time, so that a video is left while its load runs.
   private final class Server: Sendable {
     private static let step = 32_768
@@ -96,7 +94,7 @@ struct VideoDataUseTests {
       sound: { _, done in done() }, loaded: { bytes in counted.withLock { $0 += bytes } })
 
     let viewer = MediaViewerPresenter(videos: parts)
-    viewer.open(try #require(MediaViewerItem(media: MediaViewerTests.media("a.mp4", "b.mp4"), tapped: 0)))
+    viewer.open(try #require(MediaViewerItem(media: Self.media("a.mp4", "b.mp4"), tapped: 0)))
     let first = try await playing(viewer)
     viewer.page(by: 1)
     try #require(viewer.playback).start()
