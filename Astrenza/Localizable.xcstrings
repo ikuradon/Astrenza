@@ -6621,7 +6621,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "環をかけたA"
+            "value" : "環のあるA"
           }
         }
       }
@@ -7268,7 +7268,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "環のある夜明け"
+            "value" : "日の出"
           }
         }
       }

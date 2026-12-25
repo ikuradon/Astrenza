@@ -91,7 +91,7 @@ private struct AppIconRow: View {
       Text(icon.title).foregroundStyle(Color.primary)
       Spacer(minLength: 0)
       if isShown {
-        Image(systemName: "checkmark").fontWeight(.semibold).foregroundStyle(.tint).accessibilityHidden(true)
+        Image(systemName: "checkmark").foregroundStyle(.tint).accessibilityHidden(true)
       }
     }
   }
