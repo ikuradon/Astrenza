@@ -63,7 +63,7 @@ what a good Japanese iPhone app would say there. If a sentence sounds translated
 | bootstrap relays, index relay | 初期リレー, 索引用リレー | |
 | relay list, follow list | リレーリスト, フォローリスト | |
 | relay budget | リレー数の上限 | |
-| broadcast (a post again) | リレーに広める | menu; button 「広める」 |
+| broadcast (a post again) | 広める | button, with picked relays 「リレー%lld件に広める」 |
 | timeline, gap | タイムライン, 抜け | |
 | new posts, unread | 新しい投稿, 未読 | a count of new ones: 「新着3件」 |
 | not sent | 未送信 | no relay took it |
@@ -118,8 +118,8 @@ with the year 「2025/12/11」. VoiceOver says 「5分前」.
   such as `conversation.people` (メンバー) beside "People" (ユーザ).
 - **Numbers, dates, lists and byte counts** go through `formatted()` or into the text as numbers, both in the user's
   locale. A number that is a name, such as an event kind, goes in as a `String`: no comma belongs there.
-- **Plurals** are variations of the entry, in English only ("%lld drafts": one, other). Words that follow different
-  numbers of one text are substitutions ("1 of 8 relays has this post").
+- **Plurals** are variations of the entry, in English only ("%lld drafts": one, other). Words that follow
+  another number than the first of a text are substitutions ("1 of 8 relays").
 - **A comment** says where a text stands or what a placeholder is, wherever the English alone does not.
 - **Markdown and links:** `Text("…")` reads both, so a text with an address in it is `Text(verbatim: String(localized: …))`.
 - **Not translated:** technical words in the diagnostics such as AUTH and NIP numbers, logs, accessibility identifiers, the

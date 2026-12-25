@@ -809,64 +809,6 @@
         }
       }
     },
-    "%lld of %lld relays have this post" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%1$lld of %#@relays@ %#@have@ this post"
-          },
-          "substitutions" : {
-            "have" : {
-              "argNum" : 1,
-              "formatSpecifier" : "lld",
-              "variations" : {
-                "plural" : {
-                  "one" : {
-                    "stringUnit" : {
-                      "state" : "translated",
-                      "value" : "has"
-                    }
-                  },
-                  "other" : {
-                    "stringUnit" : {
-                      "state" : "translated",
-                      "value" : "have"
-                    }
-                  }
-                }
-              }
-            },
-            "relays" : {
-              "argNum" : 2,
-              "formatSpecifier" : "lld",
-              "variations" : {
-                "plural" : {
-                  "one" : {
-                    "stringUnit" : {
-                      "state" : "translated",
-                      "value" : "%arg relay"
-                    }
-                  },
-                  "other" : {
-                    "stringUnit" : {
-                      "state" : "translated",
-                      "value" : "%arg relays"
-                    }
-                  }
-                }
-              }
-            }
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "リレー%2$lld件中%1$lld件にこの投稿があります"
-          }
-        }
-      }
-    },
     "%lld people reacted with %@" : {
       "comment" : "VoiceOver: an emoji under a post, its name or \"heart\"",
       "localizations" : {
@@ -892,6 +834,35 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%1$lld人が%2$@でリアクション"
+          }
+        }
+      }
+    },
+    "%lld relays have this post" : {
+      "comment" : "Above the list of relays: how many are known to have the post. Nothing is said of the others, as not all were asked",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld relay has this post"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld relays have this post"
+                }
+              }
+            }
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "リレー%lld件にこの投稿があります"
           }
         }
       }
@@ -1987,7 +1958,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "確認"
+            "value" : "投稿の有無を確認"
           }
         }
       }
@@ -1997,7 +1968,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "「確認」をタップすると、この投稿があるかどうかを各リレーに問い合わせます。「広める」では、投稿した人が署名した内容をそのまま送ります。"
+            "value" : "「投稿の有無を確認」をタップすると、この投稿があるかどうかを各リレーに問い合わせます。「広める」では、投稿した人が署名した内容をそのまま送ります。"
           }
         }
       }
@@ -5498,7 +5469,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "選んだリレーにこの投稿を送ります。一度に選べるのは%lld件までです。"
+            "value" : "「広める」をタップすると、選んだリレーにこの投稿を送ります。一度に選べるのは%lld件までです。"
           }
         }
       }
@@ -7894,7 +7865,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "ログインが必要なリレーですが、このアカウントには秘密鍵も署名アプリもありません。"
+            "value" : "リレーがこのアカウントでのログインを求めていますが、このiPhoneには秘密鍵がなく、署名アプリも接続していません。"
           }
         }
       }
@@ -7905,7 +7876,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "ログインが必要なリレーですが、このアカウントでのログインは許可されていません。"
+            "value" : "リレーがこのアカウントでのログインを求めていますが、許可していないため、ログインしていません。"
           }
         }
       }

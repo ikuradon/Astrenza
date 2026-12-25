@@ -354,7 +354,7 @@ extension JapaneseUITests {
       let ask = app.buttons["postRelays.check"]
       try relays(app, at: "relays-theirs", look)
       ask.tap()
-      XCTAssertTrue(app.buttons["確認"].waitForExistence(timeout: 10))
+      XCTAssertTrue(app.buttons["投稿の有無を確認"].waitForExistence(timeout: 10))
       try relays(app, at: "relays-checked", look)
       app.buttons["postRelays.done"].tap()
       XCTAssertTrue(ask.waitForNonExistence(timeout: 5))

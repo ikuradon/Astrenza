@@ -81,9 +81,9 @@ row without a post to show (someone who only replies, on "Posts") the last row w
 - **The buttons stand at the same places on every post**, whoever wrote it: reply, repost, heart, zap, share and "…",
   even steps from the text's left edge to the right one, and under the opened post of a detail where they are under every
   other. The zap's place is empty for somebody who cannot be zapped and on the account's own posts.
-- **"…" opens the same menu on every post**: Relays, Translate, Copy address, Open in browser, View details, and at its
-  end Mute, or Delete post on one's own. While a post is sent, a ring around "…" shows how many relays took it (see "How
-  a post went out").
+- **"…" opens the same menu on every post**: Relays, Translate, Copy address, Open in browser, View details (not where
+  they are open already), and at its end Mute, or Delete post on one's own. While a post is sent, a ring around
+  "…" shows how many relays took it (see "How a post went out").
 - **Translate** shows the text in the user's language, for a post in another one. The phone translates it by itself: the
   text goes to no server.
 - Text longer than 10 lines folds at 10 with "Read more". A tap on the text or on "Read more" opens the post's detail;
@@ -418,7 +418,8 @@ The first thing after the first release. An account opened with an npub stays re
   from …", "Repost from …" and "React from …" for each such account. The account shown stays the shown one, and its
   buttons say nothing of it. It only adds: what the other account did is taken back on that account. A reply opens the
   composer of the other account, with its name in the title and its own draft.
-- One no relay took says "Not sent" in place of the buttons, and Discard asks first, because the text is lost with it.
+- A post of one's own that no relay took says "Not sent" in place of the buttons, and Discard asks first, because the
+  text is lost with it.
 - Settings list everything no relay took, reactions, reposts and deletions too, with what the relay said, Try again and
   Discard. A badge on the account's picture on Home shows how many there are, and "Settings" in its menu says so.
   Discarding a deletion asks too: what it deleted comes back.
@@ -482,7 +483,8 @@ The first thing after the first release. An account opened with an npub stays re
   answer, no sign-in. Else it is what the relay said, as it wrote it. The same on this page, under "Not sent" in the
   settings and under a message.
 - The page lists the relays the post was sent to, those it came from, and the account's own write relays. Another one is
-  added by its address, for this post alone.
+  added by its address, for this post alone. Above them stands how many are known to have the post, and nothing of the
+  others: before a check, most were not asked.
 - Picked at first are the write relays nothing is known of, and every relay that answered a check without the post, also
   one that took it before. A tap picks others. One that refused the post, or did not answer, is not picked by itself.
 - A post its author deleted is not sent on, nor tried again. The page says so when it was open before the deletion came.
@@ -586,7 +588,7 @@ The first thing after the first release. An account opened with an npub stays re
 - A profile that is not readable as a whole is not changed: what is in it could not be kept.
 - A profile that has a display name shows it as a field of its own, above the name, since the app shows it first.
 - Addresses in the profile are `https` ones of public hosts. A name has up to 100 characters, the text about the account
-  4,000, an address 1,000. The verified address (NIP-05) needs its "@". Only fields the user changed are checked.
+  4,000, an address 1,000. The NIP-05 address needs its "@". Only fields the user changed are checked.
 - Relays that are added are `wss` addresses of public hosts, up to 20 in the list; an index relay is refused, since no
   post can be sent there. A list needs at least one relay to write to and one to read from. When two apps change the same
   relay, what was chosen here counts.
@@ -667,8 +669,8 @@ The first thing after the first release. An account opened with an npub stays re
   missing. When it opens again with more people or other relays than last time, a gap marker stands right above the post
   being read for what is missing from there up, once a relay that has it is reached; when the reader is further up by
   then, right above the screen. What only relays that cannot be reached have is marked as in Home, not beside that post.
-- Someone's Home has their own posts too, as Home has the account's. It is asked for by an npub or a verified address
-  (NIP-05), and named after the person. This account's own Home cannot be added.
+- Someone's Home has their own posts too, as Home has the account's. It is asked for by an npub or a NIP-05
+  address, and named after the person. This account's own Home cannot be added.
 - It reads 10 relays at most, 4 on mobile data, beside the 20 and 8 of Home, over the same connection where both read
   one. Relay diagnostics say how many of the people those reach. A relay that allows too few requests beside Home's is
   left to Home, and whom no other relay reaches counts as not reached.
@@ -678,7 +680,7 @@ The first thing after the first release. An account opened with an npub stays re
   timelines" says so. Their list is asked for when the timeline opens and at a pull, but not again within 15 minutes.
 - When no relay has that list, only the person's own posts show, and the last row says that it was not found yet. It is
   asked for again when the app or the network comes back, and the others' posts then go in at once.
-- For a followed person without a relay list the domain of their verified address is not asked, as it is for the people
+- For a followed person without a relay list the domain of their NIP-05 address is not asked, as it is for the people
   the account follows itself.
 - A hashtag reads the first 8 of the account's read relays, 3 on mobile data. Anybody may have written anywhere, so what
   each of them still has to send is a gap, also when the others have nothing there, and so is what one missed while it
@@ -1109,7 +1111,8 @@ In this order unless daily use says otherwise. Each starts from a short look at 
 
 Decided by the owner up to 2026-12-24: what stays as it is, and what may come. What there is, see "Preview server".
 
-- Direct from the phone stay: the original in full screen, uploads, verified addresses, zap addresses and relays.
+- Direct from the phone stay: the original in full screen, uploads, the check of NIP-05 addresses, zap addresses and
+  relays.
 - Whoever runs the server chooses who may use it: only themself, people they name (until a date, if they like), people
   they follow, or everybody. Paying may come later, on the server's own web page and never from the app.
 - Several accounts on one phone each sign in for themselves. One may later use another's sign-in, if the user says so.

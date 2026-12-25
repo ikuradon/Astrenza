@@ -39,8 +39,6 @@ final class PostRelaysModel {
     var id: RelayURL { relay }
 
     var canBePicked: Bool { [.lacks, .notAsked, .mayNotBeAsked, .silent, .refused].contains(standing) }
-    /// Something is known of it there.
-    var isKnown: Bool { ![.notAsked, .mayNotBeAsked].contains(standing) }
     /// The ones a broadcast is for without a word of the user: a relay that said no, or nothing, waits for theirs.
     var lacksPost: Bool { [.lacks, .notAsked, .mayNotBeAsked].contains(standing) }
   }

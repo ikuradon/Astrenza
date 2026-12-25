@@ -41,11 +41,9 @@ struct PostRelaysView: View {
           .accessibilityIdentifier("postRelays.problem")
       }
     } header: {
-      let known = lines.filter(\.isKnown)
-      if !known.isEmpty {
-        let having = known.count { $0.standing == .has }
-        Text("\(having) of \(known.count) relays have this post").accessibilityIdentifier("postRelays.count")
-      }
+      // Not "1 of 3": a relay that was not asked may have it too.
+      let having = lines.count { $0.standing == .has }
+      if having > 0 { Text("\(having) relays have this post").accessibilityIdentifier("postRelays.count") }
     } footer: {
       switch model.reach {
       case .open: Text("Picked relays get the post when you broadcast it, up to \(Broadcast.relayLimit) at once.")

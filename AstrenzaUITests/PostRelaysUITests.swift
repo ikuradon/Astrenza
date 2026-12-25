@@ -46,6 +46,8 @@ final class PostRelaysUITests: XCTestCase {
       app.buttons["Relays"].tap()
       let check = app.buttons["postRelays.check"]
       XCTAssertTrue(check.waitForExistence(timeout: 5))
+      let count = app.staticTexts["1 relay has this post"]
+      XCTAssertTrue(count.waitForExistence(timeout: 5), "two of the three were not asked")
       attach(app, "relays-theirs-\(name)")
       check.tap()
       let lacks = app.descendants(matching: .any).matching(
