@@ -29,10 +29,11 @@ struct TimelineForm: View {
   @State private var problem: String?
   @Environment(\.dismiss) private var dismiss
 
-  init(timelines: TimelinesModel, changing timeline: UserTimeline? = nil) {
+  /// `origin`: what a new one shows at first.
+  init(timelines: TimelinesModel, changing timeline: UserTimeline? = nil, from origin: TimelineOrigin = .home) {
     (self.timelines, self.timeline) = (timelines, timeline)
     let condition = timeline?.condition ?? HomeCondition()
-    _origin = State(initialValue: TimelineOrigin(timeline?.subject))
+    _origin = State(initialValue: timeline.map { TimelineOrigin($0.subject) } ?? origin)
     _sort = State(initialValue: condition.sort)
     _words = State(initialValue: condition.words?.text ?? "")
     _without = State(initialValue: condition.without?.text ?? "")
@@ -94,6 +95,8 @@ struct TimelineForm: View {
           .accessibilityIdentifier("timelines.save")
       }
     }
+    // Not on the rows of the lists: they come and go with the question, which would end with them.
+    .task(id: origin) { if origin == .list, timeline == nil { await timelines.lists?.open() } }
     // Also when the languages open over it.
     .onDisappear(perform: person.stop)
     .onChange(of: person.text) { problem = nil }

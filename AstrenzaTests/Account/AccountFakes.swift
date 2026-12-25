@@ -70,6 +70,7 @@ actor FakeSync: AccountSync {
   var newestRecords: [AccountRecord: NewestRecord] = [:]
   /// And its lists of people.
   var newestLists: [EventCoordinate: NewestRecord] = [:]
+  var listQuestions = 0
 
   var asked: Set<AccountRecord> = []
 

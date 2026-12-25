@@ -4,10 +4,12 @@ import HomeTimeline
 import NostrKit
 import NostrTestSupport
 import RelayCore
+import SwiftUI
 import Sync
 import SyncCore
 import Testing
 import TimelineSources
+import UIKit
 
 @testable import Astrenza
 
@@ -71,6 +73,26 @@ struct PeopleListsModelTests {
     let made = await sync.published.compactMap(PeopleList.init(event:))
     #expect(made.map(\.title) == ["Friends", "Friends"] && made.map(\.people) == [[Self.person], []])
     #expect(Set(made.map(\.address)).count == 2)
+  }
+
+  /// The rows that say how the question goes come and go with it: that neither ends it nor asks it again, and it is asked
+  /// too when lists are here already.
+  @Test(arguments: [false, true]) func theFormOfANewTimelineAsksForTheListsOnce(hasList: Bool) async throws {
+    let writer = try await writer(holding: hasList ? [Self.list([], at: 1_600_000_000)] : [])
+    let timelines = TimelinesModel(account: Self.signer.publicKey, store: backend.userTimelines, lists: writer.lists)
+    let before = await sync.listQuestions
+    let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+    let window = UIWindow(windowScene: scene)
+    window.rootViewController = UIHostingController(
+      rootView: NavigationStack { TimelineForm(timelines: timelines, from: .list) })
+    window.isHidden = false
+    defer { window.isHidden = true }
+    let latest = ContinuousClock.now + .seconds(10)
+    while await sync.listQuestions == before, .now < latest { try await Task.sleep(for: .milliseconds(20)) }
+    // Ten questions fit into this.
+    try await Task.sleep(for: .seconds(1))
+    #expect(await sync.listQuestions == before + 1)
+    #expect(!writer.lists.isAsking && !writer.lists.isUnsure)
   }
 
   /// The timelines of a deleted list go with it, whatever their conditions; the others stay.

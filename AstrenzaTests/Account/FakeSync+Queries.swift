@@ -172,4 +172,11 @@ extension FakeSync {
   func newest(_ list: EventCoordinate) -> NewestRecord { newestLists[list] ?? .unknown(silent: []) }
 
   func setNewest(_ list: EventCoordinate, _ answer: NewestRecord) { newestLists[list] = answer }
+
+  /// All relays answer after a moment. As the sync's, a question that is cut off has no answer.
+  func refreshPeopleLists() async -> [RelayURL]? {
+    listQuestions += 1
+    do { try await Task.sleep(for: .milliseconds(100)) } catch { return nil }
+    return []
+  }
 }

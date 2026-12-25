@@ -3,7 +3,7 @@ import RelayCore
 import SwiftUI
 import SyncCore
 
-/// Which list a new timeline shows: one of the account's, or anybody's by its address.
+/// Which list a new timeline shows: one of the account's, which the form asks for, or anybody's by its address.
 struct TimelineListChoice: View {
   let model: PeopleListsModel?
   @Binding var chosen: TimelineSubject?
@@ -28,7 +28,6 @@ struct TimelineListChoice: View {
         .accessibilityIdentifier("timelines.list.own")
       }
       ListsState(model: model)
-        .task { await model.open() }
     }
     TimelineFormField(
       name: "list", label: String(localized: "Address of a list"),
