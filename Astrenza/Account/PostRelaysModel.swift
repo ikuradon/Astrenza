@@ -34,8 +34,8 @@ final class PostRelaysModel {
   struct Line: Identifiable, Hashable {
     let relay: RelayURL
     let standing: Standing
-    /// What the relay said last against the post.
-    var words: String?
+    /// Why it did not take the post, as far as `standing` does not say it.
+    var reason: UnsentReason?
     var id: RelayURL { relay }
 
     var canBePicked: Bool { [.lacks, .notAsked, .mayNotBeAsked, .silent, .refused].contains(standing) }
@@ -113,10 +113,15 @@ final class PostRelaysModel {
     case .taken: Line(relay: relay, standing: known ?? .has)
     // Asked anew: what it said the time before is no answer to that.
     case .waiting where sent.attempts == 0: Line(relay: relay, standing: .waiting)
-    case .waiting: Line(relay: relay, standing: .triedAgain, words: sent.reason)
-    case .refused: Line(relay: relay, standing: .refused, words: sent.reason)
-    case .givenUp: Line(relay: relay, standing: known ?? .silent, words: sent.reason)
+    case .waiting: Line(relay: relay, standing: .triedAgain, reason: Self.reason(sent))
+    case .refused: Line(relay: relay, standing: .refused, reason: Self.reason(sent))
+    case .givenUp: Line(relay: relay, standing: known ?? .silent, reason: Self.reason(sent))
     }
+  }
+
+  private static func reason(_ sent: OutboxRelay) -> UnsentReason? {
+    let reason = sent.reason.map(UnsentReason.init)
+    return reason == .noAnswer || reason == .said("") ? nil : reason
   }
 
   // MARK: Asking

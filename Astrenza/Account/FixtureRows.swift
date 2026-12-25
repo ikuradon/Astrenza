@@ -45,7 +45,8 @@
     /// What a relay that takes no posts of the account says.
     static let refusal = "blocked: only members may write to this relay"
 
-    /// How the account's own post of `rows` went out: one relay took it, one refused it and one did not answer.
+    /// How the account's own post of `rows` went out: one relay took it, one refused it, and one wanted a
+    /// login the user does not allow.
     static func delivered(by account: PublicKey, in store: FixtureEventStore) -> [EventID: Delivery] {
       let own = (try? store.events(matching: Filter(authors: [account], kinds: [1])))?.first {
         $0.content.hasPrefix("Rows:")
@@ -54,7 +55,8 @@
       let relays = [
         OutboxRelay(relay: FixtureData.relays[0], progress: .taken),
         OutboxRelay(relay: FixtureData.relays[1], progress: .refused, reason: refusal),
-        OutboxRelay(relay: FixtureData.relays[2], progress: .givenUp),
+        OutboxRelay(
+          relay: FixtureData.relays[2], progress: .refused, reason: "auth-required: AUTH declined by the user"),
       ]
       return [own.id: Delivery(id: own.id, relays: relays, endedAt: own.createdAt)]
     }

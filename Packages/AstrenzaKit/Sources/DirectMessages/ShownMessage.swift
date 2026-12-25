@@ -18,7 +18,7 @@ public enum MessageFailure: Hashable, Sendable {
   case noAnswer
   /// The account's key, or what holds it, did not seal it.
   case notSigned
-  /// None of their relays took it. What one of them said is its own words.
+  /// None of their relays took it. What one of them said, or the app of it (`UnsentReason`).
   case refused(RelayURL?, String?)
 }
 

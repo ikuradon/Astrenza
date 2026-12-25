@@ -147,8 +147,8 @@ private struct PostRelayRow: View {
       VStack(alignment: .leading, spacing: 2) {
         Text(verbatim: line.relay.shownAddress).fixedSize(horizontal: false, vertical: true)
         Text(line.standing.title).font(.footnote).foregroundStyle(.secondary)
-        if let words = line.words {
-          Text(verbatim: NotSentSection.line(words)).font(.footnote).foregroundStyle(.secondary)
+        if let reason = line.reason {
+          Text(verbatim: reason.text).font(.footnote).foregroundStyle(.secondary)
         }
       }
       .frame(maxWidth: .infinity, alignment: .leading)

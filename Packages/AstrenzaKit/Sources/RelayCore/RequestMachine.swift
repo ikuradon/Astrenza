@@ -141,7 +141,7 @@ public struct RequestMachine: Hashable, Sendable {
     case .submit(let spec): submit(spec, &commands)
     case .cancel(let id): cancel(id, &commands)
     case .publish(let event) where closedForGood:
-      commands.append(.published(event.id, accepted: false, reason: RelayReason("error: relay closed for good")))
+      commands.append(.published(event.id, accepted: false, reason: RelayReason("error: \(Self.closedForGoodWords)")))
     // The event is on its way already: its one answer comes.
     case .publish(let event) where publishes[event.id] != nil: break
     case .publish(let event):
@@ -289,7 +289,7 @@ public struct RequestMachine: Hashable, Sendable {
     case .retry: retryAt = nil
     case .publishAnswer:
       if let publish = publishes.values.first(where: { $0.phase == .active }) {
-        endPublish(publish.event.id, RelayReason("error: the relay did not answer"), &commands)
+        endPublish(publish.event.id, RelayReason("error: \(Self.unansweredWords)"), &commands)
       }
     case .eoseIdle(let id):
       guard let subscription = subscriptions[id], subscription.phase == .active, !subscription.eoseReceived else {

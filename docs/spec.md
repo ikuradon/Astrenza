@@ -477,6 +477,9 @@ The first thing after the first release. An account opened with an npub stays re
 
 **Chosen here:**
 
+- Why a relay did not take something is a sentence in the user's language where the app knows it: no connection, no
+  answer, no sign-in. Else it is what the relay said, as it wrote it. The same on this page, under "Not sent" in the
+  settings and under a message.
 - The page lists the relays the post was sent to, those it came from, and the account's own write relays. Another one is
   added by its address, for this post alone.
 - Picked at first are the write relays nothing is known of, and every relay that answered a check without the post, also

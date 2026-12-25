@@ -99,13 +99,27 @@ struct PostRelaysTests {
     #expect(model.lines.map(\.relay).prefix(2) == [Self.one, Self.two])
     let standings = Dictionary(uniqueKeysWithValues: model.lines.map { ($0.relay, $0.standing) })
     #expect(standings[Self.one] == .has && standings[Self.two] == .refused && standings[Self.three] == .notAsked)
-    #expect(model.lines.first { $0.relay == Self.two }?.words == "blocked: no")
+    #expect(model.lines.first { $0.relay == Self.two }?.reason == .said("blocked: no"))
     #expect(model.picked == [Self.three], "one that refused it waits for the user's word")
 
     await model.tryAgain()
     #expect(await sync.broadcasts == [[Self.two]])
     await model.broadcast()
     #expect(await sync.broadcasts.last == [Self.three])
+  }
+
+  /// What the app itself wrote down is a reason it has words for in every language, and nothing is said twice.
+  @Test func theAppsOwnReasonsAreNoWordsOfARelay() async {
+    let relays = [
+      OutboxRelay(relay: Self.one, progress: .refused, reason: "auth-required: AUTH declined by the user"),
+      OutboxRelay(relay: Self.two, progress: .givenUp, reason: "error: the relay did not answer"),
+      OutboxRelay(relay: Self.three, attempts: 1, reason: "error: the relay could not be reached"),
+    ]
+    let model = await model(known: delivery(relays))
+    let lines = Dictionary(uniqueKeysWithValues: model.lines.map { ($0.relay, $0) })
+    #expect(lines[Self.one]?.standing == .refused && lines[Self.one]?.reason == .authNotAllowed)
+    #expect(lines[Self.two]?.standing == .silent && lines[Self.two]?.reason == nil)
+    #expect(lines[Self.three]?.standing == .triedAgain && lines[Self.three]?.reason == .notReached)
   }
 
   /// Relays may keep what they have to themselves: an answer picks, and never sends anything by itself.

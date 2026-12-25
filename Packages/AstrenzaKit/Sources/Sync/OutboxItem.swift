@@ -32,7 +32,7 @@ public struct OutboxItem: Hashable, Sendable {
   public let createdAt: Int64
   public let status: OutboxEntry.Status
   /// What a relay last said against it, and that relay (the first of the event's relays that said something). The text
-  /// is the relay's own.
+  /// is the relay's own or the app's: `UnsentReason` tells which.
   public let relay: RelayURL?
   public let reason: String?
   /// A relay may hold it, although none said so: only a deletion request takes it back.
