@@ -29,7 +29,9 @@ closes, its sound ends at once and its last frame stays half a second, or the ca
 The picture flies between its box in the list and its place by a transform of its page and a mask that is the picture's
 frame there and the box's crop here, so it needs no copy of the picture and works for a video's frame too. The row tells
 where its boxes are by an empty view behind them (`MediaPlaceMark`), asked only when the viewer opens and closes, and
-draws a box whose picture is away with no opacity. No height depends on either.
+draws a box whose picture is away with no opacity. No height depends on either. The boxes are known by the post and its
+row (`MediaPlace`), not by the view that was tapped: under the viewer Home may be built again, and a reply may get
+another place in its conversation, and the picture goes back to where the post is then.
 
 `scripts/tests/test_gesture_sources.py` allows the recognizers in these two files, and the scroll view of a long
 description in its own. The list is not in their view, so they cannot hold its pan back.

@@ -1,6 +1,7 @@
 import CoreGraphics
 import HTTPFetch
 import HomeTimeline
+import NostrKit
 import ResolverCore
 import SwiftUI
 import TimelineSources
@@ -15,11 +16,11 @@ import TimelineSources
 struct HomeMediaView: View {
   let post: HomePost
   let media: [HomeMedia]
+  /// The row it is in, when it is not the post's own.
+  var row: EventID?
   /// The frame's key, when it is not the row's (a quote card's note: `HomeQuoteLayout.note`).
   var layout: HomeMediaLayout?
   @Environment(\.timelineRowActions) private var actions
-  /// Where the full-screen viewer's picture comes from and goes back to.
-  @State private var place = MediaPlace()
 
   static let cornerRadius: CGFloat = 8
   /// Under a load button's white label, as the badges: it lies on any colours a blurhash has.
@@ -32,6 +33,8 @@ struct HomeMediaView: View {
       let waiting = HomeMedia.waitingForTap(
         media, ready: { !display.waitsForTap($0, $1) }, loadable: HomeTimelineSource.isLoadable)
       let shown = Array(media.prefix(HomeMediaLayout.shownTiles))
+      // Where the full-screen viewer's picture comes from and goes back to.
+      let place = MediaPlace(row: row ?? post.id, post: post.id)
       HomeMediaTileLayout(layout: layout, media: media) {
         ForEach(Array(shown.enumerated()), id: \.offset) { index, item in
           let more = index == shown.count - 1 ? HomeMediaGeometry.hiddenCount(media.count) : 0
@@ -51,7 +54,7 @@ struct HomeMediaView: View {
                 actions.openMedia(viewer)
               }
             } label: {
-              tile.opacity(place.hasLent(index, of: media) ? 0 : 1)
+              tile.opacity(MediaBoxes.shared.hasLent(index, of: place) ? 0 : 1)
             }
             .buttonStyle(.plain)
             .accessibilityLabel(item.spokenLabel)
@@ -60,7 +63,7 @@ struct HomeMediaView: View {
         }
       }
       .clipShape(RoundedRectangle(cornerRadius: Self.cornerRadius))
-      .background { MediaPlaceMark(place: place, layout: layout, media: media) }
+      .background { MediaPlaceMark(place: place, layout: layout) }
       .overlay {
         if !waiting.isEmpty {
           Button {

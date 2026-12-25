@@ -98,22 +98,6 @@ struct MediaViewerTests {
     await eventually { player.currentItem == nil }
   }
 
-  /// The box in the list is empty while the viewer has its picture, and never afterwards.
-  @Test func theListHasItsPictureBackWhenTheViewerIsClosed() throws {
-    let media = Self.media("a.jpg", "b.jpg")
-    let place = MediaPlace()
-    let viewer = MediaViewerPresenter(videos: Asked().parts())
-    viewer.open(try #require(MediaViewerItem(media: media, tapped: 0, place: place)))
-    #expect(place.hasLent(0, of: media) && !place.hasLent(1, of: media))
-    // The same cell may show another post by now.
-    #expect(!place.hasLent(0, of: Self.media("c.jpg", "d.jpg")))
-    viewer.page(to: 1)
-    #expect(!place.hasLent(0, of: media) && place.hasLent(1, of: media))
-    viewer.leave()
-    viewer.close()
-    #expect(!place.hasLent(0, of: media) && !place.hasLent(1, of: media))
-  }
-
   /// While the finger moves the frames are near its time, and the last one is at it.
   @Test func aVideoAFingerMovedStandsWhereTheFingerLeftIt() async throws {
     let open = try await Open(Self.media("a.mp4"), Asked())

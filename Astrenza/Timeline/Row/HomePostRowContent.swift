@@ -204,7 +204,7 @@ struct HomePostBody: View {
       .accessibilityIdentifier("row.text")
     }
     if case .media(let media) = post.body {
-      HomeMediaView(post: post, media: media)
+      HomeMediaView(post: post, media: media, row: row)
     }
     if let link = post.link {
       HomeLinkCard(url: link, post: post)

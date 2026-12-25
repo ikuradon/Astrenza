@@ -40,7 +40,7 @@ struct HomeQuoteCard: View {
           HomeQuoteCover(warning: quoted.contentWarning ?? "", row: row)
             .padding(.top, spacing)
         } else {
-          HomeQuoteNote(post: quoted)
+          HomeQuoteNote(post: quoted, row: row)
         }
       } else if let content = HomeNoteCardContent.card(of: post, display: ResolverDisplay.shared) {
         HomeQuoteSmallCard(content: content)
@@ -129,6 +129,8 @@ private struct HomeQuoteAuthorLine: View {
 /// The quoted note under its author line: its text, its media and the line of its own quote.
 private struct HomeQuoteNote: View {
   let post: HomePost
+  /// The row the card is in.
+  let row: EventID
   @ScaledMetric(relativeTo: .footnote) private var spacing = TimelineLayoutPolicy.quoteCardSpacing
   @ScaledMetric(relativeTo: .footnote) private var mediaSpacing = TimelineLayoutPolicy.quoteMediaSpacing
   @ScaledMetric(relativeTo: .footnote) private var nestedHeight = TimelineLayoutPolicy.quoteNestedLineHeight
@@ -143,7 +145,7 @@ private struct HomeQuoteNote: View {
       .padding(.top, spacing)
     }
     if case .media(let media) = post.body, let layout = post.drawnMediaLayout {
-      HomeMediaView(post: post, media: media, layout: layout)
+      HomeMediaView(post: post, media: media, row: row, layout: layout)
         .padding(.top, mediaSpacing)
     }
     if post.quote != nil {

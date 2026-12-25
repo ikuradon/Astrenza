@@ -42,7 +42,7 @@ extension ViewerStageView {
     let left = { [tell] (_: Bool) in tell(.left) }
     guard let page, let shown = page.shown, let box else {
       // The box shows its picture again before the black over it is gone.
-      item.place?.giveBack()
+      MediaBoxes.shared.giveBack()
       return UIView.animate(withDuration: 0.2, animations: { self.alpha = 0 }, completion: left)
     }
     // An enlarged picture is larger than the screen.
@@ -65,7 +65,7 @@ extension ViewerStageView {
 
   /// The box of the page's picture in the list, if it is on the screen and the picture may fly.
   private var box: CGRect? {
-    guard !UIAccessibility.isReduceMotionEnabled, let box = item.place?.box(of: item) else { return nil }
+    guard !UIAccessibility.isReduceMotionEnabled, let box = MediaBoxes.shared.box(of: item) else { return nil }
     let here = convert(box, from: nil)
     return here.intersects(bounds) && !here.isEmpty ? here : nil
   }

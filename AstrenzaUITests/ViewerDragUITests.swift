@@ -83,6 +83,25 @@ final class ViewerDragUITests: XCTestCase {
     }
   }
 
+  /// The rows of a post's page are others than those of a list.
+  @MainActor
+  func testAPictureOnAPostsPageGoesBackToItsBoxToo() {
+    let app = launch()
+    // Under the avatar, left of the pictures.
+    boxes(app).firstMatch.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: -30, dy: 60)).tap()
+    let post = app.descendants(matching: .any)["post.opened"]
+    XCTAssertTrue(post.waitForExistence(timeout: 10), "no post opened")
+    sleep(1)
+    let box = post.buttons.matching(identifier: "row.media").firstMatch
+    let place = box.frame
+    box.tap()
+    XCTAssertTrue(app.images["media.viewer.picture"].waitForExistence(timeout: 5))
+    drag(app, by: CGVector(dx: 40, dy: 260))
+    XCTAssertTrue(app.descendants(matching: .any)["media.viewer"].waitForNonExistence(timeout: 5))
+    XCTAssertEqual(box.frame.minY, place.minY, accuracy: 0.5, "the post moved")
+    attach(app, "viewer-closed-on-a-posts-page")
+  }
+
   /// It cannot be loaded, so there is only the symbol for it.
   @MainActor
   func testAShortDragOnAPictureThatIsNotThereGoesBackToo() {

@@ -46,8 +46,8 @@ final class MediaViewerPresenter {
   private func show(_ item: MediaViewerItem?) {
     playback?.stop()
     playback = item.flatMap { $0.shown.isVideo ? VideoPlayback($0.shown.url, parts: videos) : nil }
-    self.item?.place?.giveBack()
-    if let item { item.place?.lend(item) }
+    MediaBoxes.shared.giveBack()
+    if let item { MediaBoxes.shared.lend(item) }
     isLeaving = false
     self.item = item
   }

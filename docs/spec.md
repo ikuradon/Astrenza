@@ -225,14 +225,15 @@ second time, and when the system deleted the file, the picture stays as the list
 with the picture, and another one shows it whole again. Every page starts whole, in the middle of the screen, and does
 not move when the buttons come and go. A tap on the status bar does nothing there, so the list below keeps its place.
 
-A drag is one thing from its first points until the finger is lifted: to the next picture, or to close, or the time.
-It closes after about a fifth of the screen's height, or when the picture was thrown, and not when the finger turned
-back. An enlarged picture whose edge is reached hands the next drag on to the pages. The picture flies out of its box
-in the list and back into it, and the box is empty meanwhile. One the list does not show, under "+3", fades. With Reduce
-Motion all of them fade, and the card gets no smaller. With VoiceOver or Switch Control the buttons and the description
-are always there, and VoiceOver's gesture for going back closes the viewer. A tap on a video that plays shows the
-buttons and does not stop it; the button does, and the mark in the middle starts it again. A drag across the screen moves
-the time by the length of the video, or by a minute and a half of a longer one. A description is kept up to 6,000 bytes.
+A drag is one thing from its first points until the finger is lifted: to the next picture, or to close, or the time. It
+closes after about a fifth of the screen's height, or when the picture was thrown, and not when the finger turned back.
+An enlarged picture whose edge is reached hands the next drag on to the pages. The picture flies out of its box, in a
+list, on a post's page or in a quote, and back into it, and the box is empty meanwhile. One the list does not show,
+under "+3", fades, and so does one that is not there yet. With Reduce Motion all of them fade, and the card gets no
+smaller. With VoiceOver or Switch Control the buttons and the description are always there, and VoiceOver's gesture for
+going back closes the viewer. A tap on a video that plays shows the buttons and does not stop it; the button does, and
+the mark in the middle starts it again. A drag across the screen moves the time by the length of the video, or by a
+minute and a half of a longer one. A description is kept up to 6,000 bytes.
 
 Only the video that was tapped plays at once; one reached with next or previous, or under the "+3" that counts the rest
 of a post's media, waits for a tap of its own. A video stops when it is closed or paged away. When the app leaves the
