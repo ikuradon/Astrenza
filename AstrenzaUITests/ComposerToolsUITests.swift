@@ -121,7 +121,7 @@ final class ComposerToolsUITests: XCTestCase {
       app.buttons["composer.warning"].tap()
       XCTAssertTrue(app.textFields["composer.warning.reason"].waitForExistence(timeout: 5))
       attach(app, "tools-\(name)")
-      for tool in ["composer.addPictures", "composer.warning", "composer.mention", "composer.hashtag"] {
+      for tool in ["addPictures", "emoji", "warning", "mention", "hashtag", "menu"].map({ "composer.\($0)" }) {
         XCTAssertTrue(app.buttons[tool].isHittable, "\(tool) at \(size)")
       }
       app.buttons["composer.mention"].tap()

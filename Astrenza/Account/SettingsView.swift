@@ -49,6 +49,7 @@ struct SettingsView: View {
         if model.session.writer.canWrite {
           NavigationLink("Upload server") { PictureServerView(writer: model.session.writer) }
             .accessibilityIdentifier("settings.pictureServer")
+          DescriptionReminderToggle()
         }
         ZapSettingsLink(writer: model.session.writer)
         LanguageLink()

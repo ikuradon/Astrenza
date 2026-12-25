@@ -1,0 +1,100 @@
+import Store
+import SwiftUI
+
+/// At the end of the row of tools: other ways to a picture, the posts of a thread, and the drafts.
+struct ComposerMenu: View {
+  let model: ComposerModel
+  let canAddPictures: Bool
+  let pick: (ComposerPictureSource) -> Void
+  /// See `ComposerToolBar.openDraft`.
+  let openDraft: ((DraftPlace) -> Void)?
+  @State private var drafts: ComposerDraftList
+  @State private var isShowingDrafts = false
+  /// The draft that was tapped in the list, for when that has closed.
+  @State private var chosen: DraftPlace?
+  @State private var isDeleting = false
+  @State private var isRemovingPost = false
+  @Environment(\.dismiss) private var dismiss
+
+  init(
+    model: ComposerModel, canAddPictures: Bool, pick: @escaping (ComposerPictureSource) -> Void,
+    openDraft: ((DraftPlace) -> Void)?
+  ) {
+    (self.model, self.canAddPictures, self.pick, self.openDraft) = (model, canAddPictures, pick, openDraft)
+    _drafts = State(initialValue: ComposerDraftList(writer: model.writer, besides: model.place))
+  }
+
+  var body: some View {
+    Menu {
+      Section {
+        if ComposerPictureSource.hasCamera {
+          Button("Take a photo", systemImage: "camera") { pick(.camera) }
+        }
+        Button("Pictures from Files", systemImage: "folder") { pick(.files) }
+      }
+      .disabled(!canAddPictures)
+      Section {
+        Button("Add a post", systemImage: "plus") { model.addPost() }
+          .disabled(!model.canAddPost)
+        if model.canRemovePost {
+          Button("Remove this post", systemImage: "minus") {
+            if model.hasContent(model.draft) { isRemovingPost = true } else { model.removePost() }
+          }
+        }
+      }
+      if let openDraft { draftSection(openDraft) }
+      Section {
+        Button("Delete draft", systemImage: "trash", role: .destructive) { isDeleting = true }
+          .disabled(model.toKeep.isEmpty && model.pictures.items.isEmpty)
+      }
+    } label: {
+      ComposerToolLabel(title: "More", symbol: "ellipsis")
+    }
+    .accessibilityIdentifier("composer.menu")
+    .task { await drafts.read() }
+    // Not an alert like the list's: with one here an animation never ended after another draft was opened (iOS 27.3).
+    .confirmationDialog("Delete this draft?", isPresented: $isDeleting, titleVisibility: .visible) {
+      Button("Delete draft", role: .destructive) {
+        model.leave(keepingDraft: false)
+        dismiss()
+      }
+    } message: {
+      Text("Its text and pictures are deleted from this device.")
+    }
+    .confirmationDialog("Remove this post?", isPresented: $isRemovingPost, titleVisibility: .visible) {
+      Button("Remove post", role: .destructive) { model.removePost() }
+    } message: {
+      Text("Its text and pictures are deleted. The other posts stay.")
+    }
+    .sheet(isPresented: $isShowingDrafts, onDismiss: openChosen) {
+      ComposerDraftsView(list: drafts) { place in
+        chosen = place
+        isShowingDrafts = false
+      }
+    }
+  }
+
+  private func draftSection(_ openDraft: @escaping (DraftPlace) -> Void) -> some View {
+    Section {
+      if model.place.isNewPost {
+        Button("Keep this and write another", systemImage: "square.and.pencil") {
+          model.leave(keepingDraft: true)
+          Task {
+            await model.writer.putNewPostAside()
+            openDraft(.newPost)
+          }
+        }
+        .disabled(model.toKeep.isEmpty && model.pictures.items.isEmpty || model.pictures.adding > 0)
+      }
+      Button("Drafts (\(drafts.entries.count))", systemImage: "tray.full") { isShowingDrafts = true }
+        .disabled(drafts.entries.isEmpty)
+    }
+  }
+
+  private func openChosen() {
+    guard let place = chosen else { return }
+    chosen = nil
+    model.leave(keepingDraft: true)
+    openDraft?(place)
+  }
+}

@@ -8,13 +8,21 @@
 
   /// Drafts in memory, for the fixture accounts and the tests.
   final class MemoryComposerDrafts: ComposerDrafts {
-    private let texts = Mutex<[PublicKey: [DraftPlace: PostDraft]]>([:])
+    private let texts = Mutex<[PublicKey: [DraftPlace: KeptDraft]]>([:])
 
-    func saveDraft(_ draft: PostDraft, at place: DraftPlace, account: PublicKey) {
-      texts.withLock { $0[account, default: [:]][place] = draft.isEmpty ? nil : draft }
+    func saveDraft(_ draft: ThreadDraft, at place: DraftPlace, account: PublicKey) {
+      let kept = KeptDraft(place: place, draft: draft, savedAt: Int64(Date.now.timeIntervalSince1970))
+      texts.withLock { $0[account, default: [:]][place] = draft.isEmpty ? nil : kept }
     }
 
-    func draft(at place: DraftPlace, account: PublicKey) -> PostDraft? { texts.withLock { $0[account]?[place] } }
+    func draft(at place: DraftPlace, account: PublicKey) -> ThreadDraft? {
+      texts.withLock { $0[account]?[place]?.draft }
+    }
+
+    func drafts(account: PublicKey) -> [KeptDraft] {
+      texts.withLock { $0[account].map { Array($0.values) } ?? [] }
+        .sorted { ($0.savedAt ?? 0) > ($1.savedAt ?? 0) }
+    }
 
     func removeDraft(at place: DraftPlace, account: PublicKey) { texts.withLock { $0[account]?[place] = nil } }
 

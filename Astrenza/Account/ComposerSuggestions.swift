@@ -1,15 +1,20 @@
 import Compose
 import HomeTimeline
+import NostrKit
 import Observation
 import TimelineSources
 
-/// What the strip over the keyboard offers for the word being written, read from this device's store.
+/// What the strip over the keyboard offers for the word being written, all of it from this device.
 @MainActor @Observable
 final class ComposerSuggestions {
   enum Found: Equatable {
     case people([SearchPerson])
     case hashtags([String])
+    case emoji([ReactionEmoji])
   }
+
+  /// As many as somebody scrolls through instead of typing another letter.
+  private static let maximumEmoji = 40
 
   /// What is looked for: the place of the word does not matter.
   struct Question: Hashable {
@@ -25,13 +30,15 @@ final class ComposerSuggestions {
   private var last: Found?
   @ObservationIgnored private let writer: AccountWriter
   @ObservationIgnored private var source: WritingSuggestions?
+  /// The account's emoji were asked for. No word that is written goes with that.
+  @ObservationIgnored private var hasOpenedEmoji = false
 
   init(writer: AccountWriter) { self.writer = writer }
 
   /// What was found last for a word of this kind: it stays while the next letter is looked for.
   func found(for question: Question?) -> Found? {
     switch (question?.kind, last) {
-    case (.person?, .people?), (.hashtag?, .hashtags?): last
+    case (.person?, .people?), (.hashtag?, .hashtags?), (.emoji?, .emoji?): last
     default: nil
     }
   }
@@ -49,8 +56,23 @@ final class ComposerSuggestions {
     case .hashtag:
       let hashtags = (try? await source.hashtags(question.query)) ?? []
       new = hashtags.isEmpty ? nil : .hashtags(hashtags)
+    case .emoji:
+      let emoji = await emoji(question.query)
+      new = emoji.isEmpty ? nil : .emoji(emoji)
     }
     if !Task.isCancelled { last = new }
+  }
+
+  /// The account's own by their names, and from the second letter on the others: a smile may be meant with ":D".
+  private func emoji(_ name: String) async -> [ReactionEmoji] {
+    let book = writer.emoji
+    if !hasOpenedEmoji {
+      hasOpenedEmoji = true
+      await book.readLists()
+      Task { await book.open() }
+    }
+    let own = book.lists.sections.flatMap(\.emoji)
+    return EmojiPicker.found(name, among: own, most: Self.maximumEmoji, namesOthers: name.count > 1)
   }
 
   private func opened() -> WritingSuggestions? {

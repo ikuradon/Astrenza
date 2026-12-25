@@ -18,6 +18,9 @@ binding then brings the new text and the new cursor back, in the same call.
   text is coloured.
 - The first responder must be the composer's text. When the keyboard is in the line for the reason, the tools give it to
   the text first and make their change once it is there.
+- **Another post of a thread is set on the text view itself** (`ComposerEditor.show`). While `TextEditor` has the keyboard
+  it went on showing the post before, although its binding had the next one (seen on iOS 27.3; why is not known). The undo
+  steps of the post before are forgotten with it.
 
 `ComposerWritingTests` show the composer on a screen and write into its text view with marked text.
 

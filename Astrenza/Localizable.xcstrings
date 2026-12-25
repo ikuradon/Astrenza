@@ -11455,6 +11455,448 @@
         }
       },
       "comment" : "In the line over a post being written that has a content warning, until something is written there"
+    },
+    "Emoji" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "絵文字"
+          }
+        }
+      }
+    },
+    "Add a post" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "投稿を追加"
+          }
+        }
+      }
+    },
+    "Remove this post" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "この投稿を外す"
+          }
+        }
+      }
+    },
+    "Remove this post?" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "この投稿をスレッドから外しますか？"
+          }
+        }
+      }
+    },
+    "Remove post" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "外す"
+          }
+        }
+      }
+    },
+    "Its text and pictures are deleted. The other posts stay." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "本文と画像は削除されます。ほかの投稿は残ります。"
+          }
+        }
+      }
+    },
+    "Take a photo" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "写真を撮る"
+          }
+        }
+      }
+    },
+    "Pictures from Files" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "「ファイル」から追加"
+          }
+        }
+      }
+    },
+    "Delete draft" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "下書きを削除"
+          }
+        }
+      }
+    },
+    "Delete this draft?" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "この下書きを削除しますか？"
+          }
+        }
+      }
+    },
+    "Its text and pictures are deleted from this device." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "本文と画像をこのiPhoneから削除します。"
+          }
+        }
+      }
+    },
+    "Keep this and write another" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "下書きに残して新規投稿"
+          }
+        }
+      }
+    },
+    "Drafts (%lld)" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "下書き（%lld件）"
+          }
+        }
+      }
+    },
+    "Drafts" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "下書き"
+          }
+        }
+      }
+    },
+    "No other drafts" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ほかの下書きはありません"
+          }
+        }
+      }
+    },
+    "What you write and do not post is kept here." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "投稿していない内容はここに残ります。"
+          }
+        }
+      }
+    },
+    "Rest of the thread" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "スレッドの続き"
+          }
+        }
+      }
+    },
+    "Reply to %@" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@への返信"
+          }
+        }
+      }
+    },
+    "Quote of %@" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@の引用"
+          }
+        }
+      }
+    },
+    "%lld posts" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld post"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld posts"
+                }
+              }
+            }
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "投稿%lld件"
+          }
+        }
+      }
+    },
+    "%lld pictures" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld picture"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld pictures"
+                }
+              }
+            }
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "画像%lld枚"
+          }
+        }
+      }
+    },
+    "Nothing written yet" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "本文なし"
+          }
+        }
+      }
+    },
+    "Post %lld of %lld" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "投稿%1$lld/%2$lld"
+          }
+        }
+      }
+    },
+    "Sending %lld of %lld…" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "送信中（%1$lld/%2$lld）…"
+          }
+        }
+      }
+    },
+    "What comes next?" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "続きを書く"
+          }
+        }
+      }
+    },
+    "Your signer is asked %lld times: once for each post and each picture." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "署名アプリに%lld回依頼します（投稿と画像ごとに1回）。"
+          }
+        }
+      }
+    },
+    "%lld pictures have no description" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld picture has no description"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld pictures have no description"
+                }
+              }
+            }
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "説明のない画像が%lld枚あります"
+          }
+        }
+      }
+    },
+    "Describe" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "説明を書く"
+          }
+        }
+      }
+    },
+    "Post anyway" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このまま投稿"
+          }
+        }
+      }
+    },
+    "People who cannot see them are told nothing about them." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "画像を見られない人には、何が写っているか伝わりません。"
+          }
+        }
+      }
+    },
+    "Remind me to describe pictures" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "画像の説明がないときに確認"
+          }
+        }
+      }
+    },
+    "Move earlier" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "前へ移動"
+          }
+        }
+      }
+    },
+    "Move later" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "後ろへ移動"
+          }
+        }
+      }
+    },
+    "A post takes up to %lld pictures. The others were left out." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1件の投稿に付けられる画像は%lld枚までです。残りは追加していません。"
+          }
+        }
+      }
+    },
+    "Astrenza may not use the camera. You can allow it in the Settings app, under Astrenza." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "カメラの使用が許可されていません。「設定」アプリの「Astrenza」で許可できます。"
+          }
+        }
+      }
+    },
+    "%lld posts of the thread are out. The rest stays here as a draft." : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld post of the thread is out. The rest stays here as a draft."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld posts of the thread are out. The rest stays here as a draft."
+                }
+              }
+            }
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "スレッドのうち%lld件を投稿しました。残りは下書きに残っています。"
+          }
+        }
+      }
+    },
+    "The next one could not be saved on the device." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "次の投稿はこのiPhoneに保存できませんでした。"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

@@ -29,6 +29,9 @@ final class AccountEmoji {
     _ = await read()
   }
 
+  /// Asks nobody.
+  func readLists() async { _ = await read() }
+
   /// What the store has; returns the sets the list names.
   private func read() async -> [EventCoordinate] {
     guard let writer else { return [] }

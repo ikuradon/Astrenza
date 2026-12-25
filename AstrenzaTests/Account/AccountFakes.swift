@@ -47,13 +47,18 @@ actor FakeSync: AccountSync {
   /// The events the app handed over, in order, and why the next ones are refused.
   private(set) var published: [Event] = []
   private var publishFailure: PublishError?
+  private var takenBeforeFailure = 0
 
   func publish(_ event: Event) throws {
-    if let publishFailure { throw publishFailure }
+    if let publishFailure, takenBeforeFailure == 0 { throw publishFailure }
+    takenBeforeFailure = max(0, takenBeforeFailure - 1)
     published.append(event)
   }
 
-  func failPublishing(with error: PublishError?) { publishFailure = error }
+  /// `count`: how many are still taken before that.
+  func failPublishing(with error: PublishError?, after count: Int = 0) {
+    (publishFailure, takenBeforeFailure) = (error, count)
+  }
 
   var ownRelays = [pageRelay]
   /// What `check` answers, and where each `broadcast` went.

@@ -23,6 +23,9 @@ enum WriteProblem: Error, Hashable {
   /// A picture was not added to the post, or not kept with its draft.
   case picture(PictureProblem)
   case pictureNotKept
+  /// More were picked than a post takes.
+  case tooManyPictures
+  case cameraDenied
   /// Its file is not on this device any more.
   case pictureGone
   /// No relay said whether the account has a list of picture servers of its own.
@@ -33,6 +36,8 @@ enum WriteProblem: Error, Hashable {
   case notUploaded(PictureUploadProblem, server: String)
   /// The signer allowed the upload so late, twice, that the permission was about to end.
   case permissionLate
+  /// So many posts of a thread are out, and the next one is not.
+  indirect case threadStopped(sent: Int, WriteProblem)
   /// A zap whose sheet was closed meanwhile, also one that was paid.
   case zap(ZapNews)
 
@@ -77,6 +82,10 @@ enum WriteProblem: Error, Hashable {
           : String(localized: "Try again later."))
     case .picture(let problem): problem.message
     case .pictureNotKept: String(localized: "There is no room on this device to keep the picture. It was left out.")
+    case .tooManyPictures:
+      String(localized: "A post takes up to \(ComposerPictures.limit) pictures. The others were left out.")
+    case .cameraDenied:
+      String(localized: "Astrenza may not use the camera. You can allow it in the Settings app, under Astrenza.")
     case .pictureGone: String(localized: "A picture is not on this device any more. Remove it and add it again.")
     case .pictureServerUnknown:
       String(localized: "Your relays did not say which server your pictures go to. Try again.")
@@ -86,6 +95,12 @@ enum WriteProblem: Error, Hashable {
       Sentences.joined(problem.message(server), String(localized: "Nothing was posted."))
     case .permissionLate:
       String(localized: "Your signer took too long to allow the upload. Nothing was posted. Try again.")
+    case .threadStopped(let sent, let problem):
+      Sentences.joined(
+        String(localized: "\(sent) posts of the thread are out. The rest stays here as a draft."),
+        // Its own sentence says that nothing was sent.
+        problem == .notStored
+          ? String(localized: "The next one could not be saved on the device.") : problem.message)
     case .zap(let news): news.message
     }
   }

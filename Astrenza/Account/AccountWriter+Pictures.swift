@@ -23,7 +23,8 @@ extension AccountWriter {
     let filter = Filter(authors: [account], kinds: [PictureServer.listKind], limit: 1)
     let list = await read { try $0.events(matching: filter).first }
     if let server = list.flatMap(PictureServer.init(list:)) { return .list(server) }
-    let named = try? pictures().setting.pictureServer(of: account)
+    let (setting, account) = (try? pictures().setting, account)
+    let named = await Task.detached { try? setting?.pictureServer(of: account) }.value
     return named.flatMap(PictureServer.init).map(PictureServerChoice.device)
   }
 
@@ -78,31 +79,12 @@ extension AccountWriter {
     try self.pictures().files.save(kept, at: place)
   }
 
-  /// Refuses what `post`, `reply` or `quote` would refuse, while nothing of it is on a server.
-  func check(
-    _ text: String, pictures: [UploadedPicture], warning: String?, at place: DraftPlace
-  ) async throws(WriteProblem) {
+  /// Refuses what `send` would refuse, while nothing of it is on a server and nothing before it is out.
+  func check(_ post: FinishedPost, as kind: PostKind) async throws(WriteProblem) {
     guard canWrite else { throw .readOnly }
     guard let sync else { throw .notReady }
     guard await !sync.writeRelays().isEmpty else { throw .noWriteRelays }
-    var subject: Event?
-    var hint: RelayURL?
-    if case .reply(let post) = place { subject = try await stored(post) }
-    if case .quote(let post) = place { subject = try await stored(post) }
-    if let subject { hint = await sync.relayHint(for: subject.pubkey) }
-    do throws(ComposeRefusal) {
-      switch (place, subject) {
-      case (.reply, let subject?):
-        _ = try EventDraft.reply(
-          text, pictures: pictures, warning: warning, to: subject, seenOn: hint, by: account, createdAt: 0)
-      case (.quote, let subject?):
-        _ = try EventDraft.quote(
-          text, pictures: pictures, warning: warning, of: subject, seenOn: hint, by: account, createdAt: 0)
-      default: _ = try EventDraft.note(text, pictures: pictures, warning: warning, createdAt: 0)
-      }
-    } catch {
-      throw .refused(error)
-    }
+    do { _ = try kind.draft(of: post, by: account, createdAt: 0) } catch { throw .refused(error) }
   }
 
   /// Uploads one picture of a draft and returns its address.

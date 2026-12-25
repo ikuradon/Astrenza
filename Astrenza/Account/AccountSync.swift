@@ -282,8 +282,10 @@ struct AccountListEntry: Identifiable, Hashable, Sendable {
 
 /// Where a text that was not posted stays, one per place and account.
 protocol ComposerDrafts: Sendable {
-  func saveDraft(_ draft: PostDraft, at place: DraftPlace, account: PublicKey) throws
-  func draft(at place: DraftPlace, account: PublicKey) throws -> PostDraft?
+  func saveDraft(_ draft: ThreadDraft, at place: DraftPlace, account: PublicKey) throws
+  func draft(at place: DraftPlace, account: PublicKey) throws -> ThreadDraft?
+  /// All of them, the last written first.
+  func drafts(account: PublicKey) throws -> [KeptDraft]
   func removeDraft(at place: DraftPlace, account: PublicKey) throws
 }
 

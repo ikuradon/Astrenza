@@ -76,6 +76,10 @@ final class AccountWriter {
   @ObservationIgnored var keyGoes: (@MainActor () async -> Void)?
   /// What `finishTaps` waits for.
   @ObservationIgnored let taps = OpenTaps()
+  /// What was written and not posted.
+  @ObservationIgnored private(set) lazy var drafts = DraftKeeper(account: account) { [backend, account] in
+    try? backend.drafts(for: account)
+  }
   /// The time of the last event written.
   @ObservationIgnored private var lastWritten: Int64 = 0
   /// The device's other accounts, for a tap from one of them; nil for such an account itself.
@@ -242,9 +246,10 @@ final class AccountWriter {
   }
 
   /// The account is left: returns once every tap being carried out, a follow being changed and a post being published
-  /// are stored or were told. None begins any more. It waits for no relay but those a change of the follow list, the
-  /// profile or the relay list asks for the newest one, as long as `Sync.newest` does: seconds. A remote signer has
-  /// `limit` for what is left: then its connection closes, and what it has not signed ends and is told.
+  /// are stored or were told, and the last draft is written. None begins any more. It waits for no relay but those a
+  /// change of the follow list, the profile or the relay list asks for the newest one, as long as `Sync.newest` does:
+  /// seconds. A remote signer has `limit` for what is left: then its connection closes, and what it has not signed ends
+  /// and is told.
   func finishTaps(limit: Duration = .seconds(30)) async {
     let waiting = Task { [remote] in
       try? await Task.sleep(for: limit)
@@ -253,6 +258,7 @@ final class AccountWriter {
     await taps.close()
     waiting.cancel()
     await remote.close()
+    await drafts.written()
   }
 
   private func takeBack(_ ids: [EventID]) async throws(WriteProblem) {
@@ -278,8 +284,11 @@ final class AccountWriter {
     return await Task.detached { try? body(store) }.value
   }
 
-  /// Signs what `compose` builds and hands it to the sync; nil: there is nothing to write.
-  func publish(_ compose: (Int64) throws(ComposeRefusal) -> EventDraft?) async throws(WriteProblem) {
+  /// Signs what `compose` builds and hands it to the sync; nil: there is nothing to write. `willSend` hears what it was
+  /// signed as before anything has it.
+  @discardableResult func publish(
+    willSend: (EventID) async -> Void = { _ in }, _ compose: (Int64) throws(ComposeRefusal) -> EventDraft?
+  ) async throws(WriteProblem) -> Event? {
     guard signer != nil else { throw .readOnly }
     guard let sync else { throw .notReady }
     let built: EventDraft?
@@ -287,8 +296,9 @@ final class AccountWriter {
     // is deleted already.
     lastWritten = max(now(), lastWritten + 1)
     do { built = try compose(lastWritten) } catch { throw .refused(error) }
-    guard let draft = built else { return }
+    guard let draft = built else { return nil }
     let event = try await signed(draft)
+    await willSend(event.id)
     do {
       try await sync.publish(event)
     } catch PublishError.noWriteRelays {
@@ -300,6 +310,7 @@ final class AccountWriter {
     }
     // Before the store's own word of it arrives, so the button the user tapped changes at once.
     activity.apply([event])
+    return event
   }
 }
 

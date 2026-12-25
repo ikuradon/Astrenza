@@ -1,5 +1,6 @@
 import HomeTimeline
 import NostrKit
+import Pictures
 import Store
 import SwiftUI
 import TimelineSources
@@ -10,19 +11,12 @@ enum ComposerField: Hashable {
   case warning
 }
 
-/// The composer (docs/spec.md, W1, W2, W7 and W8): a sheet with the text and Post, above the text the post a reply
-/// answers, and below it the pictures, the one a quote shows and the tools. However it closes, what was not posted stays
-/// as the draft of its place.
+/// The composer (docs/spec.md, W1, W2, W7 and W8): a sheet for one post or a thread. It can go on to another draft, for
+/// which it begins anew.
 struct ComposerView: View {
   @State private var model: ComposerModel
   /// The account that writes is not the one shown: the title says which it is.
   private let isGuest: Bool
-  @State private var posting: Task<Void, Never>?
-  @FocusState private var focus: ComposerField?
-  @ScaledMetric(relativeTo: .body) private var avatar = TimelineLayoutPolicy.avatarSize
-  @Environment(\.dismiss) private var dismiss
-  @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-  @Environment(\.scenePhase) private var scenePhase
 
   init(writer: AccountWriter, place: DraftPlace, mentioning person: ComposedPerson? = nil, isGuest: Bool = false) {
     self.init(model: ComposerModel(writer: writer, place: place, mentioning: person), isGuest: isGuest)
@@ -34,16 +28,57 @@ struct ComposerView: View {
   }
 
   var body: some View {
+    ComposerPage(model: model, isGuest: isGuest) { model = ComposerModel(writer: model.writer, place: $0) }
+      .id(ObjectIdentifier(model))
+  }
+}
+
+/// The post being written: the text and Post, above the text the post a reply answers, and below it the pictures, the one
+/// a quote shows and the tools; of a thread the posts before and after it. However it closes, what was not posted stays as
+/// the draft of its place.
+private struct ComposerPage: View {
+  @Bindable var model: ComposerModel
+  let isGuest: Bool
+  let openDraft: (DraftPlace) -> Void
+  @State private var posting: Task<Void, Never>?
+  /// Pictures nobody described yet: whether to post them so.
+  @State private var isReminding = false
+  /// The picture whose description is written.
+  @State private var described: DraftPicture?
+  @State private var viewer = MediaViewerPresenter(videos: .app)
+  @State private var textView: ComposerEditor
+  @AppStorage(DescriptionReminder.key) private var reminds = false
+  @FocusState private var focus: ComposerField?
+  @ScaledMetric(relativeTo: .body) private var avatar = TimelineLayoutPolicy.avatarSize
+  @Environment(\.dismiss) private var dismiss
+  @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+  @Environment(\.verticalSizeClass) private var verticalSizeClass
+  @Environment(\.scenePhase) private var scenePhase
+
+  init(model: ComposerModel, isGuest: Bool, openDraft: @escaping (DraftPlace) -> Void) {
+    self.model = model
+    self.isGuest = isGuest
+    self.openDraft = openDraft
+    _textView = State(initialValue: ComposerEditor { [weak model] in await model?.addPictures($0) })
+  }
+
+  var body: some View {
     NavigationStack {
       VStack(alignment: .leading, spacing: 0) {
-        if case .reply = model.place, showsSubject {
+        if model.showsAnswered, showsSubject {
           subject
             .accessibilityIdentifier("composer.answered")
             .padding(.bottom, 16)
             .background(alignment: .topLeading) { PostThreadLine(above: false, below: true).padding(.top, -8) }
         }
+        ComposerNeighbour(model: model, number: model.index - 1)
         HStack(alignment: .top, spacing: 10) {
-          SheetAvatar(author: model.writer.account, profile: model.profile, size: avatar)
+          VStack(spacing: 0) {
+            SheetAvatar(author: model.writer.account, profile: model.profile, size: avatar)
+            if showsAddButton { ComposerAddPost(model: model) }
+          }
+          // The button is wider: the text would move when it comes.
+          .frame(width: avatar)
           VStack(alignment: .leading, spacing: 0) {
             if let name = answeredName {
               Text("Replying to \(name)")
@@ -56,16 +91,18 @@ struct ComposerView: View {
             editor
           }
         }
-        ComposerPictureStrip(model: model)
-        if case .quote = model.place, showsSubject {
+        ComposerPictureStrip(model: model, described: $described, look: look)
+        if model.showsQuoted, showsSubject {
           subject
             .accessibilityIdentifier("composer.quoted")
             .padding(12)
             .overlay { RoundedRectangle(cornerRadius: 12).stroke(Color.gray.opacity(0.3)) }
             .padding(.vertical, 12)
         }
+        ComposerNeighbour(model: model, number: model.index + 1)
         ComposerPictureStatus(model: model)
-        ComposerToolBar(model: model, focus: $focus)
+        ComposerSignerNote(model: model)
+        ComposerToolBar(model: model, focus: $focus, openDraft: isGuest ? nil : openDraft)
           .padding(.horizontal, -16)
       }
       .padding([.horizontal, .top], 16)
@@ -84,12 +121,21 @@ struct ComposerView: View {
       .navigationBarTitleDisplayMode(.inline)
       .toolbar { buttons }
     }
-    .interactiveDismissDisabled(model.isPosting)
-    .onAppear {
-      model.open()
-      focus = .text
+    .overlay { MediaViewerOverlay(presenter: viewer) }
+    .interactiveDismissDisabled(model.isPosting || viewer.item != nil)
+    .task { await model.open() }
+    // The text takes nothing before its draft is here.
+    .onChange(of: model.isOpen, initial: true) { _, isOpen in
+      if isOpen { focus = .text }
     }
-    .task { await model.readSurroundings() }
+    .onChange(of: viewer.item == nil) { _, isClosed in
+      if isClosed { focus = .text }
+    }
+    .task(id: focus) {
+      if focus == .text { await textView.attach() }
+    }
+    .onChange(of: model.draft.id) { textView.show(model.text) }
+    .task(id: model.subjectID) { await model.readSurroundings() }
     // While the person pauses, so that a crash loses little.
     .task(id: model.toKeep) {
       try? await Task.sleep(for: .seconds(1))
@@ -103,13 +149,32 @@ struct ComposerView: View {
       if focus == nil { focus = .text }
       AccessibilityNotification.Announcement(problem.message).post()
     }
+    .modifier(DescriptionReminder(model: model, isShown: $isReminding, described: $described, post: post))
     .onDisappear {
       model.keepDraft()
       model.pictures.close()
     }
   }
 
-  private var hasPictures: Bool { !model.pictures.items.isEmpty }
+  private func post() {
+    posting = Task {
+      await model.post()
+      if model.isPosted { dismiss() }
+    }
+  }
+
+  /// The viewer lies over the composer and not over the keyboard, which goes first.
+  private func look(at picture: DraftPicture) {
+    focus = nil
+    Task { if let item = await model.pictures.viewed(picture) { viewer.open(item) } }
+  }
+
+  private var hasPictures: Bool { model.pictures.has(model.draft.id) }
+
+  /// Under the avatar, where the next post will stand; where there is no room for it the menu has the same.
+  private var showsAddButton: Bool {
+    model.canAddPost && !dynamicTypeSize.isAccessibilitySize && verticalSizeClass != .compact
+  }
 
   /// With pictures the largest text leaves no room to write.
   private var subject: some View {
@@ -125,7 +190,7 @@ struct ComposerView: View {
   private var editor: some View {
     TextEditor(text: $model.text, selection: $model.selection)
       .focused($focus, equals: .text)
-      .disabled(model.isPosting)
+      .disabled(!model.isOpen || model.isPosting)
       .scrollContentBackground(.hidden)
       .accessibilityLabel(prompt)
       .accessibilityIdentifier("composer.text")
@@ -148,20 +213,25 @@ struct ComposerView: View {
   }
 
   private var title: Text {
+    if let sending = model.sending { return Text("Sending \(sending.number) of \(sending.count)…") }
+    let count = model.thread.posts.count
+    if count > 1 { return Text("Post \(model.index + 1) of \(count)") }
+    if model.thread.after != nil { return Text("Rest of the thread") }
     if isGuest {
       let name = NotSentSection.line(model.profile?.name ?? HomeKeyLabel.short(model.writer.account))
       return Text("Reply from \(name)")
     }
     return switch model.place {
-    case .newPost: Text("New post")
+    case .newPost, .another: Text("New post")
     case .reply: Text("Reply")
     case .quote: Text("Quote")
     }
   }
 
   private var prompt: Text {
-    switch model.place {
-    case .newPost: Text("What's new?")
+    guard model.index == 0, model.thread.after == nil else { return Text("What comes next?") }
+    return switch model.place {
+    case .newPost, .another: Text("What's new?")
     case .reply: Text("Your reply")
     case .quote: Text("Your comment")
     }
@@ -185,10 +255,7 @@ struct ComposerView: View {
     }
     ToolbarItem(placement: .confirmationAction) {
       Button {
-        posting = Task {
-          await model.post()
-          if model.isPosted { dismiss() }
-        }
+        if reminds, !model.pictures.undescribed.isEmpty { isReminding = true } else { post() }
       } label: {
         if model.isPosting { ProgressView() } else { Text("Post") }
       }
@@ -200,55 +267,7 @@ struct ComposerView: View {
   }
 
   private var answeredName: String? {
-    guard case .reply = model.place, case .post(let post) = model.subject else { return nil }
+    guard model.showsAnswered, model.thread.after == nil, case .post(let post) = model.subject else { return nil }
     return post.profile?.name ?? HomeKeyLabel.short(post.author)
-  }
-}
-
-/// The post a reply answers or a quote shows: its author and the start of its text, to be read and not tapped.
-private struct ComposerSubjectPost: View {
-  let subject: ComposerModel.Subject
-  @ScaledMetric(relativeTo: .body) private var avatar = TimelineLayoutPolicy.avatarSize
-  @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-  @Environment(\.verticalSizeClass) private var verticalSizeClass
-
-  /// Fewer where they would leave no room to write: with a large text, and on a phone held sideways.
-  private var lines: Int {
-    if verticalSizeClass == .compact { return 1 }
-    return dynamicTypeSize.isAccessibilitySize ? 2 : 5
-  }
-
-  var body: some View {
-    Group {
-      switch subject {
-      case .loading: PostMissingRow(missing: .loading)
-      case .missing: PostMissingRow(missing: .notFound)
-      case .post(let post):
-        HStack(alignment: .top, spacing: 10) {
-          // Read once: a profile that is not stored does not come.
-          SheetAvatar(
-            author: post.author, profile: post.profile ?? HomeProfile(name: nil, picture: nil), size: avatar)
-          VStack(alignment: .leading, spacing: 4) {
-            HomeNameLine(
-              author: post.author, profile: post.profile, picturesReady: 0, createdAt: post.createdAt)
-            text(of: post).lineLimit(lines)
-          }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-      }
-    }
-    // The links in its text would take a tap.
-    .allowsHitTesting(false)
-    .accessibilityElement(children: .combine)
-  }
-
-  private func text(of post: HomePost) -> Text {
-    if let warning = post.contentWarning {
-      return Text(warning.isEmpty ? "Content warning" : "Content warning: \(warning)").foregroundStyle(.secondary)
-    }
-    if post.runs.isEmpty { return Text("A post without text").foregroundStyle(.secondary) }
-    return HomeRichText.text(post.runs, names: post.mentionNames, style: .body, size: dynamicTypeSize) {
-      ResolverDisplay.shared.image($0, .emoji)
-    }
   }
 }

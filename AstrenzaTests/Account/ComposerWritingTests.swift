@@ -139,7 +139,7 @@ struct ComposerWritingTests {
 
   @Test func namesAndTheWarningAreKeptAndPosted() async throws {
     let writer = try await writer()
-    let model = composer.open(.newPost, writer)
+    let model = await composer.open(.newPost, writer)
     model.text = "@"
     model.pick(Self.person(Self.hanako))
     model.text += "と@"
@@ -148,7 +148,7 @@ struct ComposerWritingTests {
     model.warning = "話の終わり"
     model.keepDraft()
 
-    let again = composer.open(.newPost, writer)
+    let again = await composer.open(.newPost, writer)
     #expect(again.draft == model.draft && again.isCovered && again.warning == "話の終わり")
     #expect(again.draft.mentioned == [Self.hanako.publicKey, Self.namesake.publicKey])
     await again.post()
@@ -156,19 +156,19 @@ struct ComposerWritingTests {
     #expect(post.tags(named: "p").compactMap(\.value) == again.draft.mentioned.map(\.hex))
     #expect(!post.content.contains("ハナコ") && post.content.contains("nostr:nprofile1"))
     #expect(post.contentWarning?.reason == "話の終わり")
-    #expect(composer.open(.newPost, writer).draft == PostDraft())
+    #expect(await composer.open(.newPost, writer).draft == PostDraft())
   }
 
   /// Without its warning a picture that is still a draft would go out uncovered.
   @Test func aCoveredPictureStaysCovered() async throws {
     let writer = try await writer()
-    let model = composer.open(.newPost, writer)
+    let model = await composer.open(.newPost, writer)
     model.isCovered = true
     model.keepDraft()
-    #expect(!composer.open(.newPost, writer).isCovered, "nothing was written")
+    #expect(await !composer.open(.newPost, writer).isCovered, "nothing was written")
     await model.addPictures(ComposerPicturesTests.picks(1))
     model.keepDraft()
-    let again = composer.open(.newPost, writer)
+    let again = await composer.open(.newPost, writer)
     #expect(again.pictures.items.count == 1 && again.isCovered)
   }
 
@@ -178,12 +178,12 @@ struct ComposerWritingTests {
     writer.saveDraft("half a thought", at: .newPost)
     let person = ComposedPerson(key: Self.hanako.publicKey, name: "ハナコ")
     let model = ComposerModel(writer: writer, place: .newPost, mentioning: person)
-    model.open()
+    await model.open()
     #expect(model.text == "half a thought @ハナコ ")
     model.keepDraft()
-    #expect(writer.draft(at: .newPost) == "half a thought")
+    #expect(await writer.draft(at: .newPost) == "half a thought")
     model.text += "hi"
     model.keepDraft()
-    #expect(writer.draft(at: .newPost).mentioned == [Self.hanako.publicKey])
+    #expect(await writer.draft(at: .newPost).posts[0].mentioned == [Self.hanako.publicKey])
   }
 }

@@ -36,6 +36,24 @@
           }
         }
       }
+    },
+    "NSCameraUsageDescription" : {
+      "comment" : "Why the app wants to use the camera",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Astrenza takes photos for your posts only when you tap the camera."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "投稿に載せる写真を撮るときだけカメラを使います。"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

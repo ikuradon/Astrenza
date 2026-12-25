@@ -59,7 +59,7 @@ struct OtherAccountsTests {
     let reply = try #require(model.guestReply)
     backend.base.timelineStore = RecordingStore([])
     let composer = ComposerModel(writer: reply.guest.writer, place: reply.place)
-    composer.open()
+    await composer.open()
     await composer.readSurroundings()
     guard case .post(let answered) = composer.subject else {
       Issue.record("the composer does not show the post")

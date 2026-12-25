@@ -32,9 +32,9 @@ struct ComposerPicturesTests {
     return writer
   }
 
-  func open(_ writer: AccountWriter, _ place: DraftPlace = .newPost) -> ComposerModel {
+  func open(_ writer: AccountWriter, _ place: DraftPlace = .newPost) async -> ComposerModel {
     let model = ComposerModel(writer: writer, place: place)
-    model.open()
+    await model.open()
     return model
   }
 
@@ -47,7 +47,7 @@ struct ComposerPicturesTests {
 
   @Test func picturesAreUploadedOnlyWhenPostedAndNamedInThePost() async throws {
     let writer = try await writer()
-    let model = open(writer, .reply(to: Self.post.id))
+    let model = await open(writer, .reply(to: Self.post.id))
     await model.addPictures(Self.picks(1, 2))
     let pictures = model.pictures.items
     #expect(pictures.count == 2 && model.canPost, "pictures alone are a post")
@@ -69,13 +69,13 @@ struct ComposerPicturesTests {
     #expect(post.mediaAttachments.first?.dimensions == .init(width: 1600, height: 1200))
     // Nothing of it is left for the next one.
     #expect(try writer.pictures().files.places().isEmpty)
-    #expect(open(writer, .reply(to: Self.post.id)).pictures.items.isEmpty)
+    #expect(await open(writer, .reply(to: Self.post.id)).pictures.items.isEmpty)
   }
 
   /// The draft survives the failure and the composer; what the server has is not sent again.
   @Test func postAgainUploadsOnlyWhatIsMissing() async throws {
     let writer = try await writer()
-    let model = open(writer)
+    let model = await open(writer)
     model.text = "look"
     await model.addPictures(Self.picks(1, 2, 3))
     server.refuse(2, with: .status(413))
@@ -86,7 +86,7 @@ struct ComposerPicturesTests {
     model.keepDraft()
     model.pictures.close()
 
-    let again = open(writer)
+    let again = await open(writer)
     #expect(again.text == "look" && again.pictures.items == model.pictures.items)
     // The post itself fails, which nobody could know before: by then every picture is on the server.
     await sync.failPublishing(with: .storeFailed("full"))
@@ -102,7 +102,7 @@ struct ComposerPicturesTests {
 
   /// Without a relay to post to no picture goes to a server.
   @Test func anAccountWithoutRelaysUploadsNothing() async throws {
-    let model = open(try await writer())
+    let model = await open(try await writer())
     await model.addPictures(Self.picks(1))
     await sync.setWriteRelays([])
     await model.post()
@@ -111,7 +111,7 @@ struct ComposerPicturesTests {
 
   /// A server could say a picture is at the address of somebody's avatar, which every list would then draw as this one.
   @Test func aFileIsNotKeptUnderAnAddressThatDoesNotNameIt() async throws {
-    let model = open(try await writer())
+    let model = await open(try await writer())
     await model.addPictures(Self.picks(1))
     server.setAddress("https://avatars.example.com/somebody.jpg")
     await model.post()
@@ -119,7 +119,7 @@ struct ComposerPicturesTests {
   }
 
   @Test func aSlowUploadCanBeStoppedAndPostsNothing() async throws {
-    let model = open(try await writer())
+    let model = await open(try await writer())
     await model.addPictures(Self.picks(1))
     server.setSilent(true)
     let posting = Task { await model.post() }
@@ -137,7 +137,7 @@ struct ComposerPicturesTests {
   /// Neither on this device nor on the relays: the user is asked, and nothing is sent anywhere.
   @Test func withoutAServerTheUserIsAskedOnce() async throws {
     let writer = try await writer(naming: nil)
-    let model = open(writer)
+    let model = await open(writer)
     await model.addPictures(Self.picks(1))
     await model.post()
     #expect(model.pictures.isAskingForServer && !model.isPosted && model.problem == nil && server.asked == 0)
@@ -158,7 +158,7 @@ struct ComposerPicturesTests {
     // The other one sent a list that names no server the app can use.
     let cut = QueryPartialReason.stopped(two, .stalled(.pageBudget))
     await sync.setOtherAnswers([.init(end: .partial(dead)), .init(end: .partial([dead[0], cut]))])
-    let model = open(try await writer(naming: nil))
+    let model = await open(try await writer(naming: nil))
     await model.addPictures(Self.picks(1))
     await model.post()
     #expect(
@@ -176,7 +176,7 @@ struct ComposerPicturesTests {
     let list = Self.signer.sign(
       createdAt: 10, kind: PictureServer.listKind, tags: [["server", "https://listed.example.com"]], content: "")
     let writer = try await writer()
-    let model = open(writer)
+    let model = await open(writer)
     let store = RecordingStore([])
     backend.timelineStore = store
     await sync.setAnswerStore(store)
@@ -201,37 +201,37 @@ struct ComposerPicturesTests {
   /// A key in a description neither leaves the device nor stays on it.
   @Test func aRefusedPostUploadsNothing() async throws {
     let writer = try await writer()
-    let model = open(writer)
+    let model = await open(writer)
     await model.addPictures(Self.picks(1))
     let picture = try #require(model.pictures.items.first)
     model.pictures.describe(picture, "my key: \(FixtureData.writerNsec)")
     await model.post()
     #expect(model.problem == .refused(.containsPrivateKey))
     #expect(server.asked == 0 && !model.isPosted)
-    #expect(open(writer).pictures.items.map(\.alt) == ["my key: "])
+    #expect(await open(writer).pictures.items.map(\.alt) == ["my key: "])
   }
 
   @Test func aPictureThatCannotBeReadLeavesTheOthersAlone() async throws {
     let writer = try await writer()
-    let model = open(writer)
+    let model = await open(writer)
     let unreadable: ComposerPictures.Pick = { .failure(.tooLarge) }
     await model.addPictures(Self.picks(1) + [unreadable] + Self.picks(2, 1))
     #expect(model.problem == .picture(.tooLarge))
     #expect(model.pictures.items.count == 2, "the same picture twice is one")
-    #expect(model.pictures.room == 2 && model.canPost)
+    #expect(model.pictures.room(in: "") == 2 && model.canPost)
     let first = try #require(model.pictures.items.first)
     model.pictures.remove(first)
-    #expect(open(writer).pictures.items == model.pictures.items)
+    #expect(await open(writer).pictures.items == model.pictures.items)
     #expect(throws: (any Error).self) { try writer.pictures().files.file(of: first, at: .newPost) }
   }
 
   /// One account's drafts and server never show in another's composer.
   @Test func anotherAccountSeesNoneOfIt() async throws {
-    let model = open(try await writer())
+    let model = await open(try await writer())
     await model.addPictures(Self.picks(1))
     let other = AccountWriter(
       account: Self.post.pubkey, activity: OwnActivityModel(account: Self.post.pubkey), backend: backend)
-    #expect(open(other).pictures.items.isEmpty)
+    #expect(await open(other).pictures.items.isEmpty)
     #expect(await other.pictureServer() == nil)
   }
 }

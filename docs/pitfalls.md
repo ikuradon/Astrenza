@@ -180,10 +180,11 @@ Every change that moves rows goes through the container's batches. The rules (de
   own menu. A third is the full-screen viewer (`Account/ViewerStage.swift`, `ZoomedPicture.swift` and
   `ViewerAltText.swift`, decision 0009): its scroll views, taps and drag lie over the tabs, with no list in them.
   The last is the composer, a sheet without a list: its strip of suggestions scrolls sideways
-  (`Account/ComposerTools.swift`), and it changes its text through the text view (`Account/ComposerTextEdit.swift`,
-  decision 0013). `scripts/tests/test_gesture_sources.py` fails on any other use (the app and `TimelineSources`). A
-  media box opens the full-screen viewer through a plain `Button`; the viewer is an overlay above the tabs, not a cover,
-  so the list stays mounted and opening or closing it sends nothing to the source.
+  (`Account/ComposerTools.swift`), its pictures are moved with SwiftUI's `reorderContainer`, and it changes its text and
+  takes pasted pictures through the text view (`Account/ComposerTextEdit.swift`, decisions 0013 and 0014).
+  `scripts/tests/test_gesture_sources.py` fails on any other use (the app and `TimelineSources`). A media box opens the
+  full-screen viewer through a plain `Button`; the viewer is an overlay above the tabs, not a cover, so the list stays
+  mounted and opening or closing it sends nothing to the source.
   AVKit's player is such a cover: its controls always have a button that presents one (decision 0009).
   UIKit scrolls a covered list to its top all the same at a tap on the status bar, which `CoveredLists` prevents.
 - **A view that goes with a row but is none** (a profile's banner and avatar, `ProfileTop`) is placed when the collection

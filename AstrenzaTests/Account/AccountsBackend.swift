@@ -44,6 +44,7 @@ actor ListedSync: AccountSync {
   }
 
   func publish(_ event: NostrKit.Event) async { await backend.publishes(event) }
+  func writeRelays() -> [RelayURL] { [FakeSync.pageRelay] }
 
   func cleanUp(_ policy: @escaping @Sendable () async -> RetentionPolicy?) async -> RetentionReport? {
     guard let policy = await policy() else { return nil }

@@ -149,14 +149,14 @@ struct RemoteSignerAccountTests {
     let writer = try await writer()
     signer.answers { _ in .nothing }
     let model = ComposerModel(writer: writer, place: .newPost)
-    model.open()
+    await model.open()
     model.text = "still here"
     let posting = Task { await model.post() }
     await eventually { writer.remote.isWaiting }
     posting.cancel()
     await posting.value
     #expect(!writer.remote.isWaiting && !model.isPosted)
-    #expect(writer.draft(at: .newPost) == "still here")
+    #expect(await writer.draft(at: .newPost) == "still here")
     #expect(await sync.published.isEmpty)
   }
 
