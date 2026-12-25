@@ -60,13 +60,20 @@ extension EndSpaceTests {
       "placed past the end: \(sim.state())", sourceLocation: sourceLocation)
   }
 
+  /// Whether the tall post, being read at the end of its list, gets to `offset` by scrolling back up.
+  static func canPlace(_ setUp: ClosingSetUp, at offset: CGFloat) -> Bool {
+    setUp.sim.controller.currentReference().map { $0.id == setUp.tall && $0.offset < offset } ?? false
+  }
+
   /// Places the tall post where the rows `left` would end at the ruler at its top, by their heights in the live layout
   /// (UIKit keeps the offset on the pixel grid), and whether they then end below the ruler by the float noise of content
-  /// coordinates: not visible, and the side a comparison with zero gets wrong.
+  /// coordinates: not visible, and the side a comparison with zero gets wrong. A list whose end keeps the tall post
+  /// lower than that is not placed: it would have to be pulled past its end.
   static func placeAtTheBoundary(_ setUp: ClosingSetUp, left: [TimelineRowID]) -> Bool {
     let heights = left.compactMap { height($0, in: setUp.sim) }
     guard heights.count == left.count else { return false }
     let total = heights.reduce(CGFloat(0), +)
+    guard canPlace(setUp, at: -total) else { return false }
     place(setUp, at: -total)
     guard let anchor = setUp.sim.controller.currentReference(), anchor.id == setUp.tall else { return false }
     let end = anchor.offset + total
@@ -120,7 +127,7 @@ extension EndSpaceTests {
   @Test(arguments: ClosingList.allCases)
   func atTheBoundaryWithAPostLeftThePostAboveTakesTheRuler(shape: ClosingList) throws {
     let setUp = try endSetUp(
-      postsAbove: true, mutant: nil, fits: { $0 + 2 * $1 < -16 },
+      postsAbove: true, mutant: nil, fits: { $0 + $1 < -8 },
       placed: { Self.placeAtTheBoundary($0, left: Array($0.source.rowIDs.suffix(2))) },
       make: { closingSource(shape, events: $0) })
     let (source, sim) = (setUp.source, setUp.sim)
@@ -137,7 +144,7 @@ extension EndSpaceTests {
   /// ruler at the removed post's top, below it by float noise, takes the ruler.
   @Test func atTheBoundaryWithNoRowLeftThePostAboveTakesTheRuler() throws {
     let setUp = try endSetUp(
-      postsAbove: true, mutant: nil, fits: { offset, _ in offset < -80 },
+      postsAbove: true, mutant: nil, fits: { offset, _ in offset < 0 },
       placed: { setUp in
         let above = setUp.source.index(of: setUp.tall).map { setUp.source.rowIDs[$0 - 1] }
         return Self.placeAtTheBoundary(setUp, left: above.map { [$0] } ?? [])

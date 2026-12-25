@@ -35,7 +35,7 @@ extension EndSpaceTests {
     var tall: TimelineRowID { HomeTimelineSource.rowID(removed[0].id) }
   }
 
-  /// A list of `shape`: thirty posts and a 72 pt post above the tall one (`postsAbove`), the tall post, as many short
+  /// A list of `shape`: thirty posts and a short post above the tall one (`postsAbove`), the tall post, as many short
   /// posts below it as put it where `fits` wants it, read at the end, then the closing row. Fails when no count fits.
   func closingSetUp(
     _ shape: ClosingList, postsAbove: Bool, mutant: CollectionTimelineMutant?,
@@ -114,10 +114,10 @@ extension EndSpaceTests {
     sim.step(userAction: true) { source.showWaitingChanges() }
   }
 
-  /// The tall post being read, 72 pt or more above the ruler, and the posts below it are deleted: the closing row would
-  /// end above the ruler at the removed post's top, so the post above takes the ruler and the closing row follows it, in
-  /// the same update. The `closingRowAboveScreen` mutant leaves the closing row at the removed post's top: no row is on
-  /// screen.
+  /// The tall post being read, further above the ruler than the closing row is high, and the posts below it are deleted:
+  /// the closing row would end above the ruler at the removed post's top, so the post above takes the ruler and the
+  /// closing row follows it, in the same update. The `closingRowAboveScreen` mutant leaves the closing row at the
+  /// removed post's top: no row is on screen.
   @Test(arguments: ClosingList.allCases, [nil, CollectionTimelineMutant.closingRowAboveScreen])
   func removingThePostsAtTheEndKeepsThePostAboveOnScreen(
     shape: ClosingList, mutant: CollectionTimelineMutant?
