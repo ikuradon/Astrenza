@@ -17,6 +17,9 @@ import TimelineSpikeKit
 /// newest posts show once their query ended, and at a pull. Only the list shown applies its changes, once per display
 /// frame, while the screen is on screen; the other waits, and shows with the header where it was in the list left.
 ///
+/// The author's lists are asked for before the store is read. A stored header is held back for the answer, for
+/// `Times.header` at most, so that it does not change before the reader's eyes; one with nothing stored shows at once.
+///
 /// A hashtag's list (docs/spec.md, "Search and hashtags") is the same with one list, no header, and no author whose
 /// profile and relays would be asked for: its posts come from the account's own read relays.
 @MainActor @Observable
@@ -26,9 +29,13 @@ final class ProfileTimelineModel {
   /// `nil` until the run built them; a hashtag has one list, `posts`.
   private(set) var posts: HomeTimelineSource?
   private(set) var replies: HomeTimelineSource?
+  /// The author's lists were answered, or waited for as long as they may be.
+  private var isSettled = false
+  /// The lists wait for that: a stored profile stands in the header.
+  @ObservationIgnored private var holdsHeader = false
   /// Set when the store could not be read: the list shows what it has, and the screen says so.
   var problem: String?
-  @ObservationIgnored private let session: AccountSession
+  @ObservationIgnored let session: AccountSession
   @ObservationIgnored private let mutant: HomeTimelineMutant?
   @ObservationIgnored private var visible = false
   @ObservationIgnored var feed: ProfileFeed?
@@ -70,6 +77,15 @@ final class ProfileTimelineModel {
   /// Pushes the other pinned posts on the stack this profile is on (`AccountTabsModel`).
   @ObservationIgnored var openPins: () -> Void = {}
 
+  enum Times {
+    /// How long a stored header is held back for the newest profile, from the tap on. The screen slides in meanwhile.
+    static let header = Duration.milliseconds(300)
+    /// When the planet says that something is on its way: before, it would only flash.
+    static let planet = Duration.milliseconds(600)
+    /// How long what comes later takes to fade in, in seconds.
+    static let fade = 0.2
+  }
+
   static let readProblem = String(localized: "The posts could not be read from this device's store.")
 
   init(session: AccountSession, subject: PostListSubject, mutant: HomeTimelineMutant? = nil) {
@@ -88,8 +104,11 @@ final class ProfileTimelineModel {
     if case .author(let author) = subject { author } else { nil }
   }
 
-  /// The list shown.
-  var shown: HomeTimelineSource? { tab == .posts ? posts : replies }
+  /// The list shown; `nil` before it is made, and while its header is held back.
+  var shown: HomeTimelineSource? {
+    guard isSettled || !holdsHeader else { return nil }
+    return tab == .posts ? posts : replies
+  }
   var lists: [HomeTimelineSource] { [posts, replies].compactMap(\.self) }
 
   /// The header's profile and follow count, the author's relay list and their pinned posts: one page, no coverage (a
@@ -105,14 +124,15 @@ final class ProfileTimelineModel {
     (coverage, newestAnswered, newestRunning, newestAgain) = (ProfileCoverage(mutant: mutant), false, false, false)
     (olderRunning, olderUntil, complete, failure, writeRelays) = (false, nil, false, nil, [])
     (storedBelow, holesToLoad, holeRunning) = (nil, [], false)
-    let inputs: ProfileTimelineInputs
-    do {
-      guard let read = try await session.profileInputs() else { return }
-      inputs = read
-    } catch {
-      problem = Self.readProblem
-      return
+    (isSettled, holdsHeader) = (false, false)
+    let limit = Task { await holdHeader() }
+    defer { limit.cancel() }
+    guard let inputs = await inputs() else { return }
+    // Beside the reading: with a quick relay the newest profile is there before the header shows.
+    let question = author.map { author in
+      Task.immediate { await ended(Self.listsSpec(author), on: inputs.sync) }
     }
+    defer { question?.cancel() }
     let rules = session.mutes.rules
     let feed = ProfileFeed(store: inputs.store, subject: subject, mutes: rules, spam: await spamRules())
     let (header, page) = await readStored(feed, sync: inputs.sync)
@@ -121,6 +141,7 @@ final class ProfileTimelineModel {
     let made = (author == nil ? [.posts] : ProfileListTab.allCases).map {
       makeList($0, header: header, page: page, feed: feed, mutes: rules)
     }
+    holdsHeader = header?.profile != nil
     (posts, replies, self.feed, sync) = (made[0], made.dropFirst().first, feed, inputs.sync)
     if let pins { posts?.setPins(pins) }
     // They may have changed during the reads.
@@ -136,7 +157,7 @@ final class ProfileTimelineModel {
       resolved?.end()
     }
     let newest = Task { if began { await self.finishNewest() } }
-    let lookup = Task { await self.runLists() }
+    let lookup = Task { await self.runLists(question) }
     let retry = Task { await self.retryNewest(after: inputs.sync) }
     defer {
       newest.cancel()
@@ -146,6 +167,28 @@ final class ProfileTimelineModel {
     for await batch in inputs.events where !batch.isEmpty { await show(batch) }
     // Its own lists only: a run started again (a new sync) may have built the next ones before this one ended.
     for list in made { list.stop() }
+  }
+
+  /// The session's, once it has one; `nil` when it ended, or its store cannot be read.
+  private func inputs() async -> ProfileTimelineInputs? {
+    do {
+      return try await session.profileInputs()
+    } catch {
+      problem = Self.readProblem
+      return nil
+    }
+  }
+
+  private func holdHeader() async {
+    await session.pullHost.wait(Times.header)
+    if !Task.isCancelled { settle() }
+  }
+
+  /// The header shows from now on, whatever comes later.
+  func settle() {
+    guard !isSettled else { return }
+    isSettled = true
+    if holdsHeader, visible { shown?.start() }
   }
 
   /// A batch the store inserted: the subject's posts the coverage shows (`ProfileCoverage.shows`) or an older query
@@ -190,6 +233,7 @@ final class ProfileTimelineModel {
     if let author {
       let stored = (try? await feed.lists()) ?? []
       _ = header?.ingest(stored)
+      header?.isAwaited = true
       writeRelays = QueryPlanner.writeRelays(of: author, lists: stored)
     }
     _ = coverage.take(await sync.queryCoverage(subject.spec(), leavingOut: []))

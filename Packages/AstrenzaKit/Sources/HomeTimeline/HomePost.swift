@@ -38,6 +38,9 @@ public struct HomeProfile: Hashable, Sendable {
   /// The kind 0's custom emoji (NIP-30) that the name draws, by shortcode (`HomeEmojiText.drawn`): an event can tag
   /// thousands, and every picture that becomes ready is matched against them.
   public let emoji: [String: String]
+  /// The pictures of the profile this one took the place of: each stands until the new one is there.
+  public private(set) var formerPicture: String?
+  public private(set) var formerBanner: String?
 
   public init(
     name: String?, picture: String?, banner: String? = nil, nip05: NIP05Address? = nil, emoji: [String: String] = [:],
@@ -52,6 +55,15 @@ public struct HomeProfile: Hashable, Sendable {
     self.nip05 = nip05
     self.takesZaps = takesZaps
     self.emoji = HomeEmojiText.drawn(in: name ?? "", emoji: emoji)
+  }
+
+  /// This profile in the place of `older`.
+  func following(_ older: HomeProfile?) -> HomeProfile {
+    guard let older else { return self }
+    var profile = self
+    profile.formerPicture = older.picture == picture ? older.formerPicture : older.picture
+    profile.formerBanner = older.banner == banner ? older.formerBanner : older.banner
+    return profile
   }
 
   /// A name as a line shows it: cut to the display name's cap, `nil` when nothing is left.

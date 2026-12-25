@@ -69,6 +69,15 @@ extension HomeTimelineSource {
     profile = state
   }
 
+  /// The relays answered what the header waited for, or nobody did: what is stored by now, and nothing more comes.
+  public func headerAnswered(_ stored: [Event]) {
+    updateHeader { header in
+      let wasAwaited = header.isAwaited
+      header.isAwaited = false
+      return header.ingest(stored) || wasAwaited
+    }
+  }
+
   /// The bio opens or closes in the next tick that holds no structure (a tap ends a momentum).
   public func setBioOpen(_ open: Bool) {
     guard var state = profile, let row = state.row, (row.openedBio != nil) != open || state.bioRequest != nil else {

@@ -24,7 +24,7 @@ struct ProfileView: View {
         CollectionTimelineList(source: source)
           .id(ObjectIdentifier(source))
       } else {
-        LoadingPlanet()
+        LatePlanet()
       }
     }
     .composesOverList(problem: model.problem, identifier: "profile")
@@ -82,6 +82,22 @@ struct ProfileView: View {
       ) { writer.mutes.tapped(author, name: model.shownName(of: author)) }
     }
     .accessibilityIdentifier("profile.menu")
+  }
+}
+
+/// The planet, once it is worth it: most profiles show before.
+private struct LatePlanet: View {
+  @State private var isLate = false
+
+  var body: some View {
+    ZStack {
+      Color.clear
+      if isLate { LoadingPlanet() }
+    }
+    .task {
+      try? await Task.sleep(for: ProfileTimelineModel.Times.planet)
+      isLate = !Task.isCancelled
+    }
   }
 }
 

@@ -48,7 +48,8 @@ import TimelineSources
   /// In `account-videos` they have videos (`FixtureVideos`), in `account-videos-mobile` on mobile data and with the
   /// picture beside one not loaded.
   /// In `account-viewer` they are for the full-screen viewer (`FixtureTimeline.viewed`), in `account-banners` and
-  /// `account-banners-mobile` by people with banners (`FixtureTimeline.bannered`).
+  /// `account-banners-mobile` by people with banners (`FixtureTimeline.bannered`), in `account-newer-profiles` by people
+  /// whose newest profile only a slow relay has (`FixtureTimeline.olderProfiles`).
   /// The first of its relays searches; in `account-no-search` none does.
   /// The reading position is kept in memory, or with `-AstrenzaFixturePositions fresh` (a new file) or `kept` (the file
   /// of the launch before) in the account store's tables in a file, as the app keeps it: a relaunch restores it.
@@ -202,6 +203,10 @@ import TimelineSources
         FixturePictures.awaitsPictures()
         if !isOnMobileData { FixtureTimeline.keepBanners() }
       }
+      if mode == "account-newer-profiles" {
+        store(for: FixtureData.account).add(FixtureTimeline.olderProfiles)
+        FixtureTimeline.keepOldAndNewPictures()
+      }
     }
 
     private func uses(_ media: FixtureMediaMode) {
@@ -325,8 +330,11 @@ import TimelineSources
 
     func discardUnconfirmed(_ account: PublicKey) {}
 
-    /// What a list says after a pull stays eight times as long: a UI test looks for it only seconds after its pull.
-    let pullWait: @Sendable (Duration) async -> Void = { await PullHost.sleep($0 * 8) }
+    /// What a list says after a pull stays eight times as long: a UI test looks for it only seconds after its pull. A
+    /// profile's header is held back for as long as anywhere.
+    let pullWait: @Sendable (Duration) async -> Void = {
+      await PullHost.sleep($0 == ProfileTimelineModel.Times.header ? $0 : $0 * 8)
+    }
 
     func networkPaths() -> AsyncStream<NetworkPathStatus> {
       let path = NetworkPathStatus(

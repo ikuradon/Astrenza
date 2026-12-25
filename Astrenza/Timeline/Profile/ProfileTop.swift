@@ -192,7 +192,7 @@ private struct ProfileAvatarCircle: View {
       let header = shown.header
       HomeAvatarCircle(
         author: header.author, profile: header.profile, picturesReady: header.picturesReady, size: side,
-        waiting: !header.waitingForTap.isEmpty)
+        waiting: !header.waitingForTap.isEmpty, fades: true)
     }
   }
 }

@@ -590,7 +590,7 @@ Also adopted for the timeline: resolves (profiles, quotes, emoji), not only meas
     closes the list.
   - **The scan row.** Between the top stretch and the lower one, one fixed-height row (the gap row's height) says "Show N more posts": N is the span's stored posts that their authors did not delete, counted with a cap ("Show 999+ more posts" past 999), and read again after every change to the span. A tap loads 100 of them from the end the row's place names (see "Gap load", "Which end"); it shows "Loading posts…", disabled, while the read runs, and a reason line, tappable again, when the store cannot be read. When nothing is left between the stretches, they merge and the row leaves in the batch of the last load (or, after a recount of 0, like a late removal). An older-end load also moves a gap row clipped right above the row into its posts when it reaches that gap's oldest end (see "Gaps"). An upper-half tap that nothing follows until its posts apply keeps the row right below the scan row in place (the upper-half exception, "Gap load", "Anchoring"). The scan row is not one of the sync's gaps either: its posts are stored and covered.
 - **Deletions.** A kind 5 removes a post only when the post's author wrote it (the store's same-author rule), and only a deletion the store accepted counts. A shown post is removed under R11. A deletion of a post inside a waiting late insert ends that insert, and one inside a held top insert leaves the post out. A deletion stored before its post keeps the post out when the post arrives. The same rule covers a reposted note: the repost shows its placeholder with "Deleted note", whether the deletion comes before or after the note or the repost; a deletion after the note showed is a declared height change of the repost's row ("Reposts"). Known limit: the home sync fetches kind 5 only from the home authors, so the deletion of a reposted note whose author is not followed is seen only once it is stored some other way (a by-id read fetches it when the repost names the author, see "Resolvers").
-- **Profiles and reposts.** A post shows the stored kind 0 of its author at materialization, else a same-height placeholder (the short key). A newer kind 0 is a content-only resolve: it changes text, not height. A repost shows its stored target, never the event embedded in its content, and the target's arrival is a declared height change of the repost's row ("Reposts"). A target read from the store for a repost is context: it shows only under the repost's strip and never becomes a row of its own, also when its author is a home author (shown as a row, a target far older than the window would sit out of place and move the older bound). A home author's note becomes a row only when the store inserts it, in a batch. Known limit: such a note that the store inserts later some other way (a by-id read, see "Resolvers") arrives in a batch and becomes a row like any other post. A target with a content warning shows its cover under the strip, as the note's own row does.
+- **Profiles and reposts.** A post shows the stored kind 0 of its author at materialization, else a same-height placeholder (the short key). A newer kind 0 is a content-only resolve: it changes text, not height, and the names it would change inside texts, which could wrap them again, stay as the list first learned them. A repost shows its stored target, never the event embedded in its content, and the target's arrival is a declared height change of the repost's row ("Reposts"). A target read from the store for a repost is context: it shows only under the repost's strip and never becomes a row of its own, also when its author is a home author (shown as a row, a target far older than the window would sit out of place and move the older bound). A home author's note becomes a row only when the store inserts it, in a batch. Known limit: such a note that the store inserts later some other way (a by-id read, see "Resolvers") arrives in a batch and becomes a row like any other post. A target with a content warning shows its cover under the strip, as the note's own row does.
 - **Store read.** The store applies no deletion and never feeds a stored event again, so the first page and every later batch read their context alongside: the stored notes their reposts show, every stored kind 5 naming one of their posts or targets (by `#e`, whatever its time), and the stored profiles of their authors and the targets' authors not known yet. The first page walks the time index (`timelineEvents(matching:)`, `INDEXED BY event_by_time`) and stops at the limit. Measured with 300 authors, kinds 1 and 6, LIMIT 100:
 
   | Store contents | Author index with a sort (`events(matching:)`) | Time-index walk, decoding included |
@@ -2295,7 +2295,11 @@ row opens a thread.
   with an emoji is taller than a line of text, so the kind 0 arriving changed the height); one 22 pt line with "more"
   (shown only when the bio needs more than four lines) and the follow count; the 40 pt tab bar. The kind 0, the check of
   the address, the follow count (the `p` tags of the newest kind 3), the avatar and the banner are content-only resolves
-  of the header row. What can still change its height: a Dynamic Type or width change, and the bio's "more" and "less",
+  of the header row. Each part fades in by itself in its box (`Later`: a value and an opacity transition, so the parts
+  whose value stays are not touched). While the lists query runs (`ProfileHeader.isAwaited`), the boxes of what is not
+  stored are grey. A newer kind 0 that names other pictures keeps the addresses of those before
+  (`HomeProfile.following(_:)`), in the rows too, and they are drawn from the cache for as long as the newer ones may
+  still come (`ResolverDisplay.formerImage`). What can still change its height: a Dynamic Type or width change, and the bio's "more" and "less",
   which the user starts. The bio is untrusted and has no bound but a relay's message size, and the header lays it out at
   every draw (to know whether "more" shows) and in full when open, so it is cut at its first 4,000 Unicode scalars
   (scalars, not characters: one character can hold any number of combining marks), like the other caps on what an event
@@ -2347,7 +2351,7 @@ row opens a thread.
   post and is not held (as Home's append). There is no row cap.
 - **The author's posts come from the query layer (`ProfileTimelineModel`, `ProfileCoverage`).** Two queries
   ("Query layer"): the posts, `{authors: [A], kinds: [1, 5, 6]}` from 0 up (deletions ride along as in Home's notes
-  class), and the lists, `{authors: [A], kinds: [0, 3, 10002]}`, one page per relay, which records no coverage (a
+  class), and the lists, `{authors: [A], kinds: [0, 3, 10001, 10002]}`, one page per relay, which records no coverage (a
   lookup: the header's profile and follow count and the author's relay list). The planner picks the relays (the write
   relays of A's stored relay list, then the old relay map in kind 3, then the relays the home plan reads A from, then
   the account's read relays; never an index relay), and query sessions follow the session rules ("Sessions"). The
@@ -2391,7 +2395,11 @@ row opens a thread.
     query's end: no network path, "No connection" (whatever it brought, since it asked nothing); else, when the coverage
     grew, none; no relay to ask, "No relay to ask"; every relay stopped or paused, "No relay answered". A failed query
     proved nothing and moves S nowhere.
-  - *When.* Both queries start when the profile opens. Until a newest query ended without a failure, the end row's
+  - *When.* The lists query starts when the profile opens, before the store is read, and the posts query once the lists
+    are made. When a profile is stored, the lists are made but not shown (`ProfileTimelineModel.shown`) until the lists
+    query's end was handled or `Times.header` (300 ms) passed since the opening, whichever is first; no other wait
+    counts. The end reads the header from the store again (`headerAnswered(_:)`), since the store's batch with the newer
+    kind 0 may arrive after it. A list that is not shown applies nothing, so the first frame has all that came. Until a newest query ended without a failure, the end row's
     tap asks the newest again (it alone brings newer posts), and so do discovery finishing (no relay to ask before)
     and the network path coming back; after that the end asks the posts below the oldest shown, or below S when that is
     newer, also while the newest query runs, and goes on by itself when the path comes back. When the lists query ended

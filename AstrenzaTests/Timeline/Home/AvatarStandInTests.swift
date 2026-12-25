@@ -1,4 +1,4 @@
-import HomeTimeline
+import HTTPFetch
 import NostrKit
 import ResolverCore
 import Resolvers
@@ -6,6 +6,7 @@ import SyncCore
 import Testing
 
 @testable import Astrenza
+@testable import HomeTimeline
 
 /// When somebody's planet stands for their picture (docs/spec.md, "A post in a list"): not while a picture may still
 /// come, so one never replaces a planet that showed for a moment.
@@ -62,6 +63,24 @@ struct AvatarStandInTests {
     #expect(display.standsIn(for: person, named))
     display.mobileData = false
     #expect(!display.standsIn(for: person, named), "it loads now")
+  }
+
+  /// A newer profile names another picture: the one before it stands while the other loads, or waits for a tap.
+  @Test func aPictureStandsUntilTheOneOfANewerProfileIsThere() {
+    let display = ResolverDisplay()
+    let cache = ImageCache(pixelSizes: ImageCache.appPixelSizes, directory: nil) { _, _ in nil }
+    display.images = cache
+    let old = HomeResolverLayoutTests.picture(width: 90, height: 90)
+    cache.keep(old, for: url, .avatar)
+    let newer = HomeProfile(name: "Example", picture: "https://media.example.com/newer.png")
+      .following(HomeProfile(name: "Example", picture: url))
+    func former() -> DecodedImage? { display.formerImage(newer.formerPicture, before: newer.picture, .avatar) }
+    #expect(former()?.cgImage === old.cgImage)
+    display.mobileData = true
+    #expect(former()?.cgImage === old.cgImage, "a tap loads the newer one")
+    display.mobileData = false
+    display.ended("https://media.example.com/newer.png", .avatar, .failed)
+    #expect(former() == nil, "it is not theirs any more, and no other comes")
   }
 
   /// The line in a box is for a picture on its way: not for one that failed, waits for a tap or is there.

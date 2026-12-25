@@ -6,9 +6,9 @@ import Resolvers
 import SwiftUI
 import TimelineSources
 
-/// A person's avatar at `size`: their loaded picture cropped into a circle, else their planet (`Stellarid`), else a
-/// circle of the person's own colour, while their profile or their picture is on its way: a planet never shows just
-/// before a picture (`ResolverDisplay.standsIn`).
+/// A person's avatar at `size`: their loaded picture cropped into a circle, or while a newer one is on its way the one
+/// before it, else their planet (`Stellarid`), else a circle of the person's own colour, while their profile or their
+/// picture is on its way: a planet never shows just before a picture (`ResolverDisplay.standsIn`).
 struct HomeAvatarCircle: View {
   let author: PublicKey
   let profile: HomeProfile?
@@ -21,20 +21,32 @@ struct HomeAvatarCircle: View {
   var waiting = false
   /// Where the picture comes from when no row's resolvers load it.
   var pictures: AccountPictures?
+  /// What comes later than the circle fades in (a profile's header).
+  var fades = false
 
   var body: some View {
     let display = ResolverDisplay.shared
-    let picture = profile?.picture.flatMap { pictures?.loaded[$0] ?? display.image($0, .avatar) }
+    let current = profile?.picture.flatMap { pictures?.loaded[$0] ?? display.image($0, .avatar) }
+    let picture = current ?? display.formerImage(profile?.formerPicture, before: profile?.picture, .avatar)
+    let hasPlanet = picture == nil && !waiting && display.standsIn(for: author, profile)
+    let drawn = picture.map { ObjectIdentifier($0.cgImage) }
     Circle()
       .fill(TimelineAuthorIdentity.publicKey(author).placeholderColor.gradient)
       .overlay {
-        if let picture {
-          Image(decorative: picture.cgImage, scale: 1).resizable().scaledToFill()
-        } else if waiting {
-          Image(systemName: "arrow.down.circle").font(.system(size: size * 0.5)).foregroundStyle(.white)
-        } else if display.standsIn(for: author, profile) {
-          PlanetPicture(person: author, kept: pictures?.planets[author])
+        ZStack {
+          if let picture {
+            Image(decorative: picture.cgImage, scale: 1).resizable().scaledToFill().id(drawn).transition(.opacity)
+          } else if hasPlanet {
+            PlanetPicture(person: author, kept: pictures?.planets[author]).transition(.opacity)
+          }
+          if waiting, current == nil {
+            // Over the picture before it, too.
+            Image(systemName: "arrow.down.circle").font(.system(size: size * 0.5)).foregroundStyle(.white)
+              .shadow(radius: picture == nil ? 0 : 3)
+          }
         }
+        .animation(fades ? .later : nil, value: drawn)
+        .animation(fades ? .later : nil, value: hasPlanet)
       }
       .frame(width: size, height: size)
       .clipShape(Circle())

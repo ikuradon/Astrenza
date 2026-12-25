@@ -81,9 +81,9 @@ the bottom, and ask for new ones on a pull. No restored place, gap markers, pill
 came, a new one goes in above and what is being read stays where it is. The timelines the user makes behave like Home
 instead (see "Timelines"). What a search finds is listed as "Search and hashtags" says.
 
-**Chosen here:** a profile shows what is stored at once and puts the newest posts in on top when they arrived. Posts
-that may be missing between two shown ones load by themselves as the reader comes near, unmarked. After five pages in a
-row without a post to show (someone who only replies, on "Posts") the last row waits for a tap.
+**Chosen here:** a profile shows what is stored after a moment ("Profile") and puts the newest posts in on top when they
+arrived. Posts that may be missing between two shown ones load by themselves as the reader comes near, unmarked. After
+five pages in a row without a post to show (someone who only replies, on "Posts") the last row waits for a tap.
 
 ### A pull
 
@@ -187,7 +187,10 @@ while it deletes. An avatar on its way is its plain colour, without a line.
 
 **Chosen here:** a link shows its host and the start of its path, 32 characters at most, never a user name written
 before the host. A person whose profile is not stored yet shows as a short key; their name replaces it when it arrives,
-which may wrap that text again but moves no post being read. A name in a text is cut after 30 characters. Links to
+which may wrap that text again but moves no post being read. That happens once: when the person takes another name
+later, the text keeps the one it shows until the list is built again, so a newer profile changes the height of no post
+in any list. While the picture of a newer profile loads, the one before it stays. A name in a text is cut after 30
+characters. Links to
 articles (`naddr`) are short text without a tap. A revealed content warning stays open until the list is built again. A
 tap on an empty place of a post opens its detail too, which is how a picture without a text gets there, and one on an
 empty place of a quote card the quoted post's.
@@ -329,8 +332,14 @@ follow count. Below it "Posts" and "With replies". Opened from any avatar or nam
   others. It stays in its own place among them too. With more than one, "N more pinned" under it opens the others in a
   list of their own, the newest pin first.
 - Only posts by the person themselves are shown. A pinned post that is not found takes no room and is not mentioned.
-- What is stored shows at once. The list of the pins is asked for with the person's profile, and a post the device lacks
-  by its id, like a quoted one, once for each opening and pull.
+- **It does not change before one's eyes.** The relays are asked at the tap, beside reading what is stored. A stored
+  profile is held back until they answered, 0.3 seconds after the tap at most, while the screen slides in. What comes
+  later fades in where it stands, and only the parts that changed: the name, the address, the bio, the follow count and
+  the pictures, each for itself. A picture stays until the newer one is there. Nothing changes its height.
+- When nothing is stored of somebody, the screen shows at once, with grey boxes in the places of the name, the address,
+  the bio and the follow count, in their sizes, until something comes or the relays have answered.
+- The list of the pins is asked for with the person's profile, and a post the device lacks by its id, like a quoted one,
+  once for each opening and pull.
 - The app does not pin anything itself.
 
 **Chosen here:** the name stands under the avatar, over the whole width, and the button to follow or edit beside it. The
@@ -346,6 +355,11 @@ hollow one. It is in large pixels like the planet, the light comes from the righ
 its place, so a pull shows more of the sky. Full screen it is drawn twice as large. While it is not known whether there
 is an image, and while one is on its way or waits for a tap, the place is plain, so no landscape shows just before an
 image. It is kept in memory only, like the planets.
+
+What comes later takes 0.2 seconds to fade in, also with Reduce Motion, since nothing moves. The posts wait with the
+header. When a relay said already that it has no profile of somebody, their key shows at once instead of the grey boxes.
+Of a stored profile without a stored follow list only the count is grey. The planet that says that a list loads shows
+only after 0.6 seconds, or it would flash at every opening.
 
 The last entry of the list is the newest pin, as NIP-51 has it, and an entry named twice counts once.
 Of a long list the 21 newest are looked at: the one above the posts and up to 20 behind it. "N more" counts those that

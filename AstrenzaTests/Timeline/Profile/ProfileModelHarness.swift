@@ -36,7 +36,7 @@ final class ProfileModelHarness {
   /// Runs the model until its lists exist and `ends` query ends were handled, with the newest query done.
   func running(_ model: ProfileTimelineModel, ends: Int = 1) async -> Task<Void, Never> {
     let task = Task { await model.run() }
-    await eventually { model.replies != nil && model.endsHandled >= ends && !model.newestRunning }
+    await eventually { model.shown != nil && model.endsHandled >= ends && !model.newestRunning }
     return task
   }
 

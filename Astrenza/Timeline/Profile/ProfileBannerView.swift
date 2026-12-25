@@ -7,7 +7,8 @@ import UIKit
 
 /// A person's banner, cropped into whatever room it has: their picture, or the landscape drawn for somebody without one
 /// (`StellaridBanner`), or a plain colour while it is not known yet which of them it is (`landscapeStandsIn`), so that
-/// a landscape never shows just before a picture.
+/// a landscape never shows just before a picture. While a newer picture is on its way the one before it stands. What
+/// comes later than the rest of the profile fades in.
 final class ProfileBannerView: UIView {
   var row: TimelineRowModel? {
     didSet {
@@ -22,6 +23,8 @@ final class ProfileBannerView: UIView {
   /// Held: the picture cache may let go of it.
   private var landscape: (person: PublicKey, image: DecodedImage)?
   private var isLandscape = false
+  /// What it drew before it was on the screen shows at once.
+  private var wasDrawn = false
 
   init() {
     super.init(frame: .zero)
@@ -42,9 +45,18 @@ final class ProfileBannerView: UIView {
     guard case .profileHeader(let shown) = row?.content else { return }
     let header = shown.header
     let display = ResolverDisplay.shared
-    let loaded = header.profile?.banner.flatMap { display.image($0, ProfileHeader.bannerUse) }
+    let (banner, former, use) = (header.profile?.banner, header.profile?.formerBanner, ProfileHeader.bannerUse)
+    let loaded = banner.flatMap { display.image($0, use) } ?? display.formerImage(former, before: banner, use)
     isLandscape = loaded == nil && display.landscapeStandsIn(for: header.author, header.profile)
     let image = isLandscape ? drawnLandscape(of: header.author) : loaded
+    defer { wasDrawn = window != nil }
+    guard image?.cgImage !== picture.image?.cgImage else { return }
+    if wasDrawn {
+      let fade = CATransition()
+      fade.type = .fade
+      fade.duration = ProfileTimelineModel.Times.fade
+      layer.add(fade, forKey: "fade")
+    }
     picture.image = image.map { UIImage(cgImage: $0.cgImage) }
     setNeedsLayout()
   }

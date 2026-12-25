@@ -8,8 +8,9 @@ import TimelineSpikeKit
 /// banner's lower end and of the avatar (`ProfileTopRoom`), the name line, the line of the address, the bio's four
 /// lines whatever the bio holds (`lineLimit(_:reservesSpace:)`), the line of "more" and the follow count, the tab bar.
 /// The profile, the address's check, the follow count and the pictures arriving change what the boxes draw, never their
-/// size. Only the user's "more" and "less" change the height, which the list declares (`HomeTimelineSource+Profile`);
-/// an open bio keeps the text it opened with (`ProfileHeaderRow.openedBio`).
+/// size, and what comes later than the header fades in alone (`Later`). A box of which nothing is stored is grey while it
+/// may still come. Only the user's "more" and "less" change the height, which the list declares
+/// (`HomeTimelineSource+Profile`); an open bio keeps the text it opened with (`ProfileHeaderRow.openedBio`).
 struct ProfileHeaderRowContent: View {
   let row: ProfileHeaderRow
   @Environment(\.timelineRowActions) private var actions
@@ -23,6 +24,10 @@ struct ProfileHeaderRowContent: View {
   @State private var boxHeight: CGFloat = 0
 
   private var header: ProfileHeader { row.header }
+  /// Nothing is stored of the person, and it may still come.
+  private var awaitsProfile: Bool {
+    header.isAwaited && header.profile == nil && !ResolverDisplay.shared.hasNoProfile(header.author)
+  }
 
   /// The top goes from edge to edge, so the row leaves the margins to the header.
   var body: some View {
@@ -31,7 +36,7 @@ struct ProfileHeaderRowContent: View {
       VStack(alignment: .leading, spacing: 8) {
         VStack(alignment: .leading, spacing: 2) {
           nameLine
-          HomeAddressLine(author: header.author, profile: header.profile, verdict: header.nip05)
+          addressLine
         }
         bio
         moreLine
@@ -45,8 +50,25 @@ struct ProfileHeaderRowContent: View {
   }
 
   private var nameLine: some View {
-    NameAndHandle(name: name.font(.title3.weight(.bold)), handle: header.profile?.handle, handleFont: .subheadline)
-      .frame(height: nameHeight)
+    let profile = header.profile
+    return Later([profile?.name, profile?.handle, profile?.emoji, awaitsProfile]) {
+      if awaitsProfile {
+        GreyBox(width: 160).accessibilityElement().accessibilityLabel("Loading")
+      } else {
+        NameAndHandle(name: name.font(.title3.weight(.bold)), handle: profile?.handle, handleFont: .subheadline)
+      }
+    }
+    .frame(height: nameHeight)
+  }
+
+  /// The mark beside the address comes from its server, after the address itself.
+  private var addressLine: some View {
+    Later([header.profile?.nip05, header.profile?.name, awaitsProfile]) {
+      HomeAddressLine(author: header.author, profile: header.profile, verdict: header.nip05)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .overlay(alignment: .leading) { if awaitsProfile { GreyBox(width: 110) } }
+    }
+    .animation(.later, value: header.nip05)
   }
 
   private var name: Text {
@@ -95,7 +117,13 @@ struct ProfileHeaderRowContent: View {
             boxHeight = $0
           }
           .overlay(alignment: .topLeading) {
-            bioText(current).lineLimit(TimelineLayoutPolicy.profileBioLines)
+            Later([current, awaitsProfile]) {
+              if awaitsProfile {
+                GreyLines(count: TimelineLayoutPolicy.profileBioLines)
+              } else {
+                bioText(current).lineLimit(TimelineLayoutPolicy.profileBioLines)
+              }
+            }
           }
           .background(alignment: .topLeading) {
             bioText(current)
@@ -125,14 +153,27 @@ struct ProfileHeaderRowContent: View {
           .accessibilityIdentifier("profile.more")
       }
       Spacer(minLength: 8)
-      Text(header.followCount.map { String(localized: "\($0) following") } ?? String(localized: "Following not known"))
-        .foregroundStyle(.secondary)
-        .lineLimit(1)
-        .accessibilityIdentifier("profile.following")
+      followCount
     }
     .font(.subheadline)
     .buttonStyle(.borderless)
     .frame(height: moreHeight)
+  }
+
+  private var followCount: some View {
+    let awaitsCount = header.isAwaited && header.followCount == nil
+    return Later([header.followCount, awaitsCount], alignment: .trailing) {
+      if awaitsCount {
+        GreyBox(width: 90)
+      } else {
+        Text(
+          header.followCount.map { String(localized: "\($0) following") } ?? String(localized: "Following not known")
+        )
+        .foregroundStyle(.secondary)
+        .lineLimit(1)
+        .accessibilityIdentifier("profile.following")
+      }
+    }
   }
 
   private var tabBar: some View {

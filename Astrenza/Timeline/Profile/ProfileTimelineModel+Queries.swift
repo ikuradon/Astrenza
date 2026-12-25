@@ -74,7 +74,6 @@ extension ProfileTimelineModel {
   private func askNewest(on sync: any AccountSync) async -> QueryEnd? {
     while true {
       newestAnew = false
-      // At once: the newest posts are asked for before the author's lists.
       let query = Task.immediate {
         await ended(subject.spec(), on: sync) { newestPull?.hear(.answered) }
       }
@@ -123,19 +122,27 @@ extension ProfileTimelineModel {
     _ = await relaysChanged.value
   }
 
-  /// The author's lists. When the relay list they store names other write relays than before, the newest posts are
-  /// asked again: the relays covered already page only their newest page.
-  func runLists() async {
-    if await queryLists() { await askNewestAgain() }
+  /// The author's lists, as `question` asked for them already when there is one. When the relay list they store names
+  /// other write relays than before, the newest posts are asked again: the relays covered already page only their newest
+  /// page.
+  func runLists(_ question: Task<QueryEnd?, Never>? = nil) async {
+    if await queryLists(question) { await askNewestAgain() }
   }
 
-  /// Asks for the author's lists and takes what they pinned; whether they write to other relays than before.
-  private func queryLists() async -> Bool {
-    guard let sync, let feed, let author, let end = await ended(Self.listsSpec(author), on: sync), self.feed === feed
-    else { return false }
+  /// Asks for the author's lists and takes what the store then holds of them, what they pinned too; whether they write to
+  /// other relays than before.
+  private func queryLists(_ question: Task<QueryEnd?, Never>? = nil) async -> Bool {
+    guard let sync, let feed, let author else { return false }
+    let answer = if let question { await question.value } else { await ended(Self.listsSpec(author), on: sync) }
+    guard let end = answer, self.feed === feed else { return false }
     let missing = await readPins()
     Task { await lookUpPins(missing) }
     let stored = (try? await feed.lists()) ?? []
+    guard self.feed === feed else { return false }
+    // Not only from the store's batches: one of them may still be on its way.
+    for list in lists { list.headerAnswered(stored) }
+    settle()
+    if end == .complete { session.links.profilesAnswered(of: [author]) }
     if stored.contains(where: { $0.kind == 0 }) {
       ResolverDisplay.shared.lookedUp(ProfileLookupResult(found: [author]))
     } else if end == .complete {

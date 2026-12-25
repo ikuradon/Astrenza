@@ -194,7 +194,7 @@ import TimelineSources
       publish()
     }
 
-    private func stored(_ posts: [Event]) {
+    func stored(_ posts: [Event]) {
       store.add(posts)
       for subscriber in storedSubscribers { subscriber.yield(posts) }
     }
@@ -213,7 +213,6 @@ import TimelineSources
     }
 
     func homeAuthors() -> [PublicKey]? { state.discovery.phase == .finished ? follows + [account] : nil }
-    func lookUpProfiles(_ authors: [PublicKey]) -> ProfileLookupResult { ProfileLookupResult(notFound: Set(authors)) }
 
     /// The store holds every fixture post already: what it lacks, no relay has.
     func lookUpNotes(_ ids: [EventID], hints: [EventID: NoteHints], tapped: Bool) -> NoteLookupResult {
@@ -224,6 +223,7 @@ import TimelineSources
     /// The store holds every fixture post already: a query asks nothing and ends complete at once. A search finds what
     /// only a relay holds. The first question for the replies to the fixture note is not answered.
     func query(_ spec: QuerySpec, readsLocal: Bool) -> AsyncStream<QueryUpdate> {
+      if let slow = newerProfile(spec) { return slow }
       let (stream, continuation) = AsyncStream.makeStream(of: QueryUpdate.self)
       if let words = spec.search {
         let found = FixtureTimeline.onlyOnRelays.filter { $0.content.localizedCaseInsensitiveContains(words) }
