@@ -121,17 +121,20 @@ struct StorageModelTests {
   /// A post gone from the store under an open list would take its row with it, and the post being read would move.
   @Test func whatTheOpenScreensShowStays() async throws {
     let (homes, opened) = (note(1, daysAgo: 50), note(2, daysAgo: 300))
-    backend.base.timelineStore = RecordingStore([homes, opened])
+    let repost = alice.sign(
+      createdAt: opened.createdAt + 1, kind: 6, tags: [["e", opened.id.hex], ["p", alice.publicKey.hex]], content: "")
+    backend.base.timelineStore = RecordingStore([homes, opened, repost])
     let app = await launched()
     let tabs = try #require(app.tabs)
     await eventually { tabs.session.homeStarts == 1 }
     let runs = [Task { await tabs.runHome() }, Task { await tabs.runPushed() }]
     defer { for run in runs { run.cancel() } }
-    tabs.open(post: opened.id, on: .home)
+    // Its page is of the post it reposts, and is found again by the repost.
+    tabs.open(post: repost.id, on: .home)
     await eventually { tabs.home.source?.materializer.post(homes.id) != nil && tabs.heldPosts.contains(opened.id) }
     let drafts: Set<EventID> = [note(3, daysAgo: 300).id]
     let policy = await tabs.retentionPolicy(before: Self.now, keeping: drafts, from: .min)
-    #expect(policy.keptEvents.isSuperset(of: drafts.union([opened.id])))
+    #expect(policy.keptEvents.isSuperset(of: drafts.union([opened.id, repost.id])))
     #expect(try #require(policy.shownDownTo) <= homes.createdAt)
   }
 

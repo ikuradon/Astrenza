@@ -1160,8 +1160,8 @@ page from its own site, and it suggests none.
 - Never deleted for their age: messages, profiles, lists of any kind, drafts, and what is not sent yet.
 - These stay however old they are: what the account wrote, answered, reposted, quoted, reacted to, zapped, bookmarked or
   pinned; what names the account; what somebody else pinned; what a draft answers or quotes; and what a screen shows
-  that is open. With every post that stays, whatever keeps it, stays what it shows: the post it quotes, reposts or
-  answers, and what that one shows.
+  that is open, with the replies to it and what people did with it. With every post that stays, whatever keeps it, stays
+  what it shows: the post it quotes, reposts or answers, and what that one shows.
 - **Nothing goes from where the user stopped reading on**, in Home or in any timeline of theirs: the place stays, and so
   does everything newer. A timeline that is open keeps what it reaches in the same way. When it is not known where the
   user stopped, no post of the account is deleted. The page says for each account since when posts stay for that reason.

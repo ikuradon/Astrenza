@@ -97,6 +97,33 @@ struct CleanUpTests {
     #expect(estimate.count == 1, "what is said before is what goes")
   }
 
+  /// A page of a post shows its replies and counts what people did with it, however old all of it is. A post on its way
+  /// to more relays is still to be sent, and what is known of how one went out does not go with a post.
+  @Test func whatAnOpenPostsPageAndTheSendingNeedStays() throws {
+    let store = try GRDBStore()
+    let (opened, sentOn, gone) = (Self.note(100), Self.note(101), Self.note(102))
+    let own = Self.note(103, by: Self.own)
+    let about = [
+      Self.note(110, by: Self.quiet, tags: [["e", opened.id.hex, "", "root"]]),
+      Self.quiet.sign(createdAt: 111, kind: 6, tags: [["e", opened.id.hex]], content: ""),
+      Self.quiet.sign(createdAt: 112, kind: 7, tags: [["e", opened.id.hex]], content: "+"),
+      Self.quiet.sign(createdAt: 113, kind: 9735, tags: [["e", opened.id.hex]], content: ""),
+    ]
+    let toAnother = Self.quiet.sign(createdAt: 114, kind: 7, tags: [["e", gone.id.hex]], content: "+")
+    _ = try store.ingest([opened, sentOn, gone, own, toAnother] + about, from: Self.relay)
+    let relays = [OutboxRelay(relay: Self.relay)]
+    let entry = OutboxEntry(
+      event: sentOn, createdAt: 200, relays: relays, isPlanned: true, account: Self.account, isBroadcast: true)
+    _ = try store.insert(#require(VerifiedEvent(verifying: sentOn)), outbox: entry, dropping: [])
+    try store.keep(Delivery(id: own.id, relays: relays, endedAt: 104), account: Self.account)
+    var policy = Self.policy(before: 500)
+    policy.keptEvents = [opened.id]
+    #expect(Set(try store.evict(policy).evicted) == [gone.id, toAnother.id])
+    #expect(try store.outbox(account: Self.account).map(\.id) == [sentOn.id])
+    #expect(try store.deliveries(account: Self.account).map(\.id) == [own.id])
+    #expect(try store.relays(seen: own.id) == [Self.relay])
+  }
+
   // MARK: The reading place
 
   /// A day below the oldest place of any timeline everything stays, whatever kind of row says where that is.

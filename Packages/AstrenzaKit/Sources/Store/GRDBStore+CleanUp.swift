@@ -25,7 +25,7 @@ public struct RetentionPolicy: Hashable, Sendable {
   /// The accounts the store is of.
   public var accounts: Set<PublicKey>
   /// Events that stay for a reason the store does not know: an open screen shows them, or a draft with pictures and no
-  /// text answers them.
+  /// text answers them. What names one in an `e` tag stays too: its replies, its reactions and its zaps.
   public var keptEvents: Set<EventID>
   /// The oldest second a list on screen reaches now: a reading place like the stored ones, since the reader can be there
   /// a moment later, among rows the list has and the store would not.

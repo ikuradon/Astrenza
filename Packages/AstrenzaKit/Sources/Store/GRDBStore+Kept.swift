@@ -73,6 +73,10 @@ extension GRDBStore {
   private static let holding = """
     SELECT event.seq FROM json_each(:kept) AS kept CROSS JOIN event ON event.id = kept.value
     UNION ALL
+    -- What was said and done about those: a post's page shows the replies, and counts the reactions and the zaps.
+    SELECT about.event_seq FROM json_each(:kept) AS kept
+      CROSS JOIN event_tag AS about INDEXED BY event_tag_by_value ON about.name = 'e' AND about.value = kept.value
+    UNION ALL
     SELECT event.seq FROM outbox CROSS JOIN event ON event.id = outbox.event_id
     UNION ALL
     SELECT event.seq FROM account_settings AS draft CROSS JOIN event ON event.id = substr(draft.name, -64)

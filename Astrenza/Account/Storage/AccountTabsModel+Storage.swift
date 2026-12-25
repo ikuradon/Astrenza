@@ -25,7 +25,8 @@ extension PushedScreen {
   @MainActor fileprivate var heldPosts: [EventID] {
     switch self {
     case .profile(let model), .hashtag(let model, _): model.lists.flatMap(\.heldPosts)
-    case .post(let model): model.source.heldPosts
+    // Also what it was opened with, before it read anything: a repost is where its detail begins.
+    case .post(let model): [model.named] + model.source.heldPosts
     case .pins(let model): model.source.heldPosts
     case .conversation, .messageRequests, .messageRelays: []
     }

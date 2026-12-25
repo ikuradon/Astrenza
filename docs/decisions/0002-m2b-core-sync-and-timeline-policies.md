@@ -2592,7 +2592,8 @@ for an account without a usable stored result.
   receipt. The store has no index for either, so the first clean-up after a start of the app reads all posts and receipts
   once for them, 2,000 events at a time, into a temporary table; later ones read what is new. An index for good would
   be a data migration for something read once a day. The joins have a fixed order, because the one SQLite picks walks
-  every tag of the store.
+  every tag of the store. With the posts the open screens hold (`keptEvents`) stays what names them in an `e` tag: a
+  post's page reads its replies, reactions and zaps from the store again with every batch that touches them.
 - **Coverage is cut in the same transaction.** A shape of people loses everything up to the newest deleted second, also
   when none of these people lost a post: the coverage of one person lies in many shapes with other people in each, and
   shapes cut one by one leave a hole between two of them, which shows as a gap. The stored depth of the user's own
