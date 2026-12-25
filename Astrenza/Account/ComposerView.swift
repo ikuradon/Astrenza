@@ -109,8 +109,9 @@ private struct ComposerPage: View {
       .safeAreaInset(edge: .bottom) {
         if let problem = model.problem {
           BottomBanner(problem.message, systemImage: "exclamationmark.triangle")
-            // Beside pictures a larger one is cut before it says why.
-            .dynamicTypeSize(...(hasPictures ? DynamicTypeSize.xxxLarge : .accessibility5))
+            // Beside pictures a larger one is cut before it says why, and one that comes while somebody writes must leave
+            // room for that.
+            .dynamicTypeSize(...(hasPictures || problem == .draftNotKept ? DynamicTypeSize.xxxLarge : .accessibility5))
             .padding(.horizontal, 12)
             .padding(.bottom, 8)
             .accessibilityIdentifier("composer.problem")
@@ -150,10 +151,7 @@ private struct ComposerPage: View {
       AccessibilityNotification.Announcement(problem.message).post()
     }
     .modifier(DescriptionReminder(model: model, isShown: $isReminding, described: $described, post: post))
-    .onDisappear {
-      model.keepDraft()
-      model.pictures.close()
-    }
+    .onDisappear { model.close() }
   }
 
   private func post() {

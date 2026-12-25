@@ -43,10 +43,11 @@ final class ComposerDraftList {
     var entries: [Entry] = []
     for kept in all where kept.place != place {
       let posts = kept.draft.posts
+      let isRest = if let after = kept.draft.after { await !writer.isGone(after) } else { false }
       entries.append(
         Entry(
           place: kept.place, text: posts.first { !$0.isBlank }?.text ?? "", person: await person(of: kept.place),
-          posts: posts.count, isRest: kept.draft.after != nil, pictures: pictures[kept.place] ?? 0,
+          posts: posts.count, isRest: isRest, pictures: pictures[kept.place] ?? 0,
           savedAt: kept.savedAt))
     }
     self.entries = entries

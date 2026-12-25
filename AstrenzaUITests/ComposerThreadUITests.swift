@@ -266,3 +266,42 @@ final class ComposerThreadUITests: XCTestCase {
     add(attachment)
   }
 }
+
+extension ComposerThreadUITests {
+  /// No room for a draft: the composer says so and does not go on with another one, an alert says it once more, and the
+  /// text is still there.
+  @MainActor
+  func testAFullDeviceSaysThatTheDraftIsNotSaved() {
+    for (name, app, size, another, title) in [
+      (
+        "english", XCUIApplication.inEnglish(), "UICTContentSizeCategoryL", "Keep this and write another",
+        "The draft was not saved"
+      ),
+      (
+        "japanese", XCUIApplication.inJapanese(), "UICTContentSizeCategoryL", "下書きに残して新規投稿", "下書きを保存できませんでした"
+      ),
+      (
+        "largest", XCUIApplication.inEnglish(), "UICTContentSizeCategoryAccessibilityXXXL",
+        "Keep this and write another", "The draft was not saved"
+      ),
+    ] {
+      XCUIDevice.shared.appearance = name == "japanese" ? .dark : .light
+      let text = compose(app, fixture: "account-writer-full", ["-UIPreferredContentSizeCategoryName", size])
+      text.typeText("A long text")
+      let problem = app.descendants(matching: .any)["composer.problem"]
+      XCTAssertTrue(problem.waitForExistence(timeout: 5))
+      attach(app, "full-\(name)")
+      openMenu(app, with: another).tap()
+      _ = XCTWaiter().wait(for: [expectation(description: "a while")], timeout: 1)
+      XCTAssertEqual(text.value as? String, "A long text")
+      XCTAssertTrue(problem.exists)
+      app.buttons["composer.cancel"].tap()
+      let alert = app.alerts[title]
+      XCTAssertTrue(alert.waitForExistence(timeout: 5))
+      attach(app, "full-closed-\(name)")
+      alert.buttons["OK"].tap()
+      XCTAssertEqual(openComposer(app).value as? String, "A long text")
+      app.terminate()
+    }
+  }
+}

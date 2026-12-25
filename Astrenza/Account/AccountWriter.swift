@@ -212,8 +212,8 @@ final class AccountWriter {
     laterProblem = nil
   }
 
-  /// What was not told yet: the account was left meanwhile, and its screens are gone.
-  var untold: WriteProblem? { problem ?? laterProblem }
+  /// What was not told yet: the account was left meanwhile, and its screens are gone. So is a draft that is only here.
+  var untold: WriteProblem? { problem ?? laterProblem ?? (drafts.isRefused() ? .draftNotKept : nil) }
 
   func tell(_ new: WriteProblem) {
     let isSheetOpen =
@@ -285,9 +285,10 @@ final class AccountWriter {
   }
 
   /// Signs what `compose` builds and hands it to the sync; nil: there is nothing to write. `willSend` hears what it was
-  /// signed as before anything has it.
+  /// signed as before anything has it, and may still stop it.
   @discardableResult func publish(
-    willSend: (EventID) async -> Void = { _ in }, _ compose: (Int64) throws(ComposeRefusal) -> EventDraft?
+    willSend: (EventID) async throws(WriteProblem) -> Void = { _ in },
+    _ compose: (Int64) throws(ComposeRefusal) -> EventDraft?
   ) async throws(WriteProblem) -> Event? {
     guard signer != nil else { throw .readOnly }
     guard let sync else { throw .notReady }
@@ -298,7 +299,7 @@ final class AccountWriter {
     do { built = try compose(lastWritten) } catch { throw .refused(error) }
     guard let draft = built else { return nil }
     let event = try await signed(draft)
-    await willSend(event.id)
+    try await willSend(event.id)
     do {
       try await sync.publish(event)
     } catch PublishError.noWriteRelays {

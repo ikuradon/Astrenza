@@ -54,6 +54,9 @@ public struct ThreadDraft: Hashable, Sendable {
     }
     (after, signed) = (id, nil)
   }
+
+  /// The post before the first one was deleted: the rest stands where the thread did.
+  public mutating func lastIsGone() { after = nil }
 }
 
 /// A text alone.

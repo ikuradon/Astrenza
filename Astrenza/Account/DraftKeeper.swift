@@ -5,7 +5,8 @@ import UIKit
 
 /// The drafts of one account (docs/spec.md, W7), read and written off the main actor: the store does one thing after the
 /// other, and while it does something long the app must not stand still. What is saved is found by every read from that
-/// moment. It is written in the order it came, of each place only the last, also when the app is left meanwhile.
+/// moment. It is written in the order it came, of each place only the last, also when the app is left meanwhile. What the
+/// store does not take, as on a full device, is kept here while the app runs, and whoever saved it can ask.
 @MainActor
 final class DraftKeeper {
   private struct Unwritten: Equatable {
@@ -16,6 +17,8 @@ final class DraftKeeper {
   private let account: PublicKey
   private let store: () -> (any ComposerDrafts)?
   private var waiting: [Unwritten] = []
+  /// What the store did not take. It is tried again with the next one that is saved.
+  private var refused: [Unwritten] = []
   private var writing: Task<Void, Never>?
   private var saves = 0
 
@@ -28,6 +31,8 @@ final class DraftKeeper {
     saves += 1
     waiting.removeAll { $0.place == place }
     waiting.append(Unwritten(place: place, draft: draft))
+    waiting += refused.filter { $0.place != place }
+    refused = []
     guard writing == nil else { return }
     // From now on: the app may be on its way to the background.
     let time = BackgroundTime("Drafts")
@@ -41,15 +46,19 @@ final class DraftKeeper {
   private func write() async {
     while let next = waiting.first {
       let (store, account) = (store(), account)
-      await Task.detached { try? store?.saveDraft(next.draft, at: next.place, account: account) }.value
+      let isTaken = await Task.detached {
+        (try? store?.saveDraft(next.draft, at: next.place, account: account)) != nil
+      }.value
       // Unless another one came for the place meanwhile.
-      if waiting.first == next { waiting.removeFirst() }
+      guard waiting.first == next else { continue }
+      waiting.removeFirst()
+      if !isTaken { refused.append(next) }
     }
   }
 
   func draft(at place: DraftPlace) async -> ThreadDraft {
     while true {
-      if let unwritten = waiting.first(where: { $0.place == place }) { return unwritten.draft }
+      if let unwritten = (waiting + refused).first(where: { $0.place == place }) { return unwritten.draft }
       let (store, account, before) = (store(), account, saves)
       let read = await Task.detached { try? store?.draft(at: place, account: account) }.value
       // Else what was read may be older than what was saved meanwhile.
@@ -61,7 +70,20 @@ final class DraftKeeper {
   func all() async -> [KeptDraft] {
     await written()
     let (store, account) = (store(), account)
-    return await Task.detached { (try? store?.drafts(account: account)) ?? [] }.value
+    let stored = await Task.detached { (try? store?.drafts(account: account)) ?? [] }.value
+    return refused.filter { !$0.draft.isEmpty }.map { KeptDraft(place: $0.place, draft: $0.draft, savedAt: nil) }
+      + stored.filter { stored in !refused.contains { $0.place == stored.place } }
+  }
+
+  /// Whether the store has the draft of the place, once nothing waits any more.
+  func isWritten(at place: DraftPlace) async -> Bool {
+    await written()
+    return !isRefused(at: place)
+  }
+
+  /// The draft of the place, or of any, is here and nowhere else.
+  func isRefused(at place: DraftPlace? = nil) -> Bool {
+    refused.contains { (place == nil || $0.place == place) && !$0.draft.isEmpty }
   }
 
   /// Returns once nothing waits to be written.

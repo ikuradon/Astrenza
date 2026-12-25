@@ -46,8 +46,10 @@ final class ComposerModel {
   @ObservationIgnored let writer: AccountWriter
   let pictures: ComposerPictures
   let suggestions: ComposerSuggestions
-  /// The draft as it is stored.
-  @ObservationIgnored private var kept = ThreadDraft()
+  /// The draft as it is stored; nil: the store did not take it, and it is saved again at the next chance.
+  @ObservationIgnored private var kept: ThreadDraft? = ThreadDraft()
+  /// The composer is gone from the screen.
+  @ObservationIgnored private var isClosed = false
   /// Whom the composer was opened for.
   @ObservationIgnored private let person: ComposedPerson?
   /// The reasons of warnings that were taken away, should they come back, by post.
@@ -92,6 +94,8 @@ final class ComposerModel {
     let (first, signed) = (thread.posts[0].id, thread.signed)
     // The app ended while the first post was handed over. When the store has it, it goes out from there.
     let isOut = if let signed { await writer.read { try $0.event(id: signed) } != nil } else { false }
+    let last = isOut ? signed : thread.after
+    let isGone = if let last { await writer.isGone(last) } else { false }
     guard !isOpen else { return }
     pictures.open(posts: thread.posts.map(\.id))
     thread.signed = nil
@@ -99,16 +103,17 @@ final class ComposerModel {
       thread.firstIsOut(as: signed)
       await pictures.posted(first)
     }
+    if isGone { thread.lastIsGone() }
     self.thread = thread
     // Where it was left; a rest that could not be posted, where it goes on.
-    index = thread.after == nil ? thread.posts.count - 1 : 0
+    index = last == nil ? thread.posts.count - 1 : 0
     if let person, !draft.mentioned.contains(person.key) {
       let sign = text.last?.isWhitespace == false ? " @" : "@"
       text += sign + draft.mention(person, shortKey: HomeKeyLabel.short(person.key)) + " "
     }
     // The person alone is nothing written: it is kept once there is more.
-    kept = toKeep
-    if signed != nil { keep(kept) }
+    kept = writer.drafts.isRefused(at: place) ? nil : toKeep
+    if signed != nil { keep(toKeep) }
     isOpen = true
   }
 
@@ -146,14 +151,49 @@ final class ComposerModel {
   private func keep(_ draft: ThreadDraft) {
     writer.saveDraft(draft, at: place)
     kept = draft
+    guard !draft.isEmpty else { return }
+    Task {
+      guard await !writer.drafts.isWritten(at: place) else { return }
+      if kept == draft { kept = nil }
+      if isClosed {
+        writer.tell(.draftNotKept)
+      } else if !isPosting, problem == nil {
+        problem = .draftNotKept
+      }
+    }
   }
 
-  /// The draft goes on somewhere else, or nowhere: this composer keeps nothing any more.
-  func leave(keepingDraft keeps: Bool) {
-    if keeps { keepDraft() }
+  /// The writing goes on with another draft, `puttingAside`: with a new post, for which the one there is makes room. False:
+  /// what is written could not be kept, so the composer stays with it and says why.
+  func leave(puttingAside: Bool = false) async -> Bool {
+    guard isOpen else { return false }
+    keepDraft()
+    // Nothing more is written or kept from here on.
+    isOpen = false
+    var refused: WriteProblem?
+    if await !writer.drafts.isWritten(at: place) {
+      (kept, refused) = (nil, .draftNotKept)
+    } else if puttingAside, await !writer.putNewPostAside() {
+      refused = .noRoomForDraft
+    }
+    if let refused {
+      (isOpen, problem) = (true, refused)
+      return false
+    }
+    pictures.close()
+    return true
+  }
+
+  func deleteDraft() {
     pictures.close()
     isOpen = false
-    if !keeps { writer.removeDraft(at: place) }
+    writer.removeDraft(at: place)
+  }
+
+  func close() {
+    isClosed = true
+    keepDraft()
+    pictures.close()
   }
 
   // MARK: - The content warning
@@ -228,6 +268,7 @@ extension ComposerModel {
     keepDraft()
     var sent = 0
     do throws(WriteProblem) {
+      if let after = thread.after, await writer.isGone(after) { thread.lastIsGone() }
       let first = try await writer.kind(at: place, after: thread.after)
       let posts = try await checked(as: first)
       guard let uploaded = try await pictures.upload() else { return }
@@ -237,7 +278,9 @@ extension ComposerModel {
         if count > 1 { sending = Sending(number: sent + 1, count: count) }
         var post = post
         post.pictures = uploaded[id] ?? []
-        let event = try await writer.send(post, as: kind) { [self] in await isSigned(as: $0) }
+        let event = try await writer.send(post, as: kind) { [self] id throws(WriteProblem) in
+          try await isSigned(as: id)
+        }
         sent += 1
         guard sent < count else { break }
         thread.firstIsOut(as: event.id)
@@ -257,11 +300,12 @@ extension ComposerModel {
     await pictures.posted(draft.id, isLast: true)
   }
 
-  /// Written down before anything has the post: when the app ends right after, nothing goes out twice.
-  private func isSigned(as id: EventID) async {
+  /// Written down before anything has the post: when the app ends right after, nothing goes out twice. One that cannot be
+  /// written down does not go out.
+  private func isSigned(as id: EventID) async throws(WriteProblem) {
     thread.signed = id
     keep(toKeep)
-    await writer.drafts.written()
+    guard await writer.drafts.isWritten(at: place) else { throw .notStored }
   }
 
   private func leaveOutEmptyPosts() {

@@ -23,6 +23,10 @@ enum WriteProblem: Error, Hashable {
   /// A picture was not added to the post, or not kept with its draft.
   case picture(PictureProblem)
   case pictureNotKept
+  /// The store did not take what is written: it is there only while the app runs.
+  case draftNotKept
+  /// The new post was not put aside, and stays where it is.
+  case noRoomForDraft
   /// More were picked than a post takes.
   case tooManyPictures
   case cameraDenied
@@ -54,6 +58,7 @@ enum WriteProblem: Error, Hashable {
     switch self {
     case .readOnly: String(localized: "Read-only account")
     case .zap(let news): news.title
+    case .draftNotKept: String(localized: "The draft was not saved")
     default: String(localized: "Nothing was sent")
     }
   }
@@ -82,6 +87,12 @@ enum WriteProblem: Error, Hashable {
           : String(localized: "Try again later."))
     case .picture(let problem): problem.message
     case .pictureNotKept: String(localized: "There is no room on this device to keep the picture. It was left out.")
+    case .draftNotKept:
+      String(
+        localized: """
+          There is not enough room on this device to save the draft. Make some room, or what you wrote will be lost.
+          """)
+    case .noRoomForDraft: String(localized: "There is not enough room on this device for another draft.")
     case .tooManyPictures:
       String(localized: "A post takes up to \(ComposerPictures.limit) pictures. The others were left out.")
     case .cameraDenied:

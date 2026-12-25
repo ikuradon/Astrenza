@@ -55,7 +55,7 @@ struct ComposerMenu: View {
     // Not an alert like the list's: with one here an animation never ended after another draft was opened (iOS 27.3).
     .confirmationDialog("Delete this draft?", isPresented: $isDeleting, titleVisibility: .visible) {
       Button("Delete draft", role: .destructive) {
-        model.leave(keepingDraft: false)
+        model.deleteDraft()
         dismiss()
       }
     } message: {
@@ -78,11 +78,7 @@ struct ComposerMenu: View {
     Section {
       if model.place.isNewPost {
         Button("Keep this and write another", systemImage: "square.and.pencil") {
-          model.leave(keepingDraft: true)
-          Task {
-            await model.writer.putNewPostAside()
-            openDraft(.newPost)
-          }
+          Task { if await model.leave(puttingAside: true) { openDraft(.newPost) } }
         }
         .disabled(model.toKeep.isEmpty && model.pictures.items.isEmpty || model.pictures.adding > 0)
       }
@@ -94,7 +90,6 @@ struct ComposerMenu: View {
   private func openChosen() {
     guard let place = chosen else { return }
     chosen = nil
-    model.leave(keepingDraft: true)
-    openDraft?(place)
+    Task { if await model.leave() { openDraft?(place) } }
   }
 }

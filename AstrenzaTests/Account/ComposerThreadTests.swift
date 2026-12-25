@@ -90,6 +90,33 @@ struct ComposerThreadTests {
     #expect(await writer.draft(at: .newPost).signed == nil)
   }
 
+  /// The store keeps a post its author deleted. The rest does not answer it: it stands where the thread did, also when the
+  /// post was deleted with another app while the composer is open.
+  @Test(arguments: [false, true])
+  func theRestDoesNotAnswerADeletedPost(isReply: Bool) async throws {
+    let writer = try await composer.writer()
+    let answered = isReply ? ComposerModelTests.post.id : nil
+    let place = answered.map(DraftPlace.reply) ?? .newPost
+    let out = ComposerModelTests.signer.sign(createdAt: 10, kind: 1, content: "one")
+    let deletion = ComposerModelTests.signer.sign(createdAt: 11, kind: 5, tags: [["e", out.id.hex]], content: "")
+    let store = FixtureEventStore([ComposerModelTests.post, out])
+    composer.backend.timelineStore = store
+    var draft: ThreadDraft = "one"
+    draft.add(after: 0)
+    draft[1].text = "two"
+    draft.firstIsOut(as: out.id)
+    writer.saveDraft(draft, at: place)
+    let model = await composer.open(place, writer)
+    #expect(model.above == out.id)
+    store.add([deletion])
+    #expect(await composer.open(place, writer).above == answered)
+    await model.post()
+    #expect(model.isPosted)
+    let posts = await sync.published
+    #expect(posts.map(\.content) == ["two"])
+    #expect(posts.first.map(Self.answered) == (answered.map { [$0.hex] } ?? []))
+  }
+
   @Test func nothingIsOutWhenOneWouldBeRefused() async throws {
     let model = await thread("one", "my key: \(FixtureData.writerNsec)", "three", by: try await composer.writer())
     model.show(0)
@@ -138,8 +165,7 @@ struct ComposerThreadTests {
     let model = await pictures.open(writer)
     model.text = "the first"
     await model.addPictures(ComposerPicturesTests.picks(1))
-    model.leave(keepingDraft: true)
-    await writer.putNewPostAside()
+    #expect(await model.leave(puttingAside: true))
     let second = await pictures.open(writer)
     #expect(second.text.isEmpty && second.pictures.items.isEmpty)
     second.text = "the second"
@@ -187,14 +213,14 @@ private final class BusyDrafts: ComposerDrafts {
 
   func free() { gate.signal() }
 
-  func saveDraft(_ draft: ThreadDraft, at place: DraftPlace, account: PublicKey) {
+  func saveDraft(_ draft: ThreadDraft, at place: DraftPlace, account: PublicKey) throws {
     let isFirst = writing.withLock { writing in
       defer { writing = true }
       return !writing
     }
     if isFirst { gate.wait() }
     writes.withLock { $0.append(draft) }
-    kept.saveDraft(draft, at: place, account: account)
+    try kept.saveDraft(draft, at: place, account: account)
   }
 
   func draft(at place: DraftPlace, account: PublicKey) -> ThreadDraft? { kept.draft(at: place, account: account) }

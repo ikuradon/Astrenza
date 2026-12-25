@@ -656,6 +656,9 @@ The first thing after the first release. An account opened with an npub stays re
 - Going on with another draft keeps the one that was open. The app never asks whether to keep something: it does.
 - The composer of a reply from another account has no list of drafts: it is there for that one reply.
 - Drafts stay on this device. Other apps and other devices do not see them.
+- **When a draft cannot be saved, as on a full device, the composer says so** at the next pause in the writing, and an alert
+  says it again after it closed. The text is there as long as the app runs, and every draft that is saved after it gives it
+  another try. "Keep this and write another" and a tap on another draft leave the composer as it is then.
 
 ### Threads
 
@@ -677,9 +680,9 @@ The first thing after the first release. An account opened with an npub stays re
 - The posts are a second apart, so that every app shows them in their order.
 - "Remove this post" asks when there is something in it. Its pictures go with it.
 - Before a post is handed over, the draft notes what it was signed as. When the app ends at that moment, it finds the post
-  in the store at the next opening and takes it out of the draft.
-- When the last post that went out was deleted meanwhile, the rest begins a thread of its own, or answers the post the
-  thread answered.
+  in the store at the next opening and takes it out of the draft. A post for which that cannot be saved is not sent.
+- When the last post that went out was deleted meanwhile, the rest begins a thread of its own, or answers or quotes the post
+  the thread did.
 - At the largest text sizes, and on a phone held sideways, the button under the avatar gives way to the text; the menu has
   it too.
 

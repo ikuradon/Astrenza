@@ -9,8 +9,18 @@
   /// Drafts in memory, for the fixture accounts and the tests.
   final class MemoryComposerDrafts: ComposerDrafts {
     private let texts = Mutex<[PublicKey: [DraftPlace: KeptDraft]]>([:])
+    private let room = Mutex(Int.max)
 
-    func saveDraft(_ draft: ThreadDraft, at place: DraftPlace, account: PublicKey) {
+    /// As on a device that is full after so many more. One that is removed needs no room.
+    func setRoom(_ count: Int) { room.withLock { $0 = count } }
+
+    func saveDraft(_ draft: ThreadDraft, at place: DraftPlace, account: PublicKey) throws {
+      if !draft.isEmpty {
+        try room.withLock { room in
+          guard room > 0 else { throw CocoaError(.fileWriteOutOfSpace) }
+          room -= 1
+        }
+      }
       let kept = KeptDraft(place: place, draft: draft, savedAt: Int64(Date.now.timeIntervalSince1970))
       texts.withLock { $0[account, default: [:]][place] = draft.isEmpty ? nil : kept }
     }

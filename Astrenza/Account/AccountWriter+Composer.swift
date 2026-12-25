@@ -32,10 +32,9 @@ extension AccountWriter {
     composing = ComposerRequest(place: place, person: person)
   }
 
-  /// What the first post of a draft is. `last`: the post of its thread that went out before it. When that is gone, as
-  /// after it was deleted, the rest stands where the thread did.
+  /// What the first post of a draft is. `last`: the post of its thread that went out before it.
   func kind(at place: DraftPlace, after last: EventID?) async throws(WriteProblem) -> PostKind {
-    if let last, let event = try? await stored(last) { return await kind(after: event) }
+    if let last { return await kind(after: try await stored(last)) }
     switch place {
     case .newPost, .another: return .alone
     case .reply(let post):
@@ -50,9 +49,18 @@ extension AccountWriter {
   /// What the next post of a thread is.
   func kind(after last: Event) async -> PostKind { .reply(to: last, seenOn: await relayHint(for: last.pubkey)) }
 
-  /// `willSend` hears what the post was signed as before anything has it.
+  /// Whether a post of a thread cannot be answered any more. The store keeps one that its author deleted (decision 0002).
+  func isGone(_ post: EventID) async -> Bool {
+    await read { store in
+      guard let event = try store.event(id: post) else { return true }
+      let deletions = Filter(authors: [event.pubkey], kinds: [5], tagValues: ["e": [post.hex]], limit: 1)
+      return try !store.events(matching: deletions).isEmpty
+    } ?? false
+  }
+
+  /// `willSend` hears what the post was signed as before anything has it, and may still stop it.
   @discardableResult func send(
-    _ post: FinishedPost, as kind: PostKind, willSend: (EventID) async -> Void = { _ in }
+    _ post: FinishedPost, as kind: PostKind, willSend: (EventID) async throws(WriteProblem) -> Void = { _ in }
   ) async throws(WriteProblem) -> Event {
     let sent = try await taps.carryOut { () async throws(WriteProblem) in
       try await publish(willSend: willSend) { [account] createdAt throws(ComposeRefusal) in
@@ -96,16 +104,21 @@ extension AccountWriter {
     try? pictures().files.removeAll(at: place)
   }
 
-  /// The new post that is written stays as a draft of its own, and the next one begins empty.
-  func putNewPostAside() async {
+  /// The new post that is written stays as a draft of its own, and the next one begins empty. False: there is no room for
+  /// that, and it is where it was.
+  func putNewPostAside() async -> Bool {
     let draft = await drafts.draft(at: .newPost)
-    guard let files = try? pictures().files, !draft.isEmpty || !files.pictures(at: .newPost).isEmpty else { return }
+    guard let files = try? pictures().files else { return false }
+    guard !draft.isEmpty || !files.pictures(at: .newPost).isEmpty else { return true }
     let aside = DraftPlace.another(UUID())
     drafts.save(draft, at: aside)
     // Before it is gone from where it was: when the app ends in between it is there twice, and never nowhere.
-    await drafts.written()
-    try? files.move(from: .newPost, to: aside)
+    guard await drafts.isWritten(at: aside), (try? files.move(from: .newPost, to: aside)) != nil else {
+      drafts.save(ThreadDraft(), at: aside)
+      return false
+    }
     drafts.save(ThreadDraft(), at: .newPost)
+    return true
   }
 }
 

@@ -11897,6 +11897,36 @@
           }
         }
       }
+    },
+    "The draft was not saved" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "下書きを保存できませんでした"
+          }
+        }
+      }
+    },
+    "There is not enough room on this device to save the draft. Make some room, or what you wrote will be lost." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このiPhoneの空き容量が足りないため、下書きを保存できませんでした。空き容量を増やさないと、書いた内容は失われます。"
+          }
+        }
+      }
+    },
+    "There is not enough room on this device for another draft." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このiPhoneの空き容量が足りないため、下書きを増やせません。"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

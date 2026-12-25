@@ -30,6 +30,20 @@ final class ComposerToolsUITests: XCTestCase {
     }.firstMatch
   }
 
+  /// Typing into a simulator hides its keyboard, and the strip moves up when it comes back: a tap at that moment misses it.
+  @MainActor
+  private func pick(_ app: XCUIApplication, _ word: String) {
+    let (found, keyboard) = (suggestion(app, word), app.keyboards.firstMatch)
+    XCTAssertTrue(found.waitForExistence(timeout: 5))
+    var place = CGRect.zero
+    for _ in 0..<20 {
+      if keyboard.exists, found.frame.maxY <= keyboard.frame.minY, found.frame == place { break }
+      place = found.frame
+      _ = XCTWaiter().wait(for: [expectation(description: "a while")], timeout: 0.5)
+    }
+    found.tap()
+  }
+
   /// People and hashtags are put in at the cursor, the post is covered for a reason, and its reader finds both.
   @MainActor
   func testAPostWithPeopleHashtagsAndAWarning() {
@@ -43,16 +57,16 @@ final class ComposerToolsUITests: XCTestCase {
     text.typeText("3")
     XCTAssertTrue(suggestion(app, "Example Author 3").waitForExistence(timeout: 5))
     attach(app, "tools-people")
-    suggestion(app, "Example Author 3").tap()
+    pick(app, "Example Author 3")
     XCTAssertEqual(text.value as? String, "@Example Author 3 ")
     text.typeText("and @other")
-    XCTAssertTrue(suggestion(app, "other@example.com").waitForExistence(timeout: 5))
-    suggestion(app, "other@example.com").tap()
-    XCTAssertTrue((text.value as? String)?.hasPrefix("@Example Author 3 and @Example Author 3 (npub1") == true)
+    pick(app, "other@example.com")
+    let value = text.value as? String ?? ""
+    XCTAssertTrue(value.hasPrefix("@Example Author 3 and @Example Author 3 (npub1"), value)
     app.buttons["composer.hashtag"].tap()
     XCTAssertTrue(suggestion(app, "#写真").waitForExistence(timeout: 5))
     attach(app, "tools-hashtags")
-    suggestion(app, "#Synthetic").tap()
+    pick(app, "#Synthetic")
     text.typeText("done")
 
     app.buttons["composer.warning"].tap()
