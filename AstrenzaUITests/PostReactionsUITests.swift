@@ -97,6 +97,14 @@ final class PostReactionsUITests: XCTestCase {
     field.typeText("rocket")
     let rocket = app.buttons.matching(NSPredicate(format: "label == '🚀'")).firstMatch
     XCTAssertTrue(rocket.waitForExistence(timeout: 5))
+    // iOS 27 puts the keyboard on the screen away while a test types: the sheet sinks, and rises when it comes back.
+    var place = rocket.frame
+    var since = Date()
+    let end = Date().addingTimeInterval(15)
+    while Date() < end && Date().timeIntervalSince(since) < 2.5 {
+      if rocket.frame != place { (place, since) = (rocket.frame, Date()) }
+      usleep(100_000)
+    }
     attach(app, "reactions-search")
     rocket.tap()
     XCTAssertTrue(chip(app, "1 person reacted with 🚀").waitForExistence(timeout: 5))

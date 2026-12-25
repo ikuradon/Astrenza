@@ -96,7 +96,7 @@ class LocalLoopTests(unittest.TestCase):
                                     capture_output=True, text=True)
             self.assertNotEqual(result.returncode, 0, given)
             self.assertNotIn("xcodebuild", result.stdout, given)
-            self.assertIn("No iPhone 17 Pro simulator on iOS 26.5", result.stderr, given)
+            self.assertIn("No iPhone 17 simulator on iOS 27.2", result.stderr, given)
 
 
 def device(udid, model, available=True):

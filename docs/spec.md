@@ -3,6 +3,8 @@
 The goal, in the owner's words: a Nostr app for iPhone that is fast like Tweetbot and never loses the place you were
 reading.
 
+It runs on an iPhone with iOS 27 or later (the owner's decision of 2026-12-25).
+
 This file is the target. It says what the app does for the person using it. Where it differs from
 [plan/v1-plan.md](plan/v1-plan.md) or a record in [decisions/](decisions/), this file wins. Those files keep the
 reasons and the mechanics. Decided by the owner up to 2026-12-22, unless a line says **Chosen here** (picked while

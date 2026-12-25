@@ -233,7 +233,8 @@ class LintJobTests(unittest.TestCase):
         self.assertTrue(commands[1].startswith("format-tool lint --strict --recursive Astrenza "), commands[1])
 
     def test_the_script_tests_run_on_macos(self):
-        self.assertTrue(job_value("package", "runs-on").startswith("macos-"))
+        # GitHub names its images with macOS after the system or after the Xcode they carry.
+        self.assertRegex(job_value("package", "runs-on"), r"^(macos|xcode)-")
         runs = [job for job, lines in workflow_jobs().items() if "        run: make test-scripts" in lines]
         self.assertEqual(runs, ["package"])
 

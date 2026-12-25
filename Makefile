@@ -1,11 +1,11 @@
 # Developer and CI entry points. CI calls these targets so local and CI commands stay identical.
 #
 # Override the simulator destination when your machine or CI runner differs:
-#   make test DESTINATION='platform=iOS Simulator,name=iPhone 17,OS=26.5'
+#   make test DESTINATION='platform=iOS Simulator,name=iPhone 17,OS=27.3'
 
 PROJECT      ?= Astrenza.xcodeproj
 SCHEME       ?= Astrenza
-DESTINATION  ?= platform=iOS Simulator,name=iPhone 17,OS=26.5
+DESTINATION  ?= platform=iOS Simulator,name=iPhone 17,OS=27.3
 DERIVED_DATA ?= DerivedData
 PACKAGE_DIR  ?= Packages/AstrenzaKit
 SWIFT_FORMAT ?= xcrun swift-format
@@ -104,7 +104,8 @@ test-app:
 
 # The app unit tests (AstrenzaTests) in shards, so CI runs them on parallel runners. The frame-stepped simulation suites
 # dominate the run and get shards of their own; `rest` runs AstrenzaTests without the suites of every other shard, so a
-# new suite lands there and none is left out. The shard sets TEST_ONLY and TEST_SKIP itself and ignores them.
+# new suite lands there and only SHARD_NEEDS_VIDEO is left out. The shard sets TEST_ONLY and TEST_SKIP itself and
+# ignores them.
 #   make test-app-shard SHARD=container|gap-replay|rest
 SHARD ?=
 SHARD_CONTAINER  := AstrenzaTests/ContainerSimulationTests AstrenzaTests/TimelineRowLayoutPolicyTests \
@@ -114,7 +115,10 @@ SHARDS := container gap-replay rest
 SHARD_ONLY_container  := $(SHARD_CONTAINER)
 SHARD_ONLY_gap-replay := $(SHARD_GAP_REPLAY)
 SHARD_ONLY_rest       := AstrenzaTests
-SHARD_SKIP_rest       := $(foreach shard,$(filter-out rest,$(SHARDS)),$(SHARD_ONLY_$(shard)))
+# In no shard: on GitHub's virtual Macs the first test with a video waited until the job was stopped. `make check` runs
+# them.
+SHARD_NEEDS_VIDEO     := AstrenzaTests/MediaViewerTests
+SHARD_SKIP_rest       := $(foreach shard,$(filter-out rest,$(SHARDS)),$(SHARD_ONLY_$(shard))) $(SHARD_NEEDS_VIDEO)
 SHARD_CHECK = $(if $(and $(filter 1,$(words $(SHARD))),$(filter $(SHARD),$(SHARDS))),,$(error SHARD must be one of: $(SHARDS)))
 
 .PHONY: test-app-shard
@@ -146,13 +150,13 @@ test-timeline:
 	$(call APP_TESTS,$(TIMELINE_SUITES),)
 
 # The app tests on the iOS version and iPhone model CI tests on, to reproduce locally a failure that only CI's text
-# layout shows. CI takes the first iPhone on the newest iOS 26 runtime of its runner image
-# (.github/scripts/pick-simulator.sh); the model and version here are what it picked. This uses an existing simulator
+# layout shows. CI takes the iPhone 17 on the newest iOS 27 runtime of its runner image that has one
+# (.github/scripts/pick-simulator.sh); the model and version here are what it picks. This uses an existing simulator
 # of that model and version and fails, printing the command that creates one, when there is none: a device created on
 # every run would pile up. Without TEST_ONLY it runs AstrenzaTests.
 #   make test-app-ci-runtime TEST_ONLY=AstrenzaTests/HomeWorkloadTests
-CI_SIMULATOR_MODEL ?= iPhone 17 Pro
-CI_SIMULATOR_OS    ?= 26.5
+CI_SIMULATOR_MODEL ?= iPhone 17
+CI_SIMULATOR_OS    ?= 27.2
 CI_DESTINATION = $(shell python3 scripts/ci_simulator.py '$(CI_SIMULATOR_MODEL)' '$(CI_SIMULATOR_OS)')
 
 .PHONY: test-app-ci-runtime

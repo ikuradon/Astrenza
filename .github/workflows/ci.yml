@@ -16,7 +16,7 @@ env:
   # Preferred Xcode major version. The select step falls back to the newest installed Xcode.
   PREFERRED_XCODE: "27"
   # iOS simulator runtime major version to test against.
-  IOS_RUNTIME_MAJOR: "26"
+  IOS_RUNTIME_MAJOR: "27"
 
 # Deterministic checks only. The live timeline probe (candidate gate, probe controls, soak) depends on the
 # runner's frame timing and runs locally before a pull request instead: `make gate-local`.
@@ -91,10 +91,11 @@ jobs:
     name: Package tests and release check
     needs: changes
     if: needs.changes.outputs.code == 'true'
-    runs-on: macos-26
-    # About 12 minutes on a hosted runner (package tests 4 to 6, script tests 2 to 3, Release build and check 3 to 6);
-    # the limit only stops a hung run.
-    timeout-minutes: 30
+    # GitHub's image with macOS 27 and Xcode 27. Not `macos-26`: its Xcode is 26, which cannot build for iOS 27.
+    runs-on: xcode-27
+    # Up to 30 minutes on a hosted runner (package tests 12, script tests 4, Release build and check 13); the limit only
+    # stops a hung run.
+    timeout-minutes: 50
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
 
@@ -128,12 +129,13 @@ jobs:
   app-tests:
     # AstrenzaTests only (including the frame-stepped timeline container simulation); the UI tests are the live gate
     # (`make gate-local`). The shards are defined in the Makefile (`make test-app-shard`): `rest` runs every suite the
-    # other shards do not, so a new suite is never left out. The test action builds the Debug app with the tests.
+    # other shards do not, so a new suite is never left out; only the one with videos is in no shard (Makefile,
+    # SHARD_NEEDS_VIDEO). The test action builds the Debug app with the tests.
     name: App tests (${{ matrix.shard }})
     needs: changes
     if: needs.changes.outputs.code == 'true'
-    runs-on: macos-26
-    timeout-minutes: 50
+    runs-on: xcode-27
+    timeout-minutes: 75
     strategy:
       fail-fast: false
       matrix:
@@ -167,9 +169,9 @@ jobs:
           exit 1
 
       - name: Test app (unit tests, ${{ matrix.shard }} shard)
-        # Each shard takes about 8 minutes to build and 10 to 15 minutes of tests on a hosted runner; the limit leaves
+        # Each shard takes 8 to 12 minutes to build and up to 22 minutes of tests on a hosted runner; the limit leaves
         # room for a slow runner and only stops a hung run.
-        timeout-minutes: 35
+        timeout-minutes: 55
         run: make test-app-shard SHARD=${{ matrix.shard }} DESTINATION="$DESTINATION" RESULT_BUNDLE="$RUNNER_TEMP/TestResults-${{ matrix.shard }}-${{ github.run_id }}-${{ github.run_attempt }}.xcresult"
 
       - name: Upload test results on failure

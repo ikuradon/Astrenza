@@ -210,6 +210,12 @@ The testing rule, verbatim:
 - Pass only on what the test sets up. CI's older Xcode and runtime are stricter on actor isolation (check what a
   nonisolated test touches) and lay text out differently. Pick rows from the live list (for example the current R6
   anchor), never by a seed's fixed frame or index; set up a seeded exercise's precondition and assert that it ran.
+- **iOS 27 takes what a UI test types for a hardware keyboard** and puts the one on the screen away, for a second or
+  for the rest of the run; a sheet sinks and rises with it. Tap only once the sheet rests. A test of what is above the
+  keyboard shows nothing while it is away: look at that with `AutomaticMinimizationEnabled` false in the simulator's
+  `com.apple.keyboard.preferences`, which keeps it on the screen.
+  With the Kana keyboard a typed return that ends a field leaves the keyboard standing without a field, over the tabs;
+  a tap on the keyboard's own key does not. Which keyboard a simulator shows is left over from earlier runs.
 - A regression test must fail on the code before the fix. The simulation and the checkers keep mutants (uncompensated,
   per-frame hold, stale anchor, ...) that must fail; a new rule gets one.
 

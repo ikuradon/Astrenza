@@ -1,6 +1,6 @@
 """`make test-app` takes lists of test filters, and `make test-app-shard` splits AstrenzaTests so that every suite runs
-in exactly one shard, and CI runs every shard (run with `make test-scripts`). The Makefile is read from make's dry run,
-which does not run xcodebuild."""
+in exactly one shard, but for those that only run on a real Mac, and CI runs every shard (run with
+`make test-scripts`). The Makefile is read from make's dry run, which does not run xcodebuild."""
 import glob
 import os
 import re
@@ -9,6 +9,8 @@ import unittest
 
 ROOT = os.path.join(os.path.dirname(__file__), os.pardir, os.pardir)
 WORKFLOW = os.path.join(ROOT, ".github", "workflows", "ci.yml")
+# In no shard: tests with a video never ended on GitHub's virtual Macs (Makefile, SHARD_NEEDS_VIDEO).
+LOCAL_ONLY = ["AstrenzaTests/MediaViewerTests"]
 
 
 def dry_run(*arguments):
@@ -66,7 +68,7 @@ class AppShardTests(unittest.TestCase):
         self.assertTrue(all(entry.startswith("AstrenzaTests/") for entry in others), others)
         only, skip = shard_filters("rest")
         self.assertEqual(only, ["AstrenzaTests"])
-        self.assertEqual(sorted(skip), sorted(others))
+        self.assertEqual(sorted(skip), sorted(others + LOCAL_ONLY))
 
     def test_every_listed_suite_exists(self):
         sources = ""
@@ -76,7 +78,7 @@ class AppShardTests(unittest.TestCase):
         for name in shard_names():
             if name == "rest":
                 continue
-            for entry in shard_filters(name)[0]:
+            for entry in shard_filters(name)[0] + LOCAL_ONLY:
                 suite = entry.split("/", 1)[1]
                 self.assertRegex(sources, rf"\b(struct|class|enum|actor) {re.escape(suite)}\b",
                                  f"shard {name} names {suite}, which no test file declares")

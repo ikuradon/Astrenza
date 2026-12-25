@@ -3,7 +3,7 @@
 The entry point for anyone, person or coding agent, starting work on this repository. Code, comments, docs, commits
 and pull requests are in English.
 
-Astrenza is a [Nostr](https://nostr.com) client for iPhone (iOS 26 and later, SwiftUI first, Swift 6 with complete
+Astrenza is a [Nostr](https://nostr.com) client for iPhone (iOS 27 and later, SwiftUI first, Swift 6 with complete
 strict concurrency), MIT licensed.
 
 **[docs/spec.md](docs/spec.md) is the target.** It says what the app does and what the first release needs. Work that
@@ -130,9 +130,10 @@ suites it touches; CI runs the rest. Then open the app and look at what you chan
 (anchoring, compensation, the momentum hold, restore). `GATE_SEEDS=1-5` is enough. Its summary goes into the pull
 request.
 
-The simulator defaults to `platform=iOS Simulator,name=iPhone 17,OS=26.5`; override it with `DESTINATION`. Use one
+The simulator defaults to `platform=iOS Simulator,name=iPhone 17,OS=27.3`; override it with `DESTINATION`. Use one
 DerivedData per checkout, and delete it after switching to another commit when a result looks stale. Run one app build
 or app test at a time on a machine: two simulators fill 18 GB of memory. `make -n gate-local` is no dry run.
 
 CI runs lint, the package tests on macOS and Linux, the app unit tests in three shards and the release symbol check.
-Changes to documentation only run lint only. It never runs UI tests or the gate.
+Changes to documentation only run lint only. It never runs UI tests or the gate, nor `MediaViewerTests`, whose videos
+hang on its Macs: run that suite here when the viewer or its fixture changes.
