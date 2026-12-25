@@ -16,7 +16,8 @@ struct AccountStorage: Sendable {
   }
 
   let store: GRDBStore
-  /// Beside the store: the pictures of drafts, and what was learned of links.
+  /// Beside the store: the pictures of drafts, and what was learned of links and of when profiles were asked for
+  /// (`KeptLinks`).
   var files: [URL] = []
   /// Of `files`, the drafts' pictures.
   var draftPictures: URL?

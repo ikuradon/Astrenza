@@ -1219,6 +1219,9 @@ page from its own site, and it suggests none.
   loads again.
 - The size of a part is about right, not exact: posts, lists and messages of an account share one file. Room in that
   file that the next posts fill is named when it is a megabyte or more.
+- "Other" counts the small files of an account too: the pictures of drafts, and what is remembered of link pages, picture
+  sizes, addresses and of when each profile was last asked for. The planets and landscapes the app draws itself are in
+  memory only, so they take no room here, and "Delete pictures" does not concern them.
 - A post's age counts from when it was written, not from when it was loaded: an old post somebody opened goes with the
   next clean-up, and is asked for again when it is opened again.
 - "How old" is told by the clock, but never by more than the newest post stored on this device allows: a clock set
@@ -1252,7 +1255,9 @@ page from its own site, and it suggests none.
   Pictures, link pages and the preview server are counted as the system measured them, videos as the player says.
 - The page opens with "This month". "Preview server" and "NIP-05 and lightning addresses" have a row once there is
   something to say.
-- New is what the account's store did not have. An event that comes for two accounts of this device is new for both.
+- New is what the account's store did not have. An event that comes for two accounts of this device is new for both. A
+  stored profile that is asked for again counts like any other question: one that did not change is an event, but no new
+  one.
 - What a relay is used for is told by what it was asked and sent: one of the user's own relays, posts of and to other
   people, profiles and lists, messages, search, a remote signer, a wallet. A signer on this device is not counted, since
   nothing goes over a network.
