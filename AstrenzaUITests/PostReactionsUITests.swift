@@ -25,7 +25,7 @@ final class PostReactionsUITests: XCTestCase {
     _ fixture: String = "account-writer-reactions", size: String? = nil, appearance: XCUIDevice.Appearance = .light
   ) -> XCUIApplication {
     XCUIDevice.shared.appearance = appearance
-    let app = XCUIApplication()
+    let app = XCUIApplication.inEnglish()
     app.launchArguments += ["-AstrenzaAccountFixture", fixture]
     if let size { app.launchArguments += ["-UIPreferredContentSizeCategoryName", size] }
     app.launch()
@@ -82,7 +82,7 @@ final class PostReactionsUITests: XCTestCase {
     sleep(1)
     attach(app, "reactions-choose")
     fish.tap()
-    XCTAssertTrue(chip(app, "1 people reacted with synthetic_fish").waitForExistence(timeout: 5))
+    XCTAssertTrue(chip(app, "1 person reacted with synthetic_fish").waitForExistence(timeout: 5))
     sleep(1)
     attach(app, "reactions-chosen")
   }
@@ -99,7 +99,7 @@ final class PostReactionsUITests: XCTestCase {
     XCTAssertTrue(rocket.waitForExistence(timeout: 5))
     attach(app, "reactions-search")
     rocket.tap()
-    XCTAssertTrue(chip(app, "1 people reacted with 🚀").waitForExistence(timeout: 5))
+    XCTAssertTrue(chip(app, "1 person reacted with 🚀").waitForExistence(timeout: 5))
   }
 
   /// A long press names the first and reacts with nothing; the list has all, and a tap on one opens the profile.

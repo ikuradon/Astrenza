@@ -29,12 +29,12 @@ struct PostReactionsRow: View {
           count(chip.count)
         }
         .accessibilityLabel("\(chip.count) people reacted with \(chip.emoji.spoken)")
-        .accessibilityHint(chip.isOwn ? "Takes your reaction back" : "")
+        .accessibilityHint(chip.isOwn ? Text("Takes your reaction back") : Text(verbatim: ""))
         .accessibilityAction(named: "Who reacted") { show(part) }
         .accessibilityIdentifier("reaction.chip")
       }
       if reactions.others > 0, let first = reactions.chips.first {
-        Button("\(reactions.others) more") { show(.reaction(first.emoji)) }
+        Button(Self.others(reactions.others)) { show(.reaction(first.emoji)) }
           .font(.subheadline)
           .buttonStyle(.plain)
           .foregroundStyle(.tint)
@@ -78,6 +78,12 @@ struct PostReactionsRow: View {
     .frame(maxWidth: .infinity, alignment: .leading)
     .accessibilityElement(children: .contain)
     .accessibilityIdentifier("post.reactions")
+  }
+
+  private static func others(_ count: Int) -> LocalizedStringResource {
+    LocalizedStringResource(
+      "reactions.others", defaultValue: "\(count) more",
+      comment: "Under a post, after its reactions: how many more kinds of emoji there are; opens the list of people")
   }
 
   private func show(_ part: PostReactionsPart) { actions.perform(.conversation(.showPeople(part))) }

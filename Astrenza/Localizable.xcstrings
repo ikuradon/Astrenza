@@ -768,6 +768,35 @@
         }
       }
     },
+    "%lld people reacted with %@" : {
+      "comment" : "VoiceOver: an emoji under a post, its name or \"heart\"",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%1$lld person reacted with %2$@"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld people reacted with %@"
+                }
+              }
+            }
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$lld人が%2$@でリアクション"
+          }
+        }
+      }
+    },
     "%lld relays, outbox mode" : {
       "comment" : "Diagnostics: read from the relays the follows publish to",
       "localizations" : {
@@ -1115,6 +1144,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "追加"
+          }
+        }
+      }
+    },
+    "Add a reaction" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "リアクションを追加"
           }
         }
       }
@@ -1881,6 +1920,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "コメント"
+          }
+        }
+      }
+    },
+    "Common" : {
+      "comment" : "A heading over emoji: those people often react with",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "よく使われる絵文字"
           }
         }
       }
@@ -2785,6 +2835,17 @@
         }
       }
     },
+    "heart" : {
+      "comment" : "The emoji of a like, read out",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ハート"
+          }
+        }
+      }
+    },
     "Home" : {
       "localizations" : {
         "ja" : {
@@ -3107,6 +3168,17 @@
         }
       }
     },
+    "Last used" : {
+      "comment" : "A heading over emoji",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "最近使った絵文字"
+          }
+        }
+      }
+    },
     "Left for today" : {
       "localizations" : {
         "ja" : {
@@ -3192,6 +3264,16 @@
     },
     "Load more" : {
       "shouldTranslate" : false
+    },
+    "Load more replies" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "返信をさらに読み込む"
+          }
+        }
+      }
     },
     "Load note" : {
       "localizations" : {
@@ -3342,6 +3424,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "このユーザを探す"
+          }
+        }
+      }
+    },
+    "Looking for more replies" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ほかの返信を探しています"
           }
         }
       }
@@ -4070,12 +4162,12 @@
         }
       }
     },
-    "No replies found. Some relays did not answer." : {
+    "No replies found" : {
       "localizations" : {
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "返信は見つかりませんでした。応答のないリレーがあります。"
+            "value" : "返信は見つかりませんでした"
           }
         }
       }
@@ -4666,6 +4758,16 @@
         }
       }
     },
+    "On this iPhone" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このiPhone"
+          }
+        }
+      }
+    },
     "On Wi-Fi" : {
       "localizations" : {
         "ja" : {
@@ -4744,6 +4846,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "このiPhoneの署名アプリで開く"
+          }
+        }
+      }
+    },
+    "Open it and see whether it runs. Your messages are opened once it answers." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "署名アプリを開いて、動いているか確かめてください。応答があれば、メッセージを復号します。"
           }
         }
       }
@@ -5457,6 +5569,34 @@
         }
       }
     },
+    "Reactions" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "リアクション"
+          }
+        }
+      }
+    },
+    "reactions.others" : {
+      "comment" : "Under a post, after its reactions: how many more kinds of emoji there are; opens the list of people",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%lld more"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ほか%lld種類"
+          }
+        }
+      }
+    },
     "Read and write" : {
       "comment" : "What a relay is used for",
       "localizations" : {
@@ -5848,6 +5988,17 @@
         }
       }
     },
+    "Replying to a post" : {
+      "comment" : "Above a reply, when nobody knows who wrote the post it answers",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "投稿への返信"
+          }
+        }
+      }
+    },
     "Repost" : {
       "localizations" : {
         "ja" : {
@@ -5864,6 +6015,35 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "この投稿をリポストしますか？"
+          }
+        }
+      }
+    },
+    "Reposted by %lld people" : {
+      "comment" : "VoiceOver, under a post and over a list of people",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Reposted by %lld person"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Reposted by %lld people"
+                }
+              }
+            }
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld人がリポスト"
           }
         }
       }
@@ -6067,6 +6247,17 @@
         }
       }
     },
+    "Search or type an emoji" : {
+      "comment" : "A search field. The names it finds are English in every language",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "英語名で検索、または絵文字を入力"
+          }
+        }
+      }
+    },
     "search.askAgain" : {
       "comment" : "Sends the same search to the relays once more",
       "extractionState" : "extracted_with_value",
@@ -6222,6 +6413,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "さらに999件以上の投稿を表示"
+          }
+        }
+      }
+    },
+    "Show all %lld" : {
+      "comment" : "Opens the list of the people who did it",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "一覧を表示（%lld人）"
           }
         }
       }
@@ -7512,6 +7714,17 @@
         }
       }
     },
+    "There are more replies" : {
+      "comment" : "Under the button \"Load more replies\"",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ほかにも返信があります"
+          }
+        }
+      }
+    },
     "There is no preview server at this address." : {
       "localizations" : {
         "ja" : {
@@ -7678,6 +7891,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "これはローカルネットワークのアドレスです。使えるのは、公開サーバだけです。"
+          }
+        }
+      }
+    },
+    "This address names no relay that Astrenza may use. It needs one that starts with wss://, on the internet or on this iPhone." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このアドレスには、Astrenzaで使えるリレーがありません。使えるのは、インターネット上かこのiPhoneの、wss://で始まるリレーです。"
           }
         }
       }
@@ -8025,6 +8248,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "投稿が見つかりません。確認したのは自分のリレーだけです。"
+          }
+        }
+      }
+    },
+    "This post could not be loaded" : {
+      "comment" : "Above a reply, in place of the post it answers",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "投稿を読み込めませんでした"
           }
         }
       }
@@ -8642,6 +8876,17 @@
         }
       }
     },
+    "Who reacted" : {
+      "comment" : "VoiceOver, an action on an emoji under a post: opens the list of people",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "リアクションした人を表示"
+          }
+        }
+      }
+    },
     "Whoever runs the server can see which pictures and links this phone asks for, and when." : {
       "localizations" : {
         "ja" : {
@@ -8824,6 +9069,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "コメントを書く"
+          }
+        }
+      }
+    },
+    "Your emoji" : {
+      "comment" : "A heading over the custom emoji of the account's own list",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "自分の絵文字"
           }
         }
       }
@@ -9137,6 +9393,16 @@
         }
       }
     },
+    "Your signer did not take this address. It may have been used already or be too old. Make a new one in your signer." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "署名アプリがこのアドレスを受け付けませんでした。使用済みか、期限切れかもしれません。署名アプリで新しいアドレスを作ってください。"
+          }
+        }
+      }
+    },
     "Your signer does not answer" : {
       "localizations" : {
         "ja" : {
@@ -9153,6 +9419,36 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "署名アプリがメッセージの復号を拒否しました"
+          }
+        }
+      }
+    },
+    "Your signer on this iPhone did not take the request. If Astrenza is no longer on its list, disconnect the signer in Settings and connect it again." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このiPhoneの署名アプリが依頼を受け付けませんでした。署名アプリの一覧にAstrenzaがなければ、設定で署名アプリとの接続を解除して、接続し直してください。"
+          }
+        }
+      }
+    },
+    "Your signer on this iPhone does not answer" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このiPhoneの署名アプリから応答がありません"
+          }
+        }
+      }
+    },
+    "Your signer on this iPhone does not answer. Open it and see whether it runs and whether its certificate is trusted, then try again." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このiPhoneの署名アプリから応答がありません。署名アプリを開いて、動いているか、証明書が信頼されているかを確かめてから、もう一度試してください。"
           }
         }
       }
@@ -9518,6 +9814,45 @@
         }
       }
     },
+    "Zapped by %lld people" : {
+      "comment" : "VoiceOver, over a list of people",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Zapped by %lld person"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Zapped by %lld people"
+                }
+              }
+            }
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld人がZap"
+          }
+        }
+      }
+    },
+    "Zaps" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zap"
+          }
+        }
+      }
+    },
     "Zaps are public: who, whom, how much and the comment." : {
       "localizations" : {
         "ja" : {
@@ -9534,76 +9869,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Zapは公開されます。送った人、受け取った人、金額、コメントは誰でも見られます。支払いにはウォレットアプリを使います。ウォレットは設定で接続できます。"
-          }
-        }
-      }
-    },
-    "Your signer on this iPhone does not answer. Open it and see whether it runs and whether its certificate is trusted, then try again." : {
-      "localizations" : {
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "このiPhoneの署名アプリから応答がありません。署名アプリを開いて、動いているか、証明書が信頼されているかを確かめてから、もう一度試してください。"
-          }
-        }
-      }
-    },
-    "Your signer did not take this address. It may have been used already or be too old. Make a new one in your signer." : {
-      "localizations" : {
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "署名アプリがこのアドレスを受け付けませんでした。使用済みか、期限切れかもしれません。署名アプリで新しいアドレスを作ってください。"
-          }
-        }
-      }
-    },
-    "Your signer on this iPhone did not take the request. If Astrenza is no longer on its list, disconnect the signer in Settings and connect it again." : {
-      "localizations" : {
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "このiPhoneの署名アプリが依頼を受け付けませんでした。署名アプリの一覧にAstrenzaがなければ、設定で署名アプリとの接続を解除して、接続し直してください。"
-          }
-        }
-      }
-    },
-    "This address names no relay that Astrenza may use. It needs one that starts with wss://, on the internet or on this iPhone." : {
-      "localizations" : {
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "このアドレスには、Astrenzaで使えるリレーがありません。使えるのは、インターネット上かこのiPhoneの、wss://で始まるリレーです。"
-          }
-        }
-      }
-    },
-    "On this iPhone" : {
-      "localizations" : {
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "このiPhone"
-          }
-        }
-      }
-    },
-    "Your signer on this iPhone does not answer" : {
-      "localizations" : {
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "このiPhoneの署名アプリから応答がありません"
-          }
-        }
-      }
-    },
-    "Open it and see whether it runs. Your messages are opened once it answers." : {
-      "localizations" : {
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "署名アプリを開いて、動いているか確かめてください。応答があれば、メッセージを復号します。"
           }
         }
       }

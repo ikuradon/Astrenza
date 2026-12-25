@@ -66,7 +66,9 @@ struct ReplyingToLine: View {
     case .muted: return Text("Muted")
     case .note(let note):
       if note.isDeleted { return Text("This post was deleted") }
-      guard let line = card.post else { return Text("This kind of post cannot be shown yet (kind \(note.kind))") }
+      guard let line = card.post else {
+        return Text("This kind of post cannot be shown yet (kind \(String(note.kind)))")
+      }
       return text(line)
     }
   }
