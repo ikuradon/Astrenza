@@ -28,14 +28,14 @@ struct DataUseView: View {
           Text("What was counted could not be read. A reset starts anew.")
           resetButton
         }
-      } else {
-        Section { ProgressView("Adding up…").frame(maxWidth: .infinity) }
       }
     }
+    .overlay { if model.summary == nil, !model.isUnreadable { LoadingNote("Adding up…") } }
     .navigationTitle("Data use")
     .navigationBarTitleDisplayMode(.inline)
     .task(id: model.period) { await model.read() }
     .refreshable { await model.read() }
+    .refreshesWithPlanet()
     .alert("Reset data use?", isPresented: $asksForReset) {
       Button("Reset", role: .destructive) { Task { await model.reset() } }
       Button("Cancel", role: .cancel) {}
@@ -131,10 +131,10 @@ extension DataUsePart {
 
   var color: Color {
     switch self {
-    case .relays: PartColor.blue
+    case .relays: PartColor.violet
     case .pictures: PartColor.green
     case .videos: PartColor.orange
-    case .previewServer: PartColor.yellow
+    case .previewServer: PartColor.pink
     case .addresses: PartColor.gray
     }
   }

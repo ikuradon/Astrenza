@@ -15,10 +15,10 @@ extension StoragePart {
 
   var color: Color {
     switch self {
-    case .posts: PartColor.blue
+    case .posts: PartColor.violet
     case .profilesAndLists: PartColor.orange
     case .pictures: PartColor.green
-    case .messages: PartColor.yellow
+    case .messages: PartColor.pink
     case .other: PartColor.gray
     case .unused: Color(uiColor: .systemGray4)
     }

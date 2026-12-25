@@ -9,9 +9,7 @@ struct StorageView: View {
 
   var body: some View {
     Form {
-      if model.accounts == nil {
-        Section { ProgressView("Adding up…").frame(maxWidth: .infinity) }
-      } else {
+      if model.accounts != nil {
         partsSection
         picturesSection
         postsSection
@@ -19,6 +17,7 @@ struct StorageView: View {
         accountsSection
       }
     }
+    .overlay { if model.accounts == nil { LoadingNote("Adding up…") } }
     .navigationTitle("Storage")
     .navigationBarTitleDisplayMode(.inline)
     .task { await model.read() }
@@ -137,7 +136,7 @@ struct StorageView: View {
     Section {
       if let work = model.work {
         HStack(spacing: 12) {
-          ProgressView()
+          LoadingPlanet(size: .small).accessibilityHidden(true)
           Text(verbatim: work.text)
         }
         .accessibilityElement(children: .combine)

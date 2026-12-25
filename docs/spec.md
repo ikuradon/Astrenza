@@ -129,7 +129,8 @@ and the timelines the user makes, a profile, a hashtag, Mentions, Messages, a po
 
 **Chosen here:** the planet has the icon's colours, the orbit and the moon the app's accent colour, and white over a
 picture. A button that is at work (saving, posting, signing in) keeps the system's spinner, and so do the forms of the
-settings and of zaps. An avatar on its way is its plain colour, without a line.
+settings and of zaps. "Storage" and "Data use" are pages to read: they show the planet while they add up, and "Storage"
+while it deletes. An avatar on its way is its plain colour, without a line.
 
 ### A post in a list
 
@@ -1255,7 +1256,9 @@ these two, the app speaks English.
 **Chosen here:** what has a meaning of its own keeps its colour: green for a repost, orange for a zap and for a warning,
 pink for a like, red for what went wrong and for what deletes, and the system's green for switches. The signs of a swipe
 that replies or opens the conversation have the app's colour, the one that reposts is green. A filled button has a deeper
-violet on dark screens than a text, so that the words on it can be read. The planet that turns while something loads is
+violet on dark screens than a text, so that the words on it can be read. The bars of "Storage" and "Data use" begin with
+that violet; the other colours in them were picked so that every two can be told apart, by people who see few colours
+too, and every part has its name and its size below the bar. The planet that turns while something loads is
 the one of the app's own icon, whichever icon was chosen.
 
 ## After the first release
