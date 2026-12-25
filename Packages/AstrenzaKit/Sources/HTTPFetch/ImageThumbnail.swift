@@ -3,7 +3,7 @@ import Foundation
 import ImageIO
 
 /// A decoded image, immutable. `CGImage` is immutable and safe to share across threads.
-public struct DecodedImage: @unchecked Sendable {
+public struct DecodedImage: Hashable, @unchecked Sendable {
   public let cgImage: CGImage
   /// The size of the picture it was decoded from, in pixels, with its orientation applied: the same for every
   /// thumbnail of the same bytes, whatever size the thumbnail has.

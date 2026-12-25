@@ -1,4 +1,5 @@
 import Foundation
+import HTTPFetch
 import HomeTimeline
 import NostrKit
 import SwiftUI
@@ -74,17 +75,24 @@ struct MediaViewerItem: Hashable, Sendable {
   /// Whose drawn landscape is shown in place of a post's media (`StellaridBanner`). Not an address among the media: an
   /// event could name it.
   private(set) var landscape: PublicKey?
+  /// The pictures themselves, one for each of `media`, when they are of a post that is still being written
+  /// (`ComposerPictures.viewed`); `nil` among them: its file cannot be read. Their media have no address, so there is
+  /// nothing to ask a server for, to copy or to share.
+  let drafted: [DecodedImage?]?
 
-  init?(media: [HomeMedia], tapped: Int, plays: Bool = true, place: MediaPlace? = nil) {
+  init?(
+    media: [HomeMedia], tapped: Int, plays: Bool = true, place: MediaPlace? = nil, drafted: [DecodedImage?]? = nil
+  ) {
     guard media.indices.contains(tapped) else { return nil }
     self.media = media
+    self.drafted = drafted
     self.plays = plays
     self.place = place
     index = tapped
   }
 
   init(landscapeOf person: PublicKey) {
-    (media, index, plays, place) = ([HomeMedia(url: "", isVideo: false)], 0, false, nil)
+    (media, index, plays, place, drafted) = ([HomeMedia(url: "", isVideo: false)], 0, false, nil, nil)
     landscape = person
   }
 
@@ -107,7 +115,7 @@ struct MediaViewerItem: Hashable, Sendable {
 
   /// The neighbour `step` further on; `nil` past either end.
   func paged(by step: Int) -> MediaViewerItem? {
-    MediaViewerItem(media: media, tapped: index + step, plays: plays, place: place)
+    MediaViewerItem(media: media, tapped: index + step, plays: plays, place: place, drafted: drafted)
   }
 }
 

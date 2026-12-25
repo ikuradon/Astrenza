@@ -122,7 +122,8 @@ private struct ComposerPage: View {
       .navigationBarTitleDisplayMode(.inline)
       .toolbar { buttons }
     }
-    .overlay { MediaViewerOverlay(presenter: viewer) }
+    // The keyboard is on its way out by then, and nothing at the top of a sheet keeps the buttons from its round corner.
+    .overlay { MediaViewerOverlay(presenter: viewer).safeAreaPadding(.top, 12).ignoresSafeArea(.keyboard) }
     .interactiveDismissDisabled(model.isPosting || viewer.item != nil)
     .task { await model.open() }
     // The text takes nothing before its draft is here.

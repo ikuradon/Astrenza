@@ -180,8 +180,6 @@ import TimelineSources
         backend.store(for: writer).add(FixtureTimeline.composing + FixtureTimeline.emoji(of: writer))
         FixtureTimeline.keepEmojiPictures()
       }
-      // The viewer shows the pictures of the composer from there.
-      if FixturePictures.replacesPicker { FixturePictures.awaitsPictures() }
       if mode.hasPrefix("account-pictures") {
         backend.store(for: FixtureData.account).add(FixtureTimeline.waitingPictures)
         backend.isOnMobileData = mode == "account-pictures-mobile"

@@ -732,8 +732,9 @@ The first thing after the first release. An account opened with an npub stays re
   to remove it and one to describe it for people who cannot see it.
 - **They also come from the camera, from Files and from what was copied**: the first two are in the composer's menu, a
   copied picture is pasted into the text.
-- **A tap shows a picture large**, as those in a timeline. Held, it can be moved to another place: that is the order in the
-  post.
+- **A tap shows a picture large**, as those in a timeline, with nothing over it but its description and the buttons to
+  close and to the other pictures of the post. It fades in and out and is loaded from nowhere. Held, it can be moved to
+  another place: that is the order in the post.
 - **Nothing is uploaded before Post is tapped.** Then the pictures go to a server, their addresses below the text, and
   the post to the relays. The post shows them like any other post with pictures.
 - The post says how large each picture is and brings it blurred (a blurhash, NIP-92), so that other people's apps have

@@ -59,7 +59,7 @@ ALLOWED = {
     ZOOMED_PICTURE: re.compile(r"UITapGestureRecognizer|addGestureRecognizer"),
     VIEWER_STAGE: re.compile(
         r"UI(Pan|Tap)GestureRecognizer|UIGestureRecognizer(Delegate)?\b|addGestureRecognizer|"
-        r"gestureRecognizerShouldBegin|panGestureRecognizer|require\(toFail"
+        r"gestureRecognizerShouldBegin|panGestureRecognizer|require\(toFail|shouldBeRequiredToFail"
     ),
     VIEWER_ALT_TEXT: re.compile(r"\bScrollView\s*[({]|\.onTapGesture\b"),
     COMPOSER_TOOLS: re.compile(r"\bScrollView\s*[({]"),

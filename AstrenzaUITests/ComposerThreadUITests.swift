@@ -160,29 +160,14 @@ final class ComposerThreadUITests: XCTestCase {
     attach(app, "emoji-posted")
   }
 
-  /// One is looked at and put before the other, and whoever wants that is asked for descriptions.
+  /// One is put behind the others, and whoever wants that is asked for descriptions.
   @MainActor
-  func testPicturesAreLookedAtOrderedAndDescribed() {
+  func testPicturesAreOrderedAndDescribed() {
     let app = XCUIApplication.inEnglish()
     _ = compose(app, ["-remindsOfDescriptions", "YES"])
     for count in 1...3 { addPicture(app, count: count) }
     let pictures = app.buttons.matching(identifier: "composer.picture")
-    app.buttons["composer.picture.describe"].firstMatch.tap()
-    let description = app.descendants(matching: .any)["picture.description"]
-    XCTAssertTrue(description.waitForExistence(timeout: 5))
-    description.typeText("The first")
-    app.buttons["picture.done"].tap()
-    XCTAssertTrue(description.waitForNonExistence(timeout: 5))
-    XCTAssertEqual(pictures.element(boundBy: 0).label, "The first")
-
-    pictures.element(boundBy: 0).tap()
-    let viewer = app.descendants(matching: .any)["media.viewer"]
-    XCTAssertTrue(viewer.waitForExistence(timeout: 5))
-    XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5))
-    attach(app, "pictures-viewer")
-    app.buttons["media.viewer.close"].tap()
-    XCTAssertTrue(viewer.waitForNonExistence(timeout: 5))
-    XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
+    let description = describeFirstPicture(app)
 
     pictures.element(boundBy: 0).press(
       forDuration: 1, thenDragTo: pictures.element(boundBy: 2), withVelocity: .slow, thenHoldForDuration: 1)
@@ -268,6 +253,55 @@ final class ComposerThreadUITests: XCTestCase {
 }
 
 extension ComposerThreadUITests {
+  @MainActor
+  @discardableResult
+  private func describeFirstPicture(_ app: XCUIApplication) -> XCUIElement {
+    app.buttons["composer.picture.describe"].firstMatch.tap()
+    let description = app.descendants(matching: .any)["picture.description"]
+    XCTAssertTrue(description.waitForExistence(timeout: 5))
+    description.typeText("The first")
+    app.buttons["picture.done"].tap()
+    XCTAssertTrue(description.waitForNonExistence(timeout: 5))
+    XCTAssertEqual(app.buttons.matching(identifier: "composer.picture").firstMatch.label, "The first")
+    return description
+  }
+
+  /// A picture of the draft full screen: its description comes with the buttons, and a finger takes it away.
+  @MainActor
+  func testAPictureOfADraftIsLookedAt() {
+    let app = XCUIApplication.inEnglish()
+    _ = compose(app)
+    for count in 1...2 { addPicture(app, count: count) }
+    describeFirstPicture(app)
+    let pictures = app.buttons.matching(identifier: "composer.picture")
+    pictures.element(boundBy: 0).tap()
+    let viewer = app.descendants(matching: .any)["media.viewer"]
+    XCTAssertTrue(viewer.waitForExistence(timeout: 5))
+    XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5))
+    let picture = app.images["media.viewer.picture"]
+    XCTAssertTrue(picture.waitForExistence(timeout: 5))
+    attach(app, "pictures-viewer")
+    picture.tap()
+    let close = app.buttons["media.viewer.close"]
+    XCTAssertTrue(close.waitForExistence(timeout: 5))
+    XCTAssertTrue(app.descendants(matching: .any)["media.viewer.alt"].firstMatch.label.contains("The first"))
+    attach(app, "pictures-viewer-buttons")
+    close.tap()
+    XCTAssertTrue(viewer.waitForNonExistence(timeout: 5))
+    XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
+    // A finger takes the picture away, and not the composer with it.
+    pictures.element(boundBy: 1).tap()
+    XCTAssertTrue(picture.waitForExistence(timeout: 5))
+    XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5))
+    let middle = app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.4, dy: 0.5))
+    middle.press(
+      forDuration: 0.05, thenDragTo: middle.withOffset(CGVector(dx: 0, dy: 260)), withVelocity: .slow,
+      thenHoldForDuration: 0.5)
+    XCTAssertTrue(viewer.waitForNonExistence(timeout: 5))
+    XCTAssertEqual(pictures.count, 2)
+    XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
+  }
+
   /// No room for a draft: the composer says so and does not go on with another one, an alert says it once more, and the
   /// text is still there.
   @MainActor
