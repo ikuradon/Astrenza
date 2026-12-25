@@ -50,7 +50,7 @@ struct DataUseRelayView: View {
     let count = relay.count
     Form {
       Section {
-        Text(verbatim: relay.relay.shownAddress).textSelection(.enabled)
+        Text(verbatim: relay.relay.shownAddress)
       }
       Section {
         LabeledContent("Events") { Text(count.events.formatted()) }
