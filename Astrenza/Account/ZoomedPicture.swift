@@ -1,25 +1,9 @@
 import HTTPFetch
-import SwiftUI
 import UIKit
 
 /// A picture that a pinch or a double tap enlarges and a finger moves (decision 0009): `UIScrollView`'s zoom, over the
-/// whole screen, so an enlarged picture goes under the viewer's buttons. At rest it stands whole between them (`room`).
-/// A picture that comes later with more detail takes this one's place as it stands.
-struct ZoomedPicture: UIViewRepresentable {
-  let picture: DecodedImage
-  let label: String
-  /// What the buttons and the screen's edges take.
-  let room: EdgeInsets
-
-  func makeUIView(context: Context) -> PictureZoomView { PictureZoomView() }
-
-  func updateUIView(_ view: PictureZoomView, context: Context) {
-    view.show(
-      picture, label: label,
-      room: UIEdgeInsets(top: room.top, left: room.leading, bottom: room.bottom, right: room.trailing))
-  }
-}
-
+/// whole screen. At rest it stands whole between the screen's edges (`room`), and there it has nothing to scroll, so a
+/// drag is the viewer's. A picture that comes later with more detail takes this one's place as it stands.
 final class PictureZoomView: UIScrollView, UIScrollViewDelegate {
   /// What the picture's place comes from: only another one makes it whole again.
   private struct Place: Equatable {
@@ -29,7 +13,12 @@ final class PictureZoomView: UIScrollView, UIScrollViewDelegate {
     var shape = CGSize.zero
   }
 
-  private let pictureView = UIImageView()
+  /// A tap waits until it is no double tap.
+  let doubleTap = UITapGestureRecognizer()
+  /// What a tap does for those who cannot touch the picture where nothing of the app is (Full Keyboard Access, Voice
+  /// Control).
+  var activated: () -> Void = {}
+  private let pictureView = ActivatedImageView()
   private var place = Place()
   private var pixelWidth: CGFloat = 0
 
@@ -44,9 +33,11 @@ final class PictureZoomView: UIScrollView, UIScrollViewDelegate {
     decelerationRate = .fast
     pictureView.isAccessibilityElement = true
     pictureView.accessibilityTraits = .image
+    pictureView.accessibilityRespondsToUserInteraction = true
     pictureView.accessibilityIdentifier = "media.viewer.picture"
+    pictureView.activated = { [weak self] in self?.activated() }
     addSubview(pictureView)
-    let doubleTap = UITapGestureRecognizer(target: self, action: #selector(doubleTapped))
+    doubleTap.addTarget(self, action: #selector(doubleTapped))
     doubleTap.numberOfTapsRequired = 2
     addGestureRecognizer(doubleTap)
   }
@@ -54,12 +45,35 @@ final class PictureZoomView: UIScrollView, UIScrollViewDelegate {
   @available(*, unavailable)
   required init?(coder: NSCoder) { nil }
 
-  func show(_ picture: DecodedImage, label: String, room: UIEdgeInsets) {
+  var isEnlarged: Bool { zoomScale > 1.01 }
+
+  /// Where the picture is, as the view beside this one sees it. `nil`: there is none.
+  var pictureFrame: CGRect? {
+    layoutIfNeeded()
+    return pictureView.frame.isEmpty ? nil : convert(pictureView.frame, to: superview)
+  }
+
+  func show(_ picture: DecodedImage, label: String) {
     pictureView.image = UIImage(cgImage: picture.cgImage)
     pictureView.accessibilityLabel = label
     pixelWidth = CGFloat(picture.pixelWidth)
-    place.room = room
     place.shape = CGSize(width: picture.sourceWidth, height: picture.sourceHeight)
+    setNeedsLayout()
+  }
+
+  /// Nothing took the picture's place, and it can take 64 MB.
+  func letGo() { pictureView.image = nil }
+
+  func keep(_ room: UIEdgeInsets) {
+    guard place.room != room else { return }
+    place.room = room
+    setNeedsLayout()
+  }
+
+  /// The next layout places it as if it were new.
+  func makeWhole() {
+    guard isEnlarged else { return }
+    laidOut = Place()
     setNeedsLayout()
   }
 
@@ -82,7 +96,7 @@ final class PictureZoomView: UIScrollView, UIScrollViewDelegate {
     maximumZoomScale = max(3, pixelWidth / size.width, fillingScale)
   }
 
-  /// The picture as large as it fits between the buttons.
+  /// The picture as large as it fits.
   private var wholeSize: CGSize {
     let area = CGSize(
       width: place.screen.width - place.room.left - place.room.right,
@@ -98,7 +112,7 @@ final class PictureZoomView: UIScrollView, UIScrollViewDelegate {
   }
 
   /// A picture smaller than its place stands in the middle of it, and the edges of a larger one can be drawn out from
-  /// under the buttons.
+  /// under what the screen has at its edges.
   private func centre() {
     let room = place.room
     let across = max(0, (bounds.width - room.left - room.right - contentSize.width) / 2)
@@ -113,12 +127,21 @@ final class PictureZoomView: UIScrollView, UIScrollViewDelegate {
 
   /// Enlarges around the finger, or shows the whole picture again.
   @objc private func doubleTapped(_ tap: UITapGestureRecognizer) {
-    guard zoomScale <= 1.01 else { return setZoomScale(1, animated: true) }
+    guard !isEnlarged else { return setZoomScale(1, animated: true) }
     let scale = min(max(2, fillingScale), maximumZoomScale)
     let point = tap.location(in: pictureView)
     let size = CGSize(width: bounds.width / scale, height: bounds.height / scale)
     zoom(
       to: CGRect(x: point.x - size.width / 2, y: point.y - size.height / 2, width: size.width, height: size.height),
       animated: true)
+  }
+}
+
+private final class ActivatedImageView: UIImageView {
+  var activated: () -> Void = {}
+
+  override func accessibilityActivate() -> Bool {
+    activated()
+    return true
   }
 }

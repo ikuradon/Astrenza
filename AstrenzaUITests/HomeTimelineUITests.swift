@@ -91,8 +91,11 @@ final class HomeTimelineUITests: XCTestCase {
     box.tap()
     let viewer = app.descendants(matching: .any)["media.viewer"]
     XCTAssertTrue(viewer.waitForExistence(timeout: 5), "no viewer")
-    XCTAssertTrue(element(app, containing: "A synthetic picture").exists, "the viewer shows the picture's alt")
     attach(app, "viewer-open")
+    viewer.tap()
+    let alt = app.descendants(matching: .any)["media.viewer.alt"].firstMatch
+    XCTAssertTrue(alt.waitForExistence(timeout: 5), "the viewer does not show the picture's description")
+    XCTAssertTrue(alt.label.contains("A synthetic picture"), alt.label)
     app.buttons["media.viewer.close"].tap()
     XCTAssertTrue(viewer.waitForNonExistence(timeout: 5), "the viewer stayed")
     sleep(1)

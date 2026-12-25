@@ -555,7 +555,7 @@ Also adopted for the timeline: resolves (profiles, quotes, emoji), not only meas
         four tiles with the fourth blurred under "+N" (the items not shown); two that `dim` shows both landscape are
         stacked at their heights (each at most 3:1, cropped past it) with the tiles' gap between them, at most the cap
         height;
-      - an ALT badge on a picture with `imeta alt` (cut to 1,000 bytes) and the "+N" are overlays of a
+      - an ALT badge on a picture with `imeta alt` (cut to 6,000 bytes) and the "+N" are overlays of a
         fixed font and size nothing; under a content warning the media stay under its cover and size nothing;
     - the quote card, sized to the note it draws ("Quote cards (Content rows 4)");
   - the text folds at 10 lines with "Read more", known at the first measure; the full note opens in its detail (docs/spec.md, "A post in a list");
@@ -1809,7 +1809,7 @@ each a declared height change of the row ("Content-sized rows").
   for its life (`HomeResolved`), so a card that shows does not change and no row grows twice.
 - **Media boxes.** A post's media come from its text's media URLs and its `imeta` entries. `imeta dim` and `alt` are
   untrusted: a size is kept only when both sides are numbers from 1 to 100,000, else the item has none (zero, negative,
-  huge and non-numeric sides never trap), and `alt` is cut to 1,000 bytes. A single picture whose event states no size
+  huge and non-numeric sides never trap), and `alt` is cut to 6,000 bytes. A single picture whose event states no size
   starts in the cap box and takes its picture's size when the user's preview server says it ahead, else when the
   picture has loaded (`HomeResolved.mediaSize`, from what the resolvers announce, the first word counts): the box's
   aspect, rounded to hundredths and clamped like a `dim`, is part of the row's
@@ -1841,10 +1841,10 @@ each a declared height change of the row ("Content-sized rows").
   whole of it (`ImageCache.full`). Both are drawn in the shape the file states, so nothing moves. The larger one is
   made from the downloaded file on the disk and never asks the network: without the file the thumbnail stays. One is
   decoded at a time (some 64 MB each at most), one that waits when the viewer has paged on is skipped, and none is kept
-  in the memory of the thumbnails. The viewer shows its `alt` text, a close button and buttons to the previous and next
-  one (no paging view, whose pan would take an enlarged picture's). It holds only the shown picture itself: paging
-  drops it, a load that ends after its picture was paged away is dropped, and the picture cache keeps the others within
-  its budget.
+  in the memory of the thumbnails. The viewer pages with the finger and shows its `alt` text and
+  its buttons after a tap (decision 0009). It holds only the shown picture itself, and the thumbnails of the two beside it:
+  paging drops it, a load that ends after its picture was paged away is dropped, and the picture cache keeps the others
+  within its budget.
 - **Mobile data mode (R7).** With a preview server the user set, pictures and link previews come by it (decision 0010).
   Without one no picture downloads on its own, and no link page is read: avatars, custom emoji, media and
   link preview pictures come from the cache only (owner decisions 2026-12-12). What memory or the disk holds always

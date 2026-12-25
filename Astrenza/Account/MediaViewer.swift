@@ -1,14 +1,18 @@
+import HomeTimeline
 import SwiftUI
 import TimelineSources
+import UIKit
 
-/// What the app shows full screen, if anything: opened by a media box's tap (`TimelineOpenMedia`), paged and closed by
-/// the viewer's buttons. A video plays from the tap on its play mark; one that was paged to, or opened from "+N", waits
-/// for a tap of its own.
+/// What the app shows full screen, if anything: opened by a media box's tap (`TimelineOpenMedia`), paged and closed by a
+/// finger or the viewer's buttons. A video plays from the tap on its play mark; one that was paged to, or opened from
+/// "+N", waits for a tap of its own.
 @MainActor @Observable
 final class MediaViewerPresenter {
   private(set) var item: MediaViewerItem?
   /// The shown video's; nil: a picture.
   private(set) var playback: VideoPlayback?
+  /// It closes: nothing plays any more, and its picture is on its way back.
+  private(set) var isLeaving = false
   @ObservationIgnored private let videos: VideoParts
 
   init(videos: VideoParts) {
@@ -24,6 +28,17 @@ final class MediaViewerPresenter {
     if let next = item?.paged(by: step) { show(next) }
   }
 
+  func page(to index: Int) {
+    if let item, item.index != index { page(by: index - item.index) }
+  }
+
+  /// `close()` ends it, once the picture is back.
+  func leave() {
+    guard item != nil else { return }
+    playback?.stop()
+    isLeaving = true
+  }
+
   func close() { show(nil) }
 
   func appLeftTheScreen() { playback?.interrupt() }
@@ -31,6 +46,9 @@ final class MediaViewerPresenter {
   private func show(_ item: MediaViewerItem?) {
     playback?.stop()
     playback = item.flatMap { $0.shown.isVideo ? VideoPlayback($0.shown.url, parts: videos) : nil }
+    MediaBoxes.shared.giveBack()
+    if let item { MediaBoxes.shared.lend(item) }
+    isLeaving = false
     self.item = item
   }
 }
@@ -49,12 +67,11 @@ struct MediaViewerOverlay: View {
     ZStack {
       CoveredLists(areCovered: presenter.item != nil)
         .frame(width: 0, height: 0).allowsHitTesting(false).accessibilityHidden(true)
+      // How it comes and goes is the stage's (`ViewerStageView`).
       if let item = presenter.item {
         MediaViewer(item: item, playback: presenter.playback, presenter: presenter)
-          .transition(.opacity)
       }
     }
-    .animation(.easeInOut(duration: 0.2), value: presenter.item == nil)
     .onChange(of: scenePhase) { _, phase in
       if phase == .background { presenter.appLeftTheScreen() }
     }
@@ -63,91 +80,115 @@ struct MediaViewerOverlay: View {
   }
 }
 
-/// A post's pictures and videos fit to the screen, one at a time: a close button, previous and next buttons when there
-/// are several (no paging view: its pan would take an enlarged picture's), and the `imeta alt` of the shown one. On a
-/// wide screen the buttons stand beside the picture, which needs the height.
+/// A post's pictures and videos, one at a time over the whole screen (`ViewerStage`), and what lies over them: the close
+/// button, previous and next when there are several, a video's controls, and the `imeta alt` of the shown one. All of it
+/// comes and goes with a tap and is not there at first, so nothing covers the picture that nobody asked for. Who does
+/// not see where to tap has it always.
 private struct MediaViewer: View {
   let item: MediaViewerItem
   let playback: VideoPlayback?
   let presenter: MediaViewerPresenter
+  @State private var wantsButtons = false
+  @State private var dragging: ViewerDrag?
   @Environment(\.verticalSizeClass) private var height
-  @Environment(\.dynamicTypeSize) private var textSize
+  @Environment(\.accessibilityVoiceOverEnabled) private var hasVoiceOver
+  @Environment(\.accessibilitySwitchControlEnabled) private var hasSwitchControl
 
   private var isWide: Bool { height == .compact }
   private var hasPages: Bool { item.media.count > 1 }
 
+  private var showsButtons: Bool {
+    if presenter.isLeaving || dragging == .close { return false }
+    return wantsButtons || hasVoiceOver || hasSwitchControl || playback?.phase == .failed
+  }
+
   var body: some View {
-    page
-      .frame(maxWidth: .infinity, maxHeight: .infinity)
-      // A fresh one for each page: it starts whole.
-      .id(item.index)
-      .safeAreaInset(edge: .bottom, spacing: 0) { bottom }
-      .safeAreaInset(edge: .top, spacing: 0) {
-        if !isWide { closeButton.frame(maxWidth: .infinity, alignment: .trailing).padding(.horizontal, 12) }
+    GeometryReader { screen in
+      ViewerStage(
+        item: item, playback: playback, room: Self.room(screen.safeAreaInsets), showsButtons: showsButtons,
+        isLeaving: presenter.isLeaving, tell: heard
+      )
+      .ignoresSafeArea()
+      Group {
+        if showsButtons { buttons(altHeight: screen.size.height / 3) }
+        if dragging == .time, let playback { MovedTime(playback: playback) }
       }
-      .safeAreaInset(edge: .leading, spacing: 0) {
-        if isWide { (hasPages ? previousButton : nil).frame(width: ViewerButtonStyle.side) }
-      }
-      .safeAreaInset(edge: .trailing, spacing: 0) {
-        if isWide {
-          ZStack {
-            closeButton.frame(maxHeight: .infinity, alignment: .top)
-            if hasPages {
-              nextButton
-              pageNumber.frame(maxHeight: .infinity, alignment: .bottom)
-            }
+      .frame(width: screen.size.width, height: screen.size.height)
+      .transition(.opacity)
+    }
+    .animation(.easeInOut(duration: 0.15), value: showsButtons)
+    .buttonStyle(ViewerButtonStyle())
+    .foregroundStyle(.white)
+    // Black in the light too, and what the system draws on it goes by that.
+    .environment(\.colorScheme, .dark)
+    .accessibilityElement(children: .contain)
+    .accessibilityAddTraits(.isModal)
+    .accessibilityAction(.escape) { presenter.leave() }
+    .accessibilityIdentifier("media.viewer")
+  }
+
+  /// The same at the top and the bottom, and on both sides: the picture stands in the middle of the screen.
+  private static func room(_ edges: EdgeInsets) -> UIEdgeInsets {
+    let (across, down) = (max(edges.leading, edges.trailing), max(edges.top, edges.bottom))
+    return UIEdgeInsets(top: down, left: across, bottom: down, right: across)
+  }
+
+  private func heard(_ event: ViewerStageView.Event) {
+    switch event {
+    case .tapped: wantsButtons.toggle()
+    case .paged(let index): presenter.page(to: index)
+    case .dragging(let drag): dragging = drag
+    case .closes: presenter.leave()
+    case .left: presenter.close()
+    }
+  }
+
+  /// On a wide screen the buttons to the other pages stand at the sides, for the picture needs the height.
+  @ViewBuilder private func buttons(altHeight: CGFloat) -> some View {
+    if isWide {
+      HStack(spacing: 8) {
+        (hasPages ? previousButton : nil).frame(width: ViewerButtonStyle.side)
+        VStack {
+          Spacer()
+          bottom(altHeight: altHeight)
+        }
+        ZStack {
+          closeButton.frame(maxHeight: .infinity, alignment: .top)
+          if hasPages {
+            nextButton
+            pageNumber.frame(maxHeight: .infinity, alignment: .bottom)
           }
-          .padding(.vertical, 8)
-          .frame(width: ViewerButtonStyle.side)
         }
+        .frame(width: ViewerButtonStyle.side)
       }
-      .buttonStyle(ViewerButtonStyle())
-      .foregroundStyle(.white)
-      .background(Color.black.ignoresSafeArea())
-      // Black in the light too, and what the system draws on it goes by that.
-      .environment(\.colorScheme, .dark)
-      .accessibilityElement(children: .contain)
-      .accessibilityAddTraits(.isModal)
-      .accessibilityAction(.escape) { presenter.close() }
-      .accessibilityIdentifier("media.viewer")
-  }
-
-  @ViewBuilder private var page: some View {
-    if let playback {
-      ViewerVideo(media: item.shown, playback: playback)
+      .padding(.vertical, 8)
     } else {
-      ViewerPicture(media: item.shown)
+      VStack(spacing: 8) {
+        closeButton.frame(maxWidth: .infinity, alignment: .trailing)
+        Spacer()
+        bottom(altHeight: altHeight)
+        if hasPages {
+          HStack {
+            previousButton
+            Spacer()
+            pageNumber
+            Spacer()
+            nextButton
+          }
+        }
+      }
+      .padding(.horizontal, 12)
+      .padding(.bottom, 8)
     }
   }
 
-  private var bottom: some View {
-    VStack(spacing: 8) {
-      if let alt = item.shown.alt {
-        Text(verbatim: alt).font(.footnote)
-          .lineLimit(isWide ? 2 : textSize.isAccessibilitySize ? 4 : 8)
-          .padding(.horizontal, 8).padding(.vertical, 4)
-          .background(ViewerButtonStyle.shade, in: RoundedRectangle(cornerRadius: 8))
-          .frame(maxWidth: .infinity, alignment: .leading)
-          // An enlarged picture lies under it, and takes the finger.
-          .allowsHitTesting(false)
-      }
-      if let playback { VideoControls(playback: playback) }
-      if hasPages, !isWide {
-        HStack {
-          previousButton
-          Spacer()
-          pageNumber
-          Spacer()
-          nextButton
-        }
-      }
-    }
-    .padding(.horizontal, 12)
-    .padding(.bottom, 8)
+  @ViewBuilder private func bottom(altHeight: CGFloat) -> some View {
+    if let alt = item.shown.alt { ViewerAltText(text: alt, height: altHeight) { wantsButtons = false } }
+    if let playback { VideoControls(playback: playback) }
   }
 
   private var closeButton: some View {
-    Button("Close", systemImage: "xmark") { presenter.close() }
+    Button("Close", systemImage: "xmark") { presenter.leave() }
       .accessibilityIdentifier("media.viewer.close")
   }
 

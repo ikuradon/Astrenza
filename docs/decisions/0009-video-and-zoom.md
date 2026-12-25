@@ -11,17 +11,34 @@ stays mounted.
 - **A video** is drawn by an `AVPlayerLayer` (`ViewerVideo`) and controlled by a few SwiftUI buttons and a `Slider`.
   `VideoPlayback` owns the `AVPlayer` from the tap until the page is left, and then ends its load, its player and its
   hold on the phone's sound.
-- **A picture** is enlarged by a `UIScrollView` (`ZoomedPicture`) with one recognizer of the app's own, for the double
-  tap. It covers the screen, and its insets are what the buttons take: the picture stands whole between them, and an
-  enlarged one goes under them but can be drawn out from there.
+- **A picture** is enlarged by a `UIScrollView` (`PictureZoomView`) with a recognizer of the app's own for the double
+  tap. It covers the screen, and its insets are what the screen has at its edges.
+- **The pages** are a paging `UIScrollView` (`ViewerStageView`) with a page for each picture and video of the post, of
+  which only the shown one and its neighbours exist. All that a finger does but on a button is decided there; the
+  buttons, the description and the video's controls are SwiftUI over it.
 
-`scripts/tests/test_gesture_sources.py` allows the double tap in that one file. The list is not in these
-recognizers' view, so they cannot hold its pan back.
+Which drag means what must never be a matter of two recognizers that both run. So one pan of the app's own sees a drag
+first and decides with its first points (`ViewerDrag`): up or down it closes the viewer, sideways it moves the time of a
+video alone, and else it fails. The pages' pan waits for that failure. An enlarged picture's drags do not reach the app's
+pan at all: they are its scroll view's, and UIKit hands one that starts at the picture's edge on to the scroll view
+around it, the pages. A tap waits for the double tap's failure on a picture, and for nothing on a video.
+
+A video is stopped when it leaves the screen at rest, not when the finger only looks at the next page. When the viewer
+closes, its sound ends at once and its last frame stays half a second, or the card would be empty on its way.
+
+The picture flies between its box in the list and its place by a transform of its page and a mask that is the picture's
+frame there and the box's crop here, so it needs no copy of the picture and works for a video's frame too. The row tells
+where its boxes are by an empty view behind them (`MediaPlaceMark`), asked only when the viewer opens and closes, and
+draws a box whose picture is away with no opacity. No height depends on either. The boxes are known by the post and its
+row (`MediaPlace`), not by the view that was tapped: under the viewer Home may be built again, and a reply may get
+another place in its conversation, and the picture goes back to where the post is then.
+
+`scripts/tests/test_gesture_sources.py` allows the recognizers in these two files, and the scroll view of a long
+description in its own. The list is not in their view, so they cannot hold its pan back.
 
 A tap on the status bar goes past the viewer: UIKit looks for a scroll view to take to its top without regard to what
 covers it, and found the list. So while the viewer is open no scroll view in the window has `scrollsToTop`
-(`CoveredLists`). It is one view beside the viewer, because the viewer's own are made anew for each page, and the old
-page's would give the lists back after the new page's had taken them.
+(`CoveredLists`), a view beside the viewer.
 
 ## Why not
 
@@ -31,7 +48,10 @@ page's would give the lists back after the new page's had taken them.
   `onDisappear`, which stops Home's timeline.
 - **SwiftUI's `MagnifyGesture` and `DragGesture`:** the zoom around the fingers, the bounds, the bounce and the
   slowing down would all have to be written again.
-- **A paging view:** its pan and an enlarged picture's would take each other's.
+- **SwiftUI's paging `ScrollView`:** that its pan waits for the drag that closes the viewer would hang on the UIKit views
+  SwiftUI makes for it, which are not the app's to know.
+- **UIKit's zoom transition** (`UIViewController.Transition.zoom`): only for a view controller that is pushed or
+  presented, which would take the list's screen out of the window, and it has no threshold of the app's own.
 
 ## The address of a video
 

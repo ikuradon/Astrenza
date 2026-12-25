@@ -120,8 +120,8 @@ and the timelines the user makes, a profile, a hashtag, Mentions, Messages, a po
 ### While something loads
 
 - **One sign everywhere: the planet of the app's icon turns, and a moon goes round it on its orbit.** It stands where a
-  list, a conversation, the replies to a post, what a relay says about a post, or a video is on its way, at the start of
-  the app, and in a pull. Beside a line of text it is small.
+  list, a conversation, the replies to a post, what a relay says about a post, or a video or picture in full screen is on
+  its way, at the start of the app, and in a pull. Beside a line of text it is small.
 - **A picture in a list has a short thin line** at the bottom of its box instead, which grows lighter and darker. It goes
   when the picture is there or could not be loaded. A picture that waits for a tap has none.
 - Neither changes the height of anything. With "Reduce Motion" the planet stands still and only its brightness changes.
@@ -153,11 +153,18 @@ settings and of zaps. An avatar on its way is its plain colour, without a line.
 - Text longer than 10 lines folds at 10 with "Read more". A tap on the text or on "Read more" opens the post's detail;
   nothing expands in the list.
 - The avatar and the name open the profile. A picture opens full screen, sharp: as the list shows it at once, then with
-  all the detail it was downloaded with. A pinch or a double tap enlarges it there, and a finger moves it about.
+  all the detail it was downloaded with. One the list does not have yet shows as in its box, blurred or grey, with the
+  turning planet until it is there. A pinch or a double tap enlarges it, and a finger moves it about.
+- **Full screen shows the picture and nothing else.** A tap shows what lies over it, the close button and the picture's
+  description included, and another tap hides it. The description stands at the bottom and scrolls when it is long.
+- **A drag up or down closes it:** the picture follows the finger like a card, gets a little smaller, and the list
+  shows behind it. After a short drag it goes back. A drag sideways goes to the next picture or video of the post. On an
+  enlarged picture a drag moves the picture.
 - **A tap on a video plays it**, full screen and with sound. It has play and pause, a slider to move in time, and mute.
+  Of a video alone in its post a drag sideways moves the time, which is shown meanwhile.
   In a list nothing of a video loads or plays, and on mobile data the tap is the permission. Until its first frame is
   there it shows as in the list, with the turning planet. One that cannot be played says so and offers the browser.
-- Next and previous go through all pictures and videos of the post. Closing leaves the list as it was.
+- Next and previous go through all pictures and videos of the post too. Closing leaves the list as it was.
 - Through the user's own preview server the lists show small copies (see "Preview server"). Full screen then loads the
   picture itself from its own site.
 - Someone without a picture, or whose picture cannot be loaded, has a planet for an avatar, the same one everywhere and
@@ -215,9 +222,18 @@ long as the list is there, so no post grows twice.
 
 Full screen shows up to 4,096 pixels on the longer side. That comes from the file on the device: nothing is downloaded a
 second time, and when the system deleted the file, the picture stays as the list shows it. A double tap fills the screen
-with the picture, and another one shows it whole again. Every page starts whole, and the buttons stay above an enlarged
-picture. On a wide screen they stand beside it. A tap on the status bar does nothing there, so the list below keeps its
-place.
+with the picture, and another one shows it whole again. Every page starts whole, in the middle of the screen, and does
+not move when the buttons come and go. A tap on the status bar does nothing there, so the list below keeps its place.
+
+A drag is one thing from its first points until the finger is lifted: to the next picture, or to close, or the time. It
+closes after about a fifth of the screen's height, or when the picture was thrown, and not when the finger turned back.
+An enlarged picture whose edge is reached hands the next drag on to the pages. The picture flies out of its box, in a
+list, on a post's page or in a quote, and back into it, and the box is empty meanwhile. One the list does not show,
+under "+3", fades, and so does one that is not there yet. With Reduce Motion all of them fade, and the card gets no
+smaller. With VoiceOver or Switch Control the buttons and the description are always there, and VoiceOver's gesture for
+going back closes the viewer. A tap on a video that plays shows the buttons and does not stop it; the button does, and
+the mark in the middle starts it again. A drag across the screen moves the time by the length of the video, or by a
+minute and a half of a longer one. A description is kept up to 6,000 bytes.
 
 Only the video that was tapped plays at once; one reached with next or previous, or under the "+3" that counts the rest
 of a post's media, waits for a tap of its own. A video stops when it is closed or paged away. When the app leaves the

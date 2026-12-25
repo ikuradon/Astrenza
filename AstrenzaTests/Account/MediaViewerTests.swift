@@ -61,7 +61,8 @@ struct MediaViewerTests {
     viewer.page(by: 1)
     #expect(viewer.item?.shown == media[2])
     #expect(viewer.playback == nil)
-    #expect(player.rate == 0 && player.currentItem == nil && !open.playback.isPlaying)
+    #expect(player.rate == 0 && !open.playback.isPlaying)
+    await eventually { player.currentItem == nil }
     viewer.page(by: 1)
     #expect(viewer.item?.shown == media[3])
     #expect(viewer.playback?.phase == .still)
@@ -88,10 +89,43 @@ struct MediaViewerTests {
     let open = try await Open(Self.media("a.mp4"), asked)
     let (viewer, playback, player) = (open.viewer, open.playback, open.player)
     #expect(asked.sound.withLock { $0 } == [.heard])
+    // At once, not when its picture is back in its box.
+    viewer.leave()
+    #expect(player.rate == 0 && !playback.isPlaying)
+    #expect(asked.sound.withLock { $0 } == [.heard, .over])
     viewer.close()
     #expect(viewer.item == nil)
-    #expect(player.rate == 0 && player.currentItem == nil && !playback.isPlaying)
-    #expect(asked.sound.withLock { $0 } == [.heard, .over])
+    await eventually { player.currentItem == nil }
+  }
+
+  /// While the finger moves the frames are near its time, and the last one is at it.
+  @Test func aVideoAFingerMovedStandsWhereTheFingerLeftIt() async throws {
+    let open = try await Open(Self.media("a.mp4"), Asked())
+    let (viewer, playback, player) = (open.viewer, open.playback, open.player)
+    await eventually { playback.length != nil }
+    playback.pause()
+    playback.beginMove()
+    for step in 1...40 { playback.move(to: Double(step) * 0.31) }
+    playback.endMove()
+    await eventually { abs(player.currentTime().seconds - 12.4) < 0.01 }
+    #expect(player.rate == 0)
+    viewer.close()
+  }
+
+  /// The player is still on its way to where the first drag ended when the second one is over.
+  @Test func aVideoMovedTwiceInARowStandsWhereTheSecondDragLeftIt() async throws {
+    let open = try await Open(Self.media("a.mp4"), Asked())
+    let (viewer, playback, player) = (open.viewer, open.playback, open.player)
+    await eventually { playback.length != nil }
+    playback.pause()
+    for steps in [[3], [8, 12.4]] {
+      playback.beginMove()
+      for step in steps { playback.move(to: step) }
+      playback.endMove()
+    }
+    await eventually { abs(player.currentTime().seconds - 12.4) < 0.01 }
+    #expect(player.rate == 0)
+    viewer.close()
   }
 
   @Test func theVideoWaitsWhereItIsWhileTheAppIsInTheBackground() async throws {
@@ -105,6 +139,41 @@ struct MediaViewerTests {
     await eventually { player.rate == 1 }
     viewer.close()
     #expect(asked.sound.withLock { $0 } == [.heard, .over, .heard, .over])
+  }
+
+  /// It names no tracks, as a stream does not, so nobody knows that no frame will come.
+  final class SoundStream: AVURLAsset, @unchecked Sendable {
+    override func loadTracks(
+      withMediaType mediaType: AVMediaType,
+      completionHandler: @escaping @Sendable ([AVAssetTrack]?, (any Error)?) -> Void
+    ) {
+      completionHandler([], nil)
+    }
+
+    /// Ten seconds of silence.
+    static func file() throws -> URL {
+      let url = URL.temporaryDirectory.appending(path: "sound-alone.wav")
+      let format = try #require(AVAudioFormat(standardFormatWithSampleRate: 8000, channels: 1))
+      let silence = try #require(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 80_000))
+      silence.frameLength = silence.frameCapacity
+      try AVAudioFile(forWriting: url, settings: format.settings).write(from: silence)
+      return url
+    }
+  }
+
+  /// Without a frame to wait for it must not stay on its way: only what is open can be played.
+  @Test func aStreamOfSoundAloneThatWasStoppedAsItOpenedCanBePlayed() async throws {
+    let file = try SoundStream.file()
+    let viewer = MediaViewerPresenter(
+      videos: VideoParts(asset: { _ in SoundStream(url: file) }, sound: { _, done in done() }))
+    viewer.open(try #require(MediaViewerItem(media: Self.media("a.m3u8"), tapped: 0)))
+    let playback = try #require(viewer.playback)
+    viewer.appLeftTheScreen()
+    await eventually { playback.phase == .open }
+    #expect(!playback.isPlaying)
+    playback.play()
+    await eventually { playback.player?.rate == 1 }
+    viewer.close()
   }
 
   /// The file comes after its page was left: it must not start behind the list.

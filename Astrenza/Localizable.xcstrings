@@ -3588,7 +3588,7 @@
       }
     },
     "Loading" : {
-      "comment" : "VoiceOver, for the turning planet where a list, a conversation or a video is on its way and no text beside it says so",
+      "comment" : "VoiceOver, for the turning planet where a list, a conversation, or a video or picture in full screen is on its way and no text beside it says so",
       "localizations" : {
         "ja" : {
           "stringUnit" : {
@@ -6960,6 +6960,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "投稿をさらに表示"
+          }
+        }
+      }
+    },
+    "Show or hide the buttons" : {
+      "comment" : "Voice Control and Full Keyboard Access, an action on a full-screen video",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ボタンの表示を切り替え"
           }
         }
       }

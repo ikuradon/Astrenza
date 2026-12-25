@@ -177,10 +177,11 @@ Every change that moves rows goes through the container's batches. The rules (de
   (`Timeline/Row/ListedPost.swift`), are screens of their own, with no list the probe judges: they have a
   `.contextMenu`. The swipe on a post is one
   pan on the list that nothing waits for (`TimelineSwipe`, decision 0008), and a long press opens the collection view's
-  own menu. A third is the full-screen picture (`Account/ZoomedPicture.swift`, decision 0009): its scroll view and
-  double tap lie over the tabs, with no list in them. `scripts/tests/test_gesture_sources.py` fails on any other use
-  (the app and `TimelineSources`). A media box opens the full-screen viewer through a plain `Button`; the viewer is an
-  overlay above the tabs, not a cover, so the list stays mounted and opening or closing it sends nothing to the source.
+  own menu. A third is the full-screen viewer (`Account/ViewerStage.swift`, `ZoomedPicture.swift` and
+  `ViewerAltText.swift`, decision 0009): its scroll views, taps and drag lie over the tabs, with no list in them.
+  `scripts/tests/test_gesture_sources.py` fails on any other use (the app and `TimelineSources`). A media box opens the
+  full-screen viewer through a plain `Button`; the viewer is an overlay above the tabs, not a cover, so the list stays
+  mounted and opening or closing it sends nothing to the source.
   AVKit's player is such a cover: its controls always have a button that presents one (decision 0009).
   UIKit scrolls a covered list to its top all the same at a tap on the status bar, which `CoveredLists` prevents.
 - **Do not swap the container for a SwiftUI list** without passing the probe: ScrollView and List failed anchoring and
@@ -193,6 +194,9 @@ Every change that moves rows goes through the container's batches. The rules (de
   zap comes with the profile, the mark beside an address with its server's answer, "9m" becomes "10m".
 - **UIKit hides the view a context menu lifts.** A preview of the cell with a `visiblePath` around one button hides the
   whole row while the menu is open: lift a snapshot of that part, placed over the list.
+- **`clipped()` cuts only what is drawn.** A long picture that fills its box keeps the taps from the text above the box,
+  and its whole frame is what VoiceOver and the UI tests get: the box's button has a `contentShape` of both kinds
+  (`HomeMediaView`).
 - **A width that a `Layout` returned comes back rounded to pixels.** Comparing it with what a text wants, without a
   tolerance of a point, finds no room for the text it was made for.
 

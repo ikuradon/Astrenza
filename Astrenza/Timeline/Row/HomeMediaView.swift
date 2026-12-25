@@ -1,6 +1,7 @@
 import CoreGraphics
 import HTTPFetch
 import HomeTimeline
+import NostrKit
 import ResolverCore
 import SwiftUI
 import TimelineSources
@@ -15,6 +16,8 @@ import TimelineSources
 struct HomeMediaView: View {
   let post: HomePost
   let media: [HomeMedia]
+  /// The row it is in, when it is not the post's own.
+  var row: EventID?
   /// The frame's key, when it is not the row's (a quote card's note: `HomeQuoteLayout.note`).
   var layout: HomeMediaLayout?
   @Environment(\.timelineRowActions) private var actions
@@ -30,6 +33,8 @@ struct HomeMediaView: View {
       let waiting = HomeMedia.waitingForTap(
         media, ready: { !display.waitsForTap($0, $1) }, loadable: HomeTimelineSource.isLoadable)
       let shown = Array(media.prefix(HomeMediaLayout.shownTiles))
+      // Where the full-screen viewer's picture comes from and goes back to.
+      let place = MediaPlace(row: row ?? post.id, post: post.id)
       HomeMediaTileLayout(layout: layout, media: media) {
         ForEach(Array(shown.enumerated()), id: \.offset) { index, item in
           let more = index == shown.count - 1 ? HomeMediaGeometry.hiddenCount(media.count) : 0
@@ -38,7 +43,7 @@ struct HomeMediaView: View {
             isComing: !item.isVideo && display.isComing(item.url, use), blurhash: post.blurhash(of: item),
             size: post.pictureSize(of: item), more: more,
             cornerRadius: media.count == 1 ? Self.cornerRadius : 0)
-          if let viewer = MediaViewerItem(media: media, tapped: index, plays: more == 0) {
+          if let viewer = MediaViewerItem(media: media, tapped: index, plays: more == 0, place: place) {
             // A plain button, as the avatar: a gesture of its own could hold the list's pan back. A tap on a picture
             // that waits loads all that do, as the button over the frame does; a tap on a video asks for that video
             // alone.
@@ -46,10 +51,13 @@ struct HomeMediaView: View {
               if waiting.contains(.image(item.url, use)) {
                 for job in waiting { actions.perform(.load(job)) }
               } else {
-                actions.openMedia(viewer)
+                actions.openMedia(viewer.knowing(post))
               }
             } label: {
-              tile
+              // Clipping cuts only what is drawn: what a long picture has outside its box would still keep the taps from
+              // the text above it, and VoiceOver would get its whole frame.
+              tile.opacity(MediaBoxes.shared.hasLent(index, of: place) ? 0 : 1)
+                .contentShape([.interaction, .accessibility], Rectangle())
             }
             .buttonStyle(.plain)
             .accessibilityLabel(item.spokenLabel)
@@ -58,6 +66,7 @@ struct HomeMediaView: View {
         }
       }
       .clipShape(RoundedRectangle(cornerRadius: Self.cornerRadius))
+      .background { MediaPlaceMark(place: place, layout: layout, media: media) }
       .overlay {
         if !waiting.isEmpty {
           Button {
