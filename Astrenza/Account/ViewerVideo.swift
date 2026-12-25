@@ -57,7 +57,6 @@ struct ViewerVideo: View {
   }
 
   @ViewBuilder private var still: some View {
-    let shape = media.size.map { CGFloat($0.width) / CGFloat($0.height) } ?? Self.usualShape
     Group {
       if let blurred = media.blurhash.flatMap(HomeMediaBlur.shared.placeholder) {
         Image(decorative: blurred, scale: 1).resizable().interpolation(.high)
@@ -65,7 +64,7 @@ struct ViewerVideo: View {
         Color.gray.opacity(0.35)
       }
     }
-    .aspectRatio(shape, contentMode: .fit)
+    .aspectRatio(media.shape ?? Self.usualShape, contentMode: .fit)
   }
 
   /// A video's width by its height where nobody said it.

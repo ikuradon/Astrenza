@@ -65,7 +65,7 @@ struct TimelineOpenMedia: Sendable {
 
 /// A post's media as the viewer pages through them, pictures and videos in the post's order, from the one tapped.
 struct MediaViewerItem: Hashable, Sendable {
-  let media: [HomeMedia]
+  private(set) var media: [HomeMedia]
   private(set) var index: Int
   /// A video plays from the tap. Not from one on "+N", which covers its play mark: it asks for the rest.
   let plays: Bool
@@ -83,6 +83,19 @@ struct MediaViewerItem: Hashable, Sendable {
   var shown: HomeMedia { media[index] }
   var hasPrevious: Bool { index > 0 }
   var hasNext: Bool { index < media.count - 1 }
+
+  /// With what the app knows of the pictures beyond the post's own words: until one is there, the viewer shows of it
+  /// what its box does.
+  func knowing(_ post: HomePost) -> MediaViewerItem {
+    var item = self
+    item.media = media.map { item in
+      let size = post.pictureSize(of: item)
+      return HomeMedia(
+        url: item.url, isVideo: item.isVideo, width: size?.width, height: size?.height, alt: item.alt,
+        blurhash: post.blurhash(of: item))
+    }
+    return item
+  }
 
   /// The neighbour `step` further on; `nil` past either end.
   func paged(by step: Int) -> MediaViewerItem? {

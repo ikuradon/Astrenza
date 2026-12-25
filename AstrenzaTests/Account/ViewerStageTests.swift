@@ -49,7 +49,8 @@ struct ViewerStageTests {
     #expect(paged == 0)
   }
 
-  /// The planet turns until the picture is there; a symbol stands for one that does not come.
+  /// The planet turns over the blurred picture, in the picture's own place, until it is there; a symbol stands for one
+  /// that does not come.
   @Test func thePlanetStandsForAPictureOnItsWay() async throws {
     let display = ResolverDisplay.shared
     let saved = display.images
@@ -60,14 +61,52 @@ struct ViewerStageTests {
       await held.value
       return nil
     }
-    let page = ViewerPicture(MediaViewerTests.media("late.jpg")[0], route: nil)
+    let media = HomeMedia(
+      url: MediaViewerTests.host + "late.jpg", isVideo: false, width: 1_600, height: 800, blurhash: Blurhash("00NYjj"))
+    let page = ViewerPicture(media, route: nil)
+    page.frame = CGRect(x: 0, y: 0, width: 400, height: 800)
     func hasPlanet() -> Bool { page.subviews.contains { $0 is LoadingPlanetView && !$0.isHidden } }
-    func hasSymbol() -> Bool { page.subviews.contains { ($0 as? UIImageView)?.image != nil && !$0.isHidden } }
+    func images() -> [UIImageView] {
+      page.subviews.compactMap { $0 as? UIImageView }.filter { $0.image != nil && !$0.isHidden }
+    }
     page.isOnScreen = true
-    #expect(hasPlanet() && !hasSymbol())
+    page.layoutIfNeeded()
+    let place = CGRect(x: 0, y: 300, width: 400, height: 200)
+    #expect(hasPlanet() && images().map(\.frame) == [place] && page.shown == place)
     open.finish()
     await eventually { !hasPlanet() }
-    #expect(hasSymbol())
+    #expect(images().map { $0.image?.isSymbolImage } == [true] && page.shown == nil)
+  }
+
+  /// The post says nothing of its three pictures, the preview server knew them: the viewer shows them blurred too, and
+  /// each still goes back to its own box, although three wide ones would be another grid.
+  @Test func whatTheListLearnedOfAPictureGoesToTheViewerAndItsBoxStays() async throws {
+    let urls = Array(HomeMediaViewTests.urls.prefix(3))
+    var home = HomeMaterializer(authors: [HomeMediaViewTests.author])
+    let event = HomeFixtures.event(HomeMediaViewTests.author, 100, content: urls.joined(separator: " "))
+    _ = home.start([event], cut: false)
+    let size = try #require(PictureSize(width: 1_600, height: 900))
+    let blurhash = try #require(Blurhash("00NYjj"))
+    let known = PictureFacts(size: size, blurhash: blurhash)
+    _ = home.apply([.facts(Dictionary(uniqueKeysWithValues: urls.map { ($0, known) }))])
+    let post = try #require(home.post(event.id))
+    let media = HomeMediaViewTests.media(post)
+    let item = try #require(
+      MediaViewerItem(media: media, tapped: 1, place: MediaPlace(row: post.id, post: post.id))
+    ).knowing(post)
+    #expect(item.media.map(\.size) == [size, size, size])
+    #expect(item.media.map(\.blurhash) == [blurhash, blurhash, blurhash])
+    let display = ResolverDisplay.shared
+    let saved = (display.images, display.mobileData)
+    defer { (display.images, display.mobileData) = saved }
+    (display.images, display.mobileData) = (nil, false)
+    let window = try HomeLatePictureTests.window(
+      showing: UIHostingController(rootView: HomeMediaView(post: post, media: media)))
+    defer { window.isHidden = true }
+    window.layoutIfNeeded()
+    await eventually { MediaBoxes.shared.box(of: item) != nil }
+    // At the right of the tall first one.
+    #expect(try #require(MediaBoxes.shared.box(of: item)).minX > window.bounds.midX)
   }
 
   /// The box in the list is empty while the viewer has its picture, and never afterwards.

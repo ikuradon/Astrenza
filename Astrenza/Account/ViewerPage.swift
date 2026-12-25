@@ -41,7 +41,7 @@ final class ViewerPage: UIView {
     self.room = room
     accessibilityElementsHidden = !isOnScreen
     if let picture {
-      picture.zoom.keep(room)
+      picture.room = room
       picture.zoom.activated = toggleButtons
       picture.isOnScreen = isOnScreen
       return
@@ -70,8 +70,8 @@ final class ViewerPage: UIView {
   /// Where the picture or the video stands on the page, without the empty screen around it. `nil`: nothing is there.
   var shown: CGRect? {
     layoutIfNeeded()
-    if let picture { return picture.zoom.isHidden ? nil : picture.zoom.pictureFrame }
-    let shape = playback?.shape ?? media.size.map { CGFloat($0.width) / CGFloat($0.height) } ?? ViewerVideo.usualShape
+    if let picture { return picture.shown }
+    let shape = playback?.shape ?? media.shape ?? ViewerVideo.usualShape
     return AVMakeRect(aspectRatio: CGSize(width: shape, height: 1), insideRect: bounds.inset(by: room))
   }
 
@@ -101,6 +101,11 @@ final class ViewerPage: UIView {
         x: shown.midX - size.width / 2, y: shown.midY - size.height / 2, width: size.width, height: size.height),
       radius: radius / scale)
   }
+}
+
+extension HomeMedia {
+  /// Its width by its height, when that is known before it is there.
+  var shape: CGFloat? { size.map { CGFloat($0.width) / CGFloat($0.height) } }
 }
 
 extension EdgeInsets {

@@ -30,7 +30,8 @@ final class MediaBoxes {
   func box(of item: MediaViewerItem) -> CGRect? {
     guard let place = item.place, let mark = marks.allObjects.first(where: { $0.place == place && $0.isShown })
     else { return nil }
-    let boxes = HomeMediaGeometry.tiles(mark.layout, media: item.media, in: mark.bounds.size)
+    // By the row's own media: the viewer can know more sizes, and a grid would be another one with them.
+    let boxes = HomeMediaGeometry.tiles(mark.layout, media: mark.media, in: mark.bounds.size)
     return boxes.indices.contains(item.index) ? mark.convert(boxes[item.index], to: nil) : nil
   }
 
@@ -51,23 +52,27 @@ final class MediaBoxes {
 struct MediaPlaceMark: UIViewRepresentable {
   let place: MediaPlace
   let layout: HomeMediaLayout
+  let media: [HomeMedia]
 
   func makeUIView(context: Context) -> MediaPlaceView {
-    let view = MediaPlaceView(place, layout)
+    let view = MediaPlaceView(place, layout, media)
     MediaBoxes.shared.marks.add(view)
     return view
   }
 
   /// A cell shows one post after another.
-  func updateUIView(_ view: MediaPlaceView, context: Context) { (view.place, view.layout) = (place, layout) }
+  func updateUIView(_ view: MediaPlaceView, context: Context) {
+    (view.place, view.layout, view.media) = (place, layout, media)
+  }
 }
 
 final class MediaPlaceView: UIView {
   fileprivate var place: MediaPlace
   fileprivate var layout: HomeMediaLayout
+  fileprivate var media: [HomeMedia]
 
-  fileprivate init(_ place: MediaPlace, _ layout: HomeMediaLayout) {
-    (self.place, self.layout) = (place, layout)
+  fileprivate init(_ place: MediaPlace, _ layout: HomeMediaLayout, _ media: [HomeMedia]) {
+    (self.place, self.layout, self.media) = (place, layout, media)
     super.init(frame: .zero)
     isUserInteractionEnabled = false
   }

@@ -153,8 +153,8 @@ settings and of zaps. An avatar on its way is its plain colour, without a line.
 - Text longer than 10 lines folds at 10 with "Read more". A tap on the text or on "Read more" opens the post's detail;
   nothing expands in the list.
 - The avatar and the name open the profile. A picture opens full screen, sharp: as the list shows it at once, then with
-  all the detail it was downloaded with. Of one the list does not have yet the turning planet shows until it is there. A
-  pinch or a double tap enlarges it, and a finger moves it about.
+  all the detail it was downloaded with. One the list does not have yet shows as in its box, blurred or grey, with the
+  turning planet until it is there. A pinch or a double tap enlarges it, and a finger moves it about.
 - **Full screen shows the picture and nothing else.** A tap shows what lies over it, the close button and the picture's
   description included, and another tap hides it. The description stands at the bottom and scrolls when it is long.
 - **A drag up or down closes it:** the picture follows the finger like a card, gets a little smaller, and the list

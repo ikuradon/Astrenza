@@ -51,7 +51,7 @@ struct HomeMediaView: View {
               if waiting.contains(.image(item.url, use)) {
                 for job in waiting { actions.perform(.load(job)) }
               } else {
-                actions.openMedia(viewer)
+                actions.openMedia(viewer.knowing(post))
               }
             } label: {
               // Clipping cuts only what is drawn: what a long picture has outside its box would still keep the taps from
@@ -66,7 +66,7 @@ struct HomeMediaView: View {
         }
       }
       .clipShape(RoundedRectangle(cornerRadius: Self.cornerRadius))
-      .background { MediaPlaceMark(place: place, layout: layout) }
+      .background { MediaPlaceMark(place: place, layout: layout, media: media) }
       .overlay {
         if !waiting.isEmpty {
           Button {

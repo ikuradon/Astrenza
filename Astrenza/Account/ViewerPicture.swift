@@ -1,3 +1,4 @@
+import AVFoundation
 import HTTPFetch
 import HomeTimeline
 import ResolverCore
@@ -11,23 +12,37 @@ import UIKit
 /// mobile data mode too: the user asked for this picture. Then the picture itself takes the thumbnail's place, decoded
 /// larger from the file that is on the disk by now, or downloaded from its own site when a preview server handed over
 /// the small copy. The page holds that one itself, some 64 MB at most, and lets go of it when it leaves the screen.
-/// While there is no picture at all the planet stands for it (docs/spec.md, "While something loads"), or a symbol when it
-/// could not be loaded; what is there already shows no sign that it gets sharper.
+/// While there is no picture at all the planet stands for it (docs/spec.md, "While something loads"), over what the list
+/// shows of it meanwhile, or a symbol when it could not be loaded; what is there already shows no sign that it gets
+/// sharper.
 final class ViewerPicture: UIView {
   let zoom = PictureZoomView()
   private let media: HomeMedia
   private let route: PictureRoute?
+  /// The picture blurred, else grey, where it will stand, as on the page of a video (`ViewerVideo.still`). Not where
+  /// nobody knows its shape: a picture has no usual one.
+  private let still = UIImageView()
   /// Stands for a picture that is not there: its symbol, or nothing but the planet over it.
   private let empty = UIImageView()
   private let planet = LoadingPlanetView(size: .regular)
   /// Nothing brings the picture. Else it is on its way, or will be once the page is on the screen.
   private var isMissing: Bool
   private var loading: Task<Void, Never>?
+  /// What the screen has at its edges, where no picture stands.
+  var room = UIEdgeInsets.zero {
+    didSet {
+      guard room != oldValue else { return }
+      zoom.keep(room)
+      setNeedsLayout()
+    }
+  }
 
   init(_ media: HomeMedia, route: PictureRoute?) {
     (self.media, self.route) = (media, route)
     isMissing = !Self.mayCome(media.url)
     super.init(frame: .zero)
+    still.image = media.blurhash.flatMap(HomeMediaBlur.shared.placeholder).map { UIImage(cgImage: $0) }
+    if still.image == nil { still.backgroundColor = .systemGray.withAlphaComponent(0.35) }
     empty.preferredSymbolConfiguration = UIImage.SymbolConfiguration(textStyle: .largeTitle)
     empty.tintColor = .white.withAlphaComponent(0.5)
     empty.contentMode = .center
@@ -36,7 +51,7 @@ final class ViewerPicture: UIView {
     empty.accessibilityLabel = media.spokenLabel
     // As over a video.
     planet.tintColor = .white
-    for view in [empty, planet, zoom] { addSubview(view) }
+    for view in [still, empty, planet, zoom] { addSubview(view) }
     showThumbnail()
   }
 
@@ -66,9 +81,20 @@ final class ViewerPicture: UIView {
   override func layoutSubviews() {
     super.layoutSubviews()
     (empty.frame, zoom.frame) = (bounds, bounds)
+    still.frame = stillFrame ?? .zero
     let size = planet.frame.size
     planet.frame.origin = CGPoint(
       x: (bounds.midX - size.width / 2).rounded(), y: (bounds.midY - size.height / 2).rounded())
+  }
+
+  /// Where the picture stands, or what shows of it until it is there. `nil`: nothing does.
+  var shown: CGRect? {
+    guard zoom.isHidden else { return zoom.pictureFrame }
+    return isMissing ? nil : stillFrame
+  }
+
+  private var stillFrame: CGRect? {
+    media.shape.map { AVMakeRect(aspectRatio: CGSize(width: $0, height: 1), insideRect: bounds.inset(by: room)) }
   }
 
   private static func mayCome(_ url: String) -> Bool {
@@ -78,7 +104,7 @@ final class ViewerPicture: UIView {
   /// There is no picture.
   private func stand(isMissing: Bool) {
     self.isMissing = isMissing
-    (empty.isHidden, planet.isHidden, zoom.isHidden) = (false, isMissing, true)
+    (still.isHidden, empty.isHidden, planet.isHidden, zoom.isHidden) = (isMissing, false, isMissing, true)
     empty.image = isMissing ? UIImage(systemName: "photo") : nil
     empty.accessibilityValue = isMissing ? nil : String(localized: "Loading")
   }
@@ -92,7 +118,7 @@ final class ViewerPicture: UIView {
   }
 
   private func show(_ picture: DecodedImage) {
-    (empty.isHidden, planet.isHidden, zoom.isHidden) = (true, true, false)
+    (still.isHidden, empty.isHidden, planet.isHidden, zoom.isHidden) = (true, true, true, false)
     zoom.show(picture, label: media.spokenLabel)
   }
 
