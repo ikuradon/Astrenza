@@ -35,26 +35,23 @@
         outputSettings: [
           AVVideoCodecKey: AVVideoCodecType.h264, AVVideoWidthKey: width, AVVideoHeightKey: height,
         ])
-      let pixels = AVAssetWriterInputPixelBufferAdaptor(assetWriterInput: frames)
       let sound = AVAssetWriterInput(
         mediaType: .audio,
         outputSettings: [AVFormatIDKey: kAudioFormatMPEG4AAC, AVSampleRateKey: 44_100, AVNumberOfChannelsKey: 1])
-      writer.add(frames)
-      writer.add(sound)
-      guard writer.startWriting() else { return url }
-      writer.startSession(atSourceTime: .zero)
-      for number in 0..<(length * rate) {
-        while !(frames.isReadyForMoreMediaData && sound.isReadyForMoreMediaData), writer.status == .writing {
-          await Task.yield()
+      let pictures = writer.inputPixelBufferReceiver(for: frames, pixelBufferAttributes: nil)
+      let track = writer.inputReceiver(for: sound)
+      do {
+        try writer.start()
+        writer.startSession(atSourceTime: .zero)
+        for number in 0..<(length * rate) {
+          guard let frame = frame(number) else { break }
+          let time = CMTime(value: CMTimeValue(number), timescale: CMTimeScale(rate))
+          try await pictures.append(CVReadOnlyPixelBuffer(unsafeBuffer: frame), with: time)
+          try await track.append(CMReadySampleBuffer(unsafeBuffer: try silence(at: time)))
         }
-        let time = CMTime(value: CMTimeValue(number), timescale: CMTimeScale(rate))
-        guard let frame = frame(number), let silence = try? silence(at: time),
-          pixels.append(frame, withPresentationTime: time),
-          sound.append(silence)
-        else { break }
-      }
-      frames.markAsFinished()
-      sound.markAsFinished()
+      } catch { return url }
+      pictures.finish()
+      track.finish()
       await writer.finishWriting()
       return url
     }
