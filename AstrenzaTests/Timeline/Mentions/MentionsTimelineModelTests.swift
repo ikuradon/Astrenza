@@ -252,9 +252,10 @@ struct MentionsTimelineModelTests {
   }
 
   /// At a launch a follow's reply is there first, and the relays bring the older ones of others: whoever opens the tab
-  /// for a moment has not seen those.
+  /// for a moment has not seen those, however long the relays take.
   @Test func whatTheFirstLookBringsIsNewThoughANewerEntryWasSeen() async throws {
     let world = try World(marks: MentionMarks(seen: .above(second: World.ago(Self.day))))
+    world.backend.pullWait = { #expect($0 != PullRule.Times.first, "a look nobody pulled for gives up") }
     world.store.add([World.mention(World.ago(60), by: world.alice, of: world.me)])
     let (model, sync) = try await world.launch()
     await World.holds([World.mention(World.ago(3_600), by: world.bob, of: world.me)], sync)

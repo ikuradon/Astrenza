@@ -806,8 +806,8 @@ The first thing after the first release. An account opened with an npub stays re
   They are asked at launch, when the app comes back or the tab opens, on a pull, and every minute while the tab is on
   screen. Nothing is asked for an account that is not shown.
 - What each relay was asked for is kept, so one that was down, slow or left out on mobile data is asked later for what it
-  was not asked for, however long that took. Once one relay answered, the others hold the end of the list back for three
-  seconds at most.
+  was not asked for, however long that took. Unless the user pulls, the first relay may take as long as it sends: page
+  after page is no silence. Once it is through, the others hold the end of the list back for three seconds at most.
 - Something can reach a relay long after its date, so a launch and a pull also ask again for the last three days asked
   for, the others for ten minutes. It takes its place in the list, and the badge does not count it.
 - The badge says "99+" past 99, and starts at nothing for an account that is new on the device.

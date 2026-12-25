@@ -92,7 +92,7 @@ extension MentionsTimelineModel {
     source?.beginEndFill()
     let now = max(clock(), floor)
     if look == .deep { askForZapKey() }
-    let round = pull ?? PullRound(session.pullHost)
+    let round = pull ?? PullRound(session.pullHost, isPull: false)
     (self.round, pull) = (round, nil)
     let answer = await ask(for: floor...now, lead: look.lead, questions: Self.lookQuestions, of: sync, until: round)
     round.hear(.ended)

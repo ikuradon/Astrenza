@@ -1,5 +1,8 @@
 /// When a pull ends and how the relays answered it (docs/spec.md, "A pull"): the one rule of every list, with all of its
 /// times. It reads no clock: whoever drives it waits as long as it says.
+///
+/// A list also asks without a pull (the end of Mentions). Nobody holds the list down then, so the first relay is waited
+/// for until it is through, however many pages it sends, and only the others have a limit.
 public struct PullRule: Hashable, Sendable {
   public enum Times {
     /// How long the other relays are waited for once one answered.
@@ -13,6 +16,8 @@ public struct PullRule: Hashable, Sendable {
 
   public enum Input: Hashable, Sendable {
     case began
+    /// A relay sent a page and goes on: an answer to a pull.
+    case page
     /// A relay answered, whether it had something or not.
     case answered
     /// Everybody asked answered or was given up.
@@ -30,15 +35,18 @@ public struct PullRule: Hashable, Sendable {
   /// Set once the pull is over.
   public private(set) var answer: Answer?
   private var isAnswered = false
+  private let isPull: Bool
 
-  public init() {}
+  public init(isPull: Bool = true) { self.isPull = isPull }
 
   /// Returns how long to wait from now on, in place of the wait before; nil: that one goes on, or the pull is over.
   public mutating func handle(_ input: Input, isOffline: Bool) -> Duration? {
     guard answer == nil else { return nil }
     switch input {
+    // The question's own end says why nobody answered, also without a network.
+    case .began where !isPull, .page where !isPull: return nil
     case .began where !isOffline: return Times.first
-    case .answered:
+    case .page, .answered:
       guard !isAnswered else { return nil }
       isAnswered = true
       return Times.others

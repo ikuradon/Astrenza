@@ -21,13 +21,15 @@ public struct PullHost: Sendable {
 /// it is over. The relays that did not answer by then are not cut off here.
 @MainActor
 public final class PullRound {
-  private var rule = PullRule()
+  private var rule: PullRule
   private let host: PullHost
   private var timer: Task<Void, Never>?
   private var waiting: [CheckedContinuation<PullRule.Answer, Never>] = []
 
-  public init(_ host: PullHost) {
+  /// `isPull`: false for a question nobody pulled for.
+  public init(_ host: PullHost, isPull: Bool = true) {
     self.host = host
+    rule = PullRule(isPull: isPull)
     hear(.began)
   }
 

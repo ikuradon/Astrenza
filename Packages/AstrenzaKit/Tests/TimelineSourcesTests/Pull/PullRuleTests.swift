@@ -86,6 +86,16 @@ struct PullRuleTests {
     #expect(round.answer == .offline)
   }
 
+  /// Nobody pulled: a relay that sends page after page is waited for, and the others only once it is through.
+  @Test func aQuestionWithoutAPullWaitsForItsFirstRelay() {
+    var rule = PullRule(isPull: false)
+    #expect(rule.handle(.began, isOffline: false) == nil)
+    #expect(rule.handle(.page, isOffline: false) == nil)
+    #expect(rule.handle(.answered, isOffline: false) == .seconds(3))
+    _ = rule.handle(.timeIsUp, isOffline: false)
+    #expect(rule.answer == .answered)
+  }
+
   // MARK: What the list says
 
   private func list(_ action: @escaping @MainActor (PullRound) async -> Void) -> HomeTimelineSource {

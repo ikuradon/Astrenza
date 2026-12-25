@@ -126,7 +126,7 @@ extension MessagesModel {
       let window = floor...max(clock(), floor)
       let stretch = RelayStretch(window: window, lead: Self.lead, questions: Self.lookQuestions)
       let pull = pulled
-      let round = pull ?? PullRound(session.pullHost)
+      let round = pull ?? PullRound(session.pullHost, isPull: false)
       (self.round, pulled) = (round, nil)
       let answer = await ask(look, for: stretch, of: sync, until: round)
       // A pull goes on until what came is opened.

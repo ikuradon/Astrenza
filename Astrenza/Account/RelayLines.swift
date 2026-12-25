@@ -36,22 +36,22 @@ final class RelayLines {
   init(_ host: PullHost) { self.host = host }
 
   /// Asks for what was not asked for of the stretch, each spec on the one relay it names and whatever window it has.
-  /// Returns down to where all of those have it that answered: all relays, or those that did while the pull's rule waits
-  /// for them (`PullRule`), whether a pull asks (`pull`) or not. The others go on, and what they bring shows when it
-  /// comes. `nil`: the run that asked ended (`isCurrent`).
+  /// Returns down to where all of those have it that answered: all relays, or those that did while `given` waits for
+  /// them (without one, the rule of a question nobody pulled for: `PullRule`). The others go on, and what they bring
+  /// shows when it comes. `nil`: the run that asked ended (`isCurrent`).
   func ask(
-    _ specs: [QuerySpec], for stretch: RelayStretch, of sync: any AccountSync, until pull: PullRound? = nil,
+    _ specs: [QuerySpec], for stretch: RelayStretch, of sync: any AccountSync, until given: PullRound? = nil,
     while isCurrent: @escaping @MainActor () -> Bool
   ) async -> RelayAnswer? {
     guard !specs.isEmpty else { return .silent(String(localized: "No relay to ask")) }
-    let round = pull ?? PullRound(host)
+    let round = given ?? PullRound(host, isPull: false)
     let (answers, answer) = AsyncStream.makeStream(of: RelayAnswer?.self)
     for var spec in specs {
       (spec.since, spec.until) = (0, nil)
       let before = lines[spec]
       lines[spec] = Task { [spec] in
         await before?.value
-        let one = await Self.ask(spec, for: stretch, of: sync, while: isCurrent) { pull?.hear(.answered) }
+        let one = await Self.ask(spec, for: stretch, of: sync, while: isCurrent) { round.hear(.page) }
         answer.yield(one)
       }
     }
@@ -71,7 +71,7 @@ final class RelayLines {
       }
       if heard == specs.count { break }
     }
-    if pull == nil { round.hear(.ended) }
+    if given == nil { round.hear(.ended) }
     guard isCurrent() else { return nil }
     return reached.map { .asked(downTo: $0) } ?? .silent(silent ?? ProfileCoverage.noAnswer)
   }
@@ -80,7 +80,7 @@ final class RelayLines {
   /// it was asked for. What it sends comes as the store's batches.
   private static func ask(
     _ asked: QuerySpec, for stretch: RelayStretch, of sync: any AccountSync, while isCurrent: @MainActor () -> Bool,
-    answered: @MainActor () -> Void
+    sent: @MainActor () -> Void
   ) async -> RelayAnswer? {
     let (window, lead) = (stretch.window, stretch.lead)
     var spec = asked
@@ -95,7 +95,7 @@ final class RelayLines {
       var end: QueryEnd?
       questions: for await update in await sync.query(spec, readsLocal: false) {
         switch update {
-        case .answered: answered()
+        case .answered: sent()
         case .ended(let ended):
           end = ended
           break questions
