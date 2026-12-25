@@ -34,7 +34,7 @@ import TimelineSources
   /// and shown, and goes nowhere. In `account-writer-refused` no relay takes anything of it, that post included, until it
   /// is tried again, and then it waits. In `account-writer-question` two relays also ask who is reading.
   /// In `account-writer-messages` it has direct messages too (`FixtureMessages`). In `account-signer-messages` its key is
-  /// with the remote signer instead, which says no to the first three questions about a message.
+  /// with a signer on this iPhone instead, which says no to the first three questions about a message.
   /// A remote signer (`FixtureSigner`) that holds the same key takes the app's code in every mode, as an app on this phone
   /// would. It signs a post after three seconds, and wants a page opened before it signs a reaction.
   /// In `account-two` the account that writes is on the device beside the one shown.
@@ -108,7 +108,7 @@ import TimelineSources
       } else if isWriter {
         let connection = SignerConnection(
           clientKey: .oneTime(), signer: FixtureSigner.own.publicKey,
-          relays: [RelayURL("wss://signer-relay.example.com")])
+          relays: [RelayURL("wss://127.0.0.1:4848")])
         try? connections.save(connection, for: FixtureData.writerKey.publicKey)
         signer.refuses(reads: 3)
       }

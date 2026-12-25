@@ -163,7 +163,7 @@ extension MessageBox {
   private static func waits(after error: any Error, isLate: Bool) -> Bool {
     switch error {
     case AccountKeyError.keychain: true
-    case SignerFailure.unreachable, SignerFailure.ended: !isLate
+    case let failure as SignerFailure: (failure.wasNotReached || failure == .ended) && !isLate
     default: false
     }
   }

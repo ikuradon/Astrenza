@@ -211,6 +211,8 @@ public struct RelayPoolConfiguration: Sendable {
   /// 16 MiB: above the largest kind 3 lists seen, well above the 1 MiB default.
   public var maximumMessageSize = 16 * 1024 * 1024
   public var connection = ConnectionConfig()
+  /// The relays that get another one than `connection`.
+  public var connections: [RelayURL: ConnectionConfig] = [:]
   public var request = RequestConfig()
   public var auth = AuthConfig()
   /// Events verified together at most (a batch is split across cores).

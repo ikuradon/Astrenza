@@ -13,12 +13,20 @@ public struct SignerLimits: Hashable, Sendable {
   public var check: Interval = .seconds(20)
   /// While none of its relays is reached.
   public var reach: Interval = .seconds(25)
+  /// The same for a signer on this device, where a try fails at once: several of them fit in.
+  public var reachOnThisDevice: Interval = .seconds(10)
+  /// The longest wait between two of these tries. The app says to open the signer, so it has to find it soon after, and
+  /// a try there costs nobody anything.
+  public var retryOnThisDevice: Interval = .seconds(2)
   /// Once the signer wants a page opened.
   public var page: Interval = .minutes(5)
   /// At least this much is left when the app comes back to the front.
   public var afterPause: Interval = .seconds(30)
   /// How often one request is sent to one relay.
   public var attempts = 3
+  /// For how long a signer on this device gets the same event again after a reconnect. A signer refuses one that is
+  /// old, many after ten minutes.
+  public var sameEvent: Interval = .minutes(5)
 
   public init() {}
 }
@@ -33,6 +41,8 @@ public struct SignerLimits: Hashable, Sendable {
 /// - Answers are ephemeral events: a relay hands them only to who listens at that moment. So a request goes only to
 ///   relays that serve this app's subscription, and is asked again on one that was lost since. Not `connect`, whose
 ///   secret counts once: whether that arrived shows when the signer names its account.
+/// - A signer on this device gets the same event again, not another one: its question to the user is still open there,
+///   and it answers an event it knows without a second question.
 /// - One question at a time: the pages the signer wants opened wait in line, and their requests go on waiting.
 public struct SignerMachine: Sendable {
   public enum Input: Sendable {
@@ -82,6 +92,8 @@ public struct SignerMachine: Sendable {
     let sequence: Int
     var deadline: Instant
     var attempt = 0
+    /// When the current attempt was made.
+    var askedAt = Instant.zero
     /// The last attempt each relay got.
     var sentOn: [RelayURL: Int] = [:]
     /// Older signers and some relays do not take a text of this length (NIP-44 before June 2026).
@@ -179,7 +191,8 @@ public struct SignerMachine: Sendable {
       return
     }
     sequence += 1
-    pending[id] = Pending(call: call, sequence: sequence, deadline: now + limits.reach)
+    let reach = isOnThisDevice ? limits.reachOnThisDevice : limits.reach
+    pending[id] = Pending(call: call, sequence: sequence, deadline: now + reach)
     send(id, on: served, now: now, &commands)
   }
 
@@ -196,11 +209,13 @@ public struct SignerMachine: Sendable {
   ) {
     guard var request = pending[id], let signer, !relays.isEmpty else { return }
     let isRepeated = relays.contains { request.sentOn[$0] == request.attempt }
-    guard !isRepeated || request.attempt < limits.attempts else { return }
+    let isSameEvent = isOnThisDevice && now - request.askedAt < limits.sameEvent
+    let isNext = request.attempt == 0 || (isRepeated && !isSameEvent)
+    guard !isNext || request.attempt < limits.attempts else { return }
     if request.attempt == 0 {
       request.deadline = now + (request.call.needsNobody ? limits.check : limits.answer)
     }
-    if request.attempt == 0 || isRepeated { request.attempt += 1 }
+    if isNext { (request.attempt, request.askedAt) = (request.attempt + 1, now) }
     for relay in relays { request.sentOn[relay] = request.attempt }
     let text =
       request.attempt == 1 || request.call.mayBeAskedAgain
@@ -220,7 +235,7 @@ public struct SignerMachine: Sendable {
     request.refusedBy.insert(relay)
     pending[id] = request
     guard request.refusedBy.isSuperset(of: relays) else { return }
-    end(id, .failure(request.isLong ? .tooLong : .notTaken), &commands)
+    end(id, .failure(request.isLong ? .tooLong : notTaken(request.call)), &commands)
   }
 
   // MARK: - Answers
@@ -330,8 +345,8 @@ public struct SignerMachine: Sendable {
     guard !isPaused else { return }
     for id in inOrder {
       guard let request = pending[id], request.deadline <= now else { continue }
-      let isSent = request.attempt > 0
-      end(id, .failure(!isSent ? .unreachable : request.isLong ? .tooLong : .silent), &commands)
+      let unreached = isOnThisDevice ? SignerFailure.notRunning : .unreachable
+      end(id, .failure(request.attempt == 0 ? unreached : request.isLong ? .tooLong : .silent), &commands)
     }
   }
 
@@ -340,6 +355,17 @@ public struct SignerMachine: Sendable {
     guard next != scheduled else { return }
     scheduled = next
     commands.append(.schedule(next))
+  }
+}
+
+// A signer that is an app on this device.
+extension SignerMachine {
+  private var isOnThisDevice: Bool { SignerRelays.areOnThisDevice(relays) }
+
+  /// Such a signer is its own relay, so the refusal is its own.
+  private func notTaken(_ call: SignerCall) -> SignerFailure {
+    guard isOnThisDevice else { return .notTaken }
+    return if case .connect = call { .addressNotTaken } else { .notListed }
   }
 }
 

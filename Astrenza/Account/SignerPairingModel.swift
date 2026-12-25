@@ -141,7 +141,12 @@ final class SignerPairingModel: Identifiable {
   nonisolated static func message(_ refusal: BunkerAddress.Refusal) -> String {
     switch refusal {
     case .notAnAddress: "This is not the address of a signer. It starts with bunker:// and comes from your signer."
-    case .noRelay: "This address names no relay that can be used. Copy it again in your signer."
+    case .noRelay:
+      String(
+        localized: """
+          This address names no relay that Astrenza may use. It needs one that starts with wss://, on the internet or \
+          on this iPhone.
+          """)
     }
   }
 }

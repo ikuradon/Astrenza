@@ -56,6 +56,7 @@ actor SignerLink {
   private var condition = SignerCondition.asking
   private var followers: [Task<Void, Never>] = []
   private var isOpen = false
+  private var followsPaths = false
   private var isClosed = false
   /// Relays that ended the subscription for good; the next request asks them once more.
   private var unsubscribed: Set<RelayURL> = []
@@ -79,6 +80,10 @@ actor SignerLink {
     var configuration = RelayPoolConfiguration(seed: .random(in: .min ... .max))
     // Some relays never say that they passed an ephemeral event on, and the next request waits that long there.
     configuration.request.publishTimeout = .seconds(10)
+    for relay in relays where relay.isOnThisDevice {
+      configuration.connections[relay, default: configuration.connection].backoffCap =
+        environment.limits.retryOnThisDevice
+    }
     let output = PoolOutputForwarder()
     let pool = RelayPool(
       configuration: configuration,
@@ -197,13 +202,18 @@ actor SignerLink {
           await self?.setForeground(change.isForeground)
         }
       })
-    if let paths = environment.paths {
-      let statuses = paths.statuses()
-      followers.append(
-        Task { [weak self] in
-          for await status in statuses { await self?.setPath(status) }
-        })
-    }
+    followPaths()
+  }
+
+  /// A signer on this device is there without a network, and stays while the network changes.
+  private func followPaths() {
+    guard !followsPaths, !relays.contains(where: \.isOnThisDevice), let paths = environment.paths else { return }
+    followsPaths = true
+    let statuses = paths.statuses()
+    followers.append(
+      Task { [weak self] in
+        for await status in statuses { await self?.setPath(status) }
+      })
   }
 
   private func connect(_ relays: [RelayURL]) {
@@ -226,10 +236,12 @@ actor SignerLink {
   }
 
   /// The signer decides where it is asked (`switch_relays`).
-  func use(_ new: [RelayURL]) {
-    guard !isClosed, !new.isEmpty, Set(new) != Set(relays) else { return }
+  func use(_ named: [RelayURL]) {
+    let new = SignerRelays.named(named, after: relays)
+    guard !isClosed, !named.isEmpty, Set(new) != Set(relays) else { return }
     let (left, added) = (relays.filter { !new.contains($0) }, new.filter { !relays.contains($0) })
     relays = new
+    followPaths()
     feed(.relays(new))
     connect(added)
     let client = clientKey.publicKey

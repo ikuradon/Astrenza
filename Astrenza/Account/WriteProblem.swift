@@ -39,7 +39,7 @@ enum WriteProblem: Error, Hashable {
   /// Settings hold what is missing: the key, or relays that answer.
   var isForSettings: Bool {
     switch self {
-    case .readOnly, .noWriteRelays, .signer(.otherAccount): true
+    case .readOnly, .noWriteRelays, .signer(.otherAccount), .signer(.notListed): true
     case .newestUnknown(let record, let silent): record != .relays && !silent.isEmpty
     default: false
     }

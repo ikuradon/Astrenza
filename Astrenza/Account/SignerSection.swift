@@ -15,7 +15,7 @@ struct SignerSection: View {
       Label("This account writes with a remote signer", systemImage: "key.radiowaves.forward")
         .accessibilityIdentifier("settings.signer")
       ForEach(remote.relays ?? [], id: \.self) { relay in
-        LabeledContent("Relay") { Text(verbatim: relay.shownHost) }
+        LabeledContent("Relay") { relay.isOnThisDevice ? Text("On this iPhone") : Text(verbatim: relay.shownHost) }
           .accessibilityIdentifier("settings.signer.relay")
       }
       condition

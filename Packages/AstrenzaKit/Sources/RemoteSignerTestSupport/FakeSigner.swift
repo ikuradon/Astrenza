@@ -12,6 +12,7 @@ import SignerCore
       public let method: String
       public let params: [String]
       public let client: PublicKey
+      public let event: EventID
     }
 
     private struct Request: Decodable {
@@ -49,7 +50,7 @@ import SignerCore
         let text = try? own.accountKey.decryptNIP44(event.content, from: event.pubkey),
         let request = try? JSONDecoder().decode(Request.self, from: Data(text.utf8))
       else { return [] }
-      asked.append(Asked(method: request.method, params: request.params, client: event.pubkey))
+      asked.append(Asked(method: request.method, params: request.params, client: event.pubkey, event: event.id))
       guard !isSilent, request.method != ignored else { return [] }
       if let page, request.method == "sign_event" {
         held.append(event)

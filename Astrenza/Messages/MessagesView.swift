@@ -28,7 +28,7 @@ struct MessagesView: View {
   /// The signer does not want to be asked: older messages would stay closed too.
   private var isStopped: Bool {
     switch model.signerNotice {
-    case .refused, .silent, .unreachable: true
+    case .refused, .silent, .unreachable, .notRunning: true
     case .left, nil: false
     }
   }

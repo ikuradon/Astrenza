@@ -258,7 +258,8 @@ The testing rule, verbatim:
 - **Index relays are never a read route** (purplepag.es, directory.yabu.me; any spelling, compared by host). They hold
   relay lists, not notes. Heavy fetching from one can get the client blocked: keep live probes small.
 - **Addresses and numbers from the network are untrusted.** Relay URLs, NIP-05 domains and image URLs pass the
-  public-host rule (`RouteDiscovery.usableRelay`, `isPublicHost`): no IP literal, `localhost` or local-use name.
+  public-host rule (`RouteDiscovery.usableRelay`, `isPublicHost`): no IP literal, `localhost` or local-use name. The one
+  exception is the address of a remote signer that the user entered, which may name this device (decision 0006).
   Everything fetched over HTTP from such a name (NIP-05 and NIP-11 documents, avatars, images) or uploaded to one goes
   through `PublicHTTPSLoader`, never `AsyncImage` or a shared session: it also resolves the name and refuses it when any
   address is not public (`HostAddress.isPublic`), and its session follows no redirect: a picture or link page load
