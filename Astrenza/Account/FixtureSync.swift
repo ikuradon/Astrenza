@@ -19,7 +19,7 @@ import TimelineSources
   /// `delay` later, as the live stream brings a post after a refresh found nothing (its first run storing its early posts
   /// before it waits).
   actor FixtureSync: AccountSync {
-    private let account: PublicKey
+    let account: PublicKey
     private let store: FixtureEventStore
     private let holdsDiscovery: Bool
     private let offline: Bool
@@ -32,6 +32,7 @@ import TimelineSources
     private var newMessage: Task<Void, Never>?
     private let searches: Bool
     private let readsOwnRelays: Bool
+    let storage: FixtureStorage?
     private var follows = FixtureData.follows
     private var swap: Task<Void, Never>?
     private var state = SyncState()
@@ -46,7 +47,7 @@ import TimelineSources
       account: PublicKey, store: FixtureEventStore, holdsDiscovery: Bool = false, offline: Bool = false,
       splitRefresh: Bool = false, lateRefresh: FixtureTimeline.LateRefresh? = nil, launch: FixtureLaunch = .discover,
       refuses: Bool = false, asksWhoReads: Bool = false, searches: Bool = true, messages: FixtureMessages? = nil,
-      readsOwnRelays: Bool = false
+      readsOwnRelays: Bool = false, storage: FixtureStorage? = nil
     ) {
       self.account = account
       self.store = store
@@ -60,6 +61,7 @@ import TimelineSources
       self.messages = messages
       self.searches = searches
       self.readsOwnRelays = readsOwnRelays
+      self.storage = storage
     }
 
     func launch() {

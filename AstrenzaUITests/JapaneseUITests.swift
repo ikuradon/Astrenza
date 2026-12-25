@@ -197,8 +197,8 @@ final class JapaneseUITests: XCTestCase {
       app.swipeUp(velocity: .slow)
     }
     let pages = [
-      "licences", "diagnostics", "zaps", "pictureServer", "mediaServer", "appIcon", "tabs", "mutes", "messageRelays",
-      "ownRelays",
+      "licences", "diagnostics", "storage", "zaps", "pictureServer", "mediaServer", "appIcon", "tabs", "mutes",
+      "messageRelays", "ownRelays",
     ]
     for page in pages {
       let link = app.descendants(matching: .any)["settings.\(page)"].firstMatch

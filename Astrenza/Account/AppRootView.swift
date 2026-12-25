@@ -22,6 +22,7 @@ struct AppRootView: View {
 
 private struct AppScreen: View {
   let app: AppModel
+  @Environment(\.scenePhase) private var scenePhase
 
   var body: some View {
     Group {
@@ -34,6 +35,8 @@ private struct AppScreen: View {
       }
     }
     .modifier(AppDialogs(app: app, isCovered: app.tabs?.isShowingSettings == true))
+    // Leaving the app cancels it between two steps.
+    .task(id: scenePhase) { if scenePhase == .active { await app.storage.cleanUpDaily() } }
   }
 }
 

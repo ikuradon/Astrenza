@@ -13,8 +13,8 @@ import Synchronization
 /// - Memory: thumbnails keyed by what they draw, the URL and the use (each use has its own pixel size), evicted least
 ///   recently used past `memoryCapacity` bytes of decoded pixels. A row reads them synchronously while it draws.
 /// - Disk: the downloaded bytes in the app's caches directory (`ResolverImages`, which the system may purge and which
-///   is not backed up), a file per URL named by its SHA-256, trimmed to 80 % of `diskCapacity` past it, oldest used
-///   first. Bytes that do not decode are never written. A small copy from a preview server is a file of another kind,
+///   is not backed up), a file per URL named by its SHA-256, trimmed to 80 % of `PictureLimits.capacity` past it, oldest
+///   used first. Bytes that do not decode are never written. A small copy from a preview server is a file of another kind,
 ///   with the original's size (`SmallCopy`), and never taken for the original.
 /// - Both are kept under the picture's own address, whoever handed it over: without the server, after a relaunch and
 ///   offline the same pictures are there.
@@ -31,7 +31,7 @@ public final class ImageCache: Sendable {
   public let memoryCapacity: Int
   private let pixelSizes: [ImageUse: Int]
   private let memory: Mutex<CostLRU<Key, DecodedImage>>
-  private let disk: ImageDiskCache?
+  let disk: ImageDiskCache?
   private let fetch: @Sendable (URL, _ maximumSize: Int) async -> Download
   private let ended: @Sendable (String, ImageUse, Outcome) -> Void
   private let fullDecoder = FullPictureDecoder()
@@ -63,26 +63,28 @@ public final class ImageCache: Sendable {
   /// `ended`: hears how every load ended, but not one that was cut off.
   /// `download`: the bytes at a URL from its own site, at most `maximumSize` of them, or why there are none.
   public init(
-    pixelSizes: [ImageUse: Int], directory: URL?, memoryCapacity: Int = 48 << 20, diskCapacity: Int = 100 << 20,
+    pixelSizes: [ImageUse: Int], directory: URL?, memoryCapacity: Int = 48 << 20,
+    limits: PictureLimits = PictureLimits(capacity: 100 << 20),
     ended: @escaping @Sendable (String, ImageUse, Outcome) -> Void = { _, _, _ in },
     download: @escaping @Sendable (URL, _ maximumSize: Int) async -> Download
   ) {
     self.pixelSizes = pixelSizes
     self.memoryCapacity = memoryCapacity
     memory = Mutex(CostLRU(capacity: memoryCapacity))
-    disk = directory.map { ImageDiskCache(directory: $0, capacity: diskCapacity) }
+    disk = directory.map { ImageDiskCache(directory: $0, limits: limits) }
     fetch = download
     self.ended = ended
   }
 
-  /// As `init(pixelSizes:directory:memoryCapacity:diskCapacity:download:)`, with `fetch` giving the bytes or `nil` when
+  /// As `init(pixelSizes:directory:memoryCapacity:limits:ended:download:)`, with `fetch` giving the bytes or `nil` when
   /// the download failed, for any reason.
   public convenience init(
-    pixelSizes: [ImageUse: Int], directory: URL?, memoryCapacity: Int = 48 << 20, diskCapacity: Int = 100 << 20,
+    pixelSizes: [ImageUse: Int], directory: URL?, memoryCapacity: Int = 48 << 20,
+    limits: PictureLimits = PictureLimits(capacity: 100 << 20),
     fetch: @escaping @Sendable (URL, _ maximumSize: Int) async -> Data?
   ) {
     self.init(
-      pixelSizes: pixelSizes, directory: directory, memoryCapacity: memoryCapacity, diskCapacity: diskCapacity
+      pixelSizes: pixelSizes, directory: directory, memoryCapacity: memoryCapacity, limits: limits
     ) { url, maximumSize in
       await fetch(url, maximumSize).map(Download.bytes) ?? .failed
     }
@@ -91,12 +93,13 @@ public final class ImageCache: Sendable {
   /// The cache the app uses: downloads through `loader` (images only, `maximumDownload(_:)` at most), the disk cache in
   /// the caches directory.
   public static func standard(
-    loader: PublicHTTPSLoader, pixelSizes: [ImageUse: Int],
+    loader: PublicHTTPSLoader, pixelSizes: [ImageUse: Int], limits: PictureLimits,
     ended: @escaping @Sendable (String, ImageUse, Outcome) -> Void
   ) -> ImageCache {
     let directory = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first?
       .appending(path: "ResolverImages", directoryHint: .isDirectory)
-    return ImageCache(pixelSizes: pixelSizes, directory: directory, ended: ended) { (url, maximumSize) -> Download in
+    return ImageCache(pixelSizes: pixelSizes, directory: directory, limits: limits, ended: ended) {
+      (url, maximumSize) -> Download in
       do {
         return .bytes(
           try await loader.load(

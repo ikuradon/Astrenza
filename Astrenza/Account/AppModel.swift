@@ -30,6 +30,8 @@ final class AppModel {
   @ObservationIgnored let backend: any AccountBackend
   let tabOrder: TabOrder
   @ObservationIgnored let pictures = AccountPictures()
+  /// What all this takes on the device, and what cleans it: it goes on when its page closes.
+  let storage: StorageModel
   var videos: VideoParts { backend.videos }
   /// One for the app: what an entry drops must be gone before the next one looks the same account up.
   @ObservationIgnored private(set) lazy var entry = EntryModel(
@@ -50,11 +52,13 @@ final class AppModel {
   init(backend: any AccountBackend) {
     self.backend = backend
     tabOrder = TabOrder(backend: backend)
+    storage = StorageModel(backend: backend)
     PostTimes.shared.use(backend)
     let listed = backend.accounts
     accounts = listed.map { AccountListEntry(account: $0) }
     // One whose store cannot be opened leaves the place to the next.
     for account in [backend.currentAccount].compactMap(\.self) + listed where tabs == nil { tabs = makeTabs(account) }
+    storage.app = self
   }
 
   /// Starts the session of the account the app opens with (once; the root view calls it when it appears), then the

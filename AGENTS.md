@@ -81,7 +81,8 @@ The app (`Astrenza/`) links every library above except the test and debug ones:
   the sheet to choose an emoji and the account's custom ones; `Account/Zaps/`: the zap sheet, the account's
   wallet and the payments it was asked for (`WalletModel`, the only caller of a payment), "Wallet and zaps"; the
   full-screen viewer (`MediaViewer`), which enlarges pictures and plays videos (`VideoPlayback`); the preview server's
-  settings and quiet line (`MediaServerModel`; `PictureServerView` is the one for uploads).
+  settings and quiet line (`MediaServerModel`; `PictureServerView` is the one for uploads); `Account/Storage/`: the
+  storage page and the clean-up of posts and pictures by age (`StorageModel`).
 - `Loading/`: what shows that something is on its way (decision 0011): the turning planet, also in a pull, and the line of
   a picture.
 - `AppIcon.icon` and `AlternateIcons/`: the app's icon and those to choose from (`Account/AppIconView.swift`,

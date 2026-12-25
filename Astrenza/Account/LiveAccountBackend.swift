@@ -127,6 +127,19 @@ final class LiveAccountBackend: AccountBackend {
     set { defaults.set(newValue, forKey: Self.absoluteTimesKey) }
   }
 
+  var storageLimits: StorageLimits {
+    get { .stored(in: defaults) }
+    set { newValue.store(in: defaults) }
+  }
+
+  var pictureCache: ImageCache { .app }
+
+  func storage(of account: PublicKey) throws -> AccountStorage {
+    let pictures = pictureDirectory(of: account)
+    return AccountStorage(
+      store: try store(for: account), files: [pictures, linkURL(of: account)], draftPictures: pictures)
+  }
+
   var accounts: [PublicKey] {
     var accounts = (defaults.stringArray(forKey: Self.confirmedAccountsKey) ?? []).compactMap(PublicKey.init(hex:))
     if let current = currentAccount, !accounts.contains(current) { accounts.append(current) }

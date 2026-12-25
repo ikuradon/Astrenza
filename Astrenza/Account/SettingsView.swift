@@ -52,6 +52,8 @@ struct SettingsView: View {
         }
         ZapSettingsLink(writer: model.session.writer)
         LanguageLink()
+        NavigationLink("Storage") { StorageView(app: app, model: app.storage) }
+          .accessibilityIdentifier("settings.storage")
         NavigationLink("Relay diagnostics") { DiagnosticsView(session: model.session) }
           .accessibilityIdentifier("settings.diagnostics")
         NavigationLink("Licences") { LicencesView() }

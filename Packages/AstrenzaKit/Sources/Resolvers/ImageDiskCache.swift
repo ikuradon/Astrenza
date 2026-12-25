@@ -62,16 +62,48 @@ struct SmallCopy: Sendable {
   }
 }
 
+/// How much of the pictures stays on the disk.
+public struct PictureLimits: Hashable, Sendable {
+  /// In bytes.
+  public var capacity: Int
+  /// A picture not shown for this long goes; nil: it stays while there is room.
+  public var maximumAge: Duration?
+
+  public init(capacity: Int, maximumAge: Duration? = nil) {
+    self.capacity = capacity
+    self.maximumAge = maximumAge
+  }
+}
+
 /// The downloaded bytes of pictures, trimmed by last use: for each URL a file of the original, or one of a small copy.
 actor ImageDiskCache {
   let directory: URL
-  let capacity: Int
+  private(set) var limits: PictureLimits
   /// The bytes in the directory, once counted.
   private var total: Int?
 
-  init(directory: URL, capacity: Int) {
+  init(directory: URL, limits: PictureLimits) {
     self.directory = directory
-    self.capacity = capacity
+    self.limits = limits
+  }
+
+  /// Other limits, which count at once.
+  func setLimits(_ limits: PictureLimits) {
+    self.limits = limits
+    trim(now: Date())
+  }
+
+  /// The bytes in the directory.
+  func size() -> Int {
+    let size = countBytes()
+    total = size
+    return size
+  }
+
+  /// Deletes every file.
+  func clear() {
+    for file in files() { try? FileManager.default.removeItem(at: file.url) }
+    total = nil
   }
 
   static func fileName(_ url: String) -> String {
@@ -121,7 +153,7 @@ actor ImageDiskCache {
     let previous = size(of: file)
     guard (try? data.write(to: file, options: .atomic)) != nil else { return false }
     total = (total ?? countBytes()) - previous + data.count
-    if let total, total > capacity { trim() }
+    if let total, total > limits.capacity { trim() }
     return true
   }
 
@@ -144,10 +176,19 @@ actor ImageDiskCache {
     }
   }
 
+  /// Deletes what was not used for longer than the limit.
+  func trim(now: Date) {
+    if let age = limits.maximumAge {
+      let oldest = now.addingTimeInterval(-Double(age.components.seconds))
+      for file in files() where file.date < oldest { try? FileManager.default.removeItem(at: file.url) }
+    }
+    if size() > limits.capacity { trim() }
+  }
+
   /// Deletes the least recently used files until the directory holds at most 80 % of the capacity.
   private func trim() {
     var remaining = countBytes()
-    let target = capacity / 5 * 4
+    let target = limits.capacity / 5 * 4
     for file in files().sorted(by: { ($0.date, $0.url.lastPathComponent) < ($1.date, $1.url.lastPathComponent) }) {
       guard remaining > target else { break }
       if (try? FileManager.default.removeItem(at: file.url)) != nil { remaining -= file.size }

@@ -10553,6 +10553,470 @@
           }
         }
       }
+    },
+    "Storage" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ストレージ"
+          }
+        }
+      }
+    },
+    "Adding up…" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "計算中…"
+          }
+        }
+      }
+    },
+    "Delete old posts?" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "古い投稿を削除しますか？"
+          }
+        }
+      }
+    },
+    "Delete all pictures?" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "画像をすべて削除しますか？"
+          }
+        }
+      }
+    },
+    "They are loaded again when a post shows them." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "投稿に表示するときに、もう一度読み込みます。"
+          }
+        }
+      }
+    },
+    "%@ in all" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "合計%@"
+          }
+        }
+      }
+    },
+    "Videos" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "動画"
+          }
+        }
+      }
+    },
+    "Not kept" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "保存なし"
+          }
+        }
+      }
+    },
+    "Profiles and lists" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "プロフィールとリスト"
+          }
+        }
+      }
+    },
+    "Other" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "その他"
+          }
+        }
+      }
+    },
+    "Empty space in the files" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ファイル内の空き"
+          }
+        }
+      }
+    },
+    "Posts, lists and messages share one file for each account, so the size of each is about right, not exact." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "投稿、リスト、メッセージはアカウントごとに1つのファイルに保存しているため、それぞれのサイズはおおよその値です。"
+          }
+        }
+      }
+    },
+    "At most" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "最大サイズ"
+          }
+        }
+      }
+    },
+    "Keep pictures" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "保存期間"
+          }
+        }
+      }
+    },
+    "Delete pictures" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "画像を削除"
+          }
+        }
+      }
+    },
+    "The time counts from when a picture was last seen. When there is no room left, those not seen for the longest time go first." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "期間は、最後に表示したときから数えます。最大サイズを超えると、長く表示していない画像から削除します。"
+          }
+        }
+      }
+    },
+    "Keep posts" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "保存期間"
+          }
+        }
+      }
+    },
+    "Nothing is deleted for its age." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "古くなった投稿も削除しません。"
+          }
+        }
+      }
+    },
+    "Older posts, reposts, reactions and zaps are deleted from this device once a day. What you wrote, answered or reacted to, what mentions you, and everything newer than where you stopped reading stays. So do messages, profiles, lists and drafts." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "保存期間を過ぎた投稿、リポスト、リアクション、Zapを、1日に1回このiPhoneから削除します。自分の投稿、自分が返信やリアクションをした投稿、自分宛ての投稿、読んでいた位置より新しい投稿は残します。メッセージ、プロフィール、リスト、下書きも削除しません。"
+          }
+        }
+      }
+    },
+    "Free up space" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "空き容量を増やす"
+          }
+        }
+      }
+    },
+    "%lld posts, reposts, reactions and zaps are past their time, about %@." : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%1$lld post, repost, reaction or zap is past its time, about %2$@."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld posts, reposts, reactions and zaps are past their time, about %@."
+                }
+              }
+            }
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "保存期間を過ぎた投稿などが%1$lld件、約%2$@あります。"
+          }
+        }
+      }
+    },
+    "Deletes what is over the limits above and makes the files smaller. This can take a minute." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "上の設定を超えたものを削除し、ファイルを小さくします。1分ほどかかることがあります。"
+          }
+        }
+      }
+    },
+    "For ever" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "無期限"
+          }
+        }
+      }
+    },
+    "7 days" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "7日間"
+          }
+        }
+      }
+    },
+    "30 days" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "30日間"
+          }
+        }
+      }
+    },
+    "90 days" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "90日間"
+          }
+        }
+      }
+    },
+    "1 year" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1年間"
+          }
+        }
+      }
+    },
+    "%lld posts, reposts, reactions and zaps are older than %@. They take about %@ and are deleted from this device now." : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%1$lld post, repost, reaction or zap is older than %2$@. It takes about %3$@ and is deleted from this device now."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld posts, reposts, reactions and zaps are older than %@. They take about %@ and are deleted from this device now."
+                }
+              }
+            }
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "保存期間の%2$@を過ぎた投稿、リポスト、リアクション、Zapが%1$lld件、約%3$@あります。いまこのiPhoneから削除します。"
+          }
+        }
+      }
+    },
+    "What gets older than that later is deleted once a day." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "今後も、保存期間を過ぎたものを1日に1回削除します。"
+          }
+        }
+      }
+    },
+    "Counting…" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "集計中…"
+          }
+        }
+      }
+    },
+    "Deleting pictures…" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "画像を削除中…"
+          }
+        }
+      }
+    },
+    "Deleting old posts…" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "古い投稿を削除中…"
+          }
+        }
+      }
+    },
+    "Deleting old posts, %lld so far…" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "古い投稿を削除中（%lld件削除済み）…"
+          }
+        }
+      }
+    },
+    "Making the files smaller…" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ファイルを小さくしています…"
+          }
+        }
+      }
+    },
+    "%lld old posts were deleted." : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld old post was deleted."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld old posts were deleted."
+                }
+              }
+            }
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "古い投稿を%lld件削除しました。"
+          }
+        }
+      }
+    },
+    "%@ are free again." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "空き容量が%@増えました。"
+          }
+        }
+      }
+    },
+    "There was nothing to free up." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "削除できるものはありませんでした。"
+          }
+        }
+      }
+    },
+    "To make the files smaller, this device needs %@ of free space first." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ファイルを小さくするには、このiPhoneに%@の空き容量が必要です。"
+          }
+        }
+      }
+    },
+    "Not everything could be cleaned now. Try again later." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "一部を整理できませんでした。時間をおいて、もう一度試してください。"
+          }
+        }
+      }
+    },
+    "No post is deleted here: where you stopped reading is not known." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "どこまで読んだか分からないため、このアカウントの投稿は削除しません。"
+          }
+        }
+      }
+    },
+    "Posts since %@ stay: a timeline is open there, or you stopped reading there." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@以降の投稿は、表示中か、読んでいた位置があるため残します。"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

@@ -141,7 +141,9 @@ extension ImageCache {
 
   /// The app's picture cache, over the app's one image loader.
   static let app = ImageCache.standard(
-    loader: PublicImageLoader.app.loader, pixelSizes: appPixelSizes, ended: tellDisplay)
+    loader: PublicImageLoader.app.loader, pixelSizes: appPixelSizes,
+    // From the start: the first picture written would trim the others to a smaller limit.
+    limits: StorageLimits.stored(in: .standard).pictures, ended: tellDisplay)
 
   /// How every load ended, for the rows.
   static let tellDisplay: @Sendable (String, ImageUse, Outcome) -> Void = { url, use, outcome in

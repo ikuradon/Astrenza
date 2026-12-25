@@ -51,7 +51,8 @@ import TimelineSources
   /// The first of its relays searches; in `account-no-search` none does.
   /// The reading position is kept in memory, or with `-AstrenzaFixturePositions fresh` (a new file) or `kept` (the file
   /// of the launch before) in the account store's tables in a file, as the app keeps it: a relaunch restores it.
-  /// Zaps go to servers and a wallet in memory (`FixtureZaps`).
+  /// Zaps go to servers and a wallet in memory (`FixtureZaps`), and the storage page has numbers of its own
+  /// (`FixtureStorage`).
   /// Its pictures go to a server in memory; `FixturePictures` says how one gets into the composer.
   /// The NIP-05 address `reader@example.com` names the fixture account; any other address is unknown.
   @MainActor
@@ -82,6 +83,7 @@ import TimelineSources
     private let noServer = FixtureMediaServer(.silent).parts
     var mediaServers: MediaServerParts { media?.server.parts ?? noServer }
     let videos = FixtureVideos.parts
+    let storageFixture = FixtureStorage()
     private let messages: FixtureMessages?
     private var saved: [PublicKey: SyncSettings] = [:]
     let lifecycle: any ApplicationLifecycleSource = FixtureLifecycle()
@@ -253,7 +255,7 @@ import TimelineSources
         account: account, store: store(for: account), holdsDiscovery: holdsDiscovery, offline: offline,
         splitRefresh: splitRefresh, lateRefresh: lateRefresh, launch: launch, refuses: refuses,
         asksWhoReads: asksWhoReads, searches: searches, messages: messages,
-        readsOwnRelays: settings.mode == .ownRelays)
+        readsOwnRelays: settings.mode == .ownRelays, storage: storageFixture)
     }
 
     func timelineStore(for account: PublicKey) throws -> any EventStore & Sendable { store(for: account) }

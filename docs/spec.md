@@ -1148,6 +1148,41 @@ page from its own site, and it suggests none.
 - Before the app asks for the signature it asks the server once more, so that nobody signs for one that is gone or
   lets this phone in by now. A signature that comes after the account was left counts for nothing.
 
+## Storage
+
+- Settings have "Storage": what the app takes on this device in all, as a bar and as a list of its parts (posts,
+  profiles and lists, pictures, messages, the rest), and what each account takes. Videos are not kept, and it says so.
+- **Pictures** stay on the device up to a size and for a time after they were last seen: 500 MB and 30 days, or what the
+  user picks. "Delete pictures" deletes them all, after a question. They load again when a post shows them.
+- **Posts** are kept for ever until the user picks 30 days, 90 days or a year. Then older posts, reposts, reactions and
+  zaps go: how many and about how much is said before it happens, and "Cancel" leaves everything as it was. After that
+  it goes on once a day, for every account on the device.
+- Never deleted for their age: messages, profiles, lists of any kind, drafts, and what is not sent yet.
+- These stay however old they are: what the account wrote, answered, reposted, quoted, reacted to, zapped, bookmarked or
+  pinned; what names the account; what somebody else pinned; what a draft answers or quotes; what a post that stays
+  shows in it; and what a screen shows that is open.
+- **Nothing goes from where the user stopped reading on**, in Home or in any timeline of theirs: the place stays, and so
+  does everything newer. A timeline that is open keeps what it reaches in the same way. When it is not known where the
+  user stopped, no post of the account is deleted. The page says for each account since when posts stay for that reason.
+- What was deleted leaves no gap behind. Further down than what is left, a timeline loads older posts from the relays
+  again, as it does today.
+- "Free up space" does all of it now and makes the files smaller.
+
+**Chosen here:**
+
+- The limits are one choice for all accounts. Those for pictures count at once and without a question, since a picture
+  loads again.
+- The size of a part is about right, not exact: posts, lists and messages of an account share one file. Room in that
+  file that the next posts fill is named when it is a megabyte or more.
+- A post's age counts from when it was written, not from when it was loaded: an old post somebody opened goes with the
+  next clean-up, and is asked for again when it is opened again.
+- A day below the oldest reading place stays too, since a list opens with it.
+- The daily clean-up starts half a minute after the app came to the front, works in short steps between which the
+  timeline reads, and stops when the app is left. What is done stays done, and the rest goes on the next time.
+- A store that an earlier version made keeps its size until "Free up space" writes it anew. That takes a moment in which
+  the account's screens wait, and needs room on the device; when there is too little, the page says how much.
+- Data use is another page and comes later.
+
 ## Tabs
 
 - Settings have "Tabs", a list of the tabs to drag into the wanted order. It is one order for the whole app, whatever

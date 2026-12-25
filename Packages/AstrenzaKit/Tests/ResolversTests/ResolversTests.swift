@@ -186,7 +186,7 @@ struct ImageCacheTests {
   @Test func theDiskIsTrimmedOldestUsedFirst() async throws {
     let directory = scratchDirectory()
     defer { try? FileManager.default.removeItem(at: directory) }
-    let disk = ImageDiskCache(directory: directory, capacity: 1000)
+    let disk = ImageDiskCache(directory: directory, limits: PictureLimits(capacity: 1000))
     await disk.store(Data(count: 400), for: "https://img.example.com/1")
     await disk.store(Data(count: 400), for: "https://img.example.com/2")
     // Used later than the first (file dates have a coarse resolution, so set them).

@@ -4,6 +4,7 @@ import NostrKit
 import RelayCore
 import RelayPool
 import RemoteSigner
+import Store
 import StoreCore
 import Sync
 import SyncCore
@@ -43,6 +44,11 @@ actor ListedSync: AccountSync {
   }
 
   func publish(_ event: NostrKit.Event) async { await backend.publishes(event) }
+
+  func cleanUp(_ policy: @escaping @Sendable () async -> RetentionPolicy?) async -> RetentionReport? {
+    guard let policy = await policy() else { return nil }
+    return await backend.cleans(account, by: policy)
+  }
 
   /// The relays say nothing of the follow list.
   func newest(_ record: AccountRecord) async -> NewestRecord {
@@ -93,8 +99,23 @@ final class AccountsBackend: AccountBackend {
   /// What the accounts' syncs were given to send.
   private(set) var published: [NostrKit.Event] = []
   private var positions: [PublicKey: MemoryHomePosition] = [:]
+  /// What the accounts keep, as the storage page counts and cleans it.
+  var stores: [PublicKey: GRDBStore] = [:]
+  var storageLimits = StorageLimits()
+  /// Called after each step of a clean-up a sync makes.
+  var stepped: () -> Void = {}
 
   init(author: PublicKey) { self.author = author }
+
+  func storage(of account: PublicKey) throws -> AccountStorage {
+    guard let store = stores[account] else { throw AccountNotListed() }
+    return AccountStorage(store: store)
+  }
+
+  func cleans(_ account: PublicKey, by policy: RetentionPolicy) -> RetentionReport? {
+    defer { stepped() }
+    return try? stores[account]?.evict(policy)
+  }
 
   func makeSync(account: PublicKey, settings: SyncSettings) throws -> any AccountSync {
     if !running.insert(account).inserted { doubled.insert(account) }
