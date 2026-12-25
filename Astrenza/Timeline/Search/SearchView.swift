@@ -83,7 +83,8 @@ struct SearchView: View {
         Text(
           verbatim: String(
             localized: """
-              What you type is looked for on this device. Relays get it only when you ask them.
+              What you type is looked for on this device. Relays get it only when you tap "Search on relays" or the \
+              keyboard's search key.
 
               #word shows a hashtag's posts, name@example.com or an npub a profile, and a note address a post.
               """))

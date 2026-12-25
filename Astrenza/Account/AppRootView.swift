@@ -60,13 +60,13 @@ private struct AppDialogs: ViewModifier {
         Text(verbatim: entry.removalWarning)
       }
       .alert(
-        app.problem?.title ?? "",
+        app.problem.map { Text($0.title) } ?? Text(verbatim: ""),
         isPresented: Binding(get: { !isCovered && app.problem != nil }, set: { if !$0 { app.problem = nil } }),
         presenting: app.problem
       ) { _ in
         Button("OK", role: .cancel) {}
       } message: {
-        Text($0.message)
+        $0.message
       }
   }
 }
@@ -80,12 +80,16 @@ extension AppModel.Problem {
     }
   }
 
-  fileprivate var message: LocalizedStringKey {
+  fileprivate var message: Text {
     switch self {
-    case .notOpened: "Its storage on this device could not be opened."
+    case .notOpened: Text("Its storage on this device could not be opened.")
     case .keyNotRemoved:
-      "Its key could not be removed from this device's Keychain, so nothing was deleted. Unlock the device and try again."
-    case .notDone(let problem, _): "\(problem.message)"
+      Text(
+        """
+        Its key could not be removed from this device's Keychain, so nothing was deleted. Unlock the device and try \
+        again.
+        """)
+    case .notDone(let problem, _): Text(verbatim: problem.message)
     }
   }
 }
@@ -182,7 +186,7 @@ struct AccountTabs: View {
   private func badge(of tab: AccountTabsModel.Tab) -> String? {
     switch tab {
     case .mentions: return tabs.mentions.badge
-    case .messages: return tabs.messages.unread > 0 ? "\(tabs.messages.unread)" : nil
+    case .messages: return tabs.messages.unread > 0 ? tabs.messages.unread.formatted() : nil
     case .home, .search, .profile: return nil
     }
   }

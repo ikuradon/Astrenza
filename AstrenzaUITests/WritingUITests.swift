@@ -9,7 +9,7 @@ final class WritingUITests: XCTestCase {
 
   @MainActor
   private func launch(_ fixture: String, _ arguments: [String] = []) -> XCUIApplication {
-    let app = XCUIApplication()
+    let app = XCUIApplication.inEnglish()
     app.launchArguments += ["-AstrenzaAccountFixture", fixture] + arguments
     app.launch()
     XCTAssertTrue(app.descendants(matching: .any)["timeline.list"].waitForExistence(timeout: 10))
@@ -151,7 +151,7 @@ final class WritingUITests: XCTestCase {
   /// A private key leaves the field as soon as it is whole, and the account it opens can write.
   @MainActor
   func testAPrivateKeyOpensAnAccountThatCanWrite() {
-    let app = XCUIApplication()
+    let app = XCUIApplication.inEnglish()
     app.launchArguments += ["-AstrenzaAccountFixture", "entry"]
     app.launch()
     let field = app.textFields["entry.field"]

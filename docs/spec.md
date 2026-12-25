@@ -187,7 +187,7 @@ behind "N more pinned" follows the profile and has no pull of its own.
   or cannot be read there:
   - An account's own relay list has to be found once. While a device knows none, or one that names no relay to read
     from, it asks the bootstrap relays for it, and for nothing else.
-  - A search goes to the relays the user sends it to.
+  - A search on relays goes to those the search screen names, once the user asks for it.
   - Messages come from the relays the account named for them.
   - A signer and a wallet are met on theirs, the relays their address names. A connection to a signer that is made here,
     with the code it scans, meets on the first two bootstrap relays that are no index relays.
@@ -949,6 +949,20 @@ page from its own site, and it suggests none.
 
 **Chosen here:** the app opens on Home wherever Home stands. A tab that comes with a later version takes its default place
 in an order made before, and one that is gone, as Settings are, leaves it.
+
+## Language
+
+- The app speaks English and Japanese, all of it: every screen, what goes wrong, and what VoiceOver says. Dates, numbers,
+  sizes, lists and times are written the way of the language and region.
+- It follows the language iOS has for the app. "Language" in Settings says which one that is, and leads to the app's page
+  in the iPhone's settings, where another one is chosen.
+- What people wrote, names, addresses and what relays say stay as they are.
+- [localisation.md](localisation.md) says how the Japanese should sound, and which word stands for what.
+
+**Chosen here:** the technical words of "Relay diagnostics", such as AUTH and the numbers of event kinds, are the same in
+both languages. What the app writes into signed events for a server or a signer to read, such as what an upload is for,
+stays English. iOS shows the choice of a language on the app's page only when the iPhone has more than one language in
+its list; with another one than these two, the app speaks English.
 
 ## After the first release
 

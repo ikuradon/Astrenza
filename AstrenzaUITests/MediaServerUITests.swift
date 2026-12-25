@@ -167,7 +167,7 @@ final class MediaServerUITests: XCTestCase {
   @MainActor
   private func launch(_ fixture: String, _ look: Look = Look(name: "light")) -> XCUIApplication {
     XCUIDevice.shared.appearance = look.appearance
-    let app = XCUIApplication()
+    let app = XCUIApplication.inEnglish()
     app.launchArguments += ["-AstrenzaAccountFixture", fixture]
     if let size = look.size { app.launchArguments += ["-UIPreferredContentSizeCategoryName", size] }
     app.launch()

@@ -5,7 +5,7 @@ import XCTest
 extension HomeTimelineUITests {
   @MainActor
   func launch(_ fixture: String) -> XCUIApplication {
-    let app = XCUIApplication()
+    let app = XCUIApplication.inEnglish()
     app.launchArguments += ["-AstrenzaAccountFixture", fixture]
     app.launch()
     return app

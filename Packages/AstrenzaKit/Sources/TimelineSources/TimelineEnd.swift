@@ -55,8 +55,8 @@ public enum TimelineEnd: Hashable, Sendable {
     switch self {
     case .more, .quiet, .exhausted:
       let narrowed = condition.map { String(localized: "Narrowed to: \($0)") }
-      let lines = [reason, narrowed].compactMap(\.self)
-      return lines.isEmpty ? nil : lines.joined(separator: " ")
+      guard let reason, let narrowed else { return reason ?? narrowed }
+      return String(localized: "\(reason) \(narrowed)")
     case .loading, .loadingPartly, .peopleUnknown, .failed: return reason
     }
   }

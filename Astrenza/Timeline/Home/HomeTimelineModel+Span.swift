@@ -6,7 +6,7 @@ import TimelineSources
 
 extension HomeTimelineModel {
   /// The scan row's reason line after a read of its posts failed: the row stays, tappable again.
-  static let scanProblem = "These posts could not be read. Tap to try again."
+  static let scanProblem = String(localized: "These posts could not be read. Tap to try again.")
 
   /// The scan row's page, the span's counts and the unread range's count are read from the feed's store, never fetched:
   /// the posts between the window's stretches are stored already. A count that cannot be read leaves the one shown; the

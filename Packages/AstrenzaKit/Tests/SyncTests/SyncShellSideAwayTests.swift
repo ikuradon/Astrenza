@@ -52,13 +52,21 @@ struct SyncShellSideAwayTests {
     #expect(try bed.store.event(id: post.id) != nil)
     #expect(state.plan?.relays.contains(Fix.relayC) == true, "it was not given up yet")
     #expect(state.gaps.isEmpty && state.reachedGaps?.isEmpty == true, "\(state.gaps)")
-    #expect(state.leftOut == [Fix.relayC: "unreachable for now"])
+    #expect(state.leftOut == [Fix.relayC: .unrouted(.unreachable)])
     guard case .answered(_, _, unreachable: true) = await loadOlder(timeline, on: bed) else {
       Issue.record("the last row says that a relay did not answer")
       return
     }
     state = await bed.side
     #expect(state.gaps.isEmpty, "\(state.gaps)")
+  }
+
+  /// One read relay wants to know who is reading, which a read-only account cannot tell it.
+  @Test func aReadRelayThatWantsAuthOfAReadOnlyAccountIsNamedWithTheReason() async throws {
+    let bed = try World.make(reads: [Fix.own, Fix.relayC], configure: [Fix.relayC: SyncShellAuthTests.wantsAuth])
+    await bed.discoverAndStart()
+    _ = await reopen(bed)
+    #expect(await bed.side.leftOut == [Fix.relayC: .noSigner])
   }
 
   /// What a relay that was read before missed while it was away is marked once it is back, and not before.

@@ -57,7 +57,7 @@ extension AuthMachine {
     // The relay is busy or broken, which says nothing about this account: only what waits now ends.
     let isPassing = [.rateLimited, .error].contains(reason.prefix)
     phase = .failed(forNow: isPassing)
-    let words = "AUTH refused: \(reason.raw)"
+    let words = Self.refusedByRelay + reason.raw
     return isPassing ? [.fail(words, forNow: true)] : cannotAuthenticate(words)
   }
 
@@ -125,7 +125,7 @@ extension AuthMachine {
     let declined = context.rememberedAnswer == .deny && old.rememberedAnswer != .deny
     switch phase {
     case .awaitingChallenge, .signing, .awaitingOK:
-      return permission != .allow || declined ? stopRound("AUTH no longer permitted") : []
+      return permission != .allow || declined ? stopRound(Self.noLongerPermitted) : []
     case .askingUser:
       // Settled only by what this update brings: a late yes to a withdrawn question is in the context already, and
       // must not answer this one.
@@ -186,12 +186,17 @@ extension AuthMachine {
     return [.withdrawPrompt(open)]
   }
 
-  static let declined = "AUTH declined by the user"
-  static let notPermitted = "AUTH not permitted for this relay"
+  // The reasons of `routeCannotServe`, by which a screen tells the app's own words from a relay's. A relay's stand
+  // behind `refusedByRelay`, so none of them can pass for one of the others.
+  public static let withoutSigner = "AUTH required without a signer"
+  public static let declined = "AUTH declined by the user"
+  public static let notPermitted = "AUTH not permitted for this relay"
+  public static let noLongerPermitted = "AUTH no longer permitted"
+  public static let refusedByRelay = "AUTH refused: "
 
   mutating func cannotServe() -> [Command] {
     phase = .cannotServe
-    return [.routeCannotServe(relay, reason: "AUTH required without a signer"), .fail("AUTH needs a signer")]
+    return [.routeCannotServe(relay, reason: Self.withoutSigner), .fail("AUTH needs a signer")]
   }
 
   /// The user or the relay refused: the held messages end, and what needs AUTH here cannot be served.

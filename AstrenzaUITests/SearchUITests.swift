@@ -9,7 +9,7 @@ final class SearchUITests: XCTestCase {
 
   @MainActor
   private func launch(_ fixture: String = "account", size: String? = nil) -> XCUIApplication {
-    let app = XCUIApplication()
+    let app = XCUIApplication.inEnglish()
     app.launchArguments += ["-AstrenzaAccountFixture", fixture]
     if let size { app.launchArguments += ["-UIPreferredContentSizeCategoryName", size] }
     app.launch()

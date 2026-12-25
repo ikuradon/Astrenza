@@ -7,7 +7,7 @@ import TimelineSources
 
 extension HomeTimelineModel {
   /// The end row's reason after a read of the store failed.
-  static let olderProblem = "The timeline could not read this device's store."
+  static let olderProblem = String(localized: "The timeline could not read this device's store.")
 
   /// The source loads older posts by itself (`HomeTimelineSource+End`): the next page from the feed's store, the next
   /// slice of time from the sync, whose posts it then reads from the store. A rebuilt list starts at its window's end

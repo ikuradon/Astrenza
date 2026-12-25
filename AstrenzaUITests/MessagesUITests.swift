@@ -11,7 +11,7 @@ final class MessagesUITests: XCTestCase {
   private func launch(
     _ arguments: [String] = [], with fixture: String = "account-writer-messages", opening tab: String = "Messages"
   ) -> XCUIApplication {
-    let app = XCUIApplication()
+    let app = XCUIApplication.inEnglish()
     app.launchArguments += ["-AstrenzaAccountFixture", fixture] + arguments
     app.launch()
     let button = app.tabBars.buttons[tab]

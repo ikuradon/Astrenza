@@ -8,7 +8,7 @@ final class MutesUITests: XCTestCase {
 
   @MainActor
   func testAPersonIsMutedFromAPostAndAWordInTheSettings() {
-    let app = XCUIApplication()
+    let app = XCUIApplication.inEnglish()
     app.launchArguments += ["-AstrenzaAccountFixture", "account"]
     app.launch()
     let post = app.cells.containing(NSPredicate(format: "label CONTAINS 'Synthetic note 39'")).firstMatch

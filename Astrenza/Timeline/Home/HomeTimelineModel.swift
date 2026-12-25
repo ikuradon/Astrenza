@@ -86,7 +86,8 @@ final class HomeTimelineModel {
     @ObservationIgnored private(set) var gapLoadsEnded = 0
   #endif
 
-  static let readProblem = "The timeline could not read this device's store. Relaunch the app to try again."
+  static let readProblem = String(
+    localized: "The timeline could not read this device's store. Relaunch the app to try again.")
 
   init(session: AccountSession, timeline: UserTimeline? = nil) {
     self.session = session

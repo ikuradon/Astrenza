@@ -198,7 +198,8 @@ extension Sync {
     var moved = false
     while let relay = machine.plan.relays.first(where: { isCrowded($0, for: machine) }) {
       side?.needs[relay] = machine.streamRequests(on: relay)
-      commands += machine.handle(.routeCannotServe(relay, reason: Self.noRoom), now: now, unixTime: unixNow)
+      commands += machine.handle(
+        .routeCannotServe(relay, reason: LeftOutReason.noRoomWords), now: now, unixTime: unixNow)
       moved = true
     }
     // What no relay heard of yet does not go out only to be taken back.
@@ -218,8 +219,6 @@ extension Sync {
       await feedSide(.relayStatus(relay, status))
     }
   }
-
-  private static let noRoom = "no subscription left beside Home's"
 
   private func executeSide(_ command: SyncCommand) async {
     guard let side else { return }

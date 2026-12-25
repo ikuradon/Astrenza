@@ -11,7 +11,7 @@ final class ProfileUITests: XCTestCase {
 
   @MainActor
   func launch() -> XCUIApplication {
-    let app = XCUIApplication()
+    let app = XCUIApplication.inEnglish()
     app.launchArguments += ["-AstrenzaAccountFixture", "account"]
     app.launch()
     return app

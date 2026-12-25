@@ -21,6 +21,35 @@ public enum TimelineSubject: Hashable, Sendable {
   }
 }
 
+/// Why a hashtag's timeline is not read from one of the account's read relays now.
+public enum LeftOutReason: Hashable, Sendable {
+  case unrouted(UnroutedReason)
+  case notConnected
+  case waitsForAuth
+  /// It wants AUTH, and the account has nothing to sign with.
+  case noSigner
+  /// It wants AUTH, and the user does not allow it there.
+  case authNotAllowed
+  /// Home holds every subscription the relay gives.
+  case noRoom
+  /// It did not take the account's AUTH, in its own words, which may be none.
+  case refused(String)
+
+  /// What the machine is told of a relay without a subscription to spare.
+  public static let noRoomWords = "no subscription left beside Home's"
+
+  /// The machine keeps why a relay cannot serve the account as words. The app's own become a case, which a screen says
+  /// in the user's language; only a relay's are shown as they are.
+  init(cannotServe words: String) {
+    switch words {
+    case AuthMachine.withoutSigner: self = .noSigner
+    case AuthMachine.declined, AuthMachine.notPermitted, AuthMachine.noLongerPermitted: self = .authNotAllowed
+    case Self.noRoomWords: self = .noRoom
+    default: self = .refused(String(words.trimmingPrefix(AuthMachine.refusedByRelay)))
+    }
+  }
+}
+
 /// Lets the sync machine, which plans by author, read a hashtag: each relay gets a made-up author of its own, read from
 /// that relay alone. So the machine asks every relay for all of the time, and a stretch counts as read only once each
 /// relay sent it, since no relay stands in for another when anybody may have written. On the wire and in the store the
@@ -54,21 +83,21 @@ public struct HashtagMask: Hashable, Sendable {
   }
 
   /// Those of `relays` the machine does not read or does not reach now, and why.
-  public func leftOut(of relays: [RelayURL], by machine: SyncMachine) -> [RelayURL: String] {
+  public func leftOut(of relays: [RelayURL], by machine: SyncMachine) -> [RelayURL: LeftOutReason] {
     let read = Set(machine.plan.relays)
     let left = Set(relays).filter { !read.contains($0) || !machine.isReached($0) }
     return Dictionary(
       uniqueKeysWithValues: left.map { relay in
         if read.contains(relay) { return (relay, Self.notReached(machine.statuses[relay])) }
         let reason = names[relay].flatMap { machine.plan.unrouted[$0] } ?? .outsideBudget
-        return (relay, machine.cannotServe[relay] ?? reason.description)
+        return (relay, machine.cannotServe[relay].map(LeftOutReason.init(cannotServe:)) ?? .unrouted(reason))
       })
   }
 
   /// A relay the plan reads, and why nothing comes from it.
-  private static func notReached(_ status: RelayStatus?) -> String {
-    guard let status, status.link != .open else { return status == nil ? "not connected yet" : "waits for AUTH" }
-    return status.failures > 0 ? UnroutedReason.unreachable.description : "not connected yet"
+  private static func notReached(_ status: RelayStatus?) -> LeftOutReason {
+    guard let status, status.link != .open else { return status == nil ? .notConnected : .waitsForAuth }
+    return status.failures > 0 ? .unrouted(.unreachable) : .notConnected
   }
 
   /// What the store holds of the hashtag's coverage on these relays, as the machine reads it.

@@ -20,7 +20,10 @@ struct PinnedPostsView: View {
       if let problem = model.problem { ListProblemLabel(problem).accessibilityIdentifier("pins.problem") }
     }
     .listedPostActions(model.source)
-    .navigationTitle("Pinned")
+    .navigationTitle(
+      String(
+        localized: "pins.title", defaultValue: "Pinned", comment: "The title of the list of the other pinned posts")
+    )
     .navigationBarTitleDisplayMode(.inline)
   }
 }

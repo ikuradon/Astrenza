@@ -265,6 +265,8 @@ struct AppModelAccountsTests {
   @Test func theQuestionBeforeARemovalNamesWhatIsLost() async throws {
     let model = await launched()
     #expect(!AccountListEntry(account: first).removalWarning.contains("Lost with it"))
+    #expect(AccountListEntry(account: first, canWrite: true).removalWarning.hasPrefix("Its key, posts, messages"))
+    #expect(AccountListEntry(account: first).removalWarning.hasPrefix("Its posts, drafts"), "a read-only account")
     backend.base.entries[second] = AccountListEntry(account: second, waiting: 1, failed: 2, drafts: 1)
     await model.askToRemove(second)
     #expect(try #require(model.removing).removalWarning.contains("3 unsent posts and 1 draft"))

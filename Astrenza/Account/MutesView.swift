@@ -30,8 +30,10 @@ struct MutesView: View {
         Text("On this device")
       } footer: {
         Text(
-          "Mute people from the menu of a post or on their profile. Posts leave your lists, or come back, at the next "
-            + "refresh.")
+          """
+          Mute people from the menu of a post or on their profile. Posts leave your lists, or come back, at the \
+          next refresh.
+          """)
       }
       NewMuteSection(mutes: mutes)
       listed

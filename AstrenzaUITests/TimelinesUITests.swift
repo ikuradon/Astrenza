@@ -212,7 +212,7 @@ final class TimelinesUITests: XCTestCase {
     _ positions: String, size: String? = nil, appearance: XCUIDevice.Appearance = .light
   ) -> XCUIApplication {
     XCUIDevice.shared.appearance = appearance
-    let app = XCUIApplication()
+    let app = XCUIApplication.inEnglish()
     app.launchArguments += ["-AstrenzaAccountFixture", "account", "-AstrenzaFixturePositions", positions]
     if let size { app.launchArguments += ["-UIPreferredContentSizeCategoryName", size] }
     app.launch()

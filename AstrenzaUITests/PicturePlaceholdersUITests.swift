@@ -28,7 +28,7 @@ final class PicturePlaceholdersUITests: XCTestCase {
     _ fixture: String, _ name: String, _ appearance: XCUIDevice.Appearance, _ size: String? = nil
   ) -> XCUIApplication {
     XCUIDevice.shared.appearance = appearance
-    let app = XCUIApplication()
+    let app = XCUIApplication.inEnglish()
     app.launchArguments += ["-AstrenzaAccountFixture", fixture]
     if let size { app.launchArguments += ["-UIPreferredContentSizeCategoryName", size] }
     app.launch()

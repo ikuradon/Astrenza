@@ -57,8 +57,8 @@ enum PictureServerChoice: Hashable {
 extension PictureProblem {
   var message: String {
     switch self {
-    case .unreadable: "A picture could not be read, so it was left out."
-    case .tooLarge: "A picture is too large to read, so it was left out."
+    case .unreadable: String(localized: "A picture could not be read, so it was left out.")
+    case .tooLarge: String(localized: "A picture is too large to read, so it was left out.")
     }
   }
 }
@@ -67,17 +67,18 @@ extension PictureUploadProblem {
   /// In the app's own words: what a server says of its refusal is not shown.
   func message(_ server: String) -> String {
     switch self {
-    case .load(.status(401)), .load(.status(403)): "\(server) does not take pictures from this account."
-    case .load(.status(402)): "\(server) wants to be paid for pictures."
-    case .load(.status(413)): "The picture is too large for \(server)."
-    case .load(.status(415)): "\(server) does not take this kind of picture."
-    case .load(.status(429)): "\(server) got too many pictures. Try again later."
-    case .load(.status(let status)): "\(server) could not take the picture (error \(status))."
-    case .load(.timedOut): "\(server) took too long."
-    case .load(.network): "\(server) could not be reached."
+    case .load(.status(401)), .load(.status(403)):
+      String(localized: "\(server) does not take pictures from this account.")
+    case .load(.status(402)): String(localized: "\(server) wants to be paid for pictures.")
+    case .load(.status(413)): String(localized: "The picture is too large for \(server).")
+    case .load(.status(415)): String(localized: "\(server) does not take this kind of picture.")
+    case .load(.status(429)): String(localized: "\(server) got too many pictures. Try again later.")
+    case .load(.status(let status)): String(localized: "\(server) could not take the picture (error \(status)).")
+    case .load(.timedOut): String(localized: "\(server) took too long.")
+    case .load(.network): String(localized: "\(server) could not be reached.")
     case .load(.redirectRefused), .load(.notHTTPS), .load(.notAPublicHost):
-      "\(server) is not a server Astrenza can use."
-    case .load(.tooLarge), .badAnswer: "\(server) did not say properly where the picture is now."
+      String(localized: "\(server) is not a server Astrenza can use.")
+    case .load(.tooLarge), .badAnswer: String(localized: "\(server) did not say properly where the picture is now.")
     }
   }
 }

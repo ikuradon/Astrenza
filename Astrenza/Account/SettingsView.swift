@@ -48,6 +48,7 @@ struct SettingsView: View {
             .accessibilityIdentifier("settings.pictureServer")
         }
         ZapSettingsLink(writer: model.session.writer)
+        LanguageLink()
         NavigationLink("Relay diagnostics") { DiagnosticsView(session: model.session) }
           .accessibilityIdentifier("settings.diagnostics")
         NavigationLink("Licences") { LicencesView() }
@@ -94,9 +95,11 @@ struct SettingsView: View {
       Text("Relays read")
     } footer: {
       Text(
-        "The most relays the home timeline reads from: your follows' relays and your own read relays. Defaults: "
-          + "\(SettingsModel.defaults.outboxBudget), and \(SettingsModel.defaults.mobileDataBudget) in mobile data "
-          + "mode. The mobile data budget cannot exceed the relay budget.")
+        """
+        The most relays the home timeline reads from: your follows' relays and your own read relays. Defaults: \
+        \(SettingsModel.defaults.outboxBudget), and \(SettingsModel.defaults.mobileDataBudget) in mobile data mode. \
+        The mobile data budget cannot exceed the relay budget.
+        """)
     }
   }
 
@@ -114,8 +117,10 @@ struct SettingsView: View {
       switch model.draft.mobileDataMode {
       case .automatic:
         Text(
-          "Reads from at most \(mobile) relays on cellular, a hotspot or in Low Data Mode, and up to \(normal) "
-            + "elsewhere.")
+          """
+          Reads from at most \(mobile) relays on cellular, a hotspot or in Low Data Mode, and up to \(normal) \
+          elsewhere.
+          """)
       case .on:
         Text("Always reads from at most \(mobile) relays, on every network.")
       case .off:
@@ -147,12 +152,16 @@ struct SettingsView: View {
       switch model.draft.mode {
       case .outbox:
         Text(
-          "Used to find accounts and relay lists, and to read follows who have no relay list. Index relays only answer "
-            + "lookups. At least one relay stays in the list.")
+          """
+          Used to find accounts and relay lists, and to read follows who have no relay list. Index relays only \
+          answer lookups. At least one relay stays in the list.
+          """)
       case .ownRelays:
         Text(
-          "Used to find an account you add, and your own relay list while this device does not know it. At least one "
-            + "relay stays in the list.")
+          """
+          Used to find an account you add, and your own relay list while this device does not know it. At least one \
+          relay stays in the list.
+          """)
       }
     }
   }

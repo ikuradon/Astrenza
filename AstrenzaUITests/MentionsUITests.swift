@@ -9,7 +9,7 @@ final class MentionsUITests: XCTestCase {
 
   @MainActor
   func testTheBadgeCountsUntilTheTabOpensAndEveryRowLeadsOn() {
-    let app = XCUIApplication()
+    let app = XCUIApplication.inEnglish()
     app.launchArguments += ["-AstrenzaAccountFixture", "account"]
     app.launch()
     let tab = app.tabBars.buttons["Mentions"]

@@ -32,8 +32,10 @@ struct EntryView: View {
           }
         } footer: {
           Text(
-            "An npub or a NIP-05 address opens an account to read. With its private key (nsec) it can also write; the "
-              + "key is kept in this device's Keychain and never shown.")
+            """
+            An npub or a NIP-05 address opens an account to read. With its private key (nsec) it can also write; \
+            the key is kept in this device's Keychain and never shown.
+            """)
         }
         .disabled(model.isOpening)
         statusSection
@@ -43,8 +45,10 @@ struct EntryView: View {
               .accessibilityIdentifier("entry.connectSigner")
           } footer: {
             Text(
-              "With a remote signer the account can write, and its private key stays where it is. The bunker address of a "
-                + "signer can also be entered above.")
+              """
+              With a remote signer the account can write, and its private key stays where it is. The bunker address \
+              of a signer can also be entered above.
+              """)
           }
           .disabled(model.isOpening || model.status == .connecting)
         }
@@ -66,7 +70,8 @@ struct EntryView: View {
   private var field: some View {
     TextField(
       "npub, nsec, NIP-05 or bunker address", text: $model.text,
-      prompt: Text(verbatim: "npub, nsec or name@example.com")
+      // Verbatim: read as Markdown, the address is a link.
+      prompt: Text(verbatim: String(localized: "npub, nsec or name@example.com"))
     )
     .textInputAutocapitalization(.never)
     .autocorrectionDisabled()
@@ -99,18 +104,20 @@ struct EntryView: View {
     case .editing:
       EmptyView()
     case .resolving:
-      Section { EntryStatusCard("Looking up the address…") }
+      Section { EntryStatusCard(String(localized: "Looking up the address…")) }
     case .connecting:
       Section {
         if let asking = model.asking, let page = asking.page {
           SignerPageQuestion(page: page) { await asking.answer(page, open: $0) }.id(page)
         } else {
-          EntryStatusCard("Waiting for your signer…")
+          EntryStatusCard(String(localized: "Waiting for your signer…"))
         }
       }
     case .discovering(let step):
       Section {
-        EntryStatusCard(step.map { "Reading \(HomeStatus.describe($0))…" } ?? "Reading the account…")
+        EntryStatusCard(
+          step.map { String(localized: "Reading \(HomeStatus.describe($0))…") }
+            ?? String(localized: "Reading the account…"))
       }
     case .failed(let problem):
       // No action goes with a problem (the field and Look up stay above), so it is centered like the progress lines.
@@ -137,7 +144,7 @@ struct EntryView: View {
       }
     case .listed(let entry): listedSection(entry)
     case .opening:
-      Section { EntryStatusCard("Opening the account…") }
+      Section { EntryStatusCard(String(localized: "Opening the account…")) }
     }
   }
 
@@ -274,7 +281,7 @@ struct AccountPreview: View {
     HStack(spacing: 12) {
       Avatar(url: picture.flatMap(Self.avatarURL), name: name)
       VStack(alignment: .leading, spacing: 2) {
-        Text(name ?? "No name")
+        Text(verbatim: name ?? String(localized: "No name"))
           .font(.headline)
           .accessibilityIdentifier("entry.name")
         Text(Self.shortKey(key))

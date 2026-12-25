@@ -28,7 +28,7 @@ struct SignerConnectView: View {
         if let address = model.address {
           code(address)
         } else {
-          Section { EntryStatusCard("Waiting for your signer…") }
+          Section { EntryStatusCard(String(localized: "Waiting for your signer…")) }
         }
         bunker
       }
@@ -88,8 +88,10 @@ struct SignerConnectView: View {
       Text("Scan this code with your signer")
     } footer: {
       Text(
-        "They meet on \(model.relays.map(\.shownHost).formatted(.list(type: .and))), where only the two of them can read "
-          + "what they say. The code is for one connection: show it to nobody else.")
+        """
+        Astrenza and your signer meet on \(model.relays.map(\.shownHost).formatted(.list(type: .and))). Only the two \
+        of them can read what they say there. The code is for one connection: show it to nobody else.
+        """)
     }
   }
 

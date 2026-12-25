@@ -113,7 +113,7 @@ final class SpamUITests: XCTestCase {
   @MainActor
   private func launch(size: String? = nil, appearance: XCUIDevice.Appearance = .light) -> XCUIApplication {
     XCUIDevice.shared.appearance = appearance
-    let app = XCUIApplication()
+    let app = XCUIApplication.inEnglish()
     app.launchArguments += ["-AstrenzaAccountFixture", "account"]
     if let size { app.launchArguments += ["-UIPreferredContentSizeCategoryName", size] }
     app.launch()

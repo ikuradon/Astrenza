@@ -180,11 +180,15 @@ struct SearchRelaySection: View {
     case .ended(let relays, let unanswered):
       SearchNotice(Self.result(relays, unanswered: unanswered, isEmpty: model.source.found.isEmpty))
         .accessibilityIdentifier("search.answered")
-      if unanswered { askButton("Ask again") }
+      if unanswered {
+        askButton(
+          LocalizedStringResource(
+            "search.askAgain", defaultValue: "Ask again", comment: "Sends the same search to the relays once more"))
+      }
     }
   }
 
-  private func askButton(_ title: LocalizedStringKey) -> some View {
+  private func askButton(_ title: LocalizedStringResource) -> some View {
     Button {
       model.askRelays()
     } label: {

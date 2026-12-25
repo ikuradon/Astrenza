@@ -56,12 +56,12 @@ final class OwnRelaysModel {
     guard hasChanges else { return nil }
     if list == .messages {
       return MessageRelays.problem(with: relays) == nil
-        ? nil : "Add a relay: without one nobody could send you messages."
+        ? nil : String(localized: "Add a relay: without one nobody could send you messages.")
     }
     guard let problem = OwnRelays.problem(with: relays) else { return nil }
     return problem == .noReadRelay
-      ? "Add a relay for reading: without one nobody could reach you."
-      : "Add a relay for writing: without one you could not post."
+      ? String(localized: "Add a relay for reading: without one nobody could reach you.")
+      : String(localized: "Add a relay for writing: without one you could not post.")
   }
 
   /// The most relays the list may have when one is added.
@@ -135,13 +135,16 @@ final class OwnRelaysModel {
   private func message(_ refusal: OwnRelays.Refusal, _ address: String) -> String {
     let shown = refusal == .containsPrivateKey ? "" : SettingsModel.echo(address)
     return switch refusal {
-    case .containsPrivateKey: "Not added: this holds a private key."
+    case .containsPrivateKey: String(localized: "Not added: this holds a private key.")
     case .unusable:
-      "Not added: \(shown) is not a usable relay. A relay address starts with wss:// and names a public host; IP "
-        + "addresses and local names are refused."
-    case .index: "Not added: \(shown) only holds profiles and lists. No post can be sent there."
-    case .listed: "Not added: \(shown) is in the list already."
-    case .tooMany: "Not added: the list holds at most \(limit) relays."
+      String(
+        localized: """
+          Not added: \(shown) is not a usable relay. A relay address starts with wss:// and names a public host; IP \
+          addresses and local names are refused.
+          """)
+    case .index: String(localized: "Not added: \(shown) only holds profiles and lists. No post can be sent there.")
+    case .listed: String(localized: "Not added: \(shown) is in the list already.")
+    case .tooMany: String(localized: "Not added: the list holds at most \(limit) relays.")
     }
   }
 }

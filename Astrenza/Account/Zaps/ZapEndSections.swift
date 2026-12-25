@@ -85,8 +85,8 @@ struct ZapEndSections: View {
   }
 
   private var sent: String {
-    guard let order = model.order else { return "The zap was paid" }
-    return "\(ZapText.sats(order.satoshis)) sent to \(model.name)"
+    guard let order = model.order else { return String(localized: "The zap was paid") }
+    return String(localized: "\(ZapText.sats(order.satoshis)) sent to \(model.name)")
   }
 }
 
@@ -126,14 +126,19 @@ struct OpenPaymentRows: View {
   }
 
   private var said: String {
-    if isUnderWay { return "Your wallet is paying. This can take a minute." }
+    if isUnderWay { return String(localized: "Your wallet is paying. This can take a minute.") }
     return switch wallet.words[payment.id] {
-    case .onItsWay: "Your wallet says that the payment is on its way."
+    case .onItsWay: String(localized: "Your wallet says that the payment is on its way.")
     case .unknownToWallet:
-      "Your wallet does not know this payment. That may mean that it was never made, but not every wallet can tell."
-    case .noAnswer(let reason): "It is not known whether this was paid. \(reason.message)"
-    case .otherWallet: "The wallet that was asked is not connected any more. Only it knows whether this was paid."
-    case nil: "It is not known whether this was paid."
+      String(
+        localized: """
+          Your wallet does not know this payment. That may mean that it was never made, but not every wallet can tell.
+          """)
+    case .noAnswer(let reason):
+      Sentences.joined(String(localized: "It is not known whether this was paid."), reason.message)
+    case .otherWallet:
+      String(localized: "The wallet that was asked is not connected any more. Only it knows whether this was paid.")
+    case nil: String(localized: "It is not known whether this was paid.")
     }
   }
 }

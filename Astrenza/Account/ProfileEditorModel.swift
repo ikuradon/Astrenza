@@ -64,10 +64,10 @@ final class ProfileEditorModel {
 extension ProfileFields.Problem {
   var message: String {
     switch self {
-    case .containsPrivateKey: "This holds a private key. It is not saved."
-    case .tooLong(let limit): "At most \(limit) characters."
-    case .notHTTPS: "Enter a whole address that starts with https://."
-    case .notAnAddress: "Enter an address like name@example.com."
+    case .containsPrivateKey: String(localized: "This holds a private key. It is not saved.")
+    case .tooLong(let limit): String(localized: "At most \(limit) characters.")
+    case .notHTTPS: String(localized: "Enter a whole address that starts with https://.")
+    case .notAnAddress: String(localized: "Enter an address like name@example.com.")
     }
   }
 }

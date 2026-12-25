@@ -147,7 +147,7 @@ final class SignerUITests: XCTestCase {
 
   @MainActor
   private func launch(_ arguments: [String] = []) -> XCUIApplication {
-    let app = XCUIApplication()
+    let app = XCUIApplication.inEnglish()
     app.launchArguments += ["-AstrenzaAccountFixture", "entry"] + arguments
     app.launch()
     return app

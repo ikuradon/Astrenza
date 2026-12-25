@@ -42,7 +42,7 @@ final class SettingsModel {
   static let defaults = SyncSettings()
 
   /// What keeps the draft from being saved, as the settings word it.
-  var problems: [String] { draft.problems.map(\.description) }
+  var problems: [String] { draft.problems.map(\.message) }
   var hasChanges: Bool { edited != session.settings }
   /// The draft with the relay for searches as it is now: that one is entered on the search screen.
   private var edited: SyncSettings {
@@ -54,7 +54,8 @@ final class SettingsModel {
   /// Why Save is off although the draft changed, for VoiceOver at the Save button (the problems are listed at the end
   /// of the form).
   var saveHint: String? {
-    hasChanges && !problems.isEmpty ? "Cannot save yet: " + problems.joined(separator: "; ") + "." : nil
+    guard hasChanges, !problems.isEmpty else { return nil }
+    return Sentences.joined([String(localized: "Cannot save yet.")] + problems)
   }
   private var turnsOwnRelaysOn: Bool { draft.mode == .ownRelays && session.settings.mode != .ownRelays }
   /// There is a relay that "My relays only" could read.
@@ -171,7 +172,7 @@ final class SettingsModel {
       try await session.apply(edited)
       saveError = nil
     } catch {
-      saveError = "The settings could not be saved."
+      saveError = String(localized: "The settings could not be saved.")
     }
   }
 
@@ -189,10 +190,14 @@ final class SettingsModel {
   private static func refusal(_ problem: SyncSettings.Problem) -> String? {
     switch problem {
     case .unusableRelay(let text):
-      "Not added: \(echo(text)) is not a usable relay. A relay address starts with wss:// or ws:// and names a public "
-        + "host; IP addresses and local names are refused."
-    case .duplicateRelay(let text): "Not added: \(echo(text)) is in the list already."
-    case .tooManyBootstrapRelays: "Not added: the list holds at most \(SyncSettings.maximumBootstrapRelays) relays."
+      String(
+        localized: """
+          Not added: \(echo(text)) is not a usable relay. A relay address starts with wss:// or ws:// and names a \
+          public host; IP addresses and local names are refused.
+          """)
+    case .duplicateRelay(let text): String(localized: "Not added: \(echo(text)) is in the list already.")
+    case .tooManyBootstrapRelays:
+      String(localized: "Not added: the list holds at most \(SyncSettings.maximumBootstrapRelays) relays.")
     default: nil
     }
   }

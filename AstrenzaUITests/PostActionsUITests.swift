@@ -12,7 +12,7 @@ final class PostActionsUITests: XCTestCase {
 
   @MainActor
   private func launch(_ account: String) -> XCUIApplication {
-    let app = XCUIApplication()
+    let app = XCUIApplication.inEnglish()
     app.launchArguments += ["-AstrenzaAccountFixture", account]
     app.launch()
     XCTAssertTrue(row(app, Self.note).waitForExistence(timeout: 10))

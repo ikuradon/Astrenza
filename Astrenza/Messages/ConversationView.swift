@@ -132,7 +132,10 @@ struct ConversationView: View {
   @ViewBuilder private var peopleButton: some View {
     let everybody = model.conversation.people
     if model.conversation.isGroup {
-      Menu("People", systemImage: "person.2") {
+      Menu(
+        String(localized: "conversation.people", defaultValue: "People", comment: "The people of a group conversation"),
+        systemImage: "person.2"
+      ) {
         ForEach(everybody, id: \.self) { person in
           Button {
             openAuthor.handler(person)
@@ -156,14 +159,12 @@ struct ConversationView: View {
         Button {
           Task { await model.showNewest() }
         } label: {
-          Label(
-            model.held == 1 ? "1 new message" : "\(model.held) new messages", systemImage: "arrow.down"
-          )
-          .font(.callout.weight(.medium))
-          .padding(.horizontal, 14)
-          .padding(.vertical, 8)
-          .background(.regularMaterial, in: .capsule)
-          .shadow(color: .black.opacity(0.15), radius: 4, y: 2)
+          Label("\(model.held) new messages", systemImage: "arrow.down")
+            .font(.callout.weight(.medium))
+            .padding(.horizontal, 14)
+            .padding(.vertical, 8)
+            .background(.regularMaterial, in: .capsule)
+            .shadow(color: .black.opacity(0.15), radius: 4, y: 2)
         }
         .accessibilityIdentifier("conversation.newest")
       }

@@ -282,7 +282,7 @@ struct SyncShellSideTests {
     await bed.discoverAndStart()
     _ = await bed.open(.hashtag("nostr"))
     let state = await bed.side
-    #expect(state.plan?.relays == [Fix.own] && state.leftOut.keys.sorted() == [Fix.relayC], "\(state.leftOut)")
+    #expect(state.plan?.relays == [Fix.own] && state.leftOut == [Fix.relayC: .noRoom], "\(state.leftOut)")
     #expect(await bed.state.leftOut.isEmpty)
   }
 
