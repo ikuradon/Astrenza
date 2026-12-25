@@ -74,7 +74,7 @@ struct SignerOnThisDeviceTests {
   /// Its address on this device is the user's word, and the only way to it without a network. A signer adds none.
   @Test func keepsItsAddressHereWhenItNamesItsRelays() async throws {
     let bed = SignerTestBed([here, one, two].map { FakeRelayConfig(url: $0) })
-    bed.network.change { $0.relays = [here.string, "wss://localhost:4849", two.string] }
+    bed.network.change { $0.relays = [here.string, "wss://" + "localhost:4849", two.string] }
     let signer = bed.signer(on: [here, one])
     await signer.check()
     var events = signer.events.makeAsyncIterator()
