@@ -25,9 +25,11 @@ struct ViewerStageTests {
     let item = try #require(MediaViewerItem(media: media, tapped: 1))
     var paged = 0
     let stage = ViewerStageView(item, route: nil) { if case .paged = $0 { paged += 1 } }
-    let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 402, height: 874))
+    let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+    let window = UIWindow(windowScene: scene)
     window.addSubview(stage)
     window.isHidden = false
+    defer { window.isHidden = true }
     let room = UIEdgeInsets(top: 20, left: 60, bottom: 20, right: 60)
     for size in [CGSize(width: 402, height: 874), CGSize(width: 874, height: 402), CGSize(width: 402, height: 874)] {
       stage.frame = CGRect(origin: .zero, size: size)
