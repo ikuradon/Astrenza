@@ -211,4 +211,21 @@ struct MessageBoxTests {
     try await next.saveDraft("", of: Bed.conversation(Bed.alice))
     #expect(await next.draft(of: Bed.conversation(Bed.alice)).isEmpty)
   }
+  /// "Show event": the event is as the relays have it, without a word of the text, which takes a second question.
+  @Test func theEventOfAMessageGivesNothingAway() async throws {
+    let bed = try await Bed()
+    let conversation = Bed.conversation(Bed.alice)
+    let wrap = try await bed.receive("a secret word", at: start + 10)
+    try await bed.openAll()
+    let message = try #require(try await bed.box.messages(of: conversation, newest: 1, without: []).messages.first)
+    let found = try #require(try await bed.box.event(of: message.id, in: conversation))
+    #expect(found.event.id == wrap.id && found.event.rawJSON == wrap.rawJSON && found.relays.isEmpty)
+    #expect(!found.event.rawJSONString.contains("secret"))
+    let decrypted = try #require(try await bed.box.decryptedEvent(of: message.id, in: conversation))
+    #expect(decrypted.contains("a secret word") && !decrypted.contains("\"sig\""))
+    // Nothing came back yet of what was written here.
+    let own = try await bed.box.write("answer", to: conversation)
+    #expect(try await bed.box.event(of: own, in: conversation) == nil)
+    #expect(try await bed.box.decryptedEvent(of: own, in: conversation)?.contains("answer") == true)
+  }
 }
