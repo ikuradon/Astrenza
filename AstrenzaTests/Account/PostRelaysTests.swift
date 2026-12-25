@@ -11,7 +11,11 @@ import TimelineSources
 
 extension FakeSync {
   func check(_ id: EventID, on relay: RelayURL) -> PostCheck? { checks[relay] }
-  func broadcast(_ id: EventID, to relays: [RelayURL]) { broadcasts.append(relays) }
+  func broadcast(_ id: EventID, to relays: [RelayURL]) throws {
+    if let broadcastRefusal { throw broadcastRefusal }
+    broadcasts.append(relays)
+  }
+  func refusesBroadcasts(_ refusal: PublishError) { broadcastRefusal = refusal }
   func answersChecks(_ answers: [RelayURL: PostCheck]) { checks = answers }
   func writes(to relays: [RelayURL]) { ownRelays = relays }
 }
@@ -117,6 +121,38 @@ struct PostRelaysTests {
     #expect(Set(model.picked) == [Self.two, more])
     #expect(model.asking.isEmpty)
     #expect(await sync.broadcasts.isEmpty)
+  }
+
+  /// One relay took the post once and the other sent it to this device, and both lost it. They get it again, and the page
+  /// says how that goes, not what was known before.
+  @Test func relaysThatLostThePostGetItAgain() async {
+    let source = FixtureData.relays[0]
+    await sync.writes(to: [])
+    await sync.answersChecks([Self.one: .lacks, source: .lacks])
+    let model = await model(known: delivery([OutboxRelay(relay: Self.one, progress: .taken, mayHold: true)]))
+    func standings() -> [RelayURL: PostRelaysModel.Standing] {
+      Dictionary(uniqueKeysWithValues: model.lines.map { ($0.relay, $0.standing) })
+    }
+    #expect(standings() == [Self.one: .has, source: .has])
+    await model.check()
+    #expect(standings() == [Self.one: .lacks, source: .lacks])
+    await model.broadcast()
+    #expect(await sync.broadcasts == [[Self.one, source]])
+    model.writer.follow(
+      item([OutboxRelay(relay: Self.one, mayHold: true), OutboxRelay(relay: source)], broadcast: true), [:])
+    #expect(standings() == [Self.one: .waiting, source: .waiting])
+    let refused = OutboxRelay(relay: source, progress: .refused, reason: "blocked: no")
+    model.writer.follow([:], delivery([OutboxRelay(relay: Self.one, progress: .taken, mayHold: true), refused]))
+    #expect(standings() == [Self.one: .has, source: .refused])
+  }
+
+  /// Its author took it back while the page was open: another try would not help.
+  @Test func aPostThatWasDeletedMeanwhileSaysSo() async throws {
+    await sync.writes(to: [Self.one])
+    await sync.refusesBroadcasts(.deleted)
+    let model = await model()
+    await model.broadcast()
+    #expect(try #require(model.problem).contains("deleted"))
   }
 
   @Test func aRelayIsAddedByItsAddressAndAPrivateKeyIsNeverRepeated() async throws {

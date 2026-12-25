@@ -227,7 +227,8 @@ struct OutboxMachineTests {
     #expect(driver.machine.entries.isEmpty && driver.saved.isEmpty)
   }
 
-  /// A post one relay took and the other refused, and a third is picked: the first is not sent it again.
+  /// A post one relay took and the other did not, and a third is picked: the first is not sent it again before it is
+  /// picked too. It may have the post even when it refuses it then, so a deletion still goes there.
   @Test func moreRelaysJoinWhatIsStillHere() {
     var driver = Driver()
     driver.feed(.added(driver.entry(event)))
@@ -236,12 +237,15 @@ struct OutboxMachineTests {
     let relayC: RelayURL = "wss://out-c.example.com"
     #expect(driver.feed(.broadcast(event.id, [Driver.relayB, relayC])) == [Driver.relayB, relayC], "another try now")
     driver.answer(Driver.relayA, event, true)
-    #expect(driver.feed(.broadcast(event.id, [Driver.relayA])).isEmpty)
     driver.answer(Driver.relayB, event, false, "error: disk")
     #expect(driver.machine.entries[event.id]?.isUnderWay == true)
     driver.answer(relayC, event, true)
     #expect(driver.machine.entries[event.id]?.isUnderWay == false, "the last one is tried for days")
     #expect(driver.status(event) == .sent)
+    #expect(driver.feed(.broadcast(event.id, [Driver.relayA])) == [Driver.relayA], "it lost the post")
+    driver.answer(Driver.relayA, event, false, "blocked: no")
+    #expect(driver.relay(Driver.relayA, of: event)?.progress == .refused)
+    #expect(driver.machine.holders(of: event.id).contains(Driver.relayA))
   }
 
   @Test func aDroppedEntryIsTakenBackFromThePool() {

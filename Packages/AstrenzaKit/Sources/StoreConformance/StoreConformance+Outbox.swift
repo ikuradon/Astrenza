@@ -19,6 +19,7 @@ extension StoreConformance {
     entry.relays[1].attempts = 2
     entry.relays[1].notBefore = 1060
     entry.relays[1].mayHold = true
+    entry.relays[1].tookOnce = true
     entry.isPlanned = false
     entry.createdAt = 1001
     try store.saveOutbox(entry)

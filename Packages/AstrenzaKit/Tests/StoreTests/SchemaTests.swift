@@ -116,13 +116,15 @@ struct SchemaTests {
     let database = try DatabaseQueue()
     try Schema.migrator.migrate(database, upTo: "v4")
     let written = TestSigner(label: "schema-v5").sign(createdAt: 20, kind: 1, content: "waiting")
+    let relays = #"[{"relay":"wss://a.example.com","progress":"waiting","attempts":2,"notBefore":30,"mayHold":true}]"#
     try database.write { db in
       try db.execute(
         sql: "INSERT INTO outbox (event_id, account, raw_json, created_at, planned, relays) VALUES (?, ?, ?, 20, 1, ?)",
-        arguments: [written.id.hex, written.pubkey.hex, Data(written.rawJSON), Data("[]".utf8)])
+        arguments: [written.id.hex, written.pubkey.hex, Data(written.rawJSON), Data(relays.utf8)])
     }
     let store = try GRDBStore(database: database)
-    let entry = OutboxEntry(event: written, createdAt: 20, relays: [], isPlanned: true)
+    let relay = OutboxRelay(relay: RelayURL("wss://a.example.com"), attempts: 2, notBefore: 30, mayHold: true)
+    let entry = OutboxEntry(event: written, createdAt: 20, relays: [relay], isPlanned: true)
     #expect(try store.outbox(account: written.pubkey) == [entry])
   }
 

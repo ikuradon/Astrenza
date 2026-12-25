@@ -486,11 +486,14 @@ How an event the account wrote gets to the relays (spec, "Writing", W6). `Publis
   `Delivery`, each relay with its answer, in one write (`OutboxStore.keep`, table `delivery`, schema v5): the newest 500
   of each account. Other kinds leave nothing. `SyncState.deliveries` has them for the app. A kind 5 also goes to every
   relay a delivery says may hold what it deletes, beyond the limit of 20.
-- **A broadcast** (`Sync.broadcast`) is an entry of a stored event with `isBroadcast`: its relays are the picked ones and
-  nobody plans others. Its event is not the outbox's, so Discard never removes it, and it ends without a relay that took
-  it as well. The relays get the stored JSON byte for byte. `Broadcast.allows` refuses messages, ephemeral events and what
-  others marked as protected (NIP-70), before the store is written. The author's own kind 5 ends it. AUTH is as for any
-  send: no relay is answered because of a broadcast.
+- **A broadcast** (`Sync.broadcast`) is an entry of a stored event with `isBroadcast`: its relays are the picked ones
+  and nobody plans others. Its event is not the outbox's, so Discard never removes it, and it ends without a relay that
+  took it as well. The relays get the stored JSON byte for byte. A relay that is recorded as `taken` starts over like
+  the others, since relays lose posts; it keeps `mayHold` even when it refuses now, so a kind 5 goes there as before.
+  `Broadcast.allows` refuses messages, ephemeral events and what others marked as protected (NIP-70), before the store
+  is written. A stored kind 5 of the author refuses it too, since the store keeps what was deleted; one that comes later
+  ends it. AUTH is as for any send: no relay is answered because of a broadcast. The call returns once
+  `SyncState.outbox` shows the relays, so the page does not fall back to what was known before.
 - **A check** (`Sync.check`) is one REQ by id to one relay, over the outbox's sockets, with a deadline of 10 seconds. It
   reads, so `ReadRule` decides: a relay it leaves out is not asked. An event found repairs the entry or the delivery. One
   not found changes nothing, since a relay may hide what it holds from a reader without AUTH.

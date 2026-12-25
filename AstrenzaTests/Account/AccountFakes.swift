@@ -59,6 +59,7 @@ actor FakeSync: AccountSync {
   /// What `check` answers, and where each `broadcast` went.
   var checks: [RelayURL: PostCheck] = [:]
   var broadcasts: [[RelayURL]] = []
+  var broadcastRefusal: PublishError?
 
   /// What the relays say the account's newest profile, follow list and relay list are.
   var newestRecords: [AccountRecord: NewestRecord] = [:]

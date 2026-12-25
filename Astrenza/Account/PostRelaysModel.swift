@@ -61,11 +61,13 @@ final class PostRelaysModel {
 
   private var isOpen = false
   /// The relays this device has the post from, the account's own for writing, and those typed in here.
-  private var seen: Set<RelayURL> = []
+  private var sources: [RelayURL] = []
   private var own: [RelayURL] = []
   private var added: [RelayURL] = []
   /// What the relays said here since they were last sent the post.
   private var answers: [RelayURL: PostCheck] = [:]
+  /// The sources that answered without the post since: that it came from them says nothing any more.
+  private var lost: Set<RelayURL> = []
   private var closed: Set<RelayURL> = []
   private var choices: [RelayURL: Bool] = [:]
 
@@ -75,7 +77,7 @@ final class PostRelaysModel {
     guard !isOpen else { return }
     isOpen = true
     let post = post
-    seen = await writer.read { try $0.relays(seen: post) } ?? []
+    sources = (await writer.read { try $0.relays(seen: post) } ?? []).sorted()
     let event = try? await writer.stored(post)
     reach = event.map { Broadcast.allows($0, by: writer.account) ? .open : .authorOnly } ?? .notStored
     if canBroadcast { own = await writer.sync?.writeRelays() ?? [] }
@@ -91,7 +93,7 @@ final class PostRelaysModel {
   var lines: [Line] {
     var listed: Set<RelayURL> = []
     let sent = Dictionary(sent.map { ($0.relay, $0) }) { first, _ in first }
-    return (self.sent.map(\.relay) + seen.sorted() + own + added).filter { listed.insert($0).inserted }
+    return (self.sent.map(\.relay) + sources + own + added).filter { listed.insert($0).inserted }
       .map { line($0, sent[$0]) }
   }
 
@@ -101,7 +103,7 @@ final class PostRelaysModel {
       case .has: .has
       case .lacks: .lacks
       // It says nothing against what is known.
-      case .silent, nil: seen.contains(relay) ? .has : nil
+      case .silent, nil: sources.contains(relay) && !lost.contains(relay) ? .has : nil
       }
     guard let sent, known != .has else {
       let unknown: Standing = answers[relay] == .silent ? .silent : closed.contains(relay) ? .mayNotBeAsked : .notAsked
@@ -136,6 +138,7 @@ final class PostRelaysModel {
       for await (relay, answer) in group {
         asking.remove(relay)
         answers[relay] = answer
+        if answer == .lacks { lost.insert(relay) }
         if answer == nil { closed.insert(relay) } else { closed.remove(relay) }
         askNext()
       }
@@ -201,6 +204,8 @@ final class PostRelaysModel {
       await sync.retryAuth()
       try await sync.broadcast(post, to: relays)
       for relay in relays { (answers[relay], choices[relay]) = (nil, nil) }
+    } catch PublishError.deleted {
+      problem = String(localized: "Its author deleted this post. It is not sent to more relays.")
     } catch {
       problem = String(localized: "The post could not be sent. Try again in a moment.")
     }

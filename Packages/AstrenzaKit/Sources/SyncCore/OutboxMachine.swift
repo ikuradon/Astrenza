@@ -202,7 +202,7 @@ extension OutboxMachine {
       update(send) {
         guard $0.progress == .waiting else { return }
         $0.progress = .refused
-        $0.mayHold = false
+        $0.mayHold = $0.tookOnce
         $0.reason = Self.shortened(reason)
       }
     } else if wasRunning {
@@ -275,7 +275,7 @@ extension OutboxMachine {
     guard var entry = entries[id], entry.status == .failed else { return }
     entry.createdAt = unixTime
     entry.isPlanned = false
-    entry.relays = entry.relays.map { OutboxRelay(relay: $0.relay, mayHold: $0.mayHold, reason: $0.reason) }
+    entry.relays = entry.relays.map(\.startedOver)
     change(entry)
   }
 }

@@ -22,19 +22,27 @@ public struct OutboxRelay: Hashable, Sendable {
   /// The relay may hold the event: it took it, or it was sent there and no answer came. Deleting such an event needs a
   /// deletion request.
   public var mayHold: Bool
+  /// It took the event before it was sent it again (`OutboxEntry.add`): a refusal now does not say that it is gone there.
+  public var tookOnce: Bool
   /// What the relay said last against the event (untrusted text, shortened).
   public var reason: String?
 
   public init(
     relay: RelayURL, progress: Progress = .waiting, attempts: Int = 0, notBefore: Int64 = 0, mayHold: Bool = false,
-    reason: String? = nil
+    tookOnce: Bool = false, reason: String? = nil
   ) {
     self.relay = relay
     self.progress = progress
     self.attempts = attempts
     self.notBefore = notBefore
     self.mayHold = mayHold
+    self.tookOnce = tookOnce
     self.reason = reason
+  }
+
+  /// To be tried from the start, with what is known of the relay.
+  public var startedOver: OutboxRelay {
+    OutboxRelay(relay: relay, mayHold: mayHold, tookOnce: tookOnce || progress == .taken, reason: reason)
   }
 }
 
@@ -91,7 +99,8 @@ public struct OutboxEntry: Hashable, Sendable {
     !isPlanned || relays.contains { $0.progress == .waiting && $0.attempts == 0 } || status == .waiting && !isBroadcast
   }
 
-  /// It goes to these relays as well, from `time` on: one that took it is left alone, another one it has starts over.
+  /// It goes to these relays as well, from `time` on. One it has starts over, also one that took it: whoever asks for
+  /// that knows that the relay lost it.
   public mutating func add(_ more: [RelayURL], at time: Int64) {
     createdAt = time
     for relay in more {
@@ -99,8 +108,7 @@ public struct OutboxEntry: Hashable, Sendable {
         relays.append(OutboxRelay(relay: relay))
         continue
       }
-      guard relays[index].progress != .taken else { continue }
-      relays[index] = OutboxRelay(relay: relay, mayHold: relays[index].mayHold, reason: relays[index].reason)
+      relays[index] = relays[index].startedOver
     }
   }
 }

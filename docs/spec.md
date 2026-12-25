@@ -423,7 +423,8 @@ The first thing after the first release. An account opened with an npub stays re
   Discarding a deletion asks too: what it deleted comes back.
   Discarding something a relay may have without having said so sends a deletion request.
 - A post deleted with another app is not sent any more to the relays that did not have it yet. A delete goes to every
-  relay that may have the post, those it was sent on to included.
+  relay that may have the post, those it was sent on to included. Those that another account of this device sent it on to
+  are not among them: an account knows only what it sent itself.
 - The button that opens the composer is a round one at the bottom right of Home, Mentions, a profile, a hashtag's list
   and the user's timelines, always at the same place, in the glass and the size of the buttons at the top. Messages have
   it too, for a new message. On a read-only account it says what is missing and leads to Settings.
@@ -478,8 +479,9 @@ The first thing after the first release. An account opened with an npub stays re
 
 - The page lists the relays the post was sent to, those it came from, and the account's own write relays. Another one is
   added by its address, for this post alone.
-- Picked at first are the write relays nothing is known of, and every relay that answered a check without the post. A tap
-  picks others. One that refused the post, or did not answer, is not picked by itself.
+- Picked at first are the write relays nothing is known of, and every relay that answered a check without the post, also
+  one that took it before. A tap picks others. One that refused the post, or did not answer, is not picked by itself.
+- A post its author deleted is not sent on, nor tried again. The page says so when it was open before the deletion came.
 - A relay that answers a check without the post may still have it and not say so, to a reader it does not know. That
   answer stands on the page alone and is not kept. One that has the post counts among those that took it from then on.
 - With "My relays only" a check asks only the relays that may be read, and the page says so of the others. A broadcast goes

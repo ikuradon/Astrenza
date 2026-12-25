@@ -52,9 +52,10 @@ struct PostChecks {
 // event stays when the outbox is done with it, and an event that is out already goes through the same outbox to further
 // relays, as it was signed.
 extension Sync {
-  /// Sends a stored post to these relays as well, `Broadcast.relayLimit` at most, or again to those of them that did not
-  /// take it. Nothing is signed: the relays get the very JSON the post came with, whoever wrote it. Goes on in later runs
-  /// like what the account wrote. A relay that wants AUTH gets it only where the app gives it anyway.
+  /// Sends a stored post to these relays, `Broadcast.relayLimit` at most, also to one that took it before: relays lose
+  /// posts. Nothing is signed: the relays get the very JSON the post came with, whoever wrote it. Goes on in later runs
+  /// like what the account wrote. A relay that wants AUTH gets it only where the app gives it anyway. `state.outbox`
+  /// shows where it goes before this returns.
   public func broadcast(_ id: EventID, to relays: [RelayURL]) async throws {
     try await outboxCall { .broadcast(id, relays, call: $0) }
   }
@@ -67,12 +68,13 @@ extension Sync {
       let relays = Broadcast.relays(picked)
       guard !relays.isEmpty else { throw .noRelay }
       if let entry = outbox.entries[id] {
-        guard Broadcast.allows(entry.event, by: account) else { throw .notForBroadcast }
-        answer(call)
-        return await feedOutbox(.broadcast(id, relays))
+        try mayBroadcast(entry.event)
+        await feedOutbox(.broadcast(id, relays))
+        publish()
+        return answer(call)
       }
       guard let event = try? store.event(id: id), let verified = VerifiedEvent(verifying: event) else { throw .notHere }
-      guard Broadcast.allows(event, by: account) else { throw .notForBroadcast }
+      try mayBroadcast(event)
       guard !stopped else { throw .stopped }
       // With what is known of the relays it went to before: the count goes on from there.
       var entry = OutboxEntry(
@@ -80,10 +82,24 @@ extension Sync {
         account: account, isBroadcast: true)
       entry.add(relays, at: unixNow)
       do { try await writer.store(verified, outbox: entry, dropping: []) } catch { throw .storeFailed("\(error)") }
-      answer(call)
       await feedOutbox(.added(entry))
+      publish()
+      answer(call)
     } catch {
       answer(call, .failure(error))
+    }
+  }
+
+  /// The store keeps a post its author deleted, and only the lists leave it out.
+  private func mayBroadcast(_ event: Event) throws(PublishError) {
+    guard Broadcast.allows(event, by: account) else { throw .notForBroadcast }
+    let deletions = Filter(authors: [event.pubkey], kinds: [5], tagValues: ["e": [event.id.hex]], limit: 1)
+    do {
+      guard try store.events(matching: deletions).isEmpty else { throw PublishError.deleted }
+    } catch let error as PublishError {
+      throw error
+    } catch {
+      throw .storeFailed("\(error)")
     }
   }
 

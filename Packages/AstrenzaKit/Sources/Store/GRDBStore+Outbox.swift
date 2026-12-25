@@ -105,6 +105,8 @@ extension GRDBStore: OutboxStore {
     let attempts: Int
     let notBefore: Int64
     let mayHold: Bool
+    /// Rows written before there was one have none.
+    let tookOnce: Bool?  // swiftlint:disable:this discouraged_optional_boolean
     let reason: String?
   }
 
@@ -113,7 +115,7 @@ extension GRDBStore: OutboxStore {
       relays.map {
         RelayRow(
           relay: $0.relay.string, progress: $0.progress.rawValue, attempts: $0.attempts, notBefore: $0.notBefore,
-          mayHold: $0.mayHold, reason: $0.reason)
+          mayHold: $0.mayHold, tookOnce: $0.tookOnce, reason: $0.reason)
       })
   }
 
@@ -124,7 +126,7 @@ extension GRDBStore: OutboxStore {
       }
       return OutboxRelay(
         relay: RelayURL(row.relay), progress: progress, attempts: row.attempts, notBefore: row.notBefore,
-        mayHold: row.mayHold, reason: row.reason)
+        mayHold: row.mayHold, tookOnce: row.tookOnce ?? false, reason: row.reason)
     }
   }
 }

@@ -103,6 +103,21 @@ struct SyncShellBroadcastTests {
     #expect(bed.network.relay(Self.picked)?.events.map(\.id) == [ownProtected.id])
   }
 
+  /// It took the post once, so it counts as having it, and has it no longer. The page hears that it is on its way there
+  /// before the call returns.
+  @Test func aRelayThatLostThePostGetsItAgain() async throws {
+    let bed = try Self.world()
+    let post = Outbox.post()
+    try await bed.sync.publish(post)
+    await bed.settle()
+    bed.network.add(Fix.relay(Fix.own))
+    try await bed.sync.broadcast(post.id, to: [Fix.own])
+    #expect(Self.progress(await Outbox.item(post, in: bed)?.relays) == [Fix.own: .waiting, Fix.relayA: .taken])
+    await bed.settle()
+    #expect(Outbox.holds(Fix.own, post, in: bed))
+    #expect(Self.progress(await bed.state.deliveries[post.id]?.relays) == [Fix.own: .taken, Fix.relayA: .taken])
+  }
+
   /// An own post that is out already, on its way to one more relay that does not answer: deleting it must not count as
   /// taking back what nobody has, and asks every relay that took it.
   @Test func deletingAPostThatIsSentOnReachesEveryRelayThatTookIt() async throws {
@@ -136,6 +151,26 @@ struct SyncShellBroadcastTests {
     await bed.sync.outboxReceived([deletion])
     await Outbox.online(bed)
     #expect(!Outbox.holds(Self.picked, post, in: bed))
+  }
+
+  /// The store keeps what was deleted, and a page of its relays may still be open.
+  @Test func aPostThatWasDeletedBeforeIsNotSentOn() async throws {
+    let (theirs, own) = (Self.theirs(), Outbox.post())
+    let forged = Fix.authors[3].sign(createdAt: Fix.now, kind: 5, tags: [["e", theirs.id.hex]], content: "")
+    let bed = try Self.world([theirs, forged])
+    try await bed.sync.broadcast(theirs.id, to: [Fix.relayC])
+    try await bed.sync.publish(own)
+    await bed.settle()
+    #expect(Outbox.holds(Fix.relayC, theirs, in: bed), "somebody else asked")
+    let deletion = Self.author.sign(createdAt: Fix.now, kind: 5, tags: [["e", theirs.id.hex]], content: "")
+    _ = try bed.store.insert([try #require(VerifiedEvent(verifying: deletion))], from: nil)
+    try await bed.sync.publish(Outbox.deletion(of: own))
+    await bed.settle()
+    for post in [theirs, own] {
+      await #expect(throws: PublishError.deleted) { try await bed.sync.broadcast(post.id, to: [Self.picked]) }
+    }
+    await bed.settle()
+    #expect(bed.network.relay(Self.picked)?.events.isEmpty == true)
   }
 
   /// One relay has the post, though it never said so when it was sent, one does not, and one says nothing.

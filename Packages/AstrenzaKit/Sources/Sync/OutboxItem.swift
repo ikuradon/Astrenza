@@ -20,6 +20,8 @@ public enum PublishError: Error, Hashable, Sendable {
   case notHere
   /// A message, or a post of somebody else's that only they may hand to a relay (`Broadcast.allows`).
   case notForBroadcast
+  /// `Sync.broadcast`: its author deleted the post.
+  case deleted
   /// None of the relays can be sent anything.
   case noRelay
 }
