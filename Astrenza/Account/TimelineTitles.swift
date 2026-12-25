@@ -23,19 +23,45 @@ extension TimelinesModel {
 
   func title(of subject: TimelineSubject) -> String {
     switch subject {
-    case .home(let person): String(localized: "\(names[person] ?? HomeKeyLabel.short(person))’s Home")
-    case .hashtag(let hashtag): NotSentSection.line("#\(hashtag)")
+    case .home(let person): String(localized: "\(name(of: person))’s Home")
+    case .hashtags(let hashtags): Self.title(ofHashtags: hashtags)
+    case .list(let address, _):
+      shownLists[address]?.title.map(NotSentSection.line) ?? String(localized: "A list by \(name(of: address.pubkey))")
+    case .filter(let filter): title(of: filter)
     }
+  }
+
+  func name(of person: PublicKey) -> String { names[person] ?? HomeKeyLabel.short(person) }
+
+  /// The relays, people and hashtags it names, and that there is more to it.
+  private func title(of filter: PostFilter) -> String {
+    let posts = filter.posts
+    var parts: [String] = []
+    if !filter.relays.isEmpty { parts.append(Self.few(filter.relays.map(\.shownHost))) }
+    if let people = posts.authors { parts.append(Self.few(people.map(name(of:)))) }
+    if let hashtags = posts.tagValues["t"] { parts.append(Self.title(ofHashtags: hashtags)) }
+    if posts.tagValues["p"] == [account.hex] { parts.append(String(localized: "Mentions of you")) }
+    let isAllSaid = posts.tagValues.allSatisfy { $0.key == "t" || $0.key == "p" && $0.value == [account.hex] }
+    if !isAllSaid { parts.append(String(localized: "Own filter")) }
+    return parts.joined(separator: " · ")
+  }
+
+  static func title(ofHashtags hashtags: [String]) -> String {
+    NotSentSection.line(hashtags.map { "#\($0)" }.joined(separator: " "))
+  }
+
+  /// So many people or relays are named in a title.
+  static let namesShown = 2
+
+  private static func few(_ names: [String]) -> String {
+    let more = names.count - namesShown
+    return names.prefix(namesShown).joined(separator: ", ") + (more > 0 ? " +\(more)" : "")
   }
 }
 
 extension UserTimeline {
   var symbol: String {
-    switch subject {
-    case .home: TimelineOrigin.person.symbol
-    case .hashtag: TimelineOrigin.hashtag.symbol
-    case nil: condition?.symbol ?? ""
-    }
+    subject.map { TimelineOrigin($0).symbol } ?? condition?.symbol ?? ""
   }
 }
 

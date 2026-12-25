@@ -75,7 +75,7 @@ extension HomeTimelineModel {
       var network = told
       for await state in await sync.states() {
         source?.showGaps(state.gaps, unreachable: state.unreachableGaps, reached: state.reachedGaps)
-        source?.setEndConditions(endConditions(state))
+        source?.setEndConditions(endConditions(state, of: source?.subject))
         guard state.resolveNetwork != network else { continue }
         network = state.resolveNetwork
         ResolverDisplay.shared.network = network
@@ -100,7 +100,7 @@ extension HomeTimelineModel {
   /// the first window on.
   static func show(_ first: SyncState, on source: HomeTimelineSource) {
     source.showGaps(first.gaps, unreachable: first.unreachableGaps, reached: first.reachedGaps)
-    source.setEndConditions(endConditions(first))
+    source.setEndConditions(endConditions(first, of: source.subject))
     ResolverDisplay.shared.network = first.resolveNetwork
     source.setMobileData(first.mobileData, picturesWait: first.picturesWait)
   }

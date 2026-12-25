@@ -68,6 +68,8 @@ actor FakeSync: AccountSync {
 
   /// What the relays say the account's newest profile, follow list and relay list are.
   var newestRecords: [AccountRecord: NewestRecord] = [:]
+  /// And its lists of people.
+  var newestLists: [EventCoordinate: NewestRecord] = [:]
 
   var asked: Set<AccountRecord> = []
 
@@ -75,10 +77,6 @@ actor FakeSync: AccountSync {
   var opened: [FakeOwnTimeline] = []
   /// What `unseenFollows()` answers, and how often it was asked.
   var unseen: (people: [PublicKey]?, asked: Int) = (nil, 0)
-  func unseenFollows() -> [PublicKey]? {
-    unseen.asked += 1
-    return unseen.people
-  }
 
   /// What the sync signs with now, and the answers to its relays' questions.
   private(set) var signer: (any EventSigner)?

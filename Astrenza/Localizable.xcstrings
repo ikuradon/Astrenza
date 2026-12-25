@@ -1035,16 +1035,6 @@
         }
       }
     },
-    "A hashtag" : {
-      "localizations" : {
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "ハッシュタグ"
-          }
-        }
-      }
-    },
     "A hashtag has no spaces." : {
       "localizations" : {
         "ja" : {
@@ -1165,16 +1155,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "取得済み範囲の記録を1件読み取れなかったため、破棄しました。"
-          }
-        }
-      }
-    },
-    "A timeline shows some of the posts of Home, somebody else’s Home or a hashtag, and keeps its own place. Timelines stay on this device." : {
-      "localizations" : {
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "ホームの投稿を絞り込んだもの、ほかの人のホーム、ハッシュタグを、それぞれタイムラインとして追加できます。読んだ位置は、タイムラインごとに記憶します。タイムラインはこのiPhoneだけに保存します。"
           }
         }
       }
@@ -2769,16 +2749,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Zapは、ボタンをタップしたときだけ送ります。この金額を超えるときは、送る前にもう一度確認します。"
-          }
-        }
-      }
-    },
-    "Everybody’s posts with this hashtag on the relays you read from." : {
-      "localizations" : {
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "自分の読み取り用リレーにある、このハッシュタグの付いた投稿をすべて表示します。"
           }
         }
       }
@@ -5727,17 +5697,6 @@
         }
       }
     },
-    "Posts from %lld of your relays can't be loaded right now" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "今は自分のリレー%lld件から投稿を読み込めません"
-          }
-        }
-      }
-    },
     "Posts from %lld people can't be loaded right now" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -5745,17 +5704,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "今は%lld人分の投稿を読み込めません"
-          }
-        }
-      }
-    },
-    "Posts from 1 of your relays can't be loaded right now" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "今は自分のリレー1件から投稿を読み込めません"
           }
         }
       }
@@ -6062,22 +6010,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "読み取り元"
-          }
-        }
-      }
-    },
-    "Read from %lld of %lld read relays" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Read from %1$lld of %2$lld read relays"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "読み取り用リレー%2$lld件のうち%1$lld件から読み取り"
           }
         }
       }
@@ -11945,6 +11877,721 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "このiPhoneの空き容量が足りないため、下書きを増やせません。"
+          }
+        }
+      }
+    },
+    "“%@” cannot be used for a timeline." : {
+      "comment" : "A field of a filter in JSON",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "「%@」はタイムラインに使えません。"
+          }
+        }
+      }
+    },
+    "“%@” has a value that cannot be used." : {
+      "comment" : "A field of a filter in JSON",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "「%@」に、使えない値が入っています。"
+          }
+        }
+      }
+    },
+    "#one #another" : {
+      "comment" : "The placeholder of a field for several hashtags",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "#猫 #写真"
+          }
+        }
+      }
+    },
+    "A filter has no field “%@”." : {
+      "comment" : "A field of a filter in JSON",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "「%@」という項目はフィルタにありません。"
+          }
+        }
+      }
+    },
+    "A filter in JSON, as Nostr's NIP-01 has it, to edit, copy or paste." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "NIP-01のフィルタをJSONで表示します。編集、コピー、ペーストができます。"
+          }
+        }
+      }
+    },
+    "A filter in JSON, as Nostr's NIP-01 has it. This one asks for more than the form can show." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "NIP-01のフィルタのJSONです。入力欄では表せない条件があるため、テキストで編集してください。"
+          }
+        }
+      }
+    },
+    "A list by %@" : {
+      "comment" : "The title of a timeline from a list that was not found yet; whose list it is",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@のリスト"
+          }
+        }
+      }
+    },
+    "A list of people" : {
+      "comment" : "The form of a timeline, after \"Posts of\": the people on a list",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "リストのユーザ"
+          }
+        }
+      }
+    },
+    "A timeline has one filter only." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "フィルタは1つだけ入力してください。"
+          }
+        }
+      }
+    },
+    "A timeline shows posts (kind 1) and reposts (kind 6). This asks for neither." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "タイムラインに表示できるのは、投稿（kind 1）とリポスト（kind 6）です。kindsに1か6を入れてください。"
+          }
+        }
+      }
+    },
+    "A timeline shows some of the posts of Home, somebody else’s Home, hashtags, the people on a list, or what relays have, and keeps its own place. Timelines stay on this device." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ホームの投稿を絞り込んだもの、ほかの人のホーム、ハッシュタグ、リスト、リレーの投稿を、それぞれタイムラインとして追加できます。読んだ位置は、タイムラインごとに記憶します。タイムラインはこのiPhoneだけに保存します。"
+          }
+        }
+      }
+    },
+    "Add people from the menu of their profile." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "プロフィールのメニューから追加できます。"
+          }
+        }
+      }
+    },
+    "Add to a list" : {
+      "comment" : "The menu of a profile",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "リストに追加"
+          }
+        }
+      }
+    },
+    "Address of a list" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "リストのアドレス"
+          }
+        }
+      }
+    },
+    "Create" : {
+      "comment" : "Makes a new list of people",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "作成"
+          }
+        }
+      }
+    },
+    "Delete this list?" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このリストを削除しますか？"
+          }
+        }
+      }
+    },
+    "Everybody can see your lists and who is on them. Nobody is told." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "リストの名前と入っている人は、誰からも見えます。追加しても、相手に通知は届きません。"
+          }
+        }
+      }
+    },
+    "Everybody can see your lists and who is on them. Nobody is told. Other apps show them as “follow sets” or “starter packs”." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "リストの名前と入っている人は、誰からも見えます。追加しても、相手に通知は届きません。ほかのアプリでは「フォローセット」や「スターターパック」と呼ばれます。"
+          }
+        }
+      }
+    },
+    "Everybody’s posts on the relays named here, or what fits a filter, or both. Without a relay, those you read from are asked." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "指定したリレーの投稿や、条件に合う投稿を、フォローしていない人の分も表示します。リレーを指定しないときは、自分の読み取り用リレーを使います。"
+          }
+        }
+      }
+    },
+    "Everybody’s posts with one of these hashtags on the relays you read from." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "自分の読み取り用リレーにある、このどれかのハッシュタグが付いた投稿をすべて表示します。"
+          }
+        }
+      }
+    },
+    "Filter" : {
+      "comment" : "A heading in the form of a timeline: what the posts must have, as NIP-01 has filters",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "フィルタ"
+          }
+        }
+      }
+    },
+    "Filter as text" : {
+      "comment" : "Read out for the field with the filter in JSON",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "フィルタのテキスト"
+          }
+        }
+      }
+    },
+    "Hashtags" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ハッシュタグ"
+          }
+        }
+      }
+    },
+    "List of people" : {
+      "comment" : "What was not sent: a follow set or a starter pack",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ユーザのリスト"
+          }
+        }
+      }
+    },
+    "List without a name" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "名前のないリスト"
+          }
+        }
+      }
+    },
+    "Lists" : {
+      "comment" : "The title of the sheet that puts a person on lists",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "リスト"
+          }
+        }
+      }
+    },
+    "Lists of people, which every Nostr app can read." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "自分で作ったユーザのリストです。ほかのNostrアプリからも読めます。"
+          }
+        }
+      }
+    },
+    "Looking for the list" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "リストを探しています"
+          }
+        }
+      }
+    },
+    "Mentions of you" : {
+      "comment" : "The title of a timeline of the posts that name the account",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "自分宛ての投稿"
+          }
+        }
+      }
+    },
+    "Name of a new list" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "新しいリストの名前"
+          }
+        }
+      }
+    },
+    "Nobody yet" : {
+      "comment" : "A list of people without anybody on it",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "まだ誰もいません"
+          }
+        }
+      }
+    },
+    "Not added: this relay only holds profiles and lists, no posts." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "プロフィールとリストだけを扱うリレーです。投稿がないため、追加しませんでした。"
+          }
+        }
+      }
+    },
+    "Not every relay answered. A list may be missing here." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "一部のリレーから応答がありません。ここにないリストがあるかもしれません。"
+          }
+        }
+      }
+    },
+    "Not every word of this can be a hashtag." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ハッシュタグにできない文字が含まれています。"
+          }
+        }
+      }
+    },
+    "not one of your relays, and only those are read" : {
+      "comment" : "How a relay of a timeline stands while \"My relays only\" is on",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "自分のリレーではないため、読み取りません"
+          }
+        }
+      }
+    },
+    "Only posts (kind 1) and reposts (kind 6) show. The other kinds are left out." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "表示するのは投稿（kind 1）とリポスト（kind 6）だけです。ほかのkindは除きます。"
+          }
+        }
+      }
+    },
+    "Only posts that name you" : {
+      "comment" : "A switch: posts with the account's p tag",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "自分宛ての投稿のみ"
+          }
+        }
+      }
+    },
+    "Or an address: naddr1…" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "またはアドレス: naddr1…"
+          }
+        }
+      }
+    },
+    "Own filter" : {
+      "comment" : "The title of a timeline whose filter says nothing shorter",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "自作のフィルタ"
+          }
+        }
+      }
+    },
+    "Posts come once somebody is on it" : {
+      "comment" : "Under \"This list shows nobody\"",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "リストに人が入ると、投稿が表示されます"
+          }
+        }
+      }
+    },
+    "Posts from %lld relays can't be loaded right now" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "今はリレー%lld件から投稿を読み込めません"
+          }
+        }
+      }
+    },
+    "Posts from 1 relay can't be loaded right now" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "今はリレー1件から投稿を読み込めません"
+          }
+        }
+      }
+    },
+    "Private people on this list are not shown" : {
+      "comment" : "Under \"This list shows nobody\", or at the end of its timeline",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "非公開で入っている人は、表示していません"
+          }
+        }
+      }
+    },
+    "Private people on this list are not shown." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "非公開で入っている人は、表示していません。"
+          }
+        }
+      }
+    },
+    "Read from %lld of %lld relays" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Read from %1$lld of %#@relays@"
+          },
+          "substitutions" : {
+            "relays" : {
+              "argNum" : 2,
+              "formatSpecifier" : "lld",
+              "variations" : {
+                "plural" : {
+                  "one" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg relay"
+                    }
+                  },
+                  "other" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg relays"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "リレー%2$lld件のうち%1$lld件から読み取り"
+          }
+        }
+      }
+    },
+    "Relays are asked to delete it, and its timeline goes with it." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "リレーに削除を依頼します。このリストのタイムラインも削除されます。"
+          }
+        }
+      }
+    },
+    "Relays or a filter" : {
+      "comment" : "The form of a timeline, after \"Posts of\"",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "リレーとフィルタ"
+          }
+        }
+      }
+    },
+    "Show as text" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "テキストで表示"
+          }
+        }
+      }
+    },
+    "The posts of the people on a list, one of yours or somebody else’s." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "リストに入っている人の投稿を表示します。自分のリストも、ほかの人のリストも選べます。"
+          }
+        }
+      }
+    },
+    "This is not a filter in JSON." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "JSONのフィルタとして読み取れません。"
+          }
+        }
+      }
+    },
+    "This is not the address of a list. One begins with “naddr1”." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "「naddr1」で始まる、リストのアドレスを入力してください。"
+          }
+        }
+      }
+    },
+    "This list shows nobody" : {
+      "comment" : "The end of a timeline from a list",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このリストには、表示できる人がいません"
+          }
+        }
+      }
+    },
+    "This list was not found yet" : {
+      "comment" : "The end of a timeline from a list",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このリストがまだ見つかりません"
+          }
+        }
+      }
+    },
+    "This names more than %lld people and tags." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "指定できるユーザとタグは、合わせて%lld件までです。"
+          }
+        }
+      }
+    },
+    "Times and the limit are left out: the timeline loads older posts by itself." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "日時と件数の指定は使いません。古い投稿は自動で読み込みます。"
+          }
+        }
+      }
+    },
+    "Up to %lld. “My relays only” is on in Settings: a relay that is not one of yours is not read." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "最大%lld件です。設定の「自分のリレーだけ」がオンのため、自分のリレー以外からは読み取りません。"
+          }
+        }
+      }
+    },
+    "Up to %lld. A relay that wants to know who reads is not signed in to from here." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "最大%lld件です。ログインを求めるリレーがあっても、ここからはログインしません。"
+          }
+        }
+      }
+    },
+    "With reposts" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "リポストも表示"
+          }
+        }
+      }
+    },
+    "Your lists" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "自分のリスト"
+          }
+        }
+      }
+    },
+    "Your relays did not say what the newest version of this list is, so it was not changed." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このリストの最新版をリレーで確認できなかったため、変更していません。"
+          }
+        }
+      }
+    },
+    "Your relays do not have this list any more. It was not changed." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このリストはもうリレーで見つかりません。変更していません。"
+          }
+        }
+      }
+    },
+    "Delete list" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "リストを削除"
+          }
+        }
+      }
+    },
+    "%lld people" : {
+      "comment" : "How many people are on a list",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld person"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld people"
+                }
+              }
+            }
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld人"
+          }
+        }
+      }
+    },
+    "No lists yet" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "リストはまだありません"
           }
         }
       }

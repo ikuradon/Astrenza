@@ -66,6 +66,7 @@ what a good Japanese iPhone app would say there. If a sentence sounds translated
 | relay budget | リレー数の上限 | |
 | broadcast (a post again) | 広める | button, with picked relays 「リレー%lld件に広める」 |
 | timeline, gap | タイムライン, 抜け | |
+| list (of people), starter pack, filter | リスト, スターターパック, フィルタ | the names NIP-51 has for lists stay in explanations |
 | new posts, unread | 新しい投稿, 未読 | a count of new ones: 「新着3件」 |
 | not sent | 未送信 | no relay took it |
 | how a post stands on one relay | 投稿あり, 応答待ち, 応答なし, 投稿なし, 未確認 | it has the post, its answer is waited for, it gave none, it lacks the post, it was not asked |

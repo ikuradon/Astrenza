@@ -130,11 +130,11 @@ final class AccountSession {
     for timeline: UserTimeline? = nil, own: (any OwnTimelineSync)? = nil
   ) async throws -> HomeTimelineInputs? {
     let sync = sync
-    let stored = await sync.storedEventsCountingMarks()
+    let stored = await sync.storedEventsCountingMarks(seenOn: timeline?.subject?.seenOn ?? [])
     let authors = if let own { await own.authors() } else { await sync.homeAuthors() }
     await mutes.load()
     await keptLinks.opened()
-    guard isCurrent(sync), authors != nil || timeline?.hashtag != nil else { return nil }
+    guard isCurrent(sync), authors != nil || timeline?.subject?.asked != nil else { return nil }
     return HomeTimelineInputs(
       sync: own ?? sync, authors: authors, events: stored.events, marksBefore: stored.marksBefore,
       store: try backend.timelineStore(for: account),
@@ -364,6 +364,7 @@ extension AccountSession {
   func makeTimelines() -> TimelinesModel {
     TimelinesModel(
       account: account, store: try? backend.timelines(for: account), events: try? backend.timelineStore(for: account),
+      lists: writer.lists, readsOwnRelaysOnly: { [weak self] in self?.settings.mode == .ownRelays },
       lookUp: { [weak self] address throws(AccountEntry.Failure) in
         guard let self else { throw .unrecognised }
         return try await lookUp(address: address)
@@ -373,17 +374,17 @@ extension AccountSession {
   /// Whom a NIP-05 address names, asked from its domain.
   func lookUp(address: String) async throws(AccountEntry.Failure) -> PublicKey { try await backend.resolve(address) }
 
-  /// What a hashtag's posts, or those a search found, are folded by (docs/spec.md, "Search and hashtags"): as strongly as
-  /// the settings say, by the newest follow list the store has. `nil` without one: nobody could be told from a stranger.
-  /// Not by `homeAuthors()`: a discovery that found no list ends with the account alone.
-  func spamRules(hashtag: String? = nil) async -> SpamRules? {
+  /// What anybody's posts, a hashtag's or those a search found, are folded by (docs/spec.md, "Search and hashtags"): as
+  /// strongly as the settings say, by the newest follow list the store has. `nil` without one: nobody could be told
+  /// from a stranger. Not by `homeAuthors()`: a discovery that found no list ends with the account alone.
+  func spamRules(hashtags: [String] = []) async -> SpamRules? {
     let folding = settings.spamFolding
     guard folding != .off else { return .off }
     guard let store = try? backend.timelineStore(for: account),
       let list = await Self.followList(of: account, in: store)
     else { return nil }
     return SpamRules(
-      known: Set(RelayLists.follows(contactList: list)).union([account]), hashtag: hashtag,
+      known: Set(RelayLists.follows(contactList: list)).union([account]), hashtags: hashtags,
       foldsManyPosts: folding == .strong)
   }
 

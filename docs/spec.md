@@ -846,10 +846,16 @@ The first thing after the first release. An account opened with an npub stays re
   in place of Home. The app opens again on the one that was shown.
 - "Edit timelines" adds, names, orders and deletes them, and changes what they show. A timeline has one source:
   - **Home**;
-  - **a hashtag**: everybody's posts with it on the account's own read relays, as the hashtag's list has them, and what
-    looks like spam is one line as there ("Search and hashtags"). Also "Add to timelines" in the menu of that list;
+  - **hashtags**, one or several: everybody's posts with at least one of them on the account's own read relays, as a
+    hashtag's list has them, and what looks like spam is one line as there ("Search and hashtags"). Also "Add to
+    timelines" in the menu of that list;
   - **someone else's Home**: the posts and reposts of the people that person follows, from the relays those write to.
-    Also "Add their Home to timelines" in the menu of a profile.
+    Also "Add their Home to timelines" in the menu of a profile;
+  - **a list of people**: the posts and reposts of those on it, from the relays they write to. One of the account's own
+    lists ("Lists"), or anybody's by its address (`naddr`);
+  - **relays or a filter**: everybody's posts on up to 8 relays named, or what fits a filter, or both. The form has
+    fields for people, hashtags, posts that name the account, and reposts. "Show as text" shows the same filter in the
+    JSON of NIP-01, to edit, copy or paste. A filter that asks for more than the fields can show stays a text.
 - It can have conditions, and shows the posts for which **all of them** hold. So "someone's Home, media only", "#nostr in
   Japanese" and "Home without these words" are one timeline each:
   - **Shows**: everything, **media** (posts with a picture or a video), **links** (posts with a web link that is neither)
@@ -858,10 +864,10 @@ The first thing after the first release. An account opened with an npub stays re
   - **Does not contain**: the text has none of the words typed, found as muted words are ("Mutes");
   - **Language**: the post is in one of the languages chosen. A post whose language is not clear is shown.
 - A repost counts as what it reposts for all of them.
-- The conditions of a timeline can be changed at any time, in the form that added it. The place stays: at the same post,
-  or at the next older one that still fits, up to a day below it. When there is none, it is at the nearest newer one that
-  fits. The place itself is kept until the user touches a list with posts: after conditions that nothing met, those of
-  before show the timeline where it was.
+- The conditions of a timeline can be changed at any time, in the form that added it, and so can its hashtags, or its
+  relays and its filter. The place stays: at the same post, or at the next older one that still fits, up to a day below
+  it. When there is none, it is at the nearest newer one that fits. The place itself is kept until the user touches a list
+  with posts: after conditions that nothing met, those of before show the timeline where it was.
 - The text where a timeline shows no post, and its last row, say what it is narrowed to.
 - A timeline behaves like Home (H1 to H9): each comes back to its own place, follows at its own top, and has its own pill
   and gap markers. The pill counts only what the timeline shows.
@@ -886,8 +892,9 @@ The first thing after the first release. An account opened with an npub stays re
 - A repost of a post the device does not have is left out of a timeline with conditions, and out of the pill's count,
   until that post was looked up. It then goes in like any late post. A timeline that asks only for reposts shows it at
   once.
-- The source of a timeline cannot be changed, since its place would mean nothing in another; another one is added instead.
-  One of Home needs a condition: without any it would be Home. A hashtag has no "reposts", which carry no hashtag.
+- One kind of source cannot become another, nor somebody's Home or a list that of others, since the place would mean
+  nothing there; another timeline is added instead. One of Home needs a condition: without any it would be Home. A
+  hashtag has no "reposts", which carry no hashtag.
 - The words of a condition have up to 256 characters. A longer text is not cut: the form says that it is too long and
   does not save it.
 - A text that is or could be a private key leaves the field and is not kept, 64 hexadecimal digits in a row included. In
@@ -929,9 +936,54 @@ The first thing after the first release. An account opened with an npub stays re
   counts relays, not people. A rare hashtag is read a day at a time, so its last row soon waits for a tap as described
   above. An author's deletion of a post cannot be asked for by its hashtag. Relay diagnostics say how many of the
   account's read relays it is read from now, and name the others with the reason.
-- The timeline of somebody or of a hashtag that is muted has the muted posts as single lines, as their own list does.
+- The timeline of somebody or of a hashtag that is muted has the muted posts as single lines, as their own list does. So
+  has one whose filter names them.
+- A timeline of a list is read as someone's Home is, with the same numbers, and the last 1,000 people of a longer list.
+  The list is asked for on the bootstrap relays, on those its address names (three at most), and on the first 5 its owner
+  writes to. Its owner is not on it unless it names them. The last row says when no relay has the list, and when it names
+  nobody.
+- A list can have a private part, which only its owner's apps can read. The app does not read it, not even in a list of
+  the account's own: the form, the list's page and the timeline's last row say that these people are not shown.
+- A timeline of relays shows what those relays sent, also what another one had sent first. It asks no other relay, and it
+  is read, and says what is missing, as one of a hashtag. Relays without a filter show everybody's posts there, and what
+  looks like spam is one line. So does a filter that names no people.
+- Without a relay named, a filter is asked of the account's own read relays, also when it names people: they are not
+  looked for on the relays they write to. A list is for that.
+- With "My relays only" a named relay is read only when it is one of the account's own read relays. The form says so, and
+  Relay diagnostics name the ones left out. A relay that wants to know who reads is not signed in to for such a timeline
+  alone, and is left out too. Index relays hold no posts and are refused.
+- A filter can name up to 500 people and tags together. Kinds other than posts (1) and reposts (6) are left out of it,
+  and so are times and a limit, since the timeline pages by itself; the form says each. A filter for certain posts
+  (`ids`), with a search text or for other kinds alone is refused with the reason.
+- In a filter's text 64 hexadecimal digits are a person and stay. Anywhere else they could be a private key, and leave
+  the field as above.
 - A timeline this version does not know, made by a later one, is kept and not shown. So is one with a condition, or
   anything else, it does not know: it could show what it is meant to leave out.
+
+## Lists
+
+- A list of people is public (NIP-51: follow sets, kind 30000, and starter packs, kind 39089). The account's own ones can
+  be read by its other apps, and theirs here.
+- "Add to a list" in the menu of a profile shows the account's lists, ticked where the person is on them. A tap puts them
+  on a list or takes them off. A new list can be made there, with that person on it.
+- "Your lists", under "Edit timelines", has all of them: how many people each names, and on its page its name, the
+  people, "Add to timelines", and "Delete list". People are taken off there too.
+- **A change never overwrites what another app wrote.** A list is replaced as a whole, so it is changed as the follow list
+  is ("Writing"): only on its newest version, asked for from the account's write relays at that moment, and not at all
+  when fewer than half of them answer. Everything the app does not know in a list stays, its private part included.
+- The open timeline of a list takes a change over at once. That of a deleted list goes with it, which the question says.
+
+**Chosen here:**
+
+- A new list is a follow set. Its address is a random text nobody sees, so two lists can have the same name.
+- The people put on a list are not told: the relays they read from are not sent it. Everybody can see it all the same, and
+  the screens say so.
+- The lists are asked for when a screen that shows them opens. When not every relay answered, it says that a list may be
+  missing. Index relays are neither asked for lists nor sent any.
+- A list is deleted by a request to the relays (NIP-09), by its address. One that a relay goes on sending stays away here.
+  One deleted with another app shows until this device has that request too.
+- A list named "mute" of kind 30000, in which old apps kept muted people, is not offered.
+- A read-only account sees its lists and can make timelines of them, and changes none.
 
 ## Mutes
 
@@ -1441,8 +1493,10 @@ In this order unless daily use says otherwise. Each starts from a short look at 
 2. **Search, hashtags and tabs the user can reorder**, above.
 3. **Direct messages** (NIP-17), above, with a key or a remote signer: done but for files and reactions. **Zaps** (NIP-57,
    NIP-47), above: done.
-4. **Conditions for timelines**, see "Timelines": done. Left are a query language, if the form is ever missing something,
-   and columns, on an iPad only.
+4. **Conditions for timelines**, and timelines from lists, relays and own filters, see "Timelines" and "Lists": done. Left
+   are columns: the same timelines, several beside each other where the screen is wide enough for them, on an iPad or an
+   unfolded iPhone. A phone goes on showing one, with the menu in Home's title. Also left: reading the private part of
+   the account's own lists, and lists of hashtags and of relays.
 5. **A preview server the user can host**, see "Preview server": pictures, their shapes and link cards come through it.
    Done; what was decided for later is under "More from the preview server" below.
 6. **The drawn avatar and header image as one's own:** a button in the profile editor uploads them as they are. The
@@ -1467,5 +1521,5 @@ Decided by the owner up to 2026-12-24: what stays as it is, and what may come. W
   the post, so readers ask nobody. No NIP says how to write a preview into a post. For the pictures it uploads the app
   writes their shape and blurhash (NIP-92).
 
-Not in v1: iPad columns, long-form posts, communities, push notifications through a server, comments (kind 1111),
-picture posts (kind 20), generic reposts (kind 16).
+Not in v1: several timelines beside each other, long-form posts, communities, push notifications through a server,
+comments (kind 1111), picture posts (kind 20), generic reposts (kind 16).

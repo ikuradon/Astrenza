@@ -137,13 +137,13 @@ struct TimelineSwitchTests {
     let place = TimelineAnchor(rowID: HomeTimelineSource.rowID(tea.id), offset: -12)
     words.readingAnchor = place
 
-    tabs.timelines.change("a", to: HomeCondition(words: SearchWords("tea")))
+    tabs.timelines.change("a", to: .home(HomeCondition(words: SearchWords("tea"))))
     let narrower = try await list(tabs, after: words)
     #expect(posts(narrower) == [900, 800, 600])
     #expect(narrower.pendingRestore == place)
     narrower.readingAnchor = place
 
-    tabs.timelines.change("a", to: HomeCondition(words: SearchWords("words"), without: SearchWords("tea")))
+    tabs.timelines.change("a", to: .home(HomeCondition(words: SearchWords("words"), without: SearchWords("tea"))))
     let without = try await list(tabs, after: narrower)
     #expect(posts(without) == [1_000, 700])
     #expect(without.pendingRestore?.rowID == HomeTimelineSource.rowID(note(700).id))

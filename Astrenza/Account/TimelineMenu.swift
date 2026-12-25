@@ -58,9 +58,9 @@ struct UpToWidth: Layout {
 extension View {
   /// "Edit timelines". Presented from outside Home, which starts over with each list it shows: deleting the shown
   /// timeline would close the sheet.
-  func editsTimelines(_ timelines: TimelinesModel) -> some View {
+  func editsTimelines(_ timelines: TimelinesModel, people: MessagePeople) -> some View {
     sheet(isPresented: Binding(get: { timelines.isEditing }, set: { timelines.isEditing = $0 })) {
-      TimelinesEditor(timelines: timelines)
+      TimelinesEditor(timelines: timelines, people: people)
     }
   }
 }
@@ -68,12 +68,15 @@ extension View {
 /// The user's own timelines, to add, name, drag into order and delete, and what each shows.
 private struct TimelinesEditor: View {
   @Bindable var timelines: TimelinesModel
+  /// The names and pictures of the people on the account's lists.
+  let people: MessagePeople
   @State private var form: FormRoute?
   @Environment(\.dismiss) private var dismiss
 
   private enum FormRoute: Hashable {
     case new
     case change(UserTimeline)
+    case lists
   }
 
   var body: some View {
@@ -94,9 +97,17 @@ private struct TimelinesEditor: View {
         } footer: {
           Text(
             """
-            A timeline shows some of the posts of Home, somebody else’s Home or a hashtag, and keeps its own place. \
-            Timelines stay on this device.
+            A timeline shows some of the posts of Home, somebody else’s Home, hashtags, the people on a list, or what \
+            relays have, and keeps its own place. Timelines stay on this device.
             """)
+        }
+        if timelines.lists != nil {
+          Section {
+            Button("Your lists", systemImage: "person.2") { form = .lists }
+              .accessibilityIdentifier("timelines.lists")
+          } footer: {
+            Text("Lists of people, which every Nostr app can read.")
+          }
         }
       }
       // The handles show at once: this is what the screen is for.
@@ -107,6 +118,8 @@ private struct TimelinesEditor: View {
         switch form {
         case .new: TimelineForm(timelines: timelines)
         case .change(let timeline): TimelineForm(timelines: timelines, changing: timeline)
+        case .lists:
+          if let lists = timelines.lists { PeopleListsView(model: lists, timelines: timelines, people: people) }
         }
       }
       .toolbar {

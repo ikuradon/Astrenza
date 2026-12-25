@@ -248,7 +248,7 @@ final class ProfileTimelineModel {
   /// What folds a hashtag's posts, which anybody writes; nothing on a profile.
   private func spamRules() async -> SpamRules? {
     guard case .hashtag(let hashtag) = subject else { return nil }
-    return await session.spamRules(hashtag: hashtag)
+    return await session.spamRules(hashtags: [hashtag])
   }
 
   /// The lists take `page`, read down from the newest post or from where the page before it ended.

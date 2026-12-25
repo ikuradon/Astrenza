@@ -6,6 +6,8 @@ import TimelineSources
 struct KeylessField<Field: View>: View {
   @Binding var text: String
   var instead = ""
+  /// What is taken for a private key.
+  var refuses: (String) -> Bool = SearchTerm.refusesToKeep
   @ViewBuilder let field: Field
   /// Counts the keys taken out of the field: a new field forgets what the old one could undo to.
   @State private var keysTaken = 0
@@ -22,7 +24,7 @@ struct KeylessField<Field: View>: View {
       }
     }
     .onChange(of: text) { _, new in
-      if SearchTerm.refusesToKeep(new) {
+      if refuses(new) {
         (text, tookKey, keysTaken) = (instead, true, keysTaken + 1)
       } else if new != instead {
         tookKey = false

@@ -33,6 +33,9 @@ private struct WritingPresentation: ViewModifier {
           Task { await writer.toggleReaction(to: request.id, with: emoji) }
         }
       }
+      .sheet(item: Bindable(writer.lists).choosing, onDismiss: writer.sheetClosed) { person in
+        AddToListView(model: writer.lists, person: person)
+      }
       .sheet(item: $writer.zapping, onDismiss: writer.zapSheetClosed) { ZapView(writer: writer, subject: $0) }
       .onChange(of: scenePhase) { _, phase in
         if phase == .active { Task { await writer.appBecameActive() } }

@@ -49,7 +49,8 @@ final class OwnTimelineRun {
 }
 
 extension HomeTimelineModel {
-  /// How often the people the timeline shows changed: those the account follows, or those of the person whose Home it is.
+  /// How often the people the timeline shows changed: those the account follows, those of the person whose Home it
+  /// is, or the list.
   var followsSwaps: Int { own?.swaps ?? session.followsSwaps }
 
   /// A timeline with posts of its own gets a sync for them while it is shown, which the run that asked closes
@@ -60,7 +61,7 @@ extension HomeTimelineModel {
       return nil
     }
     session.followsSwapped = nil
-    if case .home = subject { looksForPeople = source == nil }
+    if subject.owner != nil { looksForPeople = source == nil }
     defer { looksForPeople = false }
     // The sync says what is missing down to where the list stands now.
     await savePositionNow()
@@ -79,16 +80,5 @@ extension HomeTimelineModel {
   func close(_ run: OwnTimelineRun?) async {
     if own === run { own = nil }
     await run?.end()
-  }
-}
-
-extension UserTimeline {
-  /// Whom or what its posts are of, as a profile's or a hashtag's own list has it.
-  var listSubject: PostListSubject? {
-    switch subject {
-    case .home(let person): .author(person)
-    case .hashtag(let hashtag): .hashtag(hashtag)
-    case nil: nil
-    }
   }
 }

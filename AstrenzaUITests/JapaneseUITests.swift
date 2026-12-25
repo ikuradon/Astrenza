@@ -56,14 +56,14 @@ final class JapaneseUITests: XCTestCase {
     try check(app, at: "entry-found", Look(name: "default"))
   }
 
-  private struct Look {
+  struct Look {
     let name: String
     var appearance = XCUIDevice.Appearance.light
     var size: String?
   }
 
   @MainActor
-  private func launch(_ fixture: String, _ look: Look) -> XCUIApplication {
+  func launch(_ fixture: String, _ look: Look) -> XCUIApplication {
     XCUIDevice.shared.appearance = look.appearance
     let app = XCUIApplication.inJapanese()
     app.launchArguments += ["-AstrenzaAccountFixture", fixture]
@@ -229,7 +229,7 @@ final class JapaneseUITests: XCTestCase {
   }
 
   @MainActor
-  private func back(_ app: XCUIApplication) { app.navigationBars.buttons.firstMatch.tap() }
+  func back(_ app: XCUIApplication) { app.navigationBars.buttons.firstMatch.tap() }
 
   /// Scrolls Home by its edge until `element` is between the bar and the button that opens the composer.
   @MainActor
@@ -248,7 +248,7 @@ final class JapaneseUITests: XCTestCase {
 
   /// Attaches the screen, and fails for every text on it that the catalog has in Japanese.
   @MainActor
-  private func check(_ app: XCUIApplication, at screen: String, _ look: Look) throws {
+  func check(_ app: XCUIApplication, at screen: String, _ look: Look) throws {
     let attachment = XCTAttachment(screenshot: app.screenshot())
     attachment.name = "ja-\(look.name)-\(screen)"
     attachment.lifetime = .keepAlways
