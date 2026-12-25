@@ -54,6 +54,8 @@ final class VideoPlayback {
   /// The player came to the end, and was not moved since.
   @ObservationIgnored private var hasEnded = false
   @ObservationIgnored private var isOver = false
+  /// How many of its bytes `parts` was told of.
+  @ObservationIgnored private var told: Int64 = 0
 
   init(_ address: String, parts: VideoParts) {
     self.address = address
@@ -151,6 +153,7 @@ final class VideoPlayback {
   /// The app left the screen: the video waits where it is.
   func interrupt() {
     pause()
+    tellLoad()
     giveSoundBack()
   }
 
@@ -186,12 +189,22 @@ final class VideoPlayback {
     if let clock { player?.removeTimeObserver(clock) }
     ends.forEach(NotificationCenter.default.removeObserver)
     (clock, ends) = (nil, [])
+    tellLoad()
     isWaiting = false
     giveSoundBack()
     Task { [player] in
       try? await Task.sleep(for: .seconds(0.5))
       player?.replaceCurrentItem(with: nil)
     }
+  }
+
+  /// The player's own log says what came over the network, of a file as of a stream.
+  private func tellLoad() {
+    let events = player?.currentItem?.accessLog()?.events ?? []
+    let all = events.reduce(Int64(0)) { $0 + max(0, $1.numberOfBytesTransferred) }
+    guard all > told else { return }
+    parts.loaded(all - told)
+    told = all
   }
 
   private func giveSoundBack() {

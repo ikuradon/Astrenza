@@ -15,7 +15,7 @@ struct MediaServerParts {
 
   static let live = MediaServerParts(
     signIns: KeychainMediaServerSignInStore(),
-    environment: .live(userAgent: RelayPoolConfiguration(seed: 0).userAgent))
+    environment: .live(userAgent: RelayPoolConfiguration(seed: 0).userAgent, meter: .app))
 }
 
 extension AccountBackend {

@@ -1,4 +1,5 @@
 import AVFoundation
+import RelayCore
 import RelayPool
 
 /// What a video makes of the phone's sound.
@@ -17,6 +18,8 @@ struct VideoParts: Sendable {
   let asset: @Sendable (URL) async -> AVURLAsset
   /// Changes the sound, one change after the other, and says when it is done.
   let sound: @Sendable (VideoSound, _ done: @escaping @Sendable () -> Void) -> Void
+  /// Told how many bytes more came of a video (docs/spec.md, "Data use").
+  var loaded: @Sendable (Int64) -> Void = { _ in }
 
   /// The file from its address, which the system's player loads itself: `VideoPlayback` checks it first.
   static let app = VideoParts(
@@ -44,7 +47,8 @@ struct VideoParts: Sendable {
         }
         done()
       }
-    })
+    },
+    loaded: { DataUseMeter.app.of(.videos).count(down: $0) })
 
   private static let soundQueue = DispatchQueue(label: "video.sound")
 }

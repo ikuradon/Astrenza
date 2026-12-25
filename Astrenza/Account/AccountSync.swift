@@ -196,6 +196,8 @@ protocol AccountBackend: AnyObject {
   var storageLimits: StorageLimits { get set }
   var pictureCache: ImageCache { get }
   func storage(of account: PublicKey) throws -> AccountStorage
+  /// Where what went over the network is counted and kept, for all accounts together (docs/spec.md, "Data use").
+  var dataUse: DataUseLog { get }
   /// What the list of accounts says of one, from what is stored.
   func entry(for account: PublicKey) async -> AccountListEntry
   /// Takes the account off this device: its wallet's connection, what signs in to its preview server and its key, then

@@ -54,6 +54,8 @@ struct SettingsView: View {
         LanguageLink()
         NavigationLink("Storage") { StorageView(app: app, model: app.storage) }
           .accessibilityIdentifier("settings.storage")
+        NavigationLink("Data use") { DataUseView(model: app.dataUse) }
+          .accessibilityIdentifier("settings.dataUse")
         NavigationLink("Relay diagnostics") { DiagnosticsView(session: model.session) }
           .accessibilityIdentifier("settings.diagnostics")
         NavigationLink("Licences") { LicencesView() }

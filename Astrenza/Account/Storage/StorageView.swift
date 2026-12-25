@@ -59,14 +59,16 @@ struct StorageView: View {
         Text(verbatim: Self.size(model.total)).font(.title2.bold())
           .accessibilityLabel(Text("\(Self.size(model.total)) in all"))
           .accessibilityIdentifier("storage.total")
-        StorageBar(parts: parts)
+        PartsBar(parts: parts.map { ($0.part.color, $0.bytes) })
       }
       .padding(.vertical, 4)
       ForEach(parts, id: \.part) { part, bytes in
-        StoragePartRow(color: part.color, title: Text(part.title), value: Text(verbatim: Self.size(bytes)))
+        PartRow(color: part.color, title: Text(part.title), value: Text(verbatim: Self.size(bytes)))
+          .accessibilityIdentifier("storage.part")
         // Beside the pictures, where they would be looked for.
         if part == .pictures {
-          StoragePartRow(color: nil, title: Text("Videos"), value: Text("Not kept"))
+          PartRow(color: nil, title: Text("Videos"), value: Text("Not kept"))
+            .accessibilityIdentifier("storage.part")
         }
       }
     } footer: {
@@ -206,29 +208,6 @@ struct StorageView: View {
     _ limit: KeyPath<StorageLimits, Int> & Sendable, _ choose: @escaping @MainActor (Int) async -> Void
   ) -> Binding<Int> {
     Binding(get: { model.limits[keyPath: limit] }, set: { chosen in Task { await choose(chosen) } })
-  }
-}
-
-/// A part of the bar by name, with its size.
-private struct StoragePartRow: View {
-  /// Nil: it is not in the bar.
-  let color: Color?
-  let title: Text
-  let value: Text
-  @ScaledMetric private var side: CGFloat = 12
-
-  var body: some View {
-    LabeledContent {
-      value
-    } label: {
-      HStack(spacing: 10) {
-        RoundedRectangle(cornerRadius: 3).fill(color ?? .clear).frame(width: side, height: side)
-          .accessibilityHidden(true)
-        title
-      }
-    }
-    .accessibilityElement(children: .combine)
-    .accessibilityIdentifier("storage.part")
   }
 }
 

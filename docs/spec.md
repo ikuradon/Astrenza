@@ -1181,7 +1181,36 @@ page from its own site, and it suggests none.
   timeline reads, and stops when the app is left. What is done stays done, and the rest goes on the next time.
 - A store that an earlier version made keeps its size until "Free up space" writes it anew. That takes a moment in which
   the account's screens wait, and needs room on the device; when there is too little, the page says how much.
-- Data use is another page and comes later.
+
+## Data use
+
+- Settings have "Data use", beside "Storage": what went over the network today or this month, in both directions
+  together, as a number, a bar and a list of its parts (relays, pictures and link pages, videos, the preview server),
+  with Wi-Fi and mobile data apart.
+- **Every relay has a row**, the heaviest first: its address, how many events it sent and how many of them were new to
+  this device ("12,300 events, 9% new"), what was received and sent, and a thin bar for its part of all relays. A relay
+  that sends a lot and little of it new brings what others bring too.
+- A tap opens the relay: its events, how many were new, what was received and sent, how much on mobile data, what it is
+  used for, how many times it was connected, how many times that failed or was lost, and since when it is counted.
+- The numbers are of all accounts together, since accounts share relays and pictures. They stay on this device. Days
+  older than 13 months go by themselves, and "Reset" deletes everything counted, after a question. There is nothing
+  else to set.
+
+**Chosen here:**
+
+- What a relay sends and gets is counted by the size of its messages. iOS does not say what a relay's connection really
+  took, and some relays compress on the way, so the real use can be less. The page says that sizes are about right.
+  Pictures, link pages and the preview server are counted as the system measured them, videos as the player says.
+- The page opens with "This month". "Preview server" and "NIP-05 and lightning addresses" have a row once there is
+  something to say.
+- New is what the account's store did not have. An event that comes for two accounts of this device is new for both.
+- What a relay is used for is told by what it was asked and sent: one of the user's own relays, posts of and to other
+  people, profiles and lists, messages, search, a remote signer, a wallet. A signer on this device is not counted, since
+  nothing goes over a network.
+- The numbers are kept in memory and written once a minute and when the app is left. If iOS ends the app in between,
+  up to a minute is not counted, and around midnight up to a minute counts for the next day.
+- A video counts when it is left, with the network used at that moment.
+- When the last account is removed from this device, everything counted goes too.
 
 ## Tabs
 

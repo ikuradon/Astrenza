@@ -2,6 +2,7 @@ import Foundation
 import HTTPFetch
 import NostrKit
 import Pictures
+import RelayCore
 import RelayPool
 import Store
 
@@ -37,7 +38,8 @@ extension GRDBStore: PictureServerSetting {
 extension PictureUploader {
   /// The app's own, with time for a few megabytes on a slow connection.
   static let app = PictureUploader(
-    loader: PublicHTTPSLoader(userAgent: RelayPoolConfiguration(seed: 0).userAgent, timeout: 120))
+    loader: PublicHTTPSLoader(
+      userAgent: RelayPoolConfiguration(seed: 0).userAgent, timeout: 120, meter: DataUseMeter.app.of(.pictures)))
 }
 
 /// Where an account's pictures go, and who said so.

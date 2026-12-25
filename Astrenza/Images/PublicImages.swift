@@ -1,6 +1,7 @@
 import HTTPFetch
 import HomeTimeline
 import NostrKit
+import RelayCore
 import RelayPool
 import ResolverCore
 import Resolvers
@@ -11,7 +12,9 @@ import TimelineSources
 extension PublicImageLoader {
   /// The app's one image loader: one session for every image from a profile or a note (decision 0002, "Loads from
   /// untrusted URLs").
-  static let app = PublicImageLoader(loader: PublicHTTPSLoader(userAgent: RelayPoolConfiguration(seed: 0).userAgent))
+  static let app = PublicImageLoader(
+    loader: PublicHTTPSLoader(
+      userAgent: RelayPoolConfiguration(seed: 0).userAgent, meter: DataUseMeter.app.of(.pictures)))
 }
 
 extension EnvironmentValues {

@@ -32,6 +32,7 @@ final class AppModel {
   @ObservationIgnored let pictures = AccountPictures()
   /// What all this takes on the device, and what cleans it: it goes on when its page closes.
   let storage: StorageModel
+  let dataUse: DataUseModel
   var videos: VideoParts { backend.videos }
   /// One for the app: what an entry drops must be gone before the next one looks the same account up.
   @ObservationIgnored private(set) lazy var entry = EntryModel(
@@ -53,6 +54,7 @@ final class AppModel {
     self.backend = backend
     tabOrder = TabOrder(backend: backend)
     storage = StorageModel(backend: backend)
+    dataUse = DataUseModel(backend: backend)
     PostTimes.shared.use(backend)
     let listed = backend.accounts
     accounts = listed.map { AccountListEntry(account: $0) }
@@ -282,6 +284,8 @@ final class AppModel {
       return
     }
     tabs = nil
+    // It names the relays of the accounts that were here.
+    await dataUse.reset()
   }
 
   /// False when the Keychain kept its key: then nothing is deleted.

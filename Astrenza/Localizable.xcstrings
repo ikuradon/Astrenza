@@ -11017,6 +11017,338 @@
           }
         }
       }
+    },
+    "Data use" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "通信量"
+          }
+        }
+      }
+    },
+    "Period" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "期間"
+          }
+        }
+      },
+      "comment" : "Data use: the choice between today and this month, read out"
+    },
+    "Wi-Fi" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wi-Fi"
+          }
+        }
+      }
+    },
+    "Reset" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "リセット"
+          }
+        }
+      }
+    },
+    "Reset data use?" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "通信量の記録をリセットしますか？"
+          }
+        }
+      }
+    },
+    "What was counted so far is deleted from this device." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "これまでの記録をこのiPhoneから削除します。"
+          }
+        }
+      }
+    },
+    "What was counted could not be read. A reset starts anew." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "記録を読み込めませんでした。リセットすると、新しく記録を始めます。"
+          }
+        }
+      }
+    },
+    "%@ on mobile data" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "うちモバイルデータ通信 %@"
+          }
+        }
+      },
+      "comment" : "Data use, under a part's name: how much of it, as in 1.2 MB"
+    },
+    "Sizes are about right, not exact: what relays send and get is counted in full, though some of them compress it on the way." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "サイズはおおよその値です。リレーとの通信は途中で圧縮されることがありますが、圧縮前のサイズで数えています。"
+          }
+        }
+      }
+    },
+    "New is what this device did not have yet. A relay that sends a lot and little of it new brings what others bring too." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "「新しいもの」は、このiPhoneにまだなかったイベントです。件数が多く、新しいものが少ないリレーからは、ほかのリレーと同じものが届いています。"
+          }
+        }
+      }
+    },
+    "All accounts together, counted since %@. It stays on this device, and days older than 13 months are deleted." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "すべてのアカウントの合計です。%@から、このiPhoneの中だけに記録しています。13か月より前の記録は自動で削除します。"
+          }
+        }
+      },
+      "comment" : "%@ is a date"
+    },
+    "Pictures and link pages" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "画像とリンク先のページ"
+          }
+        }
+      }
+    },
+    "NIP-05 and lightning addresses" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "NIP-05とLightningのアドレス"
+          }
+        }
+      }
+    },
+    "%lld events, %@ new" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%1$lld event, %2$@ new"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld events, %@ new"
+                }
+              }
+            }
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "イベント%1$lld件、新しいもの%2$@"
+          }
+        }
+      },
+      "comment" : "Data use of a relay: how many events it sent, and how many percent of them were new"
+    },
+    "No events" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "イベントなし"
+          }
+        }
+      }
+    },
+    "%@ received, %@ sent" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "受信 %1$@、送信 %2$@"
+          }
+        }
+      },
+      "comment" : "Data use of a relay: two sizes, as in 1.2 MB"
+    },
+    "Events" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "イベント"
+          }
+        }
+      }
+    },
+    "New to this device" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "うち新しいもの"
+          }
+        }
+      },
+      "comment" : "Data use of a relay, under Events: how many of them the device did not have"
+    },
+    "dataUse.received" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Received"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "受信"
+          }
+        }
+      },
+      "comment" : "Data use of a relay: how much came",
+      "extractionState" : "extracted_with_value"
+    },
+    "dataUse.sent" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Sent"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "送信"
+          }
+        }
+      },
+      "comment" : "Data use of a relay: how much went out",
+      "extractionState" : "extracted_with_value"
+    },
+    "dataUse.opened" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Opened"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "接続した回数"
+          }
+        }
+      },
+      "comment" : "Data use of a relay, under Connections: how many times one was made",
+      "extractionState" : "extracted_with_value"
+    },
+    "Failed or lost" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "失敗または切断"
+          }
+        }
+      },
+      "comment" : "Data use of a relay, under Connections: how many times"
+    },
+    "Connections" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "接続"
+          }
+        }
+      },
+      "comment" : "Data use of a relay: a heading"
+    },
+    "What it is used for" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "使いみち"
+          }
+        }
+      }
+    },
+    "One of your relays" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "自分のリレー"
+          }
+        }
+      }
+    },
+    "Posts of and to other people" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ほかの人との投稿のやりとり"
+          }
+        }
+      }
+    },
+    "Counted since %@." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@から記録しています。"
+          }
+        }
+      },
+      "comment" : "%@ is a date"
+    },
+    "%@ (%@)" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@（%2$@）"
+          }
+        }
+      },
+      "comment" : "Data use of a relay: how many events were new, and which part of all, as in 1,107 (9%)"
     }
   },
   "version" : "1.0"
