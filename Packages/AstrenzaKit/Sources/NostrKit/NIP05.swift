@@ -52,9 +52,9 @@ public struct NIP05Address: Hashable, Sendable, CustomStringConvertible {
 /// The parts of a NIP-05 document (`/.well-known/nostr.json`) the client uses, read with the strict JSON reader
 /// (duplicate keys, trailing data and invalid UTF-8 fail the document).
 ///
-/// `names` maps names to public keys; an entry whose value is not a lowercase 64-character hex key is left out (the
-/// name then does not resolve). `relays` maps public keys to relay URLs as written (the router validates them); an
-/// entry that is not an array of strings is left out.
+/// `names` maps names, lower-cased as in an address, to public keys; an entry whose value is not a lowercase
+/// 64-character hex key is left out (the name then does not resolve). `relays` maps public keys to relay URLs as
+/// written (the router validates them); an entry that is not an array of strings is left out.
 public struct NIP05Document: Hashable, Sendable {
   public var names: [String: PublicKey] = [:]
   public var relays: [PublicKey: [String]] = [:]
@@ -81,7 +81,10 @@ public struct NIP05Document: Hashable, Sendable {
     guard let entries = node.objectValue else { throw .invalidField("nip05: names is not an object") }
     var names: [String: PublicKey] = [:]
     for (name, key) in entries {
-      if let hex = key.stringValue, let publicKey = PublicKey(hex: hex) { names[name] = publicKey }
+      guard let hex = key.stringValue, let publicKey = PublicKey(hex: hex) else { continue }
+      // Names are the same in capitals (NIP-05), and some documents have them. One written without any goes first.
+      let lowered = name.lowercased()
+      if lowered == name || names[lowered] == nil { names[lowered] = publicKey }
     }
     return names
   }

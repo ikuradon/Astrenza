@@ -37,6 +37,15 @@ struct NIP05Tests {
     #expect(document.relays[Synthetic.pubkeyB] == nil, "relays that are not an array of strings are left out")
   }
 
+  /// Names are the same in capitals: a document may write them so, and an address too.
+  @Test func aNameTheDocumentWritesWithCapitalsResolves() throws {
+    let (haru, mio) = (Synthetic.pubkeyA, Synthetic.pubkeyB)
+    let json = #"{"names":{"Haru":"\#(haru.hex)","mio":"\#(mio.hex)","MIO":"\#(haru.hex)"}}"#
+    let document = try NIP05Document(json: Array(json.utf8))
+    #expect(NIP05Address("Haru@example.com").flatMap(document.resolve)?.publicKey == haru)
+    #expect(NIP05Address("Mio@example.com").flatMap(document.resolve)?.publicKey == mio, "the plain one counts")
+  }
+
   @Test func aNameWithoutRelaysResolvesWithNone() throws {
     let document = try NIP05Document(json: Array(#"{"names":{"_":"\#(Synthetic.pubkeyB.hex)"}}"#.utf8))
     let resolved = try #require(NIP05Address("example.com").flatMap(document.resolve))

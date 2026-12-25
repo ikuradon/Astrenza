@@ -76,8 +76,8 @@ row without a post to show (someone who only replies, on "Posts") the last row w
   in every list. A tap opens the post answered.
 - The time is an age ("20s", "9m", "3h", "2d") that counts on by itself, and the date after a week. Settings, "Date
   format", show the date and the time instead, as the phone's region writes them.
-- Beside an address a small mark says whether it points to that account, or to somebody else. It never says "verified":
-  the address says nothing about who somebody is.
+- Beside an address a small mark says whether it points to that account, or to somebody else or nobody. It never says
+  "verified": the address says nothing about who somebody is. Without an answer there is no mark.
 - **The buttons stand at the same places on every post**, whoever wrote it: reply, repost, heart, zap, share and "…",
   even steps from the text's left edge to the right one. The zap's place is empty for somebody who cannot be zapped and
   on the account's own posts.
@@ -130,7 +130,8 @@ An age below five seconds is "now": clocks differ by more. It changes every seco
 minute, hour and day, and moves nothing. The date has a year only when it is not this one. The second line stays blank
 for somebody without a name and an address, whose npub is the name already. An address like `_@example.com` shows as
 `example.com`, as NIP-05 asks for. Whether an address points to its account is asked only of those on screen, and kept
-on the device: seven days when it does, one day when it does not. A server that cannot be reached changes nothing.
+on the device: seven days when it does, one day when it does not. A server that cannot be reached, or that sends more
+than 64 KB, changes nothing.
 
 "Open in browser" opens the post's page on njump.me, which shows any post to whoever has no Nostr app. The app itself
 asks that site nothing. Translate stands on a post when the phone recognises its language and it is none of those in the

@@ -205,16 +205,19 @@ struct NIP05CheckTests {
   static let other = TestSigner(label: "nip05-check-other").publicKey
   static let address = NIP05Address.valid("alice@example.com")
 
+  /// Only an answer that names somebody else or nobody warns. A document the app did not read may well name the author.
   @Test func onlyADocumentNamingTheAuthorVerifies() {
     let named = NIP05Resolution(address: Self.address, publicKey: Self.author, relays: [])
     let otherKey = NIP05Resolution(address: Self.address, publicKey: Self.other, relays: [])
     #expect(NIP05Check.verdict(for: Self.author, .success(named)) == .verified)
     #expect(NIP05Check.verdict(for: Self.author, .success(otherKey)) == .notVerified)
-    for error in [NIP05LookupError.nameNotFound, .redirectRefused, .notAPublicHost, .status(404), .invalidDocument("")]
-    {
+    for error in [NIP05LookupError.nameNotFound, .status(404), .status(410), .invalidDocument("")] {
       #expect(NIP05Check.verdict(for: Self.author, .failure(error)) == .notVerified, "\(error)")
     }
-    for error in [NIP05LookupError.network, .timedOut, .status(500), .status(403)] {
+    let unread: [NIP05LookupError] = [
+      .network, .timedOut, .status(500), .status(403), .tooLarge, .notAPublicHost, .redirectRefused, .notHTTPS,
+    ]
+    for error in unread {
       #expect(NIP05Check.verdict(for: Self.author, .failure(error)) == nil, "\(error)")
     }
   }
@@ -223,17 +226,20 @@ struct NIP05CheckTests {
 /// Answers NIP-05 lookups from a table and counts them.
 final class TableNIP05: NIP05Resolving, Sendable {
   private let table: [NIP05Address: PublicKey]
+  /// What an address that is not in the table brings.
+  private let other: NIP05LookupError
   private let count = Mutex(0)
 
-  init(_ table: [NIP05Address: PublicKey]) {
+  init(_ table: [NIP05Address: PublicKey], other: NIP05LookupError = .nameNotFound) {
     self.table = table
+    self.other = other
   }
 
   var lookups: Int { count.withLock { $0 } }
 
   func resolve(_ address: NIP05Address) async throws(NIP05LookupError) -> NIP05Resolution {
     count.withLock { $0 += 1 }
-    guard let key = table[address] else { throw .nameNotFound }
+    guard let key = table[address] else { throw other }
     return NIP05Resolution(address: address, publicKey: key, relays: [])
   }
 }
@@ -341,6 +347,21 @@ struct ResolversShellTests {
       let stream = await resolvers.results()
       await resolvers.send(.window(visible: [.nip05(Self.author, address: Self.address)], ahead: []))
       #expect(await Self.collect(stream, count: 1) == [.nip05(Self.author, Self.address, .verified)])
+    }
+    #expect(nip05.lookups == 1)
+  }
+
+  /// A document that is too large is so in five minutes too: a list does not load it over and over.
+  @Test func anAddressThatCannotBeJudgedIsAskedOnce() async throws {
+    let nip05 = TableNIP05([:], other: .tooLarge)
+    let seconds = Mutex<Int64>(1000)
+    let resolvers = Resolvers(
+      environment: Self.environment(
+        nip05: nip05, downloads: FakeDownloads(), now: { .seconds(seconds.withLock { $0 }) }))
+    for _ in 0..<2 {
+      await resolvers.send(.window(visible: [.nip05(Self.author, address: Self.address)], ahead: []))
+      await resolvers.jobsEnded()
+      seconds.withLock { $0 += 600 }
     }
     #expect(nip05.lookups == 1)
   }

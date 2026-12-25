@@ -6,7 +6,7 @@ import NostrKit
 public enum NIP05Verdict: Hashable, Sendable {
   /// The address's document names this author.
   case verified
-  /// The document was read and does not name this author, or the address is unusable.
+  /// The address's server names somebody else, or nobody.
   case notVerified
 }
 

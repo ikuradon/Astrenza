@@ -1733,12 +1733,14 @@ each a declared height change of the row ("Content-sized rows").
 - **NIP-05 address.** The address line shows the address the newest kind 0 names, with a slot of a fixed width for what
   its server says of it (the lookup of "Loads from untrusted URLs": redirects refused, the host rule, 64 KiB): a mark
   that it points to this author, or one that it does not (the document answered without this key, or not as JSON, or is
-  not there: 404 and 410). Only the rows on screen ask, never the prefetch: each question tells a stranger's server that
-  somebody reads this author now. Answers are kept in memory for the app's run, and with the link pages in the account's
-  file (`HomeLinkMemory`): seven days when the address names the author, one day when it does not, at most 2,000. A
-  timeline starts with the kept ones, so a relaunch shows the marks at once; one that is due is asked for again while
-  its row is on screen, and the old mark stays until the answer. A network failure, a timeout or any other status
-  records nothing, takes no mark away and is retried after 5 minutes.
+  not there: 404 and 410). Capitals make no difference, in the document's names either. Only the rows on screen ask,
+  never the prefetch: each question tells a stranger's server that somebody reads this author now. Answers are kept in
+  memory for the app's run, and with the link pages in the account's file (`HomeLinkMemory`): seven days when the
+  address names the author, one day when it does not, at most 2,000. A timeline starts with the kept ones, so a relaunch
+  shows the marks at once; one that is due is asked for again while its row is on screen, and the old mark stays until
+  the answer. A network failure, a timeout or any other status records nothing, takes no mark away and is retried after
+  5 minutes. A document that is too large, a redirect and a host that is not public record nothing either, since the
+  document may well name the author; that list does not ask again.
 - **Picture cache (`ImageCache`).** Avatars, custom emoji, media and link preview pictures. Memory: decoded thumbnails
   (each use's box at 3x: avatar 240 px, emoji 160, a single media box 1,320, a cell of a grid of two to four 880
   (the tallest cell, the left of three, is two thirds of the box's width), a link card's picture 1,320, the card's
