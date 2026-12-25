@@ -139,7 +139,9 @@ final class SearchUITests: XCTestCase {
     attach(app, "tabs-default")
     let handles = app.cells.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Reorder'"))
     XCTAssertEqual(handles.count, 5)
-    handles.element(boundBy: 4).press(forDuration: 0.6, thenDragTo: handles.element(boundBy: 0))
+    // The rows make room a little after the finger: let go of at once, it lands on the way.
+    handles.element(boundBy: 4).press(
+      forDuration: 0.6, thenDragTo: handles.element(boundBy: 0), withVelocity: .slow, thenHoldForDuration: 1)
     XCTAssertTrue(app.buttons["tabs.restore"].wait(for: \.isEnabled, toEqual: true, timeout: 5))
     XCTAssertTrue(app.navigationBars["Tabs"].exists, "the list closed when the order changed")
     attach(app, "tabs-reordered")
