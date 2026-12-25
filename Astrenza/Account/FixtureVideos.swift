@@ -1,94 +1,23 @@
 #if DEBUG
   import AVFoundation
-  import CoreGraphics
+  import Foundation
   import NostrKit
 
-  /// Videos for the fixture account and the tests, without network: a clip of twenty seconds, made on the device when it
-  /// is first asked for, and a file the system has no decoder for.
+  /// Videos for the fixture account and the tests, without network: a clip of twenty seconds and a file the system has no
+  /// decoder for.
   enum FixtureVideos {
-    static let length = 20
-    private static let clip = Task { await makeClip() }
+    private static let clip = file("clip.mp4", FixtureClip.data)
+    /// The first bytes of a WebM file.
+    private static let unplayable = file("clip.webm", Data([0x1A, 0x45, 0xDF, 0xA3]))
 
     static let parts = VideoParts(
-      asset: { AVURLAsset(url: $0.pathExtension == "mp4" ? await clip.value : unplayable()) },
+      asset: { AVURLAsset(url: $0.pathExtension == "mp4" ? clip : unplayable) },
       sound: VideoParts.app.sound)
 
-    private static func file(_ name: String) -> URL { .temporaryDirectory.appending(path: "fixture-\(name)") }
-
-    /// The first bytes of a WebM file.
-    private static func unplayable() -> URL {
-      let url = file("clip.webm")
-      try? Data([0x1A, 0x45, 0xDF, 0xA3]).write(to: url)
+    private static func file(_ name: String, _ data: Data) -> URL {
+      let url = URL.temporaryDirectory.appending(path: "fixture-\(name)")
+      try? data.write(to: url, options: .atomic)
       return url
-    }
-
-    private static let (width, height, rate) = (640, 360, 10)
-    private static let samples = 44_100 / rate
-
-    /// A sun that crosses the sky, and silence.
-    private static func makeClip() async -> URL {
-      let url = file("clip.mp4")
-      try? FileManager.default.removeItem(at: url)
-      guard let writer = try? AVAssetWriter(outputURL: url, fileType: .mp4) else { return url }
-      let frames = AVAssetWriterInput(
-        mediaType: .video,
-        outputSettings: [
-          AVVideoCodecKey: AVVideoCodecType.h264, AVVideoWidthKey: width, AVVideoHeightKey: height,
-        ])
-      let sound = AVAssetWriterInput(
-        mediaType: .audio,
-        outputSettings: [AVFormatIDKey: kAudioFormatMPEG4AAC, AVSampleRateKey: 44_100, AVNumberOfChannelsKey: 1])
-      let pictures = writer.inputPixelBufferReceiver(for: frames, pixelBufferAttributes: nil)
-      let track = writer.inputReceiver(for: sound)
-      do {
-        try writer.start()
-        writer.startSession(atSourceTime: .zero)
-        for number in 0..<(length * rate) {
-          guard let frame = frame(number) else { break }
-          let time = CMTime(value: CMTimeValue(number), timescale: CMTimeScale(rate))
-          try await pictures.append(CVReadOnlyPixelBuffer(unsafeBuffer: frame), with: time)
-          try await track.append(CMReadySampleBuffer(unsafeBuffer: try silence(at: time)))
-        }
-      } catch { return url }
-      pictures.finish()
-      track.finish()
-      await writer.finishWriting()
-      return url
-    }
-
-    private static func frame(_ number: Int) -> CVPixelBuffer? {
-      var buffer: CVPixelBuffer?
-      CVPixelBufferCreate(nil, width, height, kCVPixelFormatType_32BGRA, nil, &buffer)
-      guard let buffer else { return nil }
-      CVPixelBufferLockBaseAddress(buffer, [])
-      defer { CVPixelBufferUnlockBaseAddress(buffer, []) }
-      guard
-        let context = CGContext(
-          data: CVPixelBufferGetBaseAddress(buffer), width: width, height: height, bitsPerComponent: 8,
-          bytesPerRow: CVPixelBufferGetBytesPerRow(buffer), space: CGColorSpaceCreateDeviceRGB(),
-          bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue)
-      else { return nil }
-      context.setFillColor(CGColor(srgbRed: 0.45, green: 0.7, blue: 0.95, alpha: 1))
-      context.fill(CGRect(x: 0, y: 0, width: width, height: height))
-      context.setFillColor(CGColor(srgbRed: 1, green: 0.85, blue: 0.3, alpha: 1))
-      let across = CGFloat(width * number / (length * rate))
-      context.fillEllipse(in: CGRect(x: across - 30, y: 220, width: 60, height: 60))
-      context.setFillColor(CGColor(srgbRed: 0.2, green: 0.5, blue: 0.3, alpha: 1))
-      context.fill(CGRect(x: 0, y: 0, width: width, height: 110))
-      return buffer
-    }
-
-    private static func silence(at time: CMTime) throws -> CMSampleBuffer {
-      let format = try CMAudioFormatDescription(
-        audioStreamBasicDescription: AudioStreamBasicDescription(
-          mSampleRate: 44_100, mFormatID: kAudioFormatLinearPCM,
-          mFormatFlags: kAudioFormatFlagIsSignedInteger | kAudioFormatFlagIsPacked, mBytesPerPacket: 2,
-          mFramesPerPacket: 1, mBytesPerFrame: 2, mChannelsPerFrame: 1, mBitsPerChannel: 16, mReserved: 0))
-      let block = try CMBlockBuffer(length: samples * 2, flags: .assureMemoryNow)
-      try block.fillDataBytes(with: 0)
-      return try CMSampleBuffer(
-        dataBuffer: block, formatDescription: format, numSamples: samples, presentationTimeStamp: time,
-        packetDescriptions: [])
     }
   }
 

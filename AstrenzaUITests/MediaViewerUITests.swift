@@ -1,7 +1,7 @@
 import XCTest
 
 /// Videos and pictures full screen (docs/spec.md, "A post in a list") on the synthetic account whose newest posts have a
-/// clip made on the device (`FixtureVideos`). No network.
+/// clip (`FixtureVideos`). No network.
 final class MediaViewerUITests: XCTestCase {
   override func setUp() {
     continueAfterFailure = false
