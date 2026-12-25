@@ -110,8 +110,8 @@ empty place of a quote card the quoted post's.
 The two lines of a reply have their place from the start and one height whatever they say. A post answered that the
 device lacks is looked for by its id, as a quoted one is, and its line says meanwhile that it loads, or why it cannot be
 shown. Of a post without words it says what it is ("Picture"), of one with a content warning only that, and a muted
-person's shows neither the words nor the name. A repost shows the lines of the reply it reposts. In a quote card they
-are not there.
+person's shows neither the words nor the name, also while the post is looked for. A repost shows the lines of the reply
+it reposts. In a quote card they are not there.
 
 The text a planet is drawn from is the public key in hexadecimal digits, in lower case: stellarid takes any text and
 says nothing about keys. The avatar is the middle of its picture, the planet and a rim of the sky around it, since moons

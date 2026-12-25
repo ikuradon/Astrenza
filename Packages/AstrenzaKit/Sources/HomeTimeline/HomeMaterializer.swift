@@ -118,6 +118,8 @@ public struct HomeMaterializer: Sendable {
   public var alwaysShown: EventID?
   /// The notes judged muted, as last judged.
   var mutedNotes: Set<EventID> = []
+  /// The muted people (`mute(_:)`): a reply names whom it answers before that post is stored to be judged.
+  var mutedPeople: Set<PublicKey> = []
   /// The posts read and left out for a mute.
   public internal(set) var hidden: [EventID: HomeHiddenPost] = [:]
   var profiles: [PublicKey: (order: HomeOrder, profile: HomeProfile)] = [:]

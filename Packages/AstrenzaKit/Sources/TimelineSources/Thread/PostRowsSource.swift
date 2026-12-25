@@ -35,6 +35,7 @@ public class PostRowsSource {
   /// Forgets every post. A row the next list shows as well may never leave the screen, so what is on it stays noted.
   func startOver() {
     var fresh = HomeMaterializer(authors: nil, rowCap: .max)
+    _ = fresh.mute(mutes.people)
     prepare(&fresh)
     if let links { _ = fresh.apply(links.known) }
     materializer = fresh
@@ -53,7 +54,10 @@ public class PostRowsSource {
   public func post(_ id: EventID) -> HomePost? { materializer.post(id) }
 
   /// The mutes changed: the caller reads or judges again, and that dims what shows.
-  public func setMutes(_ rules: MuteRules) { mutes = rules }
+  public func setMutes(_ rules: MuteRules) {
+    mutes = rules
+    if !materializer.mute(rules.people).isEmpty { windowChanged() }
+  }
 
   /// What the rules now are asked about: every note that shows.
   public var muteRequest: HomeMuteRequest {

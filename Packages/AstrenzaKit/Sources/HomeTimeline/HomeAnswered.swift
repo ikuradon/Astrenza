@@ -10,6 +10,8 @@ public struct HomeAnswered: Hashable, Sendable {
   let claimed: PublicKey?
   /// The stored profile of the `author`.
   public var profile: HomeProfile?
+  /// Who wrote it, stored or claimed, is somebody muted. The post itself is judged only once it is stored.
+  var isByMuted = false
 
   init(card: HomeCardNote, claimed: PublicKey?) { (self.card, self.claimed) = (card, claimed) }
 
@@ -23,8 +25,18 @@ public struct HomeAnswered: Hashable, Sendable {
 
   public var id: EventID { card.id }
 
-  /// Who wrote it: as stored, else as claimed. Nobody while it is muted.
-  public var author: PublicKey? { card.state == .muted ? nil : card.note?.author ?? claimed }
+  /// Who wrote it: as stored, else as claimed. Nobody while it or they are muted.
+  public var author: PublicKey? { card.state == .muted || isByMuted ? nil : writer }
+
+  private var writer: PublicKey? { card.note?.author ?? claimed }
+
+  /// The same with what is known of who wrote it: their profile, unless they are one of the `muted`.
+  func known(_ profiles: (PublicKey) -> HomeProfile?, muted: Set<PublicKey>) -> HomeAnswered {
+    var answered = self
+    answered.isByMuted = writer.map(muted.contains) == true
+    answered.profile = answered.author.flatMap(profiles)
+    return answered
+  }
 
   /// Their name on one line, once their profile is stored and has one.
   public var name: String? { (profile?.mentionName).flatMap { $0.isEmpty ? nil : $0 } }
@@ -111,9 +123,8 @@ extension HomeMaterializer {
     if let note = targets[answered.id] { return answering(post, with: note) }
     var post = post
     post.answered?.card.state = cardEnds[answered.id] ?? .loading
-    post.answered?.profile = answered.author.flatMap { profiles[$0]?.profile }
     waitingCards[answered.id, default: []].insert(row)
-    return post
+    return namingWhom(post)
   }
 
   /// The reply with its line showing the stored `note`, or that it is muted.
@@ -123,14 +134,35 @@ extension HomeMaterializer {
     let withheld = !note.isDeleted && id != alwaysShown && mutedNotes.contains(id)
     post.answered?.card.state = withheld ? .muted : .note(note)
     post.answered?.card.post = withheld || note.isDeleted ? nil : targetPosts[id].map { withKnownProfiles($0).asLine }
-    post.answered?.profile = withheld ? nil : profiles[note.author]?.profile
-    return post
+    return namingWhom(post)
   }
 
   /// The reply with its line under the verdicts now: its height is the same whatever it says, so it changes at once.
   func withMutedAnswer(_ post: HomePost) -> HomePost {
-    guard let answered = post.answered, let note = targets[answered.id] else { return post }
+    guard let answered = post.answered else { return post }
     let isMuted = answered.id != alwaysShown && mutedNotes.contains(answered.id)
-    return isMuted == (answered.card.state == .muted) ? post : answering(post, with: note)
+    guard let note = targets[answered.id], isMuted != (answered.card.state == .muted) else { return namingWhom(post) }
+    return answering(post, with: note)
+  }
+
+  /// The reply with the name its line says, or none.
+  private func namingWhom(_ post: HomePost) -> HomePost {
+    var post = post
+    let muted = post.answered?.id == alwaysShown ? [] : mutedPeople
+    post.answered = post.answered?.known({ profiles[$0]?.profile }, muted: muted)
+    return post
+  }
+
+  /// The muted people from now on. Returns the posts whose reply line changed, in any order.
+  public mutating func mute(_ people: Set<PublicKey>) -> [EventID] {
+    guard people != mutedPeople else { return [] }
+    mutedPeople = people
+    var changed: [EventID] = []
+    for id in posts.keys where !removed.contains(id) {
+      guard var post = posts[id], post.updatingShown({ $0 = withMutedAnswer($0) }) else { continue }
+      posts[id] = post
+      changed.append(id)
+    }
+    return changed
   }
 }
