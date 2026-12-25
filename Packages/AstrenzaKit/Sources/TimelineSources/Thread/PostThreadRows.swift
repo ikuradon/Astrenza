@@ -10,7 +10,7 @@ import TimelineRows
 ///
 /// The detail opens with its post at the top edge, which holds it there until the user moves the list. From then on the
 /// post stays where it is while it begins in the upper half of the screen, whatever arrives above or below it; else the
-/// row at the top edge stays, as in Home.
+/// row at the top edge stays, as in Home, also when the conversation gives it another place.
 @MainActor @Observable
 public final class PostThreadRows: TimelineSource {
   public let diagnosticsName = "post"
@@ -137,13 +137,13 @@ public final class PostThreadRows: TimelineSource {
     let next = current()
     let ids = next.map(\.id)
     guard !ids.isEmpty else { return }
-    let isFirst = rowIDs.isEmpty
+    let shown = rowIDs
     let batch = change(to: next, ids)
     guard !batch.insertedIDs.isEmpty || !batch.removedIDs.isEmpty || !batch.updatedIDs.isEmpty else { return }
     rowIDs = ids
     window = nil
     // Another post is the opened one once a repost is known to repost it.
-    if isFirst || (isHeld && openedID != heldID) { holdOpened() } else { keepOpened() }
+    if shown.isEmpty || (isHeld && openedID != heldID) { holdOpened() } else { keepPlace(batch, shown) }
     for (_, observer) in observers.sorted(by: { $0.key < $1.key }) { observer(batch) }
   }
 
@@ -195,21 +195,29 @@ public final class PostThreadRows: TimelineSource {
     (pendingRestore, pendingRestoreHolds) = (readingAnchor, false)
   }
 
-  /// The batch about to apply leaves the post where it is on the screen. The list alone would keep the row at its top
-  /// edge: a parent that shows there and grows would push the post down. With the reactions at the top edge the first
-  /// reply is what is read, and they would push it down.
-  private func keepOpened() {
-    guard !isHeld, pendingRestore == nil, let openedID, let screens = growthHold?.screens(to: openedID) else { return }
+  /// The batch about to apply leaves what is read where it is on the screen. `shown`: the rows until now, by which it is
+  /// told what that is and where.
+  private func keepPlace(_ batch: TimelineApplyBatch, _ shown: [TimelineRowID]) {
+    guard !isHeld, pendingRestore == nil, let kept = rowToKeep(batch, shown),
+      let offset = rowPlacement?.rulerOffset(of: kept)
+    else { return }
+    (pendingRestore, pendingRestoreHolds) = (TimelineAnchor(rowID: kept, offset: offset), false)
+  }
+
+  /// The list keeps the row at its top edge by itself, which moves what is read in three cases. A parent that shows
+  /// there and grows would push the opened post down. With the reactions there the first reply is what is read, and they
+  /// would push it down. A reply gets another place when the post it answers arrives and has its place elsewhere: the
+  /// list takes its row for removed, and would keep the next one.
+  private func rowToKeep(_ batch: TimelineApplyBatch, _ shown: [TimelineRowID]) -> TimelineRowID? {
+    let stays = Set(batch.rowIDs)
     let top = readingAnchor?.rowID
-    let isPassed = top == Self.reactionsID || top == Self.repliesID
-    let kept =
-      isPassed ? rowIDs.drop { $0 != Self.repliesID }.dropFirst() : (0...0.5).contains(screens + 1) ? [openedID] : []
-    for id in kept {
-      // A reply that comes in with this batch has no place yet.
-      guard let offset = rowPlacement?.rulerOffset(of: id) else { continue }
-      (pendingRestore, pendingRestoreHolds) = (TimelineAnchor(rowID: id, offset: offset), false)
-      return
+    if top == Self.reactionsID || top == Self.repliesID {
+      return shown.drop { $0 != Self.repliesID }.dropFirst().first { stays.contains($0) && $0 != Self.endID }
     }
+    if let openedID, let screens = growthHold?.screens(to: openedID), (0...0.5).contains(screens + 1) {
+      return openedID
+    }
+    return top.flatMap { batch.removedIDs.contains($0) && stays.contains($0) ? $0 : nil }
   }
 
   public func didRestore() { pendingRestore = nil }

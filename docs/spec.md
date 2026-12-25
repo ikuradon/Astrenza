@@ -164,7 +164,8 @@ server sends it on to is not checked as for a picture; the app sends no cookies 
 **Chosen here:** the screen opens with the opened post at the top edge and its parents above it, reachable by scrolling
 up. "Replying to" on the opened post goes up to its parent. The post stays at the top edge until the reader moves the
 list, then where they left it, as long as it begins in the upper half of the screen. Further down, or out of sight, the
-row at the top edge stays, as in Home. While the list runs on after a flick, nothing is added.
+row at the top edge stays, as in Home, also when the post it answers arrives and gives it another place. While the list
+runs on after a flick, nothing is added.
 
 What a reply answers is what its tags say: the marked ones, else the last one. A quote of a post is not a reply to it,
 also when an older client tagged it like one. Replies are indented up to four levels, deeper ones no further: there a

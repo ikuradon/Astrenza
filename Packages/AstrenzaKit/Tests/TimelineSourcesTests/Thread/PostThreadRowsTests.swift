@@ -15,10 +15,11 @@ struct PostThreadRowsTests {
   private static let alice = TestSigner(label: "rows-alice")
   private static let bob = TestSigner(label: "rows-bob")
 
-  /// Where the list shows the opened post: `screens` below the visible area, and points below its top.
+  /// Where the list shows the opened post: `screens` below the visible area, and points below its top; and other rows.
   @MainActor final class Placement: TimelineRowPlacement {
     var offset: CGFloat?
-    func rulerOffset(of id: TimelineRowID) -> CGFloat? { offset }
+    var others: [TimelineRowID: CGFloat] = [:]
+    func rulerOffset(of id: TimelineRowID) -> CGFloat? { others[id] ?? offset }
     func shows(_ id: TimelineRowID, atRulerOffset offset: CGFloat) -> Bool { true }
   }
 
@@ -124,6 +125,26 @@ struct PostThreadRowsTests {
     #expect(Set(batch.insertedIDs) == Set(batch.removedIDs) && !batch.insertedIDs.isEmpty)
     detail.rows.tick(now: 3)
     #expect(detail.batches.count == 2, "a frame without a change sends nothing")
+  }
+
+  /// The reply at the top edge stays there when the post it answers arrives and has its place far above; with the
+  /// reactions at the top edge, the reply under them stays, wherever others come in.
+  @Test func theReplyBeingReadStaysWhenThePostItAnswersArrives() async throws {
+    let opened = note(100)
+    let others = (0..<12).map { note(200 + Int64($0), to: opened) }
+    let gone = note(150, to: opened)
+    let read = note(400, to: gone, root: opened)
+    for isRead in [true, false] {
+      let detail = try await Detail(opened, others + [read])
+      detail.moved(offset: -3_000, screens: -4)
+      detail.placement.others = [row(read): -8, row(gone): -80, row(others[0]): 40]
+      detail.rows.readingAnchor = TimelineAnchor(rowID: isRead ? row(read) : PostThreadRows.reactionsID, offset: -8)
+      try await detail.take([gone])
+      #expect(detail.rows.rowIDs.dropFirst(3).prefix(3) == [row(gone), row(read), row(others[0])])
+      let kept =
+        isRead ? TimelineAnchor(rowID: row(read), offset: -8) : TimelineAnchor(rowID: row(others[0]), offset: 40)
+      #expect(detail.rows.pendingRestore == kept && !detail.rows.pendingRestoreHolds)
+    }
   }
 
   /// Up to three parents show; from the fourth on, those above the nearest two collapse until a tap shows them.

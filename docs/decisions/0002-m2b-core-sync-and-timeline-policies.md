@@ -2420,7 +2420,9 @@ grow late (decision 0001 says what lazy rows do then).
   belongs also when that is on screen, below the opened post.
 - **The opened post is the reference.** The list opens with a restore that holds it at the top edge. After the user
   moved the list, each batch comes with a restore of the opened post at its place now while it begins in the upper half
-  of the visible area; else R6 picks the row at the ruler. The list's anchoring code is unchanged.
+  of the visible area; else R6 picks the row at the ruler. When a batch gives that row another place, it comes with a
+  restore of it at its place on the screen: to the list the row is removed, and its neighbour would be kept. The list's
+  anchoring code is unchanged.
 - **Asking the relays is a state machine,** `ConversationWalk`: it takes what the store holds and how each question
   ended, and says what to ask next. The screen carries that out. Queries end, so new replies are asked for again and
   again while the screen is open: a subscription for one screen would be a second way for posts to arrive, with its own
