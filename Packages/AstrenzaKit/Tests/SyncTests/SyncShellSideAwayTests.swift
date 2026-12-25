@@ -61,6 +61,14 @@ struct SyncShellSideAwayTests {
     #expect(state.gaps.isEmpty, "\(state.gaps)")
   }
 
+  /// One read relay wants to know who is reading, which a read-only account cannot tell it.
+  @Test func aReadRelayThatWantsAuthOfAReadOnlyAccountIsNamedWithTheReason() async throws {
+    let bed = try World.make(reads: [Fix.own, Fix.relayC], configure: [Fix.relayC: SyncShellAuthTests.wantsAuth])
+    await bed.discoverAndStart()
+    _ = await reopen(bed)
+    #expect(await bed.side.leftOut == [Fix.relayC: .noSigner])
+  }
+
   /// What a relay that was read before missed while it was away is marked once it is back, and not before.
   @Test func aReadRelayMakesItsMarkerOnceItIsBack() async throws {
     let bed = try World.make(reads: [Fix.own, Fix.relayC], configure: [Fix.relayC: { $0.silentCap = 4 }])

@@ -1603,6 +1603,50 @@
         }
       }
     },
+    "AUTH needs a key or a signer" : {
+      "comment" : "Diagnostics, why a hashtag is not read from a relay",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "AUTHに秘密鍵か署名アプリが必要"
+          }
+        }
+      }
+    },
+    "AUTH not allowed" : {
+      "comment" : "Diagnostics, why a hashtag is not read from a relay: the user said no",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "AUTHを許可していない"
+          }
+        }
+      }
+    },
+    "AUTH refused" : {
+      "comment" : "Diagnostics, why a hashtag is not read from a relay",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "リレーがAUTHを拒否"
+          }
+        }
+      }
+    },
+    "AUTH refused: %@" : {
+      "comment" : "Diagnostics, why a hashtag is not read from a relay, with the relay's own words",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "リレーがAUTHを拒否: %@"
+          }
+        }
+      }
+    },
     "Authors without a usable route" : {
       "localizations" : {
         "ja" : {
@@ -4073,6 +4117,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "未接続"
+          }
+        }
+      }
+    },
+    "no subscription left beside Home’s" : {
+      "comment" : "Diagnostics, why a hashtag is not read from a relay: it allows few at a time, and Home has them",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ホームの受信で上限に達している"
           }
         }
       }

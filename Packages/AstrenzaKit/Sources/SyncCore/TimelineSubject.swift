@@ -26,8 +26,28 @@ public enum LeftOutReason: Hashable, Sendable {
   case unrouted(UnroutedReason)
   case notConnected
   case waitsForAuth
-  /// It cannot serve the account, in the words the relay or the connection gave.
+  /// It wants AUTH, and the account has nothing to sign with.
+  case noSigner
+  /// It wants AUTH, and the user does not allow it there.
+  case authNotAllowed
+  /// Home holds every subscription the relay gives.
+  case noRoom
+  /// It did not take the account's AUTH, in its own words, which may be none.
   case refused(String)
+
+  /// What the machine is told of a relay without a subscription to spare.
+  public static let noRoomWords = "no subscription left beside Home's"
+
+  /// The machine keeps why a relay cannot serve the account as words. The app's own become a case, which a screen says
+  /// in the user's language; only a relay's are shown as they are.
+  init(cannotServe words: String) {
+    switch words {
+    case AuthMachine.withoutSigner: self = .noSigner
+    case AuthMachine.declined, AuthMachine.notPermitted, AuthMachine.noLongerPermitted: self = .authNotAllowed
+    case Self.noRoomWords: self = .noRoom
+    default: self = .refused(String(words.trimmingPrefix(AuthMachine.refusedByRelay)))
+    }
+  }
 }
 
 /// Lets the sync machine, which plans by author, read a hashtag: each relay gets a made-up author of its own, read from
@@ -70,7 +90,7 @@ public struct HashtagMask: Hashable, Sendable {
       uniqueKeysWithValues: left.map { relay in
         if read.contains(relay) { return (relay, Self.notReached(machine.statuses[relay])) }
         let reason = names[relay].flatMap { machine.plan.unrouted[$0] } ?? .outsideBudget
-        return (relay, machine.cannotServe[relay].map { .refused($0) } ?? .unrouted(reason))
+        return (relay, machine.cannotServe[relay].map(LeftOutReason.init(cannotServe:)) ?? .unrouted(reason))
       })
   }
 

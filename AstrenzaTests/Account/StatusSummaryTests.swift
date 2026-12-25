@@ -89,6 +89,9 @@ struct StatusSummaryTests {
     // One it should read and does not reach is counted once.
     state.leftOut[RelayURL("wss://relay.example.com")] = .unrouted(.unreachable)
     #expect(DiagnosticsSummary(state).reach == "Read from 1 of 3 read relays")
+    #expect(DiagnosticsSummary.describe(.noSigner) == "AUTH needs a key or a signer")
+    #expect(
+      DiagnosticsSummary.describe(.refused("restricted: members only")) == "AUTH refused: restricted: members only")
   }
 
   @Test func withoutAPlanDiagnosticsAreEmpty() {

@@ -167,7 +167,11 @@ struct DiagnosticsSummary: Equatable {
     case .unrouted(let reason): describe(reason)
     case .notConnected: String(localized: "not connected yet")
     case .waitsForAuth: String(localized: "waits for AUTH")
-    case .refused(let words): words
+    case .noSigner: String(localized: "AUTH needs a key or a signer")
+    case .authNotAllowed: String(localized: "AUTH not allowed")
+    case .noRoom: String(localized: "no subscription left beside Home’s")
+    case .refused(let words) where words.isEmpty: String(localized: "AUTH refused")
+    case .refused(let words): String(localized: "AUTH refused: \(words)")
     }
   }
 

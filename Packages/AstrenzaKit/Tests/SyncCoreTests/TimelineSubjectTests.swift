@@ -50,6 +50,18 @@ struct TimelineSubjectTests {
     }
   }
 
+  /// Why a relay cannot serve the account: the relay's words are shown as it wrote them, the app's own as a reason that
+  /// each language has words for.
+  @Test(arguments: [
+    (AuthMachine.refusedByRelay + "restricted: members only", LeftOutReason.refused("restricted: members only")),
+    (AuthMachine.declined, .authNotAllowed),
+  ])
+  func aRelayThatCannotServeSaysWhy(words: String, reason: LeftOutReason) {
+    var run = HashtagRun([Fix.relayA, Fix.relayB])
+    run.send(.routeCannotServe(Fix.relayB, reason: words))
+    #expect(run.mask.leftOut(of: [Fix.relayA, Fix.relayB], by: run.machine) == [Fix.relayB: reason])
+  }
+
   /// Relays and the store see the hashtag alone, and a post the store did not take is claimed under neither name.
   @Test func aHashtagIsAskedForAndClaimedAsItself() throws {
     let posts = (0..<2).map {
