@@ -47,11 +47,12 @@ app shows as it is, and Home says the same in the place of the posts.
   another app. The wait also ends when Home has no posts, cannot read them or first looks for people, when another screen
   is opened and when the app leaves the screen, so none of these stays out.
 - The cover of a start shows the planet after 0.8 seconds, for at least 0.3, and the words after 1.5. When Home's posts
-  are there it waits 0.3 seconds at most for the account's picture and the numbers on the tabs, asks nobody for them, and
-  fades in 0.2. These times are a first guess and stand in one place (`LaunchCover.Times`). It goes at once when there is
-  something else to see: the sign-in, a question, a problem, another page than Home, or the look for whom the account
-  follows, which says itself what it waits for. That the phone is offline is said once the posts are there. A switch to
-  another account has no cover; Home says "Opening your posts" there when it takes longer.
+  are there it waits 0.3 seconds at most for the account's own likes and reposts on them, its picture and the numbers on
+  the tabs, asks nobody for them, and fades in 0.2. These times are a first guess and stand in one place
+  (`LaunchCover.Times`). It goes at once when there is something else to see: the sign-in, a question, a problem,
+  another page than Home, or the look for whom the account follows, which says itself what it waits for. That the phone
+  is offline is said once the posts are there. A switch to another account has no cover; Home says "Opening your posts"
+  there when it takes longer.
 - An account's first launch has no place to come back to: it opens at the newest post and follows until the user
   scrolls.
 - At the top everything counts as read, also posts the user skipped on the way (as after the pill's tap).

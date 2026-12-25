@@ -14,7 +14,7 @@ struct LaunchCover: Equatable {
     static let longest = Duration.seconds(3)
     /// How long the planet stays at least once it came, or it would only flash.
     static let planetStays = Duration.milliseconds(300)
-    /// How long Home's posts wait at most for the account's picture and the numbers on the tabs.
+    /// How long Home's posts wait at most for the account's own likes and picture and the numbers on the tabs.
     static let settling = Duration.milliseconds(300)
     /// How long it takes to fade, in seconds.
     static let fade = 0.2
@@ -97,13 +97,13 @@ extension AccountTabsModel {
 }
 
 extension AppModel {
-  /// The account's picture and the numbers on the tabs are there.
+  /// The account's picture and the numbers on the tabs are there, and the posts' buttons say what it did.
   fileprivate func isSettled(around tabs: AccountTabsModel) -> Bool {
     let account = tabs.session.account
     let picture = accounts.first { $0.account == account }?.picture
     let hasPicture = picture.map { pictures.loaded[$0] != nil } ?? (pictures.planets[account] != nil)
     let (mentions, messages) = (tabs.mentions, tabs.messages)
-    return hasPicture && (mentions.source != nil || mentions.problem != nil)
+    return hasPicture && tabs.session.ownActivity.isRead && (mentions.source != nil || mentions.problem != nil)
       && (messages.isLoaded || messages.problem != nil || !tabs.session.writer.canWrite)
   }
 }

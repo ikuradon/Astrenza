@@ -57,6 +57,36 @@ struct LaunchCoverTests {
     #expect(cover.look == .gone, "it came back")
   }
 
+  /// The hearts and repost marks of the first posts would change colour before the user's eyes.
+  @Test func itWaitsForTheAccountsOwnLikes() async throws {
+    let (backend, store) = (FakeBackend(), RecordingStore([]))
+    backend.timelineStore = store
+    backend.currentAccount = FixtureData.account
+    let app = AppModel(backend: backend)
+    let tabs = try #require(app.tabs)
+    let isOfOwnLikes: @Sendable (Filter) -> Bool = {
+      $0.authors == [FixtureData.account] && $0.kinds?.contains(7) == true
+    }
+    store.setHolding(where: isOfOwnLikes)
+    defer { store.setHolding(false) }
+    await app.launch()
+    let sync = try #require(backend.lastSync)
+    await sync.setAuthors([FixtureData.key(7)])
+    await sync.finishDiscovery()
+    await eventually { tabs.session.homeStarts == 1 }
+    await app.refreshAccounts()
+    let runs = [Task { await tabs.runHome() }, Task { await tabs.runMentions() }]
+    defer { for run in runs { run.cancel() } }
+    tabs.session.homeFirst.end()
+    await eventually {
+      tabs.mentions.source != nil && app.pictures.planets[FixtureData.account] != nil
+        && store.reads.contains { isOfOwnLikes($0.filter) }
+    }
+    #expect(LaunchCover.Under(app) == .opened(isSettled: false))
+    store.setHolding(false)
+    await eventually { LaunchCover.Under(app) == .opened(isSettled: true) }
+  }
+
   /// What a launch meets that the cover may not hide.
   enum Wanted: CaseIterable {
     case signIn, problem, relayQuestion, discovery, peopleLookedFor, page, otherTab, settings
