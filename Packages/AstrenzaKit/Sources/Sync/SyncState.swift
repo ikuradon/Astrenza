@@ -1,6 +1,7 @@
 import NostrKit
 import RelayCore
 import RelayPool
+import StoreCore
 import SyncCore
 
 /// What the sync shows the app (M2b-5c builds the entry, settings and relay diagnostics screens on it): discovery
@@ -49,6 +50,9 @@ public struct SyncState: Hashable, Sendable {
   public var fillingGap = false
   /// What the account wrote that is still on its way, by event id (`Sync.publish`): an event not listed here is done.
   public var outbox: [EventID: OutboxItem] = [:]
+  /// What came of the account's posts and of what it broadcast, in earlier runs too: the newest `Delivery.limit`. One
+  /// that is in `outbox` again is told there.
+  public var deliveries: [EventID: Delivery] = [:]
   /// A hashtag's timeline (`TimelineSync.states()`): the account's read relays it is not read from now, and why.
   public var leftOut: [RelayURL: LeftOutReason] = [:]
 

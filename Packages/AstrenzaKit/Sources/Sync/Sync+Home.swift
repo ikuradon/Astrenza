@@ -266,6 +266,8 @@ extension Sync {
       await noteRequestFinished(id, outcome: outcome)
     } else if outboxWork.lists.asks(id) {
       await listRequestFinished(id)
+    } else if outboxWork.checks.open[id] != nil {
+      await checkFinished(id, isAnswered: outcome.allEOSE)
     } else if id.isDiscovery {
       discoveryFetches[id] = nil
       wantSlots()
@@ -286,7 +288,9 @@ extension Sync {
     await outboxReceived(events)
     guard !id.isDiscovery else { return await feedDiscovery(.events(id, events)) }
     // A profile or note lookup's events are in the store already, unless their write failed; no machine reads them.
-    guard !ProfileLookups.isLookup(id), !NoteLookups.isLookup(id), !outboxWork.lists.asks(id) else {
+    guard !ProfileLookups.isLookup(id), !NoteLookups.isLookup(id), !outboxWork.lists.asks(id), !PostChecks.asks(id)
+    else {
+      outboxWork.checks.received(events, for: id)
       if NoteLookups.isLookup(id) { noteEventsReceived(events, id: id) }
       return updateRelay(relay) { $0.events += events.count }
     }

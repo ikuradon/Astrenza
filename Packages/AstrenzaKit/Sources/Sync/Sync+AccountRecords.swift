@@ -148,7 +148,7 @@ extension Sync {
   /// for may be gone, which is why the list was changed. One whose relays are still looked up gets them there.
   func moveOutbox() async {
     let waiting = outbox.entries.values.filter {
-      $0.status == .waiting && $0.isPlanned && $0.event.kind != RelayLists.relayListKind
+      $0.status == .waiting && $0.isPlanned && !$0.isBroadcast && $0.event.kind != RelayLists.relayListKind
     }
     for entry in waiting.sorted(by: { $0.id < $1.id }) {
       await feedOutbox(.planned(entry.id, plannedRelays(of: entry)))

@@ -482,6 +482,18 @@ How an event the account wrote gets to the relays (spec, "Writing", W6). `Publis
   and one whose send was cut off. A kind 5 for an entry no relay may hold is not sent: both are dropped. For one a relay may hold, the entry ends,
   and the kind 5 goes to the relays that may hold it as well as to its own. Discard removes an event no relay took. The
   timelines hear of an event dropped here by a kind 5 that is neither stored nor sent.
+- **What came of it stays** (spec, "How a post went out"). A done entry of a kind 1 or of a broadcast turns into a
+  `Delivery`, each relay with its answer, in one write (`OutboxStore.keep`, table `delivery`, schema v5): the newest 500
+  of each account. Other kinds leave nothing. `SyncState.deliveries` has them for the app. A kind 5 also goes to every
+  relay a delivery says may hold what it deletes, beyond the limit of 20.
+- **A broadcast** (`Sync.broadcast`) is an entry of a stored event with `isBroadcast`: its relays are the picked ones and
+  nobody plans others. Its event is not the outbox's, so Discard never removes it, and it ends without a relay that took
+  it as well. The relays get the stored JSON byte for byte. `Broadcast.allows` refuses messages, ephemeral events and what
+  others marked as protected (NIP-70), before the store is written. The author's own kind 5 ends it. AUTH is as for any
+  send: no relay is answered because of a broadcast.
+- **A check** (`Sync.check`) is one REQ by id to one relay, over the outbox's sockets, with a deadline of 10 seconds. It
+  reads, so `ReadRule` decides: a relay it leaves out is not asked. An event found repairs the entry or the delivery. One
+  not found changes nothing, since a relay may hide what it holds from a reader without AUTH.
 - **An account that is not shown** sends through a sync of its own that runs nothing else (`Sync.sendOutbox`, the app's
   `OutboxSender`): no discovery, no home plan, only the event's relays and the index relays for missing lists. It ends
   when nothing is left that it could send; events no relay took do not keep it. Nobody can be asked there, so

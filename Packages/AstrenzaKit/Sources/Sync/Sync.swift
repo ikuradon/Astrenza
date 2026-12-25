@@ -78,6 +78,8 @@ public actor Sync {
     case outbox
     /// The time limit of a lookup of relay lists for the outbox.
     case listLookup(Int)
+    /// The time limit of the question whether a relay has a post.
+    case postCheck(RequestID)
   }
 
   public let account: PublicKey

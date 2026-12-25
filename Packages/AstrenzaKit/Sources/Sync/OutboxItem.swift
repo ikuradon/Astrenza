@@ -16,6 +16,12 @@ public enum PublishError: Error, Hashable, Sendable {
   case storeFailed(String)
   /// The sync has stopped.
   case stopped
+  /// `Sync.broadcast`: the post is not on this device.
+  case notHere
+  /// A message, or a post of somebody else's that only they may hand to a relay (`Broadcast.allows`).
+  case notForBroadcast
+  /// None of the relays can be sent anything.
+  case noRelay
 }
 
 /// What the app shows of an event that is still on its way.
@@ -29,8 +35,17 @@ public struct OutboxItem: Hashable, Sendable {
   public let reason: String?
   /// A relay may hold it, although none said so: only a deletion request takes it back.
   public let mayBeHeld: Bool
+  /// Each of its relays, and how far that is.
+  public let relays: [OutboxRelay]
+  /// It was out before, and goes to further relays (`Sync.broadcast`).
+  public let isBroadcast: Bool
+  /// It is being sent now (`OutboxEntry.isUnderWay`).
+  public let isUnderWay: Bool
 
   public init(_ entry: OutboxEntry) {
+    relays = entry.relays
+    isBroadcast = entry.isBroadcast
+    isUnderWay = entry.isUnderWay
     kind = entry.event.kind
     createdAt = entry.event.createdAt
     status = entry.status

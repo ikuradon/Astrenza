@@ -42,7 +42,7 @@ private struct OutboxDriver {
       case .scheduleTimer(let at): timer = at
       case .cancelTimer: timer = nil
       case .save(let entry): saved[entry.id] = entry
-      case .remove(let id): saved[id] = nil
+      case .finished(let entry): saved[entry.id] = nil
       default: break
       }
     }
@@ -214,6 +214,34 @@ struct OutboxMachineTests {
     #expect(driver.feed(.planned(event.id, [Driver.relayA, Driver.relayB])) == [Driver.relayB])
     driver.answer(Driver.relayB, event, true)
     #expect(driver.machine.entries.isEmpty)
+  }
+
+  /// It is out already, so a broadcast no relay takes is over, not "not sent"; what the account wrote stays for the user.
+  @Test func aBroadcastNoRelayTookIsDone() {
+    var driver = Driver()
+    let broadcast = OutboxEntry(
+      event: event, createdAt: driver.unixTime, relays: [OutboxRelay(relay: Driver.relayA)], isPlanned: true,
+      isBroadcast: true)
+    driver.feed(.added(broadcast))
+    driver.answer(Driver.relayA, event, false, "blocked: no")
+    #expect(driver.machine.entries.isEmpty && driver.saved.isEmpty)
+  }
+
+  /// A post one relay took and the other refused, and a third is picked: the first is not sent it again.
+  @Test func moreRelaysJoinWhatIsStillHere() {
+    var driver = Driver()
+    driver.feed(.added(driver.entry(event)))
+    driver.answer(Driver.relayB, event, false, "error: disk")
+    #expect(driver.machine.entries[event.id]?.isUnderWay == true)
+    let relayC: RelayURL = "wss://out-c.example.com"
+    #expect(driver.feed(.broadcast(event.id, [Driver.relayB, relayC])) == [Driver.relayB, relayC], "another try now")
+    driver.answer(Driver.relayA, event, true)
+    #expect(driver.feed(.broadcast(event.id, [Driver.relayA])).isEmpty)
+    driver.answer(Driver.relayB, event, false, "error: disk")
+    #expect(driver.machine.entries[event.id]?.isUnderWay == true)
+    driver.answer(relayC, event, true)
+    #expect(driver.machine.entries[event.id]?.isUnderWay == false, "the last one is tried for days")
+    #expect(driver.status(event) == .sent)
   }
 
   @Test func aDroppedEntryIsTakenBackFromThePool() {

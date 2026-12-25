@@ -11,7 +11,8 @@ import StoreCore
 ///   no answer in `answerLimit`, no connection) is an attempt: the next one waits, from `firstWait` doubling up to
 ///   `longestWait`.
 /// - A relay not done `lifetime` after the entry was written is given up. An entry a relay took leaves the outbox once
-///   none of its relays waits; one no relay took fails, and stays until the user tries again or discards it.
+///   none of its relays waits; one no relay took fails, and stays until the user tries again or discards it. A broadcast
+///   leaves in both cases.
 /// - Offline or in the background nothing is sent, and what was on its way is taken back without counting an attempt.
 ///   Back online, entries no relay took are tried at once. A send without a socket waits for one and costs no attempt
 ///   either.
@@ -139,6 +140,10 @@ extension OutboxMachine {
     case .planned(let id, let relays): planned(id, relays)
     case .online(let value): went(online: value, &commands)
     case .retry(let id): retry(id, unixTime: unixTime)
+    case .broadcast(let id, let relays):
+      guard var entry = entries[id] else { return }
+      entry.add(relays, at: unixTime)
+      change(entry)
     case .dropped(let ids): for id in ids { drop(id, &commands) }
     default: timer = nil
     }
@@ -350,10 +355,9 @@ extension OutboxMachine {
     for id in changed.sorted() {
       if let entry = entries[id] { commands.append(.save(entry)) }
     }
-    for entry in entries.values.sorted(by: { $0.id < $1.id })
-    where entry.status == .sent && entry.isPlanned && !entry.relays.contains(where: { $0.progress == .waiting }) {
+    for entry in entries.values.filter(\.isDone).sorted(by: { $0.id < $1.id }) {
       entries[entry.id] = nil
-      commands.append(.remove(entry.id))
+      commands.append(.finished(entry))
     }
   }
 

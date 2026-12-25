@@ -15,6 +15,8 @@ struct OutboxWork {
     case wrap(VerifiedEvent, call: Int)
     case retry(EventID, call: Int)
     case discard(EventID, call: Int)
+    case broadcast(EventID, [RelayURL], call: Int)
+    case check(RequestID)
     case sendAll(call: Int)
     case input(OutboxMachine.Input)
   }
@@ -34,6 +36,7 @@ struct OutboxWork {
   var listsFor: [Int: EventID] = [:]
   /// The relays a relay list of the account is still to be sent to, as the pool was told (`updateOwnRelays`).
   var listGoesTo: Set<RelayURL> = []
+  var checks = PostChecks()
 }
 
 // What the account wrote (decision 0002, "Outbox"): `PublishPlanner` picks the relays and `OutboxMachine` decides what
@@ -88,6 +91,7 @@ extension Sync {
   func wakeOutboxCalls() {
     for call in outboxWork.calls.keys.sorted() where call != outboxWork.running { answer(call, .failure(.stopped)) }
     outboxWork.listsFor = [:]
+    for request in outboxWork.checks.open.keys { endCheck(request, isAnswered: false) }
   }
 
   func perform(_ work: OutboxWork.Item) async {
@@ -100,12 +104,14 @@ extension Sync {
       await feedOutbox(.retry(id))
     case .discard(let id, let call):
       await restoreOutbox()
-      if let entry = outbox.entries[id], entry.status != .sent {
+      if let entry = outbox.entries[id], entry.status != .sent, !entry.isBroadcast {
         // A store that fails keeps the entry: it is still listed, and can be discarded again.
         try? await discard([entry], deletion: localDeletion(of: entry.event))
         if let record = AccountRecord(rawValue: entry.event.kind) { await recordChanged(record) }
       }
       answer(call)
+    case .broadcast(let id, let relays, let call): await broadcast(id, to: relays, call: call)
+    case .check(let request): await startCheck(request)
     case .sendAll(let call):
       outboxWork.isUnattended = true
       outboxWork.senders.append(call)
@@ -138,8 +144,9 @@ extension Sync {
     let event = verified.event
     guard outbox.entries[event.id] == nil else { return nil }
     let named = event.kind == 5 ? entries(namedBy: event) : []
-    let unheld = named.filter { outbox.holders(of: $0.id).isEmpty }
-    let held = named.filter { !outbox.holders(of: $0.id).isEmpty }
+    // A broadcast was out before: relays this outbox knows nothing of hold it.
+    let held = named.filter { $0.isBroadcast || !outbox.holders(of: $0.id).isEmpty }
+    let unheld = named.filter { !held.contains($0) }
     do {
       if Self.names(event, only: Set(unheld.map(\.id))) {
         try await discard(unheld, deletion: event)
@@ -167,7 +174,7 @@ extension Sync {
     let own = event.kind == RelayLists.relayListKind ? [event] : lists
     guard !PublishPlanner.writeRelays(of: account, lists: own).isEmpty else { throw PublishError.noWriteRelays }
     let isPlanned = peopleWithoutList(event, lists: lists).isEmpty
-    let holders = held.flatMap { outbox.holders(of: $0.id) }
+    let holders = held.flatMap { outbox.holders(of: $0.id) } + deliveredHolders(namedBy: event)
     let relays = PublishPlanner.relays(
       for: event, lists: lists, keeping: holders, reachingPeople: isPlanned, indexes: indexRelays,
       takesHints: readRule.mode == .outbox)
@@ -187,11 +194,12 @@ extension Sync {
         .allSatisfy { $0.value.flatMap(EventID.init(hex:)).map(ids.contains) ?? false }
   }
 
-  /// The account deleted these with another client: nothing more of them is sent. The request itself is that client's to
+  /// Their author deleted these with another client: nothing more of them is sent. The request itself is that client's to
   /// send, and one that names another request changes nothing.
   func outboxReceived(_ events: [Event]) async {
-    let gone = events.filter { $0.kind == 5 && $0.pubkey == account }.flatMap(entries(namedBy:))
-      .filter { $0.event.kind != 5 }.map(\.id)
+    let gone = events.filter { $0.kind == 5 }.flatMap { deletion in
+      entries(namedBy: deletion).filter { $0.event.kind != 5 && $0.event.pubkey == deletion.pubkey }
+    }.map(\.id)
     guard !gone.isEmpty else { return }
     for id in gone { try? await writer.removeOutbox(id) }
     await feedOutbox(.dropped(gone))
@@ -218,6 +226,8 @@ extension Sync {
   func restoreOutbox() async {
     guard !outboxWork.isRestored, !stopped, let stored = try? store.outbox(account: account) else { return }
     outboxWork.isRestored = true
+    let delivered = (try? store.deliveries(account: account)) ?? []
+    state.deliveries = Dictionary(delivered.map { ($0.id, $0) }) { first, _ in first }
     // Without a snapshot nobody told the pool yet, and the account's own relays would be refused their AUTH.
     await updateOwnRelays(moving: stored)
     if !stored.isEmpty { await feedOutbox(.restored(stored)) }
@@ -252,7 +262,7 @@ extension Sync {
     // A state that could not be written is an older one after a relaunch: a relay is asked again, and answers that it
     // has the event.
     case .save(let entry): try? await writer.saveOutbox(entry)
-    case .remove(let id): try? await writer.removeOutbox(id)
+    case .finished(let entry): await finished(entry)
     case .scheduleTimer(let at): timers.schedule(.outbox, at: at)
     case .cancelTimer: timers.cancel(.outbox)
     }
@@ -289,7 +299,9 @@ extension Sync {
   }
 
   /// The relays the outbox sends to or asks for relay lists: their sessions stay open meanwhile.
-  var outboxRelays: Set<RelayURL> { outbox.busyRelays.union(outboxWork.lists.relays) }
+  var outboxRelays: Set<RelayURL> {
+    outbox.busyRelays.union(outboxWork.lists.relays).union(outboxWork.checks.open.values.map(\.relay))
+  }
 
   /// The relay's open session, whoever opened it, else a new one as a query opens it: within the socket cap, and closed
   /// once nothing uses it. Only a few at once, so that queries find a socket; a relay waiting for the user's answer does
@@ -307,6 +319,7 @@ extension Sync {
 
   /// The shell closed the relay's session: the sends there go out again on another one, and a socket is free.
   func outboxSessionClosed(_ relay: RelayURL) {
+    for (request, check) in outboxWork.checks.open where check.relay == relay { endCheck(request, isAnswered: false) }
     guard outbox.busyRelays.contains(relay) || outbox.waitsForSocket else { return }
     inbox.append(.outbox(.input(.sessionClosed(relay))))
   }

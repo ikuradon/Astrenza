@@ -36,6 +36,7 @@ public enum PublishPlanner {
   /// an old one for the newest. A relay list goes to the write relays it names and to those of the list before it,
   /// where others would go on reading the old one: each list has the limit for itself. `takesHints`: a person without a
   /// list is reached on the relays the `p` tags name; not in "My relays only", which takes nobody's word for a relay.
+  /// A deletion goes to all of `keeping`, however many: the post would stay on the others.
   public static func relays(
     for event: Event, lists: [Event], keeping: [RelayURL] = [], reachingPeople: Bool = true, indexes: [RelayURL] = [],
     takesHints: Bool = true
@@ -47,7 +48,8 @@ public enum PublishPlanner {
     }
     // The index relays beside the limit: a long list of write relays must not leave them out.
     let indexes = AccountRecord(rawValue: event.kind) == nil ? [] : indexes
-    var chosen = Array(RouteDiscovery.unique(own + indexes + keeping).prefix(relayLimit + indexes.count))
+    let limit = event.kind == 5 ? own.count + keeping.count : relayLimit + indexes.count
+    var chosen = Array(RouteDiscovery.unique(own + indexes + keeping).prefix(limit))
     guard reachingPeople else { return chosen }
     let newest = RouteDiscovery.newest(lists, kind: RelayLists.relayListKind)
     let candidates = people(of: event).map { person in

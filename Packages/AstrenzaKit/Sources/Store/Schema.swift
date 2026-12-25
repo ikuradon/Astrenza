@@ -9,6 +9,7 @@ enum Schema {
     migrator.registerMigration("v2", migrate: v2)
     migrator.registerMigration("v3", migrate: v3)
     migrator.registerMigration("v4", migrate: v4)
+    migrator.registerMigration("v5", migrate: v5)
     return migrator
   }
 
@@ -16,6 +17,7 @@ enum Schema {
   static let tables = [
     "event", "event_tag", "event_seen", "deletion_target", "filter_shape", "coverage", "read_marker",
     "timeline_anchor", "learned_limit", "account_settings", "outbox", "message", "message_outgoing",
+    "delivery",
   ]
 
   /// Internal for the rollback test, which opens a v2 store with a migrator that knows only v1 (an older build).
@@ -161,6 +163,22 @@ enum Schema {
           id TEXT NOT NULL PRIMARY KEY,
           sealed BLOB NOT NULL
         );
+        """)
+  }
+
+  /// v5 adds what came of the posts that were sent, and sending a post on that is out already (decision 0004: not a data
+  /// migration). `delivery` has one row per event the outbox is done with, `relays` as in the outbox; it keeps the newest
+  /// `Delivery.limit`. `broadcast` is 1 for an entry that is lost to nobody when no relay takes it.
+  private static func v5(_ db: Database) throws {
+    try db.execute(
+      sql: """
+        CREATE TABLE delivery (
+          event_id TEXT NOT NULL PRIMARY KEY,
+          account TEXT NOT NULL,
+          ended_at INTEGER NOT NULL,
+          relays BLOB NOT NULL
+        );
+        ALTER TABLE outbox ADD COLUMN broadcast INTEGER NOT NULL DEFAULT 0;
         """)
   }
 
