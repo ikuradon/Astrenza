@@ -159,7 +159,9 @@ final class JapaneseUITests: XCTestCase {
     field.typeText("walk")
     XCTAssertTrue(app.staticTexts["このiPhone内"].waitForExistence(timeout: 5))
     try check(app, at: "search-found", look)
-    field.typeText("\n")
+    // The keyboard's own key, as a person taps it: a typed return leaves iOS 27's Kana keyboard standing over the tabs.
+    let key = app.keyboards.buttons["Search"]
+    if key.waitForExistence(timeout: 5) { key.tap() } else { field.typeText("\n") }
     // Below what this phone holds, which at a large text is a screen away.
     let answered = app.descendants(matching: .any)["search.answered"].firstMatch
     for _ in 0..<10 where !answered.waitForExistence(timeout: 1) { app.swipeUp(velocity: .slow) }

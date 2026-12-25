@@ -214,6 +214,8 @@ The testing rule, verbatim:
   for the rest of the run; a sheet sinks and rises with it. Tap only once the sheet rests. A test of what is above the
   keyboard shows nothing while it is away: look at that with `AutomaticMinimizationEnabled` false in the simulator's
   `com.apple.keyboard.preferences`, which keeps it on the screen.
+  With the Kana keyboard a typed return that ends a field leaves the keyboard standing without a field, over the tabs;
+  a tap on the keyboard's own key does not. Which keyboard a simulator shows is left over from earlier runs.
 - A regression test must fail on the code before the fix. The simulation and the checkers keep mutants (uncompensated,
   per-frame hold, stale anchor, ...) that must fail; a new rule gets one.
 
