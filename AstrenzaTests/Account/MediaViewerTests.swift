@@ -128,6 +128,22 @@ struct MediaViewerTests {
     viewer.close()
   }
 
+  /// The player is still on its way to where the first drag ended when the second one is over.
+  @Test func aVideoMovedTwiceInARowStandsWhereTheSecondDragLeftIt() async throws {
+    let open = try await Open(Self.media("a.mp4"), Asked())
+    let (viewer, playback, player) = (open.viewer, open.playback, open.player)
+    await eventually { playback.length != nil }
+    playback.pause()
+    for steps in [[3], [8, 12.4]] {
+      playback.beginMove()
+      for step in steps { playback.move(to: step) }
+      playback.endMove()
+    }
+    await eventually { abs(player.currentTime().seconds - 12.4) < 0.01 }
+    #expect(player.rate == 0)
+    viewer.close()
+  }
+
   @Test func theVideoWaitsWhereItIsWhileTheAppIsInTheBackground() async throws {
     let asked = Asked()
     let open = try await Open(Self.media("a.mp4"), asked)

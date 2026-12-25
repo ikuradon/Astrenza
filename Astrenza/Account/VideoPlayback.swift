@@ -47,8 +47,8 @@ final class VideoPlayback {
   /// False for a file with sound alone: there is no frame to wait for.
   @ObservationIgnored private var hasFrames = true
   @ObservationIgnored private var playsAfterMove = false
-  /// The player went near the finger's time, not to it.
-  @ObservationIgnored private var isNear = false
+  /// The player was not told to go exactly to the finger's time: only near it, or not yet.
+  @ObservationIgnored private var isAstray = false
   /// Moves the player has not made yet: until then it still says the time before.
   @ObservationIgnored private var seeks = 0
   /// The player came to the end, and was not moved since.
@@ -117,6 +117,7 @@ final class VideoPlayback {
   func move(to seconds: Double) {
     time = min(max(seconds, 0), length ?? 0)
     hasEnded = false
+    isAstray = true
     if !isMoving || seeks == 0 { seek() }
   }
 
@@ -125,7 +126,7 @@ final class VideoPlayback {
   private func seek() {
     guard let player else { return }
     let goal = time
-    isNear = isMoving
+    isAstray = isMoving
     let tolerance = isMoving ? CMTime(value: 1, timescale: 4) : .zero
     seeks += 1
     player.seek(
@@ -143,7 +144,7 @@ final class VideoPlayback {
   func endMove() {
     guard isMoving else { return }
     isMoving = false
-    if isNear { seek() }
+    if isAstray { seek() }
     if playsAfterMove, !isAtEnd { play() }
   }
 
