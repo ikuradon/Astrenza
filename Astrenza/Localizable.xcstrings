@@ -374,11 +374,12 @@
       }
     },
     "%@ wants to know who is reading" : {
+      "comment" : "A relay's name. It asks who the user is; the buttons are \"Allow\" and \"Don't allow\"",
       "localizations" : {
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@が、閲覧中のアカウントの確認を求めています"
+            "value" : "%@が、このアカウントでのログインを求めています"
           }
         }
       }
@@ -1037,12 +1038,12 @@
         }
       }
     },
-    "A search goes to the relays you send it to." : {
+    "A search on relays goes to those the search screen names." : {
       "localizations" : {
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "リレーでの検索は、自分で選んだリレーに送ります。"
+            "value" : "リレーでの検索は、検索画面に表示されるリレーに送ります。"
           }
         }
       }
@@ -5363,6 +5364,24 @@
         }
       }
     },
+    "profile.edit" : {
+      "comment" : "On the own profile, beside the name, which gets the room this button leaves",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Edit profile"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "編集"
+          }
+        }
+      }
+    },
     "profiles of the follows" : {
       "comment" : "A step of the discovery, used inside \"Running: …\", \"Reading …\"",
       "localizations" : {
@@ -6596,7 +6615,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "閲覧中のアカウントをリレーに伝えます"
+            "value" : "自分のアカウントをリレーに知らせます"
           }
         }
       }
@@ -6765,7 +6784,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "コメントが%lld文字長すぎます。"
+            "value" : "コメントが長すぎます。あと%lld文字減らしてください。"
           }
         }
       }

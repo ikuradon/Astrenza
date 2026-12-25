@@ -200,9 +200,14 @@ private struct ProfileHeaderButton: View {
 
   var body: some View {
     if let writer, writer.account == person {
-      Button("Edit profile") { writer.editProfile() }
-        .buttonStyle(ProfileButtonStyle(isProminent: false))
-        .accessibilityIdentifier("profile.edit")
+      Button(
+        String(
+          localized: "profile.edit", defaultValue: "Edit profile",
+          comment: "On the own profile, beside the name, which gets the room this button leaves")
+      ) { writer.editProfile() }
+      .buttonStyle(ProfileButtonStyle(isProminent: false))
+      .accessibilityLabel("Edit profile")
+      .accessibilityIdentifier("profile.edit")
     } else {
       ProfileFollowButton(person: person)
     }

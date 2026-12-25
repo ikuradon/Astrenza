@@ -79,6 +79,7 @@ what a good Japanese iPhone app would say there. If a sentence sounds translated
 | private key, public key, Keychain | 秘密鍵, 公開鍵, キーチェーン | nsec, npub as they are |
 | read-only account | 閲覧専用のアカウント | |
 | sign in | ログイン | |
+| who is reading (a relay asks, AUTH) | このアカウントでのログイン | not 閲覧中のアカウント, which is the one being looked at |
 | account | アカウント | |
 | connect, disconnect | 接続, 接続を解除 | a signer, a wallet, a preview server: 「〜との接続を解除」 |
 | connecting, connected | 接続中…, 接続済み | 「接続中」 alone says either |

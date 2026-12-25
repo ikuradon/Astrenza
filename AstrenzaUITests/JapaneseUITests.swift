@@ -63,12 +63,18 @@ final class JapaneseUITests: XCTestCase {
   }
 
   @MainActor
-  private func walk(_ look: Look) throws {
+  private func launch(_ fixture: String, _ look: Look) -> XCUIApplication {
     XCUIDevice.shared.appearance = look.appearance
     let app = XCUIApplication.inJapanese()
-    app.launchArguments += ["-AstrenzaAccountFixture", "account-writer-messages"]
+    app.launchArguments += ["-AstrenzaAccountFixture", fixture]
     if let size = look.size { app.launchArguments += ["-UIPreferredContentSizeCategoryName", size] }
     app.launch()
+    return app
+  }
+
+  @MainActor
+  private func walk(_ look: Look) throws {
+    let app = launch("account-writer-messages", look)
     XCTAssertTrue(app.cells.firstMatch.waitForExistence(timeout: 10))
     try home(app, look)
     try tabs(app, look)
@@ -241,5 +247,21 @@ final class JapaneseUITests: XCTestCase {
     guard element.elementType != .keyboard else { return [] }
     let own = [element.label, element.value as? String, element.placeholderValue].compactMap(\.self)
     return own + element.children.flatMap(texts(of:))
+  }
+}
+
+/// What a relay asks over Home. The answer is kept, so the question has to be understood.
+extension JapaneseUITests {
+  @MainActor
+  func testARelaysQuestionSpeaksJapanese() throws {
+    for look in [
+      Look(name: "default"), Look(name: "large", appearance: .dark, size: "UICTContentSizeCategoryAccessibilityL"),
+    ] {
+      let app = launch("account-writer-question", look)
+      let question = app.descendants(matching: .any)["home.relayQuestion"]
+      XCTAssertTrue(question.waitForExistence(timeout: 10))
+      XCTAssertEqual(question.label, "relay.example.comが、このアカウントでのログインを求めています")
+      try check(app, at: "relay-question", look)
+    }
   }
 }

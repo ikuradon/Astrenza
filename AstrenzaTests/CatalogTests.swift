@@ -26,6 +26,14 @@ struct CatalogTests {
     }
   }
 
+  /// Words docs/localisation.md rules out. 「閲覧中のアカウント」 reads as somebody else's, the one being looked at: the
+  /// question whether a relay may learn who the user is would be answered wrongly.
+  @Test(arguments: ["閲覧中のアカウント", "あなた", "貼り付け", "この電話", "このデバイス", "申し訳", "サーバー", "ユーザー", "！"])
+  func noJapaneseHasAWordTheGuideRulesOut(_ word: String) throws {
+    let found = try Self.entries(of: "Localizable").filter { $0.japanese.contains { $0.contains(word) } }
+    #expect(found.map(\.key) == [])
+  }
+
   /// `String(localized:)` of the package reads the app's catalog, and a key that is missing there stays English
   /// without a word.
   @Test func theTextsOfThePackageAreInTheCatalog() throws {

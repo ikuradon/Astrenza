@@ -187,7 +187,7 @@ behind "N more pinned" follows the profile and has no pull of its own.
   or cannot be read there:
   - An account's own relay list has to be found once. While a device knows none, or one that names no relay to read
     from, it asks the bootstrap relays for it, and for nothing else.
-  - A search goes to the relays the user sends it to.
+  - A search on relays goes to those the search screen names, once the user asks for it.
   - Messages come from the relays the account named for them.
   - A signer and a wallet are met on theirs, the relays their address names. A connection to a signer that is made here,
     with the code it scans, meets on the first two bootstrap relays that are no index relays.

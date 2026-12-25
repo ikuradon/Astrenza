@@ -52,7 +52,7 @@ struct ReadModeSection: View {
       While this device does not know which relays you read from, the bootstrap relays are asked for your relay \
       list, and for nothing else.
       """)
-    Text("A search goes to the relays you send it to.")
+    Text("A search on relays goes to those the search screen names.")
     Text("Messages come from your message relays. A remote signer and a wallet are met on theirs.")
     Text(
       """
