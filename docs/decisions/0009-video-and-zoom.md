@@ -41,10 +41,11 @@ another place in its conversation, and the picture goes back to where the post i
 `scripts/tests/test_gesture_sources.py` allows the recognizers in these two files, and the scroll view of a long
 description in its own. The list is not in their view, so they cannot hold its pan back.
 
-The composer shows the pictures of a draft in the same viewer, over its sheet. There the sheet's own drag waits for the
-app's pan as the pages' does, or it would take the sheet along with the picture. These pictures are at no address yet, so
-the viewer's item brings them itself, decoded: under a made-up name in the memory of the lists' pictures they would drive
-out those, or be gone when the viewer looks for them.
+The composer shows the pictures of a draft in the same viewer, over its sheet. There the sheet's own pan and the
+picture's scroll view wait for the app's pan as the pages do, or the sheet would go with the finger and the picture stay:
+in a sheet a scroll view's pan begins although there is nothing to scroll, so that the sheet can be drawn by its content.
+These pictures are at no address yet, so the viewer's item brings them itself, decoded: under a made-up name in the
+memory of the lists' pictures they would drive out those, or be gone when the viewer looks for them.
 
 A tap on the status bar goes past the viewer: UIKit looks for a scroll view to take to its top without regard to what
 covers it, and found the list. So while the viewer is open no scroll view in the window has `scrollsToTop`

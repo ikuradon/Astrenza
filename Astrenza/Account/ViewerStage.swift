@@ -298,11 +298,12 @@ extension ViewerStageView: UIGestureRecognizerDelegate {
     recognizer === drag ? page?.isEnlarged != true : playback?.phase != .failed
   }
 
-  /// Over the composer the viewer lies in a sheet, whose own drag would take the picture along with the sheet.
+  /// Over the composer the viewer lies in a sheet, and a drag would take that along: by the sheet's own pan, and by the
+  /// picture's, which begins in a sheet although it has nothing to scroll. Both wait. An enlarged picture's does not:
+  /// `drag` gets no touch then.
   func gestureRecognizer(
     _ recognizer: UIGestureRecognizer, shouldBeRequiredToFailBy other: UIGestureRecognizer
   ) -> Bool {
-    guard recognizer === drag, other is UIPanGestureRecognizer, let view = other.view else { return false }
-    return !view.isDescendant(of: self)
+    recognizer === drag && other is UIPanGestureRecognizer
   }
 }
