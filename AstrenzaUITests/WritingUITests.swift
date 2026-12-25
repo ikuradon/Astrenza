@@ -82,7 +82,9 @@ final class WritingUITests: XCTestCase {
     let text = app.descendants(matching: .any)["composer.text"]
     XCTAssertTrue(text.waitForExistence(timeout: 5))
     let shown = app.descendants(matching: .any)["composer.answered"]
-    XCTAssertTrue(shown.label.contains("Synthetic note 39:"), shown.label)
+    // The composer is there first, and reads the post meanwhile.
+    let isRead = expectation(for: NSPredicate(format: "label CONTAINS %@", "Synthetic note 39:"), evaluatedWith: shown)
+    XCTAssertEqual(XCTWaiter.wait(for: [isRead], timeout: 5), .completed, shown.label)
     XCTAssertLessThan(shown.frame.maxY, text.frame.minY)
     XCTAssertEqual(app.staticTexts["composer.answers"].label, "Replying to Example Author 5")
     text.typeText("A reply from the composer")

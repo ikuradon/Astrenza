@@ -152,7 +152,9 @@ final class PostActionsUITests: XCTestCase {
     let text = app.descendants(matching: .any)["composer.text"]
     XCTAssertTrue(text.waitForExistence(timeout: 5))
     let quoted = app.descendants(matching: .any)["composer.quoted"]
-    XCTAssertTrue(quoted.label.contains(Self.note), quoted.label)
+    // The composer is there first, and reads the post meanwhile.
+    let isRead = expectation(for: NSPredicate(format: "label CONTAINS %@", Self.note), evaluatedWith: quoted)
+    XCTAssertEqual(XCTWaiter.wait(for: [isRead], timeout: 5), .completed, quoted.label)
     XCTAssertGreaterThanOrEqual(quoted.frame.minY, text.frame.maxY)
     text.typeText("Worth reading")
     app.buttons["composer.post"].tap()
