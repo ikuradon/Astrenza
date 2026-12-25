@@ -79,13 +79,19 @@ public struct PostDraft: Hashable, Identifiable, Sendable {
   /// another one was picked with before gets a piece of the key beside it.
   public mutating func mention(_ person: PublicKey, named name: String?, shortKey: String) -> String {
     if let known = mentions.first(where: { $0.key == person }) { return known.name }
-    let words = (name ?? "").drop { "@＠".contains($0) || $0.isWhitespace }.split(whereSeparator: \.isWhitespace)
+    let words = String((name ?? "").unicodeScalars.drop(while: Self.isLeftOut)).split(whereSeparator: \.isWhitespace)
     let name = words.isEmpty ? shortKey : words.joined(separator: " ")
     let names = [name, "\(name) (\(shortKey))", "\(name) (\(person.hex))"]
     let free = names.first { name in !mentions.contains { $0.name.lowercased() == name.lowercased() } }
     let mention = Mention(name: free ?? person.hex, key: person)
     mentions.append(mention)
     return mention.name
+  }
+
+  /// What a name does not begin with after its "@": another one, white space, or what would join the "@" to one character
+  /// with itself, as an accent or the rest of an emoji does. The text would have no "@" any more.
+  private static func isLeftOut(_ scalar: Unicode.Scalar) -> Bool {
+    "@＠".unicodeScalars.contains(scalar) || scalar.properties.isWhitespace || "@\(scalar)".count == 1
   }
 
   /// Those the text names now, each once.

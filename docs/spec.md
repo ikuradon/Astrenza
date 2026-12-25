@@ -618,6 +618,7 @@ The first thing after the first release. An account opened with an npub stays re
   counts.
 - In one draft a name stays the person's it was picked for first, also after it was deleted and typed again. Another
   person of that name gets a piece of their key beside it. Readers never see that: their apps show the name they know.
+  A name loses what it begins with where the "@" could not stand before it, such as an accent without a letter.
 - The text has one colour while it is written. Colouring names would touch it at every key.
 - The number counts characters and says nothing of an end. From about 1,500 bytes before it (500 Japanese characters) it
   says how many are left, and then how many are too many. The limit is in bytes and holds the addresses of people,

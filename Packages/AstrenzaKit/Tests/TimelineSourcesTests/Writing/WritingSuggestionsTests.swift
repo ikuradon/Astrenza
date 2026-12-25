@@ -1,5 +1,6 @@
 import NostrKit
 import NostrTestSupport
+import RelayCore
 import StoreCore
 import Testing
 
@@ -39,6 +40,19 @@ struct WritingSuggestionsTests {
     #expect(try await found("nobody").isEmpty)
   }
 
+  /// Each letter ends the search for the one before, which reads many profiles: it goes on, and somebody is found before
+  /// the typing stops.
+  @Test func peopleAreFoundWhileSomebodyTypes() async throws {
+    let others = (0..<SearchFeed.step * 2).map { Self.alice.sign(createdAt: Int64(1_000 + $0), kind: 0, content: "{}") }
+    let store = TypingStore(others + [Self.hanako.sign(createdAt: 1, kind: 0, content: #"{"name":"Hanako"}"#)])
+    let suggestions = WritingSuggestions(store: store, account: Self.me.publicKey)
+    var found: [[PublicKey]?] = []
+    for typed in ["h", "ha", "han"] {
+      found.append(await Task { try? await suggestions.people(typed).map(\.id) }.value)
+    }
+    #expect(found == [nil, nil, [Self.hanako.publicKey]])
+  }
+
   @Test func hashtagsAreTheAccountsOwnTheLastFirst() async throws {
     let suggestions = Self.suggestions()
     #expect(try await suggestions.hashtags("") == ["anostr", "写真", "nostr"])
@@ -46,4 +60,19 @@ struct WritingSuggestionsTests {
     #expect(try await suggestions.hashtags("Nostr") == ["anostr"], "it is written already")
     #expect(try await suggestions.hashtags("others").isEmpty)
   }
+}
+
+/// The next letter is typed while it reads profiles, which cancels whoever reads.
+private struct TypingStore: EventStore {
+  let events: [Event]
+
+  init(_ events: [Event]) { self.events = events }
+
+  func insert(_ events: [VerifiedEvent], from relay: RelayURL?) throws -> InsertResult { InsertResult() }
+  func events(matching filter: Filter) throws -> [Event] {
+    if filter.kinds == [0] { withUnsafeCurrentTask { $0?.cancel() } }
+    return events.filter(filter.matches)
+  }
+  func event(id: EventID) throws -> Event? { events.first { $0.id == id } }
+  func relays(seen id: EventID) throws -> Set<RelayURL> { [] }
 }

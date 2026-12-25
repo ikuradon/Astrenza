@@ -65,6 +65,15 @@ struct PostDraftPeopleTests {
     #expect(draft.mentioned == [alice, bob, hanako])
   }
 
+  /// Names begin with the rest of an emoji that was cut off, or an accent: with the "@" that would be one character, and
+  /// nobody would be told.
+  @Test(arguments: ["\u{FE0F}", "\u{200D}", "\u{1F3FB}", "\u{301}", "\u{FE0F} @\u{301}"])
+  func aNameLeavesItsSignAlone(_ rest: String) {
+    var draft = PostDraft()
+    draft.text = "hi @\(draft.mention(alice, named: rest + "Sam", shortKey: "npub1")) there"
+    #expect(draft.text == "hi @Sam there" && draft.mentioned == [alice])
+  }
+
   /// A draft of today's app is a text alone, and one that cannot be read whole still gives its text.
   @Test func aDraftIsReadAsFarAsItCanBe() throws {
     func read(_ json: String) throws -> PostDraft { try JSONDecoder().decode(PostDraft.self, from: Data(json.utf8)) }
