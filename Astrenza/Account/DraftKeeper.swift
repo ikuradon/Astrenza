@@ -86,6 +86,11 @@ final class DraftKeeper {
     refused.contains { (place == nil || $0.place == place) && !$0.draft.isEmpty }
   }
 
+  /// What the drafts answer or quote that are only here: the store does not know that these posts are needed.
+  var targets: Set<EventID> {
+    Set((waiting + refused).filter { !$0.draft.isEmpty }.compactMap(\.place.post))
+  }
+
   /// Returns once nothing waits to be written.
   func written() async {
     while let writing { await writing.value }

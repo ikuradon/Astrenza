@@ -46,13 +46,7 @@ struct AccountStorage: Sendable {
   @concurrent
   func draftTargets() async -> Set<EventID> {
     guard let draftPictures else { return [] }
-    return Set(
-      DraftPictureFiles(directory: draftPictures).places().compactMap { place in
-        switch place {
-        case .reply(let post), .quote(let post): post
-        case .newPost, .another: nil
-        }
-      })
+    return Set(DraftPictureFiles(directory: draftPictures).places().compactMap(\.post))
   }
 
   /// A step of a clean-up of an account nothing runs for.

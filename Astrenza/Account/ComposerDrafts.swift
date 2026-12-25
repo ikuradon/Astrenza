@@ -66,7 +66,7 @@ final class ComposerDraftList {
 
 extension DraftPlace {
   /// The post that is answered or quoted.
-  fileprivate var post: EventID? {
+  var post: EventID? {
     switch self {
     case .newPost, .another: nil
     case .reply(let post), .quote(let post): post

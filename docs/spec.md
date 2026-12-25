@@ -1332,9 +1332,14 @@ page from its own site, and it suggests none.
   loads again.
 - The size of a part is about right, not exact: posts, lists and messages of an account share one file. Room in that
   file that the next posts fill is named when it is a megabyte or more.
-- "Other" counts the small files of an account too: the pictures of drafts, and what is remembered of link pages, picture
-  sizes, addresses and of when each profile was last asked for. The planets and landscapes the app draws itself are in
-  memory only, so they take no room here, and "Delete pictures" does not concern them.
+- "Other" counts the small files of an account too: the pictures of all its drafts, also of those that were put aside, and
+  what is remembered of link pages, picture sizes, addresses and of when each profile was last asked for. The pictures of
+  a draft go when it is posted or deleted, never with "Delete pictures", a limit or "Free up space". The planets and
+  landscapes the app draws itself are in memory only, so they take no room here, and "Delete pictures" does not concern
+  them.
+- What a draft answers or quotes stays also when the draft could not be saved, as long as the app has its text.
+- The people, hashtags and emoji the composer suggests are looked up in what is stored anyway, so they take no room but
+  that of their pictures.
 - A post's age counts from when it was written, not from when it was loaded: an old post somebody opened goes with the
   next clean-up, and is asked for again when it is opened again.
 - "How old" is told by the clock, but never by more than the newest post stored on this device allows: a clock set
@@ -1366,6 +1371,8 @@ page from its own site, and it suggests none.
 - What a relay sends and gets is counted by the size of its messages. iOS does not say what a relay's connection really
   took, and some relays compress on the way, so the real use can be less. The page says that sizes are about right.
   Pictures, link pages and the preview server are counted as the system measured them, videos as the player says.
+- The pictures of a post count with the pictures as they are uploaded, whatever the server. The composer's suggestions
+  cost only the pictures of the people and emoji in them, and the account's lists of emoji, once while the app runs.
 - The page opens with "This month". "Preview server" and "NIP-05 and lightning addresses" have a row once there is
   something to say.
 - New is what the account's store did not have. An event that comes for two accounts of this device is new for both. A

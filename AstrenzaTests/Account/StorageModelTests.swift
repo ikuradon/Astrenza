@@ -1,3 +1,4 @@
+import Compose
 import DebugTimelineWorld
 import Foundation
 import NostrCrypto
@@ -170,5 +171,16 @@ struct StorageModelTests {
     let storage = AccountStorage(store: try GRDBStore(), files: [folder], draftPictures: folder)
     #expect(await storage.draftTargets() == [answered])
     #expect(try #require(await storage.use(nil)).files >= Int64(picture.file.count))
+  }
+
+  /// On a full device a draft is only in the memory of the app, and the store does not know what it answers.
+  @Test func thePostAnUnsavedDraftAnswersStays() async throws {
+    let tabs = try #require(await launched().tabs)
+    let (answered, writer) = (note(1, daysAgo: 40).id, tabs.session.writer)
+    backend.base.texts.setRoom(0)
+    writer.saveDraft("not saved", at: .reply(to: answered))
+    await writer.drafts.written()
+    let policy = await tabs.retentionPolicy(before: Self.now, keeping: [], from: .min)
+    #expect(writer.drafts.isRefused() && policy.keptEvents.contains(answered))
   }
 }
