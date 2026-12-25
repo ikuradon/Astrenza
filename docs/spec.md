@@ -169,9 +169,10 @@ runs on after a flick, nothing is added.
 
 What a reply answers is what its tags say: the marked ones, else the last one. A quote of a post is not a reply to it,
 also when an older client tagged it like one. Replies are indented up to four levels, deeper ones no further: there a
-straight line joins an answer to the post right above it. When parents collapse, the two nearest stay. A deleted post
-keeps a place only when it is above the opened post or somebody answered it. A repost opens the post it reposts. When
-posts answer each other in a circle, each shows once.
+straight line joins an answer to the post right above it. When parents collapse, the two nearest stay, and so does
+every one that was on the screen, since the reader may be at it. One alone does not collapse. A deleted post keeps a
+place only when it is above the opened post or somebody answered it. A repost opens the post it reposts. When posts
+answer each other in a circle, each shows once.
 
 Who reacted counts once for each emoji. "+", a red heart, words, and a custom emoji whose picture cannot be loaded are
 hearts; "-" is not counted. Reactions and reposts of muted people do not count, and the list of who zapped leaves them

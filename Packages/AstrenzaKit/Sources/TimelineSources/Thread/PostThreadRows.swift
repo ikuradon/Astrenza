@@ -22,6 +22,8 @@ public final class PostThreadRows: TimelineSource {
   public var status = ConversationWalk.Status.looking
   /// The user opened the "N earlier posts".
   public private(set) var showsEarlier = false
+  /// The posts above the opened one that were on the screen. They do not collapse any more: the reader may be at them.
+  @ObservationIgnored private var seenParents: Set<TimelineRowID> = []
   /// Pull to refresh.
   @ObservationIgnored public var refreshAction: (@MainActor () async -> Void)?
   /// The row under the replies was tapped.
@@ -46,7 +48,8 @@ public final class PostThreadRows: TimelineSource {
   @ObservationIgnored public weak var growthHold: (any TimelineGrowthHold)? { didSet { showsAgain() } }
   public private(set) var isRefreshing = false
 
-  /// Parents stay in view up to this many; from one more on, those above the nearest `nearParents` collapse.
+  /// Parents stay in view up to this many; from one more on, those above the nearest `nearParents` collapse, as far as
+  /// none of them was on the screen.
   static let openParents = 3
   static let nearParents = 2
   static let earlierID = TimelineRowID("post-earlier")
@@ -74,6 +77,7 @@ public final class PostThreadRows: TimelineSource {
   func tick(now: Double) {
     currentTime = now
     _ = growthHold?.pollMomentum()
+    noteSeenParent()
     if isStale, growthHold?.holdsStructure() != true { apply() }
     feedResolvers()
   }
@@ -107,8 +111,8 @@ public final class PostThreadRows: TimelineSource {
   private func list() -> [(id: TimelineRowID, row: PostThreadRow)] {
     guard let thread = source.thread else { return [] }
     var list: [(id: TimelineRowID, row: PostThreadRow)] = []
-    let collapses = !showsEarlier && thread.parents.count > Self.openParents
-    let parents = collapses ? thread.parents.suffix(Self.nearParents) : thread.parents[...]
+    let parents = thread.parents.dropFirst(collapsedCount(of: thread.parents))
+    let collapses = parents.count < thread.parents.count
     if collapses { list.append((Self.earlierID, .earlier(count: thread.parents.count - parents.count))) }
     for (index, parent) in parents.enumerated() {
       list.append((HomeTimelineSource.rowID(parent.id), .parent(place(parent), continues: collapses || index > 0)))
@@ -125,6 +129,28 @@ public final class PostThreadRows: TimelineSource {
     }
     list.append((Self.endID, .end(status, isEmpty: isEmpty)))
     return list
+  }
+
+  /// How many of the posts above the opened one collapse: those above the nearest, and above every one that was on the
+  /// screen. One alone does not, as its row would take the room of a post to hide a post.
+  private func collapsedCount(of parents: [PostThread.Entry]) -> Int {
+    guard !showsEarlier, parents.count > Self.openParents else { return 0 }
+    let seen = parents.firstIndex { seenParents.contains(HomeTimelineSource.rowID($0.id)) } ?? parents.count
+    let count = min(seen, parents.count - Self.nearParents)
+    return count > 1 ? count : 0
+  }
+
+  /// The uppermost post above the opened one that shows now: the row below it begins under the top edge. Every frame,
+  /// as a flick may only pass it.
+  private func noteSeenParent() {
+    guard !showsEarlier, pendingRestore == nil, let rowPlacement, let openedID else { return }
+    for (id, below) in zip(rowIDs, rowIDs.dropFirst()) {
+      guard id != openedID else { return }
+      if id != Self.earlierID, let offset = rowPlacement.rulerOffset(of: below), offset > 1 {
+        seenParents.insert(id)
+        return
+      }
+    }
   }
 
   private func place(_ entry: PostThread.Entry) -> PostThreadPlace {

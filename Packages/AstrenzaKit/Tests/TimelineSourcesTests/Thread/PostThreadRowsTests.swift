@@ -159,6 +159,26 @@ struct PostThreadRowsTests {
     #expect(detail.rows.rowIDs.prefix(5) == chain.map(row)[...])
   }
 
+  /// Who scrolled up to the posts above goes on reading there while the start of the conversation arrives bit by bit:
+  /// only what was never on the screen collapses.
+  @Test func aParentThatWasOnTheScreenDoesNotCollapse() async throws {
+    var chain = [note(100)]
+    for second in 1...6 { chain.append(note(100 + Int64(second), to: chain.last, root: chain.first)) }
+    let opened = try #require(chain.last)
+    // Without the start of the conversation, which would have its place on top at once.
+    let detail = try await Detail(opened, [chain[4], chain[5]])
+    #expect(detail.rows.rowIDs.prefix(4) == chain[3...].map(row)[...])
+    // The place of the fourth is at the top edge, and its post arrives.
+    detail.moved(offset: 700, screens: 1.2)
+    detail.placement.others = [row(chain[3]): -20, row(chain[4]): 40, row(chain[5]): 300]
+    detail.rows.readingAnchor = TimelineAnchor(rowID: row(chain[3]), offset: -20)
+    try await detail.take([chain[3]])
+    #expect(detail.rows.rowIDs.prefix(5) == chain[2...].map(row)[...], "one alone does not collapse")
+    try await detail.take([chain[2]])
+    #expect(detail.rows.rowIDs.prefix(5) == [PostThreadRows.earlierID] + chain[3...].map(row))
+    #expect(detail.rows.row(PostThreadRows.earlierID)?.threadRow == .earlier(count: 2))
+  }
+
   /// "Replying to" names the person, by their stored profile when the post itself is not there.
   @Test func aReplyFarFromItsParentNamesWhomItAnswers() async throws {
     let opened = note(100)
