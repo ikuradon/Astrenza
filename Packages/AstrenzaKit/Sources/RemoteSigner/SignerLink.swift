@@ -86,11 +86,7 @@ actor SignerLink {
     }
     let output = PoolOutputForwarder()
     let pool = RelayPool(
-      configuration: configuration,
-      environment: RelayPoolEnvironment(
-        transport: environment.transport, informationFetcher: environment.informationFetcher,
-        timerHost: environment.timerHost, monotonicClock: environment.monotonicClock,
-        wallClock: environment.wallClock, output: output))
+      configuration: configuration, environment: environment.pool(.signer, on: relays, output: output))
     let (stream, steps) = AsyncStream<Step>.makeStream()
     self.steps = steps
     let forwarder = WakeForwarder<Timer>()

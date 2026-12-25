@@ -271,6 +271,11 @@ The testing rule, verbatim:
 - **Old relay lists live inside kind 3 contents.** Use them when an author has no usable kind 10002 (one whose relays
   are all unusable counts as absent): the entries with `write` true (missing flags mean read and write), URLs
   normalised and validated, malformed content ignored.
+- **URLSession does not count a WebSocket's bytes:** `countOfBytesReceived` and `countOfBytesSent` stay 0 for its tasks,
+  and the task's metrics hold the upgrade's heads only. It also offers `permessage-deflate` by itself, so a message's
+  text can be several times what the line carried. "Data use" counts the text and says "about right". For HTTP loads the
+  metrics are exact, loads that were cut short included; under a stub `URLProtocol` they are 0, so a test needs a
+  server.
 - **Index relays are never a read route** (purplepag.es, directory.yabu.me; any spelling, compared by host). They hold
   relay lists, not notes. Heavy fetching from one can get the client blocked: keep live probes small.
 - **Addresses and numbers from the network are untrusted.** Relay URLs, NIP-05 domains and image URLs pass the

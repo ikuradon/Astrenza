@@ -34,7 +34,7 @@ final class IngestPipeline: Sendable {
 
   init(
     output: any RelayPoolOutput, store: (any PoolEventStore)?, persistence: (any LearnedLimitsPersistence)?,
-    batchLimit: Int, cacheCapacity: Int
+    batchLimit: Int, cacheCapacity: Int, meter: DataUseMeter? = nil
   ) {
     let (stream, continuation) = AsyncStream.makeStream(of: Void.self, bufferingPolicy: .bufferingNewest(1))
     wakeUps = continuation
@@ -42,7 +42,7 @@ final class IngestPipeline: Sendable {
     Task {
       var worker = IngestWorker(
         output: output, store: store, persistence: persistence, batchLimit: batchLimit,
-        cache: VerificationCache(capacity: cacheCapacity))
+        cache: VerificationCache(capacity: cacheCapacity), meter: meter)
       for await _ in stream {
         while let items = shared.take() {
           await worker.process(items)
@@ -116,6 +116,7 @@ struct IngestWorker {
   let persistence: (any LearnedLimitsPersistence)?
   let batchLimit: Int
   var cache: VerificationCache
+  let meter: DataUseMeter?
 
   mutating func process(_ items: [PipelineItem]) async {
     var reports: [PoolEvent] = []
@@ -147,6 +148,11 @@ struct IngestWorker {
       let key = item.key
       switch outcome {
       case .verified(let verified), .duplicate(let verified):
+        if store == nil {
+          // Nobody keeps these: new is what no relay had sent yet.
+          let isNew = if case .verified = outcome { true } else { false }
+          count(1, new: isNew ? 1 : 0, from: key.relay)
+        }
         reports.add(verified, key: key, request: item.request)
         if perRelay.last?.relay == key.relay {
           perRelay[perRelay.count - 1].events.append(verified)
@@ -161,13 +167,21 @@ struct IngestWorker {
     if let store {
       for (relay, events) in perRelay {
         do {
-          try await store.store(events, from: relay)
+          count(events.count, new: try await store.store(events, from: relay), from: relay)
         } catch {
+          count(events.count, new: 0, from: relay)
           failures.append(.storeFailed(relay, events.map(\.id), "\(error)"))
         }
       }
     }
     return failures + reports.finish()
+  }
+
+  private func count(_ events: Int, new: Int, from relay: RelayURL) {
+    meter?.count(.relay(relay)) {
+      $0.events += Int64(events)
+      $0.newEvents += Int64(new)
+    }
   }
 }
 

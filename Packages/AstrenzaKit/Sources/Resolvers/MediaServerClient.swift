@@ -2,6 +2,7 @@ import AstrenzaCore
 import Foundation
 import HTTPFetch
 import MediaServerCore
+import RelayCore
 import ResolverCore
 import Synchronization
 
@@ -25,8 +26,9 @@ public struct MediaServerEnvironment: Sendable {
 
   /// Over a loader of its own, which follows no redirect here. The server answers within 6 seconds, so silence is known
   /// after 8; a slow line may take longer for what comes then.
-  public static func live(userAgent: String) -> MediaServerEnvironment {
-    let loader = PublicHTTPSLoader(userAgent: userAgent, timeout: 8, bodyTimeout: 20)
+  public static func live(userAgent: String, meter: DataUseMeter? = nil) -> MediaServerEnvironment {
+    let loader = PublicHTTPSLoader(
+      userAgent: userAgent, timeout: 8, bodyTimeout: 20, meter: meter?.of(.previewServer))
     return MediaServerEnvironment(
       ask: { request, maximumSize throws(HTTPSLoadError) in
         try await loader.ask(

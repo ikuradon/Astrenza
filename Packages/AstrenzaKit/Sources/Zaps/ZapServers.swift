@@ -1,6 +1,7 @@
 import Foundation
 import HTTPFetch
 import NostrKit
+import RelayCore
 import RelayPool
 import ZapCore
 
@@ -20,8 +21,8 @@ public struct ZapServers: Sendable {
   private let loader: PublicHTTPSLoader
 
   /// Longer than the loader's usual time: a server asks its own wallet for the invoice.
-  public init(userAgent: String = RelayPoolConfiguration(seed: 0).userAgent) {
-    self.init(loader: PublicHTTPSLoader(userAgent: userAgent, timeout: 20))
+  public init(userAgent: String = RelayPoolConfiguration(seed: 0).userAgent, meter: DataUseMeter? = nil) {
+    self.init(loader: PublicHTTPSLoader(userAgent: userAgent, timeout: 20, meter: meter?.of(.addresses)))
   }
 
   package init(loader: PublicHTTPSLoader) {

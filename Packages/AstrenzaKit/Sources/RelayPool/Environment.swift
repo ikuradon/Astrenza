@@ -20,14 +20,18 @@ public struct URLSessionInformationFetcher: RelayInformationFetcher {
   public static let maximumSize = 256 * 1024
 
   private let loader: PublicHTTPSLoader
+  private let meter: DataUseMeter?
 
-  public init(userAgent: String, timeout: TimeInterval = PublicHTTPSLoader.defaultTimeout) {
-    self.init(loader: PublicHTTPSLoader(userAgent: userAgent, timeout: timeout))
+  public init(
+    userAgent: String, timeout: TimeInterval = PublicHTTPSLoader.defaultTimeout, meter: DataUseMeter? = nil
+  ) {
+    self.init(loader: PublicHTTPSLoader(userAgent: userAgent, timeout: timeout), meter: meter)
   }
 
   /// Tests pass a loader on a stub URL protocol and resolver.
-  package init(loader: PublicHTTPSLoader) {
+  package init(loader: PublicHTTPSLoader, meter: DataUseMeter? = nil) {
     self.loader = loader
+    self.meter = meter
   }
 
   /// The HTTPS URL of a `wss` relay's document; nil for a `ws` relay, whose document is not fetched (NIP-11 is a hint,
@@ -43,6 +47,8 @@ public struct URLSessionInformationFetcher: RelayInformationFetcher {
   public func fetch(_ relay: RelayURL) async throws -> RelayInformationDocument {
     guard let url = Self.documentURL(relay) else { throw FetchError.notARelayURL }
     let resource = try await loader.load(url, accept: "application/nostr+json", maximumSize: Self.maximumSize)
+    // With the relay's messages, and by its text as they are.
+    meter?.count(.relay(relay)) { $0.down += Int64(resource.body.count) }
     return try RelayInformationDocument(json: [UInt8](resource.body))
   }
 }
@@ -52,6 +58,8 @@ public struct NetworkPathStatus: Hashable, Sendable {
   public var available: Bool
   /// Interface types in use (for example "wifi", "cellular"); a change while available means sockets may be dead.
   public var interfaces: [String]
+  /// Mobile data, as the page "Data use" tells it from everything else.
+  public var isMobileData: Bool { interfaces.contains("cellular") && !interfaces.contains("wifi") }
   /// Low Data Mode, and an expensive path (cellular, a hotspot): inputs for mobile data mode (R7, M2c).
   public var isConstrained: Bool
   public var isExpensive: Bool

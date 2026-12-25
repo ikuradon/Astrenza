@@ -228,6 +228,7 @@ public actor Sync {
       timerHost: environment.timerHost, monotonicClock: environment.monotonicClock,
       wallClock: environment.wallClock, output: output, eventStore: writer,
       learnedLimits: environment.learnedLimits ?? StoredLearnedLimits(store: environment.store))
+    poolEnvironment.meter = environment.meter
     poolEnvironment.mayRead = { readGate.rule.allows($1, on: $0) }
     pool = RelayPool(configuration: configuration, environment: poolEnvironment)
     let forwarder = WakeForwarder<TimerKey>()

@@ -1,6 +1,7 @@
 import Foundation
 import HTTPFetch
 import NostrKit
+import RelayCore
 import ResolverCore
 import Sync
 
@@ -34,9 +35,9 @@ public struct LinkPreviewLoader: Sendable {
 
   /// The loader the app uses: its own session with the short timeout.
   public static func standard(
-    userAgent: String, ended: @escaping @Sendable (String, Outcome) -> Void
+    userAgent: String, meter: DataUseMeter? = nil, ended: @escaping @Sendable (String, Outcome) -> Void
   ) -> LinkPreviewLoader {
-    let loader = PublicHTTPSLoader(userAgent: userAgent, timeout: timeout)
+    let loader = PublicHTTPSLoader(userAgent: userAgent, timeout: timeout, meter: meter?.of(.pictures))
     return LinkPreviewLoader(ended: ended) { url throws(HTTPSLoadError) in
       try await loader.loadPrefix(
         url, accept: "text/html,application/xhtml+xml", maximumSize: maximumSize,

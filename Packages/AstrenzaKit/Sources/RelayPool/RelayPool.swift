@@ -85,7 +85,8 @@ public actor RelayPool {
     random = SeededRandom(seed: configuration.seed)
     pipeline = IngestPipeline(
       output: environment.output, store: environment.eventStore, persistence: environment.learnedLimits,
-      batchLimit: configuration.verificationBatchLimit, cacheCapacity: configuration.verifiedCacheCapacity)
+      batchLimit: configuration.verificationBatchLimit, cacheCapacity: configuration.verifiedCacheCapacity,
+      meter: environment.meter)
     let forwarder = WakeForwarder<TimerKey>()
     timers = HostedTimerDriver(host: environment.timerHost, clock: environment.monotonicClock) {
       await forwarder.wake($0, $1)
@@ -190,6 +191,7 @@ public actor RelayPool {
   @discardableResult
   public func submit(_ spec: RequestSpec, to key: SessionKey) -> Bool {
     guard slots[key] != nil, environment.mayRead?(key.relay, spec.filters) ?? true else { return false }
+    countUse(of: key, asking: spec.filters)
     feed(.submit(spec), to: key)
     return true
   }
@@ -200,6 +202,7 @@ public actor RelayPool {
   @discardableResult
   public func publish(_ event: Event, to key: SessionKey) -> Bool {
     guard slots[key] != nil else { return false }
+    countUse(of: key, sending: event)
     feed(.publish(event), to: key)
     return true
   }
@@ -282,6 +285,7 @@ public actor RelayPool {
     let status = SessionStatus(slot.session)
     guard status != slot.status else { return }
     slots[key]?.status = status
+    countFailures(from: slot.status?.failures ?? 0, to: status.failures, on: key.relay)
     emit(.status(key, status))
   }
 
