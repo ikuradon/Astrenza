@@ -138,6 +138,7 @@ struct PostReactionsSourceTests {
       rows.refreshAction = { round in
         try? await bed.read(late)
         round.hear(.answered)
+        return true
       }
       rows.refresh()
       while rows.isRefreshing { await Task.yield() }

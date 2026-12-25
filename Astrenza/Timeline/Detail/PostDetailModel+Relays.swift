@@ -47,7 +47,7 @@ extension PostDetailModel {
       lastAsked = max(lastAsked, knownUntil)
       await reload()
       handle(.ended(question, end))
-    case .lookUp(let ids): await lookUp(ids, on: sync)
+    case .lookUp(let lookup): await lookUp(lookup, on: sync)
     case .learn(let people):
       var known = await readable(people)
       let unknown = people.filter { !known.contains($0) }
@@ -124,7 +124,8 @@ extension PostDetailModel {
     return Set(people.filter { !QueryPlanner.readRelays(of: $0, lists: lists).isEmpty })
   }
 
-  private func lookUp(_ ids: [EventID], on sync: any AccountSync) async {
+  private func lookUp(_ lookup: ConversationWalk.Lookup, on sync: any AccountSync) async {
+    let ids = lookup.ids
     source.lookupBegan(ids)
     // As a tap, which mobile data mode allows the full plan: the user opened this conversation.
     var known = (source.thread?.wanted ?? [:]).filter { ids.contains($0.key) }
@@ -133,8 +134,10 @@ extension PostDetailModel {
     guard isCurrent(sync) else { return }
     if !result.found.isEmpty || !result.notFound.isEmpty { pull?.hear(.answered) }
     await reload()
+    // A pull that began meanwhile looks for the same posts again: they are not given up yet.
+    guard isCurrent(sync) else { return }
     source.lookupEnded(result)
-    handle(.lookedUp(ids))
+    handle(.lookedUp(lookup))
   }
 
   /// Runs `spec` and returns how it ended; `nil` when the task was cancelled or the sync stopped first. What it brings

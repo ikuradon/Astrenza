@@ -333,6 +333,44 @@ extension PostDetailModelTests {
     await pull(model)
     #expect(model.rows.pulls?.said == .nothingNew)
   }
+
+  /// A pull that comes while it is asked where the people who replied read asks for that again: replies to them may lie
+  /// only there.
+  @Test func aPullAsksAgainWhereThePeopleWhoRepliedRead() async throws {
+    let post = alice.sign(createdAt: 100, kind: 1, content: "the start")
+    let (session, sync) = try await session(RecordingStore([post, reply(200, to: post, root: post)]))
+    await sync.setRelayPosts([])
+    await sync.setHoldListQueries(true)
+    let model = PostDetailModel(session: session, post: post.id)
+    let run = Task { await model.run() }
+    defer { run.cancel() }
+    func asked() async -> Int {
+      await sync.queries.count { $0.spec.kinds == [RelayLists.relayListKind] && $0.spec.authors == [bob.publicKey] }
+    }
+    await eventually { await asked() == 1 }
+    await sync.setHoldListQueries(false)
+    await pull(model)
+    await eventually { !model.asking }
+    #expect(await asked() == 2)
+    await sync.finishQueries()
+  }
+
+  /// While the store cannot be read, the page says that. A pull then asks nobody and does not say that nothing is new.
+  @Test func aPullSaysNothingNewOnlyWhenTheStoreCanBeRead() async throws {
+    let post = alice.sign(createdAt: 100, kind: 1, content: "the start")
+    let store = RecordingStore([post])
+    let (session, sync) = try await session(store)
+    await sync.setRelayPosts([])
+    let model = PostDetailModel(session: session, post: post.id)
+    let run = Task { await model.run() }
+    defer { run.cancel() }
+    await eventually { await !sync.postQueries.isEmpty && !model.asking }
+    let asked = await sync.postQueries.count
+    store.setFailing(true)
+    await pull(model)
+    #expect(model.problem != nil && model.rows.pulls?.said == nil)
+    #expect(await sync.postQueries.count == asked)
+  }
 }
 
 extension TimelineRowModel {

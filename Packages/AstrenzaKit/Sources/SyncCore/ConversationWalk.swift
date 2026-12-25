@@ -50,16 +50,23 @@ public struct ConversationWalk: Sendable {
     public let isNews: Bool
   }
 
+  /// Looks for missing posts by their ids.
+  public struct Lookup: Hashable, Sendable {
+    public let number: Int
+    public let ids: [EventID]
+  }
+
   public enum Input: Hashable, Sendable {
     /// Asks for everything: the post was opened, the network came back, or the user tries again.
     case begin
     /// Asks for everything anew, also while it is asked for: who answered before a pull does not answer the pull. Whatever
-    /// ran until now is over, and the caller says nothing of it any more.
+    /// ran until now is over: how its questions and lookups end counts for nothing, and the caller says no `learned` for
+    /// it any more.
     case pull
     case stored(Stored)
     /// `nil`: the sync stopped first. What the question brought is in the store and was given before.
     case ended(Question, QueryEnd?)
-    case lookedUp([EventID])
+    case lookedUp(Lookup)
     /// The people of a `learn` of whom the store can say now where they read.
     case learned(readable: Set<PublicKey>)
     /// The user wants more than the limits allowed so far. `stored` must follow, read with the new `limit`.
@@ -72,7 +79,7 @@ public struct ConversationWalk: Sendable {
 
   public enum Command: Hashable, Sendable {
     case ask(Question)
-    case lookUp([EventID])
+    case lookUp(Lookup)
     /// Find out where these people read, and answer `learned`.
     case learn([PublicKey])
   }
@@ -114,7 +121,8 @@ public struct ConversationWalk: Sendable {
   private var lastQuestion = 0
   /// Asked since the last time nothing was left to ask.
   private var questionsAsked = 0
-  private var lookupsRunning = 0
+  private var lookupsRunning: Set<Int> = []
+  private var lastLookup = 0
   private var lookupsLeft = Self.lookups
   private var sought: Set<EventID> = []
   /// Those of the `sought` whose lookup ended.
@@ -144,7 +152,7 @@ public struct ConversationWalk: Sendable {
   public mutating func handle(_ input: Input, now: Instant) -> [Command] {
     switch input {
     case .pull:
-      (isLooking, running, lookupsRunning, learnsRunning, waitingSince) = (false, [:], 0, 0, nil)
+      (isLooking, running, lookupsRunning, learnsRunning, waitingSince) = (false, [:], [], 0, nil)
       fallthrough
     case .begin:
       guard !isLooking else { return [] }
@@ -152,9 +160,7 @@ public struct ConversationWalk: Sendable {
       (isLooking, isUnanswered, questionsAsked, lookupsLeft) = (true, false, 0, Self.lookups)
     case .stored(let conversation): stored = conversation
     case .ended(let question, let end): ended(question, end)
-    case .lookedUp(let ids):
-      lookupsRunning -= 1
-      lookedUp.formUnion(ids)
+    case .lookedUp(let lookup): ended(lookup)
     case .learned(let readable):
       learnsRunning -= 1
       self.readable.formUnion(readable)
@@ -167,6 +173,10 @@ public struct ConversationWalk: Sendable {
     case .tick: break
     }
     return next(now)
+  }
+
+  private mutating func ended(_ lookup: Lookup) {
+    if lookupsRunning.remove(lookup.number) != nil { lookedUp.formUnion(lookup.ids) }
   }
 
   private mutating func ended(_ question: Question, _ end: QueryEnd?) {
@@ -198,22 +208,23 @@ public struct ConversationWalk: Sendable {
     guard let stored, isLooking || !topsAsked.isEmpty else { return [] }
     var commands = lookUp(stored.missing)
     // Who wrote the opened post, and what it reposts or answers, decide what else is asked for.
-    let isKnown = stored.opened.author != nil || (sought.contains(stored.opened.id) && lookupsRunning == 0)
+    let isKnown = stored.opened.author != nil || (sought.contains(stored.opened.id) && lookupsRunning.isEmpty)
     if isKnown { commands += ask(stored, now) } else { wake = nil }
-    if isKnown, running.isEmpty, lookupsRunning == 0, learnsRunning == 0, waitingSince == nil { settle(stored) }
+    if isKnown, running.isEmpty, lookupsRunning.isEmpty, learnsRunning == 0, waitingSince == nil { settle(stored) }
     return commands
   }
 
   private mutating func lookUp(_ missing: [EventID]) -> [Command] {
     var commands: [Command] = []
     var left = missing.filter { !sought.contains($0) }[...]
-    while lookupsRunning < Self.lookupsAtOnce, lookupsLeft > 0, !left.isEmpty {
+    while lookupsRunning.count < Self.lookupsAtOnce, lookupsLeft > 0, !left.isEmpty {
       let ids = Array(left.prefix(min(Self.postsPerLookup, lookupsLeft)))
       left = left.dropFirst(ids.count)
       lookupsLeft -= ids.count
       sought.formUnion(ids)
-      lookupsRunning += 1
-      commands.append(.lookUp(ids))
+      lastLookup += 1
+      lookupsRunning.insert(lastLookup)
+      commands.append(.lookUp(Lookup(number: lastLookup, ids: ids)))
     }
     return commands
   }

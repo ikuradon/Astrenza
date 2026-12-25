@@ -68,7 +68,7 @@ final class PostDetailModel {
       ResolverDisplay.shared.image($0, $1) != nil
     }
     rows = PostThreadRows(source, host: .display(pulls: session.pullHost))
-    rows.refreshAction = { [weak self] pull in await self?.refresh(until: pull) }
+    rows.refreshAction = { [weak self] pull in await self?.refresh(until: pull) ?? false }
     rows.askAgain = { [weak self] in self?.askAgain() }
     rows.openReactions = { [weak self] in self?.openReactions(at: $0) }
   }
@@ -221,15 +221,16 @@ final class PostDetailModel {
   }
 
   /// Pull to refresh: the mutes as of now, then the relays, which are asked anew when they are being asked already: those
-  /// that answered before the pull would not answer it. What comes after it shows as without a pull.
-  private func refresh(until pull: PullRound) async {
+  /// that answered before the pull would not answer it. What comes after it shows as without a pull. While the store
+  /// cannot be read nobody is asked, and `false` is returned: what they send could not be shown.
+  private func refresh(until pull: PullRound) async -> Bool {
     let rules = session.refreshMutes()
     if rules.version > source.mutes.version { source.setMutes(rules) }
     source.reactions.sortAgain()
     await readReactions()
     await reload()
     source.settleMutes()
-    guard walk != nil, pull.answer == nil else { return }
+    guard walk != nil, problem == nil, pull.answer == nil else { return problem == nil }
     for question in questions { tasks.removeValue(forKey: question)?.cancel() }
     questions = []
     self.pull = pull
@@ -237,11 +238,14 @@ final class PostDetailModel {
     await pull.over()
     await readReactions()
     await reload()
+    return problem == nil
   }
 
   /// Asks the relays for everything the conversation lacks.
   func begin(_ input: ConversationWalk.Input = .begin) {
     if walk == nil { walk = ConversationWalk() }
+    // As the walk does: a pull may have ended the question where these people read.
+    learned = []
     handle(input)
     if let stored = source.stored { handle(.stored(stored)) }
     actsAreDue = true

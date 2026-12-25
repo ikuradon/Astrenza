@@ -25,8 +25,8 @@ public final class PostThreadRows: TimelineSource {
   /// The posts above the opened one that were on the screen. They do not collapse any more: the reader may be at them.
   @ObservationIgnored private var seenParents: Set<TimelineRowID> = []
   /// Pull to refresh: asks the relays, tells the round what it hears, and returns once that is over and what they sent by
-  /// then was read.
-  @ObservationIgnored public var refreshAction: (@MainActor (PullRound) async -> Void)?
+  /// then was read. `false`: the store cannot be read, which the screen says; what came of the pull nobody knows.
+  @ObservationIgnored public var refreshAction: (@MainActor (PullRound) async -> Bool)?
   public let pulls: ListPulls?
   /// The row under the replies was tapped.
   @ObservationIgnored public var askAgain: (@MainActor () -> Void)?
@@ -290,10 +290,10 @@ public final class PostThreadRows: TimelineSource {
     let round = pulls.begin()
     let (posts, reactions) = found
     Task {
-      await refreshAction(round)
+      let isRead = await refreshAction(round)
       round.hear(.ended)
       isRefreshing = false
-      guard let answer = round.answer else { return }
+      guard isRead, let answer = round.answer else { return }
       let now = found
       let isMore = if let reactions { now.reactions?.hasMore(than: reactions) == true } else { false }
       pulls.end(answer, hasNew: isMore || !now.posts.isSubset(of: posts))

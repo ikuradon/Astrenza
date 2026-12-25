@@ -110,7 +110,8 @@ and the timelines the user makes, a profile, a hashtag, Mentions, Messages, a po
 - In Messages a pull also waits, as long as a pull may take, until what came is opened. While a signer still opens
   messages, nothing is said. An account that cannot read them has nothing to ask for.
 - On a post's page a new reply, a post above it that was missing, a new reaction, repost and zap count as new. They show
-  in their own place, not on top. The pull also waits for the replies to the replies, as long as a pull may take.
+  in their own place, not on top. The pull also waits for the replies to the replies, as long as a pull may take. While
+  the page says that this device's store could not be read, a pull asks nobody and says nothing more.
 - In Search a pull searches again for the same words: on this device, and on the relays only when they were asked for
   these words before. What is listed stays until the pull ends, and for good when no relay answered. Without words there
   is nothing to search for, and nothing is said.

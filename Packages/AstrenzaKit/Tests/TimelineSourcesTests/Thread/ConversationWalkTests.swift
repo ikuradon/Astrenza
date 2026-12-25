@@ -147,4 +147,25 @@ struct ConversationWalkTests {
     #expect(world.questions[asked].spec.since == 800)
     #expect(world.walk.status == .complete)
   }
+
+  /// A pull asks anew: a lookup from before it that ends after it began counts for nothing, and the walk still comes to
+  /// its end.
+  @Test func aLookupFromBeforeAPullDoesNotKeepTheWalkLooking() {
+    let start = note(100)
+    let opened = reply(200, to: start, root: start)
+    let stored = ConversationWalk.Stored(
+      opened: .init(id: opened.id, author: opened.pubkey), start: .init(id: start.id, author: nil), missing: [start.id])
+    var walk = ConversationWalk()
+    var ran = walk.handle(.begin, now: .zero) + walk.handle(.stored(stored), now: .zero)
+    ran = ran.filter { if case .lookUp = $0 { true } else { false } }
+    ran += walk.handle(.pull, now: .zero) + walk.handle(.stored(stored), now: .zero)
+    while !ran.isEmpty {
+      switch ran.removeFirst() {
+      case .ask(let question): ran += walk.handle(.ended(question, .complete), now: .zero)
+      case .lookUp(let lookup): ran += walk.handle(.lookedUp(lookup), now: .zero)
+      case .learn: ran += walk.handle(.learned(readable: []), now: .zero)
+      }
+    }
+    #expect(walk.status == .complete)
+  }
 }
