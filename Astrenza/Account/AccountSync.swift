@@ -94,6 +94,8 @@ protocol AccountSync: TimelinePosts, MessageCarrier {
   func setNetworkPath(_ status: NetworkPathStatus) async
   /// `picturesWait`: pictures wait for a tap there; not when the account's preview server hands them over.
   func setMobileData(_ on: Bool, picturesWait: Bool) async
+  /// One step of a clean-up, between two pages (`Sync.cleanUp`); nil: nothing was deleted.
+  func cleanUp(_ policy: @escaping @Sendable () async -> RetentionPolicy?) async -> RetentionReport?
   /// Follows the app's lifecycle until the returned task is cancelled (subscribe first, then the snapshot).
   func follow(lifecycle source: some ApplicationLifecycleSource) async -> Task<Void, Never>
 }
@@ -168,6 +170,7 @@ extension AccountSync {
   func answerAuth(_ id: AuthQuestionID, _ answer: AuthAnswer) async {}
   func retryAuth() async {}
   func setMobileData(_ on: Bool) async { await setMobileData(on, picturesWait: on) }
+  func cleanUp(_ policy: @escaping @Sendable () async -> RetentionPolicy?) async -> RetentionReport? { nil }
 
   /// A sync without relays to ask (the fixtures make no resolvers): every note fails.
   func lookUpNotes(_ ids: [EventID], hints: [EventID: NoteHints], tapped: Bool) async -> NoteLookupResult {
@@ -188,6 +191,13 @@ protocol AccountBackend: AnyObject {
   var tabOrder: [String] { get set }
   /// Whether posts show their date and time instead of their age, one choice for all accounts (`PostTimes`).
   var absoluteTimes: Bool { get set }
+  /// How much is kept, one choice for all accounts, and what the storage page counts and cleans (docs/spec.md,
+  /// "Storage"). `storage(of:)` throws for an account that is not on the list.
+  var storageLimits: StorageLimits { get set }
+  var pictureCache: ImageCache { get }
+  func storage(of account: PublicKey) throws -> AccountStorage
+  /// Where what went over the network is counted and kept, for all accounts together (docs/spec.md, "Data use").
+  var dataUse: DataUseLog { get }
   /// What the list of accounts says of one, from what is stored.
   func entry(for account: PublicKey) async -> AccountListEntry
   /// Takes the account off this device: its wallet's connection, what signs in to its preview server and its key, then

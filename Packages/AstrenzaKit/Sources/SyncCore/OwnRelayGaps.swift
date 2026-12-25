@@ -73,9 +73,7 @@ extension SyncMachine {
   /// start, as `gapLowerBounds` has it for all of an author's relays. In a timeline of its own, where that starts.
   func ownFloor(of author: PublicKey, on relay: RelayURL) -> Int64 {
     if let shownFrom { return shownFrom }
-    guard let oldest = storedCoverage.covered(author, on: relay).first?.lowerBound, oldest < windowStart else {
-      return windowStart
-    }
+    guard let oldest = storedCoverage.start(of: author, on: relay), oldest < windowStart else { return windowStart }
     return max(reachStart, oldest)
   }
 

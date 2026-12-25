@@ -15,7 +15,7 @@ public enum NostrURI {
   }
 
   /// The notes a text links to with `nostr:note1` or `nostr:nevent1`, in any case.
-  static func notes(linkedIn text: String) -> Set<EventID> {
+  public static func notes(linkedIn text: String) -> Set<EventID> {
     let bytes = Array(text.utf8)
     let scheme = Array(scheme.utf8)
     var notes: Set<EventID> = []

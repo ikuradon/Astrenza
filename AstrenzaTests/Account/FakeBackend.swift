@@ -23,6 +23,7 @@ final class FakeBackend: AccountBackend {
   var accounts: [PublicKey] = []
   var tabOrder: [String] = []
   var absoluteTimes = false
+  let dataUse = DataUseLog(meter: DataUseMeter(), file: nil)
   /// What `entry(for:)` says; an account without one here is listed by its key alone.
   var entries: [PublicKey: AccountListEntry] = [:]
   private(set) var removed: [PublicKey] = []

@@ -160,14 +160,15 @@ extension SyncMachine {
   /// the floor in the union of the route relays' coverage is one, also the older part of an absence after a relaunch
   /// that did not load it: the floor comes from what the store holds, never from when the sync started, so such a row
   /// lasts until it is loaded or falls out of the reach. Inside the window the window's start counts, so the part of a
-  /// first resume cut short below its pages keeps its row while the window reaches it. Authors without stored coverage
-  /// there start at the window's start (they are left out).
+  /// first resume cut short below its pages keeps its row while the window reaches it. Coverage a clean-up cut away
+  /// counts from where it was cut (`CoverageSnapshot.start(of:on:)`): the hole after it is one still. Authors without
+  /// stored coverage there start at the window's start (they are left out).
   func gapLowerBounds() -> [PublicKey: Int64] {
     if let ownGapLowerBounds { return ownGapLowerBounds }
     var bounds: [PublicKey: Int64] = [:]
     for author in plan.follows {
       let starts = GapReport.routeRelays(of: author, plan: plan, routes: routes).compactMap {
-        storedCoverage.covered(author, on: $0).first?.lowerBound
+        storedCoverage.start(of: author, on: $0)
       }
       guard let oldest = starts.min(), oldest < windowStart else { continue }
       bounds[author] = max(reachStart, oldest)

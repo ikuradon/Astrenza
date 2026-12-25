@@ -5,28 +5,87 @@ import Store
 import StoreCore
 import SyncCore
 
+/// What waits for the retention slot, and what the clean-up that runs did so far.
+struct RetentionWork {
+  /// A step of a clean-up, and who waits for what it did.
+  struct Call {
+    let policy: @Sendable () async -> RetentionPolicy?
+    let answer: AsyncStream<RetentionReport?>.Continuation
+  }
+
+  /// The policy of a step nobody waits for (`requestRetention`).
+  var policy: RetentionPolicy?
+  /// A step was asked for and has not run.
+  var isWanted = false
+  /// The machine asked for retention in the input being handled: it runs once that input's commands ran.
+  var isDue = false
+  var calls: [Call] = []
+  /// The steps before the last one: the diagnostics have one line for a clean-up, not one for each step.
+  var evicted = 0
+  var shrunkCoverage = 0
+}
+
 // Retention: eviction in a slot of the input queue in which no machine pages (decision 0002).
 extension Sync {
+  /// One step of a clean-up (docs/spec.md, "Storage"), once no range is paging; it returns what the step did. `policy` is
+  /// asked for in the slot, right before the step, so that it knows the reading place of now and not the one of when the
+  /// step was asked for. `nil`: there was none, the store failed, or the sync stopped.
+  public func cleanUp(_ policy: @escaping @Sendable () async -> RetentionPolicy?) async -> RetentionReport? {
+    guard !stopped else { return nil }
+    let (answers, answer) = AsyncStream.makeStream(of: RetentionReport?.self)
+    retention.calls.append(RetentionWork.Call(policy: policy, answer: answer))
+    retention.isWanted = true
+    await enqueue(.sync(.requestRetention))
+    for await report in answers { return report }
+    return nil
+  }
+
+  /// Asks for one step with this policy: it runs once no range is paging.
+  func requestRetention(_ policy: RetentionPolicy) async {
+    (retention.policy, retention.isWanted) = (policy, true)
+    await enqueue(.sync(.requestRetention))
+  }
+
+  /// The sync stops: nothing more is deleted.
+  func endCleanUps() {
+    for call in retention.calls { call.answer.finish() }
+    retention.calls = []
+  }
+
   /// Runs once no machine pages.
   func runRetentionIfDue() async {
-    guard retentionDue, !stopped, side?.machine == nil || side?.retentionReady == true else { return }
-    (retentionDue, retentionWanted) = (false, false)
+    guard retention.isDue, !stopped, side?.machine == nil || side?.retentionReady == true else { return }
+    (retention.isDue, retention.isWanted) = (false, false)
     side?.retentionReady = false
-    await runRetention()
-    guard !stopped, side?.machine != nil, let coverage = sideRoutes()?.coverage else { return }
-    await feedSide(.retentionFinished(undecodableShapes: [], coverage: coverage))
+    let call = retention.calls.isEmpty ? nil : retention.calls.removeFirst()
+    let policy = if let call { await call.policy() } else { retention.policy }
+    let report = await runRetention(policy)
+    call?.answer.yield(report)
+    call?.answer.finish()
+    let through = report?.through ?? .min
+    if let depth = side?.shownDownTo, through >= depth { side?.shownDownTo = through + 1 }
+    if !stopped, side?.machine != nil, let coverage = sideRoutes()?.coverage {
+      await feedSide(.retentionFinished(undecodableShapes: [], coverage: coverage, through: through))
+    }
+    guard !stopped, !retention.calls.isEmpty else { return }
+    retention.isWanted = true
+    inbox.append(.sync(.requestRetention))
   }
 
   /// The retention slot, after the commands of the input that opened it: eviction under the requested policy with the
   /// coverage read back in its transaction, fed to the machine (`retentionFinished`) as soon as that call returns and
-  /// before any other input, so the machine never holds coverage over evicted events. The `event_seen` sweep follows
-  /// as its own store call. Coverage writes still queued are taken first: the read back already holds them.
-  private func runRetention() async {
+  /// before any other input, so the machine never holds coverage over evicted events. The `event_seen` sweep follows the
+  /// last step as its own store call. Coverage writes still queued are taken first: the read back already holds them.
+  /// Returns what the step did; nil when it did not run.
+  private func runRetention(_ policy: RetentionPolicy?) async -> RetentionReport? {
     let queued = inbox.filter(\.isCoverageRecorded)
     inbox.removeAll(where: \.isCoverageRecorded)
     for case .sync(let input) in queued { await feedSync(input) }
-    guard let machine else { return }
-    var policy = retentionPolicy ?? RetentionPolicy(before: Int64.min, accounts: [])
+    guard let machine else { return nil }
+    guard var policy else {
+      await feedSync(.retentionFinished(undecodableShapes: [], coverage: machine.coverage, through: .min))
+      return nil
+    }
     // Whatever the policy names, the account keeps what it wrote, and the reactions, reposts and deletions its screens
     // show as its own (`OwnActivity`).
     policy.accounts.insert(account)
@@ -37,17 +96,25 @@ extension Sync {
     } catch {
       note(.retentionFailed("\(error)"))
       // The eviction's transaction failed: nothing changed, and the machine keeps the coverage it holds.
-      await feedSync(.retentionFinished(undecodableShapes: [], coverage: self.machine?.coverage ?? machine.coverage))
-      return
+      let coverage = self.machine?.coverage ?? machine.coverage
+      await feedSync(.retentionFinished(undecodableShapes: [], coverage: coverage, through: .min))
+      return nil
     }
-    guard !stopped else { return }
+    let report = outcome.report
+    guard !stopped else { return report }
     noteUnreadable(outcome.unreadable)
     await feedSync(
-      .retentionFinished(undecodableShapes: outcome.report.undecodableShapes, coverage: outcome.coverage))
-    inbox.append(.sweep(evicted: outcome.report.evicted.count, shrunkCoverage: outcome.report.shrunkCoverage))
+      .retentionFinished(
+        undecodableShapes: report.undecodableShapes, coverage: outcome.coverage, through: report.through ?? .min))
+    retention.evicted += report.evicted.count
+    retention.shrunkCoverage += report.shrunkCoverage
+    guard report.isDone else { return report }
+    inbox.append(.sweep(evicted: retention.evicted, shrunkCoverage: retention.shrunkCoverage))
+    (retention.evicted, retention.shrunkCoverage) = (0, 0)
+    return report
   }
 
-  /// The slot's `event_seen` sweep (bounded; the next slot goes on), then the slot's note.
+  /// The `event_seen` sweep after a clean-up (bounded; the next one goes on), then its note.
   func sweep(evicted: Int, shrunkCoverage: Int) async {
     var swept = 0
     switch await writer.sweep() {

@@ -68,14 +68,19 @@ public struct URLSessionNIP05Resolver: NIP05Resolving {
 
   let loader: PublicHTTPSLoader
 
-  public init(userAgent: String) {
-    self.init(userAgent: userAgent, timeout: Self.timeout, protocolClasses: nil, resolver: SystemHostResolver())
+  public init(userAgent: String, meter: DataUseMeter? = nil) {
+    self.init(
+      userAgent: userAgent, timeout: Self.timeout, protocolClasses: nil, resolver: SystemHostResolver(), meter: meter)
   }
 
   /// `protocolClasses` serve test responses and `resolver` answers host names.
-  init(userAgent: String, timeout: TimeInterval, protocolClasses: [AnyClass]?, resolver: any HostResolving) {
+  init(
+    userAgent: String, timeout: TimeInterval, protocolClasses: [AnyClass]?, resolver: any HostResolving,
+    meter: DataUseMeter? = nil
+  ) {
     loader = PublicHTTPSLoader(
-      userAgent: userAgent, timeout: timeout, protocolClasses: protocolClasses, resolver: resolver)
+      userAgent: userAgent, timeout: timeout, protocolClasses: protocolClasses, resolver: resolver,
+      meter: meter?.of(.addresses))
   }
 
   /// The redirects the loader's session refused (tests).

@@ -38,6 +38,6 @@ struct ZapParts: Sendable {
 
   /// The production ones: `environment` is what a remote signer is reached with too.
   static func live(connections: any WalletConnectionStore, environment: SignerEnvironment) -> ZapParts {
-    ZapParts(connections: connections, servers: ZapServers()) { Wallet($0, environment: environment) }
+    ZapParts(connections: connections, servers: ZapServers(meter: .app)) { Wallet($0, environment: environment) }
   }
 }

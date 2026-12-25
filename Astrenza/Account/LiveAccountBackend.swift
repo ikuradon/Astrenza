@@ -28,7 +28,7 @@ final class LiveAccountBackend: AccountBackend {
   private let directory: URL
   /// Of what the system may delete, a file for each account.
   private let caches: URL
-  private let resolver = URLSessionNIP05Resolver(userAgent: RelayPoolConfiguration(seed: 0).userAgent)
+  private let resolver = URLSessionNIP05Resolver(userAgent: RelayPoolConfiguration(seed: 0).userAgent, meter: .app)
   private var stores: [PublicKey: GRDBStore] = [:]
   /// Accounts a sync was made for before they were on the list: the entry screen looks them up.
   private var lookedUp: Set<PublicKey> = []
@@ -38,7 +38,7 @@ final class LiveAccountBackend: AccountBackend {
   let keys: any AccountKeyStore
   private let vaults: any VaultStore
   let connections: any SignerConnectionStore
-  let signerEnvironment = SignerEnvironment.live()
+  let signerEnvironment = SignerEnvironment.live(meter: .app)
   let zaps: ZapParts
   let mediaServers: MediaServerParts
 
@@ -51,7 +51,7 @@ final class LiveAccountBackend: AccountBackend {
     wallets: any WalletConnectionStore = KeychainWalletConnectionStore(),
     vaults: any VaultStore = KeychainVaultStore(),
     mediaServers: MediaServerParts = .live,
-    environment: @escaping (GRDBStore) -> SyncEnvironment = { .live(store: $0) },
+    environment: @escaping (GRDBStore) -> SyncEnvironment = { .live(store: $0, meter: .app) },
     paths: any NetworkPathSource = SystemNetworkPathSource()
   ) {
     self.defaults = defaults
@@ -102,7 +102,7 @@ final class LiveAccountBackend: AccountBackend {
 
   /// The app's link page loader: its own session with the short timeout (`LinkPreviewLoader`).
   static let previews = LinkPreviewLoader.standard(
-    userAgent: RelayPoolConfiguration(seed: 0).userAgent, ended: LinkPreviewLoader.tellDisplay)
+    userAgent: RelayPoolConfiguration(seed: 0).userAgent, meter: .app, ended: LinkPreviewLoader.tellDisplay)
 
   var currentAccount: PublicKey? {
     get { defaults.string(forKey: Self.currentAccountKey).flatMap(PublicKey.init(hex:)) }
@@ -125,6 +125,20 @@ final class LiveAccountBackend: AccountBackend {
   var absoluteTimes: Bool {
     get { defaults.bool(forKey: Self.absoluteTimesKey) }
     set { defaults.set(newValue, forKey: Self.absoluteTimesKey) }
+  }
+
+  var storageLimits: StorageLimits {
+    get { .stored(in: defaults) }
+    set { newValue.store(in: defaults) }
+  }
+
+  var pictureCache: ImageCache { .app }
+  var dataUse: DataUseLog { .app }
+
+  func storage(of account: PublicKey) throws -> AccountStorage {
+    let pictures = pictureDirectory(of: account)
+    return AccountStorage(
+      store: try store(for: account), files: [pictures, linkURL(of: account)], draftPictures: pictures)
   }
 
   var accounts: [PublicKey] {

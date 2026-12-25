@@ -271,6 +271,11 @@ The testing rule, verbatim:
 - **Old relay lists live inside kind 3 contents.** Use them when an author has no usable kind 10002 (one whose relays
   are all unusable counts as absent): the entries with `write` true (missing flags mean read and write), URLs
   normalised and validated, malformed content ignored.
+- **URLSession does not count a WebSocket's bytes:** `countOfBytesReceived` and `countOfBytesSent` stay 0 for its tasks,
+  and the task's metrics hold the upgrade's heads only. It also offers `permessage-deflate` by itself, so a message's
+  text can be several times what the line carried. "Data use" counts the text and says "about right". For HTTP loads the
+  metrics are exact, loads that were cut short included; under a stub `URLProtocol` they are 0, so a test needs a
+  server.
 - **Index relays are never a read route** (purplepag.es, directory.yabu.me; any spelling, compared by host). They hold
   relay lists, not notes. Heavy fetching from one can get the client blocked: keep live probes small.
 - **Addresses and numbers from the network are untrusted.** Relay URLs, NIP-05 domains and image URLs pass the
@@ -302,6 +307,9 @@ The testing rule, verbatim:
   never up to the moment a drop was noticed, a cancel or the background, since a socket can die silently a ping
   interval earlier; and only above coverage the relay's pages already reached, never above a resume that is queued,
   still paging or cut short, an interruption or an unstored event, for the same reason as a resume page.
+  What deletes stored events goes through `GRDBStore.evict` with a `RetentionPolicy`, which cuts the coverage and the
+  timelines' depths with them and stays below every reading place; a kind joins `RetentionPolicy.kinds` only when
+  nothing the user made or reads later depends on it (0002, "Cleaning up by age").
   The query layer's ranges claim through the same recorder under the same rules, and retention waits for them too, and
   the end of Home's slices page as gap fills under them (0002, "End slices"): asked slices are ranges, never a floor. A
   recorded shape covers a read only if it implies it: a recorded tag, kinds or authors the read lacks never cover it.

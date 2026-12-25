@@ -188,9 +188,9 @@ public protocol RelayPoolOutput: Sendable {
 }
 
 /// The store write hook: verified events land here before they are reported (plan 4.2). Events another relay already
-/// sent come again, so the store can record which relays sent each one.
+/// sent come again, so the store can record which relays sent each one. Returns how many of them it did not have.
 public protocol PoolEventStore: Sendable {
-  func store(_ events: [VerifiedEvent], from relay: RelayURL) async throws
+  func store(_ events: [VerifiedEvent], from relay: RelayURL) async throws -> Int
 }
 
 /// Where learned limits live between launches, per relay, with wall-clock times (decision 0002).
@@ -243,6 +243,10 @@ public struct RelayPoolEnvironment: Sendable {
   /// Asked for every request before it goes to a session: one it refuses is never sent (`RelayPool.submit`). What is
   /// published is no request.
   public var mayRead: (@Sendable (RelayURL, [Filter]) -> Bool)?
+  /// Counts what goes over the pool's sockets (docs/spec.md, "Data use").
+  public var meter: DataUseMeter?
+  /// What the relays of a pool with one purpose are for. Nil: what they are asked says it.
+  public var purpose: RelayPurposes?
 
   public init(
     transport: any WebSocketTransport, informationFetcher: any RelayInformationFetcher, timerHost: any TimerHost,

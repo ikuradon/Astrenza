@@ -129,7 +129,8 @@ and the timelines the user makes, a profile, a hashtag, Mentions, Messages, a po
 
 **Chosen here:** the planet has the icon's colours, the orbit and the moon the app's accent colour, and white over a
 picture. A button that is at work (saving, posting, signing in) keeps the system's spinner, and so do the forms of the
-settings and of zaps. An avatar on its way is its plain colour, without a line.
+settings and of zaps. "Storage" and "Data use" are pages to read: they show the planet while they add up, and "Storage"
+while it deletes. An avatar on its way is its plain colour, without a line.
 
 ### A post in a list
 
@@ -1148,6 +1149,76 @@ page from its own site, and it suggests none.
 - Before the app asks for the signature it asks the server once more, so that nobody signs for one that is gone or
   lets this phone in by now. A signature that comes after the account was left counts for nothing.
 
+## Storage
+
+- Settings have "Storage": what the app takes on this device in all, as a bar and as a list of its parts (posts,
+  profiles and lists, pictures, messages, the rest), and what each account takes. Videos are not kept, and it says so.
+- **Pictures** stay on the device up to a size and for a time after they were last seen: 500 MB and 30 days, or what the
+  user picks. "Delete pictures" deletes them all, after a question. They load again when a post shows them.
+- **Posts** are kept for ever until the user picks 30 days, 90 days or a year. Then older posts, reposts, reactions and
+  zaps go: how many and about how much is said before it happens, and "Cancel" leaves everything as it was. After that
+  it goes on once a day, for every account on the device.
+- Never deleted for their age: messages, profiles, lists of any kind, drafts, and what is not sent yet.
+- These stay however old they are: what the account wrote, answered, reposted, quoted, reacted to, zapped, bookmarked or
+  pinned; what names the account; what somebody else pinned; what a draft answers or quotes; and what a screen shows
+  that is open, with the replies to it and what people did with it. With every post that stays, whatever keeps it, stays
+  what it shows: the post it quotes, reposts or answers, and what that one shows.
+- **Nothing goes from where the user stopped reading on**, in Home or in any timeline of theirs: the place stays, and so
+  does everything newer. A timeline that is open keeps what it reaches in the same way. When it is not known where the
+  user stopped, no post of the account is deleted. The page says for each account since when posts stay for that reason.
+- What was deleted leaves no gap behind. A gap that was there before and goes on above it stays, for its part above.
+  Further down than what is left, a timeline loads older posts from the relays again, as it does today.
+- "Free up space" does all of it now and makes the files smaller.
+
+**Chosen here:**
+
+- The limits are one choice for all accounts. Those for pictures count at once and without a question, since a picture
+  loads again.
+- The size of a part is about right, not exact: posts, lists and messages of an account share one file. Room in that
+  file that the next posts fill is named when it is a megabyte or more.
+- A post's age counts from when it was written, not from when it was loaded: an old post somebody opened goes with the
+  next clean-up, and is asked for again when it is opened again.
+- "How old" is told by the clock, but never by more than the newest post stored on this device allows: a clock set
+  months ahead must not make every post old.
+- A day below the oldest reading place stays too, since a list opens with it.
+- The daily clean-up starts half a minute after the app came to the front, but never before Home has shown its first posts.
+  It works in short steps between which the timeline reads, waits again when another account is opened meanwhile, and
+  stops when the app is left. What is done stays done, and the rest goes on the next time. It does not start while the
+  page asks whether old posts may go.
+- A store that an earlier version made keeps its size until "Free up space" writes it anew. That takes a moment in which
+  the account's screens wait, and needs room on the device; when there is too little, the page says how much.
+
+## Data use
+
+- Settings have "Data use", beside "Storage": what went over the network today or this month, in both directions
+  together, as a number, a bar and a list of its parts (relays, pictures and link pages, videos, the preview server),
+  with Wi-Fi and mobile data apart.
+- **Every relay has a row**, the heaviest first: its address, how many events it sent and how many of them were new to
+  this device ("12,300 events, 9% new"), what was received and sent, and a thin bar for its part of all relays. A relay
+  that sends a lot and little of it new brings what others bring too.
+- A tap opens the relay: its events, how many were new, what was received and sent, how much on mobile data, what it is
+  used for, how many times it was connected, how many times that failed or was lost, and since when it is counted.
+- The numbers are of all accounts together, since accounts share relays and pictures. They stay on this device. Days
+  older than 13 months go by themselves, and "Reset" deletes everything counted, after a question. There is nothing
+  else to set.
+
+**Chosen here:**
+
+- What a relay sends and gets is counted by the size of its messages. iOS does not say what a relay's connection really
+  took, and some relays compress on the way, so the real use can be less. The page says that sizes are about right.
+  Pictures, link pages and the preview server are counted as the system measured them, videos as the player says.
+- The page opens with "This month". "Preview server" and "NIP-05 and lightning addresses" have a row once there is
+  something to say.
+- New is what the account's store did not have. An event that comes for two accounts of this device is new for both.
+- What a relay is used for is told by what it was asked and sent: one of the user's own relays, posts of and to other
+  people, profiles and lists, messages, search, a remote signer, a wallet. A signer on this device is not counted, since
+  nothing goes over a network.
+- The numbers are kept in memory and written once a minute and when the app is left. If iOS ends the app in between,
+  up to a minute is not counted, and around midnight up to a minute counts for the next day.
+- A video counts when it is left, with the network used at that moment. What still comes of it while its last frame
+  goes back to its place in the list counts too.
+- When the last account is removed from this device, everything counted goes too.
+
 ## Tabs
 
 - Settings have "Tabs", a list of the tabs to drag into the wanted order. It is one order for the whole app, whatever
@@ -1185,7 +1256,9 @@ these two, the app speaks English.
 **Chosen here:** what has a meaning of its own keeps its colour: green for a repost, orange for a zap and for a warning,
 pink for a like, red for what went wrong and for what deletes, and the system's green for switches. The signs of a swipe
 that replies or opens the conversation have the app's colour, the one that reposts is green. A filled button has a deeper
-violet on dark screens than a text, so that the words on it can be read. The planet that turns while something loads is
+violet on dark screens than a text, so that the words on it can be read. The bars of "Storage" and "Data use" begin with
+that violet; the other colours in them were picked so that every two can be told apart, by people who see few colours
+too, and every part has its name and its size below the bar. The planet that turns while something loads is
 the one of the app's own icon, whichever icon was chosen.
 
 ## After the first release

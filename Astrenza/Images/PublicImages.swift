@@ -1,6 +1,7 @@
 import HTTPFetch
 import HomeTimeline
 import NostrKit
+import RelayCore
 import RelayPool
 import ResolverCore
 import Resolvers
@@ -11,7 +12,9 @@ import TimelineSources
 extension PublicImageLoader {
   /// The app's one image loader: one session for every image from a profile or a note (decision 0002, "Loads from
   /// untrusted URLs").
-  static let app = PublicImageLoader(loader: PublicHTTPSLoader(userAgent: RelayPoolConfiguration(seed: 0).userAgent))
+  static let app = PublicImageLoader(
+    loader: PublicHTTPSLoader(
+      userAgent: RelayPoolConfiguration(seed: 0).userAgent, meter: DataUseMeter.app.of(.pictures)))
 }
 
 extension EnvironmentValues {
@@ -141,7 +144,9 @@ extension ImageCache {
 
   /// The app's picture cache, over the app's one image loader.
   static let app = ImageCache.standard(
-    loader: PublicImageLoader.app.loader, pixelSizes: appPixelSizes, ended: tellDisplay)
+    loader: PublicImageLoader.app.loader, pixelSizes: appPixelSizes,
+    // From the start: the first picture written would trim the others to a smaller limit.
+    limits: StorageLimits.stored(in: .standard).pictures, ended: tellDisplay)
 
   /// How every load ended, for the rows.
   static let tellDisplay: @Sendable (String, ImageUse, Outcome) -> Void = { url, use, outcome in

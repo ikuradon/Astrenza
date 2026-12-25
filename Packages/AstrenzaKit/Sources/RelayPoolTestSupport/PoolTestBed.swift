@@ -111,11 +111,13 @@ public final class GatedLearnedLimits: LearnedLimitsPersistence, Sendable {
 /// Records what reaches the store, per relay, in order.
 public actor RecordingStore: PoolEventStore {
   public private(set) var writes: [(relay: RelayURL, ids: [EventID])] = []
+  private var known: Set<EventID> = []
 
   public init() {}
 
-  public func store(_ events: [VerifiedEvent], from relay: RelayURL) {
+  public func store(_ events: [VerifiedEvent], from relay: RelayURL) -> Int {
     writes.append((relay, events.map(\.id)))
+    return events.count { known.insert($0.id).inserted }
   }
 }
 
@@ -137,18 +139,18 @@ public struct PoolTestBed: Sendable {
     configuration: RelayPoolConfiguration = RelayPoolConfiguration(seed: 1),
     documents: [RelayURL: RelayInformationDocument] = [:], learned: MemoryLearnedLimits = MemoryLearnedLimits(),
     persistence: (any LearnedLimitsPersistence)? = nil, unixMillisecondsAtZero: Int64 = 1_700_000_000_000,
-    eventStore: (any PoolEventStore)? = nil
+    eventStore: (any PoolEventStore)? = nil, meter: DataUseMeter? = nil
   ) {
     clock = ManualMonotonicClock()
     wall = ManualWallClock(following: clock, unixMillisecondsAtZero: unixMillisecondsAtZero)
     host = ManualTimerHost(clock: clock)
     fetcher = FakeInformationFetcher(documents)
     self.learned = learned
-    pool = RelayPool(
-      configuration: configuration,
-      environment: RelayPoolEnvironment(
-        transport: transport, informationFetcher: fetcher, timerHost: host, monotonicClock: clock, wallClock: wall,
-        output: output, eventStore: eventStore ?? store, learnedLimits: persistence ?? learned))
+    var environment = RelayPoolEnvironment(
+      transport: transport, informationFetcher: fetcher, timerHost: host, monotonicClock: clock, wallClock: wall,
+      output: output, eventStore: eventStore ?? store, learnedLimits: persistence ?? learned)
+    environment.meter = meter
+    pool = RelayPool(configuration: configuration, environment: environment)
   }
 
   /// Fires the timers due by `instant` (in order, each settled) and drains.

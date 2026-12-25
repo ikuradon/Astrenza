@@ -136,11 +136,7 @@ public actor Sync {
   var unstored: Set<EventID> = []
   /// The user's AUTH answers by relay, once read from the store (`Sync+Auth`).
   var authAnswers: [RelayURL: AuthAnswer]?
-  var retentionPolicy: RetentionPolicy?
-  /// A pass was asked for and has not run.
-  var retentionWanted = false
-  /// The machine asked for retention in the input being handled: it runs once that input's commands ran.
-  var retentionDue = false
+  var retention = RetentionWork()
   /// The app's lifecycle and network path as last handled. A new sync machine assumes the foreground and a path, so
   /// the shell feeds it these before it starts (the app follows both from before discovery ends).
   var foreground = true
@@ -232,6 +228,7 @@ public actor Sync {
       timerHost: environment.timerHost, monotonicClock: environment.monotonicClock,
       wallClock: environment.wallClock, output: output, eventStore: writer,
       learnedLimits: environment.learnedLimits ?? StoredLearnedLimits(store: environment.store))
+    poolEnvironment.meter = environment.meter
     poolEnvironment.mayRead = { readGate.rule.allows($1, on: $0) }
     pool = RelayPool(configuration: configuration, environment: poolEnvironment)
     let forwarder = WakeForwarder<TimerKey>()
@@ -257,12 +254,6 @@ public actor Sync {
     await enqueue(.discoveryStep(.launch))
   }
 
-  /// Asks for a retention pass with this policy: it runs once no range is paging.
-  public func requestRetention(_ policy: RetentionPolicy) async {
-    (retentionPolicy, retentionWanted) = (policy, true)
-    await enqueue(.sync(.requestRetention))
-  }
-
   /// Stops for good: drops the queued inputs and NIP-05 lookups, cancels the timers and running lookups, closes every
   /// session, ends the machines and every query stream. Inputs, commands still running and the pool's late output are
   /// ignored after it.
@@ -284,6 +275,7 @@ public actor Sync {
     let open = sessions.keys.sorted()
     sessions = [:]
     wakeProfileWaiters()
+    endCleanUps()
     wakeNoteWaiters()
     wakeOutboxCalls()
     queryStreams = QueryStreams()

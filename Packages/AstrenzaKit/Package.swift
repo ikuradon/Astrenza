@@ -257,8 +257,8 @@ var targets: [Target] = [
     .library(name: "HTTPFetch", targets: ["HTTPFetch"])
   ]
   targets += [
-    .target(name: "HTTPFetch", dependencies: ["SyncCore"]),
-    .testTarget(name: "HTTPFetchTests", dependencies: ["HTTPFetch", "SyncCore"]),
+    .target(name: "HTTPFetch", dependencies: ["RelayCore", "SyncCore"]),
+    .testTarget(name: "HTTPFetchTests", dependencies: ["HTTPFetch", "RelayCore", "SyncCore"]),
   ]
 
   // What an account has of its own, all Apple-only (R2). The Keychain code compiles for iOS only: package tests run on a
@@ -367,7 +367,7 @@ var targets: [Target] = [
       name: "Resolvers",
       dependencies: [
         "AccountKeys", "AstrenzaCore", "HomeTimeline", "HTTPFetch", "MediaServerCore", "NostrCrypto", "NostrKit",
-        "ResolverCore", "Stellarid", "Sync", "SyncCore",
+        "RelayCore", "ResolverCore", "Stellarid", "Sync", "SyncCore",
       ]),
     .testTarget(
       name: "ResolversTests",

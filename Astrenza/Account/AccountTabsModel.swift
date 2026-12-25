@@ -103,7 +103,7 @@ final class AccountTabsModel {
   @ObservationIgnored private(set) var homeRuns = 0
   @ObservationIgnored let session: AccountSession
   /// The pushed screens' models and their runs, by route.
-  @ObservationIgnored private var pushed: [Int: PushedScreen] = [:]
+  @ObservationIgnored private(set) var pushed: [Int: PushedScreen] = [:]
   @ObservationIgnored private var pushedRuns: [Int: Task<Void, Never>] = [:]
   @ObservationIgnored private var routes = 0
   /// Counts `runPushed()` calls; `nil` while none runs.

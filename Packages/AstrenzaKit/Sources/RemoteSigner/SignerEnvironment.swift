@@ -1,5 +1,6 @@
 import AstrenzaCore
 import Foundation
+import RelayCore
 import RelayPool
 import SignerCore
 
@@ -15,6 +16,8 @@ public struct SignerEnvironment: Sendable {
   public var paths: (any NetworkPathSource)?
   public var backgroundTime: any BackgroundTime
   public var limits = SignerLimits()
+  /// Counts what the relays send and are sent (docs/spec.md, "Data use").
+  public var meter: DataUseMeter?
 
   public init(
     transport: any WebSocketTransport, informationFetcher: any RelayInformationFetcher, timerHost: any TimerHost,
@@ -31,15 +34,33 @@ public struct SignerEnvironment: Sendable {
     self.backgroundTime = backgroundTime
   }
 
+  /// What the pool of a connection of one purpose runs with.
+  package func pool(
+    _ purpose: RelayPurposes, on relays: [RelayURL], output: any RelayPoolOutput
+  ) -> RelayPoolEnvironment {
+    var environment = RelayPoolEnvironment(
+      transport: transport, informationFetcher: informationFetcher, timerHost: timerHost,
+      monotonicClock: monotonicClock, wallClock: wallClock, output: output)
+    environment.purpose = purpose
+    // What a signer on this device says goes over no network.
+    environment.meter = relays.contains(where: \.isOnThisDevice) ? nil : meter
+    return environment
+  }
+
   #if os(iOS)
     /// The real network, clocks and app state.
-    public static func live(userAgent: String = RelayPoolConfiguration(seed: 0).userAgent) -> SignerEnvironment {
+    public static func live(
+      userAgent: String = RelayPoolConfiguration(seed: 0).userAgent, meter: DataUseMeter? = nil
+    ) -> SignerEnvironment {
       let clock = SystemMonotonicClock()
-      return SignerEnvironment(
-        transport: URLSessionTransport(), informationFetcher: URLSessionInformationFetcher(userAgent: userAgent),
+      var environment = SignerEnvironment(
+        transport: URLSessionTransport(),
+        informationFetcher: URLSessionInformationFetcher(userAgent: userAgent, meter: meter),
         timerHost: TaskTimerHost(clock: clock), monotonicClock: clock, wallClock: SystemWallClock(),
         lifecycle: SystemApplicationLifecycleSource(), paths: SystemNetworkPathSource(),
         backgroundTime: SystemBackgroundTime())
+      environment.meter = meter
+      return environment
     }
   #endif
 }

@@ -10,7 +10,8 @@ extension SyncMachine {
     case .coverageRecorded(let interval): recorder.confirm(interval)
     case .withdrawCoverage(let interval): recorder.withdraw(interval, &output)
     case .requestRetention: requestRetention(&output)
-    case .retentionFinished(let shapes, let snapshot): retentionFinished(shapes, snapshot, &output)
+    case .retentionFinished(let shapes, let snapshot, let through):
+      retentionFinished(shapes, snapshot, through: through, &output)
     default: break
     }
   }
@@ -34,14 +35,19 @@ extension SyncMachine {
   }
 
   mutating func retentionFinished(
-    _ shapes: [String], _ snapshot: CoverageSnapshot, _ output: inout [SyncCommand]
+    _ shapes: [String], _ snapshot: CoverageSnapshot, through: Int64?, _ output: inout [SyncCommand]
   ) {
     guard retention == .running else { return }
     retention = .idle
     // The coverage read back holds every write that succeeded; a piece whose write failed stays unrecorded.
     recorder.retained(snapshot)
-    // Retention may have evicted events of a running piece, and coverage never claims evicted events.
-    for relay in relays.keys.sorted() { voidPiece(relay) }
+    if let through { startGaps(after: through) }
+    // Coverage never claims evicted events: a running piece that may have lost some is dropped. One that starts above
+    // them goes on, or a clean-up would leave a hole at every stream.
+    for relay in relays.keys.sorted() {
+      if let through, let start = relays[relay]?.pieceStart, start > through { continue }
+      voidPiece(relay)
+    }
     for shape in shapes { output.append(.report(.undecodableCoverageShape(shape))) }
     let waiting = held
     held = []
@@ -50,6 +56,18 @@ extension SyncMachine {
     pumpResume(&output)
     // Pages up to a stream that could not start while retention ran (`canPage`) start now.
     for relay in relays.keys.sorted() { pageUpToLive(relay, &output) }
+  }
+}
+
+extension SyncMachine {
+  /// What was deleted is history, and no gap: every author's gaps start above it (`gapLowerBounds`,
+  /// `ownGapLowerBounds`), as they will when the coverage is loaded at the next launch. A hole that goes on above it is
+  /// a gap still.
+  private mutating func startGaps(after through: Int64) {
+    guard through > .min else { return }
+    storedCoverage.cut(through: through)
+    guard let from = shownFrom else { return }
+    shownFrom = min(windowStart, max(from, through + 1))
   }
 }
 

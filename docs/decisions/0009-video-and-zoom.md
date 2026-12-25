@@ -26,6 +26,11 @@ around it, the pages. A tap waits for the double tap's failure on a picture, and
 A video is stopped when it leaves the screen at rest, not when the finger only looks at the next page. When the viewer
 closes, its sound ends at once and its last frame stays half a second, or the card would be empty on its way.
 
+What it took over the network is told by the player's own log (`AVPlayerItem.accessLog`), for a file as for a stream. A
+player that only pauses goes on loading, `cancelLoading()` or not, until its item is taken from it, and the log has the
+last of it a moment after that. So the log is read when the video is stopped, and once more half a second after its item
+went.
+
 The picture flies between its box in the list and its place by a transform of its page and a mask that is the picture's
 frame there and the box's crop here, so it needs no copy of the picture and works for a video's frame too. The row tells
 where its boxes are by an empty view behind them (`MediaPlaceMark`), asked only when the viewer opens and closes, and

@@ -117,6 +117,8 @@ public struct StoredCoverage: Hashable, Sendable {
   public private(set) var intervals: [CoverageInterval] = []
   /// The relays with a stored shape that does not decode, and why: `intervals` has nothing of theirs.
   public private(set) var unreadable: [RelayURL: String] = [:]
+  /// What clean-ups by age cut of it, by relay.
+  public private(set) var cuts: [RelayURL: CutCoverage] = [:]
 
   /// The relays' recorded shapes with their completed intervals. Not shape by shape as `filterShapes` and
   /// `completedIntervals` read them: Home records a shape for each person on each of their relays, and a start would
@@ -142,6 +144,7 @@ public struct StoredCoverage: Hashable, Sendable {
       }
     }
     if !unreadable.isEmpty { intervals.removeAll { unreadable[$0.relay] != nil } }
+    cuts = try GRDBStore.cutCoverage(relays: relays.filter { unreadable[$0] == nil }, account: account, in: db)
   }
 }
 
@@ -182,5 +185,9 @@ public struct TransactionCoverage: CoverageStore {
 
   public func withdrawCompleted(_ interval: CoverageInterval, account: PublicKey) throws {
     try GRDBStore.withdrawCompleted(interval, account: account, in: db)
+  }
+
+  public func cutCoverage(relay: RelayURL, account: PublicKey) throws -> CutCoverage? {
+    try GRDBStore.cutCoverage(relay: relay, account: account, in: db)
   }
 }

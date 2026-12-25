@@ -76,8 +76,8 @@ struct SideSync {
 
   let number: Int
   let subject: TimelineSubject
-  /// How far down its list went when it was last left.
-  let shownDownTo: Int64?
+  /// How far down its list went when it was last left; a clean-up raises it (`Sync.cleanUp`).
+  var shownDownTo: Int64?
   /// `nil` until it is known whose posts it reads.
   var machine: SyncMachine?
   /// A hashtag's.

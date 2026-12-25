@@ -1,4 +1,5 @@
 import Foundation
+import RelayCore
 import SyncCore
 import Synchronization
 
@@ -82,20 +83,21 @@ public final class PublicHTTPSLoader: Sendable {
   package let refusal: RedirectRefusal
 
   /// `bodyTimeout`: how much longer a load may take whose answer began within `timeout`. A server that says nothing is
-  /// then told from a slow line soon.
+  /// then told from a slow line soon. `meter`: counts what the loads take.
   public convenience init(
-    userAgent: String, timeout: TimeInterval = PublicHTTPSLoader.defaultTimeout, bodyTimeout: TimeInterval = 0
+    userAgent: String, timeout: TimeInterval = PublicHTTPSLoader.defaultTimeout, bodyTimeout: TimeInterval = 0,
+    meter: SourceMeter? = nil
   ) {
     self.init(
       userAgent: userAgent, timeout: timeout, bodyTimeout: bodyTimeout, protocolClasses: nil,
-      resolver: SystemHostResolver())
+      resolver: SystemHostResolver(), meter: meter)
   }
 
   /// `protocolClasses` serve test responses and `resolver` answers host names (no network in tests); `deadline`
   /// replaces the wait for the timeout.
   package init(
     userAgent: String, timeout: TimeInterval, bodyTimeout: TimeInterval = 0, protocolClasses: [AnyClass]?,
-    resolver: any HostResolving, deadline: (@Sendable () async -> Void)? = nil
+    resolver: any HostResolving, deadline: (@Sendable () async -> Void)? = nil, meter: SourceMeter? = nil
   ) {
     self.userAgent = userAgent
     self.bodyTimeout = bodyTimeout
@@ -111,7 +113,7 @@ public final class PublicHTTPSLoader: Sendable {
     configuration.requestCachePolicy = .reloadIgnoringLocalCacheData
     configuration.timeoutIntervalForRequest = timeout
     configuration.timeoutIntervalForResource = timeout + bodyTimeout
-    refusal = RedirectRefusal()
+    refusal = RedirectRefusal(meter: meter)
     session = URLSession(configuration: configuration, delegate: refusal, delegateQueue: nil)
   }
 
@@ -342,22 +344,6 @@ private final class Flag: Sendable {
   var isSet: Bool { value.withLock { $0 } }
 
   func set() { value.withLock { $0 = true } }
-}
-
-/// The session delegate that refuses every redirect: it answers each with no request, so the session never follows
-/// it and hands back the redirect response, which the load then fails. It counts the redirects it refused.
-package final class RedirectRefusal: NSObject, URLSessionTaskDelegate, Sendable {
-  private let count = Mutex(0)
-
-  package var refused: Int { count.withLock { $0 } }
-
-  package func urlSession(
-    _ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
-    newRequest request: URLRequest
-  ) async -> URLRequest? {
-    count.withLock { $0 += 1 }
-    return nil
-  }
 }
 
 /// Resumes a continuation with the first answer it is given and ignores the rest (an answer may come before the

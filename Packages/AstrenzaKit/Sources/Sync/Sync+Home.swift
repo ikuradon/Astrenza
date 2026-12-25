@@ -189,7 +189,7 @@ extension Sync {
       queryStreams.requests[id] = nil
       await pool.cancel(id, on: key(relay))
     case .recordFilterShape, .recordCompleted, .withdrawCoverage: executeCoverage(command, of: .home)
-    case .runRetention: retentionDue = true
+    case .runRetention: retention.isDue = true
     case .scheduleTimer(let timer, let at): timers.schedule(.sync(timer), at: at)
     case .cancelTimer(let timer): timers.cancel(.sync(timer))
     case .report(let report): reported(report, resumingBefore: resumingBefore, roundsStarted: &roundsStarted)

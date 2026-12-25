@@ -146,7 +146,9 @@ Read-only npub accounts (M2b) have no signer, so AUTH cannot complete: the state
     it.
   - *Voided.* An `auth-required` CLOSED, an AUTH question opening and a relay found unable to serve the account
     void the piece: nothing of it is recorded, since the relay may have sent an unauthenticated reader less. Retention
-    voids every running piece too: it may have evicted events of it, and coverage never claims evicted events.
+    voids a running piece too when it deleted something as new as the piece's start: it may have evicted events of it,
+    and coverage never claims evicted events. A piece that starts above all of it goes on, or the steps of a clean-up
+    would leave a hole at every stream.
   - *Stored.* A live event the store did not write ends the piece one second below its `created_at`, and nothing above
     it is recorded until the next resume, which starts below the event and fetches it again: a piece above it would
     make that resume start above the event. A backlog event the store did not write moves the piece's start above its
@@ -1707,10 +1709,9 @@ each a declared height change of the row ("Content-sized rows").
   - Known limits: a caller that waits for a running lookup adds no hints to it: the lookup asks where its first caller's
     hints point, and a timeline whose rows name other relays asks them only when its card's job starts again, 5 minutes
     after that end at the earliest. The deletion of a note whose author the referencing event does not name is not
-    fetched (it shows once it is stored some other way). Retention keeps nothing for a card: a looked-up note, often old
-    and by a stranger, can be evicted while its card shows; the card keeps it in memory, and only a rebuilt timeline
-    shows the placeholder and asks again (no app code runs retention yet; the shown cards' ids would go into
-    `keptEvents`). A looked-up note by a home author inside the window becomes a row as a late insert (R11, the hold).
+    fetched (it shows once it is stored some other way). A looked-up note, often old and by a stranger, stays while its
+    card shows on an open screen, and as long as the post that quotes it (`keptEvents`, "Cleaning up by age").
+    A looked-up note by a home author inside the window becomes a row as a late insert (R11, the hold).
     Inside a gap row's stretch it shows above the gap row like a live or backfill post of that stretch, and the gap row
     keeps its place, range and state: a read by id claims no coverage (`HomeGapTests`). A followed author's note that a
     card looked up is a home post like any stored note: while the Home window is not yet closed (a new account, or too
@@ -1756,7 +1757,8 @@ each a declared height change of the row ("Content-sized rows").
   a cell would make a panorama several times its width, and a link card's picture keeps its aspect for the card to
   learn), least recently used out first past
   48 MB. Disk: the downloaded bytes in `Caches/ResolverImages` (never backed up, and the system may purge it), named by
-  the SHA-256 of the URL, at most 100 MB, trimmed to 80 % by oldest use. No store table and no schema change: pictures
+  the SHA-256 of the URL, up to the size and for the time the user picked ("Storage" in docs/spec.md: 500 MB and 30 days
+  at first), trimmed to 80 % of the size by oldest use. No store table and no schema change: pictures
   are not timeline data, and the system may reclaim them like any cache. A picture is ready in memory before its result
   is announced, so a row draws it in the frame it is resolved. Every picture but an avatar and an emoji also announces its
   decoded size first (`ResolveResult.pictureSize`), which the timeline keeps for its life like the pages it read: a link
@@ -2572,6 +2574,47 @@ for an account without a usable stored result.
   Relay diagnostics say when the result in use is the stored one and when discovery runs again behind it, without any
   change to Home's layout.
 
+### Cleaning up by age
+
+"Storage" in docs/spec.md says what the user gets. This is how the store and the sync do it.
+
+- **The policy names what may go** (`RetentionPolicy.kinds`: 1, 6, 7, 16, 9735), not what stays. Kept kinds would delete
+  whatever nobody thought of: profiles, lists, gift wraps and with them the opened messages.
+- **The cut** is the earlier of the age limit and a day below the oldest reading place: every `timeline_anchor` and
+  `read_marker` of the store, and how far down the lists on screen reach. A place whose post is not stored and which has
+  no marker stops the clean-up: nothing says what would be above it.
+- **Steps, oldest first, 500 events each** (`GRDBStore.evict`), each a transaction of its own. The store is one serial
+  queue, so a step is what the timeline waits for: about 100 ms on a Mac with 200,000 events, and 270 ms with 2,000 a
+  step. A step says up to which second it deleted, and the next starts there.
+- **What stays** is put together in each step: `GRDBStore.hold` collects what stays for itself, and the condition `mayGo`
+  climbs from a post to those that quote, repost or answer it, and on to those that do so with them, until one is new or
+  stays. A quote can be a link in the text alone, and who paid for a zap can be named only in the request inside the
+  receipt. The store has no index for either, so the first clean-up after a start of the app reads all posts and receipts
+  once for them, 2,000 events at a time, into a temporary table; later ones read what is new. An index for good would
+  be a data migration for something read once a day. The joins have a fixed order, because the one SQLite picks walks
+  every tag of the store. With the posts the open screens hold (`keptEvents`) stays what names them in an `e` tag: a
+  post's page reads its replies, reactions and zaps from the store again with every batch that touches them.
+- **Coverage is cut in the same transaction.** A shape of people loses everything up to the newest deleted second, also
+  when none of these people lost a post: the coverage of one person lies in many shapes with other people in each, and
+  shapes cut one by one leave a hole between two of them, which shows as a gap. The stored depth of the user's own
+  timelines (`TimelineDepth`) is raised to the cut there too, since their gaps start at it.
+- **Home remembers whose coverage was cut** (`CutCoverage`, in `account_settings`). An author's gaps in Home start at
+  the oldest coverage, so when a clean-up takes all of it below a hole, the coverage that is left begins after the hole
+  and the gap row would go, with the posts in it never asked for. The author's gaps start right above the cut instead.
+  Everybody whose coverage lay above the cut starts where they did: the app never had what is below.
+- **The running sync hears of it**: `retentionFinished` raises the second above which Home and the open timeline look for
+  gaps. Without that a gap row for deleted posts stood in Home until the next launch.
+- **Home comes first.** The daily clean-up waits for `HomeFirst` before it begins and before each step, so an account
+  opened meanwhile gets the store to itself for its first posts. One the user asked for does not wait: they look at it.
+- **Whose turn it is.** The account shown is cleaned by its sync, in the retention slot, and the policy is asked for in
+  that slot, after the reading place was saved: a place of a moment ago could be above what is on screen now. An account
+  that is not shown has no sync that pages; its store is cleaned directly, as a change of the app model, so that it is not
+  opened meanwhile. One whose session is still closing waits for the next time.
+- **Known limits.** A list that was read far down keeps everything it reaches until the next launch: its end asks the
+  relays below that, so nobody would load what went above it. Posts a profile or a hashtag shows stay while it is open, but the coverage the open list holds in
+  memory is not cut: older posts of it that were deleted come back once it is opened anew. A bookmark in the encrypted
+  part of a list keeps nothing, since the store cannot read it.
+
 ### Own posts in Home
 
 - **Who Home shows.** `DiscoveryResult.homeAuthors` is the follows and the account itself. The timeline, its store reads,
@@ -2734,7 +2777,7 @@ for an account without a usable stored result.
     returns, before any other input, so the machine never holds coverage over an evicted event; coverage writes still
     queued are taken before the eviction. The `event_seen` sweep then runs as its own writer call, and its failure is
     only noted. The machine keeps the coverage it held only when the eviction transaction failed, which changes
-    nothing.
+    nothing. What the app asks for is under "Cleaning up by age".
   - M2b-5/M2b-6b: `event_seen` rows of superseded replaceable events are never reclaimed; add a compaction sweep before
     the store grows in real use. Done in M2b-5b: `GRDBStore.compactSeenRecords()` deletes the relay records of events
     not stored, run in the retention slot. Its work is bounded: at most `GRDBStore.compactionLimit` (10,000) rows per

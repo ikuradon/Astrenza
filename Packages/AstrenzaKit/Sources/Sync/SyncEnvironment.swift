@@ -19,6 +19,8 @@ public struct SyncEnvironment: Sendable {
   public var nip05: any NIP05Resolving
   /// Where the pool keeps learned relay limits; nil keeps them in `store` (`StoredLearnedLimits`).
   public var learnedLimits: (any LearnedLimitsPersistence)?
+  /// Counts what the relays send and are sent (docs/spec.md, "Data use").
+  public var meter: DataUseMeter?
   /// NIP-05 lookups run at once at most.
   public var nip05Concurrency = 4
   /// Authors per store query when discovery reads the stored lists of the follows (well under SQLite's bound
@@ -41,14 +43,17 @@ public struct SyncEnvironment: Sendable {
   }
 
   /// URLSession WebSockets, NIP-11 and NIP-05, the system clocks and real timers.
-  public static func live(store: GRDBStore, userAgent: String = RelayPoolConfiguration(seed: 0).userAgent)
-    -> SyncEnvironment
-  {
+  public static func live(
+    store: GRDBStore, userAgent: String = RelayPoolConfiguration(seed: 0).userAgent, meter: DataUseMeter? = nil
+  ) -> SyncEnvironment {
     let clock = SystemMonotonicClock()
-    return SyncEnvironment(
-      transport: URLSessionTransport(), informationFetcher: URLSessionInformationFetcher(userAgent: userAgent),
+    var environment = SyncEnvironment(
+      transport: URLSessionTransport(),
+      informationFetcher: URLSessionInformationFetcher(userAgent: userAgent, meter: meter),
       timerHost: TaskTimerHost(clock: clock), monotonicClock: clock, wallClock: SystemWallClock(), store: store,
-      nip05: URLSessionNIP05Resolver(userAgent: userAgent))
+      nip05: URLSessionNIP05Resolver(userAgent: userAgent, meter: meter))
+    environment.meter = meter
+    return environment
   }
 }
 
@@ -94,10 +99,12 @@ actor StoreWriter: PoolEventStore {
     failing = ids
   }
 
-  func store(_ events: [VerifiedEvent], from relay: RelayURL) throws {
+  func store(_ events: [VerifiedEvent], from relay: RelayURL) throws -> Int {
     batches += 1
     if events.contains(where: { failing.contains($0.id) }) { throw WriteFailed() }
-    announce(events.map(\.event), inserted: try store.insert(events, from: relay).inserted)
+    let inserted = try store.insert(events, from: relay).inserted
+    announce(events.map(\.event), inserted: inserted)
+    return inserted.count
   }
 
   /// The events of a batch that were inserted, to every subscriber.
@@ -135,7 +142,7 @@ actor StoreWriter: PoolEventStore {
 
   /// Tests: a pool write without the pool.
   func storeForTest(_ events: [VerifiedEvent], from relay: RelayURL) {
-    try? store(events, from: relay)
+    _ = try? store(events, from: relay)
   }
 
   private var storedSubscribers: [Int: AsyncStream<[Event]>.Continuation] = [:]
@@ -294,6 +301,7 @@ extension CoverageSnapshot {
     do {
       let stored = try read()
       for interval in stored.intervals { snapshot.record(interval) }
+      for (relay, cut) in stored.cuts { snapshot.takeCut(cut, on: relay) }
       return (snapshot, stored.unreadable)
     } catch {
       return (snapshot, Dictionary(uniqueKeysWithValues: Set(relays).map { ($0, "\(error)") }))

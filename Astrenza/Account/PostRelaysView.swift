@@ -202,7 +202,7 @@ extension PostRelaysModel.Standing {
 
 extension RelayURL {
   /// The whole address without what every one of them begins with: a path tells two relays of one host apart.
-  fileprivate var shownAddress: String {
+  var shownAddress: String {
     Self.displayForm(of: string.hasPrefix("wss://") ? String(string.dropFirst(6)) : string)
   }
 }

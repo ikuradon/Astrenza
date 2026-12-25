@@ -9,6 +9,7 @@ import RelayCore
 import RelayPool
 import ResolverCore
 import Resolvers
+import Store
 import StoreCore
 import Sync
 import SyncCore
@@ -353,6 +354,11 @@ extension AccountSession {
   func lookForUnseenFollows() {
     guard !stopped, let account = state.discovery.account else { return }
     unseen.look(with: sync, account: account)
+  }
+
+  /// One step of a clean-up by the sync running now (`Sync.cleanUp`); nil when nothing was deleted for want of one.
+  func cleanUp(_ policy: @escaping @Sendable () async -> RetentionPolicy?) async -> RetentionReport? {
+    stopped ? nil : await sync.cleanUp(policy)
   }
 
   func makeTimelines() -> TimelinesModel {
