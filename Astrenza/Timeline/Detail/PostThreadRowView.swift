@@ -138,7 +138,7 @@ private struct PostThreadEndRow: View {
     case .unanswered:
       button("Try again", symbol: "arrow.clockwise", reason: Text("Some relays did not answer"))
     case .more:
-      button("Load more replies", symbol: "arrow.down.circle", reason: Text("There are more replies"))
+      button("Load more replies", symbol: "arrow.down.circle", reason: Text("There may be more replies"))
     }
   }
 

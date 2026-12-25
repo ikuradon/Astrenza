@@ -157,8 +157,8 @@ server sends it on to is not checked as for a picture; the app sends no cookies 
   arrives above or below it.
 - A post that is missing between two others has a place there, with the answers to it below, and is looked for by its id.
   When it cannot be found, its place says so.
-- A row under the replies says when relays did not answer, and asks them again on a tap. When there are more replies, it
-  loads them.
+- A row under the replies says when relays did not answer, and asks them again on a tap. Where the app stopped at a
+  limit, it says that there may be more replies, and a tap looks for them.
 - Any post in it opens its own detail, and any author their profile.
 
 **Chosen here:** the screen opens with the opened post at the top edge and its parents above it, reachable by scrolling
@@ -1015,8 +1015,9 @@ in an order made before, and one that is gone, as Settings are, leaves it.
 
 **Chosen here:** the technical words of "Relay diagnostics", such as AUTH and the numbers of event kinds, are the same in
 both languages. What the app writes into signed events for a server or a signer to read, such as what an upload is for,
-stays English. iOS shows the choice of a language on the app's page only when the iPhone has more than one language in
-its list; with another one than these two, the app speaks English.
+stays English. The search for an emoji knows the English names only, and in Japanese its field says so. iOS shows the
+choice of a language on the app's page only when the iPhone has more than one language in its list; with another one than
+these two, the app speaks English.
 
 ## After the first release
 

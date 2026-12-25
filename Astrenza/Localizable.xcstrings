@@ -4167,7 +4167,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "返信は見つかりませんでした"
+            "value" : "返信が見つかりません"
           }
         }
       }
@@ -6420,6 +6420,24 @@
     "Show all %lld" : {
       "comment" : "Opens the list of the people who did it",
       "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Show %lld person"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Show all %lld"
+                }
+              }
+            }
+          }
+        },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
@@ -7714,13 +7732,13 @@
         }
       }
     },
-    "There are more replies" : {
+    "There may be more replies" : {
       "comment" : "Under the button \"Load more replies\"",
       "localizations" : {
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "ほかにも返信があります"
+            "value" : "ほかにも返信があるかもしれません"
           }
         }
       }
@@ -9079,7 +9097,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "自分の絵文字"
+            "value" : "自分のカスタム絵文字"
           }
         }
       }

@@ -123,6 +123,9 @@ final class PostReactionsUITests: XCTestCase {
     XCTAssertTrue(app.descendants(matching: .any)["profile.header"].waitForExistence(timeout: 10))
     app.navigationBars.buttons.firstMatch.tap()
     XCTAssertTrue(chip(app, "11 people reacted with heart").waitForExistence(timeout: 5), "the press reacted")
+    chip(app, "1 person reacted with \u{1F525}").press(forDuration: 1.2)
+    XCTAssertTrue(app.buttons["Show 1 person"].waitForExistence(timeout: 5))
+    attach(app, "reactions-menu-one")
   }
 
   /// A read-only account sees them and is told what is missing.
