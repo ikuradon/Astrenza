@@ -40,6 +40,13 @@ public struct CoverageSnapshot: Hashable, Sendable {
     }
   }
 
+  /// Nobody is covered up to this second any more.
+  mutating func cut(through second: Int64) {
+    for (relay, authors) in ranges {
+      ranges[relay] = authors.mapValues { ClosedRange.cutting(.min...second, from: $0) }
+    }
+  }
+
   /// The ranges of the author completed on the relay, merged and sorted.
   public func covered(_ author: PublicKey, on relay: RelayURL) -> [ClosedRange<Int64>] {
     ranges[relay]?[author] ?? []

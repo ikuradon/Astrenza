@@ -137,7 +137,7 @@ extension Sync {
     if !foreground { await feedSide(.background) }
     if !pathAvailable { await feedSide(.networkPath(available: false)) }
     await feedSide(.meteredPath(meteredPath))
-    if retentionWanted { await feedSide(.requestRetention) }
+    if retention.isWanted { await feedSide(.requestRetention) }
     var setup = SyncSetup(
       account: sidePerson ?? account, follows: routes.follows, routes: routes.routes,
       ownReadRelays: routes.ownReadRelays, coverage: routes.coverage, reservedSockets: Set(home.plan.relays))

@@ -54,9 +54,7 @@ struct SyncShellRetentionTests {
   @Test func theAccountsOwnEventsAreNeverEvicted() async throws {
     let old = Fix.now - 30 * 86_400
     let other = Fix.authors[0].sign(createdAt: old, kind: 1, content: "old")
-    let own = [1, 5, 6, 7, 16].map {
-      Fix.account.sign(createdAt: old, kind: $0, tags: [["e", other.id.hex]], content: "")
-    }
+    let own = [1, 5, 6, 7, 16].map { Fix.account.sign(createdAt: old, kind: $0, content: "") }
     let bed = try SyncWorld.make()
     _ = try bed.store.ingest([other] + own, from: nil)
     await bed.discoverAndStart()
@@ -150,9 +148,8 @@ struct SyncShellRetentionTests {
       try db.execute(
         sql: "CREATE TEMP TRIGGER refuse_sweep BEFORE DELETE ON event_seen BEGIN SELECT RAISE(FAIL, 'refused'); END")
     }
-    // Relay lists are kept, so eviction deletes no relay record and only the sweep meets the trigger.
-    await bed.sync.requestRetention(
-      RetentionPolicy(before: Fix.now - 1000, accounts: [Fix.account.publicKey], keptKinds: [10_002]))
+    // The old note came from no relay, so eviction deletes no relay record and only the sweep meets the trigger.
+    await bed.sync.requestRetention(RetentionPolicy(before: Fix.now - 1000, accounts: [Fix.account.publicKey]))
     await bed.settle()
     #expect(try bed.store.event(id: old.id) == nil, "eviction committed")
     #expect(try bed.store.relays(seen: superseded.id) == [Fix.relayB], "the sweep failed")

@@ -19,6 +19,7 @@ public struct GRDBStore: Sendable {
 
   /// Runs the migrations the database has not seen yet.
   init(database: DatabaseQueue) throws {
+    try Self.givesRoomBack(database)
     try Schema.migrator.migrate(database)
     self.database = database
   }

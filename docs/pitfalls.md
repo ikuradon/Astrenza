@@ -302,6 +302,9 @@ The testing rule, verbatim:
   never up to the moment a drop was noticed, a cancel or the background, since a socket can die silently a ping
   interval earlier; and only above coverage the relay's pages already reached, never above a resume that is queued,
   still paging or cut short, an interruption or an unstored event, for the same reason as a resume page.
+  What deletes stored events goes through `GRDBStore.evict` with a `RetentionPolicy`, which cuts the coverage and the
+  timelines' depths with them and stays below every reading place; a kind joins `RetentionPolicy.kinds` only when
+  nothing the user made or reads later depends on it (0002, "Cleaning up by age").
   The query layer's ranges claim through the same recorder under the same rules, and retention waits for them too, and
   the end of Home's slices page as gap fills under them (0002, "End slices"): asked slices are ranges, never a floor. A
   recorded shape covers a read only if it implies it: a recorded tag, kinds or authors the read lacks never cover it.

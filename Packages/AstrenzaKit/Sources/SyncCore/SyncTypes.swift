@@ -183,8 +183,9 @@ public enum SyncInput: Hashable, Sendable {
   case withdrawCoverage(CoverageInterval)
   /// The shell wants to run retention; the machine answers `runRetention` once no range is paging.
   case requestRetention
-  /// Retention ran: shapes the store could not decode, and the coverage after it shrank.
-  case retentionFinished(undecodableShapes: [String], coverage: CoverageSnapshot)
+  /// Retention ran: shapes the store could not decode, and the coverage after it shrank. `through`: the newest second
+  /// an event was deleted from (`.min`: none was); `nil`: not known, so a running stream may have lost some too.
+  case retentionFinished(undecodableShapes: [String], coverage: CoverageSnapshot, through: Int64? = nil)
   /// A timer the machine scheduled fired.
   case timer(SyncTimer)
   /// Mobile data mode turned on or off (R7: the network path became constrained or expensive, or the user's setting):
