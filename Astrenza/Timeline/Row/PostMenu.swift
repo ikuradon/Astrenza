@@ -44,14 +44,14 @@ struct PostMenu {
 
   /// The menu button's. What stands on a button of its own is not in it.
   var more: [[PostMenuItem]] {
-    // Its first place is kept for the post's relays.
-    filled([[translate], [copyAddress, browser], [details], isOwn ? [delete] : [mute]])
+    filled([[relays], [translate], [copyAddress, browser], [details], isOwn ? [delete] : [mute]])
   }
 
   /// A long press on the post.
   var whole: [[PostMenuItem]] {
     filled([
-      [reply, repost, quote, react, zap], [translate, copyText, copyAddress, share, browser], isOwn ? [delete] : [mute],
+      [reply, repost, quote, react, zap], [relays], [translate, copyText, copyAddress, share, browser],
+      isOwn ? [delete] : [mute],
     ])
   }
 
@@ -139,6 +139,16 @@ struct PostMenu {
   }
 
   // MARK: What has no button
+
+  /// With how many took it, when that is known.
+  private var relays: PostMenuItem {
+    let title =
+      writer.deliveries.posts[id].map { String(localized: "Relays, \($0.taken) of \($0.relays.count)") }
+      ?? String(localized: "Relays")
+    return PostMenuItem(title: title, symbol: "antenna.radiowaves.left.and.right") {
+      writer.showingRelays = PostRelaysRequest(id: id)
+    }
+  }
 
   /// The account's other accounts on this device that can sign, one entry each.
   private func others(

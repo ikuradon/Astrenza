@@ -23,6 +23,10 @@
 
     func event(id: EventID) throws -> Event? { stored.withLock { $0.first { $0.id == id } } }
 
-    func relays(seen id: EventID) throws -> Set<RelayURL> { [] }
+    /// What others wrote came from the first fixture relay.
+    func relays(seen id: EventID) throws -> Set<RelayURL> {
+      guard let event = try event(id: id), event.pubkey != FixtureData.writerKey.publicKey else { return [] }
+      return [FixtureData.relays[0]]
+    }
   }
 #endif

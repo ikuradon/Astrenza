@@ -39,8 +39,8 @@ struct PostMenuTests {
   @Test func theMenuButtonOffersTheSameOnEveryPost() throws {
     let theirs = titles(menu(try post(by: alice)).more)
     let own = titles(menu(try post(by: HomeFixtures.key(9))).more)
-    #expect(theirs == [["Copy address", "Open in browser"], ["View details"], ["Mute @Alice"]])
-    #expect(own == [["Copy address", "Open in browser"], ["View details"], ["Delete post"]])
+    #expect(theirs == [["Relays"], ["Copy address", "Open in browser"], ["View details"], ["Mute @Alice"]])
+    #expect(own == [["Relays"], ["Copy address", "Open in browser"], ["View details"], ["Delete post"]])
     #expect(titles(menu(try post(by: alice), opens: false).more)?.contains(["View details"]) == false)
   }
 

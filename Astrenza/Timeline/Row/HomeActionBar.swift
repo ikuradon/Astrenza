@@ -20,14 +20,12 @@ struct HomeActionBar: View {
 
   var body: some View {
     let isOwn = writer?.account == post.author
-    // Only the account's posts can be unsent: the other bars do not follow the outbox and are not drawn again with it.
-    let unsent = isOwn ? writer?.unsent[post.id] : nil
     Group {
-      if let writer, unsent?.status == .failed {
+      // Only the account's posts can be unsent: the other bars do not follow that.
+      if let writer, isOwn, writer.unsent[post.id] != nil {
         HomeNotSentBar(post: post.id, writer: writer)
       } else {
-        HomeActionButtons(
-          post: post, isOpened: isOpened, writer: writer, isOwn: isOwn, waitingSince: unsent?.createdAt)
+        HomeActionButtons(post: post, isOpened: isOpened, writer: writer, isOwn: isOwn)
       }
     }
     .frame(height: height)
@@ -39,8 +37,6 @@ private struct HomeActionButtons: View {
   let isOpened: Bool
   let writer: AccountWriter?
   let isOwn: Bool
-  /// When the account wrote it, while no relay has it yet.
-  let waitingSince: Int64?
   @State private var anchor = PostBarAnchor()
   @Environment(\.timelineRowActions) private var actions
 
@@ -65,14 +61,7 @@ private struct HomeActionButtons: View {
       .accessibilityLabel("Share")
       .accessibilityIdentifier("row.action.share")
       .pressMenu(menu, at: .share)
-      Button {
-        if let menu { anchor.open(PostMenuItem.menu(menu.more)) }
-      } label: {
-        HomeActionIcon(symbol: "ellipsis")
-      }
-      .accessibilityLabel("More")
-      .accessibilityIdentifier("row.action.more")
-      .pressMenu(menu, at: .more)
+      HomeMenuButton(post: post.id, writer: writer, menu: menu, anchor: anchor)
     }
     .background { PostBarAnchorArea(anchor: anchor) }
     .buttonStyle(QuietButtonStyle())
@@ -88,9 +77,7 @@ private struct HomeActionButtons: View {
   }
 
   @ViewBuilder private var zap: some View {
-    if let waitingSince {
-      HomeWaitingSign(since: waitingSince)
-    } else if ZapFeature.isOn, !isOwn, post.profile?.takesZaps == true {
+    if ZapFeature.isOn, !isOwn, post.profile?.takesZaps == true {
       Button {
         writer?.zap(post.author, for: post.id)
       } label: {
@@ -178,30 +165,6 @@ private struct HomeReactButton: View {
     .accessibilityAddTraits(isReacted ? .isSelected : [])
     .accessibilityHint(isReacted ? Text("Takes your reaction back") : Text(verbatim: ""))
     .accessibilityIdentifier("row.action.react")
-  }
-}
-
-/// A post on its way for longer than a moment: most are sent before anybody looks, and would only flash it.
-private struct HomeWaitingSign: View {
-  let since: Int64
-  @State private var isShown = false
-
-  private static let moment = 5.0
-
-  var body: some View {
-    Image(systemName: "clock")
-      .font(.system(size: 12))
-      .opacity(isShown ? 1 : 0)
-      .accessibilityLabel("Not sent yet")
-      .accessibilityHidden(!isShown)
-      .accessibilityIdentifier("row.waiting")
-      .task(id: since) {
-        // Not longer than a moment from now, whatever the clock says.
-        let left = min(Double(since) + Self.moment - Date.now.timeIntervalSince1970, Self.moment)
-        isShown = left <= 0
-        guard left > 0, (try? await Task.sleep(for: .seconds(left))) != nil else { return }
-        isShown = true
-      }
   }
 }
 

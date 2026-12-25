@@ -81,8 +81,9 @@ row without a post to show (someone who only replies, on "Posts") the last row w
 - **The buttons stand at the same places on every post**, whoever wrote it: reply, repost, heart, zap, share and "…",
   even steps from the text's left edge to the right one. The zap's place is empty for somebody who cannot be zapped and
   on the account's own posts.
-- **"…" opens the same menu on every post**: Translate, Copy address, Open in browser, View details, and at its end
-  Mute, or Delete post on one's own.
+- **"…" opens the same menu on every post**: Relays, Translate, Copy address, Open in browser, View details, and at its
+  end Mute, or Delete post on one's own. While a post is sent, a ring around "…" shows how many relays took it (see "How
+  a post went out").
 - **Translate** shows the text in the user's language, for a post in another one. The phone translates it by itself: the
   text goes to no server.
 - Text longer than 10 lines folds at 10 with "Read more". A tap on the text or on "Read more" opens the post's detail;
@@ -415,13 +416,13 @@ The first thing after the first release. An account opened with an npub stays re
   from …", "Repost from …" and "React from …" for each such account. The account shown stays the shown one, and its
   buttons say nothing of it. It only adds: what the other account did is taken back on that account. A reply opens the
   composer of the other account, with its name in the title and its own draft.
-- A post of one's own that no relay has after five seconds shows a small clock in the zap's place. One no relay took
-  says "Not sent" in place of the buttons, and Discard asks first, because the text is lost with it.
+- One no relay took says "Not sent" in place of the buttons, and Discard asks first, because the text is lost with it.
 - Settings list everything no relay took, reactions, reposts and deletions too, with what the relay said, Try again and
   Discard. A badge on the account's picture on Home shows how many there are, and "Settings" in its menu says so.
   Discarding a deletion asks too: what it deleted comes back.
   Discarding something a relay may have without having said so sends a deletion request.
-- A post deleted with another app is not sent any more to the relays that did not have it yet.
+- A post deleted with another app is not sent any more to the relays that did not have it yet. A delete goes to every
+  relay that may have the post, those it was sent on to included.
 - The button that opens the composer is a round one at the bottom right of Home, Mentions, a profile, a hashtag's list
   and the user's timelines, always at the same place, in the glass and the size of the buttons at the top. Messages have
   it too, for a new message. On a read-only account it says what is missing and leads to Settings.
@@ -455,6 +456,40 @@ The first thing after the first release. An account opened with an npub stays re
   a relay Home reads from after asking once, and any other relay never, without a question. The answer is kept, a no as
   well: posts that relay shows only after AUTH are then read from other relays, or their authors are listed in Settings.
   The question is a banner at the bottom of Home, one relay at a time, and waits as long as it takes.
+
+### How a post went out
+
+- **While a post is sent, a ring around its "…" fills**, with "3/8" inside: three of eight relays took it. When all did, a
+  check stands there for a moment, then "…" again. When some did not, a thin grey arc stays around "…", as long as the
+  share that took it. When none did, the post says "Not sent".
+- The ring is the same in every list and in the detail, on one's own posts and on others' that are sent on. It moves
+  nothing. A post nothing is known about has none.
+- **"Relays" is the first entry of every post's menu**, with the number when it is known ("Relays, 6 of 8"). It opens one
+  page with every relay: it has the post, its answer is waited for, it refused it and why, or it did not answer.
+- **Try again** sends the post again to the relays that did not take it.
+- **Check** asks the relays whether they have the post.
+- **Broadcast** sends a post to more relays, whoever wrote it: to those that lack it, or to picked ones, twenty at most.
+  It goes on after a relaunch, as one's own posts do.
+- A broadcast signs nothing and works on a read-only account: the relays get the post as its author signed it. Posts that
+  others marked as protected (NIP-70) and messages are not sent on.
+
+**Chosen here:**
+
+- The page lists the relays the post was sent to, those it came from, and the account's own write relays. Another one is
+  added by its address, for this post alone.
+- Picked at first are the write relays nothing is known of, and every relay that answered a check without the post. A tap
+  picks others. One that refused the post, or did not answer, is not picked by itself.
+- A relay that answers a check without the post may still have it and not say so, to a reader it does not know. That
+  answer stands on the page alone and is not kept. One that has the post counts among those that took it from then on.
+- With "My relays only" a check asks only the relays that may be read, and the page says so of the others. A broadcast goes
+  to every picked relay: it reads nothing.
+- A check waits ten seconds for an answer.
+- A relay that did not answer is tried again for three days. The ring does not wait for it once every relay was tried and
+  one took the post.
+- Kept on the device for each account: how its posts went out, and what it sent on, the last 500. Reactions, reposts and
+  lists are not in it.
+- A relay that asks who is writing is answered as for one's own posts: the account's own relays without a question, others
+  never. Their refusal stands on the page.
 
 ### Pictures in a post
 

@@ -2,6 +2,8 @@
   import Foundation
   import NostrCrypto
   import NostrKit
+  import RelayCore
+  import StoreCore
 
   /// What `account-writer-rows` shows on top of the other posts: names, addresses, ages and buttons of every sort. The
   /// ages count from the launch, so they are the same on every day.
@@ -38,6 +40,23 @@
           content: "川沿いを散歩しました。今日はとてもいい天気で、桜も咲いていました。"),
         shown,
       ] + [try? FixtureData.writerKey.sign(own)].compactMap(\.self)
+    }
+
+    /// What a relay that takes no posts of the account says.
+    static let refusal = "blocked: only members may write to this relay"
+
+    /// How the account's own post of `rows` went out: one relay took it, one refused it and one did not answer.
+    static func delivered(by account: PublicKey, in store: FixtureEventStore) -> [EventID: Delivery] {
+      let own = (try? store.events(matching: Filter(authors: [account], kinds: [1])))?.first {
+        $0.content.hasPrefix("Rows:")
+      }
+      guard let own else { return [:] }
+      let relays = [
+        OutboxRelay(relay: FixtureData.relays[0], progress: .taken),
+        OutboxRelay(relay: FixtureData.relays[1], progress: .refused, reason: refusal),
+        OutboxRelay(relay: FixtureData.relays[2], progress: .givenUp),
+      ]
+      return [own.id: Delivery(id: own.id, relays: relays, endedAt: own.createdAt)]
     }
 
     private static let profiles = [

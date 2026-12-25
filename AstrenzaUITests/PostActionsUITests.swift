@@ -99,7 +99,8 @@ final class PostActionsUITests: XCTestCase {
 
     own.buttons["row.notSent.retry"].tap()
     XCTAssertTrue(own.buttons["row.action.react"].waitForExistence(timeout: 5))
-    XCTAssertTrue(own.images["row.waiting"].waitForExistence(timeout: 5), "nothing says that it still waits")
+    let more = own.buttons["row.action.more"]
+    XCTAssertEqual(more.value as? String, "0 of 1 relays", "nothing says that it still waits")
     XCTAssertEqual(own.frame.height, height, "the row changed its height")
   }
 

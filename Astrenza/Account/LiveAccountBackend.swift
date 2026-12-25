@@ -150,7 +150,9 @@ final class LiveAccountBackend: AccountBackend {
       let metadata = profile.flatMap(ProfileMetadata.init(event:))
       (entry.name, entry.picture) = (metadata?.shownName, metadata?.picture)
       // The outbox holds a message once for each person it is for: how many are not sent only their box can say.
-      let written = ((try? store.outbox(account: account)) ?? []).filter { $0.event.kind != GiftWrap.kind }
+      // A post that is sent on is out already.
+      let written = ((try? store.outbox(account: account)) ?? [])
+        .filter { $0.event.kind != GiftWrap.kind && !$0.isBroadcast }
       entry.waiting = written.count { $0.status == .waiting }
       entry.failed = written.count { $0.status == .failed }
       // A draft of pictures alone has no text in the store.

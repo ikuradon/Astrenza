@@ -48,11 +48,15 @@ final class AccountWriter {
   var translating: String?
   /// What the share sheet is open for.
   var sharing: SharedAddress?
-  /// The account's posts no relay took, or not yet, by id: only those a row or a list has something to say about.
+  /// What the account wrote and no relay took, by id.
   private(set) var unsent: [EventID: OutboxItem] = [:]
+  /// The post whose relays are shown.
+  var showingRelays: PostRelaysRequest?
 
   /// What the account reacted to and reposted, a tap being carried out included.
   @ObservationIgnored let activity: OwnActivityModel
+  /// How the account's posts and those it sent on went out.
+  @ObservationIgnored let deliveries = PostDeliveries()
   /// What the account mutes. Not written anywhere but on this device, so a read-only account mutes too.
   @ObservationIgnored let mutes: MuteModel
   /// The account's remote signer, when it has one.
@@ -110,9 +114,10 @@ final class AccountWriter {
 
   /// Only a change is written: every row's action bar reads this, and the sync's state changes several times a second.
   /// A message says itself that it was not sent, in its conversation: here it would be somebody's key and no more.
-  func follow(_ outbox: [EventID: OutboxItem]) {
-    let shown = outbox.filter { $0.value.status != .sent && $0.value.kind != GiftWrap.kind }
+  func follow(_ outbox: [EventID: OutboxItem], _ delivered: [EventID: Delivery] = [:]) {
+    let shown = outbox.filter { $0.value.status == .failed && $0.value.kind != GiftWrap.kind && !$0.value.isBroadcast }
     if shown != unsent { unsent = shown }
+    deliveries.follow(outbox, delivered)
   }
 
   // MARK: - Texts
@@ -238,7 +243,7 @@ final class AccountWriter {
 
   /// What no relay took, the newest first.
   var notSent: [NotSent] {
-    unsent.filter { $0.value.status == .failed }.map { NotSent(id: $0.key, item: $0.value) }
+    unsent.map { NotSent(id: $0.key, item: $0.value) }
       .sorted { ($0.item.createdAt, $0.id) > ($1.item.createdAt, $1.id) }
   }
 
@@ -277,6 +282,7 @@ final class AccountWriter {
   func tell(_ new: WriteProblem) {
     let isSheetOpen =
       composing != nil || sharing != nil || zapping != nil || zapSheet != nil || isReactionSheetOpen || isEditingProfile
+      || showingRelays != nil
     if isSheetOpen { laterProblem = new } else { problem = new }
   }
 
