@@ -54,7 +54,10 @@ struct HomeMediaView: View {
                 actions.openMedia(viewer)
               }
             } label: {
+              // Clipping cuts only what is drawn: what a long picture has outside its box would still keep the taps from
+              // the text above it, and VoiceOver would get its whole frame.
               tile.opacity(MediaBoxes.shared.hasLent(index, of: place) ? 0 : 1)
+                .contentShape([.interaction, .accessibility], Rectangle())
             }
             .buttonStyle(.plain)
             .accessibilityLabel(item.spokenLabel)

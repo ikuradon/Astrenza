@@ -87,8 +87,8 @@ final class ViewerDragUITests: XCTestCase {
   @MainActor
   func testAPictureOnAPostsPageGoesBackToItsBoxToo() {
     let app = launch()
-    // Under the avatar, left of the pictures.
-    boxes(app).firstMatch.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: -30, dy: 60)).tap()
+    // The empty end of the text opens the post: the strip under it is far higher than its box, and only drawn there.
+    app.buttons["Three pictures."].coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap()
     let post = app.descendants(matching: .any)["post.opened"]
     XCTAssertTrue(post.waitForExistence(timeout: 10), "no post opened")
     sleep(1)

@@ -194,6 +194,9 @@ Every change that moves rows goes through the container's batches. The rules (de
   zap comes with the profile, the mark beside an address with its server's answer, "9m" becomes "10m".
 - **UIKit hides the view a context menu lifts.** A preview of the cell with a `visiblePath` around one button hides the
   whole row while the menu is open: lift a snapshot of that part, placed over the list.
+- **`clipped()` cuts only what is drawn.** A long picture that fills its box keeps the taps from the text above the box,
+  and its whole frame is what VoiceOver and the UI tests get: the box's button has a `contentShape` of both kinds
+  (`HomeMediaView`).
 - **A width that a `Layout` returned comes back rounded to pixels.** Comparing it with what a text wants, without a
   tolerance of a point, finds no room for the text it was made for.
 
