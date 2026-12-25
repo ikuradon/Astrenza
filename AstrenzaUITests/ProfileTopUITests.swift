@@ -1,8 +1,8 @@
 import XCTest
 
 /// The top of a profile (docs/spec.md, "Profile"): its banner up to the top of the screen, and its avatar, which goes
-/// into the bar. On the synthetic account that knows people with a banner of hills, a white one, a black one and none.
-/// No network.
+/// into the bar. On the synthetic account that knows people with a banner of hills, a white one, a black one and none:
+/// for those a landscape is drawn. No network.
 final class ProfileTopUITests: XCTestCase {
   override func setUp() {
     continueAfterFailure = false
@@ -44,7 +44,7 @@ final class ProfileTopUITests: XCTestCase {
 
   /// The time above the banner can be read on any colours.
   @MainActor
-  func testABlackAndAWhiteBannerAndNone() {
+  func testABlackAndAWhiteBannerAndALandscape() {
     for appearance in [XCUIDevice.Appearance.light, .dark] {
       let app = launch(appearance: appearance)
       let name = appearance == .light ? "light" : "dark"
@@ -57,8 +57,14 @@ final class ProfileTopUITests: XCTestCase {
       }
       app.swipeUp()
       open(app, "Example Author 5")
-      attach(app, "banner-none-\(name)")
-      XCTAssertFalse(app.buttons["profile.banner"].exists)
+      XCTAssertTrue(app.buttons["profile.banner"].waitForExistence(timeout: 10))
+      attach(app, "landscape-\(name)")
+      app.buttons["profile.banner"].tap()
+      XCTAssertTrue(app.images["media.viewer.picture"].waitForExistence(timeout: 10), "the landscape opened nothing")
+      sleep(1)
+      attach(app, "landscape-\(name)-open")
+      drag(app, up: -260)
+      XCTAssertTrue(app.descendants(matching: .any)["media.viewer"].waitForNonExistence(timeout: 5))
       app.terminate()
     }
   }

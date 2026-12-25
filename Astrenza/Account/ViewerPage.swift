@@ -1,5 +1,6 @@
 import AVFoundation
 import HomeTimeline
+import NostrKit
 import ResolverCore
 import Resolvers
 import SwiftUI
@@ -16,9 +17,9 @@ final class ViewerPage: UIView {
   private var room = UIEdgeInsets.zero
   private let card = UIView()
 
-  init(_ media: HomeMedia, route: PictureRoute?) {
+  init(_ media: HomeMedia, route: PictureRoute?, landscape: PublicKey? = nil) {
     self.media = media
-    picture = media.isVideo ? nil : ViewerPicture(media, route: route)
+    picture = media.isVideo ? nil : ViewerPicture(media, route: route, landscape: landscape)
     super.init(frame: .zero)
     card.backgroundColor = .black
     card.layer.cornerCurve = .continuous

@@ -20,11 +20,12 @@ import Synchronization
 ///   offline the same pictures are there.
 /// - The full screen shows a larger decode of the original (`full(_:)`, `original(_:)`), which the cache does not keep.
 public final class ImageCache: Sendable {
-  /// What a thumbnail draws. A person's planet has a kind of its own: a profile names any string as its picture, and none
-  /// may reach somebody's planet.
+  /// What a thumbnail draws. A person's planet and landscape have kinds of their own: a profile names any string as its
+  /// picture, and none may reach what is drawn for somebody.
   enum Key: Hashable {
     case picture(String, ImageUse)
     case planet(PublicKey)
+    case landscape(PublicKey)
   }
 
   /// Bytes of decoded pixels kept in memory.

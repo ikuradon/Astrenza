@@ -114,6 +114,15 @@ final class ResolverDisplay {
     return failed.contains(Picture(url: picture, use: .avatar)) || (picturesWait && held.contains(picture))
   }
 
+  /// Whether the landscape on their planet stands for somebody's header image, as `standsIn(for:_:)` says it of the
+  /// planet. Not while it waits for a tap: they have one.
+  func landscapeStandsIn(for person: PublicKey, _ profile: HomeProfile?) -> Bool {
+    guard let profile else { return unknown.contains(person) }
+    guard let banner = profile.banner, HomeTimelineSource.isLoadable(banner) else { return true }
+    let use = ProfileHeader.bannerUse
+    return failed.contains(Picture(url: banner, use: use)) && !waitsForTap(banner, use)
+  }
+
   /// A picture's load ended. It may load later.
   func ended(_ url: String, _ use: ImageUse, _ outcome: ImageCache.Outcome) {
     let picture = Picture(url: url, use: use)

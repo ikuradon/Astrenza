@@ -31,7 +31,7 @@ struct ProfileTopRoom<Beside: View>: View {
 }
 
 /// Opens the banner or the avatar full screen, when it is there. On mobile data the first tap loads every picture of the
-/// header that waits for one. A planet or a plain banner opens nothing.
+/// header that waits for one. A planet or a plain banner opens nothing, the landscape drawn for a banner does.
 private struct ProfilePictureButton: View {
   enum Picture { case banner, avatar }
 
@@ -65,8 +65,12 @@ private struct ProfilePictureButton: View {
       case .banner: (header.profile?.banner, ProfileHeader.bannerUse)
       case .avatar: (header.profile?.picture, ImageUse.avatar)
       }
-    guard let url, ResolverDisplay.shared.image(url, use) != nil else { return nil }
-    return MediaViewerItem(media: [HomeMedia(url: url, isVideo: false)], tapped: 0)
+    let display = ResolverDisplay.shared
+    if let url, display.image(url, use) != nil {
+      return MediaViewerItem(media: [HomeMedia(url: url, isVideo: false)], tapped: 0)
+    }
+    guard picture == .banner, display.landscapeStandsIn(for: header.author, header.profile) else { return nil }
+    return MediaViewerItem(landscapeOf: header.author)
   }
 
   private func label(opens: Bool) -> LocalizedStringKey {

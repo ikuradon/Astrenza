@@ -35,6 +35,25 @@ struct AvatarStandInTests {
     #expect(!display.standsIn(for: person, nil))
   }
 
+  /// The landscape in a profile's header goes by the same rule, and by the header image alone.
+  @Test func aLandscapeShowsOnceNoHeaderImageWillCome() {
+    let display = ResolverDisplay()
+    let banner = "https://media.example.com/banner.png"
+    let named = HomeProfile(name: "Example", picture: nil, banner: banner)
+    #expect(!display.landscapeStandsIn(for: person, nil), "the profile is on its way")
+    #expect(!display.landscapeStandsIn(for: person, named), "the image is on its way")
+    #expect(display.landscapeStandsIn(for: person, HomeProfile(name: "Example", picture: url)))
+    display.lookedUp(ProfileLookupResult(notFound: [person]))
+    #expect(display.landscapeStandsIn(for: person, nil), "a relay has no profile of them")
+
+    display.ended(banner, ProfileHeader.bannerUse, .failed)
+    #expect(display.landscapeStandsIn(for: person, named))
+    display.mobileData = true
+    #expect(!display.landscapeStandsIn(for: person, named), "a tap loads it")
+    display.ended(banner, ProfileHeader.bannerUse, .notCached)
+    #expect(!display.landscapeStandsIn(for: person, named))
+  }
+
   @Test func aPictureMobileDataHoldsBackIsAPlanetOnlyInThatMode() {
     let display = ResolverDisplay()
     let named = HomeProfile(name: "Example", picture: url)

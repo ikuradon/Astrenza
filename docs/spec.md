@@ -314,8 +314,11 @@ follow count. Below it "Posts" and "With replies". Opened from any avatar or nam
   stretches it.
 - **The avatar lies half over the image's lower edge, and moves into the bar as the list scrolls**, getting smaller, as
   far as the finger has scrolled. In the middle of the bar it stays. "Posts" and "With replies" show the same there.
-- A tap on the image or on the avatar opens it full screen. On mobile data the first tap loads the pictures of the
-  profile. A planet opens nothing.
+- **Someone without a header image, or whose image cannot be loaded, has a landscape in its place**: what one sees at
+  night who stands on the planet of their avatar. The app draws it from the public key, the same one always, on every
+  phone and in light and dark.
+- A tap on the image, the landscape or the avatar opens it full screen. On mobile data the first tap loads the pictures
+  of the profile. A planet opens nothing.
 - The newest post the person pinned (NIP-51, kind 10001) stands above "Posts", marked "Pinned", a full post like the
   others. It stays in its own place among them too. With more than one, "N more pinned" under it opens the others in a
   list of their own, the newest pin first.
@@ -327,9 +330,16 @@ follow count. Below it "Posts" and "With replies". Opened from any avatar or nam
 **Chosen here:** the name stands under the avatar, over the whole width, and the button to follow or edit beside it. The
 bar has no title of its own; VoiceOver says the person's name there. The image fades into the list's colour towards the
 top of the screen, so that the time and the battery can be read on any image, and as a whole on its way up, until the
-rows go under the bar, which covers them as in every other list. Without an image its place is plain. With Reduce Motion
-the avatar does not fly: it goes under the bar with the list, and a small one fades in in the bar. The avatar grows with
-the text size up to 104 points. Opened full screen, both fade in and out.
+rows go under the bar, which covers them as in every other list. With Reduce Motion the avatar does not fly: it goes
+under the bar with the list, and a small one fades in in the bar. The avatar grows with the text size up to 104 points.
+Opened full screen, both fade in and out.
+
+A landscape has the colours of the planet, and its moons, its ring and its clouds in the sky. What covers the planet
+makes the ground: hills, peaks, mesas, columns, dunes, balls of cloud, the sea on one like the earth, and holes on a
+hollow one. It is in large pixels like the planet, the light comes from the right, and it stands on the lower edge of
+its place, so a pull shows more of the sky. Full screen it is drawn twice as large. While it is not known whether there
+is an image, and while one is on its way or waits for a tap, the place is plain, so no landscape shows just before an
+image. It is kept in memory only, like the planets.
 
 The last entry of the list is the newest pin, as NIP-51 has it, and an entry named twice counts once.
 Of a long list the 21 newest are looked at: the one above the posts and up to 20 behind it. "N more" counts those that
@@ -1286,7 +1296,10 @@ In this order unless daily use says otherwise. Each starts from a short look at 
    and columns, on an iPad only.
 5. **A preview server the user can host**, see "Preview server": pictures, their shapes and link cards come through it.
    Done; what was decided for later is under "More from the preview server" below.
-6. **Ideas to research first:** Negentropy and COUNT to sync faster, and a model on the device that detects spam, only if
+6. **The drawn avatar and header image as one's own:** a button in the profile editor uploads them as they are. The
+   header image then has more kinds to choose from, the planet from a low orbit and its star system among them, and a dice
+   for another place.
+7. **Ideas to research first:** Negentropy and COUNT to sync faster, and a model on the device that detects spam, only if
    the rules under "Search and hashtags" are not enough.
 
 ### More from the preview server

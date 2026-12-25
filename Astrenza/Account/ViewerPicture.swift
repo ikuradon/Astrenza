@@ -1,6 +1,7 @@
 import AVFoundation
 import HTTPFetch
 import HomeTimeline
+import NostrKit
 import ResolverCore
 import Resolvers
 import TimelineSources
@@ -16,6 +17,7 @@ import UIKit
 /// While there is no picture at all the planet stands for it (docs/spec.md, "While something loads"), over what the list
 /// shows of it meanwhile, or a symbol when it could not be loaded; what is there already shows no sign that it gets
 /// sharper.
+/// Somebody's drawn landscape shows the same way, but is drawn and never loaded.
 final class ViewerPicture: UIView {
   let zoom = PictureZoomView()
   private let media: HomeMedia
@@ -23,6 +25,8 @@ final class ViewerPicture: UIView {
   /// The picture blurred, else grey, where it will stand, as on the page of a video (`ViewerVideo.still`). Not where
   /// nobody knows its shape: a picture has no usual one.
   private let still = UIImageView()
+  /// Whose drawn landscape it shows, in place of `media`'s picture.
+  private let landscape: PublicKey?
   /// Stands for a picture that is not there: its symbol, or nothing but the planet over it.
   private let empty = UIImageView()
   private let planet = LoadingPlanetView(size: .regular)
@@ -38,9 +42,9 @@ final class ViewerPicture: UIView {
     }
   }
 
-  init(_ media: HomeMedia, route: PictureRoute?) {
-    (self.media, self.route) = (media, route)
-    isMissing = !Self.mayCome(media.url)
+  init(_ media: HomeMedia, route: PictureRoute?, landscape: PublicKey? = nil) {
+    (self.media, self.route, self.landscape) = (media, route, landscape)
+    isMissing = landscape == nil && !Self.mayCome(media.url)
     super.init(frame: .zero)
     still.image = media.blurhash.flatMap(HomeMediaBlur.shared.placeholder).map { UIImage(cgImage: $0) }
     if still.image == nil { still.backgroundColor = .systemGray.withAlphaComponent(0.35) }
@@ -67,9 +71,15 @@ final class ViewerPicture: UIView {
       guard isOnScreen != oldValue else { return }
       loading?.cancel()
       if isOnScreen {
-        if zoom.isHidden { stand(isMissing: !Self.mayCome(media.url)) }
-        loading = Task { [weak self, media, route] in
-          await Self.load(media.url, route) { self?.show($0) }
+        if zoom.isHidden { stand(isMissing: landscape == nil && !Self.mayCome(media.url)) }
+        loading = Task { [weak self, media, route, landscape] in
+          if let landscape {
+            if let large = await ImageCache.app.drawLargeLandscape(of: landscape), !Task.isCancelled {
+              self?.show(large)
+            }
+          } else {
+            await Self.load(media.url, route) { self?.show($0) }
+          }
           if !Task.isCancelled, let self, zoom.isHidden { stand(isMissing: true) }
         }
       } else {
@@ -111,6 +121,7 @@ final class ViewerPicture: UIView {
   }
 
   private func showThumbnail() {
+    if let landscape, let drawn = ImageCache.app.landscape(of: landscape) { return show(drawn) }
     // Of a person's picture the lists have only the small one.
     let uses = [.media, .mediaCell, .avatar] as [ImageUse]
     let picture = uses.lazy.compactMap { ResolverDisplay.shared.image(self.media.url, $0) }.first

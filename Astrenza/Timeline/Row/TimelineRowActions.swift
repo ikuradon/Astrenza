@@ -71,6 +71,9 @@ struct MediaViewerItem: Hashable, Sendable {
   let plays: Bool
   /// The boxes it was opened from; `nil`: it fades in and out.
   let place: MediaPlace?
+  /// Whose drawn landscape is shown in place of a post's media (`StellaridBanner`). Not an address among the media: an
+  /// event could name it.
+  private(set) var landscape: PublicKey?
 
   init?(media: [HomeMedia], tapped: Int, plays: Bool = true, place: MediaPlace? = nil) {
     guard media.indices.contains(tapped) else { return nil }
@@ -78,6 +81,11 @@ struct MediaViewerItem: Hashable, Sendable {
     self.plays = plays
     self.place = place
     index = tapped
+  }
+
+  init(landscapeOf person: PublicKey) {
+    (media, index, plays, place) = ([HomeMedia(url: "", isVideo: false)], 0, false, nil)
+    landscape = person
   }
 
   var shown: HomeMedia { media[index] }

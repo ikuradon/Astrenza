@@ -120,47 +120,6 @@ final class ProfileTop {
   }
 }
 
-/// A person's banner, cropped into whatever room it has.
-private final class ProfileBannerView: UIView {
-  var row: TimelineRowModel? {
-    didSet {
-      guard row !== oldValue else { return }
-      setNeedsUpdateProperties()
-      // It may be set in a layout pass, and shows in the frame that ends with it.
-      updatePropertiesIfNeeded()
-    }
-  }
-  var hasPicture: Bool { picture.image != nil }
-  private let picture = UIImageView()
-
-  init() {
-    super.init(frame: .zero)
-    backgroundColor = .systemGray5
-    clipsToBounds = true
-    isUserInteractionEnabled = false
-    accessibilityElementsHidden = true
-    picture.contentMode = .scaleAspectFill
-    picture.autoresizingMask = [.flexibleWidth, .flexibleHeight]
-    addSubview(picture)
-  }
-
-  @available(*, unavailable)
-  required init?(coder: NSCoder) { nil }
-
-  /// UIKit runs it again when the row's content, which it reads, changes.
-  override func updateProperties() {
-    super.updateProperties()
-    guard case .profileHeader(let shown) = row?.content else { return }
-    picture.image = Self.picture(of: shown.header)
-  }
-
-  /// The one place that says what the banner shows; `nil`: its plain colour.
-  private static func picture(of header: ProfileHeader) -> UIImage? {
-    let loaded = header.profile?.banner.flatMap { ResolverDisplay.shared.image($0, ProfileHeader.bannerUse) }
-    return loaded.map { UIImage(cgImage: $0.cgImage) }
-  }
-}
-
 /// The list's own colour, fading out under the bar: a banner of any colours can lie there, and the time and the battery
 /// above it are black in the light and white in the dark whatever is behind them.
 private final class ProfileShadeView: UIView {

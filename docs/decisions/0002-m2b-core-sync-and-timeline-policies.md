@@ -2307,6 +2307,15 @@ row opens a thread.
   UIKit's scroll edge effect covers only the status bar when the bar has no title, and the rows would pass behind the
   buttons and the avatar as they are; with a title, or as `.hard`, it covers the whole bar from the first point scrolled,
   the banner too. So it is `.hard` once the banner's lower end is under the bar, where the banner has nearly faded.
+- **The landscape for a missing banner** (`StellaridBanner`, in the pure target `Stellarid`) is 360 by 216 pixels, drawn
+  off the main actor into the picture cache as the planets are, three pixels for each of its own, and stands in by the
+  planets' rule (`ResolverDisplay.landscapeStandsIn`). Every system draws the same bytes, which golden checksums hold on
+  macOS and Linux. For that no file that draws it imports Foundation: `sin`, `cos`, `pow` and `hypot` come from the
+  system's own library, whose last digit differs, while IEEE 754 fixes the four operations, square roots, remainders and
+  roundings, and Swift neither fuses nor reorders them by itself. The powers it needs are made of square roots, and its
+  stars are thrown at random instead of around each other. The planet says the colours, the ground and what is in the
+  sky, a seed how all of it lies: both are the public key now, and a chosen seed or another kind of picture needs only
+  another function beside `landscape(of:)`.
 - **"more" keeps the post being read.** The tap marks the header expanded and the source declares its height change
   in its next tick (measured then, `heightChanges[header] = nil`), compensated against the list's anchor like every
   declared change: when the header is the R6 anchor its top stays and the posts below move down under the user's tap;
