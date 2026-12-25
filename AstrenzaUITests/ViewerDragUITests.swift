@@ -101,6 +101,24 @@ final class ViewerDragUITests: XCTestCase {
   }
 
   @MainActor
+  func testAShortDescriptionLeavesTheFingerToWhatIsUnderIt() {
+    let app = launch()
+    app.buttons["Video: The sun, alone"].tap()
+    let viewer = app.descendants(matching: .any)["media.viewer"]
+    XCTAssertTrue(viewer.waitForExistence(timeout: 5))
+    tapPicture(app)
+    let alt = app.descendants(matching: .any)["media.viewer.alt"].firstMatch
+    XCTAssertTrue(alt.waitForExistence(timeout: 5))
+    alt.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+    XCTAssertTrue(alt.waitForNonExistence(timeout: 5))
+    tapPicture(app)
+    XCTAssertTrue(alt.waitForExistence(timeout: 5))
+    attach(app, "viewer-short-alt")
+    drag(app, from: alt, by: CGVector(dx: 0, dy: -300))
+    XCTAssertTrue(viewer.waitForNonExistence(timeout: 5))
+  }
+
+  @MainActor
   func testADragSidewaysOnAVideoAloneMovesItsTime() {
     let app = launch()
     let video = app.buttons["Video: The sun, alone"]
@@ -166,10 +184,10 @@ final class ViewerDragUITests: XCTestCase {
     app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
   }
 
-  /// From the middle of the screen, and the finger rests before it is lifted.
+  /// From the middle of the screen or of `element`, and the finger rests before it is lifted.
   @MainActor
-  private func drag(_ app: XCUIApplication, by way: CGVector) {
-    let middle = app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.4, dy: 0.5))
+  private func drag(_ app: XCUIApplication, from element: XCUIElement? = nil, by way: CGVector) {
+    let middle = (element ?? app.windows.firstMatch).coordinate(withNormalizedOffset: CGVector(dx: 0.4, dy: 0.5))
     middle.press(
       forDuration: 0.05, thenDragTo: middle.withOffset(way), withVelocity: .slow, thenHoldForDuration: 0.5)
   }

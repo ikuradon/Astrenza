@@ -10,16 +10,19 @@ struct ViewerAltText: View {
   var body: some View {
     AtMost(height: height) {
       ViewThatFits(in: .vertical) {
-        // The picture under it takes the finger.
-        words.allowsHitTesting(false)
-        ScrollView { words }
-          .scrollIndicators(.visible)
+        // The picture under it takes the finger, and not only on the words: a plate drawn around this would keep it.
+        plate(words).allowsHitTesting(false)
+        plate(ScrollView { words }.scrollIndicators(.visible))
           .onTapGesture(perform: tapped)
       }
     }
-    .background(ViewerButtonStyle.shade, in: RoundedRectangle(cornerRadius: 12))
-    .clipShape(RoundedRectangle(cornerRadius: 12))
     .accessibilityIdentifier("media.viewer.alt")
+  }
+
+  private func plate(_ content: some View) -> some View {
+    content
+      .background(ViewerButtonStyle.shade, in: RoundedRectangle(cornerRadius: 12))
+      .clipShape(RoundedRectangle(cornerRadius: 12))
   }
 
   private var words: some View {
