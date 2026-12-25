@@ -114,7 +114,10 @@ SHARDS := container gap-replay rest
 SHARD_ONLY_container  := $(SHARD_CONTAINER)
 SHARD_ONLY_gap-replay := $(SHARD_GAP_REPLAY)
 SHARD_ONLY_rest       := AstrenzaTests
-SHARD_SKIP_rest       := $(foreach shard,$(filter-out rest,$(SHARDS)),$(SHARD_ONLY_$(shard)))
+# In no shard: on GitHub's virtual Macs the first test with a video waited until the job was stopped. `make check` runs
+# them.
+SHARD_NEEDS_VIDEO     := AstrenzaTests/MediaViewerTests
+SHARD_SKIP_rest       := $(foreach shard,$(filter-out rest,$(SHARDS)),$(SHARD_ONLY_$(shard))) $(SHARD_NEEDS_VIDEO)
 SHARD_CHECK = $(if $(and $(filter 1,$(words $(SHARD))),$(filter $(SHARD),$(SHARDS))),,$(error SHARD must be one of: $(SHARDS)))
 
 .PHONY: test-app-shard
