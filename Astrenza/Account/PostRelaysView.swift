@@ -123,14 +123,15 @@ private struct PostRelayRow: View {
 
   private var content: some View {
     HStack(alignment: .firstTextBaseline, spacing: 12) {
-      // The planet lies where the symbol stands: it has no baseline of its own.
+      // The planet lies where the symbol stands: it has no baseline of its own. VoiceOver hears it, as the words beside
+      // it are those from before the relay was asked.
       let isAsked = model.asking.contains(line.relay)
       Image(systemName: line.standing.symbol)
         .foregroundStyle(line.standing.color)
         .opacity(isAsked ? 0 : 1)
+        .accessibilityHidden(true)
         .overlay { if isAsked { LoadingPlanet(size: .small) } }
         .frame(width: symbolWidth)
-        .accessibilityHidden(true)
       VStack(alignment: .leading, spacing: 2) {
         Text(verbatim: line.relay.shownAddress).fixedSize(horizontal: false, vertical: true)
         Text(line.standing.title).font(.footnote).foregroundStyle(.secondary)

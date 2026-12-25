@@ -302,7 +302,7 @@ import TimelineSources
     /// The first fixture relay has every post, the second lacks what it did not take, and the third says nothing.
     func check(_ id: EventID, on relay: RelayURL) async -> PostCheck? {
       let place = FixtureData.relays.firstIndex(of: relay) ?? 1
-      try? await Task.sleep(for: .milliseconds(400 * (place + 1)))
+      try? await Task.sleep(for: .seconds(place + 1))
       if state.deliveries[id]?.relays.contains(where: { $0.relay == relay && $0.progress == .taken }) == true {
         return .has
       }
