@@ -1163,6 +1163,13 @@ these two, the app speaks English.
 - "App icon" in Settings shows six to choose from, each with its name: that one, a striped planet, an A with a ring, a
   comet, a sunrise and a speech bubble with a ring. The one in use has a check, and a tap on another one changes it. iOS
   says so itself. It is one choice for the whole app, whatever account is shown.
+- The app's own colour is the icon's violet: links, people's names in a text, what can be tapped, what is chosen, and the
+  filled buttons. It is a dark one on light screens and a light one on dark screens, readable as text on all of them.
+
+**Chosen here:** what has a meaning of its own keeps its colour: green for a repost, orange for a zap and for a warning,
+pink for a like, red for what went wrong and for what deletes, and the system's green for switches. The signs of a swipe
+that replies or opens the conversation have the app's colour, the one that reposts is green. A filled button has a deeper
+violet on dark screens than a text, so that the words on it can be read.
 
 ## After the first release
 

@@ -1,4 +1,4 @@
-# 0011: Six icons as Icon Composer documents
+# 0011: Six icons as Icon Composer documents, and the icon's violet as the app's colour
 
 Status: accepted (docs/spec.md, "Icon and colour").
 Date: 2026-12-25.
@@ -27,3 +27,12 @@ Date: 2026-12-25.
 - **What it costs.** The documents are small, but Xcode adds three finished pictures of 1,024 pixels for each icon, once
   for iPhone and once for iPad, and no option of its compiler leaves them out. On an iPhone that is about 2.8 MB for
   each icon, 14 MB for the five to choose from.
+
+## Colour
+
+- `AccentColor` is the app's tint: `#5048D6` on light screens, `#A39DFF` on dark ones, after the sky of the icon. Text
+  in it has a contrast of 4.5:1 or more on every background of the system, the raised ones of sheets included.
+- White words could not be read on the lighter one, so filled buttons take `AccentFill`: the same on light screens,
+  `#6A63EE` on dark ones. White and black both read well on it, which it needs: iOS writes the words of a toolbar's
+  filled button in black on dark screens. A new button with `borderedProminent` or `glassProminent` needs
+  `.tint(.accentFill)`, and so does a `PasteButton`.

@@ -25,6 +25,7 @@ struct EntryView: View {
               Task { @MainActor in model.paste(strings) }
             }
             .labelStyle(.titleAndIcon)
+            .tint(.accentFill)
             Spacer()
             Button("Look up") { Task { await model.lookUp() } }
               .disabled(!model.canLookUp)

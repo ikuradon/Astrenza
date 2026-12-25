@@ -15,4 +15,39 @@ struct AppIconTests {
     #expect(own["CFBundleIconName"] as? String == AppIcon.pixelPlanet.rawValue)
     for icon in AppIcon.allCases { #expect(UIImage(named: icon.picture)?.size == CGSize(width: 60, height: 60)) }
   }
+
+  /// 4.5:1, what WCAG asks of text: the accent on every background the app writes on, and the words of a filled button.
+  /// Those are white, but iOS writes a toolbar's in black on dark screens.
+  @Test(arguments: [UIUserInterfaceStyle.light, .dark])
+  func theAccentColourIsReadable(_ style: UIUserInterfaceStyle) {
+    let backgrounds: [UIColor] = [
+      .systemBackground, .secondarySystemBackground, .tertiarySystemBackground, .systemGroupedBackground,
+      .secondarySystemGroupedBackground,
+    ]
+    for level in [UIUserInterfaceLevel.base, .elevated] {
+      let traits = UITraitCollection {
+        $0.userInterfaceStyle = style
+        $0.userInterfaceLevel = level
+      }
+      for background in backgrounds {
+        #expect(Self.contrast(.accent, background, traits) >= 4.5, "\(background)")
+      }
+      #expect(Self.contrast(.white, .accentFill, traits) >= 4.5)
+      if style == .dark { #expect(Self.contrast(.black, .accentFill, traits) >= 4.5) }
+    }
+  }
+
+  private static func contrast(_ one: UIColor, _ other: UIColor, _ traits: UITraitCollection) -> Double {
+    let lights = [one, other].map { luminance($0.resolvedColor(with: traits)) }.sorted()
+    return (lights[1] + 0.05) / (lights[0] + 0.05)
+  }
+
+  private static func luminance(_ color: UIColor) -> Double {
+    var red: CGFloat = 0
+    var green: CGFloat = 0
+    var blue: CGFloat = 0
+    color.getRed(&red, green: &green, blue: &blue, alpha: nil)
+    let linear = [red, green, blue].map { $0 <= 0.04045 ? $0 / 12.92 : pow(($0 + 0.055) / 1.055, 2.4) }
+    return 0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2]
+  }
 }

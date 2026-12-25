@@ -91,6 +91,7 @@ struct ProfileEditorView: View {
         if model.isSaving { ProgressView() } else { Text("Save") }
       }
       .buttonStyle(.glassProminent)
+      .tint(.accentFill)
       .disabled(!model.canSave)
       .accessibilityIdentifier("editor.save")
     }

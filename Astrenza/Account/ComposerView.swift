@@ -180,6 +180,7 @@ struct ComposerView: View {
         if model.isPosting { ProgressView() } else { Text("Post") }
       }
       .buttonStyle(.glassProminent)
+      .tint(.accentFill)
       .disabled(!model.canPost)
       .accessibilityIdentifier("composer.post")
     }
