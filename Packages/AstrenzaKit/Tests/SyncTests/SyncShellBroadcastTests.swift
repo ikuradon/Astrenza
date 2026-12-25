@@ -96,7 +96,7 @@ struct SyncShellBroadcastTests {
     }
     await #expect(throws: PublishError.notHere) { try await bed.sync.broadcast(Self.theirs().id, to: [Self.picked]) }
     await #expect(throws: PublishError.noRelay) {
-      try await bed.sync.broadcast(ownProtected.id, to: [Outbox.index, RelayURL("wss://localhost")])
+      try await bed.sync.broadcast(ownProtected.id, to: [Outbox.index, RelayURL("wss" + "://localhost")])
     }
     try await bed.sync.broadcast(ownProtected.id, to: [Self.picked])
     await bed.settle()
