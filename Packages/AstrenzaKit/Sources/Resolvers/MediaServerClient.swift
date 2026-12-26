@@ -67,6 +67,15 @@ final class MediaServerClient: Sendable {
     case refused
   }
 
+  /// Whether a request may go out.
+  private enum Admission {
+    /// The server is left alone now.
+    case no
+    case yes
+    /// As the one that finds out whether the trouble is over.
+    case asTry
+  }
+
   private struct State {
     var gate = MediaServerGate()
     var clock: MediaServerClock
@@ -79,11 +88,17 @@ final class MediaServerClient: Sendable {
     /// Until when it is not asked about pictures ahead of them.
     var noFactsUntil: Instant?
 
-    mutating func mayAsk(_ page: MediaServerPage, insists: Bool, now: Instant) -> Bool {
-      if !insists, let until = unread[page], now < until { return false }
-      guard gate.mayAsk(now: now, insists: insists) else { return false }
-      lastPage = page
-      return true
+    mutating func admission(insists: Bool, now: Instant) -> Admission {
+      let isOpen = gate.isOpen
+      guard gate.mayAsk(now: now, insists: insists) else { return .no }
+      return isOpen ? .yes : .asTry
+    }
+
+    mutating func admission(of page: MediaServerPage, insists: Bool, now: Instant) -> Admission {
+      if !insists, let until = unread[page], now < until { return .no }
+      let admission = admission(insists: insists, now: now)
+      if admission != .no { lastPage = page }
+      return admission
     }
 
     mutating func cannotRead(_ page: MediaServerPage, for holds: Interval, now: Instant) {
@@ -125,17 +140,17 @@ final class MediaServerClient: Sendable {
 
   /// A small copy of a picture. Nobody is asked while the server is left alone.
   func copy(of picture: MediaServerPicture, maximumSize: Int, insists: Bool) async -> Answer {
-    let mayAsk = state.withLock { state in
-      guard state.gate.mayAsk(now: environment.now(), insists: insists) else { return false }
-      state.last = (picture, maximumSize)
-      return true
+    let admission = state.withLock { state in
+      let admission = state.admission(insists: insists, now: environment.now())
+      if admission != .no { state.last = (picture, maximumSize) }
+      return admission
     }
-    guard mayAsk else { return .failed }
+    guard admission != .no else { return .failed }
     let answer = await answer(maximumSize: maximumSize) { .picture(picture, signIn.server, signedBy: $0) }
     switch answer {
     // Of this one picture, more came than it can need.
     case .failure(.tooLarge): heard(.noPicture)
-    case .failure(let error): heard(error)
+    case .failure(let error): heard(error, isTry: admission == .asTry)
     case .success(let (resource, reply)):
       guard reply == .fine else {
         heard(reply)
@@ -153,12 +168,13 @@ final class MediaServerClient: Sendable {
   /// What a linked page says of itself, read by the server. Nobody is asked while the server is left alone, nor for a
   /// page of which it said shortly before that it cannot read it, unless the user `insists`.
   func preview(of page: MediaServerPage, insists: Bool) async -> LinkPreviewLoader.Outcome {
-    guard state.withLock({ $0.mayAsk(page, insists: insists, now: environment.now()) }) else { return .failed }
+    let admission = state.withLock { $0.admission(of: page, insists: insists, now: environment.now()) }
+    guard admission != .no else { return .failed }
     let answer = await answer(maximumSize: Self.maximumAnswer) {
       .preview(page, signIn.server, languages: Locale.preferredLanguages, signedBy: $0)
     }
     switch answer {
-    case .failure(let error): heard(error, to: .page)
+    case .failure(let error): heard(error, to: .page, isTry: admission == .asTry)
     case .success(let (resource, reply)):
       guard reply == .fine else {
         heard(reply, to: .page)
@@ -311,9 +327,14 @@ final class MediaServerClient: Sendable {
     }
   }
 
-  private func heard(_ error: HTTPSLoadError, to question: MediaServerGate.Question = .picture) {
-    // The list that asked was left: that is no silence of the server.
-    guard !Task.isCancelled else { return }
+  private func heard(
+    _ error: HTTPSLoadError, to question: MediaServerGate.Question = .picture, isTry: Bool = false
+  ) {
+    // The picture went by, or the list that asked was left: that is no silence of the server.
+    guard !Task.isCancelled else {
+      if isTry { state.withLock { $0.gate.tryWasStopped() } }
+      return
+    }
     switch error {
     case .network, .timedOut:
       state.withLock { $0.gate.heardNothing(now: environment.now()) }

@@ -22,6 +22,8 @@ public struct MediaServerGate: Sendable {
 
   public private(set) var state = MediaServerState.unknown
   private var closedUntil: Instant?
+  /// What the last try changed `closedUntil` from and to, until something is heard.
+  private var lastTry: (from: Instant, to: Instant)?
   private var silent = 0
   /// What has to be answered well to end the trouble: what the server failed at. The status may be good all the same, as
   /// once the day's amount is used up, and so may be a page the server still knows while no picture comes.
@@ -47,8 +49,16 @@ public struct MediaServerGate: Sendable {
   public mutating func mayAsk(now: Instant, insists: Bool = false) -> Bool {
     guard let until = closedUntil else { return true }
     guard now >= until || insists else { return false }
-    closedUntil = max(until, now + Self.pause)
+    let next = max(until, now + Self.pause)
+    (closedUntil, lastTry) = (next, (until, next))
     return true
+  }
+
+  /// A request that went out while the server was not `isOpen` was stopped before an answer came, since its picture went
+  /// by. That says nothing of the server, so the next one goes in its place.
+  public mutating func tryWasStopped() {
+    guard let lastTry, closedUntil == lastTry.to else { return }
+    closedUntil = lastTry.from
   }
 
   public mutating func heard(_ reply: MediaServerReply, to question: Question = .picture, now: Instant) {
@@ -71,11 +81,13 @@ public struct MediaServerGate: Sendable {
 
   private mutating func fails(until: Instant, _ question: Question) {
     (state, closedUntil, proof) = (.fails, until, max(proof, question))
+    lastTry = nil
   }
 
   /// No answer came.
   public mutating func heardNothing(now: Instant) {
     silent += 1
+    lastTry = nil
     guard closedUntil != nil || silent >= Self.silences else { return }
     closedUntil = max(closedUntil ?? now, now + Self.pause)
     if case .refuses = state { return }
