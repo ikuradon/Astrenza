@@ -1141,6 +1141,7 @@ The first thing after the first release. An account opened with an npub stays re
 - A regular expression searches the text as it was written, without regard to case. One that is not valid or would mute
   every post is refused. One that takes too long on a post does not mute that post; after three such posts it mutes
   nothing more in that load.
+- A private key pasted as a word or a pattern is taken out of the field and is not kept.
 - A muted conversation, which only other apps' lists have so far, covers the post and the replies to it.
 - A repost of something muted is left out, the account's own too. The account's own posts are never muted, and nobody can
   mute themselves.
@@ -1546,7 +1547,7 @@ what counts for the whole app is under "General": no setting is in both.
 - **What is chosen counts at once.** Only a change that connects the relays anew or publishes something, and the address
   of the upload server, wait for Save: "Reading and data", "Your relays", "Message relays" and "Upload server". Going
   back or closing the settings keeps it, and "Not saved" stands on the row that leads there and on the account's row,
-  until it is saved or taken back. "Your lists", under "Timelines", are the exception: each change there is published at
+  until it is saved or taken back. Save also adds the address of a relay that was typed and not added yet. "Your lists", under "Timelines", are the exception: each change there is published at
   the tap, as everywhere else ("Lists"), and only a new name has its Save.
 - **What is wrong is said where one looks first**: a signer that does not answer, a preview server that fails, no relay
   list, on the account's row and on the row of the page that mends it.

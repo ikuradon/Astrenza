@@ -135,13 +135,15 @@ private struct NewMuteSection: View {
         ForEach([MuteItem.Kind.word, .hashtag, .regex], id: \.self) { Text($0.title).tag($0) }
       }
       .pickerStyle(.segmented)
-      TextField(kind.example, text: $entry)
-        .textInputAutocapitalization(.never)
-        .autocorrectionDisabled()
-        .submitLabel(.done)
-        .onSubmit(add)
-        .accessibilityLabel(kind.title)
-        .accessibilityIdentifier("mutes.entry")
+      KeylessField(text: $entry) {
+        TextField(kind.example, text: $entry)
+          .textInputAutocapitalization(.never)
+          .autocorrectionDisabled()
+          .submitLabel(.done)
+          .onSubmit(add)
+          .accessibilityLabel(kind.title)
+          .accessibilityIdentifier("mutes.entry")
+      }
       if let refusal {
         Label(refusal.message, systemImage: "xmark.octagon")
           .foregroundStyle(.red)

@@ -120,7 +120,8 @@ struct SettingsModelTests {
     #expect(refusal.contains(entry))
     #expect(refusal.contains("not a usable relay"))
     #expect(model.problems.isEmpty)
-    #expect(!model.canSave)
+    await model.save()
+    #expect(backend.saved[FixtureData.account] == nil && model.newRelay == entry)
   }
 
   /// The route rule's sameness: the case of the scheme and the host, trailing slashes, surrounding spaces and a
@@ -294,6 +295,29 @@ struct SettingsModelTests {
     #expect(model.saveError == nil)
     #expect(model.relayRefusal == nil)
     #expect(model.newRelay.isEmpty)
+  }
+}
+
+/// What was typed into the field and not added.
+extension SettingsModelTests {
+  /// As on "Your relays": Save adds it, and the way to the page says that it is not saved.
+  @Test func savingAddsTheTypedRelay() async throws {
+    let model = try await model()
+    model.newRelay = "wss://relay.example.com"
+    #expect(model.canSave && model.readingNotice == "Not saved")
+    await model.save()
+    #expect(model.session.settings.bootstrapRelays.last == "wss://relay.example.com")
+    #expect(model.newRelay.isEmpty && !model.hasChanges)
+  }
+
+  /// It leaves the field and is repeated nowhere.
+  @Test func aPrivateKeyIsNoRelay() async throws {
+    let model = try await model()
+    model.newRelay = " \(FixtureData.writerNsec)"
+    model.addRelay()
+    #expect(model.newRelay.isEmpty && !model.hasChanges)
+    #expect(announced.texts == ["Not added: this holds a private key."])
+    #expect(model.relayRefusal == announced.texts.first)
   }
 }
 
