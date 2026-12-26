@@ -4,11 +4,11 @@ import TimelineSpikeKit
 @testable import Astrenza
 @testable import TimelineSources
 
-/// The momentum hold's latch while the refresh control's band closes at the list's top (decision 0002 "Hold"): decided
-/// once at the control's end, ended by the return's end, by the list resting for the latch's bound, never by a frame
+/// The momentum hold's latch while a refresh's band closes at the list's top (decision 0002 "Hold"): decided once at the
+/// refresh's end, ended by the return's end, by the list resting for the latch's bound, never by a frame
 /// that only looks at the top.
 struct ClosingBandLatchTests {
-  /// The refresh control's band closing at the list's top holds every change, decided once at the end of the control:
+  /// A refresh's band closing at the list's top holds every change, decided once at the end of the refresh:
   /// still above the top, or a finger on the list, keeps it; back at the top with no finger on it ends it, and
   /// everything is released once.
   @Test func aClosingBandHoldsUntilTheListRestsAtItsTop() {

@@ -22,10 +22,33 @@ comes later than that fades in over the planet, and one that comes sooner, from 
 stands there. A list keeps the cell of a row that scrolled away, hidden but in the window, and makes cells that it only
 measures, so the box hides its planet itself until it is on the screen, and again when it leaves it.
 
-In a pull the planet lies in UIKit's own control (`UIRefreshControl.showPlanet()`), whose spinner is made clear. The
-control keeps its gesture, its size and its times, so nothing changes in how the list places its rows (decisions 0001 and
-0002). SwiftUI's `.refreshable` hands nobody its control: `refreshesWithPlanet()` looks for it in the views around the
-list, and where it finds none the system's spinner stays.
+## A pull
+
+A pull is the app's own (`ListPull`), the same for the timelines and for the lists SwiftUI draws. The finger, the list's
+resistance and its bounce stay UIKit's:
+
+- `ListPull` observes the list's `contentOffset`, and is told by the list's own pan recognizer when the finger was lifted.
+  It has no recognizer of its own, so nothing can hold the list's pan back (decision 0001).
+- How far the finger is goes through `PullReach`, which says when a lift refreshes and when the finger is told.
+  `PullFeedback` is the one place that makes it feel something.
+- At a lift beyond the threshold `ListPull` adds 74 points to the content inset, the band in which the planet turns, and
+  UIKit's bounce comes to rest at it. At the end it takes them out without moving the list, which then goes back to its
+  top by the bounce, if that still runs, or by a scroll animation. The rules in decision 0002 ("Home on the account's
+  sync", "Hold") say what may happen meanwhile.
+- `refreshesOnPull()` looks for the collection view behind a SwiftUI list in the views around it. Where it finds none, the
+  list cannot be pulled; `PullUITests` pulls each of them. It also gives the list a `UIRefreshControl` that it takes out
+  of the view at once: a finger that draws a list down in a sheet moves the sheet, unless the list has one.
+
+While the finger pulls, nothing is an animation. A `PullDrawing` is a function of the distance, called for every new
+offset and drawn with Core Graphics into a view of 110 by 96 points in the same frame. It decides nothing, and one more
+is one more entry in `PullDrawing.all`. All of them come to the planet's first face with the moon at the left of its
+orbit, where the turning planet begins that takes over at the lift (`LoadingPlanetView.takeOver(from:)`). Only the sling
+leaves both elsewhere, and says where: from there they go to their places in 0.45 s. A debug build draws the one named
+with `-AstrenzaPullDrawing`.
+
+Measured in a debug build on a simulator with 60 frames per second (2026-12-26): twelve quick pulls down and back, three
+with each drawing, lost none of their 1,188 frames, and neither did three with a plain `UIRefreshControl`. Following the
+finger takes 0.1 ms of a frame and drawing 0.15 to 0.3 ms; the first drawing after a start takes 8 ms.
 
 ## Why not
 
@@ -34,4 +57,13 @@ list, and where it finds none the system's spinner stays.
 - **SwiftUI's `TimelineView` with a `Canvas`, or its own repeating animations:** they draw on the main thread for each
   step, in every row that loads, and stand still when the app is busy.
 - **A video, a GIF or the pictures of an animation as files:** larger, with one size and one colour.
-- **A refresh control of the app's own:** the timeline's rules around the end of a pull are made for UIKit's (0002).
+- **UIKit's `UIRefreshControl`, or SwiftUI's `.refreshable`, which has one** (until 2026-12-26): it refreshes at its
+  threshold while the finger is still down, and no way back takes that away. What it lets the finger feel, when, and its
+  height are its own.
+- **The planet over the list, without a band:** it would lie on the text of the first post for up to ten seconds. The list
+  would go back to its top at each lift, and what arrives would have to wait for that too. In the band the planet covers
+  nothing, and the posts a pull brings fill it, so the end moves nothing.
+- **A gesture of the app's own for the pull:** it would have to be told apart from the list's pan, and to do again what
+  UIKit does with the list past its top.
+- **Layers for the drawings under the finger:** one of them takes the planet apart into its 200 cells and more, each at a
+  place of its own in every frame.

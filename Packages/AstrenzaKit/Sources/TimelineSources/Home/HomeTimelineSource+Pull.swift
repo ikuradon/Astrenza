@@ -36,7 +36,7 @@ extension HomeTimelineSource {
     }
   }
 
-  /// Once all that a pull brought shows, in the tick whose poll ends the refresh control, the list says what came of it.
+  /// Once all that a pull brought shows, in the tick whose poll ends the refresh, the list says what came of it.
   func sayWhatThePullBrought() {
     guard let ended = pull, let answer = ended.answer, !hasUnappliedChanges else { return }
     guard !showsWaitingRequested || waitingLateCount == 0 else { return }

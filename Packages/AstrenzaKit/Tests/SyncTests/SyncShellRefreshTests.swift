@@ -7,7 +7,7 @@ import Testing
 @testable import Sync
 
 /// Pull-to-refresh on the sync shell (decision 0002, M2b-6b part 2): `refresh()` resumes and returns once that resume
-/// has ended, so the refresh control spins while it runs; `state.resuming` shows it.
+/// has ended, so the planet of the pull turns while it runs; `state.resuming` shows it.
 @Suite(.serialized, .hangCap)
 struct SyncShellRefreshTests {
   typealias Fix = SyncFixtures

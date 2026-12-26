@@ -107,18 +107,15 @@ final class HomeTimelineUITests: XCTestCase {
     XCTAssertEqual(after.minY, read.minY, accuracy: 0.5, "\(read.prefix) moved")
   }
 
-  /// UIKit's refresh control's band: what it adds to the content inset while it refreshes. The control is not in the
-  /// accessibility tree, so the test cannot read it.
-  static let refreshBand: CGFloat = 60
+  /// The space in which the planet of a pull turns (`ListPull.band`).
+  static let refreshBand: CGFloat = 74
 
-  /// A pull at the top (decision 0002, "Home on the account's sync"): the control spins while the fixture's refresh
-  /// runs (five seconds), and the refresh's two posts, each taller than twice the control's band, land above the post
-  /// that was at the top while the control is still open, compensated. The control then ends away from the list's top
-  /// and moves nothing: the posts stay where the pull left them, one band below their resting place, and the pill
-  /// counts both new posts (the band shows the end of the older one, less than half of it). XCUITest reads nothing
-  /// while the control spins (it waits for the app to be idle first), so the place the pull left the post is read once
-  /// the pull returned, as its resting place plus the band (UIKit's bounce rests a third of a point past it), and
-  /// again a second later. The pill's tap shows the newest post at the top, where the top row rested before the pull.
+  /// A pull at the top (decision 0002, "Home on the account's sync"): the planet turns while the fixture's refresh
+  /// runs (five seconds), and the refresh's two posts, each taller than twice the band, land above the post that was at
+  /// the top while the band is still open, compensated. The refresh then ends away from the list's top and moves nothing:
+  /// the posts stay where the pull left them, one band below their resting place, and the pill counts both new posts
+  /// (the band shows the end of the older one, less than half of it). The pill's tap shows the newest post at the top,
+  /// where the top row rested before the pull.
   @MainActor
   func testHomeShowsTheTimelineAndARefreshBringsNewPosts() throws {
     let app = launch("account")
@@ -134,12 +131,8 @@ final class HomeTimelineUITests: XCTestCase {
     start.press(
       forDuration: 0.05, thenDragTo: list.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.8)),
       withVelocity: .fast, thenHoldForDuration: 0)
-    // The gesture returns once the app is idle: the spinning control keeps it busy until the fixture's refresh (five
-    // seconds) returned and its posts landed, so they are there when it returns: the end of the older one in the band,
-    // the newer one above the screen. A control that stops before the refresh ends lets it return first, without them
-    // (checked with a refresh action that does not wait).
+    XCTAssertTrue(olderNewPost.waitForExistence(timeout: 15), "the refresh brought nothing")
     attach(app, "home-refreshed")
-    XCTAssertTrue(olderNewPost.exists, "the pull returned before the refresh ended: the control stopped while it ran")
     let shown = element(app, containing: read.prefix)
     XCTAssertTrue(shown.exists, "\(read.prefix) is gone")
     let pulled = shown.frame.minY
@@ -149,18 +142,18 @@ final class HomeTimelineUITests: XCTestCase {
     XCTAssertEqual(pill.label, "2 unread")
     sleep(1)
     XCTAssertEqual(shown.frame.minY, pulled, accuracy: 1, "\(read.prefix) moved after the refresh ended")
-    // A control still refreshing would hold the newest post a band below the top row's resting place.
+    // A refresh still running would hold the newest post a band below the top row's resting place.
     tapPill(app, list, restingTop: restingTop)
     app.buttons["home.diagnostics"].tap()
     XCTAssertTrue(element(app, containing: "Newest events").waitForExistence(timeout: 10))
     attach(app, "home-diagnostics")
   }
 
-  /// A refresh that brings nothing ends at the list's top, and UIKit closes the control's band, taking the list back to
-  /// its top; the fixture's two posts come from the live stream about 100 ms after that end, while the band closes.
-  /// They wait until the list rests at its top, then land above the post that was at the top, compensated
-  /// (`pullAndCheckThatLatePostsLand`; applied while the band closed, they were compensated and then UIKit's return
-  /// took the list on to its top, pushing the post down by them, with no pill).
+  /// A refresh that brings nothing ends at the list's top, and the list goes back over the band to its top; the
+  /// fixture's two posts come from the live stream about 100 ms after that end, while the band closes. They wait until
+  /// the list rests at its top, then land above the post that was at the top, compensated
+  /// (`pullAndCheckThatLatePostsLand`; applied while the band closed, they were compensated and then that return took
+  /// the list on to its top, pushing the post down by them, with no pill).
   @MainActor
   func testPostsArrivingWhileTheBandClosesLandAboveThePostBeingRead() throws {
     try pullAndCheckThatLatePostsLand(fixture: "account-late-refresh")
@@ -224,53 +217,10 @@ final class HomeTimelineUITests: XCTestCase {
     XCTAssertFalse(app.descendants(matching: .any)["timeline.unreadPill"].exists, "a followed post is unread")
   }
 
-  /// A pull held 1.5 s before the lift, with a refresh that stores two posts 0.45 s in, while the finger still holds the
-  /// list (`account-early-refresh`): they land above the top post, compensated, and after the lift the list rests with
-  /// part of the control's band shown (on the default simulator; 12 pt as traced). Five seconds later the refresh ends
-  /// with nothing more, and UIKit takes the list over that part back to the content's top. Two posts from the live
-  /// stream about 100 ms after the end wait for that return, then land above the post being read, compensated. The
-  /// pull's own motion is not judged (its coast ends wherever the lift leaves it), only what follows: the newer early
-  /// post, at the top, is not below where the top row's text rested before the pull (the return ends at the content's
-  /// top, or the list rests below the band) and stays where it is; the old top post is still in the list, below the
-  /// early posts; the pill counts the two late posts, unseen above; the pill's tap shows the newest. Applied during
-  /// the return, the late posts were undone by its next frame and showed at the top, with no pill, pushing the old top
-  /// post out of the list.
-  @MainActor
-  func testPostsArrivingWhileAPartOfTheBandClosesLandAboveThePostBeingRead() throws {
-    let app = launch("account-early-refresh")
-    let list = app.descendants(matching: .any)["timeline.list"]
-    XCTAssertTrue(list.waitForExistence(timeout: 10))
-    XCTAssertTrue(element(app, containing: "Synthetic note 39").waitForExistence(timeout: 10))
-    let restingTop = topRowY(list)
-    let read = try XCTUnwrap(topPost(list), "no post wholly in the list")
-    let early = element(app, containing: "Synthetic note 505:")
-    let earlyOlder = element(app, containing: "Synthetic note 504:")
-    list.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.2)).press(
-      forDuration: 0.05, thenDragTo: list.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.8)),
-      withVelocity: .fast, thenHoldForDuration: 1.5)
-    let pill = app.descendants(matching: .any)["timeline.unreadPill"]
-    XCTAssertTrue(pill.waitForExistence(timeout: 10), "no pill: the late posts landed on screen")
-    attach(app, "early-refresh-refreshed")
-    XCTAssertEqual(pill.label, "2 unread")
-    XCTAssertTrue(early.exists, "the early post is gone")
-    let reading = early.frame.minY
-    XCTAssertLessThanOrEqual(reading, read.minY + 1, "the early post is below where the top row's text rested")
-    let old = element(app, containing: read.prefix)
-    XCTAssertTrue(old.exists, "\(read.prefix) left the list")
-    XCTAssertTrue(earlyOlder.exists, "the older early post is gone")
-    XCTAssertGreaterThan(old.frame.minY, earlyOlder.frame.minY, "\(read.prefix) is not below the early posts")
-    sleep(1)
-    XCTAssertEqual(early.frame.minY, reading, accuracy: 1, "the early post moved after the late posts landed")
-    tapPill(app, list, restingTop: restingTop)
-    attach(app, "early-refresh-jumped")
-  }
-
   /// A refresh whose older post comes in a later batch (two relays answering apart): it lands between the newer post
-  /// and the old top, and shows with it when the refresh ends. The control ends out of view (the posts' insert scrolled
-  /// the list away from the top) with nothing left turning: the pull returns once the app is idle, where a control or
-  /// spinner still running keeps it busy until XCUITest gives up (60 s). The pill counts both posts. Dragged back to the
-  /// top in small steps, the top row rests where the old top row did (a control still refreshing would hold it 60 pt
-  /// lower), and nothing is unread there.
+  /// and the old top, and shows with it when the refresh ends, out of view (the posts' insert scrolled the list away
+  /// from the top). The pill counts both posts. Dragged back to the top in small steps, the top row rests where the old
+  /// top row did (a refresh still running would hold it a band lower), and nothing is unread there.
   @MainActor
   func testARefreshInTwoPartsShowsBothAndEnds() {
     let app = launch("account-split-refresh")
@@ -278,19 +228,17 @@ final class HomeTimelineUITests: XCTestCase {
     XCTAssertTrue(list.waitForExistence(timeout: 10))
     XCTAssertTrue(element(app, containing: "Synthetic note 39").waitForExistence(timeout: 10))
     let restingTop = topRowY(list)
-    let pulled = Date()
     list.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.2)).press(
       forDuration: 0.05, thenDragTo: list.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.8)),
       withVelocity: .fast, thenHoldForDuration: 0)
-    XCTAssertLessThan(Date().timeIntervalSince(pulled), 30, "the app stayed busy after the refresh ended")
-    XCTAssertTrue(element(app, containing: "Synthetic note 1002").waitForExistence(timeout: 5), "the older post waits")
+    XCTAssertTrue(element(app, containing: "Synthetic note 1002").waitForExistence(timeout: 15), "the older post waits")
     let pill = app.descendants(matching: .any)["timeline.unreadPill"]
     XCTAssertTrue(pill.waitForExistence(timeout: 5))
     XCTAssertEqual(pill.label, "2 unread")
     attach(app, "home-split-refreshed")
     // Back to the top in small slow drags: the posts' insert scrolled the list away from its top by their rows' height
     // less the band (about 570 pt on a 6.3-inch screen, where a drag takes the list about 45 pt). Each drag pulls past
-    // the top less than a refresh needs. All run, also once the top row rests: a control still refreshing would let a
+    // the top less than a refresh needs. All run, also once the top row rests: a refresh still running would let a
     // drag stop at the resting place mid-scroll, and the last one carries it past.
     for _ in 0..<16 {
       list.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).press(
@@ -302,7 +250,7 @@ final class HomeTimelineUITests: XCTestCase {
     attach(app, "home-split-top")
     XCTAssertEqual(
       topRowY(list), restingTop, accuracy: 1,
-      "after the drags the list does not rest at its top (a control still refreshing holds it 60 pt lower)")
+      "after the drags the list does not rest at its top (a refresh still running holds it a band lower)")
     XCTAssertTrue(pill.waitForNonExistence(timeout: 5), "a post stays unread at the newest post")
     XCTAssertTrue(element(app, containing: "Synthetic note 1003").exists)
   }

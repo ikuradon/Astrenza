@@ -44,7 +44,7 @@ struct TimelineGestureTests {
     let others = list.gestureRecognizers?.filter { !swipes.contains($0) }
     #expect(Self.signature(of: others) == Self.signature(of: plain.collectionView.gestureRecognizers))
     #expect(Self.signature(of: list.gestureRecognizers).contains { $0.hasPrefix("UIScrollViewPanGestureRecognizer ") })
-    // The list's other subviews (scroll indicators, refresh control).
+    // The list's other subviews (scroll indicators, what a pull shows).
     #expect(Self.nonCellSignature(list) == Self.nonCellSignature(plain.collectionView))
     // Every cell, its content view and their subviews: what `UIHostingConfiguration` itself installs.
     let plainCell = Self.subtreeSignature(try #require(plain.collectionView.visibleCells.first))
@@ -161,7 +161,7 @@ struct TimelineGestureTests {
   }
 }
 
-/// A plain `UICollectionView` configured like the timeline's (bounce, refresh control, no prefetch) with
+/// A plain `UICollectionView` configured like the timeline's (bounce, no prefetch) with
 /// `UIHostingConfiguration` cells of plain text, in a window of the same size: UIKit's and SwiftUI's own
 /// recognizers, the baseline the timeline list is compared with.
 @MainActor
@@ -193,7 +193,6 @@ private final class PlainList: NSObject, UICollectionViewDataSource, UICollectio
     collectionView.isPrefetchingEnabled = false
     collectionView.dataSource = self
     collectionView.delegate = self
-    collectionView.refreshControl = UIRefreshControl()
     controller.view.addSubview(collectionView)
     window.frame = CGRect(origin: .zero, size: ContainerSimulation.windowSize)
     window.rootViewController = controller

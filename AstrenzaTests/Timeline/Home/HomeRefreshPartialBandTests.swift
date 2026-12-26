@@ -5,9 +5,9 @@ import UIKit
 @testable import Astrenza
 @testable import TimelineSources
 
-/// A refresh control that ends with its band partly shown (decision 0002 "Hold"): the user scrolled the list partway
-/// into the band while the control spun, and the refresh brought nothing. Its end removes the band's inset, the part
-/// still shown lies above the content's top, and UIKit takes the list over it back to that top
+/// A refresh that ends with its band partly shown (decision 0002 "Hold"): the user scrolled the list partway into the
+/// band while the planet turned, and the refresh brought nothing. Its end removes the band's inset, the part still shown
+/// lies above the content's top, and the list goes over it back to that top
 /// (`ContainerSimulation.closeRefreshBand`), setting each frame's offset from where it started. Posts that arrive
 /// meanwhile wait until that return ended, then land above the post being read, compensated, and the pill counts them.
 /// A band scrolled wholly out of view has no return, and the list rests at its top where the user put it: it follows.
@@ -19,12 +19,11 @@ struct HomeRefreshPartialBandTests {
   /// Two long posts newer than every shown one, from the live stream.
   static var fresh: [Event] { HomeRefreshTests.newPosts(long: true) }
 
-  /// Part of the band still shown when the control ends, up to the whole band (60 pt, UIKit's control), each with two
-  /// long posts arriving in the sixth frame after the end. Every part arms the closing hold; the whole band is the
-  /// control that ends at the top of its band. The `partialBandNotHeld` mutant decides from the top with the band: a part
+  /// Part of the band still shown when the refresh ends, up to the whole band, each with two long posts arriving in the
+  /// sixth frame after the end. Every part arms the closing hold; the whole band is a refresh that ends at the top. The `partialBandNotHeld` mutant decides from the top with the band: a part
   /// of it arms nothing, the posts apply during the return, and its next frame undoes their compensation.
   @Test(
-    arguments: [(12, nil), (30, nil), (48, nil), (60, nil), (30, .partialBandNotHeld)]
+    arguments: [(12, nil), (30, nil), (48, nil), (ListPull.band, nil), (30, .partialBandNotHeld)]
       as [(CGFloat, CollectionTimelineMutant?)])
   func postsArrivingWhileAPartlyShownBandClosesLandAboveThePostBeingRead(
     shown: CGFloat, mutant: CollectionTimelineMutant?
@@ -77,7 +76,7 @@ struct HomeRefreshPartialBandTests {
     #expect(abs(newest) <= ContainerSimulation.threshold && pulled.source.unreadCount == 0, "\(sim.state())")
   }
 
-  /// A band part that UIKit does not take back (no return runs, so no end is reported): the closing hold still ends
+  /// A band part that is not taken back (no return runs, so no end is reported): the closing hold still ends
   /// once the list has rested for the latch's bound (`MomentumLatch.closingSettlePolls` frames), and what waited then
   /// lands, compensated, with the post being read where the end left it; nothing stays held, so a later top post lands
   /// at once.
@@ -112,8 +111,8 @@ struct HomeRefreshPartialBandTests {
 
   // MARK: Steps
 
-  /// With the control spinning, the user drags the list up by the band less `shown` and lifts the finger at rest; the
-  /// refresh then ends with nothing, which ends the control. Returns how much of the band the list still shows above
+  /// With the planet turning, the user drags the list up by the band less `shown` and lifts the finger at rest; the
+  /// refresh then ends with nothing. Returns how much of the band the list still shows above
   /// the content's top, which must be `shown` (the whole band at most).
   static func endShowing(_ shown: CGFloat, of pulled: HomeRefreshTests.Pulled) async throws -> CGFloat {
     let sim = pulled.sim
@@ -130,11 +129,11 @@ struct HomeRefreshPartialBandTests {
     }
     sim.momentum.isTracking = false
     sim.idle(5)
-    try #require(pulled.control.isRefreshing, "the control ended before the refresh")
+    try #require(sim.band > 0, "the band is gone before the refresh ended")
     sim.begin("refresh ends", moving: false)
     try await HomeRefreshTests.endFetch(pulled)
     sim.step()
-    try #require(!pulled.control.isRefreshing, "the control kept spinning")
+    try #require(sim.band == 0, "the refresh did not end")
     let exposed = -collectionView.adjustedContentInset.top - collectionView.contentOffset.y
     try #require(abs(exposed - target) <= ContainerSimulation.threshold, "\(exposed) pt shown: \(sim.state())")
     return max(0, exposed)

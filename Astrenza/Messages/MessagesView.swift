@@ -72,8 +72,7 @@ struct MessagesView: View {
         }
       }
     }
-    .refreshable { await model.pull() }
-    .refreshesWithPlanet()
+    .refreshesOnPull { await model.pull() }
     .saysWhatPullsBrought(model.pulls)
     .navigationTitle("Messages")
     .navigationBarTitleDisplayMode(.inline)

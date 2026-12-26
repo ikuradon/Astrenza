@@ -168,6 +168,9 @@ final class ContainerSimulation {
 
   private func finishSetUp() {
     controller.followMotion = .jump
+    // The tests script the way back from a pull (`closeRefreshBand`, `bounceToTop`), as UIKit animates it.
+    controller.pull?.goes = { _, _ in }
+    controller.pull?.feel = { _ in }
     // Any scroll the delegate sees ends the restore's hold, as `scrollViewDidScroll` does, unless the container is
     // adjusting the offset itself; the check is told before the container measures for that scroll.
     delegateRelay.target = controller

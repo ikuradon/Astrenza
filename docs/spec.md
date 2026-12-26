@@ -89,9 +89,21 @@ five pages in a row without a post to show (someone who only replies, on "Posts"
 
 **One rule for every list. A pull asks the relays for the newest, now. What you are reading stays where it is. The
 planet turns until the relays that are awake have answered, and the list always says what came of it.** It holds for Home
-and the timelines the user makes, a profile, a hashtag, Mentions, Messages, a post's page and Search.
+and the timelines the user makes, a profile, a hashtag, Mentions, Messages, a post's page and Search. "Data use" is
+pulled the same way and counts anew.
 
-- What waited to be shown goes in at once.
+- **A drawing shows how far the finger is, down and back, and nobody is asked yet.** Far enough, the finger feels a tap,
+  and a fainter one when it goes back from there. Lifted beyond that point, the pull asks, and the planet turns in the
+  space above the list until it ended. Lifted before it, or taken back, it was nothing: the drawing goes back with the
+  list.
+- **There are four drawings, and chance picks one for each pull, never the one of the pull before:** the planet rolls and
+  its orbit closes; it rises like the sun from behind the first row; it is built of cells that fall into place; or the
+  moon is drawn down from it like a stone in a sling. From the lift on all four are the same turning planet.
+- Over a header image the planet has a soft shadow behind it, and its orbit and moon are white. It stands where it does in
+  every list: under the bar, in the middle of what the pull opened.
+- Whoever cannot pull has "Refresh" before each of these lists: VoiceOver finds it there. A fling to the top, a tap on the
+  status bar and the second tap on a tab refresh nothing.
+- What waited to be shown goes in as soon as the list stands still.
 - The pull ends when everybody asked has answered, or three seconds after the first answer, or after ten seconds when
   nobody answered.
 - Then either the new posts say it, in Home with the pill and elsewhere as the new rows themselves, or a line does:
@@ -100,10 +112,20 @@ and the timelines the user makes, a profile, a hashtag, Mentions, Messages, a po
 - A relay that answers later is not lost: what it sends goes in as new posts do without a pull.
 - Whoever leaves Home before the pull ended, for another tab or another app, is told nothing when they come back.
 
+**Small surprises,** such as these drawings, change how something looks, never where it stands, how long it takes, what it
+means or whether it can be read. Nobody waits for one, the start of the app aside. With "Reduce Motion" there are none: a
+pull then shows the planet standing still, brighter the farther the finger is, and the taps in the finger stay.
+
 **Chosen here:**
 
 - "Nothing new" stays for 1.5 seconds, the other two lines for three. These times and those above stand in one place
   (`PullRule.Times`).
+- Far enough is when the first row stands 84 points below its place, and no more below 79: a finger that trembles there
+  would feel tap after tap. The space for the turning planet is 74 points high.
+- From the first moment of a pull until the list stands still nothing goes in: a new post above would take the space away
+  under the finger.
+- Pulled again while the planet turns, the list asks once. What the four drawings share, and how to add one, is in
+  decision 0011; no setting picks one.
 - "No relay answered" and "No network" are said also when posts went in that had only waited on this device.
 - The relays that are connected already are asked first.
 - A pull while a list is still being asked for asks anew: the relays that answered before it would not answer it.
@@ -121,7 +143,7 @@ and the timelines the user makes, a profile, a hashtag, Mentions, Messages, a po
 
 - **One sign everywhere: the planet of the app's icon turns, and a moon goes round it on its orbit.** It stands where a
   list, a conversation, the replies to a post, what a relay says about a post, or a video or picture in full screen is on
-  its way, at the start of the app, and in a pull. Beside a line of text it is small.
+  its way, at the start of the app, and in a pull once it was lifted. Beside a line of text it is small.
 - **A profile that is not on this device has grey boxes** in the places of what is to come ("Profile").
 - **A picture in a list has the planet in the middle of its box**, white over blurred colours, and so has the picture of a
   link card. It goes when the picture is there or could not be loaded. A picture that waits for a tap has none, and a

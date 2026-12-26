@@ -6,7 +6,7 @@ import UIKit
 /// The simulation's view of the laid-out geometry, in window coordinates as the app's probe sees it.
 extension ContainerSimulation {
   /// The visible region in window coordinates (the list's own frame, as the app's probe sees it); its top is the
-  /// ruler. Not inset by the refresh control's inset (added to the content inset while it refreshes).
+  /// ruler. Not inset by a pull's band (added to the content inset while it refreshes).
   var viewport: CGRect {
     collectionView.convert(collectionView.bounds.inset(by: controller.barInsets), to: window)
   }

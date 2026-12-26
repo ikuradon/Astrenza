@@ -26,12 +26,12 @@ import TimelineSources
   /// `account-late-refresh` (one confirmed, and a refresh ends with nothing stored, its posts coming from the live
   /// stream 100 ms later) or `account-bounce-refresh` (the same, with a 0.3 s refresh, which ends during the pull's
   /// bounce) or `account-live` (the same, its posts coming 3 s after the refresh) or
-  /// `account-nothing-new` (the same, an hour after it) or `account-early-refresh` (as
-  /// `account-late-refresh`, and two posts stored 0.45 s in). A launch runs discovery first in these modes; in `account-snapshot` it starts from a stored discovery result whose background
-  /// discovery never ends, in `account-no-snapshot` it has none and its discovery never ends (the loading card stays),
-  /// and in `account-swap` the background discovery ends `FixtureTimeline.swapSeconds` after the home sync started with
-  /// one more follow, whose stored posts are newer than every other (`FixtureTimeline.swapped`). In `account-slow` Home
-  /// begins only after `FixtureTimeline.slowSeconds`, long after the cover of a launch went.
+  /// `account-nothing-new` (the same, an hour after it). A launch runs discovery first in these modes; in
+  /// `account-snapshot` it starts from a stored discovery result whose background discovery never ends, in
+  /// `account-no-snapshot` it has none and its discovery never ends (the loading card stays), and in `account-swap` the
+  /// background discovery ends `FixtureTimeline.swapSeconds` after the home sync started with one more follow, whose
+  /// stored posts are newer than every other (`FixtureTimeline.swapped`). In `account-slow` Home begins only after
+  /// `FixtureTimeline.slowSeconds`, long after the cover of a launch went.
   /// In `account-writer` the account's key is on the device, and one of the posts is its own: what it writes is stored
   /// and shown, and goes nowhere. In `account-writer-refused` no relay takes anything of it, that post included, until it
   /// is tried again, and then it waits. In `account-writer-question` two relays also ask who is reading.

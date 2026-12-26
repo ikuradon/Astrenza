@@ -28,8 +28,7 @@ struct SearchView: View {
         .listStyle(.plain)
         .environment(\.defaultMinListRowHeight, 0)
         .scrollDismissesKeyboard(.immediately)
-        .refreshable { await model.pull() }
-        .refreshesWithPlanet()
+        .refreshesOnPull { await model.pull() }
         .saysWhatPullsBrought(model.pulls)
         .onScrollPhaseChange { _, phase in source.moving(in: phase) }
         .onChange(of: model.term) { scroll.scrollTo(Self.top, anchor: .top) }

@@ -16,8 +16,7 @@ import TimelineSources
   /// lists. A refresh takes five seconds, then stores the next synthetic posts (`FixtureTimeline.refreshed`) in one
   /// batch, or in two a second apart, newer first (`splitRefresh`), and marks their end as the sync does (an empty
   /// batch). With `lateRefresh` it takes that long, marks its end first with nothing stored, and stores its posts its
-  /// `delay` later, as the live stream brings a post after a refresh found nothing (its first run storing its early posts
-  /// before it waits).
+  /// `delay` later, as the live stream brings a post after a refresh found nothing.
   actor FixtureSync: AccountSync {
     let account: PublicKey
     let store: FixtureEventStore
@@ -136,10 +135,6 @@ import TimelineSources
     }
 
     private func refresh() async {
-      if let lateRefresh, !lateRefresh.early.isEmpty, refreshes == 0 {
-        try? await Task.sleep(for: FixtureTimeline.earlyRefreshDelay)
-        stored(lateRefresh.early)
-      }
       try? await Task.sleep(for: lateRefresh?.length ?? FixtureTimeline.refreshLength)
       refreshes += 1
       let posts = FixtureTimeline.refreshed(refreshes)

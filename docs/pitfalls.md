@@ -64,31 +64,31 @@ Every change that moves rows goes through the container's batches. The rules (de
 - **Following the newest post is the one exception** (spec H6, 0002 "Following"): where a move of the user's ended at the
   very top of Home, the list scrolls to a top insert after its compensated batch. Never decide it from the offset: a
   relaunch that restored the newest post rests at the top too and must keep it. Never scroll under a finger, a momentum,
-  a spinning refresh control or a running animation: `isFollowing` is the one place that says when, and the animated
+  a running refresh or a running animation: `isFollowing` is the one place that says when, and the animated
   scroll arms the closing hold below, since UIKit's animation sets every frame's offset over any compensation.
 - **A pull to refresh ends after what it brought has applied** (`hasUnappliedChanges`, 0002 "Home"). Its posts land
-  while the control is open, above the post the pull left one band below the ruler, compensated; the control then
-  ends away from the list's top and moves nothing. Ended at the top with posts still to apply, UIKit takes the offset
-  back to the top over the batch's compensation and the post being read moves down. A refresh that brings nothing
-  ends at the top, and UIKit closes the band: the hold below keeps what arrives meanwhile. So does a control that ends
-  with part of its band shown (a scroll or rows shorter than the band left it): the hold is decided from the content's
-  top once the end removed the band's inset, never from the top with the band; only a list at or below the content's
-  top has no return to wait for.
+  while the band is open, above the post the pull left one band below the ruler, compensated; the refresh then ends away
+  from the list's top and moves nothing. Ended at the top with posts still to apply, the way back to the top goes over
+  the batch's compensation and the post being read moves down. A refresh that brings nothing ends at the top, and the
+  band closes: the hold below keeps what arrives meanwhile. So does a refresh that ends with part of its band shown (a
+  scroll or rows shorter than the band left it): the hold is decided from the content's top once the end removed the
+  band's inset, never from the top with the band; only a list at or below the content's top has no return to wait for.
 - **Hold during momentum.** While the list decelerates, height changes (a resolve's declared growth included, with
   everything its post gets meanwhile), top inserts, gap loads and R11 changes wait, then apply, compensated, in one
-  batch when it stops or a touch begins (an R11 change still on screen keeps waiting). The same holds while the band of
-  a refresh control that ended with it shown, whole or in part, closes (`MomentumLatch.beginClosing()`), until the
-  return to the top ended and no finger is on the list: UIKit's own return (the control ended at rest, or a finger
-  lifted above the top) ends with `scrollViewDidEndScrollingAnimation` and sets every frame's offset from where it
-  started, over any compensation, so the offset alone does not end it; a bounce still running (the control ended
-  during the pull's bounce, or the lift's bounce) ends with `scrollViewDidEndDecelerating`; and a list that has rested
-  for `closingSettlePolls` frames ends it whatever UIKit reported. A finger on the list keeps the closing until the
-  lift.
-  Otherwise, during a drag a declared growth applies at once, compensated (`HomeTimelineSource.growthWaits` is the one
-  place that says when growth waits). Not held: an older page, which lands below the last post and above the end row
-  (its batch names every row below that post in `filledGaps`), and a row's first measurement just before it scrolls into
-  view (`ensureMeasured()`), which must have its height before it shows. The decision is latched per momentum (and per
-  closing band): deciding per frame releases held growth mid-fling, which stutters.
+  batch when it stops or a touch begins (an R11 change still on screen keeps waiting). The same holds from the moment a
+  finger begins to pull the list until it stands still, since a post let in above would close the space under the
+  finger, and while the band of a refresh that ended with it shown, whole or in part, closes
+  (`MomentumLatch.beginClosing()`), until the return to the top ended and no finger is on the list: the scroll animation
+  (the refresh ended at rest, or a finger lifted above the top) ends with `scrollViewDidEndScrollingAnimation` and sets
+  every frame's offset from where it started, over any compensation, so the offset alone does not end it; a bounce still
+  running (the refresh ended during the pull's bounce, or the lift's bounce) ends with `scrollViewDidEndDecelerating`;
+  and a list that has rested for `closingSettlePolls` frames ends it whatever UIKit reported. A finger on the list keeps
+  the closing until the lift. Otherwise, during a drag a declared growth applies at once, compensated
+  (`HomeTimelineSource.growthWaits` is the one place that says when growth waits). Not held: an older page, which lands
+  below the last post and above the end row (its batch names every row below that post in `filledGaps`), and a row's
+  first measurement just before it scrolls into view (`ensureMeasured()`), which must have its height before it shows.
+  The decision is latched per momentum (and per closing band): deciding per frame releases held growth mid-fling, which
+  stutters.
 - **A removed anchor is replaced in place.** The next surviving row below takes the removed row's top, unless no
   post is left below and the nearest post above would end at or above the ruler where the rows then stand (with no
   row between them: the removed top is at or above the ruler), or every row left below would end at or above the ruler

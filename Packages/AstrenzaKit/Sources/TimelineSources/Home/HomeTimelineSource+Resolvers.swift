@@ -158,8 +158,8 @@ extension HomeTimelineSource {
   }
 
   /// When a resolve of post `id` that changes its row's height waits: during a momentum, latched until it ends, and
-  /// while the band of a refresh control ended at the list's top closes (decision 0002, "Hold"). A drag alone does not
-  /// hold it: the change applies compensated, as every other height change does while the list is dragged.
+  /// during a pull and while the band of a refresh closes (decision 0002, "Hold"). Another drag does not hold it: the
+  /// change applies compensated, as every other height change does while the list is dragged.
   func growthWaits(_ id: EventID) -> Bool {
     guard let hold = growthHold else { return false }
     switch mutant {

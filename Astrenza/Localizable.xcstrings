@@ -6036,6 +6036,17 @@
         }
       }
     },
+    "Refresh" : {
+      "comment" : "VoiceOver, for the button before a list that asks for its newest, as a pull does",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "更新"
+          }
+        }
+      }
+    },
     "Refused the post" : {
       "comment" : "How a post stands on one relay; why follows on the next line",
       "localizations" : {

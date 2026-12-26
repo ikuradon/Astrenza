@@ -16,7 +16,7 @@ struct LoadingPlanet: View {
     case large
 
     /// The width of one of the planet's cells.
-    fileprivate var cell: CGFloat {
+    var cell: CGFloat {
       switch self {
       case .small: 1
       case .picture: 4 / 3
@@ -25,12 +25,12 @@ struct LoadingPlanet: View {
       }
     }
 
-    fileprivate var orbit: Orbit {
+    var orbit: PlanetOrbit {
       switch self {
-      case .small: Orbit(width: 15, height: 5, tilt: -18, dots: 12, dot: 1, moon: 3)
-      case .picture: Orbit(width: 26, height: 7, tilt: -16, dots: 16, dot: 4 / 3, moon: 4)
-      case .regular: Orbit(width: 40, height: 10, tilt: -16, dots: 20, dot: 2, moon: 6)
-      case .large: Orbit(width: 122, height: 30, tilt: -16, dots: 28, dot: 4, moon: 12)
+      case .small: PlanetOrbit(width: 15, height: 5, tilt: -18, dots: 12, dot: 1, moon: 3)
+      case .picture: PlanetOrbit(width: 26, height: 7, tilt: -16, dots: 16, dot: 4 / 3, moon: 4)
+      case .regular: PlanetOrbit(width: 40, height: 10, tilt: -16, dots: 20, dot: 2, moon: 6)
+      case .large: PlanetOrbit(width: 122, height: 30, tilt: -16, dots: 28, dot: 4, moon: 12)
       }
     }
 
@@ -105,7 +105,7 @@ struct LatePlanet: View {
 }
 
 /// A tilted ellipse of dots, half of it behind the planet, in points.
-private struct Orbit {
+struct PlanetOrbit {
   /// From its middle to its side, and to its top.
   let width: CGFloat
   let height: CGFloat
@@ -115,9 +115,15 @@ private struct Orbit {
   let dot: CGFloat
   let moon: CGFloat
 
-  /// `step` of `steps` on the way round, from the middle, on whole points as everything in a drawing of cells.
+  /// `step` of `steps` on the way round.
   func place(_ step: Int, of steps: Int) -> (point: CGPoint, isBehind: Bool) {
-    let angle = .pi - CGFloat(step) / CGFloat(steps) * 2 * .pi
+    place(CGFloat(step) / CGFloat(steps))
+  }
+
+  /// `turn` of the way round, from the orbit's left, 1 being the whole. From the middle, on whole points as everything in
+  /// a drawing of cells.
+  func place(_ turn: CGFloat) -> (point: CGPoint, isBehind: Bool) {
+    let angle = .pi - turn * 2 * .pi
     let (across, down) = (width * cos(angle), height * sin(angle))
     let turn = tilt * .pi / 180
     let point = CGPoint(
@@ -134,8 +140,13 @@ final class LoadingPlanetView: MovingView {
   /// The steps of the moon's way round.
   private static let steps = 32
 
-  private let orbit: Orbit
+  /// The orbit's brightness.
+  static let light: Float = 0.45
+
+  private let orbit: PlanetOrbit
   private let wait: PictureWait?
+  /// How long the moon that a pull let go flies until the planet turns, in seconds.
+  private var flight = 0.0
   /// Holds the layers around their middle, whatever the view's size.
   private let drawing = CALayer()
   private let planet = CALayer()
@@ -156,7 +167,7 @@ final class LoadingPlanetView: MovingView {
     planet.minificationFilter = .nearest
     planet.zPosition = 2
     (behind.path, before.path) = dots()
-    for layer in [behind, before] { layer.opacity = 0.45 }
+    for layer in [behind, before] { layer.opacity = Self.light }
     before.zPosition = 3
     moon.path = Self.round(orbit.moon)
     // Where it stands when nothing moves: before the planet's side.
@@ -191,15 +202,53 @@ final class LoadingPlanetView: MovingView {
       Self.come(layer, after: PictureWait.patience)
     }
     guard !isStill else { return Self.breathe(drawing, from: 1, to: 0.45, lasting: 3) }
-    Self.turn(planet, through: ["contentsRect": (0..<TurningPlanet.faces).map(Self.face)], lasting: Self.turn)
+    let faces = (0..<TurningPlanet.faces).map(Self.face)
+    Self.turn(planet, through: ["contentsRect": faces], lasting: Self.turn, after: flight)
     let places = (0..<Self.steps).map { orbit.place($0, of: Self.steps) }
     let depths = places.map { Self.depth(isBehind: $0.isBehind) }
-    Self.turn(moon, through: ["position": places.map(\.point), "zPosition": depths], lasting: Self.lap)
+    Self.turn(
+      moon, through: ["position": places.map(\.point), "zPosition": depths], lasting: Self.lap, after: flight)
   }
 
   override func stop() {
     wait?.end()
-    for layer in [layer, drawing, planet, moon] { layer.removeAllAnimations() }
+    for layer in [layer, drawing, planet, moon, behind, before] { layer.removeAllAnimations() }
+  }
+
+  // MARK: - After a pull
+
+  /// Where a pull's drawing left the planet and its moon at the lift, if not where the planet turns.
+  struct Slung {
+    let planet: CGFloat
+    let moon: CGFloat
+  }
+
+  /// Takes over from the drawing of a pull that was lifted, without a jump. They all end with the first face and with the
+  /// moon at the left of its orbit, both a little brighter or larger than everywhere else; `slung`, from this view's
+  /// middle, with the moon drawn down under the planet: that one flies up onto the orbit first.
+  func takeOver(from slung: Slung? = nil) {
+    flight = slung == nil ? 0 : 0.45
+    isHidden = true
+    isHidden = false
+    let flight = flight
+    self.flight = 0
+    guard window != nil, !UIAccessibility.isReduceMotionEnabled else { return }
+    for layer in [behind, before] {
+      Self.once(layer, "opacity", through: [slung == nil ? 1 : 0, Self.light], lasting: slung == nil ? 0.4 : flight)
+    }
+    let larger = (orbit.moon + (slung == nil ? 2 : 3)) / orbit.moon
+    Self.once(moon, "transform.scale", through: [larger, 1], lasting: slung == nil ? 0.25 : flight)
+    guard let slung else { return }
+    let end = orbit.place(0).point
+    let ways = (0...27).map { CGFloat($0) / 27 }
+    // How much of the way is left, less and less of it in each step.
+    let left = ways.map { pow(1 - $0, 3) }
+    Self.once(drawing, "transform.translation.y", through: left.map { slung.planet * $0 }, lasting: flight)
+    let path = zip(ways, left).map { way, left in
+      CGPoint(
+        x: end.x * (1 - left), y: (slung.moon - slung.planet) * left + end.y * (1 - left) - 34 * sin(way * .pi))
+    }
+    Self.once(moon, "position", through: path, lasting: flight)
   }
 
   // MARK: - Drawing
@@ -230,7 +279,7 @@ final class LoadingPlanetView: MovingView {
   }
 
   /// A square without its corners, as round as a few cells can be.
-  private static func round(_ width: CGFloat) -> CGPath {
+  static func round(_ width: CGFloat) -> CGPath {
     let corner = max((width / 4).rounded(.down), 1)
     let path = CGMutablePath()
     path.addRect(CGRect(x: -width / 2 + corner, y: -width / 2, width: width - corner * 2, height: width))

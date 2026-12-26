@@ -4,8 +4,21 @@ import UIKit
 @testable import TimelineSources
 
 extension ContainerSimulation {
-  /// UIKit's end of a refresh control ended at the list's top, frame by frame, as traced in the app: the band's inset
-  /// is already gone, and UIKit animates the offset from where it was at the end to the content's top over `frames`
+  /// What a running pull adds to the list's inset: the space above the first row in which the planet turns.
+  var band: CGFloat { collectionView.adjustedContentInset.top - controller.barInsets.top }
+
+  /// A finger draws the list at its top down past the threshold and is lifted: the refresh starts, and the list has yet
+  /// to bounce back to the band.
+  func pull() {
+    momentum.isTracking = true
+    for _ in 0..<9 { step(scroll: -10) }
+    momentum.isTracking = false
+    momentum.isDecelerating = true
+    controller.pull?.lifted()
+  }
+
+  /// The end of a refresh that ended at the list's top, frame by frame, as traced in the app: the band's inset is
+  /// already gone, and UIKit animates the offset from where it was at the end to the content's top over `frames`
   /// frames (about 0.3 s), easing in and out, each frame's offset rounded to the pixel and set from those two ends, so
   /// a compensation a batch made in between is undone in the next frame and the anchor check sees the post move. With
   /// the last frame UIKit reports the animation's end (`scrollViewDidEndScrollingAnimation`). The last `framesAtTop`
@@ -44,7 +57,7 @@ extension ContainerSimulation {
   }
 
   /// The bounce after a pull's lift as UIKit runs it, frame by frame: the list decelerates towards the content's top
-  /// (the refresh control's band included while it refreshes, read every frame, since the control can end meanwhile)
+  /// (a pull's band included while it refreshes, read every frame, since the refresh can end meanwhile)
   /// in steps of at most `step` points, then stops there and reports the deceleration's end
   /// (`scrollViewDidEndDecelerating`), with no scroll animation. `each(frame)` runs at the start of frame `frame`
   /// (from 1). The frame after it is the first one at rest.

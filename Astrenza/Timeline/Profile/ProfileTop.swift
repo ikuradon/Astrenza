@@ -88,7 +88,7 @@ final class ProfileTop {
 
   /// The avatar goes over the list's whole screen, `screen`, whose place the list has too.
   init(list: UICollectionView, screen: UIView) {
-    // Behind the rows, and behind the refresh control.
+    // Behind the rows, and behind what a pull shows.
     banner.layer.zPosition = -2
     shade.layer.zPosition = -1
     list.addSubview(banner)

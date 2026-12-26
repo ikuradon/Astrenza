@@ -52,7 +52,7 @@ extension CollectionTimelineController: UICollectionViewDelegate {
     landing = targetContentOffset.pointee.y
   }
 
-  /// The insets changed (a refresh control's band, the bars): the reader's place is no longer the one they tapped in.
+  /// The insets changed (the band of a refresh, the bars): the reader's place is no longer the one they tapped in.
   func scrollViewDidChangeAdjustedContentInset(_ scrollView: UIScrollView) {
     endTapToken(.foreignOffset)
   }
@@ -61,14 +61,14 @@ extension CollectionTimelineController: UICollectionViewDelegate {
     if !decelerate { scrollDidStop() }
   }
 
-  /// The list stopped decelerating: among them the bounce that took it back to its top after the refresh control ended
+  /// The list stopped decelerating: among them the bounce that took it back to its top after a refresh ended
   /// there during the bounce, which reports no scroll animation's end (`noteBandReturn()`).
   func scrollViewDidEndDecelerating(_ scrollView: UIScrollView) {
     scrollDidStop()
     if mutant != .closingIgnoresBounceEnd { bandReturnRunning = false }
   }
 
-  /// UIKit's own scroll animation ended: among them the return to the list's top after the refresh control ended
+  /// A scroll animation ended: among them the return to the list's top after a refresh ended
   /// there, which the hold waits for (`bandReturnRunning`).
   func scrollViewDidEndScrollingAnimation(_ scrollView: UIScrollView) {
     bandReturnRunning = false
