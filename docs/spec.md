@@ -114,7 +114,8 @@ pulled the same way and counts anew.
 
 **Small surprises,** such as these drawings, change how something looks, never where it stands, how long it takes, what it
 means or whether it can be read. Nobody waits for one, the start of the app aside. With "Reduce Motion" there are none: a
-pull then shows the planet standing still, brighter the farther the finger is, and the taps in the finger stay.
+pull then shows the planet standing still, brighter the farther the finger is, and the taps in the finger stay. They have
+a switch of their own, "Haptics" ("Gestures and feedback").
 
 **Chosen here:**
 
@@ -1479,8 +1480,9 @@ the page of a signer and a video that cannot be played are no links in a text an
 
 - What the four swipes on a post do, short and long, to the right and to the left, is chosen among reply, repost, quote,
   react, choose an emoji, zap, share, open the conversation, translate and copy the address. The default is in W10.
-- **Haptics** can be switched off: the light tap of the iPhone when one reacts and when a swipe is far enough, and the
-  one that says that a repost or a reaction from another account is done ("Writing").
+- **Haptics** can be switched off: the light tap of the iPhone when one reacts and when a swipe is far enough, the two
+  that a pull has ("A pull"), and the one that says that a repost or a reaction from another account is done
+  ("Writing").
 
 **Chosen here:** a short swipe can do nothing, and a long one the same as the short one, which is the default to the
 right. What a post cannot do is left out: a long swipe does what the short one does then, and a side with nothing on it

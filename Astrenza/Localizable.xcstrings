@@ -13223,12 +13223,12 @@
         }
       }
     },
-    "A light tap from the iPhone when you react to a post, and when a swipe is far enough." : {
+    "A light tap from the iPhone when you react to a post, and when a swipe or a pull is far enough." : {
       "localizations" : {
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "リアクションしたときと、スワイプが操作の位置に届いたときに、iPhoneが軽く振動します。"
+            "value" : "リアクションしたときと、スワイプしたり下に引っ張ったりして操作の位置に届いたときに、iPhoneが軽く振動します。"
           }
         }
       }

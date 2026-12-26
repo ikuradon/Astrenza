@@ -204,19 +204,28 @@ final class ListPull: NSObject {
   }
 }
 
-/// What the finger feels in a pull, and the only place that says so.
+/// What the finger feels in a pull, and the only place that says so. Nothing while "Haptics" is off in the settings.
 @MainActor
 final class PullFeedback {
-  private let threshold = UIImpactFeedbackGenerator(style: .medium)
-  private let back = UIImpactFeedbackGenerator(style: .light)
+  private let threshold: UIImpactFeedbackGenerator
+  private let back: UIImpactFeedbackGenerator
+
+  init(
+    threshold: UIImpactFeedbackGenerator = UIImpactFeedbackGenerator(style: .medium),
+    back: UIImpactFeedbackGenerator = UIImpactFeedbackGenerator(style: .light)
+  ) {
+    (self.threshold, self.back) = (threshold, back)
+  }
 
   /// A pull began: what follows is then felt without a delay.
   func prepare() {
+    guard AppPreferences.shared.haptics else { return }
     threshold.prepare()
     back.prepare()
   }
 
   func play(_ passed: PullReach.Passed) {
+    guard AppPreferences.shared.haptics else { return }
     switch passed {
     case .threshold: threshold.impactOccurred()
     case .back: back.impactOccurred(intensity: 0.6)

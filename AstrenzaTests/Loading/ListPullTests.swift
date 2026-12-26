@@ -48,6 +48,22 @@ struct ListPullTests {
     #expect(list.felt == [.threshold, .back, .threshold, .back])
   }
 
+  /// "Haptics" in the settings.
+  @Test(arguments: [true, false])
+  func theFingerFeelsNothingWithoutHaptics(isOn: Bool) {
+    let before = AppPreferences.shared
+    defer { AppPreferences.shared = before }
+    AppPreferences.shared = AppPreferences(store: MemoryPreferences())
+    AppPreferences.shared.haptics = isOn
+    let (threshold, back) = (CountedTap(style: .medium), CountedTap(style: .light))
+    let feedback = PullFeedback(threshold: threshold, back: back)
+    feedback.prepare()
+    feedback.play(.threshold)
+    feedback.play(.back)
+    let calls = isOn ? ["prepare", "tap"] : []
+    #expect(threshold.calls == calls && back.calls == calls)
+  }
+
   /// A fling to the top bounces past it, and a tap on the status bar or the tab scrolls there.
   @Test func aListThatMovesByItselfIsNotPulled() {
     let list = Pulled()
@@ -144,6 +160,15 @@ struct ListPullTests {
     }
     return bytes
   }
+}
+
+/// Says what was asked of it.
+private final class CountedTap: UIImpactFeedbackGenerator {
+  private(set) var calls: [String] = []
+
+  override func prepare() { calls.append("prepare") }
+  override func impactOccurred() { calls.append("tap") }
+  override func impactOccurred(intensity: CGFloat) { calls.append("tap") }
 }
 
 /// A list of 2,000 points at its top, 20 points under a bar, that a finger pulls.

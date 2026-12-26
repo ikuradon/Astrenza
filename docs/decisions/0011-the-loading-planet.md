@@ -30,7 +30,7 @@ resistance and its bounce stay UIKit's:
 - `ListPull` observes the list's `contentOffset`, and is told by the list's own pan recognizer when the finger was lifted.
   It has no recognizer of its own, so nothing can hold the list's pan back (decision 0001).
 - How far the finger is goes through `PullReach`, which says when a lift refreshes and when the finger is told.
-  `PullFeedback` is the one place that makes it feel something.
+  `PullFeedback` is the one place that makes it feel something, and asks the settings whether it may ("Haptics").
 - At a lift beyond the threshold `ListPull` adds 74 points to the content inset, the band in which the planet turns, and
   UIKit's bounce comes to rest at it. At the end it takes them out without moving the list, which then goes back to its
   top by the bounce, if that still runs, or by a scroll animation. The rules in decision 0002 ("Home on the account's

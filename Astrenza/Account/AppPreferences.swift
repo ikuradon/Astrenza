@@ -64,7 +64,7 @@ final class AppPreferences {
   var swipes: SwipeChoices {
     didSet { keep(swipes.stored, as: .swipes) }
   }
-  /// The phone answers a tap on a heart and a swipe under the finger (`tapFeedback`).
+  /// The phone answers a tap on a heart, and a swipe and a pull under the finger (`tapFeedback`, `PullFeedback`).
   var haptics: Bool {
     didSet { keep(haptics, as: .haptics) }
   }
