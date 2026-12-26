@@ -413,11 +413,12 @@ behind "N more pinned" follows the profile and has no pull of its own.
   reply goes to the account's write relays alone, also when its text names another relay, and a message is not sent and
   says why. A zap goes to the address in the profile that this device has or those relays send; without one the sheet
   says that only they were asked.
-- Before one of the account's own lists changes, its newest version is looked for as without this setting: on the
-  account's write relays and the index relays, and a relay list whose relays are gone also on the bootstrap relays. This
-  belongs to writing: the changed list goes to the index relays with a newer date, and what another app changed would be
-  lost. The same is asked when Messages open and this device does not know where the account takes them. The account's
-  list of picture servers is asked of its write relays before a picture is sent.
+- Before the account's profile, its follow list or one of its relay lists changes, its newest version is looked for as
+  without this setting: on the account's write relays and the index relays, and a relay list whose relays are gone also
+  on the bootstrap relays. This belongs to writing: what changed goes to the index relays with a newer date, and what
+  another app changed would be lost. The same is asked when Messages open and this device does not know where the account
+  takes them. The account's list of picture servers is asked of its write relays before a picture is sent, and its own
+  lists of people are asked of them whenever they are needed ("Lists").
 - Nothing else is asked of a bootstrap or an index relay: other people's lists are asked of the account's read relays
   instead.
 - How many of the own read relays are asked: Home asks each of them for everybody, within the relay budget (20, 8 on
@@ -940,8 +941,9 @@ The first thing after the first release. An account opened with an npub stays re
   has one whose filter names them.
 - A timeline of a list is read as someone's Home is, with the same numbers, and the last 1,000 people of a longer list.
   The list is asked for on the bootstrap relays, on those its address names (three at most), and on the first 5 its owner
-  writes to. Its owner is not on it unless it names them. The last row says when no relay has the list, and when it names
-  nobody.
+  writes to. With "My relays only" it is asked for on the account's read relays, one of the account's own also on those it
+  writes to, and nowhere else. Its owner is not on it unless it names them. The last row says when no relay has the list,
+  and when it names nobody.
 - A list can have a private part, which only its owner's apps can read. The app does not read it, not even in a list of
   the account's own: the form, the list's page and the timeline's last row say that these people are not shown.
 - A timeline of relays shows what those relays sent, also what another one had sent first. It asks no other relay, and it
@@ -950,8 +952,9 @@ The first thing after the first release. An account opened with an npub stays re
 - Without a relay named, a filter is asked of the account's own read relays, also when it names people: they are not
   looked for on the relays they write to. A list is for that.
 - With "My relays only" a named relay is read only when it is one of the account's own read relays. The form says so, and
-  Relay diagnostics name the ones left out. A relay that wants to know who reads is not signed in to for such a timeline
-  alone, and is left out too. Index relays hold no posts and are refused.
+  Relay diagnostics name the ones left out. A relay that wants to know who reads is left out too, unless it is one of the
+  account's own or was allowed before: the user is not asked for such a timeline alone. Index relays hold no posts and are
+  refused.
 - A filter can name up to 500 people and tags together. Kinds other than posts (1) and reposts (6) are left out of it,
   and so are times and a limit, since the timeline pages by itself; the form says each. A filter for certain posts
   (`ids`), with a search text or for other kinds alone is refused with the reason.
@@ -982,7 +985,7 @@ The first thing after the first release. An account opened with an npub stays re
 - Whoever is new on a list is read where this device knows that they write, else on the bootstrap relays, until it was
   looked up.
 - The lists are asked for when a screen that shows them opens. When not every relay answered, it says that a list may be
-  missing. Index relays are neither asked for lists nor sent any.
+  missing. The index relays are not asked then, and are sent no list.
 - A list is deleted by a request to the relays (NIP-09), by its address. One that a relay goes on sending stays away here.
   One deleted with another app shows until this device has that request too.
 - A list named "mute" of kind 30000, in which old apps kept muted people, is not offered.
@@ -1225,10 +1228,10 @@ The first thing after the first release. An account opened with an npub stays re
 - **A tap on a hashtag** in a post opens the list of the posts that have it, on the same tab. It is an ordinary list (see
   "Every other list") of what the account's own read relays have, by anyone. Up to 8 are asked, or 3 on mobile data.
 - What is muted is left out of both.
-- **What looks like spam is one line** in a hashtag's list, a hashtag's timeline and the posts a search finds: a post by
-  somebody the account does not follow that has too many hashtags, or that says the same as another post of that list. The
-  line says which ("Many hashtags", "Repeated text") and nothing of the post itself, and a tap shows the post. It counts as
-  unread like any other.
+- **What looks like spam is one line** in a hashtag's list, in a timeline of hashtags, of relays or of a filter that names
+  no people, and in the posts a search finds: a post by somebody the account does not follow that has too many hashtags,
+  or that says the same as another post of that list. The line says which ("Many hashtags", "Repeated text") and nothing of
+  the post itself, and a tap shows the post. It counts as unread like any other.
 - **How strongly it folds** is a choice in Settings, beside "Mutes". **Off** folds nothing. **Standard** folds for those two
   reasons, and is what everybody has until they choose. **Strong** also folds many posts by one person ("Many posts"): of
   the same author a list keeps at most 5 posts within 24 hours whole.

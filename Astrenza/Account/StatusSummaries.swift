@@ -170,7 +170,7 @@ struct DiagnosticsSummary: Equatable {
     case .noSigner: String(localized: "AUTH needs a key or a signer")
     case .authNotAllowed: String(localized: "AUTH not allowed")
     case .noRoom: String(localized: "no subscription left beside Home’s")
-    case .notOwn: String(localized: "not one of your relays, and only those are read")
+    case .notOwn: String(localized: "not one of the relays you read from, and only those are read")
     case .refused(let words) where words.isEmpty: String(localized: "AUTH refused")
     case .refused(let words): String(localized: "AUTH refused: \(words)")
     }

@@ -63,11 +63,15 @@ struct TimelineFilterFields: View {
       if timelines.readsOwnRelaysOnly() {
         Text(
           """
-          Up to \(PostFilter.relayLimit). “My relays only” is on in Settings: a relay that is not one of yours is not \
-          read.
+          Up to \(PostFilter.relayLimit). “My relays only” is on in Settings: a relay that is not among those you \
+          read from is left out.
           """)
       } else {
-        Text("Up to \(PostFilter.relayLimit). A relay that wants to know who reads is not signed in to from here.")
+        Text(
+          """
+          Up to \(PostFilter.relayLimit). A relay that wants you to sign in is left out, unless it is one of yours or \
+          you allowed it before.
+          """)
       }
     }
     .onChange(of: newRelay) { _, new in if !new.isEmpty { refusal = nil } }

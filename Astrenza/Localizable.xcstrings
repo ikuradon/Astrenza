@@ -2933,12 +2933,12 @@
         }
       }
     },
-    "For posts by people you do not follow, in the lists of hashtags and in searches. Off folds nothing. Standard makes one line of a post with many hashtags or a repeated text. Strong also folds one person's posts beyond %lld within 24 hours. Lists take a change over at their next refresh." : {
+    "For posts by people you do not follow, in lists of hashtags, in searches, and in timelines of hashtags, relays or a filter that names no people. Off folds nothing. Standard makes one line of a post with many hashtags or a repeated text. Strong also folds one person's posts beyond %lld within 24 hours. Lists take a change over at their next refresh." : {
       "localizations" : {
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "対象は、ハッシュタグの一覧と検索に表示される、フォローしていない人の投稿です。「標準」では、ハッシュタグの多い投稿や同じ文章の繰り返しを1行に折りたたみます。「強め」では、同じ人が24時間以内に%lld件を超えて投稿した分も折りたたみます。変更は、次に一覧を更新したときに反映されます。"
+            "value" : "対象は、検索結果、ハッシュタグの一覧、ハッシュタグ・リレー・フィルタのタイムラインに表示される、フォローしていない人の投稿です。ユーザを指定したフィルタでは折りたたみません。「標準」では、ハッシュタグの多い投稿や同じ文章の繰り返しを1行に折りたたみます。「強め」では、同じ人が24時間以内に%lld件を超えて投稿した分も折りたたみます。変更は、次に一覧を更新したときに反映されます。"
           }
         }
       }
@@ -9637,12 +9637,12 @@
         }
       }
     },
-    "Writing is not reading: a post goes to your write relays, and a reply, a reaction or a message also to where its receiver reads. Before one of your lists changes, your write relays and the index relays are asked for its newest version, and the bootstrap relays when yours are gone." : {
+    "Writing is not reading: a post goes to your write relays, and a reply, a reaction or a message also to where its receiver reads. Before your profile, your follow list or a relay list changes, your write relays and the index relays are asked for its newest version, and the bootstrap relays when yours are gone. Your lists of people are looked for on your write relays." : {
       "localizations" : {
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "この設定は、書き込みには影響しません。投稿は書き込み用リレーに送り、返信、リアクション、メッセージは相手が読み取るリレーにも送ります。自分のリストを変更する前には、書き込み用リレーと索引用リレーに最新の内容を問い合わせます。自分のリレーが使えないときは、初期リレーにも問い合わせます。"
+            "value" : "この設定は、書き込みには影響しません。投稿は書き込み用リレーに送り、返信、リアクション、メッセージは相手が読み取るリレーにも送ります。プロフィール、フォローリスト、リレーリストを変更する前には、書き込み用リレーと索引用リレーに最新の内容を問い合わせます。自分のリレーが使えないときは、初期リレーにも問い合わせます。「自分のリスト」の内容は、書き込み用リレーに問い合わせます。"
           }
         }
       }
@@ -12002,7 +12002,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "プロフィールのメニューから追加できます。"
+            "value" : "追加したい人のプロフィールを開き、メニューの「リストに追加」を選びます。"
           }
         }
       }
@@ -12054,7 +12054,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "リストの名前と入っている人は、誰からも見えます。追加しても、相手に通知は届きません。"
+            "value" : "リストは公開されます。リストの名前も、誰が入っているかも、ほかの人から見えます。追加しても、相手に通知は届きません。"
           }
         }
       }
@@ -12064,7 +12064,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "リストの名前と入っている人は、誰からも見えます。追加しても、相手に通知は届きません。ほかのアプリでは「フォローセット」や「スターターパック」と呼ばれます。"
+            "value" : "リストは公開されます。リストの名前も、誰が入っているかも、ほかの人から見えます。追加しても、相手に通知は届きません。ほかのアプリでは「フォローセット」や「スターターパック」と呼ばれます。"
           }
         }
       }
@@ -12084,7 +12084,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "自分の読み取り用リレーにある、このどれかのハッシュタグが付いた投稿をすべて表示します。"
+            "value" : "入力したハッシュタグのどれかが付いた投稿を、フォローしていない人の分も表示します。自分の読み取り用リレーにある投稿が対象です。"
           }
         }
       }
@@ -12158,7 +12158,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "自分で作ったユーザのリストです。ほかのNostrアプリからも読めます。"
+            "value" : "ユーザをまとめたリストです。公開されるため、ほかのNostrアプリからも読めます。"
           }
         }
       }
@@ -12235,13 +12235,13 @@
         }
       }
     },
-    "not one of your relays, and only those are read" : {
+    "not one of the relays you read from, and only those are read" : {
       "comment" : "How a relay of a timeline stands while \"My relays only\" is on",
       "localizations" : {
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "自分のリレーではないため、読み取りません"
+            "value" : "自分の読み取り用リレーではないため、読み取りません"
           }
         }
       }
@@ -12487,22 +12487,22 @@
         }
       }
     },
-    "Up to %lld. “My relays only” is on in Settings: a relay that is not one of yours is not read." : {
+    "Up to %lld. “My relays only” is on in Settings: a relay that is not among those you read from is left out." : {
       "localizations" : {
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "最大%lld件です。設定の「自分のリレーだけ」がオンのため、自分のリレー以外からは読み取りません。"
+            "value" : "最大%lld件です。設定の「自分のリレーだけ」がオンのため、自分の読み取り用リレー以外からは読み取りません。"
           }
         }
       }
     },
-    "Up to %lld. A relay that wants to know who reads is not signed in to from here." : {
+    "Up to %lld. A relay that wants you to sign in is left out, unless it is one of yours or you allowed it before." : {
       "localizations" : {
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "最大%lld件です。ログインを求めるリレーがあっても、ここからはログインしません。"
+            "value" : "最大%lld件です。このアカウントでのログインを求めるリレーは、自分のリレーか、ログインを許可したリレーでなければ読み取りません。"
           }
         }
       }
