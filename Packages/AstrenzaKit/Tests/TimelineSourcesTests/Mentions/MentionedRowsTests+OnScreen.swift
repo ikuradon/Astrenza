@@ -1,3 +1,4 @@
+import CoreGraphics
 import NostrKit
 import Testing
 import TimelineRows
@@ -44,5 +45,29 @@ extension MentionedRowsTests {
     list.tick(now: 7)
     #expect(!isSeveral(row, list))
     #expect(declared.last == true)
+  }
+
+  /// Who joins the first row while only the foot of its card shows was not seen: the people stand at its top.
+  @Test func whoJoinsOutOfSightWasNotSeen() async throws {
+    let (first, second) = (like(100, 1), like(200, 2))
+    let (list, feed) = try await list([first])
+    let placement = Scrolled()
+    list.rowPlacement = placement
+    var heard: [EventID?] = []
+    list.profile?.actions = { if case .showsNewest(let order) = $0 { heard.append(order?.id) } }
+    list.tick(now: 2)
+    placement.offset = -460
+    try await receive([second], list, feed, at: 3)
+    #expect(heard == [first.id, nil])
+    placement.offset = 0
+    list.tick(now: 4)
+    #expect(heard == [first.id, nil, second.id])
+  }
+
+  /// A list whose first row shows with its top `offset` from the ruler.
+  private final class Scrolled: TimelineRowPlacement {
+    var offset: CGFloat = 0
+    func rulerOffset(of id: TimelineRowID) -> CGFloat? { offset }
+    func shows(_ id: TimelineRowID, atRulerOffset offset: CGFloat) -> Bool { true }
   }
 }

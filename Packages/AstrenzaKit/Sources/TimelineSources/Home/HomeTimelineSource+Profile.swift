@@ -201,12 +201,14 @@ extension HomeTimelineSource {
   }
 
   /// Whoever counts what is new hears when the newest post of a list without a header comes on screen, and leaves it: of
-  /// a row with several in it the newest one drawn, not one it has still to show.
+  /// a row that people can join the newest one drawn, not one it has still to show, and only while its top is on screen:
+  /// who they are stands there, and the card below it can fill the screen.
   private func tellNewestShown() {
     guard let state = profile, state.row == nil else { return }
     var newest: HomeOrder?
     if let row = rows.first, case .post(let post) = row.content, let rowPlacement,
-      let offset = rowPlacement.rulerOffset(of: row.id), rowPlacement.shows(row.id, atRulerOffset: offset)
+      let offset = rowPlacement.rulerOffset(of: row.id), rowPlacement.shows(row.id, atRulerOffset: offset),
+      post.crowd == nil || offset >= -1
     {
       newest = post.order
     }

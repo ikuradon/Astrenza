@@ -1090,8 +1090,8 @@ The first thing after the first release. An account opened with an npub stays re
 - A row stands where the newest of it stands. **A row that shows is never split or merged**, whatever comes in: what
   comes late between two of its people goes right below it, and what comes late next to it joins it. A list made anew
   goes by the order alone. Neither days nor numbers end a row.
-- Somebody with two emoji counts once and stands at the newer. The badge counts what came, not the rows, and the entries
-  are seen once the row of the newest shows.
+- Somebody with two emoji counts once and stands at the newer. The badge counts what came, not the rows. Whoever is in a
+  row was seen once its top shows, where the people stand: the foot of its card alone is not enough.
 - Whoever took a reaction back, or is muted, is neither in the row nor in its number, and what they did does not stand
   between others. When nobody is left the row goes. Whoever is muted while the list shows leaves the row at once; a row
   with nobody else dims, and goes at the next pull.

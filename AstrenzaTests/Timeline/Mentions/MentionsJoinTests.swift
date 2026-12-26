@@ -77,6 +77,26 @@ struct MentionsJoinTests {
     #expect(sim.violations.isEmpty, "\(sim.violations)")
   }
 
+  /// Whoever joins the first row while only the foot of its card shows was not seen: people and sentence are at its top.
+  @Test func whoJoinsOutOfSightWasNotSeen() throws {
+    let source = list()
+    var newest: [Int64?] = []
+    source.profile?.actions = { if case .showsNewest(let order) = $0 { newest.append(order?.createdAt) } }
+    let sim = ContainerSimulation(home: source)
+    defer { sim.tearDown() }
+    sim.idle(2)
+    let height = try #require(sim.measuredHeights()[row])
+    sim.step(scroll: height - 40)
+    sim.idle(2)
+    try #require(sim.visibleRows().first?.rowID == row)
+    source.receive([Rows.activity(2_000, kind: 7, of: mine, "🔥", by: Fix.key(3))], context: [])
+    sim.idle(3)
+    #expect(!newest.contains(2_000))
+    sim.step(scroll: sim.offset(of: row) ?? 0)
+    sim.idle(2)
+    #expect(newest.last == 2_000)
+  }
+
   private func drawn(_ source: HomeTimelineSource) -> HomePost? {
     guard case .post(let post) = source.row(row)?.content else { return nil }
     return post
