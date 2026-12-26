@@ -1103,6 +1103,8 @@ The first thing after the first release. An account opened with an npub stays re
   after it cut, which in Japanese end with the verb. At the accessibility text sizes the sentence has two lines of its
   own, and there the name goes down to four letters before an emoji does. VoiceOver says the whole name.
 - On mobile data avatars and emoji wait for a tap, one for all of the row.
+- The row of a reaction, a repost or a zap has no menu and no swipes: nobody answers a reaction. The page of its post, a
+  tap on the card away, has the post's menu.
 - Only the account's own read relays are asked, where others send what is meant for it: up to 8, or 3 on mobile data.
   They are asked at launch, when the app comes back or the tab opens, on a pull, and every minute while the tab is on
   screen. Nothing is asked for an account that is not shown.

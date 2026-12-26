@@ -91,6 +91,8 @@ final class RowLookUITests: XCTestCase {
       .firstMatch
     XCTAssertTrue(reply.waitForExistence(timeout: 5))
     heights["Mentions"] = reply.frame.height
+    heights["a reaction"] =
+      app.cells.containing(.any, identifier: "row.activity.author").firstMatch.frame.height
     attach("look-\(name)-mentions")
     app.tabBars.buttons["Home"].tap()
     XCTAssertTrue(app.buttons["home.accounts"].waitForExistence(timeout: 5))

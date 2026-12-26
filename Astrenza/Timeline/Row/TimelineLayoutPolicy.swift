@@ -46,7 +46,8 @@ enum TimelineLayoutPolicy {
   static let noteCardButtonSlotWidth: CGFloat = 28
   /// The row of a reaction, a repost or a zap in Mentions (`HomeActivityRow`): the line of people, as high as their
   /// avatars, with the sign of what they did before them; the space above the sentence where it has a line of its own,
-  /// above a zap's amount and above the card.
+  /// above a zap's amount and above the card (the first and the last as `RowLook` has them unless the user chose
+  /// another spacing).
   static let activityAvatarSize: CGFloat = 30
   static let activityAvatarGap: CGFloat = 5
   static let activitySignSize: CGFloat = 19

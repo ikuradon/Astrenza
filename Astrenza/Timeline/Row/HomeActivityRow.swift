@@ -16,6 +16,7 @@ import ZapCore
 struct HomeActivityRow: View {
   let post: HomePost
   let activity: HomeActivity
+  @Environment(\.rowLook) private var look
 
   var body: some View {
     VStack(alignment: .leading, spacing: 0) {
@@ -28,7 +29,7 @@ struct HomeActivityRow: View {
           .accessibilityIdentifier("row.zap.comment")
       }
       if post.card != nil {
-        HomeQuoteCard(post: post, row: post.id).padding(.top, TimelineLayoutPolicy.activityCardSpacing)
+        HomeQuoteCard(post: post, row: post.id).padding(.top, look.activityCardSpacing)
       }
     }
     .frame(maxWidth: .infinity, alignment: .leading)
@@ -45,6 +46,7 @@ private struct HomeActivityTop: View {
   let activity: HomeActivity
   @Environment(\.dynamicTypeSize) private var dynamicTypeSize
   @Environment(\.timelineRowActions) private var actions
+  @Environment(\.rowLook) private var look
 
   var body: some View {
     let isSeveral = post.crowd?.isSeveral == true
@@ -55,7 +57,7 @@ private struct HomeActivityTop: View {
         .dynamicTypeSize(...DynamicTypeSize.accessibility1)
       if isApart {
         HomeActivitySentenceButton(post: post, activity: activity)
-          .padding(.top, TimelineLayoutPolicy.activitySentenceSpacing)
+          .padding(.top, look.sentenceSpacing)
       }
       if case .zap(let satoshis, _) = activity {
         Text(verbatim: ZapText.sats(satoshis))

@@ -30,6 +30,9 @@ struct RowLook: Hashable {
   var partSpacing: CGFloat { pick(9, TimelineLayoutPolicy.postPartSpacing, 3) }
   /// Between the text, the pictures and the cards.
   var bodySpacing: CGFloat { pick(11, TimelineLayoutPolicy.postBodySpacing, 6) }
+  /// In a row of Mentions: above the sentence where it has a line of its own, and above the card.
+  var sentenceSpacing: CGFloat { pick(10, TimelineLayoutPolicy.activitySentenceSpacing, 4) }
+  var activityCardSpacing: CGFloat { pick(13, TimelineLayoutPolicy.activityCardSpacing, 7) }
   /// Of the buttons' height.
   var barScale: CGFloat { pick(1.15, 1, 0.85) }
 

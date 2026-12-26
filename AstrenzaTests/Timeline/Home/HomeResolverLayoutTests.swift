@@ -211,8 +211,10 @@ struct HomeResolverLayoutTests {
   /// The media pictures in the cache, by URL index: very tall, very wide, tiny, ordinary, very wide.
   static let mediaSizes = [(10, 3000), (3000, 10), (1, 1), (800, 600), (5000, 20)]
 
-  static func height(_ post: HomePost, width: CGFloat, size: DynamicTypeSize) -> CGFloat {
-    let cache = RowHeightCache(key: .init(dynamicTypeSize: size, width: width), scale: 3)
+  static func height(
+    _ post: HomePost, width: CGFloat, size: DynamicTypeSize, look: RowLook = RowLook()
+  ) -> CGFloat {
+    let cache = RowHeightCache(key: .init(dynamicTypeSize: size, look: look, width: width), scale: 3)
     return cache.measure(TimelineRowModel(id: TimelineRowID(post.id.hex), content: .post(post)))
   }
 

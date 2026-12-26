@@ -31,12 +31,24 @@ struct MentionsLayoutTests {
     return list
   }
 
+  nonisolated static let displays: [Display] = [
+    Display(.large), Display(.large, RowLook(density: .compact, pictures: .small)),
+    Display(.xxxLarge, RowLook(density: .roomy, pictures: .medium)),
+    Display(.accessibility3, RowLook(density: .compact, pictures: .medium)), Display(.accessibility5),
+  ]
+
+  /// What the user chose under "Display".
+  struct Display {
+    let size: DynamicTypeSize
+    let look: RowLook
+
+    init(_ size: DynamicTypeSize, _ look: RowLook = RowLook()) { (self.size, self.look) = (size, look) }
+  }
+
   /// A row has its height from its first frame on, for somebody alone and for several, whatever they did and whatever
   /// arrives: names, pictures, another person beside several. Only what its card draws changes it, which is declared.
-  @Test(
-    arguments: [DynamicTypeSize.large, .xxxLarge, .accessibility3, .accessibility5],
-    HomeResolverLayoutTests.widths)
-  func anActivityRowKeepsItsHeightOrDeclaresTheChange(size: DynamicTypeSize, width: CGFloat) throws {
+  @Test(arguments: displays, HomeResolverLayoutTests.widths)
+  func anActivityRowKeepsItsHeightOrDeclaresTheChange(chosen: Display, width: CGFloat) throws {
     let saved = HomeRepostLayoutTests.resetDisplay()
     defer { HomeRepostLayoutTests.restoreDisplay(saved) }
     let display = ResolverDisplay.shared
@@ -66,7 +78,7 @@ struct MentionsLayoutTests {
         let drawn = try #require(list.post(entries[0].id))
         try #require(drawn.people.count == min(entries.count, 10) && drawn.crowd?.count == entries.count)
         heights[HomeTimelineSource.layout(of: drawn), default: [:]]["\(state), \(entries.count), \(entries[0].kind)"] =
-          HomeResolverLayoutTests.height(drawn, width: width, size: size)
+          HomeResolverLayoutTests.height(drawn, width: width, size: chosen.size, look: chosen.look)
       }
       display.images = nil
       try measure("first") { _ in }
@@ -86,8 +98,28 @@ struct MentionsLayoutTests {
     // Somebody alone or several, with the post or without it.
     #expect(heights.count == 4)
     for (layout, measured) in heights {
-      #expect(Set(measured.values).count == 1, "width \(width), \(size), \(layout): \(measured)")
+      #expect(Set(measured.values).count == 1, "width \(width), \(chosen), \(layout): \(measured)")
     }
+  }
+
+  /// The spacing and the picture size chosen under "Display" count here as in a post: around the row, above the sentence
+  /// of several, above the card, and for the picture in it.
+  @Test(arguments: [1, 2]) func theChosenLookCountsInARow(people: Int) throws {
+    let saved = HomeRepostLayoutTests.resetDisplay()
+    defer { HomeRepostLayoutTests.restoreDisplay(saved) }
+    let url = "https://media.example.com/a.jpg"
+    let post = Fix.event(Self.me, 12, tags: [["imeta", "url \(url)", "dim 1600x800"]], content: "my post \(url)")
+    let entries = (0..<people).map { Self.activity(200 - Int64($0), kind: 7, of: post, "+", by: Fix.key(2 + $0)) }
+    let drawn = try #require(Self.list(entries, context: [post]).post(entries[0].id))
+    func height(_ look: RowLook) -> CGFloat {
+      HomeResolverLayoutTests.height(drawn, width: 402, size: .large, look: look)
+    }
+    let normal = height(RowLook())
+    let sentence: CGFloat = people > 1 ? 3 : 0
+    #expect(abs(height(RowLook(density: .compact)) - (normal - 2 * 4 - 3 - sentence)) < 0.5)
+    #expect(abs(height(RowLook(density: .roomy)) - (normal + 2 * 6 + 3 + sentence)) < 0.5)
+    // The picture is as wide as the card without its padding and half as high, then half of that.
+    #expect(abs(height(RowLook(pictures: .small)) - (normal - (402 - 32 - 20) / 4)) < 0.5)
   }
 
   /// The sentence names the newest, counts the others, and has every emoji once; only likes are called so.
