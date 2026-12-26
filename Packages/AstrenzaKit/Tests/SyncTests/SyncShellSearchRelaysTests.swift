@@ -45,7 +45,7 @@ struct SyncShellSearchRelaysTests {
       $0.search.isByTime = !sortsByFit
       $0.search.endReason = sortsByFit ? nil : Self.endReason
     }
-    let down = ["a", "b"].map { RelayURL("wss://down-\($0).example.com") }
+    let down = [RelayURL("wss://down-a.example.com"), RelayURL("wss://down-b.example.com")]
     _ = await bed.open(.filter(try Self.filter([Fix.relayC] + down)))
     let asked = Self.searches(in: bed)
     #expect(asked > 0)
