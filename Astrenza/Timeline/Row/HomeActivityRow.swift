@@ -99,14 +99,26 @@ private struct HomeActivityPeople: View {
     .frame(height: size)
   }
 
-  /// The newest first, as many as fit, then how many more there are.
+  /// The newest first, as many as fit, then how many more there are: a long number takes the room of one avatar more.
+  @ViewBuilder
   private func faces(in width: CGFloat) -> some View {
     let gap = TimelineLayoutPolicy.activityAvatarGap
-    let (people, count) = (post.people, post.crowd?.count ?? 1)
+    let (known, count) = (post.people.count, post.crowd?.count ?? 1)
     let room = Int((width + gap) / (size + gap))
-    let shown = count <= min(room, people.count) ? count : max(1, min(room - 1, people.count))
-    return HStack(spacing: gap) {
-      ForEach(people.prefix(shown), id: \.id) { HomeActivityFace(post: post, person: $0, size: size) }
+    if count <= min(room, known) {
+      faces(count, of: count)
+    } else {
+      let shown = max(1, min(room - 1, known))
+      ViewThatFits(in: .horizontal) {
+        faces(shown, of: count)
+        faces(max(1, shown - 1), of: count)
+      }
+    }
+  }
+
+  private func faces(_ shown: Int, of count: Int) -> some View {
+    HStack(spacing: TimelineLayoutPolicy.activityAvatarGap) {
+      ForEach(post.people.prefix(shown), id: \.id) { HomeActivityFace(post: post, person: $0, size: size) }
       if count > shown { HomeActivityMore(post: post, count: count - shown, size: size) }
     }
   }
@@ -135,7 +147,7 @@ private struct HomeActivityFace: View {
   }
 }
 
-/// How many people have no avatar in the row: it opens the list of them all.
+/// How many people have no avatar in the row, in a circle that grows with a long number: it opens the list of them all.
 private struct HomeActivityMore: View {
   let post: HomePost
   let count: Int
@@ -150,10 +162,11 @@ private struct HomeActivityMore: View {
         .font(.caption.weight(.semibold))
         .foregroundStyle(.secondary)
         .lineLimit(1)
-        .minimumScaleFactor(0.5)
+        .fixedSize()
         .padding(.horizontal, 3)
-        .frame(width: size, height: size)
-        .background(Color(.secondarySystemFill), in: .circle)
+        .frame(minWidth: size)
+        .frame(height: size)
+        .background(Color(.secondarySystemFill), in: .capsule)
         .contentShape(Rectangle())
     }
     .buttonStyle(.plain)

@@ -39,7 +39,7 @@
       else { return [] }
       let used = ["+", "🎉", "👀", "🔥", "🚀", "😂", "🙏", "🌊"]
       return used.indices.map { reaction(to: post, by: 150 + $0, at: now - 80_000 - Int64($0), used[$0]) }
-        + (0..<20).map { reaction(to: post, by: 160 + $0, at: now - 81_000 - Int64($0), "+") }
+        + (0..<120).map { reaction(to: post, by: 160 + $0, at: now - 81_000 - Int64($0), "+") }
     }
 
     /// The account's post with a picture: one of its oldest, so no list begins with it. The picture is there in the modes
