@@ -1,5 +1,6 @@
 import DebugTimelineWorld
 import NostrKit
+import Store
 import Testing
 
 @testable import Astrenza
@@ -93,6 +94,34 @@ struct OtherAccountsTests {
     #expect(sent.pubkey == other && sent.content == "a reply" && backend.published.count == 1)
     #expect(sent.tags.contains { $0.name == "e" && $0.value == post.id.hex })
     #expect(backend.doubled.isEmpty)
+  }
+
+  /// The answered post stays with the draft: the account goes on with it from its own list, in a session that got it from
+  /// nobody.
+  @Test func aReplyLeftAsADraftIsPostedFromTheListOfItsAccount() async throws {
+    try backend.base.keys.save(FixtureData.writerKey, for: other)
+    backend.timelineStores[other] = try GRDBStore()
+    let (model, writer) = try await launched()
+    close(try await reply("a reply", by: model, writer), of: model)
+    await model.switchTo(other)
+    let own = try #require(model.tabs?.session.writer)
+    await eventually { own.sync != nil }
+    let list = ComposerDraftList(writer: own, besides: .newPost)
+    await list.read()
+    let entry = try #require(list.entries.first)
+    #expect(entry.text == "a reply" && entry.person != nil)
+    let composer = ComposerModel(writer: own, place: entry.place)
+    await composer.open()
+    await composer.post()
+    #expect(composer.isPosted && composer.problem == nil)
+    let sent = try #require(backend.published.first)
+    #expect(sent.pubkey == other && sent.tags.contains { $0.name == "e" && $0.value == post.id.hex })
+    // One of a post that is not here says so.
+    let gone = ComposerModel(writer: own, place: .reply(to: alice.sign(createdAt: 101, kind: 1, content: "gone").id))
+    await gone.open()
+    gone.text = "another"
+    await gone.post()
+    #expect(gone.problem == .postGone && backend.published.count == 1)
   }
 
   /// On a full device a draft is only in the app's memory. It is said with the account's name, stays when nothing of the

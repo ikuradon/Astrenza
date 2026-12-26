@@ -163,7 +163,7 @@ final class ZapModel {
   func zap() {
     guard canZap, asking == nil, let satoshis else { return }
     guard let target = target else {
-      problem = .writing(.notStored)
+      problem = .writing(.postGone)
       return
     }
     let order = ZapOrder(

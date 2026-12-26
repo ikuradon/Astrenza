@@ -178,7 +178,11 @@ final class AccountsBackend: AccountBackend {
   func resolve(_ entry: String) async throws(AccountEntry.Failure) -> PublicKey { try await base.resolve(entry) }
   func settings(for account: PublicKey) -> SyncSettings { base.settings(for: account) }
   func save(_ settings: SyncSettings, for account: PublicKey) throws { try base.save(settings, for: account) }
-  func timelineStore(for account: PublicKey) throws -> any EventStore & Sendable { base.timelineStore }
+  /// The posts of accounts that do not have those of the others.
+  var timelineStores: [PublicKey: any EventStore & Sendable] = [:]
+  func timelineStore(for account: PublicKey) throws -> any EventStore & Sendable {
+    timelineStores[account] ?? base.timelineStore
+  }
   func discardUnconfirmed(_ account: PublicKey) { base.discardUnconfirmed(account) }
   func drafts(for account: PublicKey) throws -> any ComposerDrafts { try base.drafts(for: account) }
   var draftKeepers: DraftKeepers { base.draftKeepers }

@@ -545,7 +545,8 @@ The first thing after the first release. An account opened with an npub stays re
 - With another account on the device that can sign, the long presses on reply, repost and the heart begin with "Reply
   from …", "Repost from …" and "React from …" for each such account. The account shown stays the shown one, and its
   buttons say nothing of it. It only adds: what the other account did is taken back on that account. A reply opens the
-  composer of the other account, with its name in the title and its own draft.
+  composer of the other account, with its name in the title and its own draft. The post it answers is stored for that
+  account too, so that its draft can be posted from there.
 - A post of one's own that no relay took says "Not sent" in place of the buttons, and Discard asks first, because the
   text is lost with it.
 - Settings list everything no relay took, reactions, reposts and deletions too, with what the relay said, Try again and

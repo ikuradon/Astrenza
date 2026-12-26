@@ -277,7 +277,7 @@ final class AccountWriter {
 
   func stored(_ id: EventID) async throws(WriteProblem) -> Event {
     if let lent = lent[id] { return lent.event }
-    guard let event = await read({ try $0.event(id: id) }) else { throw .notStored }
+    guard let event = await read({ try $0.event(id: id) }) else { throw .postGone }
     return event
   }
 

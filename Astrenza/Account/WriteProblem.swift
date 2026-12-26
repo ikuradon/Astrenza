@@ -14,7 +14,9 @@ enum WriteProblem: Error, Hashable {
   /// The remote signer gave no signature that counts.
   case signer(SignerFailure)
   case noWriteRelays
-  /// The post is not on this device any more, or the new one could not be stored.
+  /// The post that is answered, quoted, reposted or reacted to is not on this device any more.
+  case postGone
+  /// What was written could not be stored.
   case notStored
   case notReady
   /// Too few of the account's relays said what its newest profile, follow list or relay list is; those that did not
@@ -76,6 +78,8 @@ enum WriteProblem: Error, Hashable {
           No relay list of this account was found, so there is no relay to send this to. Add one in Settings, under \
           Your relays.
           """)
+    case .postGone:
+      String(localized: "The post it is about is not on this device any more. Nothing was sent.")
     case .notStored: String(localized: "This could not be saved on the device. Nothing was sent.")
     case .notReady: String(localized: "The app is still busy with this account. Try again in a moment.")
     case .newestUnknown(let record, let silent):

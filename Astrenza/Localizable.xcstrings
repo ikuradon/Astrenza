@@ -11919,6 +11919,26 @@
         }
       }
     },
+    "The post it is about is not on this device any more. Nothing was sent." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "元の投稿がこのiPhoneに残っていないため、送っていません。"
+          }
+        }
+      }
+    },
+    "The text, the reason for the warning or a description contains a private key. It was not posted." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "本文、閲覧注意の理由、画像の説明のいずれかに秘密鍵が含まれているため、投稿していません。"
+          }
+        }
+      }
+    },
     "There is not enough room on this device to save the draft. Make some room, or what you wrote will be lost." : {
       "localizations" : {
         "ja" : {

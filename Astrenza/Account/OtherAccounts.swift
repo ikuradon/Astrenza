@@ -4,6 +4,7 @@ import NostrKit
 import RelayCore
 import RelayPool
 import Store
+import StoreCore
 import SwiftUI
 import Sync
 import TimelineSources
@@ -119,12 +120,13 @@ extension AppModel: OtherAccounts {
 
   func carryOut(_ tap: OtherAccountTap, as account: PublicKey, for shown: AccountWriter) {
     Task {
-      guard let lent = await shown.lend(tap.post) else { return shown.tell(.notStored) }
+      guard let lent = await shown.lend(tap.post) else { return shown.tell(.postGone) }
       await change { [self] in
         guard let guest = await guest(account) else { return }
         guest.writer.lent[tap.post] = lent
         if case .reply(let post) = tap, guest.writer.canWrite {
           guest.begin()
+          await guest.writer.keep(lent.event)
           guestReply = GuestReply(guest: guest, place: .reply(to: post))
         } else {
           // The next change of accounts does not wait for a signer.
@@ -189,6 +191,16 @@ extension AccountWriter {
     guard let event = try? await stored(id) else { return nil }
     let post = await read { try ComposerModel.post(id, in: $0) }
     return LentPost(event: event, post: post, hint: await relayHint(for: event.pubkey))
+  }
+
+  /// Stores a post of the account shown for this one too: what answers it may stay a draft, and be opened long after.
+  fileprivate func keep(_ event: Event) async {
+    guard let store = try? backend.timelineStore(for: account) else { return }
+    await Task.detached {
+      guard let verified = VerifiedEvent(verifying: event) else { return }
+      var store = store
+      _ = try? store.insert([verified], from: nil)
+    }.value
   }
 
   /// A relay the author's posts are found on, for a tag that names one.
