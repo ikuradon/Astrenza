@@ -57,7 +57,7 @@ public struct ReadRule: Hashable, Sendable {
     guard filter.authors == [account], kinds.allSatisfy(Self.isReplaceable) else { return false }
     // Before it writes a new version of a list of its own, which goes there: one it did not see would be lost.
     if writeRelays.contains(relay) { return true }
-    guard bootstrap.contains(relay) else { return false }
+    guard bootstrap.contains(relay), !kinds.contains(where: PeopleList.kinds.contains) else { return false }
     // Its relay list also elsewhere: while it knows none, and when the relays of the one it knows are gone. Discovery
     // leaves these relays alone once a list is known.
     return BootstrapRelays.isIndex(relay) || kinds == [RelayLists.relayListKind]
@@ -65,5 +65,6 @@ public struct ReadRule: Hashable, Sendable {
 
   private static func isReplaceable(_ kind: Int) -> Bool {
     kind == 0 || kind == RelayLists.contactListKind || (10_000..<20_000).contains(kind)
+      || PeopleList.kinds.contains(kind)
   }
 }

@@ -15,6 +15,8 @@ public struct DiscoveryResult: Hashable, Sendable {
   public var routes: [PublicKey: AuthorRoute] = [:]
   /// The account's newest kind 0, for the entry screen.
   public var profile: Event?
+  /// The follows are those a list of the account names, not its own: it is one of them only when the list says so.
+  public var isList = false
 
   public init(account: PublicKey) {
     self.account = account
@@ -22,7 +24,7 @@ public struct DiscoveryResult: Hashable, Sendable {
 
   /// Whose posts Home shows: the follows and the account itself, followed by itself or not.
   public var homeAuthors: [PublicKey] {
-    follows.contains(account) ? follows : follows + [account]
+    isList || follows.contains(account) ? follows : follows + [account]
   }
 }
 
@@ -52,6 +54,10 @@ public struct DiscoveryResult: Hashable, Sendable {
 /// "My relays only" stops after the first phase: everybody is read from the
 /// account's own read relays, so nobody's route is needed, and the account's lists are asked for there as well. Only an
 /// account whose relays are not known yet is looked up on the bootstrap relays, and for its relay list alone.
+///
+/// Of a list of people (`list`), the first phase asks for that and its owner's kind 10002, on the bootstrap relays and
+/// those its address names, then on the relays the owner writes to: lists are seldom anywhere else. The people it names
+/// are then looked up as follows are.
 public struct DiscoveryMachine: Hashable, Sendable {
   public enum Phase: Hashable, Sendable {
     case idle
@@ -112,16 +118,22 @@ public struct DiscoveryMachine: Hashable, Sendable {
   private var received: [Int: Set<PublicKey>] = [:]
   /// Authors of the current phase a fetch answered for (EOSE).
   private var answeredInPhase: Set<PublicKey> = []
-  private var relayLists: [PublicKey: Event] = [:]
+  private(set) var relayLists: [PublicKey: Event] = [:]
   private var contactLists: [PublicKey: Event] = [:]
   private var profiles: [PublicKey: Event] = [:]
   private var nip05Relays: [PublicKey: [String]] = [:]
   private var awaitingNIP05: Set<PublicKey> = []
   private var follows: [PublicKey] = []
   /// "My relays only": the own read relays asked so far; nil in outbox mode.
-  private var ownAsked: Set<RelayURL>?
+  private(set) var ownAsked: Set<RelayURL>?
   /// "My relays only", for the Home of somebody else than the reader: the reader's read relays.
   private let listRelays: [RelayURL]?
+  /// The list whose people are looked for in place of the account's follows, and its newest version.
+  let list: EventCoordinate?
+  private let listHints: [RelayURL]
+  private(set) var listEvent: Event?
+  /// The relays asked for it so far.
+  var listAsked: Set<RelayURL> = []
   /// The number of the last request this machine sent (`discovery-n`); a later machine starts after it
   /// (`requestBase`), so a late answer to an earlier discovery is never taken for one of its own.
   public private(set) var requestNumber = 0
@@ -130,12 +142,15 @@ public struct DiscoveryMachine: Hashable, Sendable {
   /// `requestBase`: the number of the last request an earlier discovery sent; this one numbers its requests after it.
   /// `mode`: with `ownRelays`, only the read relays of the account's own relay list are asked, by the known one first.
   /// `listRelays`: those to ask then in place of them, when `account` is not who reads; no other is asked.
+  /// `list`: a list `account` owns, whose people are looked for, and `listHints` relays that may have it.
   public init(
     account: PublicKey, bootstrap: [RelayURL] = BootstrapRelays.defaults, nip05Timeout: Interval = .seconds(10),
     chunkSize: Int = 100, maxFilters: Int = 16, known: [Event] = [], requestBase: Int = 0,
-    mode: ReadMode = .outbox, listRelays: [RelayURL]? = nil, followLimit: Int? = nil
+    mode: ReadMode = .outbox, listRelays: [RelayURL]? = nil, followLimit: Int? = nil,
+    list: EventCoordinate? = nil, listHints: [RelayURL] = []
   ) {
     self.account = account
+    (self.list, self.listHints) = (list, listHints)
     ownAsked = mode == .ownRelays ? [] : nil
     self.listRelays = listRelays
     requestNumber = max(0, requestBase)
@@ -176,6 +191,7 @@ public struct DiscoveryMachine: Hashable, Sendable {
     guard phase == .idle else { return [] }
     phase = .account
     guard ownAsked != nil else {
+      if list != nil { return fetchList(on: relays + listHints) }
       return fetch(authors: [account], kinds: [0, 3, RelayLists.relayListKind], on: relays)
     }
     let elsewhere = listRelays == nil ? relays : []
@@ -201,8 +217,11 @@ public struct DiscoveryMachine: Hashable, Sendable {
   private mutating func advance(now: Instant) -> [Command] {
     switch phase {
     case .account:
-      if let commands = askOwnRelays() { return commands }
-      follows = contactLists[account].map(RelayLists.follows(contactList:)) ?? []
+      if let commands = askOwnRelays() ?? askListOwnersRelays() { return commands }
+      follows =
+        list == nil
+        ? contactLists[account].map(RelayLists.follows(contactList:)) ?? []
+        : listEvent.flatMap(PeopleList.init(event:))?.people ?? []
       if let followLimit { follows = follows.suffix(followLimit) }
       guard ownAsked == nil else { return finish() }
       phase = .relayLists
@@ -230,6 +249,7 @@ public struct DiscoveryMachine: Hashable, Sendable {
     let next = (listRelays ?? ownReadRelays).filter { !asked.contains($0) }
     guard !next.isEmpty else { return nil }
     ownAsked = asked.union(next)
+    if list != nil { return fetchList(on: next) }
     return fetch(authors: [account], kinds: [0, 3, RelayLists.relayListKind], on: next)
   }
 
@@ -267,40 +287,6 @@ public struct DiscoveryMachine: Hashable, Sendable {
       || (knownAuthors[kind, default: []].contains(author) && answeredInPhase.contains(author))
   }
 
-  /// Fetches per relay and chunk of authors, one filter per kind and `since` group (limit: one event per author and
-  /// kind), at most `maxFilters` filters per fetch.
-  private mutating func fetch(authors: [PublicKey], kinds: [Int], on relays: [RelayURL]) -> [Command] {
-    let sorted = authors.sorted()
-    var commands: [Command] = []
-    for relay in relays {
-      for start in stride(from: 0, to: sorted.count, by: chunkSize) {
-        let chunk = Array(sorted[start..<min(sorted.count, start + chunkSize)])
-        let all = filters(chunk, kinds: kinds)
-        for first in stride(from: 0, to: all.count, by: maxFilters) {
-          let part = Array(all[first..<min(all.count, first + maxFilters)])
-          requestNumber += 1
-          let id = RequestID("discovery-\(requestNumber)")
-          pending.insert(id)
-          requestAuthors[id] = OutboxPlanner.uniqueKeys(part.flatMap { $0.authors ?? [] })
-          commands.append(.submit(relay, RequestSpec(id: id, mode: .fetch, filters: part)))
-        }
-      }
-    }
-    return commands
-  }
-
-  /// One filter per kind and `since`: authors without a known version of the kind in one filter without `since`, those
-  /// with one grouped by its `created_at` + 1 (limit: one event per author).
-  private func filters(_ authors: [PublicKey], kinds: [Int]) -> [Filter] {
-    kinds.flatMap { kind in
-      let bySince = Dictionary(grouping: authors) { version($0, kind: kind).map { Self.after($0.createdAt) } }
-      return bySince.keys.sorted { ($0 ?? .min) < ($1 ?? .min) }.map { since in
-        let group = bySince[since] ?? []
-        return Filter(authors: group, kinds: [kind], since: since, limit: group.count)
-      }
-    }
-  }
-
   /// The second after a known version, saturating: a signed `created_at` can be any Int64, `Int64.max` included.
   static func after(_ createdAt: Int64) -> Int64 { createdAt == .max ? .max : createdAt + 1 }
 
@@ -314,14 +300,18 @@ public struct DiscoveryMachine: Hashable, Sendable {
     }
   }
 
-  /// Keeps the newest kind 0, 3 and 10002 per author.
+  /// Keeps the newest kind 0, 3 and 10002 per author, and of the list.
   private mutating func keep(_ events: [Event]) {
     for event in events {
       switch event.kind {
       case 0: Self.keepNewest(event, in: &profiles)
       case RelayLists.contactListKind: Self.keepNewest(event, in: &contactLists)
       case RelayLists.relayListKind: Self.keepNewest(event, in: &relayLists)
-      default: continue
+      default:
+        guard let list, PeopleList(event: event)?.address == list,
+          listEvent.map({ ReplaceableKey.replaces(event, $0) }) ?? true
+        else { continue }
+        listEvent = event
       }
     }
   }
@@ -347,11 +337,52 @@ public struct DiscoveryMachine: Hashable, Sendable {
     phase = .done
     awaitingNIP05 = []
     var result = DiscoveryResult(account: account)
+    result.isList = list != nil
     result.follows = follows
     // The account's own lists were asked of every bootstrap relay in the first phase; with none, the last step serves.
     result.routes = RouteDiscovery.routes(for: result.homeAuthors, from: inputs)
     result.ownReadRelays = ownReadRelays
     result.profile = profiles[account]
     return [.finished(result)]
+  }
+}
+
+// What is asked.
+extension DiscoveryMachine {
+  /// Fetches per relay and chunk of authors, one filter per kind and `since` group (limit: one event per author and
+  /// kind), at most `maxFilters` filters per fetch.
+  private mutating func fetch(authors: [PublicKey], kinds: [Int], on relays: [RelayURL]) -> [Command] {
+    let sorted = authors.sorted()
+    var commands: [Command] = []
+    for relay in relays {
+      for start in stride(from: 0, to: sorted.count, by: chunkSize) {
+        let chunk = Array(sorted[start..<min(sorted.count, start + chunkSize)])
+        let all = filters(chunk, kinds: kinds)
+        for first in stride(from: 0, to: all.count, by: maxFilters) {
+          commands.append(submit(Array(all[first..<min(all.count, first + maxFilters)]), to: relay))
+        }
+      }
+    }
+    return commands
+  }
+
+  mutating func submit(_ filters: [Filter], to relay: RelayURL) -> Command {
+    requestNumber += 1
+    let id = RequestID("discovery-\(requestNumber)")
+    pending.insert(id)
+    requestAuthors[id] = OutboxPlanner.uniqueKeys(filters.flatMap { $0.authors ?? [] })
+    return .submit(relay, RequestSpec(id: id, mode: .fetch, filters: filters))
+  }
+
+  /// One filter per kind and `since`: authors without a known version of the kind in one filter without `since`, those
+  /// with one grouped by its `created_at` + 1 (limit: one event per author).
+  func filters(_ authors: [PublicKey], kinds: [Int]) -> [Filter] {
+    kinds.flatMap { kind in
+      let bySince = Dictionary(grouping: authors) { version($0, kind: kind).map { Self.after($0.createdAt) } }
+      return bySince.keys.sorted { ($0 ?? .min) < ($1 ?? .min) }.map { since in
+        let group = bySince[since] ?? []
+        return Filter(authors: group, kinds: [kind], since: since, limit: group.count)
+      }
+    }
   }
 }

@@ -26,9 +26,9 @@ public struct HomeGap: Hashable, Sendable {
       switch self {
       case .unreachable(1): String(localized: "Posts from 1 person can't be loaded right now")
       case .unreachable(let people): String(localized: "Posts from \(people) people can't be loaded right now")
-      case .relaysUnreachable(1): String(localized: "Posts from 1 of your relays can't be loaded right now")
+      case .relaysUnreachable(1): String(localized: "Posts from 1 relay can't be loaded right now")
       case .relaysUnreachable(let relays):
-        String(localized: "Posts from \(relays) of your relays can't be loaded right now")
+        String(localized: "Posts from \(relays) relays can't be loaded right now")
       case .idle, .loading, .failed, .loaded: nil
       }
     }

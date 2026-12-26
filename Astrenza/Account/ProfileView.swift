@@ -84,6 +84,12 @@ struct ProfileView: View {
       ) { timelines.addAndAnnounce(.home(of: author)) }
       .disabled(isTimeline)
       .accessibilityIdentifier("profile.addTimeline")
+      if writer.canWrite {
+        Button("Add to a list", systemImage: "text.badge.plus") {
+          writer.lists.choosing = ListedPerson(id: author, name: model.shownName(of: author))
+        }
+        .accessibilityIdentifier("profile.addToList")
+      }
       Button(
         isMuted ? "Unmute this person" : "Mute this person", systemImage: isMuted ? "speaker.wave.2" : "speaker.slash"
       ) { writer.mutes.tapped(author, name: model.shownName(of: author)) }

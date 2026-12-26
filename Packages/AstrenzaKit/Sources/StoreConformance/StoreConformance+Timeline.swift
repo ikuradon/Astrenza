@@ -43,6 +43,17 @@ extension StoreConformance {
         try page(cursor, .newer, true, 2) == Array(all[...index].reversed().prefix(2)), "newer, limited, at \(index)")
     }
     try timelinePageEdges(store, filter: filter, all: all)
+    // What another relay sent as well, whoever sent it first.
+    let both = events.enumerated().filter { $0.offset % 3 == 0 }.map(\.element)
+    _ = try store.insert(both, from: relayB)
+    let sent = both.map(\.event).filter(filter.matches).sorted(by: listedBefore)
+    let cursor = TimelineCursor(sent[1])
+    let page = try store.timelinePage(
+      matching: SentFilter(filter, by: [relayB]), from: cursor, direction: .older, inclusive: false, limit: 3)
+    try check(page == Array(sent[2...].prefix(3)), "one relay's, older")
+    let above = try store.timelinePage(
+      matching: SentFilter(filter, by: [relayB]), from: cursor, direction: .newer, inclusive: true, limit: 9)
+    try check(above == [sent[1], sent[0]], "one relay's, newer")
   }
 
   /// A cursor outside the filter or past the ends, limits that ask for nothing or everything, the filter's own bounds.

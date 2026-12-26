@@ -54,9 +54,20 @@ extension GRDBStore: EventStore {
   public func timelinePage(
     matching filter: Filter, from cursor: TimelineCursor?, direction: TimelineDirection, inclusive: Bool, limit: Int
   ) throws -> [Event] {
-    guard limit > 0 else { return [] }
-    let query = try Self.pageQuery(filter, from: cursor, direction: direction, inclusive: inclusive, limit: limit)
-    return try database.read { db in
+    try page(Self.pageQuery(filter, from: cursor, direction: direction, inclusive: inclusive, limit: limit))
+  }
+
+  public func timelinePage(
+    matching sent: SentFilter, from cursor: TimelineCursor?, direction: TimelineDirection, inclusive: Bool, limit: Int
+  ) throws -> [Event] {
+    try page(
+      Self.pageQuery(
+        sent.filter, from: cursor, direction: direction, inclusive: inclusive, limit: limit,
+        seenOn: sent.relays.sorted()))
+  }
+
+  private func page(_ query: EventQuery) throws -> [Event] {
+    try database.read { db in
       try Data.fetchAll(db, sql: query.sql, arguments: query.arguments).map(Self.decode)
     }
   }
@@ -79,17 +90,28 @@ extension GRDBStore: EventStore {
   /// condition alone scans the time index instead of seeking it), in the index's order (`created_at DESC, id ASC`)
   /// or, for `newer`, its reverse, so no page sorts. With a tag condition the tag index gives the rows instead
   /// (`NOT INDEXED` leaves only them, by their row id) and the page is sorted: the events that name one person are few,
-  /// and on the time index every newer event of the store would be read to find them.
+  /// and on the time index every newer event of the store would be read to find them. `relays`: only what one of these
+  /// sent; nil: whoever sent it.
   static func pageQuery(
-    _ filter: Filter, from cursor: TimelineCursor?, direction: TimelineDirection, inclusive: Bool, limit: Int
+    _ filter: Filter, from cursor: TimelineCursor?, direction: TimelineDirection, inclusive: Bool, limit: Int,
+    seenOn relays: [RelayURL]? = nil
   ) throws -> EventQuery {
     var condition = try FilterSQL(filter)
+    if let relays {
+      let marks = Array(repeating: "?", count: relays.count).joined(separator: ",")
+      condition.add(
+        KeysetSQL(
+          condition: """
+            EXISTS (SELECT 1 FROM event_seen WHERE event_seen.event_id = event.id
+            AND event_seen.relay IN (\(marks)))
+            """, arguments: StatementArguments(relays.map(\.string))))
+    }
     if let cursor { condition.add(KeysetSQL.beyond(cursor, direction, inclusive: inclusive)) }
     let order = direction == .older ? "created_at DESC, id ASC" : "created_at ASC, id DESC"
     let source = filter.tagValues.isEmpty ? "event INDEXED BY event_by_time" : "event NOT INDEXED"
     return EventQuery(
       sql: "SELECT raw_json FROM \(source) WHERE \(condition.whereClause) ORDER BY \(order) LIMIT ?",
-      arguments: condition.arguments + [limit])
+      arguments: condition.arguments + [max(0, limit)])
   }
 
   /// The SQL of `timelineCount`. With both a marker and an unread range, the plain bound below their union stays

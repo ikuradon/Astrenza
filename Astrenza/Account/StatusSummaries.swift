@@ -105,7 +105,7 @@ struct DiagnosticsSummary: Equatable {
   var routeSources: [Count] = []
   var notes: [String] = []
   var resumeResults: [Results] = []
-  /// A hashtag's timeline: how many of the account's read relays it is read from, and why not from the others.
+  /// The timeline of a hashtag or a filter: how many of its relays it is read from, and why not from the others.
   var reach: String?
   var leftOut: [LeftOut] = []
 
@@ -132,7 +132,7 @@ struct DiagnosticsSummary: Equatable {
     .sorted { $0.relay < $1.relay }
     if let plan = state.plan {
       let relays = Set(plan.relays).union(state.leftOut.keys)
-      reach = String(localized: "Read from \(relays.count - state.leftOut.count) of \(relays.count) read relays")
+      reach = String(localized: "Read from \(relays.count - state.leftOut.count) of \(relays.count) relays")
     }
     leftOut = state.leftOut.sorted { $0.key < $1.key }.map {
       LeftOut(relay: $0.key.string, reason: Self.describe($0.value))
@@ -170,6 +170,7 @@ struct DiagnosticsSummary: Equatable {
     case .noSigner: String(localized: "AUTH needs a key or a signer")
     case .authNotAllowed: String(localized: "AUTH not allowed")
     case .noRoom: String(localized: "no subscription left beside Home’s")
+    case .notOwn: String(localized: "not one of the relays you read from, and only those are read")
     case .refused(let words) where words.isEmpty: String(localized: "AUTH refused")
     case .refused(let words): String(localized: "AUTH refused: \(words)")
     }

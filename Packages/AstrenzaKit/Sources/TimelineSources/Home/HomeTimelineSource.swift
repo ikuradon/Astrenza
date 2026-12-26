@@ -139,7 +139,7 @@ public final class HomeTimelineSource: TimelineSource {
   /// A timeline with a condition (`narrows()`, `HomeTimelineSource+Narrow.swift`); `nil`: Home itself.
   @ObservationIgnored var narrow: HomeNarrowState?
   /// Whom or what a timeline with posts of its own is about (`isAbout(_:)`).
-  @ObservationIgnored var subject: PostListSubject?
+  @ObservationIgnored public internal(set) var subject: TimelineSubject?
   /// Where it opened, when it was there before (`parted(_:)`).
   @ObservationIgnored var parting = HomeGapParting()
 

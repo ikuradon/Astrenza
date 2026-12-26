@@ -117,12 +117,14 @@ private struct OwnPostsSection: View {
   var body: some View {
     let summary = DiagnosticsSummary(state)
     switch subject {
-    case .home:
-      Section("Someone’s Home") {
+    case .home, .list:
+      Section {
         Text(summary.coverage ?? String(localized: "No plan yet")).accessibilityIdentifier("diagnostics.timeline")
         ForEach(summary.unrouted) { LabeledContent($0.label, value: $0.count.formatted()) }
+      } header: {
+        Text(verbatim: TimelineOrigin(subject).title)
       }
-    case .hashtag(let hashtag):
+    case .hashtags, .filter:
       Section {
         Text(summary.reach ?? String(localized: "No plan yet")).accessibilityIdentifier("diagnostics.timeline")
         ForEach(summary.leftOut) { relay in
@@ -132,10 +134,15 @@ private struct OwnPostsSection: View {
           }
         }
       } header: {
-        Text(verbatim: "#\(hashtag)")
+        Text(verbatim: header)
       }
     case nil: EmptyView()
     }
+  }
+
+  private var header: String {
+    if case .hashtags(let hashtags) = subject { return TimelinesModel.title(ofHashtags: hashtags) }
+    return TimelineOrigin(subject).title
   }
 }
 

@@ -32,14 +32,22 @@ struct HomeNarrowTests {
   /// Stored events nobody signed: a sparse list walks over hundreds.
   final class Events: EventStore, Sendable {
     private let byID = Mutex<[EventID: Event]>([:])
+    private let seen = Mutex<[EventID: Set<RelayURL>]>([:])
+    /// The events read from it so far.
+    let handedOut = Mutex(0)
 
-    func add(_ events: [Event]) { byID.withLock { for event in events { $0[event.id] = event } } }
+    func add(_ events: [Event], from relay: RelayURL? = nil) {
+      byID.withLock { for event in events { $0[event.id] = event } }
+      if let relay { seen.withLock { for event in events { $0[event.id, default: []].insert(relay) } } }
+    }
     func insert(_ events: [VerifiedEvent], from relay: RelayURL?) throws -> InsertResult { InsertResult() }
     func event(id: EventID) throws -> Event? { byID.withLock { $0[id] } }
-    func relays(seen id: EventID) throws -> Set<RelayURL> { [] }
+    func relays(seen id: EventID) throws -> Set<RelayURL> { seen.withLock { $0[id] ?? [] } }
     func events(matching filter: Filter) throws -> [Event] {
       let found = byID.withLock { $0.values.filter(filter.matches) }.sorted { $0.homeOrder < $1.homeOrder }
-      return Array(found.prefix(filter.limit ?? .max))
+      let page = Array(found.prefix(filter.limit ?? .max))
+      handedOut.withLock { $0 += page.count }
+      return page
     }
   }
 
@@ -66,19 +74,21 @@ struct HomeNarrowTests {
 
     init(
       _ events: [Event], condition: HomeCondition? = HomeCondition(.media), hashtag: String? = nil,
-      mutes: MuteRules = .none, spam: SpamRules? = nil, saved: HomeSavedPosition? = nil,
+      subject other: TimelineSubject? = nil, from relay: RelayURL? = nil, mutes: MuteRules = .none,
+      spam: SpamRules? = nil, saved: HomeSavedPosition? = nil,
       gaps: [ClosedRange<Int64>] = [], reached: [ClosedRange<Int64>]? = nil,
       homeFloor: Int64 = HomeNarrowTests.newest - 90_000
     ) async throws {
-      store.add(events)
-      let account = hashtag == nil ? nil : alice
+      store.add(events, from: relay)
+      let subject = other ?? hashtag.map(TimelineSubject.hashtag)
+      let account = subject == nil ? nil : alice
       feed = HomeFeed(
-        store: store, authors: hashtag == nil ? [alice] : [], account: account, mutes: mutes, condition: condition,
-        hashtag: hashtag, spam: spam, positions: MemoryHomePosition(saved))
+        store: store, authors: subject == nil ? [alice] : [], account: account, mutes: mutes, condition: condition,
+        subject: subject, spam: spam, positions: MemoryHomePosition(saved))
       source = HomeTimelineSource(
-        authors: hashtag == nil ? [alice] : nil, account: account, mutes: mutes, host: .manual())
-      if condition != nil || hashtag != nil { source.narrows() }
-      if let hashtag { source.isAbout(.hashtag(hashtag)) }
+        authors: subject == nil ? [alice] : nil, account: account, mutes: mutes, host: .manual())
+      if condition != nil || subject != nil { source.narrows() }
+      if let subject { source.isAbout(subject) }
       connect()
       var conditions = HomeEndConditions()
       (conditions.started, conditions.homeFloor, conditions.costly) = (true, homeFloor, false)
@@ -86,7 +96,7 @@ struct HomeNarrowTests {
       source.showGaps(gaps, reached: reached)
       hold.distance = 10
       source.growthHold = hold
-      let opening = try await feed.restoringWindow(limit: hashtag == nil ? nil : homeFloor)
+      let opening = try await feed.restoringWindow(limit: subject == nil ? nil : homeFloor)
       source.start(opening.window)
       if let restore = opening.restore { source.restore(restore) }
       tick()
@@ -130,8 +140,8 @@ struct HomeNarrowTests {
     }
 
     /// A batch the sync stored, as the app hands it over.
-    func deliver(_ events: [Event]) async throws {
-      store.add(events)
+    func deliver(_ events: [Event], from relay: RelayURL? = nil) async throws {
+      store.add(events, from: relay)
       source.receive(try await feed.judged(events))
       await settle()
     }

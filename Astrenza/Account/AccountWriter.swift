@@ -65,6 +65,8 @@ final class AccountWriter {
   @ObservationIgnored let wallet: WalletModel
   /// The account's custom emoji.
   @ObservationIgnored private(set) lazy var emoji = AccountEmoji(writer: self)
+  /// The account's lists of people.
+  @ObservationIgnored private(set) lazy var lists = PeopleListsModel(writer: self)
   @ObservationIgnored let backend: any AccountBackend
   @ObservationIgnored private(set) var sync: (any AccountSync)?
   @ObservationIgnored private let now: () -> Int64
@@ -223,7 +225,7 @@ final class AccountWriter {
   func tell(_ new: WriteProblem) {
     let isSheetOpen =
       composing != nil || sharing != nil || zapping != nil || zapSheet != nil || isReactionSheetOpen || isEditingProfile
-      || showingRelays != nil
+      || showingRelays != nil || lists.choosing != nil
     if isSheetOpen { laterProblem = new } else { problem = new }
   }
 
@@ -252,9 +254,9 @@ final class AccountWriter {
 
   /// The account is left: returns once every tap being carried out, a follow being changed and a post being published
   /// are stored or were told, and the last draft is written. None begins any more. It waits for no relay but those a
-  /// change of the follow list, the profile or the relay list asks for the newest one, as long as `Sync.newest` does:
-  /// seconds. A remote signer has `limit` for what is left: then its connection closes, and what it has not signed ends
-  /// and is told.
+  /// change of the follow list, a list of people, the profile or the relay list asks for the newest one, as long as
+  /// `Sync.newest` does: seconds. A remote signer has `limit` for what is left: then its connection closes, and what it
+  /// has not signed ends and is told.
   func finishTaps(limit: Duration = .seconds(30)) async {
     let waiting = Task { [remote] in
       try? await Task.sleep(for: limit)
@@ -321,13 +323,13 @@ final class AccountWriter {
 }
 
 extension AccountWriter {
-  /// The text of a post, or of the post a reaction, a repost or a deletion is about while it is stored.
+  /// The text of a post or the name of a list, or of what a reaction, a repost or a deletion is about while it is stored.
   func text(about id: EventID) async -> String? {
     guard let event = try? await stored(id) else { return nil }
     guard event.kind != 1 else { return event.content }
-    let named = event.tags.last { $0.name == "e" }?.value.flatMap(EventID.init(hex:))
-    guard let named else { return nil }
-    return (try? await stored(named))?.content
+    if let list = PeopleList(event: event) { return list.title }
+    guard let named = event.tags.last(where: { $0.name == "e" })?.value.flatMap(EventID.init(hex:)) else { return nil }
+    return (try? await stored(named)).map { PeopleList(event: $0)?.shownTitle ?? $0.content }
   }
 
   /// Opens the share sheet.

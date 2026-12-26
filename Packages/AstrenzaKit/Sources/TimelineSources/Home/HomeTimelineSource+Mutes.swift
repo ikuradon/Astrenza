@@ -1,5 +1,6 @@
 import HomeTimeline
 import NostrKit
+import SyncCore
 import TimelineRows
 
 /// The mutes of a list (docs/spec.md, "Mutes"): the rules it was given last, and who judges by them.
@@ -36,9 +37,9 @@ extension HomeTimelineSource {
     resolved(materializer.mute(rules.people))
   }
 
-  /// The timeline is about somebody else's Home or a hashtag. While they are muted, a muted post of it is one line, as
-  /// in their own list. Call it before anything else.
-  public func isAbout(_ subject: PostListSubject) {
+  /// The timeline is about somebody else's Home, a hashtag, a list or a filter. While a person or a hashtag it names is
+  /// muted, a muted post of it is one line, as in their own list. Call it before anything else.
+  public func isAbout(_ subject: TimelineSubject) {
     self.subject = subject
     materializer.collapsesMuted = mutesSubject
   }
@@ -46,8 +47,13 @@ extension HomeTimelineSource {
   /// The person whose profile or Home this list is on, or the hashtag it is of, is muted.
   private var mutesSubject: Bool {
     switch subject {
-    case .author(let person): return mutes.rules.people.contains(person)
-    case .hashtag(let hashtag): return mutes.rules.isMuted(hashtag: hashtag)
+    case .home(let person): return mutes.rules.people.contains(person)
+    case .hashtags(let hashtags): return hashtags.contains(where: mutes.rules.isMuted(hashtag:))
+    // It names many people, or its owner, who need not be on it.
+    case .list: return false
+    case .filter(let filter):
+      return filter.posts.authors?.contains(where: mutes.rules.people.contains) == true
+        || filter.posts.tagValues["t"]?.contains(where: mutes.rules.isMuted(hashtag:)) == true
     case nil: break
     }
     if let hashtag = profile?.hashtag { return mutes.rules.isMuted(hashtag: hashtag) }

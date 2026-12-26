@@ -33,14 +33,22 @@ extension HomeTimelineModel {
       })
   }
 
-  /// What the source's end needs from the sync's state.
-  static func endConditions(_ state: SyncState) -> HomeEndConditions {
+  /// What the source's end needs from the sync's state. `subject`: the timeline's, when its posts are not Home's.
+  static func endConditions(_ state: SyncState, of subject: TimelineSubject?) -> HomeEndConditions {
     var conditions = HomeEndConditions()
     conditions.started = state.plan != nil
     conditions.homeFloor = state.homeFloor
     conditions.pathAvailable = state.paused != .networkPathDown
     conditions.costly = state.meteredPath || state.mobileData
-    conditions.missesFollowList = state.discovery.missesFollowList
+    conditions.people = peopleNote(state.discovery, of: subject)
     return conditions
+  }
+
+  private static func peopleNote(_ discovery: DiscoveryState, of subject: TimelineSubject?) -> PeopleNote? {
+    if let list = discovery.list {
+      return list.isEmpty ? .namesNobody(hiding: list.hasPrivatePart) : list.hasPrivatePart ? .hidesPeople : nil
+    }
+    guard discovery.missesFollowList else { return nil }
+    return if case .list = subject { .missesList } else { .missesFollowList }
   }
 }

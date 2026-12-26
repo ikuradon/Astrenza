@@ -20,9 +20,10 @@ struct FoldingSection: View {
     } footer: {
       Text(
         """
-        For posts by people you do not follow, in the lists of hashtags and in searches. Off folds nothing. \
-        Standard makes one line of a post with many hashtags or a repeated text. Strong also folds one person's \
-        posts beyond \(SpamRules.mostPosts) within 24 hours. Lists take a change over at their next refresh.
+        For posts by people you do not follow, in lists of hashtags, in searches, and in timelines of hashtags, \
+        relays or a filter that names no people. Off folds nothing. Standard makes one line of a post with many \
+        hashtags or a repeated text. Strong also folds one person's posts beyond \(SpamRules.mostPosts) within 24 \
+        hours. Lists take a change over at their next refresh.
         """)
     }
   }

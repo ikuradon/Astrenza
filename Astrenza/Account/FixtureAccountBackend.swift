@@ -296,6 +296,7 @@ import TimelineSources
       let store = FixtureEventStore(FixtureTimeline.stored + (launch == .swap ? FixtureTimeline.swapped : []))
       if account == FixtureData.writerKey.publicKey { store.add(FixtureTimeline.written + FixtureTimeline.muteList) }
       if let messages { store.add(messages.records()) }
+      store.add(FixtureTimeline.lists(of: account))
       let now = Int64(Date.now.timeIntervalSince1970)
       store.add(FixtureTimeline.mentions(of: account, now: now) + FixtureTimeline.zaps)
       marks.saveMentionMarks(FixtureTimeline.mentionMarks(now: now), of: account)

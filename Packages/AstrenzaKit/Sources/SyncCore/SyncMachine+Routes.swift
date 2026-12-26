@@ -34,7 +34,7 @@ extension SyncMachine {
     guard config.mode == .ownRelays else { return found }
     guard !ownReadRelays.isEmpty else { return [:] }
     var routes: [PublicKey: AuthorRoute] = [:]
-    for author in follows + [account].compactMap(\.self) {
+    for author in follows + (config.readsAccount ? [account].compactMap(\.self) : []) {
       routes[author] = AuthorRoute(author: author, relays: ownReadRelays, source: .relayList)
     }
     return routes

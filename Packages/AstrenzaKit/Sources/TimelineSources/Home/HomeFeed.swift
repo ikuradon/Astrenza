@@ -25,14 +25,14 @@ public actor HomeFeed {
   private let positions: (any HomePositionStore)?
   /// Every read is judged by these, here off the main actor: a mute may be a regular expression over a whole post.
   private var mutes: MuteRules
-  /// What a hashtag's posts are folded by; `nil`: nothing.
+  /// What the posts of a timeline of anybody's are folded by; `nil`: nothing.
   private var spam: SpamRules?
   /// What a timeline the user defined shows of these posts; `nil`: all of them.
   private let condition: HomeCondition?
   /// What a condition that asks for a language found out, kept by the timeline: a rebuild reads with another feed.
   private let languages: PostLanguages
-  /// The timeline is everybody's posts with this hashtag instead.
-  private let hashtag: String?
+  /// The timeline shows what relays were asked for in its name instead, whoever wrote it.
+  private let subject: TimelineSubject?
   /// The numbers of the last counts asked for: a longer walk that a newer one overtook ends.
   private var (lastSpanCount, lastRangeCount) = (0, 0)
   private var knownProfiles: Set<PublicKey> = []
@@ -42,7 +42,7 @@ public actor HomeFeed {
   public init(
     store: any EventStore & Sendable, authors: [PublicKey], account: PublicKey? = nil,
     mutes: MuteRules = .none, condition: HomeCondition? = nil, languages: PostLanguages = PostLanguages(),
-    hashtag: String? = nil, spam: SpamRules? = nil, positions: (any HomePositionStore)? = nil
+    subject: TimelineSubject? = nil, spam: SpamRules? = nil, positions: (any HomePositionStore)? = nil
   ) {
     self.store = store
     self.authors = authors
@@ -50,17 +50,17 @@ public actor HomeFeed {
     self.mutes = mutes
     self.condition = condition
     self.languages = languages
-    self.hashtag = hashtag
+    self.subject = subject?.asked == nil ? nil : subject
     self.spam = spam
     self.positions = positions
   }
 
   private var narrowed: HomeNarrowReads? {
-    let posts = hashtag.map { TimelineSubject.hashtag($0).filter(authors: []) }
+    let posts = subject?.asked
     guard condition != nil || posts != nil else { return nil }
     return HomeNarrowReads(
-      store: store, posts: posts ?? Filter(authors: authors, kinds: [1, 6]), account: account, mutes: mutes,
-      condition: condition, languages: languages, pause: { try await self.pause() })
+      store: store, posts: posts ?? Filter(authors: authors, kinds: [1, 6]), seenOn: subject?.seenOn ?? [],
+      account: account, mutes: mutes, condition: condition, languages: languages, pause: { try await self.pause() })
   }
 
   /// Between two steps of a walk through the store, which a list with few posts far apart makes long: what waits for the
@@ -217,7 +217,7 @@ public actor HomeFeed {
   /// A batch whose context could not be read: it shows without, as judged by no rules, so the list judges again
   /// (`HomeTimelineSource.check`). Whether its posts fit a condition cannot be told then: they come at the next launch.
   public nonisolated func unread(_ batch: [Event]) -> HomeStorePage {
-    let isWhole = condition == nil && hashtag == nil
+    let isWhole = condition == nil && subject == nil
     let events = isWhole ? batch : batch.filter { $0.kind != 1 && $0.kind != 6 }
     return HomeStorePage(events: events, context: [], cut: false)
   }

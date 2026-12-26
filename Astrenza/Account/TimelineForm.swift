@@ -5,87 +5,51 @@ import Sync
 import SyncCore
 import TimelineSources
 
-/// Whose posts a timeline shows.
-enum TimelineOrigin: String, CaseIterable, Identifiable {
-  case home
-  case person
-  case hashtag
-
-  var id: Self { self }
-
-  var title: String {
-    switch self {
-    case .home: String(localized: "Home")
-    case .person: String(localized: "Someone’s Home")
-    case .hashtag: String(localized: "A hashtag")
-    }
-  }
-
-  var symbol: String {
-    switch self {
-    case .home: "house"
-    case .person: "person.crop.circle"
-    case .hashtag: "number"
-    }
-  }
-
-  fileprivate var prompt: String {
-    self == .person ? String(localized: "npub or name@example.com") : String(localized: "#hashtag")
-  }
-
-  fileprivate var explanation: String {
-    switch self {
-    case .home:
-      String(
-        localized: """
-          The posts of Home for which all of this holds. Choose at least one thing below: without any, it is Home.
-          """)
-    case .person:
-      String(
-        localized: """
-          What this person sees in Home: the posts of the people they follow. Of somebody who follows more than \
-          \(TimelineSubject.followLimit) people, the \(TimelineSubject.followLimit) they followed last are read.
-          """)
-    case .hashtag:
-      String(localized: "Everybody’s posts with this hashtag on the relays you read from.")
-    }
-  }
-}
-
 /// What a timeline shows (docs/spec.md, "Timelines"): whose posts, and what they must be like. It adds a timeline, and
-/// changes the conditions of one there is, whose source stays: its place would mean nothing in another.
+/// changes one there is: its conditions, its hashtags, or its relays and filter. Whose Home or which list it shows
+/// stays, since its place would mean nothing in another.
 struct TimelineForm: View {
   let timelines: TimelinesModel
   /// The one to change; `nil`: a new one.
   let timeline: UserTimeline?
   @State private var origin: TimelineOrigin
-  /// Whom or what a new timeline is about.
-  @State private var entry = ""
+  /// Whose Home a new timeline shows, or whom a filter names next.
+  @State private var person = PersonEntry()
+  @State private var hashtags: String
+  @State private var list: TimelineSubject?
+  @State private var filter: FilterDraft
+  @State private var newRelay = ""
+  /// Why the relay typed was not added.
+  @State private var refusal: String?
   @State private var sort: HomeCondition.Sort
   @State private var words: String
   @State private var without: String
   @State private var languages: Set<String>
-  /// Why the entry names nobody.
+  /// Why the person cannot be the timeline's.
   @State private var problem: String?
-  /// Asks the domain of a NIP-05 address whom it names.
-  @State private var lookup: Task<Void, Never>?
   @Environment(\.dismiss) private var dismiss
 
-  private static let namesNobody = String(localized: "Enter an npub, or an address such as name@example.com.")
-
-  init(timelines: TimelinesModel, changing timeline: UserTimeline? = nil) {
+  /// `origin`: what a new one shows at first.
+  init(timelines: TimelinesModel, changing timeline: UserTimeline? = nil, from origin: TimelineOrigin = .home) {
     (self.timelines, self.timeline) = (timelines, timeline)
     let condition = timeline?.condition ?? HomeCondition()
-    _origin = State(initialValue: TimelineOrigin(timeline?.subject))
+    _origin = State(initialValue: timeline.map { TimelineOrigin($0.subject) } ?? origin)
     _sort = State(initialValue: condition.sort)
     _words = State(initialValue: condition.words?.text ?? "")
     _without = State(initialValue: condition.without?.text ?? "")
     _languages = State(initialValue: condition.languages)
+    _hashtags = State(initialValue: timeline?.hashtags.map { "#\($0)" }.joined(separator: " ") ?? "")
+    let filter: PostFilter? = if case .filter(let filter) = timeline?.subject { filter } else { nil }
+    _filter = State(initialValue: FilterDraft(account: timelines.account, filter))
   }
 
   var body: some View {
     Form {
       sourceSection
+      if origin == .filter {
+        TimelineFilterFields(
+          timelines: timelines, draft: $filter, person: person, newRelay: $newRelay, refusal: $refusal)
+      }
       Section {
         Picker("Shows", selection: $sort) {
           ForEach(sorts, id: \.self) { Text(verbatim: $0.title).tag($0) }
@@ -127,57 +91,95 @@ struct TimelineForm: View {
     .toolbar {
       ToolbarItem(placement: .confirmationAction) {
         Button(timeline == nil ? "Add" : "Save", action: save)
-          .disabled(!isComplete || lookup != nil)
+          .disabled(!isComplete || person.isLooking)
           .accessibilityIdentifier("timelines.save")
       }
     }
+    // Not on the rows of the lists: they come and go with the question, which would end with them.
+    .task(id: origin) { if origin == .list, timeline == nil { await timelines.lists?.open() } }
     // Also when the languages open over it.
-    .onDisappear {
-      lookup?.cancel()
-      lookup = nil
-    }
-    .onChange(of: entry) { _, new in
-      lookup?.cancel()
-      (lookup, problem) = (nil, new.isEmpty ? problem : nil)
-    }
+    .onDisappear(perform: person.stop)
+    .onChange(of: person.text) { problem = nil }
     .onChange(of: origin) {
-      (entry, problem) = ("", nil)
+      person = PersonEntry()
+      problem = nil
       if !sorts.contains(sort) { sort = .everything }
     }
   }
 
   private func wordsField(_ name: String, _ label: String, _ text: Binding<String>) -> some View {
-    FormField(
+    TimelineFormField(
       name: name, label: label, prompt: String(localized: "Words"), text: text,
-      problem: SearchWords.isTooLong(text.wrappedValue)
-        ? String(localized: "This is too long. Up to \(SearchWords.maximumLength) characters can be used.") : nil)
+      problem: Self.problem(withLengthOf: text.wrappedValue))
   }
 
-  @ViewBuilder private var sourceSection: some View {
+  private static func problem(withLengthOf text: String) -> String? {
+    SearchWords.isTooLong(text)
+      ? String(localized: "This is too long. Up to \(SearchWords.maximumLength) characters can be used.") : nil
+  }
+
+  /// Nothing of an empty field.
+  static func problem(withHashtags text: String) -> String? {
+    if let problem = problem(withLengthOf: text) { return problem }
+    return text.allSatisfy(\.isWhitespace) || HashtagEntry.hashtags(in: text) != nil
+      ? nil : String(localized: "Not every word of this can be a hashtag.")
+  }
+
+  private var sourceSection: some View {
     Section {
       if let timeline {
-        LabeledContent("Posts of", value: timeline.subject.map(timelines.title(of:)) ?? TimelineOrigin.home.title)
+        LabeledContent("Posts of", value: whose(timeline))
       } else {
         Picker("Posts of", selection: $origin) {
           ForEach(TimelineOrigin.allCases) { Text(verbatim: $0.title).tag($0) }
         }
         .accessibilityIdentifier("timelines.origin")
-        if origin != .home {
-          HStack {
-            FormField(
-              name: origin.rawValue, label: origin.title, prompt: origin.prompt, text: $entry, isFocused: true
-            )
-            .id(origin)
-            if lookup != nil { ProgressView() }
-          }
-          if let problem {
-            Text(verbatim: problem).foregroundStyle(.red).accessibilityIdentifier("timelines.problem")
-          }
+      }
+      switch origin {
+      case .home, .filter: EmptyView()
+      case .hashtag:
+        TimelineFormField(
+          name: "hashtag", label: origin.title, prompt: String(localized: "#one #another"), text: $hashtags,
+          problem: Self.problem(withHashtags: hashtags), isFocused: timeline == nil)
+      case .person: if timeline == nil { personField }
+      case .list:
+        if timeline == nil {
+          TimelineListChoice(model: timelines.lists, chosen: $list)
+        } else if hidesPeople {
+          Label(ListLines.hidesPeople, systemImage: "lock")
+            .foregroundStyle(.secondary)
+            .accessibilityElement(children: .combine)
         }
       }
     } footer: {
       Text(verbatim: origin.explanation)
     }
+  }
+
+  @ViewBuilder private var personField: some View {
+    HStack {
+      TimelineFormField(
+        name: "person", label: origin.title, prompt: String(localized: "npub or name@example.com"),
+        text: $person.text, isFocused: true)
+      if person.isLooking { ProgressView() }
+    }
+    if let problem = problem ?? person.problem {
+      Text(verbatim: problem).foregroundStyle(.red).accessibilityIdentifier("timelines.problem")
+    }
+  }
+
+  /// What can be changed has fields of its own.
+  private func whose(_ timeline: UserTimeline) -> String {
+    switch timeline.subject {
+    case .home?, .list?: timeline.subject.map(timelines.title(of:)) ?? ""
+    default: origin.title
+    }
+  }
+
+  /// The list of the timeline changed has people only its owner's apps can read.
+  private var hidesPeople: Bool {
+    guard case .list(let address, _)? = timeline?.subject else { return false }
+    return timelines.shownLists[address]?.hasPrivatePart == true
   }
 
   /// A repost has no hashtags of its own.
@@ -189,61 +191,51 @@ struct TimelineForm: View {
     HomeCondition(sort, words: SearchWords(words), without: SearchWords(without), languages: languages)
   }
 
-  /// The one hashtag typed, with its "#" or without.
-  private var hashtag: String? {
-    let word = entry.trimmingCharacters(in: .whitespacesAndNewlines)
-    let isMarked = word.hasPrefix("#") || word.hasPrefix("＃")
-    guard case .hashtag(let hashtag) = SearchTerm(isMarked ? word : "#\(word)") else { return nil }
-    return hashtag
+  /// What is asked for besides Home; nil: it is Home, or a person, whom only a tap may ask for.
+  private var subject: TimelineSubject? {
+    switch origin {
+    case .home, .person: timeline?.subject
+    case .hashtag: HashtagEntry.hashtags(in: hashtags).map(TimelineSubject.hashtags)
+    case .list: timeline?.subject ?? list
+    case .filter: filter.filter.map(TimelineSubject.filter)
+    }
   }
 
   /// There is something to show, and all that was typed counts. Whom a person's entry names is told only by a tap.
   private var isComplete: Bool {
-    guard !SearchWords.isTooLong(words), !SearchWords.isTooLong(without) else { return false }
+    guard ![words, without, hashtags, filter.fields.hashtags].contains(where: SearchWords.isTooLong) else {
+      return false
+    }
     return switch origin {
     case .home: !condition.isEmpty
-    case .person: timeline != nil || !entry.allSatisfy(\.isWhitespace)
-    case .hashtag: timeline != nil || hashtag != nil
+    case .person: timeline != nil || !person.isEmpty
+    case .hashtag, .list: subject != nil
+    // A relay or a person that was typed and not added yet is added by the tap.
+    case .filter:
+      filter.problem == nil
+        && (subject != nil || !newRelay.allSatisfy(\.isWhitespace) || !filter.isText && !person.isEmpty)
     }
   }
 
   private func save() {
     // A key typed last may still be in its field.
-    guard isComplete, lookup == nil, ![entry, words, without].contains(where: SearchTerm.refusesToKeep) else { return }
-    if let timeline {
-      timelines.change(timeline.id, to: condition)
-      return dismiss()
-    }
+    let typed = [person.text, words, without, hashtags, filter.fields.hashtags]
+    guard isComplete, !person.isLooking, !typed.contains(where: SearchTerm.refusesToKeep),
+      filter.text.map(FilterDraft.refusesToKeep) != true
+    else { return }
     switch origin {
-    case .home: add(.home(condition))
-    case .person: addPerson()
-    case .hashtag: if let hashtag { add(.own(.hashtag(hashtag), condition)) }
+    case .home: save(.home(condition))
+    case .person:
+      if let subject { return save(.own(subject, condition)) }
+      person.find(with: timelines) { add($0) }
+    case .hashtag, .list: if let subject { save(.own(subject, condition)) }
+    case .filter: saveFilter()
     }
   }
 
-  private func add(_ contents: UserTimeline.Contents) {
-    timelines.add(contents)
+  private func save(_ contents: UserTimeline.Contents) {
+    if let timeline { timelines.change(timeline.id, to: contents) } else { timelines.add(contents) }
     dismiss()
-  }
-
-  private func addPerson() {
-    switch SearchTerm(entry) {
-    case .person(let person): add(person)
-    case .address(let address, _):
-      problem = nil
-      lookup = Task {
-        do throws(AccountEntry.Failure) {
-          let person = try await timelines.lookUp("\(address)")
-          if !Task.isCancelled { add(person) }
-        } catch {
-          guard !Task.isCancelled else { return }
-          problem = if case .lookup = error { EntryProblem(error).message } else { Self.namesNobody }
-        }
-        // A cancelled one is forgotten already, and there may be another by now.
-        if !Task.isCancelled { lookup = nil }
-      }
-    default: problem = Self.namesNobody
-    }
   }
 
   private func add(_ person: PublicKey) {
@@ -251,53 +243,21 @@ struct TimelineForm: View {
       problem = String(localized: "That is this account. Its Home is Home.")
       return
     }
-    add(.own(.home(of: person), condition))
+    save(.own(.home(of: person), condition))
   }
-}
 
-extension TimelineOrigin {
-  fileprivate init(_ subject: TimelineSubject?) {
-    switch subject {
-    case nil: self = .home
-    case .home: self = .person
-    case .hashtag: self = .hashtag
-    }
-  }
-}
-
-/// A line of text of the form.
-private struct FormField: View {
-  /// Its identifier, after "timelines.".
-  let name: String
-  let label: String
-  let prompt: String
-  @Binding var text: String
-  /// Why the text cannot be used as it is.
-  var problem: String?
-  /// The keyboard comes with it.
-  var isFocused = false
-  @FocusState private var isTyping: Bool
-
-  var body: some View {
-    VStack(alignment: .leading, spacing: 8) {
-      // Above the field: below it the keyboard is.
-      if let problem {
-        Text(verbatim: problem)
-          .font(.footnote)
-          .foregroundStyle(.red)
-          .accessibilityIdentifier("timelines.\(name).problem")
-      }
-      KeylessField(text: $text) {
-        TextField(prompt, text: $text)
-          .textInputAutocapitalization(.never)
-          .autocorrectionDisabled()
-          .submitLabel(.done)
-          .focused($isTyping)
-          .accessibilityLabel(Text(verbatim: label))
-          .accessibilityIdentifier("timelines.\(name)")
+  /// With what was typed last: a relay or a person that cannot be added keeps the form open, and says why.
+  private func saveFilter() {
+    (refusal, newRelay) = filter.addRelay(newRelay)
+    guard refusal == nil else { return }
+    if !filter.isText, !person.isEmpty {
+      return person.find(with: timelines) { found in
+        if !filter.fields.people.contains(found) { filter.fields.people.append(found) }
+        person.text = ""
+        saveFilter()
       }
     }
-    .onAppear { if isFocused { isTyping = true } }
+    if let subject { save(.own(subject, condition)) }
   }
 }
 

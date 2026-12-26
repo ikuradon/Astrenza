@@ -56,14 +56,14 @@ final class JapaneseUITests: XCTestCase {
     try check(app, at: "entry-found", Look(name: "default"))
   }
 
-  private struct Look {
+  struct Look {
     let name: String
     var appearance = XCUIDevice.Appearance.light
     var size: String?
   }
 
   @MainActor
-  private func launch(_ fixture: String, _ look: Look) -> XCUIApplication {
+  func launch(_ fixture: String, _ look: Look) -> XCUIApplication {
     XCUIDevice.shared.appearance = look.appearance
     let app = XCUIApplication.inJapanese()
     app.launchArguments += ["-AstrenzaAccountFixture", fixture]
@@ -159,9 +159,9 @@ final class JapaneseUITests: XCTestCase {
     field.typeText("walk")
     XCTAssertTrue(app.staticTexts["このiPhone内"].waitForExistence(timeout: 5))
     try check(app, at: "search-found", look)
-    // The keyboard's own key, as a person taps it: a typed return leaves iOS 27's Kana keyboard standing over the tabs.
+    // The keyboard's key, as a typed return leaves iOS 27's Kana keyboard standing; a keyboard below the screen has none.
     let key = app.keyboards.buttons["Search"]
-    if key.waitForExistence(timeout: 5) { key.tap() } else { field.typeText("\n") }
+    if key.waitForExistence(timeout: 5), key.isHittable { key.tap() } else { field.typeText("\n") }
     // Below what this phone holds, which at a large text is a screen away.
     let answered = app.descendants(matching: .any)["search.answered"].firstMatch
     for _ in 0..<10 where !answered.waitForExistence(timeout: 1) { app.swipeUp(velocity: .slow) }
@@ -229,7 +229,7 @@ final class JapaneseUITests: XCTestCase {
   }
 
   @MainActor
-  private func back(_ app: XCUIApplication) { app.navigationBars.buttons.firstMatch.tap() }
+  func back(_ app: XCUIApplication) { app.navigationBars.buttons.firstMatch.tap() }
 
   /// Scrolls Home by its edge until `element` is between the bar and the button that opens the composer.
   @MainActor
@@ -248,7 +248,7 @@ final class JapaneseUITests: XCTestCase {
 
   /// Attaches the screen, and fails for every text on it that the catalog has in Japanese.
   @MainActor
-  private func check(_ app: XCUIApplication, at screen: String, _ look: Look) throws {
+  func check(_ app: XCUIApplication, at screen: String, _ look: Look) throws {
     let attachment = XCTAttachment(screenshot: app.screenshot())
     attachment.name = "ja-\(look.name)-\(screen)"
     attachment.lifetime = .keepAlways

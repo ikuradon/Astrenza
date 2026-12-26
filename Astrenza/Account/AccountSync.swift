@@ -66,6 +66,8 @@ protocol AccountSync: TimelinePosts, MessageCarrier {
   /// marks sent before it. An empty batch marks the end of what is stored (`markStored()`, `fillGap`): it comes after those
   /// batches, before the call returns its number; the n-th one listed is mark `marksBefore + n`.
   func storedEventsCountingMarks() async -> StoredEvents
+  /// The same for a timeline about these relays (`TimelineSubject.seenOn`).
+  func storedEventsCountingMarks(seenOn: Set<RelayURL>) async -> StoredEvents
   /// Stores a signed event of the account, so every list shows it, and sends it until a relay took it. Wrapped messages
   /// go the same way, and one no relay took is dropped (`MessageCarrier`).
   func publish(_ event: Event) async throws
@@ -84,6 +86,11 @@ protocol AccountSync: TimelinePosts, MessageCarrier {
   func writeRelays() async -> [RelayURL]
   /// The account's newest profile, follow list or relay list, asked from its relays now, for a change to it.
   func newest(_ record: AccountRecord) async -> NewestRecord
+  /// The same for one of its lists of people.
+  func newest(_ list: EventCoordinate) async -> NewestRecord
+  /// Asks the account's relays for all its lists of people, which the store then has. The relays that said nothing; nil:
+  /// none could be asked.
+  func refreshPeopleLists() async -> [RelayURL]?
   /// The follows of whom the account's own read relays have nothing of the last 30 days; nil when that is not known.
   func unseenFollows() async -> [PublicKey]?
   /// What signs for the account; nil when it is read-only.
@@ -104,7 +111,7 @@ protocol AccountSync: TimelinePosts, MessageCarrier {
 /// The posts of a timeline that are not Home's (docs/spec.md, "Timelines"). Its marks count in the account's stored
 /// events, and its states say whom it shows: their discovery is finished once that is known, and counts their changes.
 protocol OwnTimelineSync: TimelinePosts {
-  /// The people it shows; `nil` until they are known, and for a hashtag.
+  /// The people it shows; `nil` until they are known, and for one that is not made of people.
   func authors() async -> [PublicKey]?
   /// Its streams and pages end.
   func close() async
@@ -117,8 +124,12 @@ extension TimelineSync: OwnTimelineSync {}
 final class BorrowedTimeline: OwnTimelineSync {
   private let sync: any AccountSync
   private let people: [PublicKey]?
+  /// What there is to say of the list these people are on.
+  private let list: DiscoveryState.List?
 
-  init(_ sync: any AccountSync, people: [PublicKey]? = nil) { (self.sync, self.people) = (sync, people) }
+  init(_ sync: any AccountSync, people: [PublicKey]? = nil, list: DiscoveryState.List? = nil) {
+    (self.sync, self.people, self.list) = (sync, people, list)
+  }
 
   func authors() async -> [PublicKey]? { people }
   func close() async {}
@@ -128,10 +139,25 @@ final class BorrowedTimeline: OwnTimelineSync {
   func loadOlder(through: Int64, span: Int64, tapped: Bool, below: TimelineCursor?) async -> EndSliceResult {
     await sync.loadOlder(through: through, span: span, tapped: tapped, below: below)
   }
-  func states() async -> AsyncStream<SyncState> { await sync.states() }
+  func states() async -> AsyncStream<SyncState> {
+    let states = await sync.states()
+    guard let list else { return states }
+    let (stream, own) = AsyncStream.makeStream(of: SyncState.self)
+    let copying = Task {
+      for await var state in states {
+        state.discovery.list = list
+        own.yield(state)
+      }
+      own.finish()
+    }
+    own.onTermination = { _ in copying.cancel() }
+    return stream
+  }
 }
 
 extension Sync: AccountSync {
+  func storedEventsCountingMarks() async -> StoredEvents { await storedEventsCountingMarks(seenOn: []) }
+
   func open(_ subject: TimelineSubject, shownDownTo: Int64?) async -> any OwnTimelineSync {
     await openTimeline(subject, shownDownTo: shownDownTo)
   }
@@ -165,7 +191,10 @@ extension AccountSync {
   func sendOutbox() async {}
   func relayHint(for author: PublicKey) async -> RelayURL? { nil }
   func writeRelays() async -> [RelayURL] { [] }
+  func storedEventsCountingMarks(seenOn: Set<RelayURL>) async -> StoredEvents { await storedEventsCountingMarks() }
   func newest(_ record: AccountRecord) async -> NewestRecord { .unknown(silent: []) }
+  func newest(_ list: EventCoordinate) async -> NewestRecord { .unknown(silent: []) }
+  func refreshPeopleLists() async -> [RelayURL]? { nil }
   func unseenFollows() async -> [PublicKey]? { nil }
   func setSigner(_ signer: (any EventSigner)?) async {}
   func answerAuth(_ id: AuthQuestionID, _ answer: AuthAnswer) async {}

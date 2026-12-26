@@ -17,8 +17,20 @@ extension Sync {
     // Of somebody else's list, which may be of any length, discovery asks for these.
     if person != nil { follows = follows.suffix(TimelineSubject.followLimit) }
     let routes = (person == nil ? discoveryResult : side?.result)?.routes ?? [:]
-    return own + newestStored(of: follows, kinds: [10_002])
-      + newestStored(of: follows.filter { routes[$0]?.source != .relayList }, kinds: [0, 3])
+    return own + known(of: follows, routes)
+  }
+
+  /// The same for the people of a list.
+  func knownLists(for list: EventCoordinate) -> [Event] {
+    let stored = try? storedList(list)
+    let people = stored.flatMap(PeopleList.init(event:))?.people ?? []
+    return [stored].compactMap(\.self) + newestStored(of: [list.pubkey], kinds: [10_002])
+      + known(of: people.suffix(TimelineSubject.followLimit), side?.result?.routes ?? [:])
+  }
+
+  func known(of people: [PublicKey], _ routes: [PublicKey: AuthorRoute]) -> [Event] {
+    newestStored(of: people, kinds: [10_002])
+      + newestStored(of: people.filter { routes[$0]?.source != .relayList }, kinds: [0, 3])
   }
 
   private func newestStored(of authors: [PublicKey], kinds: [Int]) -> [Event] {

@@ -1,6 +1,7 @@
 import HomeTimeline
 import SwiftUI
 import Sync
+import SyncCore
 import TimelineSources
 
 /// The Home tab: the home timeline (`HomeTimelineModel`), with the unread pill and pull-to-refresh. The sync's status lives in
@@ -27,7 +28,7 @@ struct HomeView: View {
       } else if Self.showsLoadingCard(session.state) {
         LoadingNote("Discovery: \(status.discovery)").accessibilityIdentifier("home.discovery")
       } else if model.looksForPeople {
-        LoadingNote("Looking for the people they follow").accessibilityIdentifier("home.people")
+        LoadingNote(Self.lookedFor(model.timeline?.subject)).accessibilityIdentifier("home.people")
       } else if model.problem == nil, session.syncProblem == nil {
         OpeningPosts()
       } else {
@@ -65,6 +66,10 @@ struct HomeView: View {
       if phase != .active { model.savePosition() }
       model.sceneChanged(background: phase == .background)
     }
+  }
+
+  private static func lookedFor(_ subject: TimelineSubject?) -> LocalizedStringKey {
+    if case .list = subject { "Looking for the list" } else { "Looking for the people they follow" }
   }
 
   /// The loading card stands in for the timeline only while no discovery result is in use: with the stored snapshot

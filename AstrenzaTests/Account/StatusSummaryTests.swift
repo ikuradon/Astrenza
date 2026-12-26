@@ -84,11 +84,11 @@ struct StatusSummaryTests {
     var state = homeState
     state.leftOut = [RelayURL("wss://relay.example.net"): .unrouted(.cannotServe)]
     let summary = DiagnosticsSummary(state)
-    #expect(summary.reach == "Read from 2 of 3 read relays")
+    #expect(summary.reach == "Read from 2 of 3 relays")
     #expect(summary.leftOut == [.init(relay: "wss://relay.example.net", reason: "cannot serve")])
     // One it should read and does not reach is counted once.
     state.leftOut[RelayURL("wss://relay.example.com")] = .unrouted(.unreachable)
-    #expect(DiagnosticsSummary(state).reach == "Read from 1 of 3 read relays")
+    #expect(DiagnosticsSummary(state).reach == "Read from 1 of 3 relays")
     #expect(DiagnosticsSummary.describe(.noSigner) == "AUTH needs a key or a signer")
     #expect(
       DiagnosticsSummary.describe(.refused("restricted: members only")) == "AUTH refused: restricted: members only")

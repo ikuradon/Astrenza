@@ -3,6 +3,7 @@
   import Foundation
   import NostrKit
   import Store
+  import SyncCore
   import Synchronization
   import TimelineSources
 
@@ -77,7 +78,7 @@
       accounts.withLock { $0[account]?.places[place] = nil }
     }
 
-    func forgetHome(of person: PublicKey, for account: PublicKey) {}
+    func forgetPeople(of subject: TimelineSubject, for account: PublicKey) {}
 
     func places(of account: PublicKey) -> [String] { accounts.withLock { $0[account]?.places.keys.sorted() ?? [] } }
 

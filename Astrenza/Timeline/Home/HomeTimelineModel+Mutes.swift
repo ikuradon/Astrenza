@@ -8,10 +8,10 @@ extension HomeTimelineModel {
   /// which asks for the rules itself.
   func setMutes(_ rules: MuteRules) { source?.setMutes(rules) }
 
-  /// What folds the posts of a hashtag's timeline; no other one has posts of everybody.
+  /// What folds the posts of a timeline that shows anybody's; the others show people somebody chose.
   func spamRules() async -> SpamRules? {
-    guard let hashtag = timeline?.hashtag else { return nil }
-    return await session.spamRules(hashtag: hashtag)
+    guard let timeline, timeline.isOfAnybody else { return nil }
+    return await session.spamRules(hashtags: timeline.hashtags)
   }
 
   /// The mutes may have changed while a list was built, when `setMutes` reached the one shown before it.

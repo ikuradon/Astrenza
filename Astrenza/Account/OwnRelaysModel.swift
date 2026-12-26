@@ -91,7 +91,7 @@ final class OwnRelaysModel {
       relays.append(try OwnRelays.entry(address, addedTo: relays, limit: limit))
       newRelay = ""
     } catch {
-      let message = message(error, address)
+      let message = Self.message(error, address, limit: limit)
       refusal = message
       announce(message)
     }
@@ -132,7 +132,7 @@ final class OwnRelaysModel {
   }
 
   /// An address that holds a private key is never repeated.
-  private func message(_ refusal: OwnRelays.Refusal, _ address: String) -> String {
+  static func message(_ refusal: OwnRelays.Refusal, _ address: String, limit: Int) -> String {
     let shown = refusal == .containsPrivateKey ? "" : SettingsModel.echo(address)
     return switch refusal {
     case .containsPrivateKey: String(localized: "Not added: this holds a private key.")

@@ -125,6 +125,29 @@ struct SyncShellCleanUpTests {
     #expect(await bed.side.gaps.isEmpty, "opened again")
   }
 
+  /// So with a relay's timeline, whose coverage names no author.
+  @Test func aRelaysTimelineHasNoGapWhereOldPostsWereDeleted() async throws {
+    let store = try GRDBStore()
+    let (account, depth) = (Fix.account.publicKey, Fix.now - 40 * Self.day)
+    let shape = Filter(kinds: [1, 5, 6]).shape
+    try store.recordFilterShape(shape, relay: Fix.relayC, account: account)
+    try store.recordCompleted(
+      CoverageInterval(relay: Fix.relayC, shape: shape, since: depth, until: Fix.now - 10), account: account)
+    let posts = [39, 31, 20].map { World.stranger.sign(createdAt: Fix.now - $0 * Self.day, kind: 1, content: "\($0)") }
+    _ = try store.ingest(posts, from: Fix.relayC)
+    try store.saveDepth(depth, of: "relays", account: account)
+    let bed = try World.make(store: store)
+    await bed.discoverAndStart()
+    let subject = TimelineSubject.filter(try #require(PostFilter(relays: [Fix.relayC])))
+    _ = await bed.sync.openTimeline(subject, shownDownTo: depth)
+    await bed.settle()
+    #expect(await bed.side.gaps.isEmpty)
+    _ = await Self.cleanUp(bed)
+    #expect(try posts.map { try store.event(id: $0.id) != nil } == [false, false, true])
+    #expect(await bed.side.gaps.isEmpty)
+    #expect(try store.depth(of: "relays", account: account) == Fix.now - 31 * Self.day + 1)
+  }
+
   /// The place being read is asked for right before the step, not when the clean-up was asked for: that can be long
   /// before, while a relay pages. A sync that stops meanwhile deletes nothing, and whoever waits hears of it.
   @Test func thePolicyIsAskedForInTheSlotAndASyncThatStopsAsksForNone() async throws {

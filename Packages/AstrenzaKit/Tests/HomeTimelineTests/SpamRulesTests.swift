@@ -20,7 +20,7 @@ struct SpamRulesTests {
   }
 
   private func shown(_ posts: Event..., hashtag: String? = nil) -> [HomeMute] {
-    let rules = SpamRules(known: [me.publicKey, friend.publicKey], hashtag: hashtag)
+    let rules = SpamRules(known: [me.publicKey, friend.publicKey], hashtags: hashtag.map { [$0] } ?? [])
     var list = HomeMaterializer(authors: nil)
     for post in posts {
       list.learn(rules.signs(in: [post]))

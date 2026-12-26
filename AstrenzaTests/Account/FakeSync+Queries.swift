@@ -76,6 +76,11 @@ extension FakeSync {
 
   func homeAuthors() -> [PublicKey]? { authors }
 
+  func unseenFollows() -> [PublicKey]? {
+    unseen.asked += 1
+    return unseen.people
+  }
+
   static let pageRelay = RelayURL("wss://relay.example.com")
 
   func setRelayProfiles(_ profiles: [Event]) { profileLookups.held = profiles }
@@ -163,4 +168,15 @@ extension FakeSync {
   }
 
   func setNewest(_ record: AccountRecord, _ answer: NewestRecord) { newestRecords[record] = answer }
+
+  func newest(_ list: EventCoordinate) -> NewestRecord { newestLists[list] ?? .unknown(silent: []) }
+
+  func setNewest(_ list: EventCoordinate, _ answer: NewestRecord) { newestLists[list] = answer }
+
+  /// All relays answer after a moment. As the sync's, a question that is cut off has no answer.
+  func refreshPeopleLists() async -> [RelayURL]? {
+    listQuestions += 1
+    do { try await Task.sleep(for: .milliseconds(100)) } catch { return nil }
+    return []
+  }
 }

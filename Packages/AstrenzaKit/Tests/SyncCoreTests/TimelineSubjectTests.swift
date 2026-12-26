@@ -13,7 +13,7 @@ struct TimelineSubjectTests {
 
   /// The hashtag's machine, answered by hand.
   struct HashtagRun {
-    var mask = HashtagMask(hashtag: "nostr")
+    var mask = FilterMask(Filter(kinds: [1], tagValues: ["t": ["nostr"]]))
     var machine = SyncMachine(config: Fix.config)
     var pages: [(relay: RelayURL, spec: RequestSpec)] = []
     var claims: [CoverageInterval] = []
@@ -26,7 +26,7 @@ struct TimelineSubjectTests {
           SyncSetup(
             account: Fix.account, follows: routes.map(\.author),
             routes: Dictionary(uniqueKeysWithValues: routes.map { ($0.author, $0) }),
-            coverage: CoverageSnapshot(kinds: HashtagMask.kinds))))
+            coverage: CoverageSnapshot(kinds: mask.kinds))))
     }
 
     mutating func send(_ input: SyncInput) {

@@ -19,9 +19,10 @@ struct TimelineEndRowContent: View {
       VStack(spacing: 2) {
         HStack(spacing: 6) {
           switch end {
-          case .loading, .loadingPartly, .peopleUnknown(loading: true):
+          case .loading, .loadingPartly, .people(_, loading: true):
             LoadingPlanet(size: .small).accessibilityHidden(true)
-          case .more, .quiet, .peopleUnknown(loading: false): Image(systemName: "arrow.down.circle")
+          case .people(.namesNobody, _): Image(systemName: "person.2.slash")
+          case .more, .quiet, .people(_, loading: false): Image(systemName: "arrow.down.circle")
           case .failed, .exhausted: Image(systemName: "arrow.clockwise")
           }
           Text(verbatim: end.label)

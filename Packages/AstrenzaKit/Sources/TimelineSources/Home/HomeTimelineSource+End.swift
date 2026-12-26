@@ -76,8 +76,8 @@ public struct HomeEndConditions: Hashable, Sendable {
   public var pathAvailable = true
   /// A metered path or mobile data mode: only a tap asks the relays.
   public var costly = true
-  /// The list is someone's Home, and whom they follow is not known (`DiscoveryState.missesFollowList`).
-  public var missesFollowList = false
+  /// The list is someone's Home or a list of people, and not all of them are known or shown.
+  public var people: PeopleNote?
 
   public init() {}
 }
@@ -315,7 +315,13 @@ extension HomeTimelineSource {
   /// What the end row says now.
   func endRow(_ state: HomeEndState) -> TimelineEnd {
     let shown = endRowIgnoringGaps(state)
-    if state.conditions.missesFollowList { return .peopleUnknown(loading: shown.isLoading) }
+    switch state.conditions.people {
+    case nil: break
+    // It is always so with this list, and no news where the row says what loads or failed.
+    case .hidesPeople?: if shown == .more || shown == .exhausted { return .people(.hidesPeople, loading: false) }
+    case .namesNobody(let hiding)?: return .people(.namesNobody(hiding: hiding), loading: false)
+    case let note?: return .people(note, loading: shown.isLoading)
+    }
     // The end asked for these posts already and went on without them.
     guard shown == .loading || shown == .more, !state.takesMissing, let asked = state.loader.askedDownTo,
       gapsAtEnd().contains(where: { $0.upperBound > asked })

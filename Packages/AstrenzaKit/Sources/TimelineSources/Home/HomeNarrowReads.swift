@@ -1,5 +1,6 @@
 import HomeTimeline
 import NostrKit
+import RelayCore
 import StoreCore
 
 /// A repost whose post is not stored: whether a timeline with a condition shows it is known once a lookup brought that
@@ -10,13 +11,15 @@ public struct HomeWaitingRepost: Hashable, Sendable {
   let hints: NoteHints
 }
 
-/// Home's reads (`HomeStoreReads`) for a timeline with a condition, or of everybody's posts with a hashtag. They walk the
+/// Home's reads (`HomeStoreReads`) for a timeline with a condition, or of anybody's posts that fit a filter. They walk the
 /// posts in the store and hand on only those that fit, with the last post they looked at, so the next read goes on from
 /// there. A count walks too, and judges each post as the rows are judged.
 struct HomeNarrowReads {
   let store: any EventStore
-  /// The posts it is a part of: Home's, those of the people somebody follows, or those with the hashtag.
+  /// The posts it is a part of: Home's, those of the people somebody follows, or those a hashtag or a filter names.
   let posts: Filter
+  /// Of those the ones that one of these relays sent (`TimelineSubject.seenOn`); empty: all of them.
+  let seenOn: Set<RelayURL>
   let account: PublicKey?
   let mutes: MuteRules
   /// `nil`: all of them fit.
@@ -77,13 +80,23 @@ struct HomeNarrowReads {
   ) throws -> (posts: [Event], isLast: Bool) {
     var filter = home
     filter.since = floor
-    let read = try store.timelinePage(
-      matching: filter, from: place.map(TimelineCursor.init), direction: direction, inclusive: inclusive,
-      limit: Self.step)
+    let read = try stored(filter, from: place, direction, inclusive: inclusive, limit: Self.step)
     let page = far.map { far in
       read.filter { direction == .older ? $0.homeOrder < far : far < $0.homeOrder }
     }
     return (page ?? read, read.count < Self.step || (page ?? read).count < read.count)
+  }
+
+  private func stored(
+    _ filter: Filter, from place: HomeOrder?, _ direction: TimelineDirection, inclusive: Bool, limit: Int
+  ) throws -> [Event] {
+    let cursor = place.map(TimelineCursor.init)
+    if seenOn.isEmpty {
+      return try store.timelinePage(
+        matching: filter, from: cursor, direction: direction, inclusive: inclusive, limit: limit)
+    }
+    return try store.timelinePage(
+      matching: SentFilter(filter, by: seenOn), from: cursor, direction: direction, inclusive: inclusive, limit: limit)
   }
 
   private struct Sorted {
@@ -121,12 +134,14 @@ struct HomeNarrowReads {
   nonisolated(nonsending) func window(
     around cursor: HomeOrder?, marker: HomeOrder?, limit: Int64? = nil, now: Int64 = HomeStoreReads.now()
   ) async throws -> HomeStoreWindow {
+    // Nothing before `limit` shows. Without that bound a relay that sent nothing would be looked for in every event the
+    // store holds, and all other reads would wait.
+    var first = posts
+    first.since = limit
     let newest =
       cursor != nil || isNobodys
       ? nil
-      : try store.timelinePage(
-        matching: posts, from: nil, direction: .older, inclusive: false, limit: 1
-      ).first?.homeOrder
+      : try stored(first, from: nil, .older, inclusive: false, limit: 1).first?.homeOrder
     guard !isNobodys, let place = (cursor ?? newest).map({ min($0.createdAt, now) }) else {
       return HomeStoreWindow(read: HomeWindowRead(newest: [], tailUnloaded: false), limit: limit)
     }
@@ -204,13 +219,11 @@ struct HomeNarrowReads {
   /// A batch the sync stored: its posts that fit, and the stored reposts of those, which were not judged before.
   func batch(_ batch: [Event]) throws -> Batch {
     let arrived = batch.filter { $0.kind == 1 || $0.kind == 6 }
-    var candidates = arrived
-    if let authors = posts.authors {
-      let followed = Set(authors)
-      candidates = arrived.filter { followed.contains($0.pubkey) }
-      candidates += try reposts(of: arrived, by: authors, besides: Set(candidates.map(\.id)))
-    } else {
-      candidates = arrived.filter(posts.matches)
+    let belongs = belongs
+    var candidates = arrived.filter(belongs)
+    candidates += try reposts(of: arrived, besides: Set(candidates.map(\.id))).filter(belongs)
+    if !seenOn.isEmpty {
+      candidates = try candidates.filter { try !store.relays(seen: $0.id).isDisjoint(with: seenOn) }
     }
     let sorted = try sort(candidates)
     let fitting = Set(sorted.fitting.map(\.id))
@@ -219,14 +232,20 @@ struct HomeNarrowReads {
       rest: arrived.filter { !fitting.contains($0.id) })
   }
 
+  /// `posts.matches`, with the people as a set: Home has a thousand of them.
+  private var belongs: (Event) -> Bool {
+    let people = posts.authors.map(Set.init)
+    var others = posts
+    others.authors = nil
+    return { people?.contains($0.pubkey) != false && others.matches($0) }
+  }
+
   /// The stored reposts of the posts among `arrived` that fit.
-  private func reposts(
-    of arrived: [Event], by authors: [PublicKey], besides known: Set<EventID>
-  ) throws -> [Event] {
-    guard let condition, condition.asksWhatIsReposted, !authors.isEmpty else { return [] }
+  private func reposts(of arrived: [Event], besides known: Set<EventID>) throws -> [Event] {
+    guard let condition, condition.asksWhatIsReposted, !isNobodys, posts.kinds?.contains(6) != false else { return [] }
     let targets = arrived.filter { condition.allows($0, languages: languages) }.map(\.id.hex).sorted()
     guard !targets.isEmpty else { return [] }
-    return try store.events(matching: Filter(authors: authors, kinds: [6], tagValues: ["e": targets]))
+    return try store.events(matching: Filter(authors: posts.authors, kinds: [6], tagValues: ["e": targets]))
       .filter { !known.contains($0.id) }
   }
 

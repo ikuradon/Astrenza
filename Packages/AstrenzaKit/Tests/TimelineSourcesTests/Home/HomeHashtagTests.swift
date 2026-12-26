@@ -1,5 +1,7 @@
 import HomeTimeline
 import NostrKit
+import RelayCore
+import SyncCore
 import Testing
 
 @testable import TimelineSources
@@ -49,6 +51,59 @@ struct HomeHashtagTests {
     #expect(try #require(list.source.materializer.shape.span?.total) + list.posts.count == 901)
   }
 
+  /// The timeline of a relay is about that relay: what another one sent stays out of it, though the store has it, until
+  /// that relay sends it too.
+  @Test func aRelaysTimelineShowsWhatThatRelaySentAlone() async throws {
+    let relay = RelayURL("wss://relay.example.com")
+    let subject = TimelineSubject.filter(try #require(PostFilter(relays: [relay])))
+    let elsewhere = HomeNarrowTests.text(Self.newest)
+    let list = try await List([HomeNarrowTests.text(Self.newest - 10)], condition: nil, subject: subject, from: relay)
+    try await list.deliver([elsewhere], from: RelayURL("wss://other.example.com"))
+    #expect(list.posts == [Self.newest - 10])
+    try await list.deliver([elsewhere], from: relay)
+    #expect(list.posts == [Self.newest, Self.newest - 10])
+    let again = try await list.feed.restoringWindow().window
+    #expect(again.posts.map(\.createdAt) == [Self.newest, Self.newest - 10])
+  }
+
+  /// What a filter names holds for what arrives as for what is stored: neither another post of the person nor their
+  /// repost gets in while the timeline is open.
+  @Test(arguments: [[1], [1, 6]]) func whatArrivesFitsTheWholeFilter(kinds: [Int]) async throws {
+    let tags = kinds == [1] ? [:] : ["t": ["nostr"]]
+    let filter = try #require(PostFilter(posts: Filter(authors: [Self.alice], kinds: kinds, tagValues: tags)))
+    let post = Self.tagged(Self.newest - 10, by: Self.alice)
+    let list = try await List([post], condition: nil, subject: .filter(filter))
+    let repost = HomeNarrowTests.repost(Self.newest + 1, of: post)
+    try await list.deliver([
+      repost, Self.tagged(Self.newest + 2, by: Self.alice), Self.tagged(Self.newest + 3),
+      HomeNarrowTests.text(Self.newest),
+    ])
+    let untagged = tags.isEmpty ? [Self.newest] : []
+    #expect(list.posts == [Self.newest + 2] + untagged + [Self.newest - 10])
+    #expect(try await list.feed.restoringWindow().window.posts.map(\.createdAt) == list.posts)
+  }
+
+  /// With a condition, a repost the relay sent waits for its post there too.
+  @Test func aRepostOnARelayShowsOnceItsPostIsStored() async throws {
+    let relay = RelayURL("wss://relay.example.com")
+    let subject = TimelineSubject.filter(try #require(PostFilter(relays: [relay])))
+    let picture = HomeNarrowTests.picture(50, by: Self.stranger)
+    let elsewhere = HomeNarrowTests.repost(Self.newest - 2, of: picture)
+    let list = try await List([HomeNarrowTests.repost(Self.newest - 1, of: picture)], subject: subject, from: relay)
+    list.store.add([elsewhere])
+    #expect(list.posts.isEmpty)
+    try await list.deliver([picture])
+    #expect(list.posts == [Self.newest - 1])
+  }
+
+  /// A relay that sent nothing yet: that is known without going through all the store holds from before the timeline.
+  @Test func openingARelaysTimelineDoesNotReadWhatIsOlder() async throws {
+    let subject = TimelineSubject.filter(try #require(PostFilter(relays: [RelayURL("wss://relay.example.com")])))
+    let older = (0..<300).map { HomeNarrowTests.text(Self.newest - 100_000 - $0) }
+    let list = try await List(older, condition: nil, subject: subject, from: RelayURL("wss://other.example.com"))
+    #expect(list.posts.isEmpty && list.store.handedOut.withLock(\.self) == 0)
+  }
+
   /// Muted posts leave Home. Whoever opens the timeline of a muted hashtag came to look at it, as with its own list.
   @Test func aMutedHashtagsPostsAreOneLineEach() async throws {
     let rules = MuteRules([MuteItem(kind: .hashtag, value: "nostr")], account: nil, at: 0, version: 1)
@@ -66,7 +121,7 @@ struct HomeHashtagTests {
     store.add([Fix.event(Self.alice, 20), Fix.event(Self.stranger, 10)])
     let feed = HomeFeed(store: store, authors: people, mutes: rules)
     let source = HomeTimelineSource(authors: Set(people), mutes: rules, host: .manual())
-    source.isAbout(.author(Self.stranger))
+    source.isAbout(.home(of: Self.stranger))
     source.start(try await feed.restoringWindow().window)
     source.tick(now: 1)
     #expect(source.rowIDs.compactMap { source.post($0)?.mute } == [HomeMute.none, .collapsed])

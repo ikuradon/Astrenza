@@ -96,7 +96,7 @@ extension Sync {
     sides.opened = number
     side = SideSync(number: number, subject: subject, shownDownTo: shownDownTo)
     await pool.setSessionLimits(sessionLimits)
-    if case .home(let person) = subject { takeSnapshot(of: person) }
+    if subject.owner != nil { takeSnapshot(of: subject) }
     await startSide()
     await startPendingDiscovery()
   }
@@ -147,8 +147,8 @@ extension Sync {
     side?.state.discovery.phase = .finished
   }
 
-  /// Whose Home it is.
-  var sidePerson: PublicKey? { if case .home(let person) = side?.subject { person } else { nil } }
+  /// Whose Home or list it is.
+  var sidePerson: PublicKey? { side?.subject.owner }
 
   // MARK: - Its machine
 
@@ -273,8 +273,10 @@ extension Sync {
   private func followSide() {
     if let machine = side?.machine {
       side?.state.follow(machine, unixNow: unixNow)
-      if let mask = side?.mask {
-        side?.state.leftOut = mask.leftOut(of: discoveryResult?.ownReadRelays ?? [], by: machine)
+      if let mask = side?.mask, let subject = side?.subject {
+        let relays = relays(of: subject)
+        side?.state.leftOut = mask.leftOut(of: relays.read, by: machine)
+          .merging(relays.notOwn.map { ($0, .notOwn) }) { $1 }
       }
     }
     side?.state.mobileData = state.mobileData

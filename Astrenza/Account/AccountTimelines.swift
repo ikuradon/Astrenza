@@ -15,8 +15,8 @@ protocol UserTimelineStore: Sendable {
   /// `place`: `UserTimeline.place`.
   func position(in place: String, of account: PublicKey) -> any HomePositionStore
   func deletePlace(_ place: String, of account: PublicKey) throws
-  /// Forgets whom this person follows: no timeline shows their Home any more.
-  func forgetHome(of person: PublicKey, for account: PublicKey) throws
+  /// Forgets whom this person follows, or whom a list names: no timeline shows those any more.
+  func forgetPeople(of subject: TimelineSubject, for account: PublicKey) throws
 }
 
 extension GRDBStore: UserTimelineStore {
@@ -38,8 +38,8 @@ extension GRDBStore: UserTimelineStore {
     try StoredHomePosition.delete(place, of: account, in: self)
   }
 
-  func forgetHome(of person: PublicKey, for account: PublicKey) throws {
-    try deleteDiscovery(of: person, account: account)
+  func forgetPeople(of subject: TimelineSubject, for account: PublicKey) throws {
+    try deleteDiscovery(of: subject, account: account)
   }
 }
 
@@ -50,8 +50,9 @@ final class TimelinesModel {
   private(set) var listed: [UserTimeline] = []
   /// The one in Home's place; `nil`: Home.
   private(set) var shown: UserTimeline?
-  /// The names of the people whose Home a timeline shows, as their stored profiles have them.
+  /// The names of the people a timeline is named after, as their stored profiles have them, and the lists shown.
   private(set) var names: [PublicKey: String] = [:]
+  private(set) var shownLists: [EventCoordinate: PeopleList] = [:]
   /// The last change could not be saved, so nothing changed; an alert says it once.
   var couldNotSave = false
   /// One was added away from Home: an alert says where it is, and shows it.
@@ -62,8 +63,12 @@ final class TimelinesModel {
   @ObservationIgnored var changed: (@MainActor () -> Task<Void, Never>?)?
 
   @ObservationIgnored let account: PublicKey
+  /// The account's own lists, to choose from; `nil`: none can be read.
+  @ObservationIgnored let lists: PeopleListsModel?
   @ObservationIgnored private let store: (any UserTimelineStore)?
   @ObservationIgnored private let events: (any EventStore)?
+  /// "My relays only" is on, which holds for every timeline.
+  @ObservationIgnored let readsOwnRelaysOnly: @MainActor () -> Bool
   /// Whom a NIP-05 address names, asked from its domain.
   @ObservationIgnored let lookUp: @MainActor (String) async throws(AccountEntry.Failure) -> PublicKey
   /// `nil` when they could not be read: a change would be saved over them.
@@ -74,24 +79,42 @@ final class TimelinesModel {
   /// Reads them at once: the app opens on the one that was shown.
   init(
     account: PublicKey, store: (any UserTimelineStore)?, events: (any EventStore)? = nil,
+    lists: PeopleListsModel? = nil, readsOwnRelaysOnly: @escaping @MainActor () -> Bool = { false },
     lookUp: @escaping @MainActor (String) async throws(AccountEntry.Failure) -> PublicKey = {
       _ throws(AccountEntry.Failure) in throw .unrecognised
     }
   ) {
-    (self.account, self.store, self.events, self.lookUp) = (account, store, events, lookUp)
+    (self.account, self.store, self.events, self.lists) = (account, store, events, lists)
+    (self.readsOwnRelaysOnly, self.lookUp) = (readsOwnRelaysOnly, lookUp)
     guard let store, let stored = try? UserTimelines(stored: store.userTimelines(of: account)) else { return }
     timelines = stored
     (listed, shown) = (stored.listed, stored.shown)
     readNames()
   }
 
-  /// Again whenever a timeline is added and once a person was looked for, which stores their profile.
+  /// Again whenever a timeline is added or changed and once a person or a list was looked for, which stores them.
   func readNames() {
-    for case .home(let person)? in listed.map(\.subject) {
-      let profile = try? events?.events(matching: Filter(authors: [person], kinds: [0], limit: 1)).first
-      let name = profile.flatMap(ProfileMetadata.init(event:))?.shownName
-      names[person] = HomeProfile(name: name, picture: nil).name.map(NotSentSection.line)
+    for subject in listed.compactMap(\.subject) {
+      switch subject {
+      case .home(let person): readName(of: person)
+      case .list(let address, _): readList(at: address)
+      case .filter(let filter): filter.posts.authors?.prefix(Self.namesShown).forEach(readName(of:))
+      case .hashtags: break
+      }
     }
+  }
+
+  func readName(of person: PublicKey) {
+    let profile = try? events?.events(matching: Filter(authors: [person], kinds: [0], limit: 1)).first
+    let name = profile.flatMap(ProfileMetadata.init(event:))?.shownName
+    names[person] = HomeProfile(name: name, picture: nil).name.map(NotSentSection.line)
+  }
+
+  /// Also of a list that was deleted since: its timeline shows the people it named.
+  private func readList(at address: EventCoordinate) {
+    let versions = try? events?.events(matching: Filter(authors: [address.pubkey], kinds: [address.kind]))
+    shownLists[address] = versions?.compactMap(PeopleList.init(event:)).first { $0.address == address }
+    if shownLists[address]?.title == nil { readName(of: address.pubkey) }
   }
 
   func show(_ id: UserTimeline.ID?) {
@@ -103,13 +126,14 @@ final class TimelinesModel {
     readNames()
   }
 
-  /// It keeps its source, its name and its place.
-  func change(_ id: UserTimeline.ID, to condition: HomeCondition) {
-    guard let timeline = listed.first(where: { $0.id == id }), timeline.contents?.condition != condition else { return }
-    save { $0.change(id, to: condition) }
+  /// It keeps its name and its place.
+  func change(_ id: UserTimeline.ID, to contents: UserTimeline.Contents) {
+    guard let timeline = listed.first(where: { $0.id == id }), timeline.contents != contents else { return }
+    save { $0.change(id, to: contents) }
+    readNames()
   }
 
-  /// From a profile's or a hashtag's menu: one is enough there.
+  /// From the menu of a profile or a hashtag, or a list's own page: one is enough there.
   func addAndAnnounce(_ subject: TimelineSubject) {
     guard !shows(subject) else { return }
     add(.own(subject))
@@ -139,6 +163,12 @@ final class TimelinesModel {
     save(deleting: deleted) { timelines in for timeline in deleted { timelines.remove(timeline.id) } }
   }
 
+  /// A list was deleted: its timelines go with it.
+  func deleteTimelines(of list: EventCoordinate) {
+    let shown = listed.indices.filter { if case .list(list, _)? = listed[$0].subject { true } else { false } }
+    if !shown.isEmpty { delete(at: IndexSet(shown)) }
+  }
+
   private func save(deleting deleted: [UserTimeline] = [], _ change: (inout UserTimelines) -> Void) {
     do {
       guard var new = timelines, let store else { throw CocoaError(.fileReadUnknown) }
@@ -151,8 +181,8 @@ final class TimelinesModel {
         await placeSaved?.value
         for timeline in deleted { try? store.deletePlace(timeline.place, of: account) }
         let stillShown = Set(listed.map(\.subject))
-        for case .home(let person)? in deleted.map(\.subject) where !stillShown.contains(.home(of: person)) {
-          try? store.forgetHome(of: person, for: account)
+        for case let subject? in deleted.map(\.subject) where subject.owner != nil && !stillShown.contains(subject) {
+          try? store.forgetPeople(of: subject, for: account)
         }
       }
     } catch {

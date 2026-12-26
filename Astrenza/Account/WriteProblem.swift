@@ -22,6 +22,10 @@ enum WriteProblem: Error, Hashable {
   /// Too few of the account's relays said what its newest profile, follow list or relay list is; those that did not
   /// answer.
   case newestUnknown(AccountRecord, silent: [RelayURL])
+  /// The same of one of its lists of people.
+  case listUnknown(silent: [RelayURL])
+  /// No relay has the list, or it was deleted with another app.
+  case listGone
   /// A picture was not added to the post, or not kept with its draft.
   case picture(PictureProblem)
   case pictureNotKept
@@ -52,6 +56,7 @@ enum WriteProblem: Error, Hashable {
     switch self {
     case .readOnly, .noWriteRelays, .signer(.otherAccount), .signer(.notListed): true
     case .newestUnknown(let record, let silent): record != .relays && !silent.isEmpty
+    case .listUnknown(let silent): !silent.isEmpty
     default: false
     }
   }
@@ -82,13 +87,12 @@ enum WriteProblem: Error, Hashable {
       String(localized: "The post it is about is not on this device any more. Nothing was sent.")
     case .notStored: String(localized: "This could not be saved on the device. Nothing was sent.")
     case .notReady: String(localized: "The app is still busy with this account. Try again in a moment.")
-    case .newestUnknown(let record, let silent):
-      Sentences.joined(
-        Self.notChanged(record), Self.noAnswer(from: silent),
-        isForSettings
-          ? String(
-            localized: "Try again later, or change your relays in Settings, under Your relays, if they are gone.")
-          : String(localized: "Try again later."))
+    case .newestUnknown(let record, let silent): notChanged(Self.notChanged(record), silent)
+    case .listUnknown(let silent):
+      notChanged(
+        String(localized: "Your relays did not say what the newest version of this list is, so it was not changed."),
+        silent)
+    case .listGone: String(localized: "Your relays do not have this list any more. It was not changed.")
     case .picture(let problem): problem.message
     case .pictureNotKept: String(localized: "There is no room on this device to keep the picture. It was left out.")
     case .draftNotKept:
@@ -118,6 +122,14 @@ enum WriteProblem: Error, Hashable {
           ? String(localized: "The next one could not be saved on the device.") : problem.message)
     case .zap(let news): news.message
     }
+  }
+
+  private func notChanged(_ what: String, _ silent: [RelayURL]) -> String {
+    Sentences.joined(
+      what, Self.noAnswer(from: silent),
+      isForSettings
+        ? String(localized: "Try again later, or change your relays in Settings, under Your relays, if they are gone.")
+        : String(localized: "Try again later."))
   }
 
   private static func notChanged(_ record: AccountRecord) -> String {

@@ -230,9 +230,10 @@ extension Sync {
   }
 
   /// `storedEvents()`, with the number of refresh marks sent before it: its n-th empty batch is mark `marksBefore + n`,
-  /// the number `refresh()` and `fillGap` return for theirs.
-  public func storedEventsCountingMarks() async -> StoredEvents {
-    await writer.storedEventsCountingMarks()
+  /// the number `refresh()` and `fillGap` return for theirs. `seenOn`: the relays the timeline is about
+  /// (`TimelineSubject.seenOn`), whose posts it gets also when another relay sent them first.
+  public func storedEventsCountingMarks(seenOn: Set<RelayURL> = []) async -> StoredEvents {
+    await writer.storedEventsCountingMarks(seenOn: seenOn)
   }
 
   // MARK: - Pool output
