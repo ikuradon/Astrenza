@@ -43,7 +43,7 @@ enum TurningPlanet {
 
   /// A row of the icon's planet: its cells, and how many of them, from the right, lie in the shade. The surface turns
   /// and the shade stays.
-  private struct Row {
+  struct Row {
     let cells: [Ground]
     let shaded: Int
 
@@ -52,7 +52,7 @@ enum TurningPlanet {
     }
   }
 
-  private enum Ground: Character {
+  enum Ground: Character {
     case band = "b"
     case sand = "s"
     case cloud = "c"
@@ -74,7 +74,7 @@ enum TurningPlanet {
     }
   }
 
-  private static let rows = [
+  static let rows = [
     Row("bbbbb"),
     Row("bbbbbbsss"),
     Row("bbbbsssssss"),

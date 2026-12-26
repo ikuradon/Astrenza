@@ -1,0 +1,110 @@
+import CoreGraphics
+import QuartzCore
+import Testing
+import UIKit
+
+@testable import Astrenza
+
+/// What the starts draw: nothing may flash where they take over from iOS and where they give way to Home.
+@MainActor
+struct LaunchDrawingTests {
+  private nonisolated static let sizes = [
+    CGSize(width: 402, height: 874), CGSize(width: 874, height: 402), CGSize(width: 1_376, height: 1_032),
+    CGSize(width: 320, height: 1_032),
+  ]
+
+  private func colors(isDark: Bool) -> LaunchColors {
+    LaunchColors(UITraitCollection(userInterfaceStyle: isDark ? .dark : .light), tint: .systemIndigo)
+  }
+
+  /// A stage that stands still at `time`.
+  private func stage(_ size: CGSize, at time: Double, isDark: Bool = false) -> LaunchStage {
+    let traits = UITraitCollection(displayScale: 1)
+    let stage = LaunchStage(colors: colors(isDark: isDark), stillAt: time) { LaunchType($0, $1, $2, $3, $4, traits) }
+    stage.fill(size)
+    return stage
+  }
+
+  /// `render(in:)` draws a layer without any size as if it had one.
+  private func hideWhatHasNoSize(_ layer: CALayer) {
+    if layer.transform.m11 == 0 { layer.isHidden = true }
+    for part in layer.sublayers ?? [] { hideWhatHasNoSize(part) }
+  }
+
+  /// The colours of the pixels over a ground nothing else has.
+  private func colors(of layer: CALayer, _ size: CGSize) throws -> Set<UInt32> {
+    let (wide, high) = (Int(size.width), Int(size.height))
+    var pixels = [UInt32](repeating: 0, count: wide * high)
+    try pixels.withUnsafeMutableBytes { bytes in
+      let context = try #require(
+        CGContext(
+          data: bytes.baseAddress, width: wide, height: high, bitsPerComponent: 8, bytesPerRow: wide * 4,
+          space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+      context.setFillColor(red: 0, green: 1, blue: 0, alpha: 1)
+      context.fill(CGRect(x: 0, y: 0, width: wide, height: high))
+      let screen = CALayer()
+      screen.bounds.size = size
+      screen.addSublayer(layer)
+      hideWhatHasNoSize(layer)
+      screen.render(in: context)
+    }
+    return Set(pixels)
+  }
+
+  private static let ground = UInt32(0xFF00_FF00)
+
+  private var plan: LaunchPlan {
+    LaunchPlan(show: .start(.light), stands: 0.8, intro: 0.59, date: Date(timeIntervalSince1970: 1_798_000_000))
+  }
+
+  private func own() throws -> LaunchTurningPlanet {
+    let folder = URL.temporaryDirectory.appending(path: UUID().uuidString, directoryHint: .isDirectory)
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let account = String(repeating: "0d", count: 32)
+    #expect(LaunchOwnPlanet.stored(for: account, in: folder) == nil)
+    #expect(LaunchOwnPlanet.draw(for: account, in: folder))
+    return try #require(LaunchOwnPlanet.stored(for: account, in: folder))
+  }
+
+  @Test(arguments: LaunchShow.all, sizes) func theFirstFrameIsThePlainBackground(_ show: LaunchShow, _ size: CGSize)
+    throws
+  {
+    for isDark in [false, true] {
+      let stage = stage(size, at: 0, isDark: isDark)
+      switch show {
+      case .start(let start): _ = start.parts(on: stage, intro: 0.59, face: 3, .stripedPlanet)
+      case .joke(.own): _ = OwnPlanetJoke(stage, own: try own())
+      case .joke(let joke): _ = try #require(joke.drawing(on: stage, plan))
+      }
+      #expect(try colors(of: stage.layer, size) == [isDark ? 0xFF00_0000 : 0xFFFF_FFFF])
+    }
+  }
+
+  @Test(arguments: LaunchOpening.allCases, sizes) func anOpeningLeavesNothing(_ opening: LaunchOpening, _ size: CGSize)
+    throws
+  {
+    for start in LaunchStart.allCases {
+      let stage = stage(size, at: 0.8 + opening.seconds)
+      let parts = start.parts(on: stage, intro: 0.59, face: 3, .ringedLetter)
+      opening.open(
+        stage, parts, LaunchStage.Stretch(start: 0.8, length: opening.seconds),
+        pill: CGRect(x: stage.screen.maxX - 70, y: stage.screen.minY + 110, width: 58, height: 30))
+      #expect(try colors(of: stage.layer, size) == [Self.ground], "\(start)")
+    }
+  }
+
+  @Test(arguments: LaunchJoke.allCases, sizes) func aJokeLeavesNothing(_ joke: LaunchJoke, _ size: CGSize) throws {
+    let stage = stage(size, at: joke.seconds + joke.leaves)
+    let stretch = LaunchStage.Stretch(start: joke.seconds, length: joke.leaves)
+    guard joke != .own else {
+      // That one stays: it lies on the account's picture, and nowhere else.
+      let picture = CGRect(x: 16, y: 60, width: 32, height: 32)
+      OwnPlanetJoke(stage, own: try own()).leave(stretch, to: stage.layer.convert(picture, from: nil))
+      return
+    }
+    let drawing = try #require(joke.drawing(on: stage, plan))
+    drawing.homeStands(at: 0.3, after: 0.23)
+    drawing.leave(stretch)
+    #expect(try colors(of: stage.layer, size) == [Self.ground])
+  }
+}

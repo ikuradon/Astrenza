@@ -206,6 +206,7 @@ final class LiveAccountBackend: AccountBackend {
     }
     try? FileManager.default.removeItem(at: pictureDirectory(of: account))
     try? FileManager.default.removeItem(at: linkURL(of: account))
+    try? FileManager.default.removeItem(at: LaunchOwnPlanet.file(of: account.hex, in: caches))
   }
 
   func resolve(_ entry: String) async throws(AccountEntry.Failure) -> PublicKey {
@@ -307,7 +308,8 @@ final class LiveAccountBackend: AccountBackend {
       for name in names {
         let hex = String(name.prefix(64))
         let suffix = name.dropFirst(64)
-        guard suffix.hasPrefix(".sqlite") || suffix == Self.pictureSuffix || suffix == Self.linkSuffix,
+        let isOurs = [Self.pictureSuffix, Self.linkSuffix, LaunchOwnPlanet.suffix].contains { $0 == suffix }
+        guard suffix.hasPrefix(".sqlite") || isOurs,
           let account = PublicKey(hex: hex), account.hex == hex, !listed.contains(hex)
         else { continue }
         try? FileManager.default.removeItem(at: folder.appending(path: name))

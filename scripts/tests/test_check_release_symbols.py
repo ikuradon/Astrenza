@@ -200,8 +200,9 @@ HARNESS_WORD = re.compile(r"Spike|Probe|Replay|Harness")
 RELEASE_KEYS = ["confirmedAccounts"]
 # Names read with `forKey:` outside `#if DEBUG` whose key is made at run time, so the test cannot derive it: the
 # synthetic timeline's reading position (`timeline.readingAnchor.<scope>.<seed>`), a persistence key; the names of
-# `AppPreferences`, the raw values of an enum; and what `MovingView.once` calls an animation of a layer.
-RELEASE_MADE_KEYS = ["anchorDefaultsKey", "rawValue", r"once \(path)"]
+# `AppPreferences`, the raw values of an enum; and two that name an animation of a layer and are in no defaults: what
+# `MovingView.once` calls its own, and what one of the start screen moves (`LaunchStage.play`).
+RELEASE_MADE_KEYS = ["anchorDefaultsKey", "rawValue", r"once \(path)", "keyPath"]
 # The files of `TimelineSpikeKit` that a Release app keeps: the anchor picker and its viewport type, which the product
 # list uses, and the synthetic timeline and resolve coalescer of the synthetic timeline store (its rows are in
 # `TimelineRows`, which the module re-exports). Every other file is wholly `#if DEBUG`.
