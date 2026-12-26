@@ -1304,7 +1304,8 @@ The first thing after the first release. An account opened with an npub stays re
 - The invoice is checked before it is paid or handed over: its amount is the one chosen, it was made for this zap, it has
   not ended, and it is for the main network.
 - A payment is written down on the device before the wallet is asked. When no answer comes, or the app ended meanwhile,
-  the app says that it does not know, asks the wallet what became of it, and never asks to pay it again.
+  the app says that it does not know, asks the wallet what became of it, and never asks to pay it again. The app has one
+  window, on an iPad too: a second one could lose what the first wrote down.
 - Zaps the account got are in Mentions: who, how much, the comment and the post. A post's detail shows what the post got.
   Only receipts that hold all of NIP-57's Appendix F count.
 - "Wallet and zaps", on the account's page in Settings: a wallet is connected by pasting its address

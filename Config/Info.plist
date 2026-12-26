@@ -8,5 +8,10 @@
 	</array>
 	<key>NSCameraUsageDescription</key>
 	<string>Astrenza takes photos for your posts only when you tap the camera.</string>
+	<key>UIApplicationSceneManifest</key>
+	<dict>
+		<key>UIApplicationSupportsMultipleScenes</key>
+		<false/>
+	</dict>
 </dict>
 </plist>
