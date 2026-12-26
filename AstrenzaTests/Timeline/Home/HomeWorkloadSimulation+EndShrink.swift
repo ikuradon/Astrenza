@@ -9,9 +9,9 @@ import ResolverCore
 
 /// The end of the list exercise of the real-data workload (decision 0002, "End of a list"): a home author's older post
 /// with a single picture without `imeta dim` reaches the store late, between the two oldest posts, while the reader is
-/// at the top. The reader drags down to the list's end and rests there. The post's picture loads wider than the media
-/// box's cap (`HomeMediaLayout.capAspect`), and its box gets lower: the post being read stays only with the end space
-/// the container adds. The picture's URL is picked
+/// at the top. The reader drags down to the list's end and rests there. Only then the post's picture ends: it is wider
+/// than the media box's cap (`HomeMediaLayout.capAspect`), and its box gets lower: the post being read stays only with
+/// the end space the container adds. The picture's URL is picked
 /// for the size the scripted resolvers answer, and the exercise records a missing workload when the shrink did not
 /// leave less content below the screen's top than the screen shows.
 extension HomeWorkloadSimulation {
@@ -39,7 +39,12 @@ extension HomeWorkloadSimulation {
       return
     }
     sim.begin("end-shrink-scroll", moving: true)
+    let growsRow = resolvers.growsRow
+    resolvers.releaseParked()
+    (resolvers.parksGrowth, resolvers.growsRow) = (true, { $0 == .image(url, .media) })
     drag(by: 600)
+    (resolvers.parksGrowth, resolvers.growsRow) = (false, growsRow)
+    resolvers.releaseParked()
     sim.begin("end-shrink", moving: false)
     let view = sim.collectionView
     var shrank = false
@@ -61,7 +66,7 @@ extension HomeWorkloadSimulation {
   }
 
   /// A drag in steps of `step` until the list stops at its top or end (the steps kept inside the content). It ends
-  /// without a frame at rest: a picture's job may start in the next one, and the exercise measures its box before.
+  /// without a frame at rest: the picture's job may end in the next one, and the exercise measures its box before.
   private func drag(by step: CGFloat) {
     sim.momentum.isTracking = true
     let view = sim.collectionView

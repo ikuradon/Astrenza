@@ -42,7 +42,14 @@ extension CollectionTimelineController: UICollectionViewDelegate {
 
   /// A drag began: the tap token ends even when the drag's first offset change comes later.
   func scrollViewWillBeginDragging(_ scrollView: UIScrollView) {
+    landing = nil
     endTapToken(.tracking)
+  }
+
+  func scrollViewWillEndDragging(
+    _ scrollView: UIScrollView, withVelocity velocity: CGPoint, targetContentOffset: UnsafeMutablePointer<CGPoint>
+  ) {
+    landing = targetContentOffset.pointee.y
   }
 
   /// The insets changed (a refresh control's band, the bars): the reader's place is no longer the one they tapped in.

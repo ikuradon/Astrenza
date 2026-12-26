@@ -35,10 +35,9 @@ final class WorkloadResolvers: HomeResolverFeed {
     var missed = 0
     /// Taps on each kind of load button in mobile data mode.
     var buttonTaps: [LoadButton: Int] = [:]
-    /// Tapped pictures whose result came back, by use: those that started in mobile data mode, which only the tap let
-    /// download (one that started after the mode ended would load without it).
+    /// Tapped pictures that loaded, by use: those started in mobile data mode, which only the tap let download.
     var tappedLoaded: [ImageUse: Int] = [:]
-    /// Starts while the list moved (a drag or a momentum that was already going in the frame before).
+    /// Starts of what waits for rest while the list moved (in the frame before already).
     var startedWhileMoving = 0
     /// Note lookups (batches) started, and those started while the list moved.
     var noteLookups = 0
@@ -89,14 +88,12 @@ final class WorkloadResolvers: HomeResolverFeed {
   /// Started commands, each with the time it ends, in start order.
   private var running: [Running] = []
   /// The run's first picture job failed, and its first NIP-05 check brought a verdict (`finish`).
-  private var forcedFailure = false
-  private var forcedVerdict = false
+  private var (forcedFailure, forcedVerdict) = (false, false)
   /// The slow jobs, the hold's exercise for content growth: while `parksGrowth`, the first job of each kind that ends
   /// whose result changes a row's layout (`growsRow`: a link page, a single picture without `imeta dim`;
-  /// `lookupGrowsRow`: a note lookup that may store a repost's target) is parked instead, its result not given, until
-  /// `releaseParked` lets it end in a momentum (jobs start only at rest and end within a third of a second, so a growth
-  /// would otherwise rarely land in a fling). One slot per kind: a page parked first must not keep every picture
-  /// loading before a media box's growth can be held.
+  /// `lookupGrowsRow`: a note lookup that may store a repost's target) is parked instead until `releaseParked` lets it
+  /// end in a momentum, where one would rarely land by itself: all end within a third of a second. One slot per kind: a
+  /// page parked first must not keep every picture loading before a media box's growth can be held.
   var parksGrowth = false
   var growsRow: (ResolveJob) -> Bool = { if case .preview = $0 { true } else { false } }
   var lookupGrowsRow: ([EventID]) -> Bool = { _ in false }
@@ -110,7 +107,7 @@ final class WorkloadResolvers: HomeResolverFeed {
   /// The notes only a lookup stores, by id, and how many of them a lookup asked for so far.
   private let lookedUp: [EventID: Event]
   private var lookedUpAsked = 0
-  /// The hints of the last window's cards (`send(_:noteHints:)`).
+  /// The hints of the last window's cards.
   private(set) var noteHints: [EventID: NoteHints] = [:]
 
   private struct Running {
@@ -165,8 +162,7 @@ final class WorkloadResolvers: HomeResolverFeed {
           results.append(.notes(notFound: ended.notFound, failed: ended.failed))
         }
         send(.notesFinished(ids, found: ended.found))
-      // Only a preview server is asked for them, and the workloads have none.
-      case .lookUpFacts: break
+      case .lookUpFacts, .stop: break  // Only a preview server is asked, and the workloads have none.
       case .start(let job) where !ended.mayDownload && !cached(job):
         tally.missed += 1
         send(.cacheMiss(job))
@@ -189,11 +185,13 @@ final class WorkloadResolvers: HomeResolverFeed {
 
   private func run(_ commands: [ResolveScheduler.Command]) {
     for command in commands {
-      tally.started += 1
-      if listMoves { tally.startedWhileMoving += 1 }
       let frames: ClosedRange<Int64>
       var mayDownload = true
       switch command {
+      case .stop(let job):
+        running.removeAll { $0.command == .start(job) }
+        parked.removeAll { $0.command == .start(job) }
+        continue
       case .lookUpProfiles, .lookUpFacts: frames = 4...40
       case .lookUpNotes:
         frames = 4...40
@@ -203,6 +201,8 @@ final class WorkloadResolvers: HomeResolverFeed {
         frames = 1...20
         mayDownload = scheduler.mayDownload(job)
       }
+      tally.started += 1
+      if listMoves, command.waitsForRest { tally.startedWhileMoving += 1 }
       running.append(
         Running(
           at: now + random.int64(in: frames) * HomeWorkloadSimulation.worldStep, command: command,

@@ -83,6 +83,10 @@ final class CollectionTimelineController: UIViewController {
   private(set) var barInsets = UIEdgeInsets.zero
   /// Content offset at the last `scrollViewDidScroll`, compensations included.
   var lastScrollOffsetY: CGFloat = 0
+  /// Whether the user's last move went down, towards older posts: what is ahead lies there.
+  var goesDown = true
+  /// The content offset the list glides to, as UIKit said when the finger was lifted (`resolveWindow()`).
+  var landing: CGFloat?
   /// The end space the change running in `preservingAnchor` may need (`CollectionTimelineController+EndSpace`): a
   /// batch's structure update reserves it before UIKit reads the content size.
   var runningEndReservation: EndReservation?

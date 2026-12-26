@@ -1,5 +1,6 @@
 import ResolverCore
 import Resolvers
+import SwiftUI
 import Sync
 import TimelineSources
 
@@ -20,5 +21,10 @@ extension PostRowsSource {
       for await results in await resolvers.results() { self?.receive(resolved: results) }
     }
     return feed
+  }
+
+  /// A SwiftUI list does not say where a glide ends.
+  func moving(in phase: ScrollPhase) {
+    moving(phase != .idle, glides: phase == .decelerating || phase == .animating)
   }
 }

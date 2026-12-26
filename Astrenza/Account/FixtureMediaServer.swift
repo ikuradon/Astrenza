@@ -39,10 +39,16 @@
     private let kind: Mutex<Kind>
     private let asked = Mutex<[(what: String, person: PublicKey)]>([])
     private let patience: Duration
+    /// How long a picture takes from its own site.
+    private let pictureTakes: Duration
+    /// Where slow pictures come to, for all lists, as in the app: the rows read the cache of the list made last, which
+    /// may be another one by then.
+    private let slow = Mutex<ImageCache?>(nil)
 
-    init(_ kind: Kind, patience: Duration = .seconds(70)) {
+    init(_ kind: Kind, patience: Duration = .seconds(70), pictureTakes: Duration = .zero) {
       self.kind = Mutex(kind)
       self.patience = patience
+      self.pictureTakes = pictureTakes
     }
 
     func becomes(_ new: Kind) { kind.withLock { $0 = new } }
@@ -150,12 +156,18 @@
     @MainActor
     func resolvers(for sync: any AccountSync, by route: PictureRoute) -> Resolvers {
       let isReached = kind.withLock { $0 != .silent }
-      let images = ImageCache(
+      let pictureTakes = pictureTakes
+      let made = ImageCache(
         pixelSizes: ImageCache.appPixelSizes, directory: nil, ended: ImageCache.tellDisplay
       ) { url, _ in
+        guard (try? await Task.sleep(for: pictureTakes)) != nil else { return .failed }
         // In other colours, so that one sees who handed it over.
         let picture = isReached ? FixturePictures.photo(Self.number(url.absoluteString) + 2) : nil
         return picture.map(ImageCache.Download.bytes) ?? .failed
+      }
+      let images = slow.withLock { slow in
+        if pictureTakes > .zero { slow = slow ?? made }
+        return slow ?? made
       }
       ResolverDisplay.shared.images = images
       return Resolvers(
@@ -185,6 +197,7 @@
     /// that lets everybody in; `account-media-server-links`: there too, with the account's own server and posts with
     /// links; `account-media-server-facts`: pictures nothing was said of, still on their way from a server that knows
     /// what they look like; `account-media-server-fails`: on mobile data with one that does not answer;
+    /// `account-late-pictures`: none, and a list of pictures that take a moment;
     /// `account-writer-rows`: none, but the address servers answer.
     init?(_ mode: String) {
       switch mode {
@@ -201,6 +214,9 @@
       case "account-media-server-fails":
         self.init(
           server: FixtureMediaServer(.silent, patience: .seconds(1)), isConnected: true, isOnMobileData: true)
+      case "account-late-pictures":
+        self.init(server: FixtureMediaServer(.open, pictureTakes: .seconds(3)))
+        posts = FixtureTimeline.latePictures
       case "account-writer-rows":
         self.init(server: FixtureMediaServer(.silent))
         posts = FixtureTimeline.rows(now: Int64(Date.now.timeIntervalSince1970))

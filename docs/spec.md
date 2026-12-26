@@ -126,6 +126,9 @@ and the timelines the user makes, a profile, a hashtag, Mentions, Messages, a po
 - **A picture in a list has the planet in the middle of its box**, white over blurred colours, and so has the picture of a
   link card. It goes when the picture is there or could not be loaded. A picture that waits for a tap has none, and a
   video has none. In the composer a picture that is being added has one.
+- **Pictures load while the list moves, except those that fly past.** Under a finger the ones on the screen load, then the
+  next ones in the direction it moves. A list that is let go and glides on loads the pictures of the place where it will
+  stop.
 - None of it changes the height of anything. With "Reduce Motion" the planet stands still and only its brightness
   changes. VoiceOver says "Loading" where no text beside it does.
 
@@ -136,6 +139,12 @@ while it deletes. An avatar on its way is its plain colour, without a planet.
 
 A picture that is there within a fifth of a second shows no planet. Later ones do: the planet fades in, and then the
 picture over it. Where a number stands on a picture for those not shown, there is no planet.
+
+Two screens above and below load as well: under a finger first those the list moves to, and in a glide those around the
+place where it will stop. A picture that flew past gives its place to one that is wanted now, and loads when the list
+comes back to it. Names and avatars load by the same rule. Everything else waits until the list rests: linked pages,
+quoted and reposted posts, the mark beside an address, and what the user's preview server knows of pictures. In Search
+and behind "N more pinned" nothing starts to load in a glide, because the list there does not say where it will stop.
 
 Alone in the place of a whole list or conversation the planet shows only after 0.6 seconds, or it would flash at every
 opening. Home waits a little longer, as the cover of a start does ("Home").

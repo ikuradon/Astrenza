@@ -31,7 +31,7 @@ struct SearchView: View {
         .refreshable { await model.pull() }
         .refreshesWithPlanet()
         .saysWhatPullsBrought(model.pulls)
-        .onScrollPhaseChange { _, phase in source.moving(phase != .idle) }
+        .onScrollPhaseChange { _, phase in source.moving(in: phase) }
         .onChange(of: model.term) { scroll.scrollTo(Self.top, anchor: .top) }
       }
     }

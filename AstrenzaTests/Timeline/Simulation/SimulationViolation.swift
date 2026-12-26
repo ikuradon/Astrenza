@@ -38,8 +38,8 @@ struct SimulationViolation: CustomStringConvertible, Hashable, Sendable {
     /// end, it stayed loading or ended neither gone nor tappable again, or the batch that applied an older end named
     /// the newer end (the home workload).
     case gapLoadMissed
-    /// A resolver job started while the list moved (plan 4.5 c: nothing starts during a drag or a momentum; the home
-    /// workload).
+    /// A resolver job that waits for the list's rest started during a drag or a momentum (`ResolveJob.waitsForRest`; the
+    /// home workload).
     case resolvedWhileMoving
     /// The automatic backfill started loading a gap row the list showed on screen (decision 0002, "Backfill after an
     /// absence": rows on screen are left to the user; the home workload).

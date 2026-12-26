@@ -87,11 +87,11 @@ extension CollectionTimelineController {
   /// User motion only (a finger or a momentum; a compensation never gets here): content moving up is the user
   /// scrolling down.
   func trackScrollDirection(_ scrollView: UIScrollView) {
-    guard let scrollDirection, let motion = scrollMotion, motion.tracking || motion.decelerating else { return }
+    guard let motion = scrollMotion, motion.tracking || motion.decelerating else { return }
     let delta = scrollView.contentOffset.y - lastScrollOffsetY
     guard abs(delta) > 0.5 else { return }
-    let down = delta > 0
-    if scrollDirection.isScrollingDown != down { scrollDirection.isScrollingDown = down }
+    goesDown = delta > 0
+    if let scrollDirection, scrollDirection.isScrollingDown != goesDown { scrollDirection.isScrollingDown = goesDown }
   }
 
   /// The list stopped: the pill shows again.

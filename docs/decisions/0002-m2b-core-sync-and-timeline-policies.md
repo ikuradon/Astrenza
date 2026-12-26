@@ -1732,9 +1732,26 @@ each a declared height change of the row ("Content-sized rows").
     another kind than 1, an article for example, shows as not found until the cards draw that kind. The embedded event
     of a kind 6 stays unused. Not found and failed are kept per timeline's resolvers, in memory: a rebuilt timeline asks
     again at once.
-- **Scheduling (plan 4.5 c).** Nothing starts while the list moves (a drag or a momentum): a fling passes rows without
-  fetching them. At rest, the visible rows' jobs start first, then those of the rows within two screens above and below
-  (`resolveAheadScreens`), nearest first. In-flight jobs finish during a momentum; what they bring changes content only.
+- **Scheduling (plan 4.5 c, changed 2026-12-26).** Until then nothing started while the list moved, so whoever scrolled
+  saw boxes nobody had asked for yet. Now pictures and profiles start while it moves, for the rows the list names
+  (`resolveWindow()`); the visible rows' jobs start first, then those ahead, nearest first.
+  - At rest: the screen, then two screens above and below it (`resolveAheadScreens`).
+  - Under a finger: the screen, then two screens in the direction of the last movement, then two on the other side. That
+    side stays wanted, or a finger that wobbles would stop and start the same loads again and again.
+  - In a glide: the screen at UIKit's target offset, then the one before it, then the two after it. What comes earlier
+    flies past. The speed of a glide falls exponentially, so the last screen takes over a second however hard the list
+    was flung, and a slow glide lies in those screens as a whole. A compensation moves the target by as much as the
+    offset.
+  - A list that SwiftUI draws (Search, "N more pinned") does not say where a glide ends: nothing starts in one.
+  - Linked pages, NIP-05 addresses, notes, old profiles and the question to the preview server start only at rest
+    (`ResolveJob.waitsForRest`): they change heights or are asked in batches, and a stranger's server learns of them.
+  - A single picture of unknown size starts like every other picture. What it brings is a growth like before: declared,
+    compensated, and held during a momentum (Hold).
+  - A picture that runs for a row no window names any more is stopped as soon as a wanted one finds no free place
+    (`ResolveScheduler.makeRoom()`), so rows that flew past do not hold the four places. It did not fail: it starts again
+    when it is wanted. One the user tapped is never stopped.
+
+  In-flight jobs finish during a momentum; what else they bring changes content only.
   At most 2 profile batches, 2 note batches, 2 NIP-05 checks, 4 pictures and 2 link pages run at once, and one question
   about pictures to the user's preview server (0010, "Facts ahead"). A new window
   replaces the wanted jobs. A failed job is not started again for 5 minutes, unless the user taps its load button again; a tap that came
@@ -1746,8 +1763,8 @@ each a declared height change of the row ("Content-sized rows").
   evicted a picture never settled when the window's pictures did not fit in it: each load evicted another wanted
   picture, its result changed a row, and the changed row sent the window again. The window reads the cache for the rows
   on screen last, so the pictures a load ahead evicts are theirs last. This replaces the outside note's "visible rows
-  only, after scrolling stops" (see "Outside design note"): starts wait for rest, and the prefetch keeps the rows ahead
-  resolved before they scroll in.
+  only, after scrolling stops" (see "Outside design note"): the prefetch keeps the rows ahead resolved before they scroll
+  in.
 - **NIP-05 address.** The address line shows the address the newest kind 0 names, with a slot of a fixed width for what
   its server says of it (the lookup of "Loads from untrusted URLs": redirects refused, the host rule, 64 KiB): a mark
   that it points to this author, or one that it does not (the document answered without this key, or not as JSON, or is
@@ -1911,8 +1928,8 @@ each a declared height change of the row ("Content-sized rows").
   among them (a repost's target and a quote's note only a lookup stores included), some above the post being read and
   some held through a fling and released in the batch that ended it, a link card's, a media box's, a repost's and a
   quote card's, and a reveal (the profile workload requires media growth too). Jobs
-  start only at rest and end within a second, so chance would rarely land a result in a fling: until a link card's
-  growth was held, the run's next page to end waits and ends in the next fling's coast (a slow page), until a media
+  end within a second, and all but pictures and profiles start only at rest, so chance would rarely land a result in a
+  fling: until a link card's growth was held, the run's next page to end waits and ends in the next fling's coast (a slow page), until a media
   box's was, so does the next single picture whose size changes a shown box's height, and until a repost's and a
   quote card's were, so does the next note lookup that would store a shown repost's target or a shown quote's note. Its frame checks catch a result that changes a
   height undeclared (the `pictureGrowsRow`, `notFoundCardShrinks`, `linkGrowthUndeclared`, `mediaGrowthUndeclared`,
@@ -1921,7 +1938,7 @@ each a declared height change of the row ("Content-sized rows").
   `quoteGrowthIgnoresHold`), growth the container applies without compensation (`growthUncompensated`, which moves the
   post being read, run once more with pages that name nothing, so only media boxes and the cards grow, and once more
   with pictures that name no size either, so only reposts and quote cards grow) and a
-  start while the list moves (`resolvesWhileMoving`); no note lookup starts while the list moves.
+  start while the list moves of what waits for rest (`resolvesWhileMoving`), a note lookup among them.
 - **The replay answers link pages, picture sizes and the cards' lookups.** The home replay reaches no network, store or
   keychain. Its rows show stored profiles and placeholders, which is what its trace judges, and one scripted resolver
   answers its link pages, its media pictures'
@@ -1935,7 +1952,7 @@ each a declared height change of the row ("Content-sized rows").
   rest is answered once, after 0.3 to 3 s of virtual time picked by its URL. A page: half name a picture with its size (no
   picture loads), three in eight a title and a description, the rest nothing (the plain card stays, as after a failed
   page). A media picture: its size only, never a picture (the replay has no cache), three in four landscape (a lower
-  box), the rest portrait; only a single picture without `dim` takes it. Jobs start only at rest, so such an answer
+  box), the rest portrait; only a single picture without `dim` takes it. The replay asks only at rest, so such an answer
   rarely lands in a fling: the first page asked before the fling that grows its card, the first size that changes
   a shown box's height, the first note that draws a shown repost's target and the first that draws a shown quote
   card's note are parked and answered in the fling's coast, so the momentum holds those growths and releases them at
@@ -2457,7 +2474,7 @@ row opens a thread.
   the first page in three batches. The home workload's resolvers look up the profile and bring the badge, the pictures
   and the previews. Every frame is
   checked like the home workload's (anchor within 1 pt, hold, R11, no undeclared height change, no resolver start
-  while the list moves). Its
+  while the list moves but of pictures and profiles). Its
   mutants must each fail: a header that grows on a resolve, a bio change not declared, a bio change applied during a
   momentum, newer posts as top inserts, an end row whose state grows it, the empty list's load held as R11, a resolve
   that grows a row, resolves while moving, the uncompensated container, R11 ignored and the container without end space
@@ -2876,7 +2893,7 @@ The owner shared an outside design note on relay transport and sync. Its points 
   - A long absence fetches only the newest page and leaves the rest as a gap row (S2). Reaching the page limit is a gap, not an automatic deep fetch.
 - Not adopted:
   - A background grace period (10-20 s) before closing sockets. "Everything closes on background" is decided. A grace period would need a background task. Proposed for the owner with a device measurement, together with the lifecycle device check (M2b-5c).
-  - Resolving profiles, reactions and zaps for visible rows only, after scrolling stops. Resolves for rows within a few screens are prefetched, and every height change waits during momentum (Hold, TL-1). Waiting for scrolling to stop would resolve rows while they are on screen, which means more visible growth. M2b fetches no reaction or zap counts; when they come, they use the same resolver rules and reserved slots. The resolvers start nothing while the list moves, but at rest they cover the rows within two screens, not only the visible ones (see "Resolvers").
+  - Resolving profiles, reactions and zaps for visible rows only, after scrolling stops. Resolves for rows within a few screens are prefetched, and every height change waits during momentum (Hold, TL-1). Waiting for scrolling to stop would resolve rows while they are on screen, which means more visible growth. M2b fetches no reaction or zap counts; when they come, they use the same resolver rules and reserved slots. The resolvers start only pictures and profiles while the list moves, and at rest they cover the rows within two screens, not only the visible ones (see "Resolvers").
 - Later milestones (notes for their briefs, not decided here):
   - NIP-77 in M2c: collect the needed ids from all relays first, then fetch each body once in batches; detect support from NIP-11 and NEG-ERR, cache "unsupported" with a TTL, and fall back to REQ for that sync.
   - Posting in M3: a persistent outbox queue per event and relay, with state, retries and expiry, and a "sending" mark.

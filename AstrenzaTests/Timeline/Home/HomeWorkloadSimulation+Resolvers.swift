@@ -10,8 +10,8 @@ import TimelineSpikeKit
 /// The resolvers in the home workload (decision 0002, "Resolvers"): the source sends its rows' jobs and the list's
 /// motion to scripted resolvers (`WorkloadResolvers`), whose profiles reach the store and whose pictures, verdicts and
 /// previews reach the source while the list is read, dragged and flung. Every frame is checked like the rest of the
-/// workload, so a result that changes a row's height is an undeclared height change, and a job that starts while the
-/// list already moved in the frame before breaks plan 4.5 c. Mobile data mode (R7) is on from the launch for the first
+/// workload, so a result that changes a row's height is an undeclared height change, and a job that waits for the list's
+/// rest and starts while it already moved in the frame before is a violation (decision 0002, "Scheduling"). Mobile data mode (R7) is on from the launch for the first
 /// third of the plan in odd seeds, and for the middle third in even ones, with a tap on each kind of load button.
 extension HomeWorkloadSimulation {
   /// The rows draw the workload's pictures, and a box's tap reaches its resolvers through the source, as in the app.
@@ -43,7 +43,7 @@ extension HomeWorkloadSimulation {
   /// Whether the list moves (a drag, a momentum).
   var listMoves: Bool { sim.momentum.isTracking || sim.momentum.isDecelerating }
 
-  /// After a frame: starts while the list moved are a violation.
+  /// After a frame: starts while the list moved, of what waits for its rest, are a violation.
   func checkResolverStarts(before started: Int) {
     let added = resolvers.tally.startedWhileMoving - started
     if added > 0 { sim.record(.resolvedWhileMoving, "\(added) resolver jobs started while the list moved") }
@@ -163,6 +163,17 @@ extension HomeWorkloadSimulation {
       case .image(let url, let use) where use != .avatar && use != .emoji: resolvers.images.image(url, use) == nil
       default: false
       }
+    }
+  }
+}
+
+extension ResolveScheduler.Command {
+  /// Whether it starts something that waits until the list rests.
+  var waitsForRest: Bool {
+    switch self {
+    case .start(let job): job.waitsForRest
+    case .lookUpNotes, .lookUpFacts: true
+    case .lookUpProfiles, .stop: false
     }
   }
 }

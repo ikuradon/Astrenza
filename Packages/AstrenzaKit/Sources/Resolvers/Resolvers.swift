@@ -84,6 +84,8 @@ public actor Resolvers {
   private var stopped = false
   private var tasks: [Int: Task<Void, Never>] = [:]
   private var nextTask = 0
+  /// The task of each picture on its way.
+  private var pictures: [ResolveJob: Int] = [:]
   /// Where the notes of the last window's cards may be found (`send(_:noteHints:)`), for the lookups it starts.
   private(set) var noteHints: [EventID: NoteHints] = [:]
 
@@ -142,18 +144,16 @@ public actor Resolvers {
   /// reaches the scheduler after `run` returned, so many of them never nest one `send` in another.
   private func run(_ commands: [ResolveScheduler.Command]) {
     for command in commands {
+      if stops(command) { continue }
       nextTask += 1
       let number = nextTask
       let environment = environment
       var (mayDownload, tapped) = (true, false)
       if case .start(let job) = command {
         (mayDownload, tapped) = (scheduler.mayDownload(job), scheduler.allowed.contains(job))
+        if job.kind == .image { pictures[job] = number }
       }
-      var collected: [EventID: NoteHints] = [:]
-      if case .lookUpNotes(let ids, _) = command {
-        for id in ids { collected[id] = noteHints[id] }
-      }
-      let hints = collected
+      let hints = hints(for: command)
       tasks[number] = Task { [mayDownload, tapped] in
         switch command {
         case .start(let job):
@@ -173,9 +173,24 @@ public actor Resolvers {
           let facts = await Self.facts(of: pictures, environment)
           let found = Set(facts.filter { $0.value.blurhash != nil }.keys)
           self.ended(number, facts.isEmpty ? [] : [.facts(facts)], .factsFinished(pictures, found: found))
+        case .stop: break
         }
       }
     }
+  }
+
+  /// The hints of the notes `command` looks up.
+  private func hints(for command: ResolveScheduler.Command) -> [EventID: NoteHints] {
+    guard case .lookUpNotes(let ids, _) = command else { return [:] }
+    let wanted = Set(ids)
+    return noteHints.filter { wanted.contains($0.key) }
+  }
+
+  /// Whether `command` ends a picture's job, and ends it.
+  private func stops(_ command: ResolveScheduler.Command) -> Bool {
+    guard case .stop(let job) = command else { return false }
+    pictures.removeValue(forKey: job).flatMap { tasks.removeValue(forKey: $0) }?.cancel()
+    return true
   }
 
   /// A lookup's notes without a note, for the cards that wait for them; a found note reaches them from the store.
@@ -186,9 +201,12 @@ public actor Resolvers {
   }
 
   private func ended(_ task: Int, _ results: [ResolveResult], _ input: ResolveScheduler.Input) {
-    tasks[task] = nil
+    let isWanted = tasks.removeValue(forKey: task) != nil
     guard !stopped else { return }
     if !results.isEmpty { continuation?.yield(results) }
+    // The scheduler gave the place of a stopped one away, and may have started it anew.
+    guard isWanted else { return }
+    if let picture = pictures.first(where: { $0.value == task })?.key { pictures[picture] = nil }
     // Before the scheduler hears of the end, which ends what the tap allowed.
     let pictures = Self.picturesOfTappedPreviews(results, allowed: scheduler.allowed)
     send(input)

@@ -7,7 +7,7 @@ import Testing
 /// post stays within 1 pt, nothing moves rows during a momentum except a page appended above the end row (a "more"
 /// asked then waits for its end), R11 holds for the newer posts below the header and removals, the empty list's load
 /// applies at once, mobile data mode's load button changes no height, no resolve or end row state changes a height, and
-/// no resolver job starts while the list moves.
+/// no resolver job that waits for its rest starts while the list moves.
 @MainActor
 @Suite(.serialized)
 struct ProfileWorkloadTests {

@@ -24,7 +24,8 @@ public protocol TimelineGrowthHold: AnyObject {
   /// Ends a deceleration where the content is now (the user asked for a jump); the next `pollMomentum()` then reports
   /// the momentum's end.
   func stopMomentum()
-  /// The rows the resolvers serve now (decision 0002, "Resolvers"); nil without a list geometry.
+  /// The rows the resolvers serve now (decision 0002, "Resolvers"): in a glide those where the list will stop. Nil
+  /// without a list geometry, and in a glide that nobody knows the end of.
   func resolveWindow() -> TimelineResolveWindow?
   /// How far below the visible area `row` starts, in heights of that area (0 or less: it shows, or lies above); nil
   /// without a list geometry or the row.
@@ -33,8 +34,8 @@ public protocol TimelineGrowthHold: AnyObject {
   var isFollowing: Bool { get }
 }
 
-/// The rows the resolvers serve: the visible rows from the top, then the rows within a few screens above and below,
-/// nearest the visible rows first (plan 4.5 c, prefetch).
+/// The rows the resolvers serve: the visible rows from the top, then the rows near them, nearest the visible rows first
+/// (plan 4.5 c, prefetch).
 public struct TimelineResolveWindow: Equatable, Sendable {
   var visible: [TimelineRowID]
   var ahead: [TimelineRowID]

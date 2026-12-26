@@ -92,6 +92,8 @@ extension CollectionTimelineController {
     if let kept, let index = indexByID[kept.id], let collectionView {
       let target = layout.top(of: index) - kept.offset - barInsets.top
       delta = target - collectionView.contentOffset.y
+      // A glide goes as far as it would have.
+      landing? += delta
     }
     var mutant = mutable ? mutant?.compensationMutant : nil
     if mutant == .growthUncompensated { mutant = measuresGrowth ? .uncompensated : nil }

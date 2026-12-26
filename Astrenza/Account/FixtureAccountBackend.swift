@@ -46,7 +46,8 @@ import TimelineSources
   /// In `account-writer-composer` the composer has people, hashtags and emoji to suggest (`FixtureTimeline.composing`), and
   /// in `account-writer-full` there is no room on the device for a draft; that has the other one that signs too.
   /// In `account-pictures` its newest posts have pictures that never load, in `account-pictures-mobile` on mobile data.
-  /// `FixtureMediaMode` lists the ones with a preview server; in the others there is none to reach.
+  /// `FixtureMediaMode` lists the ones with a preview server, or with sites that answer; in the others there is none to
+  /// reach.
   /// In `account-videos` they have videos (`FixtureVideos`), in `account-videos-mobile` on mobile data and with the
   /// picture beside one not loaded.
   /// In `account-viewer` they are for the full-screen viewer (`FixtureTimeline.viewed`), in `account-banners` and

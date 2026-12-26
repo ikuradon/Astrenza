@@ -17,8 +17,8 @@ import TimelineSources
   /// cache), so a single picture without `imeta dim` takes its box at that aspect (the source keeps no other media's
   /// size). A note's job (`.note`) of a note only a lookup stores (`HomeReplayFeed.lookedUpIDs`): the note, which the
   /// harness stores and hands to the source as the app's lookup does, so a repost shown with its placeholder draws its
-  /// target and a quote card shown small draws the note. Other notes are not answered. Jobs reach it only at rest,
-  /// through the source's resolver window.
+  /// target and a quote card shown small draws the note. Other notes are not answered. It takes the source's resolver
+  /// windows only at rest, pictures included.
   ///
   /// Jobs start only at rest, so an answer due after 0.3-3 s rarely lands in a fling. The first page asked before the
   /// fling that grows its card, the first picture size that changes a shown box's height, the first note a repost
@@ -60,11 +60,13 @@ import TimelineSources
     var growsBox: @MainActor (String) -> Bool = { _ in false }
     /// The virtual time of the replay (set by the harness before it asks for due answers).
     var now: Int64 = 0
+    private var listMoves = false
     /// Jobs answered.
     private(set) var answered = 0
 
     func send(_ input: ResolveScheduler.Input) {
-      guard case .window(let visible, let ahead) = input else { return }
+      if case .moving(let moves) = input { listMoves = moves }
+      guard !listMoves, case .window(let visible, let ahead) = input else { return }
       for job in visible + ahead {
         if case .note(let id) = job {
           guard lookedUp.contains(id), asked.insert(job).inserted else { continue }

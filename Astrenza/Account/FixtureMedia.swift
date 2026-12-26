@@ -52,6 +52,24 @@
       media(author: 5, minutes: 70, "A lamp.", [Item("lamp.jpg")]),
     ]
 
+    /// Posts whose pictures take a moment each, in turn: one, three, a link, two, one nothing is said of, and four.
+    static let latePictures: [Event] = (0..<42).map { number in
+      func item(_ index: Int, dim: String? = "1600x1200", _ blurhash: String? = nil) -> Item {
+        Item("late-\(number)-\(index).jpg", dim: dim, blurhash: blurhash)
+      }
+      let (author, minutes, text) = (2 + number % 12, Int64(200 - number), "Late pictures, \(number).")
+      let items: [Item]
+      switch number % 6 {
+      case 0: items = [item(1, sky)]
+      case 1: items = [item(1, dim: "900x1200", leaves), item(2, sea), item(3, lamp)]
+      case 2: return link(author: author, minutes: minutes, text, "https://late.example.com/\(number)")
+      case 3: items = [item(1, dim: "900x1200"), item(2, dim: "900x1200")]
+      case 4: items = [item(1, dim: nil)]
+      default: items = [item(1, sea), item(2), item(3, snow), item(4)]
+      }
+      return media(author: author, minutes: minutes, text, items)
+    }
+
     /// What a made-up preview server knows of them.
     static let pictureFacts = {
       let facts = [

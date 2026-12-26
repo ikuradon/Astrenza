@@ -20,6 +20,8 @@ public class PostRowsSource {
   /// The rows near the screen, where the list knows them.
   @ObservationIgnored private var near: [EventID] = []
   @ObservationIgnored private var windowWaits = false
+  /// The list glides, and nobody knows where to: no row is wanted.
+  @ObservationIgnored private var glides = false
 
   /// `links`: the link pages and picture sizes the account's other lists learned (`HomeLinkMemory`).
   public init(
@@ -112,9 +114,13 @@ public class PostRowsSource {
 
   // MARK: Resolvers
 
-  /// The resolvers take no job while the list moves, so a fling loads nothing it only passes.
-  public func moving(_ moves: Bool) {
+  /// While the list moves the resolvers take pictures and names only. `glides`: it moves by itself to a place that
+  /// only UIKit's lists know, so nothing starts for what may fly past.
+  public func moving(_ moves: Bool, glides: Bool = false) {
     resolverFeed?.send(.moving(moves))
+    guard glides != self.glides else { return }
+    self.glides = glides
+    windowChanged()
   }
 
   /// Mobile data mode without a preview server: pictures wait for a tap in it.
@@ -148,6 +154,7 @@ public class PostRowsSource {
 
   private func sendWindow() {
     guard let resolverFeed else { return }
+    guard !glides else { return resolverFeed.send(.window(visible: [], ahead: [])) }
     let posts = drawn.filter(onScreen.contains).compactMap(post)
     let ahead = near.compactMap(post)
     let jobs = requests.jobs(

@@ -70,7 +70,7 @@ public enum HomeTimelineMutant: String, Sendable {
   case quoteGrowthIgnoresHold
   /// A quote card's reveal of its note's content warning does not declare the height change.
   case quoteRevealUndeclared
-  /// The resolvers are never told the list moves, and are sent windows during a drag or a momentum.
+  /// The resolvers are never told the list moves, so what waits for its rest starts during a drag or a momentum.
   case resolvesWhileMoving
   /// A profile header's resolve grows it by 40 pt, announced as content-only (the layout policy broken).
   case headerGrows
