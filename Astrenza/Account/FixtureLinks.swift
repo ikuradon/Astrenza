@@ -25,16 +25,21 @@
       "https://files.example.com/list": #"{"status":"none","keep":86400}"#,
     ]
 
-    /// What a linked page's own site says.
+    /// What a linked page's own site says. The ones of `latePictures` have a picture.
     static func site(of url: URL) -> Data {
-      Data(
+      let picture = """
+        <meta property="og:image" content="https://media.example.com/late\(url.path()).jpg">
+        <meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
+        """
+      return Data(
         """
         <title>A story from its own site</title>
         <meta name="description" content="Read by this phone, from \(url.host() ?? "").">
+        \(url.host() == "late.example.com" ? picture : "")
         """.utf8)
     }
 
-    private static func link(author: Int, minutes: Int64, _ text: String, _ url: String) -> Event {
+    static func link(author: Int, minutes: Int64, _ text: String, _ url: String) -> Event {
       event(
         author: author, at: start + 39 * 600 + minutes * 60, kind: 1, tags: [], content: "\(text)\n\(url)")
     }

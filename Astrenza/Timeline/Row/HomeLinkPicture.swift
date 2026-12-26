@@ -26,16 +26,17 @@ struct HomeLinkPicture: View {
         .aspectRatio(CGFloat(aspect) / 100 / look.pictures.scale, contentMode: .fit)
         .frame(maxWidth: .infinity)
         .overlay {
-          if let picture {
-            Image(decorative: picture.cgImage, scale: 1).resizable().scaledToFill()
-          } else {
+          ComingPicture(
+            isThere: picture != nil, isComing: display.isComing(url, .preview),
+            isOnPicture: post.linkPictureBlurhash != nil
+          ) {
+            if let picture { Image(decorative: picture.cgImage, scale: 1).resizable().scaledToFill() }
+          } standIn: {
             HomeBlurredPicture(
               blurhash: post.linkPictureBlurhash,
               size: post.resolved.linkPreview?.imageSize ?? post.resolved.linkPictureSize)
           }
-        }
-        .overlay(alignment: .bottomLeading) {
-          if display.isComing(url, .preview) { LoadingLine(isOnPicture: post.linkPictureBlurhash != nil) }
+          .id(url)
         }
         .clipped()
         .contentShape(Rectangle())

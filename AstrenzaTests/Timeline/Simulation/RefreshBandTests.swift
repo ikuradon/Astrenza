@@ -6,19 +6,47 @@ import UIKit
 @testable import Astrenza
 @testable import TimelineSources
 
-/// The refresh control's band at the list's top, on the synthetic source (seed 1, resolves off, so only the scripted
-/// changes move rows; decision 0002 "Home on the account's sync" and "Hold"). The control ends only once what the
-/// refresh brought has applied; one that ends at the list's top makes UIKit animate the list back to its top, setting
+/// The band of a pull at the list's top, on the synthetic source (seed 1, resolves off, so only the scripted
+/// changes move rows; decision 0002 "Home on the account's sync" and "Hold"). The refresh ends only once what it
+/// brought has applied; one that ends at the list's top takes the list back to it by UIKit's animation, which sets
 /// each frame's offset from where it started (`ContainerSimulation.closeRefreshBand`), and until the list rests there
 /// the hold keeps every top insert, gap load and height change, which then apply, compensated, in one batch.
 @MainActor
 @Suite(.serialized)
 struct RefreshBandTests {
-  /// A top insert queued when the refresh ends lands while the control is open (`TimelineStore.hasUnappliedChanges`):
-  /// its compensation takes the list away from its top, and the control then ends there, replaced. Ended first, at the
-  /// list's top, it would leave the control in place and the band to close.
-  @Test func aTopInsertQueuedWhenTheRefreshEndsLandsBeforeTheControlEnds() throws {
-    let (sim, control) = try Self.pulledAtTop()
+  /// What arrives while a finger pulls the list waits until it was lifted and the list stands still, whether it
+  /// refreshes or not: applied at once, a post above would close the space under the finger, and the pull would be lost.
+  @Test(arguments: [50, 90])
+  func whatArrivesDuringAPullWaitsUntilTheListStandsStill(distance: Int) throws {
+    let sim = try Self.atTop()
+    defer { sim.tearDown() }
+    let store = sim.store
+    let first = store.rows[0].id
+    let rows = store.rows.count
+    let refreshes = distance == 90
+    store.isRefreshing = refreshes
+    sim.begin("pull", moving: true)
+    sim.momentum.isTracking = true
+    for step in 0..<distance / 10 {
+      sim.step(scroll: -10, before: { if step == 2 { store.enqueue(.insertAtTop(count: 3), request: 1) } })
+    }
+    #expect(store.rows.count == rows, "applied under the finger: \(sim.state())")
+    sim.controller.pull?.lifted()
+    #expect(sim.controller.pull?.isRunning == refreshes && (sim.band > 0) == refreshes)
+    sim.bounceToTop()
+    #expect(store.rows.count == rows, "applied during the bounce: \(sim.state())")
+    sim.idle(5)
+    #expect(store.rows.count == rows + 3 && store.rows[3].id == first)
+    let offset = try #require(sim.offset(of: first))
+    #expect(abs(offset - (refreshes ? ListPull.band : 0)) <= ContainerSimulation.threshold, "\(sim.state())")
+    #expect(sim.violations.isEmpty, "\(sim.violations.map(\.description))")
+  }
+
+  /// A top insert queued when the refresh ends lands while the band is open (`TimelineStore.hasUnappliedChanges`):
+  /// its compensation takes the list away from its top, and the refresh then ends there and moves nothing. Ended first,
+  /// at the list's top, it would leave the band to close.
+  @Test func aTopInsertQueuedWhenTheRefreshEndsLandsBeforeTheBandGoes() throws {
+    let sim = try Self.pulledAtTop()
     defer { sim.tearDown() }
     let store = sim.store
     let first = store.rows[0].id
@@ -28,8 +56,8 @@ struct RefreshBandTests {
     store.isRefreshing = false
     sim.step()
     sim.idle(5)
-    #expect(!control.isRefreshing, "the control kept spinning")
-    #expect(sim.collectionView.refreshControl !== control, "the control ended at the list's top")
+    #expect(sim.band == 0, "the refresh did not end")
+    #expect(!sim.controller.isAboveContentTop, "it ended at the list's top")
     #expect(store.rows[3].id == first && store.newPostsCount == 3)
     let offset = try #require(sim.offset(of: first))
     #expect(abs(offset - spinning) <= ContainerSimulation.threshold, "\(sim.state())")
@@ -43,7 +71,7 @@ struct RefreshBandTests {
   /// applies them in the first frame at the top, before UIKit's last frame sets the top again.
   @Test(arguments: [nil, CollectionTimelineMutant.bandClosingNotHeld, .bandReturnFromOffset])
   func whatArrivesWhileTheBandClosesWaitsUntilTheListRestsAtItsTop(mutant: CollectionTimelineMutant?) throws {
-    let (sim, control) = try Self.pulledAtTop(mutant: mutant)
+    let sim = try Self.pulledAtTop(mutant: mutant)
     defer { sim.tearDown() }
     let store = sim.store
     let first = store.rows[0].id
@@ -53,8 +81,8 @@ struct RefreshBandTests {
     sim.begin("refresh ends at the top", moving: false)
     store.isRefreshing = false
     sim.step()
-    try #require(!control.isRefreshing, "the control kept spinning")
-    try #require(sim.collectionView.refreshControl === control, "the control ended away from the list's top")
+    try #require(sim.band == 0, "the refresh did not end")
+    try #require(sim.controller.isAboveContentTop, "it ended away from the list's top")
     let releases = store.holdLog.releases.count
     sim.begin("band closes", moving: true)
     // The last three frames at the top: the hold waits for the end UIKit reports, not for the offset.
@@ -82,14 +110,12 @@ struct RefreshBandTests {
     }
   }
 
-  /// A refresh that ends while the list still bounces back after the pull's lift ends the control at the list's top
-  /// during that bounce: UIKit runs no animation of its own, the bounce carries the list to its top and ends as a
+  /// A refresh can end while the list still bounces back after the pull's lift: no animation runs then, the bounce carries the list to its top and ends as a
   /// deceleration. What arrives meanwhile waits for the bounce's end and applies, compensated, in the first frame at
   /// rest. The `closingIgnoresBounceEnd` mutant waits for an animation's end that never comes, until the latch's bound.
   @Test(arguments: [nil, CollectionTimelineMutant.closingIgnoresBounceEnd])
-  func aControlEndingDuringTheBounceReleasesTheHoldWhereTheBounceEnds(mutant: CollectionTimelineMutant?) throws {
-    let pull = try Self.pulled(mutant: mutant)
-    let (sim, control) = (pull.sim, pull.control)
+  func aRefreshEndingDuringTheBounceReleasesTheHoldWhereTheBounceEnds(mutant: CollectionTimelineMutant?) throws {
+    let sim = try Self.pulled(mutant: mutant)
     defer { sim.tearDown() }
     let store = sim.store
     let first = store.rows[0].id
@@ -105,7 +131,7 @@ struct RefreshBandTests {
       default: break
       }
     }
-    try #require(!control.isRefreshing && sim.collectionView.refreshControl === control, "not ended at the top")
+    try #require(sim.band == 0, "the refresh did not end")
     try #require(store.rows.count == rows, "applied during the bounce: \(sim.state())")
     sim.begin("at rest", moving: false)
     sim.step()
@@ -125,7 +151,7 @@ struct RefreshBandTests {
     }
   }
 
-  /// How UIKit takes the list back to its top after a lift while the band closes.
+  /// How the list goes back to its top after a lift while the band closes.
   enum ReturnAfterLift: CaseIterable, Sendable {
     /// The bounce (a deceleration), as seen in the app.
     case bounce
@@ -133,28 +159,28 @@ struct RefreshBandTests {
     case animation
   }
 
-  /// A refresh that ends while a finger rests on the list ends the control at the list's top with the list above it:
-  /// the return starts at the lift. What arrives meanwhile, the drag included, waits until that return ended, and
-  /// then applies, compensated, in one batch: after a bounce in its first frame at rest, after UIKit's own return
-  /// once it reported its end (its last three frames at the top already). The `bandReturnFromOffset` mutant releases
-  /// in the first frame at the top of UIKit's return, which its last frame undoes.
+  /// A finger can take the list again while its band closes: the return starts at the lift. What arrives meanwhile, the
+  /// drag included, waits until that return ended, and then applies, compensated, in one batch: after a bounce in its
+  /// first frame at rest, after UIKit's own return once it reported its end (its last three frames at the top already).
+  /// The `bandReturnFromOffset` mutant releases in the first frame at the top of UIKit's return, which its last frame
+  /// undoes.
   @Test(
     arguments: [(.bounce, nil), (.animation, nil), (.animation, .bandReturnFromOffset)]
       as [(ReturnAfterLift, CollectionTimelineMutant?)])
-  func aControlEndingUnderAFingerReleasesTheHoldWhereTheReturnAfterTheLiftEnds(
+  func aFingerOnAClosingBandReleasesTheHoldWhereTheReturnAfterTheLiftEnds(
     afterLift: ReturnAfterLift, mutant: CollectionTimelineMutant?
   ) throws {
-    let pull = try Self.pulled(mutant: mutant)
-    let (sim, control) = (pull.sim, pull.control)
+    let sim = try Self.pulled(mutant: mutant)
     defer { sim.tearDown() }
     let store = sim.store
     let first = store.rows[0].id
     let rows = store.rows.count
     let releases = store.holdLog.releases.count
-    sim.begin("the refresh ends under the finger", moving: true)
+    sim.begin("the refresh ends in the bounce", moving: true)
     store.isRefreshing = false
     sim.step()
-    try #require(!control.isRefreshing && sim.collectionView.refreshControl === control, "not ended at the top")
+    try #require(sim.band == 0 && sim.controller.isAboveContentTop, "not ended at the top")
+    (sim.momentum.isTracking, sim.momentum.isDecelerating) = (true, false)
     sim.step(before: { store.enqueue(.insertAtTop(count: 3), request: 1) })
     sim.step(scroll: -5)
     try #require(store.rows.count == rows, "applied under the finger: \(sim.state())")
@@ -188,7 +214,7 @@ struct RefreshBandTests {
   /// its window during the return) does not hold the list for good: once the list has rested at its top for the
   /// latch's bound (`MomentumLatch.closingSettlePolls` frames), what waits applies, compensated.
   @Test func aReturnWithoutItsEndReleasesTheHoldOnceTheListRested() throws {
-    let (sim, control) = try Self.pulledAtTop()
+    let sim = try Self.pulledAtTop()
     defer { sim.tearDown() }
     let store = sim.store
     let first = store.rows[0].id
@@ -196,7 +222,7 @@ struct RefreshBandTests {
     sim.begin("refresh ends at the top", moving: false)
     store.isRefreshing = false
     sim.step()
-    try #require(!control.isRefreshing && sim.collectionView.refreshControl === control, "not ended at the top")
+    try #require(sim.band == 0 && sim.controller.isAboveContentTop, "not ended at the top")
     let releases = store.holdLog.releases.count
     sim.begin("band closes, no end reported", moving: true)
     sim.closeRefreshBand(reportsEnd: false) { frame in
@@ -218,55 +244,41 @@ struct RefreshBandTests {
 
   // MARK: Steps
 
-  /// Seed 1 without resolves, the first row at the ruler (the list at its top); pulled down past the control's
-  /// threshold and let go, with a refresh running (`isRefreshing`, standing in for a real fetch), settled with the
-  /// control spinning and its band above the first row.
-  static func pulledAtTop(
-    mutant: CollectionTimelineMutant? = nil
-  ) throws -> (sim: ContainerSimulation, control: UIRefreshControl) {
-    let pull = try pulled(mutant: mutant)
-    let (sim, control) = (pull.sim, pull.control)
-    let collectionView = sim.collectionView
+  /// A list pulled at its top, with a refresh running (`isRefreshing`, standing in for a real fetch), settled with its
+  /// band above the first row.
+  static func pulledAtTop(mutant: CollectionTimelineMutant? = nil) throws -> ContainerSimulation {
+    let sim = try pulled(mutant: mutant)
     sim.beginSetup("bounce")
     sim.bounceToTop()
     sim.idle(5)
-    try #require(control.isRefreshing, "the control is not refreshing")
-    let band = collectionView.adjustedContentInset.top - pull.inset
-    let spinning = try #require(sim.offset(of: sim.store.rows[0].id))
-    try #require(band > 0 && abs(spinning - band) <= ContainerSimulation.threshold, "\(band) \(sim.state())")
-    return (sim, control)
+    try #require(sim.controller.pull?.isRunning == true, "the refresh does not run")
+    let offset = try #require(sim.offset(of: sim.store.rows[0].id))
+    try #require(abs(offset - ListPull.band) <= ContainerSimulation.threshold, "\(sim.state())")
+    return sim
   }
 
-  /// Seed 1 without resolves, the first row at the ruler (the list at its top); pulled down past the control's
-  /// threshold with a refresh running (`isRefreshing`, standing in for a real fetch), the finger still on the list.
-  static func pulled(mutant: CollectionTimelineMutant? = nil) throws -> Pull {
+  /// The same right after the lift, the list yet to bounce back.
+  static func pulled(mutant: CollectionTimelineMutant? = nil) throws -> ContainerSimulation {
+    let sim = try atTop(mutant: mutant)
+    sim.beginSetup("pull")
+    sim.store.isRefreshing = true
+    sim.pull()
+    let collectionView = sim.collectionView
+    try #require(sim.band == ListPull.band, "no band")
+    try #require(collectionView.contentOffset.y < -collectionView.adjustedContentInset.top, "not pulled past the band")
+    return sim
+  }
+
+  /// Seed 1 without resolves, the first row at the ruler: the list at its top.
+  static func atTop(mutant: CollectionTimelineMutant? = nil) throws -> ContainerSimulation {
     let sim = ContainerSimulation(seed: 1, mutant: mutant) { $0.resolvesEnabled = false }
-    let store = sim.store
-    let first = store.rows[0].id
     sim.beginSetup("place the first row")
-    store.requestRestore(TimelineAnchor(rowID: first, offset: 0), holdsPosition: false)
+    sim.store.requestRestore(TimelineAnchor(rowID: sim.store.rows[0].id, offset: 0), holdsPosition: false)
     sim.controller.applyPendingRestore()
     sim.idle(10)
     let collectionView = sim.collectionView
-    let inset = collectionView.adjustedContentInset.top
-    try #require(abs(collectionView.contentOffset.y + inset) <= 1e-6, "the list is not at its top: \(sim.state())")
-    let control = try #require(collectionView.refreshControl, "no refresh control")
-    sim.beginSetup("pull")
-    sim.momentum.isTracking = true
-    for _ in 0..<9 { sim.step(scroll: -10) }
-    store.isRefreshing = true
-    control.beginRefreshing()
-    sim.controller.refreshControlDidTrigger()
-    try #require(collectionView.adjustedContentInset.top > inset, "the control added no band")
-    try #require(collectionView.contentOffset.y < -collectionView.adjustedContentInset.top, "not pulled past the band")
-    return Pull(sim: sim, control: control, inset: inset)
-  }
-
-  /// A list pulled past the refresh control's threshold, the finger still on it.
-  struct Pull {
-    let sim: ContainerSimulation
-    let control: UIRefreshControl
-    /// The list's top inset without the control's band.
-    let inset: CGFloat
+    let top = collectionView.contentOffset.y + collectionView.adjustedContentInset.top
+    try #require(abs(top) <= 1e-6, "the list is not at its top: \(sim.state())")
+    return sim
   }
 }

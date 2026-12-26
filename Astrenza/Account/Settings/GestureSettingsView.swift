@@ -32,7 +32,7 @@ struct GestureSettingsView: View {
         Toggle("Haptics", isOn: $preferences.haptics)
           .accessibilityIdentifier("settings.haptics")
       } footer: {
-        Text("A light tap from the iPhone when you react to a post, and when a swipe is far enough.")
+        Text("A light tap from the iPhone when you react to a post, and when a swipe or a pull is far enough.")
       }
     }
     .navigationTitle("Gestures and feedback")

@@ -15,7 +15,7 @@ struct PinnedPostsView: View {
     }
     .listStyle(.plain)
     .environment(\.defaultMinListRowHeight, 0)
-    .onScrollPhaseChange { _, phase in model.source.moving(phase != .idle) }
+    .onScrollPhaseChange { _, phase in model.source.moving(in: phase) }
     .overlay(alignment: .bottom) {
       if let problem = model.problem { ListProblemLabel(problem).accessibilityIdentifier("pins.problem") }
     }

@@ -28,7 +28,7 @@ public struct HomeResolverState {
   var network = ResolveNetwork(mobileData: false)
   var moving = false
   var window: TimelineResolveWindow?
-  /// Rows of the window changed (inserted, resolved) since the window was sent: send it again at rest.
+  /// Rows of the window changed (inserted, resolved) since the window was sent, or the list stopped: send it again.
   public var stale = true
   /// The jobs the window's rows want, less what was delivered to rows that stayed in it.
   var requests = HomeResolveWindow()
@@ -88,8 +88,9 @@ extension HomeTimelineSource {
     }
   }
 
-  /// Once per tick, after the batch: the list's motion, and at rest the rows' jobs when the window or its rows changed
-  /// (plan 4.5 c: the visible rows first, then the rows within a few screens; nothing starts while the list moves).
+  /// Once per tick, after the batch: the list's motion, and the rows' jobs when the window or its rows changed (the
+  /// rows on screen first, then those near it). Which rows those are while the list moves, the list says
+  /// (`TimelineGrowthHold.resolveWindow()`); which of their jobs start then, the scheduler.
   func feedResolvers(changed batch: TimelineApplyBatch?) {
     guard let feed = resolverFeed else { return }
     if let batch, !batch.insertedIDs.isEmpty || !batch.updatedIDs.isEmpty || !batch.removedIDs.isEmpty {
@@ -99,9 +100,10 @@ extension HomeTimelineSource {
     let moving = mutant == .resolvesWhileMoving ? false : state.tracking || state.decelerating
     if moving != resolverState.moving {
       resolverState.moving = moving
+      resolverState.stale = true
       feed.send(.moving(moving))
     }
-    guard !moving, let window = growthHold?.resolveWindow() else { return }
+    guard let window = growthHold?.resolveWindow() else { return }
     guard resolverState.stale || window != resolverState.window else { return }
     resolverState.window = window
     resolverState.stale = false
@@ -156,8 +158,8 @@ extension HomeTimelineSource {
   }
 
   /// When a resolve of post `id` that changes its row's height waits: during a momentum, latched until it ends, and
-  /// while the band of a refresh control ended at the list's top closes (decision 0002, "Hold"). A drag alone does not
-  /// hold it: the change applies compensated, as every other height change does while the list is dragged.
+  /// during a pull and while the band of a refresh closes (decision 0002, "Hold"). Another drag does not hold it: the
+  /// change applies compensated, as every other height change does while the list is dragged.
   func growthWaits(_ id: EventID) -> Bool {
     guard let hold = growthHold else { return false }
     switch mutant {

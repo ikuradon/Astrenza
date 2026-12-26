@@ -12,6 +12,9 @@ import UIKit
 /// then; a fling that reaches the top stops at the rows it had, and held top inserts then apply above the
 /// anchor, and scroll in where the list follows (`+Follow`).
 ///
+/// The same while a finger pulls the list down past its top, until it stands still again, and while the band of a
+/// refresh closes (`+Refresh`).
+///
 /// Not held (accepted by the owner, decision 0002): an older page appended below the last row (none exists in
 /// the spike), the unread count (no layout: the source counts a top insert on arrival, held or not), and,
 /// because it changes no height a row was shown with, the first measurement of a row that comes within a screen
@@ -40,7 +43,7 @@ extension CollectionTimelineController: TimelineGrowthHold {
       // return again when the list is above its top.
       bandReturnRunning = false
     } else if trackedAtLastPoll && momentum.isClosing {
-      // The finger lifted while the band closes: UIKit takes the list back to its top from here.
+      // The finger lifted while the band closes: the list goes back to its top from here.
       noteBandReturn()
     }
     trackedAtLastPoll = motion.tracking
@@ -80,8 +83,8 @@ extension CollectionTimelineController: TimelineGrowthHold {
 
   var releasesPerFrame: Bool { momentum.perFrame }
 
-  /// The list shows space above its first row that no inset of a refreshing control accounts for: a refresh band that
-  /// UIKit is closing, or a pull past the top.
+  /// The list shows space above its first row that no running refresh accounts for: a band that closes, or a pull past
+  /// the top.
   var isAboveContentTop: Bool {
     guard let collectionView else { return false }
     return collectionView.contentOffset.y < -collectionView.adjustedContentInset.top - 0.001

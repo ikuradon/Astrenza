@@ -107,6 +107,26 @@ struct PictureRouteTests {
     #expect(world.server.asked.count == 4 && route.status.state == .works)
   }
 
+  /// The one picture that asks after the pause may scroll away before it is answered: the next one asks then.
+  @Test func aPictureThatWentByLeavesItsTryToTheNext() async throws {
+    let world = try MediaWorld()
+    defer { try? FileManager.default.removeItem(at: world.directory) }
+    let route = try await world.openRoute()
+    let pictures = try world.add(5)
+    world.server.set { $0.mood = .silent }
+    for url in pictures.prefix(3) { _ = await world.images.loadOutcome(url, .media, by: route) }
+    #expect(world.server.asked.count == 3 && route.status.state == .fails)
+    world.server.set {
+      $0.now += 61
+      $0.meanwhile = { withUnsafeCurrentTask { $0?.cancel() } }
+    }
+    _ = await Task { await world.images.loadOutcome(pictures[3], .media, by: route) }.value
+    #expect(world.server.asked.count == 4 && route.status.state == .fails)
+    world.server.set { ($0.mood, $0.meanwhile) = (.well, nil) }
+    #expect(await world.images.loadOutcome(pictures[4], .media, by: route) == .ready)
+    #expect(world.server.asked.count == 5 && route.status.state == .works)
+  }
+
   /// Also where nothing else may be asked: only a tap gets through to it.
   @Test(arguments: [(PictureNetwork.mobileData, true), (.wifi, false)])
   func aServerThatIsDownIsLeftAloneWhereNoSiteIsAsked(_ network: PictureNetwork, _ asksSite: Bool) async throws {

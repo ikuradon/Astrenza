@@ -29,7 +29,7 @@ extension LateChangeTests {
     let sim = Self.placed(Self.anchor, offset: 0)
     defer { sim.tearDown() }
     let (above, removed) = try Self.queueRemovalThenInsertBelow(sim)
-    sim.controller.refreshControlDidTrigger()
+    sim.controller.pull?.run()
     sim.step(userAction: true)
     sim.idle(10)
     try Self.expectInsertBelow(above, removedRow: removed, reason: .shownByUser, in: sim)
@@ -95,7 +95,7 @@ extension LateChangeTests {
     #expect(store.waitingLateCount == 1)
     store.enqueue(.loadGap(gap, count: 5), request: 2)
     sim.step()
-    sim.controller.refreshControlDidTrigger()
+    sim.controller.pull?.run()
     #expect(sim.controller.refreshPending, "nothing waited when the refresh started")
     sim.idle(5)
     #expect(store.lateLog.entry(1)?.reason == .dropped && store.waitingLateCount == 0)

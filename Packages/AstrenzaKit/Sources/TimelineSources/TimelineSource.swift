@@ -139,7 +139,7 @@ public protocol TimelineSource: AnyObject {
   /// The user went to the top of the list, or the list followed a new post there: every post counts as read.
   func reachedNewest()
   /// Rows that late inserts and removals waiting under rule R11 would insert or remove. The app shows no count of them;
-  /// the refresh control reads whether any are left.
+  /// a pull to refresh reads whether any are left.
   var waitingLateCount: Int { get }
   /// The user asks to see what waits (a pull to refresh, the pill's tap): every waiting late change applies in the next
   /// batch.
@@ -176,15 +176,15 @@ public protocol TimelineSource: AnyObject {
   func reportReadingAnchor(_ anchor: TimelineAnchor, afterFillKeeping kept: TimelineRowID?)
   /// A tap inside a row that the source handles (a real source's load buttons); the synthetic one has none.
   func perform(_ action: TimelineRowAction)
-  /// A refresh is still running (a real source's fetch, until what it stored has reached the source): the refresh
-  /// control keeps spinning until it ended, what waited when the user pulled is shown and what it brought has applied
-  /// (`hasUnappliedChanges`). A change that arrives meanwhile and waits under rule R11 does not keep it spinning.
+  /// A refresh is still running (a real source's fetch, until what it stored has reached the source): the planet
+  /// turns until it ended, what waited when the user pulled is shown and what it brought has applied
+  /// (`hasUnappliedChanges`). A change that arrives meanwhile and waits under rule R11 does not keep it turning.
   var isRefreshing: Bool { get }
   /// Changes the source received and has not applied yet: queued for its next tick, or top inserts and gap loads the
-  /// list holds. Late changes waiting under rule R11 do not count. The refresh control ends only once this is false,
-  /// so what a refresh brought lands while the control is open, compensated. Ended away from the list's top, the
-  /// control moves no row; ended at the top (nothing landed above the post being read), UIKit closes its band, and
-  /// the list holds what arrives meanwhile until that return ended (`TimelineGrowthHold.holdsStructure()`).
+  /// list holds. Late changes waiting under rule R11 do not count. A refresh ends only once this is false, so what it
+  /// brought lands while its band is open, compensated. Ended away from the list's top, it moves no row; ended at the
+  /// top (nothing landed above the post being read), its band closes, and the list holds what arrives meanwhile until
+  /// that return ended (`TimelineGrowthHold.holdsStructure()`).
   var hasUnappliedChanges: Bool { get }
 }
 

@@ -26,12 +26,12 @@ import TimelineSources
   /// `account-late-refresh` (one confirmed, and a refresh ends with nothing stored, its posts coming from the live
   /// stream 100 ms later) or `account-bounce-refresh` (the same, with a 0.3 s refresh, which ends during the pull's
   /// bounce) or `account-live` (the same, its posts coming 3 s after the refresh) or
-  /// `account-nothing-new` (the same, an hour after it) or `account-early-refresh` (as
-  /// `account-late-refresh`, and two posts stored 0.45 s in). A launch runs discovery first in these modes; in `account-snapshot` it starts from a stored discovery result whose background
-  /// discovery never ends, in `account-no-snapshot` it has none and its discovery never ends (the loading card stays),
-  /// and in `account-swap` the background discovery ends `FixtureTimeline.swapSeconds` after the home sync started with
-  /// one more follow, whose stored posts are newer than every other (`FixtureTimeline.swapped`). In `account-slow` Home
-  /// begins only after `FixtureTimeline.slowSeconds`, long after the cover of a launch went.
+  /// `account-nothing-new` (the same, an hour after it). A launch runs discovery first in these modes; in
+  /// `account-snapshot` it starts from a stored discovery result whose background discovery never ends, in
+  /// `account-no-snapshot` it has none and its discovery never ends (the loading card stays), and in `account-swap` the
+  /// background discovery ends `FixtureTimeline.swapSeconds` after the home sync started with one more follow, whose
+  /// stored posts are newer than every other (`FixtureTimeline.swapped`). In `account-slow` Home begins only after
+  /// `FixtureTimeline.slowSeconds`, long after the cover of a launch went.
   /// In `account-writer` the account's key is on the device, and one of the posts is its own: what it writes is stored
   /// and shown, and goes nowhere. In `account-writer-refused` no relay takes anything of it, that post included, until it
   /// is tried again, and then it waits. In `account-writer-question` two relays also ask who is reading.
@@ -46,7 +46,8 @@ import TimelineSources
   /// In `account-writer-composer` the composer has people, hashtags and emoji to suggest (`FixtureTimeline.composing`), and
   /// in `account-writer-full` there is no room on the device for a draft; that has the other one that signs too.
   /// In `account-pictures` its newest posts have pictures that never load, in `account-pictures-mobile` on mobile data.
-  /// `FixtureMediaMode` lists the ones with a preview server; in the others there is none to reach.
+  /// `FixtureMediaMode` lists the ones with a preview server, or with sites that answer; in the others there is none to
+  /// reach.
   /// In `account-videos` they have videos (`FixtureVideos`), in `account-videos-mobile` on mobile data and with the
   /// picture beside one not loaded.
   /// In `account-viewer` they are for the full-screen viewer (`FixtureTimeline.viewed`), in `account-banners` and

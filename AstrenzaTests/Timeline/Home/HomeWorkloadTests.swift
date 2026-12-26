@@ -11,7 +11,7 @@ import Testing
 /// single picture without `imeta dim` that loads, change their row, declared, compensated, held during a momentum and
 /// applied in the release batch; a stored profile and every other result of the resolvers, other pictures, NIP-05
 /// verdicts, quoted and reposted notes looked up by id and their ends, mobile data mode's load buttons, keep it), and
-/// no resolver job starts while the list moves. Gap rows load at every
+/// no resolver job that waits for its rest starts while the list moves. Gap rows load at every
 /// position (UX-3), a picture whose box gets lower at the list's end keeps the post being read with end space
 /// (decision 0002, "End of a list"), and a relaunch restores the reading position (UX-2) in a window with a span, whose
 /// scan row loads the end its place names (decision 0002, "Gap load").

@@ -34,8 +34,7 @@ struct DataUseView: View {
     .navigationTitle("Data use")
     .navigationBarTitleDisplayMode(.inline)
     .task(id: model.period) { await model.read() }
-    .refreshable { await model.read() }
-    .refreshesWithPlanet()
+    .refreshesOnPull { await model.read() }
     .alert("Reset data use?", isPresented: $asksForReset) {
       Button("Reset", role: .destructive) { Task { await model.reset() } }
       Button("Cancel", role: .cancel) {}

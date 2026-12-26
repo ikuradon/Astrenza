@@ -1,13 +1,14 @@
 import TimelineRows
 
-/// The list's momentum hold (plan 4.5 c, decision 0002 "Hold"): while the list decelerates after a fling, and while
-/// the refresh control's band closes at the list's top, no row changes height and no row is inserted or removed.
+/// The list's momentum hold (plan 4.5 c, decision 0002 "Hold"): while the list decelerates after a fling, while a
+/// finger pulls it down past its top, and while a refresh's band closes there, no row changes height and no row is
+/// inserted or removed.
 /// Implemented by the list; the store asks it once per tick (`pollMomentum()`) and then for every change that would
 /// resize a row (`holds(_:)`) or insert or remove rows (`holdsStructure()`).
 @MainActor
 public protocol TimelineGrowthHold: AnyObject {
-  /// Called once at the start of every store tick, before any `holds(_:)`. Returns why the hold (a momentum
-  /// or a closing refresh band) ended in this tick (everything held is then released in this tick), or `nil`.
+  /// Called once at the start of every store tick, before any `holds(_:)`. Returns why the hold (a momentum,
+  /// a pull or a closing refresh band) ended in this tick (everything held is then released in this tick), or `nil`.
   func pollMomentum() -> GrowthHoldRelease?
   /// Whether a change resizing `id` must wait now. A row held once stays held until the hold ends.
   func holds(_ id: TimelineRowID) -> Bool
@@ -24,7 +25,8 @@ public protocol TimelineGrowthHold: AnyObject {
   /// Ends a deceleration where the content is now (the user asked for a jump); the next `pollMomentum()` then reports
   /// the momentum's end.
   func stopMomentum()
-  /// The rows the resolvers serve now (decision 0002, "Resolvers"); nil without a list geometry.
+  /// The rows the resolvers serve now (decision 0002, "Resolvers"): in a glide those where the list will stop. Nil
+  /// without a list geometry, and in a glide that nobody knows the end of.
   func resolveWindow() -> TimelineResolveWindow?
   /// How far below the visible area `row` starts, in heights of that area (0 or less: it shows, or lies above); nil
   /// without a list geometry or the row.
@@ -33,8 +35,8 @@ public protocol TimelineGrowthHold: AnyObject {
   var isFollowing: Bool { get }
 }
 
-/// The rows the resolvers serve: the visible rows from the top, then the rows within a few screens above and below,
-/// nearest the visible rows first (plan 4.5 c, prefetch).
+/// The rows the resolvers serve: the visible rows from the top, then the rows near them, nearest the visible rows first
+/// (plan 4.5 c, prefetch).
 public struct TimelineResolveWindow: Equatable, Sendable {
   var visible: [TimelineRowID]
   var ahead: [TimelineRowID]
@@ -87,7 +89,7 @@ public struct GrowthHoldScrollState: Sendable, Equatable, Codable {
 
 /// Why held growth was released.
 public enum GrowthHoldRelease: String, Codable, Sendable {
-  /// The list stopped decelerating, or the return to the list's top after the refresh control ended there is over.
+  /// The list stopped decelerating, or the return to the list's top after a pull or a refresh is over.
   case stopped
   /// A touch began (the list is tracking).
   case touch

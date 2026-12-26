@@ -3560,7 +3560,7 @@
       }
     },
     "Loading" : {
-      "comment" : "VoiceOver, for the turning planet where a list, a conversation, or a video or picture in full screen is on its way and no text beside it says so, and for the grey place of a person's name on a profile that is still asked for",
+      "comment" : "VoiceOver, for the turning planet where a list, a conversation, or a video or picture in full screen is on its way and no text beside it says so; for a picture in a post that is on its way; and for the grey place of a person's name on a profile that is still asked for",
       "localizations" : {
         "ja" : {
           "stringUnit" : {
@@ -6032,6 +6032,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "モバイルデータ通信も含めて、どの回線でも最大%lld件のリレーから読み取ります。"
+          }
+        }
+      }
+    },
+    "Refresh" : {
+      "comment" : "VoiceOver, for the button before a list that asks for its newest, as a pull does",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "更新"
           }
         }
       }
@@ -13212,12 +13223,12 @@
         }
       }
     },
-    "A light tap from the iPhone when you react to a post, and when a swipe is far enough." : {
+    "A light tap from the iPhone when you react to a post, and when a swipe or a pull is far enough." : {
       "localizations" : {
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "リアクションしたときと、スワイプが操作の位置に届いたときに、iPhoneが軽く振動します。"
+            "value" : "リアクションしたときと、スワイプしたり下に引っ張ったりして操作の位置に届いたときに、iPhoneが軽く振動します。"
           }
         }
       }

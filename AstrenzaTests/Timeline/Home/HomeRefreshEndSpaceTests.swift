@@ -8,8 +8,8 @@ import UIKit
 @testable import TimelineSources
 
 /// A pull to refresh on a home list shorter than the screen (decision 0002, "Hold" and "End of a list"): the refresh
-/// brings nothing and the control ends with its band shown, the whole band (at the list's top) or a part of it (the
-/// user scrolled as far into the band as the short list allows). UIKit takes the list back to the content's top
+/// brings nothing and ends with its band shown, the whole band (at the list's top) or a part of it (the
+/// user scrolled as far into the band as the short list allows). The list goes back to the content's top
 /// (`ContainerSimulation.closeRefreshBand`), and two long posts from the live stream arrive meanwhile. The closing hold
 /// keeps them until that return ended; then they land above the post being read, compensated, and since the rows below
 /// the ruler no longer fill the screen, the same update adds the shortfall as end space, so UIKit does not clamp the
@@ -20,9 +20,9 @@ import UIKit
 struct HomeRefreshEndSpaceTests {
   typealias Fix = HomeFixtures
 
-  /// How much of the band the list shows when the control ends.
+  /// How much of the band the list shows when the refresh ends.
   enum Band: String, CustomTestStringConvertible, Sendable {
-    /// The whole band: the control ended at the list's top.
+    /// The whole band: the refresh ended at the list's top.
     case whole
     /// A part of it: the list scrolled into the band as far as its short content allows, but a point.
     case part
@@ -132,7 +132,7 @@ struct HomeRefreshEndSpaceTests {
 
   // MARK: Steps
 
-  /// The refresh ends with nothing, which ends the control with `band` shown: at the list's top, or, for a part, after
+  /// The refresh ends with nothing and with `band` shown: at the list's top, or, for a part, after
   /// the user dragged the list into the band to a point short of the largest offset the rows allow and lifted the
   /// finger at rest.
   static func end(showing band: Band, of pulled: HomeRefreshTests.Pulled) async throws {
@@ -150,10 +150,10 @@ struct HomeRefreshEndSpaceTests {
       sim.begin("refresh ends at the top", moving: false)
       try await HomeRefreshTests.endFetch(pulled)
       sim.step()
-      try #require(sim.collectionView.refreshControl === pulled.control, "the control ended away from the list's top")
+      try #require(sim.controller.isAboveContentTop, "it ended away from the list's top")
     case .part:
       _ = try await HomeRefreshPartialBandTests.endShowing(leastShown.rounded(.up) + 1, of: pulled)
     }
-    try #require(!pulled.control.isRefreshing, "the control kept spinning")
+    try #require(sim.band == 0, "the refresh did not end")
   }
 }

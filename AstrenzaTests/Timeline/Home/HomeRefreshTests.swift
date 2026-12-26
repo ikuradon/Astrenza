@@ -7,13 +7,13 @@ import UIKit
 @testable import TimelineSources
 
 /// A pull to refresh at the top of the home list (TL-1 b, decision 0002 "Home on the account's sync"): the posts the
-/// refresh brings land above the post the pull left one band below the ruler, compensated, while the control is still
-/// open; the control then ends away from the list's top and moves nothing, and the pill counts the new posts. Both
+/// refresh brings land above the post the pull left one band below the ruler, compensated, while the band is still
+/// open; the refresh then ends away from the list's top and moves nothing, and the pill counts the new posts. Both
 /// orders of the two main-actor jobs after the refresh's fetch returned run explicitly: the tick that applies the rows
-/// first, or the refresh's end first (its rows still queued for the next tick). A control ended at the list's top makes
+/// first, or the refresh's end first (its rows still queued for the next tick). A refresh ended at the list's top makes
 /// UIKit, in the app, animate the offset back to the content's top, setting each frame's offset from where it started,
 /// over any compensation made meanwhile, so rows applied then push the post down. The simulation runs no UIKit
-/// animation of its own: the control's end away from the top is checked directly, and the band's closing after an end
+/// animation of its own: the end away from the top is checked directly, and the band's closing after an end
 /// at the top is scripted as UIKit runs it (`ContainerSimulation.closeRefreshBand`), so a post applied while it closes
 /// moves the post being read there too. The UI tests check the post on screen.
 @MainActor
@@ -50,12 +50,11 @@ struct HomeRefreshTests {
     let sim: ContainerSimulation
     let source: HomeTimelineSource
     let gate: Gate
-    let control: UIRefreshControl
     /// The post at the top before the pull.
     let top: TimelineRowID
-    /// Its offset from the ruler while the control spins.
+    /// Its offset from the ruler while the planet turns.
     let spinning: CGFloat
-    /// The control's band: what it adds to the content inset while it refreshes.
+    /// What the pull adds to the content inset while it refreshes.
     let band: CGFloat
   }
 
@@ -71,12 +70,12 @@ struct HomeRefreshTests {
     var testDescription: String { rawValue }
   }
 
-  /// Long enough that a post's row is more than twice the control's band, so the band never shows more than half of
+  /// Long enough that a post's row is more than twice the band, so the band never shows more than half of
   /// it and R6 never reads it there.
   static let longText = (1...90).map { "word\($0)" }.joined(separator: " ")
 
   /// Two posts newer than every shown one; short, the older one has no text at all: with its name lines and buttons
-  /// alone its row is less than twice the control's band.
+  /// alone its row is less than twice the band.
   static func newPosts(long: Bool) -> [Event] {
     [
       Fix.event(author, 3_200, content: long ? "newest " + longText : "newest"),
@@ -93,10 +92,9 @@ struct HomeRefreshTests {
     let sim = pulled.sim
     let offset = try #require(sim.offset(of: pulled.top))
     #expect(abs(offset - pulled.spinning) <= ContainerSimulation.threshold, "the post moved: \(sim.state())")
-    #expect(!pulled.control.isRefreshing, "the control kept spinning")
-    // Ended away from the list's top (the rows' compensation scrolled it there): replaced by a control that is not
-    // refreshing. A control ended at the top would take the list back to the content's top over the new posts.
-    #expect(sim.collectionView.refreshControl !== pulled.control, "the control ended at the list's top")
+    #expect(sim.band == 0, "the refresh did not end")
+    // Ended away from the list's top (the rows' compensation scrolled it there). Ended at the top, it would take the
+    // list back to the content's top over the new posts.
     #expect(sim.collectionView.contentOffset.y >= -sim.collectionView.adjustedContentInset.top, "\(sim.state())")
     #expect(pulled.source.unreadCount == 2, "the pill counts \(pulled.source.unreadCount)")
     #expect(pulled.source.readingAnchor?.rowID == pulled.top)
@@ -108,19 +106,18 @@ struct HomeRefreshTests {
     #expect(sim.violations.isEmpty, "\(sim.violations.map(\.description))")
   }
 
-  /// The `refreshEndsBeforeRows` mutant ends the control as soon as the refresh's fetch returned, its rows still
-  /// queued: the control ends at the list's top, where UIKit, in the app, takes the list back to its top. The case
+  /// The `refreshEndsBeforeRows` mutant ends the pull as soon as the refresh's fetch returned, its rows still
+  /// queued: it ends at the list's top, where UIKit, in the app, takes the list back to its top. The case
   /// checks that end, which the cases above rule out; it does not run UIKit's return.
-  @Test func theRefreshEndsBeforeRowsMutantEndsTheControlAtTheListsTop() async throws {
+  @Test func theRefreshEndsBeforeRowsMutantEndsThePullAtTheListsTop() async throws {
     let pulled = try await Self.pull(mutant: .refreshEndsBeforeRows)
     defer { pulled.sim.tearDown() }
     let sim = pulled.sim
-    sim.begin("refresh lands, the control ending first", moving: false)
+    sim.begin("refresh lands, the pull ending first", moving: false)
     pulled.source.receive(Self.newPosts(long: true))
     try await Self.endFetch(pulled)
     sim.step()
-    #expect(!pulled.control.isRefreshing, "the mutant kept the control spinning")
-    #expect(sim.collectionView.refreshControl === pulled.control, "the mutant's control ended away from the top")
+    #expect(sim.band == 0, "the mutant did not end the pull")
     #expect(sim.collectionView.contentOffset.y < -sim.collectionView.adjustedContentInset.top, "\(sim.state())")
   }
 
@@ -137,14 +134,14 @@ struct HomeRefreshTests {
     try #require(Self.height(older, in: sim) < 2 * pulled.band, "the short post is not shorter than twice the band")
     let offset = try #require(sim.offset(of: pulled.top))
     #expect(abs(offset - pulled.spinning) <= ContainerSimulation.threshold, "the post moved: \(sim.state())")
-    #expect(sim.collectionView.refreshControl !== pulled.control, "the control ended at the list's top")
+    #expect(!sim.controller.isAboveContentTop, "the refresh ended at the list's top")
     #expect(pulled.source.readingAnchor?.rowID == older)
     #expect(pulled.source.unreadCount == 1, "the pill counts \(pulled.source.unreadCount)")
     #expect(sim.violations.isEmpty, "\(sim.violations.map(\.description))")
   }
 
   /// A refresh that brings nothing (or fails) ends in the tick after its fetch returned, with nothing moved until then.
-  /// It ends at the list's top, so UIKit closes the band (the case below).
+  /// It ends at the list's top, so the band closes (the case below).
   @Test func aRefreshThatBringsNothingEnds() async throws {
     let pulled = try await Self.pull()
     defer { pulled.sim.tearDown() }
@@ -154,12 +151,12 @@ struct HomeRefreshTests {
     let offset = try #require(sim.offset(of: pulled.top))
     #expect(abs(offset - pulled.spinning) <= ContainerSimulation.threshold, "\(sim.state())")
     sim.step()
-    #expect(!pulled.control.isRefreshing, "the control kept spinning")
+    #expect(sim.band == 0, "the refresh did not end")
     #expect(pulled.source.unreadCount == 0)
   }
 
-  /// A refresh that brings nothing, or only a post that belongs below the newest one, ends at the list's top, and UIKit
-  /// closes the band. A top post from the live stream that arrives while it closes (about 100 ms after the end) waits until the
+  /// A refresh that brings nothing, or only a post that belongs below the newest one, ends at the list's top, and the
+  /// band closes. A top post from the live stream that arrives while it closes (about 100 ms after the end) waits until the
   /// list rests at its top, then lands above the post being read, compensated: the post rests where it rested before
   /// the pull, and the pill counts the new post. Under the `bandClosingNotHeld` mutant the post applies while the band
   /// closes, and UIKit's animation takes the list on to its top over the compensation.
@@ -179,8 +176,8 @@ struct HomeRefreshTests {
     try await Self.endFetch(pulled)
     sim.step()
     sim.step()
-    try #require(!pulled.control.isRefreshing, "the control kept spinning")
-    try #require(sim.collectionView.refreshControl === pulled.control, "the control ended away from the list's top")
+    try #require(sim.band == 0, "the refresh did not end")
+    try #require(sim.controller.isAboveContentTop || mutant != nil, "it ended away from the list's top")
     let shown = pulled.source.index(of: HomeTimelineSource.rowID(late.id))
     #expect(shown == (refresh == .lateOnly ? 1 : nil), "\(sim.state())")
     let fresh = Fix.event(Self.author, 3_200, content: "newest " + Self.longText)
@@ -210,9 +207,9 @@ struct HomeRefreshTests {
     }
   }
 
-  /// The user drags the list down while the control spins and lets it coast: the refresh's posts arrive and its fetch
-  /// returns during the momentum. They wait (the hold), the control keeps spinning out of view, and when the momentum
-  /// ends they land, compensated, and the control ends.
+  /// The user drags the list down while the planet turns and lets it coast: the refresh's posts arrive and its fetch
+  /// returns during the momentum. They wait (the hold), the refresh stays open out of view, and when the momentum
+  /// ends they land, compensated, and the refresh ends.
   @Test func aRefreshEndingDuringAMomentumEndsAfterItsHeldRowsLand() async throws {
     let pulled = try await Self.pull()
     defer { pulled.sim.tearDown() }
@@ -228,19 +225,19 @@ struct HomeRefreshTests {
     try await Self.endFetch(pulled)
     for _ in 0..<5 { sim.step(scroll: 5) }
     #expect(pulled.source.index(of: HomeTimelineSource.rowID(fresh[0].id)) == nil, "the rows landed mid-momentum")
-    #expect(pulled.control.isRefreshing, "the control ended while the refresh's rows were held")
+    #expect(sim.band > 0, "the refresh ended while its rows were held")
     sim.momentum.isDecelerating = false
     sim.idle(5)
     #expect(pulled.source.index(of: HomeTimelineSource.rowID(fresh[0].id)) != nil, "the held rows did not land")
-    #expect(!pulled.control.isRefreshing, "the control kept spinning")
+    #expect(sim.band == 0, "the refresh did not end")
     #expect(pulled.source.unreadCount == 2)
     #expect(sim.violations.isEmpty, "\(sim.violations.map(\.description))")
   }
 
   // MARK: Steps
 
-  /// `page` (thirty posts unless given, by `author`), the list at its top; pulled down past the control's threshold and
-  /// let go, its fetch running until the gate opens, settled with the control spinning.
+  /// `page` (thirty posts unless given, by `author`), the list at its top; pulled down past the threshold and let go,
+  /// its fetch running until the gate opens, settled with the band open.
   static func pull(mutant: CollectionTimelineMutant? = nil, page: [Event]? = nil) async throws -> Pulled {
     let page = page ?? (1...30).map { Fix.event(author, Int64($0) * 100) }
     let source = HomeTimelineSource(authors: [author])
@@ -252,29 +249,16 @@ struct HomeRefreshTests {
     let top = source.rowIDs[0]
     let atTop = try #require(sim.offset(of: top))
     try #require(abs(atTop) <= ContainerSimulation.threshold, "the list is not at its top: \(sim.state())")
-    let control = try #require(sim.collectionView.refreshControl, "no refresh control")
-    let inset = sim.collectionView.adjustedContentInset.top
     sim.beginSetup("pull")
-    sim.momentum.isTracking = true
-    for _ in 0..<9 { sim.step(scroll: -10) }
-    control.beginRefreshing()
-    sim.controller.refreshControlDidTrigger()
-    sim.momentum.isTracking = false
-    sim.momentum.isDecelerating = true
-    let rest = -sim.collectionView.adjustedContentInset.top
-    for _ in 0..<20 where sim.collectionView.contentOffset.y < rest {
-      sim.step(scroll: min(10, rest - sim.collectionView.contentOffset.y))
-    }
-    sim.momentum.isDecelerating = false
+    sim.pull()
+    sim.bounceToTop()
     sim.idle(5)
     for _ in 0..<100 where !gate.waiting { await Task.yield() }
     try #require(gate.waiting && source.isRefreshing, "the pull ran no fetch")
-    try #require(control.isRefreshing, "the control is not refreshing")
-    let band = sim.collectionView.adjustedContentInset.top - inset
+    let band = sim.band
     let spinning = try #require(sim.offset(of: top))
     try #require(band > 0 && abs(spinning - band) <= ContainerSimulation.threshold, "\(band) \(sim.state())")
-    return Pulled(
-      sim: sim, source: source, gate: gate, control: control, top: top, spinning: spinning, band: band)
+    return Pulled(sim: sim, source: source, gate: gate, top: top, spinning: spinning, band: band)
   }
 
   /// The refresh stores `fresh` and its fetch returns; the rows apply in the tick after (`rowsFirst`: the tick runs
@@ -286,7 +270,7 @@ struct HomeRefreshTests {
     switch order {
     case .rowsFirst:
       sim.step()
-      #expect(pulled.control.isRefreshing, "the control ended before the fetch returned")
+      #expect(sim.band > 0, "the refresh ended before the fetch returned")
       try await endFetch(pulled)
       sim.step()
     case .refreshEndFirst:

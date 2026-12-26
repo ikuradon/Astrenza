@@ -89,9 +89,21 @@ five pages in a row without a post to show (someone who only replies, on "Posts"
 
 **One rule for every list. A pull asks the relays for the newest, now. What you are reading stays where it is. The
 planet turns until the relays that are awake have answered, and the list always says what came of it.** It holds for Home
-and the timelines the user makes, a profile, a hashtag, Mentions, Messages, a post's page and Search.
+and the timelines the user makes, a profile, a hashtag, Mentions, Messages, a post's page and Search. "Data use" is
+pulled the same way and counts anew.
 
-- What waited to be shown goes in at once.
+- **A drawing shows how far the finger is, down and back, and nobody is asked yet.** Far enough, the finger feels a tap,
+  and a fainter one when it goes back from there. Lifted beyond that point, the pull asks, and the planet turns in the
+  space above the list until it ended. Lifted before it, or taken back, it was nothing: the drawing goes back with the
+  list.
+- **There are four drawings, and chance picks one for each pull, never the one of the pull before:** the planet rolls and
+  its orbit closes; it rises like the sun from behind the first row; it is built of cells that fall into place; or the
+  moon is drawn down from it like a stone in a sling. From the lift on all four are the same turning planet.
+- Over a header image the planet has a soft shadow behind it, and its orbit and moon are white. It stands where it does in
+  every list: under the bar, in the middle of what the pull opened.
+- Whoever cannot pull has "Refresh" before each of these lists: VoiceOver finds it there. A fling to the top, a tap on the
+  status bar and the second tap on a tab refresh nothing.
+- What waited to be shown goes in as soon as the list stands still.
 - The pull ends when everybody asked has answered, or three seconds after the first answer, or after ten seconds when
   nobody answered.
 - Then either the new posts say it, in Home with the pill and elsewhere as the new rows themselves, or a line does:
@@ -100,10 +112,22 @@ and the timelines the user makes, a profile, a hashtag, Mentions, Messages, a po
 - A relay that answers later is not lost: what it sends goes in as new posts do without a pull.
 - Whoever leaves Home before the pull ended, for another tab or another app, is told nothing when they come back.
 
+**Small surprises,** such as these drawings, change how something looks, never where it stands, how long it takes, what it
+means or whether it can be read. Nobody waits for one, the start of the app aside. With "Reduce Motion" there are none: a
+pull then shows the planet standing still, brighter the farther the finger is, and the taps in the finger stay. They have
+a switch of their own, "Haptics" ("Gestures and feedback").
+
 **Chosen here:**
 
 - "Nothing new" stays for 1.5 seconds, the other two lines for three. These times and those above stand in one place
   (`PullRule.Times`).
+- Far enough is when the first row stands 84 points below its place, and no more below 79: a finger that trembles there
+  would feel tap after tap. The space for the turning planet is 74 points high.
+- From the first moment of a pull until the list stands still nothing goes in: a new post above would take the space away
+  under the finger.
+- Pulled again while the planet turns, the list asks once, and nothing goes in under that finger either. A pull that
+  ends meanwhile leaves its space and the planet until the finger is lifted.
+- What the four drawings share, and how to add one, is in decision 0011; no setting picks one.
 - "No relay answered" and "No network" are said also when posts went in that had only waited on this device.
 - The relays that are connected already are asked first.
 - A pull while a list is still being asked for asks anew: the relays that answered before it would not answer it.
@@ -121,18 +145,30 @@ and the timelines the user makes, a profile, a hashtag, Mentions, Messages, a po
 
 - **One sign everywhere: the planet of the app's icon turns, and a moon goes round it on its orbit.** It stands where a
   list, a conversation, the replies to a post, what a relay says about a post, or a video or picture in full screen is on
-  its way, at the start of the app, and in a pull. Beside a line of text it is small.
+  its way, at the start of the app, and in a pull once it was lifted. Beside a line of text it is small.
 - **A profile that is not on this device has grey boxes** in the places of what is to come ("Profile").
-- **A picture in a list has a short thin line** at the bottom of its box instead, which grows lighter and darker. It goes
-  when the picture is there or could not be loaded. A picture that waits for a tap has none. In the composer a picture
-  that is being added has the same line.
+- **A picture in a list has the planet in the middle of its box**, white over blurred colours, and so has the picture of a
+  link card. It goes when the picture is there or could not be loaded. A picture that waits for a tap has none, and a
+  video has none. In the composer a picture that is being added has one.
+- **Pictures load while the list moves, except those that fly past.** Under a finger the ones on the screen load, then the
+  next ones in the direction it moves. A list that is let go and glides on loads the pictures of the place where it will
+  stop.
 - None of it changes the height of anything. With "Reduce Motion" the planet stands still and only its brightness
   changes. VoiceOver says "Loading" where no text beside it does.
 
 **Chosen here:** the planet has the icon's colours, the orbit and the moon the app's accent colour, and white over a
 picture. A button that is at work (saving, posting, signing in) keeps the system's spinner, and so do the forms of the
 settings and of zaps. "Storage" and "Data use" are pages to read: they show the planet while they add up, and "Storage"
-while it deletes. An avatar on its way is its plain colour, without a line.
+while it deletes. An avatar on its way is its plain colour, without a planet.
+
+A picture that is there within a fifth of a second shows no planet. Later ones do: the planet fades in, and then the
+picture over it. Where a number stands on a picture for those not shown, there is no planet.
+
+Two screens above and below load as well: under a finger first those the list moves to, and in a glide those around the
+place where it will stop. A picture that flew past gives its place to one that is wanted now, and loads when the list
+comes back to it. Names and avatars load by the same rule. Everything else waits until the list rests: linked pages,
+quoted and reposted posts, the mark beside an address, and what the user's preview server knows of pictures. In Search
+and behind "N more pinned" nothing starts to load in a glide, because the list there does not say where it will stop.
 
 Alone in the place of a whole list or conversation the planet shows only after 0.6 seconds, or it would flash at every
 opening. Home waits a little longer, as the cover of a start does ("Home").
@@ -1444,8 +1480,9 @@ the page of a signer and a video that cannot be played are no links in a text an
 
 - What the four swipes on a post do, short and long, to the right and to the left, is chosen among reply, repost, quote,
   react, choose an emoji, zap, share, open the conversation, translate and copy the address. The default is in W10.
-- **Haptics** can be switched off: the light tap of the iPhone when one reacts and when a swipe is far enough, and the
-  one that says that a repost or a reaction from another account is done ("Writing").
+- **Haptics** can be switched off: the light tap of the iPhone when one reacts and when a swipe is far enough, the two
+  that a pull has ("A pull"), and the one that says that a repost or a reaction from another account is done
+  ("Writing").
 
 **Chosen here:** a short swipe can do nothing, and a long one the same as the short one, which is the default to the
 right. What a post cannot do is left out: a long swipe does what the short one does then, and a side with nothing on it

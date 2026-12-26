@@ -21,7 +21,7 @@ struct ComposerPictureStrip: View {
       if pictures.adding > 0 {
         RoundedRectangle(cornerRadius: 10)
           .fill(Color.gray.opacity(0.15))
-          .overlay(alignment: .bottomLeading) { LoadingLine(isOnPicture: false) }
+          .overlay { LoadingPlanet(size: .picture) }
           .frame(maxWidth: height)
           .frame(height: height)
           .accessibilityElement()

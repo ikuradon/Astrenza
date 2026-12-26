@@ -90,8 +90,8 @@ The app (`Astrenza/`) links every library above except the test and debug ones:
   network and through which relay (`DataUseModel` over `RelayCore`'s `DataUseMeter`, which every pool and loader counts
   on, and `Store`'s `DataUseLog`, which keeps the days).
 - `WebLinks.swift`: the one place that opens web links.
-- `Loading/`: what shows that something is on its way (decision 0011): the turning planet, also in a pull, and the line of
-  a picture.
+- `Loading/`: what shows that something is on its way (decision 0011): the turning planet, and the pull
+  of every list (`ListPull`) with its drawings (`PullDrawing`).
 - `AppIcon.icon` and `AlternateIcons/`: the app's icon and those to choose from (`Account/AppIconView.swift`,
   decision 0012).
 - `Licences/`: the licences of the code by others in the app, as `Account/LicencesView.swift` names them: a new package

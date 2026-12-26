@@ -1,80 +1,14 @@
 import AstrenzaCore
 import NostrKit
 
-/// What a picture is for: it sizes the thumbnail and caps the download. While pictures wait for a tap (R7), every use
-/// does: a box shows what the cache holds and downloads only after a tap on it (`ResolveScheduler.mayDownload(_:)`).
-public enum ImageUse: Hashable, Sendable {
-  /// An author's avatar (a small thumbnail).
-  case avatar
-  /// A NIP-30 custom emoji (a small thumbnail).
-  case emoji
-  /// The picture of a post's single media box.
-  case media
-  /// A picture in one cell of a post's media grid of two to four. A cell is at most half the box's width, so its
-  /// thumbnail is smaller than a single box's.
-  case mediaCell
-  /// The picture of a link preview (in mobile data mode the tap on the card allows its page, and the resolver shell
-  /// allows the picture when the read page names one).
-  case preview
-}
-
-/// One thing a resolver fetches for the rows on screen and near it.
-public enum ResolveJob: Hashable, Sendable {
-  /// An author's newest kind 0, looked up on relays and written to the store (batched: `lookUpProfiles`).
-  case profile(PublicKey)
-  /// The same of somebody whose stored one was asked for long ago. The rows need nothing: it waits until nothing else is
-  /// on its way.
-  case freshProfile(PublicKey)
-  /// Whether the NIP-05 address an author's kind 0 names points to their key.
-  case nip05(PublicKey, address: NIP05Address)
-  /// A picture by URL, for a use.
-  case image(String, ImageUse)
-  /// A link preview (Open Graph title and image) by URL.
-  case preview(String)
-  /// The size and the blurhash of the picture at a URL, ahead of it (batched: `lookUpFacts`). Only the user's own
-  /// preview server is asked: without one nobody wants this job.
-  case facts(String)
-  /// A quoted or reposted note the store does not hold, looked up by id and written to the store (batched:
-  /// `lookUpNotes`).
-  case note(EventID)
-
-  /// Jobs of one class share a concurrency limit.
-  public enum Kind: Hashable, Sendable, CaseIterable {
-    case profile, freshProfile, nip05, image, preview, facts, note
-  }
-
-  public var kind: Kind {
-    switch self {
-    case .profile: .profile
-    case .freshProfile: .freshProfile
-    case .nip05: .nip05
-    case .image: .image
-    case .preview: .preview
-    case .facts: .facts
-    case .note: .note
-    }
-  }
-
-  public var checksAddress: Bool { kind == .nip05 }
-
-  /// Where pictures wait for a tap it does not even start without one (R7): a link page, which only the network can
-  /// read, and what is asked ahead of a picture. Pictures start, but take only what the cache holds (`ResolveScheduler.mayDownload(_:)`); a note's lookup
-  /// starts in mobile data mode, on the open sessions only, until a tap allows the full plan.
-  public var startsOnlyByTap: Bool {
-    switch self {
-    case .preview, .facts: true
-    case .image, .profile, .freshProfile, .nip05, .note: false
-    }
-  }
-}
-
 /// When the resolvers fetch (decision 0002, "Resolvers"; plan 4.5 c): a sans-I/O machine (R1) that the resolver shell
 /// feeds the rows' needs, the list's motion, mobile data mode and the ends of the jobs it started.
 ///
-/// - Nothing starts while the list moves (a drag or a momentum): the rows the user flies past are not fetched, and a
-///   fling stays smooth. In-flight jobs go on; what they bring changes content only (every part has a reserved box).
-/// - At rest, the visible rows' jobs start first, then the jobs of the rows within a few screens (the window the shell
-///   reports, in its order): those rows are resolved before they scroll into view.
+/// - While the list moves (a drag or a momentum) only pictures and names start, for the rows of the window, which then
+///   leaves out what flies past; the other jobs wait until it rests (`ResolveJob.waitsForRest`).
+/// - The visible rows' jobs start first, then the jobs of the rows near them (the window the shell reports, in its
+///   order): those rows are resolved before they scroll into view.
+/// - A picture that no row of the window wants any more is stopped as soon as one that is wanted finds no place.
 /// - A new window replaces the wanted jobs; a job no longer wanted does not start (one already running finishes, and
 ///   its result is cached). A job that ended leaves the window, so it starts again only when a later window wants it.
 /// - While pictures wait for a tap (R7), one takes only what the cache holds until the user taps its box
@@ -139,6 +73,8 @@ public struct ResolveScheduler: Sendable {
 
   public enum Command: Hashable, Sendable {
     case start(ResolveJob)
+    /// End this picture's job: its row went by, and its place is wanted. It did not fail, and may start again.
+    case stop(ResolveJob)
     /// Look up these authors' kind 0 (one batch).
     case lookUpProfiles([PublicKey])
     /// Look up these notes by id (one batch). `tapped`: the user tapped their cards' load buttons, which allows the
@@ -282,9 +218,8 @@ public struct ResolveScheduler: Sendable {
 
   /// The jobs to start now, in priority order, within the limits.
   private mutating func startable(now: Instant) -> [Command] {
-    guard !moving else { return [] }
     failedUntil = failedUntil.filter { $0.value > now }
-    var commands: [Command] = []
+    var commands = makeRoom()
     var authors: [PublicKey] = []
     var notes: [EventID] = []
     var pictures: [String] = []
@@ -316,6 +251,17 @@ public struct ResolveScheduler: Sendable {
     // Only what this pass started leaves `tapped`: a tap on a job already running waits for its end.
     tapped.removeAll { started.contains($0) && running.contains($0) }
     return commands.isEmpty && running.isEmpty ? freshProfiles() : commands
+  }
+
+  /// The pictures of rows that went by give their places to those that wait for one. Never what the user tapped.
+  private mutating func makeRoom() -> [Command] {
+    let wanted = Set(tapped + visible + ahead)
+    let waiting = wanted.count { $0.kind == .image && canStart($0) }
+    guard waiting > limit(.image) - count(.image) else { return [] }
+    let passed = running.filter { $0.kind == .image && !wanted.contains($0) && !allowed.contains($0) }
+    running.subtract(passed)
+    leftRestricted.subtract(passed)
+    return passed.map(Command.stop)
   }
 
   /// The next people on screen whose stored profile is old.
@@ -367,7 +313,8 @@ public struct ResolveScheduler: Sendable {
   }
 
   private func canStart(_ job: ResolveJob) -> Bool {
-    guard !running.contains(job), failedUntil[job] == nil, !refused.contains(job) else { return false }
+    guard !running.contains(job), failedUntil[job] == nil, !refused.contains(job), !(moving && job.waitsForRest)
+    else { return false }
     return !(network.picturesWait && job.startsOnlyByTap && !allowed.contains(job))
   }
 

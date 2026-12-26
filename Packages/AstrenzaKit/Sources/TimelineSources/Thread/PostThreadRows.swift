@@ -85,7 +85,7 @@ public final class PostThreadRows: TimelineSource {
     feedResolvers()
   }
 
-  /// The rows on screen and near it, and whether the list moves: the resolvers take no job while it does.
+  /// The rows on screen and near it, or where the list will stop, and whether it moves.
   private func feedResolvers() {
     let state = growthHold?.scrollState ?? .atRest
     let moves = state.tracking || state.decelerating
@@ -93,7 +93,7 @@ public final class PostThreadRows: TimelineSource {
       isMoving = moves
       source.moving(moves)
     }
-    guard !moves, let now = growthHold?.resolveWindow(), now != window else { return }
+    guard let now = growthHold?.resolveWindow(), now != window else { return }
     window = now
     func posts(_ ids: [TimelineRowID]) -> [EventID] { ids.compactMap { rows[$0]?.threadRow?.place?.entry.id } }
     source.shows(posts(now.visible), near: posts(now.ahead))

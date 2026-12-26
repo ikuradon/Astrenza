@@ -1,7 +1,7 @@
 import XCTest
 
-/// Posts whose pictures never load (docs/spec.md, "A post in a list"): their boxes show what the post says of them, on
-/// Wi-Fi and, under the button that loads them, on mobile data. No network.
+/// Posts whose pictures never load (docs/spec.md, "A post in a list" and "While something loads"): their boxes show what
+/// the post says of them, on Wi-Fi with the planet and on mobile data under the button that loads them. No network.
 final class PicturePlaceholdersUITests: XCTestCase {
   override func setUp() {
     continueAfterFailure = false
@@ -15,20 +15,29 @@ final class PicturePlaceholdersUITests: XCTestCase {
   func testBoxesShowABlurredPictureUntilTheirsIsThere() {
     let wifi = launch("account-pictures", "placeholders", .light)
     XCTAssertFalse(wifi.buttons["Load"].exists)
-    _ = launch("account-pictures", "placeholders-dark", .dark)
+    XCTAssertTrue(isComing(wifi, "Loading"))
+    let japanese = launch("account-pictures", "placeholders-dark-ja", .dark, in: .inJapanese())
+    XCTAssertTrue(isComing(japanese, "読み込み中"))
     let mobile = launch("account-pictures-mobile", "placeholders-mobile", .light)
     XCTAssertTrue(mobile.buttons["Load"].firstMatch.exists)
+    XCTAssertFalse(isComing(mobile, "Loading"))
     _ = launch(
       "account-pictures-mobile", "placeholders-mobile-dark-large", .dark, "UICTContentSizeCategoryAccessibilityXL")
+  }
+
+  /// Whether VoiceOver says of a picture that it is on its way.
+  @MainActor
+  private func isComing(_ app: XCUIApplication, _ value: String) -> Bool {
+    app.buttons.matching(NSPredicate(format: "identifier == 'row.media' AND value == %@", value)).firstMatch.exists
   }
 
   /// Opens Home at its newest posts and goes on to the ones below, a screenshot of each.
   @MainActor
   private func launch(
-    _ fixture: String, _ name: String, _ appearance: XCUIDevice.Appearance, _ size: String? = nil
+    _ fixture: String, _ name: String, _ appearance: XCUIDevice.Appearance, _ size: String? = nil,
+    in app: XCUIApplication = .inEnglish()
   ) -> XCUIApplication {
     XCUIDevice.shared.appearance = appearance
-    let app = XCUIApplication.inEnglish()
     app.launchArguments += ["-AstrenzaAccountFixture", fixture]
     if let size { app.launchArguments += ["-UIPreferredContentSizeCategoryName", size] }
     app.launch()

@@ -10,7 +10,8 @@ one pan nothing waits for, and the menus of the post in the lists SwiftUI draws 
 are screens of their own; and the full-screen viewer's drag, tap, double tap and the scrolling of its long alt text
 (decision 0009), whose views lie over the tabs and hold no list. The composer, a sheet without a list, has a strip that
 scrolls sideways and changes its text through the text view (decision 0013), and the text of an event is a text view in a
-sheet of its own (decision 0015). The timeline logic the app uses from the package (`TimelineSources`) is scanned too: it
+sheet of its own (decision 0015). A pull reads where the list's own pan ends (decision 0011), as the probe's recorder
+does: a target, no recognizer. The timeline logic the app uses from the package (`TimelineSources`) is scanned too: it
 imports no UI framework, but a gesture behind `#if canImport(SwiftUI)` would still build there.
 """
 import os
@@ -39,6 +40,7 @@ MESSAGE_ROW = os.path.join("Astrenza", "Messages", "MessageRow.swift")
 ZOOMED_PICTURE = os.path.join("Astrenza", "Account", "ZoomedPicture.swift")
 VIEWER_STAGE = os.path.join("Astrenza", "Account", "ViewerStage.swift")
 VIEWER_ALT_TEXT = os.path.join("Astrenza", "Account", "ViewerAltText.swift")
+LIST_PULL = os.path.join("Astrenza", "Loading", "ListPull.swift")
 COMPOSER_TOOLS = os.path.join("Astrenza", "Account", "ComposerTools.swift")
 COMPOSER_TEXT_EDIT = os.path.join("Astrenza", "Account", "ComposerTextEdit.swift")
 EVENT_TEXT = os.path.join("Astrenza", "Account", "Events", "EventText.swift")
@@ -55,6 +57,7 @@ ALLOWED = {
     os.path.join("Astrenza", "Timeline", "Collection", "TimelineSwipe.swift"): re.compile(
         r"UIPanGestureRecognizer|UIGestureRecognizer(Delegate)?\b|addGestureRecognizer|gestureRecognizerShouldBegin"
     ),
+    LIST_PULL: re.compile(r"UIPanGestureRecognizer|panGestureRecognizer\.(add|remove)Target"),
     MESSAGE_ROW: re.compile(r"\.contextMenu\b"),
     LISTED_POST: re.compile(r"\.contextMenu\b"),
     ZOOMED_PICTURE: re.compile(r"UITapGestureRecognizer|addGestureRecognizer"),

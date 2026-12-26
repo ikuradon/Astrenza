@@ -24,9 +24,9 @@ may be another device that shows every request, so it is asked once and never fo
   the draft of the grant and takes what the tap had signed.
 
 Three silences in a row, one answer that says trouble, or a limit end the asking for a minute (a limit up to an hour).
-Then a single picture tries, and the others do without the server until that one was answered. After a refusal it is
-asked again after a day, or when the settings are. In between only a tap on a picture gets through, and only where the
-picture's own site may not be asked.
+Then a single picture tries, and the others do without the server until that one was answered. One that scrolls past
+before it was answered leaves the try to the next. After a refusal it is asked again after a day, or when the settings
+are. In between only a tap on a picture gets through, and only where the picture's own site may not be asked.
 
 The server's status is good also when the day's amount is used up or pictures alone fail, and so is its answer for a
 page it still knows. So these end a silence and a refusal. When the server said for a picture that it hands over nothing

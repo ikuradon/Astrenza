@@ -19,6 +19,28 @@ enum TurningPlanet {
       decode: nil, shouldInterpolate: false, intent: .defaultIntent)
   }()
 
+  /// One cell of the planet, from its upper left corner.
+  struct Cell {
+    let column: Int
+    let line: Int
+    let color: CGColor
+  }
+
+  /// The cells of every face, for a drawing that takes the planet apart or that a finger moves.
+  static let cells: [[Cell]] = {
+    let all = pixels
+    return (0..<faces).map { face in
+      (0..<side * side).compactMap { place in
+        let (line, column) = place.quotientAndRemainder(dividingBy: side)
+        let index = (line * side * faces + face * side + column) * 4
+        guard all[index + 3] > 0 else { return nil }
+        let parts = all[index..<index + 3].map { CGFloat($0) / 255 }
+        return Cell(
+          column: column, line: line, color: CGColor(srgbRed: parts[0], green: parts[1], blue: parts[2], alpha: 1))
+      }
+    }
+  }()
+
   /// A row of the icon's planet: its cells, and how many of them, from the right, lie in the shade. The surface turns
   /// and the shade stays.
   private struct Row {

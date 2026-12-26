@@ -67,10 +67,9 @@ struct LateChangeTests {
     #expect(sim.violations.isEmpty, "\(sim.violations.map(\.description))")
   }
 
-  /// A removal of a visible row at the top of the list waits; pull-to-refresh applies it. The finger pulls the
-  /// list down past its top, the refresh control triggers (its `valueChanged`, while the finger is still down),
-  /// and the removal applies in the next frame, compensated: the anchor follows only the finger. The control
-  /// stops refreshing once nothing waits, and the list bounces back. No content inset changes.
+  /// A removal of a visible row at the top of the list waits; a pull to refresh applies it. The finger pulls the list
+  /// down past its top and is lifted, the list bounces back, and once it stands still the removal applies, compensated,
+  /// and the refresh ends: the band closes.
   @Test func onScreenRemovalWaitsForPullToRefresh() throws {
     let top = TimelineRowID("e00000")
     let sim = Self.placed(top, offset: 0)
@@ -83,108 +82,71 @@ struct LateChangeTests {
     #expect(store.index(of: removed) != nil && store.waitingLateCount == 1, "the removal applied on screen")
     let insets = sim.collectionView.contentInset
     sim.begin("pull to refresh", moving: true)
-    sim.momentum.isTracking = true
-    for _ in 0..<9 { sim.step(scroll: -10) }
+    sim.pull()
+    sim.bounceToTop()
     #expect(store.index(of: removed) != nil, "the removal applied during the pull")
-    sim.controller.refreshControlDidTrigger()
     sim.step(userAction: true)
     #expect(store.index(of: removed) == nil && store.lateLog.entry(1)?.reason == .shownByUser)
     #expect(!sim.controller.refreshPending, "the refresh did not end once nothing waited")
-    // The finger lifts and the list bounces back.
-    sim.momentum.isTracking = false
-    sim.momentum.isDecelerating = true
-    for _ in 0..<9 { sim.step(scroll: 10) }
-    sim.momentum.isDecelerating = false
+    sim.closeRefreshBand()
     sim.idle(10)
-    #expect(sim.collectionView.contentInset == insets, "pull-to-refresh changed the content inset")
+    #expect(sim.collectionView.contentInset == insets, "the pull left the content inset changed")
     #expect(abs(Self.offset(top, in: sim)) < 1e-6, "\(sim.state())")
     #expect(sim.violations.isEmpty, "\(sim.violations.map(\.description))")
   }
 
-  /// A source whose refresh is still running (a real fetch) keeps the control spinning after nothing waits any more;
-  /// it ends in the first tick after the refresh ended, without a batch.
-  @Test func refreshKeepsSpinningWhileTheSourceRefreshes() throws {
-    let sim = Self.placed(Self.anchor, offset: 0)
-    defer { sim.tearDown() }
-    let store = sim.store
-    let control = try #require(sim.collectionView.refreshControl, "no refresh control")
-    store.isRefreshing = true
-    control.beginRefreshing()
-    sim.controller.refreshControlDidTrigger()
-    sim.idle(5)
-    #expect(store.waitingLateCount == 0 && control.isRefreshing, "the control ended while the source refreshed")
-    store.isRefreshing = false
-    sim.idle(1)
-    #expect(!control.isRefreshing, "the control kept spinning after the refresh ended")
-    #expect(sim.violations.isEmpty, "\(sim.violations.map(\.description))")
-  }
-
-  /// A change that arrives while the refresh runs (one the refresh brings) and waits on screen does not keep the
-  /// control spinning: it ends in the first tick after the refresh ended, and the change keeps waiting, counted, until
-  /// the pill's tap shows it, the anchor within 1 pt. Ended away from the list's top, the control is replaced.
-  @Test func aChangeTheRefreshBringsWaitsAndTheRefreshStillEnds() throws {
-    let sim = Self.placed(Self.anchor, offset: 0)
-    defer { sim.tearDown() }
-    let store = sim.store
-    let control = try #require(sim.collectionView.refreshControl, "no refresh control")
-    let below = try #require(Self.row(after: Self.anchor, in: sim))
-    store.isRefreshing = true
-    control.beginRefreshing()
-    sim.controller.refreshControlDidTrigger()
-    sim.idle(5)
-    sim.begin("late insert on screen while the refresh runs", moving: false)
-    store.enqueue(.insertLate(after: below, count: 2), request: 1)
-    sim.idle(5)
-    #expect(store.waitingLateCount == 2 && control.isRefreshing, "\(sim.state())")
-    store.isRefreshing = false
-    sim.idle(1)
-    #expect(!control.isRefreshing, "the control kept spinning while a change the refresh brought waited")
-    // It ended out of view (the list reads far from its top), where UIKit's control keeps its spinner turning: a new
-    // control, not refreshing, replaces it.
-    let replaced = sim.collectionView.refreshControl
-    #expect(replaced != nil && replaced !== control && replaced?.isRefreshing == false, "the ended control stayed")
-    #expect(store.waitingLateCount == 2 && !Self.hasLateRows(sim), "the waiting change applied on screen")
-    store.showWaitingChanges()
-    sim.step(userAction: true)
-    sim.idle(10)
-    #expect(store.lateLog.entry(1)?.reason == .shownByUser && store.waitingLateCount == 0)
-    #expect(Self.hasLateRows(sim))
-    #expect(sim.violations.isEmpty, "\(sim.violations.map(\.description))")
-  }
-
-  /// The refresh control's own inset: while it refreshes UIKit adds the control's height (60 pt) to the content
-  /// inset. The ruler leaves that inset out (`barInsets`), so the inset change moves no anchor: a top insert
-  /// applied while the control refreshes is compensated against the same ruler, the reading position the list
-  /// reports (and a relaunch would restore) stays the same row at the same offset, and the waiting insert the
-  /// refresh shows applies with the anchor within 1 pt on every frame. (With the ruler at the content inset the
-  /// reported position moved to the next row, 60 pt off.)
-  @Test func refreshControlInsetMovesNoAnchor() throws {
+  /// A refresh nobody pulled for ("Refresh" of VoiceOver), here far from the list's top: it shows what waits, moves
+  /// nothing, and runs on after that until the source's refresh ended.
+  @Test func aRefreshWithoutAPullShowsWhatWaitsAndMovesNothing() throws {
     let sim = Self.placed(Self.anchor, offset: -20)
     defer { sim.tearDown() }
     let store = sim.store
-    let control = try #require(sim.collectionView.refreshControl, "no refresh control")
+    let pull = try #require(sim.controller.pull)
     let below = try #require(Self.row(after: Self.anchor, in: sim))
     sim.begin("late insert on screen", moving: false)
     store.enqueue(.insertLate(after: below, count: 2), request: 1)
     sim.idle(5)
     #expect(store.waitingLateCount == 2)
     let before = Self.offset(Self.anchor, in: sim)
-    let reading = try #require(store.readingAnchor)
-    let inset = sim.collectionView.adjustedContentInset.top
     sim.begin("refresh", moving: false)
-    control.beginRefreshing()
-    let refreshingInset = sim.collectionView.adjustedContentInset.top
-    sim.step { store.enqueue(.insertAtTop(count: 3), request: 2) }
-    let refreshing = try #require(store.readingAnchor)
-    #expect(
-      refreshing.rowID == reading.rowID && abs(refreshing.offset - reading.offset) < 1e-6,
-      "the reported position moved while refreshing: \(reading) -> \(refreshing)")
-    sim.controller.refreshControlDidTrigger()
+    store.isRefreshing = true
+    pull.run()
     sim.step(userAction: true)
-    #expect(store.lateLog.entry(1)?.reason == .shownByUser && !control.isRefreshing)
-    sim.idle(10)
-    #expect(refreshingInset > inset, "beginRefreshing added no inset: \(inset) -> \(refreshingInset)")
+    sim.idle(5)
+    #expect(store.lateLog.entry(1)?.reason == .shownByUser && store.waitingLateCount == 0)
+    #expect(pull.isRunning && sim.band == 0, "the refresh ended while the source refreshed")
+    store.isRefreshing = false
+    sim.idle(1)
+    #expect(!pull.isRunning, "the refresh did not end")
     #expect(abs(Self.offset(Self.anchor, in: sim) - before) <= ContainerSimulation.threshold, "\(sim.state())")
+    #expect(sim.violations.isEmpty, "\(sim.violations.map(\.description))")
+  }
+
+  /// A change that arrives while the refresh runs (one the refresh brings) and waits on screen does not keep it running:
+  /// it ends in the first tick after the source's refresh ended, and the change keeps waiting, counted, until the pill's
+  /// tap shows it, the anchor within 1 pt.
+  @Test func aChangeTheRefreshBringsWaitsAndTheRefreshStillEnds() throws {
+    let sim = Self.placed(Self.anchor, offset: 0)
+    defer { sim.tearDown() }
+    let store = sim.store
+    let pull = try #require(sim.controller.pull)
+    let below = try #require(Self.row(after: Self.anchor, in: sim))
+    store.isRefreshing = true
+    pull.run()
+    sim.idle(5)
+    sim.begin("late insert on screen while the refresh runs", moving: false)
+    store.enqueue(.insertLate(after: below, count: 2), request: 1)
+    sim.idle(5)
+    #expect(store.waitingLateCount == 2 && pull.isRunning, "\(sim.state())")
+    store.isRefreshing = false
+    sim.idle(1)
+    #expect(!pull.isRunning, "a change the refresh brought kept it running")
+    #expect(store.waitingLateCount == 2 && !Self.hasLateRows(sim), "the waiting change applied on screen")
+    store.showWaitingChanges()
+    sim.step(userAction: true)
+    sim.idle(10)
+    #expect(store.lateLog.entry(1)?.reason == .shownByUser && store.waitingLateCount == 0)
+    #expect(Self.hasLateRows(sim))
     #expect(sim.violations.isEmpty, "\(sim.violations.map(\.description))")
   }
 

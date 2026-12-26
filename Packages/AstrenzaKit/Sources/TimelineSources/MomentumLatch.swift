@@ -4,19 +4,23 @@ import TimelineRows
 /// held once stays held until the momentum ends. The `perFrameHold` mutant restores the earlier per-frame rule (hold
 /// only rows within `growthHoldMargin` of the screen, release as soon as a row leaves that band).
 ///
-/// The same latch holds while the refresh control's band closes (`beginClosing()`): a control ended at the list's top
-/// makes UIKit take the list back to the content's top, either by its own animation, which sets every frame's offset
+/// The same latch holds while a refresh's band closes (`beginClosing()`): one ended at the list's top takes the list back
+/// to the content's top, either by UIKit's scroll animation, which sets every frame's offset
 /// from where it started, over any compensation a batch made meanwhile, or by the bounce of a pull still running. What
 /// applied in between would move the post being read by its height, so everything waits until that return is over and
 /// no finger is on the list. The closing also ends once the list has rested for `closingSettlePolls` polls (no finger,
 /// no deceleration, its offset unchanged), whatever the end of the return was reported as: no missing end (the app
 /// sent to the background or the list taken out of its window during the return) can leave the list held.
+///
+/// A finger that pulls the list down past its top, or past the band of a refresh that runs, begins the same: what came in
+/// above would close the space under the finger. It ends in the same way, when the finger is off the list and the bounce
+/// is over.
 public struct MomentumLatch: Sendable, Equatable {
   /// Per-frame release instead of the latch (the `perFrameHold` probe sensitivity mutant).
   public let perFrame: Bool
   /// A momentum is in progress: it began when the list was seen decelerating with no finger on it.
   public private(set) var isActive = false
-  /// The refresh control ended at the list's top, and its band's return has not been seen over since.
+  /// A refresh ended at the list's top, or a pull began there, and the return has not been seen over since.
   public private(set) var isClosing = false
   /// Rows whose growth was held in this hold.
   private(set) var heldRows: Set<TimelineRowID> = []
@@ -36,7 +40,7 @@ public struct MomentumLatch: Sendable, Equatable {
   /// A momentum or a closing band holds the list's changes.
   public var isHolding: Bool { isActive || isClosing }
 
-  /// The refresh control ended with the list at its top: hold until a poll sees the band's return over.
+  /// A refresh ended with the list at its top, or a finger pulls it down: hold until a poll sees the return over.
   public mutating func beginClosing() {
     isClosing = true
     closingRest = 0

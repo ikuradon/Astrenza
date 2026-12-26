@@ -19,7 +19,7 @@ import UIKit
 /// avatar, the emoji and the link previews. Every frame is checked like the home workload: the anchored post within 1
 /// pt, no height or structure change while the list decelerates except a page appended above the end row, R11 for late
 /// inserts and removals, no height change a batch did not declare (the header's only declared one is the bio's), and no
-/// resolver job started while the list moves. Mobile data mode (R7) is on for a third of the run, the first in odd
+/// resolver job that waits for its rest started while the list moves. Mobile data mode (R7) is on for a third of the run, the first in odd
 /// seeds and the middle one in even ones, with a tap on the header avatar's load button while the header shows it.
 ///
 /// The reader's motion and the feed are drawn from their own generators, derived from the seed.

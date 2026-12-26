@@ -12,7 +12,7 @@ extension CollectionTimelineController {
   }
 
   /// The ruler in content coordinates: the top of the list's own frame (`barInsets`, set by
-  /// `extendUnderBars()`). Not the content inset: the refresh control adds its height to it while it refreshes,
+  /// `extendUnderBars()`). Not the content inset: a pull adds its band to it while it refreshes,
   /// and that inset change must not move the ruler, and so the anchor or the reported reading position
   /// (decision 0002).
   var rulerY: CGFloat {
@@ -92,6 +92,8 @@ extension CollectionTimelineController {
     if let kept, let index = indexByID[kept.id], let collectionView {
       let target = layout.top(of: index) - kept.offset - barInsets.top
       delta = target - collectionView.contentOffset.y
+      // A glide goes as far as it would have.
+      landing? += delta
     }
     var mutant = mutable ? mutant?.compensationMutant : nil
     if mutant == .growthUncompensated { mutant = measuresGrowth ? .uncompensated : nil }

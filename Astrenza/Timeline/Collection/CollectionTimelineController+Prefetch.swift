@@ -72,27 +72,54 @@ extension CollectionTimelineController {
   /// Rows up to this many viewport heights away are resolved ahead (decision 0002, "Resolvers").
   static let resolveAheadScreens: CGFloat = 2
 
-  /// The rows the resolvers serve: the visible rows from the top, then the rows within `resolveAheadScreens` below
-  /// and above, alternately, nearest first (the order `measureAhead` measures in).
+  /// The rows the resolvers serve: those on screen, then the ones within `resolveAheadScreens` of it, under a finger first
+  /// those it moves the list to. In a glide the rows around the place where the list stops, and of those it passes only
+  /// the last screen: at UIKit's rate it needs over a second for that one, however far it was flung, and what comes
+  /// earlier flies past (decision 0002, "Scheduling").
   func resolveWindow() -> TimelineResolveWindow? {
-    guard let collectionView, collectionView.bounds.height > 0, layout.count == ids.count, !ids.isEmpty else {
-      return nil
-    }
-    let offset = collectionView.contentOffset.y
+    guard let collectionView, let motion = scrollMotion, collectionView.bounds.height > 0, layout.count == ids.count,
+      !ids.isEmpty
+    else { return nil }
     let height = collectionView.bounds.height
     let reach = height * Self.resolveAheadScreens
-    let visible = layout.indices(from: offset, to: offset + height)
-    let ahead = layout.indices(from: offset - reach, to: offset + height + reach)
-    var aheadIDs: [TimelineRowID] = []
-    var below = visible.upperBound
-    var above = visible.lowerBound - 1
-    while below < ahead.upperBound || above >= ahead.lowerBound {
-      if ahead.contains(below) { aheadIDs.append(ids[below]) }
-      if ahead.contains(above) { aheadIDs.append(ids[above]) }
-      below += 1
-      above -= 1
+    let offset = collectionView.contentOffset.y
+    guard motion.tracking || motion.decelerating else { return resolveWindow(at: offset, above: reach, below: reach) }
+    if motion.tracking {
+      return resolveWindow(at: offset, above: reach, below: reach, goesDown ? .belowFirst : .aboveFirst)
     }
-    return TimelineResolveWindow(visible: visible.map { ids[$0] }, ahead: aheadIDs)
+    return landing.map {
+      resolveWindow(
+        at: $0, above: goesDown ? height : reach, below: goesDown ? reach : height,
+        goesDown ? .aboveFirst : .belowFirst)
+    }
+  }
+
+  private enum ResolveOrder {
+    /// As `measureAhead` measures.
+    case alternately
+    case aboveFirst
+    case belowFirst
+  }
+
+  /// The rows of the screen at `offset` from the top, then those within `above` and `below` of it, nearest first.
+  private func resolveWindow(
+    at offset: CGFloat, above: CGFloat, below: CGFloat, _ order: ResolveOrder = .alternately
+  ) -> TimelineResolveWindow {
+    let bottom = offset + (collectionView?.bounds.height ?? 0)
+    let visible = layout.indices(from: offset, to: bottom)
+    let near = layout.indices(from: offset - above, to: bottom + below)
+    let after = Array(visible.upperBound..<max(near.upperBound, visible.upperBound))
+    let before = Array((min(near.lowerBound, visible.lowerBound)..<visible.lowerBound).reversed())
+    let ahead: [Int] =
+      switch order {
+      case .belowFirst: after + before
+      case .aboveFirst: before + after
+      case .alternately:
+        (0..<max(after.count, before.count)).flatMap { step in
+          [after, before].compactMap { $0.indices.contains(step) ? $0[step] : nil }
+        }
+      }
+    return TimelineResolveWindow(visible: visible.map { ids[$0] }, ahead: ahead.map { ids[$0] })
   }
 
   /// Order in which stale rows are re-checked: distance in rows from the visible rows (0 inside them),

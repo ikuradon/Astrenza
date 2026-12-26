@@ -37,8 +37,8 @@ class MovingView: UIView {
   func stop() {}
 
   /// Lets `layer` go through the steps of some of its values, by their key paths, again and again: one step after
-  /// another without a way between, and all values together.
-  static func turn(_ layer: CALayer, through steps: [String: [Any]], lasting seconds: Double) {
+  /// another without a way between, and all values together. It stands at the first until `delay` seconds are over.
+  static func turn(_ layer: CALayer, through steps: [String: [Any]], lasting seconds: Double, after delay: Double = 0) {
     let turn = CAAnimationGroup()
     turn.animations = steps.map { path, values in
       let animation = CAKeyframeAnimation(keyPath: path)
@@ -48,7 +48,19 @@ class MovingView: UIView {
       return animation
     }
     turn.duration = seconds
+    if delay > 0 {
+      turn.beginTime = layer.convertTime(CACurrentMediaTime(), from: nil) + delay
+      turn.fillMode = .backwards
+    }
     add(turn, to: layer)
+  }
+
+  /// Leads one of `layer`'s values through `values`, evenly and once, over whatever else moves it.
+  static func once(_ layer: CALayer, _ path: String, through values: [Any], lasting seconds: Double) {
+    let animation = CAKeyframeAnimation(keyPath: path)
+    animation.values = values
+    animation.duration = seconds
+    layer.add(animation, forKey: "once \(path)")
   }
 
   /// Lets `layer` grow lighter and darker, `seconds` for each breath.
@@ -59,6 +71,16 @@ class MovingView: UIView {
     animation.duration = seconds / 2
     animation.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
     add(animation, to: layer)
+  }
+
+  /// Keeps `layer` out of sight for some seconds, and then lets it fade in.
+  static func come(_ layer: CALayer, after seconds: Double) {
+    let animation = CABasicAnimation(keyPath: "opacity")
+    animation.fromValue = 0
+    animation.beginTime = layer.convertTime(CACurrentMediaTime(), from: nil) + seconds
+    animation.duration = 0.2
+    animation.fillMode = .backwards
+    layer.add(animation, forKey: "comes")
   }
 
   private static func add(_ animation: CAAnimation, to layer: CALayer) {

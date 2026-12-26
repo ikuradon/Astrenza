@@ -53,7 +53,7 @@ final class CollectionTimelineController: UIViewController {
   var aheadTarget: CollectionFrameTarget?
   var lastAheadOffset: CGFloat = .nan
   let diagnostics = CollectionDiagnostics.fromLaunchArguments()
-  /// The momentum hold's latch, which also holds while the refresh control's band closes
+  /// The momentum hold's latch, which also holds while a finger pulls the list and while a refresh's band closes
   /// (`CollectionTimelineController+Hold`, `+Refresh`).
   var momentum: MomentumLatch
   /// The growth-during-momentum measurement (`-TimelineGrowthDuringMomentum`): no row's growth is held.
@@ -64,9 +64,11 @@ final class CollectionTimelineController: UIViewController {
   /// for the end of the momentum like growth (`CollectionTimelineController+Hold`). Until then the cells keep
   /// the previous size and every row keeps its height.
   var heldRebuild: RowHeightCache.Key?
+  /// What a finger that pulls the list does (`CollectionTimelineController+Refresh`).
+  var pull: ListPull?
   /// Pull-to-refresh started and the source still shows something waiting (`CollectionTimelineController+Refresh`).
   var refreshPending = false
-  /// UIKit may be animating the list back to its top while the refresh control's band closes
+  /// UIKit may be animating the list back to its top while the band of a refresh closes
   /// (`noteBandReturn()`), until it reports that the list stopped (`scrollViewDidEndScrollingAnimation`,
   /// `scrollViewDidEndDecelerating`) or a touch takes the list over. Not read from the offset alone: UIKit's return is
   /// rounded to pixels and eases out, so it can reach the top a frame before its last frame, which sets the offset
@@ -78,11 +80,15 @@ final class CollectionTimelineController: UIViewController {
   /// SwiftUI overlay.
   var scrollDirection: TimelineScrollDirection?
   /// The part of the content inset that keeps the visible region at this view's frame under the bars
-  /// (`extendUnderBars()`); the ruler is its top. The refresh control adds its own height to the content inset
-  /// while it refreshes; that part is not in here.
+  /// (`extendUnderBars()`); the ruler is its top. A pull adds its band to the content inset while it refreshes; that
+  /// part is not in here.
   private(set) var barInsets = UIEdgeInsets.zero
   /// Content offset at the last `scrollViewDidScroll`, compensations included.
   var lastScrollOffsetY: CGFloat = 0
+  /// Whether the user's last move went down, towards older posts: what is ahead lies there.
+  var goesDown = true
+  /// The content offset the list glides to, as UIKit said when the finger was lifted (`resolveWindow()`).
+  var landing: CGFloat?
   /// The end space the change running in `preservingAnchor` may need (`CollectionTimelineController+EndSpace`): a
   /// batch's structure update reserves it before UIKit reads the content size.
   var runningEndReservation: EndReservation?
@@ -160,7 +166,7 @@ final class CollectionTimelineController: UIViewController {
     // A first launch: posts of slower relays would otherwise pile up above the first ones, unread.
     followsTop = source.opensAtNewest && source.readingAnchor == nil
     observeRestoreRequests()
-    installRefreshControl()
+    installPull()
     startMeasuringAhead()
     NotificationCenter.default.addObserver(
       self, selector: #selector(appDidEnterBackground), name: UIApplication.didEnterBackgroundNotification,
@@ -221,7 +227,7 @@ final class CollectionTimelineController: UIViewController {
       // would end a restored reference, and the compensation below keeps the anchor).
       isAdjusting = true
       collectionView.frame = frame
-      // Keeps what the refresh control added to the content inset.
+      // Keeps what a pull added to the content inset.
       var inset = collectionView.contentInset
       inset.top += outset.top - barInsets.top
       inset.bottom += outset.bottom - barInsets.bottom
@@ -251,7 +257,7 @@ final class CollectionTimelineController: UIViewController {
         dynamicTypeSize: dynamicTypeSize, look: look, width: heldRebuild?.width ?? heightCache.key.width))
   }
 
-  /// Applies a new Dynamic Type size, look or width now, or, during a momentum or while the refresh control's band closes,
+  /// Applies a new Dynamic Type size, look or width now, or, during a momentum, a pull or while a refresh's band closes,
   /// when that hold ends (no row changes height meanwhile; `pollMomentum()` applies it in the release tick).
   func rebuild(to key: RowHeightCache.Key) {
     guard let collectionView, let heightCache else { return }

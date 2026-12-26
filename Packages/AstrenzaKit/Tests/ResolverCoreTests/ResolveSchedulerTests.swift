@@ -36,22 +36,15 @@ struct ResolveSchedulerTests {
     #expect(started(next) == [image(5)])
   }
 
-  @Test func nothingStartsWhileTheListMovesAndTheWantedJobsStartWhenItStops() {
-    var scheduler = ResolveScheduler()
-    _ = scheduler.handle(.moving(true), now: now)
-    #expect(scheduler.handle(.window(visible: [image(1)], ahead: [image(2)]), now: now).isEmpty)
-    // A window reported during the momentum replaces the one before it.
-    #expect(scheduler.handle(.window(visible: [image(3)], ahead: []), now: now).isEmpty)
-    #expect(started(scheduler.handle(.moving(false), now: now)) == [image(3)])
-  }
-
   @Test func aJobNoLongerWantedDoesNotStart() {
     var config = ResolveScheduler.Config()
     config.limits[.image] = 1
     var scheduler = ResolveScheduler(config: config)
     _ = scheduler.handle(.window(visible: [image(1)], ahead: [image(2)]), now: now)
-    _ = scheduler.handle(.window(visible: [image(3)], ahead: []), now: now)
-    #expect(started(scheduler.handle(.finished(image(1), succeeded: true), now: now)) == [image(3)])
+    // Nor does the one that runs keep the place.
+    let commands = scheduler.handle(.window(visible: [image(3)], ahead: []), now: now)
+    #expect(commands == [.stop(image(1)), .start(image(3))])
+    #expect(started(scheduler.handle(.finished(image(3), succeeded: true), now: now)).isEmpty)
   }
 
   @Test func aFailedJobWaitsBeforeItIsTriedAgain() {
@@ -150,8 +143,9 @@ struct ResolveSchedulerTests {
     #expect(started(scheduler.handle(.tapped(preview), now: now)) == [preview])
     // The tap allows the job for good: a later window that wants it again does not hold it back.
     _ = scheduler.handle(.finished(preview, succeeded: false), now: now)
+    // Nor the picture tapped before, which waited for a place: the four that had them are not wanted any more.
     let later = scheduler.handle(.window(visible: [preview], ahead: []), now: now + .minutes(6))
-    #expect(started(later) == [preview])
+    #expect(started(later) == [image(5, .mediaCell), preview])
   }
 
   /// The wait after a failure is for the window's own retries; a user who taps again asks now.
@@ -210,8 +204,8 @@ struct ResolveSchedulerTests {
     #expect(next == [.lookUpNotes([ids[4]], tapped: false)])
   }
 
-  /// Nothing starts while the list moves; a lookup that ended without its note (not found or failed) waits the retry
-  /// time, then a later window asks again.
+  /// No note is looked up while the list moves; a lookup that ended without its note (not found or failed) waits the
+  /// retry time, then a later window asks again.
   @Test func aNoteWaitsForRestAndAfterALookupWithoutIt() {
     var scheduler = ResolveScheduler()
     let ids = notes(2)
@@ -338,8 +332,8 @@ extension ResolveSchedulerTests {
     let visible = old.map(ResolveJob.freshProfile) + [image(1)]
     _ = scheduler.handle(.moving(true), now: now)
     let window = ResolveScheduler.Input.window(visible: visible, ahead: [.freshProfile(authors[30])])
-    #expect(scheduler.handle(window, now: now).isEmpty)
-    #expect(scheduler.handle(.moving(false), now: now) == [.start(image(1))])
+    #expect(scheduler.handle(window, now: now) == [.start(image(1))])
+    #expect(scheduler.handle(.moving(false), now: now).isEmpty)
     let first = scheduler.handle(.finished(image(1), succeeded: true), now: now)
     #expect(first == [.lookUpProfiles(Array(old[..<20]))])
     // A post that comes on screen meanwhile is not kept waiting.
