@@ -81,7 +81,12 @@ struct SearchTimelineTests {
     #expect(timelines.notice(notice) == notice)
     timelines.putAway(notice)
     #expect(timelines.notice(notice) == nil)
+    // As while the others are asked again or cannot be reached.
+    state.leftOut = [Self.relays[0]: .sortsByFit, Self.relays[1]: .notConnected]
     state.sendsNoNews = []
+    #expect(SearchTimelineNotice(state, of: subject) != nil)
+    #expect(timelines.notice(SearchTimelineNotice(state, of: subject)) == nil, "it says nothing else")
+    state.leftOut[Self.relays[1]] = .doesNotSearch
     #expect(timelines.notice(SearchTimelineNotice(state, of: subject)) != nil, "it says something else now")
   }
 

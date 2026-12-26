@@ -326,9 +326,11 @@ extension SyncMachine {
   private mutating func record(
     _ interval: CoverageInterval, of range: SyncRange, _ output: inout [SyncCommand]
   ) -> CoverageInterval? {
-    recorder.recordPaged(
+    let kept = recorder.recordPaged(
       interval, sent: range.pager.filter.shape, unstoredNewest: range.unstoredNewest, unstored: range.unstored,
       &output)
+    if let kept { searchAnswered(range, until: kept.until) }
+    return kept
   }
 
   /// A range that stopped with part of it fetched (out of pages, out of time, or at a second too busy to page): the top

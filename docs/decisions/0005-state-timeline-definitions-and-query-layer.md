@@ -305,13 +305,18 @@ one. So the store keeps which events a relay found for it.
   coverage with them. That is decided from all the timelines the account keeps, at every change to them.
 - **The order is judged by the answers** (`SyncMachine.isNewestFirst`), since no NIP says how a relay sorts. An answer
   that is not newest first claims nothing, and the relay is left out with the reason until the next pull, return or
-  start.
+  start. Lifting degradations does not ask it again: that happens at each failed connection while the timeline's other
+  relays are down.
 - **CLOSED after EOSE is no refusal.** A relay may answer and end the request. The machine takes that for "sends no new
   posts by itself" and asks again after a minute, doubled up to an hour. CLOSED before EOSE sets the relay aside with
   its words, but for `rate-limited`, which passes. Neither teaches the relay's limits, which would hold for the other
-  requests too.
+  requests too. The time since such a relay last answered is no gap, also while it is asked again: only an answer says
+  that something is missing. When it closes the connection as well, no stream is queued to bring that back before the
+  next look, and the close does not count towards degrading it.
 - **The words go nowhere else.** Such a timeline has the relays it names and no write relays of people, and no words go
-  to a relay before its NIP-11 document says that it searches or turned out unreadable.
+  to a relay before its NIP-11 document says that it searches or turned out unreadable. A try without a network path does
+  not count, and each start of the timeline tries again. A document read later that names no searches ends it: the relay
+  is left out, and its notes and coverage for the search go, since it may have sent whatever it has.
 
 ### 5. Derived per-event attributes
 

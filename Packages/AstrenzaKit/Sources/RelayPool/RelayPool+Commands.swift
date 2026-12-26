@@ -143,9 +143,9 @@ extension RelayPool {
 
   // MARK: - NIP-11
 
-  /// Fetches a relay's NIP-11 document once (again on a later foreground if it failed). It may arrive after requests
-  /// started; the request machine and pagers handle limits that change late.
-  func fetchInformation(_ relay: RelayURL) {
+  /// Fetches a relay's NIP-11 document once (again on a later foreground, or when asked to, if it failed). It may arrive
+  /// after requests started; the request machine and pagers handle limits that change late.
+  public func fetchInformation(_ relay: RelayURL) {
     guard information[relay] == nil, fetchingInformation.insert(relay).inserted else { return }
     let fetcher = environment.informationFetcher
     track { [weak self] in

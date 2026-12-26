@@ -191,7 +191,7 @@ public struct SyncMachine: Hashable, Sendable {
     case .background: lifecycle(foreground: false, &output)
     case .foreground: lifecycle(foreground: true, &output)
     case .resume:
-      liftDegradations(&output)
+      everyoneAgain(&output)
       resumeAll(&output)
     case .fillGap(let request): fillGap(request, &output)
     case .loadOlder, .endSliceTaken: endSliceInput(input)
@@ -303,7 +303,7 @@ public struct SyncMachine: Hashable, Sendable {
       relays[relay]?.liveWanted = true
     }
     if wasOpen, !isOpen { connectionLeft(relay, &output) }
-    if status.link == .waiting, relays[relay]?.live == nil, pathAvailable, foreground {
+    if status.link == .waiting, relays[relay]?.live == nil, pathAvailable, foreground, !waitsForNextLook(relay) {
       // An outbox relay is lazy: its session reconnects only while something is queued there. A stream queued while
       // it waits keeps that demand; the resume when it opens replaces it with a new `since`.
       submitLive(relay, &output)
@@ -340,7 +340,7 @@ public struct SyncMachine: Hashable, Sendable {
     guard available != pathAvailable else { return }
     pathAvailable = available
     if available {
-      liftDegradations(&output)
+      everyoneAgain(&output)
       if foreground { resumeAll(&output) }
     } else {
       pauseAll(.networkPathDown, &output)
@@ -353,7 +353,7 @@ public struct SyncMachine: Hashable, Sendable {
     if foreground {
       // The start is the first return: one before it would move the start's floor up to it.
       if account != nil { armBackfill() }
-      liftDegradations(&output)
+      everyoneAgain(&output)
       if pathAvailable { resumeAll(&output) }
     } else {
       pauseAll(.background, &output)
@@ -381,7 +381,9 @@ extension SyncMachine {
     case .relayStatus(let relay, let status): statusChanged(relay, status, &output)
     case .events(let relay, let id, let events, let unstored): received(relay, id, events, unstored: unstored, &output)
     case .finished(let relay, let id, let outcome): finished(relay, id, outcome, &output)
-    case .routeCannotServe(let relay, let reason): routeCannotServe(relay, reason: reason, &output)
+    case .routeCannotServe(let relay, let reason):
+      forgetAnswer(of: relay)
+      routeCannotServe(relay, reason: reason, &output)
     case .routeUsable(let relay): routeUsable(relay, &output)
     case .timer(let timer): fired(timer, &output)
     case .mobileData(let on): mobileDataChanged(on, &output)

@@ -62,8 +62,8 @@ final class TimelinesModel {
   private(set) var shownLists: [EventCoordinate: PeopleList] = [:]
   /// The account's search list (kind 10007), once a form asked for it.
   private var searchList: Event?
-  /// The notices put away on this run of the app, by timeline.
-  private var putAway: [UserTimeline.ID: SearchTimelineNotice] = [:]
+  /// The lines of notices put away on this run of the app, by timeline.
+  private var putAway: [UserTimeline.ID: Set<String>] = [:]
   /// The last change could not be saved, so nothing changed; an alert says it once.
   var couldNotSave = false
   /// One was added away from Home: an alert says where it is, and shows it.
@@ -138,13 +138,16 @@ final class TimelinesModel {
 
   var searchRelays: SearchRelays? { knownSearchRelays(searchList) }
 
-  /// What there is to say of the timeline shown, until it is put away.
+  /// What there is to say of the timeline shown, until it is put away. Line by line: a relay that is asked again or away
+  /// for a moment has none, and with fewer lines there is nothing else to say.
   func notice(_ notice: SearchTimelineNotice?) -> SearchTimelineNotice? {
-    guard let notice, let shown, putAway[shown.id] != notice else { return nil }
+    guard let notice, let shown, !(putAway[shown.id] ?? []).isSuperset(of: notice.lines) else { return nil }
     return notice
   }
 
-  func putAway(_ notice: SearchTimelineNotice) { if let shown { putAway[shown.id] = notice } }
+  func putAway(_ notice: SearchTimelineNotice) {
+    if let shown { putAway[shown.id, default: []].formUnion(notice.lines) }
+  }
 
   func show(_ id: UserTimeline.ID?) {
     save { $0.show(listed.first { $0.id == id }) }

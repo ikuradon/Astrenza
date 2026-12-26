@@ -156,7 +156,8 @@ extension Sync {
 
   /// After the home sync, which took `input`: what that holds on a relay leaves the rest to the timeline in its place.
   func sideHears(_ input: SyncInput, homeReplanned: Bool) async {
-    if !stopped, input.isForEveryMachine { await feedSide(input) }
+    if !stopped, input.isForEveryMachine, !asksInVain(input) { await feedSide(input) }
+    if case .networkPath(available: true) = input { await askWhoSearches() }
     if !stopped, homeReplanned { await checkSideRoom() }
   }
 

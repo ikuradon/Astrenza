@@ -37,6 +37,11 @@ extension SyncMachine {
       scheduleReplan(&output)
       return
     }
+    if old?.link == .open, waitsForNextLook(relay) {
+      // It closed a connection nothing was asked on any more.
+      failureBase[relay] = new.failures
+      return
+    }
     if ownNetworkFailing {
       // The failures are ours: relays degraded before that was visible are candidates again, and every count starts
       // afresh, so a relay that answers later than the others is not degraded for failures of the outage.
@@ -72,8 +77,11 @@ extension SyncMachine {
   /// state is not an input: it ends only when no relay fails, so one dead relay would hold it for good.
   var ownNetworkFailing: Bool {
     if plan.relays.contains(where: { statuses[$0]?.link == .open }) { return false }
-    let reported = Set(plan.relays).union(degraded.keys).compactMap { statuses[$0] }
-    let failing = reported.filter { $0.failures > 0 && $0.link != .open }.count
+    let reported = Set(plan.relays).union(degraded.keys).filter { statuses[$0] != nil }
+    let failing = reported.count { relay in
+      guard let status = statuses[relay], !isResting(relay) else { return false }
+      return status.failures > 0 && status.link != .open
+    }
     return reported.count >= 2 && failing * 2 > reported.count
   }
 
@@ -81,7 +89,6 @@ extension SyncMachine {
   /// turned out to be our network's): one replan. The failures counted so far were not the relays' fault, so every
   /// relay's count starts afresh: it is degraded only after `degradeAfterFailures` more.
   mutating func liftDegradations(_ output: inout [SyncCommand]) {
-    askSearchAgain(&output)
     for (relay, status) in statuses { failureBase[relay] = status.failures }
     failedAfterCooldown = []
     guard !degraded.isEmpty else { return }

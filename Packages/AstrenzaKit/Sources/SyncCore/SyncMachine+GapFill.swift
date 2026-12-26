@@ -82,7 +82,7 @@ extension SyncMachine {
     for (relay, state) in relays where statuses[relay]?.link == .open || isResting(relay) {
       let ended = search.streamsEnded[relay] != nil
       guard state.live != nil || ended, var since = state.liveSent, !state.authors.isEmpty else { continue }
-      if ended, let paged = state.pagedUntil { since = min(since, paged + 1) }
+      if ended, let answered = search.answeredUntil[relay] { since = min(since, answered + 1) }
       guard since <= unixNow else { continue }
       let shape = Filter(authors: state.authors, kinds: config.kinds).shape
       coverage.record(CoverageInterval(relay: relay, shape: shape, since: since, until: unixNow))

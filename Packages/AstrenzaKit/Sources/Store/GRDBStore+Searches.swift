@@ -46,17 +46,27 @@ extension GRDBStore {
     }
     try database.write { db in
       let rows = try Row.fetchAll(
-        db, sql: "SELECT id, shape, relay FROM search WHERE account = ?", arguments: [account.hex])
+        db, sql: "SELECT shape, relay FROM search WHERE account = ?", arguments: [account.hex])
       for row in rows {
         let (shape, relay) = (row["shape"] as String, row["relay"] as String)
-        guard kept[shape]?.contains(relay) != true else { continue }
-        for table in ["coverage", "filter_shape"] {
-          try db.execute(
-            sql: "DELETE FROM \(table) WHERE account = ? AND relay = ? AND shape = ?",
-            arguments: [account.hex, relay, shape])
-        }
-        try db.execute(sql: "DELETE FROM search WHERE id = ?", arguments: [row["id"] as Int64])
+        if kept[shape]?.contains(relay) != true { try Self.drop(shape, relay: relay, account: account, in: db) }
       }
+    }
+  }
+
+  /// The relay turned out not to search: what it sent for the words is no find, and nothing late becomes one. A timeline
+  /// that starts notes the search again.
+  public func dropSearch(_ search: TimelineSearch, on relay: RelayURL) throws {
+    let shape = try Self.text(of: search.shape)
+    try database.write { try Self.drop(shape, relay: relay.string, account: search.account, in: $0) }
+  }
+
+  /// The notes go with their search.
+  private static func drop(_ shape: String, relay: String, account: PublicKey, in db: Database) throws {
+    for table in ["coverage", "filter_shape", "search"] {
+      try db.execute(
+        sql: "DELETE FROM \(table) WHERE account = ? AND relay = ? AND shape = ?",
+        arguments: [account.hex, relay, shape])
     }
   }
 

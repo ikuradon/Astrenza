@@ -1064,16 +1064,18 @@ The first thing after the first release. An account opened with an npub stays re
   same second stand in any order. Otherwise what it found shows, and it is not asked for older posts. The next pull, or
   coming back to the app, asks it again, and so one that refused.
 - A relay whose information (NIP-11) does not name searches gets no words, nor does one before that is known. One whose
-  information cannot be read gets them.
-- A relay may close a search once it has answered. It is asked again after a minute, then after twice as long each time,
-  up to an hour, and at a pull. It makes no gap marker by that.
+  information cannot be read gets them, but not while there is no network. When it can be read later and names no
+  searches, the relay gets no more words, and what it sent for them is not taken for found any more.
+- A relay may close a search once it has answered, and the connection with it. It is asked again after a minute, then
+  after twice as long each time, up to an hour, and at a pull. It makes no gap marker by that.
 - Whether a post fits a search the device cannot tell. So it notes which posts a relay found for which words, with the
   rest of the filter, and shows those. The notes go when no timeline has that search any more, and with the posts
   themselves ("Storage"). What the Search tab found is not in the timeline until a relay finds it for the timeline too.
 - A search opens for the first time with the last day. At its end it goes back a day, then four times as far each time,
   up to a year at once: a word can be rare.
 - What is said over a search about its relays can be put away. It is back when there is something else to say, or when
-  the app starts again. Relay diagnostics keep it.
+  the app starts again. Relay diagnostics keep it. What is said of a relay stays while it is asked again, until it
+  answers.
 - In a filter's text 64 hexadecimal digits are a person and stay. Anywhere else they could be a private key, and leave
   the field as above.
 - A timeline this version does not know, made by a later one, is kept and not shown. So is one with a condition, or

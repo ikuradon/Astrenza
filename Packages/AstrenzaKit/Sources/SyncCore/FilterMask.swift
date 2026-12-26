@@ -83,13 +83,19 @@ public struct FilterMask: Hashable, Sendable {
     return name
   }
 
-  /// Those of `relays` the machine does not read or does not reach now, and why.
+  /// Those of `relays` the machine does not read or does not reach now, and why; also those a search asks again.
   public func leftOut(of relays: [RelayURL], by machine: SyncMachine) -> [RelayURL: LeftOutReason] {
     let read = Set(machine.plan.relays)
-    let left = Set(relays).filter { !read.contains($0) || !machine.isReached($0) }
+    let said = machine.search.saidBefore
+    let left = Set(relays).filter { !read.contains($0) || !machine.isReached($0) || said[$0] != nil }
     return Dictionary(
       uniqueKeysWithValues: left.map { relay in
-        if read.contains(relay) { return (relay, Self.notReached(machine.statuses[relay])) }
+        if read.contains(relay) {
+          let status = machine.statuses[relay]
+          let reaches = status.map { $0.failures == 0 || $0.link == .open } ?? true
+          let before = reaches ? said[relay].map(LeftOutReason.init(cannotServe:)) : nil
+          return (relay, before ?? Self.notReached(status))
+        }
         let reason = names[relay].flatMap { machine.plan.unrouted[$0] } ?? .outsideBudget
         return (relay, machine.cannotServe[relay].map(LeftOutReason.init(cannotServe:)) ?? .unrouted(reason))
       })
