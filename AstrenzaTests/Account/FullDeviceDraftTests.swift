@@ -92,6 +92,7 @@ struct FullDeviceDraftTests {
     #expect(model.problem == .threadStopped(sent: 1, .notStored) && model.thread.posts.map(\.text) == ["two"])
     let first = try #require(await composer.sync.published.first)
 
+    composer.backend.draftKeepers = DraftKeepers()
     let next = try await composer.writer()
     composer.backend.timelineStore = FixtureEventStore([first])
     let again = await composer.open(.newPost, next)

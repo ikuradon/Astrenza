@@ -95,6 +95,7 @@ extension AccountWriter {
       post.contentWarning = post.contentWarning.map(DraftTags.withoutPrivateKeys)
       return post
     }
+    hasSavedDrafts = true
     drafts.save(kept, at: place)
   }
 

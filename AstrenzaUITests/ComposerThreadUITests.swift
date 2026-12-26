@@ -338,4 +338,29 @@ extension ComposerThreadUITests {
       app.terminate()
     }
   }
+
+  /// A reply from another account, closed before anything of it was saved. The alert comes once the composer is gone, with
+  /// that account's name, and the text is still there.
+  @MainActor
+  func testADraftOfAnotherAccountThatIsNotSavedIsTold() {
+    let app = XCUIApplication.inEnglish()
+    app.launchArguments += ["-AstrenzaAccountFixture", "account-writer-full"]
+    app.launch()
+    let reply = app.buttons.matching(identifier: "row.action.reply").firstMatch
+    XCTAssertTrue(reply.waitForExistence(timeout: 10))
+    for isAgain in [false, true] {
+      reply.press(forDuration: 1)
+      app.buttons["Reply from Second Example"].tap()
+      let text = app.descendants(matching: .any)["composer.text"]
+      XCTAssertTrue(text.waitForExistence(timeout: 5))
+      XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
+      if isAgain { XCTAssertEqual(text.value as? String, "Quick") } else { text.typeText("Quick") }
+      app.buttons["composer.cancel"].tap()
+      let alert = app.alerts["A draft from Second Example was not saved"]
+      XCTAssertTrue(alert.waitForExistence(timeout: 5))
+      attach(app, "full-another-\(isAgain)")
+      alert.buttons["OK"].tap()
+      XCTAssertTrue(alert.waitForNonExistence(timeout: 5))
+    }
+  }
 }

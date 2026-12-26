@@ -658,8 +658,10 @@ The first thing after the first release. An account opened with an npub stays re
 - The composer of a reply from another account has no list of drafts: it is there for that one reply.
 - Drafts stay on this device. Other apps and other devices do not see them.
 - **When a draft cannot be saved, as on a full device, the composer says so** at the next pause in the writing, and an alert
-  says it again after it closed. The text is there as long as the app runs, and every draft that is saved after it gives it
-  another try. "Keep this and write another" and a tap on another draft leave the composer as it is then.
+  says it again after it closed, with the account's name when that one is not shown. The text is there as long as the app
+  runs, also while another account is shown. It gets another try with every draft of the account that is saved after it,
+  and whenever the app leaves the screen or comes back to it. "Keep this and write another" and a tap on another draft
+  leave the composer as it is then.
 
 ### Threads
 

@@ -181,6 +181,7 @@ final class AccountsBackend: AccountBackend {
   func timelineStore(for account: PublicKey) throws -> any EventStore & Sendable { base.timelineStore }
   func discardUnconfirmed(_ account: PublicKey) { base.discardUnconfirmed(account) }
   func drafts(for account: PublicKey) throws -> any ComposerDrafts { try base.drafts(for: account) }
+  var draftKeepers: DraftKeepers { base.draftKeepers }
   func mutes(for account: PublicKey) throws -> any DeviceMutes { try base.mutes(for: account) }
   func timelines(for account: PublicKey) throws -> any UserTimelineStore { base.userTimelines }
   func mentionMarks(for account: PublicKey) throws -> any MentionMarkStore { try base.mentionMarks(for: account) }

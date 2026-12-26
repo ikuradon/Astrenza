@@ -144,11 +144,17 @@ extension AppModel: OtherAccounts {
     if writer.untold == nil { UINotificationFeedbackGenerator().notificationOccurred(.success) }
   }
 
-  /// The composer closed: what it wrote is sent, and what it did not is the account's draft.
-  func guestReplyClosed() {
-    let reply = guestReply
+  /// The composer is on its way out.
+  func guestReplyCloses() {
+    if let guestReply { repliedGuests.append(guestReply.guest) }
     guestReply = nil
-    reply?.guest.end()
+  }
+
+  /// It is gone: what it wrote is sent, and what it did not is the account's draft. Not before: it keeps the last of the
+  /// draft as it goes, and an alert that this failed needs the screen for itself.
+  func guestReplyClosed() {
+    for guest in repliedGuests { guest.end() }
+    repliedGuests = []
   }
 
   /// The one that is there already, or a new one; nil when the account cannot be opened, or is the one shown.
@@ -195,7 +201,10 @@ extension AccountWriter {
 extension View {
   /// The composer of a reply from another account, over the tabs.
   func presentsGuestReply(of app: AppModel) -> some View {
-    sheet(item: Binding(get: { app.guestReply }, set: { if $0 == nil { app.guestReplyClosed() } })) { reply in
+    sheet(
+      item: Binding(get: { app.guestReply }, set: { if $0 == nil { app.guestReplyCloses() } }),
+      onDismiss: app.guestReplyClosed
+    ) { reply in
       ComposerView(writer: reply.guest.writer, place: reply.place, isGuest: true)
     }
   }

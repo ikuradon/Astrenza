@@ -6,7 +6,8 @@ import UIKit
 /// The drafts of one account (docs/spec.md, W7), read and written off the main actor: the store does one thing after the
 /// other, and while it does something long the app must not stand still. What is saved is found by every read from that
 /// moment. It is written in the order it came, of each place only the last, also when the app is left meanwhile. What the
-/// store does not take, as on a full device, is kept here while the app runs, and whoever saved it can ask.
+/// store does not take, as on a full device, is kept here while the app runs, and whoever saved it can ask. So there is one
+/// for the account, whichever of its screens and writers come and go (`DraftKeepers`).
 @MainActor
 final class DraftKeeper {
   private struct Unwritten: Equatable {
@@ -17,7 +18,7 @@ final class DraftKeeper {
   private let account: PublicKey
   private let store: () -> (any ComposerDrafts)?
   private var waiting: [Unwritten] = []
-  /// What the store did not take. It is tried again with the next one that is saved.
+  /// What the store did not take, of no place that waits. It is tried again with the next one that is saved.
   private var refused: [Unwritten] = []
   private var writing: Task<Void, Never>?
   private var saves = 0
@@ -30,10 +31,16 @@ final class DraftKeeper {
   func save(_ draft: ThreadDraft, at place: DraftPlace) {
     saves += 1
     waiting.removeAll { $0.place == place }
+    refused.removeAll { $0.place == place }
     waiting.append(Unwritten(place: place, draft: draft))
-    waiting += refused.filter { $0.place != place }
+    retry()
+  }
+
+  /// Another try for what the store did not take: there may be room by now.
+  func retry() {
+    waiting += refused
     refused = []
-    guard writing == nil else { return }
+    guard !waiting.isEmpty, writing == nil else { return }
     // From now on: the app may be on its way to the background.
     let time = BackgroundTime("Drafts")
     writing = Task {
@@ -95,6 +102,31 @@ final class DraftKeeper {
   func written() async {
     while let writing { await writing.value }
   }
+}
+
+/// The keepers of all accounts, for as long as the app runs: a draft its store did not take is nowhere else, and must not
+/// go with the session or the composer it was written in.
+@MainActor
+final class DraftKeepers {
+  private var keepers: [PublicKey: DraftKeeper] = [:]
+
+  /// `store`: asked for again at each use.
+  func keeper(of account: PublicKey, store: @escaping () -> (any ComposerDrafts)?) -> DraftKeeper {
+    if let keeper = keepers[account] { return keeper }
+    let keeper = DraftKeeper(account: account, store: store)
+    keepers[account] = keeper
+    return keeper
+  }
+
+  /// What the account's drafts answer or quote that are only here.
+  func targets(of account: PublicKey) -> Set<EventID> { keepers[account]?.targets ?? [] }
+
+  func retry() {
+    for keeper in keepers.values { keeper.retry() }
+  }
+
+  /// The account was removed, and its drafts with it.
+  func forget(_ account: PublicKey) { keepers[account] = nil }
 }
 
 /// Time to end something in after the app was left, as much as iOS gives.

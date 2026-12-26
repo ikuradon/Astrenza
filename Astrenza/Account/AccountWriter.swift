@@ -77,9 +77,9 @@ final class AccountWriter {
   /// What `finishTaps` waits for.
   @ObservationIgnored let taps = OpenTaps()
   /// What was written and not posted.
-  @ObservationIgnored private(set) lazy var drafts = DraftKeeper(account: account) { [backend, account] in
-    try? backend.drafts(for: account)
-  }
+  @ObservationIgnored let drafts: DraftKeeper
+  /// Whether some of it was written here.
+  @ObservationIgnored var hasSavedDrafts = false
   /// The time of the last event written.
   @ObservationIgnored private var lastWritten: Int64 = 0
   /// The device's other accounts, for a tap from one of them; nil for such an account itself.
@@ -97,6 +97,8 @@ final class AccountWriter {
     self.activity = activity
     self.backend = backend
     self.now = now
+    // Now, not when it is first needed: the account may be removed by then.
+    drafts = backend.draftKeepers.keeper(of: account) { [weak backend] in try? backend?.drafts(for: account) }
     let remote = RemoteSignerModel(account: account, backend: backend)
     self.remote = remote
     wallet = WalletModel(account: account, backend: backend)
@@ -212,8 +214,11 @@ final class AccountWriter {
     laterProblem = nil
   }
 
-  /// What was not told yet: the account was left meanwhile, and its screens are gone. So is a draft that is only here.
-  var untold: WriteProblem? { problem ?? laterProblem ?? (drafts.isRefused() ? .draftNotKept : nil) }
+  /// What was not told yet: the account was left meanwhile, and its screens are gone. That a draft is only in the app's
+  /// memory is said again with every writer that saved one.
+  var untold: WriteProblem? {
+    problem ?? laterProblem ?? (hasSavedDrafts && drafts.isRefused() ? .draftNotKept : nil)
+  }
 
   func tell(_ new: WriteProblem) {
     let isSheetOpen =

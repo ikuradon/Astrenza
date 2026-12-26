@@ -1024,6 +1024,17 @@
         }
       }
     },
+    "A draft from %@ was not saved" : {
+      "comment" : "The placeholder is the name of an account",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "「%@」の下書きを保存できませんでした"
+          }
+        }
+      }
+    },
     "A hashtag" : {
       "localizations" : {
         "ja" : {
