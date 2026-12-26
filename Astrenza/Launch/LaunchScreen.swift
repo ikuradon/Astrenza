@@ -212,9 +212,10 @@ extension LaunchJoke {
   func drawing(on stage: LaunchStage, _ plan: LaunchPlan) -> (any LaunchDrawing)? {
     switch self {
     case .race:
+      // Its time goes on from the first frame, also when it is drawn once more, as after a turn of the phone.
       RaceJoke(
-        stage, ahead: LaunchClock.seconds(at: CACurrentMediaTime()), least: plan.stands, face: plan.face,
-        round: plan.round)
+        stage, ahead: LaunchClock.seconds(at: stage.began == 0 ? CACurrentMediaTime() : stage.began),
+        least: plan.stands, face: plan.face, round: plan.round)
     case .blazing: BlazingJoke(stage)
     case .over: OverJoke(stage)
     case .own: plan.account.flatMap { LaunchOwnPlanet.stored(for: $0) }.map { OwnPlanetJoke(stage, own: $0) }

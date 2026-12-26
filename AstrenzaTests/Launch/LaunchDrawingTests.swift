@@ -17,10 +17,15 @@ struct LaunchDrawingTests {
     LaunchColors(UITraitCollection(userInterfaceStyle: isDark ? .dark : .light), tint: .systemIndigo)
   }
 
-  /// A stage that stands still at `time`.
-  private func stage(_ size: CGSize, at time: Double, isDark: Bool = false) -> LaunchStage {
+  /// A stage that stands still at `time`. `wrote`: how large each text on it is, in the stage's own points.
+  private func stage(
+    _ size: CGSize, at time: Double, isDark: Bool = false, wrote: @escaping (Double) -> Void = { _ in }
+  ) -> LaunchStage {
     let traits = UITraitCollection(displayScale: 1)
-    let stage = LaunchStage(colors: colors(isDark: isDark), stillAt: time) { LaunchType($0, $1, $2, $3, $4, traits) }
+    let stage = LaunchStage(colors: colors(isDark: isDark), stillAt: time) {
+      wrote($1)
+      return LaunchType($0, $1, $2, $3, $4, traits)
+    }
     stage.fill(size)
     return stage
   }
@@ -106,5 +111,29 @@ struct LaunchDrawingTests {
     drawing.homeStands(at: 0.3, after: 0.23)
     drawing.leave(stretch)
     #expect(try colors(of: stage.layer, size) == [Self.ground])
+  }
+
+  @Test(arguments: LaunchJoke.allCases, sizes) func everyTextCanBeRead(_ joke: LaunchJoke, _ size: CGSize) throws {
+    var smallest = Double.infinity
+    let stage = stage(size, at: joke.seconds) { smallest = min(smallest, $0) }
+    let drawing: any LaunchDrawing =
+      joke == .own ? OwnPlanetJoke(stage, own: try own()) : try #require(joke.drawing(on: stage, plan))
+    drawing.homeStands(at: 0.3, after: 0.23)
+    _ = stage.text("Opening your posts", 16, at: drawing.waiting)
+    #expect(smallest * Double(stage.layer.affineTransform().a) >= 10.999)
+  }
+
+  /// The race is drawn once more when the phone turns, 0.65 seconds after the first frame. Its number goes on.
+  @Test func theRaceCountsNoSecondTwice() throws {
+    let (told, opened, now) = (LaunchClock.told, LaunchClock.opened, CACurrentMediaTime())
+    defer { (LaunchClock.told, LaunchClock.opened) = (told, opened) }
+    (LaunchClock.told, LaunchClock.opened) = (nil, now - 0.755)
+    let stage = stage(CGSize(width: 874, height: 402), at: 0.65)
+    stage.began = now - 0.65
+    _ = try #require(LaunchJoke.race.drawing(on: stage, plan))
+    let digits = try #require(stage.words.sublayers?.prefix(4)).map { Int(($0.contentsRect.minY * 10).rounded()) }
+    // Hundredths, rounded up as in every number of a start; the second place is the point's.
+    let number = digits[0] * 100 + digits[2] * 10 + digits[3]
+    #expect(number == 76)
   }
 }

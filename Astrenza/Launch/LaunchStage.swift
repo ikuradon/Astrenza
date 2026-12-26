@@ -46,6 +46,8 @@ final class LaunchStage {
   private(set) var screen = CGRect.zero
   /// What it was made for.
   private(set) var filled = CGSize.zero
+  /// How large everything is drawn.
+  private var scale = 1.0
   /// The largest texts grow with the user's text size, up to this.
   let textScale: Double
   private let typeset:
@@ -58,6 +60,8 @@ final class LaunchStage {
 
   /// How long the cover can stand and go at most: so far the values are worked out.
   nonisolated static let life = 3.6
+  /// No text is smaller on the screen, also not where everything is.
+  static let smallestText = 11.0
   /// Values for a second. The drawings step like the cells they are made of.
   private static let rate = 60.0
 
@@ -80,7 +84,7 @@ final class LaunchStage {
   /// its side everything is a little smaller.
   func fill(_ size: CGSize) {
     filled = size
-    let scale = size.height < 600 ? 0.75 : 1
+    scale = size.height < 600 ? 0.75 : 1
     let room = CGSize(width: size.width / scale, height: size.height / scale)
     let middle = CGPoint(x: (room.width / 2).rounded(.down), y: (room.height / 2).rounded(.down) - 26)
     screen = CGRect(origin: CGPoint(x: LaunchPlace.x - middle.x, y: LaunchPlace.y - middle.y), size: room)
@@ -251,12 +255,12 @@ final class LaunchStage {
     _ text: String, _ size: Double, isBold: Bool = false, _ color: LaunchColor? = nil, at line: LaunchLine
   ) -> CALayer {
     let layer = CALayer()
-    guard
-      let type = typeset(text, size * textScale, isBold, color ?? colors.quiet, max(Double(screen.width) - 48, 100))
+    let grown = max(textScale, Self.smallestText / (size * scale))
+    guard let type = typeset(text, size * grown, isBold, color ?? colors.quiet, max(Double(screen.width) - 48, 100))
     else { return layer }
     layer.contents = type.picture
     layer.bounds.size = type.size
-    let baseline = line.block + (line.baseline - line.block) * textScale
+    let baseline = line.block + (line.baseline - line.block) * grown
     layer.position = CGPoint(x: LaunchPlace.x, y: baseline - type.baseline + Double(type.size.height) / 2)
     return layer
   }

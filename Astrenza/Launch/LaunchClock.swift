@@ -8,8 +8,8 @@ import QuartzCore
 /// runs a moment after the process was made, or, after such a head start, when the app was opened.
 @MainActor
 enum LaunchClock {
-  /// On the clock of `CACurrentMediaTime`; nil: nobody can say.
-  private(set) static var opened: Double?
+  /// On the clock of `CACurrentMediaTime`; nil: nobody can say. Set here, or by a test.
+  static var opened: Double?
   private static var began: Double?
 
   /// The first code of the app calls it.
