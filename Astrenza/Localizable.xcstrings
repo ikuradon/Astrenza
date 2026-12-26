@@ -12325,12 +12325,12 @@
         }
       }
     },
-    "Up to %lld. “My relays only” is on in Settings: a relay that is not among those you read from is left out." : {
+    "Up to %lld. “My relays only” is chosen in Settings, under Reading and data: a relay that is not among those you read from is left out." : {
       "localizations" : {
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "最大%lld件です。設定の「自分のリレーだけ」がオンのため、自分の読み取り用リレー以外からは読み取りません。"
+            "value" : "最大%lld件です。設定の「読み込みと通信」で「自分のリレーだけ」を選んでいるため、自分の読み取り用リレー以外からは読み取りません。"
           }
         }
       }
@@ -12840,7 +12840,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "投稿する前に、説明のない画像があるかどうかを確認します。画像が見えない人には、説明が読み上げられます。"
+            "value" : "説明のない画像があるときは、投稿する前にお知らせします。画像が見えない人は、説明を読み上げで聞けます。"
           }
         }
       },
@@ -13087,7 +13087,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "投稿を長押しすると、もう一方の場所で開いたり、リンクをコピーしたりできます。"
+            "value" : "投稿を長押しすると、リンクをここで選んでいないほうで開いたり、コピーしたりできます。"
           }
         }
       }
@@ -13187,7 +13187,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "投稿によって使えない操作は、スワイプしても選ばれません。Zapを受け取れない人の投稿へのZapなどです。"
+            "value" : "投稿によっては使えない操作があり、スワイプしても出ません。たとえば、Zapを受け取れない人の投稿にはZapできません。"
           }
         }
       }
