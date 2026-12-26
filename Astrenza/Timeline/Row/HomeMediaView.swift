@@ -62,6 +62,7 @@ struct HomeMediaView: View {
             }
             .buttonStyle(.plain)
             .accessibilityLabel(item.spokenLabel)
+            .accessibilityValue(tile.isComing ? Text("Loading") : Text(verbatim: ""))
             .accessibilityIdentifier("row.media")
           }
         }
@@ -101,15 +102,20 @@ private struct HomeMediaTile: View {
     Rectangle()
       .fill(Color.gray.opacity(0.2))
       .overlay {
-        if let picture {
-          if more > 0, let tiny = HomeMediaBlur.shared.tiny(item.url, picture) {
-            Image(decorative: tiny, scale: 1).resizable().interpolation(.medium).scaledToFill()
-          } else {
-            Image(decorative: picture.cgImage, scale: 1).resizable().scaledToFill()
+        // The number of those not shown has the planet's place.
+        ComingPicture(isThere: picture != nil, isComing: isComing && more == 0, isOnPicture: blurhash != nil) {
+          if let picture {
+            if more > 0, let tiny = HomeMediaBlur.shared.tiny(item.url, picture) {
+              Image(decorative: tiny, scale: 1).resizable().interpolation(.medium).scaledToFill()
+            } else {
+              Image(decorative: picture.cgImage, scale: 1).resizable().scaledToFill()
+            }
           }
-        } else {
+        } standIn: {
           HomeBlurredPicture(blurhash: blurhash, size: size)
         }
+        // A cell that shows another row next starts anew.
+        .id(item.url)
       }
       .clipped()
       .overlay {
@@ -128,7 +134,6 @@ private struct HomeMediaTile: View {
       .overlay(alignment: .bottomTrailing) {
         if item.alt != nil, more == 0 { HomeMediaBadge(text: "ALT") }
       }
-      .overlay(alignment: .bottomLeading) { if isComing { LoadingLine(isOnPicture: blurhash != nil) } }
       .clipShape(RoundedRectangle(cornerRadius: cornerRadius))
   }
 }

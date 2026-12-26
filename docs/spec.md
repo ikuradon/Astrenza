@@ -123,16 +123,19 @@ and the timelines the user makes, a profile, a hashtag, Mentions, Messages, a po
   list, a conversation, the replies to a post, what a relay says about a post, or a video or picture in full screen is on
   its way, at the start of the app, and in a pull. Beside a line of text it is small.
 - **A profile that is not on this device has grey boxes** in the places of what is to come ("Profile").
-- **A picture in a list has a short thin line** at the bottom of its box instead, which grows lighter and darker. It goes
-  when the picture is there or could not be loaded. A picture that waits for a tap has none. In the composer a picture
-  that is being added has the same line.
+- **A picture in a list has the planet in the middle of its box**, white over blurred colours, and so has the picture of a
+  link card. It goes when the picture is there or could not be loaded. A picture that waits for a tap has none, and a
+  video has none. In the composer a picture that is being added has one.
 - None of it changes the height of anything. With "Reduce Motion" the planet stands still and only its brightness
   changes. VoiceOver says "Loading" where no text beside it does.
 
 **Chosen here:** the planet has the icon's colours, the orbit and the moon the app's accent colour, and white over a
 picture. A button that is at work (saving, posting, signing in) keeps the system's spinner, and so do the forms of the
 settings and of zaps. "Storage" and "Data use" are pages to read: they show the planet while they add up, and "Storage"
-while it deletes. An avatar on its way is its plain colour, without a line.
+while it deletes. An avatar on its way is its plain colour, without a planet.
+
+A picture that is there within a fifth of a second shows no planet. Later ones do: the planet fades in, and then the
+picture over it. Where a number stands on a picture for those not shown, there is no planet.
 
 Alone in the place of a whole list or conversation the planet shows only after 0.6 seconds, or it would flash at every
 opening. Home waits a little longer, as the cover of a start does ("Home").

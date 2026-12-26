@@ -61,6 +61,16 @@ class MovingView: UIView {
     add(animation, to: layer)
   }
 
+  /// Keeps `layer` out of sight for some seconds, and then lets it fade in.
+  static func come(_ layer: CALayer, after seconds: Double) {
+    let animation = CABasicAnimation(keyPath: "opacity")
+    animation.fromValue = 0
+    animation.beginTime = layer.convertTime(CACurrentMediaTime(), from: nil) + seconds
+    animation.duration = 0.2
+    animation.fillMode = .backwards
+    layer.add(animation, forKey: "comes")
+  }
+
   private static func add(_ animation: CAAnimation, to layer: CALayer) {
     animation.repeatCount = .infinity
     // The system takes the others off when the app leaves the screen.

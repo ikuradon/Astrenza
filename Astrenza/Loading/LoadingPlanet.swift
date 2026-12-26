@@ -8,6 +8,8 @@ struct LoadingPlanet: View {
   enum Size {
     /// Beside a line of text.
     case small
+    /// In the box of a picture: the lowest tile of a grid has room for it.
+    case picture
     /// Alone in the place of a list, a conversation, or a video or picture in full screen.
     case regular
     /// The start of the app.
@@ -17,6 +19,7 @@ struct LoadingPlanet: View {
     fileprivate var cell: CGFloat {
       switch self {
       case .small: 1
+      case .picture: 4 / 3
       case .regular: 2
       case .large: 8
       }
@@ -25,6 +28,7 @@ struct LoadingPlanet: View {
     fileprivate var orbit: Orbit {
       switch self {
       case .small: Orbit(width: 15, height: 5, tilt: -18, dots: 12, dot: 1, moon: 3)
+      case .picture: Orbit(width: 26, height: 7, tilt: -16, dots: 16, dot: 4 / 3, moon: 4)
       case .regular: Orbit(width: 40, height: 10, tilt: -16, dots: 20, dot: 2, moon: 6)
       case .large: Orbit(width: 122, height: 30, tilt: -16, dots: 28, dot: 4, moon: 12)
       }
@@ -41,9 +45,11 @@ struct LoadingPlanet: View {
   var size = Size.regular
   /// Over a picture or a video, on which the app's accent colour may be lost.
   var isOnPicture = false
+  /// Shows only what takes a moment, and says since when.
+  var wait: PictureWait?
 
   var body: some View {
-    Drawing(size: size, isOnPicture: isOnPicture)
+    Drawing(size: size, isOnPicture: isOnPicture, wait: wait)
       .frame(width: size.room.width, height: size.room.height)
       .accessibilityElement()
       .accessibilityLabel("Loading")
@@ -52,8 +58,9 @@ struct LoadingPlanet: View {
   private struct Drawing: UIViewRepresentable {
     let size: Size
     let isOnPicture: Bool
+    let wait: PictureWait?
 
-    func makeUIView(context: Context) -> LoadingPlanetView { LoadingPlanetView(size: size) }
+    func makeUIView(context: Context) -> LoadingPlanetView { LoadingPlanetView(size: size, wait: wait) }
 
     func updateUIView(_ view: LoadingPlanetView, context: Context) { view.tintColor = isOnPicture ? .white : nil }
   }
@@ -128,6 +135,7 @@ final class LoadingPlanetView: MovingView {
   private static let steps = 32
 
   private let orbit: Orbit
+  private let wait: PictureWait?
   /// Holds the layers around their middle, whatever the view's size.
   private let drawing = CALayer()
   private let planet = CALayer()
@@ -135,9 +143,11 @@ final class LoadingPlanetView: MovingView {
   private let before = CAShapeLayer()
   private let moon = CAShapeLayer()
 
-  init(size: LoadingPlanet.Size) {
+  init(size: LoadingPlanet.Size, wait: PictureWait? = nil) {
     orbit = size.orbit
+    self.wait = wait
     super.init(frame: CGRect(origin: .zero, size: size.room))
+    wait?.planet = self
     let width = CGFloat(TurningPlanet.side) * size.cell
     planet.frame = CGRect(x: -width / 2, y: -width / 2, width: width, height: width)
     planet.contents = TurningPlanet.strip
@@ -176,6 +186,10 @@ final class LoadingPlanetView: MovingView {
   // MARK: - Moving
 
   override func start(isStill: Bool) {
+    if let wait {
+      wait.begin()
+      Self.come(layer, after: PictureWait.patience)
+    }
     guard !isStill else { return Self.breathe(drawing, from: 1, to: 0.45, lasting: 3) }
     Self.turn(planet, through: ["contentsRect": (0..<TurningPlanet.faces).map(Self.face)], lasting: Self.turn)
     let places = (0..<Self.steps).map { orbit.place($0, of: Self.steps) }
@@ -184,7 +198,8 @@ final class LoadingPlanetView: MovingView {
   }
 
   override func stop() {
-    for layer in [drawing, planet, moon] { layer.removeAllAnimations() }
+    wait?.end()
+    for layer in [layer, drawing, planet, moon] { layer.removeAllAnimations() }
   }
 
   // MARK: - Drawing
