@@ -1,7 +1,7 @@
 import RelayPool
 import SyncCore
 
-// The pool's stream reports and pongs for the home sync's live coverage.
+// The pool's stream reports and pongs for the home sync's live coverage, and what a relay says of itself.
 extension Sync {
   /// What the live coverage reads (decision 0002, "Live coverage"): whether the home stream is served, and the relay's
   /// pongs, a sign its connection was open.
@@ -17,6 +17,7 @@ extension Sync {
       await feedSync(.rateLimited(key.relay, id, limit))
     case .closedAndRetried(let key, let id, let reason) where key.account == account:
       await feedSync(.requestClosed(key.relay, id, reason))
+    case .information(let relay, _): await informationCame(from: relay)
     default: await otherPoolEvent(event)
     }
   }

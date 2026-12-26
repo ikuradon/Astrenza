@@ -36,7 +36,9 @@ struct HomeView: View {
       }
     }
     .overlay(alignment: .bottom) {
-      HomeBottomBar(session: session, problem: Self.banner(session: session, status: status, model: model))
+      HomeBottomBar(
+        session: session, problem: Self.banner(session: session, status: status, model: model),
+        notice: tabs.timelines.notice(notice(of: model)), putAway: tabs.timelines.putAway)
     }
     .toolbar {
       ToolbarItem(placement: .topBarLeading) { AccountSwitcher(app: app, tabs: tabs) }
@@ -66,6 +68,10 @@ struct HomeView: View {
       if phase != .active { model.savePosition() }
       model.sceneChanged(background: phase == .background)
     }
+  }
+
+  private func notice(of model: HomeTimelineModel) -> SearchTimelineNotice? {
+    model.own.flatMap { SearchTimelineNotice($0.state, of: model.timeline?.subject) }
   }
 
   private static func lookedFor(_ subject: TimelineSubject?) -> LocalizedStringKey {

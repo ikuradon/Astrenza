@@ -59,6 +59,27 @@ struct FilterDraftTests {
     #expect(FilterDraft.refusesToKeep(#"{"authors":["\#(nsec)"]}"#))
   }
 
+  /// The words go out as they were typed, with straight quotes where the keyboard wrote curly ones, and need a relay:
+  /// one the timeline names, or else those a search goes to.
+  @Test func aSearchTakesTheWordsAsTheyAre() throws {
+    var draft = FilterDraft(account: Self.account)
+    draft.fields.search = " cats “two words” -dogs OR lang:en"
+    #expect(draft.isSearch && draft.filter == nil && draft.naming([]).filter == nil)
+    #expect(draft.naming([BootstrapRelays.indexes[0]]).filter == nil, "it has no posts")
+    let named = draft.naming([Self.relay])
+    let filter = try #require(named.filter)
+    #expect(filter.relays == [Self.relay] && filter.posts.search == " cats \"two words\" -dogs OR lang:en")
+    #expect(named.naming([RelayURL("wss://other.example.com")]).relays == [Self.relay], "it names one itself")
+    draft.showAsText(true)
+    #expect(draft.isSearch && draft.naming([Self.relay]).filter == filter)
+    #expect(FilterDraft(account: Self.account, filter).fields.search == filter.posts.search)
+    draft.write(#"{"kinds":[1],"search":" "}"#)
+    #expect(draft.problem == .invalid(field: "search") && !draft.isSearch)
+    let kept = FilterDraft(account: Self.account, searching: "cats", on: [Self.relay])
+    #expect(kept.filter?.posts == Filter(kinds: [1], search: "cats"))
+    #expect(FilterDraft.refusesToKeep(#"{"search":"\#(Self.person.hex)"}"#), "it could be a private key")
+  }
+
   @Test func aRelayIsAddedOnceAndOnlyOneWithPosts() {
     var draft = FilterDraft(account: Self.account)
     let added = draft.addRelay(" wss://Relay.example.com/ ")

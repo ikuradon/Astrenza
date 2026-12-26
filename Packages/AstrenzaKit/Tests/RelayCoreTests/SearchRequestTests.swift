@@ -51,6 +51,34 @@ struct SearchRequestTests {
     #expect(RequestHarness.reqIDs(harness.send(Machine.fetch("notes", [Filter(kinds: [1], limit: 20)]))).count == 1)
   }
 
+  /// A relay that ends the stream of a search after its answer did not refuse it, whatever words it has for that: the
+  /// search is over with what came, it is not sent again by itself, and no other request waits.
+  @Test(arguments: ["error: live updates unavailable: too many", "error: too many concurrent REQs"])
+  func aSearchEndedAfterItsAnswerIsNoRefusal(reason: String) {
+    var harness = RequestHarness()
+    let id = RequestHarness.reqIDs(harness.send(Machine.stream("s", [Self.search]))).first ?? ""
+    harness.receive(.event(subscriptionID: id, event: Machine.note))
+    harness.receive(.eose(subscriptionID: id, hints: nil))
+    let output = harness.receive(.closed(subscriptionID: id, reason: RelayReason(reason)))
+    #expect(RequestHarness.finished(output) == [RequestID("s"): RequestOutcome(ends: [.closed(RelayReason(reason))])])
+    harness.advance(to: .seconds(3600))
+    #expect(RequestHarness.reqIDs(harness.commands).count == 1)
+    for name in ["a", "b", "c"] { harness.send(Machine.fetch(name)) }
+    #expect(RequestHarness.reqIDs(harness.commands).count == 4)
+  }
+
+  /// The limit is of the answer: what comes after it is new.
+  @Test func newPostsOfASearchAreNotCountedAgainstItsLimit() {
+    var harness = RequestHarness()
+    let search = Filter(kinds: [1], limit: 1, search: "synthetic")
+    let id = RequestHarness.reqIDs(harness.send(Machine.stream("s", [search]))).first ?? ""
+    let posts = (0..<4).map { Machine.author.sign(createdAt: 1_700_000_200 + $0, kind: 1, content: "synthetic") }
+    for post in posts[0...1] { harness.receive(.event(subscriptionID: id, event: post)) }
+    harness.receive(.eose(subscriptionID: id, hints: nil))
+    for post in posts[2...3] { harness.receive(.event(subscriptionID: id, event: post)) }
+    #expect(Self.events(harness.commands) == [posts[0].id, posts[2].id, posts[3].id])
+  }
+
   /// A relay may want AUTH for searches alone. Without a signer, or after the user's no, the search ends, and the relay
   /// goes on being read; a read it refuses makes it one that cannot serve the account.
   @Test(arguments: [false, true])

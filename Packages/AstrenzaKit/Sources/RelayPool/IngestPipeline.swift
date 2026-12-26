@@ -109,6 +109,13 @@ struct BatchItem {
   let event: Event
 }
 
+/// What one relay sent of a batch, in order, and the request each event answers.
+private struct RelayBatch {
+  let relay: RelayURL
+  var events: [VerifiedEvent]
+  var requests: [RequestID]
+}
+
 /// The consumer's state: only the pipeline's one task touches it.
 struct IngestWorker {
   let output: any RelayPoolOutput
@@ -143,7 +150,7 @@ struct IngestWorker {
   private mutating func ingest(_ batch: [BatchItem]) async -> [PoolEvent] {
     let outcomes = await cache.verify(batch.map(\.event))
     var reports = ReportBuilder()
-    var perRelay: [(relay: RelayURL, events: [VerifiedEvent])] = []
+    var perRelay: [RelayBatch] = []
     for (item, outcome) in zip(batch, outcomes) {
       let key = item.key
       switch outcome {
@@ -156,8 +163,9 @@ struct IngestWorker {
         reports.add(verified, key: key, request: item.request)
         if perRelay.last?.relay == key.relay {
           perRelay[perRelay.count - 1].events.append(verified)
+          perRelay[perRelay.count - 1].requests.append(item.request)
         } else {
-          perRelay.append((key.relay, [verified]))
+          perRelay.append(RelayBatch(relay: key.relay, events: [verified], requests: [item.request]))
         }
       case .rejected(let result):
         reports.add(.rejected(key, item.request, item.event.id, result))
@@ -165,9 +173,10 @@ struct IngestWorker {
     }
     var failures: [PoolEvent] = []
     if let store {
-      for (relay, events) in perRelay {
+      for batch in perRelay {
+        let (relay, events) = (batch.relay, batch.events)
         do {
-          count(events.count, new: try await store.store(events, from: relay), from: relay)
+          count(events.count, new: try await store.store(events, from: relay, for: batch.requests), from: relay)
         } catch {
           count(events.count, new: 0, from: relay)
           failures.append(.storeFailed(relay, events.map(\.id), "\(error)"))

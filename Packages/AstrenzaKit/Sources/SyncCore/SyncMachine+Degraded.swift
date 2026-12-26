@@ -81,6 +81,7 @@ extension SyncMachine {
   /// turned out to be our network's): one replan. The failures counted so far were not the relays' fault, so every
   /// relay's count starts afresh: it is degraded only after `degradeAfterFailures` more.
   mutating func liftDegradations(_ output: inout [SyncCommand]) {
+    askSearchAgain(&output)
     for (relay, status) in statuses { failureBase[relay] = status.failures }
     failedAfterCooldown = []
     guard !degraded.isEmpty else { return }

@@ -16,7 +16,8 @@ public struct HomeWaitingRepost: Hashable, Sendable {
 /// there. A count walks too, and judges each post as the rows are judged.
 struct HomeNarrowReads {
   let store: any EventStore
-  /// The posts it is a part of: Home's, those of the people somebody follows, or those a hashtag or a filter names.
+  /// The posts it is a part of: Home's, those of the people somebody follows, or those a hashtag or a filter names. Of
+  /// a search, those one of the relays found for it.
   let posts: Filter
   /// Of those the ones that one of these relays sent (`TimelineSubject.seenOn`); empty: all of them.
   let seenOn: Set<RelayURL>
@@ -27,6 +28,12 @@ struct HomeNarrowReads {
   let languages: PostLanguages
   /// Between two steps of a walk: lets go of the feed for a moment, and throws when the walk is to end.
   let pause: () async throws -> Void
+
+  /// What a post must be sent by, and for; `nil`: whoever sent it.
+  private func sent(_ filter: Filter) -> SentFilter? {
+    seenOn.isEmpty
+      ? nil : SentFilter(filter, by: seenOn, for: account.flatMap { TimelineSearch(posts, of: $0) })
+  }
 
   /// Posts read at a time.
   static let step = 200
@@ -91,12 +98,12 @@ struct HomeNarrowReads {
     _ filter: Filter, from place: HomeOrder?, _ direction: TimelineDirection, inclusive: Bool, limit: Int
   ) throws -> [Event] {
     let cursor = place.map(TimelineCursor.init)
-    if seenOn.isEmpty {
+    guard let sent = sent(filter) else {
       return try store.timelinePage(
         matching: filter, from: cursor, direction: direction, inclusive: inclusive, limit: limit)
     }
     return try store.timelinePage(
-      matching: SentFilter(filter, by: seenOn), from: cursor, direction: direction, inclusive: inclusive, limit: limit)
+      matching: sent, from: cursor, direction: direction, inclusive: inclusive, limit: limit)
   }
 
   private struct Sorted {
@@ -222,8 +229,9 @@ struct HomeNarrowReads {
     let belongs = belongs
     var candidates = arrived.filter(belongs)
     candidates += try reposts(of: arrived, besides: Set(candidates.map(\.id))).filter(belongs)
-    if !seenOn.isEmpty {
-      candidates = try candidates.filter { try !store.relays(seen: $0.id).isDisjoint(with: seenOn) }
+    if let sent = sent(posts) {
+      let ids = try store.sent(candidates.map(\.id), as: sent)
+      candidates = candidates.filter { ids.contains($0.id) }
     }
     let sorted = try sort(candidates)
     let fitting = Set(sorted.fitting.map(\.id))
@@ -232,12 +240,12 @@ struct HomeNarrowReads {
       rest: arrived.filter { !fitting.contains($0.id) })
   }
 
-  /// `posts.matches`, with the people as a set: Home has a thousand of them.
+  /// `posts.admits`, with the people as a set: Home has a thousand of them.
   private var belongs: (Event) -> Bool {
     let people = posts.authors.map(Set.init)
     var others = posts
     others.authors = nil
-    return { people?.contains($0.pubkey) != false && others.matches($0) }
+    return { people?.contains($0.pubkey) != false && others.admits($0) }
   }
 
   /// The stored reposts of the posts among `arrived` that fit.

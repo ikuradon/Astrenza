@@ -137,6 +137,9 @@ struct DiagnosticsSummary: Equatable {
     leftOut = state.leftOut.sorted { $0.key < $1.key }.map {
       LeftOut(relay: $0.key.string, reason: Self.describe($0.value))
     }
+    leftOut += state.sendsNoNews.sorted().map {
+      LeftOut(relay: $0.string, reason: String(localized: "sends no new posts by itself"))
+    }
     notes = state.notes.map(Self.describe)
     resumeResults = state.relays.filter { !$0.value.resumeResults.isEmpty }
       .map { Results(relay: $0.key.string, results: $0.value.resumeResults.map(Self.describe)) }
@@ -173,6 +176,17 @@ struct DiagnosticsSummary: Equatable {
     case .notOwn: String(localized: "not one of the relays you read from, and only those are read")
     case .refused(let words) where words.isEmpty: String(localized: "AUTH refused")
     case .refused(let words): String(localized: "AUTH refused: \(words)")
+    case .doesNotSearch, .sortsByFit, .searchRefused: describe(search: reason)
+    }
+  }
+
+  /// How a relay took a search.
+  private static func describe(search reason: LeftOutReason) -> String {
+    switch reason {
+    case .searchRefused(let words) where words.isEmpty: String(localized: "search refused")
+    case .searchRefused(let words): String(localized: "search refused: \(words)")
+    case .sortsByFit: String(localized: "does not list what it finds newest first")
+    default: String(localized: "does not say that it searches")
     }
   }
 

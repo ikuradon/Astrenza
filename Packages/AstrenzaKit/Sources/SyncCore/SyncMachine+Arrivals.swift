@@ -51,9 +51,11 @@ extension SyncMachine {
       voidPiece(liveRelay)
       relays[liveRelay]?.live = nil
       output.append(.report(.liveEnded(relay, outcome)))
+      searchStreamEnded(liveRelay, outcome, &output)
     case .page(let rangeID, let piece):
       let events = pageEvents.removeValue(forKey: id) ?? []
       ranges[rangeID]?.outstanding[id] = nil
+      if endsSearch(rangeID, events, outcome, &output) { return }
       if let range = ranges[rangeID] { slicePageEnded(range, outcome: outcome) }
       if let limits = statuses[relay]?.limits { run(rangeID, feeding: .limits(limits), &output) }
       run(rangeID, feeding: .page(piece: piece, events, outcome), &output)

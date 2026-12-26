@@ -33,10 +33,12 @@ extension Sync {
   }
 
   /// The relays a timeline that is not made of people is about: those it names, else the account's own read relays. With
-  /// "My relays only" those of them that are the account's own are read, and no other.
+  /// "My relays only" those of them that are the account's own are read, and no other. A search goes where the user sent
+  /// it (`ReadRule`).
   func relays(of subject: TimelineSubject) -> (read: [RelayURL], notOwn: [RelayURL]) {
     let own = discoveryResult?.ownReadRelays ?? []
     guard case .filter(let filter) = subject, !filter.relays.isEmpty else { return (own, []) }
+    if filter.posts.search != nil { return (filter.relays, []) }
     return (filter.relays.filter(readRule.allowsPosts), filter.relays.filter { !readRule.allowsPosts(on: $0) })
   }
 

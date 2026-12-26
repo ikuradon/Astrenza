@@ -41,8 +41,9 @@ public struct RequestMachine: Hashable, Sendable {
 
     /// A search (NIP-50) and nothing else: what its refusal says is about searching, not about the relay's posts.
     var isSearch: Bool { !filters.isEmpty && filters.allSatisfy { $0.search != nil } }
-    /// The most events of one send a search takes. Any post may answer one, so only their number bounds what a relay
-    /// can fill the store with. `nil`: no search, or one without a limit.
+    /// The most events of one send a search takes until its EOSE; what a stream brings after that is new, and no part of
+    /// the answer. Any post may answer one, so only their number bounds what a relay can fill the store with. `nil`: no
+    /// search, or one without a limit.
     var searchLimit: Int? {
       let limits = filters.compactMap(\.limit)
       return isSearch && limits.count == filters.count ? limits.reduce(0, +) : nil

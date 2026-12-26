@@ -61,6 +61,11 @@ public struct SyncConfig: Hashable, Sendable {
   /// Every author has one relay that nobody else writes to and no other stands in for (`FilterMask`): an author's gaps
   /// are what that relay has to send, and one that was not reached makes none (`OwnRelayGaps`).
   public var authorsAreRelays = false
+  /// The relays are asked for a search (NIP-50), whose order and whose end are theirs (`SyncMachine+Search`).
+  public var isSearch = false
+  /// How long after a relay ended the stream of a search it is asked again; each time in a row doubles it.
+  public var searchAgain = Interval.minutes(1)
+  public var longestSearchAgain = Interval.hours(1)
   /// The account's own posts are read beside those of its follows; not for a list, which may leave its owner out.
   public var readsAccount = true
   /// What the machine's request ids start with: two machines on the same sessions never use one id.
@@ -229,6 +234,8 @@ public enum SyncTimer: Hashable, Sendable {
   case degraded(RelayURL)
   /// A query range's time limit.
   case query(Int)
+  /// A look at a relay that ended the stream of a search (`SyncMachine+Search`).
+  case search(RelayURL)
 }
 
 public enum SyncCommand: Hashable, Sendable {

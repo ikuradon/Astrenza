@@ -104,6 +104,8 @@ public struct SyncMachine: Hashable, Sendable {
   public internal(set) var listedUnreachable: Set<PublicKey> = []
   /// How gap fills stopped (UX-3).
   public internal(set) var gapStops = GapStopLog()
+  /// How the relays answer a search (`SyncConfig.isSearch`).
+  public internal(set) var search = SearchAnswers()
   /// The end of the home timeline's slices: back-offs, asked slices, the running slice and results.
   public internal(set) var endSlices = EndSlices()
   /// Gap fills asked for (`SyncInput.fillGap`): the number of the last one.
@@ -156,12 +158,6 @@ public struct SyncMachine: Hashable, Sendable {
   /// Paging may run: the path is up, the app is in the foreground and retention is not waiting or running.
   public var canPage: Bool { pathAvailable && foreground && retention == .idle }
 
-  /// A resume runs: relays page their newest pages, or wait for the resume budget while the path is up and the app is
-  /// in the foreground (pull-to-refresh spins while it does). Held paging (no path, the background) is not running.
-  public var isResuming: Bool {
-    ranges.values.contains { $0.purpose == .resume } || (!resumeQueue.isEmpty && pathAvailable && foreground)
-  }
-
   /// `unixTime` is the wall time (Unix seconds) at `now`: ranges end there and live streams start from it.
   public mutating func handle(_ input: SyncInput, now: Instant, unixTime: Int64) -> [SyncCommand] {
     self.now = now
@@ -183,6 +179,7 @@ public struct SyncMachine: Hashable, Sendable {
     case .replan: batchedReplan(&output)
     case .degraded(let relay): cooldownEnded(relay, &output)
     case .query(let id): queryTimeLimit(id, &output)
+    case .search(let relay): lookAtSearch(relay, &output)
     }
   }
 
@@ -256,7 +253,7 @@ public struct SyncMachine: Hashable, Sendable {
     queueResume(OutboxPlanner.burstOrder(newPlan, budget: config.budget.resume).filter(changed.contains), &output)
   }
 
-  private mutating func routeCannotServe(_ relay: RelayURL, reason: String, _ output: inout [SyncCommand]) {
+  mutating func routeCannotServe(_ relay: RelayURL, reason: String, _ output: inout [SyncCommand]) {
     guard cannotServe[relay] == nil else { return }
     cannotServe[relay] = reason
     output.append(.report(.routeCannotServe(relay, reason: reason)))

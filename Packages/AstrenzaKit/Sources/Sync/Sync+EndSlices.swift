@@ -72,7 +72,8 @@ extension Sync {
       (filter.since, filter.until) = (seconds.lowerBound, seconds.upperBound)
       guard seenOn.isEmpty else {
         let posts = try? store.timelinePage(
-          matching: SentFilter(filter, by: seenOn), from: below, direction: .older, inclusive: false,
+          matching: SentFilter(filter, by: seenOn, for: TimelineSearch(filter, of: account)), from: below,
+          direction: .older, inclusive: false,
           limit: EndLoader.fewPosts)
         return posts?.count ?? 0
       }

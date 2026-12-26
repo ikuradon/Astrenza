@@ -29,6 +29,12 @@ extension SyncMachine {
     queueResume(order.filter { !resuming.contains($0) }, &output)
   }
 
+  /// A resume runs: relays page their newest pages, or wait for the resume budget while the path is up and the app is
+  /// in the foreground (pull-to-refresh spins while it does). Held paging (no path, the background) is not running.
+  public var isResuming: Bool {
+    ranges.values.contains { $0.purpose == .resume } || (!resumeQueue.isEmpty && pathAvailable && foreground)
+  }
+
   /// Queues relays for a resume and starts as many as the resume budget allows.
   mutating func queueResume(_ relays: [RelayURL], _ output: inout [SyncCommand]) {
     for relay in relays where !resumeQueue.contains(relay) { resumeQueue.append(relay) }

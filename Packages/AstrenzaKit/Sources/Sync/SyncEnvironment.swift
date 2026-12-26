@@ -99,12 +99,27 @@ actor StoreWriter: PoolEventStore {
     failing = ids
   }
 
-  func store(_ events: [VerifiedEvent], from relay: RelayURL) throws -> Int {
+  /// The search of the timeline in Home's place, and what the ids of its requests start with.
+  private var search: (search: TimelineSearch, prefix: String)?
+
+  /// What these requests bring from now on is noted as found for the search. `nil`: no search is shown.
+  func note(_ search: TimelineSearch?, for prefix: String) { self.search = search.map { ($0, prefix) } }
+
+  func store(_ events: [VerifiedEvent], from relay: RelayURL, for requests: [RequestID]) throws -> Int {
     batches += 1
     if events.contains(where: { failing.contains($0.id) }) { throw WriteFailed() }
-    let inserted = try store.insert(events, from: relay).inserted
+    let inserted = try insert(events, from: relay, for: requests).inserted
     announce(events.map(\.event), inserted: inserted, from: relay)
     return inserted.count
+  }
+
+  private func insert(
+    _ events: [VerifiedEvent], from relay: RelayURL, for requests: [RequestID]
+  ) throws -> InsertResult {
+    guard let search else { return try store.insert(events, from: relay) }
+    let found = zip(events, requests).filter { $1.raw.hasPrefix(search.prefix) }.map(\.0.id)
+    guard !found.isEmpty else { return try store.insert(events, from: relay) }
+    return try store.insert(events, from: relay, noting: found, for: search.search)
   }
 
   /// The events of a batch that were inserted, to every subscriber; to one that is about the relay they came from, the
@@ -147,7 +162,7 @@ actor StoreWriter: PoolEventStore {
 
   /// Tests: a pool write without the pool.
   func storeForTest(_ events: [VerifiedEvent], from relay: RelayURL) {
-    _ = try? store(events, from: relay)
+    _ = try? store(events, from: relay, for: [])
   }
 
   private struct StoredSubscriber {

@@ -60,8 +60,8 @@ enum TimelineOrigin: String, CaseIterable, Identifiable {
     case .filter:
       String(
         localized: """
-          Everybody’s posts on the relays named here, or what fits a filter, or both. Without a relay, those you read \
-          from are asked.
+          Everybody’s posts on the relays named here, what fits a filter, or what a relay finds for your words. \
+          Without a relay, those you read from are asked. Words then go to those the Search tab uses.
           """)
     }
   }

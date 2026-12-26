@@ -115,7 +115,7 @@ public actor RecordingStore: PoolEventStore {
 
   public init() {}
 
-  public func store(_ events: [VerifiedEvent], from relay: RelayURL) -> Int {
+  public func store(_ events: [VerifiedEvent], from relay: RelayURL, for requests: [RequestID]) -> Int {
     writes.append((relay, events.map(\.id)))
     return events.count { known.insert($0.id).inserted }
   }

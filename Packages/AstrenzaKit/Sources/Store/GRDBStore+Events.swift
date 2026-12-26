@@ -60,10 +60,21 @@ extension GRDBStore: EventStore {
   public func timelinePage(
     matching sent: SentFilter, from cursor: TimelineCursor?, direction: TimelineDirection, inclusive: Bool, limit: Int
   ) throws -> [Event] {
-    try page(
+    let sender = try sent.search.map { try Self.found(for: $0, by: sent.relays) } ?? Self.seen(on: sent.relays)
+    return try page(
       Self.pageQuery(
-        sent.filter, from: cursor, direction: direction, inclusive: inclusive, limit: limit,
-        seenOn: sent.relays.sorted()))
+        sent.filter, from: cursor, direction: direction, inclusive: inclusive, limit: limit, sender: sender,
+        fromFew: sent.search != nil))
+  }
+
+  /// Sent by one of the relays.
+  static func seen(on relays: Set<RelayURL>) -> KeysetSQL {
+    let marks = databaseQuestionMarks(count: relays.count)
+    return KeysetSQL(
+      condition: """
+        EXISTS (SELECT 1 FROM event_seen WHERE event_seen.event_id = event.id
+        AND event_seen.relay IN (\(marks)))
+        """, arguments: StatementArguments(relays.sorted().map(\.string)))
   }
 
   private func page(_ query: EventQuery) throws -> [Event] {
@@ -90,25 +101,17 @@ extension GRDBStore: EventStore {
   /// condition alone scans the time index instead of seeking it), in the index's order (`created_at DESC, id ASC`)
   /// or, for `newer`, its reverse, so no page sorts. With a tag condition the tag index gives the rows instead
   /// (`NOT INDEXED` leaves only them, by their row id) and the page is sorted: the events that name one person are few,
-  /// and on the time index every newer event of the store would be read to find them. `relays`: only what one of these
-  /// sent; nil: whoever sent it.
+  /// and on the time index every newer event of the store would be read to find them. `sender`: a condition on who sent
+  /// it; `fromFew`: it is met by few events, which it lists by their row id.
   static func pageQuery(
     _ filter: Filter, from cursor: TimelineCursor?, direction: TimelineDirection, inclusive: Bool, limit: Int,
-    seenOn relays: [RelayURL]? = nil
+    sender: KeysetSQL? = nil, fromFew: Bool = false
   ) throws -> EventQuery {
     var condition = try FilterSQL(filter)
-    if let relays {
-      let marks = Array(repeating: "?", count: relays.count).joined(separator: ",")
-      condition.add(
-        KeysetSQL(
-          condition: """
-            EXISTS (SELECT 1 FROM event_seen WHERE event_seen.event_id = event.id
-            AND event_seen.relay IN (\(marks)))
-            """, arguments: StatementArguments(relays.map(\.string))))
-    }
+    if let sender { condition.add(sender) }
     if let cursor { condition.add(KeysetSQL.beyond(cursor, direction, inclusive: inclusive)) }
     let order = direction == .older ? "created_at DESC, id ASC" : "created_at ASC, id DESC"
-    let source = filter.tagValues.isEmpty ? "event INDEXED BY event_by_time" : "event NOT INDEXED"
+    let source = filter.tagValues.isEmpty && !fromFew ? "event INDEXED BY event_by_time" : "event NOT INDEXED"
     return EventQuery(
       sql: "SELECT raw_json FROM \(source) WHERE \(condition.whereClause) ORDER BY \(order) LIMIT ?",
       arguments: condition.arguments + [max(0, limit)])

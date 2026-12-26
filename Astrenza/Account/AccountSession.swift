@@ -365,6 +365,7 @@ extension AccountSession {
     TimelinesModel(
       account: account, store: try? backend.timelines(for: account), events: try? backend.timelineStore(for: account),
       lists: writer.lists, readsOwnRelaysOnly: { [weak self] in self?.settings.mode == .ownRelays },
+      searchRelays: { [weak self] in self?.searchRelays(list: $0) },
       lookUp: { [weak self] address throws(AccountEntry.Failure) in
         guard let self else { throw .unrecognised }
         return try await lookUp(address: address)

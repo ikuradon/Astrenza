@@ -338,6 +338,17 @@
         }
       }
     },
+    "%@ does not say that it can search, so it is not asked." : {
+      "comment" : "A relay's host, over a timeline of a search",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@が検索に対応していると確認できないため、問い合わせていません。"
+          }
+        }
+      }
+    },
     "%@ does not take pictures from this account." : {
       "localizations" : {
         "ja" : {
@@ -432,6 +443,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%@さんが投稿にいいねしました"
+          }
+        }
+      }
+    },
+    "%@ lists what fits best, not what is newest. It cannot be asked for older posts." : {
+      "comment" : "A relay's host, over a timeline of a search",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@の検索結果は新しい順ではなく関連度順のため、これより古い投稿を読み込めません。"
           }
         }
       }
@@ -546,6 +568,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%1$@からの応答: %2$@"
+          }
+        }
+      }
+    },
+    "%@ sends no new posts by itself. Pull down to ask for them." : {
+      "comment" : "A relay's host, over a timeline of a search",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@からは、新しい投稿が自動では届きません。下に引っ張ると読み込みます。"
           }
         }
       }
@@ -2845,6 +2878,28 @@
         }
       }
     },
+    "does not list what it finds newest first" : {
+      "comment" : "Relay diagnostics, after a relay's name",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "検索結果が新しい順ではありません"
+          }
+        }
+      }
+    },
+    "does not say that it searches" : {
+      "comment" : "Relay diagnostics, after a relay's name",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "検索に対応しているか確認できません"
+          }
+        }
+      }
+    },
     "Don't allow" : {
       "localizations" : {
         "ja" : {
@@ -3586,6 +3641,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "最新の投稿に移動します"
+          }
+        }
+      }
+    },
+    "Keep as a timeline" : {
+      "comment" : "Button under what relays found for a search",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "タイムラインにする"
           }
         }
       }
@@ -4760,6 +4826,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "1つでも含む投稿を除外します。ミュートと同じように単語単位で判定するため、「art」を指定しても「start」は除外しません。日本語、中国語、韓国語、タイ語では、文章のどこにあっても一致します。"
+          }
+        }
+      }
+    },
+    "None of your relays is known to search. Add one that does under “Relays”: it gets these words, and no other relay does." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "自分のリレーの中に、検索できるリレーが見つかりません。「リレー」に、検索できるリレーを追加してください。キーワードは、追加したリレーだけに送ります。"
           }
         }
       }
@@ -6900,6 +6976,28 @@
         }
       }
     },
+    "search refused" : {
+      "comment" : "Relay diagnostics, after a relay's name",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "検索を拒否"
+          }
+        }
+      }
+    },
+    "search refused: %@" : {
+      "comment" : "Relay diagnostics, after a relay's name: what the relay said",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "検索を拒否: %@"
+          }
+        }
+      }
+    },
     "search.askAgain" : {
       "comment" : "Sends the same search to the relays once more",
       "extractionState" : "extracted_with_value",
@@ -6944,6 +7042,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "送信中…"
+          }
+        }
+      }
+    },
+    "sends no new posts by itself" : {
+      "comment" : "Relay diagnostics, after a relay's name",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "新しい投稿が自動では届きません"
           }
         }
       }
@@ -8132,6 +8241,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "リレーから応答がありませんでした。"
+          }
+        }
+      }
+    },
+    "The relay gets them as you type them, and decides what they mean." : {
+      "comment" : "Under the words a timeline has relays search for",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "入力したとおりにリレーへ送ります。どう解釈するかはリレーによります。"
           }
         }
       }
@@ -9793,6 +9913,17 @@
         }
       }
     },
+    "Words to search for" : {
+      "comment" : "The form of a timeline: what relays search for",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "検索するキーワード"
+          }
+        }
+      }
+    },
     "Write only" : {
       "comment" : "What a relay is used for",
       "localizations" : {
@@ -11277,6 +11408,34 @@
       },
       "comment" : "Data use of a relay: two sizes, as in 1.2 MB"
     },
+    "%@ refused the search: “%@”" : {
+      "comment" : "A relay's host and what it said, over a timeline of a search",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ refused the search: “%2$@”"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@が検索を拒否しました: 「%2$@」"
+          }
+        }
+      }
+    },
+    "%@ refused the search." : {
+      "comment" : "A relay's host, over a timeline of a search",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@が検索を拒否しました。"
+          }
+        }
+      }
+    },
     "Events" : {
       "localizations" : {
         "ja" : {
@@ -12108,12 +12267,12 @@
         }
       }
     },
-    "A timeline shows some of the posts of Home, somebody else’s Home, hashtags, the people on a list, or what relays have, and keeps its own place. Timelines stay on this device." : {
+    "A timeline shows some of the posts of Home, somebody else’s Home, hashtags, the people on a list, what relays have, or what they find for your words, and keeps its own place. Timelines stay on this device." : {
       "localizations" : {
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "ホームの投稿を絞り込んだもの、ほかの人のホーム、ハッシュタグ、リスト、リレーの投稿を、それぞれタイムラインとして追加できます。読んだ位置は、タイムラインごとに記憶します。タイムラインはこのiPhoneだけに保存します。"
+            "value" : "ホームの投稿を絞り込んだもの、ほかの人のホーム、ハッシュタグ、リスト、リレーの投稿、リレーでの検索結果を、それぞれタイムラインとして追加できます。読んだ位置は、タイムラインごとに記憶します。タイムラインはこのiPhoneだけに保存します。"
           }
         }
       }
@@ -12190,12 +12349,12 @@
         }
       }
     },
-    "Everybody’s posts on the relays named here, or what fits a filter, or both. Without a relay, those you read from are asked." : {
+    "Everybody’s posts on the relays named here, what fits a filter, or what a relay finds for your words. Without a relay, those you read from are asked. Words then go to those the Search tab uses." : {
       "localizations" : {
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "指定したリレーの投稿や、条件に合う投稿を、フォローしていない人の分も表示します。リレーを指定しないときは、自分の読み取り用リレーを使います。"
+            "value" : "指定したリレーの投稿、条件に合う投稿、リレーで検索した投稿を、フォローしていない人の分も表示します。リレーを指定しないときは、自分の読み取り用リレーを使います。キーワードは、「検索」タブと同じリレーに送ります。"
           }
         }
       }

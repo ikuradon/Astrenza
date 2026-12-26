@@ -38,9 +38,9 @@ struct OwnRelayGaps {
 }
 
 extension SyncMachine {
-  /// The relay answers now.
+  /// The relay answers now, or would if it were asked.
   public func isReached(_ relay: RelayURL) -> Bool {
-    statuses[relay].map { $0.link == .open && !$0.authQuestionOpen } ?? false
+    statuses[relay].map { ($0.link == .open || isResting(relay)) && !$0.authQuestionOpen } ?? false
   }
 
   /// How each own relay is judged now; nil in outbox mode. `floors`: from each relay's own start (`ownFloor`), not from

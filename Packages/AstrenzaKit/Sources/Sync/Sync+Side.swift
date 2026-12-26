@@ -141,9 +141,11 @@ extension Sync {
     var setup = SyncSetup(
       account: sidePerson ?? account, follows: routes.follows, routes: routes.routes,
       ownReadRelays: routes.ownReadRelays, coverage: routes.coverage, reservedSockets: Set(home.plan.relays))
-    setup.cannotServe = home.cannotServe
+    let silent = await startSearch(as: config.requestPrefix)
+    setup.cannotServe = home.cannotServe.merging(silent) { $1 }
     setup.shownFrom = min(side?.shownDownTo ?? .max, unixNow - config.initialWindow)
     await feedSide(.start(setup))
+    await askWhoSearches()
     side?.state.discovery.phase = .finished
   }
 
@@ -161,11 +163,13 @@ extension Sync {
   func feedSide(_ input: SyncInput) async {
     guard side?.machine != nil else { return }
     var input = input
+    var isOwn = true
+    if case .events(_, let id, _, _) = input { isOwn = side?.requests[id] != nil }
     if case .finished(_, let id, _) = input { side?.requests[id] = nil }
     if case .relayStatus(let relay, let status) = input { input = await noteSideRoom(relay, status) }
     guard var machine = side?.machine else { return }
     let mask = side?.mask
-    var commands = machine.handle(mask?.masked(input) ?? input, now: now, unixTime: unixNow)
+    var commands = machine.handle(mask?.masked(input, isOwn: isOwn) ?? input, now: now, unixTime: unixNow)
     leaveCrowdedRelays(&machine, &commands)
     side?.machine = machine
     for command in commands where !stopped { await executeSide(mask?.unmasked(command) ?? command) }
@@ -225,7 +229,9 @@ extension Sync {
     switch command {
     case .submit(let relay, let spec):
       self.side?.requests[spec.id] = relay
-      if await ensureQuerySession(relay), await pool.submit(spec, to: key(relay)) { return }
+      if await ensureQuerySession(relay, for: .request(spec.filters)), await pool.submit(spec, to: key(relay)) {
+        return
+      }
       let outcome = RequestOutcome(ends: spec.filters.map { _ in .refused("no session: session limit") })
       inbox.append(.side(.input(side.number, .finished(relay, spec.id, outcome))))
     case .cancel(let relay, let id):
@@ -253,7 +259,7 @@ extension Sync {
 
   var sideRelays: Set<RelayURL> {
     guard let side else { return [] }
-    return Set(side.machine?.plan.relays ?? []).union(side.requests.values)
+    return Set(side.machine?.plan.relays ?? []).union(side.requests.values).union(side.asksInformation)
   }
 
   /// The relay's session closed under the timeline (Home's plan dropped the relay, took the socket or opens the session
@@ -275,8 +281,13 @@ extension Sync {
       side?.state.follow(machine, unixNow: unixNow)
       if let mask = side?.mask, let subject = side?.subject {
         let relays = relays(of: subject)
-        side?.state.leftOut = mask.leftOut(of: relays.read, by: machine)
+        let asked = side?.asksInformation ?? []
+        let leftOut = mask.leftOut(of: relays.read, by: machine)
           .merging(relays.notOwn.map { ($0, .notOwn) }) { $1 }
+          .merging(asked.map { ($0, .notConnected) }) { $1 }
+        side?.state.leftOut = leftOut
+        side?.state.sendsNoNews = Set(machine.search.streamsEnded.keys).intersection(relays.read)
+          .subtracting(leftOut.keys)
       }
     }
     side?.state.mobileData = state.mobileData

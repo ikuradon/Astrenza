@@ -18,6 +18,8 @@ import AstrenzaCore
 ///   hole; a tap asks the next slice, and one with posts lets the loader go on by itself.
 /// - A list that shows few of the posts (`emptySlices`) stops after that many slices in a row without one it shows, a
 ///   day or not, and a tap goes on for as many again.
+/// - A search's list (`ofSearch`) asks for a day first, then for four times as much, up to a year: a word can be rare,
+///   and an answer brings only what has it.
 /// - A slice no relay answered (`failed`), one that waits for a back-off, the path, the foreground, a tap or relays
 ///   other work kept busy, and one with no relay to ask leave the position and the run as they were.
 public struct EndLoader: Hashable, Sendable {
@@ -43,7 +45,7 @@ public struct EndLoader: Hashable, Sendable {
   public private(set) var state = State.idle
   /// The lower end of the last slice that moved it: every second down to here was asked in this run.
   public private(set) var askedDownTo: Int64?
-  public private(set) var span: Int64 = EndLoader.spans.lowerBound
+  public private(set) var span: Int64
   /// The seconds of asked slices in a row without a post.
   public private(set) var emptyRun: Int64 = 0
   /// When the last slice ended (`EndSliceResult.endedAt`): one that found its relays busy asks again a pause after.
@@ -53,21 +55,30 @@ public struct EndLoader: Hashable, Sendable {
   /// The slices in a row without a post, and how many of them stop the loader; `nil`: a day does.
   private var emptyCount = 0
   private let emptySlices: Int?
+  private let spans: ClosedRange<Int64>
+  /// A slice with few posts makes the span so many times as long.
+  private let growth: Int64
   #if DEBUG
     var mutant: EndSliceMutant?
   #endif
 
   /// A slice's span: an hour to a day.
-  public static let spans: ClosedRange<Int64> = 3600...86_400
+  public static let spans: ClosedRange<Int64> = 3600...EndSliceRequest.longest
+  /// Of a search: a day to a year.
+  public static let spansOfSearch = EndSliceRequest.longest...EndSliceRequest.longestOfSearch
   /// The empty run that stops the loader: a day.
   public static let emptyStop: Int64 = 86_400
-  /// A slice with fewer posts doubles the span.
+  /// A slice with fewer posts makes the span longer.
   public static let fewPosts = 50
   /// How long after a slice that found its relays busy the loader asks again by itself: the other load is never
   /// waited for, and asking at once would only find it again.
   public static let busyPause = Interval.seconds(30)
 
-  public init(emptySlices: Int? = nil) { self.emptySlices = emptySlices }
+  public init(emptySlices: Int? = nil, ofSearch: Bool = false) {
+    self.emptySlices = emptySlices
+    (spans, growth) = ofSearch ? (Self.spansOfSearch, 4) : (Self.spans, 2)
+    span = spans.lowerBound
+  }
 
   /// The user tapped the end row: the slices without a post are counted from here.
   public mutating func tapped() { emptyCount = 0 }
@@ -112,11 +123,11 @@ public struct EndLoader: Hashable, Sendable {
     var lower = max(oldest, through - span)
     if let hundredth, hundredth > lower, hundredth < through { lower = hundredth }
     if let missing, missing > through {
-      let (longest, overflow) = lower.addingReportingOverflow(EndSliceRequest.longest)
+      let (longest, overflow) = lower.addingReportingOverflow(spans.upperBound)
       through = max(through, min(missing, overflow ? .max : longest))
     }
     state = .asking
-    return EndSliceRequest(through: through, span: through - lower, tapped: tapped)
+    return EndSliceRequest(through: through, span: through - lower, tapped: tapped, longest: spans.upperBound)
   }
 
   /// The slice ended, with the home posts the store holds inside it below the lowest post shown
@@ -128,9 +139,9 @@ public struct EndLoader: Hashable, Sendable {
     case .answered(let holes, let cut, let unreachable):
       askedDownTo = result.askedDownTo ?? askedDownTo
       if cut {
-        span = max(Self.spans.lowerBound, span / 2)
+        span = max(spans.lowerBound, span / growth)
       } else if stored ?? posts < Self.fewPosts {
-        span = min(Self.spans.upperBound, span * 2)
+        span = min(spans.upperBound, span * growth)
       }
       if posts > 0 {
         (emptyRun, emptyCount) = (0, 0)

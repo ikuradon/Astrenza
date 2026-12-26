@@ -41,6 +41,11 @@ extension HomeTimelineModel {
     conditions.pathAvailable = state.paused != .networkPathDown
     conditions.costly = state.meteredPath || state.mobileData
     conditions.people = peopleNote(state.discovery, of: subject)
+    if subject?.asked?.search != nil {
+      // No words go to a relay before it said that it searches: until then nobody knows if there is one to ask.
+      if state.leftOut.values.contains(.notConnected) { conditions.started = false }
+      conditions.noRelayReason = SearchTimelineNotice.whyNoRelay(state)
+    }
     return conditions
   }
 

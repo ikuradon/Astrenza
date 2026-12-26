@@ -188,9 +188,10 @@ public protocol RelayPoolOutput: Sendable {
 }
 
 /// The store write hook: verified events land here before they are reported (plan 4.2). Events another relay already
-/// sent come again, so the store can record which relays sent each one. Returns how many of them it did not have.
+/// sent come again, so the store can record which relays sent each one. `requests`: which one brought it, for each event.
+/// Returns how many of them it did not have.
 public protocol PoolEventStore: Sendable {
-  func store(_ events: [VerifiedEvent], from relay: RelayURL) async throws -> Int
+  func store(_ events: [VerifiedEvent], from relay: RelayURL, for requests: [RequestID]) async throws -> Int
 }
 
 /// Where learned limits live between launches, per relay, with wall-clock times (decision 0002).

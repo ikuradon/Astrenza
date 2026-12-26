@@ -16,6 +16,8 @@ struct FilterDraft: Hashable {
     /// Only posts that name the account.
     var namesAccount = false
     var hasReposts = true
+    /// The words of a search, as typed: what they mean only a relay can say.
+    var search = ""
   }
 
   var relays: [RelayURL] = []
@@ -40,6 +42,29 @@ struct FilterDraft: Hashable {
     let posts = text == nil ? fields.posts(account: account) : textPosts
     return posts.flatMap { PostFilter(relays: relays, posts: $0) }
   }
+
+  // MARK: Searching
+
+  /// Words a relay is to search for, kept from the Search tab: the posts it lists there, which are no reposts.
+  init(account: PublicKey, searching words: String, on relays: [RelayURL]) {
+    self.init(account: account)
+    (fields.search, fields.hasReposts) = (words, false)
+    self = naming(relays)
+  }
+
+  /// Only a relay can find what is asked for.
+  var isSearch: Bool { (text == nil ? fields.words : textPosts?.search) != nil }
+
+  /// With these relays when it is a search that names none itself.
+  func naming(_ searching: [RelayURL]) -> Self {
+    guard isSearch, relays.isEmpty else { return self }
+    var draft = self
+    draft.relays = Array(searching.compactMap { PostFilter.usable($0) }.prefix(PostFilter.relayLimit))
+    return draft
+  }
+
+  /// The keyboard writes curly quotes where straight ones are typed, which a relay reads otherwise.
+  static func straight(_ text: String) -> String { String(text.map { "“”„".contains($0) ? "\"" : $0 }) }
 
   // MARK: As text
 
@@ -84,9 +109,8 @@ struct FilterDraft: Hashable {
     return PostFilter.LeftOut.allCases.filter(found.contains)
   }
 
-  /// The keyboard writes curly quotes where JSON has straight ones.
   private static func read(_ text: String) throws(PostFilter.Problem) -> PostFilter.Reading {
-    try PostFilter.read(String(text.map { "“”„".contains($0) ? "\"" : $0 }))
+    try PostFilter.read(straight(text))
   }
 
   private static func text(of posts: Filter) -> String {
@@ -94,12 +118,13 @@ struct FilterDraft: Hashable {
   }
 
   /// `text` is not kept: it holds a private key, or is one. The people of a filter are written as 64 digits, as a private
-  /// key may be, so digits count only outside a filter.
+  /// key may be, so digits count only outside a filter and in the words of a search.
   static func refusesToKeep(_ text: String) -> Bool {
     guard let first = text.first(where: { !$0.isWhitespace }), "{[".contains(first) else {
       return SearchTerm.refusesToKeep(text)
     }
     return DraftTags.containsPrivateKeyPiece(inWords: text)
+      || (try? read(text).filter.search).map(SearchTerm.refusesToKeep) == true
   }
 }
 
@@ -113,8 +138,11 @@ extension FilterDraft.Fields {
     hashtags = tags.map { "#\($0)" }.joined(separator: " ")
     guard tags.isEmpty || HashtagEntry.hashtags(in: hashtags) == tags else { return nil }
     (people, namesAccount) = (posts.authors ?? [], posts.tagValues["p"] != nil)
-    hasReposts = kinds.contains(6)
+    (hasReposts, search) = (kinds.contains(6), posts.search ?? "")
   }
+
+  /// `nil`: nothing is searched for.
+  var words: String? { search.allSatisfy(\.isWhitespace) ? nil : FilterDraft.straight(search) }
 
   /// `nil` while something typed is no hashtag.
   func posts(account: PublicKey) -> Filter? {
@@ -124,7 +152,8 @@ extension FilterDraft.Fields {
       tags["t"] = words
     }
     return Filter(
-      authors: people.isEmpty ? nil : people, kinds: hasReposts ? PostFilter.kinds : [1], tagValues: tags)
+      authors: people.isEmpty ? nil : people, kinds: hasReposts ? PostFilter.kinds : [1], tagValues: tags,
+      search: words)
   }
 }
 

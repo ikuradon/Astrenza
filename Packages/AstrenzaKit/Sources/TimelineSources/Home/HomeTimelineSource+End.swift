@@ -78,6 +78,8 @@ public struct HomeEndConditions: Hashable, Sendable {
   public var costly = true
   /// The list is someone's Home or a list of people, and not all of them are known or shown.
   public var people: PeopleNote?
+  /// Why there is no relay to ask, where more is known than that.
+  public var noRelayReason: String?
 
   public init() {}
 }
@@ -99,7 +101,10 @@ extension HomeTimelineSource {
     read: @escaping @MainActor (HomeOlderRequest) -> Void, ask: @escaping @MainActor (EndSliceRequest) -> Void
   ) {
     end = HomeEndState(read: read, ask: ask)
-    if narrow != nil { end?.loader = EndLoader(emptySlices: HomeNarrowState.fruitlessSlices) }
+    if narrow != nil {
+      end?.loader = EndLoader(
+        emptySlices: HomeNarrowState.fruitlessSlices, ofSearch: subject?.asked?.search != nil)
+    }
     // The end's floor bounds what is appended; a cap would only stop the list.
     materializer.rowCap = .max
   }
@@ -334,22 +339,22 @@ extension HomeTimelineSource {
     if state.slice != nil || materializer.tailUnread(downTo: state.floor) || state.wanted > 0 { return .loading }
     guard state.conditions.homeFloor != nil else {
       if !state.conditions.pathAvailable { return .failed(HomeGapReason.text(.noConnection)) }
-      return state.conditions.started ? .failed(Self.noRelayReason) : .loading
+      return state.conditions.started ? .failed(state.conditions.noRelayReason ?? Self.noRelayReason) : .loading
     }
-    return endRow(state.loader.state, costly: state.conditions.costly)
+    return endRow(state.loader.state, state.conditions)
   }
 
-  private func endRow(_ loader: EndLoader.State, costly: Bool) -> TimelineEnd {
+  private func endRow(_ loader: EndLoader.State, _ conditions: HomeEndConditions) -> TimelineEnd {
     switch loader {
     case .idle, .asking, .waiting(.busy), .waiting(.background): return .loading
     case .waiting(.offline): return .failed(HomeGapReason.text(.noConnection))
-    case .waiting(.meteredPath), .waiting(.mobileData): return costly ? .more : .loading
+    case .waiting(.meteredPath), .waiting(.mobileData): return conditions.costly ? .more : .loading
     case .waiting(.relaysCannotServe): return .failed(HomeGapReason.text(.refused))
     case .waitingForBackoff: return .failed(String(localized: "The relays asked to wait a little"))
     case .stopped(let second, let holes): return .quiet(downTo: second, partly: holes)
     case .failed(let stop): return .failed(HomeGapReason.text(stop))
     case .reachedOldest: return .exhausted
-    case .noRelay: return .failed(Self.noRelayReason)
+    case .noRelay: return .failed(conditions.noRelayReason ?? Self.noRelayReason)
     }
   }
 

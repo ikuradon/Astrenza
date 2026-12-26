@@ -11,15 +11,21 @@ public struct EndSliceRequest: Hashable, Sendable {
   /// The user tapped the end row for it: on a metered path or in mobile data mode only a tapped slice sends.
   public var tapped: Bool
 
+  /// The longest it may be.
+  public var longest: Int64
+
   /// The longest slice: a day.
   public static let longest: Int64 = 86_400
+  /// Of a search, whose posts can lie far apart: a year.
+  public static let longestOfSearch: Int64 = 365 * longest
   /// The oldest second a slice asks: nothing is asked below the Unix epoch.
   public static let oldest: Int64 = 0
 
-  public init(through: Int64, span: Int64, tapped: Bool = false) {
+  public init(through: Int64, span: Int64, tapped: Bool = false, longest: Int64 = EndSliceRequest.longest) {
     self.through = through
     self.span = span
     self.tapped = tapped
+    self.longest = longest
   }
 
   /// The seconds it asks at `unixNow`: `[through − span, through]` with `through` no lower than `oldest` and the span
@@ -27,7 +33,7 @@ public struct EndSliceRequest: Hashable, Sendable {
   /// lower end, so the slice ends at now and is shorter. Never a trap, whatever the numbers.
   public func slice(unixNow: Int64) -> ClosedRange<Int64> {
     let through = max(Self.oldest, through)
-    let span = min(max(span, 0), Self.longest)
+    let span = min(max(span, 0), longest)
     let upper = max(Self.oldest, min(through, unixNow))
     return max(Self.oldest, min(upper, through - span))...upper
   }

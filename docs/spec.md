@@ -945,8 +945,17 @@ The first thing after the first release. An account opened with an npub stays re
   - **a list of people**: the posts and reposts of those on it, from the relays they write to. One of the account's own
     lists ("Lists"), or anybody's by its address (`naddr`);
   - **relays or a filter**: everybody's posts on up to 8 relays named, or what fits a filter, or both. The form has
-    fields for people, hashtags, posts that name the account, and reposts. "Show as text" shows the same filter in the
-    JSON of NIP-01, to edit, copy or paste. A filter that asks for more than the fields can show stays a text.
+    fields for words to search for, people, hashtags, posts that name the account, and reposts. "Show as text" shows the
+    same filter in the JSON of NIP-01, to edit, copy or paste. A filter that asks for more than the fields can show
+    stays a text.
+- **A search can be a timeline.** The words go to the relay as they were typed, together with the rest of the filter
+  (NIP-50): what they mean is for the relay to say, and the conditions below still hold on the device. They go to the
+  relays the timeline names and to no other, also when it names people. When it names none, they go to those the Search
+  tab asks ("Search and hashtags"): the form names them before it is saved, or says that one is needed. "Keep as a
+  timeline" in the Search tab opens the form with the words and the relays filled in.
+- A relay that does not do what such a timeline needs is named over it with the reason: it does not say that it can
+  search, it lists what fits best and not what is newest, or it refused the search, with its words. So is one that sends
+  no new posts by itself, whose new ones come with a pull.
 - It can have conditions, and shows the posts for which **all of them** hold. So "someone's Home, media only", "#nostr in
   Japanese" and "Home without these words" are one timeline each:
   - **Shows**: everything, **media** (posts with a picture or a video), **links** (posts with a web link that is neither)
@@ -1041,13 +1050,30 @@ The first thing after the first release. An account opened with an npub stays re
   looks like spam is one line. So does a filter that names no people.
 - Without a relay named, a filter is asked of the account's own read relays, also when it names people: they are not
   looked for on the relays they write to. A list is for that.
-- With "My relays only" a named relay is read only when it is one of the account's own read relays. The form says so, and
-  Relay diagnostics name the ones left out. A relay that wants to know who reads is left out too, unless it is one of the
-  account's own or was allowed before: the user is not asked for such a timeline alone. Index relays hold no posts and are
-  refused.
+- With "My relays only" a named relay is read only when it is one of the account's own read relays. The form says so,
+  and Relay diagnostics name the ones left out. Those of a search are read all the same: the user sends words there. A
+  relay that wants to know who reads is left out too, unless it is one of the account's own or was allowed before: the
+  user is not asked for such a timeline alone. Index relays hold no posts and are refused.
 - A filter can name up to 500 people and tags together. Kinds other than posts (1) and reposts (6) are left out of it,
   and so are times and a limit, since the timeline pages by itself; the form says each. A filter for certain posts
-  (`ids`), with a search text or for other kinds alone is refused with the reason.
+  (`ids`) or for other kinds alone is refused with the reason.
+- A search is kept with the relays it goes to when it is saved: a search list that changes later does not change it. One
+  kept from the Search tab has no reposts, as the results there. Quotation marks the keyboard made curly go out
+  straight. Words too long for a relay are not cut; the relay's refusal is shown.
+- Whether a relay lists the newest first is judged by what it sends. One post out of place is let pass, and those of the
+  same second stand in any order. Otherwise what it found shows, and it is not asked for older posts. The next pull, or
+  coming back to the app, asks it again, and so one that refused.
+- A relay whose information (NIP-11) does not name searches gets no words, nor does one before that is known. One whose
+  information cannot be read gets them.
+- A relay may close a search once it has answered. It is asked again after a minute, then after twice as long each time,
+  up to an hour, and at a pull. It makes no gap marker by that.
+- Whether a post fits a search the device cannot tell. So it notes which posts a relay found for which words, with the
+  rest of the filter, and shows those. The notes go when no timeline has that search any more, and with the posts
+  themselves ("Storage"). What the Search tab found is not in the timeline until a relay finds it for the timeline too.
+- A search opens for the first time with the last day. At its end it goes back a day, then four times as far each time,
+  up to a year at once: a word can be rare.
+- What is said over a search about its relays can be put away. It is back when there is something else to say, or when
+  the app starts again. Relay diagnostics keep it.
 - In a filter's text 64 hexadecimal digits are a person and stay. Anywhere else they could be a private key, and leave
   the field as above.
 - A timeline this version does not know, made by a later one, is kept and not shown. So is one with a condition, or
@@ -1335,9 +1361,10 @@ The first thing after the first release. An account opened with an npub stays re
   fetched in the background, and a search takes them in as they come.
 - **Posts on this device** are those whose text has all the words, without regard to case, newest first.
 - **Relays** get the words only when the reader asks: with "Search on relays" or the keyboard's search key, never while
-  typing. The screen says which relays they go to. Asked are those of the account's own search list (NIP-51, kind 10007),
-  else those of its read relays that say they search (NIP-50). With none, the screen says so and takes the address of one,
-  which is kept with the account's settings on this device. The app presets no relay for it.
+  typing. The screen says which relays they go to. Asked are those of the account's own search list (NIP-51, kind
+  10007), else those of its read relays that say they search (NIP-50). With none, the screen says so and takes the
+  address of one, which is kept with the account's settings on this device. The app presets no relay for it. Once they
+  have answered, "Keep as a timeline" makes a timeline of the search ("Timelines").
 - What relays find is listed below what the device has, each relay's in its order; what comes later comes at the end. It
   is there as long as the search is.
 - A private key, an encrypted one too, or a piece of one is refused: it leaves the field at once and is looked for
@@ -1375,7 +1402,7 @@ The first thing after the first release. An account opened with an npub stays re
   leaves the field too.
 - A post found in both places is listed once, where it showed first. A mute dims what is listed; the next search leaves it
   out. A muted person can still be found by name.
-- New posts do not come into the results. The same search again finds them.
+- New posts do not come into the results. The same search again finds them, and a timeline of it takes them in.
 - Hashtags are looked for in lower case, as they are to be tagged (NIP-24). A post tagged only in capitals is not found.
 - The list of a hashtag that is muted opens with its posts as single lines, as a muted person's profile does.
 - The author's deletion of a post found by its hashtag cannot be asked for: such a post stays until its deletion comes with

@@ -55,6 +55,8 @@ public struct SyncState: Hashable, Sendable {
   public var deliveries: [EventID: Delivery] = [:]
   /// The timeline of a hashtag or a filter (`TimelineSync.states()`): the relays it is not read from now, and why.
   public var leftOut: [RelayURL: LeftOutReason] = [:]
+  /// The timeline of a search: the relays read that send no new posts by themselves. What is new there comes with a pull.
+  public var sendsNoNews: Set<RelayURL> = []
 
   public init() {}
 

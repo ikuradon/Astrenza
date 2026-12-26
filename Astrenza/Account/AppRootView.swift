@@ -182,7 +182,7 @@ struct AccountTabs: View {
       }
     case .search:
       NavigationStack(path: $tabs.searchPath) {
-        SearchView(model: tabs.search)
+        SearchView(model: tabs.search, timelines: tabs.timelines)
           .pushedScreens(tabs, on: .search)
       }
     case .profile:

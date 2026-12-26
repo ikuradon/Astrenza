@@ -6,15 +6,26 @@ import Sync
 import SyncCore
 import TimelineSources
 
+extension AccountSession {
+  /// Where words go when nobody says where; `nil`: no relay is known that searches. `list`: the account's newest search
+  /// list (kind 10007); `mobileData`: fewer of them, for a search that is asked once.
+  func searchRelays(list: Event?, mobileData: Bool = false) -> SearchRelays? {
+    SearchRelays(
+      list: list, device: settings.searchRelay.flatMap(RouteDiscovery.usableRelay),
+      readRelays: state.discovery.account?.ownReadRelays ?? [],
+      searching: Set(state.relays.filter(\.value.searches).keys), mobileData: mobileData)
+  }
+}
+
 /// Asking relays for the words (NIP-50), and which ones.
 extension SearchModel {
   /// Where the words go when the reader asks relays; `nil`: no relay is known that searches.
-  var relays: SearchRelays? {
-    let state = session.state
-    return SearchRelays(
-      list: searchList, device: session.settings.searchRelay.flatMap(RouteDiscovery.usableRelay),
-      readRelays: state.discovery.account?.ownReadRelays ?? [],
-      searching: Set(state.relays.filter(\.value.searches).keys), mobileData: state.mobileData)
+  var relays: SearchRelays? { session.searchRelays(list: searchList, mobileData: session.state.mobileData) }
+
+  /// What a timeline of the search is made from, once relays were asked for the words.
+  var kept: FilterDraft? {
+    guard case .ended(let relays, _) = asking, let words = SearchTerm.askable(text) else { return nil }
+    return FilterDraft(account: session.account, searching: words, on: relays.relays)
   }
 
   /// The words may go to a relay (`SearchTerm.askable`).

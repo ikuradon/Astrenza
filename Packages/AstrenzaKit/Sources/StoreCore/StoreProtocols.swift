@@ -72,6 +72,8 @@ public protocol EventStore {
   func event(id: EventID) throws -> Event?
   /// The relays an event was received from.
   func relays(seen id: EventID) throws -> Set<RelayURL>
+  /// Those of these events that one of `sent.relays` sent, for its search when it has one. Its filter is not looked at.
+  func sent(_ ids: [EventID], as sent: SentFilter) throws -> Set<EventID>
   /// What `events(matching:)` lists, read for a timeline: a filter of authors and kinds with a limit, the newest page
   /// of a feed. A store may read it in time order (the GRDB store walks its time index, decision 0002, M2b-6b), which
   /// is fast while the feed's authors write most of the newest events it holds.
@@ -112,13 +114,19 @@ extension EventStore {
       matching: filter, from: cursor, direction: direction, inclusive: inclusive, limit: limit)
   }
 
+  // A store that notes no searches holds nothing of one.
+  public func sent(_ ids: [EventID], as sent: SentFilter) throws -> Set<EventID> {
+    guard sent.search == nil else { return [] }
+    return Set(try ids.filter { try !relays(seen: $0).isDisjoint(with: sent.relays) })
+  }
+
   public func timelinePage(
     matching sent: SentFilter, from cursor: TimelineCursor?, direction: TimelineDirection, inclusive: Bool, limit: Int
   ) throws -> [Event] {
-    try events(near: cursor, matching: sent.filter, direction).filter {
-      try !relays(seen: $0.id).isDisjoint(with: sent.relays)
-    }
-    .timelinePage(matching: sent.filter, from: cursor, direction: direction, inclusive: inclusive, limit: limit)
+    let candidates = try events(near: cursor, matching: sent.filter, direction)
+    let ids = try self.sent(candidates.map(\.id), as: sent)
+    return candidates.filter { ids.contains($0.id) }.timelinePage(
+      matching: sent.filter, from: cursor, direction: direction, inclusive: inclusive, limit: limit)
   }
 
   private func events(
