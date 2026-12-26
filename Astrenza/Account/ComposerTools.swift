@@ -95,7 +95,7 @@ struct ComposerToolBar: View {
     write { model.insert(emoji) }
   }
 
-  private var warningSymbol: String { model.isCovered ? "exclamationmark.triangle.fill" : "exclamationmark.triangle" }
+  private var warningSymbol: String { model.isCovered ? "eye.slash.fill" : "eye.slash" }
 
   /// The line for the reason takes the keyboard once it is there, and gives it back before it goes: without a field to
   /// write in the keyboard would leave.
@@ -160,7 +160,7 @@ struct ComposerWarningField: View {
 
   var body: some View {
     HStack(spacing: 6) {
-      Image(systemName: "exclamationmark.triangle").foregroundStyle(.secondary).accessibilityHidden(true)
+      Image(systemName: "eye.slash").foregroundStyle(.secondary).accessibilityHidden(true)
       TextField("Reason for the warning", text: $model.warning, prompt: Text("Reason (optional)"))
         .focused(focus, equals: .warning)
         .submitLabel(.next)

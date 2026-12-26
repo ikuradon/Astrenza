@@ -8316,16 +8316,6 @@
         }
       }
     },
-    "The text or a description contains a private key. It was not posted." : {
-      "localizations" : {
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "本文か画像の説明に秘密鍵が含まれているため、投稿していません。"
-          }
-        }
-      }
-    },
     "The timeline could not read this device's store." : {
       "localizations" : {
         "ja" : {
@@ -11522,7 +11512,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "本文と画像は削除されます。ほかの投稿は残ります。"
+            "value" : "この投稿の本文と画像を削除します。ほかの投稿は残ります。"
           }
         }
       }
@@ -11652,7 +11642,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@の引用"
+            "value" : "%@の投稿を引用"
           }
         }
       }
@@ -11718,7 +11708,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "本文なし"
+            "value" : "まだ何も書いていません"
           }
         }
       }
@@ -11758,7 +11748,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "署名アプリに%lld回依頼します（投稿と画像ごとに1回）。"
+            "value" : "署名アプリに%lld回依頼します（投稿1件につき1回、画像1枚につき1回）。"
           }
         }
       }
@@ -11894,7 +11884,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "スレッドのうち%lld件を投稿しました。残りは下書きに残っています。"
+            "value" : "スレッドのうち%lld件を投稿しました。残りは下書きのままです。"
           }
         }
       }

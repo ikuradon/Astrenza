@@ -145,7 +145,10 @@ enum WriteProblem: Error, Hashable {
     switch refusal {
     case .empty: String(localized: "There is no text to post.")
     case .containsPrivateKey:
-      String(localized: "The text or a description contains a private key. It was not posted.")
+      String(
+        localized: """
+          The text, the reason for the warning or a description contains a private key. It was not posted.
+          """)
     case .tooLong: String(localized: "The text is too long to post.")
     case .unsupportedKind: String(localized: "This kind of post cannot be answered yet.")
     case .protected: String(localized: "Its author does not allow this post to be reposted.")

@@ -750,8 +750,8 @@ The first thing after the first release. An account opened with an npub stays re
   suggests none. Settings show it under "Upload server" and change the one named here.
 - When a picture or the post does not go out, the composer stays open with everything in it and says why. Post again
   uploads only what is not on the server yet.
-- The pictures of a draft stay on this device, out of its backups, until the post is out, the draft is emptied or the
-  account is removed.
+- The pictures of a draft stay on this device, out of its backups, until the draft is posted or deleted, or the
+  account is removed. Emptying the text does not take them away.
 
 **Chosen here:**
 
@@ -1338,9 +1338,9 @@ page from its own site, and it suggests none.
   file that the next posts fill is named when it is a megabyte or more.
 - "Other" counts the small files of an account too: the pictures of all its drafts, also of those that were put aside, and
   what is remembered of link pages, picture sizes, addresses and of when each profile was last asked for. The pictures of
-  a draft go when it is posted or deleted, never with "Delete pictures", a limit or "Free up space". The planets and
-  landscapes the app draws itself are in memory only, so they take no room here, and "Delete pictures" does not concern
-  them.
+  a draft go when it is posted or deleted, or the account is removed, never with "Delete pictures", a limit or "Free up
+  space". The planets and landscapes the app draws itself are in memory only, so they take no room here, and "Delete
+  pictures" does not concern them.
 - What a draft answers or quotes stays also when the draft could not be saved, as long as the app has its text.
 - The people, hashtags and emoji the composer suggests are looked up in what is stored anyway, so they take no room but
   that of their pictures.
