@@ -5,7 +5,8 @@ import SwiftUI
 import TimelineSources
 
 /// A link card's picture at the card's width and `aspect` (hundredths; lower where pictures are chosen smaller), cropped
-/// into that box, and until it is there its blurhash. While it waits for a tap, a button over it loads it (R7), an overlay, so the box keeps its size.
+/// into that box, and until it is there its blurhash. While it waits for a tap, a button over it loads it (R7), an
+/// overlay, so the box keeps its size.
 struct HomeLinkPicture: View {
   let url: String
   let aspect: Int

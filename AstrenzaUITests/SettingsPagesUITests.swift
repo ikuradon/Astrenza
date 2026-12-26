@@ -60,9 +60,32 @@ final class SettingsPagesUITests: XCTestCase {
     XCTAssertTrue((picture.value as? String ?? "").contains(title), "\(title) is not shown")
   }
 
+  /// The account's lists are on the page of its timelines too, and back leads through the pages above.
   @MainActor
-  private func launch(_ app: XCUIApplication) {
-    app.launchArguments += ["-AstrenzaAccountFixture", "account-two"]
+  func testTheListsOpenFromTheTimelines() {
+    let app = XCUIApplication.inEnglish()
+    launch(app, "account-writer")
+    app.openSettings("timelines")
+    attach(app, "settings-timelines-of-a-writer")
+    let lists = app.buttons["timelines.lists"]
+    lists.tap()
+    let list = app.buttons.matching(identifier: "lists.list").matching(NSPredicate(format: "label CONTAINS 'Walkers'"))
+      .firstMatch
+    XCTAssertTrue(list.waitForExistence(timeout: 5))
+    attach(app, "settings-lists")
+    list.tap()
+    let person = app.descendants(matching: .any)["list.person"].firstMatch
+    XCTAssertTrue(person.waitForExistence(timeout: 5))
+    app.navigationBars.buttons.firstMatch.tap()
+    XCTAssertTrue(person.waitForNonExistence(timeout: 5))
+    app.navigationBars.buttons.firstMatch.tap()
+    XCTAssertTrue(lists.waitForExistence(timeout: 5))
+    app.closeSettings()
+  }
+
+  @MainActor
+  private func launch(_ app: XCUIApplication, _ fixture: String = "account-two") {
+    app.launchArguments += ["-AstrenzaAccountFixture", fixture]
     app.launch()
     XCTAssertTrue(app.buttons["home.accounts"].waitForExistence(timeout: 10))
   }

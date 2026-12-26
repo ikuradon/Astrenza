@@ -26,30 +26,6 @@ final class ChoicesUITests: XCTestCase {
     app.cells.containing(NSPredicate(format: "label CONTAINS %@", text)).firstMatch
   }
 
-  /// Picks an entry of a picker on the settings' page that is open.
-  @MainActor
-  private func pick(_ entry: String, of picker: String, in app: XCUIApplication) {
-    let button = app.buttons[picker]
-    for _ in 0..<4 where !button.isHittable { app.swipeUp(velocity: .slow) }
-    button.tap()
-    // The menu's, not a button with that name under a post behind the settings.
-    let format = "label == %@ AND NOT identifier BEGINSWITH 'row.'"
-    let choice = app.buttons.matching(NSPredicate(format: format, entry)).firstMatch
-    XCTAssertTrue(choice.waitForExistence(timeout: 5), entry)
-    choice.tap()
-    XCTAssertTrue(choice.waitForNonExistence(timeout: 5), entry)
-  }
-
-  @MainActor
-  private func turn(_ name: String, in app: XCUIApplication) {
-    let toggle = app.switches[name].firstMatch
-    XCTAssertTrue(toggle.waitForExistence(timeout: 5), name)
-    for _ in 0..<4 where !toggle.isHittable { app.swipeUp(velocity: .slow) }
-    let before = toggle.value as? String
-    toggle.switches.firstMatch.tap()
-    XCTAssertNotEqual(toggle.value as? String, before, name)
-  }
-
   /// The posts on the page show each choice at once, those of Home take it over under the sheet, and the one that was
   /// being read stands where it stood.
   @MainActor
@@ -71,8 +47,8 @@ final class ChoicesUITests: XCTestCase {
 
     app.openSettings("display")
     attach(app, "display")
-    pick("Compact", of: "settings.density", in: app)
-    pick("Small", of: "settings.pictureSize", in: app)
+    app.pick("Compact", of: "settings.density")
+    app.pick("Small", of: "settings.pictureSize")
     attach(app, "display-compact")
     app.closeSettings()
     XCTAssertLessThan(read.frame.height, before.height - 5)
@@ -80,17 +56,17 @@ final class ChoicesUITests: XCTestCase {
     attach(app, "display-compact-home")
 
     app.openSettings("display")
-    turn("settings.followsTextSize", in: app)
+    app.turn("settings.followsTextSize")
     let slider = app.sliders["settings.textSize"]
     XCTAssertTrue(slider.waitForExistence(timeout: 5))
     slider.adjust(toNormalizedSliderPosition: 0.7)
-    pick("Roomy", of: "settings.density", in: app)
+    app.pick("Roomy", of: "settings.density")
     // Back to the top, with a finger below the posts, which stay.
     let page = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.6))
     for _ in 0..<2 {
       page.press(forDuration: 0.05, thenDragTo: page.withOffset(CGVector(dx: 0, dy: 300)))
     }
-    pick("Dark", of: "settings.appearance", in: app)
+    app.pick("Dark", of: "settings.appearance")
     Thread.sleep(forTimeInterval: 1)
     attach(app, "display-roomy-large-dark")
     app.closeSettings()
@@ -100,9 +76,13 @@ final class ChoicesUITests: XCTestCase {
 
     // As iOS has it again.
     app.openSettings("display")
-    turn("settings.followsTextSize", in: app)
+    app.turn("settings.followsTextSize")
     XCTAssertTrue(slider.waitForNonExistence(timeout: 5))
-    pick("Normal", of: "settings.density", in: app)
+    app.pick("Light", of: "settings.appearance")
+    app.closeSettings()
+    attach(app, "display-roomy-home")
+    app.openSettings("display")
+    app.pick("Normal", of: "settings.density")
     app.closeSettings()
     XCTAssertEqual(read.frame.height, before.height, accuracy: 1)
     XCTAssertEqual(read.frame.minY, before.minY, accuracy: 1)
@@ -114,10 +94,10 @@ final class ChoicesUITests: XCTestCase {
     let note = "Synthetic note 39"
     let app = launch("account-writer", first: note)
     app.openSettings("gestures")
-    pick("React", of: "settings.swipe.shortRight", in: app)
-    pick("Nothing", of: "settings.swipe.shortLeft", in: app)
-    pick("Same as short", of: "settings.swipe.longLeft", in: app)
-    turn("settings.haptics", in: app)
+    app.pick("React", of: "settings.swipe.shortRight")
+    app.pick("Nothing", of: "settings.swipe.shortLeft")
+    app.pick("Same as short", of: "settings.swipe.longLeft")
+    app.turn("settings.haptics")
     attach(app, "gestures")
     app.closeSettings()
     let post = row(app, note)
@@ -148,7 +128,7 @@ final class ChoicesUITests: XCTestCase {
     XCTAssertFalse(entry.exists)
     app.closeMenu(with: "Copy text")
     app.openSettings("advanced")
-    turn("settings.developerMode", in: app)
+    app.turn("settings.developerMode")
     attach(app, "developer-mode")
     app.closeSettings()
 
@@ -187,7 +167,7 @@ final class ChoicesUITests: XCTestCase {
     japanese.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryXXXL"]
     let app = launch("account-writer-messages", first: note, as: japanese)
     app.openSettings("advanced")
-    turn("settings.developerMode", in: app)
+    app.turn("settings.developerMode")
     app.closeSettings()
     openAMessage(app, tab: "メッセージ")
     app.buttons["イベントを表示"].tap()

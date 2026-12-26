@@ -11,9 +11,10 @@ struct AppPreferencesTests {
     let store = MemoryPreferences()
     store.set(["profile", "home", "mentions", "messages", "search"], forKey: "tabOrder")
     store.set(true, forKey: "absoluteTimes")
+    store.set(true, forKey: "remindsOfDescriptions")
     let preferences = AppPreferences(store: store)
     #expect(preferences.tabs == [.profile, .home, .mentions, .messages, .search])
-    #expect(preferences.absoluteTimes)
+    #expect(preferences.absoluteTimes && preferences.remindsOfDescriptions)
   }
 
   /// Before anything is chosen the app looks and acts as it did before there was a choice.
@@ -22,6 +23,7 @@ struct AppPreferencesTests {
     #expect(preferences.appearance == .system && preferences.textSize == nil && preferences.rows == RowLook())
     #expect(preferences.haptics && !preferences.developerMode && !preferences.linksOpenTheirApps)
     #expect(preferences.linkPlace == .app && preferences.swipes == SwipeChoices())
+    #expect(!preferences.remindsOfDescriptions)
   }
 
   @Test func everyChoiceIsKept() throws {
@@ -29,6 +31,7 @@ struct AppPreferencesTests {
     defer { files.cleanUp() }
     let chosen = AppPreferences(store: try files.backend().preferences)
     chosen.absoluteTimes = true
+    chosen.remindsOfDescriptions = true
     chosen.appearance = .dark
     chosen.textSize = .accessibility2
     chosen.rows = RowLook(density: .compact, pictures: .medium)
@@ -42,7 +45,7 @@ struct AppPreferencesTests {
     #expect(next.absoluteTimes && next.appearance == .dark && next.textSize == .accessibility2)
     #expect(next.rows == chosen.rows && next.swipes == chosen.swipes)
     #expect(next.linkPlace == .browser && next.linksOpenTheirApps)
-    #expect(!next.haptics && next.developerMode)
+    #expect(!next.haptics && next.developerMode && next.remindsOfDescriptions)
     // The size follows iOS again.
     next.textSize = nil
     #expect(AppPreferences(store: try files.backend().preferences).textSize == nil)

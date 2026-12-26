@@ -19,8 +19,7 @@ extension XCUIApplication {
     guard let page else { return }
     let first = [
       "unsent", "account", "display", "links", "gestures", "tabs", "appIcon", "writing", "storage", "dataUse",
-      "advanced",
-      "about",
+      "advanced", "about",
     ]
     if !first.contains(page) {
       let above = ["diagnostics": "advanced", "licences": "about"][page] ?? "account"
@@ -44,6 +43,31 @@ extension XCUIApplication {
     let done = buttons["settings.done"]
     done.tap()
     XCTAssertTrue(done.waitForNonExistence(timeout: 5), file: file, line: line)
+  }
+
+  /// Picks an entry of a picker on the page that is open.
+  @MainActor
+  func pick(_ entry: String, of picker: String, file: StaticString = #filePath, line: UInt = #line) {
+    let button = buttons[picker]
+    for _ in 0..<4 where !button.isHittable { swipeUp(velocity: .slow) }
+    button.tap()
+    // The menu's, not a button with that name under a post behind the settings.
+    let format = "label == %@ AND NOT identifier BEGINSWITH 'row.'"
+    let choice = buttons.matching(NSPredicate(format: format, entry)).firstMatch
+    XCTAssertTrue(choice.waitForExistence(timeout: 5), entry, file: file, line: line)
+    choice.tap()
+    XCTAssertTrue(choice.waitForNonExistence(timeout: 5), entry, file: file, line: line)
+  }
+
+  /// Turns a switch on the page that is open.
+  @MainActor
+  func turn(_ name: String, file: StaticString = #filePath, line: UInt = #line) {
+    let toggle = switches[name].firstMatch
+    XCTAssertTrue(toggle.waitForExistence(timeout: 5), name, file: file, line: line)
+    for _ in 0..<4 where !toggle.isHittable { swipeUp(velocity: .slow) }
+    let before = toggle.value as? String
+    toggle.switches.firstMatch.tap()
+    XCTAssertNotEqual(toggle.value as? String, before, name, file: file, line: line)
   }
 
   /// Taps the row, scrolled to wholly below the bar, which would take the tap, and above the end of the screen. A list

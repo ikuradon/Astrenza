@@ -166,9 +166,10 @@ private struct HomeMediaBadge: View {
   }
 }
 
-/// The media frame: the part `scale` of the width it is offered, the key's height at that width (`HomeMediaGeometry.frameHeight`) whatever
-/// height it is offered and whatever its tiles draw; the tiles placed at `HomeMediaGeometry.tiles` inside it. Not an
-/// aspect ratio: a stacked pair's frame adds a gap of fixed points to its rows.
+/// The media frame: the part `scale` of the width it is offered, the key's height at that width
+/// (`HomeMediaGeometry.frameHeight`) whatever height it is offered and whatever its tiles draw; the tiles placed at
+/// `HomeMediaGeometry.tiles` inside it. Not an aspect ratio: a stacked pair's frame adds a gap of fixed points to its
+/// rows.
 private struct HomeMediaTileLayout: Layout {
   let layout: HomeMediaLayout
   let media: [HomeMedia]

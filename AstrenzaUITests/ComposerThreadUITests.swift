@@ -167,7 +167,7 @@ final class ComposerThreadUITests: XCTestCase {
     _ = compose(app)
     app.buttons["composer.cancel"].tap()
     app.openSettings("writing")
-    app.switches["settings.remindsOfDescriptions"].switches.firstMatch.tap()
+    app.turn("settings.remindsOfDescriptions")
     app.closeSettings()
     _ = openComposer(app)
     for count in 1...3 { addPicture(app, count: count) }
