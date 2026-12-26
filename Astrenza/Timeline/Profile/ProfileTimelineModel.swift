@@ -80,8 +80,6 @@ final class ProfileTimelineModel {
   enum Times {
     /// How long a stored header is held back for the newest profile, from the tap on. The screen slides in meanwhile.
     static let header = Duration.milliseconds(300)
-    /// When the planet says that something is on its way: before, it would only flash.
-    static let planet = Duration.milliseconds(600)
     /// How long what comes later takes to fade in, in seconds.
     static let fade = 0.2
   }

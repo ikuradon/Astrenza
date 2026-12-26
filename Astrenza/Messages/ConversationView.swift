@@ -86,7 +86,7 @@ struct ConversationView: View {
     }
     .onChange(of: model.jumps) { position.scrollTo(edge: .bottom) }
     .accessibilityIdentifier("conversation")
-    .overlay { if !model.isLoaded { LoadingPlanet() } }
+    .overlay { if !model.isLoaded { LatePlanet() } }
     .safeAreaInset(edge: .bottom, spacing: 0) { bottom }
     .navigationTitle(Text(verbatim: people.title(of: model.conversation)))
     .navigationBarTitleDisplayMode(.inline)

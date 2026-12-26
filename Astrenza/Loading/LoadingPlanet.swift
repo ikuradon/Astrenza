@@ -79,6 +79,24 @@ struct LoadingNote: View {
   }
 }
 
+/// The planet alone in the place of a whole list or conversation, once that takes long enough to be worth it: most come
+/// from the store before, and it would only flash.
+struct LatePlanet: View {
+  private static let delay = Duration.milliseconds(600)
+  @State private var isLate = false
+
+  var body: some View {
+    ZStack {
+      Color.clear
+      if isLate { LoadingPlanet() }
+    }
+    .task {
+      try? await Task.sleep(for: Self.delay)
+      isLate = !Task.isCancelled
+    }
+  }
+}
+
 /// A tilted ellipse of dots, half of it behind the planet, in points.
 private struct Orbit {
   /// From its middle to its side, and to its top.

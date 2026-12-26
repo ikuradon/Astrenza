@@ -23,7 +23,7 @@ struct HashtagView: View {
             }
           }
       } else {
-        LoadingPlanet()
+        LatePlanet()
       }
     }
     .composesOverList(problem: model.problem, identifier: "hashtag")

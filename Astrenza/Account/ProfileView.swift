@@ -85,22 +85,6 @@ struct ProfileView: View {
   }
 }
 
-/// The planet, once it is worth it: most profiles show before.
-private struct LatePlanet: View {
-  @State private var isLate = false
-
-  var body: some View {
-    ZStack {
-      Color.clear
-      if isLate { LoadingPlanet() }
-    }
-    .task {
-      try? await Task.sleep(for: ProfileTimelineModel.Times.planet)
-      isLate = !Task.isCancelled
-    }
-  }
-}
-
 /// The person's name, for VoiceOver and the way back to the screen: in the bar the avatar stands for them (`ProfileTop`).
 /// Apart from the screen, so that a change of the rows makes the title again and nothing else.
 private struct ProfileTitle: ViewModifier {
