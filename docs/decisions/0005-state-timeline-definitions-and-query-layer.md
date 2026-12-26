@@ -165,9 +165,9 @@ details, meets the requirements below, and records its rules in decision 0002:
   other kinds and to tag shapes (ids need no coverage: an event is stored or not). The query layer's tests keep a
   mutant for each forbidden claim (no EOSE, CLOSED, timeout, failed store write, evicted events, cut range, fewer
   events than the limit, a relay's `max_limit` below the request), and its review has coverage as a named focus.
-- **Search records nothing.** A NIP-50 request (section 4) records no filter shape and no coverage: `FilterShape` has
-  no `search` field, so a search recorded as its other fields would claim, for example, all of kind 1 as covered. A
-  mutant that records a search's shape must fail.
+- **The Search tab records nothing.** Its NIP-50 requests (section 4) record no filter shape and no coverage: each is
+  one page in the relay's own order, which covers no stretch of time. A mutant that records a search's shape must fail.
+  A timeline of a search records under a shape of its own (section 4).
 
 ### 3. A timeline is a definition
 
@@ -283,11 +283,40 @@ pill shows the exact number up to 999, then "999+".
 
 ### 4. Search is the one exception
 
-A NIP-50 search is not a definition: its order is the relay's ranking, which no `TimelineOrder` and no local predicate
-reproduces. A search screen holds only the ordered list of result ids, in its window, for as long as the screen
-lives, and its requests record no coverage (section 2). The events themselves go
-through the verified ingest into the store like every other event, and the rows are drawn from the store. The id
-list is never stored.
+The results of the Search tab are not a definition: their order is the relay's ranking, which no `TimelineOrder` and no
+local predicate reproduces. The screen holds only the ordered list of result ids, in its window, for as long as it
+lives, and its requests record no coverage (section 2). The events themselves go through the verified ingest into the
+store like every other event, and the rows are drawn from the store. The id list is never stored.
+
+**A search as a timeline.** Some relays that search answer newest first and go on sending what is new, and there a
+search pages, resumes and has gaps as any filter does. It is a definition, `newestFirst`, of the user's own timelines.
+One thing is missing: whether an event answers a search only the relay can tell, and `Filter.matches` stays false for
+one. So the store keeps which events a relay found for it.
+
+- **The key** is `TimelineSearch`, the account and the filter's shape with the words byte for byte, and the relay.
+  `search` holds the searches the user's timelines have, `search_found` the events noted for each: a reference to the
+  event, not a copy, and no order. A note is written in the transaction that stores the event, also when the event was
+  stored before by another way. This is what relays said, like `event_seen`; the timeline is read from `event` through
+  it.
+- **`FilterShape` has the words**, so coverage, gaps and resume of a search are its own. Neither does the filter without
+  the words imply it, nor the other way round, and coverage is by relay as always. It is claimed only while the search
+  is in `search`: what was not noted would be skipped for good otherwise.
+- **The notes go** with the event (clean-up by age, a deletion), and with the last timeline that has the search, its
+  coverage with them. That is decided from all the timelines the account keeps, at every change to them.
+- **The order is judged by the answers** (`SyncMachine.isNewestFirst`), since no NIP says how a relay sorts. An answer
+  that is not newest first claims nothing, and the relay is left out with the reason until the next pull, return or
+  start. Lifting degradations does not ask it again: that happens at each failed connection while the timeline's other
+  relays are down.
+- **CLOSED after EOSE is no refusal.** A relay may answer and end the request. The machine takes that for "sends no new
+  posts by itself" and asks again after a minute, doubled up to an hour. CLOSED before EOSE sets the relay aside with
+  its words, but for `rate-limited`, which passes. Neither teaches the relay's limits, which would hold for the other
+  requests too. The time since such a relay last answered is no gap, also while it is asked again: only an answer says
+  that something is missing. When it closes the connection as well, no stream is queued to bring that back before the
+  next look, and the close does not count towards degrading it.
+- **The words go nowhere else.** Such a timeline has the relays it names and no write relays of people, and no words go
+  to a relay before its NIP-11 document says that it searches or turned out unreadable. A try without a network path does
+  not count, and each start of the timeline tries again. A document read later that names no searches ends it: the relay
+  is left out, and its notes and coverage for the search go, since it may have sent whatever it has.
 
 ### 5. Derived per-event attributes
 
@@ -553,13 +582,14 @@ The owner chose the recommended answer to each question; the alternatives are ke
 - A stored projection or precomputed timeline for restore or speed.
 - A source, materializer or fetch path per timeline type.
 - Mute verdicts written to the store, or mutes that delete or rewrite events.
-- A stored search result list.
+- A stored search result list. What relays found for a timeline of a search is noted by event, without an order
+  (section 4).
 - A full-text index as truth (a full-text index, if added, is a derivation of `event`).
 
 ## Consequences
 
 - The query layer is built first with the profile's posts as its user, the by-id reads of quotes and repost targets
   beside it on its sessions, and section 3's definition at least for Home and profiles.
-- Threads, hashtags, mutes and other timelines are definitions on that layer, not new paths; search uses the same
-  fetch and store and holds only its result ids (section 4).
+- Threads, hashtags, mutes and other timelines are definitions on that layer, not new paths; the Search tab uses the
+  same fetch and store and holds only its result ids (section 4).
 - Every new state proposal names which of the two places it lives in, or which derivation or network cache it is.

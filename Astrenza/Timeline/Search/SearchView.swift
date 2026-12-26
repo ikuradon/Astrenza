@@ -9,6 +9,9 @@ import TimelineSources
 /// either, which can lay out one tall post among short rows without end (docs/pitfalls.md).
 struct SearchView: View {
   @Bindable var model: SearchModel
+  let timelines: TimelinesModel
+  /// The search a timeline is being made of.
+  @State private var kept: KeptSearch?
   @Environment(\.timelineOpenAuthor) private var openAuthor
 
   private var source: SearchSource { model.source }
@@ -37,6 +40,7 @@ struct SearchView: View {
     .onAppear { model.appeared() }
     .onDisappear { model.disappeared() }
     .listedPostActions(source)
+    .keepsSearch($kept, timelines: timelines)
     .navigationTitle("Search")
     .navigationBarTitleDisplayMode(.inline)
   }
@@ -61,7 +65,7 @@ struct SearchView: View {
     case .words:
       people
       storedPosts
-      SearchRelaySection(model: model)
+      SearchRelaySection(model: model, timelines: timelines) { kept = KeptSearch($0, before: timelines.listed) }
       posts(source.found)
     }
   }

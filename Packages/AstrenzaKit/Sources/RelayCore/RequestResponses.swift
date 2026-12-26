@@ -28,7 +28,7 @@ extension RequestMachine {
       commands.append(.diagnostic(.eventOutsideFilter(subscriptionID: id, event.id)))
       return
     }
-    if let limit = subscription.searchLimit {
+    if let limit = subscription.searchLimit, !subscription.eoseReceived {
       // Past its limit nothing counts, not as progress either.
       guard subscription.taken < limit else { return }
       subscriptions[id]?.taken += 1
@@ -127,13 +127,15 @@ extension RequestMachine {
   }
 
   /// A CLOSED that is not AUTH or rate: a concurrency refusal sends the chunk again (until it has been refused too
-  /// often), any other ends it.
+  /// often), any other ends it. A search the relay had served is not refused, whatever it says: it gave what it has and
+  /// sends no new posts by itself, for now or at all. Whoever asked decides when to ask again.
   private mutating func closedOtherwise(
     _ subscription: Subscription, reason: RelayReason, activeBefore: Int, now: Instant,
     _ commands: inout [RequestCommand]
   ) {
     let id = subscription.id
-    guard RefusalText.isTooManySubscriptions(reason.raw) else {
+    let wasServed = subscription.isSearch && subscription.eoseReceived
+    guard !wasServed, RefusalText.isTooManySubscriptions(reason.raw) else {
       commands.append(.diagnostic(.closed(subscriptionID: id, reason)))
       learnRefusal(of: subscription, reason: reason, now: now, &commands)
       end(id, .closed(reason), &commands)

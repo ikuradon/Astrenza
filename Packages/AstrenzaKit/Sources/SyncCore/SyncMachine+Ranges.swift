@@ -29,6 +29,12 @@ extension SyncMachine {
     queueResume(order.filter { !resuming.contains($0) }, &output)
   }
 
+  /// A resume runs: relays page their newest pages, or wait for the resume budget while the path is up and the app is
+  /// in the foreground (pull-to-refresh spins while it does). Held paging (no path, the background) is not running.
+  public var isResuming: Bool {
+    ranges.values.contains { $0.purpose == .resume } || (!resumeQueue.isEmpty && pathAvailable && foreground)
+  }
+
   /// Queues relays for a resume and starts as many as the resume budget allows.
   mutating func queueResume(_ relays: [RelayURL], _ output: inout [SyncCommand]) {
     for relay in relays where !resumeQueue.contains(relay) { resumeQueue.append(relay) }
@@ -320,9 +326,11 @@ extension SyncMachine {
   private mutating func record(
     _ interval: CoverageInterval, of range: SyncRange, _ output: inout [SyncCommand]
   ) -> CoverageInterval? {
-    recorder.recordPaged(
+    let kept = recorder.recordPaged(
       interval, sent: range.pager.filter.shape, unstoredNewest: range.unstoredNewest, unstored: range.unstored,
       &output)
+    if let kept { searchAnswered(range, until: kept.until) }
+    return kept
   }
 
   /// A range that stopped with part of it fetched (out of pages, out of time, or at a second too busy to page): the top

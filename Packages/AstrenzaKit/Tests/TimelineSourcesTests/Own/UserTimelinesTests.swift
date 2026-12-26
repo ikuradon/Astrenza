@@ -95,6 +95,9 @@ struct UserTimelinesTests {
       .hashtags(["cats", "dogs"]), .list(Self.list, hints: [relay]), .list(Self.list),
       .filter(try #require(PostFilter(relays: [relay]))), .filter(try #require(PostFilter(posts: tagged))),
       .hashtag("cats"),
+      .filter(
+        try #require(PostFilter(relays: [relay], posts: Filter(kinds: [1], search: #"cats "two words" -dogs lang:en"#)))
+      ),
     ]
     var timelines = UserTimelines()
     for subject in subjects { timelines.add(UserTimeline(.own(subject, HomeCondition(.media)))) }

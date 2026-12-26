@@ -13,6 +13,7 @@ extension SyncMachine {
     case .streamServed(let relay, let id, let hints):
       heardFrom(relay)
       served(relay, id, hints: hints)
+      searchStreamServed(relay, id, &output)
     case .streamInterrupted(let relay, let id, let reason):
       // A CLOSED or a NOTICE came from the relay; a connection that went away says nothing.
       if reason != nil { heardFrom(relay) }

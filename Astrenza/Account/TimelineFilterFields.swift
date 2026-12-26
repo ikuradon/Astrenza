@@ -25,6 +25,7 @@ struct TimelineFilterFields: View {
       textFooter
     }
     if !draft.isText {
+      TimelineSearchSection(timelines: timelines, draft: $draft)
       people
       Section("Hashtags") {
         TimelineFormField(
@@ -60,7 +61,8 @@ struct TimelineFilterFields: View {
     } header: {
       Text("Relays")
     } footer: {
-      if timelines.readsOwnRelaysOnly() {
+      // The words go to the relays named, and to those only: that is a wish of its own.
+      if timelines.readsOwnRelaysOnly(), !draft.isSearch {
         Text(
           """
           Up to \(PostFilter.relayLimit). “My relays only” is chosen in Settings, under Reading and data: a relay \
@@ -129,6 +131,7 @@ struct TimelineFilterFields: View {
         .autocorrectionDisabled()
         .accessibilityIdentifier("timelines.filter.text")
       }
+      SearchDestinationNote(timelines: timelines, draft: draft)
       ForEach(draft.leftOut, id: \.self) { part in
         Label(part.message, systemImage: "info.circle")
           .font(.footnote)

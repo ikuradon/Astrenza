@@ -29,18 +29,21 @@ struct TimelineForm: View {
   @State private var problem: String?
   @Environment(\.dismiss) private var dismiss
 
-  /// `origin`: what a new one shows at first.
-  init(timelines: TimelinesModel, changing timeline: UserTimeline? = nil, from origin: TimelineOrigin = .home) {
+  /// `origin`: what a new one shows at first; `search`: one kept from the Search tab.
+  init(
+    timelines: TimelinesModel, changing timeline: UserTimeline? = nil, from origin: TimelineOrigin = .home,
+    keeping search: FilterDraft? = nil
+  ) {
     (self.timelines, self.timeline) = (timelines, timeline)
     let condition = timeline?.condition ?? HomeCondition()
-    _origin = State(initialValue: timeline.map { TimelineOrigin($0.subject) } ?? origin)
+    _origin = State(initialValue: timeline.map { TimelineOrigin($0.subject) } ?? (search == nil ? origin : .filter))
     _sort = State(initialValue: condition.sort)
     _words = State(initialValue: condition.words?.text ?? "")
     _without = State(initialValue: condition.without?.text ?? "")
     _languages = State(initialValue: condition.languages)
     _hashtags = State(initialValue: timeline?.hashtags.map { "#\($0)" }.joined(separator: " ") ?? "")
     let filter: PostFilter? = if case .filter(let filter) = timeline?.subject { filter } else { nil }
-    _filter = State(initialValue: FilterDraft(account: timelines.account, filter))
+    _filter = State(initialValue: search ?? FilterDraft(account: timelines.account, filter))
   }
 
   var body: some View {
@@ -95,6 +98,7 @@ struct TimelineForm: View {
           .accessibilityIdentifier("timelines.save")
       }
     }
+    .onAppear(perform: timelines.readSearchList)
     // Not on the rows of the lists: they come and go with the question, which would end with them.
     .task(id: origin) { if origin == .list, timeline == nil { await timelines.lists?.open() } }
     // Also when the languages open over it.
@@ -197,7 +201,8 @@ struct TimelineForm: View {
     case .home, .person: timeline?.subject
     case .hashtag: HashtagEntry.hashtags(in: hashtags).map(TimelineSubject.hashtags)
     case .list: timeline?.subject ?? list
-    case .filter: filter.filter.map(TimelineSubject.filter)
+    // A search that names no relay is kept with those it goes to now, which the form says.
+    case .filter: filter.naming(timelines.searchRelays?.relays ?? []).filter.map(TimelineSubject.filter)
     }
   }
 
@@ -219,7 +224,7 @@ struct TimelineForm: View {
 
   private func save() {
     // A key typed last may still be in its field.
-    let typed = [person.text, words, without, hashtags, filter.fields.hashtags]
+    let typed = [person.text, words, without, hashtags, filter.fields.hashtags, filter.fields.search]
     guard isComplete, !person.isLooking, !typed.contains(where: SearchTerm.refusesToKeep),
       filter.text.map(FilterDraft.refusesToKeep) != true
     else { return }

@@ -104,6 +104,8 @@ public struct SyncMachine: Hashable, Sendable {
   public internal(set) var listedUnreachable: Set<PublicKey> = []
   /// How gap fills stopped (UX-3).
   public internal(set) var gapStops = GapStopLog()
+  /// How the relays answer a search (`SyncConfig.isSearch`).
+  public internal(set) var search = SearchAnswers()
   /// The end of the home timeline's slices: back-offs, asked slices, the running slice and results.
   public internal(set) var endSlices = EndSlices()
   /// Gap fills asked for (`SyncInput.fillGap`): the number of the last one.
@@ -156,12 +158,6 @@ public struct SyncMachine: Hashable, Sendable {
   /// Paging may run: the path is up, the app is in the foreground and retention is not waiting or running.
   public var canPage: Bool { pathAvailable && foreground && retention == .idle }
 
-  /// A resume runs: relays page their newest pages, or wait for the resume budget while the path is up and the app is
-  /// in the foreground (pull-to-refresh spins while it does). Held paging (no path, the background) is not running.
-  public var isResuming: Bool {
-    ranges.values.contains { $0.purpose == .resume } || (!resumeQueue.isEmpty && pathAvailable && foreground)
-  }
-
   /// `unixTime` is the wall time (Unix seconds) at `now`: ranges end there and live streams start from it.
   public mutating func handle(_ input: SyncInput, now: Instant, unixTime: Int64) -> [SyncCommand] {
     self.now = now
@@ -183,6 +179,7 @@ public struct SyncMachine: Hashable, Sendable {
     case .replan: batchedReplan(&output)
     case .degraded(let relay): cooldownEnded(relay, &output)
     case .query(let id): queryTimeLimit(id, &output)
+    case .search(let relay): lookAtSearch(relay, &output)
     }
   }
 
@@ -194,7 +191,7 @@ public struct SyncMachine: Hashable, Sendable {
     case .background: lifecycle(foreground: false, &output)
     case .foreground: lifecycle(foreground: true, &output)
     case .resume:
-      liftDegradations(&output)
+      everyoneAgain(&output)
       resumeAll(&output)
     case .fillGap(let request): fillGap(request, &output)
     case .loadOlder, .endSliceTaken: endSliceInput(input)
@@ -256,7 +253,7 @@ public struct SyncMachine: Hashable, Sendable {
     queueResume(OutboxPlanner.burstOrder(newPlan, budget: config.budget.resume).filter(changed.contains), &output)
   }
 
-  private mutating func routeCannotServe(_ relay: RelayURL, reason: String, _ output: inout [SyncCommand]) {
+  mutating func routeCannotServe(_ relay: RelayURL, reason: String, _ output: inout [SyncCommand]) {
     guard cannotServe[relay] == nil else { return }
     cannotServe[relay] = reason
     output.append(.report(.routeCannotServe(relay, reason: reason)))
@@ -306,7 +303,7 @@ public struct SyncMachine: Hashable, Sendable {
       relays[relay]?.liveWanted = true
     }
     if wasOpen, !isOpen { connectionLeft(relay, &output) }
-    if status.link == .waiting, relays[relay]?.live == nil, pathAvailable, foreground {
+    if status.link == .waiting, relays[relay]?.live == nil, pathAvailable, foreground, !waitsForNextLook(relay) {
       // An outbox relay is lazy: its session reconnects only while something is queued there. A stream queued while
       // it waits keeps that demand; the resume when it opens replaces it with a new `since`.
       submitLive(relay, &output)
@@ -343,7 +340,7 @@ public struct SyncMachine: Hashable, Sendable {
     guard available != pathAvailable else { return }
     pathAvailable = available
     if available {
-      liftDegradations(&output)
+      everyoneAgain(&output)
       if foreground { resumeAll(&output) }
     } else {
       pauseAll(.networkPathDown, &output)
@@ -356,7 +353,7 @@ public struct SyncMachine: Hashable, Sendable {
     if foreground {
       // The start is the first return: one before it would move the start's floor up to it.
       if account != nil { armBackfill() }
-      liftDegradations(&output)
+      everyoneAgain(&output)
       if pathAvailable { resumeAll(&output) }
     } else {
       pauseAll(.background, &output)
@@ -384,7 +381,9 @@ extension SyncMachine {
     case .relayStatus(let relay, let status): statusChanged(relay, status, &output)
     case .events(let relay, let id, let events, let unstored): received(relay, id, events, unstored: unstored, &output)
     case .finished(let relay, let id, let outcome): finished(relay, id, outcome, &output)
-    case .routeCannotServe(let relay, let reason): routeCannotServe(relay, reason: reason, &output)
+    case .routeCannotServe(let relay, let reason):
+      forgetAnswer(of: relay)
+      routeCannotServe(relay, reason: reason, &output)
     case .routeUsable(let relay): routeUsable(relay, &output)
     case .timer(let timer): fired(timer, &output)
     case .mobileData(let on): mobileDataChanged(on, &output)

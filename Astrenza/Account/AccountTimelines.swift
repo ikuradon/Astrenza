@@ -2,6 +2,7 @@ import Foundation
 import HomeTimeline
 import NostrKit
 import Observation
+import RelayCore
 import Store
 import StoreCore
 import Sync
@@ -17,6 +18,8 @@ protocol UserTimelineStore: Sendable {
   func deletePlace(_ place: String, of account: PublicKey) throws
   /// Forgets whom this person follows, or whom a list names: no timeline shows those any more.
   func forgetPeople(of subject: TimelineSubject, for account: PublicKey) throws
+  /// Forgets what was found for every other search of the account.
+  func keepSearches(_ kept: [TimelineSearch: Set<RelayURL>], of account: PublicKey) throws
 }
 
 extension GRDBStore: UserTimelineStore {
@@ -41,6 +44,10 @@ extension GRDBStore: UserTimelineStore {
   func forgetPeople(of subject: TimelineSubject, for account: PublicKey) throws {
     try deleteDiscovery(of: subject, account: account)
   }
+
+  func keepSearches(_ kept: [TimelineSearch: Set<RelayURL>], of account: PublicKey) throws {
+    try dropSearches(of: account, besides: kept)
+  }
 }
 
 /// The timelines of the account shown (docs/spec.md, "Timelines"): the menu in Home's title lists them, and "Edit
@@ -53,6 +60,10 @@ final class TimelinesModel {
   /// The names of the people a timeline is named after, as their stored profiles have them, and the lists shown.
   private(set) var names: [PublicKey: String] = [:]
   private(set) var shownLists: [EventCoordinate: PeopleList] = [:]
+  /// The account's search list (kind 10007), once a form asked for it.
+  private var searchList: Event?
+  /// The lines of notices put away on this run of the app, by timeline.
+  private var putAway: [UserTimeline.ID: Set<String>] = [:]
   /// The last change could not be saved, so nothing changed; an alert says it once.
   var couldNotSave = false
   /// One was added away from Home: an alert says where it is, and shows it.
@@ -69,6 +80,7 @@ final class TimelinesModel {
   @ObservationIgnored private let events: (any EventStore)?
   /// "My relays only" is on, which holds for every timeline.
   @ObservationIgnored let readsOwnRelaysOnly: @MainActor () -> Bool
+  @ObservationIgnored private let knownSearchRelays: @MainActor (Event?) -> SearchRelays?
   /// Whom a NIP-05 address names, asked from its domain.
   @ObservationIgnored let lookUp: @MainActor (String) async throws(AccountEntry.Failure) -> PublicKey
   /// `nil` when they could not be read: a change would be saved over them.
@@ -80,12 +92,13 @@ final class TimelinesModel {
   init(
     account: PublicKey, store: (any UserTimelineStore)?, events: (any EventStore)? = nil,
     lists: PeopleListsModel? = nil, readsOwnRelaysOnly: @escaping @MainActor () -> Bool = { false },
+    searchRelays: @escaping @MainActor (Event?) -> SearchRelays? = { _ in nil },
     lookUp: @escaping @MainActor (String) async throws(AccountEntry.Failure) -> PublicKey = {
       _ throws(AccountEntry.Failure) in throw .unrecognised
     }
   ) {
     (self.account, self.store, self.events, self.lists) = (account, store, events, lists)
-    (self.readsOwnRelaysOnly, self.lookUp) = (readsOwnRelaysOnly, lookUp)
+    (self.readsOwnRelaysOnly, knownSearchRelays, self.lookUp) = (readsOwnRelaysOnly, searchRelays, lookUp)
     guard let store, let stored = try? UserTimelines(stored: store.userTimelines(of: account)) else { return }
     timelines = stored
     (listed, shown) = (stored.listed, stored.shown)
@@ -115,6 +128,25 @@ final class TimelinesModel {
     let versions = try? events?.events(matching: Filter(authors: [address.pubkey], kinds: [address.kind]))
     shownLists[address] = versions?.compactMap(PeopleList.init(event:)).first { $0.address == address }
     if shownLists[address]?.title == nil { readName(of: address.pubkey) }
+  }
+
+  /// A form may ask where a search goes: to the relays the Search tab asks.
+  func readSearchList() {
+    let list = Filter(authors: [account], kinds: [RelayLists.searchListKind], limit: 1)
+    searchList = try? events?.events(matching: list).first
+  }
+
+  var searchRelays: SearchRelays? { knownSearchRelays(searchList) }
+
+  /// What there is to say of the timeline shown, until it is put away. Line by line: a relay that is asked again or away
+  /// for a moment has none, and with fewer lines there is nothing else to say.
+  func notice(_ notice: SearchTimelineNotice?) -> SearchTimelineNotice? {
+    guard let notice, let shown, !(putAway[shown.id] ?? []).isSuperset(of: notice.lines) else { return nil }
+    return notice
+  }
+
+  func putAway(_ notice: SearchTimelineNotice) {
+    if let shown { putAway[shown.id, default: []].formUnion(notice.lines) }
   }
 
   func show(_ id: UserTimeline.ID?) {
@@ -169,16 +201,29 @@ final class TimelinesModel {
     if !shown.isEmpty { delete(at: IndexSet(shown)) }
   }
 
+  /// What the timelines listed ask relays to search for, and which relays.
+  private var searches: [TimelineSearch: Set<RelayURL>] {
+    var searches: [TimelineSearch: Set<RelayURL>] = [:]
+    for case .filter(let filter)? in listed.map(\.subject) {
+      guard let search = TimelineSearch(filter.posts, of: account) else { continue }
+      searches[search, default: []].formUnion(filter.relays)
+    }
+    return searches
+  }
+
   private func save(deleting deleted: [UserTimeline] = [], _ change: (inout UserTimelines) -> Void) {
+    let searched = searches
     do {
       guard var new = timelines, let store else { throw CocoaError(.fileReadUnknown) }
       change(&new)
       try store.saveUserTimelines(new.storedForm(), of: account)
       timelines = new
       let placeSaved = changed?()
-      guard !deleted.isEmpty else { return }
+      let losesSearches = searched.contains { !$0.value.isSubset(of: searches[$0.key] ?? []) }
+      guard !deleted.isEmpty || losesSearches else { return }
       Task { [account] in
         await placeSaved?.value
+        if losesSearches { try? store.keepSearches(searches, of: account) }
         for timeline in deleted { try? store.deletePlace(timeline.place, of: account) }
         let stillShown = Set(listed.map(\.subject))
         for case let subject? in deleted.map(\.subject) where subject.owner != nil && !stillShown.contains(subject) {

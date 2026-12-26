@@ -23,17 +23,22 @@ public struct RelayURL: Hashable, Comparable, Sendable, CustomStringConvertible 
 /// Tag names and values compare by their UTF-8 bytes, as relays and `Filter.matches` compare them, not by Swift's
 /// canonical string equivalence (decision 0002, M2b-4 review): "café" precomposed and decomposed are two shapes, and
 /// tag values are sorted and deduplicated by their bytes.
+///
+/// The words of a search (NIP-50) are part of it, as they were typed: what a search brought says nothing of the same
+/// filter without them, nor of other words.
 public struct FilterShape: Hashable, Comparable, Sendable, CustomStringConvertible {
   public let ids: [EventID]?
   public let authors: [PublicKey]?
   public let kinds: [Int]?
   public let tagValues: [String: [String]]
+  public let search: String?
 
   public init(_ filter: Filter) {
     ids = filter.ids.map { Array(Set($0)).sorted() }
     authors = filter.authors.map { Array(Set($0)).sorted() }
     kinds = filter.kinds.map { Array(Set($0)).sorted() }
     tagValues = filter.tagValues.mapValues(Self.byBytes)
+    search = filter.search
   }
 
   /// Values sorted by their bytes, each byte sequence once.
@@ -51,6 +56,7 @@ public struct FilterShape: Hashable, Comparable, Sendable, CustomStringConvertib
 
   public static func == (lhs: FilterShape, rhs: FilterShape) -> Bool {
     lhs.ids == rhs.ids && lhs.authors == rhs.authors && lhs.kinds == rhs.kinds && lhs.tagBytes == rhs.tagBytes
+      && lhs.search.map { Array($0.utf8) } == rhs.search.map { Array($0.utf8) }
   }
 
   public func hash(into hasher: inout Hasher) {
@@ -58,11 +64,12 @@ public struct FilterShape: Hashable, Comparable, Sendable, CustomStringConvertib
     hasher.combine(authors)
     hasher.combine(kinds)
     hasher.combine(tagBytes)
+    hasher.combine(search.map { Array($0.utf8) })
   }
 
   /// The shape as a filter (no time window, no limit).
   public var filter: Filter {
-    Filter(ids: ids, authors: authors, kinds: kinds, tagValues: tagValues)
+    Filter(ids: ids, authors: authors, kinds: kinds, tagValues: tagValues, search: search)
   }
 
   /// A stable text form, used for ordering and in logs: the filter JSON.
@@ -85,7 +92,6 @@ extension Filter {
       until: until, limit: limit, search: search)
   }
 
-  /// The shape of the other fields: a search has none of its own, so nothing is remembered or claimed for one.
   public var shape: FilterShape { FilterShape(self) }
 }
 

@@ -74,6 +74,9 @@ struct SideSync {
   /// mobile data, where Home leaves enough.
   static let extraSockets = 6
 
+  /// How far back a search begins: a word is rarer than a relay's posts or somebody's follows.
+  static let searchWindow = EndSliceRequest.longest
+
   let number: Int
   let subject: TimelineSubject
   /// How far down its list went when it was last left; a clean-up raises it (`Sync.cleanUp`).
@@ -93,6 +96,8 @@ struct SideSync {
   var requests: [RequestID: RelayURL] = [:]
   /// The relays left to Home (`Sync.sideRoom`), and how many subscriptions the timeline needed there.
   var needs: [RelayURL: Int] = [:]
+  /// The relays of a search of which it is not known yet whether they search at all (NIP-11): no words go there before.
+  var asksInformation: Set<RelayURL> = []
   /// Its machine pages nothing: retention may run.
   var retentionReady = false
   var state = SyncState()
@@ -121,6 +126,10 @@ struct SideSync {
     config.mode = .outbox
     config.authorsAreRelays = true
     config.kinds = FilterMask(asked).kinds
+    if asked.search != nil {
+      config.isSearch = true
+      config.initialWindow = searchWindow
+    }
     return config
   }
 }
@@ -169,7 +178,9 @@ public final class TimelineSync: Sendable {
   public func loadOlder(
     through: Int64, span: Int64, tapped: Bool, below: TimelineCursor?
   ) async -> EndSliceResult {
-    await sync.loadOlder(EndSliceRequest(through: through, span: span, tapped: tapped), below: below, in: lane)
+    let longest = await sync.sideLongestSlice(number)
+    let request = EndSliceRequest(through: through, span: span, tapped: tapped, longest: longest)
+    return await sync.loadOlder(request, below: below, in: lane)
   }
 
   /// `Sync.setGapsOnScreen(_:)`.

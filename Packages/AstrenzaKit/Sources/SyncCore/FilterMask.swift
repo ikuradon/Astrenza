@@ -17,17 +17,31 @@ public enum LeftOutReason: Hashable, Sendable {
   case notOwn
   /// It did not take the account's AUTH, in its own words, which may be none.
   case refused(String)
+  /// Of a search: it does not say that it searches (NIP-50).
+  case doesNotSearch
+  /// Of a search: what it found did not come newest first, and nothing older can be asked for below that.
+  case sortsByFit
+  /// Of a search: it did not take it, in its own words, which may be none.
+  case searchRefused(String)
 
   /// What the machine is told of a relay without a subscription to spare.
   public static let noRoomWords = "no subscription left beside Home's"
+  /// And of one that does not search, whose answer is not newest first, or that refused the search.
+  public static let doesNotSearchWords = "the relay does not say that it searches"
+  static let sortsByFitWords = "the relay does not list what it finds newest first"
+  static let searchRefusedWords = "search refused: "
 
   /// The machine keeps why a relay cannot serve the account as words. The app's own become a case, which a screen says
   /// in the user's language; only a relay's are shown as they are.
   init(cannotServe words: String) {
     switch words {
-    case AuthMachine.withoutSigner: self = .noSigner
+    case AuthMachine.withoutSigner, AuthMachine.needsSigner: self = .noSigner
     case AuthMachine.declined, AuthMachine.notPermitted, AuthMachine.noLongerPermitted: self = .authNotAllowed
     case Self.noRoomWords: self = .noRoom
+    case Self.doesNotSearchWords: self = .doesNotSearch
+    case Self.sortsByFitWords: self = .sortsByFit
+    case _ where words.hasPrefix(Self.searchRefusedWords):
+      self = .searchRefused(String(words.dropFirst(Self.searchRefusedWords.count)))
     default: self = .refused(String(words.trimmingPrefix(AuthMachine.refusedByRelay)))
     }
   }
@@ -38,15 +52,15 @@ public enum LeftOutReason: Hashable, Sendable {
 /// read only once each relay sent it, since no relay stands in for another when anybody may have written. On the wire and
 /// in the store the made-up author is the filter; no name of one leaves this type but to the machine.
 public struct FilterMask: Hashable, Sendable {
-  /// What the relays are asked for.
-  private let wire: Filter
+  /// What the relays are asked for, and what the store keeps their coverage by.
+  public let wire: Filter
   private var names: [RelayURL: PublicKey] = [:]
 
-  /// `posts`: without times or a limit. The deletions by the same people come with them, unless a tag is asked for: a
-  /// deletion names none of those.
+  /// `posts`: without times or a limit. The deletions by the same people come with them, unless a tag or a search is
+  /// asked for: a deletion names none of those tags, and no words.
   public init(_ posts: Filter) {
     var wire = posts
-    if posts.tagValues.isEmpty { wire.kinds = ((posts.kinds ?? []) + [5]).sorted() }
+    if posts.tagValues.isEmpty, posts.search == nil { wire.kinds = ((posts.kinds ?? []) + [5]).sorted() }
     self.wire = wire
   }
 
@@ -69,13 +83,19 @@ public struct FilterMask: Hashable, Sendable {
     return name
   }
 
-  /// Those of `relays` the machine does not read or does not reach now, and why.
+  /// Those of `relays` the machine does not read or does not reach now, and why; also those a search asks again.
   public func leftOut(of relays: [RelayURL], by machine: SyncMachine) -> [RelayURL: LeftOutReason] {
     let read = Set(machine.plan.relays)
-    let left = Set(relays).filter { !read.contains($0) || !machine.isReached($0) }
+    let said = machine.search.saidBefore
+    let left = Set(relays).filter { !read.contains($0) || !machine.isReached($0) || said[$0] != nil }
     return Dictionary(
       uniqueKeysWithValues: left.map { relay in
-        if read.contains(relay) { return (relay, Self.notReached(machine.statuses[relay])) }
+        if read.contains(relay) {
+          let status = machine.statuses[relay]
+          let reaches = status.map { $0.failures == 0 || $0.link == .open } ?? true
+          let before = reaches ? said[relay].map(LeftOutReason.init(cannotServe:)) : nil
+          return (relay, before ?? Self.notReached(status))
+        }
         let reason = names[relay].flatMap { machine.plan.unrouted[$0] } ?? .outsideBudget
         return (relay, machine.cannotServe[relay].map(LeftOutReason.init(cannotServe:)) ?? .unrouted(reason))
       })
@@ -103,13 +123,14 @@ public struct FilterMask: Hashable, Sendable {
   // MARK: To the machine
 
   /// What a relay sent, by the relay's name: a write that failed cuts what the machine claims there. Posts that do
-  /// not fit, which other requests brought, are none of its business.
-  public func masked(_ input: SyncInput) -> SyncInput {
+  /// not fit, which other requests brought, are none of its business; of a search, none that another request brought
+  /// (`isOwn` false): whether they fit is known only from the relay.
+  public func masked(_ input: SyncInput, isOwn: Bool = true) -> SyncInput {
     switch input {
     case .events(let relay, let id, let events, let unstored):
-      guard let name = names[relay] else { return .events(relay, id, [], unstored: []) }
+      guard let name = names[relay], isOwn || wire.search == nil else { return .events(relay, id, [], unstored: []) }
       let filter = wire
-      let own = events.filter(filter.matches).map { $0.written(by: name) }
+      let own = events.filter(filter.admits).map { $0.written(by: name) }
       let ids = Set(own.map(\.id))
       return .events(relay, id, own, unstored: unstored.filter(ids.contains))
     case .coverageRecorded(let interval): return .coverageRecorded(masked(interval))

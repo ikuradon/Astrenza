@@ -57,6 +57,15 @@ struct ShapeCoverageTests {
     #expect(ShapeCoverage.implies(Self.shape(kinds: [1]), Self.shape(authors: [Self.bob], kinds: [1])))
   }
 
+  /// What a search found says nothing of the same filter without its words, of other words, nor the other way round.
+  @Test func theWordsOfASearchCoverOnlyThemselves() {
+    let words = { (text: String?) in Filter(kinds: [1], search: text).shape }
+    #expect(ShapeCoverage.implies(words("cats"), words("cats")))
+    #expect(!ShapeCoverage.implies(words("cats"), words(nil)) && !ShapeCoverage.implies(words(nil), words("cats")))
+    #expect(!ShapeCoverage.implies(words("cats"), words("cats ")) && words("cats") != words("Cats"))
+    #expect(!ShapeCoverage.implies(words("caf\u{e9}"), words("cafe\u{301}")), "compared byte by byte")
+  }
+
   /// Kinds: the query's kinds must be among the recorded ones; a query without kinds asks for every kind.
   @Test func theQuerysKindsMustBeAmongTheRecordedOnes() {
     let recorded = Self.shape(authors: [Self.alice], kinds: [1, 5, 6])

@@ -38,7 +38,7 @@ struct NotSentSection: View {
   }
 
   /// Text of somebody else's on one line, without the characters that would reorder what is around it.
-  static func line(_ text: String) -> String {
+  nonisolated static func line(_ text: String) -> String {
     RelayURL.displayForm(of: text.prefix(300).split(whereSeparator: \.isWhitespace).joined(separator: " "))
   }
 }

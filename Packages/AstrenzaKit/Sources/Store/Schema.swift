@@ -10,6 +10,7 @@ enum Schema {
     migrator.registerMigration("v3", migrate: v3)
     migrator.registerMigration("v4", migrate: v4)
     migrator.registerMigration("v5", migrate: v5)
+    migrator.registerMigration("v6", migrate: v6)
     return migrator
   }
 
@@ -17,7 +18,7 @@ enum Schema {
   static let tables = [
     "event", "event_tag", "event_seen", "deletion_target", "filter_shape", "coverage", "read_marker",
     "timeline_anchor", "learned_limit", "account_settings", "outbox", "message", "message_outgoing",
-    "delivery",
+    "delivery", "search", "search_found",
   ]
 
   /// Internal for the rollback test, which opens a v2 store with a migrator that knows only v1 (an older build).
@@ -179,6 +180,28 @@ enum Schema {
           relays BLOB NOT NULL
         );
         ALTER TABLE outbox ADD COLUMN broadcast INTEGER NOT NULL DEFAULT 0;
+        """)
+  }
+
+  /// v6 adds what relays found for the searches of the user's timelines (decision 0004: not a data migration). `search` has
+  /// a row for each relay a timeline asks, `shape` as in `coverage`; without the row nothing is noted or claimed for that
+  /// search. A row of `search_found` goes with its event and with its search.
+  private static func v6(_ db: Database) throws {
+    try db.execute(
+      sql: """
+        CREATE TABLE search (
+          id INTEGER PRIMARY KEY,
+          account TEXT NOT NULL,
+          relay TEXT NOT NULL,
+          shape TEXT NOT NULL,
+          UNIQUE (account, shape, relay)
+        );
+        CREATE TABLE search_found (
+          search_id INTEGER NOT NULL REFERENCES search(id) ON DELETE CASCADE,
+          event_seq INTEGER NOT NULL REFERENCES event(seq) ON DELETE CASCADE,
+          PRIMARY KEY (search_id, event_seq)
+        ) WITHOUT ROWID;
+        CREATE INDEX search_found_by_event ON search_found(event_seq);
         """)
   }
 

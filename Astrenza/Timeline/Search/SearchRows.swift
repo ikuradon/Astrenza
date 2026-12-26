@@ -142,6 +142,9 @@ struct SearchPersonRow: View {
 /// place to enter one.
 struct SearchRelaySection: View {
   @Bindable var model: SearchModel
+  let timelines: TimelinesModel
+  /// Opens the form of a timeline with the search in it.
+  let keep: (FilterDraft) -> Void
 
   var body: some View {
     SearchHeader("On relays")
@@ -175,24 +178,38 @@ struct SearchRelaySection: View {
           LocalizedStringResource(
             "search.askAgain", defaultValue: "Ask again", comment: "Sends the same search to the relays once more"))
       }
+      if let kept = model.kept { keepButton(kept) }
     }
   }
 
   private func askButton(_ title: LocalizedStringResource) -> some View {
-    Button {
-      model.askRelays()
-    } label: {
+    button(title, symbol: "antenna.radiowaves.left.and.right") { model.askRelays() }
+      .disabled(!model.isReady)
+      .accessibilityIdentifier("search.askRelays")
+  }
+
+  private func keepButton(_ search: FilterDraft) -> some View {
+    let isTimeline = search.filter.map { timelines.shows(.filter($0)) } ?? false
+    return button(
+      isTimeline ? "This is in timelines" : "Keep as a timeline", symbol: "rectangle.stack.badge.plus"
+    ) { keep(search) }
+    .disabled(isTimeline)
+    .accessibilityIdentifier("search.keep")
+  }
+
+  private func button(
+    _ title: LocalizedStringResource, symbol: String, action: @escaping () -> Void
+  ) -> some View {
+    Button(action: action) {
       // Not a `Label`: a list gives its symbol a column of its own, and a large text breaks inside a word beside it.
       HStack(spacing: 8) {
-        Image(systemName: "antenna.radiowaves.left.and.right").accessibilityHidden(true)
+        Image(systemName: symbol).accessibilityHidden(true)
         Text(title).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
       }
     }
     .buttonStyle(.bordered)
-    .disabled(!model.isReady)
     .padding(.horizontal, 16)
     .padding(.vertical, 6)
-    .accessibilityIdentifier("search.askRelays")
   }
 
   private static func hosts(_ relays: SearchRelays) -> String {

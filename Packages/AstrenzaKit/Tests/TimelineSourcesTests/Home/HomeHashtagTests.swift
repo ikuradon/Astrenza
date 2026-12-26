@@ -66,6 +66,37 @@ struct HomeHashtagTests {
     #expect(again.posts.map(\.createdAt) == [Self.newest, Self.newest - 10])
   }
 
+  /// Nobody here can tell what a search finds: a post with its words shows once a relay found it, stored before or
+  /// just come, unless the rest of the filter leaves it out. A condition is judged here on top.
+  @Test func aSearchShowsWhatARelayFoundForIt() async throws {
+    let relay = RelayURL("wss://relay.example.com")
+    let asked = Filter(authors: [Self.alice], kinds: [1], search: "words")
+    let subject = TimelineSubject.filter(try #require(PostFilter(relays: [relay], posts: asked)))
+    let posts = (0..<4).map { HomeNarrowTests.text(Self.newest - $0) }
+    let list = try await List(Array(posts[1...]), condition: nil, subject: subject, from: relay)
+    #expect(list.posts.isEmpty)
+    list.store.found.withLock { $0 = [posts[0].id, posts[2].id] }
+    try await list.deliver([posts[0], posts[1], posts[2], Self.tagged(Self.newest + 5)], from: relay)
+    #expect(list.posts == [Self.newest, Self.newest - 2])
+    #expect(try await list.feed.restoringWindow().window.posts.map(\.createdAt) == list.posts)
+    let media = HomeFeed(
+      store: list.store, authors: [], account: Self.alice, condition: HomeCondition(.media), subject: subject)
+    #expect(try await media.restoringWindow().window.posts.isEmpty)
+  }
+
+  /// Why no relay can be asked is said at the end of what was found.
+  @Test func theEndSaysWhyNoRelayIsAsked() async throws {
+    let subject = TimelineSubject.filter(
+      try #require(
+        PostFilter(relays: [RelayURL("wss://relay.example.com")], posts: Filter(kinds: [1], search: "words"))))
+    let list = try await List([], condition: nil, subject: subject)
+    var conditions = HomeEndConditions()
+    (conditions.started, conditions.noRelayReason) = (true, "sorted by something else")
+    list.source.setEndConditions(conditions)
+    list.tick()
+    #expect(list.end == .failed("sorted by something else"))
+  }
+
   /// What a filter names holds for what arrives as for what is stored: neither another post of the person nor their
   /// repost gets in while the timeline is open.
   @Test(arguments: [[1], [1, 6]]) func whatArrivesFitsTheWholeFilter(kinds: [Int]) async throws {

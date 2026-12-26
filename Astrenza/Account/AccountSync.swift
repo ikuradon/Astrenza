@@ -124,11 +124,13 @@ extension TimelineSync: OwnTimelineSync {}
 final class BorrowedTimeline: OwnTimelineSync {
   private let sync: any AccountSync
   private let people: [PublicKey]?
-  /// What there is to say of the list these people are on.
-  private let list: DiscoveryState.List?
+  /// What its state says otherwise than the account's sync's: of the list its people are on, or of its relays.
+  private let change: (@Sendable (inout SyncState) -> Void)?
 
-  init(_ sync: any AccountSync, people: [PublicKey]? = nil, list: DiscoveryState.List? = nil) {
-    (self.sync, self.people, self.list) = (sync, people, list)
+  init(
+    _ sync: any AccountSync, people: [PublicKey]? = nil, change: (@Sendable (inout SyncState) -> Void)? = nil
+  ) {
+    (self.sync, self.people, self.change) = (sync, people, change)
   }
 
   func authors() async -> [PublicKey]? { people }
@@ -141,11 +143,11 @@ final class BorrowedTimeline: OwnTimelineSync {
   }
   func states() async -> AsyncStream<SyncState> {
     let states = await sync.states()
-    guard let list else { return states }
+    guard let change else { return states }
     let (stream, own) = AsyncStream.makeStream(of: SyncState.self)
     let copying = Task {
       for await var state in states {
-        state.discovery.list = list
+        change(&state)
         own.yield(state)
       }
       own.finish()

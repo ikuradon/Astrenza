@@ -29,6 +29,7 @@ extension GRDBStore: CoverageStore {
   }
 
   static func recordFilterShape(_ shape: FilterShape, relay: RelayURL, account: PublicKey, in db: Database) throws {
+    guard try keeps(shape, relay: relay, account: account, in: db) else { return }
     try db.execute(
       sql: "INSERT OR IGNORE INTO filter_shape (account, relay, shape) VALUES (?, ?, ?)",
       arguments: [account.hex, relay.string, try text(of: shape)])
@@ -41,7 +42,9 @@ extension GRDBStore: CoverageStore {
   }
 
   static func recordCompleted(_ interval: CoverageInterval, account: PublicKey, in db: Database) throws {
-    guard interval.since <= interval.until else { return }
+    guard interval.since <= interval.until,
+      try keeps(interval.shape, relay: interval.relay, account: account, in: db)
+    else { return }
     let key = CoverageKey(account: account.hex, relay: interval.relay.string, shape: try text(of: interval.shape))
     let ranges = try ranges(key, in: db) + [interval.since...interval.until]
     try replaceRanges(key, with: ClosedRange.merged(ranges), in: db)

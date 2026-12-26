@@ -114,8 +114,8 @@ struct TimelinesPage: View {
       } footer: {
         Text(
           """
-          A timeline shows some of the posts of Home, somebody else’s Home, hashtags, the people on a list, or what \
-          relays have, and keeps its own place. Timelines stay on this device.
+          A timeline shows some of the posts of Home, somebody else’s Home, hashtags, the people on a list, what \
+          relays have, or what they find for your words, and keeps its own place. Timelines stay on this device.
           """)
       }
       if timelines.lists != nil {

@@ -47,6 +47,7 @@ import RelayCore
     public var lateEvents: [Int: [Event]] = [:]
     /// Events sent with the answer to every REQ, whatever its filters: a relay that pushes what nobody asked for.
     public var unaskedEvents: [Event] = []
+    public var search = FakeSearch()
 
     public init(url: RelayURL) {
       self.url = url
@@ -54,6 +55,24 @@ import RelayCore
 
     public var information: RelayInformation {
       RelayInformation(maxSubscriptions: maxSubscriptions, maxLimit: maxLimit, maxMessageLength: maxMessageLength)
+    }
+  }
+
+  /// How a fake relay answers a search (NIP-50), which no two relays do alike.
+  public struct FakeSearch: Hashable, Sendable {
+    /// Newest first, within the relay's limits, and new posts go out while the search stays open; else in the order the
+    /// events were stored, which stands for a ranking of the relay's own, and nothing new.
+    public var isByTime = false
+    /// Closes every search with this once it answered it.
+    public var endReason: String?
+    /// Closes every search with this at once.
+    public var refusal: String?
+
+    public init() {}
+
+    /// Whether the relay finds the event, by its text alone.
+    static func finds(_ event: Event, for filter: Filter) -> Bool {
+      filter.search.map { filter.admits(event) && event.content.contains($0) } ?? false
     }
   }
 
@@ -124,7 +143,8 @@ import RelayCore
       guard !events.contains(where: { $0.id == event.id }) else { return [] }
       events.append(event)
       return subscriptions.keys.sorted().compactMap { id in
-        subscriptions[id]?.contains { $0.matches(event) } == true ? .event(subscriptionID: id, event: event) : nil
+        subscriptions[id]?.contains { $0.matches(event) || config.search.isByTime && FakeSearch.finds(event, for: $0) }
+          == true ? .event(subscriptionID: id, event: event) : nil
       }
     }
 
@@ -182,10 +202,17 @@ import RelayCore
         refusedForAuth = true
         return challengeOnce() + [.closed(subscriptionID: id, reason: RelayReason("auth-required: sign in to read"))]
       }
+      let isSearch = filters.contains { $0.search != nil }
+      if isSearch, let reason = config.search.refusal {
+        return [.closed(subscriptionID: id, reason: RelayReason(reason))]
+      }
       subscriptions[id] = filters
       peakSubscriptions = max(peakSubscriptions, subscriptions.count)
       if config.neverAnswer { return [] }
-      return answer(id, filters)
+      let messages = answer(id, filters)
+      guard isSearch, let reason = config.search.endReason else { return messages }
+      subscriptions[id] = nil
+      return messages + [.closed(subscriptionID: id, reason: RelayReason(reason))]
     }
 
     /// A relay that held its REQs (`neverAnswer`) answers them now, as it would have at once, and every later one at
@@ -207,16 +234,17 @@ import RelayCore
 
     /// Stored events for the filters, newest first (ties by lower id first, NIP-01), each filter limited by its `limit`, the
     /// relay's `max_limit` and the silent cap; and whether every filter got everything it matched. A search (NIP-50)
-    /// alone: the events holding its text, in the order they were stored, which stands for the relay's own ranking.
+    /// alone: the events holding its text, in the order `FakeSearch` says.
     public func stored(matching filters: [Filter]) -> ([Event], Bool) {
-      if let filter = filters.first, let text = filter.search {
-        let found = events.filter { filter.admits($0) && $0.content.contains(text) }
+      if let filter = filters.first, filter.search != nil, !config.search.isByTime {
+        let found = events.filter { FakeSearch.finds($0, for: filter) }
         return (Array(found.prefix(filter.limit ?? config.defaultLimit)), false)
       }
       var chosen: [EventID: Event] = [:]
       var complete = true
       for filter in filters {
-        let matching = events.filter(filter.matches).sorted(by: Event.listedBefore)
+        let matching = events.filter { filter.matches($0) || FakeSearch.finds($0, for: filter) }
+          .sorted(by: Event.listedBefore)
         var count = filter.limit ?? config.defaultLimit
         if let maxLimit = config.maxLimit, maxLimit > 0 { count = min(count, maxLimit) }
         if let cap = config.silentCap { count = min(count, cap) }

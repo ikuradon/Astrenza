@@ -28,5 +28,16 @@
       guard let event = try event(id: id), event.pubkey != FixtureData.writerKey.publicKey else { return [] }
       return [FixtureData.relays[0]]
     }
+
+    /// The relays find a post by its words.
+    func sent(_ ids: [EventID], as sent: SentFilter) throws -> Set<EventID> {
+      let words = sent.search?.shape.search
+      return Set(
+        try ids.compactMap { try event(id: $0) }.filter { event in
+          guard let words else { return try !relays(seen: event.id).isDisjoint(with: sent.relays) }
+          return event.content.localizedCaseInsensitiveContains(words)
+        }
+        .map(\.id))
+    }
   }
 #endif

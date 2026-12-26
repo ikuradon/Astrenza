@@ -38,8 +38,15 @@
         store(new: FixtureTimeline.readersPosts)
         let list = try? store.peopleLists(of: address.pubkey).first { $0.address == address }
         return BorrowedTimeline(
-          self, people: list?.people ?? [],
-          list: list.map { .init(isEmpty: $0.people.isEmpty, hasPrivatePart: $0.hasPrivatePart) })
+          self, people: list?.people ?? []
+        ) { $0.discovery.list = list.map { .init(isEmpty: $0.people.isEmpty, hasPrivatePart: $0.hasPrivatePart) } }
+      case .filter(let filter) where filter.posts.search != nil:
+        store(new: FixtureTimeline.onlyOnRelays)
+        return BorrowedTimeline(self) { state in
+          let asked = Set(filter.relays)
+          if asked.contains(FixtureData.relays[1]) { state.leftOut[FixtureData.relays[1]] = .sortsByFit }
+          if asked.contains(FixtureData.relays[2]) { state.sendsNoNews = [FixtureData.relays[2]] }
+        }
       case .hashtags, .filter:
         store(new: FixtureTimeline.tagged)
         return BorrowedTimeline(self)

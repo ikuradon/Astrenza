@@ -339,13 +339,14 @@ with its pager, page caps, slot rules, AUTH stall and retention gate, and every 
   on a one-slot relay; the stream goes out again when the relay's pages ended. When the last query range there ended,
   the stream's page up to itself gets a new follow-up budget, as after a discovery fetch: counted against the
   resume's (`liveFollowUps`), a few queries would use it up and leave Home a gap row where the stream was away.
-- **Search records nothing.** A query with a NIP-50 `search` records no shape and no coverage: `FilterShape` has no
-  `search` field, so a recorded search would claim its other fields as covered. It asks only the relays its spec names
-  (`SearchRelays`), each once for one page, whose order is the relay's; what each found comes as `.found`, in that order,
-  once it is stored. Its answers are checked like any other's, except that no event is held against the search text. What
-  a relay says to a search teaches nothing about its limits for other requests, and nothing about what else it serves:
-  a search it wants AUTH for ends alone when there is none, and the relay stays a route. Events past the request's limit
-  are dropped, since any post may answer a search.
+- **A query that searches records nothing.** A query with a NIP-50 `search` records no shape and no coverage: it is one
+  page in the relay's own order, which covers no stretch of time. (A timeline of a search does record, under a shape
+  with its words: decision 0005, section 4.) It asks only the relays its spec names (`SearchRelays`), each once for one
+  page, whose order is the relay's; what each found comes as `.found`, in that order, once it is stored. Its answers are
+  checked like any other's, except that no event is held against the search text. What a relay says to a search teaches
+  nothing about its limits for other requests, and nothing about what else it serves: a search it wants AUTH for ends
+  alone when there is none, and the relay stays a route. Events past the request's limit are dropped, since any post may
+  answer a search.
 - **A lookup records nothing.** A query whose spec says it records no coverage (`recordsCoverage: false`: a profile's
   lists, kinds 0, 3 and 10002) records no shape and no claim and pages from the top of its window whatever the
   coverage says: a replaceable lookup is not coverage (decision 0005, section 2), and a claim would let the next open

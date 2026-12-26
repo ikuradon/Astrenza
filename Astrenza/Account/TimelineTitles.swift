@@ -33,10 +33,10 @@ extension TimelinesModel {
 
   func name(of person: PublicKey) -> String { names[person] ?? HomeKeyLabel.short(person) }
 
-  /// The relays, people and hashtags it names, and that there is more to it.
+  /// The words it searches for, the relays, people and hashtags it names, and that there is more to it.
   private func title(of filter: PostFilter) -> String {
     let posts = filter.posts
-    var parts: [String] = []
+    var parts = posts.search.map { [NotSentSection.line($0)] } ?? []
     if !filter.relays.isEmpty { parts.append(Self.few(filter.relays.map(\.shownHost))) }
     if let people = posts.authors { parts.append(Self.few(people.map(name(of:)))) }
     if let hashtags = posts.tagValues["t"] { parts.append(Self.title(ofHashtags: hashtags)) }
@@ -61,7 +61,8 @@ extension TimelinesModel {
 
 extension UserTimeline {
   var symbol: String {
-    subject.map { TimelineOrigin($0).symbol } ?? condition?.symbol ?? ""
+    if subject?.asked?.search != nil { return "magnifyingglass" }
+    return subject.map { TimelineOrigin($0).symbol } ?? condition?.symbol ?? ""
   }
 }
 

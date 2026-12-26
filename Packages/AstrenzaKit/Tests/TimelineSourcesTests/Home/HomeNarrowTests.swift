@@ -33,6 +33,8 @@ struct HomeNarrowTests {
   final class Events: EventStore, Sendable {
     private let byID = Mutex<[EventID: Event]>([:])
     private let seen = Mutex<[EventID: Set<RelayURL>]>([:])
+    /// What a relay sent for the search of the timeline.
+    let found = Mutex<Set<EventID>>([])
     /// The events read from it so far.
     let handedOut = Mutex(0)
 
@@ -43,6 +45,13 @@ struct HomeNarrowTests {
     func insert(_ events: [VerifiedEvent], from relay: RelayURL?) throws -> InsertResult { InsertResult() }
     func event(id: EventID) throws -> Event? { byID.withLock { $0[id] } }
     func relays(seen id: EventID) throws -> Set<RelayURL> { seen.withLock { $0[id] ?? [] } }
+    func sent(_ ids: [EventID], as sent: SentFilter) throws -> Set<EventID> {
+      let notes = found.withLock(\.self)
+      return Set(
+        try ids.filter {
+          try !relays(seen: $0).isDisjoint(with: sent.relays) && (sent.search == nil || notes.contains($0))
+        })
+    }
     func events(matching filter: Filter) throws -> [Event] {
       let found = byID.withLock { $0.values.filter(filter.matches) }.sorted { $0.homeOrder < $1.homeOrder }
       let page = Array(found.prefix(filter.limit ?? .max))

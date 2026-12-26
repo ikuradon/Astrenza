@@ -156,8 +156,9 @@ extension GRDBStore {
   /// Cuts the coverage of what goes, counting the entries that changed. A shape of people loses everything up to the
   /// newest deleted second, also when nothing of these people went: the coverage of one person lies in many shapes, each
   /// of other people together, and cut one by one they would leave a hole between two of them, which is a false gap. Any
-  /// other shape is cut at the newest deleted event it matches. One that does not decode is reported and cut as if it
-  /// matched everything: the pass cannot tell, and coverage must never claim an evicted event.
+  /// other shape is cut at the newest deleted event it matches, a search at the newest one it found. One that does not
+  /// decode is reported and cut as if it matched everything: the pass cannot tell, and coverage must never claim an
+  /// evicted event.
   private static func shrinkCoverage(through: Int64, _ report: inout RetentionReport, in db: Database) throws {
     var newestEvicted: [String: Int64?] = [:]
     var people: [String: FilterShape] = [:]
@@ -191,13 +192,14 @@ extension GRDBStore {
   }
 
   private static func isOfPeople(_ shape: FilterShape) -> Bool {
-    shape.authors != nil && shape.ids == nil && shape.tagValues.isEmpty
+    shape.authors != nil && shape.ids == nil && shape.tagValues.isEmpty && shape.search == nil
   }
 
   /// The newest second the shape may not claim any more; nil: it lost nothing.
   private static func newestGone(of shape: FilterShape, through: Int64, in db: Database) throws -> Int64? {
     if let kinds = shape.kinds, Set(kinds).isDisjoint(with: RetentionPolicy.kinds) { return nil }
     if isOfPeople(shape) { return through }
+    if shape.search != nil { return try newestGone(foundFor: text(of: shape), in: db) }
     guard let condition = try? FilterSQL(shape.filter) else { return through }
     return try Int64.fetchOne(
       db,

@@ -75,11 +75,15 @@ extension SyncMachine {
   }
 
   /// The coverage with the time since each relay's live stream was sent counted for its authors while it runs on an
-  /// open connection (`homeGaps`).
+  /// open connection (`homeGaps`), or where the relay ended that of a search: what came since is no gap the relay left,
+  /// it comes the next time it is asked.
   func withLiveTime(_ coverage: CoverageSnapshot, unixNow: Int64) -> CoverageSnapshot {
     var coverage = coverage
-    for (relay, state) in relays where state.live != nil && statuses[relay]?.link == .open {
-      guard let since = state.liveSent, since <= unixNow, !state.authors.isEmpty else { continue }
+    for (relay, state) in relays where statuses[relay]?.link == .open || isResting(relay) {
+      let ended = search.streamsEnded[relay] != nil
+      guard state.live != nil || ended, var since = state.liveSent, !state.authors.isEmpty else { continue }
+      if ended, let answered = search.answeredUntil[relay] { since = min(since, answered + 1) }
+      guard since <= unixNow else { continue }
       let shape = Filter(authors: state.authors, kinds: config.kinds).shape
       coverage.record(CoverageInterval(relay: relay, shape: shape, since: since, until: unixNow))
     }

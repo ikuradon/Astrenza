@@ -11,18 +11,20 @@ public struct PostFilter: Hashable, Sendable {
   /// People, hashtags and other values one filter may name: a longer one does not fit into a message many relays take.
   public static let valueLimit = 500
 
-  /// Where it is read, and nowhere else; empty: on the account's own read relays.
+  /// Where it is read, and nowhere else; empty: on the account's own read relays. A search names them: its words go to
+  /// no relay the user did not see.
   public let relays: [RelayURL]
-  /// Kinds, people and tags. It says nothing of times or how many: the timeline asks for those itself.
+  /// Kinds, people, tags and the words of a search, which only a relay can read. It says nothing of times or how many:
+  /// the timeline asks for those itself.
   public let posts: Filter
 
-  /// `nil` for one that names neither a relay nor anything a post must have: it would show whatever happens to be on
-  /// this device. `posts` as `read` gives it.
+  /// `nil` for one that names neither a relay nor anything a post must have, which would show whatever happens to be on
+  /// this device, and for a search without a relay. `posts` as `read` gives it.
   public init?(relays: [RelayURL] = [], posts: Filter = Filter(kinds: kinds)) {
     guard posts == (try? Self.checked(posts).filter) else { return nil }
     let usable = RouteDiscovery.unique(relays.compactMap(Self.usable))
     guard usable.count == relays.count, usable.count <= Self.relayLimit,
-      !usable.isEmpty || posts.authors != nil || !posts.tagValues.isEmpty
+      !usable.isEmpty || posts.search == nil && (posts.authors != nil || !posts.tagValues.isEmpty)
     else { return nil }
     (self.relays, self.posts) = (usable, posts)
   }
@@ -45,7 +47,7 @@ public struct PostFilter: Hashable, Sendable {
     case invalid(field: String)
     /// A field NIP-01 does not have.
     case unknown(field: String)
-    /// `ids` and `search` ask for certain posts once; a timeline goes on.
+    /// `ids` asks for certain posts once; a timeline goes on.
     case notForTimelines(field: String)
     /// Several filters in one array.
     case several
@@ -84,7 +86,7 @@ public struct PostFilter: Hashable, Sendable {
 
   private static func checked(_ filter: Filter) throws(Problem) -> Reading {
     if filter.ids != nil { throw .notForTimelines(field: "ids") }
-    if filter.search != nil { throw .notForTimelines(field: "search") }
+    if filter.search?.allSatisfy(\.isWhitespace) == true { throw .invalid(field: "search") }
     if filter.authors?.isEmpty == true { throw .invalid(field: "authors") }
     if let name = filter.tagValues.first(where: \.value.isEmpty)?.key { throw .invalid(field: "#\(name)") }
     let values = (filter.authors?.count ?? 0) + filter.tagValues.values.reduce(0) { $0 + $1.count }

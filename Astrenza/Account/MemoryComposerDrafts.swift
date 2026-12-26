@@ -2,7 +2,9 @@
   import Compose
   import Foundation
   import NostrKit
+  import RelayCore
   import Store
+  import StoreCore
   import SyncCore
   import Synchronization
   import TimelineSources
@@ -79,6 +81,7 @@
     }
 
     func forgetPeople(of subject: TimelineSubject, for account: PublicKey) {}
+    func keepSearches(_ kept: [TimelineSearch: Set<RelayURL>], of account: PublicKey) {}
 
     func places(of account: PublicKey) -> [String] { accounts.withLock { $0[account]?.places.keys.sorted() ?? [] } }
 

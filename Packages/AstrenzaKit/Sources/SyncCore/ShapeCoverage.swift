@@ -17,9 +17,15 @@ public struct ShapeCoverage: Hashable, Sendable {
   /// the recorded shape has, the query has too, with a subset of its values. A recorded condition the query lacks (a
   /// tag, kinds, authors) narrows the recorded shape below the query, so it never covers it; a condition only the query
   /// has narrows the query and changes nothing. Values compare by UTF-8 bytes (two spellings of one string that Swift
-  /// calls equal are two tag values to a relay).
+  /// calls equal are two tag values to a relay). What a search finds is the relay's to say, so it covers the very same
+  /// search and nothing else.
   public static func implies(_ recorded: FilterShape, _ query: FilterShape, author: PublicKey? = nil) -> Bool {
     guard recorded.ids == nil, query.ids == nil else { return false }
+    return recorded.search == nil && query.search == nil
+      ? impliesUnsearched(recorded, query, author: author) : recorded == query
+  }
+
+  private static func impliesUnsearched(_ recorded: FilterShape, _ query: FilterShape, author: PublicKey?) -> Bool {
     if let recordedAuthors = recorded.authors {
       if let author {
         guard recordedAuthors.contains(author), query.authors?.contains(author) ?? true else { return false }

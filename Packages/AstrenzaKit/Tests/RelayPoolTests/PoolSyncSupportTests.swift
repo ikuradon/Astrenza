@@ -108,5 +108,7 @@ struct PoolSyncSupportTests {
 actor FailingPoolStore: PoolEventStore {
   struct Failure: Error {}
 
-  func store(_ events: [VerifiedEvent], from relay: RelayURL) throws -> Int { throw Failure() }
+  func store(_ events: [VerifiedEvent], from relay: RelayURL, for requests: [RequestID]) throws -> Int {
+    throw Failure()
+  }
 }
