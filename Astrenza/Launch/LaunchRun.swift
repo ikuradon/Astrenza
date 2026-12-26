@@ -18,14 +18,17 @@ final class LaunchRun {
   let plan: LaunchPlan?
   private(set) var cover: LaunchCover
   private(set) var stood: Stood?
-  /// Whether Home's posts are still to come. They are not when something else was seen first, or the app was left: then
-  /// this start has no length.
+  /// Whether Home's posts are still to come, also once the cover has gone. They are not when something else was seen
+  /// first, or the app was left: then this start has no length.
   private(set) var isWatching: Bool
+  /// The Home this start opens.
+  @ObservationIgnored private var home: HomeFirst?
   /// When its first frame came, or was made.
   @ObservationIgnored private var began = CACurrentMediaTime()
   /// What it was chosen by; nil: nothing is written down of this start.
   @ObservationIgnored private let moment: LaunchMoment?
-  @ObservationIgnored private let defaults: UserDefaults
+  /// Where the diary is; nil: nothing at all is written down.
+  @ObservationIgnored private let defaults: UserDefaults?
   @ObservationIgnored private var isOver = false
 
   /// The app starts once; another window, or one that comes back, has no start screen.
@@ -36,7 +39,7 @@ final class LaunchRun {
     Self.isTaken = true
     #if DEBUG
       if let fixture = LaunchFixture.fromLaunchArguments() {
-        self.init(plan: isFirst ? fixture.plan : nil, moment: nil)
+        self.init(plan: isFirst ? fixture.plan : nil, moment: nil, defaults: nil)
         return
       }
     #endif
@@ -47,7 +50,7 @@ final class LaunchRun {
     self.init(plan: isSeen ? moment?.plan(using: &dice) : nil, moment: moment)
   }
 
-  init(plan: LaunchPlan?, moment: LaunchMoment?, defaults: UserDefaults = .standard) {
+  init(plan: LaunchPlan?, moment: LaunchMoment?, defaults: UserDefaults? = .standard) {
     (self.plan, self.moment, self.defaults) = (plan, moment, defaults)
     isWatching = plan != nil || moment != nil
     cover =
@@ -77,14 +80,25 @@ final class LaunchRun {
     Task { await follow(.opening) }
   }
 
+  /// Since when Home's posts stand, for a start that still waits for them. The first Home it is asked about is its own:
+  /// that of an account opened after it says nothing about how long the app took.
+  func homeStood(_ shown: HomeFirst?) -> Double? {
+    guard isWatching, let shown else { return nil }
+    if home == nil { home = shown }
+    return home === shown ? shown.stood : nil
+  }
+
   func homeStands(at time: Double) {
     guard isWatching else { return }
     isWatching = false
     let seconds = UIApplication.shared.applicationState == .background ? nil : LaunchClock.seconds(at: time)
     stood = Stood(time: time, seconds: seconds)
-    // Later than the longest cover.
-    if isOver { write { [stood] in if let seconds = stood?.seconds { $0.add(seconds) } } }
+    // After the cover: the start took longer than that may stand, or was tapped away.
+    if isOver, moment != nil { write { [stood] in if let seconds = stood?.seconds { $0.add(seconds) } } }
   }
+
+  /// It came to the front, in whichever window. Written down at once: should it crash there, nobody says that it was left.
+  func appIsUsed() { write { $0.left = Date() } }
 
   /// Nobody looks any more, and the time runs on without the app.
   func appWasLeft() {
@@ -126,8 +140,7 @@ final class LaunchRun {
   }
 
   private func write(_ change: (inout LaunchDiary) -> Void) {
-    guard moment != nil else { return }
-    LaunchDiary.change(in: defaults, change)
+    if let defaults { LaunchDiary.change(in: defaults, change) }
   }
 }
 

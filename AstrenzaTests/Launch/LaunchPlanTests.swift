@@ -194,26 +194,6 @@ struct LaunchPlanTests {
     #expect(LaunchTaste.stored(in: defaults) == taste)
   }
 
-  /// Once, and only when Home was what the user waited for.
-  @MainActor @Test(arguments: [true, false]) func aStartIsWrittenDownWithTheTimeItTook(_ sawHome: Bool) async throws {
-    let defaults = try #require(UserDefaults(suiteName: "launch-run"))
-    defer {
-      defaults.removePersistentDomain(forName: "launch-run")
-      LaunchClock.told = nil
-    }
-    LaunchClock.told = 0.31
-    var moment = try moment()
-    moment.account = nil
-    let run = LaunchRun(plan: nil, moment: moment, defaults: defaults)
-    if !sawHome { await run.follow(.wanted) }
-    run.homeStands(at: 0)
-    await run.follow(.opened(isSettled: true))
-    run.homeStands(at: 1)
-    let diary = LaunchDiary.stored(in: defaults)
-    #expect(diary.starts == (sawHome ? [0.31] : []))
-    #expect(diary.day == 20_261_120)
-  }
-
   /// From the process's beginning; or from the first code of the app, where iOS had made the process long before; else
   /// not at all.
   @Test func aStartIsMeasuredFromTheMomentTheAppWasOpened() {

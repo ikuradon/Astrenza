@@ -160,14 +160,16 @@ extension View {
   func coveredAtLaunch(_ app: AppModel?) -> some View { modifier(CoveredAtLaunch(app: app)) }
 }
 
-private struct CoveredAtLaunch: ViewModifier {
+struct CoveredAtLaunch: ViewModifier {
   let app: AppModel?
-  @State private var launch = LaunchRun()
+  @State var launch = LaunchRun()
   @Environment(\.scenePhase) private var scenePhase
 
   func body(content: Content) -> some View {
     let look = launch.cover.look
-    let under: LaunchCover.Under = look == .gone ? .wanted : LaunchCover.Under(app)
+    // That the cover has gone is not something else to be seen: Home's posts may still be on their way.
+    let isDone = look == .gone && !launch.isWatching
+    let under: LaunchCover.Under = isDone ? .wanted : LaunchCover.Under(app)
     content
       .overlay {
         if look != .gone {
@@ -177,10 +179,16 @@ private struct CoveredAtLaunch: ViewModifier {
         }
       }
       .task(id: under) { await launch.follow(under) }
-      .onChange(of: launch.isWatching ? app?.tabs?.session.homeFirst.stood : nil) { _, stood in
+      .onChange(of: launch.homeStood(app?.tabs?.session.homeFirst)) { _, stood in
         if let stood { launch.homeStands(at: stood) }
       }
-      .onChange(of: scenePhase) { _, phase in if phase == .background { launch.appWasLeft() } }
+      .onChange(of: scenePhase) { _, phase in
+        switch phase {
+        case .active: launch.appIsUsed()
+        case .background: launch.appWasLeft()
+        default: break
+        }
+      }
   }
 }
 

@@ -14,7 +14,7 @@ struct LaunchDiary: Equatable, Sendable {
   var day = 0
   var evening = 0
   var night = 0
-  /// When the app was last left.
+  /// When the app was last seen in use: when it came to the front, or was left.
   var left: Date?
   /// The icon the user chose for the app, by the name of its document.
   var icon: String?

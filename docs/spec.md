@@ -110,8 +110,9 @@ app's planet and name stand before Home for a moment, and Home opens behind them
   phone. South of the equator, as the phone's time zone tells, its other side is lit.
 - iOS may make an app's process ahead of time. It then runs no code of the app until the app is opened, so the time
   counts from the app's first code when the process is much older, and from the process's beginning else.
-- The last twenty measured starts and the quickest one are kept on the phone, and so is what the user may set about the
-  start (`LaunchTaste`: how long, which one, which way out, how often jokes come). No page shows them yet.
+- The last twenty measured starts and the quickest one are kept on the phone, also those that took longer than the start
+  screen may stand and those the user tapped away. So is what the user may set about the start (`LaunchTaste`: how long,
+  which one, which way out, how often jokes come). No page shows them yet.
 - The user's own planet is drawn after the start before, so that the start only has to read it. Where the account has a
   picture, the planet lands on it and the picture is there again.
 - When Home's posts are there the start waits 0.3 seconds at most for the account's own likes and reposts on them, its
