@@ -82,7 +82,7 @@ struct Planet {
   }
 
   /// The colour of a place on the surface, which is twice as wide as high: the near side and the far side.
-  private func color(_ x: Double, _ y: Double) -> Color? {
+  func color(_ x: Double, _ y: Double) -> Color? {
     let height = Double(diameter)
     let width = height * 2
     let longitude = x / width * (Double.pi * 2)

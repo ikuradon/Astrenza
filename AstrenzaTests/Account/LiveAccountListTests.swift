@@ -119,6 +119,10 @@ struct LiveAccountListTests {
       try addPicture(to: .newPost, of: account, in: backend)
     }
     let links = try [gone, kept].map { try keepLinks(of: $0, in: backend) }
+    let planets = [gone, kept].map { LaunchOwnPlanet.file(of: $0.hex, in: files.caches) }
+    for planet in planets { try Data([1]).write(to: planet) }
+    let defaults = try #require(UserDefaults(suiteName: files.suite))
+    LaunchDiary.change(in: defaults) { $0.planet = gone.hex }
     let held = try backend.store(for: gone)
     let pictures = try backend.pictures(for: gone).files
     try Data().write(to: files.directory.appending(path: "\(gone.hex).sqlite-wal"))
@@ -127,6 +131,8 @@ struct LiveAccountListTests {
     #expect(backend.accounts == [kept] && backend.currentAccount == nil)
     #expect(try !backend.keys.hasKey(for: gone) && backend.keys.hasKey(for: kept))
     #expect(links[0].read() == nil && links[1].read() != nil)
+    #expect((try? Data(contentsOf: planets[0])) == nil && (try? Data(contentsOf: planets[1])) != nil)
+    #expect(LaunchDiary.stored(in: defaults).planet == nil)
     #expect(throws: (any Error).self) { try held.events(matching: Filter(kinds: [1])) }
     #expect(throws: (any Error).self) { try held.saveDraft("late", at: .newPost, account: gone) }
     #expect(throws: AccountNotListed.self) { try backend.timelineStore(for: gone) }
@@ -199,8 +205,13 @@ struct LiveAccountListTests {
     let defaults = try #require(UserDefaults(suiteName: files.suite))
     defaults.set([alice.publicKey.hex], forKey: LiveAccountBackend.confirmedAccountsKey)
     defaults.set(alice.publicKey.hex, forKey: LiveAccountBackend.currentAccountKey)
+    LaunchDiary.change(in: defaults) { $0.planet = bob.publicKey.hex }
     #expect(try files.backend().accounts == [alice.publicKey])
+    #expect(LaunchDiary.stored(in: defaults).planet == nil)
     #expect(files.files() == ["\(alice.publicKey.hex).sqlite"])
+    LaunchDiary.change(in: defaults) { $0.planet = alice.publicKey.hex }
+    #expect(try files.backend().accounts == [alice.publicKey])
+    #expect(LaunchDiary.stored(in: defaults).planet == alice.publicKey.hex)
     #expect(links[0].read() == nil && links[1].read() != nil)
   }
 }

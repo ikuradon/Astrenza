@@ -45,6 +45,7 @@ struct AccountSwitcher: View {
           .overlay { if app.changing != nil { waiting } }
           // Most switches are done before it shows.
           .animation(.default.delay(0.3), value: app.changing)
+          .landingPlaceOfOwnPlanet()
           .accessibilityElement()
           .accessibilityLabel("Accounts")
       }

@@ -26,6 +26,7 @@ struct TimelineUnreadPill: View {
             .background(.regularMaterial, in: Capsule())
             .foregroundStyle(.tint)
             .shadow(color: .black.opacity(0.15), radius: 4, y: 2)
+            .landingPlaceOfMoon()
         }
         .buttonStyle(.plain)
         .padding(.top, 8)

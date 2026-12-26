@@ -3,8 +3,12 @@ import SwiftUI
 
 @main
 struct AstrenzaApp: App {
-  /// The first frame is drawn before there is an `AppModel`, in the look chosen the last time.
-  init() { AppPreferences.shared = AppPreferences(store: UserDefaults.standard) }
+  init() {
+    // First of all: a start says how long it took.
+    LaunchClock.begin()
+    // The first frame is drawn before there is an `AppModel`, in the look chosen the last time.
+    AppPreferences.shared = AppPreferences(store: UserDefaults.standard)
+  }
 
   var body: some Scene {
     WindowGroup {

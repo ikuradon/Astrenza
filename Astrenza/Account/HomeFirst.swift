@@ -1,4 +1,5 @@
 import Observation
+import QuartzCore
 import TimelineSources
 
 /// Whether an account that opens still waits for Home (docs/spec.md, "Home"): what Home's first posts do not need would
@@ -9,6 +10,8 @@ import TimelineSources
 final class HomeFirst {
   /// Also of an account without tabs, which the entry screen looks up.
   private(set) var isOver = true
+  /// Since when Home's posts stand, on the clock of `CACurrentMediaTime`; nil: not yet, or something else came first.
+  private(set) var stood: Double?
   /// Only tests read it.
   @ObservationIgnored private(set) var waiting: [AsyncStream<Never>.Continuation] = []
   @ObservationIgnored private let frames = DisplayLinkFrameDriver()
@@ -23,7 +26,11 @@ final class HomeFirst {
     guard !isOver else { return }
     guard onScreen else { return end() }
     frames.stop()
-    frames.start { _ in if Self.isLaidOut(source) { self.end() } }
+    frames.start { _ in
+      guard Self.isLaidOut(source) else { return }
+      if source.rowIDs.contains(where: { source.post($0) != nil }) { self.stood = CACurrentMediaTime() }
+      self.end()
+    }
   }
 
   /// From its first layout on the list knows where its rows stand.

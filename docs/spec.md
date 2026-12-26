@@ -31,10 +31,8 @@ a profile all work on real relays on the owner's iPhone.
 
 Pulling the list down asks for the newest posts and keeps the place (see "A pull").
 
-**The start looks calm.** Until Home stands, the app shows its plain background, the same as the system shows before it,
-so nothing flashes and nobody sees the screen being put together. A quick start shows nothing else. A longer one shows
-the turning planet (see "While something loads"), then says "Opening your posts". After three seconds at the latest the
-app shows as it is, and Home says the same in the place of the posts.
+**The start is calm, and it is Astrenza's own.** Nothing flashes and nobody sees the screen being put together: the
+app's planet and name stand before Home for a moment, and Home opens behind them (see "The start").
 
 **Chosen here:**
 
@@ -46,13 +44,6 @@ app shows as it is, and Home says the same in the place of the posts.
   the screen: mentions, messages, the search, the account's own profile and likes, and the look for whom it followed with
   another app. The wait also ends when Home has no posts, cannot read them or first looks for people, when another screen
   is opened and when the app leaves the screen, so none of these stays out.
-- The cover of a start shows the planet after 0.8 seconds, for at least 0.3, and the words after 1.5. When Home's posts
-  are there it waits 0.3 seconds at most for the account's own likes and reposts on them, its picture and the numbers on
-  the tabs, asks nobody for them, and fades in 0.2. These times are a first guess and stand in one place
-  (`LaunchCover.Times`). It goes at once when there is something else to see: the sign-in, a question, a problem,
-  another page than Home, or the look for whom the account follows, which says itself what it waits for. That the phone
-  is offline is said once the posts are there. A switch to another account has no cover; Home says "Opening your posts"
-  there when it takes longer.
 - An account's first launch has no place to come back to: it opens at the newest post and follows until the user
   scrolls.
 - At the top everything counts as read, also posts the user skipped on the way (as after the pill's tap).
@@ -73,6 +64,66 @@ app shows as it is, and Home says the same in the place of the posts.
 - The account's own posts, replies and reposts are in Home like those of the people it follows, whether or not it
   follows itself, also what it wrote with another app. They never count as unread, a stretch where only they are missing
   gets no gap marker, and a post the account deletes leaves at once, also while it is on screen.
+
+### The start
+
+**The start screen is there on purpose** (the owner's decision of 2026-12-26): Home is often ready sooner.
+
+- It begins as the plain background the system shows before it, so nothing flashes. The planet and "Astrenza" come
+  together on it and **stand for 0.8 seconds in all**. Then it gives way to Home in 0.3 seconds, and nothing in Home
+  moves meanwhile.
+- **It has the appearance and the text size chosen in the settings** ("Display") from its first frame on.
+- **Nothing waits for it.** Behind it the app opens, reads and asks exactly as it would without it.
+- **It comes only when the app starts anew**: not when the app comes back, not in a second window, not for a switch to
+  another account. It goes at once when there is something else to see: the sign-in, a question, a problem, another page
+  than Home, or the look for whom the account follows, which says itself what it waits for. **A tap ends it.**
+- A start that takes longer goes on calmly: the planet turns, and after 1.8 seconds the screen says "Opening your
+  posts". After three seconds at the latest the app shows as it is, and Home says the same in the place of the posts.
+- **Four starts take turns by chance**: a ray of light passes over the planet and its name, small stars grow into them,
+  the moon passes and drops the letters, or the app's icon the user chose comes first. **So do the ways they give way**:
+  the orbit spreads like a ripple, the screen opens along the orbit, or the moon flies to the count of unread posts. Who
+  was away for a day is welcomed back: the planet comes near and becomes the horizon.
+- **Now and then it is a small joke instead**, which stands for 1.1 to 1.5 seconds: a race with light to the moon,
+  "blazing fast™", a planet that was too fast and rolls back, the user's own planet, which flies to the account's
+  picture in Home, the moon as it is tonight, a planet that still sleeps, and the first sunrise of the year on 1
+  January.
+- **Every number it says is true.** How long the app took is measured at this start, from the moment the user opened the
+  app to the frame in which Home's posts stand. When that cannot be known no number is said, and a start that was not
+  quick says nothing of speed.
+- With "Reduce Motion" it is one still picture that comes and goes softly. With VoiceOver there is none: Home comes as
+  soon as it is there.
+- Nothing of it leaves the phone, and nothing is asked for it.
+
+**Chosen here:**
+
+- What comes how often and how long stands in one place, `LaunchShows.swift`; the other times of a start in
+  `LaunchCover.Times`. All are a first guess but the 0.8 seconds.
+- Of ten everyday starts five are the ray of light, two the stars, two the moon and one the icon. Who chose another icon
+  than the first sees that one every other time, and the others in between. Of ten ways out six are the ripple, two the
+  orbit and two the count of unread posts, which is another one where no count is shown.
+- The race comes at one start in 30, the user's own planet at one in 60, the planet that was too fast at one in 50 and
+  "blazing fast™" at one in 100, never the same twice in a row. The first start of an evening shows the moon at new
+  moon, half moon and full moon, and at one in ten on other days. The first start between one and five at night finds
+  the planet asleep one time in three.
+- A joke about speed is chosen only when the last start was quick, 0.7 seconds for the race and 0.5 for the other two,
+  and its words come only when this one was too.
+- The system's own screen before the first frame follows the phone and cannot know what the settings say. Who chose the
+  other look than the phone has sees the background change once, from light to dark or back, when the app's first frame
+  takes over, and never after that.
+- The date is the phone's own, in the Gregorian calendar whatever calendar the phone shows. The moon is computed on the
+  phone. South of the equator, as the phone's time zone tells, its other side is lit.
+- iOS may make an app's process ahead of time. It then runs no code of the app until the app is opened, so the time
+  counts from the app's first code when the process is much older, and from the process's beginning else.
+- The last twenty measured starts and the quickest one are kept on the phone, also those that took longer than the start
+  screen may stand and those the user tapped away. So is what the user may set about the start (`LaunchTaste`: how long,
+  which one, which way out, how often jokes come). No page shows them yet.
+- The user's own planet is drawn after the start before, so that the start only has to read it. Where the account has a
+  picture, the planet lands on it and the picture is there again.
+- When Home's posts are there the start waits 0.3 seconds at most for the account's own likes and reposts on them, its
+  picture and the numbers on the tabs, and asks nobody for them. That the phone is offline is said once the posts are
+  there. A switch to another account shows no start; Home says "Opening your posts" there when it takes longer.
+- Where there is no start screen, as with VoiceOver, the plain background shows until Home stands, with the turning
+  planet (see "While something loads") after 0.8 seconds, for at least 0.3, and the words after 1.8. It fades in 0.2.
 
 ### Every other list
 

@@ -21,8 +21,7 @@ public enum Stellarid {
   /// planets of every size fill their avatar alike.
   public static func avatar(of text: String) -> PlanetPicture {
     let scene = Scene(text)
-    // Clouds stand two pixels over the surface. Even, like the canvas, so the planet stays in the middle.
-    return scene.render().square(of: Int((Double(scene.size + 4) * 0.6).rounded(.up)) * 2)
+    return scene.render().square(of: scene.avatar)
   }
 }
 
@@ -38,6 +37,10 @@ struct Scene {
   let satellites: [Satellite]
   let hasRing: Bool
   private let stars: [Star]
+
+  /// How many pixels around its middle an avatar shows. Clouds stand two over the surface. Even, like the canvas, so the
+  /// planet stays in the middle.
+  var avatar: Int { Int((Double(size + 4) * 0.6).rounded(.up)) * 2 }
 
   private struct Star {
     let place: (x: Double, y: Double)

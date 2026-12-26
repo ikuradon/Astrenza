@@ -1,30 +1,41 @@
 import SwiftUI
 
-/// What covers the app while it opens (docs/spec.md, "Home"), so that nobody sees the screen being put together. It
-/// begins as the system's launch screen looks, says more the longer it takes, and goes as soon as Home stands or there
-/// is something else to see. Its clock is the caller's.
+/// What covers the app while it opens (docs/spec.md, "The start"), so that nobody sees the screen being put together. It
+/// begins as the system's launch screen looks, and gives way once Home stands, or at once when there is something else to
+/// see or the user taps it. With a start screen (`LaunchPlan`) it stands for a moment on purpose; without one it is gone
+/// as soon as it can. Its clock is the caller's.
 struct LaunchCover: Equatable {
-  /// All of its times, from its first frame on. Guessed on a Mac: to be set on the phone.
+  /// Its times, from its first frame on; those of what a start shows are in `LaunchShows.swift`.
   enum Times {
-    /// When the planet comes: a quick start shows nothing.
+    /// When the planet comes where there is no start screen: a quick start shows nothing.
     static let planet = Duration.milliseconds(800)
     /// When it says what it waits for.
-    static let words = Duration.milliseconds(1_500)
+    static let words = Duration.seconds(LaunchTimes.words)
     /// When it goes, whatever is missing.
-    static let longest = Duration.seconds(3)
-    /// How long the planet stays at least once it came, or it would only flash.
+    static let longest = Duration.seconds(LaunchTimes.longest)
+    /// How long that planet stays at least once it came, or it would only flash.
     static let planetStays = Duration.milliseconds(300)
     /// How long Home's posts wait at most for the account's own likes and picture and the numbers on the tabs.
     static let settling = Duration.milliseconds(300)
-    /// How long it takes to fade, in seconds.
-    static let fade = 0.2
   }
 
-  enum Look: Comparable {
+  enum Look: Equatable {
+    /// The plain background, or what the start screen shows.
     case plain
+    /// Without a start screen only: that one has its own.
     case planet
     case words
+    /// It gives way, and holds no tap back any more.
+    case going(Way)
     case gone
+  }
+
+  enum Way: Equatable {
+    /// With an opening, or as the joke ends.
+    case opening
+    case tapped
+    /// Something else is to be seen.
+    case fading
   }
 
   /// What the app under it is doing.
@@ -38,36 +49,72 @@ struct LaunchCover: Equatable {
   }
 
   private(set) var look = Look.plain
+  /// How long the start screen stands at least; nil: there is none.
+  let stands: Duration?
+  /// How long the start screen takes to go.
+  private let leaves: Duration
   private var planetCame: Duration?
   private var opened: Duration?
+  private var end: Duration?
+
+  init(stands: Duration? = nil, leaves: Duration = .zero) { (self.stands, self.leaves) = (stands, leaves) }
 
   /// Looks at what is under it now. Returns when it changes by itself; nil: not before something under it does.
   mutating func update(over under: Under, at now: Duration) -> Duration? {
+    if case .going(let way) = look, let end {
+      guard way == .opening, under == .wanted else {
+        if now >= end { look = .gone }
+        return look == .gone ? nil : end
+      }
+    }
     guard look != .gone else { return nil }
-    let end = end(over: under, at: now)
-    guard now < end else {
+    if under == .wanted { return go(.fading, at: now) }
+    let due = due(over: under, at: now)
+    guard now < due else { return go(.opening, at: now) }
+    if stands == nil, under == .opening, now >= Times.planet {
+      look = .planet
+      planetCame = planetCame ?? now
+    }
+    guard under == .opening else { return due }
+    if now >= Times.words { look = .words }
+    return [stands == nil ? Times.planet : Times.words, Times.words].first { $0 > now } ?? due
+  }
+
+  /// The user has seen enough. Returns when it is gone.
+  mutating func tap(at now: Duration) -> Duration? {
+    switch look {
+    case .going, .gone: end
+    case .plain, .planet, .words: go(.tapped, at: now)
+    }
+  }
+
+  /// Nobody looks at it any more.
+  mutating func drop() { look = .gone }
+
+  private mutating func go(_ way: Way, at now: Duration) -> Duration? {
+    // Nothing but the plain background, or a planet that waits: that fades by itself.
+    guard stands != nil else {
       look = .gone
       return nil
     }
-    guard under == .opening else { return end }
-    if now >= Times.planet {
-      look = now >= Times.words ? .words : .planet
-      planetCame = planetCame ?? now
-    }
-    return [Times.planet, Times.words].first { $0 > now } ?? end
+    look = .going(way)
+    let seconds =
+      switch way {
+      case .opening: leaves
+      case .tapped: Duration.seconds(LaunchTimes.tapped)
+      case .fading: Duration.seconds(LaunchTimes.fade)
+      }
+    end = now + seconds
+    return end
   }
 
-  private mutating func end(over under: Under, at now: Duration) -> Duration {
-    switch under {
-    case .wanted: return now
-    case .opening: return Times.longest
-    case .opened(let isSettled):
-      let opened = opened ?? now
-      self.opened = opened
-      let settled = isSettled ? now : opened + Times.settling
-      let seen = planetCame.map { $0 + Times.planetStays } ?? .zero
-      return min(max(settled, seen), Times.longest)
-    }
+  private mutating func due(over under: Under, at now: Duration) -> Duration {
+    guard case .opened(let isSettled) = under else { return Times.longest }
+    let opened = opened ?? now
+    self.opened = opened
+    let settled = isSettled ? now : opened + Times.settling
+    let seen = planetCame.map { $0 + Times.planetStays } ?? .zero
+    return min(max(settled, seen, stands ?? .zero), Times.longest)
   }
 }
 
@@ -113,32 +160,60 @@ extension View {
   func coveredAtLaunch(_ app: AppModel?) -> some View { modifier(CoveredAtLaunch(app: app)) }
 }
 
-private struct CoveredAtLaunch: ViewModifier {
+struct CoveredAtLaunch: ViewModifier {
   let app: AppModel?
-  @State private var cover = LaunchCover()
-  @State private var began = ContinuousClock.now
+  @State var launch = LaunchRun()
+  @Environment(\.scenePhase) private var scenePhase
 
   func body(content: Content) -> some View {
-    let under: LaunchCover.Under = cover.look == .gone ? .wanted : LaunchCover.Under(app)
+    let look = launch.cover.look
+    // That the cover has gone is not something else to be seen: Home's posts may still be on their way.
+    let isDone = look == .gone && !launch.isWatching
+    let under: LaunchCover.Under = isDone ? .wanted : LaunchCover.Under(app)
     content
       .overlay {
-        if cover.look != .gone { LaunchCoverView(look: cover.look).transition(.opacity) }
+        if look != .gone {
+          LaunchCoverView(launch: launch)
+            // A start screen has gone by itself then.
+            .transition(launch.plan == nil ? .opacity : .identity)
+        }
       }
-      .task(id: under) {
-        while !Task.isCancelled {
-          var cover = cover
-          let change = cover.update(over: under, at: .now - began)
-          if cover != self.cover {
-            withAnimation(.easeInOut(duration: LaunchCover.Times.fade)) { self.cover = cover }
-          }
-          guard let change else { return }
-          try? await Task.sleep(until: began + change, clock: .continuous)
+      .task(id: under) { await launch.follow(under) }
+      .onChange(of: launch.homeStood(app?.tabs?.session.homeFirst)) { _, stood in
+        if let stood { launch.homeStands(at: stood) }
+      }
+      .onChange(of: scenePhase) { _, phase in
+        switch phase {
+        case .active: launch.appIsUsed()
+        case .background: launch.appWasLeft()
+        default: break
         }
       }
   }
 }
 
 private struct LaunchCoverView: View {
+  let launch: LaunchRun
+
+  var body: some View {
+    let look = launch.cover.look
+    ZStack {
+      if let plan = launch.plan {
+        LaunchScreen(plan: plan, launch: launch, look: look, stood: launch.stood).ignoresSafeArea()
+      } else {
+        PlainCover(look: look)
+      }
+    }
+    .allowsHitTesting(!look.isGoing)
+    .accessibilityElement(children: .contain)
+    .accessibilityAddTraits(look.isGoing ? [] : .isModal)
+    .accessibilityHidden(look.isGoing)
+    .accessibilityIdentifier("launch.cover")
+  }
+}
+
+/// Without a start screen: the plain background, and the planet and a line when it takes long.
+private struct PlainCover: View {
   let look: LaunchCover.Look
 
   var body: some View {
@@ -146,12 +221,12 @@ private struct LaunchCoverView: View {
     VStack(spacing: 28) {
       Color.clear
       ZStack {
-        if look >= .planet { LoadingPlanet(size: .large) }
+        if look == .planet || look == .words { LoadingPlanet(size: .large) }
       }
       .frame(height: LoadingPlanet.Size.large.room.height)
       ZStack(alignment: .top) {
         Color.clear
-        if look >= .words {
+        if look == .words {
           Text("Opening your posts")
             .font(.callout)
             .foregroundStyle(.secondary)
@@ -165,8 +240,11 @@ private struct LaunchCoverView: View {
     .background(Color(uiColor: .systemBackground))
     // Nothing under it takes a tap.
     .contentShape(.rect)
-    .accessibilityElement(children: .contain)
-    .accessibilityAddTraits(.isModal)
-    .accessibilityIdentifier("launch.cover")
+  }
+}
+
+extension LaunchCover.Look {
+  fileprivate var isGoing: Bool {
+    if case .going = self { true } else { false }
   }
 }

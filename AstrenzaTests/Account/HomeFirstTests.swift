@@ -67,9 +67,11 @@ struct HomeFirstTests {
     let source = try #require(tabs.home.source)
     #expect(source.post(HomeTimelineSource.rowID(post.id)) != nil)
     #expect(!homeFirst.isOver, "Home's rows are there, but no list drew them")
+    #expect(homeFirst.stood == nil)
     let list = TopInView()
     source.rowPlacement = list
     await eventually { homeFirst.isOver }
+    #expect(homeFirst.stood != nil, "nobody knows how long the start took")
     withExtendedLifetime(list) {}
     await eventually { await sync.count("homeOpened") == 1 }
     await eventually { await sync.storedSubscriberCount > 1 }
@@ -103,6 +105,7 @@ struct HomeFirstTests {
     }
     await eventually { homeFirst.isOver }
     await eventually { await sync.count("homeOpened") == 1 }
+    #expect(homeFirst.stood == nil, "a start without posts has no length")
     if end != .noPosts { #expect(tabs.home.source == nil) }
     withExtendedLifetime(list) {}
   }

@@ -13724,6 +13724,310 @@
           }
         }
       }
+    },
+    "launch.seconds" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "s"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "秒"
+          }
+        }
+      },
+      "comment" : "Behind a large number on the start screen, as in 0.21 s",
+      "extractionState" : "extracted_with_value"
+    },
+    "Ready. Light was still on its way to the moon." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "準備完了。光はまだ、月へ向かう途中でした。"
+          }
+        }
+      },
+      "comment" : "On a start screen that races the app against light, which takes 1.28 seconds to the moon"
+    },
+    "Ready. The rest is for show." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "準備完了。残りは演出です。"
+          }
+        }
+      },
+      "comment" : "The app has opened; the light on its way to the moon goes on"
+    },
+    "Overshot." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "行きすぎました"
+          }
+        }
+      },
+      "comment" : "On a start screen: the planet was so fast that it went past"
+    },
+    "Ready in %@ s" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "準備は%@秒で完了"
+          }
+        }
+      },
+      "comment" : "How long the app took to open, as 0.21"
+    },
+    "*Not a slogan. %@ s, measured just now." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "※個人の感想ではありません（実測%@秒）"
+          }
+        }
+      },
+      "comment" : "A footnote to “blazing fast™” on a start screen: how long the app took to open, as 0.21"
+    },
+    "Your very own planet" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "自分だけの惑星"
+          }
+        }
+      },
+      "comment" : "On a start screen: the planet that is drawn from the account's public key"
+    },
+    "Happy New Year" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "あけましておめでとうございます"
+          }
+        }
+      },
+      "comment" : "On the start screen of 1 January"
+    },
+    "%@ days old" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "月齢%@"
+          }
+        }
+      },
+      "comment" : "The age of tonight's moon, as 14.8"
+    },
+    "New moon" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "新月"
+          }
+        }
+      },
+      "comment" : "Tonight's moon"
+    },
+    "First quarter" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "上弦の月"
+          }
+        }
+      },
+      "comment" : "Tonight's moon"
+    },
+    "Full moon" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "満月"
+          }
+        }
+      },
+      "comment" : "Tonight's moon"
+    },
+    "Last quarter" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "下弦の月"
+          }
+        }
+      },
+      "comment" : "Tonight's moon"
+    },
+    "Young crescent" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "三日月"
+          }
+        }
+      },
+      "comment" : "The moon of the third night"
+    },
+    "Thirteenth-night moon" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "十三夜の月"
+          }
+        }
+      },
+      "comment" : "The moon of that night, counted from the new moon"
+    },
+    "Almost full moon" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "小望月"
+          }
+        }
+      },
+      "comment" : "The moon of the fourteenth night"
+    },
+    "Fifteenth-night moon" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "十五夜の月"
+          }
+        }
+      },
+      "comment" : "The moon of that night, counted from the new moon"
+    },
+    "Hesitant moon" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "十六夜の月"
+          }
+        }
+      },
+      "comment" : "The moon of the sixteenth night, which rises a little later"
+    },
+    "Stand-and-wait moon" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "立待月"
+          }
+        }
+      },
+      "comment" : "The moon of the seventeenth night: one waits for it standing"
+    },
+    "Sit-and-wait moon" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "居待月"
+          }
+        }
+      },
+      "comment" : "The moon of the eighteenth night: one waits for it sitting"
+    },
+    "Lie-and-wait moon" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "寝待月"
+          }
+        }
+      },
+      "comment" : "The moon of the nineteenth night: one waits for it lying down"
+    },
+    "Late-night moon" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "更待月"
+          }
+        }
+      },
+      "comment" : "The moon of the twentieth night"
+    },
+    "Dawn moon" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "有明月"
+          }
+        }
+      },
+      "comment" : "The moon of the twenty-sixth night"
+    },
+    "Waxing crescent" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "満ちていく月"
+          }
+        }
+      },
+      "comment" : "Tonight's moon"
+    },
+    "Waxing gibbous moon" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ふくらむ月"
+          }
+        }
+      },
+      "comment" : "Tonight's moon"
+    },
+    "Waning gibbous moon" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "欠けていく月"
+          }
+        }
+      },
+      "comment" : "Tonight's moon"
+    },
+    "Waning crescent" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "細くなる月"
+          }
+        }
+      },
+      "comment" : "Tonight's moon"
     }
   },
   "version" : "1.0"

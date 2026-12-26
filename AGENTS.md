@@ -90,6 +90,10 @@ The app (`Astrenza/`) links every library above except the test and debug ones:
   network and through which relay (`DataUseModel` over `RelayCore`'s `DataUseMeter`, which every pool and loader counts
   on, and `Store`'s `DataUseLog`, which keeps the days).
 - `WebLinks.swift`: the one place that opens web links.
+- `Launch/`: the start screen. `LaunchShows.swift` alone says what it can show, how often and for how long,
+  `LaunchPlan` chooses, `LaunchStage` turns each drawing in `Drawings/` into Core Animation layers (decision 0011), and
+  `LaunchTaste` and `LaunchDiary` are what the user may set and what the phone remembers of its starts. When it goes is
+  decided by `Account/LaunchCover.swift`.
 - `Loading/`: what shows that something is on its way (decision 0011): the turning planet, and the pull
   of every list (`ListPull`) with its drawings (`PullDrawing`).
 - `AppIcon.icon` and `AlternateIcons/`: the app's icon and those to choose from (`Account/AppIconView.swift`,
