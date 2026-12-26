@@ -1098,8 +1098,10 @@ The first thing after the first release. An account opened with an npub stays re
 - Whoever joins a row on the screen, or goes from it, shows there at once, and nothing moves: the row keeps the one line or
   the two that it has. So two can stand on the one line for a while: "**Minato** and 1 other liked". The row takes its
   other form once it is off the screen, at a pull, or when the tab is opened again.
-- When the line is too short for the sentence, emoji go first, down to one, then the words after them, and the name last:
-  it keeps up to half of the line. At the accessibility text sizes the sentence has two lines of its own.
+- When the line is too short for the sentence, the name goes first: its end is cut with "…", down to a quarter of the line.
+  Then emoji go, down to one, then the name down to its first few letters. Only when that is not enough are the words
+  after it cut, which in Japanese end with the verb. At the accessibility text sizes the sentence has two lines of its
+  own, and there the name goes down to four letters before an emoji does. VoiceOver says the whole name.
 - On mobile data avatars and emoji wait for a tap, one for all of the row.
 - Only the account's own read relays are asked, where others send what is meant for it: up to 8, or 3 on mobile data.
   They are asked at launch, when the app comes back or the tab opens, on a pull, and every minute while the tab is on

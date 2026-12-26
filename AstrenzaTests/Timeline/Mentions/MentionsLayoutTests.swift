@@ -112,6 +112,55 @@ struct MentionsLayoutTests {
     #expect(try said(did(6, "", "", "")) == "N and 2 others reposted")
   }
 
+  /// Where the line is too short for the sentence, the name is cut and nothing after it: in Japanese the verb comes last.
+  @Test(arguments: [390, 375] as [CGFloat])
+  func aShortLineCutsTheNameAndNotTheWords(width: CGFloat) throws {
+    let post = Fix.event(Self.me, 10, content: "hello there")
+    let entries = ["🎉", "🐈", "🎉"].enumerated().map {
+      Self.activity(100 - Int64($0), kind: 7, of: post, $1, by: Fix.key(2 + $0))
+    }
+    let profile = Fix.profile(Self.alice, 20, name: "Example Person 133")
+    let drawn = try #require(Self.list(entries, context: [post, profile]).post(entries[0].id))
+    let sentence = HomeActivitySentence(
+      beforeName: "", afterName: "さん ほか2人が ", afterEmoji: " でリアクション",
+      emoji: drawn.signs.compactMap(\.activity?.emoji))
+    let line = HomeActivitySentenceText(post: drawn, sentence: sentence).frame(width: width - 32)
+    let (before, after) = (Text(verbatim: sentence.afterName), Text(verbatim: sentence.afterEmoji))
+    let words = Text("\(before.foregroundStyle(.secondary))🎉🐈\(after.foregroundStyle(.secondary))")
+    #expect(try Self.ends(line, with: words.font(.subheadline).fixedSize()))
+  }
+
+  /// Whether the last that `line` draws is all that `end` draws.
+  static func ends(_ line: some View, with end: some View) throws -> Bool {
+    let whole = try ink(end)
+    let last = try ink(line, columns: whole.count)
+    return whole.count == last.count && whole[0].count == last[0].count
+      && zip(whole.joined(), last.joined()).allSatisfy { abs(Int($0) - Int($1)) < 16 }
+  }
+
+  /// How strongly a view draws, column by column, without the empty room around it; only its last columns where their
+  /// number is given.
+  private static func ink(_ view: some View, columns: Int? = nil) throws -> [[UInt8]] {
+    let renderer = ImageRenderer(content: view.environment(\.dynamicTypeSize, .large))
+    renderer.scale = 3
+    let image = try #require(renderer.cgImage)
+    let (width, height) = (image.width, image.height)
+    var pixels = [UInt8](repeating: 0, count: width * height)
+    let context = try #require(
+      CGContext(
+        data: &pixels, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width,
+        space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.alphaOnly.rawValue))
+    context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
+    func trimmed(_ lines: [[UInt8]]) throws -> ArraySlice<[UInt8]> {
+      let isDrawn = { (line: [UInt8]) in line.contains { $0 > 0 } }
+      return lines[try #require(lines.firstIndex(where: isDrawn))...(try #require(lines.lastIndex(where: isDrawn)))]
+    }
+    let drawn = try trimmed((0..<width).map { x in (0..<height).map { pixels[$0 * width + x] } })
+      .suffix(columns ?? width)
+    let rows = try trimmed((0..<height).map { y in drawn.map { $0[y] } })
+    return drawn.indices.map { x in rows.map { $0[x - drawn.startIndex] } }
+  }
+
   @Test func voiceOverSaysWhoDidWhat() throws {
     let post = Fix.event(Self.me, 10, content: "hello there")
     let profile = Fix.profile(Self.alice, 20, name: "Example Author")

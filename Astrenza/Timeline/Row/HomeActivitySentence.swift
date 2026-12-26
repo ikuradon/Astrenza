@@ -12,7 +12,9 @@ struct HomeActivitySentence: Equatable {
   let afterEmoji: String
   /// What they reacted with, the newest first; none where the words say it all, as for a like.
   let emoji: [ReactionEmoji]
+}
 
+extension HomeActivitySentence {
   /// They stand in for the name and the emoji: no text has them.
   private static let nameMark = "\u{E000}"
   private static let emojiMark = "\u{E001}"
@@ -72,13 +74,16 @@ struct HomeActivitySentenceButton: View {
 }
 
 /// The sentence on one line, or at the accessibility text sizes on two, which it has from the first frame on. What does
-/// not fit goes in this order: emoji down to one, the words after them, the name.
-private struct HomeActivitySentenceText: View {
+/// not fit goes in this order: the end of the name, emoji down to one, the words after them. In Japanese the verb is the
+/// last of the words, so the sentence says nothing without them.
+struct HomeActivitySentenceText: View {
   let post: HomePost
   let sentence: HomeActivitySentence
   /// How much higher than the empty lines the sentence may be: other letters and an emoji's picture make a line a little
   /// higher. Less than a third line.
   @ScaledMetric(relativeTo: .subheadline) private var tolerance = 6.0
+  /// The room of four letters and the "…", or of two wide ones: more would cost the verb beside an avatar and the time.
+  @ScaledMetric(relativeTo: .subheadline) private var leastName = 50.0
   @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
   var body: some View {
@@ -87,38 +92,61 @@ private struct HomeActivitySentenceText: View {
       .lineLimit(isLarge ? 2 : 1, reservesSpace: true)
       .frame(maxWidth: .infinity, alignment: .leading)
       .overlay(alignment: .leading) {
-        ViewThatFits(in: isLarge ? .vertical : .horizontal) {
-          ForEach(sentence.cuts, id: \.count) { joined([name, rest(with: $0)]) }
-          if isLarge {
-            VStack(alignment: .leading, spacing: 0) {
-              name.lineLimit(1)
-              rest(with: sentence.emoji.prefix(1), beginsLine: true).lineLimit(1).minimumScaleFactor(0.6)
-            }
-          } else {
-            NameThenRest {
-              name.lineLimit(1)
-              rest(with: sentence.emoji.prefix(1)).lineLimit(1)
+        if isLarge {
+          twoLines.padding(.vertical, -tolerance)
+        } else {
+          let shown = text(of: name)
+          ViewThatFits(in: .horizontal) {
+            ForEach(sentence.cuts, id: \.count) { emoji in
+              // The name keeps a quarter of the line as long as an emoji can go instead.
+              NameThenRest(leastName: leastName, leastShare: emoji.count > 1 ? 0.25 : 0) {
+                shown.lineLimit(1)
+                rest(with: emoji).lineLimit(1)
+              }
             }
           }
         }
-        .padding(.vertical, isLarge ? -tolerance : 0)
       }
       .font(.subheadline)
       .multilineTextAlignment(.leading)
   }
 
-  private var name: Text {
-    joined([Text(verbatim: sentence.beforeName).foregroundStyle(.secondary), bareName])
+  /// The words go on right after the name here too, so it is cut by its letters.
+  private var twoLines: some View {
+    let name = name
+    let names = [name] + [24, 16, 12, 10, 8, 6, 5, 4].compactMap { Self.cut(name, to: $0) }
+    let ways =
+      names.map { (name: $0, emoji: sentence.emoji[...]) }
+      + sentence.cuts.dropFirst().map { (name: names[names.count - 1], emoji: $0) }
+    return ViewThatFits(in: .vertical) {
+      ForEach(ways.indices, id: \.self) { joined([text(of: ways[$0].name), rest(with: ways[$0].emoji)]) }
+      VStack(alignment: .leading, spacing: 0) {
+        text(of: name).lineLimit(1)
+        rest(with: sentence.emoji.prefix(1), beginsLine: true).lineLimit(1).minimumScaleFactor(0.6)
+      }
+    }
   }
 
-  private var bareName: Text {
-    guard let profile = post.profile, let shown = profile.name else {
-      return Text(verbatim: HomeKeyLabel.short(post.author)).fontWeight(.semibold)
+  private var name: [HomeTextRun] {
+    guard let profile = post.profile, let shown = profile.name else { return [.text(HomeKeyLabel.short(post.author))] }
+    return HomeEmojiText.runs(shown, emoji: profile.emoji)
+  }
+
+  /// The first letters of a name and "…", or nil where that is no shorter. An emoji is one letter.
+  private static func cut(_ name: [HomeTextRun], to count: Int) -> [HomeTextRun]? {
+    let letters = name.flatMap { run -> [HomeTextRun] in
+      if case .text(let text) = run { text.map { .text(String($0)) } } else { [run] }
     }
-    return HomeRichText.text(
-      HomeEmojiText.runs(shown, emoji: profile.emoji), style: .subheadline, size: dynamicTypeSize
-    ) { ResolverDisplay.shared.image($0, .emoji) }
-    .fontWeight(.semibold)
+    guard letters.count > count + 1 else { return nil }
+    let end = letters.prefix(count).lastIndex { $0 != .text(" ") } ?? 0
+    return letters[...end] + [.text("…")]
+  }
+
+  private func text(of name: [HomeTextRun]) -> Text {
+    let shown = HomeRichText.text(name, style: .subheadline, size: dynamicTypeSize) {
+      ResolverDisplay.shared.image($0, .emoji)
+    }
+    return joined([Text(verbatim: sentence.beforeName).foregroundStyle(.secondary), shown.fontWeight(.semibold)])
   }
 
   private func rest(with emoji: ArraySlice<ReactionEmoji>, beginsLine: Bool = false) -> Text {
@@ -138,26 +166,52 @@ private struct HomeActivitySentenceText: View {
   private func joined(_ parts: [Text]) -> Text { HomeRichText.joined(parts[...]) }
 }
 
-/// The name and what follows it on one line that is too short for both: the name has half of it, or what the rest leaves.
+/// The name and what follows it on one line. Where it is too short for both, the end of the name goes, down to its least
+/// width, and only then the end of what follows.
 private struct NameThenRest: Layout {
+  let leastName: CGFloat
+  /// Of the line, for the name.
+  let leastShare: CGFloat
+
+  /// Asked for its ideal size, as `ViewThatFits` does, it says how long a line has to be to cut nothing but the name.
   func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout Void) -> CGSize {
-    let sizes = subviews.map { $0.sizeThatFits(.unspecified) }
-    let width = sizes.map(\.width).reduce(0, +)
-    return CGSize(width: min(width, proposal.width ?? width), height: sizes.map(\.height).max() ?? 0)
+    guard subviews.count == 2 else { return .zero }
+    let ideal = subviews.map { $0.sizeThatFits(.unspecified) }
+    let (name, rest) = (ideal[0].width, ideal[1].width)
+    guard let line = proposal.width else {
+      let least = min(name, max(leastName, rest * leastShare / (1 - leastShare)))
+      return CGSize(width: least + rest, height: max(ideal[0].height, ideal[1].height))
+    }
+    // An emoji that went with the end of the name no longer counts above the baseline: the line would stand too high.
+    let sizes = parts(of: subviews, in: line).map(\.size)
+    let below = sizes.map { $0.height - $0[VerticalAlignment.firstTextBaseline] }.max() ?? 0
+    return CGSize(width: min(line, name + rest), height: baseline(of: sizes) + below)
   }
 
   func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout Void) {
     guard subviews.count == 2 else { return }
-    let ideal = subviews.map { $0.sizeThatFits(.unspecified).width }
-    let name = min(ideal[0], max(bounds.width / 2, bounds.width - ideal[1]))
-    let widths = [name, bounds.width - name]
-    let sizes = zip(subviews, widths).map { $0.dimensions(in: ProposedViewSize(width: $1, height: nil)) }
-    let baseline = sizes.map { $0[VerticalAlignment.firstTextBaseline] }.max() ?? 0
-    for index in subviews.indices {
-      let y = bounds.minY + baseline - sizes[index][VerticalAlignment.firstTextBaseline]
-      subviews[index].place(
-        at: CGPoint(x: bounds.minX + (index == 0 ? 0 : sizes[0].width), y: y),
-        proposal: ProposedViewSize(width: widths[index], height: nil))
+    let parts = parts(of: subviews, in: bounds.width)
+    let baseline = baseline(of: parts.map(\.size))
+    var x = bounds.minX
+    for (subview, part) in zip(subviews, parts) {
+      let y = bounds.minY + baseline - part.size[VerticalAlignment.firstTextBaseline]
+      subview.place(at: CGPoint(x: x, y: y), proposal: ProposedViewSize(width: part.room, height: nil))
+      x += part.size.width
     }
+  }
+
+  /// The room each of the two gets, and its size there.
+  private func parts(of subviews: Subviews, in width: CGFloat) -> [(room: CGFloat, size: ViewDimensions)] {
+    // Widths are thirds of points: what adds up to the line must not miss it by the last digit.
+    let line = width + 0.01
+    let rest = subviews[1].sizeThatFits(.unspecified).width
+    let room = max(line - rest, min(max(leastName, line * leastShare), line / 2))
+    let name = subviews[0].dimensions(in: ProposedViewSize(width: room, height: nil))
+    let left = line - name.width
+    return [(room, name), (left, subviews[1].dimensions(in: ProposedViewSize(width: left, height: nil)))]
+  }
+
+  private func baseline(of sizes: [ViewDimensions]) -> CGFloat {
+    sizes.map { $0[VerticalAlignment.firstTextBaseline] }.max() ?? 0
   }
 }
