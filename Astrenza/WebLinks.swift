@@ -45,6 +45,10 @@ struct WebLinks {
     while let next = top?.presentedViewController, !next.isBeingDismissed { top = next }
     // A second tap while the page comes in opens no second one.
     guard let top, !(top is SFSafariViewController) else { return }
-    top.present(SFSafariViewController(url: url), animated: true)
+    let page = SFSafariViewController(url: url)
+    // Its own style, `fullScreen`, takes the screen below out of the window. SwiftUI ends the tasks of the account's tabs
+    // for that, and Home is built anew when the page closes: what was uncovered is covered again, and the posts move.
+    page.modalPresentationStyle = .overFullScreen
+    top.present(page, animated: true)
   }
 }

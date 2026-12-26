@@ -1432,10 +1432,10 @@ its width.
 - **A long press on a post** offers to open its link the other way, and "Copy link". With several links each of the two
   asks which. The menu of a message has them too.
 
-**Chosen here:** closing the page leaves everything as it was. With the default browser there is no switch for the apps,
-since iOS gives them their links by itself then. The menu names 20 links at most and none of a covered text. A post's own
-page ("Open in browser"), the page of a signer and a video that cannot be played are no links in a text and open as they
-did.
+**Chosen here:** closing the page leaves everything as it was: a post that was uncovered stays so, what a search found is
+still there, and nothing has moved. With the default browser there is no switch for the apps, since iOS gives them their
+links by itself then. The menu names 20 links at most and none of a covered text. A post's own page ("Open in browser"),
+the page of a signer and a video that cannot be played are no links in a text and open as they did.
 
 ### Gestures and feedback
 

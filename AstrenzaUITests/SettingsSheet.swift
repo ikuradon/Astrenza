@@ -77,4 +77,22 @@ extension XCUIApplication {
     coordinate(withNormalizedOffset: CGVector(dx: 0.985, dy: 0.5)).tap()
     XCTAssertTrue(buttons[entry].waitForNonExistence(timeout: 5), "the menu stays", file: file, line: line)
   }
+
+  /// Waits for the web page that opens over the app, does `reading`, and closes it.
+  @MainActor
+  func closePage(file: StaticString = #filePath, line: UInt = #line, reading: @MainActor () -> Void = {}) {
+    // iOS draws the page's bar, in the language of the phone and not the app's: its first button closes it.
+    let bar = descendants(matching: .any)["TopBrowserBar"].firstMatch
+    XCTAssertTrue(bar.waitForExistence(timeout: 10), "the page did not open over the app", file: file, line: line)
+    reading()
+    // By its place: the page is another process's, and a tap on the element does not get there. One while the page still
+    // comes in does nothing.
+    let cross = bar.buttons.firstMatch.frame
+    let corner = windows.firstMatch.coordinate(withNormalizedOffset: .zero)
+    for _ in 0..<3 where bar.exists {
+      corner.withOffset(CGVector(dx: cross.midX, dy: cross.midY)).tap()
+      _ = bar.waitForNonExistence(timeout: 3)
+    }
+    XCTAssertFalse(bar.exists, "the page does not close", file: file, line: line)
+  }
 }

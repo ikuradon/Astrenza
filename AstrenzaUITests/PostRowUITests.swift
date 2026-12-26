@@ -56,23 +56,12 @@ final class PostRowUITests: XCTestCase {
     show(link, in: app)
     let place = link.frame
     link.tap()
-    // iOS draws the page's bar, in the language of the phone and not the app's: its first button closes it.
-    let bar = app.descendants(matching: .any)["TopBrowserBar"].firstMatch
-    XCTAssertTrue(bar.waitForExistence(timeout: 10), "the page did not open over the app")
-    attach("post-link-page")
-    // By its place: the page is another process's, and a tap on the element does not get there. One while the page still
-    // comes in does nothing.
-    let cross = bar.buttons.firstMatch.frame
-    let corner = app.windows.firstMatch.coordinate(withNormalizedOffset: .zero)
-    for _ in 0..<3 where bar.exists {
-      corner.withOffset(CGVector(dx: cross.midX, dy: cross.midY)).tap()
-      _ = bar.waitForNonExistence(timeout: 3)
-    }
-    XCTAssertFalse(bar.exists, "the page does not close")
+    app.closePage { attach("post-link-page") }
     XCTAssertEqual(link.frame, place)
 
     // Under the picture of its author: iOS has a menu of its own for a link.
-    corner.withOffset(CGVector(dx: 36, dy: place.midY)).press(forDuration: 1)
+    app.windows.firstMatch.coordinate(withNormalizedOffset: .zero)
+      .withOffset(CGVector(dx: 36, dy: place.midY)).press(forDuration: 1)
     XCTAssertTrue(app.buttons["Open link in browser"].waitForExistence(timeout: 5))
     XCTAssertTrue(app.buttons["Copy link"].exists)
     attach("post-link-menu")
@@ -96,11 +85,45 @@ final class PostRowUITests: XCTestCase {
     let cover = app.buttons["row.reveal"].firstMatch
     show(cover, in: app)
     attach("post-covered")
-    let hidden = app.staticTexts["The fixture note under the content warning."]
+    let hidden = app.descendants(matching: .any)
+      .matching(NSPredicate(format: "label BEGINSWITH %@", "The fixture note under the content warning.")).firstMatch
     XCTAssertFalse(hidden.exists)
     cover.tap()
     XCTAssertTrue(hidden.waitForExistence(timeout: 5))
     attach("post-revealed")
+  }
+
+  /// Reading a page is no way out of Home: a post the reader uncovered stays so, and what is below it stands where it
+  /// stood. A tap on the status bar is for the page.
+  @MainActor
+  func testAPageLeavesHomeAsItWas() {
+    let app = launch()
+    let cover = app.buttons["row.reveal"].firstMatch
+    show(cover, in: app)
+    cover.tap()
+    let link = app.links["news.example.com/end"]
+    XCTAssertTrue(link.waitForExistence(timeout: 5))
+    let next = app.cells.containing(NSPredicate(format: "label CONTAINS %@", "Synthetic note 35:")).firstMatch
+    show(next, in: app)
+    let (place, below) = (link.frame, next.frame)
+    // On its right: on its left iOS shows the way back to the app before, when a test before this one opened one.
+    let statusBar = app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 1, dy: 0))
+      .withOffset(CGVector(dx: -60, dy: 35))
+    link.tap()
+    app.closePage {
+      statusBar.tap()
+      Thread.sleep(forTimeInterval: 1)
+    }
+    // Time to build the list again, which must not happen.
+    Thread.sleep(forTimeInterval: 1)
+    attach("post-revealed-after-the-page")
+    XCTAssertFalse(cover.exists, "the post is covered again")
+    XCTAssertEqual(link.frame, place)
+    XCTAssertEqual(next.frame, below)
+    let newest = app.cells.containing(NSPredicate(format: "label CONTAINS %@", "Synthetic note 39:")).firstMatch
+    XCTAssertFalse(newest.exists)
+    statusBar.tap()
+    XCTAssertTrue(newest.waitForExistence(timeout: 5), "that place is not the status bar")
   }
 
   /// All six are there (`PostActionsUITests`, `PostRowsUITests` and `ZapUITests` tap them).

@@ -57,6 +57,11 @@ final class SearchUITests: XCTestCase {
     attach(app, "search-here")
     field.typeText("\n")
     XCTAssertTrue(app.descendants(matching: .any)["search.answered"].waitForExistence(timeout: 5))
+    // A page opened from what was found takes nothing of it away.
+    app.links.matching(NSPredicate(format: "label BEGINSWITH 'news.example.com/'")).firstMatch.tap()
+    app.closePage()
+    Thread.sleep(forTimeInterval: 1)
+    XCTAssertTrue(app.descendants(matching: .any)["search.answered"].exists)
     app.swipeUp()
     XCTAssertTrue(post("found on a relay", in: app).waitForExistence(timeout: 5))
     attach(app, "search-relays")

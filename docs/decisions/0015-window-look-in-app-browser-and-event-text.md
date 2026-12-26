@@ -26,9 +26,13 @@ are placed, compensated or held changed for it.
 
 ## Links open in `SFSafariViewController`
 
-`WebLinks` presents it over the topmost view controller, full screen. SwiftUI's `openURL(_:prefersInApp:)` does the same,
-but a cell of the timeline and a menu of UIKit's have no environment to ask, and the settings' choice has to be one place
-for all. The page runs outside the app's process and shares nothing with it. "Open links in their apps" asks iOS with
+`WebLinks` presents it over the topmost view controller. SwiftUI's `openURL(_:prefersInApp:)` does much the same, but a
+cell of the timeline and a menu of UIKit's have no environment to ask, and the settings' choice has to be one place for
+all. The style is `overFullScreen`, not the page's own `fullScreen`: that one takes the screen below out of the window,
+SwiftUI ends the tasks of the account's tabs, and when the page closes Home is built anew, with every uncovered post
+covered again and the posts below it moved. A signer's page opens the same way.
+
+The page runs outside the app's process and shares nothing with it. "Open links in their apps" asks iOS with
 `universalLinksOnly` first, which opens an app or nothing. Only `http` and `https` get there (`HomeTextLink`).
 
 ## The JSON of an event is a `UITextView`

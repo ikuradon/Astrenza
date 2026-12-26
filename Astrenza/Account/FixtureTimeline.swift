@@ -96,10 +96,10 @@
       content: (1...14).map { "Paragraph \($0) of a long fixture note, with a few more words so that it wraps." }
         .joined(separator: "\n"))
 
-    /// A note under a content warning.
+    /// A note under a content warning, with a link. Its host has no address either.
     static let covered = event(
       author: 8, at: start + 35 * 600 + 100, kind: 1, tags: [["content-warning", "the end of a story"]],
-      content: "The fixture note under the content warning.")
+      content: "The fixture note under the content warning. https://news.example.com/end")
 
     /// What a search on relays finds and the device does not have, in the relay's order.
     static let onlyOnRelays = [
