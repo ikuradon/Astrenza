@@ -159,14 +159,15 @@ struct RefreshBandTests {
     case animation
   }
 
-  /// A refresh can end while a finger that took the list again rests on it: the return starts at the lift. What arrives meanwhile, the drag included, waits until that return ended, and
-  /// then applies, compensated, in one batch: after a bounce in its first frame at rest, after UIKit's own return
-  /// once it reported its end (its last three frames at the top already). The `bandReturnFromOffset` mutant releases
-  /// in the first frame at the top of UIKit's return, which its last frame undoes.
+  /// A finger can take the list again while its band closes: the return starts at the lift. What arrives meanwhile, the
+  /// drag included, waits until that return ended, and then applies, compensated, in one batch: after a bounce in its
+  /// first frame at rest, after UIKit's own return once it reported its end (its last three frames at the top already).
+  /// The `bandReturnFromOffset` mutant releases in the first frame at the top of UIKit's return, which its last frame
+  /// undoes.
   @Test(
     arguments: [(.bounce, nil), (.animation, nil), (.animation, .bandReturnFromOffset)]
       as [(ReturnAfterLift, CollectionTimelineMutant?)])
-  func aRefreshEndingUnderAFingerReleasesTheHoldWhereTheReturnAfterTheLiftEnds(
+  func aFingerOnAClosingBandReleasesTheHoldWhereTheReturnAfterTheLiftEnds(
     afterLift: ReturnAfterLift, mutant: CollectionTimelineMutant?
   ) throws {
     let sim = try Self.pulled(mutant: mutant)
@@ -175,11 +176,11 @@ struct RefreshBandTests {
     let first = store.rows[0].id
     let rows = store.rows.count
     let releases = store.holdLog.releases.count
-    (sim.momentum.isTracking, sim.momentum.isDecelerating) = (true, false)
-    sim.begin("the refresh ends under the finger", moving: true)
+    sim.begin("the refresh ends in the bounce", moving: true)
     store.isRefreshing = false
     sim.step()
     try #require(sim.band == 0 && sim.controller.isAboveContentTop, "not ended at the top")
+    (sim.momentum.isTracking, sim.momentum.isDecelerating) = (true, false)
     sim.step(before: { store.enqueue(.insertAtTop(count: 3), request: 1) })
     sim.step(scroll: -5)
     try #require(store.rows.count == rows, "applied under the finger: \(sim.state())")

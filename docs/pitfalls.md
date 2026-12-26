@@ -77,8 +77,10 @@ Every change that moves rows goes through the container's batches. The rules (de
   everything its post gets meanwhile), top inserts, gap loads and R11 changes wait, then apply, compensated, in one
   batch when it stops or a touch begins (an R11 change still on screen keeps waiting). The same holds from the moment a
   finger begins to pull the list until it stands still, since a post let in above would close the space under the
-  finger, and while the band of a refresh that ended with it shown, whole or in part, closes
-  (`MomentumLatch.beginClosing()`), until the return to the top ended and no finger is on the list: the scroll animation
+  finger. A second pull while the refresh runs arms it again, and the refresh does not end while a finger has the list in
+  its band (`ListPull.isHeld`): UIKit places a list under a finger by how far it stands beyond its inset, so with the
+  band gone it jumps at the next movement. And the same holds while the band of a refresh that ended with it shown, whole
+  or in part, closes (`MomentumLatch.beginClosing()`), until the return to the top ended and no finger is on the list: the scroll animation
   (the refresh ended at rest, or a finger lifted above the top) ends with `scrollViewDidEndScrollingAnimation` and sets
   every frame's offset from where it started, over any compensation, so the offset alone does not end it; a bounce still
   running (the refresh ended during the pull's bounce, or the lift's bounce) ends with `scrollViewDidEndDecelerating`;

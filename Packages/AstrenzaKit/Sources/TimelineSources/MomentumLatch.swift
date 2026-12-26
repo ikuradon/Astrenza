@@ -12,8 +12,9 @@ import TimelineRows
 /// no deceleration, its offset unchanged), whatever the end of the return was reported as: no missing end (the app
 /// sent to the background or the list taken out of its window during the return) can leave the list held.
 ///
-/// A finger that begins to pull the list down past its top begins the same: what came in above would close the space
-/// under the finger. It ends in the same way, when the finger is off the list and the bounce is over.
+/// A finger that pulls the list down past its top, or past the band of a refresh that runs, begins the same: what came in
+/// above would close the space under the finger. It ends in the same way, when the finger is off the list and the bounce
+/// is over.
 public struct MomentumLatch: Sendable, Equatable {
   /// Per-frame release instead of the latch (the `perFrameHold` probe sensitivity mutant).
   public let perFrame: Bool

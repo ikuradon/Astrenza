@@ -6,11 +6,12 @@ import UIKit
 /// has applied (`hasUnappliedChanges`), in Home the posts between two shown ones too. A change that arrives after that
 /// and waits under R11 does not keep it running.
 ///
-/// While the finger pulls, and until the list stands still after it, the hold keeps every change: a post that came in
-/// above would close the space under the finger and take the pull away. While the refresh runs, the space (the band) is
-/// part of the content inset; the ruler does not include it (`rulerY` reads `barInsets`), so it moves no anchor, and
-/// what the refresh applies is compensated like any batch: the post being read does not move, and the band above it
-/// shows the new posts' end. A pull that ends with its band shown, whole (nothing landed, the refresh failed, or what it
+/// While the finger pulls, also once more while the refresh runs, and until the list stands still after it, the hold
+/// keeps every change: a post that came in above would close the space under the finger and take the pull away. For the
+/// same reason a refresh does not end while a finger has the list in the space (`ListPull.isHeld`). While it runs, the
+/// space (the band) is part of the content inset; the ruler does not include it (`rulerY` reads `barInsets`), so it moves
+/// no anchor, and what the refresh applies is compensated like any batch: the post being read does not move, and the band
+/// above it shows the new posts' end. A pull that ends with its band shown, whole (nothing landed, the refresh failed, or what it
 /// brought waits under R11) or in part (a scroll left part of it, or what landed was shorter than it), closes that band
 /// as the list goes back to the content's top; until that return ended, the hold keeps every top insert, gap load and
 /// height change (`MomentumLatch.beginClosing()`), which then applies, compensated, in one batch.
@@ -24,7 +25,7 @@ extension CollectionTimelineController {
     pull.isOnPicture = { [weak self] in self?.profileTop?.hasBannerPicture == true }
     // It holds until the finger is off the list and the bounce is over: until the band stands open, or the list is back
     // at its top.
-    pull.began = { [weak self] in self?.momentum.beginClosing() }
+    pull.pulls = { [weak self] in self?.momentum.beginClosing() }
     self.pull = pull
   }
 
@@ -41,11 +42,12 @@ extension CollectionTimelineController {
   /// (when it starts, after every batch, and in every tick's momentum poll). Why not as soon as the refresh ended: the
   /// rows it brought apply in the next tick, after that tick's momentum poll. Ended first, at the list's top, the list
   /// would go back to the content's top while those rows land, and the post being read would move down by them. Applied
-  /// first, their compensation scrolls the list away from its top, and the end moves nothing.
+  /// first, their compensation scrolls the list away from its top, and the end moves nothing. A finger that has the list
+  /// in the band is waited for, too: the lift ends the refresh.
   func endRefreshingWhenShown() {
     let showing = source.showsWaitingRequested && source.waitingLateCount > 0
     let landing = mutant != .refreshEndsBeforeRows && source.hasUnappliedChanges
-    guard refreshPending, !showing, !landing, !source.isRefreshing else { return }
+    guard refreshPending, !showing, !landing, !source.isRefreshing, pull?.isHeld != true else { return }
     refreshPending = false
     guard let collectionView, let pull else { return }
     let showsWholeBand = collectionView.contentOffset.y <= -collectionView.adjustedContentInset.top + 1
@@ -70,10 +72,10 @@ extension CollectionTimelineController {
   /// lift of a finger while the band closes. It does when the list is above its top with no finger on it and no
   /// deceleration (`ListPull.goBack()`), and ends with `scrollViewDidEndScrollingAnimation`. A bounce that is running
   /// (after the pull's lift, or after a finger lifted above the top) carries the list to its top instead and ends with
-  /// `scrollViewDidEndDecelerating`, with no scroll animation: the momentum and the offset hold it. With a finger on
-  /// the list the return starts at its lift. The `bandReturnFromOffset` mutant never notes the animation (the release
-  /// then reads the offset alone); the `closingIgnoresBounceEnd` mutant also notes it during a bounce and keeps it past
-  /// the bounce's end.
+  /// `scrollViewDidEndDecelerating`, with no scroll animation: the momentum and the offset hold it. When a finger takes
+  /// the closing list the return starts at its lift. The `bandReturnFromOffset` mutant never notes the animation (the
+  /// release then reads the offset alone); the `closingIgnoresBounceEnd` mutant also notes it during a bounce and keeps
+  /// it past the bounce's end.
   func noteBandReturn() {
     guard mutant != .bandReturnFromOffset, let motion = scrollMotion, !motion.tracking, isAboveContentTop else {
       return

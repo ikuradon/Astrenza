@@ -124,8 +124,9 @@ pull then shows the planet standing still, brighter the farther the finger is, a
   would feel tap after tap. The space for the turning planet is 74 points high.
 - From the first moment of a pull until the list stands still nothing goes in: a new post above would take the space away
   under the finger.
-- Pulled again while the planet turns, the list asks once. What the four drawings share, and how to add one, is in
-  decision 0011; no setting picks one.
+- Pulled again while the planet turns, the list asks once, and nothing goes in under that finger either. A pull that
+  ends meanwhile leaves its space and the planet until the finger is lifted.
+- What the four drawings share, and how to add one, is in decision 0011; no setting picks one.
 - "No relay answered" and "No network" are said also when posts went in that had only waited on this device.
 - The relays that are connected already are asked first.
 - A pull while a list is still being asked for asks anew: the relays that answered before it would not answer it.

@@ -24,8 +24,8 @@ final class ListPull: NSObject {
 
   /// The refresh began, by a pull or without one, and has not ended.
   private(set) var isRunning = false
-  /// A finger begins to pull.
-  var began: () -> Void = {}
+  /// A finger begins to pull, or draws the list beyond the space of a refresh that runs.
+  var pulls: () -> Void = {}
   /// Whether a finger is on the list, and whether it glides or bounces.
   var motion: () -> (decelerating: Bool, tracking: Bool)
   /// Whether something of any colour lies under the space.
@@ -118,6 +118,8 @@ final class ListPull: NSObject {
       begin()
     // The finger caught the list on its way back and draws it down again.
     case .closing where isTouched && open > Self.band + 1: begin()
+    // Pulled again while the planet turns: the refresh that runs is the one it gets.
+    case .open where isTouched && open > Self.band + 1: pulls()
     case .pulled where open == 0 && !isTouched, .closing where open == 0:
       phase = .rest
       return view.rest()
@@ -131,7 +133,7 @@ final class ListPull: NSObject {
     phase = .pulled
     view.begin(PullDrawing.next())
     feedback.prepare()
-    began()
+    pulls()
   }
 
   private func place(_ open: CGFloat) {
@@ -145,8 +147,19 @@ final class ListPull: NSObject {
 
   // MARK: - The end
 
+  /// Whether a finger has the list in the space of a refresh, which then ends at the lift. UIKit places a list under a
+  /// finger by how far it stands beyond its inset: without the space it would jump with the finger's next movement.
+  var isHeld: Bool { phase == .open && opened > 0 && motion().tracking }
+
+  /// Ends the refresh and takes the list back, as soon as no finger holds it.
+  func endOnceLetGo() async {
+    while isHeld { try? await Task.sleep(for: .milliseconds(50)) }
+    end()
+    goBack()
+  }
+
   /// The refresh ended: the space is no part of the list's inset any more. Moves nothing: what of the space is on the
-  /// screen stays there until `goBack()`. False when there was none.
+  /// screen stays there until `goBack()`. Not for a list that `isHeld`. False when there was none.
   @discardableResult
   func end() -> Bool {
     isRunning = false

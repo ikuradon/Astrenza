@@ -35,6 +35,9 @@ resistance and its bounce stay UIKit's:
   UIKit's bounce comes to rest at it. At the end it takes them out without moving the list, which then goes back to its
   top by the bounce, if that still runs, or by a scroll animation. The rules in decision 0002 ("Home on the account's
   sync", "Hold") say what may happen meanwhile.
+- A finger may pull again while the planet turns. What arrives waits then too, and the 74 points stay until the lift when
+  the refresh ends meanwhile (`ListPull.isHeld`). UIKit places a list under a finger by how far it stands beyond its
+  inset, so either change would make it jump at the finger's next movement, by 30 to 60 points.
 - `refreshesOnPull()` looks for the collection view behind a SwiftUI list in the views around it. Where it finds none, the
   list cannot be pulled; `PullUITests` pulls each of them. It also gives the list a `UIRefreshControl` that it takes out
   of the view at once: a finger that draws a list down in a sheet moves the sheet, unless the list has one.

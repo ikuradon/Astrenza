@@ -94,8 +94,7 @@ private struct ListFinder: UIViewRepresentable {
     private func run() {
       Task { [refresh, pull] in
         await refresh()
-        pull?.end()
-        pull?.goBack()
+        await pull?.endOnceLetGo()
       }
     }
 

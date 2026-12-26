@@ -81,6 +81,21 @@ struct ListPullTests {
     #expect(list.view.contentInset.top == 20 + ListPull.band)
   }
 
+  /// In a list that SwiftUI draws: the refresh ended, and a finger still has the list in the space.
+  @Test func aRefreshThatEndsUnderAFingerWaitsForTheLift() async {
+    let list = Pulled()
+    list.draw(to: 100)
+    list.lift()
+    list.scroll(to: ListPull.band)
+    list.draw(to: 110)
+    let end = Task { await list.pull.endOnceLetGo() }
+    try? await Task.sleep(for: .milliseconds(200))
+    #expect(list.view.contentInset.top == 20 + ListPull.band && list.open == 110, "the space went under the finger")
+    list.lift()
+    await end.value
+    #expect(list.view.contentInset.top == 20 && !list.pull.isRunning && list.wentBack && list.asked == 1)
+  }
+
   /// VoiceOver's "Refresh": the list stays where it is, and no space opens.
   @Test func withoutAPullItRefreshesWhereTheListStands() {
     let list = Pulled()

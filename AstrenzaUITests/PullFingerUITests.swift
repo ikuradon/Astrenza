@@ -34,6 +34,48 @@ final class PullFingerUITests: XCTestCase {
     XCTAssertEqual(first.frame.minY, place, accuracy: 1, "the list is not back in its place")
   }
 
+  /// The posts that a refresh brings wait while a finger pulls the list again: put in under it, they would take away the
+  /// open space, and the list would jump.
+  @MainActor
+  func testPostsThatComeWhileTheListIsPulledAgainDoNotMoveIt() throws {
+    try pullAgainAndCheckThatTheListStays(fixture: "account")
+  }
+
+  /// A refresh that ends without anything new does not take that space away either before the lift.
+  @MainActor
+  func testARefreshThatEndsWhileTheListIsPulledAgainDoesNotMoveIt() throws {
+    try pullAgainAndCheckThatTheListStays(fixture: "account-late-refresh")
+  }
+
+  /// Pulls, waits until the list stands still under the turning planet, and pulls it again until long after the refresh
+  /// ended. UIKit places the list anew only when the finger moves, so this one creeps on.
+  @MainActor
+  private func pullAgainAndCheckThatTheListStays(fixture: String) throws {
+    let app = launch(fixture, drawing: "orbit")
+    let first = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Synthetic note 39'"))
+      .firstMatch
+    let place = first.frame.minY
+    let finger = PullFinger(app: app)
+    try finger.pull(through: [PullFinger.Stop(open: 100, name: "asks")]) { _ in }
+    sleep(1)
+    XCTAssertEqual(first.frame.minY, place + 74, accuracy: 1, "the list does not stand at the space")
+    // The way counts from the open space here.
+    var tops: [CGFloat] = []
+    try finger.pull(through: (0..<6).map { PullFinger.Stop(open: 30 + CGFloat($0), name: "\($0)") }) { stop in
+      tops.append(first.frame.minY)
+      attach("pull-again-\(fixture)-\(stop.name)")
+    }
+    XCTAssertGreaterThan(tops[0], place + 90, "the finger did not draw the list")
+    for (top, next) in zip(tops, tops.dropFirst()) {
+      XCTAssertEqual(next, top + 1, accuracy: 3, "the list jumped under the finger: \(tops)")
+    }
+    sleep(2)
+    attach("pull-again-\(fixture)-lifted")
+    // The two posts went in above it, into the open space, and the refresh ended there.
+    XCTAssertEqual(app.descendants(matching: .any)["timeline.unreadPill"].label, "2 unread")
+    XCTAssertEqual(first.frame.minY, place + 74, accuracy: 1, "the lift left the list elsewhere")
+  }
+
   /// The settings are a sheet, which a finger moves too.
   @MainActor
   func testAPullInASheetMovesTheListAndNotTheSheet() throws {
