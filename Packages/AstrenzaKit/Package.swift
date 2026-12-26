@@ -63,7 +63,7 @@ var relayWorldTestDependencies: [Target.Dependency] = [
 
 // The home rows' differential test also reads the content of the seeded home worlds, which are macOS-only.
 var homeTimelineTestDependencies: [Target.Dependency] = [
-  "HomeTimeline", "NostrKit", "RelayCore", "ResolverCore", "SyncCore", "NostrTestSupport",
+  "AstrenzaCore", "HomeTimeline", "NostrKit", "RelayCore", "ResolverCore", "SyncCore", "NostrTestSupport",
 ]
 #if !os(Linux)
   homeTimelineTestDependencies.append("DebugTimelineWorld")

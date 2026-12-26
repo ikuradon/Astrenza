@@ -147,7 +147,7 @@ public final class HomeLinkMemory {
   private func profilesToAskAgain(for posts: [HomePost], but person: PublicKey?) -> [ResolveJob] {
     let lasts = isOnMobileData ? Self.secondsUntilProfileIsOldOnMobileData : Self.secondsUntilProfileIsOld
     return posts.filter { $0.mute == .none || $0.mute == .revealed }
-      .flatMap { [$0, $0.quotedPost, $0.repostedPost, $0.repostedPost?.quotedPost].compactMap(\.self) }
+      .flatMap { $0.people + [$0.quotedPost, $0.repostedPost, $0.repostedPost?.quotedPost].compactMap(\.self) }
       .filter { post in
         post.author != person && post.profile != nil
           && profiles[post.author.hex].map { isOld($0, after: lasts) } ?? true

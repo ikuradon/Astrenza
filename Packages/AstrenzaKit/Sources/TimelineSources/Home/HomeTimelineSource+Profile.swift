@@ -34,7 +34,7 @@ extension HomeTimelineSource {
   }
 
   /// The list of what others wrote to `account` or did with its posts (docs/spec.md, "Mentions"): anyone's posts, and
-  /// reactions and reposts as rows of their own. Which events count is `MentionsFeed`'s to say.
+  /// rows of who reacted to a post or reposted it (`HomeActivityRows`). Which events count is `MentionsFeed`'s to say.
   public convenience init(
     mentionsOf account: PublicKey, mutes: MuteRules = .none, mutant: HomeTimelineMutant? = nil, host: HomeSourceHost
   ) {
@@ -132,6 +132,7 @@ extension HomeTimelineSource {
     case .expandBio(let open): profile?.actions?(.expandBio(open))
     case .showTab(let tab): profile?.actions?(.showTab(tab))
     case .showPins: profile?.actions?(.showPins)
+    case .showPeople(let post, let part): profile?.actions?(.showPeople(post, part))
     case .load, .revealPost, .revealQuote, .conversation: break
     }
   }
@@ -199,14 +200,15 @@ extension HomeTimelineSource {
     state.actions?(.loadOlder)
   }
 
-  /// Whoever counts what is new hears when the newest post of a list without a header comes on screen, and leaves it.
+  /// Whoever counts what is new hears when the newest post of a list without a header comes on screen, and leaves it: of
+  /// a row with several in it the newest one drawn, not one it has still to show.
   private func tellNewestShown() {
     guard let state = profile, state.row == nil else { return }
     var newest: HomeOrder?
-    if let row = rows.first, let order = order(row.id), let rowPlacement,
+    if let row = rows.first, case .post(let post) = row.content, let rowPlacement,
       let offset = rowPlacement.rulerOffset(of: row.id), rowPlacement.shows(row.id, atRulerOffset: offset)
     {
-      newest = order
+      newest = post.order
     }
     guard newest != state.newestShown else { return }
     profile?.newestShown = newest

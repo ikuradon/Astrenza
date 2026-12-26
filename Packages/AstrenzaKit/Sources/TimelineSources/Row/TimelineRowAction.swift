@@ -17,6 +17,8 @@ public enum TimelineRowAction: Hashable, Sendable {
   case showTab(ProfileListTab)
   /// The line under a profile's pinned post: the other pinned ones.
   case showPins
+  /// A row of Mentions: everybody who reacted to its post, or reposted it, the ones the row tells of first.
+  case showPeople(EventID, PostReactionsPart)
   /// A tap in a post's detail.
   case conversation(PostThreadAction)
 }

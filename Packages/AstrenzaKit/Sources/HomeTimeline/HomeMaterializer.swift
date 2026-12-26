@@ -133,6 +133,9 @@ public struct HomeMaterializer: Sendable {
   var targetPosts: [EventID: HomePost] = [:]
   /// How the last lookup of a note no card shows ended, for posts accepted later (memory only, like the verdicts).
   var cardEnds: [EventID: HomeCardNote.State] = [:]
+  /// Which posts share a row, in a list about the posts of an account (`HomeMaterializer+Activity.swift`): every id that
+  /// goes in or out is a row's then. `nil`: each post is a row.
+  var activityRows: HomeActivityRows?
 
   public static let defaultRowCap = 500
 
@@ -142,11 +145,13 @@ public struct HomeMaterializer: Sendable {
   ) {
     (self.authors, self.rowCap, self.includesReplies) = (authors, rowCap, includesReplies)
     self.activityAccount = activityAccount
+    activityRows = activityAccount.map { _ in HomeActivityRows() }
   }
 
   /// The post as shown now (its latest profile and reposted note); `nil` when it was never accepted or was removed.
   public func post(_ id: EventID) -> HomePost? {
-    removed.contains(id) ? nil : posts[id]
+    if let activityRows { return activityRows.rows[id].flatMap(drawn) }
+    return removed.contains(id) ? nil : posts[id]
   }
 
   /// Whether an accepted post's card (a quote's or a repost's) waits for this note.
@@ -158,6 +163,7 @@ public struct HomeMaterializer: Sendable {
   /// author deleted it or a mute leaves it out: the newest bound no longer holds it. With no post left to hold it, it
   /// falls back to the oldest bound, so a newer post is still a top insert.
   public mutating func removalApplied(_ id: EventID) {
+    guard activityRows == nil else { return rowWent(id) }
     guard let key = lingering.removeValue(forKey: id) ?? hide(id), key == newestAccepted else { return }
     newestAccepted = ([order.first].compactMap { $0 } + lingering.values).min() ?? oldestAccepted
   }
@@ -177,7 +183,7 @@ public struct HomeMaterializer: Sendable {
     let update = ingest(page, context: context, muted: muted)
     if cut { shape.tail.state = .unloaded }
     shape.top.lower = update.appendsGap ? oldestAccepted : readCursor(page, toward: .older) ?? oldestAccepted
-    let rows = (update.top + update.late + update.appended).sorted { order(of: $0) < order(of: $1) }
+    let rows = (update.top + update.late + update.appended).sorted { place(of: $0) < place(of: $1) }
     return rows.map(HomeRow.post) + (closed ? [.gap] : [])
   }
 
@@ -201,7 +207,7 @@ public struct HomeMaterializer: Sendable {
       accept(event, bounds: bounds, batch: batch, &update)
     }
     finish(&update, resolved)
-    return update
+    return inRows(update)
   }
 
   /// Deletions apply first, then profiles, then the notes of cards; returns the events a post's card can take a note
@@ -250,7 +256,7 @@ public struct HomeMaterializer: Sendable {
       if touchesSpan, posts[id] == nil, shape.span != nil { update.spanTouched = true }
       guard let post = posts[id], post.author == event.pubkey, !removed.contains(id) else { continue }
       removed.insert(id)
-      lingering[id] = post.order
+      if activityRows == nil { lingering[id] = post.order }
       if let index = order.firstIndex(of: post.order) { order.remove(at: index) }
       update.removed.append(id)
     }
@@ -317,7 +323,7 @@ public struct HomeMaterializer: Sendable {
       resolved.insert(id)
       // A row dimmed already waits for the pull.
       let isAbout = updated.repostTarget == event.id || updated.activity != nil
-      if isAbout, updated.mute == .none, leaves(id) { update.muted.append(id) }
+      if isAbout, updated.mute == .none, isLeftOut(id) { update.muted.append(id) }
     }
   }
 }

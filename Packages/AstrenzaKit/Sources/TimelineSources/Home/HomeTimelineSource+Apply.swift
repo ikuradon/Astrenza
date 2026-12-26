@@ -50,9 +50,11 @@ extension HomeTimelineSource {
       ?? HomeRowKey(HomeGapKeys.key(gap.range.lowerBound), rank: .gap, lowerBound: gap.range.lowerBound)
   }
 
+  /// A row that several are in stands where the newest of them stands, also while a momentum holds back that it shows
+  /// that one: the next post may land right below it.
   func order(_ id: TimelineRowID) -> HomeOrder? {
     guard case .post(let post) = modelsByID[id]?.content else { return nil }
-    return post.order
+    return materializer.place(ofRow: post.id) ?? post.order
   }
 
   /// Whether the account wrote the post a row shows.

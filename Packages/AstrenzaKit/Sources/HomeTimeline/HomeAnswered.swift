@@ -163,6 +163,6 @@ extension HomeMaterializer {
       posts[id] = post
       changed.append(id)
     }
-    return changed
+    return rows(of: changed)
   }
 }

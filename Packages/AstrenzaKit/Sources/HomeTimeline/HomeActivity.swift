@@ -87,13 +87,23 @@ extension HomePost {
     return nil
   }
 
-  /// The row's jobs: who did it, the emoji, and the account's post, or what its text in the card still needs.
-  func activityJobs(_ wanted: (String, ImageUse) -> ResolveJob?) -> [ResolveJob] {
-    var jobs = profileJobs(wanted, address: false)
-    if let url = activityEmojiURL, let job = wanted(url, .emoji) { jobs.append(job) }
-    guard let card, card.state != .muted else { return jobs }
-    guard card.note != nil else { return jobs + [.note(card.id)] }
-    guard let post = card.post, !post.isCovered(revealed: false) else { return jobs }
-    return jobs + post.textJobs(wanted).filter { !jobs.contains($0) }
+  /// The row's jobs: who did it, the emoji, and the account's post, or what its card still needs.
+  func activityJobs(
+    _ wanted: (String, ImageUse) -> ResolveJob?, loadable: (String) -> Bool
+  ) -> [ResolveJob] {
+    var jobs: [ResolveJob] = []
+    let emoji = signs.compactMap(\.activityEmojiURL).compactMap { wanted($0, .emoji) }
+    for job in people.flatMap({ $0.profileJobs(wanted, address: false) }) + emoji + cardJobs(wanted, loadable: loadable)
+    where !jobs.contains(job) { jobs.append(job) }
+    return jobs
+  }
+
+  /// The pictures one tap loads in mobile data mode: everybody's the row draws, and the emoji.
+  func waitingInCrowd(ready: (String, ImageUse) -> Bool, loadable: (String) -> Bool) -> [ResolveJob] {
+    var jobs: [ResolveJob] = []
+    let emoji = signs.compactMap(\.activityEmojiURL).filter { loadable($0) && !ready($0, .emoji) }
+    let faces = people.flatMap { $0.profile?.waitingForTap(ready: ready, loadable: loadable) ?? [] }
+    for job in faces + emoji.map({ .image($0, .emoji) }) where !jobs.contains(job) { jobs.append(job) }
+    return jobs
   }
 }
