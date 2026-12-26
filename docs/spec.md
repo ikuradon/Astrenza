@@ -1391,7 +1391,8 @@ what counts for the whole app is under "General": no setting is in both.
 - **What is chosen counts at once.** Only a change that connects the relays anew or publishes something, and the address
   of the upload server, wait for Save: "Reading and data", "Your relays", "Message relays" and "Upload server". Going
   back or closing the settings keeps it, and "Not saved" stands on the row that leads there and on the account's row,
-  until it is saved or taken back.
+  until it is saved or taken back. "Your lists", under "Timelines", are the exception: each change there is published at
+  the tap, as everywhere else ("Lists"), and only a new name has its Save.
 - **What is wrong is said where one looks first**: a signer that does not answer, a preview server that fails, no relay
   list, on the account's row and on the row of the page that mends it.
 - Where the app says that something is missing, "Open Settings" opens the page where it is entered. Back leads from
@@ -1404,9 +1405,10 @@ what counts for the whole app is under "General": no setting is in both.
 - A row has a symbol and a name. What a choice does stands below its section, on its page.
 - The settings open on their first page, whatever page they were closed on. With two accounts of the same name the short
   key stands below it.
-- "Timelines" are on the account's page, since each account has its own, and with them "Your lists". The same page opens
-  from Home's menu. What is typed into the form of a timeline or as the name of a list is dropped when one goes back
-  without its Save, there as here: these are no settings.
+- "Timelines" are on the account's page, since each account has its own, and with them "Your lists". The row stands apart
+  from those that are "only on this device": the lists are public. The same page opens from Home's menu. What is typed
+  into the form of a timeline or as the name of a list is dropped when one goes back without its Save, there as here:
+  these are no settings.
 - Another account opened while something is not saved loses it, as closing the app does.
 
 ### Display

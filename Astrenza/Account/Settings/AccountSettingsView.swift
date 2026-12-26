@@ -112,10 +112,11 @@ private struct ShownAccountSections: View {
     Section {
       SettingsLink(.reading, "Reading and data", systemImage: "cellularbars", notice: model.readingNotice)
       SettingsLink(.mutes, "Mutes and spam", systemImage: "speaker.slash")
-      SettingsLink(.timelines, "Timelines", systemImage: "rectangle.stack")
     } footer: {
       Text("Only for this account, and only on this device.")
     }
+    // Not with those above: the account's lists are on that page too, and they are public.
+    Section { SettingsLink(.timelines, "Timelines", systemImage: "rectangle.stack") }
     Section {
       MediaServerLink(model: model.session.mediaServer)
       if writer.canWrite {
