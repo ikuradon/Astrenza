@@ -39,21 +39,22 @@
     }
 
     /// The people of `account-newer-profiles`, who wrote its newest posts. The first has nothing stored; of the second an
-    /// older profile is, with other pictures.
-    static let slowlyAnswered = [FixtureData.key(101), FixtureData.key(102)]
+    /// older profile is, with other pictures. The relay answers for them in every mode, so they must be nobody of
+    /// another fixture (those of `FixtureTimeline.rows` are 101 to 104).
+    static let slowlyAnswered = [FixtureData.key(105), FixtureData.key(106)]
     static let olderProfiles: [Event] = [
-      profile(102, at: 1, name: "Example Old Name", bio: "The synthetic bio of a year ago.", picture: "old"),
-      follows(102, at: 1, 12),
-      event(author: 102, at: start + 40 * 600, kind: 1, tags: [], content: "A post by somebody with a newer profile."),
-      event(author: 101, at: start + 40 * 600 + 60, kind: 1, tags: [], content: "A post by somebody not known yet."),
+      profile(106, at: 1, name: "Example Old Name", bio: "The synthetic bio of a year ago.", picture: "old"),
+      follows(106, at: 1, 12),
+      event(author: 106, at: start + 40 * 600, kind: 1, tags: [], content: "A post by somebody with a newer profile."),
+      event(author: 105, at: start + 40 * 600 + 60, kind: 1, tags: [], content: "A post by somebody not known yet."),
     ]
     /// What only a relay has of them.
     fileprivate static let newerProfiles: [Event] = [
-      profile(101, at: 2, name: "Example Stranger", bio: "A synthetic bio nobody had here.", picture: "new"),
-      follows(101, at: 2, 34),
+      profile(105, at: 2, name: "Example Stranger", bio: "A synthetic bio nobody had here.", picture: "new"),
+      follows(105, at: 2, 34),
       profile(
-        102, at: 2, name: "Example New Name", bio: "The synthetic bio of today.\\nWith a line more.", picture: "new"),
-      follows(102, at: 2, 56),
+        106, at: 2, name: "Example New Name", bio: "The synthetic bio of today.\\nWith a line more.", picture: "new"),
+      follows(106, at: 2, 56),
     ]
 
     private static func profile(_ author: Int, at time: Int64, name: String, bio: String, picture: String) -> Event {
