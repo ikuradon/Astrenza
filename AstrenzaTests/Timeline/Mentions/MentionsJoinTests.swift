@@ -77,6 +77,36 @@ struct MentionsJoinTests {
     #expect(sim.violations.isEmpty, "\(sim.violations)")
   }
 
+  /// A pull asks for all that waits: the lines of the row on the screen and a late reply below it. Neither comes under the
+  /// finger, but once the list stands still after the lift, and the row stays where the pull left it.
+  @Test func aPullBringsWhatWaitsOnceTheListStandsStill() throws {
+    let source = list()
+    let sim = ContainerSimulation(home: source)
+    defer { sim.tearDown() }
+    sim.idle(2)
+    let late = Fix.event(Fix.key(3), 950, tags: [["p", Rows.me.hex]], content: "a late reply")
+    source.receive([Rows.activity(2_000, kind: 7, of: mine, "🔥", by: Fix.key(3)), late], context: [])
+    sim.idle(3)
+    let rows = source.rowIDs
+    let height = try #require(sim.measuredHeights()[row])
+    try #require(drawn(source)?.crowd?.count == 2 && source.waitingLateCount == 2)
+
+    sim.begin("pull", moving: true)
+    sim.pull()
+    sim.bounceToTop()
+    #expect(source.rowIDs == rows && sim.measuredHeights()[row] == height, "changed under the finger: \(sim.state())")
+    sim.step()
+    sim.step()
+    #expect(source.rowIDs.prefix(2) == [row, HomeTimelineSource.rowID(late.id)])
+    #expect((sim.measuredHeights()[row] ?? 0) > height + 15)
+    try #require(sim.band == 0, "the refresh did not end")
+    sim.closeRefreshBand()
+    sim.idle(5)
+    let offset = try #require(sim.offset(of: row))
+    #expect(abs(offset) <= ContainerSimulation.threshold, "not back at the top: \(sim.state())")
+    #expect(sim.violations.isEmpty, "\(sim.violations)")
+  }
+
   /// Whoever joins the first row while only the foot of its card shows was not seen: people and sentence are at its top.
   @Test func whoJoinsOutOfSightWasNotSeen() throws {
     let source = list()
