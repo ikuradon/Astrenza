@@ -26,7 +26,7 @@ extension EndSpaceTests {
   /// A visible repost (a closed home window, a profile list) shows its loading placeholder; its tall target arrives
   /// while the list decelerates and is held; its author deletes it before the release. The row draws the loading
   /// placeholder until the momentum ends, no batch of the coast updates it, and the one batch that ends the momentum
-  /// draws "Deleted note" and measures the row, whose height is the placeholder's again.
+  /// draws "Deleted post" and measures the row, whose height is the placeholder's again.
   @Test(arguments: ClosingList.allCases, HeldTargetDeletion.allCases)
   func aHeldTargetDeletedBeforeTheReleaseKeepsTheRowUntilTheReleaseMeasuresIt(
     shape: ClosingList, deletion: HeldTargetDeletion

@@ -82,7 +82,7 @@ struct ReplyingToLine: View {
     if case .media(let media) = line.body, let first = media.first {
       return first.isVideo ? Text("Video") : Text("Picture")
     }
-    guard !line.runs.isEmpty else { return Text("Quotes another note") }
+    guard !line.runs.isEmpty else { return Text("Quotes another post") }
     // A link in the text would take the taps that open the post.
     let runs = line.runs.map { run in
       if case .emoji = run { run } else { HomeTextRun.text(HomeRichText.label(run, names: line.mentionNames)) }

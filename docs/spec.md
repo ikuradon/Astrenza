@@ -1692,7 +1692,7 @@ to show until its own copy came back.
   Pictures, link pages and the preview server are counted as the system measured them, videos as the player says.
 - The pictures of a post count with the pictures as they are uploaded, whatever the server. The composer's suggestions
   cost only the pictures of the people and emoji in them, and the account's lists of emoji, once while the app runs.
-- The page opens with "This month". "Preview server" and "NIP-05 and lightning addresses" have a row once there is
+- The page opens with "This month", whatever it showed the last time. "Preview server" and "NIP-05 and lightning addresses" have a row once there is
   something to say.
 - New is what the account's store did not have. An event that comes for two accounts of this device is new for both. A
   stored profile that is asked for again counts like any other question: one that did not change is an event, but no new

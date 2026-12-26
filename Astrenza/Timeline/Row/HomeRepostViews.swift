@@ -73,7 +73,7 @@ struct HomeRepostStrip: View {
 /// (decision 0002, "Reposts"): the note's block at a fixed height, a grey avatar, a name line and one status line
 /// (loading, not found, couldn't load, deleted, an unsupported kind) beside the slot of mobile data mode's load button,
 /// reserved in every state. The name line shows the stored note's author, or before the note is stored the short key of
-/// the author the repost names (an untrusted tag never names a profile), else "Reposted note". Every state has the same
+/// the author the repost names (an untrusted tag never names a profile), else "Reposted post". Every state has the same
 /// height, so only the note's arrival changes the row's height, declared.
 struct HomeRepostPlaceholder: View {
   let content: HomeNoteCardContent
@@ -89,7 +89,7 @@ struct HomeRepostPlaceholder: View {
         .fill(Color.gray.opacity(0.25))
         .frame(width: avatarSize, height: avatarSize)
       VStack(alignment: .leading, spacing: 6) {
-        Text(verbatim: content.title ?? String(localized: "Reposted note"))
+        Text(verbatim: content.title ?? String(localized: "Reposted post"))
           .font(.subheadline.weight(.semibold))
           .lineLimit(1)
           .frame(maxWidth: .infinity, alignment: .leading)
@@ -105,7 +105,7 @@ struct HomeRepostPlaceholder: View {
               Button {
                 HomeNoteCardContent.tapLoad(content, actions: actions)
               } label: {
-                Image(systemName: "arrow.down.circle").accessibilityLabel("Load note")
+                Image(systemName: "arrow.down.circle").accessibilityLabel("Load post")
               }
               .buttonStyle(.borderless)
               .accessibilityIdentifier("row.card.load")

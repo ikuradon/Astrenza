@@ -49,6 +49,11 @@ final class DataUseUITests: XCTestCase {
     question.buttons["Reset"].tap()
     XCTAssertTrue(relays.firstMatch.waitForNonExistence(timeout: 5))
     attach(app, "data-use-empty")
+
+    app.navigationBars.buttons.firstMatch.tap()
+    app.descendants(matching: .any)["settings.dataUse"].firstMatch.tap()
+    let month = app.buttons["This month"]
+    XCTAssertTrue(month.wait(for: \.isSelected, toEqual: true, timeout: 5), "the page opened with what it showed last")
   }
 
   @MainActor

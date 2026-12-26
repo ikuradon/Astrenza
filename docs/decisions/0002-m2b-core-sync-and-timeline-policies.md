@@ -590,7 +590,7 @@ Also adopted for the timeline: resolves (profiles, quotes, emoji), not only meas
   - the last row is the end row, one fixed height, above which older pages land as they load ("End slices"); no row cap
     closes the list.
   - **The scan row.** Between the top stretch and the lower one, one fixed-height row (the gap row's height) says "Show N more posts": N is the span's stored posts that their authors did not delete, counted with a cap ("Show 999+ more posts" past 999), and read again after every change to the span. A tap loads 100 of them from the end the row's place names (see "Gap load", "Which end"); it shows "Loading posts…", disabled, while the read runs, and a reason line, tappable again, when the store cannot be read. When nothing is left between the stretches, they merge and the row leaves in the batch of the last load (or, after a recount of 0, like a late removal). An older-end load also moves a gap row clipped right above the row into its posts when it reaches that gap's oldest end (see "Gaps"). An upper-half tap that nothing follows until its posts apply keeps the row right below the scan row in place (the upper-half exception, "Gap load", "Anchoring"). The scan row is not one of the sync's gaps either: its posts are stored and covered.
-- **Deletions.** A kind 5 removes a post only when the post's author wrote it (the store's same-author rule), and only a deletion the store accepted counts. A shown post is removed under R11. A deletion of a post inside a waiting late insert ends that insert, and one inside a held top insert leaves the post out. A deletion stored before its post keeps the post out when the post arrives. The same rule covers a reposted note: the repost shows its placeholder with "Deleted note", whether the deletion comes before or after the note or the repost; a deletion after the note showed is a declared height change of the repost's row ("Reposts"). Known limit: the home sync fetches kind 5 only from the home authors, so the deletion of a reposted note whose author is not followed is seen only once it is stored some other way (a by-id read fetches it when the repost names the author, see "Resolvers").
+- **Deletions.** A kind 5 removes a post only when the post's author wrote it (the store's same-author rule), and only a deletion the store accepted counts. A shown post is removed under R11. A deletion of a post inside a waiting late insert ends that insert, and one inside a held top insert leaves the post out. A deletion stored before its post keeps the post out when the post arrives. The same rule covers a reposted note: the repost shows its placeholder with "Deleted post", whether the deletion comes before or after the note or the repost; a deletion after the note showed is a declared height change of the repost's row ("Reposts"). Known limit: the home sync fetches kind 5 only from the home authors, so the deletion of a reposted note whose author is not followed is seen only once it is stored some other way (a by-id read fetches it when the repost names the author, see "Resolvers").
 - **Profiles and reposts.** A post shows the stored kind 0 of its author at materialization, else a same-height placeholder (the short key). A newer kind 0 is a content-only resolve: it changes text, not height, and the names it would change inside texts, which could wrap them again, stay as the list first learned them. A repost shows its stored target, never the event embedded in its content, and the target's arrival is a declared height change of the repost's row ("Reposts"). A target read from the store for a repost is context: it shows only under the repost's strip and never becomes a row of its own, also when its author is a home author (shown as a row, a target far older than the window would sit out of place and move the older bound). A home author's note becomes a row only when the store inserts it, in a batch. Known limit: such a note that the store inserts later some other way (a by-id read, see "Resolvers") arrives in a batch and becomes a row like any other post. A target with a content warning shows its cover under the strip, as the note's own row does.
 - **Store read.** The store applies no deletion and never feeds a stored event again, so the first page and every later batch read their context alongside: the stored notes their reposts show, every stored kind 5 naming one of their posts or targets (by `#e`, whatever its time), and the stored profiles of their authors and the targets' authors not known yet. The first page walks the time index (`timelineEvents(matching:)`, `INDEXED BY event_by_time`) and stops at the limit. Measured with 300 authors, kinds 1 and 6, LIMIT 100:
 
@@ -1642,8 +1642,8 @@ each a declared height change of the row ("Content-sized rows").
   A quote card draws its stored kind 1 as the note, its content warning's cover until a tap reveals it, and every
   other state in its small card ("Quote cards (Content rows 4)"); a repost draws its stored kind 1 as a full post under
   its strip, and every other state in its placeholder ("Reposts"). The small card and the placeholder draw one status
-  line of a fixed height ("Loading note", "Deleted note", "Unsupported note (kind N)", "Note not found", "Couldn't load
-  note") beside a trailing slot of a fixed width reserved in every state for mobile data mode's load button (below), so
+  line of a fixed height ("Loading post", "Deleted post", "Unsupported post (kind N)", "Post not found", "Couldn't load
+  post") beside a trailing slot of a fixed width reserved in every state for mobile data mode's load button (below), so
   a change between these states changes no height. What they draw is `HomeNoteCardContent`, read from the card's
   state only; `HomeNoteCardTests` checks every state's line and button for both, and the drawn slot. A note the store
   holds fills its cards from the store, also after it ended not found or failed (`HomeMaterializer.notesEnded`). A
@@ -2013,10 +2013,10 @@ each a declared height change of the row ("Content-sized rows").
   signature), never the event embedded in the repost's content, which carries no checked signature; decoding that
   event as a candidate to verify is left for later.
 - **The placeholder.** Until the target is stored, and in every state that draws no note, the row draws one
-  placeholder of a fixed height under the strip: a grey avatar, a name line and one status line ("Loading note",
-  "Note not found", "Couldn't load note", "Deleted note", "Unsupported note (kind N)") beside the slot of mobile data
+  placeholder of a fixed height under the strip: a grey avatar, a name line and one status line ("Loading post",
+  "Post not found", "Couldn't load post", "Deleted post", "Unsupported post (kind N)") beside the slot of mobile data
   mode's load button, reserved in every state. The name line shows the stored note's author, else the short key of the
-  author the repost's `p` tag names (an untrusted tag never names a profile), else "Reposted note". A change between
+  author the repost's `p` tag names (an untrusted tag never names a profile), else "Reposted post". A change between
   these states changes no height. Home shows kinds 1 and 6 only, so a kind 16 (generic repost) is not shown.
 - **Height.** What a repost draws under its strip is its layout (`HomeRowLayout.repost`: the placeholder, or the
   target at its own layout). A target stored after the repost showed, a drawn target's link card or picture that
@@ -2024,7 +2024,7 @@ each a declared height change of the row ("Content-sized rows").
   ("Content-sized rows"): measured and compensated in the batch that applies them, held during momentum, applied at
   once during a drag; a repost deleted while its growth is held is measured, or removed, in the release batch. A
   target deleted while its arrival is held leaves the row's loading placeholder in place until the momentum ends, and
-  the release batch draws "Deleted note" and measures the row, though the placeholder's height did not change (the
+  the release batch draws "Deleted post" and measures the row, though the placeholder's height did not change (the
   `heldGrowthShowsLaterResolve` mutant lets the deletion through during the momentum). A
   target stored with the repost, or read from the store with it, is in the row's first measure. Two rows that show one
   target (two reposts, or a repost and the note's own row) are not merged: each is its own row and declares its own

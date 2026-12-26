@@ -6,6 +6,8 @@ import SwiftUI
 struct DataUseView: View {
   @Bindable var model: DataUseModel
   @State private var asksForReset = false
+  /// Coming back from a relay is no opening.
+  @State private var isOpen = false
 
   var body: some View {
     Form {
@@ -33,6 +35,10 @@ struct DataUseView: View {
     .overlay { if model.summary == nil, !model.isUnreadable { LoadingNote("Adding up…") } }
     .navigationTitle("Data use")
     .navigationBarTitleDisplayMode(.inline)
+    .onAppear {
+      if !isOpen { model.open() }
+      isOpen = true
+    }
     .task(id: model.period) { await model.read() }
     .refreshesOnPull { await model.read() }
     .alert("Reset data use?", isPresented: $asksForReset) {

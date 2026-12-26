@@ -214,7 +214,8 @@ every wallet has; then the end stays unknown until the user looks. Budgets are t
 - The bytes are zeroed when a `SecretKey` is freed. The text it was typed as, the decoder's copies, the data the
   Keychain hands over and the copy a decryption computes with are ordinary memory until it is used again.
 - iOS keeps Keychain items when an app is deleted. After installing the app again, an account whose key was not removed
-  in the settings can write again without entering it.
+  in the settings can write again without entering it. Its connections to a signer, a wallet and a preview server come
+  back with it in the same way, also when only its npub was entered.
 
 ## Signing the simulator's app
 

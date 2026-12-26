@@ -70,6 +70,7 @@ final class HomeLaunchUITests: XCTestCase {
     let app = launch("account-no-snapshot")
     let card = app.descendants(matching: .any)["home.discovery"]
     XCTAssertTrue(card.waitForExistence(timeout: 10), "no loading card without a stored result")
+    XCTAssertTrue(app.staticTexts["Looking for the people you follow"].exists)
     XCTAssertFalse(app.descendants(matching: .any)["timeline.list"].exists)
     attach(app, "launch-no-snapshot")
   }

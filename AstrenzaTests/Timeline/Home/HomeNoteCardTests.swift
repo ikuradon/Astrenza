@@ -63,7 +63,7 @@ struct HomeNoteCardTests {
     let display = ResolverDisplay()
     let repost = try #require(
       HomeNoteCardContent.card(of: Self.post(.repost, .notFound), display: display))
-    #expect(repost.text == nil && repost.status.text == "Note not found")
+    #expect(repost.text == nil && repost.status.text == "Post not found")
     #expect(repost.title == HomeKeyLabel.short(Self.named))
     let plain = HomePost(id: HomeFixtures.event(Self.poster, 300).id, author: Self.poster, createdAt: 300, text: "hi")
     #expect(HomeNoteCardContent.card(of: plain, display: display) == nil)

@@ -25,6 +25,11 @@ final class DataUseModel {
     log = backend.dataUse
   }
 
+  /// The page opens with this month, whatever it showed when it was left.
+  func open() {
+    if period != .month { (period, summary) = (.month, nil) }
+  }
+
   /// Writes what was counted at once, and while the app is at the front once a minute until the task is cancelled. The
   /// app going to the background ends the one and starts another, which writes the rest.
   func follow(isActive: Bool) async {

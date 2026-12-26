@@ -58,7 +58,7 @@ struct HomeNoteCardTests {
 
   @Test(arguments: Kind.allCases)
   func everyStateDrawsItsLine(kind: Kind) {
-    let placeholder = kind == .quote ? "Quoted note" : "Loading note"
+    let placeholder = kind == .quote ? "Quoted post" : "Loading post"
     let loading = Self.content(kind, .loading)
     #expect(loading.title == (kind == .quote ? nil : HomeKeyLabel.short(Self.named)))
     #expect(loading.text == nil && loading.status.text == placeholder && loading.load == nil)
@@ -68,12 +68,12 @@ struct HomeNoteCardTests {
     #expect(Self.content(kind, .note(Self.note(name: nil))).title == HomeKeyLabel.short(Self.author))
 
     let ends: [(HomeCardNote.State, String)] = [
-      (.note(.deleted(by: Self.author)), "Deleted note"),
+      (.note(.deleted(by: Self.author)), "Deleted post"),
       (.note(Self.note(warning: "spoiler")), "Content warning: spoiler"),
       (.note(Self.note(warning: "")), "Content warning"),
-      (.note(Self.note(kind: 30_023)), "Unsupported note (kind 30023)"),
-      (.notFound, "Note not found"),
-      (.failed, "Couldn't load note"),
+      (.note(Self.note(kind: 30_023)), "Unsupported post (kind 30023)"),
+      (.notFound, "Post not found"),
+      (.failed, "Couldn't load post"),
     ]
     for (state, line) in ends {
       let content = Self.content(kind, state)
@@ -100,7 +100,7 @@ struct HomeNoteCardTests {
       HomeNoteCardContent.quote(Self.post(.quote, state), mobileData: false, ownRelaysOnly: true).status.text
     }
     #expect(line(.notFound) == "Not found on your relays")
-    #expect(line(.failed) == "Couldn't load note")
+    #expect(line(.failed) == "Couldn't load post")
   }
 
   /// A repost's card draws its card's state, never its body's note (which only a kind 1 target carries).
@@ -108,10 +108,10 @@ struct HomeNoteCardTests {
     let bodyNote = HomePost(id: Self.noteID, author: Self.author, createdAt: 50, text: "the body's copy")
     let notFound = HomeNoteCardContent.repost(
       Self.post(.repost, .notFound, body: bodyNote), targetAuthor: Self.named, mobileData: false)
-    #expect(notFound.text == nil && notFound.status.text == "Note not found")
+    #expect(notFound.text == nil && notFound.status.text == "Post not found")
     let unsupported = HomeNoteCardContent.repost(
       Self.post(.repost, .note(Self.note(kind: 30_023))), targetAuthor: Self.named, mobileData: false)
-    #expect(unsupported.status.text == "Unsupported note (kind 30023)")
+    #expect(unsupported.status.text == "Unsupported post (kind 30023)")
     let shown = HomeNoteCardContent.repost(
       Self.post(.repost, .note(Self.note("the card's note"))), targetAuthor: Self.named, mobileData: false)
     #expect(shown.text == "the card's note")

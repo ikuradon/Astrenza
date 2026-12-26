@@ -26,7 +26,7 @@ struct HomeView: View {
             if let condition = model.timeline?.condition { NothingFits(source: source, condition: condition) }
           }
       } else if Self.showsLoadingCard(session.state) {
-        LoadingNote("Discovery: \(status.discovery)").accessibilityIdentifier("home.discovery")
+        LoadingNote(Self.lookedFor(session.state.discovery)).accessibilityIdentifier("home.discovery")
       } else if model.looksForPeople {
         LoadingNote(Self.lookedFor(model.timeline?.subject)).accessibilityIdentifier("home.people")
       } else if model.problem == nil, session.syncProblem == nil {
@@ -72,6 +72,14 @@ struct HomeView: View {
 
   private func notice(of model: HomeTimelineModel) -> SearchTimelineNotice? {
     model.own.flatMap { SearchTimelineNotice($0.state, of: model.timeline?.subject) }
+  }
+
+  /// What a first opening waits for: whom the account follows, then where those write and who they are.
+  static func lookedFor(_ discovery: DiscoveryState) -> LocalizedStringKey {
+    switch discovery.phase {
+    case .idle, .finished, .running(.idle), .running(.account): "Looking for the people you follow"
+    case .running: "Looking for the relays of the people you follow"
+    }
   }
 
   private static func lookedFor(_ subject: TimelineSubject?) -> LocalizedStringKey {

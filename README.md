@@ -5,9 +5,10 @@ It aims for a fast, gesture-driven timeline, multiple accounts and fine-grained 
 
 ## Status
 
-Early development, no released builds. The app opens a read-only account (an npub or a NIP-05 address) and shows its
-home timeline and profiles from real relays. What it is meant to become, and what the first release needs, is in
-[`docs/spec.md`](docs/spec.md).
+In development, no released builds. The app opens accounts to read (an npub or a NIP-05 address) or to write (a private
+key, or a remote signer with NIP-46). It has a home timeline that keeps the place, timelines of one's own, conversations,
+profiles, mentions, search, direct messages, lists, mutes and zaps, in English and Japanese. What it does, and what it is
+meant to become, is in [`docs/spec.md`](docs/spec.md).
 
 ## Build
 
@@ -48,10 +49,11 @@ The simulator defaults to `platform=iOS Simulator,name=iPhone 17,OS=27.3`. Overr
 make test DESTINATION='platform=iOS Simulator,name=iPhone Air,OS=27.3'
 ```
 
-## Timeline row-stability spike
+## Timeline row stability
 
-The M1 spike (plan section 4.5) compares timeline list implementations with an in-process anchor
-probe. Launching the app with `-TimelineSpike YES` shows the spike harness instead of the app; see
+An in-process probe checks that the post being read does not move, and compares the app's list with the ones that were
+not chosen ([decision 0001](docs/decisions/0001-timeline-row-stability-spike.md)). Launching a Debug build with
+`-TimelineSpike YES` shows its harness instead of the app; see
 `Astrenza/Timeline/Harness/TimelineSpikeConfiguration.swift` for all launch arguments.
 
 ```sh
@@ -89,9 +91,9 @@ Smoothness (hitch ratio) and fling feel are checked by hand on a device.
 | `Astrenza/` | SwiftUI app target |
 | `AstrenzaTests/` | App unit tests (Swift Testing) |
 | `AstrenzaUITests/` | UI tests (XCUITest), including the timeline anchor probe |
-| `scripts/` | Developer scripts (timeline probe runner and report printer) |
-| `Packages/AstrenzaKit/` | Local Swift package with UI-free modules |
-| `docs/` | Plans and design decisions |
+| `scripts/` | Developer scripts (timeline probe and gate, release check, CI) |
+| `Packages/AstrenzaKit/` | Local Swift package: the pure cores and the shells around them (`AGENTS.md` lists them) |
+| `docs/` | What the app does (`spec.md`), pitfalls, localisation and design decisions |
 
 ## License
 
