@@ -207,6 +207,7 @@ final class LiveAccountBackend: AccountBackend {
     try? FileManager.default.removeItem(at: pictureDirectory(of: account))
     try? FileManager.default.removeItem(at: linkURL(of: account))
     try? FileManager.default.removeItem(at: LaunchOwnPlanet.file(of: account.hex, in: caches))
+    LaunchDiary.forgetOthers(than: accounts.map(\.hex), in: defaults)
   }
 
   func resolve(_ entry: String) async throws(AccountEntry.Failure) -> PublicKey {
@@ -316,5 +317,6 @@ final class LiveAccountBackend: AccountBackend {
         try? vaults.remove(for: account)
       }
     }
+    LaunchDiary.forgetOthers(than: Array(listed), in: defaults)
   }
 }

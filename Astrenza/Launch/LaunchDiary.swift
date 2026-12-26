@@ -58,6 +58,12 @@ struct LaunchDiary: Equatable, Sendable {
     defaults.set(values, forKey: Self.key)
   }
 
+  /// Keeps no trace of an account that is not one of `accounts`, by their public keys.
+  static func forgetOthers(than accounts: [String], in defaults: UserDefaults) {
+    guard let planet = stored(in: defaults).planet, !accounts.contains(planet) else { return }
+    change(in: defaults) { $0.planet = nil }
+  }
+
   static func change(in defaults: UserDefaults, _ change: (inout LaunchDiary) -> Void) {
     var diary = stored(in: defaults)
     change(&diary)
