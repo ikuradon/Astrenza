@@ -563,6 +563,10 @@ The first thing after the first release. An account opened with an npub stays re
   so. The encrypted ones that were received stay, so with the key they can be read again. Disconnecting a signer does the
   same.
 - An account is added in a sheet over the one shown, which goes on meanwhile. Cancel drops the lookup and what it stored.
+- When no relay answered a look-up, the entry screen says so and has "Try again", with a key or a signer too: it is not
+  taken for an account without a name and follows, and cannot be opened. Without a network it says that it waits for one,
+  and goes on by itself. An account of this device opens all the same. As long as its follow list is missing and a relay
+  was silent, every pull asks again, and so does the app when it comes back or finds a network.
 - An account that is on the device already is not looked up again: the entry screen says so and offers to open it. A key
   entered for it is saved first.
 - A switch shows Home; the screens that were pushed are not kept. When a second account is tapped during a switch, the

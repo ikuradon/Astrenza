@@ -34,7 +34,7 @@ final class AccountSession {
   /// Told after each follows swap (Home's timeline).
   @ObservationIgnored var followsSwapped: (@MainActor () -> Void)?
   @ObservationIgnored let backend: any AccountBackend
-  @ObservationIgnored private var sync: any AccountSync
+  @ObservationIgnored private(set) var sync: any AccountSync
   @ObservationIgnored private var tasks: [Task<Void, Never>] = []
   @ObservationIgnored private var lastPath: NetworkPathStatus?
   @ObservationIgnored private var wantsHome = false

@@ -14220,6 +14220,28 @@
           }
         }
       }
+    },
+    "There is no network. The account is read as soon as there is one." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "インターネットに接続していません。接続すると、アカウントの読み込みを始めます。"
+          }
+        }
+      },
+      "comment" : "On the screen that adds an account"
+    },
+    "No relay answered, so nothing is known of this account yet. Check your connection and try again." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "どのリレーからも応答がなく、アカウントの情報を読み込めませんでした。通信状況を確認して、もう一度試してください。"
+          }
+        }
+      },
+      "comment" : "On the screen that adds an account"
     }
   },
   "version" : "1.0"

@@ -2524,7 +2524,8 @@ for an account without a usable stored result.
   `account_settings` table, next to the sync settings (name `discovery`; no schema change): a format version (1), the
   account, the finish time, the follows, the account's own read relays, and each follow's route with its relays and
   source. The entry screen's discovery, a launch's without a usable snapshot and a background one save it; a
-  background discovery cut short does not (below).
+  background discovery cut short does not (below), nor does any that no relay answered (`DiscoveryResult.Answers`):
+  it says nothing of the account. The entry screen offers to try that again; an account of the device opens on it.
 - **Loading it.** A snapshot is used only when it decodes, has this format version and this account, and is well formed
   (valid keys, no follow listed twice, one route per follow and none for an author neither followed nor the account,
   known sources).
@@ -2620,7 +2621,9 @@ for an account without a usable stored result.
   that Home does not change while shown and keeps the post being read within 1 pt after leaving it.
 - **Pull to refresh.** A pull starts a background discovery when none runs and the last one in this run of the sync
   finished more than 15 minutes ago (or none did), measured on the monotonic clock. The refresh does not wait for it.
-  A run cut short does not count as finished: its result was not used, so the next pull runs one again.
+  A run cut short does not count as finished: its result was not used, so the next pull runs one again. Nor does a
+  result without the account's follow list while a relay was silent: it is used, and the next pull, a network that
+  comes back and the return to the app run one again.
 - **Lifecycle.** `stop()` (use another account, a settings restart, the app's end) ends the background discovery and
   a swap in progress with everything else: a session the swap was opening when the sync stopped is closed, and nothing
   is handled after it. The background or a lost network path interrupts a background discovery (the pool closes its

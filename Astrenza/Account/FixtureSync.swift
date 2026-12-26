@@ -20,7 +20,8 @@ import TimelineSources
   actor FixtureSync: AccountSync {
     let account: PublicKey
     let store: FixtureEventStore
-    private let holdsDiscovery: Bool
+    private let discovery: FixtureDiscovery
+    private var discoveries = 0
     private let offline: Bool
     private let splitRefresh: Bool
     private let lateRefresh: FixtureTimeline.LateRefresh?
@@ -43,14 +44,14 @@ import TimelineSources
     private var askedForReplies = false
 
     init(
-      account: PublicKey, store: FixtureEventStore, holdsDiscovery: Bool = false, offline: Bool = false,
+      account: PublicKey, store: FixtureEventStore, discovery: FixtureDiscovery = .finds, offline: Bool = false,
       splitRefresh: Bool = false, lateRefresh: FixtureTimeline.LateRefresh? = nil, launch: FixtureLaunch = .discover,
       refuses: Bool = false, asksWhoReads: Bool = false, searches: Bool = true, messages: FixtureMessages? = nil,
       readsOwnRelays: Bool = false, storage: FixtureStorage? = nil
     ) {
       self.account = account
       self.store = store
-      self.holdsDiscovery = holdsDiscovery
+      self.discovery = discovery
       self.offline = offline
       self.splitRefresh = splitRefresh
       self.lateRefresh = lateRefresh
@@ -78,11 +79,19 @@ import TimelineSources
     }
 
     func discover() {
-      if holdsDiscovery {
-        state.discovery.phase = .running(.account)
-      } else {
-        state.discovery.phase = .finished
-        state.discovery.account = FixtureData.summary(account)
+      discoveries += 1
+      (state.discovery, state.paused) = (DiscoveryState(), nil)
+      switch (discovery, discoveries) {
+      case (.stays, _): state.discovery.phase = .running(.account)
+      case (.silent, 1): (state.discovery.phase, state.discovery.isUnanswered) = (.finished, true)
+      case (.silent, 2):
+        (state.discovery.phase, state.paused) = (.running(.account), .networkPathDown)
+        Task {
+          try? await Task.sleep(for: .seconds(4))
+          self.discover()
+        }
+      case (.silent, _), (.finds, _):
+        (state.discovery.phase, state.discovery.account) = (.finished, FixtureData.summary(account))
       }
       publish()
     }

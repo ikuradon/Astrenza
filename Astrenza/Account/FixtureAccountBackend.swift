@@ -20,7 +20,8 @@ import TimelineSources
   /// Synthetic accounts for the UI tests (debug builds only): no network, and a store in memory holding a synthetic
   /// home timeline (`FixtureTimeline`). Launched with `-AstrenzaAccountFixture entry` (no account yet),
   /// `-AstrenzaAccountFixture entry-pending` (no account yet, and discovery stays on the account's lists, so the entry's
-  /// loading card stays up), `-AstrenzaAccountFixture account` (one already confirmed) or
+  /// loading card stays up), `entry-silent` (no relay answers the first look-up, and the second waits four seconds for a
+  /// network), `-AstrenzaAccountFixture account` (one already confirmed) or
   /// `account-offline` (one confirmed, its sync paused with no network) or `account-split-refresh` (one confirmed, and
   /// a refresh stores its posts in two batches, newer first, as two relays answering apart do) or
   /// `account-late-refresh` (one confirmed, and a refresh ends with nothing stored, its posts coming from the live
@@ -95,7 +96,7 @@ import TimelineSources
     private let messages: FixtureMessages?
     private var saved: [PublicKey: SyncSettings] = [:]
     let lifecycle: any ApplicationLifecycleSource = FixtureLifecycle()
-    private let holdsDiscovery: Bool
+    private let discovery: FixtureDiscovery
     private let offline: Bool
     private let splitRefresh: Bool
     private let lateRefresh: FixtureTimeline.LateRefresh?
@@ -111,9 +112,10 @@ import TimelineSources
     private var positionDatabase: GRDBStore?
 
     init(
-      confirmed: Bool, writes: Bool = false, refuses: Bool = false, holdsDiscovery: Bool = false, offline: Bool = false,
-      splitRefresh: Bool = false, lateRefresh: FixtureTimeline.LateRefresh? = nil, launch: FixtureLaunch = .discover,
-      asksWhoReads: Bool = false, searches: Bool = true, messages: FixtureMessages? = nil, positionFile: URL? = nil
+      confirmed: Bool, writes: Bool = false, refuses: Bool = false, discovery: FixtureDiscovery = .finds,
+      offline: Bool = false, splitRefresh: Bool = false, lateRefresh: FixtureTimeline.LateRefresh? = nil,
+      launch: FixtureLaunch = .discover, asksWhoReads: Bool = false, searches: Bool = true,
+      messages: FixtureMessages? = nil, positionFile: URL? = nil
     ) {
       // Whoever has messages has the key for them, here or with the signer.
       let isWriter = writes || messages != nil
@@ -124,13 +126,12 @@ import TimelineSources
         try? keys.save(FixtureData.writerKey, for: FixtureData.writerKey.publicKey)
       } else if isWriter {
         let connection = SignerConnection(
-          clientKey: .oneTime(), signer: FixtureSigner.own.publicKey,
-          relays: [RelayURL("wss://127.0.0.1:4848")])
+          clientKey: .oneTime(), signer: FixtureSigner.own.publicKey, relays: [RelayURL("wss://127.0.0.1:4848")])
         try? connections.save(connection, for: FixtureData.writerKey.publicKey)
         signer.refuses(reads: 3)
       }
       self.refuses = refuses
-      self.holdsDiscovery = holdsDiscovery
+      self.discovery = discovery
       self.offline = offline
       self.splitRefresh = splitRefresh
       self.lateRefresh = lateRefresh
@@ -160,7 +161,7 @@ import TimelineSources
       let mode = arguments[index + 1]
       let backend = FixtureAccountBackend(
         confirmed: mode.hasPrefix("account"), writes: mode.hasPrefix("account-writer"),
-        refuses: mode == "account-writer-refused", holdsDiscovery: mode == "entry-pending",
+        refuses: mode == "account-writer-refused", discovery: FixtureDiscovery(mode: mode),
         offline: mode == "account-offline", splitRefresh: mode == "account-split-refresh",
         lateRefresh: FixtureTimeline.lateRefreshes[mode],
         launch: FixtureLaunch(mode: mode), asksWhoReads: mode == "account-writer-question",
@@ -275,7 +276,7 @@ import TimelineSources
 
     func makeSync(account: PublicKey, settings: SyncSettings) throws -> any AccountSync {
       FixtureSync(
-        account: account, store: store(for: account), holdsDiscovery: holdsDiscovery, offline: offline,
+        account: account, store: store(for: account), discovery: discovery, offline: offline,
         splitRefresh: splitRefresh, lateRefresh: lateRefresh, launch: launch, refuses: refuses,
         asksWhoReads: asksWhoReads, searches: searches, messages: messages,
         readsOwnRelays: settings.mode == .ownRelays, storage: storageFixture)

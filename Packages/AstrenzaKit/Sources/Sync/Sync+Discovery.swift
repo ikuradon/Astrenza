@@ -101,6 +101,11 @@ extension Sync {
     await startPendingDiscovery()
   }
 
+  /// The app came back, or the network path did: relays that did not answer the discovery may do so now.
+  func discoverAgainIfUnanswered() {
+    if let discoveryResult, discoveryResult.answers != .enough { backgroundDiscoveryPending = true }
+  }
+
   var discoveryRunning: Bool {
     if let phase = discovery?.phase { phase != .idle && phase != .done } else { false }
   }
@@ -295,12 +300,13 @@ extension Sync {
     defer { discoveryCutShort = false }
     if person != nil {
       await personFound(result, cutShort: discoveryCutShort)
-    } else if background, discoveryCutShort {
+    } else if background, discoveryCutShort || result.answers == .none {
       // Not a finished discovery for pull to refresh's rule: the next pull runs one again.
       note(.backgroundDiscoveryCutShort)
     } else {
-      lastDiscoveryFinish = now
-      save(DiscoverySnapshot(result: result, finishedAt: unixNow))
+      // Nor is one that found no follow list because relays were silent, though Home shows what there is.
+      if result.answers == .enough { lastDiscoveryFinish = now }
+      if result.answers != .none { save(DiscoverySnapshot(result: result, finishedAt: unixNow)) }
       if background, let old = discoveryResult {
         await replace(old, with: result)
       } else {
@@ -337,6 +343,7 @@ extension Sync {
     state.discovery.account = AccountSummary(result)
     state.discovery.source = source
     state.discovery.finishedAt = finishedAt
+    state.discovery.isUnanswered = result.answers == .none
     await updateOwnRelays()
   }
 

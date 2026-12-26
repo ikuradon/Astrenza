@@ -76,11 +76,15 @@ extension Sync {
     switch input {
     case .foreground:
       foreground = true
+      discoverAgainIfUnanswered()
       askForPersonAgain()
     case .background: foreground = false
     case .networkPath(let available):
       pathAvailable = available
-      if available { askForPersonAgain() }
+      if available {
+        discoverAgainIfUnanswered()
+        askForPersonAgain()
+      }
     case .meteredPath(let metered): meteredPath = metered
     case .gapsOnScreen(let ranges): gapsOnScreen = ranges
     default: break

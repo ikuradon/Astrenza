@@ -86,6 +86,8 @@ public struct DiscoveryState: Hashable, Sendable {
   /// Newer results that changed the follows: the home timeline is built again for each. Not one that only adds the
   /// account to its own follows or drops it: Home shows its posts either way.
   public var followsChanges = 0
+  /// No relay answered the discovery that finished: nothing is known of the account but what the store has.
+  public var isUnanswered = false
   /// Someone's Home: no relay had their follow list yet, so only their own posts show. Or a list no relay had yet.
   public var missesFollowList = false
   /// A list's timeline: what the newest version of the list says; nil while there is none.
@@ -231,6 +233,7 @@ public enum SyncNote: Hashable, Sendable {
   /// The discovery result could not be saved as the snapshot.
   case snapshotSaveFailed(String)
   /// A background discovery lost a fetch (no socket was left for it, or its session closed under it: the home sync's
-  /// sessions come first): its result was not used, and the next one runs at the next pull to refresh or launch.
+  /// sessions come first), or no relay answered it: its result was not used, and the next one runs at the next pull to
+  /// refresh or launch.
   case backgroundDiscoveryCutShort
 }

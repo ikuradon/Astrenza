@@ -32,6 +32,10 @@ final class EntryModel {
     case resolving
     case connecting
     case discovering(DiscoveryMachine.Phase?)
+    /// Nobody can be asked without a network. It goes on by itself once there is one.
+    case offline
+    /// No relay answered: this says nothing of the account.
+    case unanswered
     case found(AccountSummary)
     /// The account is on this device already.
     case listed(AccountListEntry)
@@ -94,9 +98,12 @@ final class EntryModel {
     case .opening: return .opening
     case .failed(let problem): return .failed(problem)
     case .discovering:
-      guard let state = session?.state.discovery else { return .discovering(nil) }
+      guard let session else { return .discovering(nil) }
+      let state = session.state.discovery
       switch state.phase {
+      case .finished where state.isUnanswered: return .unanswered
       case .finished: return state.account.map(Status.found) ?? .discovering(nil)
+      case .running where session.state.paused == .networkPathDown: return .offline
       case .running(let phase): return .discovering(phase)
       case .idle: return .discovering(nil)
       }
@@ -113,7 +120,8 @@ final class EntryModel {
     guard credential != nil || !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return false }
     switch stage {
     case .editing, .failed: return true
-    case .resolving, .connecting, .discovering, .listed, .opening: return false
+    case .discovering: return status == .unanswered
+    case .resolving, .connecting, .listed, .opening: return false
     }
   }
 
@@ -176,8 +184,10 @@ final class EntryModel {
   }
 
   /// Resolves the entry, then runs discovery for the account on its own store, unless it is on this device already.
+  /// Asks again when no relay answered.
   func lookUp() async {
     guard canLookUp else { return }
+    if status == .unanswered, let session { return await session.discoverAgain() }
     lookups += 1
     let lookup = lookups
     guard !hidesText else {
