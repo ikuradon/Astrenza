@@ -45,7 +45,7 @@ final class SearchUITests: XCTestCase {
     attach(app, "search-people")
     person.tap()
     XCTAssertTrue(app.staticTexts["Example Author 5"].waitForExistence(timeout: 5))
-    XCTAssertTrue(app.navigationBars["Profile"].exists)
+    XCTAssertTrue(app.navigationBars["Example Author 5"].exists)
     app.navigationBars.buttons.firstMatch.tap()
 
     app.buttons["search.clear"].tap()
@@ -98,7 +98,7 @@ final class SearchUITests: XCTestCase {
     XCTAssertTrue(app.descendants(matching: .any)["search.open"].waitForExistence(timeout: 5))
     attach(app, "search-address")
     app.descendants(matching: .any)["search.open"].firstMatch.tap()
-    XCTAssertTrue(app.navigationBars["Profile"].waitForExistence(timeout: 5))
+    XCTAssertTrue(app.descendants(matching: .any)["profile.header"].waitForExistence(timeout: 5))
     app.navigationBars.buttons.firstMatch.tap()
     app.buttons["search.clear"].tap()
     field.tap()

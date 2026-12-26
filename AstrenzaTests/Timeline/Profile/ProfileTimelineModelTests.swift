@@ -35,7 +35,7 @@ struct ProfileTimelineModelTests {
   /// Runs the model until both lists exist and the newest posts query's end was handled.
   func running(_ model: ProfileTimelineModel, ends: Int = 1) async -> Task<Void, Never> {
     let task = Task { await model.run() }
-    await eventually { model.replies != nil && model.endsHandled >= ends && !model.newestRunning }
+    await eventually { model.shown != nil && model.endsHandled >= ends && !model.newestRunning }
     return task
   }
 
@@ -62,7 +62,7 @@ struct ProfileTimelineModelTests {
     #expect(await sync.queries.allSatisfy { !$0.readsLocal })
     #expect(
       await sync.queries.map(\.spec) == [
-        PostListSubject.author(alice.publicKey).spec(), ProfileTimelineModel.listsSpec(alice.publicKey),
+        ProfileTimelineModel.listsSpec(alice.publicKey), PostListSubject.author(alice.publicKey).spec(),
       ])
     #expect(model.coverage.floor == 300)
     #expect(shownPosts(model.shown) == [600, 500, 400, 300])

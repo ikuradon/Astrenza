@@ -81,9 +81,9 @@ the bottom, and ask for new ones on a pull. No restored place, gap markers, pill
 came, a new one goes in above and what is being read stays where it is. The timelines the user makes behave like Home
 instead (see "Timelines"). What a search finds is listed as "Search and hashtags" says.
 
-**Chosen here:** a profile shows what is stored at once and puts the newest posts in on top when they arrived. Posts
-that may be missing between two shown ones load by themselves as the reader comes near, unmarked. After five pages in a
-row without a post to show (someone who only replies, on "Posts") the last row waits for a tap.
+**Chosen here:** a profile shows what is stored after a moment ("Profile") and puts the newest posts in on top when they
+arrived. Posts that may be missing between two shown ones load by themselves as the reader comes near, unmarked. After
+five pages in a row without a post to show (someone who only replies, on "Posts") the last row waits for a tap.
 
 ### A pull
 
@@ -122,15 +122,19 @@ and the timelines the user makes, a profile, a hashtag, Mentions, Messages, a po
 - **One sign everywhere: the planet of the app's icon turns, and a moon goes round it on its orbit.** It stands where a
   list, a conversation, the replies to a post, what a relay says about a post, or a video or picture in full screen is on
   its way, at the start of the app, and in a pull. Beside a line of text it is small.
+- **A profile that is not on this device has grey boxes** in the places of what is to come ("Profile").
 - **A picture in a list has a short thin line** at the bottom of its box instead, which grows lighter and darker. It goes
   when the picture is there or could not be loaded. A picture that waits for a tap has none.
-- Neither changes the height of anything. With "Reduce Motion" the planet stands still and only its brightness changes.
-  VoiceOver says "Loading" where no text beside it does.
+- None of it changes the height of anything. With "Reduce Motion" the planet stands still and only its brightness
+  changes. VoiceOver says "Loading" where no text beside it does.
 
 **Chosen here:** the planet has the icon's colours, the orbit and the moon the app's accent colour, and white over a
 picture. A button that is at work (saving, posting, signing in) keeps the system's spinner, and so do the forms of the
 settings and of zaps. "Storage" and "Data use" are pages to read: they show the planet while they add up, and "Storage"
 while it deletes. An avatar on its way is its plain colour, without a line.
+
+Alone in the place of a whole list or conversation the planet shows only after 0.6 seconds, or it would flash at every
+opening. Home waits a little longer, as the cover of a start does ("Home").
 
 ### A post in a list
 
@@ -187,7 +191,10 @@ while it deletes. An avatar on its way is its plain colour, without a line.
 
 **Chosen here:** a link shows its host and the start of its path, 32 characters at most, never a user name written
 before the host. A person whose profile is not stored yet shows as a short key; their name replaces it when it arrives,
-which may wrap that text again but moves no post being read. A name in a text is cut after 30 characters. Links to
+which may wrap that text again but moves no post being read. That happens once: when the person takes another name
+later, the text keeps the one it shows until the list is built again, so a newer profile changes the height of no post
+in any list. While the picture of a newer profile loads, the one before it stays. A name in a text is cut after 30
+characters. Links to
 articles (`naddr`) are short text without a tap. A revealed content warning stays open until the list is built again. A
 tap on an empty place of a post opens its detail too, which is how a picture without a text gets there, and one on an
 empty place of a quote card the quoted post's.
@@ -204,6 +211,12 @@ for somebody without a name and an address, whose npub is the name already. An a
 `example.com`, as NIP-05 asks for. Whether an address points to its account is asked only of those on screen, and kept
 on the device: seven days when it does, one day when it does not. A server that cannot be reached, or that sends more
 than 64 KB, changes nothing.
+
+A stored profile is asked for again when a relay last answered about it more than a day ago, on mobile data more than a
+week ago. That is done for the people whose posts, reposted and quoted ones too, are on the screen, 20 at a time and
+only while the list stands still and nothing else is loading. It goes to the relays that are connected anyway, like the
+profiles the device lacks, and a question nobody answered is asked again after five minutes. When each of 2,000 people
+was asked about is kept on the device, in the file named below.
 
 "Open in browser" opens the post's page on njump.me, which shows any post to whoever has no Nostr app. The app itself
 asks that site nothing. Translate stands on a post when the phone recognises its language and it is none of those in the
@@ -310,15 +323,48 @@ data only the first two kinds.
 Header image, avatar, the two name lines of a post without the time, a bio of up to four lines with "more", and the
 follow count. Below it "Posts" and "With replies". Opened from any avatar or name, and as a tab for the account itself.
 
+- **The header image has no frame.** It goes from edge to edge and up under the bar to the top of the screen. A pull
+  stretches it.
+- **The avatar lies half over the image's lower edge, and moves into the bar as the list scrolls**, getting smaller, as
+  far as the finger has scrolled. In the middle of the bar it stays. "Posts" and "With replies" show the same there.
+- **Someone without a header image, or whose image cannot be loaded, has a landscape in its place**: what one sees at
+  night who stands on the planet of their avatar. The app draws it from the public key, the same one always, on every
+  phone and in light and dark.
+- A tap on the image, the landscape or the avatar opens it full screen. On mobile data the first tap loads the pictures
+  of the profile. A planet opens nothing.
 - The newest post the person pinned (NIP-51, kind 10001) stands above "Posts", marked "Pinned", a full post like the
   others. It stays in its own place among them too. With more than one, "N more pinned" under it opens the others in a
   list of their own, the newest pin first.
 - Only posts by the person themselves are shown. A pinned post that is not found takes no room and is not mentioned.
-- What is stored shows at once. The list of the pins is asked for with the person's profile, and a post the device lacks
-  by its id, like a quoted one, once for each opening and pull.
+- **It does not change before one's eyes.** The relays are asked at the tap, beside reading what is stored. A stored
+  profile is held back until they answered, 0.3 seconds after the tap at most, while the screen slides in. What comes
+  later fades in where it stands, and only the parts that changed: the name, the address, the bio, the follow count and
+  the pictures, each for itself. A picture stays until the newer one is there. Nothing changes its height.
+- When nothing is stored of somebody, the screen shows at once, with grey boxes in the places of the name, the address,
+  the bio and the follow count, in their sizes, until something comes or the relays have answered.
+- The list of the pins is asked for with the person's profile, and a post the device lacks by its id, like a quoted one,
+  once for each opening and pull.
 - The app does not pin anything itself.
 
-**Chosen here:** the last entry of the list is the newest pin, as NIP-51 has it, and an entry named twice counts once.
+**Chosen here:** the name stands under the avatar, over the whole width, and the button to follow or edit beside it. The
+bar has no title of its own; VoiceOver says the person's name there. The image fades into the list's colour towards the
+top of the screen, so that the time and the battery can be read on any image, and as a whole on its way up, until the
+rows go under the bar, which covers them as in every other list. With Reduce Motion the avatar does not fly: it goes
+under the bar with the list, and a small one fades in in the bar. The avatar grows with the text size up to 104 points.
+Opened full screen, both fade in and out.
+
+A landscape has the colours of the planet, and its moons, its ring and its clouds in the sky. What covers the planet
+makes the ground: hills, peaks, mesas, columns, dunes, balls of cloud, the sea on one like the earth, and holes on a
+hollow one. It is in large pixels like the planet, the light comes from the right, and it stands on the lower edge of
+its place, so a pull shows more of the sky. Full screen it is drawn twice as large. While it is not known whether there
+is an image, and while one is on its way or waits for a tap, the place is plain, so no landscape shows just before an
+image. It is kept in memory only, like the planets.
+
+What comes later takes 0.2 seconds to fade in, also with Reduce Motion, since nothing moves. The posts wait with the
+header. When a relay said already that it has no profile of somebody, their key shows at once instead of the grey boxes.
+Of a stored profile without a stored follow list only the count is grey.
+
+The last entry of the list is the newest pin, as NIP-51 has it, and an entry named twice counts once.
 Of a long list the 21 newest are looked at: the one above the posts and up to 20 behind it. "N more" counts those that
 can be shown. Once the reader touched the profile, a pinned post waits until its place is off screen or for a pull, so
 nothing they read moves: the first one, another one in its place, and none at all. It does not go in with newer posts or
@@ -1176,6 +1222,9 @@ page from its own site, and it suggests none.
   loads again.
 - The size of a part is about right, not exact: posts, lists and messages of an account share one file. Room in that
   file that the next posts fill is named when it is a megabyte or more.
+- "Other" counts the small files of an account too: the pictures of drafts, and what is remembered of link pages, picture
+  sizes, addresses and of when each profile was last asked for. The planets and landscapes the app draws itself are in
+  memory only, so they take no room here, and "Delete pictures" does not concern them.
 - A post's age counts from when it was written, not from when it was loaded: an old post somebody opened goes with the
   next clean-up, and is asked for again when it is opened again.
 - "How old" is told by the clock, but never by more than the newest post stored on this device allows: a clock set
@@ -1209,7 +1258,9 @@ page from its own site, and it suggests none.
   Pictures, link pages and the preview server are counted as the system measured them, videos as the player says.
 - The page opens with "This month". "Preview server" and "NIP-05 and lightning addresses" have a row once there is
   something to say.
-- New is what the account's store did not have. An event that comes for two accounts of this device is new for both.
+- New is what the account's store did not have. An event that comes for two accounts of this device is new for both. A
+  stored profile that is asked for again counts like any other question: one that did not change is an event, but no new
+  one.
 - What a relay is used for is told by what it was asked and sent: one of the user's own relays, posts of and to other
   people, profiles and lists, messages, search, a remote signer, a wallet. A signer on this device is not counted, since
   nothing goes over a network.
@@ -1273,7 +1324,10 @@ In this order unless daily use says otherwise. Each starts from a short look at 
    and columns, on an iPad only.
 5. **A preview server the user can host**, see "Preview server": pictures, their shapes and link cards come through it.
    Done; what was decided for later is under "More from the preview server" below.
-6. **Ideas to research first:** Negentropy and COUNT to sync faster, and a model on the device that detects spam, only if
+6. **The drawn avatar and header image as one's own:** a button in the profile editor uploads them as they are. The
+   header image then has more kinds to choose from, the planet from a low orbit and its star system among them, and a dice
+   for another place.
+7. **Ideas to research first:** Negentropy and COUNT to sync faster, and a model on the device that detects spam, only if
    the rules under "Search and hashtags" are not enough.
 
 ### More from the preview server

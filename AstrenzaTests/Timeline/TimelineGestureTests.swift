@@ -51,10 +51,13 @@ struct TimelineGestureTests {
     for cell in cells {
       #expect(Self.subtreeSignature(cell) == plainCell)
     }
-    // No recognizer and no delegate anywhere in the list is a type of the app.
+    // No recognizer and no delegate anywhere in the list is a type of the app, but for the list itself, which only says
+    // when it was laid out: what it answers a recognizer is UIKit's own.
+    #expect(
+      Self.ownMethods(of: TimelineCollectionView.self).filter { $0.localizedCaseInsensitiveContains("gesture") } == [])
     for recognizer in Self.recognizers(in: simulation.controller.view) where !swipes.contains(recognizer) {
       #expect(!Self.isAppObject(recognizer), "\(type(of: recognizer))")
-      if let delegate = recognizer.delegate {
+      if let delegate = recognizer.delegate, delegate !== list {
         #expect(!Self.isAppObject(delegate), "\(type(of: recognizer)) delegate \(type(of: delegate))")
       }
     }
@@ -127,11 +130,21 @@ struct TimelineGestureTests {
 
   private static func isAppObject(_ object: AnyObject) -> Bool { Bundle(for: type(of: object)) == appBundle }
 
+  /// What a class implements itself, without what it inherits.
+  private static func ownMethods(of type: AnyClass) -> [String] {
+    var count: UInt32 = 0
+    guard let methods = class_copyMethodList(type, &count) else { return [] }
+    defer { free(methods) }
+    return (0..<Int(count)).map { NSStringFromSelector(method_getName(methods[$0])) }
+  }
+
   /// One entry per recognizer: its class, its delegate's class, whether it is enabled. Sorted: order is not
   /// part of the comparison.
   private static func signature(of recognizers: [UIGestureRecognizer]?) -> [String] {
     (recognizers ?? []).map { recognizer in
-      let delegate = recognizer.delegate.map { String(describing: type(of: $0)) } ?? "nil"
+      let delegate =
+        recognizer.delegate.map { $0 is UICollectionView ? "UICollectionView" : String(describing: type(of: $0)) }
+        ?? "nil"
       return "\(type(of: recognizer)) delegate=\(delegate) enabled=\(recognizer.isEnabled)"
     }
     .sorted()

@@ -294,7 +294,7 @@ final class WorkloadResolvers: HomeResolverFeed {
     if case .image(let url, _) = job, alwaysLoads.contains(url) { fails = false }
     guard !fails else { return nil }
     switch job {
-    case .profile, .facts, .note:
+    case .profile, .freshProfile, .facts, .note:
       return nil
     case .nip05(let author, let address):
       tally.verdicts += 1

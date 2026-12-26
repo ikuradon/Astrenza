@@ -95,6 +95,8 @@ final class CollectionTimelineController: UIViewController {
   var movedByUser = false
   /// The pill was tapped, and the jump it asked for has not placed its row yet.
   var jumpsToNewest = false
+  /// The banner and the avatar of a profile's header (`+ProfileTop`), once it was laid out.
+  var profileTop: ProfileTop?
   /// Test seam: how the list goes to a post it follows.
   var followMotion = FollowMotion.animated
   /// Test seam: the reason `endTapToken(_:)` drops (the `tokenSurvives` mutants of the container simulation). `nil` in
@@ -133,7 +135,8 @@ final class CollectionTimelineController: UIViewController {
 
   override func viewDidLoad() {
     super.viewDidLoad()
-    let collectionView = UICollectionView(frame: view.bounds, collectionViewLayout: layout)
+    let collectionView = TimelineCollectionView(frame: view.bounds, collectionViewLayout: layout)
+    collectionView.laidOut = { [weak self] in self?.placeProfileTop() }
     collectionView.contentInsetAdjustmentBehavior = .never
     collectionView.backgroundColor = .systemBackground
     collectionView.alwaysBounceVertical = true
@@ -188,6 +191,7 @@ final class CollectionTimelineController: UIViewController {
     applyPendingRestore()
     ensureMeasured()
     showLoadEnds()
+    placeProfileTop()
   }
 
   override func viewIsAppearing(_ animated: Bool) {

@@ -4,12 +4,13 @@ import SwiftUI
 import TimelineSources
 import TimelineSpikeKit
 
-/// A profile list's header (decision 0002, "Profiles"), every box reserved from its first frame (TL-1 a): the banner at
-/// 3:1 of the width, the avatar circle, the name line, the line of the address, the bio's four
+/// A profile list's header (decision 0002, "Profiles"), every box reserved from its first frame (TL-1 a): the room of the
+/// banner's lower end and of the avatar (`ProfileTopRoom`), the name line, the line of the address, the bio's four
 /// lines whatever the bio holds (`lineLimit(_:reservesSpace:)`), the line of "more" and the follow count, the tab bar.
 /// The profile, the address's check, the follow count and the pictures arriving change what the boxes draw, never their
-/// size. Only the user's "more" and "less" change the height, which the list declares (`HomeTimelineSource+Profile`);
-/// an open bio keeps the text it opened with (`ProfileHeaderRow.openedBio`).
+/// size, and what comes later than the header fades in alone (`Later`). A box of which nothing is stored is grey while it
+/// may still come. Only the user's "more" and "less" change the height, which the list declares
+/// (`HomeTimelineSource+Profile`); an open bio keeps the text it opened with (`ProfileHeaderRow.openedBio`).
 struct ProfileHeaderRowContent: View {
   let row: ProfileHeaderRow
   @Environment(\.timelineRowActions) private var actions
@@ -23,39 +24,51 @@ struct ProfileHeaderRowContent: View {
   @State private var boxHeight: CGFloat = 0
 
   private var header: ProfileHeader { row.header }
-  /// Beside the avatar of an accessibility text size the button would leave the name room for a letter.
-  private var buttonIsOnBanner: Bool { dynamicTypeSize.isAccessibilitySize }
+  /// Nothing is stored of the person, and it may still come.
+  private var awaitsProfile: Bool {
+    header.isAwaited && header.profile == nil && !ResolverDisplay.shared.hasNoProfile(header.author)
+  }
 
+  /// The top goes from edge to edge, so the row leaves the margins to the header.
   var body: some View {
-    VStack(alignment: .leading, spacing: 8) {
-      ProfileBanner(url: header.profile?.banner, picturesReady: header.picturesReady)
-        .overlay(alignment: .bottomTrailing) {
-          if buttonIsOnBanner {
-            ProfileHeaderButton(person: header.author)
-              .background(.regularMaterial, in: .capsule)
-              .padding(8)
-          }
-        }
-      HStack(alignment: .center, spacing: 12) {
-        ProfileHeaderAvatar(header: header)
+    VStack(spacing: 8) {
+      ProfileTopRoom(header: header) { ProfileHeaderButton(person: header.author) }
+      VStack(alignment: .leading, spacing: 8) {
         VStack(alignment: .leading, spacing: 2) {
           nameLine
-          HomeAddressLine(author: header.author, profile: header.profile, verdict: header.nip05)
+          addressLine
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        if !buttonIsOnBanner { ProfileHeaderButton(person: header.author) }
+        bio
+        moreLine
+        tabBar
       }
-      bio
-      moreLine
-      tabBar
+      .padding(.horizontal, ProfileTopPlaces.margin)
     }
+    .padding(.bottom, 12)
     .accessibilityElement(children: .contain)
     .accessibilityIdentifier("profile.header")
   }
 
   private var nameLine: some View {
-    NameAndHandle(name: name.font(.title3.weight(.bold)), handle: header.profile?.handle, handleFont: .subheadline)
-      .frame(height: nameHeight)
+    let profile = header.profile
+    return Later([profile?.name, profile?.handle, profile?.emoji, awaitsProfile]) {
+      if awaitsProfile {
+        GreyBox(width: 160).accessibilityElement().accessibilityLabel("Loading")
+      } else {
+        NameAndHandle(name: name.font(.title3.weight(.bold)), handle: profile?.handle, handleFont: .subheadline)
+      }
+    }
+    .frame(height: nameHeight)
+  }
+
+  /// The mark beside the address comes from its server, after the address itself.
+  private var addressLine: some View {
+    Later([header.profile?.nip05, header.profile?.name, awaitsProfile]) {
+      HomeAddressLine(author: header.author, profile: header.profile, verdict: header.nip05)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .overlay(alignment: .leading) { if awaitsProfile { GreyBox(width: 110) } }
+    }
+    .animation(.later, value: header.nip05)
   }
 
   private var name: Text {
@@ -104,7 +117,13 @@ struct ProfileHeaderRowContent: View {
             boxHeight = $0
           }
           .overlay(alignment: .topLeading) {
-            bioText(current).lineLimit(TimelineLayoutPolicy.profileBioLines)
+            Later([current, awaitsProfile]) {
+              if awaitsProfile {
+                GreyLines(count: TimelineLayoutPolicy.profileBioLines)
+              } else {
+                bioText(current).lineLimit(TimelineLayoutPolicy.profileBioLines)
+              }
+            }
           }
           .background(alignment: .topLeading) {
             bioText(current)
@@ -134,14 +153,27 @@ struct ProfileHeaderRowContent: View {
           .accessibilityIdentifier("profile.more")
       }
       Spacer(minLength: 8)
-      Text(header.followCount.map { String(localized: "\($0) following") } ?? String(localized: "Following not known"))
-        .foregroundStyle(.secondary)
-        .lineLimit(1)
-        .accessibilityIdentifier("profile.following")
+      followCount
     }
     .font(.subheadline)
     .buttonStyle(.borderless)
     .frame(height: moreHeight)
+  }
+
+  private var followCount: some View {
+    let awaitsCount = header.isAwaited && header.followCount == nil
+    return Later([header.followCount, awaitsCount], alignment: .trailing) {
+      if awaitsCount {
+        GreyBox(width: 90)
+      } else {
+        Text(
+          header.followCount.map { String(localized: "\($0) following") } ?? String(localized: "Following not known")
+        )
+        .foregroundStyle(.secondary)
+        .lineLimit(1)
+        .accessibilityIdentifier("profile.following")
+      }
+    }
   }
 
   private var tabBar: some View {
@@ -170,8 +202,8 @@ struct ProfileHeaderRowContent: View {
   }
 }
 
-/// The header's one button: follow on somebody's profile, edit on the account's own. Lower than the avatar beside it in
-/// every state and text size, so it never changes the header's height.
+/// The header's one button: follow on somebody's profile, edit on the account's own. Of one height in every state and
+/// text size, so it never changes the header's.
 private struct ProfileHeaderButton: View {
   let person: PublicKey
   @Environment(\.accountWriter) private var writer
@@ -181,7 +213,7 @@ private struct ProfileHeaderButton: View {
       Button(
         String(
           localized: "profile.edit", defaultValue: "Edit profile",
-          comment: "On the own profile, beside the name, which gets the room this button leaves")
+          comment: "On the own profile, at the right of the picture")
       ) { writer.editProfile() }
       .buttonStyle(ProfileButtonStyle(isProminent: false))
       .accessibilityLabel("Edit profile")
@@ -220,7 +252,7 @@ private struct ProfileFollowButton: View {
       Button {
         if follows, writer.canWrite { asks = true } else { change(writer, to: true) }
       } label: {
-        // Both words, so that the name beside it keeps its room when the button changes.
+        // Both words, so that the button keeps its width when it changes.
         ZStack {
           Text("Following").hidden()
           if writer.changingFollow == person {
@@ -242,55 +274,5 @@ private struct ProfileFollowButton: View {
 
   private func change(_ writer: AccountWriter, to follows: Bool) {
     Task { await writer.setFollowing(person, follows) }
-  }
-}
-
-/// The banner's box: 3:1 of the width, a placeholder fill until its picture loads, then the picture cropped into it.
-private struct ProfileBanner: View {
-  let url: String?
-  /// See `HomeAvatarCircle.picturesReady`.
-  let picturesReady: Int
-
-  var body: some View {
-    let picture = url.flatMap { ResolverDisplay.shared.image($0, ProfileHeader.bannerUse) }
-    Rectangle()
-      .fill(Color.gray.opacity(0.2))
-      .aspectRatio(TimelineLayoutPolicy.profileBannerAspect, contentMode: .fit)
-      .overlay {
-        if let picture { Image(decorative: picture.cgImage, scale: 1).resizable().scaledToFill() }
-      }
-      .clipShape(RoundedRectangle(cornerRadius: 8))
-      .accessibilityHidden(true)
-  }
-}
-
-/// The header's avatar circle. While the header's pictures wait for a tap (`ResolverDisplay.waitsForTap`), one on it
-/// loads them (the banner, the avatar and the emoji of the name and the bio, R7); an overlay, so the circle keeps its
-/// size.
-private struct ProfileHeaderAvatar: View {
-  let header: ProfileHeader
-  @Environment(\.timelineRowActions) private var actions
-  @ScaledMetric(relativeTo: .body) private var size = TimelineLayoutPolicy.profileAvatarSize
-
-  var body: some View {
-    let display = ResolverDisplay.shared
-    let waiting =
-      display.mobileData
-      ? header.waitingForTap(ready: { !display.waitsForTap($0, $1) }, loadable: HomeTimelineSource.isLoadable) : []
-    HomeAvatarCircle(
-      author: header.author, profile: header.profile, picturesReady: header.picturesReady, size: size,
-      waiting: !waiting.isEmpty
-    )
-    .overlay {
-      if !waiting.isEmpty {
-        Button {
-          for job in waiting { actions.perform(.load(job)) }
-        } label: {
-          Color.clear.contentShape(Circle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel("Load pictures")
-      }
-    }
   }
 }

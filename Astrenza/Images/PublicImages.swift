@@ -88,6 +88,12 @@ final class ResolverDisplay {
 
   func image(_ url: String, _ use: ImageUse) -> DecodedImage? { images?.image(url, use) }
 
+  /// The picture a newer profile replaced, for as long as its own (`url`) may still come or waits for a tap.
+  func formerImage(_ former: String?, before url: String?, _ use: ImageUse) -> DecodedImage? {
+    guard let former, let url, isComing(url, use) || waitsForTap(url, use) else { return nil }
+    return image(former, use)
+  }
+
   /// Whether the picture is not there and only a tap brings it: pictures wait for one, or this one failed on mobile
   /// data, where nothing asks the picture's own site by itself.
   func waitsForTap(_ url: String, _ use: ImageUse) -> Bool {
@@ -106,12 +112,24 @@ final class ResolverDisplay {
     mobileData && (picturesWait || unread.contains(url)) && HomeTimelineSource.isLoadable(url)
   }
 
+  /// Whether a relay said that it has no profile of them, and none came since.
+  func hasNoProfile(_ person: PublicKey) -> Bool { unknown.contains(person) }
+
   /// Whether somebody's planet stands for a picture that is not there: they have none, or it did not come. Not while it
   /// or their profile (`nil`) may still arrive.
   func standsIn(for person: PublicKey, _ profile: HomeProfile?) -> Bool {
     guard let profile else { return unknown.contains(person) }
     guard let picture = profile.picture, HomeTimelineSource.isLoadable(picture) else { return true }
     return failed.contains(Picture(url: picture, use: .avatar)) || (picturesWait && held.contains(picture))
+  }
+
+  /// Whether the landscape on their planet stands for somebody's header image, as `standsIn(for:_:)` says it of the
+  /// planet. Not while it waits for a tap: they have one.
+  func landscapeStandsIn(for person: PublicKey, _ profile: HomeProfile?) -> Bool {
+    guard let profile else { return unknown.contains(person) }
+    guard let banner = profile.banner, HomeTimelineSource.isLoadable(banner) else { return true }
+    let use = ProfileHeader.bannerUse
+    return failed.contains(Picture(url: banner, use: use)) && !waitsForTap(banner, use)
   }
 
   /// A picture's load ended. It may load later.

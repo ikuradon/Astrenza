@@ -42,6 +42,20 @@ struct ResolversNoteTests {
         }))
   }
 
+  /// The lists hear whom a relay answered about. A profile stored before that nobody answered about stays old.
+  @Test func onlyAProfileARelayAnsweredAboutCountsAsAskedFor() async {
+    let people = (0..<2).map { TestSigner(label: "resolvers-old-\($0)").publicKey }
+    let resolvers = Resolvers(
+      environment: ResolversShellTests.environment(
+        nip05: TableNIP05([:]), downloads: FakeDownloads(),
+        lookUp: { ProfileLookupResult(found: Set($0), answered: [people[0]]) }))
+    let stream = await resolvers.results()
+    await resolvers.send(.window(visible: people.map(ResolveJob.freshProfile), ahead: []))
+    #expect(await ResolversShellTests.collect(stream, count: 1) == [.profilesAsked([people[0]])])
+    await resolvers.jobsEnded()
+    #expect(await Set(resolvers.scheduler.failedUntil.keys) == [.freshProfile(people[1]), .profile(people[1])])
+  }
+
   /// Notes are looked up in batches through the sync, with the hints the window sent beside its jobs; the notes the
   /// lookup ended without come back as a result, the found ones through the store. Each waits the scheduler's retry.
   @Test func notesAreLookedUpInBatchesWithTheWindowsHints() async throws {

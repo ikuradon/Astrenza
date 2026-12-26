@@ -51,7 +51,7 @@ public struct HomeResolveWindow: Sendable {
       // one fills its cards from the store, which then want no lookup.
       case .notes: continue
       // No picture is there with it.
-      case .pictureSize, .facts: continue
+      case .pictureSize, .facts, .profilesAsked: continue
       }
     }
   }

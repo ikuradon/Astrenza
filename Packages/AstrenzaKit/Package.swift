@@ -43,7 +43,7 @@ var products: [Product] = [
   // The timeline logic the list drives, without UIKit or SwiftUI (decision 0002, "Timeline sources"): the row model,
   // the change owner and the momentum hold, and the home and profile sources over stored events; pure.
   .library(name: "TimelineSources", targets: ["TimelineSources"]),
-  // A small planet drawn from a public key, for people without a picture: a port of stellarid; pure.
+  // Drawn from a public key: a small planet for people without a picture (stellarid's), a landscape on it as banner; pure.
   .library(name: "Stellarid", targets: ["Stellarid"]),
 ]
 

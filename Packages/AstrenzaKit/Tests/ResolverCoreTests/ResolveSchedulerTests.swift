@@ -329,6 +329,33 @@ struct ResolveSchedulerTests {
   }
 }
 
+extension ResolveSchedulerTests {
+  /// Old profiles are asked for again once nothing else is on its way, a small group at a time, and only those of the
+  /// people on screen. One nobody answered about waits like any job that failed.
+  @Test func oldProfilesAreAskedForAgainWhenThereIsNothingElseToDo() {
+    var scheduler = ResolveScheduler()
+    let old = Array(authors.prefix(25))
+    let visible = old.map(ResolveJob.freshProfile) + [image(1)]
+    _ = scheduler.handle(.moving(true), now: now)
+    let window = ResolveScheduler.Input.window(visible: visible, ahead: [.freshProfile(authors[30])])
+    #expect(scheduler.handle(window, now: now).isEmpty)
+    #expect(scheduler.handle(.moving(false), now: now) == [.start(image(1))])
+    let first = scheduler.handle(.finished(image(1), succeeded: true), now: now)
+    #expect(first == [.lookUpProfiles(Array(old[..<20]))])
+    // A post that comes on screen meanwhile is not kept waiting.
+    let next = scheduler.handle(
+      .window(visible: visible.dropLast() + [.profile(authors[40])], ahead: []), now: now)
+    #expect(next == [.lookUpProfiles([authors[40]])])
+    #expect(scheduler.handle(.profilesFinished(Array(old[..<20]), found: Set(old[..<19])), now: now).isEmpty)
+    let last = scheduler.handle(.profilesFinished([authors[40]], found: [authors[40]]), now: now)
+    #expect(last == [.lookUpProfiles(Array(old[20...]))])
+    #expect(scheduler.handle(.profilesFinished(Array(old[20...]), found: Set(old[20...])), now: now).isEmpty)
+    let unanswered = ResolveScheduler.Input.window(visible: [.freshProfile(old[19])], ahead: [])
+    #expect(scheduler.handle(unanswered, now: now + .minutes(4)).isEmpty)
+    #expect(scheduler.handle(unanswered, now: now + .minutes(5)) == [.lookUpProfiles([old[19]])])
+  }
+}
+
 struct NIP05VerdictsTests {
   let key = NIP05Verdicts.Key(author: authors[0], address: NIP05Address.valid("alice@example.com"))
 

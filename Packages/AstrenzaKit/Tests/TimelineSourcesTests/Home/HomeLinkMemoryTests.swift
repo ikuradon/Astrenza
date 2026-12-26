@@ -68,13 +68,14 @@ struct HomeLinkMemoryRelaunchTests {
   }
 
   private func makeSource(
-    _ posts: [Event], _ links: HomeLinkMemory, profile: Event? = nil
+    _ posts: [Event], _ links: HomeLinkMemory, profile: Event? = nil, context: [Event] = [],
+    header: ProfileHeader? = nil
   ) -> (HomeTimelineSource, SourceBatchRecorder) {
-    let source = HomeTimelineSource(authors: [alice])
+    let source = header.map { HomeTimelineSource(profile: $0, tab: .posts) } ?? HomeTimelineSource(authors: [alice])
     source.links = links
     let recorder = SourceBatchRecorder()
     source.addApplyObserver { recorder.batches.append($0) }
-    source.start(posts, context: [profile ?? Fix.profile(alice, 1, name: "Alice")], cut: false)
+    source.start(posts, context: [profile ?? Fix.profile(alice, 1, name: "Alice")] + context, cut: false)
     recorder.tick(source)
     return (source, recorder)
   }
@@ -211,6 +212,30 @@ struct HomeLinkMemoryRelaunchTests {
     #expect(window(post, links, profile: profile).wanted.isEmpty, "it is asked for on and on")
   }
 
+  /// The stored profiles of the people whose posts are on screen are asked for again a day after a relay last answered,
+  /// on mobile data a week, also by the next launch. A profile's own list leaves that to the profile.
+  @Test func theProfilesOnTheScreenAreAskedForAgainOnceTheyAreOld() throws {
+    let (clock, bob) = (Clock(), Fix.key(2))
+    let quoted = Fix.event(bob, 90, content: "quoted")
+    let post = Fix.event(alice, 100, tags: [["q", quoted.id.hex]], content: "look")
+    let first = memory(clock)
+    func old(_ links: HomeLinkMemory, header: ProfileHeader? = nil) -> [PublicKey] {
+      window(post, links, context: [quoted, Fix.profile(bob, 1, name: "Bob")], header: header).old
+    }
+    #expect(old(first) == [alice, bob], "it is not known how old they are")
+    first.record([.profilesAsked([alice, bob])])
+    clock.now += HomeLinkMemory.secondsUntilProfileIsOld - 1
+    let links = try relaunched(first, clock)
+    #expect(old(links).isEmpty)
+    clock.now += 1
+    #expect(old(links) == [alice, bob])
+    #expect(old(links, header: ProfileHeader(author: alice)) == [bob])
+    links.isOnMobileData = true
+    #expect(old(links).isEmpty)
+    clock.now += HomeLinkMemory.secondsUntilProfileIsOldOnMobileData
+    #expect(old(links) == [alice, bob])
+  }
+
   /// A file of a version without addresses keeps its pages.
   @Test func aFileWithoutAddressesIsStillRead() throws {
     let file = #"{"version":1,"pages":[{"url":"\#(page)","title":"T","readAt":1}],"sizes":[]}"#
@@ -230,8 +255,10 @@ struct HomeLinkMemoryRelaunchTests {
   /// What a list with `post` on screen asks its resolvers for.
   private func wanted(_ post: Event, _ links: HomeLinkMemory) -> [ResolveJob] { window(post, links).wanted }
 
-  private func window(_ post: Event, _ links: HomeLinkMemory, profile: Event? = nil) -> WindowFeed {
-    let (source, recorder) = makeSource([post], links, profile: profile)
+  private func window(
+    _ post: Event, _ links: HomeLinkMemory, profile: Event? = nil, context: [Event] = [], header: ProfileHeader? = nil
+  ) -> WindowFeed {
+    let (source, recorder) = makeSource([post], links, profile: profile, context: context, header: header)
     let hold = FakeHold()
     hold.window = TimelineResolveWindow(visible: [HomeTimelineSource.rowID(post.id)], ahead: [])
     source.growthHold = hold
@@ -245,10 +272,14 @@ struct HomeLinkMemoryRelaunchTests {
 @MainActor
 private final class WindowFeed: HomeResolverFeed {
   var wanted: [ResolveJob] = []
+  /// Whose profile it asks for again.
+  var old: [PublicKey] = []
   var unknown: [String] = []
   func send(_ input: ResolveScheduler.Input) { send(input, noteHints: [:]) }
   func send(_ input: ResolveScheduler.Input, noteHints: [EventID: NoteHints]) {
-    if case .window(let visible, let ahead) = input { wanted = visible + ahead }
+    guard case .window(let visible, let ahead) = input else { return }
+    wanted = (visible + ahead).filter { $0.kind != .freshProfile }
+    old = visible.compactMap { if case .freshProfile(let person) = $0 { person } else { nil } }
   }
   func send(_ input: ResolveScheduler.Input, noteHints: [EventID: NoteHints], unknownPictures: [String]) {
     unknown = unknownPictures

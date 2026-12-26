@@ -108,8 +108,8 @@ struct Planet {
 
 /// A moon, or a stone of the ring.
 struct Satellite {
-  private let diameter: Int
-  private let color: Color
+  let diameter: Int
+  let color: Color
   private let place: (x: Double, y: Double)
   /// Before the planet, not behind it.
   let isInFront: Bool

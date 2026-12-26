@@ -8,7 +8,8 @@ import ResolverCore
 /// profile, Home rebuilt after a discovery swap or opened by the next launch) starts from them, so its cards and its
 /// single pictures without `imeta dim` have their forms and aspects in their first measure instead of growing again, and
 /// a picture another list loaded first still sizes its box. So are the answers to whether a NIP-05 address names its
-/// writer's key, for the mark beside it. No timeline state: a cache like the picture cache, which
+/// writer's key, for the mark beside it, and when a relay last answered about somebody's profile, which the store does
+/// not say. No timeline state: a cache like the picture cache, which
 /// holds what the resolvers brought, the oldest out past the capacity of each kind. The app keeps a copy of it on the
 /// disk (`Kept`).
 @MainActor
@@ -27,9 +28,19 @@ public final class HomeLinkMemory {
   /// An address that names its writer seldom stops to; one that does not may only be new.
   nonisolated static let secondsUntilAskedAgain: [NIP05Verdict: Int64] = [.verified: 7 * 86_400, .notVerified: 86_400]
 
+  /// One for each person whose posts were on the screen, and small.
+  nonisolated static let profileCapacity = 2_000
+  /// A stored profile is asked for again after a day, and on mobile data after a week: few people change theirs.
+  nonisolated static let secondsUntilProfileIsOld: Int64 = 86_400
+  nonisolated static let secondsUntilProfileIsOldOnMobileData: Int64 = 7 * 86_400
+
   private var pages = Remembered<Page>(capacity: capacity)
   private var pictures = Remembered<PictureFacts>(capacity: sizeCapacity)
   private var addresses = Remembered<Address>(capacity: addressCapacity)
+  /// When a relay last answered about each person's profile, in Unix seconds.
+  private var profiles = Remembered<Int64>(capacity: profileCapacity)
+  /// The lists say so when they hear it.
+  var isOnMobileData = false
   private let now: () -> Int64
   /// Hears that it learned something.
   public var changed: (@MainActor () -> Void)?
@@ -75,10 +86,16 @@ public final class HomeLinkMemory {
         if let known = addresses[answer.key], known.verdict == verdict, !isOld(known) { continue }
         addresses.set(answer.key, answer)
         learned = true
+      case .profilesAsked(let people): learned = learn(asked: people) || learned
       default: continue
       }
     }
     if learned { changed?() }
+  }
+
+  private func learn(asked people: Set<PublicKey>) -> Bool {
+    for person in people { profiles.set(person.hex, now()) }
+    return !people.isEmpty
   }
 
   /// Whether that is news. A picture that loads without a word of its blurhash keeps the one it had.
@@ -104,9 +121,14 @@ public final class HomeLinkMemory {
       + addresses.entries.map { .nip05($0.value.author, $0.value.address, $0.value.verdict) }
   }
 
-  /// The jobs that ask again what was learned too long ago of what these posts show.
-  func jobsToAskAgain(for posts: [HomePost]) -> [ResolveJob] {
-    pagesToReadAgain(for: posts)
+  /// A relay answered about their profiles, whatever it said.
+  public func profilesAnswered(of people: Set<PublicKey>) {
+    if !people.isEmpty { record([.profilesAsked(people)]) }
+  }
+
+  /// The jobs that ask again what was learned too long ago of what these posts show, but not for `person`'s profile.
+  func jobsToAskAgain(for posts: [HomePost], but person: PublicKey? = nil) -> [ResolveJob] {
+    pagesToReadAgain(for: posts) + profilesToAskAgain(for: posts, but: person)
       + posts.map { $0.repostedPost ?? $0 }.compactMap { post in
         // Only a row that shows the address asks for it (`HomePost.resolveJobs`).
         guard post.activity == nil, post.mute == .none || post.mute == .revealed else { return nil }
@@ -118,6 +140,19 @@ public final class HomeLinkMemory {
   func addressToAskAgain(_ author: PublicKey, _ address: NIP05Address) -> ResolveJob? {
     guard let known = addresses[Address.key(author, address)], isOld(known) else { return nil }
     return .nip05(author, address: address)
+  }
+
+  /// The job of each person whose post shows here, a repost's and a quote's included, and whose stored profile is old:
+  /// also when it is not known how old.
+  private func profilesToAskAgain(for posts: [HomePost], but person: PublicKey?) -> [ResolveJob] {
+    let lasts = isOnMobileData ? Self.secondsUntilProfileIsOldOnMobileData : Self.secondsUntilProfileIsOld
+    return posts.filter { $0.mute == .none || $0.mute == .revealed }
+      .flatMap { [$0, $0.quotedPost, $0.repostedPost, $0.repostedPost?.quotedPost].compactMap(\.self) }
+      .filter { post in
+        post.author != person && post.profile != nil
+          && profiles[post.author.hex].map { isOld($0, after: lasts) } ?? true
+      }
+      .map { .freshProfile($0.author) }
   }
 
   /// The jobs that read again the pages these posts' cards show, of those read too long ago. What they bring changes no
@@ -178,6 +213,7 @@ extension HomeLinkMemory {
     fileprivate var sizes: [KeptSize]
     /// A file written before there were any has none.
     fileprivate var addresses: [KeptAddress]?
+    fileprivate var profiles: [KeptProfile]?
   }
 
   public var kept: Kept {
@@ -196,7 +232,8 @@ extension HomeLinkMemory {
         KeptAddress(
           author: known.author.hex, address: "\(known.address)", isNamed: known.verdict == .verified,
           askedAt: known.askedAt)
-      })
+      },
+      profiles: profiles.entries.map { KeptProfile(person: $0.key, askedAt: $0.value) })
   }
 
   /// Takes what an earlier launch kept, unless it learned something already.
@@ -221,6 +258,7 @@ extension HomeLinkMemory {
         author: author, address: address, verdict: entry.isNamed ? .verified : .notVerified, askedAt: entry.askedAt)
       addresses.set(known.key, known)
     }
+    for entry in kept.profiles ?? [] { profiles.set(entry.person, entry.askedAt) }
   }
 }
 
@@ -242,6 +280,11 @@ private struct KeptSize: Codable {
   let width: Int
   let height: Int
   let blurhash: String?
+}
+
+private struct KeptProfile: Codable {
+  let person: String
+  let askedAt: Int64
 }
 
 private struct KeptAddress: Codable {

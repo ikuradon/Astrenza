@@ -3054,6 +3054,17 @@
         }
       }
     },
+    "Header image" : {
+      "comment" : "VoiceOver: the button over a person's header image, which opens it full screen",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "バナー画像"
+          }
+        }
+      }
+    },
     "Header image address" : {
       "localizations" : {
         "ja" : {
@@ -3588,7 +3599,7 @@
       }
     },
     "Loading" : {
-      "comment" : "VoiceOver, for the turning planet where a list, a conversation, or a video or picture in full screen is on its way and no text beside it says so",
+      "comment" : "VoiceOver, for the turning planet where a list, a conversation, or a video or picture in full screen is on its way and no text beside it says so, and for the grey place of a person's name on a profile that is still asked for",
       "localizations" : {
         "ja" : {
           "stringUnit" : {
@@ -5869,8 +5880,19 @@
         }
       }
     },
+    "Profile picture" : {
+      "comment" : "VoiceOver: the button over a person's picture, which opens it full screen",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "アイコン画像"
+          }
+        }
+      }
+    },
     "profile.edit" : {
-      "comment" : "On the own profile, beside the name, which gets the room this button leaves",
+      "comment" : "On the own profile, at the right of the picture",
       "extractionState" : "extracted_with_value",
       "localizations" : {
         "en" : {

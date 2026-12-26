@@ -590,7 +590,7 @@ Also adopted for the timeline: resolves (profiles, quotes, emoji), not only meas
     closes the list.
   - **The scan row.** Between the top stretch and the lower one, one fixed-height row (the gap row's height) says "Show N more posts": N is the span's stored posts that their authors did not delete, counted with a cap ("Show 999+ more posts" past 999), and read again after every change to the span. A tap loads 100 of them from the end the row's place names (see "Gap load", "Which end"); it shows "Loading posts…", disabled, while the read runs, and a reason line, tappable again, when the store cannot be read. When nothing is left between the stretches, they merge and the row leaves in the batch of the last load (or, after a recount of 0, like a late removal). An older-end load also moves a gap row clipped right above the row into its posts when it reaches that gap's oldest end (see "Gaps"). An upper-half tap that nothing follows until its posts apply keeps the row right below the scan row in place (the upper-half exception, "Gap load", "Anchoring"). The scan row is not one of the sync's gaps either: its posts are stored and covered.
 - **Deletions.** A kind 5 removes a post only when the post's author wrote it (the store's same-author rule), and only a deletion the store accepted counts. A shown post is removed under R11. A deletion of a post inside a waiting late insert ends that insert, and one inside a held top insert leaves the post out. A deletion stored before its post keeps the post out when the post arrives. The same rule covers a reposted note: the repost shows its placeholder with "Deleted note", whether the deletion comes before or after the note or the repost; a deletion after the note showed is a declared height change of the repost's row ("Reposts"). Known limit: the home sync fetches kind 5 only from the home authors, so the deletion of a reposted note whose author is not followed is seen only once it is stored some other way (a by-id read fetches it when the repost names the author, see "Resolvers").
-- **Profiles and reposts.** A post shows the stored kind 0 of its author at materialization, else a same-height placeholder (the short key). A newer kind 0 is a content-only resolve: it changes text, not height. A repost shows its stored target, never the event embedded in its content, and the target's arrival is a declared height change of the repost's row ("Reposts"). A target read from the store for a repost is context: it shows only under the repost's strip and never becomes a row of its own, also when its author is a home author (shown as a row, a target far older than the window would sit out of place and move the older bound). A home author's note becomes a row only when the store inserts it, in a batch. Known limit: such a note that the store inserts later some other way (a by-id read, see "Resolvers") arrives in a batch and becomes a row like any other post. A target with a content warning shows its cover under the strip, as the note's own row does.
+- **Profiles and reposts.** A post shows the stored kind 0 of its author at materialization, else a same-height placeholder (the short key). A newer kind 0 is a content-only resolve: it changes text, not height, and the names it would change inside texts, which could wrap them again, stay as the list first learned them. A repost shows its stored target, never the event embedded in its content, and the target's arrival is a declared height change of the repost's row ("Reposts"). A target read from the store for a repost is context: it shows only under the repost's strip and never becomes a row of its own, also when its author is a home author (shown as a row, a target far older than the window would sit out of place and move the older bound). A home author's note becomes a row only when the store inserts it, in a batch. Known limit: such a note that the store inserts later some other way (a by-id read, see "Resolvers") arrives in a batch and becomes a row like any other post. A target with a content warning shows its cover under the strip, as the note's own row does.
 - **Store read.** The store applies no deletion and never feeds a stored event again, so the first page and every later batch read their context alongside: the stored notes their reposts show, every stored kind 5 naming one of their posts or targets (by `#e`, whatever its time), and the stored profiles of their authors and the targets' authors not known yet. The first page walks the time index (`timelineEvents(matching:)`, `INDEXED BY event_by_time`) and stops at the limit. Measured with 300 authors, kinds 1 and 6, LIMIT 100:
 
   | Store contents | Author index with a sort (`events(matching:)`) | Time-index walk, decoding included |
@@ -1621,7 +1621,16 @@ each a declared height change of the row ("Content-sized rows").
   (the relay budget stays the sync's), never asks an index relay, and ends after 15 s with its requests cancelled, so a
   one-slot relay busy with a page cannot hold it. What it brings is stored like any kind 0 and reaches the row from the
   store, through the materializer. An author counts as found only when the stored kind 0 is a profile (a JSON object):
-  one that is not shows nothing, and is asked for again only after the wait of a failed job. The Search tab asks the
+  one that is not shows nothing, and is asked for again only after the wait of a failed job.
+  **A stored profile is asked for again** by a job of its own (`ResolveJob.freshProfile`), wanted for the people of the
+  rows on screen, never of the prefetch, once a relay's last answer about them is a day old, or on mobile data a week
+  (`HomeLinkMemory.jobsToAskAgain(for:but:)`; who was never asked about counts as old). It starts only at rest, when no
+  job runs and none other can start, 20 authors at a time, and goes out as the same lookup, so its limits are the ones
+  above and its traffic counts as theirs. `ProfileLookupResult.answered` says about whom a relay answered at all, found
+  or not: only they count as asked, and the others wait like a failed job. That every answer is noted
+  (`ResolveResult.profilesAsked`), those of the first lookup, of an opened profile and of the Search tab too, keeps the
+  three from asking one after another. Not by the age of the stored kind 0, which says when it was written.
+  The Search tab asks the
   same way for the people followed who have none stored, 50 at a time and once per run of the sync, from when a relay of
   the home plan is read. Index relays are left out there too: one lookup of a whole follow list is the heavy fetching
   that gets a client blocked.
@@ -1794,8 +1803,8 @@ each a declared height change of the row ("Content-sized rows").
   at most); a failure that may pass (network, timeout, 5xx, 429) is not kept. A timeline keeps the pages it applied for
   its life, like the verdicts; an image URL longer than 2,048 bytes is left out, so what it keeps per page stays small.
   The account's session keeps in memory up to 1,000 pages and the sizes of 2,000 pictures any of its lists learned,
-  with the blurhash where one was said (link cards' and media pictures'; none for a URL over 2,048 bytes), dropping the
-  first learned past that
+  with the blurhash where one was said (link cards' and media pictures'; none for a URL over 2,048 bytes), and when a
+  relay last answered about the profiles of 2,000 people, dropping the first learned past that
   (`HomeLinkMemory`), and every list it builds later (a Home rebuilt, a profile) starts from them, so a card or a media
   box whose page or picture size is known there is measured at that size the first time and does not grow to it.
   **They outlast a relaunch** (`KeptLinks`): one JSON file for each account in `Caches/Links`, never backed up, which
@@ -2278,15 +2287,19 @@ row opens a thread.
   tab the user tapped do not move; the list left stops its display-frame applies until it shows again. Each tab
   starts at its newest post; the profile list's position is not saved and does not survive a relaunch (it would need
   a position per author in the store).
-- **Header (TL-1 a).** A fixed size from its first frame, for a given width and Dynamic Type size: the banner box at 3:1
-  of the width (a placeholder fill until its picture loads, then the picture cropped into it); the 72 pt avatar circle;
-  the 28 pt name line; the 18 pt address line of a post; the bio box, four lines of its font whatever the bio holds (the
+- **Header (TL-1 a).** A fixed size from its first frame, for a given width and Dynamic Type size: the room of the
+  banner's lower end, a fifth of the width; under it the room of the lower half of the avatar, 72 pt at the default text
+  size, with the button beside it; the 28 pt name line; the 18 pt address line of a post; the bio box, four lines of its font whatever the bio holds (the
   text is drawn over a hidden text of four lines that each hold a custom emoji glyph, the tallest a line can be, and
   clipped to it: `lineLimit(4, reservesSpace: true)` on the bio itself reserved no line for an empty bio, and a line
   with an emoji is taller than a line of text, so the kind 0 arriving changed the height); one 22 pt line with "more"
   (shown only when the bio needs more than four lines) and the follow count; the 40 pt tab bar. The kind 0, the check of
   the address, the follow count (the `p` tags of the newest kind 3), the avatar and the banner are content-only resolves
-  of the header row. What can still change its height: a Dynamic Type or width change, and the bio's "more" and "less",
+  of the header row. Each part fades in by itself in its box (`Later`: a value and an opacity transition, so the parts
+  whose value stays are not touched). While the lists query runs (`ProfileHeader.isAwaited`), the boxes of what is not
+  stored are grey. A newer kind 0 that names other pictures keeps the addresses of those before
+  (`HomeProfile.following(_:)`), in the rows too, and they are drawn from the cache for as long as the newer ones may
+  still come (`ResolverDisplay.formerImage`). What can still change its height: a Dynamic Type or width change, and the bio's "more" and "less",
   which the user starts. The bio is untrusted and has no bound but a relay's message size, and the header lays it out at
   every draw (to know whether "more" shows) and in full when open, so it is cut at its first 4,000 Unicode scalars
   (scalars, not characters: one character can hold any number of combining marks), like the other caps on what an event
@@ -2294,6 +2307,28 @@ row opens a thread.
   kept. The name is cut at 256 bytes as in a row, and one with nothing left after the cut shows the short key; the
   name's and the bio's emoji follow "Content parser" (no emoji inside a URL or where a `nostr:` URI begins, the parse
   caps).
+- **The banner and the avatar are no part of the row.** They reach beyond it, under the bar and into it, so the row only
+  keeps their room and the buttons that open them (`ProfileTopRoom`), and two views of the list's screen draw them
+  (`ProfileTop`): the banner behind the rows and the refresh control, inside the collection view, from the top of the
+  screen to the end of its room, and the avatar over the list, without touches. Their places are functions of where the
+  header's row is on the screen and of nothing else (`ProfileTopPlaces`), set in the collection view's `layoutSubviews`.
+  Not in `scrollViewDidScroll`, which returns early while the list compensates a change: both would be a frame late.
+  Nothing animates them, so they cannot get out of step on a fling, a pull or a turn, and the list the other tab builds,
+  its header restored where it was, has them at the same place in its first frame. No row's height depends on them.
+  The status bar's text follows neither what is under it nor `toolbarColorScheme`: black on a black banner. So a view
+  that stays at the top of the screen, over the banner and behind the rows, fades from the list's own colour to nothing.
+  UIKit's scroll edge effect covers only the status bar when the bar has no title, and the rows would pass behind the
+  buttons and the avatar as they are; with a title, or as `.hard`, it covers the whole bar from the first point scrolled,
+  the banner too. So it is `.hard` once the banner's lower end is under the bar, where the banner has nearly faded.
+- **The landscape for a missing banner** (`StellaridBanner`, in the pure target `Stellarid`) is 360 by 216 pixels, drawn
+  off the main actor into the picture cache as the planets are, three pixels for each of its own, and stands in by the
+  planets' rule (`ResolverDisplay.landscapeStandsIn`). Every system draws the same bytes, which golden checksums hold on
+  macOS and Linux. For that no file that draws it imports Foundation: `sin`, `cos`, `pow` and `hypot` come from the
+  system's own library, whose last digit differs, while IEEE 754 fixes the four operations, square roots, remainders and
+  roundings, and Swift neither fuses nor reorders them by itself. The powers it needs are made of square roots, and its
+  stars are thrown at random instead of around each other. The planet says the colours, the ground and what is in the
+  sky, a seed how all of it lies: both are the public key now, and a chosen seed or another kind of picture needs only
+  another function beside `landscape(of:)`.
 - **"more" keeps the post being read.** The tap marks the header expanded and the source declares its height change
   in its next tick (measured then, `heightChanges[header] = nil`), compensated against the list's anchor like every
   declared change: when the header is the R6 anchor its top stays and the posts below move down under the user's tap;
@@ -2316,7 +2351,7 @@ row opens a thread.
   post and is not held (as Home's append). There is no row cap.
 - **The author's posts come from the query layer (`ProfileTimelineModel`, `ProfileCoverage`).** Two queries
   ("Query layer"): the posts, `{authors: [A], kinds: [1, 5, 6]}` from 0 up (deletions ride along as in Home's notes
-  class), and the lists, `{authors: [A], kinds: [0, 3, 10002]}`, one page per relay, which records no coverage (a
+  class), and the lists, `{authors: [A], kinds: [0, 3, 10001, 10002]}`, one page per relay, which records no coverage (a
   lookup: the header's profile and follow count and the author's relay list). The planner picks the relays (the write
   relays of A's stored relay list, then the old relay map in kind 3, then the relays the home plan reads A from, then
   the account's read relays; never an index relay), and query sessions follow the session rules ("Sessions"). The
@@ -2360,7 +2395,11 @@ row opens a thread.
     query's end: no network path, "No connection" (whatever it brought, since it asked nothing); else, when the coverage
     grew, none; no relay to ask, "No relay to ask"; every relay stopped or paused, "No relay answered". A failed query
     proved nothing and moves S nowhere.
-  - *When.* Both queries start when the profile opens. Until a newest query ended without a failure, the end row's
+  - *When.* The lists query starts when the profile opens, before the store is read, and the posts query once the lists
+    are made. When a profile is stored, the lists are made but not shown (`ProfileTimelineModel.shown`) until the lists
+    query's end was handled or `Times.header` (300 ms) passed since the opening, whichever is first; no other wait
+    counts. The end reads the header from the store again (`headerAnswered(_:)`), since the store's batch with the newer
+    kind 0 may arrive after it. A list that is not shown applies nothing, so the first frame has all that came. Until a newest query ended without a failure, the end row's
     tap asks the newest again (it alone brings newer posts), and so do discovery finishing (no relay to ask before)
     and the network path coming back; after that the end asks the posts below the oldest shown, or below S when that is
     newer, also while the newest query runs, and goes on by itself when the path comes back. When the lists query ended
@@ -2382,7 +2421,7 @@ row opens a thread.
 - **Header resolves.** The header asks the list's resolvers for the check of the address the newest kind 0
   names, the avatar (`.avatar`) and the banner (decoded as a media picture, `.media`: 1,320 px, 8 MiB), with the
   visible rows' jobs while the header is on screen; a kind 0 that is not stored is asked for like a row's. Mobile data
-  mode (R7) shows them from the cache only, and the header avatar's load button loads both pictures.
+  mode (R7) shows them from the cache only, and a tap on either loads all of them.
 - **Taps on a row.** The avatar and the two name lines are buttons that push the author's profile on the tab's
   `NavigationStack` (a typed route: the public key and the push's number, so the same author pushed twice is two
   screens). In mobile data mode, while the avatar's circle shows its load icon,
@@ -2686,7 +2725,7 @@ for an account without a usable stored result.
 - Reading position (UX-2): an unread-count badge at the top right (e.g. "↑ 23"). Tapping it jumps to the newest and applies the late changes that wait. The count drops as the user reads upward. It is the only pill, new posts included, and hides while scrolling down.
 - Pull-to-refresh: the standard iOS refresh control. It applies waiting posts and fetches the newest, keeping the reading position. (M2b-6a)
 - Entry screen: one field ("npub or NIP-05 (name@example.com)") and a paste button. Once found, it shows name, avatar and follow count, and "Start read-only with this account" confirms. No QR code for now. (M2b-5)
-- Profile: a 3:1 header image, avatar, name, a NIP-05 mark, a bio of up to 4 lines with "more", and the follow count. Below it, the posts list (the same timeline component, so rows do not move) with two tabs, "Posts" and "With replies". A media-only tab comes later. (M2b-7)
+- Profile: a 3:1 header image (built: from edge to edge and up to the top of the screen, docs/spec.md, "Profile"), avatar, name, a NIP-05 mark, a bio of up to 4 lines with "more", and the follow count. Below it, the posts list (the same timeline component, so rows do not move) with two tabs, "Posts" and "With replies". A media-only tab comes later. (M2b-7)
 - Thread: the opened post is highlighted and placed near the centre (built: at the top edge, docs/spec.md, "Post detail"), parents above, replies below. A parent arriving later does not move the opened post. 4 or more parents collapse into "N earlier posts", which expands on tap. (M2b-7)
 - Tabs (UX-6): in M2b only working tabs: Home, Profile, Settings. Mentions, DMs and Search are added when they exist. The final default order is Home, Mentions, DMs, Search, Profile. For reordering, try the iOS 26 tab customization first. (M2b-7) It cannot reorder on an iPhone, so the app builds its own order editor later, when the Mentions, DMs and Search tabs arrive, and stores one order for the whole app, not per account; M2b-7a keeps the fixed order. (Later answer; "Tabs and settings (M2b-7a)")
 

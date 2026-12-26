@@ -166,7 +166,7 @@ final class ViewerStageView: UIView {
       pages[number] = nil
     }
     for number in wanted where pages[number] == nil {
-      let page = ViewerPage(item.media[number], route: route)
+      let page = ViewerPage(item.media[number], route: route, landscape: item.landscape)
       if let picture = page.picture { tap.require(toFail: picture.zoom.doubleTap) }
       strip.addSubview(page)
       pages[number] = page

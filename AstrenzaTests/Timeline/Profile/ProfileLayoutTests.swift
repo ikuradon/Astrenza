@@ -54,11 +54,13 @@ struct ProfileLayoutTests {
 
   /// What each resolve does to the header (the pictures are kept in the cache before they are announced).
   static let resolves = [
-    "profile", "contacts", "nip05", "unverified", "pictures", "mobile data", "tab", "newer short profile",
+    "awaited", "profile", "contacts", "nip05", "unverified", "pictures", "mobile data", "tab", "newer short profile",
+    "answered",
   ]
 
   static func resolve(_ name: String, _ row: inout ProfileHeaderRow, display: ResolverDisplay) {
     switch name {
+    case "awaited", "answered": row.header.isAwaited = name == "awaited"
     case "profile": _ = row.header.ingest([profile()])
     case "contacts": _ = row.header.ingest([contacts])
     case "nip05": _ = row.header.apply([.nip05(author, address, .verified)])

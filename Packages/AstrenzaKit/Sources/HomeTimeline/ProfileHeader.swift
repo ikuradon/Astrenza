@@ -23,6 +23,9 @@ public struct ProfileHeader: Hashable, Sendable {
   public private(set) var nip05: NIP05Verdict?
   /// Counts the header's pictures that became ready in the image cache, so the header draws again.
   public private(set) var picturesReady = 0
+  /// The relays are asked for the profile and the follow list: the places of what is not stored say that it may still
+  /// come.
+  public var isAwaited = false
   /// The user opened the whole bio ("more"): the one change of the header's height, declared by the list.
   public var expanded = false
 
@@ -51,7 +54,7 @@ public struct ProfileHeader: Hashable, Sendable {
         guard profileOrder.map({ order < $0 }) ?? true, let metadata = ProfileMetadata(event: event) else { continue }
         profileOrder = order
         let emoji = event.customEmojiByShortcode.mapValues(\.imageURL)
-        let profile = HomeProfile(metadata, of: event)
+        let profile = HomeProfile(metadata, of: event).following(self.profile)
         self.profile = profile
         about = String(String.UnicodeScalarView((metadata.about ?? "").unicodeScalars.prefix(Self.bioCap)))
         aboutEmoji = HomeEmojiText.drawn(in: about, emoji: emoji)

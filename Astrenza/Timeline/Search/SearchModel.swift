@@ -261,7 +261,8 @@ final class SearchModel {
     for start in stride(from: 0, to: missing.count, by: Self.followsPiece) {
       // The relays may be gone meanwhile (the app left the foreground): nobody would be asked.
       guard await Self.isLive(sync), self.sync === sync else { return }
-      _ = await sync.lookUpProfiles(Array(missing[start...].prefix(Self.followsPiece)))
+      let result = await sync.lookUpProfiles(Array(missing[start...].prefix(Self.followsPiece)))
+      session.links.profilesAnswered(of: result.answered)
     }
   }
 

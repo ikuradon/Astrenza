@@ -75,9 +75,14 @@ struct SyncShellProfileTests {
     #expect(await bed.sync.lookUpProfiles([Fix.authors[0].publicKey]) == ProfileLookupResult())
   }
 
+  /// A profile stored before is there, but nobody said that it is still the newest.
   @Test func withNoSessionOpenALookupReturnsAtOnce() async throws {
     let bed = try SyncWorld.make()
     #expect(await bed.sync.lookUpProfiles([Fix.authors[0].publicKey]) == ProfileLookupResult())
+    let stored = Fix.authors[1].sign(createdAt: Fix.now - 100, kind: 0, content: #"{"name":"author one"}"#)
+    _ = try bed.store.insert([try #require(VerifiedEvent(verifying: stored))], from: nil)
+    let known: Set = [Fix.authors[1].publicKey]
+    #expect(await bed.sync.lookUpProfiles(Array(known)) == ProfileLookupResult(found: known, answered: []))
     #expect(await bed.sync.profileLookups.running.isEmpty)
   }
 }

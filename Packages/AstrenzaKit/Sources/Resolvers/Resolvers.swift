@@ -46,8 +46,8 @@ public actor ResolverMemory {
 /// else is cached here (`ImageCache`, `ResolverMemory`).
 public actor Resolvers {
   public struct Environment: Sendable {
-    /// The kind 0 lookup of the account's sync (`Sync.lookUpProfiles`): the authors it found.
-    public var lookUpProfiles: @Sendable ([PublicKey]) async -> Set<PublicKey>
+    /// The kind 0 lookup of the account's sync (`Sync.lookUpProfiles`).
+    public var lookUpProfiles: @Sendable ([PublicKey]) async -> ProfileLookupResult
     /// The by-id lookup of the account's sync (`Sync.lookUpNotes`): the notes, their hints, and whether a tap allowed
     /// the full plan.
     public var lookUpNotes: @Sendable ([EventID], [EventID: NoteHints], Bool) async -> NoteLookupResult
@@ -62,7 +62,7 @@ public actor Resolvers {
     public var pictures: PictureRoute?
 
     public init(
-      lookUpProfiles: @escaping @Sendable ([PublicKey]) async -> Set<PublicKey>,
+      lookUpProfiles: @escaping @Sendable ([PublicKey]) async -> ProfileLookupResult,
       lookUpNotes: @escaping @Sendable ([EventID], [EventID: NoteHints], Bool) async -> NoteLookupResult,
       nip05: any NIP05Resolving, images: ImageCache, previews: LinkPreviewLoader, memory: ResolverMemory,
       now: @escaping @Sendable () -> Instant, pictures: PictureRoute? = nil
@@ -160,8 +160,12 @@ public actor Resolvers {
           let (ending, results) = await Self.perform(job, environment, mayDownload: mayDownload, tapped: tapped)
           self.ended(number, results, ending.input(job))
         case .lookUpProfiles(let authors):
-          let found = await environment.lookUpProfiles(authors)
-          self.ended(number, [], .profilesFinished(authors, found: found))
+          let result = await environment.lookUpProfiles(authors)
+          // One stored before that nobody answered about is as old as it was.
+          let found = result.found.intersection(result.answered)
+          self.ended(
+            number, result.answered.isEmpty ? [] : [.profilesAsked(result.answered)],
+            .profilesFinished(authors, found: found))
         case .lookUpNotes(let ids, let tapped):
           let result = await environment.lookUpNotes(ids, hints, tapped)
           self.ended(number, Self.results(of: result), .notesFinished(ids, found: result.found))
@@ -209,7 +213,7 @@ public actor Resolvers {
     _ job: ResolveJob, _ environment: Environment, mayDownload: Bool = true, tapped: Bool = false
   ) async -> (ResolveJobEnding, [ResolveResult]) {
     switch job {
-    case .profile, .note, .facts:
+    case .profile, .freshProfile, .note, .facts:
       // These go out in batches (`lookUpProfiles`, `lookUpNotes`, `lookUpFacts`), never one by one.
       return (.failed, [])
     case .nip05(let author, let address):

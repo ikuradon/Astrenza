@@ -117,7 +117,7 @@ struct MessagesView: View {
       ContentUnavailableView("No messages yet", systemImage: "envelope")
         .accessibilityIdentifier("messages.empty")
     } else if model.problem == nil {
-      LoadingPlanet()
+      LatePlanet()
     }
   }
 }

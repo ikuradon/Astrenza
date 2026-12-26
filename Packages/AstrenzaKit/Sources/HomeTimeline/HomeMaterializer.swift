@@ -65,8 +65,9 @@ public struct HomeUpdate: Hashable, Sendable {
 ///   applies (`beginRead(of:end:)`, `applyRead(of:page:context:reachedEnd:remaining:)`, `failRead(of:)`).
 /// - A deletion (kind 5) removes a post only when its author wrote the post (NIP-09); only stored deletions are fed
 ///   here, and a deletion stored before its post keeps that post out.
-/// - A profile (kind 0) newer than the one known resolves every post of its author, every post whose text mentions
-///   them and every card of a note by them.
+/// - A profile (kind 0) newer than the one known resolves every post of its author and every card of a note by them. The
+///   first one known also resolves every post whose text mentions them; a newer one leaves the text, and so the row's
+///   height, as it is.
 ///   A card's note (a quote's, a repost's target), once stored, resolves the post; until then the card shows the
 ///   lookup's end (`notesEnded(notFound:failed:)`). A card shows a deletion only by the stored note's author.
 /// - A repost draws its stored kind 1 target as a full post (`HomePost.Body.repost`), whose own profile, resolver
@@ -276,7 +277,7 @@ public struct HomeMaterializer: Sendable {
     let key = HomeOrder(createdAt: event.createdAt, id: event.id)
     if let known = profiles[event.pubkey], !(key < known.order) { return }
     guard let metadata = ProfileMetadata(event: event) else { return }
-    let profile = HomeProfile(metadata, of: event)
+    let profile = HomeProfile(metadata, of: event).following(profiles[event.pubkey]?.profile)
     profiles[event.pubkey] = (key, profile)
     for id in posts.keys where !removed.contains(id) {
       guard var post = posts[id] else { continue }
@@ -285,7 +286,10 @@ public struct HomeMaterializer: Sendable {
           post.profile = profile
           post = withKnownResults(post)
         }
-        if post.mentions.contains(event.pubkey) { post.mentionNames[event.pubkey] = profile.mentionName }
+        // Another name could wrap a text on the screen anew: it shows once the post is listed again.
+        if post.mentions.contains(event.pubkey), post.mentionNames[event.pubkey] == nil {
+          post.mentionNames[event.pubkey] = profile.mentionName
+        }
         if var note = post.card?.note, note.author == event.pubkey {
           note.profile = profile
           post.card?.state = .note(note)

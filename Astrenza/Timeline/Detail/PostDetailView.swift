@@ -14,7 +14,7 @@ struct PostDetailView: View {
       if !model.rows.rowIDs.isEmpty {
         CollectionTimelineList(source: model.rows, identifier: "post.detail")
       } else if model.problem == nil {
-        LoadingPlanet()
+        LatePlanet()
       }
     }
     .frame(maxWidth: .infinity, maxHeight: .infinity)

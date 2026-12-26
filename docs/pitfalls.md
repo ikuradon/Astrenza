@@ -20,7 +20,7 @@ Every change that moves rows goes through the container's batches. The rules (de
   custom emoji is a fixed-size image, loaded or not, so it never rewraps the text, and a picture loading never resizes
   a box except as a declared layout change. Today the names of the people a text mentions (`HomeRowLayout.mentions`:
   text, not a fixed-size image as in the synthetic rows, which could not be a link; the short key stands in until the
-  profile is stored), the link card (its page's preview, then its picture's size) and a single picture without `imeta
+  profile is stored, and a newer profile's name waits for the next list), the link card (its page's preview, then its picture's size) and a single picture without `imeta
   dim` (the first size learned of it: from the user's preview server ahead, else from the picture once loaded; kept with
   the account, never read from the picture cache) size to what resolves; a picture with `dim`, a video and a grid keep
   the size the event gives at the first measure, media under a
@@ -33,7 +33,7 @@ Every change that moves rows goes through the container's batches. The rules (de
   Whether a text folds at ten lines depends on the text, the width and the Dynamic Type size alone, so it is known in
   the first measure once the names are. A Dynamic Type or width change and a user-started expand are declared,
   compensated changes as before.
-- **Resolvers keep the height or declare the change.** A profile (except a name a text mentions), a
+- **Resolvers keep the height or declare the change.** A profile (except the first name of a person a text mentions), a
   NIP-05 verdict, a picture, a custom emoji, and a change between the states of a quote's small card or of a repost's
   placeholder (loading, deleted, an unsupported kind, not found, failed, and mobile data mode's load button in the
   slot each reserves) change what a row draws, never its size; a link page and its picture's size change the link
@@ -184,6 +184,8 @@ Every change that moves rows goes through the container's batches. The rules (de
   mounted and opening or closing it sends nothing to the source.
   AVKit's player is such a cover: its controls always have a button that presents one (decision 0009).
   UIKit scrolls a covered list to its top all the same at a tap on the status bar, which `CoveredLists` prevents.
+- **A view that goes with a row but is none** (a profile's banner and avatar, `ProfileTop`) is placed when the collection
+  view lays out, from the row's place, and never from `scrollViewDidScroll`, which says nothing of a compensation.
 - **Do not swap the container for a SwiftUI list** without passing the probe: ScrollView and List failed anchoring and
   stalled after height changes (0001).
 - **No `LazyVStack` where a post stands among a few short rows.** It estimates the height of what it did not draw, the

@@ -1,9 +1,9 @@
 import Observation
 
-/// What the pulls take from the app: its clock, and whether there is a network now.
+/// What the pulls, and whatever else of a list waits, take from the app: its clock, and whether there is a network now.
 public struct PullHost: Sendable {
   /// Returns after that long, or at once when its task is cancelled.
-  let wait: @Sendable (Duration) async -> Void
+  public let wait: @Sendable (Duration) async -> Void
   let isOffline: @MainActor @Sendable () -> Bool
 
   public init(

@@ -20,7 +20,7 @@ extension CollectionTimelineController {
     let control = UIRefreshControl()
     control.accessibilityIdentifier = "timeline.refreshControl"
     control.addTarget(self, action: #selector(refreshControlDidTrigger), for: .valueChanged)
-    control.showPlanet()
+    control.showPlanet { [weak self] in self?.profileTop?.hasBannerPicture == true }
     collectionView.refreshControl = control
   }
 

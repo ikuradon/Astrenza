@@ -36,10 +36,11 @@ struct Noise {
     let unskew = (cell.x + cell.y + cell.z) * Self.sixth
     let near = point - (cell - unskew)
     let (second, third) = Self.corners(near)
-    let place = SIMD3<Int>(cell) & 255
+    // Number by number: the conversions of whole vectors are many times slower.
+    let place = SIMD3(Int(cell.x), Int(cell.y), Int(cell.z)) & 255
 
     func corner(_ step: SIMD3<Int>, _ shift: Double) -> Double {
-      let way = near - SIMD3<Double>(step) + shift
+      let way = near - SIMD3(Double(step.x), Double(step.y), Double(step.z)) + shift
       var reach = 0.6 - way.x * way.x - way.y * way.y - way.z * way.z
       guard reach >= 0 else { return 0 }
       let hash = table[place.y + step.y + table[place.z + step.z]]
