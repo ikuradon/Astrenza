@@ -217,8 +217,8 @@ final class SettingsModel {
     case .unusableRelay(let text):
       String(
         localized: """
-          Not added: \(echo(text)) is not a usable relay. A relay address starts with wss:// or ws:// and names a \
-          public host; IP addresses and local names are refused.
+          Not added: \(echo(text)) is not a usable relay. A relay address starts with wss:// and names a public host; \
+          IP addresses and local names are refused.
           """)
     case .duplicateRelay(let text): String(localized: "Not added: \(echo(text)) is in the list already.")
     case .tooManyBootstrapRelays:

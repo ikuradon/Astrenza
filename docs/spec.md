@@ -465,6 +465,8 @@ behind "N more pinned" follows the profile and has no pull of its own.
 
 - Reads each person's posts from the relays they write to (outbox), 20 relays at most, 8 on mobile data.
 - Opens at once from what is stored, and looks for changed follows and relay lists in the background.
+- Only encrypted relays (`wss://`) are used, since iOS refuses the others. Whoever names only `ws://` relays is read like
+  somebody without a relay list. One that was saved here before is left out, and the others stay.
 - On mobile data, pictures not stored yet load on a tap. Until then their box shows what the post brings of them,
   blurred, under the Load button. A link shows its card after a tap, too, and one whose page was read before has it
   without a tap in every list opened after that. Through the user's own preview server both load without a tap there

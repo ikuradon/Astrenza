@@ -89,7 +89,7 @@ public struct SyncSettings: Hashable, Sendable, Codable {
     case budgetsOutOfOrder
     case noBootstrapRelays
     case tooManyBootstrapRelays
-    /// Not a usable relay URL (ws or wss, a public host name).
+    /// Not a usable relay URL (wss, a public host name).
     case unusableRelay(String)
     case duplicateRelay(String)
     /// Every bootstrap relay is an index relay (purplepag.es, directory.yabu.me): they are never read from, so authors
@@ -219,9 +219,25 @@ public struct SyncSettings: Hashable, Sendable, Codable {
     try read(.mobileDataMode, into: &mobileDataMode)
     try read(.mode, into: &mode)
     try read(.bootstrapRelays, into: &bootstrapRelays)
-    bootstrapRelays = Self.droppingRepeats(bootstrapRelays)
+    bootstrapRelays = Self.droppingRepeats(Self.droppingUnencrypted(bootstrapRelays))
     searchRelay = try container.decodeIfPresent(String.self, forKey: .searchRelay)
     try read(.spamFolding, into: &spamFolding)
+  }
+
+  /// The stored list without the `ws://` relays that earlier versions took. iOS connects to none of them, and the save
+  /// refuses them, so the settings screen could save nothing until they were removed by hand. Where the rest could not
+  /// be saved, defaults take their place.
+  static func droppingUnencrypted(_ entries: [String]) -> [String] {
+    let kept = entries.filter { RelayURL(normalizing: $0)?.string.hasPrefix("ws://") != true }
+    guard kept.count < entries.count else { return entries }
+    guard !kept.isEmpty else { return BootstrapRelays.defaults.map(\.string) }
+    var settings = SyncSettings()
+    settings.bootstrapRelays = kept
+    guard !Set(settings.bootstrapProblems).isDisjoint(with: [.onlyIndexRelays, .noNonJapaneseRelay]) else {
+      return kept
+    }
+    return kept
+      + BootstrapRelays.defaults.filter { !BootstrapRelays.isIndex($0) && !isJapanese($0) }.prefix(1).map(\.string)
   }
 
   /// The stored list without an entry that names a relay an earlier entry names. A stored list with both spellings of

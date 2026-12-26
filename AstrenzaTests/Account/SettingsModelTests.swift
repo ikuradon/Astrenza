@@ -106,8 +106,8 @@ struct SettingsModelTests {
 
   /// An entry the save's relay rule refuses is not added: it stays in the field and the reason names it.
   @Test(arguments: [
-    "https://relay.example.com", refused("192.0.2.1"), refused("localhost"), refused("relay.local"),
-    "wss://relay.example.com:0", "relay.example.com", "wss://relay.example.com/%00",
+    "https://relay.example.com", "ws://relay.example.com", refused("192.0.2.1"), refused("localhost"),
+    refused("relay.local"), "wss://relay.example.com:0", "relay.example.com", "wss://relay.example.com/%00",
   ])
   func anUnusableRelayIsRefusedWithTheReason(_ entry: String) async throws {
     let model = try await model()
@@ -137,14 +137,12 @@ struct SettingsModelTests {
     #expect(model.relayRefusal?.contains("in the list already") == true)
   }
 
-  /// `ws` beside `wss` of one host is another relay (another transport security), and so is another port.
-  @Test(arguments: ["ws://relay.damus.io", "wss://relay.damus.io:8443"])
-  func anotherSchemeOrPortOfAListedHostIsAdded(_ entry: String) async throws {
+  @Test func anotherPortOfAListedHostIsAdded() async throws {
     let model = try await model()
-    model.newRelay = entry
+    model.newRelay = "wss://relay.damus.io:8443"
     model.addRelay()
     #expect(model.relayRefusal == nil)
-    #expect(model.draft.bootstrapRelays == SyncSettings().bootstrapRelays + [entry])
+    #expect(model.draft.bootstrapRelays == SyncSettings().bootstrapRelays + ["wss://relay.damus.io:8443"])
   }
 
   @Test(arguments: ["WSS://Relay.Example.COM/", "wss://relay.example.com:443/", "wss://relay.example.com:00443"])

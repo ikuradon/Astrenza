@@ -125,8 +125,7 @@ struct RouteDiscoveryTests {
   /// Review r2: other spellings of the index relays are index relays too, compared by host.
   @Test func indexRelaysAreKnownInAnySpelling() {
     let spellings = [
-      "wss://purplepag.es:443", "wss://directory.yabu.me:443/", "ws://purplepag.es", "wss://PurplePag.es/",
-      "ws://directory.yabu.me:80",
+      "wss://purplepag.es:443", "wss://directory.yabu.me:443/", "wss://PurplePag.es/",
     ]
     for text in spellings {
       let relay = RouteDiscovery.usableRelay(text)
@@ -188,14 +187,14 @@ struct RouteDiscoveryTests {
 
   @Test(arguments: [
     ("wss://relay.example", "wss://relay.example"), ("WSS://Relay.Example:7777/path/", "wss://relay.example:7777/path"),
-    ("ws://relay.example", "ws://relay.example"),
   ])
   func usableRelays(_ text: String, _ expected: String) {
     #expect(RouteDiscovery.usableRelay(text) == RelayURL(expected))
   }
 
   @Test(arguments: [
-    "https://relay.example", "wss://", refused("relay"), refused("localhost:7777"), refused("a.localhost"),
+    "https://relay.example", "ws://relay.example", "WS://relay.example:443", "wss://", refused("relay"),
+    refused("localhost:7777"), refused("a.localhost"),
     refused("printer.local"),
     refused("hidden.onion"), refused("10.0.0.1"), "wss://[fe80::1]", refused("user@relay.example"),
     "wss://relay.example/?x=1",
@@ -232,7 +231,6 @@ struct RouteDiscoveryTests {
 
   @Test(arguments: [
     "wss://relay.example:1", "wss://relay.example:8443", "wss://relay.example:65535/path", "wss://relay.example:80",
-    "ws://relay.example:443",
   ])
   func portsInTheRangeStayUsable(_ text: String) {
     #expect(RouteDiscovery.usableRelay(text) == RelayURL(text))
@@ -241,7 +239,7 @@ struct RouteDiscoveryTests {
   /// A written-out default port names the relay without it; a port of six digits stays refused, folded or not.
   @Test(arguments: [
     ("wss://relay.example:443", "wss://relay.example"), ("wss://relay.example:00443/path/", "wss://relay.example/path"),
-    ("ws://relay.example:80", "ws://relay.example"), ("wss://relay.example:08443", "wss://relay.example:8443"),
+    ("wss://relay.example:08443", "wss://relay.example:8443"),
   ])
   func defaultPortsAreFolded(_ text: String, _ expected: String) {
     #expect(RouteDiscovery.usableRelay(text) == RelayURL(expected))
@@ -252,14 +250,21 @@ struct RouteDiscoveryTests {
     #expect(RouteDiscovery.usableRelay(text) == nil)
   }
 
-  /// A stored relay list with both spellings of one relay: they are one route, and `ws` beside `wss` of one host are
-  /// two (they differ in transport security).
-  @Test func aStoredListNamesARelayOnceInAnySpellingOfItsPortAndKeepsWSBesideWSS() {
+  /// iOS connects to no `ws://` relay: a list with nothing else counts as absent, and beside others it takes no place.
+  @Test func unencryptedRelaysAreNoRoute() {
+    let only = Self.relayList([["r", "ws://out.example"], ["r", "ws://other.example:80", "write"]])
+    let route = Self.route(RouteInputs(relayLists: [only]))
+    #expect(route == AuthorRoute(author: Self.author.publicKey, relays: Self.fallback, source: .bootstrap))
+    let mixed = Self.relayList([["r", "ws://out.example"], ["r", "wss://other.example"]])
+    #expect(Self.route(RouteInputs(relayLists: [mixed]))?.relays == ["wss://other.example"])
+  }
+
+  /// A stored relay list with both spellings of one relay: they are one route.
+  @Test func aStoredListNamesARelayOnceInAnySpellingOfItsPort() {
     let list = Self.relayList([
       ["r", "wss://out.example:443"], ["r", "wss://out.example"], ["r", "wss://OUT.example:0443/"],
-      ["r", "ws://out.example:80"], ["r", "ws://out.example"],
     ])
-    #expect(Self.route(RouteInputs(relayLists: [list]))?.relays == ["wss://out.example", "ws://out.example"])
+    #expect(Self.route(RouteInputs(relayLists: [list]))?.relays == ["wss://out.example"])
     let legacy = Self.contactList(#"{"wss://legacy.example:443":{},"wss://legacy.example":{}}"#)
     #expect(Self.route(RouteInputs(contactLists: [legacy]))?.relays == ["wss://legacy.example"])
   }

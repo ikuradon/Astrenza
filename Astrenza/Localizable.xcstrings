@@ -4900,16 +4900,6 @@
         }
       }
     },
-    "Not added: %@ is not a usable relay. A relay address starts with wss:// or ws:// and names a public host; IP addresses and local names are refused." : {
-      "localizations" : {
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@は使えないため、追加しませんでした。wss://かws://で始まる、公開サーバのアドレスを入力してください。IPアドレスやローカルの名前は使えません。"
-          }
-        }
-      }
-    },
     "Not added: %@ is not the address of a public relay." : {
       "localizations" : {
         "ja" : {

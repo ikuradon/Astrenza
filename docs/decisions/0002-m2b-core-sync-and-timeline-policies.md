@@ -1668,7 +1668,7 @@ each a declared height change of the row ("Content-sized rows").
   - Candidates per note, in this order: the named relays; the relays `event_seen` lists for the referencing event
     (sorted); the author's write relays from the stored kind 10002, else kind 3 (`QueryPlanner.writeRelays`), else the
     home plan's relays for the author; the account's read relays; the bootstrap relays. Every one is untrusted and
-    passes `RouteDiscovery.usableRelay` (ws or wss, a public host, no IP literal and no local-use name, 256 bytes), is
+    passes `RouteDiscovery.usableRelay` (wss, a public host, no IP literal and no local-use name, 256 bytes), is
     never an index relay (any spelling), never one that cannot serve the account or is degraded, and is asked once.
     `event_seen` is a hint here and nothing more: it orders the candidates and never makes a note found. No relay list
     is fetched for an author whose list is not stored: a fetch per author adds a round trip and reaches index relays,
