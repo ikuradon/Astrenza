@@ -1444,11 +1444,13 @@ the page of a signer and a video that cannot be played are no links in a text an
 
 - What the four swipes on a post do, short and long, to the right and to the left, is chosen among reply, repost, quote,
   react, choose an emoji, zap, share, open the conversation, translate and copy the address. The default is in W10.
-- **Haptics** can be switched off: the light tap of the iPhone when one reacts, and when a swipe is far enough.
+- **Haptics** can be switched off: the light tap of the iPhone when one reacts and when a swipe is far enough, and the
+  one that says that a repost or a reaction from another account is done ("Writing").
 
 **Chosen here:** a short swipe can do nothing, and a long one the same as the short one, which is the default to the
 right. What a post cannot do is left out: a long swipe does what the short one does then, and a side with nothing on it
-does not move the post. The app has no feedback for anything that did not happen under the finger.
+does not move the post. The app has no feedback for anything that did not happen under the finger, but for a repost or a
+reaction from another account: the buttons on the screen are not that account's, so nothing else says that it is done.
 
 ### Show event
 
