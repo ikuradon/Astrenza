@@ -19,6 +19,9 @@ public struct ProfileFields: Hashable, Sendable {
     case lightning = "lud16"
   }
 
+  /// Where they go without one (LUD-06): older apps wrote it, and it may be left behind in the profile.
+  static let olderLightning = "lud06"
+
   /// What is wrong with a field's text.
   public enum Problem: Hashable, Sendable {
     /// A private key, or a piece of one.
@@ -37,6 +40,8 @@ public struct ProfileFields: Hashable, Sendable {
   public init(_ profile: Event? = nil) {
     guard let profile, let content = ProfileContent(profile.content) else { return }
     for field in Field.allCases { self[field] = content[field.rawValue] ?? "" }
+    // As it is written: what the user does not change is not checked either.
+    if self[.lightning].isEmpty { self[.lightning] = content[Self.olderLightning] ?? "" }
   }
 
   public subscript(field: Field) -> String {
@@ -112,6 +117,8 @@ extension EventDraft {
       guard !edited.containsPrivateKey(field) else { throw .containsPrivateKey }
       let text = edited.written(field)
       content.set(field.rawValue, text.isEmpty ? nil : text)
+      // Zaps would go on to the address the user has just taken out or replaced.
+      if field == .lightning { content.set(ProfileFields.olderLightning, nil) }
     }
     guard content != before else { return nil }
     return EventDraft(

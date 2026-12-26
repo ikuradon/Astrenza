@@ -906,7 +906,8 @@ The first thing after the first release. An account opened with an npub stays re
   writing or for both. A relay is added by its address or removed, and Save publishes the whole as one change. An
   account without a list makes its first one here, and can write from then on.
 - Nothing that other apps keep in the profile or in the relay list is lost, and nothing they changed meanwhile: only what
-  the user changed is written, on top of the newest one.
+  the user changed is written, on top of the newest one. Only a lightning address in the older form (`lud06`), which
+  takes zaps where there is no other, goes when the address changes; without another one it is what the field shows.
 - A save that fails changes nothing. The screen stays open with everything typed, and says why.
 
 **Chosen here:**
