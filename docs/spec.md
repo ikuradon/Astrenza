@@ -72,6 +72,7 @@ app's planet and name stand before Home for a moment, and Home opens behind them
 - It begins as the plain background the system shows before it, so nothing flashes. The planet and "Astrenza" come
   together on it and **stand for 0.8 seconds in all**. Then it gives way to Home in 0.3 seconds, and nothing in Home
   moves meanwhile.
+- **It has the appearance and the text size chosen in the settings** ("Display") from its first frame on.
 - **Nothing waits for it.** Behind it the app opens, reads and asks exactly as it would without it.
 - **It comes only when the app starts anew**: not when the app comes back, not in a second window, not for a switch to
   another account. It goes at once when there is something else to see: the sign-in, a question, a problem, another page
@@ -106,6 +107,9 @@ app's planet and name stand before Home for a moment, and Home opens behind them
   the planet asleep one time in three.
 - A joke about speed is chosen only when the last start was quick, 0.7 seconds for the race and 0.5 for the other two,
   and its words come only when this one was too.
+- The system's own screen before the first frame follows the phone and cannot know what the settings say. Who chose the
+  other look than the phone has sees the background change once, from light to dark or back, when the app's first frame
+  takes over, and never after that.
 - The date is the phone's own, in the Gregorian calendar whatever calendar the phone shows. The moon is computed on the
   phone. South of the equator, as the phone's time zone tells, its other side is lit.
 - iOS may make an app's process ahead of time. It then runs no code of the app until the app is opened, so the time

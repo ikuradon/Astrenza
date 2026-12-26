@@ -70,7 +70,9 @@ import TimelineSources
       didSet { if let currentAccount, !accounts.contains(currentAccount) { accounts.append(currentAccount) } }
     }
     private(set) var accounts: [PublicKey] = []
-    let preferences: any PreferenceStore = MemoryPreferences()
+    /// With what the launch arguments say was chosen before, such as `-appearance dark` (`AppPreferences.Name`).
+    let preferences: any PreferenceStore = MemoryPreferences(
+      UserDefaults.standard.volatileDomain(forName: UserDefaults.argumentDomain))
     let keys: any AccountKeyStore = InMemoryAccountKeyStore()
     let connections: any SignerConnectionStore = InMemorySignerConnectionStore()
     private let signer = FixtureSigner()

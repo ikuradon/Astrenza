@@ -24,7 +24,8 @@ final class LaunchScreenView: UIView {
   var firstFrameCame: (Double) -> Void = { _ in }
   var wasTapped: () -> Void = {}
 
-  private var stage: LaunchStage?
+  /// Nil until the first layout on the screen.
+  private(set) var stage: LaunchStage?
   private var drawing: (any LaunchDrawing)?
   private var parts: LaunchParts?
   /// When the first frame came; 0: it has not.
@@ -53,7 +54,10 @@ final class LaunchScreenView: UIView {
 
   override func layoutSubviews() {
     super.layoutSubviews()
-    guard window != nil, bounds.width > 0, bounds.height > 0 else { return }
+    guard let window, bounds.width > 0, bounds.height > 0 else { return }
+    // The look and the text size of the settings came to the window in this same layout (`WindowLook`). Without this the
+    // first drawing could be in the phone's, and all of it be drawn twice.
+    if stage == nil { window.updateTraitsIfNeeded() }
     if isStale || stage?.filled != bounds.size { build() }
   }
 

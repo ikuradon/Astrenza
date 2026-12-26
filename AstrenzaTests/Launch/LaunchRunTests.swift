@@ -42,6 +42,23 @@ struct LaunchRunTests {
     return window
   }
 
+  /// The look and the text size chosen in the settings hold from the first drawing on, whatever the phone has.
+  @Test(arguments: [Appearance.light, .dark]) func theStartHasTheChosenLookAtOnce(_ appearance: Appearance) throws {
+    let preferences = AppPreferences(store: MemoryPreferences())
+    (preferences.appearance, preferences.textSize) = (appearance, .xxxLarge)
+    let run = LaunchRun(plan: LaunchPlan(show: .start(.light), stands: 0.8, intro: 0.59), moment: nil)
+    let window = try window(showing: UIHostingController(rootView: covered(nil, by: run).looks(as: preferences)))
+    defer { window.isHidden = true }
+    window.layoutIfNeeded()
+    let stage = try #require(screens(in: window).first?.stage)
+    #expect(stage.colors.isDark == (appearance == .dark))
+    #expect(stage.textScale > 1.2)
+  }
+
+  private func screens(in view: UIView) -> [LaunchScreenView] {
+    view.subviews.flatMap { ($0 as? LaunchScreenView).map { [$0] } ?? screens(in: $0) }
+  }
+
   /// Once, and only when Home was what the user waited for.
   @Test(arguments: [true, false]) func aStartIsWrittenDownWithTheTimeItTook(_ sawHome: Bool) async throws {
     try await diary { defaults in

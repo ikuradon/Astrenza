@@ -32,6 +32,10 @@ final class LaunchCoverUITests: XCTestCase {
     open(.inJapanese(), "race")
     open(.inJapanese(), "tonight", .dark, size: "UICTContentSizeCategoryAccessibilityXXXL")
     open(.inEnglish(), "still", .dark)
+    // Another look and text size than the phone's were chosen in the settings.
+    open(
+      .inEnglish(), "moon",
+      chosen: ["-appearance", "dark", "-textSize", "UICTContentSizeCategoryXXXL"])
   }
 
   /// Without the tap it would stand for as long as it can.
@@ -88,19 +92,20 @@ final class LaunchCoverUITests: XCTestCase {
 
   @MainActor
   private func open(
-    _ app: XCUIApplication, _ show: String, _ appearance: XCUIDevice.Appearance = .light, mode: String = "account",
-    size: String? = nil
+    _ app: XCUIApplication, _ show: String, _ appearance: XCUIDevice.Appearance = .light, size: String? = nil,
+    chosen: [String] = []
   ) {
     let arguments = [
       "-AstrenzaLaunchShow", show, "-AstrenzaLaunchStands", "2.8", "-AstrenzaLaunchSeconds", "0.23",
       "-AstrenzaLaunchDate", "2026-12-24T12:00:00Z",
     ]
-    let app = launch(app, arguments, appearance, mode: mode, size: size)
-    attach(app, "start-\(show)")
-    XCTAssertTrue(app.descendants(matching: .any)["launch.cover"].waitForNonExistence(timeout: 5), show)
-    XCTAssertTrue(app.descendants(matching: .any)["timeline.list"].waitForExistence(timeout: 5), show)
-    XCTAssertTrue(app.buttons["home.compose"].isHittable, show)
-    attach(app, "start-\(show)-home")
+    let app = launch(app, arguments + chosen, appearance, size: size)
+    let name = chosen.isEmpty ? show : "\(show)-chosen-look"
+    attach(app, "start-\(name)")
+    XCTAssertTrue(app.descendants(matching: .any)["launch.cover"].waitForNonExistence(timeout: 5), name)
+    XCTAssertTrue(app.descendants(matching: .any)["timeline.list"].waitForExistence(timeout: 5), name)
+    XCTAssertTrue(app.buttons["home.compose"].isHittable, name)
+    attach(app, "start-\(name)-home")
   }
 
   @MainActor

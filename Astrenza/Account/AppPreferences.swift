@@ -126,7 +126,9 @@ protocol PreferenceStore: AnyObject {
 extension UserDefaults: PreferenceStore {}
 
 final class MemoryPreferences: PreferenceStore {
-  private var values: [String: Any] = [:]
+  private var values: [String: Any]
+
+  init(_ values: [String: Any] = [:]) { self.values = values }
 
   func object(forKey name: String) -> Any? { values[name] }
   func set(_ value: Any?, forKey name: String) { values[name] = value }
