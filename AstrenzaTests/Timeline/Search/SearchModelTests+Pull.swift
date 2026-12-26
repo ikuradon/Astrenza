@@ -50,4 +50,15 @@ extension SearchModelTests {
     #expect(model.source.found == [find.id] && model.pulls.said == .noNetwork)
     #expect(await sync.queries.count == 1)
   }
+
+  /// Whom other apps mute meanwhile counts here too.
+  @Test func aPullAsksForTheMuteListAgain() async throws {
+    let run = try await running([note(100, "a long walk")])
+    defer { run.task.cancel() }
+    run.model.text = "walk"
+    await eventually { !run.model.isReading }
+    #expect(await run.sync.muteListQueries.isEmpty)
+    await run.model.pull()
+    await eventually { await run.sync.muteListQueries.count == 1 }
+  }
 }
