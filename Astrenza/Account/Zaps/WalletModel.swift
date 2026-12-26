@@ -12,7 +12,7 @@ enum ZapEnd: Hashable {
   case paid
   /// Proved: no money moved.
   case notPaid(ZapProblem)
-  /// The wallet says so and nothing shows it, so the user looks there before another zap.
+  /// The wallet says so, however often, and nothing proves it, so the user looks there before another zap.
   case failed(WalletFailure.Reason)
   /// Nobody knows. The payment stays written down and is looked up; it is never paid again.
   case unknown(ZapPayment)
@@ -53,6 +53,8 @@ final class WalletModel {
   private(set) var checking: Set<String> = []
   /// How the payments of this launch ended.
   private(set) var ends: [String: ZapEnd] = [:]
+  /// Why a payment failed, in the wallet's first answer: a look-up says only that it did.
+  @ObservationIgnored private var failures: [String: WalletFailure.Reason] = [:]
   private(set) var limit = WalletModel.defaultLimit
 
   @ObservationIgnored private let backend: any AccountBackend
@@ -219,7 +221,9 @@ final class WalletModel {
     switch outcome {
     case .paid: return end(payment, .paid)
     case .notPaid(let reason): return end(payment, .notPaid(.wallet(reason)))
-    case .failed(let reason): return await lookUp(payment, after: reason)
+    case .failed(let reason):
+      failures[payment.id] = reason
+      return await lookUp(payment)
     case .unknown(let reason):
       words[payment.id] = .noAnswer(reason)
       // It did answer, so it can say more at once.
@@ -236,10 +240,15 @@ final class WalletModel {
 
   /// The wallet says that the payment failed, which may only mean that it took too long: what the wallet knows of it
   /// counts more. When it knows nothing its first word stays, and proves nothing.
-  private func lookUp(_ payment: ZapPayment, after reason: WalletFailure.Reason) async -> ZapEnd {
+  private func lookUp(_ payment: ZapPayment) async -> ZapEnd {
     await check(payment)
     if let end = ends[payment.id] { return end }
-    return Self.saysNoMore(words[payment.id]) ? end(payment, .failed(reason)) : unknown(payment)
+    return Self.saysNoMore(words[payment.id]) ? failed(payment) : unknown(payment)
+  }
+
+  /// Never "not paid": that would bring the form back, and one more tap might pay a second time.
+  private func failed(_ payment: ZapPayment) -> ZapEnd {
+    end(payment, .failed(failures[payment.id] ?? .refused("PAYMENT_FAILED", nil)))
   }
 
   /// Whether asking again would bring nothing. A wallet that is too busy to answer may still know better.
@@ -281,7 +290,7 @@ final class WalletModel {
         _ = end(payment, .paid)
         return
       case .failed:
-        _ = end(payment, .notPaid(.wallet(.refused("PAYMENT_FAILED", nil))))
+        _ = failed(payment)
         return
       case .open: word = .onItsWay
       case .notFound: word = .unknownToWallet

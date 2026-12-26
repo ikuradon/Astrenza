@@ -1332,10 +1332,12 @@ The first thing after the first release. An account opened with an npub stays re
   it" takes it off the list, and says to look in the wallet first.
 - "Paid" counts with the payment's preimage, which only whoever got the money can have given. Without it the wallet is
   asked at once what became of the payment.
-- "Failed" can mean only that a payment took too long, so the wallet is asked once more what became of it. When it does
-  not know, or does not say, the sheet ends with "Your wallet says that this payment failed" and tells the user to look
-  into the wallet; "Zap again" is a tap of its own. The form comes back by itself only when the wallet refused before it
-  paid: not enough in it, the budget used up, not allowed.
+- "Failed" can mean only that a payment took too long, so the wallet is asked once more what became of it. When it says
+  "failed" again, does not know, or does not say, the sheet ends with "Your wallet says that this payment failed" and
+  tells the user to look into the wallet; "Zap again" is a tap of its own. A payment that the wallet calls failed later,
+  or at the next launch, is told the same way. The form comes back by itself only when the wallet refused before it paid:
+  not enough in it, the budget used up, not allowed.
+- When the server of an address refuses a zap, the sheet shows its reason, whatever the HTTP status of the answer.
 - "Not found" leaves a payment without an answer listed: some wallets find only what was paid to them.
 - The limit is asked about only with a connected wallet; a wallet app asks for itself. It can be set to ask always.
 - A wallet for a test network, or a connection that may not pay, is not connected. What the app may spend in all is the
