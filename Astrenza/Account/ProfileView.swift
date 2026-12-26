@@ -51,8 +51,14 @@ struct ProfileView: View {
           if writer.account != author {
             menu(of: author, writer)
           } else if let showSettings {
-            Button("Settings", systemImage: "gearshape", action: showSettings.handler)
+            Button("Settings", systemImage: "gearshape") { showSettings.handler(nil) }
               .accessibilityIdentifier("profile.settings")
+          }
+        }
+        if writer.account == author, let event = showEvent(of: author, writer) {
+          ToolbarItem(placement: .topBarTrailing) {
+            Menu("More", systemImage: "ellipsis") { MenuItems { [[event]] } }
+              .accessibilityIdentifier("profile.menu")
           }
         }
       }
@@ -93,8 +99,13 @@ struct ProfileView: View {
       Button(
         isMuted ? "Unmute this person" : "Mute this person", systemImage: isMuted ? "speaker.wave.2" : "speaker.slash"
       ) { writer.mutes.tapped(author, name: model.shownName(of: author)) }
+      if let event = showEvent(of: author, writer) { MenuItems { [[event]] } }
     }
     .accessibilityIdentifier("profile.menu")
+  }
+
+  private func showEvent(of person: PublicKey, _ writer: AccountWriter) -> PostMenuItem? {
+    PostMenuItem.showEvent { writer.showingEvent = .person(person) }
   }
 }
 

@@ -21,7 +21,7 @@ import TimelineSources
 @MainActor
 final class LiveAccountBackend: AccountBackend {
   static let currentAccountKey = "currentAccount"
-  /// The list of accounts, in the order they were added. Earlier versions kept the accounts ever confirmed under it.
+  /// The list of accounts, a new one last. Earlier versions kept the accounts ever confirmed under it.
   static let confirmedAccountsKey = "confirmedAccounts"
 
   private let defaults: UserDefaults
@@ -114,19 +114,7 @@ final class LiveAccountBackend: AccountBackend {
     }
   }
 
-  static let tabOrderKey = "tabOrder"
-
-  var tabOrder: [String] {
-    get { defaults.stringArray(forKey: Self.tabOrderKey) ?? [] }
-    set { defaults.set(newValue.isEmpty ? nil : newValue, forKey: Self.tabOrderKey) }
-  }
-
-  static let absoluteTimesKey = "absoluteTimes"
-
-  var absoluteTimes: Bool {
-    get { defaults.bool(forKey: Self.absoluteTimesKey) }
-    set { defaults.set(newValue, forKey: Self.absoluteTimesKey) }
-  }
+  var preferences: any PreferenceStore { defaults }
 
   var storageLimits: StorageLimits {
     get { .stored(in: defaults) }
@@ -146,6 +134,10 @@ final class LiveAccountBackend: AccountBackend {
     var accounts = (defaults.stringArray(forKey: Self.confirmedAccountsKey) ?? []).compactMap(PublicKey.init(hex:))
     if let current = currentAccount, !accounts.contains(current) { accounts.append(current) }
     return accounts
+  }
+
+  func reorder(_ accounts: [PublicKey]) {
+    if accounts.hasTheSame(as: self.accounts) { keep(accounts) }
   }
 
   private func keep(_ accounts: [PublicKey]) {

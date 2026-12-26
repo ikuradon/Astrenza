@@ -47,7 +47,7 @@ enum SignerNotice: Equatable {
       String(
         localized: """
           Allow Astrenza to read and write messages there. If you connected it before Astrenza had messages, \
-          disconnect it in Settings and connect it again.
+          disconnect it in Settings, under Private key or signer, and connect it again.
           """)
     case .silent: String(localized: "Open it and see whether it waits for you.")
     case .unreachable: String(localized: "Your messages are opened once it is there again.")
@@ -79,7 +79,7 @@ struct SignerNoticeRow: View {
         .tint(.accentFill)
         .accessibilityIdentifier("messages.askSigner")
       if case .refused = notice, let showSettings {
-        Button("Open Settings", action: showSettings.handler)
+        Button("Open Settings") { showSettings.handler(.signing) }
           .buttonStyle(.borderless)
           .frame(minHeight: 44)
           .accessibilityIdentifier("messages.openSettings")

@@ -11,6 +11,7 @@ struct AppRootView: View {
       if let model { AppScreen(app: model) } else { Color.clear }
     }
     .coveredAtLaunch(model)
+    .looks(as: model?.preferences ?? .shared)
     .task {
       guard model == nil else { return }
       let model = AppModel(backend: makeBackend())
@@ -117,7 +118,7 @@ struct AccountTabs: View {
 
   var body: some View {
     TabView(selection: $tabs.selection) {
-      ForEach(app.tabOrder.tabs, id: \.self) { tab in
+      ForEach(app.preferences.tabs, id: \.self) { tab in
         Tab(tab.title, systemImage: tab.symbol, value: tab) { screen(of: tab) }
           .badge(badge(of: tab).map { Text(verbatim: $0) })
           // The badge alone is not read out.
@@ -126,15 +127,15 @@ struct AccountTabs: View {
     }
     .environment(\.timelineOpenMedia, TimelineOpenMedia { [viewer] in viewer.open($0) })
     .overlay { MediaViewerOverlay(presenter: viewer) }
-    .environment(\.showSettings, ShowSettings { [tabs] in tabs.isShowingSettings = true })
-    .presentsWriting(of: tabs.session.writer, isCovered: tabs.isShowingSettings) { tabs.isShowingSettings = true }
+    .environment(\.showSettings, ShowSettings { [tabs] in tabs.showSettings($0) })
+    .presentsWriting(of: tabs.session.writer, isCovered: tabs.isShowingSettings) { tabs.showSettings($0) }
     .sheet(isPresented: $tabs.isShowingSettings) {
-      NavigationStack { SettingsView(app: app, model: tabs.settings) }
+      SettingsView(app: app, tabs: tabs)
         .modifier(AppDialogs(app: app))
         .modifier(WritingDialogs(writer: tabs.session.writer))
     }
     .presentsGuestReply(of: app)
-    .announcesTimelines(tabs.timelines) { tabs.showHome($0) }
+    .announcesTimelines(tabs.timelines, isCovered: tabs.isShowingSettings) { tabs.showHome($0) }
     .onChange(of: scenePhase) { _, phase in
       if phase == .background { Task { await tabs.session.keptLinks.save() } }
       guard phase == .active else { return }
@@ -201,9 +202,9 @@ struct AccountTabs: View {
   }
 }
 
-/// Opens the account's settings, in a sheet over the tabs.
+/// Opens the settings, in a sheet over the tabs, at the page that is meant or at the first one.
 struct ShowSettings {
-  let handler: @MainActor () -> Void
+  let handler: @MainActor (SettingsPage?) -> Void
 }
 
 extension EnvironmentValues {

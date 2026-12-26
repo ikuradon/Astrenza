@@ -64,13 +64,28 @@ final class ComposerPicturesUITests: XCTestCase {
     XCTAssertTrue(app.buttons["Green hills under a blue sky"].waitForExistence(timeout: 5))
     attach(app, "pictures-posted")
 
-    app.openSettings()
-    let server = app.buttons["settings.pictureServer"]
-    for _ in 0..<6 where !server.isHittable { app.swipeUp() }
-    server.tap()
+    app.openSettings("pictureServer")
     XCTAssertTrue(address.waitForExistence(timeout: 5))
     XCTAssertEqual(address.value as? String, "pictures.example.com")
     attach(app, "pictures-settings")
+
+    // One that is typed and not saved is kept, and the row that leads there says so.
+    address.tap()
+    address.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 20) + "other.example.com")
+    app.navigationBars.buttons.firstMatch.tap()
+    let row = app.buttons["settings.pictureServer"]
+    XCTAssertTrue(row.waitForExistence(timeout: 5))
+    XCTAssertTrue(row.label.contains("Not saved"), row.label)
+    attach(app, "pictures-settings-not-saved")
+    row.tap()
+    XCTAssertTrue(address.waitForExistence(timeout: 5))
+    XCTAssertEqual(address.value as? String, "other.example.com")
+    attach(app, "pictures-settings-kept")
+    app.buttons["pictureServer.revert"].tap()
+    XCTAssertEqual(address.value as? String, "pictures.example.com")
+    app.navigationBars.buttons.firstMatch.tap()
+    XCTAssertTrue(row.waitForExistence(timeout: 5))
+    XCTAssertFalse(row.label.contains("Not saved"), row.label)
   }
 
   /// Four pictures are all in sight and are the limit. Closing the composer keeps them, and a removed one does not come

@@ -65,13 +65,31 @@ extension View {
   }
 }
 
-/// The user's own timelines, to add, name, drag into order and delete, and what each shows.
+/// The sheet over Home.
 private struct TimelinesEditor: View {
+  let timelines: TimelinesModel
+  let people: MessagePeople
+  @Environment(\.dismiss) private var dismiss
+
+  var body: some View {
+    NavigationStack {
+      TimelinesPage(timelines: timelines, people: people)
+        .toolbar {
+          ToolbarItem(placement: .confirmationAction) {
+            Button("Done") { dismiss() }.accessibilityIdentifier("timelines.done")
+          }
+        }
+    }
+  }
+}
+
+/// The user's own timelines, to add, name, drag into order and delete, and what each shows, and the account's lists:
+/// from Home's menu and in the settings.
+struct TimelinesPage: View {
   @Bindable var timelines: TimelinesModel
   /// The names and pictures of the people on the account's lists.
   let people: MessagePeople
   @State private var form: FormRoute?
-  @Environment(\.dismiss) private var dismiss
 
   private enum FormRoute: Hashable {
     case new
@@ -80,55 +98,48 @@ private struct TimelinesEditor: View {
   }
 
   var body: some View {
-    NavigationStack {
-      List {
-        if !timelines.listed.isEmpty {
-          Section {
-            ForEach(timelines.listed) { timeline in
-              TimelineRow(timeline: timeline, timelines: timelines) { form = .change(timeline) }
-            }
-            .onMove { timelines.move(from: $0, to: $1) }
-            .onDelete { timelines.delete(at: $0) }
-          }
-        }
+    List {
+      if !timelines.listed.isEmpty {
         Section {
-          Button("Add a timeline", systemImage: "plus") { form = .new }
-            .accessibilityIdentifier("timelines.add")
-        } footer: {
-          Text(
-            """
-            A timeline shows some of the posts of Home, somebody else’s Home, hashtags, the people on a list, or what \
-            relays have, and keeps its own place. Timelines stay on this device.
-            """)
-        }
-        if timelines.lists != nil {
-          Section {
-            Button("Your lists", systemImage: "person.2") { form = .lists }
-              .accessibilityIdentifier("timelines.lists")
-          } footer: {
-            Text("Lists of people, which every Nostr app can read.")
+          ForEach(timelines.listed) { timeline in
+            TimelineRow(timeline: timeline, timelines: timelines) { form = .change(timeline) }
           }
+          .onMove { timelines.move(from: $0, to: $1) }
+          .onDelete { timelines.delete(at: $0) }
         }
       }
-      // The handles show at once: this is what the screen is for.
-      .environment(\.editMode, .constant(.active))
-      .navigationTitle("Timelines")
-      .navigationBarTitleDisplayMode(.inline)
-      .navigationDestination(item: $form) { form in
-        switch form {
-        case .new: TimelineForm(timelines: timelines)
-        case .change(let timeline): TimelineForm(timelines: timelines, changing: timeline)
-        case .lists:
-          if let lists = timelines.lists { PeopleListsView(model: lists, timelines: timelines, people: people) }
+      Section {
+        Button("Add a timeline", systemImage: "plus") { form = .new }
+          .accessibilityIdentifier("timelines.add")
+      } footer: {
+        Text(
+          """
+          A timeline shows some of the posts of Home, somebody else’s Home, hashtags, the people on a list, or what \
+          relays have, and keeps its own place. Timelines stay on this device.
+          """)
+      }
+      if timelines.lists != nil {
+        Section {
+          Button("Your lists", systemImage: "person.2") { form = .lists }
+            .accessibilityIdentifier("timelines.lists")
+        } footer: {
+          Text("Lists of people, which every Nostr app can read.")
         }
       }
-      .toolbar {
-        ToolbarItem(placement: .confirmationAction) {
-          Button("Done") { dismiss() }.accessibilityIdentifier("timelines.done")
-        }
-      }
-      .saysTimelinesWereNotSaved($timelines.couldNotSave)
     }
+    // The handles show at once: this is what the screen is for.
+    .environment(\.editMode, .constant(.active))
+    .navigationTitle("Timelines")
+    .navigationBarTitleDisplayMode(.inline)
+    .navigationDestination(item: $form) { form in
+      switch form {
+      case .new: TimelineForm(timelines: timelines)
+      case .change(let timeline): TimelineForm(timelines: timelines, changing: timeline)
+      case .lists:
+        if let lists = timelines.lists { PeopleListsView(model: lists, timelines: timelines, people: people) }
+      }
+    }
+    .saysTimelinesWereNotSaved($timelines.couldNotSave)
   }
 }
 
@@ -141,10 +152,14 @@ extension View {
     }
   }
 
-  /// Over all tabs: a timeline was added from a profile or a hashtag's list, or could not be. `show`: shows it.
-  func announcesTimelines(_ timelines: TimelinesModel, show: @escaping (UserTimeline) -> Void) -> some View {
+  /// Over all tabs: a timeline was added from a profile or a hashtag's list, or could not be. `isCovered`: the settings
+  /// are open, whose page says it itself. `show`: shows it.
+  func announcesTimelines(
+    _ timelines: TimelinesModel, isCovered: Bool, show: @escaping (UserTimeline) -> Void
+  ) -> some View {
     saysTimelinesWereNotSaved(
-      Binding(get: { timelines.couldNotSave && !timelines.isEditing }, set: { timelines.couldNotSave = $0 })
+      Binding(
+        get: { timelines.couldNotSave && !timelines.isEditing && !isCovered }, set: { timelines.couldNotSave = $0 })
     )
     .alert(
       "Added to timelines",

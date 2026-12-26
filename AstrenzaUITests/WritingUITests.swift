@@ -111,7 +111,7 @@ final class WritingUITests: XCTestCase {
   @MainActor
   func testTheKeyIsRemovedAndAddedInSettings() {
     let app = launch("account-writer")
-    app.openSettings()
+    app.openSettings("signing")
     let remove = app.buttons["settings.removeKey"]
     let confirm = app.buttons.matching(
       NSPredicate(format: "label == %@ AND identifier != %@", "Remove private key", "settings.removeKey")

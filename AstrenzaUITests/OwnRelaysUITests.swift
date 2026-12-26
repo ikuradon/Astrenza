@@ -23,7 +23,7 @@ final class OwnRelaysUITests: XCTestCase {
     let label = app.cells.element(boundBy: 1).label
     let read = app.cells.matching(NSPredicate(format: "label == %@", label)).firstMatch
     let place = read.frame.minY
-    app.openSettings()
+    app.openSettings("reading")
     turnOn(in: app)
     attach(app, "own-relays-turned-on")
     let missing = app.staticTexts["settings.missingPeople"]
@@ -35,13 +35,11 @@ final class OwnRelaysUITests: XCTestCase {
     save.tap()
     XCTAssertTrue(save.wait(for: \.isEnabled, toEqual: false, timeout: 10))
 
-    let diagnostics = app.buttons["settings.diagnostics"]
-    show(diagnostics, in: app)
-    diagnostics.tap()
+    app.backToSettings()
+    app.openSettings("diagnostics")
     let person = app.staticTexts.matching(identifier: "diagnostics.unseen").firstMatch
     XCTAssertTrue(person.waitForExistence(timeout: 5))
     attach(app, "own-relays-diagnostics")
-    app.navigationBars.buttons.firstMatch.tap()
     app.closeSettings()
     XCTAssertTrue(home.waitForExistence(timeout: 10))
     XCTAssertTrue(read.waitForExistence(timeout: 5))
@@ -68,7 +66,7 @@ final class OwnRelaysUITests: XCTestCase {
   @MainActor
   func testTheSettingAtAnAccessibilitySizeInDark() {
     let app = launch(size: "UICTContentSizeCategoryAccessibilityXL", appearance: .dark)
-    app.openSettings()
+    app.openSettings("reading")
     turnOn(in: app)
     show(app.staticTexts["settings.ownRelaysOnly"], in: app)
     attach(app, "own-relays-setting-large")

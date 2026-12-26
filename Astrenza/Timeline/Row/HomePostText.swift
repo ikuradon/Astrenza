@@ -3,7 +3,7 @@ import SwiftUI
 import TimelineSources
 import UIKit
 
-/// A post's text (docs/spec.md, "A post in a list"): a tap on a link opens the browser, on a person their profile, on a
+/// A post's text (docs/spec.md, "A post in a list"): a tap on a link opens its page, on a person their profile, on a
 /// referenced note that note, on a hashtag its list, and anywhere else the post itself. `length` is the one place that
 /// says how much of the text shows.
 ///
@@ -27,7 +27,6 @@ struct HomePostText: View {
   @ScaledMetric(relativeTo: .subheadline) private var moreHeight = TimelineLayoutPolicy.readMoreHeight
   @Environment(\.dynamicTypeSize) private var dynamicTypeSize
   @Environment(\.timelineRowActions) private var actions
-  @Environment(\.openURL) private var openInBrowser
 
   var body: some View {
     if length == .full {
@@ -55,9 +54,7 @@ struct HomePostText: View {
     // VoiceOver reads the text as one button, so its links are actions of that button.
     .accessibilityActions {
       ForEach(Array(links.enumerated()), id: \.offset) { _, link in
-        Button("Open \(link.label)") {
-          if case .web(let url) = link.target { openInBrowser(url) } else { follow(link.target) }
-        }
+        Button("Open \(link.label)") { follow(link.target) }
       }
     }
   }
@@ -103,14 +100,13 @@ struct HomePostText: View {
 
   private func open(_ url: URL) -> OpenURLAction.Result {
     guard let link = HomeTextLink(url) else { return .discarded }
-    if case .web = link { return .systemAction }
     follow(link)
     return .handled
   }
 
   private func follow(_ link: HomeTextLink) {
     switch link {
-    case .web: break
+    case .web(let page): WebLinks.open(page)
     case .author(let key): actions.openAuthor(key)
     case .note(let id): actions.openNote(id)
     case .hashtag(let hashtag): actions.openHashtag(hashtag)

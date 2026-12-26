@@ -1,5 +1,4 @@
 import Foundation
-import Observation
 import SwiftUI
 import UIKit
 
@@ -137,25 +136,13 @@ struct PostTime: DiscreteFormatStyle, Hashable, Codable, Sendable {
   }
 }
 
-/// How the lists say when, one choice for the app (docs/spec.md, "A post in a list"). Rows read it here: a cell of the
-/// timeline gets no SwiftUI environment.
-@MainActor @Observable
+/// What the rows' times share.
+@MainActor
 final class PostTimes {
   static let shared = PostTimes()
 
-  var isAbsolute = false {
-    didSet { if isAbsolute != oldValue { backend?.absoluteTimes = isAbsolute } }
-  }
-  @ObservationIgnored private weak var backend: (any AccountBackend)?
-
-  func use(_ backend: any AccountBackend) {
-    self.backend = nil
-    isAbsolute = backend.absoluteTimes
-    self.backend = backend
-  }
-
   /// The widest an age gets in each language, whose width every age reserves: "9m" that becomes "10m" moves nothing.
-  @ObservationIgnored private var widest: [Locale: String] = [:]
+  private var widest: [Locale: String] = [:]
 
   func widestAge(_ locale: Locale) -> String {
     if let known = widest[locale] { return known }
@@ -178,10 +165,10 @@ struct HomeRowTime: View {
   @Environment(\.locale) private var locale
 
   var body: some View {
-    let times = PostTimes.shared
+    let isAbsolute = AppPreferences.shared.absoluteTimes
     ZStack(alignment: alignment) {
-      if !times.isAbsolute { Text(verbatim: times.widestAge(locale)).hidden() }
-      Text(.currentDate, format: PostTime(createdAt, style: times.isAbsolute ? .absolute : .relative))
+      if !isAbsolute { Text(verbatim: PostTimes.shared.widestAge(locale)).hidden() }
+      Text(.currentDate, format: PostTime(createdAt, style: isAbsolute ? .absolute : .relative))
         .accessibilityLabel(Self.text(createdAt))
     }
     .font(.footnote.monospacedDigit())
@@ -194,19 +181,6 @@ struct HomeRowTime: View {
 
   /// The time in words, for an accessibility value.
   static func text(_ createdAt: Int64) -> Text {
-    Text(.currentDate, format: PostTime(createdAt, style: PostTimes.shared.isAbsolute ? .absolute : .spoken))
-  }
-}
-
-/// The settings' "Date format".
-struct DateFormatPicker: View {
-  @Bindable private var times = PostTimes.shared
-
-  var body: some View {
-    Picker("Date format", selection: $times.isAbsolute) {
-      Text("Relative").tag(false)
-      Text("Absolute").tag(true)
-    }
-    .accessibilityIdentifier("settings.dateFormat")
+    Text(.currentDate, format: PostTime(createdAt, style: AppPreferences.shared.absoluteTimes ? .absolute : .spoken))
   }
 }

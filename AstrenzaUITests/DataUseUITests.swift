@@ -73,10 +73,7 @@ final class DataUseUITests: XCTestCase {
     let app = XCUIApplication.inEnglish()
     app.launchArguments += ["-AstrenzaAccountFixture", "account"] + arguments
     app.launch()
-    app.openSettings()
-    let link = app.descendants(matching: .any)["settings.dataUse"].firstMatch
-    reach(link, in: app)
-    link.tap()
+    app.openSettings("dataUse")
     XCTAssertTrue(app.descendants(matching: .any)["dataUse.total"].firstMatch.waitForExistence(timeout: 10))
     return app
   }

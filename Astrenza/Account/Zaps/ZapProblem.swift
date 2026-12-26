@@ -87,7 +87,7 @@ struct ZapNews: Hashable {
       String(
         localized: """
           Your wallet was asked to pay \(sats) to \(name) and has not said how it ended. Astrenza asks it again, and \
-          does not pay a second time. Settings, under Wallet and zaps, say what is known.
+          does not pay a second time. What is known stands in Settings, under Wallet and zaps on the account's page.
           """)
     }
   }

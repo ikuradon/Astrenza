@@ -11,21 +11,22 @@ struct PostMenuItem {
   let title: String
   let symbol: String
   var isDestructive = false
-  let perform: @MainActor () -> Void
+  /// It opens these instead of doing something.
+  var children: [PostMenuItem] = []
+  var perform: @MainActor () -> Void = {}
 
   /// The groups as UIKit shows them, a line between two.
   @MainActor static func menu(_ groups: [[PostMenuItem]]) -> UIMenu {
     UIMenu(
       children: groups.map { group in
-        UIMenu(
-          options: .displayInline,
-          children: group.map { item in
-            UIAction(
-              title: item.title, image: UIImage(systemName: item.symbol),
-              attributes: item.isDestructive ? .destructive : []
-            ) { _ in item.perform() }
-          })
+        UIMenu(options: .displayInline, children: group.map(\.element))
       })
+  }
+
+  @MainActor private var element: UIMenuElement {
+    let image = UIImage(systemName: symbol)
+    guard children.isEmpty else { return UIMenu(title: title, image: image, children: children.map(\.element)) }
+    return UIAction(title: title, image: image, attributes: isDestructive ? .destructive : []) { _ in perform() }
   }
 }
 
@@ -35,6 +36,8 @@ struct PostMenuItem {
 struct PostMenu {
   /// The one the row draws: a repost's is the post it reposts.
   let post: HomePost
+  /// The event of the row, when that is another one: the repost.
+  var row: EventID?
   let writer: AccountWriter
   /// Opens the post's detail; nil where that is open.
   let open: (@MainActor (EventID) -> Void)?
@@ -44,14 +47,14 @@ struct PostMenu {
 
   /// The menu button's. What stands on a button of its own is not in it.
   var more: [[PostMenuItem]] {
-    filled([[relays], [translate], [copyAddress, browser], [details], isOwn ? [delete] : [mute]])
+    filled([[relays], [translate], [copyAddress, browser], [details], isOwn ? [delete] : [mute], [event]])
   }
 
   /// A long press on the post.
   var whole: [[PostMenuItem]] {
     filled([
-      [reply, repost, quote, react, chooseEmoji, zap], [relays], [translate, copyText, copyAddress, share, browser],
-      isOwn ? [delete] : [mute],
+      [reply, repost, quote, react, chooseEmoji, zap], links, [relays],
+      [translate, copyText, copyAddress, share, browser], isOwn ? [delete] : [mute], [event],
     ])
   }
 
@@ -206,6 +209,15 @@ struct PostMenu {
     }
   }
 
+  /// None of a text that is covered: nobody saw them yet.
+  private var links: [PostMenuItem] {
+    post.isCovered || post.mute.isOneLine ? [] : PostMenuItem.links(TextLink.all(in: post.runs))
+  }
+
+  private var event: PostMenuItem? {
+    PostMenuItem.showEvent { writer.showingEvent = .post(id, row: row ?? id) }
+  }
+
   private var mute: PostMenuItem {
     let name = NotSentSection.line(post.profile?.name ?? HomeKeyLabel.short(post.author))
     let isMuted = writer.mutes.isMuted(post.author)
@@ -217,6 +229,36 @@ struct PostMenu {
 
   private var delete: PostMenuItem {
     PostMenuItem(title: String(localized: "Delete post"), symbol: "trash", isDestructive: true) { writer.deleting = id }
+  }
+}
+
+// The swipes (`TimelineSwipe`).
+extension PostMenu {
+  /// Whether this post has it at all.
+  func offers(_ action: SwipeAction) -> Bool { item(for: action) != nil }
+
+  func perform(_ action: SwipeAction) {
+    guard action == .repost else {
+      item(for: action)?.perform()
+      return
+    }
+    // A swipe is done sooner than meant: this one asks.
+    if writer.canWrite { writer.reposting = id } else { writer.problem = .readOnly }
+  }
+
+  private func item(for action: SwipeAction) -> PostMenuItem? {
+    switch action {
+    case .reply: reply
+    case .repost: repost
+    case .quote: quote
+    case .react: react
+    case .emoji: chooseEmoji
+    case .zap: zap
+    case .share: share
+    case .conversation: conversation
+    case .translate: translate
+    case .copyAddress: copyAddress
+    }
   }
 }
 
@@ -236,17 +278,35 @@ struct PostMenuButtons: View {
   init(_ menu: PostMenu?, at place: PostBarPlace? = nil) { (self.menu, self.place) = (menu, place) }
 
   init(post: HomePost, writer: AccountWriter?, open: (@MainActor (EventID) -> Void)?) {
-    menu = writer.flatMap { writer in post.drawn.map { PostMenu(post: $0, writer: writer, open: open) } }
+    menu = writer.flatMap { writer in
+      post.drawn.map { PostMenu(post: $0, row: post.id, writer: writer, open: open) }
+    }
   }
 
   var body: some View {
-    let groups = menu.map { menu in place.flatMap(menu.groups) ?? menu.whole } ?? []
-    ForEach(Array(groups.enumerated()), id: \.offset) { _, group in
-      Section {
-        // Two accounts may have one name.
-        ForEach(Array(group.enumerated()), id: \.offset) { _, item in
-          Button(item.title, systemImage: item.symbol, role: item.isDestructive ? .destructive : nil) {
-            item.perform()
+    MenuItems { menu.map { menu in place.flatMap(menu.groups) ?? menu.whole } ?? [] }
+  }
+}
+
+/// The groups of a menu as SwiftUI shows them. Asked for when the menu opens, not with every row.
+struct MenuItems: View {
+  let groups: () -> [[PostMenuItem]]
+
+  init(_ groups: @escaping () -> [[PostMenuItem]]) { self.groups = groups }
+
+  var body: some View {
+    ForEach(Array(groups().enumerated()), id: \.offset) { _, group in Section { items(group) } }
+  }
+
+  /// By their place: two accounts may have one name.
+  private func items(_ items: [PostMenuItem]) -> some View {
+    ForEach(Array(items.enumerated()), id: \.offset) { _, item in
+      if item.children.isEmpty {
+        Button(item.title, systemImage: item.symbol, role: item.isDestructive ? .destructive : nil) { item.perform() }
+      } else {
+        Menu(item.title, systemImage: item.symbol) {
+          ForEach(Array(item.children.enumerated()), id: \.offset) { _, child in
+            Button(child.title, systemImage: child.symbol) { child.perform() }
           }
         }
       }

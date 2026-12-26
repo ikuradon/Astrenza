@@ -4,8 +4,9 @@ import ResolverCore
 import SwiftUI
 import TimelineSources
 
-/// A link card's picture at the card's width and `aspect` (hundredths), cropped into that box, and until it is there its
-/// blurhash. While it waits for a tap, a button over it loads it (R7), an overlay, so the box keeps its size.
+/// A link card's picture at the card's width and `aspect` (hundredths; lower where pictures are chosen smaller), cropped
+/// into that box, and until it is there its blurhash. While it waits for a tap, a button over it loads it (R7), an
+/// overlay, so the box keeps its size.
 struct HomeLinkPicture: View {
   let url: String
   let aspect: Int
@@ -14,6 +15,7 @@ struct HomeLinkPicture: View {
   let post: HomePost
   let open: () -> Void
   @Environment(\.timelineRowActions) private var actions
+  @Environment(\.rowLook) private var look
 
   var body: some View {
     let display = ResolverDisplay.shared
@@ -21,7 +23,7 @@ struct HomeLinkPicture: View {
     Button(action: open) {
       Rectangle()
         .fill(Color.gray.opacity(0.2))
-        .aspectRatio(CGFloat(aspect) / 100, contentMode: .fit)
+        .aspectRatio(CGFloat(aspect) / 100 / look.pictures.scale, contentMode: .fit)
         .frame(maxWidth: .infinity)
         .overlay {
           if let picture {

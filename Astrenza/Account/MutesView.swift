@@ -3,10 +3,11 @@ import NostrKit
 import SwiftUI
 import TimelineSources
 
-/// The settings' "Mutes": what this device mutes, to remove and to add to, and the account's list from other apps, to
-/// read only. People are muted from a post's menu or their profile.
+/// The settings' "Mutes and spam": how strongly spam folds, what this device mutes, to remove and to add to, and the
+/// account's list from other apps, to read only. People are muted from a post's menu or their profile.
 struct MutesView: View {
   let writer: AccountWriter
+  let folding: SettingsModel
   /// The names of the people in the lists whose profile is stored.
   @State private var names: [PublicKey: String] = [:]
 
@@ -17,6 +18,8 @@ struct MutesView: View {
 
   var body: some View {
     Form {
+      // First, since the lists below it grow.
+      FoldingSection(model: folding)
       Section {
         ForEach(mutes.items, id: \.self) { item in
           MuteRow(item: item, names: names) {
@@ -27,7 +30,7 @@ struct MutesView: View {
           }
         }
       } header: {
-        Text("On this device")
+        Text("Muted on this device")
       } footer: {
         Text(
           """
@@ -38,7 +41,7 @@ struct MutesView: View {
       NewMuteSection(mutes: mutes)
       listed
     }
-    .navigationTitle("Mutes")
+    .navigationTitle("Mutes and spam")
     .navigationBarTitleDisplayMode(.inline)
     .task(id: people) { names = await writer.names(of: people) }
   }

@@ -46,17 +46,16 @@ final class PinnedPostsUITests: XCTestCase {
     attach(app, "pins-others-dark-large")
   }
 
-  /// The planets in the account menu, and the licences of what draws them, at the end of the settings.
+  /// The planets in the account menu, and the licences of what draws them, in the settings.
   @MainActor
-  func testTheAccountMenuShowsPlanetsAndTheSettingsEndWithTheLicences() {
+  func testTheAccountMenuShowsPlanetsAndTheSettingsHaveTheLicences() {
     let app = launch("account-two")
     app.buttons["home.accounts"].tap()
     XCTAssertTrue(app.buttons["home.settings"].waitForExistence(timeout: 5))
     attach(app, "planets-menu")
     app.buttons["home.settings"].tap()
-    let licences = app.buttons["settings.licences"]
-    bring(app, licences)
-    licences.tap()
+    XCTAssertTrue(app.buttons["settings.done"].waitForExistence(timeout: 5))
+    app.openSettings("licences")
     let stellarid = app.buttons["licences.stellarid"]
     XCTAssertTrue(stellarid.waitForExistence(timeout: 5))
     attach(app, "licences")

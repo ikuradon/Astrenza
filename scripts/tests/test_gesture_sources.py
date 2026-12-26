@@ -9,9 +9,9 @@ are the only users, in `Astrenza/Timeline/Probe`, beside four of the app's own (
 one pan nothing waits for, and the menus of the post in the lists SwiftUI draws and of a message, which
 are screens of their own; and the full-screen viewer's drag, tap, double tap and the scrolling of its long alt text
 (decision 0009), whose views lie over the tabs and hold no list. The composer, a sheet without a list, has a strip that
-scrolls sideways and changes its text through the text view (decision 0013). The timeline logic the app uses from the
-package (`TimelineSources`) is scanned too: it imports no UI framework, but a gesture behind `#if canImport(SwiftUI)`
-would still build there.
+scrolls sideways and changes its text through the text view (decision 0013), and the text of an event is a text view in a
+sheet of its own (decision 0015). The timeline logic the app uses from the package (`TimelineSources`) is scanned too: it
+imports no UI framework, but a gesture behind `#if canImport(SwiftUI)` would still build there.
 """
 import os
 import re
@@ -41,6 +41,7 @@ VIEWER_STAGE = os.path.join("Astrenza", "Account", "ViewerStage.swift")
 VIEWER_ALT_TEXT = os.path.join("Astrenza", "Account", "ViewerAltText.swift")
 COMPOSER_TOOLS = os.path.join("Astrenza", "Account", "ComposerTools.swift")
 COMPOSER_TEXT_EDIT = os.path.join("Astrenza", "Account", "ComposerTextEdit.swift")
+EVENT_TEXT = os.path.join("Astrenza", "Account", "Events", "EventText.swift")
 LISTED_POST = os.path.join("Astrenza", "Timeline", "Row", "ListedPost.swift")
 # What a file may use although it is forbidden elsewhere. The naive negative-control list is itself a SwiftUI scroll
 # view (the list, not a scroll view nested in a row). So is a conversation of direct messages, a screen of its own: no
@@ -61,6 +62,8 @@ ALLOWED = {
         r"UI(Pan|Tap)GestureRecognizer|UIGestureRecognizer(Delegate)?\b|addGestureRecognizer|"
         r"gestureRecognizerShouldBegin|panGestureRecognizer|require\(toFail|shouldBeRequiredToFail"
     ),
+    # In a sheet of its own, to select from (decision 0015).
+    EVENT_TEXT: re.compile(r"\bUITextView\b"),
     VIEWER_ALT_TEXT: re.compile(r"\bScrollView\s*[({]|\.onTapGesture\b"),
     COMPOSER_TOOLS: re.compile(r"\bScrollView\s*[({]"),
     COMPOSER_TEXT_EDIT: re.compile(r"\bUITextView\b"),

@@ -21,12 +21,13 @@ extension EnvironmentValues {
 struct TimelineRowView: View {
   let row: TimelineRowModel
   @Environment(\.timelineRowActivation) private var activation
+  @Environment(\.rowLook) private var look
 
   var body: some View {
     let state = row.state
     content(state)
       .padding(.horizontal, row.content.bringsMargins ? 0 : 16)
-      .padding(.top, row.content.bringsMargins ? 0 : 12)
+      .padding(.top, row.content.bringsMargins ? 0 : margin)
       .padding(.bottom, bottomPadding)
       .padding(.bottom, CGFloat(state.extraHeight))
       .overlay(alignment: .bottom) {
@@ -41,13 +42,15 @@ struct TimelineRowView: View {
       .onAppear { activation.handler(row.id) }
   }
 
+  /// Only posts follow the look, not a gap or the end.
+  private var margin: CGFloat { if case .post = row.content { look.margin } else { 12 } }
   /// The action buttons under a post bring room of their own.
   private var bottomPadding: CGFloat {
     if row.content.bringsMargins { return 0 }
     if case .post(let post) = row.content, !post.mute.isOneLine, post.activity == nil {
       return TimelineLayoutPolicy.postBottomPadding
     }
-    return 12
+    return margin
   }
 
   @ViewBuilder

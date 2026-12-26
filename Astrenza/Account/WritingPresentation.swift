@@ -7,7 +7,9 @@ extension View {
   /// it. The key is asked for again whenever the app comes to the front.
   ///
   /// `isCovered`: the settings are open over it, which have `WritingDialogs` of their own.
-  func presentsWriting(of writer: AccountWriter, isCovered: Bool, openSettings: @escaping () -> Void) -> some View {
+  func presentsWriting(
+    of writer: AccountWriter, isCovered: Bool, openSettings: @escaping (SettingsPage) -> Void
+  ) -> some View {
     modifier(WritingPresentation(writer: writer, isCovered: isCovered, openSettings: openSettings))
   }
 }
@@ -15,7 +17,7 @@ extension View {
 private struct WritingPresentation: ViewModifier {
   @Bindable var writer: AccountWriter
   let isCovered: Bool
-  let openSettings: () -> Void
+  let openSettings: (SettingsPage) -> Void
   @Environment(\.scenePhase) private var scenePhase
 
   func body(content: Content) -> some View {
@@ -25,8 +27,9 @@ private struct WritingPresentation: ViewModifier {
       .sheet(item: $writer.composing, onDismiss: writer.sheetClosed) { request in
         ComposerView(writer: writer, place: request.place, mentioning: request.person)
       }
-      .sheet(isPresented: $writer.isEditingProfile, onDismiss: writer.sheetClosed) { ProfileEditorView(writer: writer) }
+      .sheet(isPresented: editsProfile, onDismiss: writer.sheetClosed) { ProfileEditorView(writer: writer) }
       .sheet(item: $writer.showingRelays, onDismiss: writer.sheetClosed) { PostRelaysView(post: $0.id, writer: writer) }
+      .sheet(item: $writer.showingEvent, onDismiss: writer.sheetClosed) { EventView(request: $0, writer: writer) }
       .sheet(item: $writer.choosingEmoji, onDismiss: writer.sheetClosed) { request in
         EmojiPicker(emoji: writer.emoji, activity: writer.activity, post: request.id) { emoji in
           writer.choosingEmoji = nil
@@ -41,6 +44,11 @@ private struct WritingPresentation: ViewModifier {
         if phase == .active { Task { await writer.appBecameActive() } }
       }
   }
+
+  /// The settings have a button for it too, and show it themselves.
+  private var editsProfile: Binding<Bool> {
+    Binding(get: { !isCovered && writer.isEditingProfile }, set: { writer.isEditingProfile = $0 })
+  }
 }
 
 /// The questions about a post, and what a tap could not write. Once over the tabs and once over the settings: nothing
@@ -49,7 +57,7 @@ struct WritingDialogs: ViewModifier {
   let writer: AccountWriter
   var isCovered = false
   /// Nil in the settings.
-  var openSettings: (() -> Void)?
+  var openSettings: ((SettingsPage) -> Void)?
 
   func body(content: Content) -> some View {
     content
@@ -57,7 +65,7 @@ struct WritingDialogs: ViewModifier {
       .alert(
         writer.problem?.title ?? "", isPresented: hasProblem, presenting: writer.problem,
         actions: { problem in
-          if problem.isForSettings, let openSettings { Button("Open Settings", action: openSettings) }
+          if let page = problem.settingsPage, let openSettings { Button("Open Settings") { openSettings(page) } }
           Button("OK", role: .cancel) {}
         },
         message: { Text($0.message) }

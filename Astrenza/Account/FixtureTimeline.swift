@@ -79,13 +79,14 @@
       content: "A synthetic quote of a fixture note.")
 
     /// A note whose text has every part a row sets apart: a mention of an author with a stored profile and of one
-    /// without, a hashtag, a reference to a note, and a link, which becomes the card.
+    /// without, a hashtag, a reference to a note, and a link, which becomes the card. The link's host has no address
+    /// in the world, so a test that opens the page asks no server.
     static let links = event(
       author: 6, at: start + 35 * 600 + 300, kind: 1, tags: [["t", "synthetic"], ["t", "テスト"]],
       content: """
         Thanks \(uri(.npub(FixtureData.key(5)))) and \(uri(.npub(FixtureData.key(124)))) for the walk! \
         #synthetic #テスト
-        More at https://www.example.com/articles/a-long-path/2026/walks, and before it \(uri(.note(reposted.id))) \
+        More at https://news.example.com/articles/a-long-path/2026/walks, and before it \(uri(.note(reposted.id))) \
         there was \(uri(.note(picture.id))).
         """)
 
@@ -95,10 +96,10 @@
       content: (1...14).map { "Paragraph \($0) of a long fixture note, with a few more words so that it wraps." }
         .joined(separator: "\n"))
 
-    /// A note under a content warning.
+    /// A note under a content warning, with a link. Its host has no address either.
     static let covered = event(
       author: 8, at: start + 35 * 600 + 100, kind: 1, tags: [["content-warning", "the end of a story"]],
-      content: "The fixture note under the content warning.")
+      content: "The fixture note under the content warning. https://news.example.com/end")
 
     /// What a search on relays finds and the device does not have, in the relay's order.
     static let onlyOnRelays = [

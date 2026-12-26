@@ -145,7 +145,7 @@ opening. Home waits a little longer, as the cover of a start does ("Home").
 - **A reply says whom and what it answers**: above its text stand "Replying to" with the name and one line of that post,
   in every list. A tap opens the post answered.
 - The time is an age ("20s", "9m", "3h", "2d") that counts on by itself, and the date after a week. Settings, "Date
-  format", show the date and the time instead, as the phone's region writes them.
+  format" under "Display", show the date and the time instead, as the phone's region writes them.
 - Beside an address a small mark says whether it points to that account, or to somebody else or nobody. It never says
   "verified": the address says nothing about who somebody is. Without an answer there is no mark.
 - **The buttons stand at the same places on every post**, whoever wrote it: reply, repost, heart, zap, share and "…",
@@ -186,9 +186,9 @@ opening. Home waits a little longer, as the cover of a start does ("Home").
 - A quote is a card with its author, up to six lines of text and its media. A tap opens the quoted post's detail.
 - A content warning covers text and media until it is tapped.
 - `nostr:` links without tags work too. A mention shows the person's name and opens their profile.
-- Web links in the text are shortened. They open in the browser, and so does the link card, whose link stays in the text.
-  Media URLs and the note that became the quote card leave the text; a further note shows as a short link that opens it.
-  A hashtag opens the list of its posts.
+- Web links in the text are shortened. A tap opens the page where "Links" in the settings says, and so does one on the
+  link card, whose link stays in the text. Media URLs and the note that became the quote card leave the text; a further
+  note shows as a short link that opens it. A hashtag opens the list of its posts.
 
 **Chosen here:** a link shows its host and the start of its path, 32 characters at most, never a user name written
 before the host. A person whose profile is not stored yet shows as a short key; their name replaces it when it arrives,
@@ -385,12 +385,12 @@ behind "N more pinned" follows the profile and has no pull of its own.
 - Tabs: Home, Mentions, Messages, Search, Profile, in the order the user gives them ("Tabs"). They are those of the
   account shown.
 - Settings are a sheet over the tabs, not a tab: an iPhone shows five. They open from the menu of the account's picture on
-  Home, its last entry, and from the gear at the top right of the account's own profile. They show the accounts, the
-  relays' state and the people whose posts cannot be read, and at the end the licences of the code by others in the app.
-- **My relays only**, in Settings under "Read from": everything is read from the account's own read relays, those of its
-  relay list (NIP-65), and no other relay is asked. Read-only accounts have it too. It holds for every screen: Home, a
-  profile, a post with its conversation, quoted posts, hashtags, Mentions and whatever comes later. What is no reading,
-  or cannot be read there:
+  Home, its last entry, and from the gear at the top right of the account's own profile ("Settings"). The relays' state
+  and the people whose posts cannot be read are there under "Advanced".
+- **My relays only**, in Settings as "Read from" under "Reading and data": everything is read from the account's
+  own read relays, those of its relay list (NIP-65), and no other relay is asked. Read-only accounts have it too. It
+  holds for every screen: Home, a profile, a post with its conversation, quoted posts, hashtags, Mentions and whatever
+  comes later. What is no reading, or cannot be read there:
   - An account's own relay list has to be found once. While a device knows none, or one that names no relay to read
     from, it asks the bootstrap relays for it, and for nothing else.
   - A search on relays goes to those the search screen names, once the user asks for it.
@@ -439,19 +439,20 @@ The first thing after the first release. An account opened with an npub stays re
 
 ### Signing in
 
-- The entry field also takes an `nsec`; the account it belongs to opens and can write. Settings let a read-only account
-  add its key, and remove it again.
+- The entry field also takes an `nsec`; the account it belongs to opens and can write. In Settings, "Private key or
+  signer" on the account's page lets a read-only account add its key, and removes it again.
 - **Or the key stays in a remote signer** (NIP-46), and the app asks it to sign. The entry field takes the signer's
-  `bunker://` address, and "Connect a signer", on the entry screen and in a read-only account's Settings, shows a code the
-  signer scans, with Copy, and Open when an app on this phone takes such addresses. The account the signer signs for is
-  shown before it opens. Settings show the signer's relays, whether it answers, and Disconnect. Everything the account
-  can do with a key it can do with a signer.
+  `bunker://` address, and "Connect a signer", on the entry screen and on that page of a read-only account, shows a code
+  the signer scans, with Copy, and Open when an app on this phone takes such addresses. The account the signer signs for
+  is shown before it opens. The same page shows the signer's relays, whether it answers, and Disconnect. Everything the
+  account can do with a key it can do with a signer.
 - **The signer may be another app on this iPhone.** Its `bunker://` address names the iPhone itself and works like any
   other, also without a network. When it does not answer, the app says what to look at in the signer.
 - The key is kept in the device's Keychain, never synchronised, never shown, logged, copied or put into the store. It is
   read only while something is signed.
 - **Several accounts** stay on the device, one shown at a time. The account's picture at the top left of Home is a menu
-  that lists them, switches between them and adds one. Settings list them too, add one and remove one.
+  that lists them, switches between them and adds one. Settings list them too, add one, put them in order and remove
+  one.
 - A switch opens the other account as a launch does, without a relaunch: Home at its own last place (H1), then the newest
   posts (H2, H3).
 - An account that is not shown has no connection, except to finish sending what it wrote.
@@ -527,13 +528,13 @@ The first thing after the first release. An account opened with an npub stays re
 | W7 | **Nothing written is lost.** Closing the composer keeps the text and the pictures as the draft of that place (a new post, a reply to that post, or a quote of it). Several new posts can be kept ("Drafts"). |
 | W8 | **Quote** is beside Repost. It opens the composer with the quoted post below the text; the post shows it as its quote card. |
 | W9 | **Follow and unfollow** on a person's profile. Nobody else is ever lost from the list: it is read from the relays again before every change, and without their answer nothing is changed. |
-| W10 | **Swipe a post** to the right to reply, to the left to repost, further to the left to open the conversation. **A long press** on a post opens a menu with every action, Copy text and Copy address. **A long press on a button** opens what belongs to that button. |
+| W10 | **Swipe a post** to the right to reply, to the left to repost, further to the left to open the conversation, or to do what was chosen in the settings ("Gestures and feedback"). **A long press** on a post opens a menu with every action, its links, Copy text and Copy address. **A long press on a button** opens what belongs to that button. |
 
 **Chosen here:**
 
 - A post goes to the account's own write relays; a reply, a reaction, a repost and a delete also to two read relays of
   each person they are for, twenty relays in all at most. Without a relay list of its own, the account cannot write yet:
-  the app says so and leads to Settings, where the list is made ("Profile and relays").
+  the app says so and leads to "Your relays", where the list is made ("Profile and relays").
 - A post counts as sent once one relay took it; the others are tried for three days. It is sent while the app is open;
   what is left goes on at the next launch.
 - A post says that no relay took it once every relay refused it for good, or after three days.
@@ -550,16 +551,16 @@ The first thing after the first release. An account opened with an npub stays re
   account too, so that its draft can be posted from there.
 - A post of one's own that no relay took says "Not sent" in place of the buttons, and Discard asks first, because the
   text is lost with it.
-- Settings list everything no relay took, reactions, reposts and deletions too, with what the relay said, Try again and
-  Discard. A badge on the account's picture on Home shows how many there are, and "Settings" in its menu says so.
-  Discarding a deletion asks too: what it deleted comes back.
+- "Not sent", the first entry of Settings while there is something, lists everything no relay took, reactions, reposts
+  and deletions too, with what the relay said, Try again and Discard. A badge on the account's picture on Home shows how
+  many there are, and "Settings" in its menu says so. Discarding a deletion asks too: what it deleted comes back.
   Discarding something a relay may have without having said so sends a deletion request.
 - A post deleted with another app is not sent any more to the relays that did not have it yet. A delete goes to every
   relay that may have the post, those it was sent on to included. Those that another account of this device sent it on to
   are not among them: an account knows only what it sent itself.
 - The button that opens the composer is a round one at the bottom right of Home, Mentions, a profile, a hashtag's list
   and the user's timelines, always at the same place, in the glass and the size of the buttons at the top. Messages have
-  it too, for a new message. On a read-only account it says what is missing and leads to Settings.
+  it too, for a new message. On a read-only account it says what is missing and leads to "Private key or signer".
 - A draft is kept when the composer closes, when the app leaves the screen, and at every pause in the writing, so a
   crash loses little. The app never stands still for it: the text goes to the store behind the screen, the last one
   always, and the app asks iOS for the time to finish when it is left. A post that failed leaves the composer open with
@@ -575,8 +576,9 @@ The first thing after the first release. An account opened with an npub stays re
   Home shows the new person's posts, or leaves out the old one's, once their relays are found: after some seconds, up to
   a minute.
 - Unfollowing asks first. The button on a profile says "Follow" until the account's list is known.
-- A swipe that would repost asks, as the button does. A short swipe does nothing, and the sign beside the row shows what
-  lifting the finger will do. In lists only, not in a post's detail; on a pushed screen a swipe to the right goes back.
+- A swipe that would repost asks, as the button does. One that is too short does nothing, and the sign beside the row
+  shows what lifting the finger will do. In lists only, not in a post's detail; on a pushed screen a swipe to the right
+  goes back.
 - "Repost" in the long press's menu does not ask again: the menu was the question.
 - Hashtags and mentions in a text get their tags, a mention tells the person. A text or a warning that holds a private key
   is refused.
@@ -591,7 +593,8 @@ The first thing after the first release. An account opened with an npub stays re
   it needs its key or a signer.
 - Relays that want to know who is reading or writing (AUTH): the account's own relays are answered without a question,
   a relay Home reads from after asking once, and any other relay never, without a question. The answer is kept, a no as
-  well: posts that relay shows only after AUTH are then read from other relays, or their authors are listed in Settings.
+  well: posts that relay shows only after AUTH are then read from other relays, or their authors are listed in the relay
+  diagnostics.
   The question is a banner at the bottom of Home, one relay at a time, and waits as long as it takes.
 
 ### The composer
@@ -748,7 +751,7 @@ The first thing after the first release. An account opened with an npub stays re
   everything else in the file stay behind.
 - The server is a Blossom server, and which one is the user's choice: the first on the account's own list (kind 10063),
   which other apps write, or the one named here. Without either the app asks once, says who gets to see what, and
-  suggests none. Settings show it under "Upload server" and change the one named here.
+  suggests none. "Upload server" on the account's page in Settings shows it and changes the one named here.
 - When a picture or the post does not go out, the composer stays open with everything in it and says why. Post again
   uploads only what is not on the server yet.
 - The pictures of a draft stay on this device, out of its backups, until the draft is posted or deleted, or the
@@ -759,8 +762,8 @@ The first thing after the first release. An account opened with an npub stays re
 - Pictures from the camera, from Files and pasted ones are drawn again as all others are. A photo is not put into the
   Photos app, and a file stays where it is.
 - The camera takes photos, no videos. It is asked for at the first tap; once refused, the app says where to allow it.
-- "Remind me to describe pictures" in Settings, off at first: Post then asks when a picture has no description, and leads to
-  it or posts all the same.
+- "Remind me to describe pictures" in Settings, under "Writing posts", off at first: Post then asks when a picture has no
+  description, and leads to it or posts all the same.
 - The longest side is 2,048 pixels at most and a file 5 MB. It is a JPEG, or a PNG when one can see through it. A moving
   picture (GIF) loses its movement: its first picture is posted. Colours are those of sRGB.
 - Pictures without a text can be posted, also as a quote. The same picture twice is one.
@@ -803,9 +806,9 @@ The first thing after the first release. An account opened with an npub stays re
 - **Edit profile**, a button on the account's own profile, opens a sheet with the name, a text about the account, the
   addresses of the picture and the header image, the website, the NIP-05 address and the lightning address. Save
   publishes them.
-- **Your relays**, in Settings, lists the account's own relays (NIP-65), each for reading, for writing or for both. A
-  relay is added by its address or removed, and Save publishes the whole as one change. An account without a list makes
-  its first one here, and can write from then on.
+- **Your relays**, on the account's page in Settings, lists the account's own relays (NIP-65), each for reading, for
+  writing or for both. A relay is added by its address or removed, and Save publishes the whole as one change. An
+  account without a list makes its first one here, and can write from then on.
 - Nothing that other apps keep in the profile or in the relay list is lost, and nothing they changed meanwhile: only what
   the user changed is written, on top of the newest one.
 - A save that fails changes nothing. The screen stays open with everything typed, and says why.
@@ -837,8 +840,8 @@ The first thing after the first release. An account opened with an npub stays re
 - A private key in any of these fields is refused, and never shown again in the reason. So is a damaged one: `nsec1` and
   20 more characters of a key in the name or the text, any word that begins with `nsec1` in an address.
 - An address that was typed and not added yet is added by Save.
-- Changed relays that are not saved yet stay when the settings are closed, and are there when they are opened again.
-  Leaving the account or closing the app loses them.
+- Changed relays that are not saved yet stay when their page or the settings are closed, and are there when they are
+  opened again: "Your relays" says "Not saved" meanwhile. Leaving the account or closing the app loses them.
 - A read-only account sees its relays and cannot change them; "Edit profile" says that a key or a signer is missing.
 
 ## Timelines
@@ -969,8 +972,8 @@ The first thing after the first release. An account opened with an npub stays re
   be read by its other apps, and theirs here.
 - "Add to a list" in the menu of a profile shows the account's lists, ticked where the person is on them. A tap puts them
   on a list or takes them off. A new list can be made there, with that person on it.
-- "Your lists", under "Edit timelines", has all of them: how many people each names, and on its page its name, the
-  people, "Add to timelines", and "Delete list". People are taken off there too.
+- "Your lists", at the end of "Edit timelines" and of "Timelines" in Settings, has all of them: how many people each
+  names, and on its page its name, the people, "Add to timelines", and "Delete list". People are taken off there too.
 - **A change never overwrites what another app wrote.** A list is replaced as a whole, so it is changed as the follow list
   is ("Writing"): only on its newest version, asked for from the account's write relays at that moment, and not at all
   when fewer than half of them answer. Everything the app does not know in a list stays, its private part included.
@@ -997,8 +1000,8 @@ The first thing after the first release. An account opened with an npub stays re
   here stays on this device and is never published. A read-only account can mute too.
 - The account's mute list from other apps (NIP-51: people, words, hashtags and conversations, its public and its private
   part) is read and applied as well, and never changed.
-- A person is muted from the menu of a post or on their profile, the rest in Settings under "Mutes", which lists
-  everything that is muted and removes what was muted here.
+- A person is muted from the menu of a post or on their profile, the rest in Settings under "Mutes and spam", which
+  lists everything that is muted and removes what was muted here.
 - What is muted leaves every list. Nothing on screen moves for it (H9): a new mute dims the posts shown, and they leave at
   the next pull or launch. Posts of a mute that ended or was removed come back then.
 
@@ -1019,7 +1022,7 @@ The first thing after the first release. An account opened with an npub stays re
 - A quote card of a muted post says "Muted". In a conversation and on a muted person's own profile a muted post is one
   line, which a tap opens. A post opened by name always shows.
 - The list from other apps is read at launch and at a pull. Its private part needs the account's key: without it, and on
-  a locked device until it is unlocked, only the public part counts, and Settings say so. A remote signer is asked to
+  a locked device until it is unlocked, only the public part counts, and that page says so. A remote signer is asked to
   decrypt it, one question at a time; until it has, the same holds. After a no, or no answer, it is asked again at the
   next launch or pull; when it could not be reached, also when the app comes to the front.
 - Somebody that list mutes cannot be unmuted here. The app says so.
@@ -1072,8 +1075,9 @@ The first thing after the first release. An account opened with an npub stays re
   what it says. Who wrote it only a relay learns that wants its senders to sign in, because the account does so to have
   the message taken. Each goes to the relays that person named for messages (kind 10050), and to nobody else. When they
   named none, nothing is sent and the app says why.
-- The account names such relays itself, or nobody can write to it. Without them the tab says so and offers up to three of
-  the relays it reads from. The list is edited like "Your relays", also in Settings under "Message relays".
+- The account names such relays itself, or nobody can write to it. Without them the tab says so and offers up to three
+  of the relays it reads from. The list is edited like "Your relays", also on the account's page in Settings under
+  "Message relays".
 - **Who wrote it is checked.** The signature inside must be that of the person the message names as its writer, else the
   message is left out.
 - **Nothing written is lost, and nothing is sent twice.** A message shows at once and is sent in the background, also after
@@ -1161,9 +1165,9 @@ The first thing after the first release. An account opened with an npub stays re
   the app says that it does not know, asks the wallet what became of it, and never asks to pay it again.
 - Zaps the account got are in Mentions: who, how much, the comment and the post. A post's detail shows what the post got.
   Only receipts that hold all of NIP-57's Appendix F count.
-- Settings, "Wallet and zaps": a wallet is connected by pasting its address (`nostr+walletconnect://`), shown with its
-  name and relay, and disconnected. An amount above the limit for one zap, 1,000 sats unless changed, is asked about once
-  more. Payments whose end is not known are listed there.
+- "Wallet and zaps", on the account's page in Settings: a wallet is connected by pasting its address
+  (`nostr+walletconnect://`), shown with its name and relay, and disconnected. An amount above the limit for one zap,
+  1,000 sats unless changed, is asked about once more. Payments whose end is not known are listed there.
 - The connection can spend money. It is kept in the device's Keychain like a private key (decision 0006), one per
   account, and never shown. It goes when the wallet is disconnected or the account removed.
 
@@ -1232,9 +1236,9 @@ The first thing after the first release. An account opened with an npub stays re
   no people, and in the posts a search finds: a post by somebody the account does not follow that has too many hashtags,
   or that says the same as another post of that list. The line says which ("Many hashtags", "Repeated text") and nothing of
   the post itself, and a tap shows the post. It counts as unread like any other.
-- **How strongly it folds** is a choice in Settings, beside "Mutes". **Off** folds nothing. **Standard** folds for those two
-  reasons, and is what everybody has until they choose. **Strong** also folds many posts by one person ("Many posts"): of
-  the same author a list keeps at most 5 posts within 24 hours whole.
+- **How strongly it folds** is a choice in Settings, first under "Mutes and spam". **Off** folds nothing. **Standard**
+  folds for those two reasons, and is what everybody has until they choose. **Strong** also folds many posts by one
+  person ("Many posts"): of the same author a list keeps at most 5 posts within 24 hours whole.
 
 **Chosen here:**
 
@@ -1277,9 +1281,9 @@ The first thing after the first release. An account opened with an npub stays re
   one that was being read, and a whole one stays whole when newer ones come.
 - A post that is muted or folded, for another reason too, does not count towards the 5. When a whole one was deleted or
   muted, the next pull shows another in full.
-- The choice is kept for each account on this device and saved like the other settings, as "Read from" is. An open list
-  takes it over at the next pull. A search takes it over when the words change or when relays are asked, and then lists
-  what this device has anew as well.
+- The choice is kept for each account on this device and counts at once, without a Save. An open list takes it over at
+  the next pull. A search takes it over when the words change or when relays are asked, and then lists what this device
+  has anew as well.
 - A muted post is treated as muted, and a post that was opened with a tap stays open until the list is built again.
 - Whom the account follows is what its newest follow list on this device says. Until one was found nothing folds, so an
   account that never followed anybody sees every post whole.
@@ -1291,8 +1295,8 @@ A server between the app and the web that hands this phone small copies of the p
 pages say of themselves: the user's own, or one they may use. Without one the app loads every picture and reads every
 page from its own site, and it suggests none.
 
-- Settings have "Preview server" for every account, one that only reads too. The address is typed there, and the app
-  says at once what the server answers. Only public `https` addresses are asked.
+- The account's page in Settings has "Preview server", also for one that only reads. The address is typed there, and the
+  app says at once what the server answers. Only public `https` addresses are asked.
 - **A server that lets this phone in works without a signature.** Else the settings offer two ways: "Sign in with your
   account", and "Copy this phone's key" to send to whoever runs the server, who can let this phone in. The key is no
   secret. An account that only reads has the second way.
@@ -1324,8 +1328,8 @@ page from its own site, and it suggests none.
   own sites: "38 MB instead of 410 MB". With a limit they say what is left for today. To the owner of the server they
   also say what it sent to everybody together, today and this month, and how much it keeps.
 - When the server fails for longer, or does not let this phone in any more, one quiet line says so: at the bottom of
-  Home, where the app says what is wrong, and under "Preview server" in the settings. Pictures go on as when it fails.
-  A server that answers, but hands over no more pictures today, counts as one that fails.
+  Home, where the app says what is wrong, and in the settings at the account and at "Preview server". Pictures go on as
+  when it fails. A server that answers, but hands over no more pictures today, counts as one that fails.
 - A copy changes no box: shapes come from the original's size, and what is kept is kept under the original's address.
   With the server gone, after a relaunch and offline, the pictures that are there show.
 - The sign-in belongs to one account on this device. It goes with "Disconnect" and with the account. The pictures of
@@ -1366,6 +1370,102 @@ page from its own site, and it suggests none.
 - The setting for one's own pictures in posts is another one, "Upload server".
 - Before the app asks for the signature it asks the server once more, so that nobody signs for one that is gone or
   lets this phone in by now. A signature that comes after the account was left counts for nothing.
+
+## Settings
+
+A first page that is quickly read, and a page for each thing. What belongs to one account is on that account's page, and
+what counts for the whole app is under "General": no setting is in both.
+
+- **Not sent** comes first, only while something is not sent, with how many there are ("Posting").
+- **Accounts**: a row for each account on this device, with its picture, its name, a check on the one shown, and a line
+  when something is wrong with it or was not saved. "Add an account" follows. "Edit", there with two accounts or more,
+  drags them into the order in which Home's menu lists them too, and removes one.
+- **An account's page**: "Edit profile", "Private key or signer", "Your relays", "Message relays", "Reading and
+  data" (where posts are read from, how many relays, mobile data mode, the bootstrap relays), "Mutes and spam",
+  "Timelines", "Preview server", "Upload server", "Wallet and zaps", and "Remove from this device". The page of an
+  account that is not shown has "Show this account" and the removal.
+- **General**: "Display", "App icon", "Tabs", "Writing posts" (the reminder to describe pictures), "Gestures and
+  feedback", "Links", "Language", "Storage" and "Data use".
+- **About**: "Advanced" with the relay diagnostics and "Developer mode", and "About Astrenza" with the version, where
+  the source is, and the licences of the code by others in the app.
+- **What is chosen counts at once.** Only a change that connects the relays anew or publishes something, and the address
+  of the upload server, wait for Save: "Reading and data", "Your relays", "Message relays" and "Upload server". Going
+  back or closing the settings keeps it, and "Not saved" stands on the row that leads there and on the account's row,
+  until it is saved or taken back. "Your lists", under "Timelines", are the exception: each change there is published at
+  the tap, as everywhere else ("Lists"), and only a new name has its Save.
+- **What is wrong is said where one looks first**: a signer that does not answer, a preview server that fails, no relay
+  list, on the account's row and on the row of the page that mends it.
+- Where the app says that something is missing, "Open Settings" opens the page where it is entered. Back leads from
+  there through the pages above it.
+
+**Chosen here:**
+
+- No page is empty and no entry grey: an entry comes with what it sets. An account that only reads has no "Edit profile"
+  and no "Upload server".
+- A row has a symbol and a name. What a choice does stands below its section, on its page.
+- The settings open on their first page, whatever page they were closed on. With two accounts of the same name the short
+  key stands below it.
+- "Timelines" are on the account's page, since each account has its own, and with them "Your lists". The row stands apart
+  from those that are "only on this device": the lists are public. The same page opens from Home's menu. What is typed
+  into the form of a timeline or as the name of a list is dropped when one goes back without its Save, there as here:
+  these are no settings.
+- Another account opened while something is not saved loses it, as closing the app does.
+
+### Display
+
+- Two made-up posts on top show every choice at once, and stay there while the rest scrolls.
+- **Appearance**: light, dark, or as iOS has it, which is the default.
+- **Text size** follows iOS. When that is switched off, a slider sets the size of every text of the app, with the steps
+  iOS has.
+- **Spacing**, the room between posts and in them: roomy, normal or compact. **Picture size**: large, medium or small.
+  Both count in every list, whatever account is shown.
+- **Date format**: the age of a post, or its date and time.
+- **The post being read stays** where it is when any of this changes, though every row gets another height.
+
+**Chosen here:** the slider begins at the size iOS has, and while a finger holds it only the two posts follow: the page
+would move under the finger. Smaller pictures keep their shape and stand at the text's left edge. Full screen and the
+opened post of a detail show them as large as ever. The picture of a link card gets lower instead, so that the card keeps
+its width.
+
+### Links
+
+- A web link opens **in Astrenza**, over what is on the screen, with the page iOS lends the app; or, when that is chosen,
+  **in the default browser**. It is the same for a link in a post, in a message and on a card.
+- **"Open links in their apps"**, off by default, gives a link to the app on this iPhone it belongs to first.
+- **A long press on a post** offers to open its link the other way, and "Copy link". With several links each of the two
+  asks which. The menu of a message has them too.
+
+**Chosen here:** closing the page leaves everything as it was: a post that was uncovered stays so, what a search found is
+still there, and nothing has moved. With the default browser there is no switch for the apps, since iOS gives them their
+links by itself then. The menu names 20 links at most and none of a covered text. A post's own page ("Open in browser"),
+the page of a signer and a video that cannot be played are no links in a text and open as they did.
+
+### Gestures and feedback
+
+- What the four swipes on a post do, short and long, to the right and to the left, is chosen among reply, repost, quote,
+  react, choose an emoji, zap, share, open the conversation, translate and copy the address. The default is in W10.
+- **Haptics** can be switched off: the light tap of the iPhone when one reacts and when a swipe is far enough, and the
+  one that says that a repost or a reaction from another account is done ("Writing").
+
+**Chosen here:** a short swipe can do nothing, and a long one the same as the short one, which is the default to the
+right. What a post cannot do is left out: a long swipe does what the short one does then, and a side with nothing on it
+does not move the post. The app has no feedback for anything that did not happen under the finger, but for a repost or a
+reaction from another account: the buttons on the screen are not that account's, so nothing else says that it is done.
+
+### Show event
+
+- For who wants to see what the app got: "Developer mode", off by default. With it, "Show event" is the last entry in
+  the menu of a post, of a person and of a message.
+- It shows the kind, the date, the id, the JSON in its own order of fields, set in lines, and the relays it came from.
+  Text in it can be selected, and "Copy" copies it as it was received. A repost shows itself and its post. A person shows
+  their profile, and at a tap their follow list and relay list, when this device has them.
+- **A message shows as the relays have it: encrypted.** What was in it is below, closed until a tap, in another colour,
+  and says that it has no signature of its own. It is written nowhere, not logged and not in the diagnostics, and its
+  copy button says that it copies decrypted text.
+
+**Chosen here:** nothing is asked from a relay for it. Of a very long event the first 64 KB show; the copy has all of it.
+Signs that would turn the direction of the text are written out. A message the account wrote on this device has no event
+to show until its own copy came back.
 
 ## Storage
 
@@ -1484,9 +1584,9 @@ these two, the app speaks English.
   filled buttons. It is a dark one on light screens and a light one on dark screens, readable as text on all of them.
 
 **Chosen here:** what has a meaning of its own keeps its colour: green for a repost, orange for a zap and for a warning,
-pink for a like, red for what went wrong and for what deletes, and the system's green for switches. The signs of a swipe
-that replies or opens the conversation have the app's colour, the one that reposts is green. A filled button has a deeper
-violet on dark screens than a text, so that the words on it can be read. The bars of "Storage" and "Data use" begin with
+pink for a like, red for what went wrong and for what deletes, and the system's green for switches. The signs of the
+swipes have the app's colour, but for the one that reposts, the one that reacts and the one that zaps. A filled button
+has a deeper violet on dark screens than a text, so that the words on it can be read. The bars of "Storage" and "Data use" begin with
 that violet; the other colours in them were picked so that every two can be told apart, by people who see few colours
 too, and every part has its name and its size below the bar. The planet that turns while something loads is
 the one of the app's own icon, whichever icon was chosen.

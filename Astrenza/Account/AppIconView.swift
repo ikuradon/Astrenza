@@ -34,6 +34,20 @@ enum AppIcon: String, CaseIterable {
   }
 }
 
+/// The settings' way to it, with the icon the app has now.
+struct AppIconLink: View {
+  @State private var shown = AppIcon.pixelPlanet
+  @ScaledMetric(relativeTo: .body) private var size = 28.0
+
+  var body: some View {
+    SettingsLink(.appIcon, "App icon", systemImage: "app") {
+      Image(shown.picture).resizable().frame(width: size, height: size).accessibilityLabel(Text(shown.title))
+    }
+    // Also when its page closes.
+    .onAppear { shown = AppIcon(alternateName: UIApplication.shared.alternateIconName) }
+  }
+}
+
 /// The settings' "App icon": a tap on one makes it the app's. iOS keeps the choice, and says itself that it changed.
 struct AppIconView: View {
   @State private var shown = AppIcon(alternateName: UIApplication.shared.alternateIconName)

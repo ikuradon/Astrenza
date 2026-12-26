@@ -63,6 +63,55 @@ struct PostMenuTests {
     #expect(others.taps == [.reply(to: post.id)])
   }
 
+  /// A long press opens a link where a tap does not, and copies it: with several it asks which. None of a covered post.
+  @Test func aLongPressOffersTheLinksOfThePost() throws {
+    AppPreferences.shared = AppPreferences(store: MemoryPreferences())
+    defer { AppPreferences.shared = AppPreferences(store: MemoryPreferences()) }
+    let one = menu(try post(by: alice, "see https://example.com/a and https://example.com/a")).whole
+    #expect(titles(one)?.contains(["Open link in browser", "Copy link"]) == true)
+    #expect(one.joined().allSatisfy { $0.children.isEmpty })
+    let two = menu(try post(by: alice, "https://example.com/a https://example.com/b #tag")).whole
+    let links = try #require(two.first { $0.first?.title == "Open link in browser" })
+    #expect(links.map { $0.children.map(\.title) } == Array(repeating: ["example.com/a", "example.com/b"], count: 2))
+    AppPreferences.shared.linkPlace = .browser
+    let other = menu(try post(by: alice, "see https://example.com/a")).whole
+    #expect(titles(other)?.contains(["Open link in Astrenza", "Copy link"]) == true)
+    var covered = try #require(
+      HomePost(
+        event: HomeFixtures.event(
+          alice, 100, tags: [["content-warning", "spoiler"]], content: "see https://example.com/a")))
+    #expect(titles(menu(covered).whole)?.joined().contains("Copy link") == false)
+    covered.isRevealed = true
+    #expect(titles(menu(covered).whole)?.joined().contains("Copy link") == true)
+  }
+
+  /// Only in developer mode, and then last on every post; a repost's says which row it is in.
+  @Test func showEventIsTheLastEntryInDeveloperMode() throws {
+    AppPreferences.shared = AppPreferences(store: MemoryPreferences())
+    defer { AppPreferences.shared = AppPreferences(store: MemoryPreferences()) }
+    let post = try post(by: alice)
+    let before = menu(post)
+    #expect((before.whole + before.more).joined().allSatisfy { $0.title != "Show event" })
+    AppPreferences.shared.developerMode = true
+    let repost = HomeFixtures.event(alice, 200, kind: 6).id
+    var reposted = menu(post)
+    reposted.row = repost
+    for groups in [reposted.whole, reposted.more] { #expect(groups.last?.map(\.title) == ["Show event"]) }
+    reposted.whole.last?.first?.perform()
+    #expect(reposted.writer.showingEvent == .post(post.id, row: repost))
+  }
+
+  /// What a post cannot do is no swipe on it, and a swipe that reposts asks.
+  @Test func aSwipeDoesWhatTheMenuDoes() throws {
+    let post = try post(by: alice)
+    #expect(!menu(post).offers(.zap) && !menu(post, opens: false).offers(.conversation))
+    #expect(menu(try self.post(by: alice, zaps: true)).offers(.zap))
+    // This account is read-only: it is told so and asked nothing.
+    let readOnly = menu(post)
+    readOnly.perform(.repost)
+    #expect(readOnly.writer.reposting == nil && readOnly.writer.problem == .readOnly)
+  }
+
   /// The buttons' places follow from the width alone, the first at the text's left edge and the last at its right one,
   /// and a touch counts for the nearest.
   @Test(arguments: [311.0, 361, 200])

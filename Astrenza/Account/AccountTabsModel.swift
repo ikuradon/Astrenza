@@ -81,6 +81,8 @@ final class AccountTabsModel {
   var selection = Tab.home
   /// The settings are open, in a sheet over the tabs. Their model stays when it closes, with every change not saved yet.
   var isShowingSettings = false
+  /// Their pages that are open, for `showSettings(_:)`.
+  var settingsPath: [SettingsPage] = []
   /// The screens pushed on each tab's navigation stack.
   var homePath: [PushedRoute] = [] { didSet { dropPopped() } }
   var mentionsPath: [PushedRoute] = [] { didSet { dropPopped() } }

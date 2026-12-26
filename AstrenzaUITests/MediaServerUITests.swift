@@ -99,8 +99,7 @@ final class MediaServerUITests: XCTestCase {
       XCTAssertFalse(load.exists)
       attach(app, "media-server-links-read-here-\(look.name)")
 
-      app.openSettings()
-      reachPreviewServer(app).tap()
+      app.openSettings("mediaServer")
       for (part, last) in [("usage", "month"), ("total", "cache")] {
         let row = element(app, "mediaServer.\(part).\(last)")
         for _ in 0..<8 where !(row.exists && row.isHittable) { app.swipeUp(velocity: .slow) }
@@ -156,7 +155,10 @@ final class MediaServerUITests: XCTestCase {
       close.tap()
       XCTAssertTrue(line.waitForNonExistence(timeout: 5))
       app.openSettings()
-      reachPreviewServer(app)
+      let account = app.buttons["settings.account"]
+      XCTAssertTrue(account.label.contains("preview server"), account.label)
+      attach(app, "media-server-fails-account")
+      app.openSettings("account")
       attach(app, "media-server-fails-row")
     }
   }
@@ -184,16 +186,8 @@ final class MediaServerUITests: XCTestCase {
 
   @MainActor
   private func openPreviewServer(_ app: XCUIApplication) {
-    app.openSettings()
-    reachPreviewServer(app).tap()
+    app.openSettings("mediaServer")
     XCTAssertTrue(app.textFields["mediaServer.address"].waitForExistence(timeout: 5))
-  }
-
-  @MainActor @discardableResult
-  private func reachPreviewServer(_ app: XCUIApplication) -> XCUIElement {
-    let row = app.buttons["settings.mediaServer"]
-    for _ in 0..<16 where !row.isHittable { app.swipeUp() }
-    return row
   }
 
   @MainActor

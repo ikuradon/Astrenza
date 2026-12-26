@@ -141,7 +141,7 @@ public actor MessageBox {
     return (written.values.count { $0.delivery != .sent }, try storedMarks()?.drafts.count ?? 0)
   }
 
-  private func message(in sealed: Data, of event: EventID) -> (DirectMessage, Int64)? {
+  func message(in sealed: Data, of event: EventID) -> (DirectMessage, Int64)? {
     guard let kept: Kept = unsealed(sealed, as: event.hex), let unsigned = try? UnsignedEvent(json: kept.event),
       let message = try? DirectMessage(unsigned, for: account)
     else { return nil }

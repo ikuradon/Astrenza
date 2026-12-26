@@ -13,10 +13,13 @@ import ZapCore
 /// could not scroll the list.
 struct HomeActionBar: View {
   let post: HomePost
+  /// The row the post is in, when it is not the post's own: a repost's.
+  var row: EventID?
   /// The opened post of a detail: nothing here opens it again.
   var isOpened = false
   @ScaledMetric(relativeTo: .footnote) private var height = TimelineLayoutPolicy.postActionBarHeight
   @Environment(\.accountWriter) private var writer
+  @Environment(\.rowLook) private var look
 
   var body: some View {
     let isOwn = writer?.account == post.author
@@ -25,15 +28,16 @@ struct HomeActionBar: View {
       if let writer, isOwn, writer.unsent[post.id] != nil {
         HomeNotSentBar(post: post.id, writer: writer)
       } else {
-        HomeActionButtons(post: post, isOpened: isOpened, writer: writer, isOwn: isOwn)
+        HomeActionButtons(post: post, row: row, isOpened: isOpened, writer: writer, isOwn: isOwn)
       }
     }
-    .frame(height: height)
+    .frame(height: height * look.barScale)
   }
 }
 
 private struct HomeActionButtons: View {
   let post: HomePost
+  let row: EventID?
   let isOpened: Bool
   let writer: AccountWriter?
   let isOwn: Bool
@@ -73,7 +77,7 @@ private struct HomeActionButtons: View {
   }
 
   private var menu: PostMenu? {
-    writer.map { PostMenu(post: post, writer: $0, open: isOpened ? nil : actions.openNote) }
+    writer.map { PostMenu(post: post, row: row, writer: $0, open: isOpened ? nil : actions.openNote) }
   }
 
   @ViewBuilder private var zap: some View {
@@ -160,7 +164,7 @@ private struct HomeReactButton: View {
         .foregroundStyle(isReacted ? AnyShapeStyle(.pink) : AnyShapeStyle(.secondary))
         .symbolEffect(.bounce, value: taps)
     }
-    .sensoryFeedback(.impact(weight: .light), trigger: taps)
+    .tapFeedback(taps)
     .accessibilityLabel("React")
     .accessibilityAddTraits(isReacted ? .isSelected : [])
     .accessibilityHint(isReacted ? Text("Takes your reaction back") : Text(verbatim: ""))

@@ -10,9 +10,8 @@ struct ZapSettingsLink: View {
   var body: some View {
     let wallet = writer.wallet
     if ZapFeature.isOn, writer.canWrite || wallet.connected != nil || !wallet.payments.isEmpty {
-      NavigationLink("Wallet and zaps") { ZapSettingsView(writer: writer) }
+      SettingsLink(.zaps, "Wallet and zaps", systemImage: "bolt")
         .badge(wallet.payments.count)
-        .accessibilityIdentifier("settings.zaps")
     }
   }
 }

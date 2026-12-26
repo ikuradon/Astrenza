@@ -90,12 +90,12 @@ struct MessagesView: View {
       } description: {
         Text(
           """
-          Messages are encrypted for your private key, and it is not on this device. Add it in Settings, or connect \
-          a signer there, to read and write them.
+          Messages are encrypted for your private key, and it is not on this device. Add it in Settings, under \
+          Private key or signer, or connect a signer there, to read and write them.
           """)
       } actions: {
         if let showSettings {
-          Button("Open Settings", action: showSettings.handler)
+          Button("Open Settings") { showSettings.handler(.signing) }
             .buttonStyle(.bordered)
             .accessibilityIdentifier("messages.openSettings")
         }

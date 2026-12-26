@@ -164,7 +164,12 @@ final class ComposerThreadUITests: XCTestCase {
   @MainActor
   func testPicturesAreOrderedAndDescribed() {
     let app = XCUIApplication.inEnglish()
-    _ = compose(app, ["-remindsOfDescriptions", "YES"])
+    _ = compose(app)
+    app.buttons["composer.cancel"].tap()
+    app.openSettings("writing")
+    app.turn("settings.remindsOfDescriptions")
+    app.closeSettings()
+    _ = openComposer(app)
     for count in 1...3 { addPicture(app, count: count) }
     let pictures = app.buttons.matching(identifier: "composer.picture")
     let description = describeFirstPicture(app)

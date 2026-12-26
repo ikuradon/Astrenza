@@ -343,4 +343,33 @@ extension SettingsModelTests {
     #expect(model.session.settings.mobileDataMode == .on)
     #expect(backend.syncs.count == 1)
   }
+  /// It has no Save, so nothing else that was changed is saved with it, and a later Save does not take it back.
+  @Test func whatFoldsCountsAtOnce() async throws {
+    let model = try await model()
+    model.draft.mobileDataMode = .on
+    await model.fold(.strong)
+    #expect(backend.saved[FixtureData.account]?.spamFolding == .strong)
+    #expect(backend.saved[FixtureData.account]?.mobileDataMode == .automatic)
+    #expect(model.hasChanges)
+    await model.save()
+    #expect(model.session.settings.spamFolding == .strong && model.session.settings.mobileDataMode == .on)
+    #expect(!model.hasChanges && backend.syncs.count == 1)
+    backend.failSaving = true
+    await model.fold(.off)
+    #expect(model.foldingError != nil && model.session.settings.spamFolding == .strong)
+  }
+
+  /// On the row that leads to the page, and on the account's.
+  @Test func whatIsNotSavedIsSaidOnTheWayThere() async throws {
+    let model = try await model()
+    #expect(model.notices.isEmpty)
+    model.draft.outboxBudget = 16
+    #expect(model.readingNotice == "Not saved" && model.notices == ["Not saved"])
+    await model.save()
+    #expect(model.readingNotice == nil && model.notices.isEmpty)
+    model.pictureServer.address = "pictures.example.com"
+    #expect(model.pictureServerNotice == "Not saved" && model.notices == ["Not saved"])
+    model.pictureServer.revert()
+    #expect(model.notices.isEmpty)
+  }
 }

@@ -51,13 +51,15 @@ enum WriteProblem: Error, Hashable {
   /// A zap whose sheet was closed meanwhile, also one that was paid.
   case zap(ZapNews)
 
-  /// Settings hold what is missing: the key, or relays that answer.
-  var isForSettings: Bool {
+  /// The page of the settings that holds what is missing: the key, relays that answer, or what is known of a payment.
+  var settingsPage: SettingsPage? {
     switch self {
-    case .readOnly, .noWriteRelays, .signer(.otherAccount), .signer(.notListed): true
-    case .newestUnknown(let record, let silent): record != .relays && !silent.isEmpty
-    case .listUnknown(let silent): !silent.isEmpty
-    default: false
+    case .readOnly, .signer(.otherAccount), .signer(.notListed): .signing
+    case .noWriteRelays: .ownRelays
+    case .newestUnknown(let record, let silent): record != .relays && !silent.isEmpty ? .ownRelays : nil
+    case .listUnknown(let silent): silent.isEmpty ? nil : .ownRelays
+    case .zap(let news): if case .unknown = news.end { .zaps } else { nil }
+    default: nil
     }
   }
 
@@ -73,7 +75,11 @@ enum WriteProblem: Error, Hashable {
   var message: String {
     switch self {
     case .readOnly:
-      String(localized: "This account is read-only. Add its private key or connect a signer in Settings to write.")
+      String(
+        localized: """
+          This account is read-only. To write, add its private key or connect a signer in Settings, under Private key \
+          or signer.
+          """)
     case .refused(let refusal): Self.message(refusal)
     case .notSigned: String(localized: "This could not be signed. Unlock the device and try again.")
     case .signer(let failure): failure.message
@@ -81,7 +87,7 @@ enum WriteProblem: Error, Hashable {
       String(
         localized: """
           No relay list of this account was found, so there is no relay to send this to. Add one in Settings, under \
-          Your relays.
+          Your relays on the account's page.
           """)
     case .postGone:
       String(localized: "The post it is about is not on this device any more. Nothing was sent.")
@@ -127,8 +133,11 @@ enum WriteProblem: Error, Hashable {
   private func notChanged(_ what: String, _ silent: [RelayURL]) -> String {
     Sentences.joined(
       what, Self.noAnswer(from: silent),
-      isForSettings
-        ? String(localized: "Try again later, or change your relays in Settings, under Your relays, if they are gone.")
+      settingsPage != nil
+        ? String(
+          localized: """
+            Try again later. If your relays are gone, change them in Settings, under Your relays on the account's page.
+            """)
         : String(localized: "Try again later."))
   }
 

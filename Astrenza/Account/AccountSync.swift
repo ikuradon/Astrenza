@@ -215,12 +215,12 @@ extension AccountSync {
 protocol AccountBackend: AnyObject {
   /// The account the app opens with; nil until one was confirmed on the entry screen. Setting one puts it on the list.
   var currentAccount: PublicKey? { get set }
-  /// The accounts of this device, in the order they were added.
+  /// The accounts of this device in the user's order, a new one last.
   var accounts: [PublicKey] { get }
-  /// The names of the tabs in the user's order, one for all accounts (`TabOrder`); empty: the default.
-  var tabOrder: [String] { get set }
-  /// Whether posts show their date and time instead of their age, one choice for all accounts (`PostTimes`).
-  var absoluteTimes: Bool { get set }
+  /// Puts them in another order. Anything but the same accounts changes nothing: none is lost or made here.
+  func reorder(_ accounts: [PublicKey])
+  /// Where what is chosen for the whole app is kept (`AppPreferences`).
+  var preferences: any PreferenceStore { get }
   /// How much is kept, one choice for all accounts, and what the storage page counts and cleans (docs/spec.md,
   /// "Storage"). `storage(of:)` throws for an account that is not on the list.
   var storageLimits: StorageLimits { get set }
@@ -289,6 +289,11 @@ protocol AccountBackend: AnyObject {
   /// The resolvers of a home timeline on `sync` (decision 0002, "Resolvers"), whose pictures come by the account's
   /// `pictures`; nil: rows show stored profiles only.
   func makeResolvers(for sync: any AccountSync, pictures: PictureRoute) -> Resolvers?
+}
+
+extension [PublicKey] {
+  /// The same accounts, in whatever order.
+  func hasTheSame(as accounts: [PublicKey]) -> Bool { count == accounts.count && Set(self) == Set(accounts) }
 }
 
 /// The account is neither on the list nor being looked up: it was removed, and its store is not made again.

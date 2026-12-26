@@ -72,7 +72,7 @@ final class MessagesUITests: XCTestCase {
     let row = app.buttons["messages.conversation"].firstMatch
     XCTAssertTrue(row.waitForExistence(timeout: 10))
     app.tabBars.buttons["Home"].tap()
-    app.openSettings()
+    app.openSettings("signing")
     let remove = app.buttons["settings.removeKey"]
     XCTAssertTrue(remove.waitForExistence(timeout: 5))
     remove.tap()

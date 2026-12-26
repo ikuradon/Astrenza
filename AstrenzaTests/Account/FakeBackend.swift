@@ -21,8 +21,7 @@ final class FakeBackend: AccountBackend {
     didSet { if let currentAccount, !accounts.contains(currentAccount) { accounts.append(currentAccount) } }
   }
   var accounts: [PublicKey] = []
-  var tabOrder: [String] = []
-  var absoluteTimes = false
+  let preferences: any PreferenceStore = MemoryPreferences()
   let dataUse = DataUseLog(meter: DataUseMeter(), file: nil)
   /// What `entry(for:)` says; an account without one here is listed by its key alone.
   var entries: [PublicKey: AccountListEntry] = [:]
@@ -83,6 +82,10 @@ final class FakeBackend: AccountBackend {
     userTimelines.removeAll(of: account)
     removed.append(account)
     events.append("remove")
+  }
+
+  func reorder(_ accounts: [PublicKey]) {
+    if accounts.hasTheSame(as: self.accounts) { self.accounts = accounts }
   }
 
   func resolve(_ entry: String) async throws(AccountEntry.Failure) -> PublicKey {

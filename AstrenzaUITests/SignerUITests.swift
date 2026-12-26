@@ -39,7 +39,7 @@ final class SignerUITests: XCTestCase {
     attach(app, "signer-light-declined")
     alert.buttons["OK"].tap()
 
-    app.openSettings()
+    app.openSettings("signing")
     XCTAssertTrue(element(app, "settings.signer").waitForExistence(timeout: 5))
     let answers = NSPredicate(format: "label CONTAINS 'The signer answers'")
     let condition = element(app, "settings.signer.condition")
@@ -62,11 +62,9 @@ final class SignerUITests: XCTestCase {
   func testTheMutesSayThatTheSignerWasAsked() {
     let app = launch()
     connect(app, attached: "signer-mutes")
-    app.openSettings()
-    let mutes = app.buttons["settings.mutes"]
-    for _ in 0..<4 where !mutes.exists || !mutes.isHittable { app.swipeUp() }
-    mutes.tap()
+    app.openSettings("mutes")
     let waiting = element(app, "mutes.privateUnread")
+    for _ in 0..<3 where !waiting.exists { app.swipeUp(velocity: .slow) }
     XCTAssertTrue(waiting.waitForExistence(timeout: 5))
     XCTAssertTrue(waiting.label.contains("was asked"))
     app.swipeUp()
@@ -87,7 +85,11 @@ final class SignerUITests: XCTestCase {
     app.buttons["row.action.react"].firstMatch.tap()
     XCTAssertTrue(element(app, "signer.page").waitForExistence(timeout: 5))
     attach(app, "signer-dark-page")
-    app.openSettings()
+    // The first half second takes no taps.
+    Thread.sleep(forTimeInterval: 1)
+    app.buttons["signer.page.open"].tap()
+    app.closePage { attach(app, "signer-dark-page-open") }
+    app.openSettings("signing")
     XCTAssertTrue(element(app, "settings.signer").waitForExistence(timeout: 5))
     attach(app, "signer-dark-settings")
   }

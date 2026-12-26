@@ -15,7 +15,7 @@ final class SettingsUITests: XCTestCase {
     if let size { app.launchArguments += ["-UIPreferredContentSizeCategoryName", size] }
     app.launch()
     XCTAssertTrue(app.descendants(matching: .any)["timeline.list"].waitForExistence(timeout: 10))
-    app.openSettings()
+    app.openSettings("reading")
     return app
   }
 
@@ -28,7 +28,7 @@ final class SettingsUITests: XCTestCase {
   /// below, down while it is above.
   @MainActor
   func scroll(_ app: XCUIApplication, to element: XCUIElement, file: StaticString = #filePath, line: UInt = #line) {
-    let top = app.navigationBars["Settings"]
+    let top = app.navigationBars.firstMatch
     func above() -> Bool { element.exists && top.exists && element.frame.minY < top.frame.maxY }
     func visible() -> Bool { element.exists && element.isHittable && !above() }
     for _ in 0..<12 where !visible() {
@@ -121,14 +121,26 @@ final class SettingsUITests: XCTestCase {
     XCTAssertTrue(first.exists)
     attach(app, "settings-\(name)-restored")
     XCTAssertTrue(save.isEnabled)
-    // Closed without a word, and nothing is lost.
-    app.closeSettings()
-    app.openSettings()
+    closeAndComeBack(app)
     XCTAssertTrue(save.isEnabled)
     app.buttons["settings.revert"].tap()
     let saved = relayRow(app, "wss://relay.example.com")
     for _ in 0..<15 where !saved.exists { app.swipeUp(velocity: .slow) }
     XCTAssertTrue(saved.exists)
     XCTAssertFalse(save.isEnabled)
+  }
+  /// Left and closed without a word, and nothing is lost: the rows that lead there say that it is not saved.
+  @MainActor
+  private func closeAndComeBack(_ app: XCUIApplication) {
+    app.navigationBars.buttons.firstMatch.tap()
+    let row = app.buttons["settings.reading"]
+    XCTAssertTrue(row.waitForExistence(timeout: 5))
+    XCTAssertTrue(row.label.contains("Not saved"), row.label)
+    attach(app, "settings-not-saved")
+    app.closeSettings()
+    app.openSettings()
+    let account = app.buttons["settings.account"]
+    XCTAssertTrue(account.label.contains("Not saved"), account.label)
+    app.openSettings("reading")
   }
 }

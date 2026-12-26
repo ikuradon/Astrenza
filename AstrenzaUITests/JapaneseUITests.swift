@@ -179,40 +179,35 @@ final class JapaneseUITests: XCTestCase {
     XCTAssertTrue(app.buttons["editor.cancel"].waitForNonExistence(timeout: 5))
   }
 
-  /// The settings from top to bottom, then each of their pages.
+  /// The settings, then each of their pages, from top to bottom.
   @MainActor
   private func settings(_ app: XCUIApplication, _ look: Look) throws {
-    let picture = app.buttons["home.accounts"]
-    XCTAssertTrue(picture.waitForExistence(timeout: 5))
-    picture.tap()
-    let entry = app.buttons["home.settings"]
-    XCTAssertTrue(entry.waitForExistence(timeout: 5))
+    app.buttons["home.accounts"].tap()
+    XCTAssertTrue(app.buttons["home.settings"].waitForExistence(timeout: 5))
     try check(app, at: "accounts", look)
-    entry.tap()
+    app.buttons["home.settings"].tap()
     XCTAssertTrue(app.navigationBars["設定"].waitForExistence(timeout: 10))
-    let last = app.descendants(matching: .any)["settings.licences"].firstMatch
-    for screen in 1...20 {
-      try check(app, at: "settings-\(screen)", look)
-      if last.exists, last.isHittable { break }
-      app.swipeUp(velocity: .slow)
-    }
+    try check(app, at: "settings", look)
+    app.swipeUp()
+    try check(app, at: "settings-below", look)
     let pages = [
-      "licences", "diagnostics", "dataUse", "storage", "zaps", "pictureServer", "mediaServer", "appIcon", "tabs",
-      "mutes", "messageRelays", "ownRelays",
+      "account", "signing", "ownRelays", "messageRelays", "reading", "mutes", "timelines", "mediaServer",
+      "pictureServer", "zaps", "display", "tabs", "appIcon", "writing", "storage", "dataUse", "advanced", "diagnostics",
+      "about", "licences",
     ]
     for page in pages {
-      let link = app.descendants(matching: .any)["settings.\(page)"].firstMatch
-      // Wholly below the bar, which would take the tap.
-      let top = app.navigationBars["設定"].frame.maxY
-      for _ in 0..<20 where !link.exists || link.frame.minY < top { app.swipeDown(velocity: .slow) }
-      link.tap()
-      XCTAssertTrue(app.navigationBars["設定"].waitForNonExistence(timeout: 5), page)
+      app.openSettings(page)
       try check(app, at: "settings-\(page)", look)
-      app.swipeUp()
-      try check(app, at: "settings-\(page)-below", look)
+      for part in 1...(page == "reading" ? 4 : 1) {
+        app.swipeUp()
+        try check(app, at: "settings-\(page)-below-\(part)", look)
+      }
       if page == "dataUse" { try countedRelay(app, look) }
-      back(app)
-      XCTAssertTrue(app.navigationBars["設定"].waitForExistence(timeout: 5), page)
+      if page == "timelines" {
+        app.buttons["timelines.add"].tap()
+        XCTAssertTrue(app.navigationBars["新しいタイムライン"].waitForExistence(timeout: 5))
+      }
+      app.backToSettings()
     }
   }
 

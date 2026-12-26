@@ -58,14 +58,11 @@ final class AppIconUITests: XCTestCase {
     return app
   }
 
-  /// Starts the app and goes to the page, which is far down in the settings.
+  /// Starts the app and goes to the page.
   @MainActor
   private func open(_ app: XCUIApplication) {
     app.launch()
-    app.openSettings()
-    let link = app.buttons["settings.appIcon"]
-    for _ in 0..<20 where !link.isHittable { app.swipeUp(velocity: .slow) }
-    link.tap()
+    app.openSettings("appIcon")
     XCTAssertTrue(app.navigationBars["App icon"].waitForExistence(timeout: 5))
   }
 

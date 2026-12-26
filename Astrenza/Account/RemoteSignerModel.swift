@@ -136,7 +136,7 @@ extension SignerFailure {
       String(
         localized: """
           Your signer on this iPhone did not take the request. If Astrenza is no longer on its list, disconnect the \
-          signer in Settings and connect it again.
+          signer in Settings, under Private key or signer, and connect it again.
           """)
     case .silent:
       String(localized: "Your signer did not answer. Open it, see whether it waits for you, and try again.")
@@ -151,7 +151,8 @@ extension SignerFailure {
     case .otherAccount:
       String(
         localized: """
-          Your signer signs for another account now, so what it signed was not used. Connect it again in Settings.
+          Your signer signs for another account now, so what it signed was not used. Connect it again in \
+          Settings, under Private key or signer.
           """)
     case .wrongAnswer: String(localized: "Your signer answered with something else than it was asked for.")
     case .unusablePage: String(localized: "Your signer wants a page opened that is not safe to open.")

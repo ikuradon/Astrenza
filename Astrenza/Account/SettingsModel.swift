@@ -5,7 +5,7 @@ import RelayCore
 import Sync
 import SyncCore
 
-/// The settings screen: a draft of the account's sync settings, its problems as the user edits it, and saving it.
+/// The settings of the account shown: a draft of how it syncs, its problems as the user edits it, and saving it.
 @MainActor @Observable
 final class SettingsModel {
   var draft: SyncSettings
@@ -16,12 +16,15 @@ final class SettingsModel {
   /// Why the relay last typed was not added, as the settings word it; cleared once the list or the field changes.
   private(set) var relayRefusal: String?
   private(set) var saveError: String?
+  private(set) var foldingError: String?
   /// The relays to read from of the account's newest relay list; nil when this device holds no list.
   private var listedReadRelays: [RelayURL]?
+  private var hasLookedForList = false
   @ObservationIgnored let session: AccountSession
   /// The relays being edited on "Your relays": here, so that a tap on the tab, which leaves that screen, loses nothing.
   @ObservationIgnored let ownRelays: OwnRelaysModel
   @ObservationIgnored let messageRelays: OwnRelaysModel
+  @ObservationIgnored let pictureServer: PictureServerModel
   let privateKey: PrivateKeyModel
   /// Speaks a refusal to VoiceOver: the reason appears above the field, behind the reader's place in the form.
   @ObservationIgnored private let announce: @MainActor (String) -> Void
@@ -34,6 +37,7 @@ final class SettingsModel {
     self.announce = announce
     ownRelays = OwnRelaysModel(writer: session.writer, announce: announce)
     messageRelays = OwnRelaysModel(writer: session.writer, list: .messages, announce: announce)
+    pictureServer = PictureServerModel(writer: session.writer)
     privateKey = PrivateKeyModel(writer: session.writer)
     draft = session.settings
   }
@@ -44,10 +48,12 @@ final class SettingsModel {
   /// What keeps the draft from being saved, as the settings word it.
   var problems: [String] { draft.problems.map(\.message) }
   var hasChanges: Bool { edited != session.settings }
-  /// The draft with the relay for searches as it is now: that one is entered on the search screen.
+  /// The draft with what counts at once elsewhere as it is now: the relay for searches, entered on the search screen, and
+  /// what folds.
   private var edited: SyncSettings {
     var edited = draft
     edited.searchRelay = session.settings.searchRelay
+    edited.spamFolding = session.settings.spamFolding
     return edited
   }
   var canSave: Bool { hasChanges && draft.problems.isEmpty && !(turnsOwnRelaysOn && !hasOwnRelays) }
@@ -61,6 +67,11 @@ final class SettingsModel {
   /// There is a relay that "My relays only" could read.
   private var hasOwnRelays: Bool {
     !(listedReadRelays ?? session.state.discovery.account?.ownReadRelays ?? []).isEmpty
+  }
+  /// The account could post and be reached if it had a relay list. One that only reads can make none.
+  var hasNoRelayList: Bool {
+    session.writer.canWrite && hasLookedForList && listedReadRelays == nil && !hasOwnRelays
+      && session.state.discovery.phase == .finished
   }
   /// "My relays only" can be left without a relay list, not turned on.
   var canChooseMode: Bool { hasOwnRelays || draft.mode == .ownRelays }
@@ -77,7 +88,7 @@ final class SettingsModel {
       ? String(
         localized: """
           "My relays only" needs a relay list that says where you read, and you have none. You can make one under \
-          "Your relays".
+          "Your relays", on the account's page.
           """)
       : String(
         localized: """
@@ -95,7 +106,7 @@ final class SettingsModel {
     return String(
       localized: """
         Nothing was found there from \(missing) of the \(account.followCount) people you follow in the last 30 days. \
-        Relay diagnostics lists them.
+        Relay diagnostics, under Advanced, lists them.
         """)
   }
   /// The relay budget the stepper offers: from the mobile data budget up to the socket cap, which the screen does not
@@ -157,6 +168,7 @@ final class SettingsModel {
   func findOwnRelays() async {
     let list = await session.writer.stored(.relays)
     listedReadRelays = list.map { ReadRule.readRelays(of: session.account, lists: [$0]) }
+    hasLookedForList = true
   }
 
   func revert() {
@@ -173,6 +185,19 @@ final class SettingsModel {
       saveError = nil
     } catch {
       saveError = String(localized: "The settings could not be saved.")
+    }
+  }
+
+  /// How strongly what looks like spam folds. Nothing restarts for it, so it counts at once, and nothing else that was
+  /// changed is saved with it.
+  func fold(_ folding: SyncSettings.SpamFolding) async {
+    var new = session.settings
+    new.spamFolding = folding
+    do {
+      try await session.apply(new)
+      foldingError = nil
+    } catch {
+      foldingError = String(localized: "The settings could not be saved.")
     }
   }
 

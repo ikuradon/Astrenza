@@ -121,10 +121,7 @@ final class ZapUITests: XCTestCase {
   /// Settings, "Wallet and zaps", from Home.
   @MainActor
   private func openWalletSettings(_ app: XCUIApplication) {
-    app.openSettings()
-    let link = app.buttons["settings.zaps"]
-    for _ in 0..<12 where !link.exists || !link.isHittable { app.swipeUp() }
-    link.tap()
+    app.openSettings("zaps")
   }
 
   /// Pastes the wallet's address there and goes back to Home.
@@ -141,7 +138,6 @@ final class ZapUITests: XCTestCase {
     XCTAssertTrue(wallet.waitForExistence(timeout: 10))
     XCTAssertTrue(wallet.label.contains("Example Wallet"), wallet.label)
     attach(app, "\(name)-wallet")
-    app.navigationBars["Wallet and zaps"].buttons.firstMatch.tap()
     app.closeSettings()
   }
 

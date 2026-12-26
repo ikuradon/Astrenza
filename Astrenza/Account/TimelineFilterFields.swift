@@ -63,8 +63,8 @@ struct TimelineFilterFields: View {
       if timelines.readsOwnRelaysOnly() {
         Text(
           """
-          Up to \(PostFilter.relayLimit). “My relays only” is on in Settings: a relay that is not among those you \
-          read from is left out.
+          Up to \(PostFilter.relayLimit). “My relays only” is chosen in Settings, under Reading and data: a relay \
+          that is not among those you read from is left out.
           """)
       } else {
         Text(

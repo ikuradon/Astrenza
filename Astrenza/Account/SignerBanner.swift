@@ -59,7 +59,6 @@ struct SignerPageQuestion: View {
   let answer: (Bool) async -> Void
   /// The next page's question takes the place of an answered one: a second tap meant for the first must not answer it.
   @State private var takesTaps = false
-  @Environment(\.openURL) private var openURL
   @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
   var body: some View {
@@ -93,8 +92,8 @@ struct SignerPageQuestion: View {
     Button {
       guard takesTaps else { return }
       Task { await answer(opens) }
-      // Over the app, which goes on listening for the answer.
-      if opens { openURL(page.url, prefersInApp: true) }
+      // Over the app, which goes on listening for the answer, and whatever "Links" says: it is no link in a text.
+      if opens { WebLinks.system.open(page.url, in: .app) }
     } label: {
       Text(title).lineLimit(1).frame(maxWidth: .infinity, minHeight: 30)
     }

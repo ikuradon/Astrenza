@@ -5,9 +5,24 @@ import Sync
 import SyncCore
 
 /// What the account wrote and no relay took (docs/spec.md, W6), in the settings: the only way to a reaction, a repost or
-/// a deletion, which no list shows as a post. Empty when everything was sent.
+/// a deletion, which no list shows as a post. The page closes once nothing is left on it.
+struct NotSentView: View {
+  let writer: AccountWriter
+  /// Whose it is, where there are several accounts.
+  let owner: String?
+  @Environment(\.dismiss) private var dismiss
+
+  var body: some View {
+    Form { NotSentSection(writer: writer, owner: owner) }
+      .navigationTitle("Not sent")
+      .navigationBarTitleDisplayMode(.inline)
+      .onChange(of: writer.notSent.isEmpty) { _, isEmpty in if isEmpty { dismiss() } }
+  }
+}
+
 struct NotSentSection: View {
   let writer: AccountWriter
+  let owner: String?
 
   var body: some View {
     let items = writer.notSent
@@ -15,7 +30,7 @@ struct NotSentSection: View {
       Section {
         ForEach(items) { NotSentRow(notSent: $0, writer: writer) }
       } header: {
-        Text("Not sent")
+        if let owner { Text(verbatim: owner) }
       } footer: {
         Text("No relay took these. Trying again goes on for up to three days.")
       }

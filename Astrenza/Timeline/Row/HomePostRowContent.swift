@@ -62,6 +62,7 @@ struct HomePostBlock: View {
   /// The row the block is in: the post's own, or the repost that draws it.
   let row: EventID
   @Environment(\.timelineRowActions) private var actions
+  @Environment(\.rowLook) private var look
 
   var body: some View {
     let display = ResolverDisplay.shared
@@ -72,7 +73,7 @@ struct HomePostBlock: View {
     HStack(alignment: .top, spacing: 10) {
       HomeAvatar(
         author: post.author, profile: post.profile, picturesReady: post.resolved.picturesReady, waiting: waiting)
-      VStack(alignment: .leading, spacing: 6) {
+      VStack(alignment: .leading, spacing: look.partSpacing) {
         Button {
           actions.openAuthor(post.author)
         } label: {
@@ -84,7 +85,7 @@ struct HomePostBlock: View {
         .accessibilityIdentifier("row.name")
         ReplyingToLine(answered: post.answered)
         HomePostBody(post: post, row: row)
-        HomeActionBar(post: post)
+        HomeActionBar(post: post, row: row)
       }
     }
     .background { HomeOpensNote(id: post.id, hasText: !post.runs.isEmpty && !post.isCovered) }
@@ -154,9 +155,10 @@ struct HomePostBody: View {
   var isOpened = false
   @ScaledMetric(relativeTo: .body) private var coverHeight = TimelineLayoutPolicy.contentWarningHeight
   @Environment(\.timelineRowActions) private var actions
+  @Environment(\.rowLook) private var look
 
   var body: some View {
-    VStack(alignment: .leading, spacing: 8) {
+    VStack(alignment: .leading, spacing: look.bodySpacing) {
       switch post.body {
       case .repost, .activity:
         // Their rows draw a strip or a sign and the note it is about (`HomePostRowContent`), never a body of their own.
@@ -220,7 +222,7 @@ struct HomePostBody: View {
 /// (two lines each at most); with a picture the page names, the picture on top at its aspect (the page's stated size,
 /// else the default until the picture loaded, then the picture's own), cropped into that box. The row's layout, not the
 /// picture cache, sizes it, so a picture evicted or loaded later changes no height; a change of layout is a declared
-/// height change of the row. A tap opens the page in the browser. In mobile data mode a page not read yet waits for a tap
+/// height change of the row. A tap opens the page (`WebLinks`). In mobile data mode a page not read yet waits for a tap
 /// on the card's load button, and a picture not in the cache for a tap on the picture's (R7), through the user's preview
 /// server only those that failed: siblings of the buttons that open the page, none nested.
 private struct HomeLinkCard: View {
@@ -228,7 +230,6 @@ private struct HomeLinkCard: View {
   let post: HomePost
   @ScaledMetric(relativeTo: .footnote) private var slotWidth = TimelineLayoutPolicy.noteCardButtonSlotWidth
   @Environment(\.timelineRowActions) private var actions
-  @Environment(\.openURL) private var openURL
 
   var body: some View {
     let layout = HomeTimelineSource.layout(of: post).link ?? .plain
@@ -244,7 +245,7 @@ private struct HomeLinkCard: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityHint("Opens the browser")
+        .accessibilityHint("Opens the page")
         .accessibilityIdentifier("row.link")
         if layout == .plain {
           // Reserved in the plain card's every state, so its URL keeps its width whether the button shows or not.
@@ -267,9 +268,9 @@ private struct HomeLinkCard: View {
     .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color.gray.opacity(0.3)))
   }
 
-  /// Only a web address leaves the app, as in the text (`HomeTextLink`).
+  /// Only a web address is opened, as in the text (`HomeTextLink`).
   private func open() {
-    if let url = URL(string: url), case .web(let page) = HomeTextLink(url) { openURL(page) }
+    if let url = URL(string: url), case .web(let page) = HomeTextLink(url) { WebLinks.open(page) }
   }
 
   @ViewBuilder private func lines(_ layout: HomeLinkCardLayout) -> some View {

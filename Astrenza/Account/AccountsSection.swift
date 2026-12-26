@@ -1,21 +1,30 @@
 import NostrKit
 import SwiftUI
 
-/// The settings' "Accounts": those of this device, adding one, and removing one, about which the app asks first.
+/// The settings' "Accounts": those of this device, each with its page, and adding one. While they are edited they are
+/// dragged into order, and one is removed, about which the app asks first.
 struct AccountsSection: View {
   let app: AppModel
+  let model: SettingsModel
+  let isEditing: Bool
 
   var body: some View {
     Section {
       ForEach(app.accounts) { entry in
-        AccountRow(entry: entry, app: app)
+        AccountRow(entry: entry, app: app, model: model, isEditing: isEditing)
       }
-      Button("Add an account") { app.add() }
-        .accessibilityIdentifier("settings.addAccount")
+      .onMove { app.moveAccounts(from: $0, to: $1) }
+      .moveDisabled(!isEditing)
+      Button {
+        app.add()
+      } label: {
+        SettingsLabel("Add an account", systemImage: "plus")
+      }
+      .accessibilityIdentifier("settings.addAccount")
     } header: {
       Text("Accounts")
     } footer: {
-      Text("Switch between them with the picture at the top left of Home.")
+      Text("Each account has its own settings. Switch between accounts with the picture at the top left of Home.")
     }
   }
 }
@@ -23,29 +32,58 @@ struct AccountsSection: View {
 private struct AccountRow: View {
   let entry: AccountListEntry
   let app: AppModel
+  let model: SettingsModel
+  let isEditing: Bool
+  @ScaledMetric(relativeTo: .body) private var size = 32.0
+  @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
   var body: some View {
-    HStack(spacing: 12) {
+    if isEditing {
       HStack(spacing: 12) {
-        AccountLabel(entry: entry, pictures: app.pictures)
-        Spacer(minLength: 0)
-        if entry.account == app.tabs?.session.account {
-          Image(systemName: "checkmark").foregroundStyle(.tint).accessibilityLabel("Shown now")
+        if app.changing == entry.account {
+          ProgressView()
+        } else {
+          // A borderless button: in a form, a plain one makes the whole row its tap target.
+          Button(role: .destructive) {
+            Task { await app.askToRemove(entry.account) }
+          } label: {
+            Label("Remove \(entry.title)", systemImage: "minus.circle.fill").labelStyle(.iconOnly)
+          }
+          .buttonStyle(.borderless)
+          .accessibilityIdentifier("settings.removeAccount")
+        }
+        label
+      }
+    } else {
+      NavigationLink(value: SettingsPage.account(entry.account)) {
+        HStack {
+          label
+          Spacer(minLength: 0)
+          if app.changing == entry.account {
+            ProgressView()
+          } else if isShown, app.accounts.count > 1 {
+            Image(systemName: "checkmark").foregroundStyle(.tint).accessibilityLabel("Shown now")
+          }
         }
       }
-      .accessibilityElement(children: .combine)
-      .accessibilityIdentifier("settings.account")
-      if app.changing == entry.account {
-        ProgressView()
-      } else {
-        // A borderless button: in a form, a plain one makes the whole row its tap target.
-        Button(role: .destructive) {
-          Task { await app.askToRemove(entry.account) }
-        } label: {
-          Label("Remove \(entry.title)", systemImage: "minus.circle.fill").labelStyle(.iconOnly)
+      .accessibilityIdentifier(SettingsPage.account(entry.account).identifier)
+    }
+  }
+
+  private var isShown: Bool { entry.account == model.session.account }
+
+  /// Its name begins where those of the other rows do.
+  private var label: some View {
+    HStack(spacing: 8) {
+      AccountPicture(entry: entry, pictures: app.pictures, size: size)
+      VStack(alignment: .leading, spacing: 2) {
+        Text(verbatim: entry.title).lineLimit(dynamicTypeSize.isAccessibilitySize ? 2 : 1)
+        // A second account often has the name of the first.
+        if entry.shownName != nil, app.accounts.count(where: { $0.title == entry.title }) > 1 {
+          Text(verbatim: AccountPreview.shortKey(entry.account)).font(.caption.monospaced()).foregroundStyle(.secondary)
         }
-        .buttonStyle(.borderless)
-        .accessibilityIdentifier("settings.removeAccount")
+        // Of the others nothing runs that could be wrong.
+        if isShown { ForEach(model.notices, id: \.self) { SettingsNotice($0) } }
       }
     }
   }

@@ -13,17 +13,20 @@ extension CollectionTimelineController {
     swipe?.cellLeft(cell)
   }
 
-  /// The post the row draws; nil for a gap, a header, or a repost whose post is not stored yet.
-  func drawnPost(_ id: TimelineRowID) -> HomePost? {
-    switch source.row(id)?.content {
-    case .post(let post): post.drawn
-    case .thread(let row): row.post?.drawn
-    default: nil
-    }
-  }
-
-  private func isOpened(_ id: TimelineRowID) -> Bool {
-    if case .thread(.opened) = source.row(id)?.content { true } else { false }
+  /// What can be done with the post the row draws; nil for a gap, a header, a repost whose post is not stored yet, and
+  /// without an account.
+  func menu(of id: TimelineRowID) -> PostMenu? {
+    let content = source.row(id)?.content
+    let row: HomePost? =
+      switch content {
+      case .post(let post): post
+      case .thread(let row): row.post
+      default: nil
+      }
+    guard let writer, let row, let post = row.drawn else { return nil }
+    // The opened post of a detail is not opened again.
+    let isOpened = if case .thread(.opened) = content { true } else { false }
+    return PostMenu(post: post, row: row.id, writer: writer, open: isOpened ? nil : openNote.handler)
   }
 
   func collectionView(
@@ -31,11 +34,7 @@ extension CollectionTimelineController {
   ) -> UIContextMenuConfiguration? {
     guard let indexPath = indexPaths.first else { return nil }
     if let menu = reactionMenu(at: point, of: indexPath, in: collectionView) { return menu }
-    guard let writer, ids.indices.contains(indexPath.item), let post = drawnPost(ids[indexPath.item])
-    else { return nil }
-    // The opened post of a detail is not opened again.
-    let open: (@MainActor (EventID) -> Void)? = isOpened(ids[indexPath.item]) ? nil : openNote.handler
-    let menu = PostMenu(post: post, writer: writer, open: open)
+    guard ids.indices.contains(indexPath.item), let menu = menu(of: ids[indexPath.item]) else { return nil }
     // Under the finger may be one of the buttons, which has a menu of its own.
     let cell = collectionView.cellForItem(at: indexPath)
     if let cell, let bar = PostBarAnchorView.find(in: cell.contentView),

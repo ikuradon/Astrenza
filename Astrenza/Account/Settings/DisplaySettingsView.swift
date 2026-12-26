@@ -1,0 +1,113 @@
+import SwiftUI
+import UIKit
+
+/// "Display": how the app and its posts look. The posts on top show every choice at once, and stay there while the rest
+/// scrolls.
+struct DisplaySettingsView: View {
+  @Bindable var preferences: AppPreferences
+  /// Where the finger holds the slider: only the posts on top follow it. The page would move under the finger.
+  @State private var held: DynamicTypeSize?
+
+  var body: some View {
+    Form {
+      Section {
+        Picker("Appearance", selection: $preferences.appearance) {
+          Text(
+            LocalizedStringResource(
+              "appearance.system", defaultValue: "System", comment: "The app is light or dark as iOS is")
+          ).tag(Appearance.system)
+          Text("Light").tag(Appearance.light)
+          Text("Dark").tag(Appearance.dark)
+        }
+        .accessibilityIdentifier("settings.appearance")
+      }
+      TextSizeSection(size: $preferences.textSize, held: $held)
+      postsSection
+      Section {
+        Picker("Date format", selection: $preferences.absoluteTimes) {
+          Text("Relative").tag(false)
+          Text("Absolute").tag(true)
+        }
+        .accessibilityIdentifier("settings.dateFormat")
+      } footer: {
+        Text(
+          """
+          Relative says how old a post is, and after a week its date. Absolute says when it was written: the time, and \
+          the date when that was not today.
+          """)
+      }
+    }
+    .safeAreaInset(edge: .top, spacing: 0) { SamplePosts(look: preferences.rows, size: held) }
+    .navigationTitle("Display")
+    .navigationBarTitleDisplayMode(.inline)
+  }
+
+  private var postsSection: some View {
+    Section("Posts") {
+      Picker("Spacing", selection: $preferences.rows.density) {
+        Text("Roomy").tag(RowLook.Density.roomy)
+        Text(
+          LocalizedStringResource("spacing.normal", defaultValue: "Normal", comment: "The usual room between posts")
+        ).tag(RowLook.Density.normal)
+        Text("Compact").tag(RowLook.Density.compact)
+      }
+      .accessibilityIdentifier("settings.density")
+      Picker("Picture size", selection: $preferences.rows.pictures) {
+        Text("Large").tag(RowLook.Pictures.large)
+        Text("Medium").tag(RowLook.Pictures.medium)
+        Text("Small").tag(RowLook.Pictures.small)
+      }
+      .accessibilityIdentifier("settings.pictureSize")
+    }
+  }
+}
+
+/// The size of the text: iOS's until the switch is off, then the slider's, which begins there.
+private struct TextSizeSection: View {
+  @Binding var size: DynamicTypeSize?
+  @Binding var held: DynamicTypeSize?
+  @State private var isHeld = false
+  /// iOS's while nothing is chosen.
+  @Environment(\.dynamicTypeSize) private var current
+
+  private static let sizes = DynamicTypeSize.allCases
+
+  var body: some View {
+    Section {
+      Toggle(
+        "Use the text size of iOS", isOn: Binding(get: { size == nil }, set: { size = $0 ? nil : current })
+      )
+      .accessibilityIdentifier("settings.followsTextSize")
+      if let size {
+        let step = Self.sizes.firstIndex(of: held ?? size) ?? 0
+        Slider(
+          value: Binding(get: { Double(step) }, set: { choose(Self.sizes[Int($0)]) }),
+          in: 0...Double(Self.sizes.count - 1), step: 1
+        ) {
+          Text("Text size")
+        } minimumValueLabel: {
+          letter(13)
+        } maximumValueLabel: {
+          letter(24)
+        } onEditingChanged: { isHeld in
+          self.isHeld = isHeld
+          if !isHeld, let held { (self.size, self.held) = (held, nil) }
+        }
+        .accessibilityValue(Text("Step \(step + 1) of \(Self.sizes.count)"))
+        .accessibilityIdentifier("settings.textSize")
+      }
+    } header: {
+      Text("Text size")
+    } footer: {
+      Text("When this is off, every text of the app has the size chosen here.")
+    }
+  }
+
+  /// VoiceOver changes the value without holding anything.
+  private func choose(_ new: DynamicTypeSize) { if isHeld { held = new } else { size = new } }
+
+  /// The two ends of the slider keep their size: they say which is which.
+  private func letter(_ size: CGFloat) -> some View {
+    Text(verbatim: "A").font(.system(size: size)).foregroundStyle(.secondary).accessibilityHidden(true)
+  }
+}
