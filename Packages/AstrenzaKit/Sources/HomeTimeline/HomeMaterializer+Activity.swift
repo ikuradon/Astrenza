@@ -12,8 +12,9 @@ public struct HomeActivityCrowd: Hashable, Sendable {
   public let count: Int
   /// The different things they reacted with, each by its newest reaction, the newest first.
   public let signs: [HomePost]
-  /// The row has the room for several people, also while all but one of them are muted and not taken away yet.
-  public let isSeveral: Bool
+  /// The row has the form for several people, with a line of its own for what they did. A shown row can still have the
+  /// form it had before somebody joined it or went (`HomePost.inForm(of:)`).
+  public fileprivate(set) var isSeveral: Bool
   /// How many entries the row ever took: one more is news, though no row came.
   public let arrived: Int
 
@@ -27,6 +28,14 @@ extension HomePost {
   public var people: [HomePost] { crowd?.people ?? [self] }
   /// One reaction for each emoji the row draws.
   public var signs: [HomePost] { crowd?.signs ?? [self] }
+
+  /// The same with the lines that `shown`, the row as it stands on the screen, has for the people in it.
+  public func inForm(of shown: HomePost) -> HomePost {
+    guard let form = shown.crowd?.isSeveral else { return self }
+    var post = self
+    post.crowd?.isSeveral = form
+    return post
+  }
 
   /// What the row says of its place among others: not for a zap, a reply, a mention or a quote.
   fileprivate var activityEntry: HomeActivityRows.Entry {
@@ -68,7 +77,7 @@ extension HomeMaterializer {
       people: row.people.places.prefix(HomeActivityCrowd.shownPeople).compactMap { posts[$0.id]?.withoutCard },
       count: row.people.count,
       signs: row.signs.places.prefix(HomeActivityCrowd.shownSigns).compactMap { posts[$0.id]?.withoutCard },
-      isSeveral: row.isSeveral, arrived: row.arrived)
+      isSeveral: row.people.count > 1, arrived: row.arrived)
     post.id = row.name
     return post
   }

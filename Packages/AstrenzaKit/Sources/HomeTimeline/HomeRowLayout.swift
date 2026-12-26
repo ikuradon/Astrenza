@@ -26,7 +26,7 @@ public struct HomeRowLayout: Hashable, Sendable {
   /// What the row of a profile's pinned post draws beside it.
   public var pin: HomePinLayout?
   /// A row of Mentions with several people has their pictures on a line and what they did on the next; with one person
-  /// it is one line.
+  /// it is one line. It gets the other form as a late change, not as a resolve (`HomeLateChange.reshape`).
   public var isSeveral: Bool
 
   public init(

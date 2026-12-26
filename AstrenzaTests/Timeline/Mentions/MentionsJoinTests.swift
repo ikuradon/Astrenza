@@ -1,0 +1,84 @@
+import CoreGraphics
+import HomeTimeline
+import NostrKit
+import Testing
+import TimelineRows
+
+@testable import Astrenza
+@testable import TimelineSources
+
+/// Somebody who joins a row of Mentions while it shows, or goes from it, in the real list (docs/spec.md, "Mentions").
+@MainActor @Suite(.serialized)
+struct MentionsJoinTests {
+  private typealias Fix = HomeFixtures
+  private typealias Rows = MentionsLayoutTests
+
+  private let mine = Fix.event(
+    Rows.me, 10, tags: [["imeta", "url https://media.example.com/a.jpg", "dim 1200x1200"]],
+    content: "my post https://media.example.com/a.jpg")
+  private let first: Event
+  private let row: TimelineRowID
+
+  init() {
+    first = Rows.activity(1_000, kind: 7, of: mine, "+")
+    row = HomeTimelineSource.rowID(first.id)
+  }
+
+  /// The row of one reaction, whose card has a picture, and replies below it.
+  private func list() -> HomeTimelineSource {
+    let replies = (0..<20).map { index in
+      Fix.event(Rows.alice, 900 - Int64(index), tags: [["p", Rows.me.hex]], content: "a reply\nnumber \(index)")
+    }
+    let source = HomeTimelineSource(mentionsOf: Rows.me, host: .display())
+    source.start([first] + replies, context: [mine], cut: false)
+    return source
+  }
+
+  /// Nothing on the screen moves, at the top of the list and with the row's people under the bar: the row keeps the lines
+  /// it has until it is off the screen, where it takes the other form, as it does at a pull.
+  @Test(arguments: [0, 100] as [CGFloat]) func aRowOnTheScreenKeepsItsLines(scrolled: CGFloat) throws {
+    let source = list()
+    let sim = ContainerSimulation(home: source)
+    defer { sim.tearDown() }
+    sim.idle(2)
+    let alone = try #require(sim.measuredHeights()[row])
+    sim.beginSetup("scroll")
+    sim.step(scroll: scrolled)
+    sim.idle(2)
+    let before = sim.visibleRows()
+    try #require(before.first?.rowID == row && before.count > 1)
+
+    sim.begin("somebody joins", moving: false)
+    let second = Rows.activity(2_000, kind: 7, of: mine, "🔥", by: Fix.key(3))
+    source.receive([second], context: [])
+    sim.idle(3)
+    #expect(drawn(source)?.crowd?.count == 2)
+    #expect(sim.visibleRows() == before)
+
+    /// Scrolls the row away, sees that nothing on the screen moves for it, and comes back.
+    func leavesTheScreen(_ expected: (CGFloat) -> Bool) throws {
+      sim.begin("off the screen", moving: true)
+      sim.step(scroll: 600)
+      sim.idle(2)
+      let height = try #require(sim.measuredHeights()[row])
+      #expect(expected(height), "\(height) pt, \(alone) pt for one person")
+      sim.step(scroll: (sim.offset(of: row) ?? 0) + scrolled)
+      sim.idle(2)
+    }
+    try leavesTheScreen { $0 > alone + 15 }
+
+    sim.begin("a reaction is taken back", moving: false)
+    let several = sim.visibleRows()
+    source.receive([Fix.deletion(second.pubkey, 2_100, of: [second.id])], context: [])
+    sim.idle(3)
+    #expect(drawn(source)?.crowd?.count == 1)
+    #expect(sim.visibleRows() == several)
+    try leavesTheScreen { $0 == alone }
+    #expect(sim.violations.isEmpty, "\(sim.violations)")
+  }
+
+  private func drawn(_ source: HomeTimelineSource) -> HomePost? {
+    guard case .post(let post) = source.row(row)?.content else { return nil }
+    return post
+  }
+}

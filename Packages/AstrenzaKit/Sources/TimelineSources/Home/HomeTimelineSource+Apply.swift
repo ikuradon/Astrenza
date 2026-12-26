@@ -63,10 +63,12 @@ extension HomeTimelineSource {
     return post.author == account
   }
 
-  func resolve(_ id: EventID, _ builder: inout HomeBatchBuilder) {
+  /// Row `id` draws its post as it is now; `reshapes`: in the form its people take, else in the one it has.
+  func resolve(_ id: EventID, reshapes: Bool = false, _ builder: inout HomeBatchBuilder) {
     let rowID = Self.rowID(id)
-    guard let model = modelsByID[rowID], let post = materializer.post(id) else { return }
+    guard let model = modelsByID[rowID], var post = materializer.post(id) else { return }
     if case .post(let shown) = model.content {
+      if !reshapes { post = post.inForm(of: shown) }
       cardMutant(shown, post, model)
       let before = Self.layout(of: shown)
       let after = Self.layout(of: post)
@@ -120,29 +122,30 @@ extension HomeTimelineSource {
   func applyLate(_ change: HomeLateChange, _ builder: inout HomeBatchBuilder) {
     switch change {
     case .insert(let id, let after):
-      guard let post = materializer.post(id) else { return }
-      let target = changes.resolvedLateTarget(after)
-      guard let start = target.map({ indexByID[$0].map { $0 + 1 } }) ?? 0 else {
-        _ = changes.lateDropped(nil, time: currentTime)
-        return
-      }
+      guard let post = materializer.post(id), let start = lateStart(below: after) else { return }
       insert(post, at: lateLandingIndex(HomeRowKey(post.order), below: start), &builder)
       lateInsertedIDs.insert(Self.rowID(id))
     case .remove(let rowID):
       removeRow(rowID, &builder)
       if let id = EventID(hex: rowID.rawValue) { materializer.removalApplied(id) }
     case .insertGap(let lower, let after):
-      guard let gap = visibleGaps()[lower] else { return }
-      let target = changes.resolvedLateTarget(after)
-      guard let start = target.map({ indexByID[$0].map { $0 + 1 } }) ?? 0 else {
-        _ = changes.lateDropped(nil, time: currentTime)
-        return
-      }
-      guard let key = gapKey(gap) else { return }
+      guard let gap = visibleGaps()[lower], let start = lateStart(below: after), let key = gapKey(gap) else { return }
       insertGapRow(gap, at: lateLandingIndex(key, below: start), &builder)
     case .removeGap(let rowID):
       removeRow(rowID, &builder)
+    case .reshape(let rowID):
+      if let id = EventID(hex: rowID.rawValue) { resolve(id, reshapes: true, &builder) }
     }
+  }
+
+  /// The index right below the row a late insert waited under; `nil` when that row is gone, and the insert with it.
+  private func lateStart(below row: TimelineRowID?) -> Int? {
+    guard let row = changes.resolvedLateTarget(row) else { return 0 }
+    guard let index = indexByID[row] else {
+      _ = changes.lateDropped(nil, time: currentTime)
+      return nil
+    }
+    return index + 1
   }
 
   /// Where a late insert that waited below the row ending at `start` lands: past the rows shown since below that row.

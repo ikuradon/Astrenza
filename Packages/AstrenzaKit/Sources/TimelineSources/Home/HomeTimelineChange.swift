@@ -222,29 +222,36 @@ public struct HomeHeldWork: TimelineHeldWork {
 }
 
 /// A late change of the home timeline (rule R11): a post landing below a shown row, or the removal of a shown post a
-/// stored deletion removed; a gap row (UX-3) that appears or goes away without a load of it.
+/// stored deletion removed; a gap row (UX-3) that appears or goes away without a load of it; a row whose people take
+/// another form.
 public enum HomeLateChange: TimelineLateChange, Hashable {
   case insert(EventID, after: TimelineRowID?)
   case remove(TimelineRowID)
   /// A gap row (by the lower bound of its range) landing below a shown row.
   case insertGap(Int64, after: TimelineRowID?)
   case removeGap(TimelineRowID)
+  /// A row of Mentions gets the line more that several people take, or loses it (`HomeActivityCrowd.isSeveral`): its
+  /// card, and what stands below it, moves.
+  case reshape(TimelineRowID)
 
   public var latePosition: TimelineLatePosition? {
     switch self {
     case .insert(_, let after), .insertGap(_, let after): after.map { .below($0) } ?? .top
-    case .remove(let id), .removeGap(let id): .row(id)
+    case .remove(let id), .removeGap(let id), .reshape(let id): .row(id)
     }
   }
 
-  /// Posts it brings, for "N waiting": a gap row is no post.
+  /// Posts it brings, for "N waiting": a gap row is no post. A row's other form counts as a removal does, so that a pull
+  /// stays open until it shows.
   public var insertedCount: Int? {
     switch self {
     case .insert: 1
     case .insertGap, .removeGap: 0
-    case .remove: nil
+    case .remove, .reshape: nil
     }
   }
+
+  public var movesItsRow: Bool { if case .reshape = self { true } else { false } }
 
   public func retargeted(below removed: TimelineRowID, to replacement: TimelineRowID?) -> HomeLateChange? {
     switch self {

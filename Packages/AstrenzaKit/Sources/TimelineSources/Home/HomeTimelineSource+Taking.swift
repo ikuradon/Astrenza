@@ -81,9 +81,29 @@ extension HomeTimelineSource {
     return ids
   }
 
+  /// Who joined a row of Mentions, or went from it, shows at once, in the lines the row has. The form that is theirs waits
+  /// as every late change does.
+  func queueForms(_ work: HomeTickWork, now: Double) {
+    for id in work.resolved.sorted() where hasOtherForm(id) {
+      let change = HomeLateChange.reshape(Self.rowID(id))
+      if !changes.waitingLate.contains(where: { $0.change == change }) {
+        changes.waitLate(change, request: nil, time: now)
+      }
+    }
+  }
+
+  /// Whether the people of row `id` take another form than it shows.
+  private func hasOtherForm(_ id: EventID) -> Bool {
+    guard case .post(let shown) = modelsByID[Self.rowID(id)]?.content, let form = shown.crowd?.isSeveral,
+      let now = materializer.post(id)?.crowd?.isSeveral
+    else { return false }
+    return form != now
+  }
+
   /// Every waiting late insert moves below the shown row now right above where it lands (rows shown since it was
   /// queued may sit between), so R11 judges the boundary it will apply at; one whose post was deleted ends, and so do
-  /// a gap row the sync no longer reports and the removal of a post that is no longer muted.
+  /// a gap row the sync no longer reports, the removal of a post that is no longer muted and the form of a row that has it
+  /// again.
   func retargetWaitingInserts(now: Double) {
     guard !changes.waitingLate.isEmpty else { return }
     let gaps = visibleGaps()
@@ -98,6 +118,8 @@ extension HomeTimelineSource {
       case .removeGap(let id):
         // A gap the sync reports again stays.
         return HomeGap.lowerBound(of: id).flatMap { gaps[$0] } == nil ? change : nil
+      case .reshape(let row):
+        return EventID(hex: row.rawValue).map(hasOtherForm) == true ? change : nil
       case .remove(let row):
         guard let id = EventID(hex: row.rawValue), materializer.post(id) != nil, !materializer.leaves(id) else {
           return change

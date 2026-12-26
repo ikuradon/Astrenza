@@ -11,7 +11,8 @@ import ZapCore
 /// its comment as well, and has no card when it is for the person.
 ///
 /// Every line has its height from the first frame on: a name, an avatar or an emoji that arrives later draws inside it.
-/// Another person beside the first, and what the card draws, are declared height changes of the row (`HomeRowLayout`).
+/// The line that several have, and what the card draws, are declared height changes of the row (`HomeRowLayout`). Whoever
+/// joins a row on the screen, or goes from it, shows in the lines it has: the line comes and goes out of sight.
 struct HomeActivityRow: View {
   let post: HomePost
   let activity: HomeActivity

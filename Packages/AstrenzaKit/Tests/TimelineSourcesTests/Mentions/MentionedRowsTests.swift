@@ -13,22 +13,22 @@ import TimelineRows
 @MainActor @Suite(.hangCap)
 struct MentionedRowsTests {
   private static let me = MentionsTests.me
-  private static let people = (0..<4).map { TestSigner(label: "mentioned-rows-\($0)") }
+  static let people = (0..<4).map { TestSigner(label: "mentioned-rows-\($0)") }
   private static let end = HomeTimelineSource.gapRowID
 
   private let mine = MentionsTests.note(10, by: me)
-  private let hold = FakeHold()
+  let hold = FakeHold()
 
-  private func like(_ second: Int64, _ person: Int, _ content: String = "+") -> Event {
+  func like(_ second: Int64, _ person: Int, _ content: String = "+") -> Event {
     MentionsTests.reaction(second, by: Self.people[person], to: mine, content)
   }
 
-  private func reply(_ second: Int64) -> Event {
+  func reply(_ second: Int64) -> Event {
     MentionsTests.note(second, by: Self.people[0], to: [Self.me])
   }
 
   /// The list as it opens, with its frames checked for order.
-  private func list(_ events: [Event]) async throws -> (list: HomeTimelineSource, feed: MentionsFeed) {
+  func list(_ events: [Event]) async throws -> (list: HomeTimelineSource, feed: MentionsFeed) {
     let feed = MentionsTests.feed(events + [mine])
     let list = MentionsTests.source(try await feed.page(below: nil))
     list.growthHold = hold
@@ -36,28 +36,32 @@ struct MentionedRowsTests {
     return (list, feed)
   }
 
-  private func receive(_ events: [Event], _ list: HomeTimelineSource, _ feed: MentionsFeed, at now: Double) async throws
-  {
+  func receive(_ events: [Event], _ list: HomeTimelineSource, _ feed: MentionsFeed, at now: Double) async throws {
     let page = try await feed.judged(events)
     list.receive(page.events, context: page.context, muted: page.muted)
     list.tick(now: now)
   }
 
-  private func row(_ event: Event) -> TimelineRowID { HomeTimelineSource.rowID(event.id) }
+  func row(_ event: Event) -> TimelineRowID { HomeTimelineSource.rowID(event.id) }
 
-  private func shown(_ row: TimelineRowID, _ list: HomeTimelineSource) -> HomePost? {
+  func shown(_ row: TimelineRowID, _ list: HomeTimelineSource) -> HomePost? {
     guard case .post(let post) = list.row(row)?.content else { return nil }
     return post
   }
 
+  /// Whether a row has the line more that several people take.
+  func isSeveral(_ row: TimelineRowID, _ list: HomeTimelineSource) -> Bool {
+    shown(row, list)?.crowd?.isSeveral == true
+  }
+
   /// The people a row draws, by their number.
-  private func drawn(_ row: TimelineRowID, _ list: HomeTimelineSource) -> [Int] {
+  func drawn(_ row: TimelineRowID, _ list: HomeTimelineSource) -> [Int] {
     shown(row, list)?.people.compactMap { person in
       Self.people.firstIndex { $0.publicKey == person.author }
     } ?? []
   }
 
-  /// Somebody newer joins the row the reader is at: it keeps its id, and its line more is declared, so that the list keeps
+  /// Somebody newer joins a row above the screen: it keeps its id, and its line more is declared, so that the list keeps
   /// what is being read in its place.
   @Test func somebodyWhoJoinsChangesTheRowInPlace() async throws {
     let first = like(100, 1)
@@ -75,19 +79,21 @@ struct MentionedRowsTests {
     #expect(batches.last?.heightChanges.isEmpty == true, "the third draws in the room of the second")
   }
 
-  /// While the list decelerates the row keeps the height it has, and what lands below it goes where it belongs.
+  /// While the list decelerates the row draws who joined at the height it has, and what lands below it goes where it
+  /// belongs.
   @Test func aLineMoreWaitsForTheEndOfAMomentum() async throws {
     let first = like(100, 1)
     let (list, feed) = try await list([first, reply(50)])
     hold.decelerating = true
     list.tick(now: 2)
     try await receive([like(200, 2)], list, feed, at: 3)
-    #expect(drawn(row(first), list) == [1])
+    #expect(drawn(row(first), list) == [2, 1])
+    #expect(!isSeveral(row(first), list))
     let late = reply(150)
     try await receive([late], list, feed, at: 4)
     hold.decelerating = false
     list.tick(now: 5)
-    #expect(drawn(row(first), list) == [2, 1])
+    #expect(isSeveral(row(first), list))
     list.showWaitingChanges()
     list.tick(now: 6)
     #expect(list.rowIDs == [row(first), row(late), row(reply(50)), Self.end])
@@ -118,7 +124,7 @@ struct MentionedRowsTests {
     }
     try await takeBack(newest, by: 1, at: 2)
     #expect(drawn(row(newest), list) == [2])
-    #expect(shown(row(newest), list)?.crowd?.isSeveral == false)
+    #expect(!isSeveral(row(newest), list))
     // It would be the newest without the one that went: the list, being read, does not move for it.
     hold.onScreen = true
     try await receive([reply(250)], list, feed, at: 3)
@@ -133,12 +139,13 @@ struct MentionedRowsTests {
     #expect(list.rowIDs.first == row(new), "nothing holds the place any more")
   }
 
-  /// Somebody muted while the row stands is not drawn or counted at once, at the height the row has; the pull takes the
+  /// Somebody muted while the row shows is not drawn or counted at once, at the height the row has; the pull takes the
   /// line away, and a row without anybody else.
   @Test func theMutedLeaveTheirRows() async throws {
     let (newest, own) = (like(300, 1), MentionsTests.repost(100, by: Self.people[1], of: mine))
     let (list, feed) = try await list([newest, like(200, 2), own])
     list.mutes.judge = { try? await feed.judge($0) }
+    hold.onScreen = true
     var layouts = [try #require(shown(row(newest), list)).rowLayout { _ in true }]
     list.setMutes(MentionsTests.rules(MuteItem(kind: .person, value: Self.people[1].publicKey.hex)))
     await list.mutes.judging?.value
@@ -151,7 +158,7 @@ struct MentionedRowsTests {
     list.refresh()
     list.tick(now: 3)
     #expect(list.rowIDs == [row(newest), Self.end])
-    #expect(shown(row(newest), list)?.crowd?.isSeveral == false)
+    #expect(!isSeveral(row(newest), list))
   }
 
   /// Whoever joins a row takes its card as the reader left it, and the row is drawn with it whoever is the newest.
@@ -170,10 +177,14 @@ struct MentionedRowsTests {
     #expect(shown(row(first), list)?.card?.revealed == true)
   }
 
-  /// What was seen is the newest one the row draws, whoever it is named after, and not one it has still to draw.
+  /// What was seen is the newest one the row draws, whoever it is named after, and not one it has still to draw: with the
+  /// card that comes while the list decelerates, the row waits whole.
   @Test func theNewestOneDrawnWasSeen() async throws {
     let first = like(100, 1)
-    let (list, feed) = try await list([first])
+    let store = MentionsTests.Store([first])
+    let feed = MentionsFeed(store: store, account: Self.me.publicKey)
+    let list = MentionsTests.source(try await feed.page(below: nil))
+    list.growthHold = hold
     let placement = EverythingShown()
     list.rowPlacement = placement
     var heard: [EventID?] = []
@@ -182,7 +193,8 @@ struct MentionedRowsTests {
     hold.decelerating = true
     list.tick(now: 3)
     let second = like(200, 2)
-    try await receive([second], list, feed, at: 4)
+    store.add([mine, second])
+    try await receive([mine, second], list, feed, at: 4)
     #expect(heard == [first.id])
     hold.decelerating = false
     list.tick(now: 5)

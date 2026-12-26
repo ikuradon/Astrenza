@@ -149,12 +149,13 @@ extension HomeTimelineSource {
     layouts(id).map { $0.shown != $0.post } ?? false
   }
 
-  /// The layout row `id` shows and the one its post has now; `nil` when it shows no post or the post is gone.
+  /// The layout row `id` shows and the one its post has now, in the form the row has (`queueForms`); `nil` when it shows no
+  /// post or the post is gone.
   private func layouts(_ id: EventID) -> (shown: HomeRowLayout, post: HomeRowLayout)? {
     guard case .post(let shown) = modelsByID[Self.rowID(id)]?.content, let post = materializer.post(id) else {
       return nil
     }
-    return (Self.layout(of: shown), Self.layout(of: post))
+    return (Self.layout(of: shown), Self.layout(of: post.inForm(of: shown)))
   }
 
   /// When a resolve of post `id` that changes its row's height waits: during a momentum, latched until it ends, and

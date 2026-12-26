@@ -142,7 +142,6 @@ struct HomeActivityRowsTests {
     list.remove(90)
     list.remove(70)
     #expect(list.inOrder[0].people.count == 1)
-    #expect(!list.inOrder[0].isSeveral)
   }
 
   /// One that is gone stands between nothing. Its row stays where it stood, also as the newest goes, until the list took
@@ -161,24 +160,21 @@ struct HomeActivityRowsTests {
     #expect(list.shown == [[90], [60]])
   }
 
-  /// A row draws nobody who was muted while it stood, and keeps its room until they are taken away. With everybody muted
-  /// it draws them all, dimmed, until somebody else comes.
-  @Test func theMutedAreNotDrawnAndTheRoomStays() {
+  /// A row draws nobody who was muted while it stood. With everybody muted it draws them all, dimmed, until somebody else
+  /// comes.
+  @Test func theMutedAreNotDrawn() {
     var list = List("100a 1 fire", "90a 2 +")
     let name = list.inOrder[0].name
     list.rows.silence([List.id(100)], in: name)
     #expect(list.inOrder[0].people.places.map(\.createdAt) == [90])
     #expect(list.inOrder[0].signs.places.map(\.createdAt) == [90])
-    #expect(list.inOrder[0].isSeveral)
     list.rows.silence([List.id(100), List.id(90)], in: name)
     #expect(list.inOrder[0].people.places.map(\.createdAt) == [100, 90])
     list.add("110a 3 +")
     #expect(list.inOrder[0].people.places.map(\.createdAt) == [110])
     list.remove(100)
-    #expect(list.inOrder[0].isSeveral)
     list.remove(90)
     #expect(list.inOrder[0].people.places.map(\.createdAt) == [110])
-    #expect(!list.inOrder[0].isSeveral)
   }
 
   /// The entry a row is named after can go and come back while the row stands: it is a row of its own then, with a name of

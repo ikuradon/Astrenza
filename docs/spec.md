@@ -1094,9 +1094,10 @@ The first thing after the first release. An account opened with an npub stays re
   are seen once the row of the newest shows.
 - Whoever took a reaction back, or is muted, is neither in the row nor in its number, and what they did does not stand
   between others. When nobody is left the row goes. Whoever is muted while the list shows leaves the row at once; a row
-  with nobody else dims, and goes at the next pull, as does the line that a row for several has more.
-- A second person beside the first makes a row a line higher: as every change of height, it moves nothing that is read,
-  and waits while the list decelerates.
+  with nobody else dims, and goes at the next pull.
+- Whoever joins a row on the screen, or goes from it, shows there at once, and nothing moves: the row keeps the one line or
+  the two that it has. So two can stand on the one line for a while: "**Minato** and 1 other liked". The row takes its
+  other form once it is off the screen, at a pull, or when the tab is opened again.
 - When the line is too short for the sentence, emoji go first, down to one, then the words after them, and the name last:
   it keeps up to half of the line. At the accessibility text sizes the sentence has two lines of its own.
 - On mobile data avatars and emoji wait for a tap, one for all of the row.

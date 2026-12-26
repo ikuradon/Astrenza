@@ -166,7 +166,7 @@ struct HomeActivityRows: Sendable {
     places.remove(at: places.index(for: row.place, by: \.order))
   }
 
-  /// Those of the row who are muted now, until a pull takes them away: it draws the others only, in the room it has.
+  /// Those of the row who are muted now, until a pull takes them away: it draws the others only.
   mutating func silence(_ silent: Set<EventID>, in name: EventID) { rows[name]?.silence(silent) }
 }
 
@@ -182,8 +182,6 @@ extension HomeActivityRows {
     /// The people the row draws and what they reacted with, each at the newest entry it has.
     private(set) var people = NewestOfEach<PublicKey>()
     private(set) var signs = NewestOfEach<String>()
-    /// The row has the room for several people. It keeps it while one of them is muted and not taken away yet.
-    private(set) var isSeveral = false
     /// The entries it ever took.
     private(set) var arrived = 0
 
@@ -199,7 +197,6 @@ extension HomeActivityRows {
       entries.insert(entry, at: entries.index(for: entry.order, by: \.order))
       arrived += 1
       if wasSilent { drawAgain() } else { draw(entry) }
-      makeRoom()
     }
 
     fileprivate mutating func remove(_ order: HomeOrder) {
@@ -210,17 +207,13 @@ extension HomeActivityRows {
         if let sign = entry.sign { signs.remove(sign, at: order) }
         if !wasSilent, isSilent { drawAgain() }
       }
-      makeRoom()
     }
 
     fileprivate mutating func silence(_ silent: Set<EventID>) {
       guard silent != self.silent else { return }
       self.silent = silent
       drawAgain()
-      makeRoom()
     }
-
-    private mutating func makeRoom() { isSeveral = (isSeveral && !silent.isEmpty) || people.count > 1 }
 
     private mutating func drawAgain() {
       (people, signs) = (NewestOfEach(), NewestOfEach())

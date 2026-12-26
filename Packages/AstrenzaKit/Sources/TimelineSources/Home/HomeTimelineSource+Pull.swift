@@ -13,6 +13,8 @@ struct HomePull {
 extension HomeTimelineSource {
   public var waitingLateCount: Int { changes.waitingLateCount }
   public func showWaitingChanges() { changes.showWaitingChanges() }
+  /// Nobody pulled: the rows that wait go in, and those on the screen keep their form (`HomeLateChange.reshape`).
+  public func showWaitingRows() { changes.showWaitingChanges(all: false) }
   public var showsWaitingRequested: Bool { changes.showsWaitingRequested }
   public var hasUnappliedChanges: Bool { !pending.isEmpty || changes.holdsStructure }
 

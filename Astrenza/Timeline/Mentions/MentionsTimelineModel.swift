@@ -286,7 +286,13 @@ final class MentionsTimelineModel {
   /// list left at its newest entry opens at the newest again, not where that entry is now.
   func appeared(back: Bool = false) {
     isOnScreen = true
-    if newestShown != nil, !back { source?.jumpToNewest() } else { source?.showWaitingChanges() }
+    if back {
+      source?.showWaitingRows()
+    } else if newestShown != nil {
+      source?.jumpToNewest()
+    } else {
+      source?.showWaitingChanges()
+    }
     source?.start()
     asking?.cancel()
     asking = Task { [weak self, pause] in
