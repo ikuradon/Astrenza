@@ -121,8 +121,10 @@ extension HomeTimelineSource {
   /// The post a row shows, if it is saved as a reading position: shown and still stored (not a gap row, nor a post
   /// whose deletion waits under R11 or that is muted now, which a relaunch would not show).
   func savablePost(_ id: TimelineRowID) -> EventID? {
-    guard let order = order(id), materializer.post(order.id) != nil, !materializer.leaves(order.id) else { return nil }
-    return order.id
+    guard case .post(let post) = modelsByID[id]?.content, materializer.post(post.id) != nil,
+      !materializer.leaves(post.id)
+    else { return nil }
+    return post.id
   }
 
   /// The post saved for the row `id`, which is not saved itself: the nearest savable post below it, else (the row

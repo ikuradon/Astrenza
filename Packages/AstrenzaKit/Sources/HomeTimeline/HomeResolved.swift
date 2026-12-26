@@ -110,11 +110,11 @@ extension HomePost {
   /// The pictures a tap on the avatar's load button asks for in mobile data mode (R7): the avatar and the name's emoji,
   /// and the emoji of the texts the row draws (none under a content warning's cover), each once. The text has no button
   /// of its own, so the avatar's loads it too. None: the avatar offers no button. A repost's are the reposter's (its
-  /// strip's button); the post it draws has its own.
+  /// strip's button); the post it draws has its own. One button loads all that a row of Mentions draws of its people.
   public func waitingForAvatarTap(ready: (String, ImageUse) -> Bool, loadable: (String) -> Bool) -> [ResolveJob] {
     var jobs = profile?.waitingForTap(ready: ready, loadable: loadable) ?? []
     if case .repost = body { return jobs }
-    if let url = activityEmojiURL, loadable(url), !ready(url, .emoji) { jobs.append(.image(url, .emoji)) }
+    if activity != nil { return waitingInCrowd(ready: ready, loadable: loadable) }
     // The reply line has no button of its own either.
     for text in [self, answered?.card.post].compactMap(\.self) where !text.isCovered {
       for job in HomeEmojiText.waitingForTap(text.text, emoji: text.emoji, ready: ready, loadable: loadable)
@@ -142,7 +142,7 @@ extension HomePost {
       guard let shown else { return jobs + cardJobs(wanted, loadable: loadable) }
       return jobs + shown.resolveJobs(ready: ready, loadable: loadable).filter { !jobs.contains($0) }
     }
-    if case .activity = body { return activityJobs(wanted) }
+    if case .activity = body { return activityJobs(wanted, loadable: loadable) }
     var jobs = profileJobs(wanted, address: true)
     // A post under a content warning draws only the cover: no text, media or link card to fill.
     let ownBody = isCovered ? [] : bodyJobs(wanted, loadable: loadable)
@@ -167,7 +167,7 @@ extension HomePost {
   /// it, of its text's emoji and media pictures. A repost's placeholder: the profile of the stored note's author (its
   /// title). A card without its note shows no author's name: a profile that arrived would have no note to reach, and
   /// the author a repost's tag names is untrusted. A quote's small card shows none either.
-  private func cardJobs(_ wanted: (String, ImageUse) -> ResolveJob?, loadable: (String) -> Bool) -> [ResolveJob] {
+  func cardJobs(_ wanted: (String, ImageUse) -> ResolveJob?, loadable: (String) -> Bool) -> [ResolveJob] {
     guard let card, card.state != .muted, !card.isDimmed else { return [] }
     guard let note = card.note else { return [.note(card.id)] }
     if let quoted = card.post {
@@ -249,6 +249,12 @@ extension HomeMaterializer {
   /// layout (`HomeRowLayout`), which the timeline declares. Verdicts, pages and what is known of pictures are kept
   /// for posts accepted later.
   public mutating func apply(_ results: [ResolveResult]) -> [EventID] {
+    let changed = applyToPosts(results)
+    guard activityRows == nil else { return rows(of: Array(changed)) }
+    return changed.filter { !isRemoved($0) }.sorted { order(of: $0) < order(of: $1) }
+  }
+
+  private mutating func applyToPosts(_ results: [ResolveResult]) -> Set<EventID> {
     var changed = Set<EventID>()
     for result in results {
       switch result {
@@ -276,10 +282,7 @@ extension HomeMaterializer {
         continue
       }
     }
-    return changed.filter { !isRemoved($0) }.sorted { lhs, rhs in
-      (posts[lhs]?.order ?? HomeOrder(createdAt: .min, id: lhs))
-        < (posts[rhs]?.order ?? HomeOrder(createdAt: .min, id: rhs))
-    }
+    return changed
   }
 
   /// Applies `change` to every accepted post and to the post each repost draws; the posts that changed.

@@ -187,8 +187,9 @@ import TimelineSources
         FixturePictures.awaitsPictures()
       }
       if mode.hasSuffix("-reactions"), let account = backend.currentAccount {
-        backend.store(for: account).add(FixtureTimeline.reactions + FixtureTimeline.emoji(of: account))
+        backend.store(for: account).add(FixtureTimeline.everyReaction(of: account))
         FixtureTimeline.keepEmojiPictures()
+        FixturePictures.keepPicture(1, for: FixtureTimeline.photograph)
       }
       if let media = FixtureMediaMode(mode) { backend.uses(media) }
       backend.showsPictures(mode)

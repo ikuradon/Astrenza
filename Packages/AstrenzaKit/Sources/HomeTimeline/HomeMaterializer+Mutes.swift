@@ -96,6 +96,11 @@ extension HomeMaterializer {
 
   /// An accepted post this list leaves out as soon as its row may go.
   public func leaves(_ id: EventID) -> Bool {
+    guard let row = activityRows?.rows[id] else { return isLeftOut(id) }
+    return row.entries.allSatisfy { isLeftOut($0.order.id) }
+  }
+
+  func isLeftOut(_ id: EventID) -> Bool {
     guard !collapsesMuted, !removed.contains(id), let post = posts[id] else { return false }
     return isMuted(post)
   }
@@ -110,7 +115,7 @@ extension HomeMaterializer {
   /// Every post read that a mute leaves out, also one whose row waits to go; not those their authors deleted.
   public var leftOut: [HomeHiddenPost] {
     hidden.filter { deletions[$0]?.contains($1.author) != true }.map(\.value)
-      + posts.filter { leaves($0.key) }.map { HomeHiddenPost($0.value) }
+      + posts.filter { isLeftOut($0.key) }.map { HomeHiddenPost($0.value) }
   }
 
   /// `muted` are the muted ones among `events`, whatever was known of these before: a note no row or card shows is
@@ -134,7 +139,7 @@ extension HomeMaterializer {
   private mutating func unmuted(_ post: HomePost) -> HomeMute {
     // One that a mute takes out of the list is no post that another repeats.
     let isHeld = spam.first(sayingTheSameAs: post.id).map {
-      posts[$0] != nil && !removed.contains($0) && !leaves($0)
+      posts[$0] != nil && !removed.contains($0) && !isLeftOut($0)
     }
     let near = spam.whole(near: post)
     let gone = near.filter { removed.contains($0.id) || posts[$0.id].map(isMuted) ?? true }
@@ -162,7 +167,7 @@ extension HomeMaterializer {
 
   /// A muted post without a row goes: it is no accepted post any more. Not `removed`, which is for good.
   mutating func hide(_ id: EventID) -> HomeOrder? {
-    guard leaves(id), let post = posts.removeValue(forKey: id) else { return nil }
+    guard isLeftOut(id), let post = posts.removeValue(forKey: id) else { return nil }
     // The pinned post's row is no post that was read.
     if id != Self.pinRow { hidden[id] = HomeHiddenPost(post) }
     if let index = order.firstIndex(of: post.order) { order.remove(at: index) }
@@ -179,9 +184,9 @@ extension HomeMaterializer {
     mutedNotes = mutedNotes.subtracting(judged).union(muted)
     var (changed, left): ([EventID], [EventID]) = ([], [])
     for id in posts.keys.sorted() where !removed.contains(id) {
-      let row = drawn(id)
-      if row == nil, leaves(id) {
-        removalApplied(id)
+      let row = drawn(activityRows?.row(of: id) ?? id)
+      if row == nil, isLeftOut(id) {
+        if activityRows == nil { removalApplied(id) }
         left.append(id)
         continue
       }
@@ -193,7 +198,10 @@ extension HomeMaterializer {
       posts[id] = post
       changed.append(id)
     }
-    return (changed, left)
+    guard activityRows != nil else { return (changed, left) }
+    let gone = takeOut(left)
+    for id in gone.emptied { removalApplied(id) }
+    return (judgedRows(of: changed, and: gone.others), gone.emptied)
   }
 
   /// How `post` shows under new verdicts, at the height of the row it has.
@@ -216,7 +224,7 @@ extension HomeMaterializer {
     // From the top: of posts that say the same and were not judged before, the upper one stays whole. `order` has them
     // so, without the pinned one. No sort: every pull comes here, on the main actor.
     for id in [Self.pinRow] + order.map(\.id) {
-      guard !leaves(id) else {
+      guard !isLeftOut(id) else {
         leaving.append(id)
         continue
       }
@@ -229,7 +237,11 @@ extension HomeMaterializer {
       posts[id] = post
       changed.append(id)
     }
-    return (changed, leaving)
+    guard activityRows != nil else { return (changed, leaving) }
+    // A row that others are still in stays, without them; one that goes keeps them until it went.
+    let (whole, parts) = wholeRows(among: leaving)
+    let gone = takeOut(parts)
+    return (judgedRows(of: changed, and: gone.others), whole)
   }
 
   /// Whether a card of `post` never draws its stored note `id`: a quote card for a muted note, a repost for any mute

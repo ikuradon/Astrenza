@@ -29,7 +29,10 @@ Every change that moves rows goes through the container's batches. The rules (de
   own quote, or under a content warning one fixed line until a tap reveals the note. A repost draws a strip of one
   fixed line (the reposter and the repost's time), then its stored target as a full post, or a fixed placeholder until
   it is stored (0002 "Reposts"): the target's arrival, its layout changes and its deletion are declared changes of the
-  repost's row. The post's own content warning is one cover of a fixed height until a tap reveals it, declared.
+  repost's row. A row of Mentions has a line more for several people than for one (`HomeRowLayout.isSeveral`). Compensation
+  cannot hide that line: it stands above the row's card, so what is read in the card and below it would move. So it comes
+  and goes as a late change (R11, `HomeLateChange.reshape`), and until then the row draws its people in the lines it has.
+  The post's own content warning is one cover of a fixed height until a tap reveals it, declared.
   Whether a text folds at ten lines depends on the text, the width and the Dynamic Type size alone, so it is known in
   the first measure once the names are. A change of the Dynamic Type size, the width or the look of the rows (`RowLook`:
   spacing and picture size) and a user-started expand are declared, compensated changes as before. What a row's height

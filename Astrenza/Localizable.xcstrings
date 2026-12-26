@@ -68,6 +68,240 @@
         }
       }
     },
+    "%@ and %lld others liked" : {
+      "comment" : "Mentions: the last to do it, and how many more people",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ and %#@others@ liked"
+          },
+          "substitutions" : {
+            "others" : {
+              "argNum" : 2,
+              "formatSpecifier" : "lld",
+              "variations" : {
+                "plural" : {
+                  "one" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg other"
+                    }
+                  },
+                  "other" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg others"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@さん ほか%2$lld人がいいね"
+          }
+        }
+      }
+    },
+    "%@ and %lld others liked your post" : {
+      "comment" : "VoiceOver, Mentions: the last to do it, and how many more people",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ and %#@others@ liked your post"
+          },
+          "substitutions" : {
+            "others" : {
+              "argNum" : 2,
+              "formatSpecifier" : "lld",
+              "variations" : {
+                "plural" : {
+                  "one" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg other"
+                    }
+                  },
+                  "other" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg others"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@さん、ほか%2$lld人が投稿にいいねしました"
+          }
+        }
+      }
+    },
+    "%@ and %lld others reacted %@" : {
+      "comment" : "Mentions: who, and the emoji",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ and %#@others@ reacted %3$@"
+          },
+          "substitutions" : {
+            "others" : {
+              "argNum" : 2,
+              "formatSpecifier" : "lld",
+              "variations" : {
+                "plural" : {
+                  "one" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg other"
+                    }
+                  },
+                  "other" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg others"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@さん ほか%2$lld人が %3$@ でリアクション"
+          }
+        }
+      }
+    },
+    "%@ and %lld others reacted with %@ to your post" : {
+      "comment" : "VoiceOver, Mentions: the last to do it, and how many more people, and the emoji",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ and %#@others@ reacted with %3$@ to your post"
+          },
+          "substitutions" : {
+            "others" : {
+              "argNum" : 2,
+              "formatSpecifier" : "lld",
+              "variations" : {
+                "plural" : {
+                  "one" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg other"
+                    }
+                  },
+                  "other" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg others"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@さん、ほか%2$lld人が投稿に%3$@でリアクションしました"
+          }
+        }
+      }
+    },
+    "%@ and %lld others reposted" : {
+      "comment" : "Mentions: the last to do it, and how many more people",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ and %#@others@ reposted"
+          },
+          "substitutions" : {
+            "others" : {
+              "argNum" : 2,
+              "formatSpecifier" : "lld",
+              "variations" : {
+                "plural" : {
+                  "one" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg other"
+                    }
+                  },
+                  "other" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg others"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@さん ほか%2$lld人がリポスト"
+          }
+        }
+      }
+    },
+    "%@ and %lld others reposted your post" : {
+      "comment" : "VoiceOver, Mentions: the last to do it, and how many more people",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ and %#@others@ reposted your post"
+          },
+          "substitutions" : {
+            "others" : {
+              "argNum" : 2,
+              "formatSpecifier" : "lld",
+              "variations" : {
+                "plural" : {
+                  "one" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg other"
+                    }
+                  },
+                  "other" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg others"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@さん、ほか%2$lld人が投稿をリポストしました"
+          }
+        }
+      }
+    },
     "%@ could not be reached." : {
       "localizations" : {
         "ja" : {
@@ -182,6 +416,26 @@
         }
       }
     },
+    "%@ liked" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@さんがいいね"
+          }
+        }
+      }
+    },
+    "%@ liked your post" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@さんが投稿にいいねしました"
+          }
+        }
+      }
+    },
     "%@ named no relays for messages, so there is nowhere to send it." : {
       "localizations" : {
         "ja" : {
@@ -224,6 +478,23 @@
         }
       }
     },
+    "%@ reacted %@" : {
+      "comment" : "Mentions: who, and the emoji",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ reacted %2$@"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@さんが %2$@ でリアクション"
+          }
+        }
+      }
+    },
     "%@ reacted with %@ to your post" : {
       "comment" : "Mentions: who, and the reaction (an emoji)",
       "localizations" : {
@@ -237,16 +508,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%1$@さんが投稿に%2$@でリアクションしました"
-          }
-        }
-      }
-    },
-    "%@ reacted with a heart to your post" : {
-      "localizations" : {
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@さんが投稿にハートでリアクションしました"
           }
         }
       }
@@ -2949,6 +3210,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%@の検索結果です。一部のリレーからは、結果がすべて届いていません。"
+          }
+        }
+      }
+    },
+    "From %@" : {
+      "comment" : "Mentions: who sent a zap, above its amount",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@さんから"
           }
         }
       }

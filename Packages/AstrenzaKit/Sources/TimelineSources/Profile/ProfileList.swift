@@ -110,6 +110,8 @@ public enum ProfileListAction: Hashable, Sendable {
   case showTab(ProfileListTab)
   /// The pinned posts behind the one shown.
   case showPins
+  /// Everybody who did something with a post, beginning with this part of it.
+  case showPeople(EventID, PostReactionsPart)
   case loadOlder
   /// The reader came near a stretch whose posts may be missing.
   case loadHole(ClosedRange<Int64>)

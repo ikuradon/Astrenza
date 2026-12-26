@@ -87,7 +87,7 @@ public class PostRowsSource {
     case .load(let job): resolverFeed?.send(.tapped(job))
     case .revealPost(let id): revealed(materializer.revealPost(of: id))
     case .revealQuote(let id): revealed(materializer.revealQuote(of: id))
-    case .expandBio, .showTab, .showPins, .conversation: break
+    case .expandBio, .showTab, .showPins, .showPeople, .conversation: break
     }
   }
 

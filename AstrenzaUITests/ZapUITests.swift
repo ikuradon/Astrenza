@@ -90,11 +90,11 @@ final class ZapUITests: XCTestCase {
     attach(app, "zaps-post-total")
 
     app.tabBars.buttons["Mentions"].tap()
-    let amount = app.staticTexts.matching(identifier: "row.zap.amount").firstMatch
-    XCTAssertTrue(amount.waitForExistence(timeout: 10))
-    for _ in 0..<4 where !amount.isHittable { app.swipeUp(velocity: .slow) }
+    let zap = app.buttons["Example Zapper zapped you 21 sats"]
+    XCTAssertTrue(app.buttons["row.activity.author"].firstMatch.waitForExistence(timeout: 10))
+    for _ in 0..<6 where !zap.exists || !zap.isHittable { app.swipeUp(velocity: .slow) }
+    XCTAssertTrue(zap.exists)
     attach(app, "zaps-mentions")
-    XCTAssertTrue(app.staticTexts["Example Zapper zapped you 21 sats"].waitForExistence(timeout: 5))
   }
 
   /// The same screens in the dark and with a very large text.

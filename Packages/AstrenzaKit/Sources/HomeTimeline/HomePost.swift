@@ -238,7 +238,7 @@ public struct HomePost: Hashable, Sendable, Identifiable {
     case activity(HomeActivity)
   }
 
-  public let id: EventID
+  public internal(set) var id: EventID
   public let author: PublicKey
   public let createdAt: Int64
   /// The content without its media URLs (they become boxes) and the reference that became the quote card, as written;
@@ -276,8 +276,11 @@ public struct HomePost: Hashable, Sendable, Identifiable {
   public var answered: HomeAnswered?
   /// The row of a profile's pinned post (`HomeMaterializer.pinRow`): how many more are pinned; `nil` for a post.
   public var morePins: Int?
+  /// A row of Mentions with everybody who reacted to a post, or reposted it, in a row: the post is the newest of them,
+  /// under the row's id. `nil` for any other post.
+  public internal(set) var crowd: HomeActivityCrowd?
 
-  public var order: HomeOrder { HomeOrder(createdAt: createdAt, id: id) }
+  public var order: HomeOrder { crowd?.place ?? HomeOrder(createdAt: createdAt, id: id) }
 
   public init(
     id: EventID, author: PublicKey, createdAt: Int64, text: String, contentWarning: String? = nil, body: Body = .text,

@@ -24,6 +24,9 @@ final class PostDetailModel {
   @ObservationIgnored let session: AccountSession
   /// Where the address that named the post says it is (NIP-19).
   @ObservationIgnored let hints: NoteHints?
+  /// No detail but the list of who did something with the post, over the list that asked for it (a row of Mentions): it
+  /// opens at this part as soon as the store was read, and the relays are not asked for the conversation.
+  @ObservationIgnored let people: PostReactionsPart?
   /// Kept over a restart of the sync: the store stays, and its reads go on counting.
   @ObservationIgnored private(set) var feed: PostThreadFeed?
   @ObservationIgnored private(set) var sync: (any AccountSync)?
@@ -60,9 +63,10 @@ final class PostDetailModel {
   @ObservationIgnored private var unread: [Event] = []
   @ObservationIgnored private var isReading = false
 
-  init(session: AccountSession, post: EventID, hints: NoteHints? = nil) {
+  init(session: AccountSession, post: EventID, hints: NoteHints? = nil, people: PostReactionsPart? = nil) {
     self.session = session
     self.hints = hints
+    self.people = people
     named = post
     source = PostThreadSource(links: session.links, mutes: session.mutes.rules, own: session.ownActivity) {
       ResolverDisplay.shared.image($0, $1) != nil
@@ -118,6 +122,7 @@ final class PostDetailModel {
     // First, so the detail opens with them.
     await readReactions()
     await reload()
+    if let people, !Task.isCancelled { openReactions(at: people) }
     let first = await HomeTimelineModel.firstState(sync)
     guard !Task.isCancelled else { return }
     let resolvers = source.connect(inputs.resolvers, network: first.resolveNetwork)
@@ -243,11 +248,13 @@ final class PostDetailModel {
 
   /// Asks the relays for everything the conversation lacks.
   func begin(_ input: ConversationWalk.Input = .begin) {
-    if walk == nil { walk = ConversationWalk() }
-    // As the walk does: a pull may have ended the question where these people read.
-    learned = []
-    handle(input)
-    if let stored = source.stored { handle(.stored(stored)) }
+    if people == nil {
+      if walk == nil { walk = ConversationWalk() }
+      // As the walk does: a pull may have ended the question where these people read.
+      learned = []
+      handle(input)
+      if let stored = source.stored { handle(.stored(stored)) }
+    }
     actsAreDue = true
     askForDueActs()
   }

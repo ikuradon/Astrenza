@@ -345,6 +345,7 @@ public final class HomeTimelineSource: TimelineSource {
     if let fill = takeTokenFill(work, fresh: &fresh) { return applyTokenFill(fill, now: now) }
     takePending(&work, fill: &fresh, now: now)
     holdGrowth(&work, now: now)
+    queueForms(work, now: now)
     finishGapLoads(into: &fresh)
     queueFill(fresh, &work, now: now)
     queueGapRows(&work, now: now)

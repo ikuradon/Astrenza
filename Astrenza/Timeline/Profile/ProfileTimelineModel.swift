@@ -298,8 +298,8 @@ final class ProfileTimelineModel {
     case .showTab(let tab): show(tab)
     case .showPins: openPins()
     case .loadHole(let range): loadHole(range)
-    // Only a list without a header says so.
-    case .showsNewest: break
+    // Only Mentions has these: a list without a header, and its rows of what people did.
+    case .showsNewest, .showPeople: break
     case .loadOlder:
       // Until the newest posts were answered, the newest again: they alone bring newer posts. While the newest runs
       // the older posts are asked at once (the tap must not wait behind it).

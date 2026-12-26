@@ -48,14 +48,19 @@ extension HomeMaterializer {
   /// the card draws the note from now on in this list (one way). Returns the row when its card changed; a row without
   /// a covered quoted note changes nothing.
   public mutating func revealQuote(of id: EventID) -> [EventID] {
-    guard !isRemoved(id), var post = posts[id] else { return [] }
-    let changed = post.updatingShown { shown in
-      guard shown.card?.post?.contentWarning != nil else { return }
-      shown.card?.revealed = true
+    var changed = false
+    // Whoever is the newest of a row later draws the same card.
+    for id in activityRows?.rows[id]?.entries.map(\.order.id) ?? [id] where !isRemoved(id) {
+      guard var post = posts[id] else { continue }
+      let isRevealed = post.updatingShown { shown in
+        guard shown.card?.post?.contentWarning != nil else { return }
+        shown.card?.revealed = true
+      }
+      guard isRevealed else { continue }
+      posts[id] = post
+      changed = true
     }
-    guard changed else { return [] }
-    posts[id] = post
-    return [id]
+    return changed ? [id] : []
   }
 }
 

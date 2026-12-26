@@ -29,6 +29,13 @@ public protocol TimelineLateChange {
   /// The same insert moved below `replacement` (above the first row when `nil`) when it was an insert below
   /// `removed`; `nil` when it was not.
   func retargeted(below removed: TimelineRowID, to replacement: TimelineRowID?) -> Self?
+  /// It moves what stands in its own row, which may be the post being read, so on screen it waits for a user who asked for
+  /// all (`TimelineChangeOwner.showWaitingChanges(all:)`).
+  var movesItsRow: Bool { get }
+}
+
+extension TimelineLateChange {
+  public var movesItsRow: Bool { false }
 }
 
 /// A held change with its item number in the owner's hold log.
@@ -95,6 +102,8 @@ public final class TimelineChangeOwner<Work: TimelineHeldWork, Late: TimelineLat
   @ObservationIgnored public private(set) var waitingLate: [WaitingLateChange<Late>] = []
   /// The user asked to see what waits (indicator tap, pull-to-refresh), and the tick that shows it has not run yet.
   @ObservationIgnored public private(set) var showsWaitingRequested = false
+  /// They asked for all of it (`showWaitingChanges(all:)`).
+  @ObservationIgnored private var showsAllRequested = false
   @ObservationIgnored public private(set) var lateLog = LateChangeLog()
   /// Rows removed in this tick and where late inserts below them moved (`retargetLateInserts`).
   @ObservationIgnored private var lateRetargets: [TimelineRowID: TimelineRowID?] = [:]
@@ -164,9 +173,11 @@ public final class TimelineChangeOwner<Work: TimelineHeldWork, Late: TimelineLat
   // MARK: Rule R11
 
   /// The user asks to see every waiting late change (indicator tap, pull-to-refresh): they apply in the next tick
-  /// whose batch is not held by a momentum, compensated so the post being read does not move.
-  public func showWaitingChanges() {
+  /// whose batch is not held by a momentum, compensated so the post being read does not move. Not `all`: those that move
+  /// what stands in their own row (`TimelineLateChange.movesItsRow`) go on waiting.
+  public func showWaitingChanges(all: Bool = true) {
     showsWaitingRequested = true
+    showsAllRequested = showsAllRequested || all
   }
 
   /// Queues a late change in arrival order; it is first judged in the same tick. `asked`: the user asked for it.
@@ -186,12 +197,12 @@ public final class TimelineChangeOwner<Work: TimelineHeldWork, Late: TimelineLat
     now: Double, hold: (any TimelineGrowthHold)?, structurePending: Bool, exists: (TimelineRowID) -> Bool
   ) -> [(change: Late, request: Int?)] {
     guard !waitingLate.isEmpty else {
-      showsWaitingRequested = false
+      (showsWaitingRequested, showsAllRequested) = (false, false)
       return []
     }
     if let hold, hold.holdsStructure() { return [] }
-    let shown = showsWaitingRequested
-    showsWaitingRequested = false
+    let (shown, all) = (showsWaitingRequested, showsAllRequested)
+    (showsWaitingRequested, showsAllRequested) = (false, false)
     var released: [(change: Late, request: Int?)] = []
     var waiting: [WaitingLateChange<Late>] = []
     for change in waitingLate {
@@ -204,7 +215,7 @@ public final class TimelineChangeOwner<Work: TimelineHeldWork, Late: TimelineLat
         continue
       }
       let onScreen = hold?.isOnScreen(change.position) ?? false
-      if onScreen && !shown && !change.asked {
+      if onScreen && !(shown && (all || !change.change.movesItsRow)) && !change.asked {
         lateLog.waited(request: change.request)
         waiting.append(change)
         continue

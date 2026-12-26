@@ -54,30 +54,29 @@ struct MentionsTests {
 
   static func ids(_ events: [Event]) -> [TimelineRowID] { events.map { HomeTimelineSource.rowID($0.id) } }
 
-  /// Replies, mentions, quotes, reposts and reactions, each a row of its own, newest first; also after the relays send
-  /// them again. The account's post is in the card of what somebody did with it.
+  /// Replies, mentions, quotes, reposts and reactions, newest first; also after the relays send them again. Two who
+  /// reacted to one post after another share a row. The account's post is in the card of what somebody did with it.
   @Test func everyKindShowsOnce() async throws {
     let mine = Self.note(100, by: Self.me)
     let entries = [
       Self.note(700, by: Self.bob, to: [Self.me], tags: [["q", mine.id.hex]]),
       Self.repost(600, by: Self.bob, of: mine),
       Self.reaction(500, by: Self.bob, to: mine, "🔥"),
-      Self.reaction(400, by: Self.alice, to: mine),
       Self.note(300, by: Self.alice, to: [Self.me], tags: [["e", mine.id.hex, "", "root"]]),
       Self.note(200, by: Self.alice, to: [Self.bob, Self.me]),
     ]
-    let feed = Self.feed(entries + [mine])
+    let another = Self.reaction(400, by: Self.alice, to: mine)
+    let feed = Self.feed(entries + [another, mine])
     let source = Self.source(try await feed.page(below: nil))
-    let again = try await feed.judged(entries + [mine])
+    let again = try await feed.judged(entries + [another, mine])
     source.receive(again.events, context: again.context, muted: again.muted)
     source.tick(now: 2)
     #expect(source.rowIDs == Self.ids(entries) + [HomeTimelineSource.gapRowID])
-    let posts = entries.map { source.post(HomeTimelineSource.rowID($0.id)) }
-    #expect(
-      posts.map(\.?.activity) == [
-        nil, .repost, .reaction(content: "🔥", emojiURL: nil), .reaction(content: "+", emojiURL: nil), nil, nil,
-      ])
-    #expect(posts[1...3].allSatisfy { $0?.card?.post?.text == "note 100" })
+    let posts = entries.compactMap { source.post(HomeTimelineSource.rowID($0.id)) }
+    #expect(posts.map(\.activity) == [nil, .repost, .reaction(content: "🔥", emojiURL: nil), nil, nil])
+    #expect(posts.map(\.people.count) == [1, 1, 2, 1, 1])
+    #expect(posts[2].signs.map(\.activity).last == .reaction(content: "+", emojiURL: nil))
+    #expect(posts[1...2].allSatisfy { $0.card?.post?.text == "note 100" })
   }
 
   /// The account's own, a "-", what is about somebody else's post though it names the account, what names nobody here,

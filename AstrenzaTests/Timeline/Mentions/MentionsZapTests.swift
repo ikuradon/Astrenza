@@ -60,8 +60,8 @@ struct MentionsZapTests {
     }
     let mine = world.me.sign(createdAt: 100, kind: 1, content: "mine")
     let theirs = world.bob.sign(createdAt: 100, kind: 1, content: "theirs")
-    #expect(try spoken(mine).hasSuffix("zapped your post with 21 sats: mine"))
-    #expect(try spoken(theirs).hasSuffix("zapped you 21 sats for a post: theirs"))
+    #expect(try spoken(mine).hasSuffix("zapped your post with 21 sats"))
+    #expect(try spoken(theirs).hasSuffix("zapped you 21 sats for a post"))
     #expect(try spoken(mine, isStored: false).hasSuffix("zapped you 21 sats for a post"))
     #expect(try spoken(nil).hasSuffix("zapped you 21 sats"))
   }

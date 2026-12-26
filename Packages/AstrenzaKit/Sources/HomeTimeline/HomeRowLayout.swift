@@ -25,11 +25,14 @@ public struct HomeRowLayout: Hashable, Sendable {
   public var isCollapsed: Bool
   /// What the row of a profile's pinned post draws beside it.
   public var pin: HomePinLayout?
+  /// A row of Mentions with several people has their pictures on a line and what they did on the next; with one person
+  /// it is one line. It gets the other form as a late change, not as a resolve (`HomeLateChange.reshape`).
+  public var isSeveral: Bool
 
   public init(
     link: HomeLinkCardLayout? = nil, media: HomeMediaLayout? = nil, repost: HomeRepostLayout? = nil,
     quote: HomeQuoteLayout? = nil, mentions: [PublicKey: String] = [:], isCovered: Bool = false,
-    isCollapsed: Bool = false, pin: HomePinLayout? = nil
+    isCollapsed: Bool = false, pin: HomePinLayout? = nil, isSeveral: Bool = false
   ) {
     self.link = link
     self.media = media
@@ -39,6 +42,7 @@ public struct HomeRowLayout: Hashable, Sendable {
     self.isCovered = isCovered
     self.isCollapsed = isCollapsed
     self.pin = pin
+    self.isSeveral = isSeveral
   }
 }
 
@@ -96,7 +100,8 @@ extension HomePost {
     guard !mute.isOneLine else { return HomeRowLayout(isCollapsed: true) }
     return HomeRowLayout(
       link: linkCardLayout(loadable: loadable), media: mediaLayout, repost: repostLayout(loadable: loadable),
-      quote: quoteLayout, mentions: drawnMentionNames, isCovered: isCovered, pin: pinLayout)
+      quote: quoteLayout, mentions: drawnMentionNames, isCovered: isCovered, pin: pinLayout,
+      isSeveral: crowd?.isSeveral ?? false)
   }
 
   /// The names drawn in the text, unless a content warning covers it, and in the text of the quote card's note.
@@ -106,10 +111,10 @@ extension HomePost {
     return own.merging(quoted.mentionNames) { first, _ in first }
   }
 
-  /// A quote card's: none without a quote, under a content warning's cover (it draws only the cover), in a repost (the
-  /// post it draws has its own) or in an activity's row (its card has one height in every state).
+  /// A quote card's: none without a quote, under a content warning's cover (it draws only the cover) or in a repost (the
+  /// post it draws has its own). The post an activity is about stands in the same card.
   var quoteLayout: HomeQuoteLayout? {
-    guard !isCovered, activity == nil, let card else { return nil }
+    guard !isCovered, let card else { return nil }
     if case .repost = body { return nil }
     guard let quoted = card.post else { return .small }
     if quoted.isCovered(revealed: card.revealed) { return .covered }

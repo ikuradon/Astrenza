@@ -100,7 +100,7 @@ extension MentionsTimelineModel {
     await readNewest(feed)
     guard self.feed === feed else { return }
     source?.endFillEnded()
-    if showsLate { source?.showWaitingChanges() }
+    if showsLate { source?.showWaitingRows() }
     await count()
   }
 

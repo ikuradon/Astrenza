@@ -78,7 +78,7 @@ final class PullUITests: XCTestCase {
     pull(app, says: "Nothing new", "profile")
     app.navigationBars.buttons.firstMatch.tap()
 
-    app.descendants(matching: .any)["row.activity.post"].firstMatch.tap()
+    app.descendants(matching: .any)["row.quote.note"].firstMatch.tap()
     XCTAssertTrue(app.navigationBars["Post"].waitForExistence(timeout: 5))
     pull(app, says: "Nothing new", "post")
 

@@ -27,6 +27,7 @@ struct MentionsView: View {
       }
     }
     .composesOverList(problem: model.problem, identifier: "mentions")
+    .presentsReactions(of: model.people?.source, closed: model.peopleClosed)
     .navigationTitle("Mentions")
     .navigationBarTitleDisplayMode(.inline)
     .onAppear {
