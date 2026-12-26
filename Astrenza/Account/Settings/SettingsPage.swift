@@ -78,7 +78,7 @@ struct SettingsPageView: View {
     case .mutes: MutesView(writer: writer, folding: model)
     case .timelines: TimelinesPage(timelines: tabs.timelines, people: tabs.messages.people)
     case .mediaServer: MediaServerView(model: model.session.mediaServer)
-    case .pictureServer: PictureServerView(writer: writer)
+    case .pictureServer: PictureServerView(model: model.pictureServer, keepsChanges: true)
     case .zaps: ZapSettingsView(writer: writer)
     case .display: DisplaySettingsView(preferences: app.preferences)
     case .links: LinksSettingsView(preferences: app.preferences)

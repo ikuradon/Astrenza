@@ -367,5 +367,9 @@ extension SettingsModelTests {
     #expect(model.readingNotice == "Not saved" && model.notices == ["Not saved"])
     await model.save()
     #expect(model.readingNotice == nil && model.notices.isEmpty)
+    model.pictureServer.address = "pictures.example.com"
+    #expect(model.pictureServerNotice == "Not saved" && model.notices == ["Not saved"])
+    model.pictureServer.revert()
+    #expect(model.notices.isEmpty)
   }
 }

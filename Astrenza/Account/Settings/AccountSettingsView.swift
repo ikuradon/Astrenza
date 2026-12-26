@@ -119,7 +119,9 @@ private struct ShownAccountSections: View {
     Section {
       MediaServerLink(model: model.session.mediaServer)
       if writer.canWrite {
-        SettingsLink(.pictureServer, "Upload server", systemImage: "square.and.arrow.up.on.square")
+        SettingsLink(
+          .pictureServer, "Upload server", systemImage: "square.and.arrow.up.on.square",
+          notice: model.pictureServerNotice)
       }
       ZapSettingsLink(writer: writer)
     }

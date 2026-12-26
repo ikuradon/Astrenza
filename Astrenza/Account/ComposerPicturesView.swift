@@ -148,7 +148,7 @@ struct ComposerPictureStatus: View {
       }
       .sheet(isPresented: $pictures.isAskingForServer) {
         NavigationStack {
-          PictureServerView(writer: model.writer) { pictures.isAskingForServer = false }
+          PictureServerView(model: PictureServerModel(writer: model.writer)) { pictures.isAskingForServer = false }
             .toolbar {
               ToolbarItem(placement: .cancellationAction) {
                 Button("Cancel", role: .cancel) { pictures.isAskingForServer = false }

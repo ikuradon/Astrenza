@@ -22,12 +22,13 @@ extension SettingsModel {
 
   var messageRelaysNotice: String? { messageRelays.isEdited ? Self.notSaved : nil }
   var readingNotice: String? { hasChanges ? Self.notSaved : nil }
+  var pictureServerNotice: String? { pictureServer.isEdited ? Self.notSaved : nil }
 
   /// All of them, each once.
   var notices: [String] {
     let all = [
       signingNotice, session.mediaServer.trouble.map { String(localized: $0.line) }, ownRelaysNotice,
-      messageRelaysNotice, readingNotice,
+      messageRelaysNotice, readingNotice, pictureServerNotice,
     ]
     return all.compactMap(\.self).reduce(into: []) { if !$0.contains($1) { $0.append($1) } }
   }

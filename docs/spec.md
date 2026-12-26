@@ -1388,9 +1388,10 @@ what counts for the whole app is under "General": no setting is in both.
   feedback", "Links", "Language", "Storage" and "Data use".
 - **About**: "Advanced" with the relay diagnostics and "Developer mode", and "About Astrenza" with the version, where
   the source is, and the licences of the code by others in the app.
-- **What is chosen counts at once.** Only a change that connects the relays anew or publishes something waits for Save:
-  "Reading and data", "Your relays" and "Message relays". Going back or closing the settings keeps it, and "Not
-  saved" stands on the row that leads there and on the account's row, until it is saved or taken back.
+- **What is chosen counts at once.** Only a change that connects the relays anew or publishes something, and the address
+  of the upload server, wait for Save: "Reading and data", "Your relays", "Message relays" and "Upload server". Going
+  back or closing the settings keeps it, and "Not saved" stands on the row that leads there and on the account's row,
+  until it is saved or taken back.
 - **What is wrong is said where one looks first**: a signer that does not answer, a preview server that fails, no relay
   list, on the account's row and on the row of the page that mends it.
 - Where the app says that something is missing, "Open Settings" opens the page where it is entered. Back leads from

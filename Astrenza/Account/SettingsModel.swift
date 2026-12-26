@@ -24,6 +24,7 @@ final class SettingsModel {
   /// The relays being edited on "Your relays": here, so that a tap on the tab, which leaves that screen, loses nothing.
   @ObservationIgnored let ownRelays: OwnRelaysModel
   @ObservationIgnored let messageRelays: OwnRelaysModel
+  @ObservationIgnored let pictureServer: PictureServerModel
   let privateKey: PrivateKeyModel
   /// Speaks a refusal to VoiceOver: the reason appears above the field, behind the reader's place in the form.
   @ObservationIgnored private let announce: @MainActor (String) -> Void
@@ -36,6 +37,7 @@ final class SettingsModel {
     self.announce = announce
     ownRelays = OwnRelaysModel(writer: session.writer, announce: announce)
     messageRelays = OwnRelaysModel(writer: session.writer, list: .messages, announce: announce)
+    pictureServer = PictureServerModel(writer: session.writer)
     privateKey = PrivateKeyModel(writer: session.writer)
     draft = session.settings
   }
