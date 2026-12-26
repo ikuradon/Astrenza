@@ -10,8 +10,9 @@ import Testing
 /// What a video took is counted by the player's own log (docs/spec.md, "Data use"), which knows only of a load over a
 /// network: here the clip comes from a server on this device.
 extension MediaViewerTests {
-  /// Sends one file a little at a time, so that a video is left while its load runs.
-  private final class Server: Sendable {
+  /// Sends one file a little at a time, so that a video is left while its load runs. Asked for `/moved.mp4` it redirects
+  /// to another host, which is itself under its other name.
+  final class Server: Sendable {
     private static let step = 32_768
     /// The answers still being sent.
     let answers = Mutex(0)
@@ -46,6 +47,12 @@ extension MediaViewerTests {
       defer {
         answers.withLock { $0 -= 1 }
         connection.cancel()
+      }
+      if request.contains(" /moved.mp4 "), let port = listener.port {
+        let address = "http://localhost:\(port)/a.mp4"
+        let head = "HTTP/1.1 302 Found\r\nLocation: \(address)\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+        _ = await send(Data(head.utf8), on: connection)
+        return
       }
       var (first, last) = (0, file.count - 1)
       if let range = request.firstMatch(of: /[Rr]ange: bytes=(\d+)-(\d*)/) {

@@ -79,8 +79,10 @@ device on the local network would have to have a valid certificate for the name.
 media segments; it is the way to go if this is not enough.
 
 The player gets no cookies (the app's shared storage is empty and accepts none), the app's `User-Agent` in place of
-one that names the system's version and language, and may not follow a QuickTime file's references to other files. The
-app writes nothing of a video to the disk; what the system's player buffers is the system's.
+one that names the system's version and language, and may not follow a QuickTime file's references to files on the
+device. It may follow one to another server: AVFoundation counts a redirect to another host as such a reference, and
+most media servers redirect to where they keep the files (of 162 videos in public posts on 2026-12-26, 49 did). The app
+writes nothing of a video to the disk; what the system's player buffers is the system's.
 
 ## Sound
 

@@ -30,8 +30,7 @@ struct VideoParts: Sendable {
         url: url,
         options: [
           AVURLAssetHTTPUserAgentKey: RelayPoolConfiguration(seed: 0).userAgent,
-          // A QuickTime file may name others to play instead of itself.
-          AVURLAssetReferenceRestrictionsKey: AVAssetReferenceRestrictions.forbidAll.rawValue,
+          AVURLAssetReferenceRestrictionsKey: references.rawValue,
         ])
     },
     sound: { use, done in
@@ -49,6 +48,12 @@ struct VideoParts: Sendable {
       }
     },
     loaded: { DataUseMeter.app.of(.videos).count(down: $0) })
+
+  /// A QuickTime file may name others to play instead of itself: none on the device. Not `forbidAll`: its
+  /// `forbidCrossSiteReference` also refuses a server that redirects to another host, as most media servers do.
+  private static let references: AVAssetReferenceRestrictions = [
+    .forbidRemoteReferenceToLocal, .forbidLocalReferenceToRemote, .forbidLocalReferenceToLocal,
+  ]
 
   private static let soundQueue = DispatchQueue(label: "video.sound")
 }
