@@ -31,8 +31,11 @@ public actor SearchFeed {
   private var mutes: MuteRules
   /// What the posts found are folded by; `nil`: nothing.
   private var spam: SpamRules?
-  /// Every stored profile by its person, once read; kept up to date with what the store inserts.
-  private var people: [PublicKey: Known]?
+  /// The stored profiles by their person, as far as they are read; kept up to date with what the store inserts.
+  private var people: [PublicKey: Known] = [:]
+  /// Down to where they are read, and whether that was all. A read ends where the next letter somebody types cancels it, and
+  /// the next one goes on from there: with many profiles none would ever get to its end.
+  private var peopleRead: (below: TimelineCursor?, all: Bool) = (nil, false)
 
   /// Stored events read at once.
   static let step = 500
@@ -68,19 +71,24 @@ public actor SearchFeed {
     }.prefix(Self.peopleLimit).map(\.person)
   }
 
+  /// These, in their order, without those whose profile is not stored.
+  func people(_ people: [PublicKey], follows: Set<PublicKey>) throws -> [SearchPerson] {
+    dispatchPrecondition(condition: .notOnQueue(.main))
+    let known = try known()
+    return people.compactMap { key in
+      known[key].map { SearchPerson(id: key, profile: $0.profile, isFollowed: follows.contains(key)) }
+    }
+  }
+
   private func known() throws -> [PublicKey: Known] {
-    if let people { return people }
-    var read: [PublicKey: Known] = [:]
-    var cursor: TimelineCursor?
-    repeat {
+    while !peopleRead.all {
       try Task.checkCancellation()
       let page = try store.timelinePage(
-        matching: Filter(kinds: [0]), from: cursor, direction: .older, inclusive: false, limit: Self.step)
-      for event in page { Self.learn(event, into: &read) }
-      cursor = page.count == Self.step ? page.last.map { TimelineCursor($0) } : nil
-    } while cursor != nil
-    people = read
-    return read
+        matching: Filter(kinds: [0]), from: peopleRead.below, direction: .older, inclusive: false, limit: Self.step)
+      for event in page { Self.learn(event, into: &people) }
+      peopleRead = (page.last.map { TimelineCursor($0) }, page.count < Self.step)
+    }
+    return people
   }
 
   private static func learn(_ event: Event, into people: inout [PublicKey: Known]) {
@@ -101,10 +109,8 @@ public actor SearchFeed {
 
   /// The profiles among what the store inserted.
   public func learn(_ batch: [Event]) {
-    guard var people else { return }
-    self.people = nil
+    guard peopleRead.all || peopleRead.below != nil else { return }
     for event in batch where event.kind == 0 { Self.learn(event, into: &people) }
-    self.people = people
   }
 
   /// The relays the account's other apps search on, as its newest stored list has them (`SearchRelays`).

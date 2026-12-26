@@ -1,4 +1,5 @@
 import Compose
+import HomeTimeline
 import NostrKit
 import SwiftUI
 import SyncCore
@@ -63,7 +64,14 @@ struct ProfileView: View {
   private func menu(of author: PublicKey, _ writer: AccountWriter) -> some View {
     let isMuted = writer.mutes.isMuted(author)
     let isTimeline = timelines.shows(.home(of: author))
+    // Names are read at the tap: the profile may arrive after the menu was made.
     return Menu("More", systemImage: "ellipsis") {
+      if writer.canWrite {
+        Button("Mention", systemImage: "at") {
+          writer.compose(at: .newPost, mentioning: ComposedPerson(key: author, name: model.shownProfile?.name))
+        }
+        .accessibilityIdentifier("profile.mention")
+      }
       if writer.canWrite, let openConversation {
         Button("Message", systemImage: "envelope") {
           openConversation.handler(Conversation([author], without: writer.account))
@@ -76,7 +84,6 @@ struct ProfileView: View {
       ) { timelines.addAndAnnounce(.home(of: author)) }
       .disabled(isTimeline)
       .accessibilityIdentifier("profile.addTimeline")
-      // The name is read at the tap: the profile may arrive after the menu was made.
       Button(
         isMuted ? "Unmute this person" : "Mute this person", systemImage: isMuted ? "speaker.wave.2" : "speaker.slash"
       ) { writer.mutes.tapped(author, name: model.shownName(of: author)) }
@@ -96,13 +103,16 @@ private struct ProfileTitle: ViewModifier {
 }
 
 extension ProfileTimelineModel {
-  /// The name the header shows. From `rows`, which can be observed as `row(_:)` cannot: the header's row comes a frame
-  /// after its list, and its profile later still.
-  fileprivate func shownName(of author: PublicKey) -> String {
+  /// What the header shows of them. From `rows`, which can be observed as `row(_:)` cannot: the header's row comes a
+  /// frame after its list, and its profile later still.
+  fileprivate var shownProfile: HomeProfile? {
     let row = shown?.rows.first { $0.id == ProfileListState.headerRowID }
-    guard case .profileHeader(let shown) = row?.content, let name = shown.header.profile?.name else {
-      return HomeKeyLabel.short(author)
-    }
-    return NotSentSection.line(name)
+    guard case .profileHeader(let shown) = row?.content else { return nil }
+    return shown.header.profile
+  }
+
+  /// The name the header shows.
+  fileprivate func shownName(of author: PublicKey) -> String {
+    shownProfile?.name.map(NotSentSection.line) ?? HomeKeyLabel.short(author)
   }
 }

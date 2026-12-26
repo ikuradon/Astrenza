@@ -40,7 +40,7 @@ struct TimelineMenu: View {
 }
 
 /// As wide as what is in it, but never wider than this.
-private struct UpToWidth: Layout {
+struct UpToWidth: Layout {
   private let limit: CGFloat
 
   init(_ limit: CGFloat) { self.limit = limit }

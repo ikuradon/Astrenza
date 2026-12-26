@@ -14,7 +14,9 @@ enum WriteProblem: Error, Hashable {
   /// The remote signer gave no signature that counts.
   case signer(SignerFailure)
   case noWriteRelays
-  /// The post is not on this device any more, or the new one could not be stored.
+  /// The post that is answered, quoted, reposted or reacted to is not on this device any more.
+  case postGone
+  /// What was written could not be stored.
   case notStored
   case notReady
   /// Too few of the account's relays said what its newest profile, follow list or relay list is; those that did not
@@ -23,6 +25,13 @@ enum WriteProblem: Error, Hashable {
   /// A picture was not added to the post, or not kept with its draft.
   case picture(PictureProblem)
   case pictureNotKept
+  /// The store did not take what is written: it is there only while the app runs.
+  case draftNotKept
+  /// The new post was not put aside, and stays where it is.
+  case noRoomForDraft
+  /// More were picked than a post takes.
+  case tooManyPictures
+  case cameraDenied
   /// Its file is not on this device any more.
   case pictureGone
   /// No relay said whether the account has a list of picture servers of its own.
@@ -33,6 +42,8 @@ enum WriteProblem: Error, Hashable {
   case notUploaded(PictureUploadProblem, server: String)
   /// The signer allowed the upload so late, twice, that the permission was about to end.
   case permissionLate
+  /// So many posts of a thread are out, and the next one is not.
+  indirect case threadStopped(sent: Int, WriteProblem)
   /// A zap whose sheet was closed meanwhile, also one that was paid.
   case zap(ZapNews)
 
@@ -49,6 +60,7 @@ enum WriteProblem: Error, Hashable {
     switch self {
     case .readOnly: String(localized: "Read-only account")
     case .zap(let news): news.title
+    case .draftNotKept: String(localized: "The draft was not saved")
     default: String(localized: "Nothing was sent")
     }
   }
@@ -66,6 +78,8 @@ enum WriteProblem: Error, Hashable {
           No relay list of this account was found, so there is no relay to send this to. Add one in Settings, under \
           Your relays.
           """)
+    case .postGone:
+      String(localized: "The post it is about is not on this device any more. Nothing was sent.")
     case .notStored: String(localized: "This could not be saved on the device. Nothing was sent.")
     case .notReady: String(localized: "The app is still busy with this account. Try again in a moment.")
     case .newestUnknown(let record, let silent):
@@ -77,6 +91,16 @@ enum WriteProblem: Error, Hashable {
           : String(localized: "Try again later."))
     case .picture(let problem): problem.message
     case .pictureNotKept: String(localized: "There is no room on this device to keep the picture. It was left out.")
+    case .draftNotKept:
+      String(
+        localized: """
+          There is not enough room on this device to save the draft. Make some room, or what you wrote will be lost.
+          """)
+    case .noRoomForDraft: String(localized: "There is not enough room on this device for another draft.")
+    case .tooManyPictures:
+      String(localized: "A post takes up to \(ComposerPictures.limit) pictures. The others were left out.")
+    case .cameraDenied:
+      String(localized: "Astrenza may not use the camera. You can allow it in the Settings app, under Astrenza.")
     case .pictureGone: String(localized: "A picture is not on this device any more. Remove it and add it again.")
     case .pictureServerUnknown:
       String(localized: "Your relays did not say which server your pictures go to. Try again.")
@@ -86,6 +110,12 @@ enum WriteProblem: Error, Hashable {
       Sentences.joined(problem.message(server), String(localized: "Nothing was posted."))
     case .permissionLate:
       String(localized: "Your signer took too long to allow the upload. Nothing was posted. Try again.")
+    case .threadStopped(let sent, let problem):
+      Sentences.joined(
+        String(localized: "\(sent) posts of the thread are out. The rest stays here as a draft."),
+        // Its own sentence says that nothing was sent.
+        problem == .notStored
+          ? String(localized: "The next one could not be saved on the device.") : problem.message)
     case .zap(let news): news.message
     }
   }
@@ -115,7 +145,10 @@ enum WriteProblem: Error, Hashable {
     switch refusal {
     case .empty: String(localized: "There is no text to post.")
     case .containsPrivateKey:
-      String(localized: "The text or a description contains a private key. It was not posted.")
+      String(
+        localized: """
+          The text, the reason for the warning or a description contains a private key. It was not posted.
+          """)
     case .tooLong: String(localized: "The text is too long to post.")
     case .unsupportedKind: String(localized: "This kind of post cannot be answered yet.")
     case .protected: String(localized: "Its author does not allow this post to be reposted.")

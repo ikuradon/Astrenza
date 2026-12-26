@@ -1,41 +1,57 @@
-import CoreTransferable
 import HTTPFetch
-import PhotosUI
 import Pictures
 import SwiftUI
 
 /// The pictures of the post being written, between its text and what it quotes: thumbnails with a button to remove each
-/// and one to say what it shows.
+/// and one to say what it shows. A tap shows one large, and held it can be moved to another place.
 struct ComposerPictureStrip: View {
   let model: ComposerModel
-  @State private var described: DraftPicture?
+  @Binding var described: DraftPicture?
+  let look: (DraftPicture) -> Void
   @Environment(\.dynamicTypeSize) private var dynamicTypeSize
   @Environment(\.verticalSizeClass) private var verticalSizeClass
 
   var body: some View {
     let pictures = model.pictures
-    if !pictures.items.isEmpty || pictures.adding > 0 {
-      HStack(spacing: 8) {
-        ForEach(Array(pictures.items.enumerated()), id: \.element.id) { index, picture in
-          ComposerPictureTile(
-            picture: picture, number: index + 1, thumbnail: pictures.thumbnails[picture.id], height: height,
-            describe: { described = picture }, remove: { pictures.remove(picture) })
-        }
-        if pictures.adding > 0 {
-          ProgressView()
-            .frame(maxWidth: height)
-            .frame(height: height)
-            .background(Color.gray.opacity(0.15), in: .rect(cornerRadius: 10))
-            .accessibilityLabel("Preparing pictures")
-        }
+    let items = pictures.items(of: model.draft.id)
+    // The container stays while the pictures of a post come and go, and the sheet with it.
+    HStack(spacing: 8) {
+      ForEach(items) { picture in tile(picture, among: items) }
+        .reorderable()
+      if pictures.adding > 0 {
+        RoundedRectangle(cornerRadius: 10)
+          .fill(Color.gray.opacity(0.15))
+          .overlay(alignment: .bottomLeading) { LoadingLine(isOnPicture: false) }
+          .frame(maxWidth: height)
+          .frame(height: height)
+          .accessibilityElement()
+          .accessibilityLabel("Preparing pictures")
       }
-      .frame(maxWidth: .infinity, alignment: .leading)
-      .disabled(model.isPosting)
-      .padding(.vertical, 8)
-      .task(id: pictures.items.map(\.id)) { await pictures.loadThumbnails() }
-      .task(id: pictures.items.isEmpty) { await pictures.findServer() }
-      .sheet(item: $described) { PictureDescriptionView(pictures: pictures, picture: $0) }
     }
+    .reorderContainer(for: DraftPicture.self, isEnabled: items.count > 1) { difference in
+      let next: DraftPicture.ID? =
+        switch difference.destination.position {
+        case .before(let id): id
+        case .end: nil
+        }
+      for id in difference.sources { pictures.move(id, before: next) }
+    }
+    .frame(maxWidth: .infinity, alignment: .leading)
+    .disabled(model.isPosting)
+    .padding(.vertical, items.isEmpty && pictures.adding == 0 ? 0 : 8)
+    .task(id: pictures.items.map(\.id)) { await pictures.loadThumbnails() }
+    .task(id: pictures.items.isEmpty) { await pictures.findServer() }
+    .sheet(item: $described) { PictureDescriptionView(pictures: pictures, picture: $0) }
+  }
+
+  private func tile(_ picture: DraftPicture, among items: [DraftPicture]) -> some View {
+    let pictures = model.pictures
+    let index = items.firstIndex { $0.id == picture.id } ?? 0
+    return ComposerPictureTile(
+      picture: picture, number: index + 1, thumbnail: pictures.thumbnails[picture.sha256], height: height,
+      look: { look(picture) }, describe: { described = picture }, remove: { pictures.remove(picture) },
+      moveEarlier: index == 0 ? nil : { pictures.move(picture.id, before: items[index - 1].id) },
+      moveLater: index == items.count - 1 ? nil : { pictures.move(items[index + 1].id, before: picture.id) })
   }
 
   /// Lower where the keyboard leaves little room to write: on a phone held sideways, and with a large text.
@@ -47,132 +63,106 @@ private struct ComposerPictureTile: View {
   let number: Int
   let thumbnail: DecodedImage?
   let height: CGFloat
+  let look: () -> Void
   let describe: () -> Void
   let remove: () -> Void
+  /// What a drag does, for those who cannot make one; nil at that end.
+  let moveEarlier: (() -> Void)?
+  let moveLater: (() -> Void)?
 
   var body: some View {
-    Color.gray.opacity(0.15)
-      .overlay {
-        if let thumbnail { Image(decorative: thumbnail.cgImage, scale: 1).resizable().scaledToFill() }
-      }
-      .frame(maxWidth: width)
-      .frame(height: height)
-      .clipShape(.rect(cornerRadius: 10))
-      .accessibilityElement()
-      .accessibilityLabel(picture.alt.isEmpty ? Text("Picture \(number), not described") : Text(verbatim: picture.alt))
-      .accessibilityIdentifier("composer.picture")
-      .overlay(alignment: .bottomLeading) {
-        Button(action: describe) {
-          Label("ALT", systemImage: picture.alt.isEmpty ? "plus" : "checkmark")
-            .font(.caption.weight(.semibold))
-            .labelIconToTitleSpacing(3)
-            .foregroundStyle(.white)
-            .padding(.horizontal, 7)
-            .padding(.vertical, 3)
-            .background(.black.opacity(0.65), in: .capsule)
-            .padding(5)
-            .frame(minHeight: height / 2, alignment: .bottomLeading)
-            .contentShape(.rect)
+    Button(action: look) {
+      Color.gray.opacity(0.15)
+        .overlay {
+          if let thumbnail { Image(decorative: thumbnail.cgImage, scale: 1).resizable().scaledToFill() }
         }
-        .buttonStyle(.plain)
-        .accessibilityLabel("Describe picture \(number)")
-        .accessibilityIdentifier("composer.picture.describe")
+        .frame(maxWidth: width)
+        .frame(height: height)
+        .clipShape(.rect(cornerRadius: 10))
+        .contentShape(.rect)
+    }
+    .buttonStyle(.plain)
+    .accessibilityActions {
+      if let moveEarlier { Button("Move earlier", action: moveEarlier) }
+      if let moveLater { Button("Move later", action: moveLater) }
+    }
+    .accessibilityLabel(picture.alt.isEmpty ? Text("Picture \(number), not described") : Text(verbatim: picture.alt))
+    .accessibilityIdentifier("composer.picture")
+    .overlay(alignment: .bottomLeading) {
+      Button(action: describe) {
+        Label("ALT", systemImage: picture.alt.isEmpty ? "plus" : "checkmark")
+          .font(.caption.weight(.semibold))
+          .labelIconToTitleSpacing(3)
+          .foregroundStyle(.white)
+          .padding(.horizontal, 7)
+          .padding(.vertical, 3)
+          .background(.black.opacity(0.65), in: .capsule)
+          .padding(5)
+          .frame(minHeight: height / 2, alignment: .bottomLeading)
+          .contentShape(.rect)
       }
-      .overlay(alignment: .topTrailing) {
-        Button(action: remove) {
-          Image(systemName: "xmark")
-            .font(.caption.weight(.bold))
-            .foregroundStyle(.white)
-            .frame(width: 24, height: 24)
-            .background(.black.opacity(0.65), in: .circle)
-            .padding(5)
-            .frame(minWidth: 44, minHeight: height / 2, alignment: .topTrailing)
-            .contentShape(.rect)
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel("Remove picture \(number)")
-        .accessibilityIdentifier("composer.picture.remove")
+      .buttonStyle(.plain)
+      .accessibilityLabel("Describe picture \(number)")
+      .accessibilityIdentifier("composer.picture.describe")
+    }
+    .overlay(alignment: .topTrailing) {
+      Button(action: remove) {
+        Image(systemName: "xmark")
+          .font(.caption.weight(.bold))
+          .foregroundStyle(.white)
+          .frame(width: 24, height: 24)
+          .background(.black.opacity(0.65), in: .circle)
+          .padding(5)
+          .frame(minWidth: 44, minHeight: height / 2, alignment: .topTrailing)
+          .contentShape(.rect)
       }
-      // The picture stays as high, and its buttons with it.
-      .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+      .buttonStyle(.plain)
+      .accessibilityLabel("Remove picture \(number)")
+      .accessibilityIdentifier("composer.picture.remove")
+    }
+    // The picture stays as high, and its buttons with it.
+    .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
   }
 
   /// Its own shape, as far as the two buttons leave room. Four of them side by side get narrower, so that all are seen.
   private var width: CGFloat { height * min(1.6, max(0.8, CGFloat(picture.width) / CGFloat(max(1, picture.height)))) }
 }
 
-/// Under the text: the button that adds pictures, and where they will go.
-struct ComposerPictureBar: View {
+/// Over the tools: where the pictures will go. Without pictures there is nothing to say.
+struct ComposerPictureStatus: View {
   let model: ComposerModel
-  @State private var picked: [PhotosPickerItem] = []
 
   var body: some View {
     @Bindable var pictures = model.pictures
-    HStack(spacing: 8) {
-      picker
-        .labelStyle(.iconOnly)
-        .font(.title3)
-        .frame(minWidth: 44, minHeight: 44)
-        .contentShape(.rect)
-        .disabled(model.isPosting || pictures.adding > 0 || pictures.room == 0)
-        .accessibilityShowsLargeContentViewer()
-        .accessibilityIdentifier("composer.addPictures")
-        .padding(.leading, -10)
-      status
-        .font(.footnote)
-        .foregroundStyle(.secondary)
-      Spacer(minLength: 0)
-    }
-    // As the system's own bars: a larger one would take the room to write.
-    .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
-    .onChange(of: picked) { _, items in
-      guard !items.isEmpty else { return }
-      picked = []
-      Task { await model.addPictures(items.map { item in { await item.prepared() } }) }
-    }
-    // However the question closed: it may have found the account's own list.
-    .onChange(of: pictures.isAskingForServer) { _, isAsking in
-      if !isAsking { Task { await pictures.readServer() } }
-    }
-    .sheet(isPresented: $pictures.isAskingForServer) {
-      NavigationStack {
-        PictureServerView(writer: model.writer) { pictures.isAskingForServer = false }
-          .toolbar {
-            ToolbarItem(placement: .cancellationAction) {
-              Button("Cancel", role: .cancel) { pictures.isAskingForServer = false }
+    // The container stays while what it says comes and goes, and the sheet with it.
+    HStack(spacing: 0) { status }
+      .font(.footnote)
+      .foregroundStyle(.secondary)
+      .frame(maxWidth: .infinity, alignment: .leading)
+      .padding(.bottom, pictures.items.isEmpty ? 0 : 6)
+      // As the system's own bars: a larger one would take the room to write.
+      .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+      // However the question closed: it may have found the account's own list.
+      .onChange(of: pictures.isAskingForServer) { _, isAsking in
+        if !isAsking { Task { await pictures.readServer() } }
+      }
+      .sheet(isPresented: $pictures.isAskingForServer) {
+        NavigationStack {
+          PictureServerView(writer: model.writer) { pictures.isAskingForServer = false }
+            .toolbar {
+              ToolbarItem(placement: .cancellationAction) {
+                Button("Cancel", role: .cancel) { pictures.isAskingForServer = false }
+              }
             }
-          }
-      }
-    }
-  }
-
-  @ViewBuilder private var picker: some View {
-    #if DEBUG
-      if FixturePictures.replacesPicker {
-        Button("Add pictures", systemImage: "photo.on.rectangle") {
-          Task { await model.addPictures([FixturePictures.next()]) }
         }
-      } else {
-        systemPicker
       }
-    #else
-      systemPicker
-    #endif
-  }
-
-  private var systemPicker: some View {
-    // As it is stored: it is drawn again here anyway.
-    PhotosPicker(
-      selection: $picked, maxSelectionCount: max(1, model.pictures.room), selectionBehavior: .ordered,
-      matching: .images, preferredItemEncoding: .current
-    ) { Label("Add pictures", systemImage: "photo.on.rectangle") }
   }
 
   @ViewBuilder private var status: some View {
     let pictures = model.pictures
     if let number = pictures.uploading {
       Text("Uploading picture \(number) of \(pictures.items.count)…").accessibilityIdentifier("composer.uploading")
-    } else if pictures.items.isEmpty {
+    } else if pictures.items.isEmpty || model.sending != nil {
       EmptyView()
     } else if let server = pictures.server?.server {
       Text("Post sends the pictures to \(server.name)")
@@ -208,7 +198,7 @@ private struct PictureDescriptionView: View {
   var body: some View {
     NavigationStack {
       Form {
-        if let thumbnail = pictures.thumbnails[picture.id] {
+        if let thumbnail = pictures.thumbnails[picture.sha256] {
           Section {
             Image(decorative: thumbnail.cgImage, scale: 1).resizable().scaledToFit()
               .frame(maxWidth: .infinity, maxHeight: 200)
@@ -240,24 +230,5 @@ private struct PictureDescriptionView: View {
       if new.count > ComposerPictures.altLimit { text = String(new.prefix(ComposerPictures.altLimit)) }
       pictures.describe(picture, new)
     }
-  }
-}
-
-/// A picture as the system's picker hands it over: a copy in the app's caches, whose content goes no further than this.
-private struct PickedPicture: Transferable {
-  let result: Result<PreparedPicture, PictureProblem>
-
-  static var transferRepresentation: some TransferRepresentation {
-    FileRepresentation(importedContentType: .image) { received in
-      PickedPicture(
-        result: Result { () throws(PictureProblem) in try PreparedPicture(consuming: received.file) })
-    }
-  }
-}
-
-extension PhotosPickerItem {
-  fileprivate func prepared() async -> Result<PreparedPicture, PictureProblem> {
-    let picked = try? await loadTransferable(type: PickedPicture.self)
-    return picked?.result ?? .failure(.unreadable)
   }
 }

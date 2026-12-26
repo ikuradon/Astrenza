@@ -10,7 +10,8 @@ extension AccountTabsModel {
     await placeSaved?.value
     await home.savePositionNow()
     return RetentionPolicy(
-      before: second, accounts: [session.account], keptEvents: drafts.union(heldPosts),
+      before: second, accounts: [session.account],
+      keptEvents: drafts.union(session.writer.drafts.targets).union(heldPosts),
       shownDownTo: home.source?.reachesDownTo, from: from)
   }
 

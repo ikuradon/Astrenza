@@ -16,6 +16,8 @@ public struct DraftPicture: Codable, Hashable, Identifiable, Sendable {
   public var alt = ""
   /// Where it is since it was uploaded: it is not uploaded to this server again.
   public private(set) var upload: Upload?
+  /// Nil in a draft from before there were threads, too.
+  private var postID: String?
 
   public struct Upload: Codable, Hashable, Sendable {
     /// `PictureServer.name`.
@@ -23,9 +25,13 @@ public struct DraftPicture: Codable, Hashable, Identifiable, Sendable {
     public let url: String
   }
 
-  public var id: String { sha256 }
+  /// Which post of the thread it belongs to (`PostDraft.id`).
+  public var post: String { postID ?? "" }
+  /// Two posts of a thread may have the same picture.
+  public var id: String { post + sha256 }
 
-  public init(_ picture: PreparedPicture) {
+  public init(_ picture: PreparedPicture, post: String = "") {
+    postID = post.isEmpty ? nil : post
     (sha256, mediaType, width, height) = (picture.sha256, picture.mediaType, picture.width, picture.height)
     blurhash = picture.blurhash
   }
@@ -65,6 +71,13 @@ public struct DraftPictureFiles: Sendable {
     else { return [] }
     let names = Self.names(in: folder)
     return listed.filter { names.contains($0.sha256) }
+  }
+
+  /// The draft goes on at another place, with its pictures. Nothing was at the new one.
+  public func move(from place: DraftPlace, to new: DraftPlace) throws {
+    let folder = folder(of: place)
+    guard FileManager.default.fileExists(atPath: folder.path(percentEncoded: false)) else { return }
+    try FileManager.default.moveItem(at: folder, to: self.folder(of: new))
   }
 
   /// Deletes the files that are not on the draft's list: a crash can leave one. Only while nothing is being added to it.
@@ -123,6 +136,7 @@ public struct DraftPictureFiles: Sendable {
   private static func name(of place: DraftPlace) -> String {
     switch place {
     case .newPost: "new"
+    case .another(let id): "new-" + id.uuidString
     case .reply(let id): "reply-" + id.hex
     case .quote(let id): "quote-" + id.hex
     }
@@ -130,6 +144,7 @@ public struct DraftPictureFiles: Sendable {
 
   private static func place(_ name: String) -> DraftPlace? {
     if name == "new" { return .newPost }
+    if name.hasPrefix("new-") { return UUID(uuidString: String(name.dropFirst(4))).map(DraftPlace.another) }
     guard let id = EventID(hex: String(name.dropFirst(6))) else { return nil }
     return name.hasPrefix("reply-") ? .reply(to: id) : name.hasPrefix("quote-") ? .quote(of: id) : nil
   }

@@ -82,6 +82,7 @@ final class GatedBackend: AccountBackend {
   }
 
   func drafts(for account: PublicKey) throws -> any ComposerDrafts { MemoryComposerDrafts() }
+  let draftKeepers = DraftKeepers()
   func mutes(for account: PublicKey) throws -> any DeviceMutes { MemoryDeviceMutes() }
   func mentionMarks(for account: PublicKey) throws -> any MentionMarkStore { MemoryMentionMarks() }
   func discardUnconfirmed(_ account: PublicKey) {}

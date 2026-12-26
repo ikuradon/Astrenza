@@ -17,7 +17,8 @@ import UIKit
 /// While there is no picture at all the planet stands for it (docs/spec.md, "While something loads"), over what the list
 /// shows of it meanwhile, or a symbol when it could not be loaded; what is there already shows no sign that it gets
 /// sharper.
-/// Somebody's drawn landscape shows the same way, but is drawn and never loaded.
+/// Somebody's drawn landscape shows the same way, but is drawn and never loaded. A picture of a post that is being
+/// written comes with the viewer's item, and there is nothing more to it.
 final class ViewerPicture: UIView {
   let zoom = PictureZoomView()
   private let media: HomeMedia
@@ -27,6 +28,8 @@ final class ViewerPicture: UIView {
   private let still = UIImageView()
   /// Whose drawn landscape it shows, in place of `media`'s picture.
   private let landscape: PublicKey?
+  /// The picture itself (`MediaViewerItem.drafted`).
+  private let drafted: DecodedImage?
   /// Stands for a picture that is not there: its symbol, or nothing but the planet over it.
   private let empty = UIImageView()
   private let planet = LoadingPlanetView(size: .regular)
@@ -42,8 +45,8 @@ final class ViewerPicture: UIView {
     }
   }
 
-  init(_ media: HomeMedia, route: PictureRoute?, landscape: PublicKey? = nil) {
-    (self.media, self.route, self.landscape) = (media, route, landscape)
+  init(_ media: HomeMedia, route: PictureRoute?, landscape: PublicKey? = nil, drafted: DecodedImage? = nil) {
+    (self.media, self.route, self.landscape, self.drafted) = (media, route, landscape, drafted)
     isMissing = landscape == nil && !Self.mayCome(media.url)
     super.init(frame: .zero)
     still.image = media.blurhash.flatMap(HomeMediaBlur.shared.placeholder).map { UIImage(cgImage: $0) }
@@ -121,6 +124,7 @@ final class ViewerPicture: UIView {
   }
 
   private func showThumbnail() {
+    if let drafted { return show(drafted) }
     if let landscape, let drawn = ImageCache.app.landscape(of: landscape) { return show(drawn) }
     // Of a person's picture the lists have only the small one.
     let uses = [.media, .mediaCell, .avatar] as [ImageUse]

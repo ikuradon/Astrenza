@@ -211,7 +211,7 @@ struct ContentScanner {
   /// letters, marks, digits and `_` of any script, at least one of them neither a digit nor `_`, up to where a
   /// `nostr:` URI begins, or a web URL after a character that is not ASCII.
   private mutating func hashtag(at index: String.Index, after previous: Character?) -> Match? {
-    if let previous, Self.isHashtagCharacter(previous) || "&/#＃".contains(previous) { return nil }
+    guard Hashtag.mayBegin(after: previous) else { return nil }
     let start = text.index(after: index)
     var cursor = start
     var hasLetter = false

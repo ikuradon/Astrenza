@@ -38,6 +38,8 @@ private struct AppScreen: View {
     // Leaving the app cancels it between two steps.
     .task(id: scenePhase) { if scenePhase == .active { await app.storage.cleanUpDaily() } }
     .task(id: scenePhase) { await app.dataUse.follow(isActive: scenePhase == .active) }
+    // Whoever was told to make room does it outside the app, or leaves the app after it.
+    .onChange(of: scenePhase) { app.backend.draftKeepers.retry() }
   }
 }
 
@@ -81,6 +83,7 @@ extension AppModel.Problem {
     switch self {
     case .notOpened: "The account was not opened"
     case .keyNotRemoved: "The account was not removed"
+    case .notDone(.draftNotKept, let account): "A draft from \(account) was not saved"
     case .notDone(_, let account): "Nothing was sent from \(account)"
     }
   }

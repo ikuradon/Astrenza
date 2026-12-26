@@ -130,7 +130,9 @@ final class StorageModel {
     if let tabs = app?.tabs, tabs.session.account == account {
       return await tabs.retentionPolicy(before: second, keeping: drafts, from: from)
     }
-    return RetentionPolicy(before: second, accounts: [account], keptEvents: drafts, from: from)
+    return RetentionPolicy(
+      before: second, accounts: [account], keptEvents: drafts.union(backend.draftKeepers.targets(of: account)),
+      from: from)
   }
 
   // MARK: - Pictures

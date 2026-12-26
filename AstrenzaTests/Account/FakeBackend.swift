@@ -33,6 +33,8 @@ final class FakeBackend: AccountBackend {
   let remoteSigner = FixtureSigner()
   var signerEnvironment: SignerEnvironment { remoteSigner.environment }
   var texts = MemoryComposerDrafts()
+  /// Others: the app was started again.
+  var draftKeepers = DraftKeepers()
   var nip05 = FakeNIP05()
   var saved: [PublicKey: SyncSettings] = [:]
   var failSaving = false

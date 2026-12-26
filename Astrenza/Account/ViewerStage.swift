@@ -166,7 +166,8 @@ final class ViewerStageView: UIView {
       pages[number] = nil
     }
     for number in wanted where pages[number] == nil {
-      let page = ViewerPage(item.media[number], route: route, landscape: item.landscape)
+      let page = ViewerPage(
+        item.media[number], route: route, landscape: item.landscape, drafted: item.drafted?[number])
       if let picture = page.picture { tap.require(toFail: picture.zoom.doubleTap) }
       strip.addSubview(page)
       pages[number] = page
@@ -295,5 +296,14 @@ extension ViewerStageView: UIGestureRecognizerDelegate {
   /// button of a video that cannot be played.
   func gestureRecognizer(_ recognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
     recognizer === drag ? page?.isEnlarged != true : playback?.phase != .failed
+  }
+
+  /// Over the composer the viewer lies in a sheet, and a drag would take that along: by the sheet's own pan, and by the
+  /// picture's, which begins in a sheet although it has nothing to scroll. Both wait. An enlarged picture's does not:
+  /// `drag` gets no touch then.
+  func gestureRecognizer(
+    _ recognizer: UIGestureRecognizer, shouldBeRequiredToFailBy other: UIGestureRecognizer
+  ) -> Bool {
+    recognizer === drag && other is UIPanGestureRecognizer
   }
 }

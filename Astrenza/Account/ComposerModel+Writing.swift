@@ -1,0 +1,79 @@
+import Compose
+import NostrKit
+import SwiftUI
+import TimelineSources
+
+/// Writing at the cursor (docs/spec.md, "The composer"). Nothing but a tap changes the text here: while a word is being
+/// converted from kana, a change by the app would break the keyboard's own.
+extension ComposerModel {
+  /// The name, the hashtag or the emoji being written; nil also while something is selected.
+  var word: WordBeingWritten? {
+    guard let cursor = selected, cursor.isEmpty else { return nil }
+    return WordBeingWritten(in: text, at: cursor.upperBound)
+  }
+
+  /// Nil for more than one selection, and for one that is not of this text any more.
+  private var selected: Range<String.Index>? {
+    guard let selection else { return text.endIndex..<text.endIndex }
+    guard case .selection(let range) = selection.indices, range.upperBound <= text.endIndex else { return nil }
+    return range
+  }
+
+  /// Puts the sign a name or a hashtag begins with where the cursor is, before what is selected.
+  func begin(_ kind: WordBeingWritten.Kind) {
+    ComposerTextEdit.endConversion()
+    let place = selected?.lowerBound ?? text.endIndex
+    let space = WordBeingWritten.needsSpace(for: kind, after: text[..<place].last) ? " " : ""
+    put(space + (kind == .person ? "@" : "#"), in: place..<place)
+  }
+
+  func pick(_ person: SearchPerson) {
+    ComposerTextEdit.endConversion()
+    guard let word, word.kind == .person else { return }
+    let person = ComposedPerson(key: person.id, name: person.profile.name)
+    finish(word, as: "@" + draft.mention(person, shortKey: HomeKeyLabel.short(person.key)))
+  }
+
+  func pick(hashtag: String) {
+    ComposerTextEdit.endConversion()
+    guard let word, word.kind == .hashtag else { return }
+    finish(word, as: "#" + hashtag)
+  }
+
+  /// In place of the `:name` being written.
+  func pick(_ emoji: ReactionEmoji) {
+    ComposerTextEdit.endConversion()
+    guard let word, word.kind == .emoji else { return }
+    put(written(emoji), in: word.range)
+  }
+
+  /// Where the cursor is, in place of what is selected.
+  func insert(_ emoji: ReactionEmoji) {
+    ComposerTextEdit.endConversion()
+    let place = selected ?? text.endIndex..<text.endIndex
+    put(written(emoji), in: place)
+  }
+
+  private func written(_ emoji: ReactionEmoji) -> String {
+    if let custom = emoji.custom { return ":\(draft.shortcode(for: custom)):" }
+    // What a like is, as a text has it.
+    return emoji == .heart ? "\u{2764}\u{FE0F}" : emoji.content
+  }
+
+  /// With a space after it, where the writing goes on.
+  private func finish(_ word: WordBeingWritten, as name: String) {
+    let hasSpace = text[word.range.upperBound...].first == " "
+    let end = hasSpace ? text.index(after: word.range.upperBound) : word.range.upperBound
+    put(name + " ", in: word.range.lowerBound..<end)
+  }
+
+  private func put(_ new: String, in range: Range<String.Index>) {
+    var changed = text
+    changed.replaceSubrange(range, with: new)
+    ComposerTextEdit.replace(range, in: text, with: new)
+    guard text != changed else { return }
+    // Without the keyboard: the cursor goes to the end.
+    text = changed
+    selection = nil
+  }
+}

@@ -124,7 +124,8 @@ and the timelines the user makes, a profile, a hashtag, Mentions, Messages, a po
   its way, at the start of the app, and in a pull. Beside a line of text it is small.
 - **A profile that is not on this device has grey boxes** in the places of what is to come ("Profile").
 - **A picture in a list has a short thin line** at the bottom of its box instead, which grows lighter and darker. It goes
-  when the picture is there or could not be loaded. A picture that waits for a tap has none.
+  when the picture is there or could not be loaded. A picture that waits for a tap has none. In the composer a picture
+  that is being added has the same line.
 - None of it changes the height of anything. With "Reduce Motion" the planet stands still and only its brightness
   changes. VoiceOver says "Loading" where no text beside it does.
 
@@ -522,7 +523,7 @@ The first thing after the first release. An account opened with an npub stays re
 | W4 | **Repost** asks once ("Repost"), then shows as done; a tap on it again offers to take it back. |
 | W5 | **A post of one's own can be deleted**, after a question. It leaves every list at once. |
 | W6 | **What was written shows at once** and is sent in the background, also after a relaunch, until a relay took it. A post no relay took says so, with Try again and Discard. |
-| W7 | **Nothing written is lost.** Closing the composer keeps the text and the pictures as the draft of that place (a new post, a reply to that post, or a quote of it). |
+| W7 | **Nothing written is lost.** Closing the composer keeps the text and the pictures as the draft of that place (a new post, a reply to that post, or a quote of it). Several new posts can be kept ("Drafts"). |
 | W8 | **Quote** is beside Repost. It opens the composer with the quoted post below the text; the post shows it as its quote card. |
 | W9 | **Follow and unfollow** on a person's profile. Nobody else is ever lost from the list: it is read from the relays again before every change, and without their answer nothing is changed. |
 | W10 | **Swipe a post** to the right to reply, to the left to repost, further to the left to open the conversation. **A long press** on a post opens a menu with every action, Copy text and Copy address. **A long press on a button** opens what belongs to that button. |
@@ -544,7 +545,8 @@ The first thing after the first release. An account opened with an npub stays re
 - With another account on the device that can sign, the long presses on reply, repost and the heart begin with "Reply
   from …", "Repost from …" and "React from …" for each such account. The account shown stays the shown one, and its
   buttons say nothing of it. It only adds: what the other account did is taken back on that account. A reply opens the
-  composer of the other account, with its name in the title and its own draft.
+  composer of the other account, with its name in the title and its own draft. The post it answers is stored for that
+  account too, so that its draft can be posted from there.
 - A post of one's own that no relay took says "Not sent" in place of the buttons, and Discard asks first, because the
   text is lost with it.
 - Settings list everything no relay took, reactions, reposts and deletions too, with what the relay said, Try again and
@@ -557,9 +559,10 @@ The first thing after the first release. An account opened with an npub stays re
 - The button that opens the composer is a round one at the bottom right of Home, Mentions, a profile, a hashtag's list
   and the user's timelines, always at the same place, in the glass and the size of the buttons at the top. Messages have
   it too, for a new message. On a read-only account it says what is missing and leads to Settings.
-- A draft is kept when the composer closes, when the app leaves the screen, and at every pause in the writing, so a crash
-  loses little. A post that failed leaves the composer open with its text and the reason. A private key in the text is
-  left out of the draft.
+- A draft is kept when the composer closes, when the app leaves the screen, and at every pause in the writing, so a
+  crash loses little. The app never stands still for it: the text goes to the store behind the screen, the last one
+  always, and the app asks iOS for the time to finish when it is left. A post that failed leaves the composer open with
+  its text and the reason. A private key in the text or in the reason of a warning is left out of the draft.
 - Home goes on behind the composer: one that followed the newest post still does, and shows the new post at once.
 - A reply shows up to five lines of the post it answers, or its content warning, and the name of its author.
 - A quote ends with the quoted post's `nostr:` address on a line of its own, where other apps look for it, and tells its
@@ -574,9 +577,11 @@ The first thing after the first release. An account opened with an npub stays re
 - A swipe that would repost asks, as the button does. A short swipe does nothing, and the sign beside the row shows what
   lifting the finger will do. In lists only, not in a post's detail; on a pushed screen a swipe to the right goes back.
 - "Repost" in the long press's menu does not ask again: the menu was the question.
-- Hashtags and mentions in a text get their tags, a mention tells the person. A text that holds a private key is refused.
-- A text is posted as written, up to 16,384 bytes (about 5,400 Japanese characters) and 500 links, mentions and
-  hashtags; a longer one is refused and stays in the composer.
+- Hashtags and mentions in a text get their tags, a mention tells the person. A text or a warning that holds a private key
+  is refused.
+- A text is posted as written, with the addresses of picked people in place of their names ("The composer"), up to
+  16,384 bytes (about 5,400 Japanese characters) and 500 links, mentions and hashtags; a longer one is refused and stays
+  in the composer.
 - A reply tells the answered post's author, the people its text names and, up to 50 people in all, those the answered
   post named. A post its author marked as protected (NIP-70) cannot be reposted.
 - The heart sends "+", and is filled by a red heart from another app too. A custom emoji is sent with its picture and the
@@ -587,6 +592,103 @@ The first thing after the first release. An account opened with an npub stays re
   a relay Home reads from after asking once, and any other relay never, without a question. The answer is kept, a no as
   well: posts that relay shows only after AUTH are then read from other relays, or their authors are listed in Settings.
   The question is a banner at the bottom of Home, one relay at a time, and waits as long as it takes.
+
+### The composer
+
+- **A row of tools stands on the keyboard**: pictures, an emoji, a content warning, a mention, a hashtag, how many
+  characters there are, and a menu with the rest: a photo from the camera, pictures from Files, the posts of a thread and
+  the drafts. A sign goes in where the cursor is, with a space before it where it needs one.
+- **A content warning covers the post** until its reader wants to see it (NIP-36). Its button opens a line above the text
+  for the reason, which may stay empty. A second tap takes the warning away.
+- **While a name, a hashtag or an emoji is written, what fits it takes the row's place**: people, the followed ones
+  first, the hashtags the account used itself, the last ones first, or after ":" the emoji of that name, the account's own
+  first. A tap puts it in. Right after the sign of a name or a hashtag they are the people the account wrote to last and
+  the hashtags it used last.
+- **All of that comes from this device.** No relay is asked for a word that is being written.
+- **The emoji button opens the sheet the reactions have**, with the same emoji: those used last, common ones, the account's
+  own, and a search. A custom one stands in the text as `:name:` and is posted with its picture (NIP-30).
+- **A picked person stands in the text as "@name"**, and is posted as their address (`nostr:nprofile…`). They are told.
+- **"Mention" in a profile's menu** opens the composer with that person.
+- **The app changes the text only at a tap**, and that can be undone like something typed. While the keyboard converts
+  Japanese, the text is the keyboard's.
+
+**Chosen here:**
+
+- A name that is typed without picking somebody stays plain text, and nobody is told.
+- A picked person counts for as long as their "@name" is in the text, and not where it goes on into a longer word: "@ali"
+  is not in "@alice". Japanese goes on right after a name, as in "@花子さん". When two picked names fit, the longer one
+  counts.
+- In one draft a name stays the person's it was picked for first, also after it was deleted and typed again. Another
+  person of that name gets a piece of their key beside it. Readers never see that: their apps show the name they know.
+  A name loses what it begins with where the "@" could not stand before it, such as an accent without a letter.
+- The text has one colour while it is written. Colouring names would touch it at every key.
+- The number counts characters and says nothing of an end. From about 1,500 bytes before it (500 Japanese characters) it
+  says how many are left, and then how many are too many. The limit is in bytes and holds the addresses of people,
+  pictures and a quoted post too, so that number is about right and not exact.
+- A name in katakana is found by its hiragana, before it is converted. One in kanji is found once it is converted. A name
+  with spaces is found by one of its words.
+- An emoji is looked for from the first letter after ":" among the account's own and from the second among all others, by
+  their English names. A ":" in a word, a time or an address begins none. Nothing is put around an emoji, as one can follow
+  another.
+- A `:name:` that is typed and not picked is a custom emoji when it is one of the account's own. When two picked ones have
+  the same name, the second gets a number: a post has one picture for each name.
+- The account's list of emoji and the sets it names are asked for once while the app runs, when the sheet opens or the
+  first ":name" is written. The relays learn nothing of the word.
+- People come from the profiles on this device, by name and by NIP-05 address, twenty at most. The account's last 500
+  posts say whom it wrote to and which hashtags it used. Their pictures load as in every other list of people.
+- The warning and its reason are kept with the draft. A warning without a reason is not kept when there is neither text
+  nor picture. Emptying the text does not take it off a picture.
+- "Mention" goes on with the draft of a new post when there is one: the person comes at its end. Closing the composer
+  without writing more leaves that draft as it was.
+- At the largest text sizes the row stays as low as it is, so that there is room to write. A long press on a tool shows
+  it large.
+
+### Drafts
+
+- **"Keep this and write another"** in the composer's menu leaves the new post as a draft and begins an empty one.
+- **"Drafts" lists the others**: new posts, replies and quotes, the one written last first, each with the start of its text,
+  whose post it answers or quotes, how many posts and pictures it has, and when it was written. A tap goes on with one.
+- **A draft is deleted** in the list with a swipe or "Edit", and the open one with "Delete draft" in the menu, each after a
+  question.
+
+**Chosen here:**
+
+- The button on Home opens the new post that was written last at its place, as before. Drafts that were put aside stay in
+  the list until they are posted or deleted.
+- Going on with another draft keeps the one that was open. The app never asks whether to keep something: it does.
+- The composer of a reply from another account has no list of drafts: it is there for that one reply.
+- Drafts stay on this device. Other apps and other devices do not see them.
+- **When a draft cannot be saved, as on a full device, the composer says so** at the next pause in the writing, and an alert
+  says it again after it closed, with the account's name when that one is not shown. The text is there as long as the app
+  runs, also while another account is shown. It gets another try with every draft of the account that is saved after it,
+  and whenever the app leaves the screen or comes back to it. "Keep this and write another" and a tap on another draft
+  leave the composer as it is then.
+
+### Threads
+
+- **A post can go on in another one.** The button under the avatar, or "Add a post" in the menu, begins the next. The posts
+  before and after the one being written stand above and below it in one line each, and a tap goes on with that one. The
+  title says which it is ("Post 2 of 3").
+- **They go out one after the other, each as an answer to the one before** (NIP-10). Before the first, the app checks all
+  of them and uploads all pictures, so what can be refused is refused while nothing is out.
+- **When one cannot be sent, the rest stays as the draft**, and the composer says how many are out. Post goes on from
+  there, also after a relaunch. Nothing goes out twice.
+- **Whoever signs with a remote signer reads beforehand how often it is asked**: once for each post and each picture.
+
+**Chosen here:**
+
+- A thread has 25 posts at most. An empty one is left out.
+- Each post has four pictures at most and a content warning of its own; a new one begins with the warning of the one before.
+  A picked name or emoji means the same in all of them.
+- A reply and a quote can go on as threads too: only the first post answers or quotes.
+- The posts are a second apart, so that every app shows them in their order.
+- "Remove this post" asks when there is something in it. Its pictures go with it.
+- Before a post is handed over, the draft notes what it was signed as. When the app ends at that moment, it finds the post
+  in the store at the next opening and takes it out of the draft. A post for which that cannot be saved is not sent.
+- When the last post that went out was deleted meanwhile, the rest begins a thread of its own, or answers or quotes the post
+  the thread did.
+- At the largest text sizes, and on a phone held sideways, the button under the avatar gives way to the text; the menu has
+  it too.
 
 ### How a post went out
 
@@ -629,9 +731,14 @@ The first thing after the first release. An account opened with an npub stays re
 
 ### Pictures in a post
 
-- The composer has a button for pictures, in a new post, a reply and a quote. It opens the system's photo picker, which
-  needs no permission; a post takes up to four. They show as thumbnails under the text, each with a button to remove it
-  and one to describe it for people who cannot see it.
+- The composer's row of tools has a button for pictures, in a new post, a reply and a quote. It opens the system's photo
+  picker, which needs no permission; a post takes up to four. They show as thumbnails under the text, each with a button
+  to remove it and one to describe it for people who cannot see it.
+- **They also come from the camera, from Files and from what was copied**: the first two are in the composer's menu, a
+  copied picture is pasted into the text.
+- **A tap shows a picture large**, as those in a timeline, with nothing over it but its description and the buttons to
+  close and to the other pictures of the post. It fades in and out and is loaded from nowhere. Held, it can be moved to
+  another place: that is the order in the post.
 - **Nothing is uploaded before Post is tapped.** Then the pictures go to a server, their addresses below the text, and
   the post to the relays. The post shows them like any other post with pictures.
 - The post says how large each picture is and brings it blurred (a blurhash, NIP-92), so that other people's apps have
@@ -643,11 +750,16 @@ The first thing after the first release. An account opened with an npub stays re
   suggests none. Settings show it under "Upload server" and change the one named here.
 - When a picture or the post does not go out, the composer stays open with everything in it and says why. Post again
   uploads only what is not on the server yet.
-- The pictures of a draft stay on this device, out of its backups, until the post is out, the draft is emptied or the
-  account is removed.
+- The pictures of a draft stay on this device, out of its backups, until the draft is posted or deleted, or the
+  account is removed. Emptying the text does not take them away.
 
 **Chosen here:**
 
+- Pictures from the camera, from Files and pasted ones are drawn again as all others are. A photo is not put into the
+  Photos app, and a file stays where it is.
+- The camera takes photos, no videos. It is asked for at the first tap; once refused, the app says where to allow it.
+- "Remind me to describe pictures" in Settings, off at first: Post then asks when a picture has no description, and leads to
+  it or posts all the same.
 - The longest side is 2,048 pixels at most and a file 5 MB. It is a JPEG, or a PNG when one can see through it. A moving
   picture (GIF) loses its movement: its first picture is posted. Colours are those of sRGB.
 - Pictures without a text can be posted, also as a quote. The same picture twice is one.
@@ -669,9 +781,10 @@ The first thing after the first release. An account opened with an npub stays re
   long ago is not: when the server dropped it meanwhile, the post shows no picture.
 - At the largest text sizes the post that is answered or quoted is drawn smaller beside pictures, and makes room for the
   reason when a post did not go out.
-- The key signs a permission for each upload: this file, this server, five minutes. It goes to that server only. A remote
-  signer is asked for each of them and then for the post: up to five questions for a post with four pictures. When it
-  took more than half of the five minutes, it is asked for that permission once more.
+- The key signs a permission for each upload: this file, this server, five minutes. It goes to that server only. A
+  remote signer is asked for each of them and then for the post: up to five questions for a post with four pictures.
+  The composer says the number beforehand. When it took more than half of the five minutes, it is asked for that
+  permission once more.
 - A server gets 120 seconds for a picture. Cancel stops an upload, also while the signer is asked to allow it, and leaves
   the composer open; nothing is posted then. An upload does not go on in the background: when the app leaves the screen
   for long, it fails and Post tries again.
@@ -679,7 +792,8 @@ The first thing after the first release. An account opened with an npub stays re
   not used, and nothing is posted.
 - A description has up to 1,500 characters. One that holds a private key is refused like the text, before anything is
   uploaded, and is kept without the key.
-- A picture that is still being prepared when the composer closes is not kept.
+- A picture that is still being prepared when the composer closes is not kept. More than four are not taken, and the app
+  says so.
 - Deleting a post leaves its pictures on the server, and so does removing one from a draft that was uploaded already.
   The app cannot delete them there.
 
@@ -1222,9 +1336,14 @@ page from its own site, and it suggests none.
   loads again.
 - The size of a part is about right, not exact: posts, lists and messages of an account share one file. Room in that
   file that the next posts fill is named when it is a megabyte or more.
-- "Other" counts the small files of an account too: the pictures of drafts, and what is remembered of link pages, picture
-  sizes, addresses and of when each profile was last asked for. The planets and landscapes the app draws itself are in
-  memory only, so they take no room here, and "Delete pictures" does not concern them.
+- "Other" counts the small files of an account too: the pictures of all its drafts, also of those that were put aside, and
+  what is remembered of link pages, picture sizes, addresses and of when each profile was last asked for. The pictures of
+  a draft go when it is posted or deleted, or the account is removed, never with "Delete pictures", a limit or "Free up
+  space". The planets and landscapes the app draws itself are in memory only, so they take no room here, and "Delete
+  pictures" does not concern them.
+- What a draft answers or quotes stays also when the draft could not be saved, as long as the app has its text.
+- The people, hashtags and emoji the composer suggests are looked up in what is stored anyway, so they take no room but
+  that of their pictures.
 - A post's age counts from when it was written, not from when it was loaded: an old post somebody opened goes with the
   next clean-up, and is asked for again when it is opened again.
 - "How old" is told by the clock, but never by more than the newest post stored on this device allows: a clock set
@@ -1256,6 +1375,8 @@ page from its own site, and it suggests none.
 - What a relay sends and gets is counted by the size of its messages. iOS does not say what a relay's connection really
   took, and some relays compress on the way, so the real use can be less. The page says that sizes are about right.
   Pictures, link pages and the preview server are counted as the system measured them, videos as the player says.
+- The pictures of a post count with the pictures as they are uploaded, whatever the server. The composer's suggestions
+  cost only the pictures of the people and emoji in them, and the account's lists of emoji, once while the app runs.
 - The page opens with "This month". "Preview server" and "NIP-05 and lightning addresses" have a row once there is
   something to say.
 - New is what the account's store did not have. An event that comes for two accounts of this device is new for both. A

@@ -4,6 +4,7 @@ import NostrKit
 import RelayCore
 import RelayPool
 import Store
+import StoreCore
 import SwiftUI
 import Sync
 import TimelineSources
@@ -119,12 +120,13 @@ extension AppModel: OtherAccounts {
 
   func carryOut(_ tap: OtherAccountTap, as account: PublicKey, for shown: AccountWriter) {
     Task {
-      guard let lent = await shown.lend(tap.post) else { return shown.tell(.notStored) }
+      guard let lent = await shown.lend(tap.post) else { return shown.tell(.postGone) }
       await change { [self] in
         guard let guest = await guest(account) else { return }
         guest.writer.lent[tap.post] = lent
         if case .reply(let post) = tap, guest.writer.canWrite {
           guest.begin()
+          await guest.writer.keep(lent.event)
           guestReply = GuestReply(guest: guest, place: .reply(to: post))
         } else {
           // The next change of accounts does not wait for a signer.
@@ -144,11 +146,17 @@ extension AppModel: OtherAccounts {
     if writer.untold == nil { UINotificationFeedbackGenerator().notificationOccurred(.success) }
   }
 
-  /// The composer closed: what it wrote is sent, and what it did not is the account's draft.
-  func guestReplyClosed() {
-    let reply = guestReply
+  /// The composer is on its way out.
+  func guestReplyCloses() {
+    if let guestReply { repliedGuests.append(guestReply.guest) }
     guestReply = nil
-    reply?.guest.end()
+  }
+
+  /// It is gone: what it wrote is sent, and what it did not is the account's draft. Not before: it keeps the last of the
+  /// draft as it goes, and an alert that this failed needs the screen for itself.
+  func guestReplyClosed() {
+    for guest in repliedGuests { guest.end() }
+    repliedGuests = []
   }
 
   /// The one that is there already, or a new one; nil when the account cannot be opened, or is the one shown.
@@ -185,6 +193,16 @@ extension AccountWriter {
     return LentPost(event: event, post: post, hint: await relayHint(for: event.pubkey))
   }
 
+  /// Stores a post of the account shown for this one too: what answers it may stay a draft, and be opened long after.
+  fileprivate func keep(_ event: Event) async {
+    guard let store = try? backend.timelineStore(for: account) else { return }
+    await Task.detached {
+      guard let verified = VerifiedEvent(verifying: event) else { return }
+      var store = store
+      _ = try? store.insert([verified], from: nil)
+    }.value
+  }
+
   /// A relay the author's posts are found on, for a tag that names one.
   func relayHint(for author: PublicKey) async -> RelayURL? {
     if let hint = await sync?.relayHint(for: author) { return hint }
@@ -195,7 +213,10 @@ extension AccountWriter {
 extension View {
   /// The composer of a reply from another account, over the tabs.
   func presentsGuestReply(of app: AppModel) -> some View {
-    sheet(item: Binding(get: { app.guestReply }, set: { if $0 == nil { app.guestReplyClosed() } })) { reply in
+    sheet(
+      item: Binding(get: { app.guestReply }, set: { if $0 == nil { app.guestReplyCloses() } }),
+      onDismiss: app.guestReplyClosed
+    ) { reply in
       ComposerView(writer: reply.guest.writer, place: reply.place, isGuest: true)
     }
   }

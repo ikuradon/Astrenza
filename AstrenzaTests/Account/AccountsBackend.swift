@@ -44,6 +44,7 @@ actor ListedSync: AccountSync {
   }
 
   func publish(_ event: NostrKit.Event) async { await backend.publishes(event) }
+  func writeRelays() -> [RelayURL] { [FakeSync.pageRelay] }
 
   func cleanUp(_ policy: @escaping @Sendable () async -> RetentionPolicy?) async -> RetentionReport? {
     guard let policy = await policy() else { return nil }
@@ -177,9 +178,14 @@ final class AccountsBackend: AccountBackend {
   func resolve(_ entry: String) async throws(AccountEntry.Failure) -> PublicKey { try await base.resolve(entry) }
   func settings(for account: PublicKey) -> SyncSettings { base.settings(for: account) }
   func save(_ settings: SyncSettings, for account: PublicKey) throws { try base.save(settings, for: account) }
-  func timelineStore(for account: PublicKey) throws -> any EventStore & Sendable { base.timelineStore }
+  /// The posts of accounts that do not have those of the others.
+  var timelineStores: [PublicKey: any EventStore & Sendable] = [:]
+  func timelineStore(for account: PublicKey) throws -> any EventStore & Sendable {
+    timelineStores[account] ?? base.timelineStore
+  }
   func discardUnconfirmed(_ account: PublicKey) { base.discardUnconfirmed(account) }
   func drafts(for account: PublicKey) throws -> any ComposerDrafts { try base.drafts(for: account) }
+  var draftKeepers: DraftKeepers { base.draftKeepers }
   func mutes(for account: PublicKey) throws -> any DeviceMutes { try base.mutes(for: account) }
   func timelines(for account: PublicKey) throws -> any UserTimelineStore { base.userTimelines }
   func mentionMarks(for account: PublicKey) throws -> any MentionMarkStore { try base.mentionMarks(for: account) }

@@ -6,11 +6,11 @@ final class OpenTaps {
   private(set) var isClosed = false
   private var waiting: [CheckedContinuation<Void, Never>] = []
 
-  func carryOut(_ tap: () async throws(WriteProblem) -> Void) async throws(WriteProblem) {
+  func carryOut<Value>(_ tap: () async throws(WriteProblem) -> Value) async throws(WriteProblem) -> Value {
     guard !isClosed else { throw .notReady }
     underWay += 1
     defer { ended() }
-    try await tap()
+    return try await tap()
   }
 
   /// Work a tap under way sets off, which goes on after it as a part of it.

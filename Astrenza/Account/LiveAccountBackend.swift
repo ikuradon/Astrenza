@@ -41,6 +41,7 @@ final class LiveAccountBackend: AccountBackend {
   let signerEnvironment = SignerEnvironment.live(meter: .app)
   let zaps: ZapParts
   let mediaServers: MediaServerParts
+  let draftKeepers = DraftKeepers()
 
   /// `environment`: the sockets and the clocks of the syncs.
   init(

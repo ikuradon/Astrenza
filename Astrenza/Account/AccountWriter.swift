@@ -1,5 +1,4 @@
 import Compose
-import ContentParser
 import Foundation
 import NostrCrypto
 import NostrKit
@@ -77,6 +76,10 @@ final class AccountWriter {
   @ObservationIgnored var keyGoes: (@MainActor () async -> Void)?
   /// What `finishTaps` waits for.
   @ObservationIgnored let taps = OpenTaps()
+  /// What was written and not posted.
+  @ObservationIgnored let drafts: DraftKeeper
+  /// Whether some of it was written here.
+  @ObservationIgnored var hasSavedDrafts = false
   /// The time of the last event written.
   @ObservationIgnored private var lastWritten: Int64 = 0
   /// The device's other accounts, for a tap from one of them; nil for such an account itself.
@@ -94,6 +97,8 @@ final class AccountWriter {
     self.activity = activity
     self.backend = backend
     self.now = now
+    // Now, not when it is first needed: the account may be removed by then.
+    drafts = backend.draftKeepers.keeper(of: account) { [weak backend] in try? backend?.drafts(for: account) }
     let remote = RemoteSignerModel(account: account, backend: backend)
     self.remote = remote
     wallet = WalletModel(account: account, backend: backend)
@@ -119,54 +124,6 @@ final class AccountWriter {
     let shown = outbox.filter { $0.value.status == .failed && $0.value.kind != GiftWrap.kind && !$0.value.isBroadcast }
     if shown != unsent { unsent = shown }
     deliveries.follow(outbox, delivered)
-  }
-
-  // MARK: - Texts
-
-  /// Opens the composer, or says why the account cannot write.
-  func compose(at place: DraftPlace) {
-    guard canWrite else {
-      problem = .readOnly
-      return
-    }
-    composing = ComposerRequest(place: place)
-  }
-
-  func post(_ text: String, pictures: [UploadedPicture] = []) async throws(WriteProblem) {
-    try await taps.carryOut { () async throws(WriteProblem) in
-      try await publish { createdAt throws(ComposeRefusal) in
-        try .note(text, pictures: pictures, createdAt: createdAt)
-      }
-    }
-  }
-
-  func reply(_ text: String, pictures: [UploadedPicture] = [], to post: EventID) async throws(WriteProblem) {
-    try await taps.carryOut { () async throws(WriteProblem) in
-      let parent = try await stored(post)
-      let hint = await relayHint(for: parent.pubkey)
-      try await publish { [account] createdAt throws(ComposeRefusal) in
-        try .reply(text, pictures: pictures, to: parent, seenOn: hint, by: account, createdAt: createdAt)
-      }
-    }
-  }
-
-  func quote(_ text: String, pictures: [UploadedPicture] = [], of post: EventID) async throws(WriteProblem) {
-    try await taps.carryOut { () async throws(WriteProblem) in
-      let quoted = try await stored(post)
-      let hint = await relayHint(for: quoted.pubkey)
-      try await publish { [account] createdAt throws(ComposeRefusal) in
-        try .quote(text, pictures: pictures, of: quoted, seenOn: hint, by: account, createdAt: createdAt)
-      }
-    }
-  }
-
-  func draft(at place: DraftPlace) -> String {
-    (try? backend.drafts(for: account).draft(at: place, account: account)) ?? ""
-  }
-
-  /// An empty text removes the draft. Private keys are left out of it: they never go into the store.
-  func saveDraft(_ text: String, at place: DraftPlace) {
-    try? backend.drafts(for: account).saveDraft(DraftTags.withoutPrivateKeys(text), at: place, account: account)
   }
 
   // MARK: - Taps on a post
@@ -257,8 +214,11 @@ final class AccountWriter {
     laterProblem = nil
   }
 
-  /// What was not told yet: the account was left meanwhile, and its screens are gone.
-  var untold: WriteProblem? { problem ?? laterProblem }
+  /// What was not told yet: the account was left meanwhile, and its screens are gone. That a draft is only in the app's
+  /// memory is said again with every writer that saved one.
+  var untold: WriteProblem? {
+    problem ?? laterProblem ?? (hasSavedDrafts && drafts.isRefused() ? .draftNotKept : nil)
+  }
 
   func tell(_ new: WriteProblem) {
     let isSheetOpen =
@@ -291,9 +251,10 @@ final class AccountWriter {
   }
 
   /// The account is left: returns once every tap being carried out, a follow being changed and a post being published
-  /// are stored or were told. None begins any more. It waits for no relay but those a change of the follow list, the
-  /// profile or the relay list asks for the newest one, as long as `Sync.newest` does: seconds. A remote signer has
-  /// `limit` for what is left: then its connection closes, and what it has not signed ends and is told.
+  /// are stored or were told, and the last draft is written. None begins any more. It waits for no relay but those a
+  /// change of the follow list, the profile or the relay list asks for the newest one, as long as `Sync.newest` does:
+  /// seconds. A remote signer has `limit` for what is left: then its connection closes, and what it has not signed ends
+  /// and is told.
   func finishTaps(limit: Duration = .seconds(30)) async {
     let waiting = Task { [remote] in
       try? await Task.sleep(for: limit)
@@ -302,6 +263,7 @@ final class AccountWriter {
     await taps.close()
     waiting.cancel()
     await remote.close()
+    await drafts.written()
   }
 
   private func takeBack(_ ids: [EventID]) async throws(WriteProblem) {
@@ -315,7 +277,7 @@ final class AccountWriter {
 
   func stored(_ id: EventID) async throws(WriteProblem) -> Event {
     if let lent = lent[id] { return lent.event }
-    guard let event = await read({ try $0.event(id: id) }) else { throw .notStored }
+    guard let event = await read({ try $0.event(id: id) }) else { throw .postGone }
     return event
   }
 
@@ -327,8 +289,12 @@ final class AccountWriter {
     return await Task.detached { try? body(store) }.value
   }
 
-  /// Signs what `compose` builds and hands it to the sync; nil: there is nothing to write.
-  func publish(_ compose: (Int64) throws(ComposeRefusal) -> EventDraft?) async throws(WriteProblem) {
+  /// Signs what `compose` builds and hands it to the sync; nil: there is nothing to write. `willSend` hears what it was
+  /// signed as before anything has it, and may still stop it.
+  @discardableResult func publish(
+    willSend: (EventID) async throws(WriteProblem) -> Void = { _ in },
+    _ compose: (Int64) throws(ComposeRefusal) -> EventDraft?
+  ) async throws(WriteProblem) -> Event? {
     guard signer != nil else { throw .readOnly }
     guard let sync else { throw .notReady }
     let built: EventDraft?
@@ -336,8 +302,9 @@ final class AccountWriter {
     // is deleted already.
     lastWritten = max(now(), lastWritten + 1)
     do { built = try compose(lastWritten) } catch { throw .refused(error) }
-    guard let draft = built else { return }
+    guard let draft = built else { return nil }
     let event = try await signed(draft)
+    try await willSend(event.id)
     do {
       try await sync.publish(event)
     } catch PublishError.noWriteRelays {
@@ -349,6 +316,7 @@ final class AccountWriter {
     }
     // Before the store's own word of it arrives, so the button the user tapped changes at once.
     activity.apply([event])
+    return event
   }
 }
 
@@ -384,12 +352,6 @@ private struct PostTap: Hashable {
 struct NotSent: Identifiable, Hashable {
   let id: EventID
   let item: OutboxItem
-}
-
-/// What the composer writes: a new post, a reply to one, or a quote of one.
-struct ComposerRequest: Identifiable, Hashable {
-  let place: DraftPlace
-  var id: DraftPlace { place }
 }
 
 extension EnvironmentValues {

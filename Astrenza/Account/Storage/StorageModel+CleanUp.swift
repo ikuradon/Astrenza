@@ -169,7 +169,9 @@ extension StorageModel {
       guard app.tabs?.session.account != account, app.closing[account] == nil, backend.accounts.contains(account)
       else { return }
       report = await storage.evict(
-        RetentionPolicy(before: second, accounts: [account], keptEvents: drafts, from: from))
+        RetentionPolicy(
+          before: second, accounts: [account], keptEvents: drafts.union(backend.draftKeepers.targets(of: account)),
+          from: from))
     }
     return report
   }

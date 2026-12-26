@@ -1,4 +1,5 @@
 import AVFoundation
+import HTTPFetch
 import HomeTimeline
 import NostrKit
 import ResolverCore
@@ -17,9 +18,9 @@ final class ViewerPage: UIView {
   private var room = UIEdgeInsets.zero
   private let card = UIView()
 
-  init(_ media: HomeMedia, route: PictureRoute?, landscape: PublicKey? = nil) {
+  init(_ media: HomeMedia, route: PictureRoute?, landscape: PublicKey? = nil, drafted: DecodedImage? = nil) {
     self.media = media
-    picture = media.isVideo ? nil : ViewerPicture(media, route: route, landscape: landscape)
+    picture = media.isVideo ? nil : ViewerPicture(media, route: route, landscape: landscape, drafted: drafted)
     super.init(frame: .zero)
     card.backgroundColor = .black
     card.layer.cornerCurve = .continuous

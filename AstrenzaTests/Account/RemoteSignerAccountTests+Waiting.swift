@@ -16,7 +16,7 @@ extension RemoteSignerAccountTests {
     let server = backend.pictures.server
     backend.pictures.savePictureServer("pictures.example.com", of: Self.account)
     let model = ComposerModel(writer: writer, place: .newPost)
-    model.open()
+    await model.open()
     await model.addPictures(ComposerPicturesTests.picks(1))
     signer.answers { _ in .nothing }
     let posting = Task { await model.post() }

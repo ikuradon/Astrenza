@@ -1,4 +1,5 @@
 import AccountKeys
+import Compose
 import DirectMessages
 import NostrCrypto
 import NostrKit
@@ -234,6 +235,8 @@ protocol AccountBackend: AnyObject {
   var mediaServers: MediaServerParts { get }
   /// The texts written and not posted (docs/spec.md, W7).
   func drafts(for account: PublicKey) throws -> any ComposerDrafts
+  /// What reads and writes them, and keeps those a store did not take.
+  var draftKeepers: DraftKeepers { get }
   /// The mutes made on this device (docs/spec.md, "Mutes").
   func mutes(for account: PublicKey) throws -> any DeviceMutes
   /// The pictures of the account's posts until they are posted, and where they go (docs/spec.md, "Pictures in a post").
@@ -281,8 +284,10 @@ struct AccountListEntry: Identifiable, Hashable, Sendable {
 
 /// Where a text that was not posted stays, one per place and account.
 protocol ComposerDrafts: Sendable {
-  func saveDraft(_ text: String, at place: DraftPlace, account: PublicKey) throws
-  func draft(at place: DraftPlace, account: PublicKey) throws -> String?
+  func saveDraft(_ draft: ThreadDraft, at place: DraftPlace, account: PublicKey) throws
+  func draft(at place: DraftPlace, account: PublicKey) throws -> ThreadDraft?
+  /// All of them, the last written first.
+  func drafts(account: PublicKey) throws -> [KeptDraft]
   func removeDraft(at place: DraftPlace, account: PublicKey) throws
 }
 

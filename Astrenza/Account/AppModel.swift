@@ -49,6 +49,8 @@ final class AppModel {
   /// The accounts not shown that write just now, and the composer that is open for one of them (`OtherAccounts`).
   @ObservationIgnored var guests: [PublicKey: GuestAccount] = [:]
   var guestReply: GuestReply?
+  /// Whose composers are closing.
+  @ObservationIgnored var repliedGuests: [GuestAccount] = []
 
   init(backend: any AccountBackend) {
     self.backend = backend
@@ -292,6 +294,7 @@ final class AppModel {
   private func takeOff(_ account: PublicKey) -> Bool {
     do {
       try backend.removeAccount(account)
+      backend.draftKeepers.forget(account)
       return true
     } catch {
       problem = .keyNotRemoved

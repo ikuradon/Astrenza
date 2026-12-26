@@ -43,6 +43,8 @@ import TimelineSources
   /// In `account-reactions` and `account-writer-reactions` people reacted to a post (`FixtureReactions`).
   /// In `account-writer-rows` another one that signs is beside it, and the newest posts are of every sort
   /// (`FixtureTimeline.rows`).
+  /// In `account-writer-composer` the composer has people, hashtags and emoji to suggest (`FixtureTimeline.composing`), and
+  /// in `account-writer-full` there is no room on the device for a draft; that has the other one that signs too.
   /// In `account-pictures` its newest posts have pictures that never load, in `account-pictures-mobile` on mobile data.
   /// `FixtureMediaMode` lists the ones with a preview server; in the others there is none to reach.
   /// In `account-videos` they have videos (`FixtureVideos`), in `account-videos-mobile` on mobile data and with the
@@ -75,6 +77,7 @@ import TimelineSources
     var signerEnvironment: SignerEnvironment { signer.environment }
     var signerApp: SignerApp { SignerApp(canOpen: { _ in true }, open: { [signer] in signer.scan($0) }) }
     private let texts = MemoryComposerDrafts()
+    let draftKeepers = DraftKeepers()
     private let muted = MemoryDeviceMutes()
     private let userTimelines = MemoryUserTimelines()
     private let marks = MemoryMentionMarks()
@@ -166,11 +169,17 @@ import TimelineSources
         try? backend.keys.save(FixtureData.writerKey, for: FixtureData.writerKey.publicKey)
         backend.accounts.append(FixtureData.writerKey.publicKey)
       }
-      if mode == "account-writer-rows" {
+      if ["account-writer-rows", "account-writer-full"].contains(mode) {
         let second = FixtureSigner.own.publicKey
         try? backend.keys.save(FixtureSigner.own, for: second)
         backend.accounts.append(second)
         backend.store(for: second).add(FixtureTimeline.secondWriter)
+      }
+      backend.texts.setRoom(mode == "account-writer-full" ? 0 : .max)
+      if mode == "account-writer-composer" {
+        let writer = FixtureData.writerKey.publicKey
+        backend.store(for: writer).add(FixtureTimeline.composing + FixtureTimeline.emoji(of: writer))
+        FixtureTimeline.keepEmojiPictures()
       }
       if mode.hasPrefix("account-pictures") {
         backend.store(for: FixtureData.account).add(FixtureTimeline.waitingPictures)
@@ -218,20 +227,6 @@ import TimelineSources
       var settings = MediaServerSettings()
       settings.server = FixtureMediaServer.address
       try? save(settings, for: account)
-    }
-
-    /// The positions file `-AstrenzaFixturePositions` names: `fresh` removes the one of the launch before.
-    private static func positionFile(_ arguments: [String]) -> URL? {
-      guard let index = arguments.firstIndex(of: positionsArgument), arguments.indices.contains(index + 1),
-        let caches = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first
-      else { return nil }
-      let file = caches.appending(path: "fixture-positions.sqlite", directoryHint: .notDirectory)
-      if arguments[index + 1] == "fresh" {
-        for suffix in ["", "-wal", "-shm"] {
-          try? FileManager.default.removeItem(at: URL(filePath: file.path(percentEncoded: false) + suffix))
-        }
-      }
-      return file
     }
 
     func entry(for account: PublicKey) async -> AccountListEntry {
@@ -340,6 +335,22 @@ import TimelineSources
       let path = NetworkPathStatus(
         available: true, interfaces: [isOnMobileData ? "cellular" : "wifi"], isExpensive: isOnMobileData)
       return AsyncStream { $0.yield(path) }
+    }
+  }
+
+  extension FixtureAccountBackend {
+    /// The positions file `-AstrenzaFixturePositions` names: `fresh` removes the one of the launch before.
+    private static func positionFile(_ arguments: [String]) -> URL? {
+      guard let index = arguments.firstIndex(of: positionsArgument), arguments.indices.contains(index + 1),
+        let caches = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first
+      else { return nil }
+      let file = caches.appending(path: "fixture-positions.sqlite", directoryHint: .notDirectory)
+      if arguments[index + 1] == "fresh" {
+        for suffix in ["", "-wal", "-shm"] {
+          try? FileManager.default.removeItem(at: URL(filePath: file.path(percentEncoded: false) + suffix))
+        }
+      }
+      return file
     }
   }
 #endif

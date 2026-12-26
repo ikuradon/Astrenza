@@ -200,3 +200,8 @@ struct AccountWriterTests {
     func decrypt(_ payload: String, from person: PublicKey) async throws -> String { throw AccountKeyError.noKey }
   }
 }
+
+extension AccountWriter {
+  /// A post of a text alone.
+  func post(_ text: String) async throws(WriteProblem) { try await send(FinishedPost(text: text), as: .alone) }
+}

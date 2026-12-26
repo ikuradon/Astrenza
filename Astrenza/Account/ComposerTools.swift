@@ -1,0 +1,245 @@
+import Compose
+import NostrKit
+import Resolvers
+import Store
+import SwiftUI
+import TimelineSources
+
+/// The row on the keyboard (docs/spec.md, "The composer"): what can be put into the post, how long it is, and everything
+/// else in a menu. While a name, a hashtag or an emoji is written, those found for it take its place, as high as it is.
+struct ComposerToolBar: View {
+  let model: ComposerModel
+  let focus: FocusState<ComposerField?>.Binding
+  /// Goes on with another draft; nil: the composer is there for one reply.
+  let openDraft: ((DraftPlace) -> Void)?
+  /// Where pictures are being picked.
+  @State private var picking: ComposerPictureSource?
+  @State private var isChoosingEmoji = false
+  /// The one chosen in the sheet, which has the keyboard until it has closed.
+  @State private var chosen: ReactionEmoji?
+  /// A change of the text that waits for the text to get the keyboard.
+  @State private var waiting: (() -> Void)?
+
+  static let height: CGFloat = 48
+
+  var body: some View {
+    let question = ComposerSuggestions.Question(focus.wrappedValue == .warning ? nil : model.word)
+    Group {
+      if let found = model.suggestions.found(for: question) {
+        ComposerSuggestionStrip(model: model, found: found, write: write)
+      } else {
+        tools
+      }
+    }
+    .frame(maxWidth: .infinity, alignment: .leading)
+    .frame(height: Self.height)
+    .overlay(alignment: .top) { Divider() }
+    .disabled(!model.isOpen || model.isPosting)
+    .task(id: question) { await model.suggestions.look(for: question) }
+    .onChange(of: focus.wrappedValue) { _, field in
+      if field == .text { waiting?() }
+      waiting = nil
+    }
+    .picksPictures(for: model, from: $picking)
+    .sheet(isPresented: $isChoosingEmoji, onDismiss: writeChosen) {
+      EmojiPicker(emoji: model.writer.emoji, activity: model.writer.activity, post: nil) { emoji in
+        chosen = emoji
+        isChoosingEmoji = false
+      }
+    }
+  }
+
+  private var tools: some View {
+    HStack(spacing: 0) {
+      tool("Add pictures", symbol: "photo.on.rectangle") { pick(.photos) }
+        .disabled(!canAddPictures)
+        .accessibilityIdentifier("composer.addPictures")
+      tool("Emoji", symbol: "face.smiling") { isChoosingEmoji = true }
+        .accessibilityIdentifier("composer.emoji")
+      tool("Content warning", symbol: warningSymbol, action: toggleWarning)
+        .accessibilityAddTraits(model.isCovered ? .isSelected : [])
+        .accessibilityIdentifier("composer.warning")
+      tool("Mention", symbol: "at") { write { model.begin(.person) } }
+        .accessibilityIdentifier("composer.mention")
+      tool("Hashtag", symbol: "number") { write { model.begin(.hashtag) } }
+        .accessibilityIdentifier("composer.hashtag")
+      Spacer(minLength: 4)
+      ComposerLength(length: model.length)
+      ComposerMenu(model: model, canAddPictures: canAddPictures, pick: pick, openDraft: openDraft)
+    }
+    .padding(.horizontal, 6)
+    // As the system's own bars: a larger one would take the room to write.
+    .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+  }
+
+  private func tool(_ title: LocalizedStringKey, symbol: String, action: @escaping () -> Void) -> some View {
+    Button(action: action) { ComposerToolLabel(title: title, symbol: symbol) }
+      .accessibilityShowsLargeContentViewer()
+  }
+
+  private var canAddPictures: Bool { model.pictures.adding == 0 && model.pictures.room(in: model.draft.id) > 0 }
+
+  private func pick(_ source: ComposerPictureSource) {
+    #if DEBUG
+      guard !FixturePictures.replacesPicker else {
+        Task { await model.addPictures([FixturePictures.next()]) }
+        return
+      }
+    #endif
+    picking = source
+  }
+
+  private func writeChosen() {
+    guard let emoji = chosen else { return }
+    chosen = nil
+    write { model.insert(emoji) }
+  }
+
+  private var warningSymbol: String { model.isCovered ? "eye.slash.fill" : "eye.slash" }
+
+  /// The line for the reason takes the keyboard once it is there, and gives it back before it goes: without a field to
+  /// write in the keyboard would leave.
+  private func toggleWarning() {
+    if model.isCovered {
+      focus.wrappedValue = .text
+      model.isCovered = false
+    } else {
+      model.isCovered = true
+      Task { focus.wrappedValue = .warning }
+    }
+  }
+
+  /// The text changes at its cursor only while it has the keyboard.
+  private func write(_ change: @escaping () -> Void) {
+    guard focus.wrappedValue != .text else { return change() }
+    waiting = change
+    focus.wrappedValue = .text
+  }
+}
+
+/// How a tool stands in the row.
+struct ComposerToolLabel: View {
+  let title: LocalizedStringKey
+  let symbol: String
+
+  var body: some View {
+    Label(title, systemImage: symbol)
+      .labelStyle(.iconOnly)
+      .font(.title3)
+      .frame(minWidth: 44, minHeight: 44)
+      .contentShape(.rect)
+  }
+}
+
+/// How many characters there are, quietly; near the end of what fits, how many are left.
+private struct ComposerLength: View {
+  let length: PostDraft.Length
+
+  var body: some View {
+    Group {
+      switch length {
+      case .written(0): EmptyView()
+      case .written(let count):
+        Text(count, format: .number)
+          .foregroundStyle(.secondary)
+          .accessibilityLabel("\(count) characters")
+      case .left(let count): Text("\(count) left")
+      case .over(let count): Text("\(count) too many").foregroundStyle(.red)
+      }
+    }
+    .font(.footnote.monospacedDigit())
+    .lineLimit(1)
+    .accessibilityIdentifier("composer.length")
+  }
+}
+
+/// Above the text: why the post is covered until its reader wants to see it.
+struct ComposerWarningField: View {
+  @Bindable var model: ComposerModel
+  let focus: FocusState<ComposerField?>.Binding
+
+  var body: some View {
+    HStack(spacing: 6) {
+      Image(systemName: "eye.slash").foregroundStyle(.secondary).accessibilityHidden(true)
+      TextField("Reason for the warning", text: $model.warning, prompt: Text("Reason (optional)"))
+        .focused(focus, equals: .warning)
+        .submitLabel(.next)
+        .onSubmit { focus.wrappedValue = .text }
+        .accessibilityIdentifier("composer.warning.reason")
+    }
+    .font(.subheadline)
+    .disabled(model.isPosting)
+    .padding(.vertical, 6)
+    .overlay(alignment: .bottom) { Divider() }
+  }
+}
+
+/// The people, the hashtags or the emoji found for the word being written, to be put in its place with a tap.
+private struct ComposerSuggestionStrip: View {
+  let model: ComposerModel
+  let found: ComposerSuggestions.Found
+  let write: (@escaping () -> Void) -> Void
+  @State private var pictures = AccountPictures()
+  @Environment(\.pictureRoute) private var route
+
+  var body: some View {
+    ScrollView(.horizontal) {
+      LazyHStack(spacing: 0) {
+        switch found {
+        case .people(let people):
+          ForEach(people) { person in
+            cell {
+              write { model.pick(person) }
+            } label: {
+              SheetAvatar(author: person.id, profile: person.profile, size: 32)
+              HomePersonLines(person: person.id, profile: person.profile, picturesReady: 0, verdict: nil)
+            }
+          }
+        case .hashtags(let hashtags):
+          ForEach(hashtags, id: \.self) { hashtag in
+            cell {
+              write { model.pick(hashtag: hashtag) }
+            } label: {
+              Text(verbatim: "#\(hashtag)").lineLimit(1)
+            }
+          }
+        case .emoji(let emoji):
+          ForEach(emoji) { emoji in
+            cell {
+              write { model.pick(emoji) }
+            } label: {
+              ReactionGlyph(emoji: emoji, picturesReady: pictures.ready, pictures: pictures, isLarge: true)
+              if let custom = emoji.custom { Text(verbatim: ":\(custom.shortcode):").lineLimit(1) }
+            }
+            .accessibilityLabel(emoji.spoken)
+            .task(id: emoji) { load(emoji) }
+          }
+        }
+      }
+    }
+    .scrollIndicators(.hidden)
+    // The names beside each other are to be read at a glance, in a row that does not grow.
+    .dynamicTypeSize(...DynamicTypeSize.xLarge)
+    .accessibilityIdentifier("composer.suggestions")
+  }
+
+  private func load(_ emoji: ReactionEmoji) {
+    guard let picture = emoji.custom?.imageURL else { return }
+    pictures.load([picture], as: .emoji, by: route, mayDownload: !ResolverDisplay.shared.picturesWait)
+  }
+
+  private func cell(
+    pick: @escaping () -> Void, @ViewBuilder label: () -> some View
+  ) -> some View {
+    Button(action: pick) {
+      UpToWidth(220) { HStack(spacing: 8, content: label) }
+        .padding(.horizontal, 12)
+        .frame(height: ComposerToolBar.height)
+        .contentShape(.rect)
+    }
+    .buttonStyle(.plain)
+    .overlay(alignment: .trailing) { Divider().padding(.vertical, 10) }
+    .accessibilityElement(children: .combine)
+    .accessibilityIdentifier("composer.suggestion")
+  }
+}

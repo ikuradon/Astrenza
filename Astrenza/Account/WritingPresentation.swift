@@ -22,7 +22,9 @@ private struct WritingPresentation: ViewModifier {
     content
       .environment(\.accountWriter, writer)
       .modifier(WritingDialogs(writer: writer, isCovered: isCovered, openSettings: openSettings))
-      .sheet(item: $writer.composing, onDismiss: writer.sheetClosed) { ComposerView(writer: writer, place: $0.place) }
+      .sheet(item: $writer.composing, onDismiss: writer.sheetClosed) { request in
+        ComposerView(writer: writer, place: request.place, mentioning: request.person)
+      }
       .sheet(isPresented: $writer.isEditingProfile, onDismiss: writer.sheetClosed) { ProfileEditorView(writer: writer) }
       .sheet(item: $writer.showingRelays, onDismiss: writer.sheetClosed) { PostRelaysView(post: $0.id, writer: writer) }
       .sheet(item: $writer.choosingEmoji, onDismiss: writer.sheetClosed) { request in

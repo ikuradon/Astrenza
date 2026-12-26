@@ -30,28 +30,28 @@ struct ComposerModelTests {
     return writer
   }
 
-  func open(_ place: DraftPlace, _ writer: AccountWriter) -> ComposerModel {
+  func open(_ place: DraftPlace, _ writer: AccountWriter) async -> ComposerModel {
     let model = ComposerModel(writer: writer, place: place)
-    model.open()
+    await model.open()
     return model
   }
 
   @Test func aTextNotPostedIsTheDraftOfItsPlace() async throws {
     let writer = try await writer()
-    let model = open(.reply(to: Self.post.id), writer)
+    let model = await open(.reply(to: Self.post.id), writer)
     model.text = "half an answer"
     model.keepDraft()
-    #expect(open(.reply(to: Self.post.id), writer).text == "half an answer")
-    #expect(open(.newPost, writer).text.isEmpty)
+    #expect(await open(.reply(to: Self.post.id), writer).text == "half an answer")
+    #expect(await open(.newPost, writer).text.isEmpty)
     // Emptied, nothing is left of it.
     model.text = " \n"
     model.keepDraft()
-    #expect(open(.reply(to: Self.post.id), writer).text.isEmpty)
+    #expect(await open(.reply(to: Self.post.id), writer).text.isEmpty)
   }
 
   @Test func aPostedTextIsPostedOnceAndLeavesNoDraft() async throws {
     let writer = try await writer()
-    let model = open(.newPost, writer)
+    let model = await open(.newPost, writer)
     #expect(!model.canPost)
     model.text = "hello"
     model.keepDraft()
@@ -63,11 +63,11 @@ struct ComposerModelTests {
     model.keepDraft()
     #expect(await sync.published.map(\.content) == ["hello"])
     #expect(model.isPosted && !model.canPost)
-    #expect(open(.newPost, writer).text.isEmpty)
+    #expect(await open(.newPost, writer).text.isEmpty)
   }
 
   @Test func aReplyAnswersItsPost() async throws {
-    let model = open(.reply(to: Self.post.id), try await writer())
+    let model = await open(.reply(to: Self.post.id), try await writer())
     await model.readSurroundings()
     guard case .post(let answered) = model.subject else {
       Issue.record("the answered post is not shown")
@@ -83,7 +83,7 @@ struct ComposerModelTests {
   /// Nothing is stored about the account: its avatar is its planet once that is known, not the colour that stands while
   /// a profile may come.
   @Test func anAccountWithoutAProfileHasItsPlanet() async throws {
-    let model = open(.newPost, try await writer())
+    let model = await open(.newPost, try await writer())
     let account = Self.signer.publicKey
     #expect(!ResolverDisplay().standsIn(for: account, model.profile))
     await model.readSurroundings()
@@ -114,10 +114,10 @@ struct ComposerModelTests {
 
   @Test func aQuoteShowsItsPostAndHasADraftOfItsOwn() async throws {
     let writer = try await writer()
-    let reply = open(.reply(to: Self.post.id), writer)
+    let reply = await open(.reply(to: Self.post.id), writer)
     reply.text = "an answer"
     reply.keepDraft()
-    let model = open(.quote(of: Self.post.id), writer)
+    let model = await open(.quote(of: Self.post.id), writer)
     #expect(model.text.isEmpty)
     await model.readSurroundings()
     guard case .post = model.subject else {
@@ -134,11 +134,11 @@ struct ComposerModelTests {
   @Test func aTextThatCouldNotBePostedStays() async throws {
     let writer = try await writer()
     await sync.failPublishing(with: .noWriteRelays)
-    let model = open(.newPost, writer)
+    let model = await open(.newPost, writer)
     model.text = "hello"
     await model.post()
     #expect(model.problem == .noWriteRelays && model.text == "hello" && model.canPost)
-    #expect(open(.newPost, writer).text == "hello")
+    #expect(await open(.newPost, writer).text == "hello")
     await sync.failPublishing(with: nil)
     await model.post()
     #expect(model.problem == nil && model.isPosted)
@@ -147,12 +147,12 @@ struct ComposerModelTests {
   /// The text is refused, and the draft that is kept of it goes into the store without the key.
   @Test func aPrivateKeyIsNeitherPostedNorKept() async throws {
     let writer = try await writer()
-    let model = open(.newPost, writer)
+    let model = await open(.newPost, writer)
     model.text = "my key: \(FixtureData.writerNsec)"
     await model.post()
     #expect(model.problem == .refused(.containsPrivateKey))
     #expect(model.problem?.message.contains("nsec1") == false)
     #expect(await sync.published.isEmpty)
-    #expect(open(.newPost, writer).text == "my key: ")
+    #expect(await open(.newPost, writer).text == "my key: ")
   }
 }

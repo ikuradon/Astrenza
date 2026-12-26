@@ -4,12 +4,14 @@ import Resolvers
 import SwiftUI
 import TimelineSources
 
-/// The emoji to react with (docs/spec.md, "Post detail"): those used last, common ones and the account's own, and a search
-/// among these and all others. Whatever the keyboard can type can be typed there, too.
+/// The emoji to react with (docs/spec.md, "Post detail") or to write (docs/spec.md, "The composer"): those used last,
+/// common ones and the account's own, and a search among these and all others. Whatever the keyboard can type can be
+/// typed there, too.
 struct EmojiPicker: View {
   let emoji: AccountEmoji
   let activity: OwnActivityModel
-  let post: EventID
+  /// What is reacted to; nil: the emoji goes into a text.
+  let post: EventID?
   let pick: (ReactionEmoji) -> Void
   @State private var search = ""
   @State private var last: [ReactionEmoji] = []
@@ -49,7 +51,7 @@ struct EmojiPicker: View {
       )
       .autocorrectionDisabled()
       .textInputAutocapitalization(.never)
-      .navigationTitle("Add a reaction")
+      .navigationTitle(post == nil ? Text("Emoji") : Text("Add a reaction"))
       .navigationBarTitleDisplayMode(.inline)
       .toolbar {
         ToolbarItem(placement: .cancellationAction) {
@@ -79,18 +81,20 @@ struct EmojiPicker: View {
         Shelf(id: "common", title: String(localized: "Common"), emoji: EmojiNames.common),
       ].filter { !$0.emoji.isEmpty } + own
     }
-    let found = Self.found(words, among: emoji.lists.sections.flatMap(\.emoji) + last)
+    let found = Self.found(words, among: emoji.lists.sections.flatMap(\.emoji) + last, most: Self.maximumFound)
     return found.isEmpty ? [] : [Shelf(id: "found", title: nil, emoji: found)]
   }
 
   /// What was typed when it is an emoji, then the custom ones with the word in their name, then the others.
-  private static func found(_ text: String, among custom: [ReactionEmoji]) -> [ReactionEmoji] {
+  static func found(
+    _ text: String, among custom: [ReactionEmoji], most: Int, namesOthers: Bool = true
+  ) -> [ReactionEmoji] {
     let name = text.trimmingCharacters(in: CharacterSet(charactersIn: ":"))
     var seen: Set<ReactionEmoji> = []
     let typed = ReactionEmoji(text).map { [$0] } ?? []
     let named = custom.filter { !name.isEmpty && $0.custom?.shortcode.localizedCaseInsensitiveContains(name) == true }
-    let all = typed + named + EmojiNames.matching(name, most: maximumFound)
-    return Array(all.filter { seen.insert($0).inserted }.prefix(maximumFound))
+    let all = typed + named + (namesOthers ? EmojiNames.matching(name, most: most) : [])
+    return Array(all.filter { seen.insert($0).inserted }.prefix(most))
   }
 
   // MARK: Rows
@@ -109,7 +113,7 @@ struct EmojiPicker: View {
   }
 
   private func row(_ row: [ReactionEmoji]) -> some View {
-    let given = activity.emoji(on: post)
+    let given = post.map(activity.emoji(on:)) ?? []
     return HStack(spacing: 0) {
       ForEach(row) { emoji in
         let isGiven = given.contains(emoji)

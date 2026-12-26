@@ -6,5 +6,7 @@
 	<array>
 		<string>nostrconnect</string>
 	</array>
+	<key>NSCameraUsageDescription</key>
+	<string>Astrenza takes photos for your posts only when you tap the camera.</string>
 </dict>
 </plist>

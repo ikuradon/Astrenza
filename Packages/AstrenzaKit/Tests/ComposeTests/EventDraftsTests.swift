@@ -50,6 +50,35 @@ struct NoteDraftTests {
     }
   }
 
+  /// NIP-36. The reason may be left out, and is refused like the text when it holds a key.
+  @Test func aContentWarningGoesWithEveryPost() throws {
+    let key = "nsec1vl029mgpspedva04g90vltkh6fvh240zqtv9k0t9af8935ke9laqsnlfe5"
+    let warning: NostrKit.Tag = ["content-warning", "the end of a story"]
+    #expect(try EventDraft.note("x", warning: " the end\nof a story", createdAt: now).tags == [warning])
+    #expect(try EventDraft.note("x", warning: "", createdAt: now).tags == [["content-warning", ""]])
+    let reply = try EventDraft.reply("x", warning: warning.value, to: note(alice), by: me.publicKey, createdAt: now)
+    let quote = try EventDraft.quote("x", warning: warning.value, of: note(alice), by: me.publicKey, createdAt: now)
+    #expect(signed(reply).contentWarning?.reason == warning.value)
+    #expect(signed(quote).contentWarning?.reason == warning.value)
+    #expect(throws: ComposeRefusal.containsPrivateKey) { try EventDraft.note("x", warning: key, createdAt: now) }
+  }
+
+  /// NIP-30, with the set it is from as in a reaction. What is only written like one stays text.
+  @Test func aCustomEmojiBringsItsPicture() throws {
+    let tag: NostrKit.Tag = [
+      "emoji", "cat", "https://media.example.com/cat.png", "30030:\(alice.publicKey.hex):cats",
+    ]
+    let cat = try #require(CustomEmoji(tag: tag))
+    let dog = try #require(CustomEmoji(tag: ["emoji", "dog", "https://media.example.com/dog.png"]))
+    let draft = try EventDraft.note("good :cat: :cat: :bird:", emoji: [cat, dog], createdAt: now)
+    #expect(draft.tags == [tag])
+    let reply = try EventDraft.reply(":dog:", emoji: [cat, dog], to: note(alice), by: me.publicKey, createdAt: now)
+    #expect(signed(reply).customEmoji == [dog])
+    #expect(
+      try EventDraft.quote(":dog:", emoji: [dog], of: note(alice), by: me.publicKey, createdAt: now).tags.contains(
+        dog.tag))
+  }
+
   /// Past what is parsed a mention would tell nobody, silently.
   @Test func aTextLongerThanWhatIsParsedIsRefused() throws {
     let longest = String(repeating: "a", count: 16_384)
