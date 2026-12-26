@@ -3599,7 +3599,7 @@
       }
     },
     "Loading" : {
-      "comment" : "VoiceOver, for the turning planet where a list, a conversation, or a video or picture in full screen is on its way and no text beside it says so",
+      "comment" : "VoiceOver, for the turning planet where a list, a conversation, or a video or picture in full screen is on its way and no text beside it says so, and for the grey place of a person's name on a profile that is still asked for",
       "localizations" : {
         "ja" : {
           "stringUnit" : {
