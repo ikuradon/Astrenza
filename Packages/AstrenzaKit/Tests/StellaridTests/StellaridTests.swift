@@ -1,7 +1,8 @@
 import Crypto
 import Foundation
-import Stellarid
 import Testing
+
+@testable import Stellarid
 
 /// The port draws stellarid's own pictures: the pixels stellarid makes of synthetic public keys, one for each of its
 /// colour schemes and surfaces, made once with its own code.
@@ -48,5 +49,25 @@ struct StellaridTests {
       let line = picture.pixels[from..<(from + avatar.side * 4)]
       #expect(avatar.pixels[(row * avatar.side * 4)..<((row + 1) * avatar.side * 4)].elementsEqual(line))
     }
+  }
+
+  /// The first face of the turning planet is the planet of the picture, without what goes round it.
+  @Test(arguments: pictures) func aTurnBeginsWithThePictureOfThePlanet(_ expected: (byte: String, pixels: String)) {
+    let scene = Scene(key(expected.byte))
+    var canvas = Canvas(scene.palette.background)
+    for planet in scene.planets.reversed() { planet.drawBack(on: &canvas) }
+    for planet in scene.planets { planet.drawFront(on: &canvas) }
+    let picture = canvas.square(of: PlanetTurn.side)
+    let turn = Stellarid.turn(of: key(expected.byte), faces: 4)
+    #expect(turn.avatar == Stellarid.avatar(of: key(expected.byte)).side)
+    #expect(turn.sky == Array(picture.pixels.prefix(3)))
+    #expect(turn.pixels.count == picture.pixels.count * 4)
+    // Around the rim it is clear, where the picture has its sky.
+    let places = stride(from: 0, to: picture.pixels.count, by: 4)
+    #expect(
+      places.allSatisfy { turn.pixels[$0 + 3] == 0 || turn.pixels[$0..<($0 + 4)] == picture.pixels[$0..<($0 + 4)] })
+    #expect(places.count { turn.pixels[$0 + 3] == 255 } > scene.size * scene.size * 3 / 4)
+    let far = turn.pixels[(picture.pixels.count * 2)..<(picture.pixels.count * 3)]
+    #expect(!far.elementsEqual(picture.pixels), "the far side is the near one")
   }
 }
