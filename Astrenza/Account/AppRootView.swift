@@ -95,8 +95,8 @@ extension AppModel.Problem {
     case .keyNotRemoved:
       Text(
         """
-        Its key could not be removed from this device's Keychain, so nothing was deleted. Unlock the device and try \
-        again.
+        This device's Keychain did not delete everything, so the account stays. Unlock the device and try again. If \
+        you keep the account, its wallet and preview server may have to be connected again.
         """)
     case .notDone(let problem, _): Text(verbatim: problem.message)
     }

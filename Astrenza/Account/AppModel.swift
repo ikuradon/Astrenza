@@ -300,7 +300,7 @@ final class AppModel {
     await dataUse.reset()
   }
 
-  /// False when the Keychain kept its key: then nothing is deleted.
+  /// False when the Keychain refused: then the account stays, though its wallet may be disconnected already.
   private func takeOff(_ account: PublicKey) -> Bool {
     do {
       try backend.removeAccount(account)

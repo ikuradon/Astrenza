@@ -92,7 +92,15 @@ private struct AccountRow: View {
 extension AccountListEntry {
   /// What removing it from this device does, and what is lost with it.
   var removalWarning: String {
-    var sentences = [deleted]
+    var sentences = [deleted, disconnected].compactMap(\.self)
+    if openPayments > 0 {
+      sentences.append(
+        String(
+          localized: """
+            It is not known yet whether every payment was made. Look in your wallet first: once the account is removed, \
+            Astrenza cannot find out.
+            """))
+    }
     let unsent = waiting + failed
     let lost = [
       unsent == 0 ? nil : String(localized: "\(unsent) unsent posts"),
@@ -106,6 +114,15 @@ extension AccountListEntry {
       sentences.append(String(localized: "To write again you need your own copy of its private key."))
     }
     return Sentences.joined(sentences)
+  }
+
+  private var disconnected: String? {
+    switch (hasWallet, hasMediaServer) {
+    case (true, true): String(localized: "Its wallet and its preview server are disconnected.")
+    case (true, false): String(localized: "Its wallet is disconnected.")
+    case (false, true): String(localized: "Its preview server is disconnected.")
+    case (false, false): nil
+    }
   }
 
   /// A read-only account has no key here to speak of, and without one no messages.

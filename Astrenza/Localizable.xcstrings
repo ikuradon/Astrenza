@@ -3595,16 +3595,6 @@
         }
       }
     },
-    "Its key could not be removed from this device's Keychain, so nothing was deleted. Unlock the device and try again." : {
-      "localizations" : {
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "秘密鍵をこのiPhoneのキーチェーンから削除できなかったため、何も削除していません。ロックを解除して、もう一度試してください。"
-          }
-        }
-      }
-    },
     "Its key, posts, messages, drafts, mutes and settings are deleted from this device. Nothing is deleted from the relays." : {
       "localizations" : {
         "ja" : {
@@ -14187,6 +14177,59 @@
         }
       },
       "comment" : "Tonight's moon"
+    },
+    "Its wallet and its preview server are disconnected." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ウォレット、プレビューサーバとの接続も解除します。"
+          }
+        }
+      },
+      "comment" : "In the question before an account is removed, after what is deleted"
+    },
+    "Its wallet is disconnected." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ウォレットとの接続も解除します。"
+          }
+        }
+      },
+      "comment" : "In the question before an account is removed, after what is deleted"
+    },
+    "Its preview server is disconnected." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "プレビューサーバとの接続も解除します。"
+          }
+        }
+      },
+      "comment" : "In the question before an account is removed, after what is deleted"
+    },
+    "It is not known yet whether every payment was made. Look in your wallet first: once the account is removed, Astrenza cannot find out." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "結果がまだわからない支払いがあります。アカウントを削除するとAstrenzaでは確認できなくなるため、先にウォレットを確認してください。"
+          }
+        }
+      }
+    },
+    "This device's Keychain did not delete everything, so the account stays. Unlock the device and try again. If you keep the account, its wallet and preview server may have to be connected again." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "キーチェーンから削除できないものがあったため、アカウントは残っています。iPhoneのロックを解除して、もう一度試してください。アカウントを使い続ける場合、ウォレットやプレビューサーバに接続し直す必要があるかもしれません。"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

@@ -238,7 +238,10 @@ import TimelineSources
       let signing = AccountWriter.Signing(of: account, keys: keys, connections: connections)
       return AccountListEntry(
         account: account, name: metadata?.shownName, picture: metadata?.picture, canWrite: signing != nil,
-        signsRemotely: signing == .remote, drafts: texts.count(of: account))
+        signsRemotely: signing == .remote, drafts: texts.count(of: account),
+        hasWallet: (try? zaps.connections.connection(for: account)) != nil,
+        hasMediaServer: (try? mediaServers.signIns.signIn(for: account)) != nil,
+        openPayments: (try? ZapBook(records: fixtureZaps.records, account: account).payments().count) ?? 0)
     }
 
     func removeAccount(_ account: PublicKey) throws(AccountKeyError) {

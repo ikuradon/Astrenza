@@ -2,6 +2,7 @@ import AccountKeys
 import Compose
 import DirectMessages
 import Foundation
+import MediaServerCore
 import NostrKit
 import NostrTestSupport
 import Pictures
@@ -11,6 +12,8 @@ import StoreCore
 import Sync
 import Testing
 import TimelineSources
+import WalletCore
+import ZapCore
 
 @testable import Astrenza
 
@@ -92,6 +95,33 @@ struct LiveAccountListTests {
     #expect(files.vaults.vault(for: alice.publicKey).open(sealed, as: "name") == nil)
     let left = await backend.entry(for: alice.publicKey)
     #expect(left.messages == 0 && left.drafts == 1 && left.waiting == 2)
+  }
+
+  /// The question before a removal says what only this device has, also for an account that can only read: afterwards
+  /// nobody can find out what became of a payment.
+  @Test func anEntrySaysWhatIsConnectedAndNotKnownYet() async throws {
+    defer { files.cleanUp() }
+    let backend = try files.backend()
+    let account = alice.publicKey
+    backend.currentAccount = account
+    #expect(!(await backend.entry(for: account).removalWarning.contains("wallet")))
+    let wallet = try WalletConnection(FixtureWallet.address)
+    files.wallets.save(wallet, for: account)
+    let server = try #require(MediaServerAddress("media.example.com"))
+    files.mediaServer.signIns.save(MediaServerSignIn(server: server), for: account)
+    let (servers, address) = (FixtureZapServers(), try #require(LightningAddress("bob@example.com")))
+    let request = alice.sign(createdAt: 1, kind: 9_734, content: "")
+    let invoice = try await servers.invoice(
+      for: request, amount: 21_000, from: try await servers.service(of: address), of: address
+    ) { 1 }
+    let payment = ZapPayment(
+      invoice, amount: 21_000, recipient: bob.publicKey, post: nil, wallet: wallet.wallet, startedAt: 1)
+    try ZapBook(records: backend.records(for: account), account: account).save([payment])
+
+    let entry = await backend.entry(for: account)
+    #expect(entry.hasWallet && entry.hasMediaServer && entry.openPayments == 1)
+    #expect(entry.removalWarning.contains("Its wallet and its preview server are disconnected."))
+    #expect(entry.removalWarning.contains("not known yet whether every payment was made. Look in your wallet first"))
   }
 
   /// A damaged file must not take the account off the list, where it can be removed.

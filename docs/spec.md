@@ -544,8 +544,9 @@ The first thing after the first release. An account opened with an npub stays re
 - A switch opens the other account as a launch does, without a relaunch: Home at its own last place (H1), then the newest
   posts (H2, H3).
 - An account that is not shown has no connection, except to finish sending what it wrote.
-- Removing an account asks first and names its unsent posts and messages and its drafts. Its key, posts, messages,
-  drafts, mutes and settings are deleted from this device, and nothing from the relays.
+- Removing an account asks first and names its unsent posts and messages, its drafts, and a wallet or a preview server it
+  is connected to. While the end of a payment is not known, it says to look in the wallet first. Its key, those
+  connections, its posts, messages, drafts, mutes and settings are deleted from this device, and nothing from the relays.
 - A signer that takes its time never blocks reading: "Waiting for your signer" shows where something waits, and the app
   goes on. One that does not answer, refuses, or signs for another account changes nothing, and the app says why.
 - One account's key, connection to a signer, relays, messages, drafts, mutes and settings never reach another.
@@ -572,7 +573,8 @@ The first thing after the first release. An account opened with an npub stays re
   switch as well.
 - In the menu, accounts with the same name also show their keys.
 - Removing the account shown opens the next one on the list, or the entry screen when none is left. When the Keychain
-  does not let go of the key, nothing is deleted and the app says so.
+  does not let go of its key, the account and what is stored of it stay, and the app says so. Its wallet and its preview
+  server go first, so they may have to be connected again then.
 - An account has its key here or a signer, not both. A key that is added takes the signer's place; an account whose key is
   here takes no signer.
 - The code is valid for one connection and is made anew whenever the screen opens or a signer failed. App and signer meet
