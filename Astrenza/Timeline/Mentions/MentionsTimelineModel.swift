@@ -25,6 +25,9 @@ final class MentionsTimelineModel {
   private(set) var newCount = 0
   /// Set when the store could not be read: the list shows what it has, and the screen says so.
   var problem: String?
+  /// Everybody who did something with the post of a row, whom a sheet over the list shows.
+  private(set) var people: PostDetailModel?
+  @ObservationIgnored private var peopleRun: Task<Void, Never>?
   @ObservationIgnored let session: AccountSession
   /// One for all runs: what an earlier one saved is written before a later one reads.
   @ObservationIgnored private var keeper: MentionMarkKeeper?
@@ -161,8 +164,22 @@ final class MentionsTimelineModel {
     case .showsNewest(let newest):
       newestShown = newest
       markSeen()
+    case .showPeople(let post, let part): showPeople(of: post, from: part)
     case .expandBio, .showTab, .showPins, .loadHole: break
     }
+  }
+
+  private func showPeople(of post: EventID, from part: PostReactionsPart) {
+    let people = PostDetailModel(session: session, post: post, people: part)
+    self.people = people
+    peopleRun?.cancel()
+    peopleRun = Task { await people.run() }
+  }
+
+  /// The sheet of them was closed.
+  func peopleClosed() {
+    peopleRun?.cancel()
+    (people, peopleRun) = (nil, nil)
   }
 
   // MARK: The store
@@ -257,6 +274,7 @@ final class MentionsTimelineModel {
   /// the badge follows at once.
   func setMutes(_ rules: MuteRules) {
     source?.setMutes(rules)
+    people?.setMutes(rules)
     guard let feed else { return }
     Task {
       await feed.setMutes(rules)

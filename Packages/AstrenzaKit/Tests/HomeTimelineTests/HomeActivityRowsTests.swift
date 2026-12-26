@@ -26,7 +26,8 @@ struct HomeActivityRowsTests {
       guard let kind = parts[0].last, let second = Int64(parts[0].dropLast()) else { return nil }
       let person = parts.count > 1 ? Int(parts[1]) ?? 0 : Int(second) % 4
       var entry = HomeActivityRows.Entry(
-        order: HomeOrder(createdAt: second, id: id(second)), person: people[person], sign: parts.count > 2 ? parts[2] : nil)
+        order: HomeOrder(createdAt: second, id: id(second)), person: people[person],
+        sign: parts.count > 2 ? parts[2] : nil)
       switch kind {
       case "-": break
       case "A": entry.subject = .init(post: List.id(1), isRepost: true)

@@ -7,7 +7,11 @@
   /// What people did with the fixture note (`FixtureTimeline.reposted`), and the account's own custom emoji: only in the
   /// modes that end in `-reactions`. By nobody who is followed, so Home shows no row of it.
   extension FixtureTimeline {
-    private static let cat = CustomEmoji(tag: ["emoji", "synthetic_cat", "https://media.example.com/cat.png"])
+    static func everyReaction(of account: PublicKey) -> [Event] {
+      reactions + emoji(of: account) + crowd(of: account, now: Int64(Date.now.timeIntervalSince1970))
+    }
+
+    static let cat = CustomEmoji(tag: ["emoji", "synthetic_cat", "https://media.example.com/cat.png"])
     private static let bird = CustomEmoji(tag: ["emoji", "synthetic_bird", "https://media.example.com/bird.png"])
     private static let fish = CustomEmoji(tag: ["emoji", "synthetic_fish", "https://media.example.com/fish.png"])
 

@@ -17,6 +17,15 @@ public enum HomeActivity: Hashable, Sendable {
 
   var isZap: Bool { if case .zap = self { true } else { false } }
 
+  /// What somebody reacted with.
+  public var emoji: ReactionEmoji? {
+    guard case .reaction(let content, let picture) = self else { return nil }
+    if let picture, let custom = CustomEmoji(tag: ["emoji", String(content.dropFirst().dropLast()), picture]) {
+      return ReactionEmoji(custom)
+    }
+    return ReactionEmoji(content) ?? .heart
+  }
+
   /// `nil` for any other event, for a dislike ("-"), and for a receipt that is none.
   public init?(event: Event) {
     switch event.kind {

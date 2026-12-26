@@ -135,7 +135,7 @@ final class JapaneseUITests: XCTestCase {
   @MainActor
   private func tabs(_ app: XCUIApplication, _ look: Look) throws {
     app.tabBars.buttons["通知"].tap()
-    XCTAssertTrue(app.descendants(matching: .any)["row.activity.post"].firstMatch.waitForExistence(timeout: 5))
+    XCTAssertTrue(app.descendants(matching: .any)["row.activity.author"].firstMatch.waitForExistence(timeout: 5))
     try check(app, at: "mentions", look)
 
     app.tabBars.buttons["メッセージ"].tap()

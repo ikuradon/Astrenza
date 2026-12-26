@@ -51,7 +51,8 @@ extension HomeTimelineSource {
   /// is somebody newer: older ones the end of the list loaded meanwhile.
   private func hasNewPost(since before: [TimelineRowID: HomePost]) -> Bool {
     let old = rows.lastIndex { before[$0.id] != nil } ?? rows.endIndex
-    if old < rows.endIndex, let post = shownPost(rows[old]), let shown = before[rows[old].id], post.order < shown.order {
+    if old < rows.endIndex, let post = shownPost(rows[old]), let shown = before[rows[old].id], post.order < shown.order
+    {
       return true
     }
     return rows[..<old].contains { row in

@@ -3,47 +3,223 @@ import NostrKit
 import ResolverCore
 import SwiftUI
 import TimelineSources
-import UIKit
+import ZapCore
 
-/// What somebody did with a post of the account (docs/spec.md, "Mentions"): the sign of it in the avatar's column, who
-/// and when on one line, and the account's post as a small card. Every part has one height in every state
-/// (`TimelineLayoutPolicy.activityLineHeight`, `activityCardHeight`): a profile, a picture or the post itself that
-/// arrives later draws inside it. A zap says how much and its comment above the card, all of it known from the first
-/// frame, and has no card when it is for the person. The line opens the person's profile, everything else the post.
+/// What people did with one post of the account (docs/spec.md, "Mentions"): the sign of it and their avatars, the sentence
+/// that says it, and the post as the card a quoted one has everywhere. Somebody alone has all of that on one line, several
+/// have the sentence on a line of its own, and so has everybody at the accessibility text sizes. A zap says how much and
+/// its comment as well, and has no card when it is for the person.
+///
+/// Every line has its height from the first frame on: a name, an avatar or an emoji that arrives later draws inside it.
+/// Another person beside the first, and what the card draws, are declared height changes of the row (`HomeRowLayout`).
 struct HomeActivityRow: View {
   let post: HomePost
   let activity: HomeActivity
 
   var body: some View {
-    HStack(alignment: .top, spacing: 10) {
-      HomeActivitySign(activity: activity)
-      VStack(alignment: .leading, spacing: 6) {
-        HomeActivityLine(post: post)
-        if case .zap(let satoshis, let comment) = activity {
-          HomeZapText(
-            satoshis: satoshis, comment: comment, spoken: post.card == nil ? Self.spoken(post, activity) : nil)
-        }
-        if post.card != nil { HomeActivityCard(post: post, spoken: Self.spoken(post, activity)) }
+    VStack(alignment: .leading, spacing: 0) {
+      HomeActivityTop(post: post, activity: activity)
+      if case .zap(_, let comment?) = activity {
+        Text(verbatim: comment)
+          .font(.subheadline)
+          .lineLimit(3)
+          .padding(.top, TimelineLayoutPolicy.activityAmountSpacing)
+          .accessibilityIdentifier("row.zap.comment")
+      }
+      if post.card != nil {
+        HomeQuoteCard(post: post, row: post.id).padding(.top, TimelineLayoutPolicy.activityCardSpacing)
       }
     }
+    .frame(maxWidth: .infinity, alignment: .leading)
     .background {
-      if let card = post.card { HomeOpensNote(id: card.id, hasText: true) }
+      // Until the card draws the post, nothing else in the row opens it.
+      if let card = post.card { HomeOpensNote(id: card.id, hasText: post.quotedPost != nil) }
     }
   }
+}
 
-  /// What VoiceOver says of the row.
+/// Who, and what they did. One element for VoiceOver, which says it as one sentence.
+private struct HomeActivityTop: View {
+  let post: HomePost
+  let activity: HomeActivity
+  @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+  @Environment(\.timelineRowActions) private var actions
+
+  var body: some View {
+    let isSeveral = post.crowd?.isSeveral == true
+    let isApart = isSeveral || dynamicTypeSize.isAccessibilitySize
+    VStack(alignment: .leading, spacing: 0) {
+      HomeActivityPeople(post: post, activity: activity, saysWhat: !isApart)
+        // As the time does: the largest text would leave no room for anybody.
+        .dynamicTypeSize(...DynamicTypeSize.accessibility1)
+      if isApart {
+        HomeActivitySentenceButton(post: post, activity: activity)
+          .padding(.top, TimelineLayoutPolicy.activitySentenceSpacing)
+      }
+      if case .zap(let satoshis, _) = activity {
+        Text(verbatim: ZapText.sats(satoshis))
+          .font(.title3.bold())
+          .lineLimit(1)
+          // Never cut: smaller where the line is too short for it, and only there.
+          .minimumScaleFactor(0.3)
+          .fixedSize(horizontal: false, vertical: true)
+          .padding(.top, TimelineLayoutPolicy.activityAmountSpacing)
+      }
+    }
+    .accessibilityElement(children: .ignore)
+    .accessibilityLabel(HomeActivityRow.spoken(post, activity))
+    .accessibilityValue(HomeRowTime.text(post.createdAt))
+    .accessibilityAddTraits(.isButton)
+    .accessibilityAction { actions.openPeople(of: post) }
+    // On the sentence.
+    .accessibilityActivationPoint(UnitPoint(x: 0.4, y: isApart ? 0.75 : 0.2))
+    .accessibilityIdentifier(isSeveral ? "row.activity.people" : "row.activity.author")
+  }
+}
+
+/// The sign, the avatars and the time, and for somebody alone the sentence between them.
+private struct HomeActivityPeople: View {
+  let post: HomePost
+  let activity: HomeActivity
+  let saysWhat: Bool
+  @ScaledMetric(relativeTo: .subheadline) private var size = TimelineLayoutPolicy.activityAvatarSize
+
+  var body: some View {
+    HStack(spacing: TimelineLayoutPolicy.activityGap) {
+      HomeActivitySign(activity: activity)
+      if saysWhat {
+        HomeActivityFace(post: post, person: post, size: size)
+        HomeActivitySentenceButton(post: post, activity: activity)
+      } else {
+        GeometryReader { place in faces(in: place.size.width) }
+      }
+      HomeRowTime(createdAt: post.createdAt)
+    }
+    .frame(height: size)
+  }
+
+  /// The newest first, as many as fit, then how many more there are.
+  private func faces(in width: CGFloat) -> some View {
+    let gap = TimelineLayoutPolicy.activityAvatarGap
+    let (people, count) = (post.people, post.crowd?.count ?? 1)
+    let room = Int((width + gap) / (size + gap))
+    let shown = count <= min(room, people.count) ? count : max(1, min(room - 1, people.count))
+    return HStack(spacing: gap) {
+      ForEach(people.prefix(shown), id: \.id) { HomeActivityFace(post: post, person: $0, size: size) }
+      if count > shown { HomeActivityMore(post: post, count: count - shown, size: size) }
+    }
+  }
+}
+
+/// Somebody's avatar, which opens their profile; in mobile data mode, while their pictures wait, it shows a load icon,
+/// and a tap loads what waits in the whole row.
+private struct HomeActivityFace: View {
+  let post: HomePost
+  let person: HomePost
+  let size: CGFloat
+  @Environment(\.timelineRowActions) private var actions
+
+  var body: some View {
+    let isWaiting = ResolverDisplay.shared.waits(for: person.profile)
+    Button {
+      if isWaiting { actions.loadPictures(of: post) } else { actions.openAuthor(person.author) }
+    } label: {
+      HomeAvatarCircle(
+        author: person.author, profile: person.profile, picturesReady: person.resolved.picturesReady, size: size,
+        waiting: isWaiting
+      )
+      .contentShape(Rectangle())
+    }
+    .buttonStyle(.plain)
+  }
+}
+
+/// How many people have no avatar in the row: it opens the list of them all.
+private struct HomeActivityMore: View {
+  let post: HomePost
+  let count: Int
+  let size: CGFloat
+  @Environment(\.timelineRowActions) private var actions
+
+  var body: some View {
+    Button {
+      actions.openPeople(of: post)
+    } label: {
+      Text(verbatim: "+\(count.formatted(.number.notation(.compactName)))")
+        .font(.caption.weight(.semibold))
+        .foregroundStyle(.secondary)
+        .lineLimit(1)
+        .minimumScaleFactor(0.5)
+        .padding(.horizontal, 3)
+        .frame(width: size, height: size)
+        .background(Color(.secondarySystemFill), in: .circle)
+        .contentShape(Rectangle())
+    }
+    .buttonStyle(.plain)
+  }
+}
+
+private struct HomeActivitySign: View {
+  let activity: HomeActivity
+  @ScaledMetric(relativeTo: .subheadline) private var size = TimelineLayoutPolicy.activitySignSize
+  @ScaledMetric(relativeTo: .subheadline) private var width = TimelineLayoutPolicy.activitySignWidth
+
+  var body: some View {
+    sign.font(.system(size: size)).frame(width: width)
+  }
+
+  /// A reaction's is the heart whatever the emoji, which the sentence says.
+  private var sign: some View {
+    switch activity {
+    case .reaction: Image(systemName: "heart.fill").foregroundStyle(.pink)
+    case .repost: Image(systemName: "arrow.2.squarepath").foregroundStyle(.green)
+    case .zap: Image(systemName: "bolt.fill").foregroundStyle(.orange)
+    }
+  }
+}
+
+extension TimelineRowActions {
+  /// The profile of the one person a row of Mentions tells of, or the list of them all.
+  @MainActor func openPeople(of post: HomePost) {
+    guard let crowd = post.crowd, crowd.count > 1, let card = post.card else { return openAuthor(post.author) }
+    perform(.showPeople(card.id, post.signs.first?.activity?.emoji.map(PostReactionsPart.reaction) ?? .reposts))
+  }
+
+  /// Every picture of the row that waits for a tap.
+  @MainActor func loadPictures(of post: HomePost) {
+    let display = ResolverDisplay.shared
+    for job in post.waitingForAvatarTap(
+      ready: { display.image($0, $1) != nil }, loadable: HomeTimelineSource.isLoadable)
+    { perform(.load(job)) }
+  }
+}
+
+extension ResolverDisplay {
+  /// A tap loads somebody's avatar, or an emoji of their name (R7: the cache alone serves them before).
+  fileprivate func waits(for profile: HomeProfile?) -> Bool {
+    guard picturesWait, let profile else { return false }
+    return !profile.waitingForTap(ready: { image($0, $1) != nil }, loadable: HomeTimelineSource.isLoadable).isEmpty
+  }
+}
+
+extension HomeActivityRow {
+  /// What VoiceOver says of the row's top; the card speaks for itself.
   static func spoken(_ post: HomePost, _ activity: HomeActivity) -> String {
     let name = post.profile?.name ?? HomeKeyLabel.short(post.author)
-    let did =
-      switch activity {
-      case .repost: String(localized: "\(name) reposted your post")
-      case .reaction(HomeActivity.heart, _): String(localized: "\(name) reacted with a heart to your post")
-      case .reaction(let content, _):
-        String(localized: "\(name) reacted with \(content.trimmingCharacters(in: [":"])) to your post")
-      case .zap(let satoshis, _): spokenZap(ZapText.sats(satoshis), by: name, for: post.card)
-      }
-    guard let quoted = post.quotedPost, !quoted.isCovered(revealed: false), !quoted.runs.isEmpty else { return did }
-    return "\(did): \(quoted.runs.map { HomeRichText.label($0, names: quoted.mentionNames) }.joined())"
+    let others = (post.crowd?.count ?? 1) - 1
+    let emoji = post.signs.compactMap(\.activity?.emoji)
+    switch activity {
+    case .repost where others > 0: return String(localized: "\(name) and \(others) others reposted your post")
+    case .repost: return String(localized: "\(name) reposted your post")
+    case .reaction where emoji.allSatisfy { $0 == .heart }:
+      guard others > 0 else { return String(localized: "\(name) liked your post") }
+      return String(localized: "\(name) and \(others) others liked your post")
+    case .reaction:
+      let with = emoji.map(\.spoken).formatted(.list(type: .and))
+      guard others > 0 else { return String(localized: "\(name) reacted with \(with) to your post") }
+      return String(localized: "\(name) and \(others) others reacted with \(with) to your post")
+    case .zap(let satoshis, _): return spokenZap(ZapText.sats(satoshis), by: name, for: post.card)
+    }
   }
 
   /// The post a zap names may be somebody else's, and until it is stored nobody knows.
@@ -53,180 +229,5 @@ struct HomeActivityRow: View {
       return String(localized: "\(name) zapped you \(sats) for a post")
     }
     return String(localized: "\(name) zapped your post with \(sats)")
-  }
-}
-
-/// How much somebody zapped, and what they wrote with it.
-private struct HomeZapText: View {
-  let satoshis: Int64
-  let comment: String?
-  /// What VoiceOver says of the row when no card does.
-  let spoken: String?
-
-  var body: some View {
-    VStack(alignment: .leading, spacing: 2) {
-      Text(verbatim: ZapText.sats(satoshis))
-        .fontWeight(.semibold)
-        .accessibilityLabel(spoken ?? ZapText.sats(satoshis))
-        .accessibilityIdentifier("row.zap.amount")
-      if let comment { Text(verbatim: comment).lineLimit(3).accessibilityIdentifier("row.zap.comment") }
-    }
-    .font(.subheadline)
-  }
-}
-
-/// The sign of a repost, a zap, a like, or the emoji somebody reacted with. A custom emoji is a picture: grey until it
-/// loaded.
-private struct HomeActivitySign: View {
-  let activity: HomeActivity
-  @ScaledMetric(relativeTo: .body) private var column = TimelineLayoutPolicy.avatarSize
-  @ScaledMetric(relativeTo: .subheadline) private var height = TimelineLayoutPolicy.activityLineHeight
-  @ScaledMetric(relativeTo: .subheadline) private var size = TimelineLayoutPolicy.activitySignSize
-
-  var body: some View {
-    sign
-      .font(.system(size: size))
-      .lineLimit(1)
-      .frame(width: column, height: height)
-      .accessibilityHidden(true)
-  }
-
-  @ViewBuilder private var sign: some View {
-    switch activity {
-    case .repost:
-      Image(systemName: "arrow.2.squarepath").foregroundStyle(.green)
-    case .zap:
-      Image(systemName: "bolt.fill").foregroundStyle(.orange)
-    case .reaction(_, let url?):
-      if let picture = ResolverDisplay.shared.image(url, .emoji) {
-        Image(decorative: picture.cgImage, scale: 1).resizable().scaledToFit().frame(width: size, height: size)
-      } else {
-        RoundedRectangle(cornerRadius: size * 0.2).fill(Color.gray.opacity(0.25)).frame(width: size, height: size)
-      }
-    case .reaction(HomeActivity.heart, _):
-      Image(systemName: "heart.fill").foregroundStyle(.pink)
-    case .reaction(let emoji, _):
-      Text(verbatim: emoji)
-    }
-  }
-}
-
-/// Who did it, one button: it opens their profile, or in mobile data mode loads their pictures and the emoji first, as
-/// a repost's strip does (`HomeRepostStrip`).
-private struct HomeActivityLine: View {
-  let post: HomePost
-  @ScaledMetric(relativeTo: .subheadline) private var height = TimelineLayoutPolicy.activityLineHeight
-  @ScaledMetric(relativeTo: .subheadline) private var avatarSize = TimelineLayoutPolicy.activityAvatarSize
-  @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-  @Environment(\.timelineRowActions) private var actions
-
-  var body: some View {
-    let display = ResolverDisplay.shared
-    let waiting =
-      display.picturesWait
-      ? post.waitingForAvatarTap(ready: { display.image($0, $1) != nil }, loadable: HomeTimelineSource.isLoadable)
-      : []
-    Button {
-      if waiting.isEmpty {
-        actions.openAuthor(post.author)
-      } else {
-        for job in waiting { actions.perform(.load(job)) }
-      }
-    } label: {
-      HStack(spacing: 6) {
-        HomeAvatarCircle(
-          author: post.author, profile: post.profile, picturesReady: post.resolved.picturesReady, size: avatarSize,
-          waiting: !waiting.isEmpty)
-        name
-          .font(.subheadline.weight(.semibold))
-          .lineLimit(1)
-        Spacer(minLength: 4)
-        HomeRowTime(createdAt: post.createdAt)
-      }
-      .frame(height: height)
-      .contentShape(Rectangle())
-    }
-    .buttonStyle(.plain)
-    .accessibilityLabel(waiting.isEmpty ? "Open profile" : "Load picture")
-    .accessibilityValue(HomeRowTime.text(post.createdAt))
-    .accessibilityIdentifier(waiting.isEmpty ? "row.activity.author" : "row.activity.author.load")
-  }
-
-  private var name: Text {
-    guard let profile = post.profile, let shown = profile.name else {
-      return Text(verbatim: HomeKeyLabel.short(post.author))
-    }
-    return HomeRichText.text(
-      HomeEmojiText.runs(shown, emoji: profile.emoji), style: .subheadline, size: dynamicTypeSize
-    ) { ResolverDisplay.shared.image($0, .emoji) }
-  }
-}
-
-/// The account's post: its text without links of its own, what it has instead of one, or why it does not show
-/// (`HomeNoteCardContent`).
-private struct HomeActivityCard: View {
-  let post: HomePost
-  let spoken: String
-  @ScaledMetric(relativeTo: .footnote) private var height = TimelineLayoutPolicy.activityCardHeight
-  @ScaledMetric(relativeTo: .footnote) private var padding = TimelineLayoutPolicy.quoteCardPadding
-  @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-  @Environment(\.timelineRowActions) private var actions
-
-  var body: some View {
-    let display = ResolverDisplay.shared
-    let content = HomeNoteCardContent.activity(
-      post, mobileData: display.mobileData, ownRelaysOnly: display.ownRelaysOnly)
-    HStack(spacing: 8) {
-      Button {
-        if let card = post.card { actions.openNote(card.id) }
-      } label: {
-        said(content)
-          .font(.footnote)
-          .foregroundStyle(.secondary)
-          .multilineTextAlignment(.leading)
-          .frame(maxWidth: .infinity, alignment: .leading)
-          .frame(height: height)
-          .contentShape(Rectangle())
-      }
-      .buttonStyle(.plain)
-      .accessibilityLabel(spoken)
-      .accessibilityIdentifier("row.activity.post")
-      if content.load != nil {
-        Button {
-          HomeNoteCardContent.tapLoad(content, actions: actions)
-        } label: {
-          Image(systemName: "arrow.down.circle").font(.footnote).accessibilityLabel("Load note")
-        }
-        .buttonStyle(.borderless)
-        .accessibilityIdentifier("row.card.load")
-      }
-    }
-    .padding(.horizontal, padding)
-    .padding(.vertical, TimelineLayoutPolicy.activityCardInset)
-    .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color.gray.opacity(0.3)))
-  }
-
-  @ViewBuilder private func said(_ content: HomeNoteCardContent) -> some View {
-    if let quoted = post.quotedPost, !quoted.isCovered(revealed: false) {
-      if !quoted.runs.isEmpty {
-        text(quoted).lineLimit(TimelineLayoutPolicy.activityCardLines)
-      } else if case .media(let media) = quoted.body, let first = media.first {
-        Label(first.isVideo ? "Video" : "Picture", systemImage: first.isVideo ? "video" : "photo").lineLimit(1)
-      } else {
-        Label("Quotes another note", systemImage: "quote.opening").lineLimit(1)
-      }
-    } else {
-      Label(content.status.text, systemImage: content.status.symbol).lineLimit(1)
-    }
-  }
-
-  /// A link in the text would take the taps that open the post.
-  private func text(_ quoted: HomePost) -> Text {
-    let runs = quoted.runs.map { run in
-      if case .emoji = run { run } else { HomeTextRun.text(HomeRichText.label(run, names: quoted.mentionNames)) }
-    }
-    return HomeRichText.text(runs, style: .footnote, size: dynamicTypeSize) {
-      ResolverDisplay.shared.image($0, .emoji)
-    }
   }
 }

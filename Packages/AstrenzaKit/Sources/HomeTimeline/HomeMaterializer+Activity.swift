@@ -88,7 +88,9 @@ extension HomeMaterializer {
     update.appended = update.appended.compactMap { added.made[$0] }
     update.removed = gone.emptied.filter { activityRows?.rows[$0]?.entries.isEmpty == true }
     update.muted = wholeRows(among: update.muted).whole
-    update.resolved = rows(of: update.resolved, and: gone.others + added.joined.map(\.row)).filter { !made.contains($0) }
+    update.resolved = rows(of: update.resolved, and: gone.others + added.joined.map(\.row)).filter {
+      !made.contains($0)
+    }
     return update
   }
 
@@ -115,8 +117,8 @@ extension HomeMaterializer {
       _ = hide(id)
       if let row = activityRows?.remove(id), seen.insert(row).inserted { rows.append(row) }
     }
-    let emptied = rows.filter { activityRows?.rows[$0]?.entries.isEmpty == true }
-    return (emptied, rows.filter { !emptied.contains($0) })
+    let isEmpty = Dictionary(uniqueKeysWithValues: rows.map { ($0, activityRows?.rows[$0]?.entries.isEmpty == true) })
+    return (rows.filter { isEmpty[$0] == true }, rows.filter { isEmpty[$0] == false })
   }
 
   /// Of posts that a mute leaves out: the rows that go with them, and the posts in rows that stay.

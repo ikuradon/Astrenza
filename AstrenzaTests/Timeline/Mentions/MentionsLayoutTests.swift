@@ -18,9 +18,11 @@ struct MentionsLayoutTests {
   static let wave = "https://img.example.com/wave.png"
   static let avatar = "https://img.example.com/avatar.png"
 
-  static func activity(_ second: Int64, kind: Int, of post: Event, _ content: String = "") -> Event {
+  static func activity(
+    _ second: Int64, kind: Int, of post: Event, _ content: String = "", by author: PublicKey = alice
+  ) -> Event {
     Fix.event(
-      alice, second, kind: kind, tags: [["e", post.id.hex], ["p", me.hex], ["emoji", "wave", wave]], content: content)
+      author, second, kind: kind, tags: [["e", post.id.hex], ["p", me.hex], ["emoji", "wave", wave]], content: content)
   }
 
   static func list(_ entries: [Event], context: [Event] = []) -> HomeMaterializer {
@@ -29,81 +31,109 @@ struct MentionsLayoutTests {
     return list
   }
 
-  /// A row has one height from its first frame on, whoever did what with whichever post, and whatever arrives: the
-  /// profile, the pictures, the post, or that there is none.
+  /// A row has its height from its first frame on, for somebody alone and for several, whatever they did and whatever
+  /// arrives: names, pictures, another person beside several. Only what its card draws changes it, which is declared.
   @Test(
     arguments: [DynamicTypeSize.large, .xxxLarge, .accessibility3, .accessibility5],
     HomeResolverLayoutTests.widths)
-  func anActivityRowHasOneHeight(size: DynamicTypeSize, width: CGFloat) throws {
+  func anActivityRowKeepsItsHeightOrDeclaresTheChange(size: DynamicTypeSize, width: CGFloat) throws {
     let saved = HomeRepostLayoutTests.resetDisplay()
     defer { HomeRepostLayoutTests.restoreDisplay(saved) }
     let display = ResolverDisplay.shared
-    let posts = [
-      Fix.event(Self.me, 10, content: "hi"),
-      Fix.event(
-        Self.me, 11, tags: [["emoji", "wave", Self.wave]],
-        content: (0..<30).map { "A long line \($0) :wave:" }.joined(separator: "\n")),
-      Fix.event(Self.me, 12, content: "https://media.example.com/a.jpg"),
-      Fix.event(Self.me, 13, tags: [["content-warning", "spoiler"]], content: "covered"),
-    ]
+    let post = Fix.event(Self.me, 12, content: "my post https://media.example.com/a.jpg")
     let long = String(repeating: "A long name :wave: ", count: 30)
-    let profile = Fix.event(
-      Self.alice, 20, kind: 0, tags: [["emoji", "wave", Self.wave]],
-      content: #"{"name":"\#(long)","picture":"\#(Self.avatar)"}"#)
+    let people = (2..<16).map { Fix.key($0) }
+    let profiles = people.enumerated().map { number, person in
+      Fix.event(
+        person, 20, kind: 0, tags: [["emoji", "wave", Self.wave]],
+        content: #"{"name":"\#(number == 0 ? long : "Example \(number)")","picture":"\#(Self.avatar)"}"#)
+    }
     let pictures = ImageCache(pixelSizes: ImageCache.appPixelSizes, directory: nil) { _, _ in nil }
     pictures.keep(HomeResolverLayoutTests.picture(width: 3000, height: 20), for: Self.wave, .emoji)
     pictures.keep(HomeResolverLayoutTests.picture(width: 40, height: 2000), for: Self.avatar, .avatar)
-    var heights: [String: CGFloat] = [:]
-    for (index, post) in posts.enumerated() {
-      let entries = [
-        Self.activity(100, kind: 7, of: post, "+"), Self.activity(101, kind: 7, of: post, ":wave:"),
-        Self.activity(102, kind: 7, of: post, "🔥"), Self.activity(103, kind: 6, of: post),
-      ]
-      for entry in entries {
-        func measure(_ state: String, _ apply: (inout HomeMaterializer) -> Void) throws {
-          var list = Self.list([entry])
-          apply(&list)
-          let drawn = try #require(list.post(entry.id))
-          try #require(drawn.activity != nil)
-          heights["\(state), post \(index), \(entry.createdAt)"] = HomeResolverLayoutTests.height(
-            drawn, width: width, size: size)
-        }
-        display.images = nil
-        try measure("first") { _ in }
-        try measure("not found") { _ = $0.notesEnded(notFound: [post.id], failed: []) }
-        try measure("post") { _ = $0.ingest([post]) }
-        display.images = pictures
-        try measure("all") {
-          _ = $0.ingest([post, profile])
-          _ = $0.apply([.image(Self.wave, .emoji), .image(Self.avatar, .avatar)])
-        }
-        display.mobileData = true
-        try measure("mobile data") { _ = $0.notesEnded(notFound: [], failed: [post.id]) }
-        display.mobileData = false
+    let used = ["+", ":wave:", "🔥", "🎉", "👀", "🚀", "😂", "🙏", "🌊", "🍀", "+", "+", "+", "+"]
+    func rows(_ count: Int) -> [[Event]] {
+      let reactions = (0..<count).map {
+        Self.activity(200 - Int64($0), kind: 7, of: post, used[$0], by: people[$0])
+      }
+      return [reactions, (0..<count).map { Self.activity(200 - Int64($0), kind: 6, of: post, by: people[$0]) }]
+    }
+    var heights: [HomeRowLayout: [String: CGFloat]] = [:]
+    for entries in [1, 2, 5, 14].flatMap(rows) {
+      func measure(_ state: String, _ apply: (inout HomeMaterializer) -> Void) throws {
+        var list = Self.list(entries)
+        apply(&list)
+        let drawn = try #require(list.post(entries[0].id))
+        try #require(drawn.people.count == min(entries.count, 10) && drawn.crowd?.count == entries.count)
+        heights[HomeTimelineSource.layout(of: drawn), default: [:]]["\(state), \(entries.count), \(entries[0].kind)"] =
+          HomeResolverLayoutTests.height(drawn, width: width, size: size)
+      }
+      display.images = nil
+      try measure("first") { _ in }
+      try measure("not found") { _ = $0.notesEnded(notFound: [post.id], failed: []) }
+      try measure("profiles") { _ = $0.ingest([], context: profiles) }
+      try measure("post") { _ = $0.ingest([], context: [post]) }
+      display.images = pictures
+      try measure("all") {
+        _ = $0.ingest([], context: [post] + profiles)
+        _ = $0.apply([.image(Self.wave, .emoji), .image(Self.avatar, .avatar)])
+      }
+      display.mobileData = true
+      display.images = nil
+      try measure("mobile data") { _ = $0.ingest([], context: [post] + profiles) }
+      display.mobileData = false
+    }
+    // Somebody alone or several, with the post or without it.
+    #expect(heights.count == 4)
+    for (layout, measured) in heights {
+      #expect(Set(measured.values).count == 1, "width \(width), \(size), \(layout): \(measured)")
+    }
+  }
+
+  /// The sentence names the newest, counts the others, and has every emoji once; only likes are called so.
+  @Test func theSentenceSaysWhoDidWhat() throws {
+    let post = Fix.event(Self.me, 10, content: "hello there")
+    func said(_ entries: [Event]) throws -> String {
+      let drawn = try #require(Self.list(entries).post(entries[0].id))
+      let sentence = HomeActivitySentence(drawn, try #require(drawn.activity))
+      let emoji = sentence.emoji.map(\.content).joined()
+      return "\(sentence.beforeName)N\(sentence.afterName)\(emoji)\(sentence.afterEmoji)"
+    }
+    func did(_ kind: Int, _ contents: String...) -> [Event] {
+      contents.enumerated().map {
+        Self.activity(100 - Int64($0), kind: kind, of: post, $1, by: Fix.key(2 + $0))
       }
     }
-    #expect(Set(heights.values).count == 1, "width \(width), \(size): \(heights.sorted { $0.key < $1.key })")
+    #expect(try said(did(7, "+")) == "N liked")
+    #expect(try said(did(7, "+", "❤️")) == "N and 1 other liked")
+    #expect(try said(did(7, "🔥")) == "N reacted 🔥")
+    #expect(try said(did(7, "🔥", "+", ":wave:", "🔥")) == "N and 3 others reacted 🔥+:wave:")
+    #expect(try said(did(6, "")) == "N reposted")
+    #expect(try said(did(6, "", "", "")) == "N and 2 others reposted")
   }
 
-  @Test func voiceOverSaysWhoDidWhatToWhichPost() throws {
+  @Test func voiceOverSaysWhoDidWhat() throws {
     let post = Fix.event(Self.me, 10, content: "hello there")
     let profile = Fix.profile(Self.alice, 20, name: "Example Author")
-    func spoken(_ entry: Event, _ context: [Event]) throws -> String {
-      let drawn = try #require(Self.list([entry], context: context).post(entry.id))
+    func spoken(_ entries: Event...) throws -> String {
+      let drawn = try #require(Self.list(entries, context: [post, profile]).post(entries[0].id))
       return HomeActivityRow.spoken(drawn, try #require(drawn.activity))
     }
-    let fire = Self.activity(100, kind: 7, of: post, "🔥")
-    #expect(try spoken(fire, [post, profile]) == "Example Author reacted with 🔥 to your post: hello there")
-    #expect(try spoken(fire, [profile]) == "Example Author reacted with 🔥 to your post")
+    let bob = Fix.key(3)
+    #expect(try spoken(Self.activity(100, kind: 7, of: post, "+")) == "Example Author liked your post")
     #expect(
-      try spoken(Self.activity(100, kind: 7, of: post, ":wave:"), [post, profile])
-        == "Example Author reacted with wave to your post: hello there")
+      try spoken(Self.activity(100, kind: 7, of: post, ":wave:")) == "Example Author reacted with wave to your post")
     #expect(
-      try spoken(Self.activity(100, kind: 6, of: post), [post, profile])
-        == "Example Author reposted your post: hello there")
+      try spoken(Self.activity(100, kind: 7, of: post, "🔥"), Self.activity(99, kind: 7, of: post, "+", by: bob))
+        == "Example Author and 1 other reacted with 🔥 and heart to your post")
+    #expect(try spoken(Self.activity(100, kind: 6, of: post)) == "Example Author reposted your post")
+    #expect(
+      try spoken(Self.activity(100, kind: 6, of: post), Self.activity(99, kind: 6, of: post, by: bob))
+        == "Example Author and 1 other reposted your post")
   }
 
-  /// New entries go in above the one being read, reactions and posts alike, and it stays where it is.
+  /// What comes in above the entry being read leaves it where it is: a new entry, and somebody who joins the row at the
+  /// top, which grows by a line.
   @Test func aNewEntryAboveMovesNothingBeingRead() async throws {
     let mine = Fix.event(Self.me, 10, content: "my post")
     let entries = (0..<30).map { index in
@@ -125,12 +155,13 @@ struct MentionsLayoutTests {
 
     sim.begin("new entries", moving: false)
     let new = [
-      Self.activity(2_000, kind: 7, of: mine, "🔥"),
+      Self.activity(2_000, kind: 7, of: mine, "🔥", by: Fix.key(3)),
       Fix.event(Self.alice, 2_001, tags: [["p", Self.me.hex]], content: "a new reply"),
     ]
     source.receive(new, context: [])
     sim.idle(3)
-    #expect(source.rowIDs.prefix(2) == [HomeTimelineSource.rowID(new[1].id), HomeTimelineSource.rowID(new[0].id)])
+    #expect(source.rowIDs.prefix(2) == [HomeTimelineSource.rowID(new[1].id), HomeTimelineSource.rowID(entries[0].id)])
+    #expect(source.post(source.rowIDs[1])?.crowd?.count == 2)
     for (row, offset) in before {
       let moved = try #require(sim.offset(of: row)) - (offset ?? 0)
       #expect(abs(moved) <= ContainerSimulation.threshold, "\(row.rawValue) moved \(moved) pt")

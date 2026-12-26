@@ -36,7 +36,8 @@ struct MentionedRowsTests {
     return (list, feed)
   }
 
-  private func receive(_ events: [Event], _ list: HomeTimelineSource, _ feed: MentionsFeed, at now: Double) async throws {
+  private func receive(_ events: [Event], _ list: HomeTimelineSource, _ feed: MentionsFeed, at now: Double) async throws
+  {
     let page = try await feed.judged(events)
     list.receive(page.events, context: page.context, muted: page.muted)
     list.tick(now: now)

@@ -10,9 +10,9 @@ import TimelineSpikeKit
 /// block (`HomePostBlock`), or a repost's strip above the block of the note it reposts, or above a placeholder of a fixed
 /// height until that note is stored (`HomeRepostPlaceholder`). The note's arrival, and its deletion after it showed, are
 /// declared height changes of the row (`HomeRowLayout.repost`). A post that is muted or looks like spam is one line
-/// (`HomeMutedRow`); one muted after it showed dims at the height it has. In Mentions a reaction and a repost have a row
-/// of their own (`HomeActivityRow`). A profile's pinned post is drawn as a reposted one, between "Pinned" and the way
-/// to the others.
+/// (`HomeMutedRow`); one muted after it showed dims at the height it has. In Mentions what people did with one post is a
+/// row (`HomeActivityRow`). A profile's pinned post is drawn as a reposted one, between "Pinned" and the way to the
+/// others.
 struct HomePostRowContent: View {
   let post: HomePost
 
@@ -161,7 +161,7 @@ struct HomePostBody: View {
     VStack(alignment: .leading, spacing: look.bodySpacing) {
       switch post.body {
       case .repost, .activity:
-        // Their rows draw a strip or a sign and the note it is about (`HomePostRowContent`), never a body of their own.
+        // Their rows draw who it was and the note it is about (`HomePostRowContent`), never a body of their own.
         EmptyView()
       case .text, .media:
         if post.isCovered {

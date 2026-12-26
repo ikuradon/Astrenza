@@ -2,9 +2,9 @@ import NostrKit
 import SwiftUI
 import TimelineSources
 
-/// The sheet over a post's detail with who reacted to the post.
+/// The sheet over a post's detail, or over Mentions, with who reacted to the post.
 struct ReactionSheet: Identifiable {
-  /// The detail it is open over.
+  /// Of the detail it is open over, or the one made for it.
   let source: PostThreadSource
   let post: EventID
   /// Whom the list begins with.
@@ -28,16 +28,22 @@ extension AccountWriter {
 
 extension View {
   /// Shows who reacted to the post opened here. Over the screen itself, whose navigation opens a profile.
-  func presentsReactions(of source: PostThreadSource) -> some View { modifier(ReactionSheets(source: source)) }
+  func presentsReactions(of source: PostThreadSource?, closed: @escaping () -> Void = {}) -> some View {
+    modifier(ReactionSheets(source: source, closed: closed))
+  }
 }
 
 private struct ReactionSheets: ViewModifier {
-  let source: PostThreadSource
+  let source: PostThreadSource?
+  let closed: () -> Void
   @Environment(\.accountWriter) private var writer
   @Environment(\.timelineOpenAuthor) private var openAuthor
 
   func body(content: Content) -> some View {
-    content.sheet(item: shown, onDismiss: writer?.sheetClosed) { sheet in
+    content.sheet(item: shown) {
+      writer?.sheetClosed()
+      closed()
+    } content: { sheet in
       PostPeopleView(source: sheet.source, post: sheet.post, first: sheet.part) { person in
         writer?.reacting = nil
         openAuthor.handler(person)

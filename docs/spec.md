@@ -1069,9 +1069,17 @@ The first thing after the first release. An account opened with an npub stays re
 
 - A tab lists what others wrote to the account or did with its posts, newest first: replies, mentions, quotes, reposts,
   reactions and zaps (see "Zaps"). It is an ordinary list (see "Every other list").
-- Replies, mentions and quotes are full posts with their buttons. A reaction and a repost are each a row of their own,
-  never merged: who it was, the heart or the emoji, and the account's post as a small card. A tap opens that post, one
-  on the name or the picture the profile.
+- Replies, mentions and quotes are full posts with their buttons.
+- **Reactions to one post that stand next to each other are one row**, whatever their emoji, and so are reposts of one
+  post. Anything between them ends the row, and the next reaction to that post begins another. A zap always has a row of
+  its own.
+- Such a row says it in a sentence: "**Minato** and 2 others reacted 🎉🪐", "… liked" when all of them sent a plain like,
+  "… reposted". It names the last to do it and has each emoji once, the last used first. Somebody alone is one line: the
+  sign (a heart, or the arrows of a repost), their avatar, the sentence and the time. Several have two: the sign, the
+  avatars, the last first, as many as fit, and how many more there are, then the sentence. Below stands the post, as the
+  card a quoted one has everywhere.
+- A tap on an avatar opens that person. One on the sentence opens the person, or the list of everybody who did it, and so
+  does one on the number of the others. The card does what a quoted post does, and an empty place opens the post.
 - A badge on the tab says how many came since the tab last showed its newest entry.
 - The account's own posts, and people, words and conversations that are muted, are neither listed nor counted.
 
@@ -1079,6 +1087,19 @@ The first thing after the first release. An account opened with an npub stays re
 
 - A reaction or a repost counts only when it is about a post of the account, not when it is about another post of the
   conversation. A dislike ("-") is left out.
+- A row stands where the newest of it stands. **A row that shows is never split or merged**, whatever comes in: what
+  comes late between two of its people goes right below it, and what comes late next to it joins it. A list made anew
+  goes by the order alone. Neither days nor numbers end a row.
+- Somebody with two emoji counts once and stands at the newer. The badge counts what came, not the rows, and the entries
+  are seen once the row of the newest shows.
+- Whoever took a reaction back, or is muted, is neither in the row nor in its number, and what they did does not stand
+  between others. When nobody is left the row goes. Whoever is muted while the list shows leaves the row at once; a row
+  with nobody else dims, and goes at the next pull, as does the line that a row for several has more.
+- A second person beside the first makes a row a line higher: as every change of height, it moves nothing that is read,
+  and waits while the list decelerates.
+- When the line is too short for the sentence, emoji go first, down to one, then the words after them, and the name last:
+  it keeps up to half of the line. At the accessibility text sizes the sentence has two lines of its own.
+- On mobile data avatars and emoji wait for a tap, one for all of the row.
 - Only the account's own read relays are asked, where others send what is meant for it: up to 8, or 3 on mobile data.
   They are asked at launch, when the app comes back or the tab opens, on a pull, and every minute while the tab is on
   screen. Nothing is asked for an account that is not shown.
@@ -1234,9 +1255,9 @@ The first thing after the first release. An account opened with an npub stays re
 - A wallet for a test network, or a connection that may not pay, is not connected. What the app may spend in all is the
   wallet's to limit.
 - Removing the private key of an account leaves its wallet connected.
-- In Mentions a zap is a row like a reaction, with the amount and up to three lines of the comment; one for the person has
-  no card. Zaps are listed once the server of the account's address has said which key signs its receipts. That is asked
-  at a launch, at a pull and for a new profile, and kept.
+- In Mentions a zap is a row of its own: who it is from, below it the amount, large and never cut, up to three lines of
+  the comment, and the post as its card; one for the person has no card. Zaps are listed once the server of the account's
+  address has said which key signs its receipts. That is asked at a launch, at a pull and for a new profile, and kept.
 - What a post got stands among the reactions under it, and a tap lists who zapped and how much. The receipts are asked as
   the replies are, and the server of the author's address only when there are any.
 - Several receipts for one payment are one zap, in Mentions, in its badge and in a post's total.
