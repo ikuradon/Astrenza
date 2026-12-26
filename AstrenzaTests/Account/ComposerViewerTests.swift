@@ -1,5 +1,6 @@
 import HomeTimeline
 import Pictures
+import SwiftUI
 import Testing
 import UIKit
 
@@ -26,5 +27,22 @@ struct ComposerViewerTests {
       let page = try #require(stage.page)
       #expect(page.media == shown.shown && page.picture?.zoom.isHidden == false)
     }
+  }
+
+  /// The sheet can go with the viewer open. The lists under it stay, and take the tap on the status bar again.
+  @Test func theListsTakeTheirTapAgainWhenTheViewersScreenIsGone() async throws {
+    let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+    let window = UIWindow(windowScene: scene)
+    defer { window.isHidden = true }
+    let host = UIHostingController(rootView: AnyView(CoveredLists(areCovered: false)))
+    window.rootViewController = host
+    window.isHidden = false
+    let list = UIScrollView()
+    window.addSubview(list)
+    host.view.layoutIfNeeded()
+    host.rootView = AnyView(CoveredLists(areCovered: true))
+    await eventually { !list.scrollsToTop }
+    host.rootView = AnyView(EmptyView())
+    await eventually { list.scrollsToTop }
   }
 }

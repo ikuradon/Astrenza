@@ -165,7 +165,10 @@ private struct ComposerPage: View {
   /// The viewer lies over the composer and not over the keyboard, which goes first.
   private func look(at picture: DraftPicture) {
     focus = nil
-    Task { if let item = await model.pictures.viewed(picture) { viewer.open(item) } }
+    Task {
+      // Post may have been tapped meanwhile, and the composer closes when it is out.
+      if let item = await model.pictures.viewed(picture), !model.isPosting, !model.isPosted { viewer.open(item) }
+    }
   }
 
   private var hasPictures: Bool { model.pictures.has(model.draft.id) }

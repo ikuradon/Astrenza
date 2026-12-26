@@ -37,4 +37,7 @@ struct CoveredLists: UIViewRepresentable {
       context.coordinator.cover(window)
     }
   }
+
+  /// The screen it is on can go while the viewer is open, and the lists under that one stay.
+  static func dismantleUIView(_ view: UIView, coordinator: Coordinator) { coordinator.uncover() }
 }
