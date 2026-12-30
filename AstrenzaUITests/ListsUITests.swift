@@ -67,6 +67,20 @@ final class ListsUITests: XCTestCase {
     attach(app, "lists-timeline")
   }
 
+  /// The newer name comes while the list is open: the field has that one, and offers no saving of the older.
+  @MainActor
+  func testANewerNameFromTheRelaysIsNotOfferedToBeWrittenOver() {
+    let app = launch("account-writer-renamed")
+    openLists(app)
+    list("Walkers", in: app).tap()
+    let name = app.textFields["list.name"]
+    XCTAssertTrue(app.navigationBars["Hikers"].waitForExistence(timeout: 30))
+    XCTAssertTrue(name.waitForExistence(timeout: 5))
+    XCTAssertEqual(name.value as? String, "Hikers")
+    XCTAssertFalse(app.buttons["list.rename"].exists)
+    attach(app, "lists-newer-name")
+  }
+
   /// A deleted list asks first, and takes its timeline along.
   @MainActor
   func testADeletedListTakesItsTimelineAlong() {

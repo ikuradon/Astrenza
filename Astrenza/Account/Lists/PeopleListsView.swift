@@ -65,6 +65,10 @@ private struct PeopleListView: View {
       if model.changing.contains(address) { ToolbarItem(placement: .topBarTrailing) { ProgressView() } }
     }
     .onAppear { title = model.list(at: address)?.title ?? "" }
+    // A newer version from the relays: its name is offered to be written over only when nobody typed another.
+    .onChange(of: model.list(at: address)?.title) { old, new in
+      if title == old ?? "" { title = new ?? "" }
+    }
   }
 
   private func nameSection(_ list: PeopleList) -> some View {

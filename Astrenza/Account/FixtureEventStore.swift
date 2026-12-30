@@ -7,10 +7,21 @@
   /// A store in memory over synthetic events (`EventStore`), shared by the fixture's sync and the Home timeline.
   final class FixtureEventStore: EventStore, Sendable {
     private let stored: Mutex<[Event]>
+    /// What only the relays have, until they are asked for the account's lists of people.
+    private let keptBack = Mutex<[Event]>([])
 
     init(_ events: [Event]) { stored = Mutex(events) }
 
     func add(_ events: [Event]) { stored.withLock { $0 += events } }
+
+    func keepBack(_ events: [Event]) { keptBack.withLock { $0 += events } }
+
+    func takeKeptBack() -> [Event] {
+      keptBack.withLock { events in
+        defer { events = [] }
+        return events
+      }
+    }
 
     func remove(_ id: EventID) { stored.withLock { $0.removeAll { $0.id == id } } }
 
