@@ -394,8 +394,8 @@ list of all, which shows each with the two name lines of a post; no server is as
 read-only account sees all this, and a tap says what is missing.
 
 The search takes the English names of emoji, the names of the account's custom ones, and any emoji typed there, flags
-and skin tones too. The sets are asked from the relays of whoever made them, when the sheet opens. The app does not
-change the emoji list.
+and skin tones too. The sets are asked from the relays of whoever made them, when the sheet opens; one its maker deleted
+is left out. The app does not change the emoji list.
 
 Replies are asked for by the opened post, by the start of the conversation, and then by every reply found, until nothing
 new comes, or at 1,000 posts, 30 questions or 200 missing posts looked for by their id; from there the row under the

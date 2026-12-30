@@ -10,25 +10,34 @@ extension EventStore {
       if let other = newest[list.address], !ReplaceableKey.replaces(event, other.event) { continue }
       newest[list.address] = list
     }
-    let deleted = try deletedLists(among: Array(newest.values), of: owner)
-    return newest.values.filter { !deleted.contains($0.address) }
+    let deleted = try deleted(among: newest.values.map(\.event))
+    return newest.values.filter { !deleted.contains($0.event.id) }
   }
 
-  /// A deletion counts by the list's address for every version up to its own time, and by an id for that version.
-  private func deletedLists(among lists: [PeopleList], of owner: PublicKey) throws -> Set<EventCoordinate> {
-    guard !lists.isEmpty else { return [] }
-    let asked = [("a", lists.map(\.address.description)), ("e", lists.map(\.event.id.hex))]
+  /// Those of these addressable events that their authors asked to delete since they wrote them (NIP-09). A deletion
+  /// counts by the address for every version up to its own time, and by an id for that version.
+  public func deleted(among events: [Event]) throws -> Set<EventID> {
+    guard !events.isEmpty else { return [] }
+    let addresses = Dictionary(
+      events.map { event in
+        let identifier = event.tags.first { $0.name == "d" }?.value ?? ""
+        return (event.id, EventCoordinate(kind: event.kind, pubkey: event.pubkey, identifier: identifier).description)
+      }
+    ) { first, _ in first }
+    let asked = [("a", Set(addresses.values).sorted()), ("e", events.map(\.id.hex))]
+    let authors = Set(events.map(\.pubkey)).sorted()
     let deletions = try asked.flatMap { name, values in
-      try events(matching: Filter(authors: [owner], kinds: [5], tagValues: [name: values]))
+      try self.events(matching: Filter(authors: authors, kinds: [5], tagValues: [name: values]))
     }
     return Set(
-      lists.filter { list in
+      events.filter { event in
         deletions.contains { deletion in
-          deletion.tags.contains { tag in
-            tag.name == "a" && tag.value == list.address.description && deletion.createdAt >= list.event.createdAt
-              || tag.name == "e" && tag.value == list.event.id.hex
-          }
+          deletion.pubkey == event.pubkey
+            && deletion.tags.contains { tag in
+              tag.name == "a" && tag.value == addresses[event.id] && deletion.createdAt >= event.createdAt
+                || tag.name == "e" && tag.value == event.id.hex
+            }
         }
-      }.map(\.address))
+      }.map(\.id))
   }
 }

@@ -6,7 +6,8 @@ import TimelineSources
 
 @testable import Astrenza
 
-/// The account's custom emoji: what the store has at once, and the sets its list names from the relays of their makers.
+/// The account's custom emoji: what the store has at once, and the sets its list names from the relays of their makers,
+/// but for those the makers deleted.
 @MainActor @Suite(.hangCap)
 struct AccountEmojiTests {
   private static let me = TestSigner(label: "account-emoji")
@@ -29,13 +30,28 @@ struct AccountEmojiTests {
     let opening = Task { await writer.emoji.open() }
     await eventually { writer.emoji.lists.sections.map(\.title) == [nil] }
     store.add([set])
-    await eventually { await !sync.queries.isEmpty }
+    await eventually { await sync.queries.count == 2 }
     await sync.finishQueries()
     await opening.value
     #expect(writer.emoji.lists.sections.map(\.title) == [nil, "Cats"])
     await writer.emoji.open()
-    let asked = await sync.queries.map(\.spec)
-    #expect(asked.count == 1 && asked.first?.authors == [Self.maker.publicKey])
-    #expect(asked.first?.kinds == [EmojiLists.setKind] && asked.first?.tags == ["d": ["cats"]])
+    let asked = await sync.queries.map(\.spec).sorted { $0.kinds[0] > $1.kinds[0] }
+    #expect(asked.map(\.authors) == [[Self.maker.publicKey], [Self.maker.publicKey]])
+    #expect(
+      asked.map(\.kinds) == [[EmojiLists.setKind], [5]] && asked.map(\.tags) == [["d": ["cats"]], ["a": [address]]])
+
+    // Somebody else's word counts for nothing, and a set its maker made again is there again.
+    func deletion(by signer: TestSigner) -> Event {
+      signer.sign(createdAt: 200, kind: 5, tags: [["a", address]], content: "")
+    }
+    store.add([deletion(by: Self.me)])
+    await writer.emoji.readLists()
+    #expect(writer.emoji.lists.sections.map(\.title) == [nil, "Cats"])
+    store.add([deletion(by: Self.maker)])
+    await writer.emoji.readLists()
+    #expect(writer.emoji.lists.sections.map(\.title) == [nil])
+    store.add([Self.maker.sign(createdAt: 201, kind: EmojiLists.setKind, tags: set.tags, content: "")])
+    await writer.emoji.readLists()
+    #expect(writer.emoji.lists.sections.map(\.title) == [nil, "Cats"])
   }
 }
