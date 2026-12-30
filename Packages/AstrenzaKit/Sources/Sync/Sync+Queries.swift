@@ -241,11 +241,16 @@ extension Sync {
 
   // MARK: - Sessions
 
-  /// The relays the query layer pages on or waits to page on, the relays by-id lookups ask now, and those the outbox
-  /// sends to or asks.
+  /// The relays the query layer pages on or waits to page on, the relays by-id lookups ask now, those the outbox
+  /// sends to or asks, and the index relays asked about people.
   func queryUses(_ relay: RelayURL) -> Bool {
     (machine?.queries.relays.contains(relay) ?? false) || noteLookups.relays.contains(relay)
-      || outboxRelays.contains(relay)
+      || outboxRelays.contains(relay) || indexes.lookups.held.contains(relay) || indexes.lookups.busy.contains(relay)
+  }
+
+  /// The relays queries, by-id lookups, the outbox and the timeline in Home's place use.
+  var usedBesideIndexes: Set<RelayURL> {
+    (machine?.queries.relays ?? []).union(noteLookups.relays).union(outboxRelays).union(sideRelays)
   }
 
   /// A session for a query's request: the relay's open one, else a new one with the discovery role (the socket cap,
@@ -263,6 +268,7 @@ extension Sync {
   /// and queries keep priority.
   func ensureSessionWithinCap(_ relay: RelayURL, for use: SessionUse = .posts) async -> Bool {
     let role = sessions[relay] ?? .discovery
+    if mayOpen(relay, for: use) { await giveIndexSocket(to: relay) }
     guard await ensureSession(relay, role: role, for: use) else { return false }
     if sessions[relay] == .discovery { queryStreams.sessions.insert(relay) }
     return true
@@ -279,10 +285,11 @@ extension Sync {
     return true
   }
 
-  /// Sessions held for by-id lookups alone: no query pages or waits there, and the outbox does not send there.
+  /// Sessions held for by-id lookups, or questions about people, alone: no query pages or waits there, and the outbox does not send there.
   var lookupOnlySessions: [RelayURL] {
-    queryOnlySessions.filter { relay in
-      noteLookups.relays.contains(relay) && !(machine?.queries.relays.contains(relay) ?? false)
+    let asked = noteLookups.relays.union(indexes.lookups.held).union(indexes.lookups.busy)
+    return queryOnlySessions.filter { relay in
+      asked.contains(relay) && !(machine?.queries.relays.contains(relay) ?? false)
         && !outboxRelays.contains(relay) && !sideUses(relay)
     }
   }
@@ -293,7 +300,7 @@ extension Sync {
   /// waited for a query or a lookup runs once none uses the relay. Each call looks at what is used now, not at what
   /// left since the last call: a relay used and left between two calls would keep its re-role waiting for good.
   func releaseQuerySessions() async {
-    let used = (machine?.queries.relays ?? []).union(noteLookups.relays).union(outboxRelays).union(sideRelays)
+    let used = usedBesideIndexes.union(indexes.lookups.held).union(indexes.lookups.busy)
     for relay in queryStreams.sessions.subtracting(used).sorted() where !stopped {
       queryStreams.sessions.remove(relay)
       guard sessions[relay] == .discovery, !(machine?.plan.relays.contains(relay) ?? false), !discoveryRunning else {

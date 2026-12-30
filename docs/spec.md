@@ -544,6 +544,9 @@ behind "N more pinned" follows the profile and has no pull of its own.
 - Reads each person's posts from the relays they write to (outbox), 20 relays at most, 8 on mobile data.
 - Somebody without any relay list is read from every bootstrap relay that is asked anyway, not only from two of them,
   since nobody knows where they write.
+- A name and a picture that the relays somebody is read from do not have are looked for on the two index relays, which
+  then learn whose names this phone lacks: about 50 people once a minute at most, those on the screen first, and at once
+  for a profile that is opened. Not in Low Data Mode, but for an opened profile, and never with "My relays only".
 - When more than half of the relays cannot be reached for five seconds, a line in Home says so. It goes as soon as most
   of them are connected, also when some stay silent.
 - Opens at once from what is stored, and looks for changed follows and relay lists in the background.

@@ -74,7 +74,7 @@ final class MessagePeople {
     asked.subtract(missing)
     nameless.formUnion(missing)
     guard let sync else { return }
-    let result = await sync.lookUpProfiles(missing)
+    let result = await sync.lookUpProfiles(missing, for: .screen)
     await read(Array(result.found))
     ResolverDisplay.shared.lookedUp(result)
   }

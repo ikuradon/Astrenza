@@ -1617,7 +1617,7 @@ each a declared height change of the row ("Content-sized rows").
   reposts draw and quote cards show; a card whose note is not stored shows no author). `Sync.lookUpProfiles` asks in batches of 50
   authors (`ProfileLookups`): one request per relay, kind 0 and a limit of the batch size, on the relays the home plan
   reads each author from that are open now (two at most), else the account's open read relays. It never opens a session
-  (the relay budget stays the sync's), never asks an index relay, and ends after 15 s with its requests cancelled, so a
+  (the relay budget stays the sync's), and ends after 15 s with its requests cancelled, so a
   one-slot relay busy with a page cannot hold it. What it brings is stored like any kind 0 and reaches the row from the
   store, through the materializer. An author counts as found only when the stored kind 0 is a profile (a JSON object):
   one that is not shows nothing, and is asked for again only after the wait of a failed job.
@@ -1631,8 +1631,26 @@ each a declared height change of the row ("Content-sized rows").
   three from asking one after another. Not by the age of the stored kind 0, which says when it was written.
   The Search tab asks the
   same way for the people followed who have none stored, 50 at a time and once per run of the sync, from when a relay of
-  the home plan is read. Index relays are left out there too: one lookup of a whole follow list is the heavy fetching
-  that gets a client blocked.
+  the home plan is read.
+- **The second question (`IndexLookups`, `Sync+Indexes`).** The relays a person is read from often have no profile of
+  them, while an index relay has it. So whoever has no profile stored after the lookup above, whether a relay said so or
+  nobody could be asked, waits for a turn there. Index relays were left out before, since heavy fetching gets a client
+  blocked. What keeps it light: **at most one question a minute, about at most 50 people, over one connection.** The
+  first goes at once when none went out in the last minute. People on the screen come first, the newest call before the
+  older ones, then the followed people the Search tab asks for, then the rest.
+  - One question asks `directory.yabu.me`, then `purplepag.es` for those it did not bring, then up to two bootstrap
+    relays that are open. The order is not discovery's: an index relay may fill its answer with old versions of a few
+    people and then say that this is all. So "has none" is noted only when an answer held **fewer events than people
+    were asked for**. It holds for a day and in memory. Whom no answer spoke of waits for another turn; after a question
+    nobody answered at all, the next one waits five minutes.
+  - The connection stays while the next question is known, and 30 s after the last one. It counts in the socket cap and
+    gives its place to whoever needs one: Home, discovery, a query, the outbox or a quoted post. A request that runs there
+    then ends unanswered.
+  - **An opened profile does not wait.** When its own query (`QueryPlanner.relays(for:)`) brought no profile, or left the
+    person without a relay to read them from, its question goes out at once, for kind 10002 too. It may take others
+    along, and starts the minute anew. A relay list that comes has the newest posts asked for again.
+  - In Low Data Mode only opened profiles are asked about. With "My relays only" nobody is. What comes is verified and
+    stored like every kind 0, and the newest wins.
 - **Quote and repost cards (`HomeCardNote`).** A kind 1 note's quote card (the first event its `q` tags quote, else
   its first `nostr:note` or `nevent`, see "Content parser") and a kind 6 repost's target each get a card with the note's
   id, its hints and a state: loading (the placeholder), the note, not found, or failed. The note draws its text, "Deleted

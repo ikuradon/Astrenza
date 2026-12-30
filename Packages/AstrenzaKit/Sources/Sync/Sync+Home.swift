@@ -286,6 +286,8 @@ extension Sync {
       profileRequestFinished(id, outcome: outcome)
     } else if NoteLookups.isLookup(id) {
       await noteRequestFinished(id, outcome: outcome)
+    } else if IndexLookups.isLookup(id) {
+      await indexRequestFinished(id, isAnswered: outcome.allEOSE, on: relay)
     } else if outboxWork.lists.asks(id) {
       await listRequestFinished(id)
     } else if outboxWork.checks.open[id] != nil {
@@ -309,8 +311,10 @@ extension Sync {
     await relayListsReceived(events)
     await outboxReceived(events)
     guard !id.isDiscovery else { return await feedDiscovery(.events(id, events)) }
+    indexes.lookups.received(events, for: id)
     // A profile or note lookup's events are in the store already, unless their write failed; no machine reads them.
-    guard !ProfileLookups.isLookup(id), !NoteLookups.isLookup(id), !outboxWork.lists.asks(id), !PostChecks.asks(id)
+    guard !ProfileLookups.isLookup(id), !NoteLookups.isLookup(id), !IndexLookups.isLookup(id),
+      !outboxWork.lists.asks(id), !PostChecks.asks(id)
     else {
       outboxWork.checks.received(events, for: id)
       if NoteLookups.isLookup(id) { noteEventsReceived(events, id: id) }

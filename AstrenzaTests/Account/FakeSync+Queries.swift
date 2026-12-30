@@ -84,10 +84,13 @@ extension FakeSync {
   static let pageRelay = RelayURL("wss://relay.example.com")
 
   func setRelayProfiles(_ profiles: [Event]) { profileLookups.held = profiles }
-  func lookUpProfiles(_ authors: [PublicKey]) -> ProfileLookupResult {
+  func lookUpProfiles(_ authors: [PublicKey], for place: IndexLookups.Place) -> ProfileLookupResult {
     profileLookups.asked.append(authors)
     let found = profileLookups.held.filter { authors.contains($0.pubkey) }
-    if !found.isEmpty { store(found) }
+    if !found.isEmpty {
+      answerStore?.add(found)
+      store(found)
+    }
     let people = Set(found.map(\.pubkey))
     return ProfileLookupResult(found: people, notFound: Set(authors).subtracting(people))
   }

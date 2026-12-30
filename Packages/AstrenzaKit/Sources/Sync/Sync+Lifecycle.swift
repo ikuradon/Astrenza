@@ -31,6 +31,7 @@ extension Sync {
   public func setNetworkPath(_ status: NetworkPathStatus) async {
     await inTurn {
       if status.available {
+        $0.indexes.pathIsConstrained = status.isConstrained
         await $0.pool.setNetworkPath(status)
         await $0.betweenLifecycleSteps?()
         await $0.enqueue(.sync(.meteredPath(status.isExpensive || status.isConstrained)))

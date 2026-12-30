@@ -26,7 +26,7 @@ public struct ProfileLookupResult: Hashable, Sendable {
 ///
 /// - An author is asked on the relays the home plan reads it from that are open now (at most `relaysPerAuthor`), else
 ///   on the account's own read relays that are open. No session opens for a lookup: lookups never change the relay
-///   budget or the socket cap. Index relays are never asked (they get heavy fetching blocked).
+///   budget or the socket cap. Whom these relays have nothing of waits for a turn on the index relays (`IndexLookups`).
 /// - One request per relay, its authors sorted, `limit` one event per author (a relay keeps one kind 0 per author).
 /// - A lookup ends when every request of it ended, however it ended; one that has no relay to ask ends at once.
 /// - A lookup ends at `deadline` at the latest, and its requests still running are cancelled: a request can wait

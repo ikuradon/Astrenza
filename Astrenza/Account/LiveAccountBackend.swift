@@ -91,7 +91,7 @@ final class LiveAccountBackend: AccountBackend {
   ) -> Resolvers.Environment {
     Resolvers.Environment(
       lookUpProfiles: { [sync] authors in
-        let result = await sync.lookUpProfiles(authors)
+        let result = await sync.lookUpProfiles(authors, for: .screen)
         await ResolverDisplay.shared.lookedUp(result)
         return result
       },

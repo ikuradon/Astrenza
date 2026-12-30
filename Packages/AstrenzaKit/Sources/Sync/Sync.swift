@@ -53,6 +53,7 @@ public actor Sync {
     case query(QueryWork)
     case notes(NoteWork)
     case outbox(OutboxWork.Item)
+    case indexes(IndexWork)
   }
 
   /// A step of the shell's discovery run.
@@ -77,6 +78,7 @@ public actor Sync {
     case profileLookup(Int)
     /// The deadline of a by-id lookup's wave.
     case noteLookup(Int)
+    case indexes(IndexTimer)
     case outbox
     /// The time limit of a lookup of relay lists for the outbox.
     case listLookup(Int)
@@ -161,6 +163,8 @@ public actor Sync {
   /// The resolvers' kind 0 lookups (`lookUpProfiles`), and the calls waiting for theirs to end, by lookup.
   var profileLookups = ProfileLookups()
   var profileWaiters: [Int: CheckedContinuation<Void, Never>] = [:]
+  /// The second question about people (`Sync+Indexes`).
+  var indexes = IndexQuestions()
   /// The by-id lookups (`lookUpNotes`): their waves, the calls waiting for each lookup's end, the calls that will read
   /// it, and the ends not read yet.
   var noteLookups = NoteLookups()
@@ -220,6 +224,7 @@ public actor Sync {
     machine = SyncMachine(config: syncConfig)
     var configuration = RelayPoolConfiguration(seed: seed)
     configuration.sessionLimits = Self.sessionLimits(settings)
+    configuration.connections = Self.indexConnections(settings, like: configuration.connection)
     let output = PoolOutputForwarder()
     let readGate = ReadGate(ReadRule(mode: syncConfig.mode, account: account))
     self.readGate = readGate
@@ -275,6 +280,7 @@ public actor Sync {
     let open = sessions.keys.sorted()
     sessions = [:]
     wakeProfileWaiters()
+    wakeIndexCalls()
     endCleanUps()
     wakeNoteWaiters()
     wakeOutboxCalls()
@@ -303,9 +309,10 @@ public actor Sync {
     guard pumping || !inbox.isEmpty else { return }
     await withCheckedContinuation { idleWaiters.append($0) }
   }
+}
 
-  // MARK: - The input queue
-
+// The input queue.
+extension Sync {
   /// Queues work and, unless a pump runs, handles everything queued in order. A caller that started the pump returns
   /// when the queue is empty; others return at once.
   func enqueue(_ work: Work) async {
@@ -341,7 +348,7 @@ public actor Sync {
     case .discoveryStep(let step): await perform(step)
     case .startHome(let discoversLater): await beginHome(discoversLater: discoversLater)
     case .sweep(let evicted, let shrunk): await sweep(evicted: evicted, shrunkCoverage: shrunk)
-    case .query, .notes, .outbox, .side: await performPart(work)
+    case .query, .notes, .outbox, .side, .indexes: await performPart(work)
     }
   }
 
@@ -352,6 +359,7 @@ public actor Sync {
     case .notes(let work): await perform(work)
     case .outbox(let work): await perform(work)
     case .side(let work): await perform(work)
+    case .indexes(let work): await perform(work)
     default: break
     }
   }
@@ -366,6 +374,7 @@ public actor Sync {
     await feedSync(input)
     await outboxFollows(input)
     await startPendingDiscovery()
+    await indexesFollow(input)
     calls.noteHandled(input, fillsBefore: fills, by: machine)
   }
 
