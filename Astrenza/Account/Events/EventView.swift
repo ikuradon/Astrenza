@@ -82,11 +82,8 @@ struct EventSections: View {
     }
   }
 
-  /// To the second, and never beyond what a calendar can say: the number is its writer's.
-  private var date: String {
-    Date(timeIntervalSince1970: TimeInterval(min(max(event.createdAt, 0), 253_402_300_799)))
-      .formatted(date: .abbreviated, time: .standard)
-  }
+  /// To the second.
+  private var date: String { Date(written: event.createdAt).formatted(date: .abbreviated, time: .standard) }
 }
 
 struct EventJSONSection: View {

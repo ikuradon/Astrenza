@@ -259,6 +259,20 @@ struct SyncMachineLiveCoverageTests {
     #expect(Self.recorded(driver, after: mark).map(\.since) == (maxLimit == nil ? [Self.start] : []))
   }
 
+  /// A signed `created_at` can be the largest number there is, and a stream has no end: a relay that sends one post at a
+  /// time fills its backlog with that one. No second is above it, so nothing is recorded.
+  @Test(arguments: [false, true])
+  func aPostDatedAtTheLastSecondStartsNoPiece(unstored: Bool) throws {
+    var (driver, live) = try Self.started(information: RelayInformation(maxLimit: 1))
+    Self.deliver(&driver, live, [.max], unstored: unstored)
+    driver.send(.streamServed(Fix.relayA, live))
+    driver.unix = Self.start + 600
+    driver.send(.heard(Fix.relayA))
+    let mark = driver.commands.count
+    driver.send(.background)
+    #expect(Self.recorded(driver, after: mark).isEmpty)
+  }
+
   /// A stream never served (a chunk that never answered) records nothing, however long it ran.
   @Test func aStreamNeverServedRecordsNothing() throws {
     var (driver, live) = try Self.started()

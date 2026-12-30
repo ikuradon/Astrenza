@@ -46,6 +46,8 @@ import TimelineSources
   /// (`FixtureTimeline.rows`).
   /// In `account-writer-composer` the composer has people, hashtags and emoji to suggest (`FixtureTimeline.composing`), and
   /// in `account-writer-full` there is no room on the device for a draft; that has the other one that signs too.
+  /// In `account-strange` somebody it follows signed every number and text that could break a screen
+  /// (`FixtureTimeline.strange`).
   /// In `account-pictures` its newest posts have pictures that never load, in `account-pictures-mobile` on mobile data.
   /// `FixtureMediaMode` lists the ones with a preview server, or with sites that answer; in the others there is none to
   /// reach.
@@ -194,43 +196,12 @@ import TimelineSources
         FixtureTimeline.keepEmojiPictures()
         FixturePictures.keepPicture(1, for: FixtureTimeline.photograph)
       }
+      if mode == "account-strange", let account = backend.currentAccount {
+        backend.store(for: account).add(FixtureTimeline.strange(for: account))
+      }
       if let media = FixtureMediaMode(mode) { backend.uses(media) }
       backend.showsPictures(mode)
       return backend
-    }
-
-    /// The modes whose posts and profiles have pictures and videos that are there.
-    private func showsPictures(_ mode: String) {
-      if mode.hasPrefix("account-videos") {
-        store(for: FixtureData.account).add(FixtureTimeline.videos)
-        isOnMobileData = mode == "account-videos-mobile"
-        if !isOnMobileData { FixturePictures.keepPicture(1, for: FixtureTimeline.photo) }
-      }
-      if mode == "account-viewer" {
-        store(for: FixtureData.account).add(FixtureTimeline.viewed)
-        FixtureTimeline.keepViewedPictures()
-      }
-      if mode.hasPrefix("account-banners") {
-        store(for: FixtureData.account).add(FixtureTimeline.bannered)
-        isOnMobileData = mode == "account-banners-mobile"
-        FixturePictures.awaitsPictures()
-        if !isOnMobileData { FixtureTimeline.keepBanners() }
-      }
-      if mode == "account-newer-profiles" {
-        store(for: FixtureData.account).add(FixtureTimeline.olderProfiles)
-        FixtureTimeline.keepOldAndNewPictures()
-      }
-    }
-
-    private func uses(_ media: FixtureMediaMode) {
-      guard let account = currentAccount else { return }
-      self.media = media
-      isOnMobileData = media.isOnMobileData
-      store(for: account).add(media.posts)
-      guard media.isConnected else { return }
-      var settings = MediaServerSettings()
-      settings.server = FixtureMediaServer.address
-      try? save(settings, for: account)
     }
 
     func entry(for account: PublicKey) async -> AccountListEntry {
@@ -351,6 +322,40 @@ import TimelineSources
   }
 
   extension FixtureAccountBackend {
+    /// The modes whose posts and profiles have pictures and videos that are there.
+    private func showsPictures(_ mode: String) {
+      if mode.hasPrefix("account-videos") {
+        store(for: FixtureData.account).add(FixtureTimeline.videos)
+        isOnMobileData = mode == "account-videos-mobile"
+        if !isOnMobileData { FixturePictures.keepPicture(1, for: FixtureTimeline.photo) }
+      }
+      if mode == "account-viewer" {
+        store(for: FixtureData.account).add(FixtureTimeline.viewed)
+        FixtureTimeline.keepViewedPictures()
+      }
+      if mode.hasPrefix("account-banners") {
+        store(for: FixtureData.account).add(FixtureTimeline.bannered)
+        isOnMobileData = mode == "account-banners-mobile"
+        FixturePictures.awaitsPictures()
+        if !isOnMobileData { FixtureTimeline.keepBanners() }
+      }
+      if mode == "account-newer-profiles" {
+        store(for: FixtureData.account).add(FixtureTimeline.olderProfiles)
+        FixtureTimeline.keepOldAndNewPictures()
+      }
+    }
+
+    private func uses(_ media: FixtureMediaMode) {
+      guard let account = currentAccount else { return }
+      self.media = media
+      isOnMobileData = media.isOnMobileData
+      store(for: account).add(media.posts)
+      guard media.isConnected else { return }
+      var settings = MediaServerSettings()
+      settings.server = FixtureMediaServer.address
+      try? save(settings, for: account)
+    }
+
     /// The positions file `-AstrenzaFixturePositions` names: `fresh` removes the one of the launch before.
     private static func positionFile(_ arguments: [String]) -> URL? {
       guard let index = arguments.firstIndex(of: positionsArgument), arguments.indices.contains(index + 1),
