@@ -94,7 +94,7 @@ final class PostRowUITests: XCTestCase {
   }
 
   /// Reading a page is no way out of Home: a post the reader uncovered stays so, and what is below it stands where it
-  /// stood. A tap on the status bar is for the page.
+  /// stood, whether the page is closed by its button or pulled down. A tap on the status bar is for the page.
   @MainActor
   func testAPageLeavesHomeAsItWas() {
     let app = launch()
@@ -109,17 +109,19 @@ final class PostRowUITests: XCTestCase {
     // On its right: on its left iOS shows the way back to the app before, when a test before this one opened one.
     let statusBar = app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 1, dy: 0))
       .withOffset(CGVector(dx: -60, dy: 35))
-    link.tap()
-    app.closePage {
-      statusBar.tap()
+    for byPull in [false, true] {
+      link.tap()
+      app.closePage(byPull: byPull) {
+        statusBar.tap()
+        Thread.sleep(forTimeInterval: 1)
+      }
+      // Time to build the list again, which must not happen.
       Thread.sleep(forTimeInterval: 1)
+      attach("post-revealed-after-the-page-\(byPull ? "pulled" : "closed")")
+      XCTAssertFalse(cover.exists, "the post is covered again")
+      XCTAssertEqual(link.frame, place)
+      XCTAssertEqual(next.frame, below)
     }
-    // Time to build the list again, which must not happen.
-    Thread.sleep(forTimeInterval: 1)
-    attach("post-revealed-after-the-page")
-    XCTAssertFalse(cover.exists, "the post is covered again")
-    XCTAssertEqual(link.frame, place)
-    XCTAssertEqual(next.frame, below)
     let newest = app.cells.containing(NSPredicate(format: "label CONTAINS %@", "Synthetic note 39:")).firstMatch
     XCTAssertFalse(newest.exists)
     statusBar.tap()

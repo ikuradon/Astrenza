@@ -1675,9 +1675,10 @@ its width.
   asks which. The menu of a message has them too.
 
 **Chosen here:** closing the page leaves everything as it was: a post that was uncovered stays so, what a search found is
-still there, and nothing has moved. With the default browser there is no switch for the apps, since iOS gives them their
-links by itself then. The menu names 20 links at most and none of a covered text. A post's own page ("Open in browser"),
-the page of a signer and a video that cannot be played are no links in a text and open as they did.
+still there, and nothing has moved. The page is a sheet: beside its button a pull down closes it, at its bar or once it
+is scrolled to its top, and a signer's page too. With the default browser there is no switch for the apps, since iOS
+gives them their links by itself then. The menu names 20 links at most and none of a covered text. A post's own page
+("Open in browser"), the page of a signer and a video that cannot be played are no links in a text and open as they did.
 
 ### Gestures and feedback
 
