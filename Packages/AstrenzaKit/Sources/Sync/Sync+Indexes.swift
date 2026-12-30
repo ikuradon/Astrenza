@@ -18,8 +18,6 @@ enum IndexTimer: Hashable, Sendable {
   case question
   /// The time limit of a step of one.
   case step(Int)
-  /// No question went out for a while.
-  case idle
 }
 
 /// The second question about people, and what the shell keeps for it.
@@ -65,7 +63,6 @@ extension Sync {
     switch timer {
     case .question: await lookOnIndexes()
     case .step(let question): await indexStepExpired(question)
-    case .idle: await indexesIdle()
     }
   }
 
@@ -127,7 +124,6 @@ extension Sync {
       case .ended(let people):
         endIndexCalls(waitingFor: people)
         askForNotesAgain(by: people)
-        timers.schedule(.indexes(.idle), at: now + IndexLookups.linger)
         inbox.append(.indexes(.look))
       }
     }
@@ -155,30 +151,17 @@ extension Sync {
     await advanceIndexes(question)
   }
 
-  /// Some time after a question: the index relays' connections close, unless the next one is known and near.
-  private func indexesIdle() async {
-    let next =
-      indexes.pathIsConstrained || !foreground || !pathAvailable
-      ? nil : indexes.lookups.next(now: now, onlyOpened: false)
-    if let next, next - now <= IndexLookups.interval { return }
-    indexes.lookups.letGo()
-    await releaseQuerySessions()
+  /// When the next question goes out, if it is known and near.
+  var nearIndexQuestion: Instant? {
+    guard !indexes.pathIsConstrained, foreground, pathAvailable,
+      let next = indexes.lookups.next(now: now, onlyOpened: false), next - now <= IndexLookups.interval
+    else { return nil }
+    return next
   }
 
   /// The session closed under the question's requests: the pool ends nothing it held.
   func indexSessionClosed(_ relay: RelayURL) {
-    indexes.lookups.letGo(relay)
     for id in indexes.lookups.requests(on: relay) { inbox.append(.indexes(.unanswered(id))) }
-  }
-
-  /// A connection kept for the next question alone gives its place to whoever needs one.
-  func giveIndexSocket(to relay: RelayURL) async {
-    guard sessions[relay] == nil, sessions.count >= socketCap else { return }
-    let idle = indexes.lookups.held.subtracting(indexes.lookups.busy).filter { held in
-      sessions[held] == .discovery && !usedBesideIndexes.contains(held) && !busyDiscoverySessions.contains(held)
-    }
-    guard let victim = idle.min() else { return }
-    await closeSession(victim)
   }
 
   private func endIndexCalls(waitingFor people: Set<PublicKey>) {

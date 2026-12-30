@@ -427,12 +427,19 @@ with its pager, page caps, slot rules, AUTH stall and retention gate, and every 
   (`SyncMachine.queryRelays`), in the input that starts it, so the plan cannot change in between. A relay whose
   coverage cannot be read starts with none, which only fetches more, and is noted.
 - **Sessions.** A query uses the relay's session, else opens one with the discovery role (the socket cap, not the
-  relay budget) when the cap has room, else takes the socket of a session by-id lookups alone use ("Resolvers"); it
-  takes no other socket, and a request without a session ends as refused. The home sync comes first (decision 0005, "Priority"): a query's session is no reserved socket at the home
+  relay budget) when the cap has room, else takes the socket of an idle session (below), else that of a session by-id
+  lookups alone use ("Resolvers"); it takes no other socket, and a request without a session ends as refused. The home sync comes first (decision 0005, "Priority"): a query's session is no reserved socket at the home
   sync's start, and when the cap refuses a home session, a session queries alone use gives its socket after
-  discovery's do; the query's requests there end as refused at once. A query's session closes after the input in which
+  discovery's do; the query's requests there end as refused at once. A query's session is idle after the input in which
   no query range pages or waits for retention on it, unless the home plan reads the relay or discovery runs. Discovery
   does not close a session a query uses, and a re-role waits for the queries on its relay, as for a discovery fetch.
+- **Idle sessions (`Sync+IdleSessions.swift`).** A session opened for a query, a by-id lookup, the outbox, an index
+  relay's question or a timeline in Home's place stays for 30 s after its last use, on every network. It closed at once
+  before, and the next quote of the same screen connected again, which is what relays count ("Connecting anew has a
+  floor"). An idle session holds nothing back: whoever finds the cap reached takes the one not used for longest first,
+  be it Home, discovery, a query, a lookup or a post, so four idle ones never leave "session limit" to the next. A post
+  that waits for a socket is told when a session becomes idle. It closes at once in the background, when there are more
+  sessions than the cap allows, and when its connection is not open: the pool would connect again for nobody.
   A profile's queries are queries like any other ("Profiles"). A plan (the start or a replan) keeps
   the role of a session open on its relay, so after its commands the sessions whose role is not their plan role (one a
   query opened before it) are re-roled: the account's own read relay kept open, an outbox relay in the relay budget.
@@ -544,7 +551,8 @@ How an event the account wrote gets to the relays (spec, "Writing", W6). `Publis
   is taken back without an attempt, and a session that closes does not ask again, as it does for a send without a socket,
   since it may be the send's own. A screen says of a relay that refuses what it says of one that takes no more posts.
 - **Sockets.** An open session is used, whoever opened it. Otherwise the outbox opens one as a query does ("Query
-  layer"): within the socket cap, never in place of a session of the home plan or discovery, closed when nothing uses it,
+  layer"): within the socket cap, never in place of a session of the home plan or discovery, closed 30 s after its last
+  use, so the next part of a thread or the next reply goes over the same connection,
   two at a time (a relay waiting for the user's answer does not count). A send without a socket waits for one, which
   costs no attempt.
 - **Taking back what is still here.** A relay may hold an event it took, one it got without answering, one being sent now
@@ -1709,9 +1717,9 @@ each a declared height change of the row ("Content-sized rows").
     people and then say that this is all. So "has none" is noted only when an answer held **fewer events than people
     were asked for**. It holds for a day and in memory. Whom no answer spoke of waits for another turn; after a question
     nobody answered at all, the next one waits five minutes.
-  - The connection stays while the next question is known, and 30 s after the last one. It counts in the socket cap and
-    gives its place to whoever needs one: Home, discovery, a query, the outbox or a quoted post. A request that runs there
-    then ends unanswered.
+  - The connection stays while the next question is known, and 30 s after the last one, by the rule of every idle session
+    ("Query layer"). It counts in the socket cap and gives its place to whoever needs one: Home, discovery, a query, the
+    outbox or a quoted post. A request that runs there then ends unanswered.
   - **An opened profile does not wait.** When its own query (`QueryPlanner.relays(for:)`) brought no profile, or left the
     person without a relay to read them from, its question goes out at once, for kind 10002 too. It may take others
     along, and starts the minute anew. A relay list that comes has the newest posts asked for again.
@@ -1798,14 +1806,13 @@ each a declared height change of the row ("Content-sized rows").
     the deletion of a note by an author the home sync does not follow.
   - Requests use the sessions queries use (`ensureSessionWithinCap`): the open session, else a new one with the
     discovery role within the socket cap; a lookup takes no socket from another user. The home sync, queries and
-    discovery keep priority: when the cap refuses one of them a session, a session lookups alone use gives its socket
-    (the home sync takes an idle discovery session's first, and a lookup's before a busy discovery session's or a
-    query's), and the lookups' requests there end unanswered, so their notes fail and are asked again after the
+    discovery keep priority: when the cap refuses one of them a session, an idle session gives its socket, else one
+    lookups alone use (the home sync takes a lookup's before a busy discovery session's or a query's), and the lookups' requests there end unanswered, so their notes fail and are asked again after the
     scheduler's wait. A lookup's waves, the first included, run as work of the shell's input queue, as a query's join
     does, so a new call opens no session in a socket that queued work freed for itself (the home sync's take at the
-    cap). A session opened for lookups closes once no lookup or query uses it;
-    discovery and a re-role leave it open while a lookup asks there. They never reach the sync machine and are never paged: no filter shape or coverage is
-    recorded, since a read by id proves nothing about a range. Events come through the pool like every request's: an
+    cap). A session opened for lookups is idle once no lookup or query uses it; discovery and a re-role leave
+    it open while a lookup asks there. They never reach the sync machine and are never paged: no filter shape or
+    coverage is recorded, since a read by id proves nothing about a range. Events come through the pool like every request's: an
     event outside the request's filters (another id, even with a valid signature) is dropped before the store, and an
     event is stored only when its id and signature verify. A verified event is the note asked for (the id is its hash),
     so a wrong author in a hint shows the note's real author. A note a running lookup asks for waits for that lookup
@@ -2652,7 +2659,8 @@ for an account without a usable stored result.
   per recorded shape made thousands for a long follow list.
 - **Sockets.** The home plan comes first and keeps its full relay budget. A background discovery uses the sessions of
   the plan's relays it reads (with the role they have) and opens discovery sessions only on the sockets left under the
-  socket cap. When none is left, an idle discovery session gives its socket, else a session by-id lookups alone use
+  socket cap. When none is left, an idle session gives its socket, be it discovery's own, else a session by-id lookups
+  alone use
   (their requests there end unanswered), else the fetch waits until one of discovery's busy sessions ends its fetches. The home sync always wins: a home session refused at the cap closes a
   discovery session (an idle one first), else a session queries alone use. A background fetch that
   cannot get a socket at all, or loses a busy one, cuts the result short: it would read that relay's lists as absent,

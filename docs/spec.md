@@ -571,6 +571,8 @@ behind "N more pinned" follows the profile and has no pull of its own.
   people read from it are read from another relay of theirs meanwhile, and "Relay diagnostics" names it and says until
   when. **Chosen here:** what waits for such a relay to be sent says "Takes no more for the moment", as when it refuses
   posts.
+- A connection made for a quote, a list, a profile or a post stays for 30 seconds after its last use, so ten quotes from
+  one relay need one connection. It gives its place to whatever needs one, and closes at once when the app is left.
 - **A relay that hangs holds up nobody**: a connection that is not there after 10 seconds is given up and tried again,
   with 20, 40 and 60 seconds for the next tries. After a return the four relays asked first keep their place for 3
   seconds; then the others are asked, and those that hang when they are there.

@@ -19,8 +19,8 @@ struct SyncShellNoteSessionTests {
   typealias Fix = SyncFixtures
   typealias Notes = SyncShellNoteTests
 
-  /// A query pages on silent relay C while a lookup on the hint relay ends: the lookup's session closes, the query's
-  /// stays and the query goes on.
+  /// A query pages on silent relay C while a lookup on the hint relay ends: the lookup's session closes some time after,
+  /// the query's stays.
   @Test func aLookupClosesNoSessionAQueryUses() async throws {
     let bed = try await QueryWorld.besideHome(socketCap: 5, silentC: true)
     bed.network.add(Fix.relay(Notes.hint, [Notes.target]))
@@ -29,9 +29,10 @@ struct SyncShellNoteSessionTests {
     try #require(await bed.sync.sessions[Fix.relayC] == .discovery, "the query has no session on relay C")
     let result = await Notes.lookUp(in: bed)
     #expect(result == NoteLookupResult(found: [Notes.target.id]))
-    #expect(await bed.sync.sessions[Notes.hint] == nil, "the lookup's session stayed open")
     #expect(await bed.sync.sessions[Fix.relayC] == .discovery, "the lookup closed the query's session")
     #expect(reader.end == nil, "the query ended with the lookup")
+    await bed.advancePastIdle()
+    #expect(await bed.sync.sessions[Notes.hint] == nil, "the lookup's session stayed open")
   }
 
   /// Relay A's session has the discovery role, as a background discovery's swap leaves it, while a lookup asks there:

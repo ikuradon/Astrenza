@@ -40,7 +40,7 @@ struct SyncShellFilterTests {
     while told < 2, let batch = await batches.next() { told += batch.count { $0.id == homes.id } }
     #expect(try bed.store.relays(seen: homes.id) == [Fix.relayA, Fix.relayC])
     await timeline.close()
-    await bed.settle()
+    await bed.advancePastIdle()
     #expect(await bed.sync.sessions[Fix.relayC] == nil)
   }
 

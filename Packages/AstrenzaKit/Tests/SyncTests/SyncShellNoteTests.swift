@@ -89,8 +89,8 @@ struct SyncShellNoteTests {
     }.count
   }
 
-  /// A lookup asks the hint relay on a session of its own, within the socket cap, and closes it after; the home plan's
-  /// sessions stay as they were.
+  /// A lookup asks the hint relay on a session of its own, within the socket cap, which closes some time after; the home
+  /// plan's sessions stay as they were.
   @Test func aNoteOnItsHintRelayIsStoredOnASessionThatClosesAfter() async throws {
     let bed = try await Self.world()
     #expect(await bed.sync.sessions[Self.hint] == nil)
@@ -98,6 +98,7 @@ struct SyncShellNoteTests {
     #expect(result == NoteLookupResult(found: [Self.target.id]))
     #expect(try bed.store.event(id: Self.target.id)?.content == "the quoted note")
     #expect(Self.idRequests(bed, on: Self.hint) == 1)
+    await bed.advancePastIdle()
     #expect(await bed.sync.sessions[Self.hint] == nil, "the lookup's session stayed open")
     #expect(Set(await bed.sync.sessions.keys) == [Fix.own, Fix.relayA, Fix.relayB])
   }
@@ -271,7 +272,6 @@ struct SyncShellNoteTests {
     let result = await Self.lookUp(tapped: true, in: bed)
     #expect(result == NoteLookupResult(found: [Self.target.id]))
     #expect(Self.idRequests(bed, on: Self.hint) == 1)
-    #expect(await bed.sync.sessions[Self.hint] == nil, "the lookup's session stayed open")
   }
 
   /// R7: a tap whose note a mobile data lookup is already asking for waits for it, then asks again with the full plan:

@@ -223,6 +223,9 @@ struct SyncTestBed {
     await settle()
   }
 
+  /// The connections nobody uses any more close (`IdleSessions`).
+  func advancePastIdle() async { await advance(by: IdleSessions.stay) }
+
   func publish(_ event: Event, on relay: RelayURL) async {
     await deliver(network.publish(event, on: relay))
     await settle()

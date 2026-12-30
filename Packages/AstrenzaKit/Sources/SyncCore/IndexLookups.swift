@@ -30,8 +30,6 @@ public struct IndexLookups: Hashable, Sendable {
   public static let pause: Interval = .minutes(5)
   /// The time limit of one step of a question.
   public static let deadline: Interval = .seconds(8)
-  /// How long a connection stays after a question when no other is known.
-  public static let linger: Interval = .seconds(30)
   /// Whom a relay has nothing of is not looked for again so soon.
   public static let notAgainFor: Interval = .hours(24)
   public static let waitingLimit = 500
@@ -82,8 +80,6 @@ public struct IndexLookups: Hashable, Sendable {
   private var askedUntil: [PublicKey: [Int: Instant]] = [:]
   private var nextAt: Instant?
   private var (turns, lastQuestion, lastRequest) = (0, 0, 0)
-  /// The index relays whose connection stays for the next question.
-  public private(set) var held: Set<RelayURL> = []
 
   public init() {}
 
@@ -189,7 +185,6 @@ public struct IndexLookups: Hashable, Sendable {
       let id = RequestID("\(Self.requestPrefix)\(lastRequest)")
       requests[id] = Request(question: number, relay: relay, asked: asked)
       question.running.insert(id)
-      if BootstrapRelays.isIndex(relay) { held.insert(relay) }
       sent.append(IndexRequest(relay: relay, spec: RequestSpec(id: id, mode: .fetch, filters: filters)))
     }
     questions[number] = question
@@ -241,12 +236,6 @@ public struct IndexLookups: Hashable, Sendable {
     questions[question]?.running = []
     return running.compactMap { id in requests.removeValue(forKey: id).map { ($0.relay, id) } }
   }
-
-  /// No question is near: the index relays' connections may close.
-  public mutating func letGo() { held = [] }
-
-  /// Its connection is gone.
-  public mutating func letGo(_ relay: RelayURL) { held.remove(relay) }
 }
 
 /// One request of a step.

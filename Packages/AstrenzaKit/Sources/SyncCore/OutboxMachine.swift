@@ -101,7 +101,7 @@ public struct OutboxMachine: Hashable, Sendable {
     var commands: [Command] = []
     changed = []
     switch input {
-    case .answered, .unanswerable, .noSocket, .status, .heldBack, .sessionClosed:
+    case .answered, .unanswerable, .noSocket, .status, .heldBack, .sessionClosed, .socketFree:
       heard(input, now: now, unixTime: unixTime, &commands)
     default: asked(input, unixTime: unixTime, &commands)
     }
@@ -165,16 +165,21 @@ extension OutboxMachine {
       unanswerable.insert(send)
       // No wait: the next try is another run's, which may be able to ask.
       failed(send, reason: Self.shortened(reason), wait: 0, unixTime: unixTime)
-    case .noSocket(let relay, let id):
-      if sends.removeValue(forKey: Send(id: id, relay: relay)) != nil { socketWaits[relay] = now + Self.socketWait }
+    case .noSocket(let relay, let id): waitForSocket(Send(id: id, relay: relay), now: now)
     case .status(let relay, let link, let asksUser):
       stands(relay, Standing(link: link, asksUser: asksUser), now: now, unixTime: unixTime, &commands)
     case .heldBack(let relay, let hold): heldBack(relay, hold, unixTime: unixTime, &commands)
     case .sessionClosed(let relay):
       if let send = running(on: relay) { cutOff(send) }
       socketWaits = [:]
+    case .socketFree: socketWaits = [:]
     default: break
     }
+  }
+
+  private mutating func waitForSocket(_ send: Send, now: Instant) {
+    guard sends.removeValue(forKey: send) != nil else { return }
+    socketWaits[send.relay] = now + Self.socketWait
   }
 
   private mutating func add(_ new: [OutboxEntry]) {

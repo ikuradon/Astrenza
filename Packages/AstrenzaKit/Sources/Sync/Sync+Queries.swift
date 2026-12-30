@@ -44,8 +44,9 @@ struct QueryStreams {
   var running: [QueryID: (spec: QuerySpec, streams: Set<Int>)] = [:]
   /// Query requests sent and not ended, with their relay and number of filters.
   var requests: [RequestID: (relay: RelayURL, filters: Int)] = [:]
-  /// Discovery-role sessions a query used: closed once no query uses them (`Sync.releaseQuerySessions`).
+  /// Discovery-role sessions a query used: closed some time after the last use (`Sync.releaseQuerySessions`).
   var sessions: Set<RelayURL> = []
+  var idle = IdleSessions()
 
   /// The running fetch of a spec: identical running specs share one.
   func fetch(of spec: QuerySpec) -> QueryID? {
@@ -242,15 +243,10 @@ extension Sync {
   // MARK: - Sessions
 
   /// The relays the query layer pages on or waits to page on, the relays by-id lookups ask now, those the outbox
-  /// sends to or asks, and the index relays asked about people.
+  /// sends to or asks, and those asked about people.
   func queryUses(_ relay: RelayURL) -> Bool {
     (machine?.queries.relays.contains(relay) ?? false) || noteLookups.relays.contains(relay)
-      || outboxRelays.contains(relay) || indexes.lookups.held.contains(relay) || indexes.lookups.busy.contains(relay)
-  }
-
-  /// The relays queries, by-id lookups, the outbox and the timeline in Home's place use.
-  var usedBesideIndexes: Set<RelayURL> {
-    (machine?.queries.relays ?? []).union(noteLookups.relays).union(outboxRelays).union(sideRelays)
+      || outboxRelays.contains(relay) || indexes.lookups.busy.contains(relay)
   }
 
   /// A session for a query's request: the relay's open one, else a new one with the discovery role (the socket cap,
@@ -268,9 +264,10 @@ extension Sync {
   /// and queries keep priority.
   func ensureSessionWithinCap(_ relay: RelayURL, for use: SessionUse = .posts) async -> Bool {
     let role = sessions[relay] ?? .discovery
-    if mayOpen(relay, for: use) { await giveIndexSocket(to: relay) }
+    if mayOpen(relay, for: use) { await takeIdleSocket(for: relay) }
     guard await ensureSession(relay, role: role, for: use) else { return false }
     if sessions[relay] == .discovery { queryStreams.sessions.insert(relay) }
+    queryStreams.idle.since[relay] = nil
     return true
   }
 
@@ -287,28 +284,11 @@ extension Sync {
 
   /// Sessions held for by-id lookups, or questions about people, alone: no query pages or waits there, and the outbox does not send there.
   var lookupOnlySessions: [RelayURL] {
-    let asked = noteLookups.relays.union(indexes.lookups.held).union(indexes.lookups.busy)
+    let asked = noteLookups.relays.union(indexes.lookups.busy)
     return queryOnlySessions.filter { relay in
       asked.contains(relay) && !(machine?.queries.relays.contains(relay) ?? false)
         && !outboxRelays.contains(relay) && !sideUses(relay)
     }
-  }
-
-  /// After each input and each by-id wave: the discovery-role sessions queries, lookups or the timeline in Home's place
-  /// used that none uses now
-  /// close, unless the home plan reads the relay or discovery runs (it closes its own when it finishes). A re-role that
-  /// waited for a query or a lookup runs once none uses the relay. Each call looks at what is used now, not at what
-  /// left since the last call: a relay used and left between two calls would keep its re-role waiting for good.
-  func releaseQuerySessions() async {
-    let used = usedBesideIndexes.union(indexes.lookups.held).union(indexes.lookups.busy)
-    for relay in queryStreams.sessions.subtracting(used).sorted() where !stopped {
-      queryStreams.sessions.remove(relay)
-      guard sessions[relay] == .discovery, !(machine?.plan.relays.contains(relay) ?? false), !discoveryRunning else {
-        continue
-      }
-      await closeSession(relay)
-    }
-    if !stopped, pendingReroles.contains(where: { !queryUses($0) }) { await reroleSessions() }
   }
 
   /// Sessions held for queries, or the timeline in Home's place, alone: the last the home sync takes a socket from.
@@ -323,6 +303,7 @@ extension Sync {
   /// one sent without a session does, after the work running now.
   func querySessionClosed(_ relay: RelayURL) {
     queryStreams.sessions.remove(relay)
+    queryStreams.idle.since[relay] = nil
     let ended = queryStreams.requests.filter { $0.value.relay == relay }.sorted { $0.key.raw < $1.key.raw }
     for (id, request) in ended {
       queryStreams.requests[id] = nil

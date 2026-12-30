@@ -307,13 +307,13 @@ extension Sync {
   }
 
   /// The relay's open session, whoever opened it, else a new one as a query opens it: within the socket cap, and closed
-  /// once nothing uses it. Only a few at once, so that queries find a socket; a relay waiting for the user's answer does
+  /// some time after nothing uses it. Only a few at once, so that queries find a socket; a relay waiting for the user's answer does
   /// not count, or an unanswered question would hold up every other relay.
   private func ensureOutboxSession(_ relay: RelayURL) async -> Bool {
     if sessions[relay] == nil {
       let opened = outbox.busyRelays.filter { queryStreams.sessions.contains($0) && !outbox.asksUser($0) }
       guard opened.count < OutboxMachine.newSessions else { return false }
-      if sessions.count >= settings.socketCap {
+      if sessions.count >= settings.socketCap, await !takeIdleSocket(for: relay, cap: settings.socketCap) {
         guard await takeLookupSocket(for: relay) else { return false }
       }
     }

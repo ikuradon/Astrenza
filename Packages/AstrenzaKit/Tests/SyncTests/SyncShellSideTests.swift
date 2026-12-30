@@ -114,6 +114,7 @@ struct SyncShellSideTests {
     await timeline.close()
     await bed.settle()
     #expect(bed.streams(Fix.relayB).isEmpty)
+    await bed.advancePastIdle()
     let sessions = await bed.sync.sessions
     #expect(sessions[Fix.relayB] == nil && sessions[Fix.relayA] != nil)
     #expect(bed.streams(Fix.relayA).allSatisfy { $0.allSatisfy { $0.authors?.contains(bob.publicKey) != true } })

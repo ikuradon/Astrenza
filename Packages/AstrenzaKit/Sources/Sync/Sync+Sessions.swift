@@ -20,6 +20,8 @@ extension Sync {
     case postCheck(RequestID)
     /// The phone has been on its new network long enough (`NetworkBudget`).
     case budget
+    /// A session nobody uses closes (`IdleSessions`).
+    case idleSessions
   }
 
   /// A timer's wake-up, fed only when it is still the pending timer of its key (a stale one is dropped).
@@ -32,6 +34,7 @@ extension Sync {
     case .indexes(let timer): await fired(timer)
     case .outbox: await feedOutbox(.timer)
     case .budget: await settleBudget()
+    case .idleSessions: await idleSessionsExpired()
     default: await lookupExpired(key)
     }
   }
@@ -74,10 +77,11 @@ extension Sync {
   }
 
   /// A session for the home sync, which comes before discovery, queries and by-id lookups: when the socket cap refuses
-  /// it, an idle session held for discovery alone gives its socket, else one by-id lookups alone use (their requests
+  /// it, one nobody uses gives its socket, else an idle session held for discovery alone, else one by-id lookups alone use (their requests
   /// there end unanswered), else a busy discovery one (taking it cuts the background discovery short, so its result is
   /// not used), else one queries use (their requests there end as refused).
   func ensureHomeSession(_ relay: RelayURL, role: RelayRole) async -> Bool {
+    if mayOpen(relay, for: .posts) { await takeIdleSocket(for: relay) }
     if await ensureSession(relay, role: role) { return true }
     guard !stopped, sessions.count >= socketCap, mayOpen(relay, for: .posts) else { return false }
     let discovery = discoveryOnlySessions.filter { $0 != relay }

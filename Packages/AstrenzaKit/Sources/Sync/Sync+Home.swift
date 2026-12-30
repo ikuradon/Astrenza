@@ -224,6 +224,7 @@ extension Sync {
     case .status(let key, let status) where key.account == account:
       await feedSync(.relayStatus(key.relay, RelayStatus(status)))
       await outboxHears(of: key.relay)
+      if queryStreams.idle.since[key.relay] != nil { await releaseQuerySessions() }
     case .events(let key, let id, let verified) where key.account == account:
       await received(verified.map(\.event), id: id, relay: key.relay)
     case .finished(let key, let id, let outcome) where key.account == account:
