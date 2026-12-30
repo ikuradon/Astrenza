@@ -90,8 +90,8 @@ derivation too: it is rebuilt by decrypting the stored event again.
 
 **Network caches are not state.** Picture bytes (`ImageCache`), the checks of NIP-05 addresses and link previews
 (`ResolverMemory`), the link pages, picture sizes and checks of addresses an account keeps for its next lists and
-launches (`HomeLinkMemory`, a file in the caches directory) and NIP-11 documents (`RelayPool.information`) hold what was
-fetched from outside Nostr events. They can be dropped at any time and only change what a reserved box draws (a link
+launches (`HomeLinkMemory`, a file in the caches directory) and NIP-11 documents (`RelayPages`, a file there too, and
+each pool's `RelayPool.information`) hold what was fetched from outside Nostr events. They can be dropped at any time and only change what a reserved box draws (a link
 page and a picture's size also the layout of the card or the box, which the timeline keeps for its life once applied, a
 declared height change; or, for NIP-11, a hint the relay limits also learn from refusals); they never decide which posts
 a timeline holds or which relays are read. A network fact that does decide something (an author's NIP-05 relays, which
@@ -315,7 +315,8 @@ one. So the store keeps which events a relay found for it.
   next look, and the close does not count towards degrading it.
 - **The words go nowhere else.** Such a timeline has the relays it names and no write relays of people, and no words go
   to a relay before its NIP-11 document says that it searches or turned out unreadable. A try without a network path does
-  not count, and each start of the timeline tries again. A document read later that names no searches ends it: the relay
+  not count, and each start of the timeline tries again, as often as the document is asked for at all: one that cannot
+  be read is asked for once a day (decision 0002). A document read later that names no searches ends it: the relay
   is left out, and its notes and coverage for the search go, since it may have sent whatever it has.
 
 ### 5. Derived per-event attributes

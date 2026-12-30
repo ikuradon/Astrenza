@@ -31,11 +31,15 @@ final class UnroutedPeopleUITests: XCTestCase {
   /// Opens the people of the first reason, and leaves a picture of both pages.
   @MainActor
   private func openPeople(_ app: XCUIApplication, _ name: String) -> XCUIElement {
-    let reason = app.buttons["diagnostics.unrouted"].firstMatch
-    for _ in 0..<8 where !reason.exists || !reason.isHittable || reason.frame.midY > app.frame.height * 0.8 {
+    // Below the reasons: the relay that wants fewer connections, and until when.
+    let refusing = app.staticTexts["wss://small.example.net"].firstMatch
+    for _ in 0..<8 where !refusing.exists || refusing.frame.midY > app.frame.height * 0.8 {
       app.swipeUp(velocity: .slow)
     }
+    XCTAssertTrue(refusing.exists)
     attach(app, "unrouted-\(name)-reasons")
+    let reason = app.buttons["diagnostics.unrouted"].firstMatch
+    for _ in 0..<4 where !reason.exists || !reason.isHittable { app.swipeDown(velocity: .slow) }
     reason.tap()
     let person = app.buttons["unrouted.person"].firstMatch
     XCTAssertTrue(person.waitForExistence(timeout: 10))

@@ -127,6 +127,41 @@ final class PostRelaysUITests: XCTestCase {
     }
   }
 
+  /// A relay that takes a few posts a minute: the post waits for it, and nothing says that something went wrong.
+  @MainActor
+  func testARelayThatTakesNoMoreForNowSaysSo() {
+    for (name, app) in [("light", XCUIApplication.inEnglish()), ("japanese-large", .inJapanese())] {
+      let isLarge = name != "light"
+      app.launchArguments += ["-AstrenzaAccountFixture", "account-writer-rows"]
+      if isLarge {
+        app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityL"]
+      }
+      XCUIDevice.shared.appearance = isLarge ? .dark : .light
+      addTeardownBlock { @MainActor in XCUIDevice.shared.appearance = .light }
+      app.launch()
+      XCTAssertTrue(row(app, Self.theirs).waitForExistence(timeout: 10))
+      app.buttons["home.compose"].tap()
+      let text = app.descendants(matching: .any)["composer.text"]
+      XCTAssertTrue(text.waitForExistence(timeout: 5))
+      text.tap()
+      text.typeText("A slow relay.")
+      app.buttons["composer.post"].tap()
+      let new = row(app, "A slow relay.")
+      XCTAssertTrue(new.waitForExistence(timeout: 5))
+      new.buttons["row.action.more"].tap()
+      let entry = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Relays' OR label BEGINSWITH 'リレー'"))
+        .firstMatch
+      XCTAssertTrue(entry.waitForExistence(timeout: 5))
+      entry.tap()
+      let limited = app.descendants(matching: .any).matching(
+        NSPredicate(format: "label CONTAINS %@", isLarge ? "今は" : "Takes no more for the moment")
+      ).firstMatch
+      XCTAssertTrue(limited.waitForExistence(timeout: 5))
+      attach(app, "relays-limited-\(name)")
+      app.terminate()
+    }
+  }
+
   @MainActor
   private func attach(_ app: XCUIApplication, _ name: String) {
     let attachment = XCTAttachment(screenshot: app.screenshot())

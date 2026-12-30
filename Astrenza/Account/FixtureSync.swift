@@ -321,7 +321,7 @@ import TimelineSources
     }
 
     /// One relay answers after the other, two seconds apart. All take it but the third, which refuses the account's posts
-    /// until they are sent again.
+    /// until they are sent again. For a post that says "slow" the second takes no more for a while.
     private func send(_ entry: OutboxEntry, to relays: [RelayURL]) {
       var entry = entry
       entry.add(relays, at: entry.createdAt)
@@ -329,6 +329,11 @@ import TimelineSources
       Task { [entry] in
         var entry = entry
         for index in entry.relays.indices where entry.relays[index].progress == .waiting {
+          if index == 1, (try? self.store.event(id: entry.id))?.content.contains("slow") == true {
+            (entry.relays[index].attempts, entry.relays[index].reason) = (1, "rate-limited: slow down")
+            self.show(entry)
+            try? await Task.sleep(for: .seconds(20))
+          }
           try? await Task.sleep(for: .seconds(2))
           let isRefused = !entry.isBroadcast && index == 2
           entry.relays[index].progress = isRefused ? .refused : .taken
