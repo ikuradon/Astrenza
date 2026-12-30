@@ -132,8 +132,8 @@ struct CleanUpTests {
     let posts = [place - 2 * Self.day, place - Self.day - 1, place - Self.day, place, place + 5 * Self.day].map {
       Self.note($0)
     }
-    let marker = ReadMarker(eventID: posts[3].id, createdAt: place)
     let cursor = TimelineCursor(createdAt: place, id: posts[3].id)
+    let marker = TimelineReadState(marker: cursor)
     let newest = TimelineCursor(createdAt: place + 5 * Self.day, id: posts[4].id)
     let unread = TimelineReadState(marker: newest, unreadRange: UnreadRange(upper: newest, lower: cursor))
     let gone = Self.note(1).id
@@ -144,12 +144,12 @@ struct CleanUpTests {
         "another timeline",
         { try $0.saveAnchor(.init(eventID: posts[3].id, offset: 0), account: account, timeline: "x") }
       ),
-      ("marker", { try $0.saveReadMarker(marker, account: account, timeline: "home") }),
+      ("marker", { try $0.saveReadState(marker, account: account, timeline: "home") }),
       ("oldest unread", { try $0.saveReadState(unread, account: account, timeline: "home") }),
       (
         "a place whose post is gone",
         {
-          try $0.saveReadMarker(marker, account: account, timeline: "home")
+          try $0.saveReadState(marker, account: account, timeline: "home")
           try $0.saveAnchor(.init(eventID: gone, offset: 0), account: account, timeline: "home")
         }
       ),
@@ -176,8 +176,9 @@ struct CleanUpTests {
     _ = try store.ingest([Self.note(100)], from: Self.relay)
     try store.saveAnchor(.init(eventID: Self.note(1).id, offset: 0), account: Self.account, timeline: "home")
     // The marker of another timeline says nothing about it.
-    try store.saveReadMarker(
-      ReadMarker(eventID: Self.note(1).id, createdAt: Self.start), account: Self.account, timeline: "x")
+    try store.saveReadState(
+      TimelineReadState(marker: TimelineCursor(createdAt: Self.start, id: Self.note(1).id)), account: Self.account,
+      timeline: "x")
     let policy = Self.policy(before: Self.start)
     #expect(try store.estimate(policy, size: store.size()).isHeldWhole)
     #expect(try store.evict(policy) == RetentionReport())

@@ -88,7 +88,7 @@ struct ConversationView: View {
     .accessibilityIdentifier("conversation")
     .overlay { if !model.isLoaded { LatePlanet() } }
     .safeAreaInset(edge: .bottom, spacing: 0) { bottom }
-    .navigationTitle(Text(verbatim: people.title(of: model.conversation)))
+    .navigationTitle(Text(verbatim: people.title(of: model.conversation, named: model.subject)))
     .navigationBarTitleDisplayMode(.inline)
     .toolbar { ToolbarItem(placement: .topBarTrailing) { peopleButton } }
     .toolbar(.hidden, for: .tabBar)

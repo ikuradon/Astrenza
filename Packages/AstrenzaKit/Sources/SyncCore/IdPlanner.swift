@@ -8,7 +8,7 @@ import RelayCore
 /// then the bootstrap relays. In "own relays" mode only the own read relays (owner decision 9).
 ///
 /// Every candidate is untrusted, the relay lists and `event_seen` included: each passes the relay URL and public-host
-/// rules (`RouteDiscovery.usableRelay`: ws or wss, a public host name, no IP literal or local-use name, at most 256
+/// rules (`RouteDiscovery.usableRelay`: wss, a public host name, no IP literal or local-use name, at most 256
 /// bytes), and index relays (any spelling), relays that cannot serve the account and degraded relays are left out.
 /// No list is fetched for an author whose relay list is not stored.
 ///

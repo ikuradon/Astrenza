@@ -82,6 +82,7 @@ extension SearchModel {
   /// answered.
   func pull() async {
     guard let searched = words, let feed else { return }
+    session.refreshMutes()
     await Task {
       let pull = pulls.begin()
       let before = Set(source.stored + source.found)

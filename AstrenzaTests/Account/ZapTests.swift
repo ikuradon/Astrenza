@@ -193,14 +193,15 @@ struct ZapTests {
     let next = await launch()
     #expect(next.wallet.payments == [payment])
     await eventually { next.wallet.payments.isEmpty }
-    #expect(next.wallet.ends[payment.id] == .notPaid(.wallet(.refused("PAYMENT_FAILED", nil))))
-    await eventually { next.problem?.title == "Nothing was paid" }
+    // The wallet's word proves nothing here either: the user is told to look there.
+    #expect(next.wallet.ends[payment.id] == .failed(.refused("PAYMENT_FAILED", nil)))
+    await eventually { next.problem?.message.contains("Look in your wallet before you zap again.") == true }
     #expect(wallet.paid.count == 1 && wallet.lookedUp.contains(payment.paymentHash))
   }
 
   /// "Failed" may only mean that it took too long: the money may have moved all the same.
   @Test(arguments: [
-    Result<WalletFinding, WalletFailure>.success(.paid), .success(.notFound), .success(.open),
+    Result<WalletFinding, WalletFailure>.success(.paid), .success(.notFound), .success(.failed), .success(.open),
     .failure(WalletFailure(.refused("RATE_LIMITED", nil), mayHaveArrived: true)),
   ])
   func aFailureTheWalletReportsIsLookedUp(finding: Result<WalletFinding, WalletFailure>) async throws {
@@ -216,7 +217,7 @@ struct ZapTests {
       await eventually { if case .unknown = model.end { true } else { false } }
       #expect(writer.wallet.payments.count == 1)
     case .success(.notFound), .success(.failed):
-      // It proves nothing, so the form does not just come back.
+      // It proves nothing, said twice either, so the form does not just come back.
       await eventually { model.stage != .making && model.stage != .paying }
       #expect(model.end == .failed(reason) && !model.canZap && writer.wallet.payments.isEmpty)
       await model.startAgain()

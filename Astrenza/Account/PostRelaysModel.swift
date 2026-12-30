@@ -209,6 +209,9 @@ final class PostRelaysModel {
       for relay in relays { (answers[relay], choices[relay]) = (nil, nil) }
     } catch PublishError.deleted {
       problem = String(localized: "Its author deleted this post. It is not sent to more relays.")
+    } catch PublishError.ended {
+      problem = String(
+        localized: "Its author gave this post a time limit, which has passed. It is not sent to more relays.")
     } catch {
       problem = String(localized: "The post could not be sent. Try again in a moment.")
     }

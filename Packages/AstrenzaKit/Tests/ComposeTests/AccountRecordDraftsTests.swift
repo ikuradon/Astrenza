@@ -48,6 +48,22 @@ struct ProfileDraftTests {
     #expect(draft?.content == #"{"name":"theirs","about":"mine"}"#)
   }
 
+  /// An older app's `lud06` takes zaps where there is no `lud16`: it is shown, and goes when the address changes.
+  @Test(arguments: [
+    (#"{"name":"me","lud16":"old@example.com","lud06":"lnurl1old"}"#, "old@example.com"),
+    (#"{"name":"me","lud06":"lnurl1old"}"#, "lnurl1old"),
+  ])
+  func aChangedLightningAddressLeavesNoOlderOneBehind(content: String, address: String) throws {
+    let newest = Self.profile(content)
+    let shown = ProfileFields(newest)
+    #expect(shown[.lightning] == address)
+    for (typed, written) in [("", #"{"name":"me"}"#), ("new@example.com", #"{"name":"me","lud16":"new@example.com"}"#)]
+    {
+      let edited = Self.edited(shown, [.lightning: typed])
+      #expect(try EventDraft.profile(newest, edited: edited, from: shown, createdAt: now)?.content == written)
+    }
+  }
+
   @Test func theFirstProfileHoldsWhatWasTyped() throws {
     let fields = Self.edited(ProfileFields(), [.name: "me", .lightning: "me@example.com"])
     let draft = try #require(try EventDraft.profile(nil, edited: fields, from: ProfileFields(), createdAt: now))

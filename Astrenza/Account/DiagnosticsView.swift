@@ -6,11 +6,11 @@ import SyncCore
 import TimelineSources
 
 /// The sync's status (`HomeStatus`) and relay diagnostics (`DiagnosticsSummary`) over the session's current state,
-/// opened from Home.
+/// opened from Home and from the settings.
 struct DiagnosticsView: View {
   let session: AccountSession
   /// The timeline shown in Home's place.
-  var timeline: HomeTimelineModel?
+  let timeline: HomeTimelineModel
   @State private var messageProblems: [MessageProblem: Int] = [:]
   @State private var names: [PublicKey: String] = [:]
   private var readsOwnRelays: Bool { session.settings.mode == .ownRelays }
@@ -46,7 +46,7 @@ struct DiagnosticsView: View {
         if summary.unrouted.isEmpty { Text("None") }
         ForEach(summary.unrouted) { LabeledContent($0.label, value: $0.count.formatted()) }
       }
-      if let shown = timeline?.own { OwnPostsSection(subject: timeline?.timeline?.subject, state: shown.state) }
+      if let shown = timeline.own { OwnPostsSection(subject: timeline.timeline?.subject, state: shown.state) }
       Section("Degraded relays") {
         if summary.degraded.isEmpty { Text("None") }
         ForEach(summary.degraded) { relay in

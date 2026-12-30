@@ -1,5 +1,6 @@
 import NostrKit
 import Sync
+import SyncCore
 import Testing
 
 @testable import Astrenza
@@ -60,6 +61,40 @@ struct EntryModelTests {
     #expect(confirmed.sessions.map(\.account) == [FixtureData.account])
     #expect(model.session == nil)
     #expect(await sync.count("stop") == 0)
+  }
+
+  /// No relay answered: that is not an account without anything. It cannot be opened, and is asked for again with what was
+  /// entered.
+  @Test func aSilentLookUpIsNoAccountAndCanBeTriedAgain() async throws {
+    let model = model()
+    model.text = FixtureData.writerNsec
+    await model.lookUp()
+    let sync = try #require(backend.lastSync)
+    await sync.publish {
+      ($0.discovery.phase, $0.discovery.isUnanswered) = (.finished, true)
+      $0.discovery.account = AccountSummary(DiscoveryResult(account: FixtureData.writerKey.publicKey))
+    }
+    await eventually { model.status == .unanswered }
+    await model.confirm()
+    #expect(confirmed.sessions.isEmpty && model.canLookUp)
+    await model.lookUp()
+    #expect(await sync.count("discover") == 2)
+    #expect(backend.syncs.count == 1 && model.opensWriting)
+    await sync.publish { $0.discovery = DiscoveryState() }
+    await sync.finishDiscovery(account: FixtureData.writerKey.publicKey)
+    await eventually { if case .found = model.status { true } else { false } }
+  }
+
+  /// It waits for the network, says so, and goes on by itself.
+  @Test func aLookUpWithoutANetworkSaysSo() async throws {
+    let model = model()
+    model.text = "reader@example.com"
+    await model.lookUp()
+    let sync = try #require(backend.lastSync)
+    await sync.publish { ($0.discovery.phase, $0.paused) = (.running(.account), .networkPathDown) }
+    await eventually { model.status == .offline }
+    await sync.publish { $0.paused = nil }
+    await eventually { model.status == .discovering(.account) }
   }
 
   @Test func anNpubNeedsNoLookup() async throws {

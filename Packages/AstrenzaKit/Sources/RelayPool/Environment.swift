@@ -235,14 +235,6 @@ public struct NotificationLifecycleSource: ApplicationLifecycleSource {
 #endif
 
 extension RelayPool {
-  /// Follows a network path source until the returned task is cancelled. The stream is taken before this returns.
-  public func follow(paths source: some NetworkPathSource) -> Task<Void, Never> {
-    let statuses = source.statuses()
-    return Task { [weak self] in
-      for await status in statuses { await self?.setNetworkPath(status) }
-    }
-  }
-
   /// Follows the app's lifecycle until the returned task is cancelled (the M2b-3 re-review's F3, gate G5). It
   /// subscribes first, then takes the snapshot and sets the pool to it, then applies only the changes numbered after
   /// the snapshot: changes buffered before the snapshot was read are already in it and are dropped, so a stale

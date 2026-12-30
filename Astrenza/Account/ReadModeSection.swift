@@ -62,7 +62,7 @@ struct ReadModeSection: View {
       Writing is not reading: a post goes to your write relays, and a reply, a reaction or a message also to where \
       its receiver reads. Before your profile, your follow list or a relay list changes, your write relays and the \
       index relays are asked for its newest version, and the bootstrap relays when yours are gone. Your lists of \
-      people are looked for on your write relays.
+      people, and the server your pictures go to, are looked for on your write relays.
       """)
   }
 }

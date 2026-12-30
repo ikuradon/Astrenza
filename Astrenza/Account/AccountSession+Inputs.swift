@@ -27,6 +27,9 @@ extension AccountSession {
     PullHost(wait: backend.pullWait) { [weak self] in self?.state.paused == .networkPathDown }
   }
 
+  /// Looks the account up once more: no relay answered before.
+  func discoverAgain() async { await sync.discover() }
+
   func mentionMarks() throws -> any MentionMarkStore { try backend.mentionMarks(for: account) }
 
   func messageBox() throws -> MessageBox { try backend.messageBox(for: account) }

@@ -94,16 +94,31 @@ struct SyncSettingsTests {
     #expect(settings.problems == [.tooManyBootstrapRelays])
   }
 
-  /// A default port written out names a relay the list holds already; `ws` beside `wss` of one host is another relay.
-  @Test func aDefaultPortIsADuplicateAndWSBesideWSSIsNot() {
+  /// A default port written out names a relay the list holds already; another port names another relay.
+  @Test func aDefaultPortIsADuplicateAndAnotherPortIsNot() {
     var settings = SyncSettings()
     settings.bootstrapRelays = ["wss://nos.lol", "wss://nos.lol:443", "wss://NOS.lol:0443/"]
     #expect(settings.problems == [.duplicateRelay("wss://nos.lol:443"), .duplicateRelay("wss://NOS.lol:0443/")])
-    settings.bootstrapRelays = ["wss://nos.lol", "ws://nos.lol", "ws://nos.lol:80"]
-    #expect(settings.problems == [.duplicateRelay("ws://nos.lol:80")])
-    settings.bootstrapRelays = ["wss://nos.lol", "ws://nos.lol", "wss://nos.lol:8443"]
+    settings.bootstrapRelays = ["wss://nos.lol", "wss://nos.lol:8443"]
     #expect(settings.problems.isEmpty)
-    #expect(settings.bootstrap.map(\.string) == ["wss://nos.lol", "ws://nos.lol", "wss://nos.lol:8443"])
+    #expect(settings.bootstrap.map(\.string) == ["wss://nos.lol", "wss://nos.lol:8443"])
+  }
+
+  /// Earlier versions took `ws://` relays, to which iOS never connects, and the save refuses them now. Whoever has one
+  /// keeps their other relays and can save, whatever is left.
+  @Test(arguments: [
+    (["ws://plain.example.com", "wss://yabu.me", "wss://nos.lol"], ["wss://yabu.me", "wss://nos.lol"]),
+    (["ws://plain.example.com"], BootstrapRelays.defaults.map(\.string)),
+    (["wss://yabu.me", "WS://plain.example.com/"], ["wss://yabu.me", "wss://relay.damus.io"]),
+    (["wss://purplepag.es", "ws://plain.example.com"], ["wss://purplepag.es", "wss://relay.damus.io"]),
+  ])
+  func aSavedUnencryptedRelayIsLeftOut(saved: [String], read: [String]) throws {
+    let store = try GRDBStore()
+    let data = try JSONSerialization.data(withJSONObject: ["bootstrapRelays": saved, "outboxBudget": 12])
+    try store.saveAccountSettings(data, name: SyncSettings.storeName, account: Self.account)
+    let settings = try store.syncSettings(account: Self.account)
+    #expect(settings.bootstrapRelays == read && settings.outboxBudget == 12)
+    try store.save(settings, account: Self.account)
   }
 
   /// A problem names its entry in the display form: a bidi control would reorder the problem's text.

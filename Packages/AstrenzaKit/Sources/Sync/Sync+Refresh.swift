@@ -19,7 +19,7 @@ extension Sync {
   /// (`StoreWriter.markRefreshEnded`): a timeline reads up to it to have them all. Returns that mark's number
   /// (`storedEventsCountingMarks()`). It also starts a background discovery when the last one finished more than 15
   /// minutes ago (`discoverIfDue`), and does not wait for it.
-  @discardableResult public func refresh() async -> Int { await refresh(.home) }
+  @discardableResult func refresh() async -> Int { await refresh(.home) }
 
   func refresh(_ lane: SyncLane) async -> Int {
     await retryAuth()

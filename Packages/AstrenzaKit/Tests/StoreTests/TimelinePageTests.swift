@@ -141,18 +141,6 @@ struct TimelinePageTests {
     }
   }
 
-  /// The marker of the read state is the row today's reading position reads and writes.
-  @Test func theReadStateMarkerIsTheTimelinesReadMarker() throws {
-    let middle = try Self.middleCursor()
-    let store = try GRDBStore()
-    let account = TestSigner(label: "timeline-page-account").publicKey
-    let marker = TimelineCursor(createdAt: 900, id: middle.id)
-    try store.saveReadState(TimelineReadState(marker: marker), account: account, timeline: "home")
-    #expect(try store.readMarker(account: account, timeline: "home") == ReadMarker(eventID: marker.id, createdAt: 900))
-    try store.saveReadMarker(ReadMarker(eventID: marker.id, createdAt: 950), account: account, timeline: "home")
-    #expect(try store.readState(account: account, timeline: "home").marker?.createdAt == 950)
-  }
-
   /// A save that fails part way leaves the stored state as it was: one transaction.
   @Test func aFailedSaveLeavesTheReadStateWhole() throws {
     let middle = try Self.middleCursor()
@@ -185,9 +173,10 @@ struct TimelinePageTests {
     let store = try GRDBStore()
     let account = TestSigner(label: "timeline-page-account").publicKey
     let id = middle.id
-    try store.saveReadMarker(ReadMarker(eventID: id, createdAt: 500), account: account, timeline: "home/unread-upper")
+    let end = { (second: Int64) in TimelineReadState(marker: TimelineCursor(createdAt: second, id: id)) }
+    try store.saveReadState(end(500), account: account, timeline: "home/unread-upper")
     #expect(try store.readState(account: account, timeline: "home") == TimelineReadState())
-    try store.saveReadMarker(ReadMarker(eventID: id, createdAt: 600), account: account, timeline: "home/unread-lower")
+    try store.saveReadState(end(600), account: account, timeline: "home/unread-lower")
     #expect(try store.readState(account: account, timeline: "home") == TimelineReadState())
     try store.database.write { db in
       try db.execute(sql: "UPDATE read_marker SET created_at = 'late' WHERE timeline = 'home/unread-lower'")

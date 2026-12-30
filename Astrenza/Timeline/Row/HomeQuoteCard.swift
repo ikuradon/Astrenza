@@ -152,7 +152,7 @@ private struct HomeQuoteNote: View {
       Button {
         actions.openNote(post.id)
       } label: {
-        Label("Quotes another note", systemImage: "quote.opening")
+        Label("Quotes another post", systemImage: "quote.opening")
           .font(.footnote)
           .foregroundStyle(.secondary)
           .lineLimit(1)
@@ -195,7 +195,7 @@ private struct HomeQuoteCover: View {
       .contentShape(Rectangle())
     }
     .buttonStyle(.plain)
-    .accessibilityLabel("Show the quoted note")
+    .accessibilityLabel("Show the quoted post")
     .accessibilityIdentifier("row.quote.reveal")
   }
 }
@@ -221,7 +221,7 @@ struct HomeQuoteSmallCard: View {
           Button {
             HomeNoteCardContent.tapLoad(content, actions: actions)
           } label: {
-            Image(systemName: "arrow.down.circle").accessibilityLabel("Load note")
+            Image(systemName: "arrow.down.circle").accessibilityLabel("Load post")
           }
           .buttonStyle(.borderless)
           .accessibilityIdentifier("row.card.load")

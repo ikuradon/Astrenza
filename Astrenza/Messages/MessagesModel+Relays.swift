@@ -146,6 +146,7 @@ extension MessagesModel {
   /// the refresh action's when the screen draws again.
   func pull() async {
     guard session.writer.canWrite else { return }
+    session.refreshMutes()
     await Task {
       let pull = pulls.begin()
       let before = newest

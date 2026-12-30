@@ -162,6 +162,12 @@ enum WriteProblem: Error, Hashable {
     return String(localized: "No answer from \(named) and \(silent.count - 3) more.")
   }
 
+  /// What the author of somebody else's post said about it.
+  private static func notPassedOn(_ refusal: ComposeRefusal) -> String {
+    guard refusal == .ended else { return String(localized: "Its author does not allow this post to be reposted.") }
+    return String(localized: "Its author gave this post a time limit, which has passed. Nothing was sent.")
+  }
+
   private static func message(_ refusal: ComposeRefusal) -> String {
     switch refusal {
     case .empty: String(localized: "There is no text to post.")
@@ -172,7 +178,7 @@ enum WriteProblem: Error, Hashable {
           """)
     case .tooLong: String(localized: "The text is too long to post.")
     case .unsupportedKind: String(localized: "This kind of post cannot be answered yet.")
-    case .protected: String(localized: "Its author does not allow this post to be reposted.")
+    case .protected, .ended: notPassedOn(refusal)
     case .notOwnEvent: String(localized: "Only your own posts can be deleted.")
     case .unreadableProfile:
       String(

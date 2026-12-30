@@ -37,7 +37,7 @@ struct PlanningTests {
       name: "COUNT with kind 4", filters: [Filter(kinds: [1, 4])], operation: .count, error: .dmKindsInNegentropyOrCount
     ),
     RejectCase(
-      name: "NEG with kind 1059", filters: [Filter(kinds: [1059])], operation: .negentropy,
+      name: "COUNT with kind 1059", filters: [Filter(kinds: [1059])], operation: .count,
       error: .dmKindsInNegentropyOrCount),
     RejectCase(
       name: "COUNT without kinds", filters: [Filter(authors: [TestKeys.author(0)])], operation: .count,
@@ -138,69 +138,5 @@ struct PlanningTests {
       EffectiveLimits(information: RelayInformation(maxSubscriptions: 20), learned: learned).maxSubscriptions == 4)
     learned.concurrencyCap = 0
     #expect(EffectiveLimits(information: RelayInformation(), learned: learned).maxSubscriptions == 1)
-  }
-}
-
-struct LookupBatcherTests {
-  @Test func theAtMostBoundCannotBeMovedByLaterLookups() {
-    var batcher = LookupBatcher()
-    var clock = ManualClock<String>()
-    var fetches: [(Instant, [Filter])] = []
-    func run(_ commands: [LookupBatcher.Command]) {
-      for command in commands {
-        switch command {
-        case .scheduleFlush(let at): clock.schedule("flush", at: at)
-        case .fetch(_, let filters): fetches.append((clock.now, filters))
-        }
-      }
-    }
-    func advance(to instant: Instant) {
-      while clock.popNext(notAfter: instant) != nil { run(batcher.handle(.flushTimer, now: clock.now)) }
-      _ = clock.advance(to: instant)
-    }
-    for step in 0..<8 {
-      advance(to: .init(milliseconds: Int64(step) * 90))
-      run(batcher.handle(.lookup([.replaceable(kind: 0, author: TestKeys.author(step))]), now: clock.now))
-    }
-    advance(to: .seconds(2))
-    #expect(fetches.map(\.0) == [.init(milliseconds: 500), .init(milliseconds: 730)])
-    #expect(fetches.first?.1.first?.authors?.count == 6)
-    #expect(fetches.last?.1.first?.authors?.count == 2)
-  }
-
-  @Test func theAtLeastDelayWaitsForMoreLookups() {
-    var batcher = LookupBatcher()
-    #expect(
-      batcher.handle(.lookup([.replaceable(kind: 0, author: TestKeys.author(0))]), now: .zero)
-        == [.scheduleFlush(at: .init(milliseconds: 100))])
-    #expect(batcher.handle(.flushTimer, now: .init(milliseconds: 50)).isEmpty)
-    #expect(
-      batcher.handle(.lookup([.replaceable(kind: 0, author: TestKeys.author(1))]), now: .init(milliseconds: 50))
-        == [.scheduleFlush(at: .init(milliseconds: 150))])
-  }
-
-  @Test func mergesIntoUnionsAndDeduplicatesInFlight() {
-    var batcher = LookupBatcher()
-    let keys: [LookupKey] = [
-      .replaceable(kind: 0, author: TestKeys.author(2)), .replaceable(kind: 10002, author: TestKeys.author(1)),
-      .replaceable(kind: 0, author: TestKeys.author(1)), .event(TestKeys.noteID(1), kinds: [1, 6]),
-      .event(TestKeys.noteID(2), kinds: [6, 1]), .replaceable(kind: 0, author: TestKeys.author(2)),
-    ]
-    _ = batcher.handle(.lookup(keys), now: .zero)
-    let flushed = batcher.handle(.flushTimer, now: .seconds(1))
-    guard case .fetch(let id, let filters) = flushed.first else {
-      Issue.record("no fetch")
-      return
-    }
-    #expect(
-      filters == [
-        Filter(authors: [TestKeys.author(1), TestKeys.author(2)].sorted(), kinds: [0]),
-        Filter(authors: [TestKeys.author(1)], kinds: [10002]),
-        Filter(ids: [TestKeys.noteID(1), TestKeys.noteID(2)].sorted(), kinds: [1, 6]),
-      ])
-    // In flight: the same keys are not requested again until the fetch ends.
-    #expect(batcher.handle(.lookup([.replaceable(kind: 0, author: TestKeys.author(1))]), now: .seconds(2)).isEmpty)
-    _ = batcher.handle(.finished(id), now: .seconds(3))
-    #expect(!batcher.handle(.lookup([.replaceable(kind: 0, author: TestKeys.author(1))]), now: .seconds(3)).isEmpty)
   }
 }

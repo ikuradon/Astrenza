@@ -28,6 +28,9 @@ public struct PostThreadRead: Sendable {
 public actor PostThreadFeed {
   let store: any EventStore & Sendable
   private var reads = 0
+  /// What was read last and has an end (NIP-40). Once that has passed the store lists it no more, but a page that is
+  /// open shows it until the conversation is read `anew`: nothing under the reader goes by itself.
+  private var kept: [Event] = []
 
   /// Posts read upwards, at most. Above them the conversation starts at the oldest one read.
   static let parentLimit = 200
@@ -42,9 +45,13 @@ public actor PostThreadFeed {
     self.store = store
   }
 
-  /// The conversation around `id`; around the post it reposts when it is a repost. It lists `limit` replies.
-  public func read(_ id: EventID, mutes: MuteRules = .none, limit: Int = replyLimit) throws -> PostThreadRead {
+  /// The conversation around `id`; around the post it reposts when it is a repost. It lists `limit` replies. `anew`: the
+  /// user asked for it, so what ended since the last read goes, but for the post itself.
+  public func read(
+    _ id: EventID, mutes: MuteRules = .none, limit: Int = replyLimit, anew: Bool = false
+  ) throws -> PostThreadRead {
     dispatchPrecondition(condition: .notOnQueue(.main))
+    kept = anew ? [] : try HomeStoreReads.held(kept.map(\.id), in: store)
     let opened = try opened(by: id)
     var notes = ConversationNotes()
     try readParents(of: opened, into: &notes)
@@ -60,7 +67,14 @@ public actor PostThreadFeed {
     let thread = PostThread(opened: opened, notes: notes, deleted: try deleted(among: notes), limit: limit)
 
     let listed = (thread.parents + [thread.opened] + thread.replies).compactMap { notes[$0.id] }
-    let context = try HomeStoreReads.context(for: listed.sorted(by: Event.listedBefore), in: store) { _ in false }
+    let rows = Set(listed.map(\.id))
+    // The notes its cards show: those that ended meanwhile are found by no read.
+    let cards = kept.filter { !rows.contains($0.id) }
+    let found = try HomeStoreReads.context(for: (listed + cards).sorted(by: Event.listedBefore), in: store) { _ in
+      false
+    }
+    let context = found + cards.filter { card in !found.contains { $0.id == card.id } }
+    kept = (listed + context).filter { $0.endsAt != nil }
     return PostThreadRead(
       number: nextRead(), thread: thread, notes: Dictionary(uniqueKeysWithValues: listed.map { ($0.id, $0) }),
       context: context, muted: mutes.verdict(on: listed + context),
@@ -71,6 +85,11 @@ public actor PostThreadFeed {
   /// The post a detail of `id` is of: the one it reposts, when it is a repost.
   func opened(by id: EventID) throws -> EventID {
     try store.event(id: id).flatMap(HomePost.init(event:))?.repostTarget ?? id
+  }
+
+  /// The stored events, and what is kept of those that ended.
+  private func events(matching filter: Filter) throws -> [Event] {
+    try store.events(matching: filter) + kept.filter(filter.matches)
   }
 
   func nextRead() -> Int {
@@ -103,11 +122,13 @@ public actor PostThreadFeed {
     return deleted
   }
 
-  /// The post and what it answers, up to the start; a note's root too, in case one between is not stored.
+  /// The post, also when it ended while somebody looked at it, and what it answers, up to the start; a note's root too,
+  /// in case one between is not stored.
   private func readParents(of opened: EventID, into notes: inout ConversationNotes) throws {
     var waiting = [opened]
     while let id = waiting.popLast(), notes.events.count <= Self.parentLimit {
-      guard notes[id] == nil, let event = try store.event(id: id) else { continue }
+      let event = try id == opened ? store.event(id: id) : events(matching: Filter(ids: [id], limit: 1)).first
+      guard notes[id] == nil, let event else { continue }
       notes.insert(event)
       guard let place = notes.places[id] else { continue }
       waiting += [place.root?.id, place.parent.id].compactMap(\.self)
@@ -124,7 +145,7 @@ public actor PostThreadFeed {
     var read = Set(ids)
     var asked = ids
     while !asked.isEmpty, read.count <= most {
-      let naming = try store.events(matching: Filter(kinds: [1], tagValues: ["e": asked.map(\.hex)], limit: most))
+      let naming = try events(matching: Filter(kinds: [1], tagValues: ["e": asked.map(\.hex)], limit: most))
       var found: [EventID] = []
       for event in naming where notes[event.id] == nil {
         guard let answered = event.replyReferences,
@@ -147,7 +168,7 @@ public actor PostThreadFeed {
       let above = Set(below.compactMap { notes.places[$0]?.parent.id })
         .filter { notes[$0] == nil && sought.insert($0).inserted }
       guard !above.isEmpty else { return }
-      let found = try store.events(matching: Filter(ids: above.sorted()))
+      let found = try events(matching: Filter(ids: above.sorted()))
       for event in found { notes.insert(event) }
       below = found.map(\.id)
     }
@@ -158,7 +179,7 @@ public actor PostThreadFeed {
   private func readBranches(
     from start: EventID, opened: EventID, most: Int, into notes: inout ConversationNotes
   ) throws {
-    let naming = try store.events(matching: Filter(kinds: [1], tagValues: ["e": [start.hex]], limit: most))
+    let naming = try events(matching: Filter(kinds: [1], tagValues: ["e": [start.hex]], limit: most))
     var all = notes
     let others = naming.filter { notes[$0.id] == nil && $0.replyReferences?.root?.id == start }
     for event in others { all.insert(event) }

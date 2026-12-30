@@ -7,11 +7,11 @@ import StoreCore
 extension GRDBStore: EventStore {
   /// Inserts the events in one transaction: all of them or, when a write fails, none (the error is thrown).
   public func insert(_ events: [VerifiedEvent], from relay: RelayURL?) throws -> InsertResult {
-    try database.write { try Self.insert(events, from: relay, in: $0) }
+    try database.write { try insert(events, from: relay, in: $0) }
   }
 
   public func events(matching filter: Filter) throws -> [Event] {
-    let query = try Self.query(filter)
+    let query = try Self.query(filter, now: now())
     return try database.read { db in
       try Data.fetchAll(db, sql: query.sql, arguments: query.arguments).map(Self.decode)
     }
@@ -23,7 +23,7 @@ extension GRDBStore: EventStore {
   /// against 20 ms to 120 ms. Its cost grows with the events newer than the page that the filter does not match, so it suits a feed
   /// whose authors write most of what the store holds.
   public func timelineEvents(matching filter: Filter) throws -> [Event] {
-    let query = try Self.query(filter, index: "event_by_time")
+    let query = try Self.query(filter, index: "event_by_time", now: now())
     return try database.read { db in
       try Data.fetchAll(db, sql: query.sql, arguments: query.arguments).map(Self.decode)
     }
@@ -36,8 +36,9 @@ extension GRDBStore: EventStore {
   }
 
   /// `index`: an index the query must use (`INDEXED BY`), for the timeline read.
-  static func query(_ filter: Filter, index: String? = nil) throws -> EventQuery {
-    let condition = try FilterSQL(filter)
+  static func query(_ filter: Filter, index: String? = nil, now: Int64 = clock()) throws -> EventQuery {
+    var condition = try FilterSQL(filter)
+    condition.add(notEnded(at: now))
     let source = index.map { "event INDEXED BY \($0)" } ?? "event"
     var sql = "SELECT raw_json FROM \(source) WHERE \(condition.whereClause) ORDER BY created_at DESC, id ASC"
     var arguments = condition.arguments
@@ -54,7 +55,8 @@ extension GRDBStore: EventStore {
   public func timelinePage(
     matching filter: Filter, from cursor: TimelineCursor?, direction: TimelineDirection, inclusive: Bool, limit: Int
   ) throws -> [Event] {
-    try page(Self.pageQuery(filter, from: cursor, direction: direction, inclusive: inclusive, limit: limit))
+    try page(
+      Self.pageQuery(filter, from: cursor, direction: direction, inclusive: inclusive, limit: limit, now: now()))
   }
 
   public func timelinePage(
@@ -64,7 +66,16 @@ extension GRDBStore: EventStore {
     return try page(
       Self.pageQuery(
         sent.filter, from: cursor, direction: direction, inclusive: inclusive, limit: limit, sender: sender,
-        fromFew: sent.search != nil))
+        fromFew: sent.search != nil, now: now()))
+  }
+
+  /// Without the end its writer gave it, or before it (NIP-40). In the SQL and not after it: a page that is not full is
+  /// the last one.
+  private static func notEnded(at now: Int64) -> KeysetSQL {
+    KeysetSQL(
+      condition:
+        "NOT EXISTS (SELECT 1 FROM event_end WHERE event_end.event_seq = event.seq AND event_end.ends_at <= ?)",
+      arguments: [now])
   }
 
   /// Sent by one of the relays.
@@ -91,7 +102,8 @@ extension GRDBStore: EventStore {
     unreadRange: UnreadRange?, cap: Int
   ) throws -> Int {
     guard cap > 0 else { return 0 }
-    let query = try Self.countQuery(filter, between: range, newerThan: marker, unreadRange: unreadRange, cap: cap)
+    let query = try Self.countQuery(
+      filter, between: range, newerThan: marker, unreadRange: unreadRange, cap: cap, now: now())
     return try database.read { db in
       try Int.fetchOne(db, sql: query.sql, arguments: query.arguments) ?? 0
     }
@@ -105,9 +117,10 @@ extension GRDBStore: EventStore {
   /// it; `fromFew`: it is met by few events, which it lists by their row id.
   static func pageQuery(
     _ filter: Filter, from cursor: TimelineCursor?, direction: TimelineDirection, inclusive: Bool, limit: Int,
-    sender: KeysetSQL? = nil, fromFew: Bool = false
+    sender: KeysetSQL? = nil, fromFew: Bool = false, now: Int64 = clock()
   ) throws -> EventQuery {
     var condition = try FilterSQL(filter)
+    condition.add(notEnded(at: now))
     if let sender { condition.add(sender) }
     if let cursor { condition.add(KeysetSQL.beyond(cursor, direction, inclusive: inclusive)) }
     let order = direction == .older ? "created_at DESC, id ASC" : "created_at ASC, id DESC"
@@ -121,9 +134,10 @@ extension GRDBStore: EventStore {
   /// outside the `OR`, so the index walk starts at it.
   static func countQuery(
     _ filter: Filter, between range: TimelineRange, newerThan marker: TimelineCursor?, unreadRange: UnreadRange?,
-    cap: Int
+    cap: Int, now: Int64 = clock()
   ) throws -> EventQuery {
     var condition = try FilterSQL(filter)
+    condition.add(notEnded(at: now))
     if let upper = range.upper { condition.add(KeysetSQL.beyond(upper, .older, inclusive: false)) }
     if let lower = range.lower { condition.add(KeysetSQL.beyond(lower, .newer, inclusive: false)) }
     switch (marker, unreadRange) {
@@ -149,6 +163,7 @@ extension GRDBStore: EventStore {
       arguments: condition.arguments + [cap])
   }
 
+  /// Also one that has ended, for whoever still sees it: a list that shows it, a place that names it.
   public func event(id: EventID) throws -> Event? {
     try database.read { db in
       try Data.fetchOne(db, sql: "SELECT raw_json FROM event WHERE id = ?", arguments: [id.hex]).map(Self.decode)
@@ -184,11 +199,17 @@ extension GRDBStore: EventStore {
 
   /// The insert inside a write transaction the caller holds. Same rules as `InMemoryStore`: the relay is recorded for
   /// every event (also duplicates and superseded ones), a stored id is a duplicate, and a replaceable or addressable
-  /// event replaces the stored one of its key only when `ReplaceableKey.replaces` says so.
-  static func insert(_ events: [VerifiedEvent], from relay: RelayURL?, in db: Database) throws -> InsertResult {
+  /// event replaces the stored one of its key only when `ReplaceableKey.replaces` says so. What has ended (NIP-40) does
+  /// not come in, and nothing of it is recorded.
+  func insert(_ events: [VerifiedEvent], from relay: RelayURL?, in db: Database) throws -> InsertResult {
     var result = InsertResult()
+    let now = now()
     for verified in events {
       let event = verified.event
+      if event.hasEnded(at: now) {
+        result.ended.append(event.id)
+        continue
+      }
       if let relay {
         try db.cachedStatement(sql: "INSERT OR IGNORE INTO event_seen (event_id, relay) VALUES (?, ?)")
           .execute(arguments: [event.id.hex, relay.string])
@@ -203,7 +224,7 @@ extension GRDBStore: EventStore {
           db, sql: "SELECT seq, raw_json FROM event WHERE pubkey = ? AND kind = ? AND replace_key = ?",
           arguments: [event.pubkey.hex, event.kind, replaceKey])
         if let row {
-          let stored = try decode(row["raw_json"] as Data)
+          let stored = try Self.decode(row["raw_json"] as Data)
           guard ReplaceableKey.replaces(event, stored) else {
             result.superseded.append(event.id)
             continue
@@ -212,7 +233,7 @@ extension GRDBStore: EventStore {
           result.superseded.append(stored.id)
         }
       }
-      try store(event, replaceKey: replaceKey, in: db)
+      try Self.store(event, replaceKey: replaceKey, in: db)
       result.inserted.append(event.id)
     }
     return result
@@ -229,6 +250,10 @@ extension GRDBStore: EventStore {
       try tagStatement.execute(arguments: [seq, name, value])
     }
     if event.kind == 5 { try storeDeletionTargets(event, seq: seq, in: db) }
+    if let end = event.endsAt {
+      try db.cachedStatement(sql: "INSERT INTO event_end (event_seq, ends_at) VALUES (?, ?)")
+        .execute(arguments: [seq, end])
+    }
   }
 
   /// The targets of a deletion request (NIP-09): `e` tags with a valid event id, `a` tags with a valid coordinate.

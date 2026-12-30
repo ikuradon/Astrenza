@@ -198,11 +198,12 @@ final class PostDetailModel {
     }
   }
 
-  /// Reads the conversation from the store again.
-  func reload() async {
+  /// Reads the conversation from the store again. `anew`: for a pull, which lets go of what has ended.
+  func reload(anew: Bool = false) async {
     guard let feed else { return }
     do {
-      source.take(try await feed.read(named, mutes: source.mutes, limit: walk?.limit ?? ConversationWalk.posts))
+      let limit = walk?.limit ?? ConversationWalk.posts
+      source.take(try await feed.read(named, mutes: source.mutes, limit: limit, anew: anew))
       problem = nil
     } catch {
       problem = Self.readProblem
@@ -233,7 +234,7 @@ final class PostDetailModel {
     if rules.version > source.mutes.version { source.setMutes(rules) }
     source.reactions.sortAgain()
     await readReactions()
-    await reload()
+    await reload(anew: true)
     source.settleMutes()
     guard walk != nil, problem == nil, pull.answer == nil else { return problem == nil }
     for question in questions { tasks.removeValue(forKey: question)?.cancel() }

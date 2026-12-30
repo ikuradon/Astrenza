@@ -20,7 +20,7 @@ struct PostDetailOpenedPost: View {
       HomePostBody(post: post, row: post.id, isOpened: true)
         .frame(maxWidth: .infinity, alignment: .leading)
       Text(
-        Date(timeIntervalSince1970: TimeInterval(post.createdAt)),
+        Date(written: post.createdAt),
         format: Date.FormatStyle(date: .long, time: .shortened)
       )
       .font(.subheadline)

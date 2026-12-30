@@ -89,19 +89,27 @@
       return [
         try wrap("Shall we meet at noon?", from: FixtureData.writerKey, to: group, at: now - 90_000),
         try wrap("Noon is fine.", from: colleagues[0], to: [group[1], account], at: now - 89_000),
-        try wrap("Fine with me too.", from: colleagues[1], to: [group[0], account], at: now - 88_000),
+        try wrap(
+          "Fine with me too.", from: colleagues[1], to: [group[0], account], at: now - 88_000,
+          subject: "Synthetic lunch"),
         try wrap(Self.longText, from: stranger, at: now - 7_100),
         try wrap("Hello from a synthetic stranger.", from: stranger, at: now - 7_000),
       ]
     }
 
     /// The copy of a message that reaches the account.
-    private func wrap(_ text: String, from writer: SecretKey, to people: [PublicKey] = [], at time: Int64) throws
-      -> Event
-    {
+    private func wrap(
+      _ text: String, from writer: SecretKey, to people: [PublicKey] = [], at time: Int64, subject: String? = nil
+    ) throws -> Event {
       let other = writer.publicKey == account ? friend.publicKey : account
       let conversation = Conversation(people.isEmpty ? [other] : people, without: writer.publicKey)
-      let message = try DirectMessage(text, to: conversation, by: writer.publicKey, createdAt: time)
+      let plain = try DirectMessage(text, to: conversation, by: writer.publicKey, createdAt: time).event
+      // The app itself gives no group a name.
+      let message = try DirectMessage(
+        UnsignedEvent(
+          pubkey: plain.pubkey, createdAt: plain.createdAt, kind: plain.kind,
+          tags: plain.tags + (subject.map { [["subject", $0]] } ?? []), content: plain.content),
+        for: account)
       let seal = try writer.sign(
         EventDraft(
           kind: GiftWrap.sealKind, content: try writer.encryptNIP44(message.json, to: account), createdAt: time))

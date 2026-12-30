@@ -10,17 +10,25 @@
     /// The account's lists of people: a follow set with a private part, which names somebody the account does not follow,
     /// and a starter pack.
     static func lists(of account: PublicKey) -> [Event] {
-      func list(_ kind: Int, _ title: String, _ people: [Int], sealed: String = "") -> Event? {
-        let tags: [Tag] = [["d", "list-\(kind)"], ["title", title]] + people.map { ["p", FixtureData.key($0).hex] }
-        guard account == FixtureData.writerKey.publicKey else {
-          return event(author: 1, at: start, kind: kind, tags: tags, content: sealed)
-        }
-        return try? FixtureData.writerKey.sign(EventDraft(kind: kind, content: sealed, tags: tags, createdAt: start))
-      }
-      return [
-        list(PeopleList.followSetKind, "Walkers", [5, 6, 125], sealed: "a synthetic private part"),
-        list(PeopleList.starterPackKind, "Synthetic starter pack", Array(2...13)),
+      [
+        list(of: account, PeopleList.followSetKind, "Walkers", [5, 6, 125], sealed: "a synthetic private part"),
+        list(of: account, PeopleList.starterPackKind, "Synthetic starter pack", Array(2...13)),
       ].compactMap(\.self)
+    }
+
+    /// The follow set as another app named it since then.
+    static func renamedList(of account: PublicKey) -> [Event] {
+      [list(of: account, PeopleList.followSetKind, "Hikers", [5, 6, 125], at: start + 60)].compactMap(\.self)
+    }
+
+    private static func list(
+      of account: PublicKey, _ kind: Int, _ title: String, _ people: [Int], sealed: String = "", at time: Int64 = start
+    ) -> Event? {
+      let tags: [Tag] = [["d", "list-\(kind)"], ["title", title]] + people.map { ["p", FixtureData.key($0).hex] }
+      guard account == FixtureData.writerKey.publicKey else {
+        return event(author: 1, at: time, kind: kind, tags: tags, content: sealed)
+      }
+      return try? FixtureData.writerKey.sign(EventDraft(kind: kind, content: sealed, tags: tags, createdAt: time))
     }
   }
 
@@ -63,7 +71,10 @@
     }
 
     func refreshPeopleLists() async -> [RelayURL]? {
-      try? await Task.sleep(for: .seconds(1))
+      let newer = store.takeKeptBack()
+      // Time to open a list before its newer version is there: leaving the page that asks ends the wait.
+      try? await Task.sleep(for: .seconds(newer.isEmpty ? 1 : 16))
+      stored(newer)
       return []
     }
   }

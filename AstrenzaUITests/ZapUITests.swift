@@ -57,6 +57,16 @@ final class ZapUITests: XCTestCase {
     openWalletSettings(app)
     XCTAssertTrue(element(app, "zaps.payment").waitForExistence(timeout: 5))
     attach(app, "zaps-light-settings-unknown")
+
+    // Removing the account would end the way to find out.
+    app.navigationBars.buttons.firstMatch.tap()
+    let remove = app.buttons["settings.removeAccount"].firstMatch
+    for _ in 0..<4 where !remove.exists || !remove.isHittable { app.swipeUp() }
+    remove.tap()
+    XCTAssertTrue(question.waitForExistence(timeout: 5))
+    let text = question.staticTexts.allElementsBoundByIndex.map(\.label).joined()
+    XCTAssertTrue(text.contains("Its wallet is disconnected. It is not known yet"), text)
+    attach(app, "zaps-light-remove-account")
   }
 
   /// The invoice for another app, somebody without an address, and who zapped this account.

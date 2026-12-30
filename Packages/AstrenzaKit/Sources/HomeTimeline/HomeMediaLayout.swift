@@ -8,10 +8,10 @@ public enum HomeMediaLayout: Hashable, Sendable {
   /// `videoAspects` for a video). A picture's aspect comes from its `imeta dim`, else from the size its loaded picture
   /// had (`HomeResolved.mediaSize`), else `capAspect`; a video's from its `dim`, else `defaultVideoAspect`.
   case single(aspect: Int)
-  /// A grid of `count` tiles (two to four: a fifth item and later ones are counted on the fourth tile) in a frame of
-  /// `gridAspect`; or, for two pictures whose `dim` shows both landscape, two rows at the column's width whose heights
-  /// add up to `stacked` hundredths of it (at most `stackedCap`), with the tiles' gap between them, the frame at most
-  /// the cap height. Known from the event, so it never changes.
+  /// A grid of `count` tiles (two to four: a fifth item and later ones are counted on the fourth tile) in a frame 16:9
+  /// at the column's width; or, for two pictures whose `dim` shows both landscape, two rows at the column's width whose
+  /// heights add up to `stacked` hundredths of it (at most `stackedCap`), with the tiles' gap between them, the frame at
+  /// most the cap height. Known from the event, so it never changes.
   case grid(count: Int, stacked: Int?)
 
   /// A single picture's aspects: a wider one is centre-cropped to the widest, a taller one to the tallest.
@@ -26,8 +26,6 @@ public enum HomeMediaLayout: Hashable, Sendable {
   public static let defaultVideoAspect = 178
   /// The tiles a grid shows.
   public static let shownTiles = 4
-  /// A grid's frame: 16:9 at the column's width.
-  public static let gridAspect = 178
   /// The stacked pair's height at most, in hundredths of the column's width: the single picture's cap.
   public static let stackedCap = 88
 

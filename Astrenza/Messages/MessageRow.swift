@@ -25,11 +25,11 @@ struct MessageRow: View {
 
   private var people: MessagePeople { model.messages.people }
   private var isOwn: Bool { message.author == model.account }
-  private var date: Date { Date(timeIntervalSince1970: TimeInterval(message.time)) }
+  private var date: Date { Date(written: message.time) }
 
   private var startsDay: Bool {
     guard let before else { return true }
-    return !Calendar.current.isDate(date, inSameDayAs: Date(timeIntervalSince1970: TimeInterval(before.time)))
+    return !Calendar.current.isDate(date, inSameDayAs: Date(written: before.time))
   }
 
   /// Another one wrote the message above, so the group is told who this is.

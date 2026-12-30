@@ -31,6 +31,8 @@ public actor MessageBox {
     let place: MessagePlace
     let author: PublicKey
     let preview: String
+    /// The name it gives a group (`DirectMessage.subject`).
+    let subject: String?
     let isOld: Bool
     var source: Source
   }
@@ -182,9 +184,9 @@ public actor MessageBox {
   }
 
   private static func entry(_ message: DirectMessage, at time: Int64, from source: Source) -> Entry {
-    let preview = message.text.prefix(previewLength).split(whereSeparator: \.isWhitespace).joined(separator: " ")
-    return Entry(
-      place: MessagePlace(time: time, id: message.id), author: message.author, preview: preview, isOld: message.isOld,
+    Entry(
+      place: MessagePlace(time: time, id: message.id), author: message.author,
+      preview: DirectMessage.line(message.text, previewLength), subject: message.subject, isOld: message.isOld,
       source: source)
   }
 }
@@ -279,11 +281,26 @@ extension MessageBox {
       else { return nil }
       return ConversationSummary(
         conversation: conversation,
+        subject: Self.subject(of: conversation, entries, without: muted),
         last: shown(last, text: last.preview),
         isUnread: marks.unread[conversation.name]?.keys.contains { !unheard.contains($0) } ?? false,
         writers: Set(entries.map(\.author)).subtracting(muted),
         hasFailed: outgoing.values.contains { $0.message.conversation == conversation && $0.hasFailed })
     }.sorted { $0.last.place > $1.last.place }
+  }
+
+  /// What a group is called: anybody in it can name it with a message, and the newest name counts (NIP-17). Nil when it
+  /// has none, or the newest took it away, and for a conversation with one person, who has a name.
+  public func subject(of conversation: Conversation, without muted: Set<PublicKey>) -> String? {
+    Self.subject(of: conversation, conversations[conversation] ?? [], without: muted)
+  }
+
+  private static func subject(of conversation: Conversation, _ entries: [Entry], without muted: Set<PublicKey>)
+    -> String?
+  {
+    guard conversation.isGroup else { return nil }
+    let named = entries.last { $0.subject != nil && !muted.contains($0.author) }
+    return named?.subject.flatMap { $0.isEmpty ? nil : $0 }
   }
 
   private static func isLeftOut(_ conversation: Conversation, _ muted: Set<PublicKey>) -> Bool {

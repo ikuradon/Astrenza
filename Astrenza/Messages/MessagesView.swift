@@ -203,7 +203,7 @@ private struct ConversationRow: View {
       ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2))
       : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 8))
     return layout {
-      Text(verbatim: model.people.title(of: summary.conversation))
+      Text(verbatim: model.people.title(of: summary.conversation, named: summary.subject))
         .font(.headline)
         .fontWeight(summary.isUnread ? .bold : .semibold)
         .lineLimit(1)

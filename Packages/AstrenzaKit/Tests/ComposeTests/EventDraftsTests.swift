@@ -344,6 +344,17 @@ struct ActionDraftTests {
     }
   }
 
+  /// NIP-40: whoever hands it on would show it after its author wanted it gone.
+  @Test func aPostPastItsEndIsNeitherRepostedNorQuoted() throws {
+    let (open, ended) = (note(alice, "", [["expiration", "\(now + 1)"]]), note(alice, "", [["expiration", "\(now)"]]))
+    _ = try EventDraft.repost(of: open, createdAt: now)
+    _ = try EventDraft.quote("look", of: open, by: me.publicKey, createdAt: now)
+    #expect(throws: ComposeRefusal.ended) { try EventDraft.repost(of: ended, createdAt: now) }
+    #expect(throws: ComposeRefusal.ended) {
+      try EventDraft.quote("look", of: ended, by: me.publicKey, createdAt: now)
+    }
+  }
+
   @Test func aDeletionNamesItsEventsAndTheirKinds() throws {
     let post = note(me)
     let likes = [1, 2].map { me.sign(createdAt: $0, kind: 7, content: "+") }

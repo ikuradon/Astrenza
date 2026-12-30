@@ -14,7 +14,7 @@ struct ZapInvoiceSections: View {
     Section {
       if let order = model.order { LabeledContent("Amount") { Text(verbatim: ZapText.sats(order.satoshis)) } }
       LabeledContent("Can be paid until") {
-        Text(Date(timeIntervalSince1970: TimeInterval(invoice.bolt11.expiresAt)), format: .dateTime.hour().minute())
+        Text(Date(written: invoice.bolt11.expiresAt), format: .dateTime.hour().minute())
       }
     } footer: {
       Text("Astrenza has checked this invoice: it asks for this amount and was made for this zap. It can be paid once.")

@@ -394,8 +394,8 @@ list of all, which shows each with the two name lines of a post; no server is as
 read-only account sees all this, and a tap says what is missing.
 
 The search takes the English names of emoji, the names of the account's custom ones, and any emoji typed there, flags
-and skin tones too. The sets are asked from the relays of whoever made them, when the sheet opens. The app does not
-change the emoji list.
+and skin tones too. The sets are asked from the relays of whoever made them, when the sheet opens; one its maker deleted
+is left out. The app does not change the emoji list.
 
 Replies are asked for by the opened post, by the start of the conversation, and then by every reply found, until nothing
 new comes, or at 1,000 posts, 30 questions or 200 missing posts looked for by their id; from there the row under the
@@ -465,6 +465,12 @@ behind "N more pinned" follows the profile and has no pull of its own.
 
 - Reads each person's posts from the relays they write to (outbox), 20 relays at most, 8 on mobile data.
 - Opens at once from what is stored, and looks for changed follows and relay lists in the background.
+- **A post can have an end** (NIP-40), such as "live for the next hour". After it the post does not come in, and nothing
+  lists, counts, quotes or finds it any more. One that is on the screen when its end passes stays there until the list is
+  loaded again, so nothing moves; in an open conversation that is until a pull, and the post the page is of stays. A mute
+  reaches it like any other post. It is not reposted, quoted or sent to more relays then, and the app says why.
+- Only encrypted relays (`wss://`) are used, since iOS refuses the others. Whoever names only `ws://` relays is read like
+  somebody without a relay list. One that was saved here before is left out, and the others stay.
 - On mobile data, pictures not stored yet load on a tap. Until then their box shows what the post brings of them,
   blurred, under the Load button. A link shows its card after a tap, too, and one whose page was read before has it
   without a tap in every list opened after that. Through the user's own preview server both load without a tap there
@@ -544,8 +550,9 @@ The first thing after the first release. An account opened with an npub stays re
 - A switch opens the other account as a launch does, without a relaunch: Home at its own last place (H1), then the newest
   posts (H2, H3).
 - An account that is not shown has no connection, except to finish sending what it wrote.
-- Removing an account asks first and names its unsent posts and messages and its drafts. Its key, posts, messages,
-  drafts, mutes and settings are deleted from this device, and nothing from the relays.
+- Removing an account asks first and names its unsent posts and messages, its drafts, and a wallet or a preview server it
+  is connected to. While the end of a payment is not known, it says to look in the wallet first. Its key, those
+  connections, its posts, messages, drafts, mutes and settings are deleted from this device, and nothing from the relays.
 - A signer that takes its time never blocks reading: "Waiting for your signer" shows where something waits, and the app
   goes on. One that does not answer, refuses, or signs for another account changes nothing, and the app says why.
 - One account's key, connection to a signer, relays, messages, drafts, mutes and settings never reach another.
@@ -560,6 +567,10 @@ The first thing after the first release. An account opened with an npub stays re
   so. The encrypted ones that were received stay, so with the key they can be read again. Disconnecting a signer does the
   same.
 - An account is added in a sheet over the one shown, which goes on meanwhile. Cancel drops the lookup and what it stored.
+- When no relay answered a look-up, the entry screen says so and has "Try again", with a key or a signer too: it is not
+  taken for an account without a name and follows, and cannot be opened. Without a network it says that it waits for one,
+  and goes on by itself. An account of this device opens all the same. As long as its follow list is missing and a relay
+  was silent, every pull asks again, and so does the app when it comes back or finds a network.
 - An account that is on the device already is not looked up again: the entry screen says so and offers to open it. A key
   entered for it is saved first.
 - A switch shows Home; the screens that were pushed are not kept. When a second account is tapped during a switch, the
@@ -572,7 +583,8 @@ The first thing after the first release. An account opened with an npub stays re
   switch as well.
 - In the menu, accounts with the same name also show their keys.
 - Removing the account shown opens the next one on the list, or the entry screen when none is left. When the Keychain
-  does not let go of the key, nothing is deleted and the app says so.
+  does not let go of its key, the account and what is stored of it stay, and the app says so. Its wallet and its preview
+  server go first, so they may have to be connected again then.
 - An account has its key here or a signer, not both. A key that is added takes the signer's place; an account whose key is
   here takes no signer.
 - The code is valid for one connection and is made anew whenever the screen opens or a signer failed. App and signer meet
@@ -898,7 +910,8 @@ The first thing after the first release. An account opened with an npub stays re
   writing or for both. A relay is added by its address or removed, and Save publishes the whole as one change. An
   account without a list makes its first one here, and can write from then on.
 - Nothing that other apps keep in the profile or in the relay list is lost, and nothing they changed meanwhile: only what
-  the user changed is written, on top of the newest one.
+  the user changed is written, on top of the newest one. Only a lightning address in the older form (`lud06`), which
+  takes zaps where there is no other, goes when the address changes; without another one it is what the field shows.
 - A save that fails changes nothing. The screen stays open with everything typed, and says why.
 
 **Chosen here:**
@@ -1132,6 +1145,7 @@ The first thing after the first release. An account opened with an npub stays re
 - A regular expression searches the text as it was written, without regard to case. One that is not valid or would mute
   every post is refused. One that takes too long on a post does not mute that post; after three such posts it mutes
   nothing more in that load.
+- A private key pasted as a word or a pattern is taken out of the field and is not kept.
 - A muted conversation, which only other apps' lists have so far, covers the post and the replies to it.
 - A repost of something muted is left out, the account's own too. The account's own posts are never muted, and nobody can
   mute themselves.
@@ -1250,9 +1264,10 @@ The first thing after the first release. An account opened with an npub stays re
   their copy by then still gets it. When the signer cannot be reached the app tries again for a day. A signer that
   refuses the copy for the account's other devices is not asked for it again, and the message stays on this one.
 - The row of a group names who wrote its last message.
-- A group that was started with another app shows with everybody's names, and an answer goes to everybody. The app starts
-  none. When somebody in it cannot be reached the others get the message all the same, and "Not sent" names who did not.
-  A message to more than 50 other people is left out.
+- A group that was started with another app shows with the name it was given there, the newest one, or else with
+  everybody's names, also when that name is empty or nobody could see it. The button in the conversation lists who is in
+  it. An answer goes to everybody. The app starts none, and names none. When somebody in it cannot be reached the others
+  get the message all the same, and "Not sent" names who did not. A message to more than 50 other people is left out.
 - The relays of the account's list are asked, up to five of them, or the relays it reads from while it has none: at
   launch, when the app comes back, on a pull, every minute while the tab is on screen and every 30 seconds in a
   conversation. Nothing is asked for an account that is not shown.
@@ -1304,7 +1319,8 @@ The first thing after the first release. An account opened with an npub stays re
 - The invoice is checked before it is paid or handed over: its amount is the one chosen, it was made for this zap, it has
   not ended, and it is for the main network.
 - A payment is written down on the device before the wallet is asked. When no answer comes, or the app ended meanwhile,
-  the app says that it does not know, asks the wallet what became of it, and never asks to pay it again.
+  the app says that it does not know, asks the wallet what became of it, and never asks to pay it again. The app has one
+  window, on an iPad too: a second one could lose what the first wrote down.
 - Zaps the account got are in Mentions: who, how much, the comment and the post. A post's detail shows what the post got.
   Only receipts that hold all of NIP-57's Appendix F count.
 - "Wallet and zaps", on the account's page in Settings: a wallet is connected by pasting its address
@@ -1331,10 +1347,12 @@ The first thing after the first release. An account opened with an npub stays re
   it" takes it off the list, and says to look in the wallet first.
 - "Paid" counts with the payment's preimage, which only whoever got the money can have given. Without it the wallet is
   asked at once what became of the payment.
-- "Failed" can mean only that a payment took too long, so the wallet is asked once more what became of it. When it does
-  not know, or does not say, the sheet ends with "Your wallet says that this payment failed" and tells the user to look
-  into the wallet; "Zap again" is a tap of its own. The form comes back by itself only when the wallet refused before it
-  paid: not enough in it, the budget used up, not allowed.
+- "Failed" can mean only that a payment took too long, so the wallet is asked once more what became of it. When it says
+  "failed" again, does not know, or does not say, the sheet ends with "Your wallet says that this payment failed" and
+  tells the user to look into the wallet; "Zap again" is a tap of its own. A payment that the wallet calls failed later,
+  or at the next launch, is told the same way. The form comes back by itself only when the wallet refused before it paid:
+  not enough in it, the budget used up, not allowed.
+- When the server of an address refuses a zap, the sheet shows its reason, whatever the HTTP status of the answer.
 - "Not found" leaves a payment without an answer listed: some wallets find only what was paid to them.
 - The limit is asked about only with a connected wallet; a wallet app asks for itself. It can be set to ask always.
 - A wallet for a test network, or a connection that may not pay, is not connected. What the app may spend in all is the
@@ -1348,7 +1366,7 @@ The first thing after the first release. An account opened with an npub stays re
 - Several receipts for one payment are one zap, in Mentions, in its badge and in a post's total.
 - A known limit: a receipt is the word of the address's server. Whoever has an account with the same provider can make it
   write receipts for sums that this account never got, and NIP-57 has no check against it.
-- One switch in the code (`ZapFeature.isOn`) turns all of it off: the bolt stays, and does nothing.
+- One switch in the code (`ZapFeature.isOn`) turns all of it off: no post has a bolt then.
 - Not part of it: splits (a post that names several receivers pays its author alone), zap goals, private zaps, and a
   wallet of the app's own.
 
@@ -1534,7 +1552,7 @@ what counts for the whole app is under "General": no setting is in both.
 - **What is chosen counts at once.** Only a change that connects the relays anew or publishes something, and the address
   of the upload server, wait for Save: "Reading and data", "Your relays", "Message relays" and "Upload server". Going
   back or closing the settings keeps it, and "Not saved" stands on the row that leads there and on the account's row,
-  until it is saved or taken back. "Your lists", under "Timelines", are the exception: each change there is published at
+  until it is saved or taken back. Save also adds the address of a relay that was typed and not added yet. "Your lists", under "Timelines", are the exception: each change there is published at
   the tap, as everywhere else ("Lists"), and only a new name has its Save.
 - **What is wrong is said where one looks first**: a signer that does not answer, a preview server that fails, no relay
   list, on the account's row and on the row of the page that mends it.
@@ -1544,7 +1562,7 @@ what counts for the whole app is under "General": no setting is in both.
 **Chosen here:**
 
 - No page is empty and no entry grey: an entry comes with what it sets. An account that only reads has no "Edit profile"
-  and no "Upload server".
+  and no "Upload server", and "Wallet and zaps" only while a wallet is connected or the end of a payment is not known.
 - A row has a symbol and a name. What a choice does stands below its section, on its page.
 - The settings open on their first page, whatever page they were closed on. With two accounts of the same name the short
   key stands below it.
@@ -1620,6 +1638,8 @@ to show until its own copy came back.
 - **Posts** are kept for ever until the user picks 30 days, 90 days or a year. Then older posts, reposts, reactions and
   zaps go: how many and about how much is said before it happens, and "Cancel" leaves everything as it was. After that
   it goes on once a day, for every account on the device.
+- A post past the end its author gave it goes with the daily clean-up and with "Free up space", whoever wrote it and
+  also when posts are kept for ever. One that an open screen shows goes with a later clean-up.
 - Never deleted for their age: messages, profiles, lists of any kind, drafts, and what is not sent yet.
 - These stay however old they are: what the account wrote, answered, reposted, quoted, reacted to, zapped, bookmarked or
   pinned; what names the account; what somebody else pinned; what a draft answers or quotes; and what a screen shows
@@ -1651,6 +1671,9 @@ to show until its own copy came back.
 - "How old" is told by the clock, but never by more than the newest post stored on this device allows: a clock set
   months ahead must not make every post old.
 - A day below the oldest reading place stays too, since a list opens with it.
+- An end counts for posts, reposts, reactions and zaps alone. A profile, a list, a deletion or a message with one stays as
+  it is. A post the user stopped reading at stays stored past its end, until they read on: when it was written says where
+  the list opens. A post that an earlier version of the app stored goes only for its age.
 - The daily clean-up starts half a minute after the app came to the front, but never before Home has shown its first posts.
   It works in short steps between which the timeline reads, waits again when another account is opened meanwhile, and
   stops when the app is left. What is done stays done, and the rest goes on the next time. It does not start while the
@@ -1679,7 +1702,7 @@ to show until its own copy came back.
   Pictures, link pages and the preview server are counted as the system measured them, videos as the player says.
 - The pictures of a post count with the pictures as they are uploaded, whatever the server. The composer's suggestions
   cost only the pictures of the people and emoji in them, and the account's lists of emoji, once while the app runs.
-- The page opens with "This month". "Preview server" and "NIP-05 and lightning addresses" have a row once there is
+- The page opens with "This month", whatever it showed the last time. "Preview server" and "NIP-05 and lightning addresses" have a row once there is
   something to say.
 - New is what the account's store did not have. An event that comes for two accounts of this device is new for both. A
   stored profile that is asked for again counts like any other question: one that did not change is an event, but no new

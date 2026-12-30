@@ -116,7 +116,7 @@ public actor Sync {
   /// used.
   var discoveryCutShort = false
   /// When the last discovery whose result was used finished in this run (pull to refresh's rule); a background run
-  /// cut short does not count.
+  /// cut short does not count, nor one whose relays were silent.
   var lastDiscoveryFinish: Instant?
   /// The last request number a discovery used: the next one numbers its requests after it.
   var discoveryRequests = 0

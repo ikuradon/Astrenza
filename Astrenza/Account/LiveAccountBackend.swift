@@ -148,11 +148,14 @@ final class LiveAccountBackend: AccountBackend {
     let (keys, connections, store, files) = (
       keys, connections, try? store(for: account), DraftPictureFiles(directory: pictureDirectory(of: account))
     )
-    let vaults = vaults
+    let (vaults, wallets, signIns) = (vaults, zaps.connections, mediaServers.signIns)
     return await Task.detached {
       let signing = AccountWriter.Signing(of: account, keys: keys, connections: connections)
       var entry = AccountListEntry(account: account, canWrite: signing != nil, signsRemotely: signing == .remote)
+      entry.hasWallet = (try? wallets.connection(for: account)) != nil
+      entry.hasMediaServer = (try? signIns.signIn(for: account)) != nil
       guard let store else { return entry }
+      entry.openPayments = (try? ZapBook(records: store, account: account).payments().count) ?? 0
       let profile = try? store.events(matching: Filter(authors: [account], kinds: [0], limit: 1)).first
       let metadata = profile.flatMap(ProfileMetadata.init(event:))
       (entry.name, entry.picture) = (metadata?.shownName, metadata?.picture)

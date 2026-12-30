@@ -202,7 +202,10 @@ final class AccountScreensUITests: XCTestCase {
     app.buttons["settings.addRelay"].tap()
     let problem = element(app, containing: "not a usable relay")
     XCTAssertTrue(problem.waitForExistence(timeout: 5))
-    XCTAssertFalse(app.buttons["settings.save"].isEnabled)
+    // Save tries to add it too, and saves nothing without it.
+    app.buttons["settings.save"].tap()
+    XCTAssertTrue(problem.exists)
+    XCTAssertEqual(newRelay.value as? String, "https://relay.example.com")
     attach(app, "settings-problem")
     // The keyboard stays up for the entry to be corrected, and the reason is not under it.
     XCTAssertTrue(problem.isHittable, "the keyboard covers the reason")

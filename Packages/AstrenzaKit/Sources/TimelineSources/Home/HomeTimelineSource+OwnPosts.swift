@@ -51,8 +51,12 @@ extension HomeTimelineSource {
   /// Relays may be reached only once the reader went on upwards: the row then stands right above the screen, where it
   /// goes in at once, and not among the rows on it, where it would wait until the reader has passed it (R11).
   private func partStart(above place: Int64) -> Int64 {
-    guard pendingRestore == nil, let hold = growthHold else { return place + 1 }
-    let first = rows.first { $0.content.isPost && hold.isOnScreen(.row($0.id)) }
-    return max(place, first.flatMap { order($0.id)?.createdAt } ?? place) + 1
+    var last = place
+    if pendingRestore == nil, let hold = growthHold {
+      let first = rows.first { $0.content.isPost && hold.isOnScreen(.row($0.id)) }
+      last = max(place, first.flatMap { order($0.id)?.createdAt } ?? place)
+    }
+    // Whoever wrote the post chose its date, and it can be the last second there is.
+    return last == .max ? .max : last + 1
   }
 }

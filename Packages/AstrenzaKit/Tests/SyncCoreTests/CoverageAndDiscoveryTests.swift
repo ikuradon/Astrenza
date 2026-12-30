@@ -281,7 +281,7 @@ struct DiscoveryIndexOrderTests {
     #expect(DiscoveryMachine(account: account.publicKey, bootstrap: [Self.directory]).steps == [[Self.directory]])
     // Another spelling of an index relay is still asked alone, in its place.
     let spelled = DiscoveryMachine(
-      account: account.publicKey, bootstrap: ["wss://nos.lol", "wss://directory.yabu.me:443", "ws://purplepag.es"])
-    #expect(spelled.steps == [["ws://purplepag.es"], ["wss://directory.yabu.me:443"], ["wss://nos.lol"]])
+      account: account.publicKey, bootstrap: ["wss://nos.lol", "wss://directory.yabu.me:443", "wss://purplepag.es:443"])
+    #expect(spelled.steps == [["wss://purplepag.es:443"], ["wss://directory.yabu.me:443"], ["wss://nos.lol"]])
   }
 }

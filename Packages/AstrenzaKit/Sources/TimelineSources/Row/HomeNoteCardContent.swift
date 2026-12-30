@@ -31,7 +31,7 @@ public struct HomeNoteCardContent: Equatable {
     _ post: HomePost, targetAuthor: PublicKey?, mobileData: Bool, ownRelaysOnly: Bool = false
   ) -> HomeNoteCardContent {
     HomeNoteCardContent(
-      card: post.card, namedAuthor: targetAuthor, placeholder: String(localized: "Loading note"),
+      card: post.card, namedAuthor: targetAuthor, placeholder: String(localized: "Loading post"),
       mobileData: mobileData,
       ownRelaysOnly: ownRelaysOnly)
   }
@@ -39,7 +39,7 @@ public struct HomeNoteCardContent: Equatable {
   /// A quote's card.
   public static func quote(_ post: HomePost, mobileData: Bool, ownRelaysOnly: Bool = false) -> HomeNoteCardContent {
     HomeNoteCardContent(
-      card: post.card, namedAuthor: nil, placeholder: String(localized: "Quoted note"), mobileData: mobileData,
+      card: post.card, namedAuthor: nil, placeholder: String(localized: "Quoted post"), mobileData: mobileData,
       ownRelaysOnly: ownRelaysOnly)
   }
 
@@ -70,9 +70,9 @@ public struct HomeNoteCardContent: Equatable {
   private static func status(of state: HomeCardNote.State?, placeholder: String, ownRelaysOnly: Bool) -> Status {
     switch state {
     case .note(let note):
-      if note.isDeleted { return Status(text: String(localized: "Deleted note"), symbol: "trash") }
+      if note.isDeleted { return Status(text: String(localized: "Deleted post"), symbol: "trash") }
       if !note.isSupported {
-        return Status(text: String(localized: "Unsupported note (kind \(String(note.kind)))"), symbol: "doc")
+        return Status(text: String(localized: "Unsupported post (kind \(String(note.kind)))"), symbol: "doc")
       }
       let warning = note.contentWarning ?? ""
       return Status(
@@ -80,9 +80,9 @@ public struct HomeNoteCardContent: Equatable {
         symbol: "eye.slash")
     case .notFound:
       return Status(
-        text: ownRelaysOnly ? String(localized: "Not found on your relays") : String(localized: "Note not found"),
+        text: ownRelaysOnly ? String(localized: "Not found on your relays") : String(localized: "Post not found"),
         symbol: "questionmark.circle")
-    case .failed: return Status(text: String(localized: "Couldn't load note"), symbol: "exclamationmark.triangle")
+    case .failed: return Status(text: String(localized: "Couldn't load post"), symbol: "exclamationmark.triangle")
     case .muted: return Status(text: String(localized: "Muted"), symbol: "speaker.slash")
     case .loading, nil: return Status(text: placeholder, symbol: "quote.opening")
     }

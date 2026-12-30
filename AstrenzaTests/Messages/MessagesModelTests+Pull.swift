@@ -29,4 +29,15 @@ extension MessagesModelTests {
     await world.model.pull()
     #expect(world.model.pulls.said == .noNetwork)
   }
+
+  /// Whom other apps mute meanwhile, and where they had messages sent.
+  @Test func aPullAsksForTheAccountsListsAgain() async throws {
+    let world = try World()
+    let sync = try await world.launch()
+    let task = await world.running(sync)
+    defer { task.cancel() }
+    #expect(await sync.muteListQueries.isEmpty)
+    await world.model.pull()
+    await eventually { await sync.muteListQueries.first?.kinds.contains(RelayLists.messageRelayKind) == true }
+  }
 }

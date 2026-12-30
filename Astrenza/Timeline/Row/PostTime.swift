@@ -26,7 +26,7 @@ struct PostTime: DiscreteFormatStyle, Hashable, Codable, Sendable {
   var calendar = Calendar.autoupdatingCurrent
 
   init(_ createdAt: Int64, style: Style) {
-    date = Date(timeIntervalSince1970: TimeInterval(createdAt))
+    date = Date(written: createdAt)
     self.style = style
   }
 
@@ -133,6 +133,13 @@ struct PostTime: DiscreteFormatStyle, Hashable, Codable, Sendable {
 
   private func calendarUnit(_ input: Date) -> Calendar.Component {
     style == .absolute && calendar.isDate(date, inSameDayAs: input) ? .day : .year
+  }
+}
+
+extension Date {
+  /// A second as its writer gave it, which can be any number: never beyond the years a calendar page can say.
+  init(written second: Int64) {
+    self.init(timeIntervalSince1970: TimeInterval(min(max(second, 0), 253_402_300_799)))
   }
 }
 

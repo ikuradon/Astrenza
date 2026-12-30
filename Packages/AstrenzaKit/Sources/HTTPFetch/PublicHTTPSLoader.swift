@@ -24,7 +24,8 @@ public enum HTTPSLoadError: Error, Hashable, Sendable {
 }
 
 /// What a load returned: the body of a 200 HTTPS response (or 201 for an upload) and its declared media type; from
-/// `PublicHTTPSLoader.ask(_:headers:reading:maximumSize:)` any other answer too, without its body.
+/// `PublicHTTPSLoader.ask(_:headers:reading:maximumSize:)` any other answer too, without its body, and with it from a load
+/// of `anyStatus`.
 public struct HTTPSResource: Sendable, Hashable {
   public let body: Data
   /// The `Content-Type` without parameters, lower-cased (`image/png`), when the server sent one.
@@ -134,11 +135,16 @@ public final class PublicHTTPSLoader: Sendable {
   /// The body of `url`, at most `maximumSize` bytes. `accept` is the request's `Accept` header, `redirects` how many
   /// redirects it follows, each target checked as `url` is (none unless the caller says so). The host check and the
   /// request share one deadline: a load that has not finished by then fails with `.timedOut`, whichever step it is in.
-  /// The session's own timeouts (the same length, for the request alone) stay as a second bound.
+  /// The session's own timeouts (the same length, for the request alone) stay as a second bound. `anyStatus`: what the
+  /// server wrote counts whatever the status is, for protocols that give it no meaning; of an answer other than 200 the
+  /// first `maximumSize` bytes are read.
   public func load(
-    _ url: URL, accept: String, maximumSize: Int, redirects: Int = 0
+    _ url: URL, accept: String, maximumSize: Int, redirects: Int = 0, anyStatus: Bool = false
   ) async throws(HTTPSLoadError) -> HTTPSResource {
-    try await load(url, Limits(accept: accept, maximumSize: maximumSize, prefixOnly: false, redirects: redirects))
+    try await load(
+      url,
+      Limits(
+        accept: accept, maximumSize: maximumSize, prefixOnly: false, redirects: redirects, anyStatus: anyStatus))
   }
 
   /// The first `maximumSize` bytes of the body of `url`; the rest is not read (a link preview needs only the page's
@@ -181,6 +187,7 @@ public final class PublicHTTPSLoader: Sendable {
     let maximumSize: Int
     let prefixOnly: Bool
     let redirects: Int
+    var anyStatus = false
     /// What is sent with the request; nil: a load.
     var upload: HTTPSUpload?
     var headers: [String: String] = [:]
@@ -204,7 +211,7 @@ public final class PublicHTTPSLoader: Sendable {
     }
 
     /// Whether an answer of this status brings what the load wants, its body.
-    func wantsBody(_ status: Int) -> Bool { status == 200 || (upload != nil && status == 201) }
+    func wantsBody(_ status: Int) -> Bool { status == 200 || anyStatus || (upload != nil && status == 201) }
 
     func headers(of answer: HTTPURLResponse) -> [String: String] {
       var headers: [String: String] = [:]
@@ -299,7 +306,7 @@ public final class PublicHTTPSLoader: Sendable {
   /// The body of a 200 HTTPS response, streamed and stopped at the cap: refused past it, or with `prefixOnly` cut there.
   /// A redirect's target is read from the answer, not followed here.
   private func read(_ request: URLRequest, _ limits: Limits) async throws -> Answer {
-    let (maximumSize, prefixOnly) = (limits.maximumSize, limits.prefixOnly)
+    let maximumSize = limits.maximumSize
     let (bytes, response) = try await session.bytes(for: request)
     limits.answered.set()
     func fail(_ error: HTTPSLoadError) -> HTTPSLoadError {
@@ -319,6 +326,7 @@ public final class PublicHTTPSLoader: Sendable {
       return .resource(HTTPSResource(body: Data(), mediaType: nil, status: http.statusCode, headers: headers))
     }
     guard http.url?.scheme?.lowercased() == "https" else { throw fail(.notHTTPS) }
+    let prefixOnly = limits.prefixOnly || limits.anyStatus && http.statusCode != 200
     guard prefixOnly || response.expectedContentLength <= Int64(maximumSize) else { throw fail(.tooLarge) }
     var body = Data()
     if response.expectedContentLength > 0 {
@@ -333,7 +341,8 @@ public final class PublicHTTPSLoader: Sendable {
       body.append(byte)
     }
     let mediaType = http.mimeType?.lowercased()
-    return .resource(HTTPSResource(body: body, mediaType: mediaType, url: request.url, headers: headers))
+    return .resource(
+      HTTPSResource(body: body, mediaType: mediaType, url: request.url, status: http.statusCode, headers: headers))
   }
 }
 

@@ -98,7 +98,10 @@ final class SettingsUITests: XCTestCase {
     XCTAssertTrue(refusal.waitForExistence(timeout: 5))
     XCTAssertTrue(refusal.label.contains("https://relay.example.net is not a usable relay"), refusal.label)
     XCTAssertFalse(relayRow(app, "https://relay.example.net").exists)
-    XCTAssertFalse(save.isEnabled)
+    // Save tries to add what is still in the field.
+    save.tap()
+    XCTAssertTrue(refusal.exists && save.isEnabled)
+    XCTAssertFalse(relayRow(app, "https://relay.example.net").exists)
     attach(app, "settings-\(name)-refused")
 
     let first = relayRow(app, "wss://yabu.me")

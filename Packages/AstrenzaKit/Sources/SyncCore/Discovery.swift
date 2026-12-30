@@ -3,31 +3,6 @@ import NostrKit
 import RelayCore
 import StoreCore
 
-/// What discovery found for a read-only account.
-public struct DiscoveryResult: Hashable, Sendable {
-  public let account: PublicKey
-  /// From the account's newest kind 3 (empty without one).
-  public var follows: [PublicKey] = []
-  /// The account's kind 10002 read relays (marked `read` or unmarked), usable ones only, without the index relays.
-  public var ownReadRelays: [RelayURL] = []
-  /// One route per followed author, with its source, and the account's own (its write relays, where Home reads its own
-  /// posts).
-  public var routes: [PublicKey: AuthorRoute] = [:]
-  /// The account's newest kind 0, for the entry screen.
-  public var profile: Event?
-  /// The follows are those a list of the account names, not its own: it is one of them only when the list says so.
-  public var isList = false
-
-  public init(account: PublicKey) {
-    self.account = account
-  }
-
-  /// Whose posts Home shows: the follows and the account itself, followed by itself or not.
-  public var homeAuthors: [PublicKey] {
-    isList || follows.contains(account) ? follows : follows + [account]
-  }
-}
-
 /// The short-lived discovery plan of a read-only account (decision 0002, R10; it does not count toward the outbox
 /// budget): one-shot fetches on the bootstrap relays, in phases.
 ///
@@ -134,6 +109,8 @@ public struct DiscoveryMachine: Hashable, Sendable {
   private(set) var listEvent: Event?
   /// The relays asked for it so far.
   var listAsked: Set<RelayURL> = []
+  /// Whether relays answered, and others did not, when they were asked for the account's own lists.
+  private var (hasAnswer, hasSilence) = (false, false)
   /// The number of the last request this machine sent (`discovery-n`); a later machine starts after it
   /// (`requestBase`), so a late answer to an earlier discovery is never taken for one of its own.
   public private(set) var requestNumber = 0
@@ -180,8 +157,11 @@ public struct DiscoveryMachine: Hashable, Sendable {
     case .finished(let id):
       guard pending.contains(id) else { return [] }
       answeredInPhase.formUnion(requestAuthors[id] ?? [])
+      hasAnswer = hasAnswer || phase == .account
       return ended(id, now: now)
-    case .failed(let id): return ended(id, now: now)
+    case .failed(let id):
+      hasSilence = hasSilence || phase == .account && pending.contains(id)
+      return ended(id, now: now)
     case .nip05(let author, let relays): return answered(author, relays: relays)
     case .timer: return phase == .nip05 ? finish() : []
     }
@@ -248,6 +228,8 @@ public struct DiscoveryMachine: Hashable, Sendable {
     guard let asked = ownAsked else { return nil }
     let next = (listRelays ?? ownReadRelays).filter { !asked.contains($0) }
     guard !next.isEmpty else { return nil }
+    // The relays asked before were only asked where these are.
+    if asked.isEmpty { (hasAnswer, hasSilence) = (false, false) }
     ownAsked = asked.union(next)
     if list != nil { return fetchList(on: next) }
     return fetch(authors: [account], kinds: [0, 3, RelayLists.relayListKind], on: next)
@@ -343,6 +325,10 @@ public struct DiscoveryMachine: Hashable, Sendable {
     result.routes = RouteDiscovery.routes(for: result.homeAuthors, from: inputs)
     result.ownReadRelays = ownReadRelays
     result.profile = profiles[account]
+    // An answer that broke off after the follow list is one.
+    if received[RelayLists.contactListKind]?.contains(account) != true {
+      result.answers = !hasAnswer ? .none : hasSilence && contactLists[account] == nil ? .some : .enough
+    }
     return [.finished(result)]
   }
 }

@@ -28,6 +28,19 @@
     }
   }
 
+  /// How the fixture's look-up of an account ends.
+  enum FixtureDiscovery: Sendable {
+    case finds
+    /// It stays on the account's lists.
+    case stays
+    /// No relay answers the first, and the second waits four seconds for a network.
+    case silent
+
+    init(mode: String) {
+      self = mode == "entry-pending" ? .stays : mode == "entry-silent" ? .silent : .finds
+    }
+  }
+
   /// The fixture's home timeline: synthetic notes of the follows, a few of their profiles, a repost and a quote, with ids
   /// and signatures that are plain numbers (never verified, never a real event).
   enum FixtureTimeline {

@@ -93,6 +93,7 @@ extension Sync {
   /// The store keeps a post its author deleted, and only the lists leave it out.
   private func mayBroadcast(_ event: Event) throws(PublishError) {
     guard Broadcast.allows(event, by: account) else { throw .notForBroadcast }
+    guard !event.hasEnded(at: unixNow) else { throw .ended }
     let deletions = Filter(authors: [event.pubkey], kinds: [5], tagValues: ["e": [event.id.hex]], limit: 1)
     do {
       guard try store.events(matching: deletions).isEmpty else { throw PublishError.deleted }

@@ -180,6 +180,42 @@ struct MessageBoxTests {
     #expect(try await bed.box.messages(of: group, newest: 10, without: muted).messages.map(\.text) == ["in the group"])
   }
 
+  /// Anybody in a group names it, and the newest name counts, on one line; an empty one takes it away.
+  @Test func aGroupHasTheNameItWasGivenLast() async throws {
+    let bed = try await Bed()
+    bed.clock.set(start + 100)
+    let group = Bed.conversation(Bed.alice, Bed.bob)
+    func name(
+      _ subject: String?, from writer: TestSigner = Bed.alice, in people: [TestSigner] = [Bed.alice, Bed.bob],
+      at time: Int64
+    ) async throws {
+      let plain = try Bed.message("words", from: writer, to: [Bed.me] + people, at: time).event
+      let named = UnsignedEvent(
+        pubkey: plain.pubkey, createdAt: time, kind: plain.kind,
+        tags: plain.tags + (subject.map { [["subject", $0]] } ?? []), content: plain.content)
+      try bed.insert([try await Bed.wrap(DirectMessage(named, for: Bed.me.publicKey), at: time)])
+      try await bed.openAll()
+    }
+    func shown(without muted: Set<PublicKey> = []) async -> [String?] {
+      #expect(
+        await bed.box.subject(of: group, without: muted)
+          == bed.box.summaries(without: muted).first { $0.conversation == group }?.subject)
+      return await bed.box.summaries(without: muted).map(\.subject)
+    }
+    try await name("Lunch", at: start + 10)
+    try await name(nil, from: Bed.bob, at: start + 20)
+    #expect(await shown() == ["Lunch"])
+    try await name("Dinner\n at \(String(repeating: "e", count: 200))", from: Bed.bob, at: start + 30)
+    #expect(await shown().first??.hasPrefix("Dinner at eee") == true)
+    #expect(await shown().first??.count ?? 0 <= 100)
+    #expect(await shown(without: [Bed.bob.publicKey]) == ["Lunch"])
+    try await name("", at: start + 40)
+    #expect(await shown() == [nil])
+    // One person is called what they call themselves.
+    try await name("Somebody else", in: [], at: start + 50)
+    #expect(await shown() == [nil, nil])
+  }
+
   /// A muted person writes in a group: nothing says so, until somebody else does.
   @Test func whatAMutedPersonWritesIsNotNew() async throws {
     let bed = try await Bed()

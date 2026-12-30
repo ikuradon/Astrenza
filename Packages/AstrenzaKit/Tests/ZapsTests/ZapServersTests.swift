@@ -14,6 +14,8 @@ import Testing
 private final class FakeAddressServer: URLProtocol, @unchecked Sendable {
   static let provider = TestSigner(label: "zap-provider")
   static let changes = Mutex<@Sendable (inout Bolt11.MadeUp) -> Void>({ _ in })
+  /// What it answers to everything while it is set.
+  static let refusals = Mutex<(Int, String)?>(nil)
 
   override static func canInit(with request: URLRequest) -> Bool {
     request.url?.host?.hasSuffix(".example.com") == true
@@ -23,10 +25,10 @@ private final class FakeAddressServer: URLProtocol, @unchecked Sendable {
 
   override func startLoading() {
     guard let url = request.url else { return }
-    let body = Self.answer(to: url)
-    let response = HTTPURLResponse(url: url, statusCode: body == nil ? 404 : 200, httpVersion: nil, headerFields: nil)
+    let (status, body) = Self.refusals.withLock { $0 } ?? Self.answer(to: url).map { (200, $0) } ?? (404, "")
+    let response = HTTPURLResponse(url: url, statusCode: status, httpVersion: nil, headerFields: nil)
     if let response { client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed) }
-    client?.urlProtocol(self, didLoad: Data((body ?? "").utf8))
+    client?.urlProtocol(self, didLoad: Data(body.utf8))
     client?.urlProtocolDidFinishLoading(self)
   }
 
@@ -82,5 +84,26 @@ struct ZapServersTests {
   @Test func saysThatNobodyIsThere() async throws {
     let nobody = try #require(LightningAddress("eve@www.example.com"))
     await #expect(throws: ZapServerFailure.service(.refused(nil))) { try await servers.service(of: nobody) }
+  }
+
+  /// The status means nothing in LNURL: a server that says why is not one that could not be reached, and one that answers
+  /// with something else than LNURL is.
+  @Test func aRefusalIsReadWhateverItsStatusIs() async throws {
+    let address = try #require(LightningAddress("zoe@www.example.com"))
+    let service = try await servers.service(of: address)
+    defer { FakeAddressServer.refusals.withLock { $0 = nil } }
+    for status in [200, 400, 404, 500] {
+      FakeAddressServer.refusals.withLock { $0 = (status, #"{"status":"ERROR","reason":"The wallet is offline"}"#) }
+      await #expect(throws: ZapServerFailure.service(.refused("The wallet is offline"))) {
+        try await servers.service(of: address)
+      }
+      await #expect(throws: ZapServerFailure.invoice(.server(.refused("The wallet is offline")))) {
+        try await servers.invoice(for: request, amount: 21_000, from: service, of: address) { 1_700_000_000 }
+      }
+    }
+    for (status, failure) in [(500, ZapServerFailure.unreachable), (404, .service(.refused(nil)))] {
+      FakeAddressServer.refusals.withLock { $0 = (status, "<html>" + String(repeating: " ", count: 300_000)) }
+      await #expect(throws: failure) { try await servers.service(of: address) }
+    }
   }
 }

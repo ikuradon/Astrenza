@@ -25,8 +25,8 @@ public struct LinkPreview: Hashable, Sendable {
     title: String?, description: String? = nil, image: String?, imageSize: PictureSize? = nil,
     imageBlurhash: Blurhash? = nil
   ) {
-    self.title = title
-    self.description = description
+    self.title = title.map { Self.cut($0, to: Self.maximumTitleLength) }
+    self.description = description.map { Self.cut($0, to: Self.maximumDescriptionLength) }
     self.image = image
     self.imageSize = image == nil ? nil : imageSize
     self.imageBlurhash = image == nil ? nil : imageBlurhash
@@ -34,13 +34,19 @@ public struct LinkPreview: Hashable, Sendable {
 
   public var isEmpty: Bool { title == nil && description == nil && image == nil }
 
+  /// By scalars first, eight to a character: one letter holds any number of marks, and a card would lay out a page's
+  /// whole megabyte of them.
+  private static func cut(_ text: String, to limit: Int) -> String {
+    String(Substring(text.unicodeScalars.prefix(limit * 8)).prefix(limit))
+  }
+
   /// A page as somebody else read it, such as the user's preview server: untrusted like the page, so its words are cut
   /// and cleaned and its picture's address is checked as `OpenGraph` does. Nil when nothing is left to show.
   public static func readElsewhere(
     title: String?, description: String?, image: String?, imageSize: PictureSize?, imageBlurhash: Blurhash?
   ) -> LinkPreview? {
     let preview = LinkPreview(
-      title: title.flatMap(OpenGraph.cleanTitle), description: description.flatMap(OpenGraph.cleanDescription),
+      title: title.flatMap(OpenGraph.clean), description: description.flatMap(OpenGraph.clean),
       image: image.flatMap { OpenGraph.absoluteHTTPS($0, pageURL: "") }, imageSize: imageSize,
       imageBlurhash: imageBlurhash)
     return preview.isEmpty ? nil : preview
@@ -68,27 +74,17 @@ public enum OpenGraph {
         if tags.title == nil { tags.title = text }
       }
     }
-    let title = tags.ogTitle.flatMap(cleanTitle) ?? tags.title.flatMap(cleanTitle)
-    let description = tags.ogDescription.flatMap(cleanDescription) ?? tags.description.flatMap(cleanDescription)
+    let title = tags.ogTitle.flatMap(clean) ?? tags.title.flatMap(clean)
+    let description = tags.ogDescription.flatMap(clean) ?? tags.description.flatMap(clean)
     let (image, size) = tags.image(pageURL: pageURL)
     let preview = LinkPreview(title: title, description: description, image: image, imageSize: size)
     return preview.isEmpty ? nil : preview
   }
 
-  static func cleanTitle(_ text: String) -> String? {
-    clean(text, limit: LinkPreview.maximumTitleLength)
-  }
-
-  static func cleanDescription(_ text: String) -> String? {
-    clean(text, limit: LinkPreview.maximumDescriptionLength)
-  }
-
-  private static func clean(_ text: String, limit: Int) -> String? {
+  /// On one line; nil when nothing is left. `LinkPreview` cuts it.
+  static func clean(_ text: String) -> String? {
     let words = text.split(whereSeparator: { $0.isWhitespace })
-    guard !words.isEmpty else { return nil }
-    let joined = words.joined(separator: " ")
-    guard joined.count > limit else { return joined }
-    return String(joined.prefix(limit))
+    return words.isEmpty ? nil : words.joined(separator: " ")
   }
 
   /// `url` as an absolute HTTPS URL: as written, or scheme-relative (`//host/path`) or root-relative (`/path`) against

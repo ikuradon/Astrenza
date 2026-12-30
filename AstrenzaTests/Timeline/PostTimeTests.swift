@@ -53,6 +53,18 @@ struct PostTimeTests {
     #expect(time(.absolute, "en_US").format(after(600)).hasSuffix("PM"))
   }
 
+  /// A stranger writes any number as the time: it is a date with a year one can read, or "now".
+  @Test(arguments: [Int64.min, -1, .max, .max - 1, 253_402_300_800])
+  func aTimeBeyondEveryCalendarIsADateAllTheSame(second: Int64) {
+    for style in [PostTime.Style.relative, .spoken, .absolute] {
+      var time = PostTime(second, style: style).locale(Locale(identifier: "ja_JP"))
+      time.calendar = self.time(.relative).calendar
+      let text = time.format(after(0))
+      #expect(!text.isEmpty && text.count <= 14, "\(text)")
+      #expect(time.discreteInput(after: after(0)).map { $0 > after(0) } ?? true)
+    }
+  }
+
   /// Each text holds until the moment named for the next one: a list draws no time more often than it changes, and none
   /// late.
   @Test(arguments: [(PostTime.Style.relative, 144), (.absolute, 2)])

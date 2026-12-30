@@ -120,6 +120,26 @@ struct EntryView: View {
           step.map { String(localized: "Reading \(HomeStatus.describe($0))…") }
             ?? String(localized: "Reading the account…"))
       }
+    case .offline:
+      Section {
+        EntryStatusCard(
+          String(localized: "There is no network. The account is read as soon as there is one."),
+          systemImage: "wifi.slash")
+      }
+    case .unanswered:
+      Section {
+        EntryStatusCard(
+          String(
+            localized: """
+              No relay answered, so nothing is known of this account yet. Check your connection and try again.
+              """),
+          systemImage: "exclamationmark.triangle", identifier: "entry.problem"
+        )
+        .foregroundStyle(.red)
+        Button("Try again") { Task { await model.lookUp() } }
+          .bold()
+          .accessibilityIdentifier("entry.tryAgain")
+      }
     case .failed(let problem):
       // No action goes with a problem (the field and Look up stay above), so it is centered like the progress lines.
       Section {

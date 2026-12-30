@@ -181,7 +181,7 @@ public struct ContentPart: Hashable, Sendable {
     case emoji(shortcode: String, url: String)
   }
 
-  /// In the parsed text, on character boundaries (`String.Index`; `NoteContent.utf16Ranges()` for attributed text).
+  /// In the parsed text, on character boundaries.
   public let range: Range<String.Index>
   public var kind: Kind
 }
@@ -257,21 +257,7 @@ public struct NoteContent: Hashable, Sendable {
   /// never disagree. A repost's come from its stored target's content, not the kind 6 content.
   public var hasMedia: Bool { !media.isEmpty }
   public var hasLink: Bool { link != nil }
-  public var hasQuote: Bool { quote != nil }
 
   /// The text of a part.
   public subscript(part: ContentPart) -> Substring { text[part.range] }
-
-  /// Each part's range in UTF-16 code units, as attributed text counts them.
-  public func utf16Ranges() -> [Range<Int>] {
-    var offset = 0
-    var position = text.startIndex
-    return parts.map { part in
-      let lower = offset + text.utf16.distance(from: position, to: part.range.lowerBound)
-      let upper = lower + text.utf16.distance(from: part.range.lowerBound, to: part.range.upperBound)
-      offset = upper
-      position = part.range.upperBound
-      return lower..<upper
-    }
-  }
 }

@@ -241,7 +241,7 @@ struct HomeMaterializerTests {
 
   /// Scenario E: a note its author deleted never stays readable inside a repost, whether the deletion comes after the
   /// repost shows it, before the note is stored, or before a new repost of it: the repost shows its placeholder with
-  /// "Deleted note". A deletion by anyone else changes nothing.
+  /// "Deleted post". A deletion by anyone else changes nothing.
   @Test func aDeletedNoteIsNotReadableInARepostCard() {
     var home = materializer()
     let target = note(stranger, 100, "the stored note")

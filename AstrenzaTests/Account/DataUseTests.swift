@@ -59,6 +59,19 @@ struct DataUseTests {
     #expect(model.summary?.total.all == 1)
   }
 
+  /// The numbers of another day are not shown as this month's meanwhile.
+  @Test func thePageOpensWithThisMonth() async {
+    let model = DataUseModel(backend: FakeBackend())
+    model.period = .today
+    await model.read()
+    #expect(model.summary != nil)
+    model.open()
+    #expect(model.period == .month && model.summary == nil)
+    await model.read()
+    model.open()
+    #expect(model.summary != nil)
+  }
+
   /// What was counted names relays: nothing of it stays when no account does.
   @Test func removingTheLastAccountForgetsTheRelays() async throws {
     let backend = FakeBackend()

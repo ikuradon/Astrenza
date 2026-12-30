@@ -39,6 +39,12 @@ final class MutesUITests: XCTestCase {
     XCTAssertTrue(item(app, "spoiler").waitForExistence(timeout: 5))
     attach(app, "mutes")
 
+    // A private key pasted into the wrong field is not kept on the list.
+    entry.tap()
+    entry.typeText("nsec1")
+    XCTAssertTrue(app.staticTexts["timelines.keyRefused"].waitForExistence(timeout: 5))
+    XCTAssertFalse((entry.value as? String)?.contains("nsec1") == true)
+
     app.buttons.matching(identifier: "mutes.remove").firstMatch.tap()
     XCTAssertTrue(item(app, "Example Author 5").waitForNonExistence(timeout: 5))
   }

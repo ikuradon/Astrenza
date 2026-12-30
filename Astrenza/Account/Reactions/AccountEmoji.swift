@@ -19,14 +19,26 @@ final class AccountEmoji {
   func open() async {
     let wanted = await read().filter { !asked.contains($0) }
     guard !wanted.isEmpty, let sync = writer?.sync else { return }
-    let spec = QuerySpec(
-      authors: Set(wanted.map(\.pubkey)).sorted(), kinds: [EmojiLists.setKind],
-      tags: ["d": Set(wanted.map(\.identifier)).sorted()], pages: 1, recordsCoverage: false)
-    for await case .ended(let end) in await sync.query(spec, readsLocal: false) {
-      if !PostDetailModel.isUnanswered(end) { asked.formUnion(wanted) }
-      break
-    }
+    let makers = Set(wanted.map(\.pubkey)).sorted()
+    async let sets = answers(
+      QuerySpec(
+        authors: makers, kinds: [EmojiLists.setKind], tags: ["d": Set(wanted.map(\.identifier)).sorted()], pages: 1,
+        recordsCoverage: false), from: sync)
+    // A relay may go on sending a set its maker deleted.
+    async let deletions = answers(
+      QuerySpec(
+        authors: makers, kinds: [5], tags: ["a": wanted.map(\.description).sorted()], pages: 1, recordsCoverage: false),
+      from: sync)
+    if await (sets, deletions) == (true, true) { asked.formUnion(wanted) }
     _ = await read()
+  }
+
+  /// False: nobody answered, and it is worth asking again.
+  private func answers(_ spec: QuerySpec, from sync: any AccountSync) async -> Bool {
+    for await case .ended(let end) in await sync.query(spec, readsLocal: false) {
+      return !PostDetailModel.isUnanswered(end)
+    }
+    return false
   }
 
   /// Asks nobody.
@@ -45,7 +57,12 @@ final class AccountEmoji {
         : try store.events(
           matching: Filter(
             authors: named.map(\.pubkey), kinds: [EmojiLists.setKind], tagValues: ["d": named.map(\.identifier)]))
-      return (named, EmojiLists(list: list, sets: sets, loadable: HomeTimelineSource.isLoadable))
+      let deleted = try store.deleted(among: sets)
+      return (
+        named,
+        EmojiLists(
+          list: list, sets: sets.filter { !deleted.contains($0.id) }, loadable: HomeTimelineSource.isLoadable)
+      )
     }
     guard let (named, found) = read else { return [] }
     if found != lists { lists = found }

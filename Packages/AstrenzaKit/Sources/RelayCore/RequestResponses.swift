@@ -16,7 +16,7 @@ extension RequestMachine {
     case .ok(let eventID, let accepted, let reason):
       receivedOK(eventID, accepted: accepted, reason: reason, now: now, &commands)
     case .notice(let text): receivedNotice(text, now: now, &commands)
-    case .auth, .negMsg, .negErr: break  // AUTH goes to the AUTH machine; NIP-77 arrives in M2c.
+    case .auth, .negMsg, .negErr: break  // AUTH goes to the AUTH machine; NIP-77 is not used.
     }
   }
 

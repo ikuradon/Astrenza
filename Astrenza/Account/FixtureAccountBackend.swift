@@ -20,7 +20,8 @@ import TimelineSources
   /// Synthetic accounts for the UI tests (debug builds only): no network, and a store in memory holding a synthetic
   /// home timeline (`FixtureTimeline`). Launched with `-AstrenzaAccountFixture entry` (no account yet),
   /// `-AstrenzaAccountFixture entry-pending` (no account yet, and discovery stays on the account's lists, so the entry's
-  /// loading card stays up), `-AstrenzaAccountFixture account` (one already confirmed) or
+  /// loading card stays up), `entry-silent` (no relay answers the first look-up, and the second waits four seconds for a
+  /// network), `-AstrenzaAccountFixture account` (one already confirmed) or
   /// `account-offline` (one confirmed, its sync paused with no network) or `account-split-refresh` (one confirmed, and
   /// a refresh stores its posts in two batches, newer first, as two relays answering apart do) or
   /// `account-late-refresh` (one confirmed, and a refresh ends with nothing stored, its posts coming from the live
@@ -45,6 +46,9 @@ import TimelineSources
   /// (`FixtureTimeline.rows`).
   /// In `account-writer-composer` the composer has people, hashtags and emoji to suggest (`FixtureTimeline.composing`), and
   /// in `account-writer-full` there is no room on the device for a draft; that has the other one that signs too.
+  /// In `account-writer-renamed` the relays have a list of people under a newer name, and are slow to say so.
+  /// In `account-strange` somebody it follows signed every number and text that could break a screen
+  /// (`FixtureTimeline.strange`).
   /// In `account-pictures` its newest posts have pictures that never load, in `account-pictures-mobile` on mobile data.
   /// `FixtureMediaMode` lists the ones with a preview server, or with sites that answer; in the others there is none to
   /// reach.
@@ -95,7 +99,7 @@ import TimelineSources
     private let messages: FixtureMessages?
     private var saved: [PublicKey: SyncSettings] = [:]
     let lifecycle: any ApplicationLifecycleSource = FixtureLifecycle()
-    private let holdsDiscovery: Bool
+    private let discovery: FixtureDiscovery
     private let offline: Bool
     private let splitRefresh: Bool
     private let lateRefresh: FixtureTimeline.LateRefresh?
@@ -111,9 +115,10 @@ import TimelineSources
     private var positionDatabase: GRDBStore?
 
     init(
-      confirmed: Bool, writes: Bool = false, refuses: Bool = false, holdsDiscovery: Bool = false, offline: Bool = false,
-      splitRefresh: Bool = false, lateRefresh: FixtureTimeline.LateRefresh? = nil, launch: FixtureLaunch = .discover,
-      asksWhoReads: Bool = false, searches: Bool = true, messages: FixtureMessages? = nil, positionFile: URL? = nil
+      confirmed: Bool, writes: Bool = false, refuses: Bool = false, discovery: FixtureDiscovery = .finds,
+      offline: Bool = false, splitRefresh: Bool = false, lateRefresh: FixtureTimeline.LateRefresh? = nil,
+      launch: FixtureLaunch = .discover, asksWhoReads: Bool = false, searches: Bool = true,
+      messages: FixtureMessages? = nil, positionFile: URL? = nil
     ) {
       // Whoever has messages has the key for them, here or with the signer.
       let isWriter = writes || messages != nil
@@ -124,13 +129,12 @@ import TimelineSources
         try? keys.save(FixtureData.writerKey, for: FixtureData.writerKey.publicKey)
       } else if isWriter {
         let connection = SignerConnection(
-          clientKey: .oneTime(), signer: FixtureSigner.own.publicKey,
-          relays: [RelayURL("wss://127.0.0.1:4848")])
+          clientKey: .oneTime(), signer: FixtureSigner.own.publicKey, relays: [RelayURL("wss://127.0.0.1:4848")])
         try? connections.save(connection, for: FixtureData.writerKey.publicKey)
         signer.refuses(reads: 3)
       }
       self.refuses = refuses
-      self.holdsDiscovery = holdsDiscovery
+      self.discovery = discovery
       self.offline = offline
       self.splitRefresh = splitRefresh
       self.lateRefresh = lateRefresh
@@ -160,7 +164,7 @@ import TimelineSources
       let mode = arguments[index + 1]
       let backend = FixtureAccountBackend(
         confirmed: mode.hasPrefix("account"), writes: mode.hasPrefix("account-writer"),
-        refuses: mode == "account-writer-refused", holdsDiscovery: mode == "entry-pending",
+        refuses: mode == "account-writer-refused", discovery: FixtureDiscovery(mode: mode),
         offline: mode == "account-offline", splitRefresh: mode == "account-split-refresh",
         lateRefresh: FixtureTimeline.lateRefreshes[mode],
         launch: FixtureLaunch(mode: mode), asksWhoReads: mode == "account-writer-question",
@@ -193,43 +197,16 @@ import TimelineSources
         FixtureTimeline.keepEmojiPictures()
         FixturePictures.keepPicture(1, for: FixtureTimeline.photograph)
       }
+      if mode == "account-writer-renamed" {
+        let writer = FixtureData.writerKey.publicKey
+        backend.store(for: writer).keepBack(FixtureTimeline.renamedList(of: writer))
+      }
+      if mode == "account-strange", let account = backend.currentAccount {
+        backend.store(for: account).add(FixtureTimeline.strange(for: account))
+      }
       if let media = FixtureMediaMode(mode) { backend.uses(media) }
       backend.showsPictures(mode)
       return backend
-    }
-
-    /// The modes whose posts and profiles have pictures and videos that are there.
-    private func showsPictures(_ mode: String) {
-      if mode.hasPrefix("account-videos") {
-        store(for: FixtureData.account).add(FixtureTimeline.videos)
-        isOnMobileData = mode == "account-videos-mobile"
-        if !isOnMobileData { FixturePictures.keepPicture(1, for: FixtureTimeline.photo) }
-      }
-      if mode == "account-viewer" {
-        store(for: FixtureData.account).add(FixtureTimeline.viewed)
-        FixtureTimeline.keepViewedPictures()
-      }
-      if mode.hasPrefix("account-banners") {
-        store(for: FixtureData.account).add(FixtureTimeline.bannered)
-        isOnMobileData = mode == "account-banners-mobile"
-        FixturePictures.awaitsPictures()
-        if !isOnMobileData { FixtureTimeline.keepBanners() }
-      }
-      if mode == "account-newer-profiles" {
-        store(for: FixtureData.account).add(FixtureTimeline.olderProfiles)
-        FixtureTimeline.keepOldAndNewPictures()
-      }
-    }
-
-    private func uses(_ media: FixtureMediaMode) {
-      guard let account = currentAccount else { return }
-      self.media = media
-      isOnMobileData = media.isOnMobileData
-      store(for: account).add(media.posts)
-      guard media.isConnected else { return }
-      var settings = MediaServerSettings()
-      settings.server = FixtureMediaServer.address
-      try? save(settings, for: account)
     }
 
     func entry(for account: PublicKey) async -> AccountListEntry {
@@ -238,7 +215,10 @@ import TimelineSources
       let signing = AccountWriter.Signing(of: account, keys: keys, connections: connections)
       return AccountListEntry(
         account: account, name: metadata?.shownName, picture: metadata?.picture, canWrite: signing != nil,
-        signsRemotely: signing == .remote, drafts: texts.count(of: account))
+        signsRemotely: signing == .remote, drafts: texts.count(of: account),
+        hasWallet: (try? zaps.connections.connection(for: account)) != nil,
+        hasMediaServer: (try? mediaServers.signIns.signIn(for: account)) != nil,
+        openPayments: (try? ZapBook(records: fixtureZaps.records, account: account).payments().count) ?? 0)
     }
 
     func removeAccount(_ account: PublicKey) throws(AccountKeyError) {
@@ -272,7 +252,7 @@ import TimelineSources
 
     func makeSync(account: PublicKey, settings: SyncSettings) throws -> any AccountSync {
       FixtureSync(
-        account: account, store: store(for: account), holdsDiscovery: holdsDiscovery, offline: offline,
+        account: account, store: store(for: account), discovery: discovery, offline: offline,
         splitRefresh: splitRefresh, lateRefresh: lateRefresh, launch: launch, refuses: refuses,
         asksWhoReads: asksWhoReads, searches: searches, messages: messages,
         readsOwnRelays: settings.mode == .ownRelays, storage: storageFixture)
@@ -347,6 +327,40 @@ import TimelineSources
   }
 
   extension FixtureAccountBackend {
+    /// The modes whose posts and profiles have pictures and videos that are there.
+    private func showsPictures(_ mode: String) {
+      if mode.hasPrefix("account-videos") {
+        store(for: FixtureData.account).add(FixtureTimeline.videos)
+        isOnMobileData = mode == "account-videos-mobile"
+        if !isOnMobileData { FixturePictures.keepPicture(1, for: FixtureTimeline.photo) }
+      }
+      if mode == "account-viewer" {
+        store(for: FixtureData.account).add(FixtureTimeline.viewed)
+        FixtureTimeline.keepViewedPictures()
+      }
+      if mode.hasPrefix("account-banners") {
+        store(for: FixtureData.account).add(FixtureTimeline.bannered)
+        isOnMobileData = mode == "account-banners-mobile"
+        FixturePictures.awaitsPictures()
+        if !isOnMobileData { FixtureTimeline.keepBanners() }
+      }
+      if mode == "account-newer-profiles" {
+        store(for: FixtureData.account).add(FixtureTimeline.olderProfiles)
+        FixtureTimeline.keepOldAndNewPictures()
+      }
+    }
+
+    private func uses(_ media: FixtureMediaMode) {
+      guard let account = currentAccount else { return }
+      self.media = media
+      isOnMobileData = media.isOnMobileData
+      store(for: account).add(media.posts)
+      guard media.isConnected else { return }
+      var settings = MediaServerSettings()
+      settings.server = FixtureMediaServer.address
+      try? save(settings, for: account)
+    }
+
     /// The positions file `-AstrenzaFixturePositions` names: `fresh` removes the one of the launch before.
     private static func positionFile(_ arguments: [String]) -> URL? {
       guard let index = arguments.firstIndex(of: positionsArgument), arguments.indices.contains(index + 1),

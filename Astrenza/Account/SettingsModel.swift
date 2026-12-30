@@ -1,4 +1,5 @@
 import Accessibility
+import ContentParser
 import Foundation
 import Observation
 import RelayCore
@@ -47,7 +48,9 @@ final class SettingsModel {
 
   /// What keeps the draft from being saved, as the settings word it.
   var problems: [String] { draft.problems.map(\.message) }
-  var hasChanges: Bool { edited != session.settings }
+  var hasChanges: Bool { edited != session.settings || hasTypedRelay }
+  /// An address that was typed and not added counts: Save adds it.
+  private var hasTypedRelay: Bool { !newRelay.allSatisfy(\.isWhitespace) }
   /// The draft with what counts at once elsewhere as it is now: the relay for searches, entered on the search screen, and
   /// what folds.
   private var edited: SyncSettings {
@@ -56,11 +59,12 @@ final class SettingsModel {
     edited.spamFolding = session.settings.spamFolding
     return edited
   }
-  var canSave: Bool { hasChanges && draft.problems.isEmpty && !(turnsOwnRelaysOn && !hasOwnRelays) }
+  var canSave: Bool { hasTypedRelay || hasChanges && isSavable }
+  private var isSavable: Bool { draft.problems.isEmpty && !(turnsOwnRelaysOn && !hasOwnRelays) }
   /// Why Save is off although the draft changed, for VoiceOver at the Save button (the problems are listed at the end
   /// of the form).
   var saveHint: String? {
-    guard hasChanges, !problems.isEmpty else { return nil }
+    guard hasChanges, !canSave, !problems.isEmpty else { return nil }
     return Sentences.joined([String(localized: "Cannot save yet.")] + problems)
   }
   private var turnsOwnRelaysOn: Bool { draft.mode == .ownRelays && session.settings.mode != .ownRelays }
@@ -127,6 +131,10 @@ final class SettingsModel {
   func addRelay() {
     let relay = newRelay.trimmingCharacters(in: .whitespacesAndNewlines)
     guard !relay.isEmpty else { return }
+    guard !DraftTags.containsPrivateKeyPiece(inAddress: relay) else {
+      newRelay = ""
+      return refuse(String(localized: "Not added: this holds a private key."))
+    }
     var candidate = draft
     candidate.bootstrapRelays.append(relay)
     // Counted, not compared as a set: the same unusable entry typed twice is a second problem.
@@ -136,16 +144,17 @@ final class SettingsModel {
       before.remove(at: index)
       return false
     }
-    if let refusal = introduced.lazy.compactMap(Self.refusal).first {
-      relayRefusal = refusal
-      announce(refusal)
-      return
-    }
+    if let refusal = introduced.lazy.compactMap(Self.refusal).first { return refuse(refusal) }
     // The form the sync uses, so the list shows what is read (an entry taken is a usable relay).
     candidate.bootstrapRelays[candidate.bootstrapRelays.count - 1] = RouteDiscovery.usableRelay(relay)?.string ?? relay
     draft = candidate
     newRelay = ""
     relayRefusal = nil
+  }
+
+  private func refuse(_ reason: String) {
+    relayRefusal = reason
+    announce(reason)
   }
 
   func removeRelay(at index: Int) {
@@ -180,6 +189,12 @@ final class SettingsModel {
 
   func save() async {
     guard canSave else { return }
+    if hasTypedRelay {
+      addRelay()
+      guard relayRefusal == nil else { return }
+    }
+    // The list may still be one that cannot be saved: the screen says why.
+    guard hasChanges, isSavable else { return }
     do {
       try await session.apply(edited)
       saveError = nil
@@ -217,8 +232,8 @@ final class SettingsModel {
     case .unusableRelay(let text):
       String(
         localized: """
-          Not added: \(echo(text)) is not a usable relay. A relay address starts with wss:// or ws:// and names a \
-          public host; IP addresses and local names are refused.
+          Not added: \(echo(text)) is not a usable relay. A relay address starts with wss:// and names a public host; \
+          IP addresses and local names are refused.
           """)
     case .duplicateRelay(let text): String(localized: "Not added: \(echo(text)) is in the list already.")
     case .tooManyBootstrapRelays:

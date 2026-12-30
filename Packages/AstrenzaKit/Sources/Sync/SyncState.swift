@@ -6,7 +6,7 @@ import SyncCore
 
 /// What the sync shows the app (M2b-5c builds the entry, settings and relay diagnostics screens on it): discovery
 /// progress and result, the plan, per-relay status, diagnostics and gaps. A value: the shell publishes a new one after
-/// each batch of work (`Sync.states()`, `SyncObserver`).
+/// each batch of work (`Sync.states()`).
 public struct SyncState: Hashable, Sendable {
   public var discovery = DiscoveryState()
   /// The outbox plan, once the home sync started.
@@ -44,7 +44,7 @@ public struct SyncState: Hashable, Sendable {
   /// Relays that want to know who the account is, and are not its own: the user answers each once (`Sync.answerAuth`),
   /// oldest first.
   public var authQuestions: [AuthQuestion] = []
-  /// A resume runs (`SyncMachine.isResuming`): pull-to-refresh spins while it does (`Sync.refresh()`).
+  /// A resume runs (`SyncMachine.isResuming`): pull-to-refresh spins while it does (`Sync.pull()`).
   public var resuming = false
   /// A gap fill runs (`SyncMachine.isFillingGap`): the gap row shows its loading state while it does.
   public var fillingGap = false
@@ -86,6 +86,8 @@ public struct DiscoveryState: Hashable, Sendable {
   /// Newer results that changed the follows: the home timeline is built again for each. Not one that only adds the
   /// account to its own follows or drops it: Home shows its posts either way.
   public var followsChanges = 0
+  /// No relay answered the discovery that finished: nothing is known of the account but what the store has.
+  public var isUnanswered = false
   /// Someone's Home: no relay had their follow list yet, so only their own posts show. Or a list no relay had yet.
   public var missesFollowList = false
   /// A list's timeline: what the newest version of the list says; nil while there is none.
@@ -231,6 +233,7 @@ public enum SyncNote: Hashable, Sendable {
   /// The discovery result could not be saved as the snapshot.
   case snapshotSaveFailed(String)
   /// A background discovery lost a fetch (no socket was left for it, or its session closed under it: the home sync's
-  /// sessions come first): its result was not used, and the next one runs at the next pull to refresh or launch.
+  /// sessions come first), or no relay answered it: its result was not used, and the next one runs at the next pull to
+  /// refresh or launch.
   case backgroundDiscoveryCutShort
 }

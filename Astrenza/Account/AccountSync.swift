@@ -233,9 +233,9 @@ protocol AccountBackend: AnyObject {
   /// What the list of accounts says of one, from what is stored.
   func entry(for account: PublicKey) async -> AccountListEntry
   /// Takes the account off this device: its wallet's connection, what signs in to its preview server and its key, then
-  /// its place on the list, then its store with everything in it.
-  /// Nothing happens when the Keychain refuses. Its session and its outbox sender must have stopped. No account is the
-  /// current one after it was removed.
+  /// its place on the list, then its store with everything in it. Throws when the Keychain refuses one of the three: the
+  /// account stays then, without those that were gone already. Its session and its outbox sender must have stopped. No
+  /// account is the current one after it was removed.
   func removeAccount(_ account: PublicKey) throws(AccountKeyError)
   /// The key an entry names (an npub, an nprofile or a NIP-05 address).
   func resolve(_ entry: String) async throws(AccountEntry.Failure) -> PublicKey
@@ -315,6 +315,10 @@ struct AccountListEntry: Identifiable, Hashable, Sendable {
   var drafts = 0
   /// Its direct messages that not everybody got yet.
   var messages = 0
+  var hasWallet = false
+  var hasMediaServer = false
+  /// Those whose end is not known.
+  var openPayments = 0
   var id: PublicKey { account }
 }
 

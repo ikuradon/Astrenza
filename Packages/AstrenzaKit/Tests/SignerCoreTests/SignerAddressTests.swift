@@ -102,7 +102,10 @@ struct SignerPermissionsTests {
       me.sign(createdAt: 1_700_000_000, kind: kind, content: content)
     }
     let relays = [RelayListEntry(url: "wss://relay.example.com", read: true, write: true)]
+    let pack = me.sign(createdAt: 1, kind: PeopleList.starterPackKind, tags: [["d", "pack"]], content: "")
     let drafts = [
+      EventDraft.newPeopleList(titled: "Friends", identifier: "friends", people: [], createdAt: 1),
+      try #require(EventDraft.peopleList(pack, with: signer, true, createdAt: 1)),
       try EventDraft.note("hi", createdAt: 1), EventDraft.reaction(to: event(1), createdAt: 1),
       try EventDraft.repost(of: event(1), createdAt: 1), try EventDraft.repost(of: event(20), createdAt: 1),
       try EventDraft.deletion(of: [event(1)], by: me.publicKey, createdAt: 1),

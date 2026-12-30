@@ -2609,17 +2609,6 @@
         }
       }
     },
-    "Couldn't load note" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "投稿を読み込めませんでした"
-          }
-        }
-      }
-    },
     "Coverage could not be written or read." : {
       "localizations" : {
         "ja" : {
@@ -2677,17 +2666,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "この投稿を削除しますか？"
-          }
-        }
-      }
-    },
-    "Deleted note" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "削除された投稿"
           }
         }
       }
@@ -2831,17 +2809,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "フォロー情報の取得"
-          }
-        }
-      }
-    },
-    "Discovery: %@" : {
-      "comment" : "Home, while the account is prepared: the step, such as \"relay lists of the follows\"",
-      "localizations" : {
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "ホームの準備: %@"
           }
         }
       }
@@ -3595,16 +3562,6 @@
         }
       }
     },
-    "Its key could not be removed from this device's Keychain, so nothing was deleted. Unlock the device and try again." : {
-      "localizations" : {
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "秘密鍵をこのiPhoneのキーチェーンから削除できなかったため、何も削除していません。ロックを解除して、もう一度試してください。"
-          }
-        }
-      }
-    },
     "Its key, posts, messages, drafts, mutes and settings are deleted from this device. Nothing is deleted from the relays." : {
       "localizations" : {
         "ja" : {
@@ -3825,16 +3782,6 @@
         }
       }
     },
-    "Load note" : {
-      "localizations" : {
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "投稿を読み込む"
-          }
-        }
-      }
-    },
     "Load older messages" : {
       "localizations" : {
         "ja" : {
@@ -3914,17 +3861,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "メッセージを読み込み中…"
-          }
-        }
-      }
-    },
-    "Loading note" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "投稿を読み込み中"
           }
         }
       }
@@ -4910,16 +4846,6 @@
         }
       }
     },
-    "Not added: %@ is not a usable relay. A relay address starts with wss:// or ws:// and names a public host; IP addresses and local names are refused." : {
-      "localizations" : {
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@は使えないため、追加しませんでした。wss://かws://で始まる、公開サーバのアドレスを入力してください。IPアドレスやローカルの名前は使えません。"
-          }
-        }
-      }
-    },
     "Not added: %@ is not the address of a public relay." : {
       "localizations" : {
         "ja" : {
@@ -5107,17 +5033,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "未開始"
-          }
-        }
-      }
-    },
-    "Note not found" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "投稿が見つかりません"
           }
         }
       }
@@ -6163,27 +6078,6 @@
         }
       }
     },
-    "Quoted note" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "引用された投稿"
-          }
-        }
-      }
-    },
-    "Quotes another note" : {
-      "localizations" : {
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "別の投稿を引用"
-          }
-        }
-      }
-    },
     "React" : {
       "comment" : "The button that sends a heart",
       "localizations" : {
@@ -6755,16 +6649,6 @@
         }
       }
     },
-    "Reposted note" : {
-      "localizations" : {
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "リポストされた投稿"
-          }
-        }
-      }
-    },
     "Reposts" : {
       "localizations" : {
         "ja" : {
@@ -7242,16 +7126,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "ボタンの表示を切り替え"
-          }
-        }
-      }
-    },
-    "Show the quoted note" : {
-      "localizations" : {
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "引用された投稿を表示"
           }
         }
       }
@@ -9483,17 +9357,6 @@
         }
       }
     },
-    "Unsupported note (kind %@)" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "未対応の種類の投稿（kind %@）"
-          }
-        }
-      }
-    },
     "until %@" : {
       "comment" : "Diagnostics: the time until which a relay is left out",
       "localizations" : {
@@ -9931,16 +9794,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "書き込み"
-          }
-        }
-      }
-    },
-    "Writing is not reading: a post goes to your write relays, and a reply, a reaction or a message also to where its receiver reads. Before your profile, your follow list or a relay list changes, your write relays and the index relays are asked for its newest version, and the bootstrap relays when yours are gone. Your lists of people are looked for on your write relays." : {
-      "localizations" : {
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "この設定は、書き込みには影響しません。投稿は書き込み用リレーに送り、返信、リアクション、メッセージは相手が読み取るリレーにも送ります。プロフィール、フォローリスト、リレーリストを変更する前には、書き込み用リレーと索引用リレーに最新の内容を問い合わせます。自分のリレーが使えないときは、初期リレーにも問い合わせます。「自分のリスト」の内容は、書き込み用リレーに問い合わせます。"
           }
         }
       }
@@ -13654,16 +13507,6 @@
         }
       }
     },
-    "A light tap from the iPhone when you react to a post, and when a swipe or a pull is far enough." : {
-      "localizations" : {
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "リアクションしたときと、スワイプしたり下に引っ張ったりして操作の位置に届いたときに、iPhoneが軽く振動します。"
-          }
-        }
-      }
-    },
     "Developer mode" : {
       "localizations" : {
         "ja" : {
@@ -14187,6 +14030,238 @@
         }
       },
       "comment" : "Tonight's moon"
+    },
+    "Its wallet and its preview server are disconnected." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ウォレット、プレビューサーバとの接続も解除します。"
+          }
+        }
+      },
+      "comment" : "In the question before an account is removed, after what is deleted"
+    },
+    "Its wallet is disconnected." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ウォレットとの接続も解除します。"
+          }
+        }
+      },
+      "comment" : "In the question before an account is removed, after what is deleted"
+    },
+    "Its preview server is disconnected." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "プレビューサーバとの接続も解除します。"
+          }
+        }
+      },
+      "comment" : "In the question before an account is removed, after what is deleted"
+    },
+    "It is not known yet whether every payment was made. Look in your wallet first: once the account is removed, Astrenza cannot find out." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "結果がまだわからない支払いがあります。アカウントを削除するとAstrenzaでは確認できなくなるため、先にウォレットを確認してください。"
+          }
+        }
+      }
+    },
+    "This device's Keychain did not delete everything, so the account stays. Unlock the device and try again. If you keep the account, its wallet and preview server may have to be connected again." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "キーチェーンから削除できないものがあったため、アカウントは残っています。iPhoneのロックを解除して、もう一度試してください。アカウントを使い続ける場合、ウォレットやプレビューサーバに接続し直す必要があるかもしれません。"
+          }
+        }
+      }
+    },
+    "There is no network. The account is read as soon as there is one." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "インターネットに接続していません。接続すると、アカウントの読み込みを始めます。"
+          }
+        }
+      },
+      "comment" : "On the screen that adds an account"
+    },
+    "No relay answered, so nothing is known of this account yet. Check your connection and try again." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "どのリレーからも応答がなく、アカウントの情報を読み込めませんでした。通信状況を確認して、もう一度試してください。"
+          }
+        }
+      },
+      "comment" : "On the screen that adds an account"
+    },
+    "Looking for the people you follow" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "フォロー中の人を探しています"
+          }
+        }
+      },
+      "comment" : "Home, at an account's first opening"
+    },
+    "Looking for the relays of the people you follow" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "フォロー先のリレーを探しています"
+          }
+        }
+      },
+      "comment" : "Home, at an account's first opening"
+    },
+    "Load post" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "投稿を読み込む"
+          }
+        }
+      }
+    },
+    "Quotes another post" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "別の投稿を引用"
+          }
+        }
+      }
+    },
+    "Reposted post" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "リポストされた投稿"
+          }
+        }
+      }
+    },
+    "Show the quoted post" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "引用された投稿を表示"
+          }
+        }
+      }
+    },
+    "Couldn't load post" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "投稿を読み込めませんでした"
+          }
+        }
+      },
+      "extractionState" : "manual"
+    },
+    "Deleted post" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "削除された投稿"
+          }
+        }
+      },
+      "extractionState" : "manual"
+    },
+    "Post not found" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "投稿が見つかりません"
+          }
+        }
+      },
+      "extractionState" : "manual"
+    },
+    "Quoted post" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "引用された投稿"
+          }
+        }
+      },
+      "extractionState" : "manual"
+    },
+    "Unsupported post (kind %@)" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "未対応の種類の投稿（kind %@）"
+          }
+        }
+      },
+      "extractionState" : "manual"
+    },
+    "Writing is not reading: a post goes to your write relays, and a reply, a reaction or a message also to where its receiver reads. Before your profile, your follow list or a relay list changes, your write relays and the index relays are asked for its newest version, and the bootstrap relays when yours are gone. Your lists of people, and the server your pictures go to, are looked for on your write relays." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "この設定は、書き込みには影響しません。投稿は書き込み用リレーに送り、返信、リアクション、メッセージは相手が読み取るリレーにも送ります。プロフィール、フォローリスト、リレーリストを変更する前には、書き込み用リレーと索引用リレーに最新の内容を問い合わせます。自分のリレーが使えないときは、初期リレーにも問い合わせます。「自分のリスト」の内容と画像のアップロード先は、書き込み用リレーに問い合わせます。"
+          }
+        }
+      }
+    },
+    "A light tap from the iPhone when you react to a post, when a swipe or a pull is far enough, and when a repost or a reaction from another account is done." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "リアクションしたとき、スワイプしたり下に引っ張ったりして操作の位置に届いたとき、別のアカウントでのリポストやリアクションが済んだときに、iPhoneが軽く振動します。"
+          }
+        }
+      }
+    },
+    "Its author gave this post a time limit, which has passed. Nothing was sent." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "投稿した人が付けた期限が過ぎているため、送っていません。"
+          }
+        }
+      }
+    },
+    "Its author gave this post a time limit, which has passed. It is not sent to more relays." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "投稿した人が付けた期限が過ぎているため、ほかのリレーには送りません。"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

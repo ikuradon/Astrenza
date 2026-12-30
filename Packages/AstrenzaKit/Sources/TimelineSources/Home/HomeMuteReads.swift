@@ -24,12 +24,22 @@ public struct HomeMuteAnswer: Sendable {
 }
 
 extension HomeStoreReads {
+  /// The stored ones among `ids`, which a list shows. The store lists a post no more once its end has passed
+  /// (`Event.hasEnded(at:)`), but on the screen it stays until the list is loaded again.
+  static func held(_ ids: [EventID], in store: any EventStore) throws -> [Event] {
+    guard !ids.isEmpty else { return [] }
+    let listed = try store.events(matching: Filter(ids: ids))
+    guard listed.count < ids.count else { return listed }
+    return try listed + Set(ids).subtracting(listed.map(\.id)).sorted().compactMap(store.event(id:))
+  }
+
   /// `mentions`: the list is Mentions, whose reposts and reactions are about the account's posts.
   static func judge(
     _ request: HomeMuteRequest, in store: any EventStore, mentions: Bool = false, spam: SpamRules? = nil
   ) throws -> HomeMuteAnswer {
-    var answer = HomeMuteAnswer(judged: Set(request.held + request.hidden))
-    let held = try store.events(matching: Filter(ids: request.held))
+    let held = try held(request.held, in: store)
+    // Not all that was asked for: what is known of a post nobody could look at stands.
+    var answer = HomeMuteAnswer(judged: Set(held.map(\.id) + request.hidden))
     let hidden = request.hidden.isEmpty ? [] : try store.events(matching: Filter(ids: request.hidden))
     let context = try context(for: hidden, in: store, activity: mentions) { _ in false }
     let events = held + hidden + context

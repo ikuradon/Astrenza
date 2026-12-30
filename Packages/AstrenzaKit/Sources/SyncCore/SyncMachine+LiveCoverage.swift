@@ -59,8 +59,8 @@ extension SyncMachine {
     }
     var start = state.liveServedOnce ? unixNow : (state.liveSent ?? unixNow)
     let full = backlogLimit(relay)
-    if state.liveBacklog.count >= full { start = max(start, state.liveBacklog[full - 1] + 1) }
-    if let unstored = state.liveUnstoredNewest { start = max(start, unstored + 1) }
+    if state.liveBacklog.count >= full { start = max(start, DiscoveryMachine.after(state.liveBacklog[full - 1])) }
+    if let unstored = state.liveUnstoredNewest { start = max(start, DiscoveryMachine.after(unstored)) }
     relays[relay]?.pieceStart = start
     relays[relay]?.liveServedOnce = true
     relays[relay]?.liveBacklog = []

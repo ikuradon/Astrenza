@@ -188,7 +188,7 @@ Read-only npub accounts (M2b) have no signer, so AUTH cannot complete: the state
   its first status; the machine's own page caps and the relays that cannot serve the account are kept apart from the
   statuses. `stop()` is final: queued inputs and NIP-05 lookups are dropped, timers and running lookups cancelled,
   every session closed, every query stream ended, and nothing is handled after it.
-  The app reads the state through `Sync.states()` or `SyncObserver` (`@MainActor @Observable`). `make probe-sync` (local
+  The app reads the state through `Sync.states()`. `make probe-sync` (local
   tier, never CI) runs the shell live for an account given in the environment, read-only, and prints aggregates only;
   the S1 measurement on a follow list chosen with the owner uses it.
 - **Settings (M2b-5b).** Sync settings are per account, in the account's store: JSON in a new `account_settings` table
@@ -590,7 +590,7 @@ Also adopted for the timeline: resolves (profiles, quotes, emoji), not only meas
   - the last row is the end row, one fixed height, above which older pages land as they load ("End slices"); no row cap
     closes the list.
   - **The scan row.** Between the top stretch and the lower one, one fixed-height row (the gap row's height) says "Show N more posts": N is the span's stored posts that their authors did not delete, counted with a cap ("Show 999+ more posts" past 999), and read again after every change to the span. A tap loads 100 of them from the end the row's place names (see "Gap load", "Which end"); it shows "Loading posts…", disabled, while the read runs, and a reason line, tappable again, when the store cannot be read. When nothing is left between the stretches, they merge and the row leaves in the batch of the last load (or, after a recount of 0, like a late removal). An older-end load also moves a gap row clipped right above the row into its posts when it reaches that gap's oldest end (see "Gaps"). An upper-half tap that nothing follows until its posts apply keeps the row right below the scan row in place (the upper-half exception, "Gap load", "Anchoring"). The scan row is not one of the sync's gaps either: its posts are stored and covered.
-- **Deletions.** A kind 5 removes a post only when the post's author wrote it (the store's same-author rule), and only a deletion the store accepted counts. A shown post is removed under R11. A deletion of a post inside a waiting late insert ends that insert, and one inside a held top insert leaves the post out. A deletion stored before its post keeps the post out when the post arrives. The same rule covers a reposted note: the repost shows its placeholder with "Deleted note", whether the deletion comes before or after the note or the repost; a deletion after the note showed is a declared height change of the repost's row ("Reposts"). Known limit: the home sync fetches kind 5 only from the home authors, so the deletion of a reposted note whose author is not followed is seen only once it is stored some other way (a by-id read fetches it when the repost names the author, see "Resolvers").
+- **Deletions.** A kind 5 removes a post only when the post's author wrote it (the store's same-author rule), and only a deletion the store accepted counts. A shown post is removed under R11. A deletion of a post inside a waiting late insert ends that insert, and one inside a held top insert leaves the post out. A deletion stored before its post keeps the post out when the post arrives. The same rule covers a reposted note: the repost shows its placeholder with "Deleted post", whether the deletion comes before or after the note or the repost; a deletion after the note showed is a declared height change of the repost's row ("Reposts"). Known limit: the home sync fetches kind 5 only from the home authors, so the deletion of a reposted note whose author is not followed is seen only once it is stored some other way (a by-id read fetches it when the repost names the author, see "Resolvers").
 - **Profiles and reposts.** A post shows the stored kind 0 of its author at materialization, else a same-height placeholder (the short key). A newer kind 0 is a content-only resolve: it changes text, not height, and the names it would change inside texts, which could wrap them again, stay as the list first learned them. A repost shows its stored target, never the event embedded in its content, and the target's arrival is a declared height change of the repost's row ("Reposts"). A target read from the store for a repost is context: it shows only under the repost's strip and never becomes a row of its own, also when its author is a home author (shown as a row, a target far older than the window would sit out of place and move the older bound). A home author's note becomes a row only when the store inserts it, in a batch. Known limit: such a note that the store inserts later some other way (a by-id read, see "Resolvers") arrives in a batch and becomes a row like any other post. A target with a content warning shows its cover under the strip, as the note's own row does.
 - **Store read.** The store applies no deletion and never feeds a stored event again, so the first page and every later batch read their context alongside: the stored notes their reposts show, every stored kind 5 naming one of their posts or targets (by `#e`, whatever its time), and the stored profiles of their authors and the targets' authors not known yet. The first page walks the time index (`timelineEvents(matching:)`, `INDEXED BY event_by_time`) and stops at the limit. Measured with 300 authors, kinds 1 and 6, LIMIT 100:
 
@@ -1642,8 +1642,8 @@ each a declared height change of the row ("Content-sized rows").
   A quote card draws its stored kind 1 as the note, its content warning's cover until a tap reveals it, and every
   other state in its small card ("Quote cards (Content rows 4)"); a repost draws its stored kind 1 as a full post under
   its strip, and every other state in its placeholder ("Reposts"). The small card and the placeholder draw one status
-  line of a fixed height ("Loading note", "Deleted note", "Unsupported note (kind N)", "Note not found", "Couldn't load
-  note") beside a trailing slot of a fixed width reserved in every state for mobile data mode's load button (below), so
+  line of a fixed height ("Loading post", "Deleted post", "Unsupported post (kind N)", "Post not found", "Couldn't load
+  post") beside a trailing slot of a fixed width reserved in every state for mobile data mode's load button (below), so
   a change between these states changes no height. What they draw is `HomeNoteCardContent`, read from the card's
   state only; `HomeNoteCardTests` checks every state's line and button for both, and the drawn slot. A note the store
   holds fills its cards from the store, also after it ended not found or failed (`HomeMaterializer.notesEnded`). A
@@ -1668,7 +1668,7 @@ each a declared height change of the row ("Content-sized rows").
   - Candidates per note, in this order: the named relays; the relays `event_seen` lists for the referencing event
     (sorted); the author's write relays from the stored kind 10002, else kind 3 (`QueryPlanner.writeRelays`), else the
     home plan's relays for the author; the account's read relays; the bootstrap relays. Every one is untrusted and
-    passes `RouteDiscovery.usableRelay` (ws or wss, a public host, no IP literal and no local-use name, 256 bytes), is
+    passes `RouteDiscovery.usableRelay` (wss, a public host, no IP literal and no local-use name, 256 bytes), is
     never an index relay (any spelling), never one that cannot serve the account or is degraded, and is asked once.
     `event_seen` is a hint here and nothing more: it orders the candidates and never makes a note found. No relay list
     is fetched for an author whose list is not stored: a fetch per author adds a round trip and reaches index relays,
@@ -2013,10 +2013,10 @@ each a declared height change of the row ("Content-sized rows").
   signature), never the event embedded in the repost's content, which carries no checked signature; decoding that
   event as a candidate to verify is left for later.
 - **The placeholder.** Until the target is stored, and in every state that draws no note, the row draws one
-  placeholder of a fixed height under the strip: a grey avatar, a name line and one status line ("Loading note",
-  "Note not found", "Couldn't load note", "Deleted note", "Unsupported note (kind N)") beside the slot of mobile data
+  placeholder of a fixed height under the strip: a grey avatar, a name line and one status line ("Loading post",
+  "Post not found", "Couldn't load post", "Deleted post", "Unsupported post (kind N)") beside the slot of mobile data
   mode's load button, reserved in every state. The name line shows the stored note's author, else the short key of the
-  author the repost's `p` tag names (an untrusted tag never names a profile), else "Reposted note". A change between
+  author the repost's `p` tag names (an untrusted tag never names a profile), else "Reposted post". A change between
   these states changes no height. Home shows kinds 1 and 6 only, so a kind 16 (generic repost) is not shown.
 - **Height.** What a repost draws under its strip is its layout (`HomeRowLayout.repost`: the placeholder, or the
   target at its own layout). A target stored after the repost showed, a drawn target's link card or picture that
@@ -2024,7 +2024,7 @@ each a declared height change of the row ("Content-sized rows").
   ("Content-sized rows"): measured and compensated in the batch that applies them, held during momentum, applied at
   once during a drag; a repost deleted while its growth is held is measured, or removed, in the release batch. A
   target deleted while its arrival is held leaves the row's loading placeholder in place until the momentum ends, and
-  the release batch draws "Deleted note" and measures the row, though the placeholder's height did not change (the
+  the release batch draws "Deleted post" and measures the row, though the placeholder's height did not change (the
   `heldGrowthShowsLaterResolve` mutant lets the deletion through during the momentum). A
   target stored with the repost, or read from the store with it, is in the row's first measure. Two rows that show one
   target (two reposts, or a repost and the note's own row) are not merged: each is its own row and declares its own
@@ -2107,13 +2107,12 @@ never disagree (owner decision 2026-12-12).
   whose URL the text does not hold, the quote card's note, and whether the whole text was looked at. The parts cover
   the text exactly, in order, without overlap.
   - **Range unit.** `Range<String.Index>` into the parsed text, always on character boundaries (the scanner walks
-    characters, so no part splits a character such as `e` and a combining accent or `\r\n`). `utf16Ranges()` gives the
-    same ranges in UTF-16 code units for attributed text.
+    characters, so no part splits a character such as `e` and a combining accent or `\r\n`).
   - **Roles.** A web URL is an image, a video or a link, with its `imeta` entry; a media URL seen before is marked as a
     repeat (no second box); the first link that is not media is marked as the link card. The reference that became the
     quote card is marked. So the display rules of the next step need no second parse, and a display string is derived
     from the parts alone (`displayText`, the row's text).
-  - **Derived attributes (decision 0005, section 5).** `hasMedia` (a media box), `hasLink` (a link card) and `hasQuote`
+  - **Derived attributes (decision 0005, section 5).** `hasMedia` (a media box), `hasLink` (a link card) and `quote`
     (a quote card) are exactly what the row shows. A repost's come from its stored target's content, never from the
     kind 6 content.
 - **Web URLs.**
@@ -2524,7 +2523,8 @@ for an account without a usable stored result.
   `account_settings` table, next to the sync settings (name `discovery`; no schema change): a format version (1), the
   account, the finish time, the follows, the account's own read relays, and each follow's route with its relays and
   source. The entry screen's discovery, a launch's without a usable snapshot and a background one save it; a
-  background discovery cut short does not (below).
+  background discovery cut short does not (below), nor does any that no relay answered (`DiscoveryResult.Answers`):
+  it says nothing of the account. The entry screen offers to try that again; an account of the device opens on it.
 - **Loading it.** A snapshot is used only when it decodes, has this format version and this account, and is well formed
   (valid keys, no follow listed twice, one route per follow and none for an author neither followed nor the account,
   known sources).
@@ -2620,7 +2620,9 @@ for an account without a usable stored result.
   that Home does not change while shown and keeps the post being read within 1 pt after leaving it.
 - **Pull to refresh.** A pull starts a background discovery when none runs and the last one in this run of the sync
   finished more than 15 minutes ago (or none did), measured on the monotonic clock. The refresh does not wait for it.
-  A run cut short does not count as finished: its result was not used, so the next pull runs one again.
+  A run cut short does not count as finished: its result was not used, so the next pull runs one again. Nor does a
+  result without the account's follow list while a relay was silent: it is used, and the next pull, a network that
+  comes back and the return to the app run one again.
 - **Lifecycle.** `stop()` (use another account, a settings restart, the app's end) ends the background discovery and
   a swap in progress with everything else: a session the swap was opening when the sync stopped is closed, and nothing
   is handled after it. The background or a lost network path interrupts a background discovery (the pool closes its
@@ -2665,6 +2667,13 @@ for an account without a usable stored result.
   that slot, after the reading place was saved: a place of a moment ago could be above what is on screen now. An account
   that is not shown has no sync that pages; its store is cleaned directly, as a change of the app model, so that it is not
   opened meanwhile. One whose session is still closing waits for the next time.
+- **A post with an end** (NIP-40, `Event.endsAt`) has a row in `event_end`. The insert takes nothing in that has ended, and
+  says so (`InsertResult.ended`): its relay's page counts as read, or it would be asked for again and again. The reads for
+  lists and counts leave it out in their SQL, since a page that is not full is taken for the last one. `event(id:)` still
+  finds it, for a place that names it and for what a screen shows that is open: `HomeStoreReads.held` reads that for a new
+  mute and for a conversation read again, which `PostThreadFeed` would else lose rows of. `dropEnded` deletes it, but not
+  what open screens show, and cuts no coverage, so it does not wait for the retention slot; nothing else the clean-ups by
+  age keep holds it.
 - **Known limits.** A list that was read far down keeps everything it reaches until the next launch: its end asks the
   relays below that, so nobody would load what went above it. Posts a profile or a hashtag shows stay while it is open, but the coverage the open list holds in
   memory is not cut: older posts of it that were deleted come back once it is opened anew. A bookmark in the encrypted

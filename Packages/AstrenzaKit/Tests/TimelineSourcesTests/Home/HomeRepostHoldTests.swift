@@ -60,7 +60,7 @@ struct HomeRepostHoldTests {
   /// A visible repost shows its loading placeholder; its target arrives while the list decelerates and is held; the
   /// target's author deletes it before the release, so the repost's layout is the placeholder it shows again. The row
   /// keeps its loading placeholder through the momentum (no batch updates it), and the batch that ends the momentum
-  /// draws "Deleted note" and measures the row, a net-zero change. The `heldGrowthShowsLaterResolve` mutant lets the
+  /// draws "Deleted post" and measures the row, a net-zero change. The `heldGrowthShowsLaterResolve` mutant lets the
   /// deletion through mid-coast.
   @Test(arguments: [
     (Deletion.duringMomentum, nil), (.onRelease, nil),

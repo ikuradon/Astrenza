@@ -218,6 +218,14 @@
       ].compactMap(\.self)
     }
 
+    /// As much as an invoice can name, more often than a number has room for in all.
+    static func greatestZaps(of account: PublicKey, for post: Event) -> [Event] {
+      (0..<12).compactMap { number in
+        receipt(
+          900_000_000_000_000, for: post, to: "reader@example.com", of: account, at: start + 90_000 + Int64(number))
+      }
+    }
+
     private static func receipt(
       _ satoshis: Int64, _ comment: String = "", for post: Event? = nil, to address: String, of person: PublicKey,
       at time: Int64

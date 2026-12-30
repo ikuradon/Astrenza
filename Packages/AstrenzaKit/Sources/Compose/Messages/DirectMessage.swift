@@ -49,6 +49,11 @@ public struct DirectMessage: Hashable, Sendable, Identifiable {
   public var author: PublicKey { event.pubkey }
   public var text: String { event.content }
   public var isOld: Bool { event.kind == Self.oldKind }
+  /// The name it gives its conversation (NIP-17), on one line; empty: it takes the name away. Nil: it says nothing of it,
+  /// as most do.
+  public var subject: String? {
+    isOld ? nil : event.tags(named: "subject").first.map { Self.line($0.value ?? "", 100) }
+  }
 
   /// The message `event` is for `account`. Hand it only what `open` returned or the account wrote.
   public init(_ event: UnsignedEvent, for account: PublicKey) throws(MessageProblem) {
@@ -80,6 +85,13 @@ public struct DirectMessage: Hashable, Sendable, Identifiable {
       pubkey: account, createdAt: createdAt, kind: Self.kind, tags: event.tags, content: text)
     self.conversation = conversation
     guard json.utf8.count <= Self.byteLimit else { throw .tooLong }
+  }
+
+  /// The start of what somebody wrote, on one line: so many characters, and at most eight times as many scalars, since
+  /// one letter holds any number of marks.
+  public static func line(_ text: String, _ limit: Int) -> String {
+    Substring(text.unicodeScalars.prefix(limit * 8)).prefix(limit).split(whereSeparator: \.isWhitespace)
+      .joined(separator: " ")
   }
 
   /// The message as it is sealed.
