@@ -156,13 +156,13 @@ public enum RouteDiscovery {
   }
 
   /// A relay URL a route may name: `RelayURL(normalizing:)` (lower-cased scheme and host, no user info, query or
-  /// fragment, no trailing slash), `wss` only, since iOS refuses an unencrypted connection (App Transport Security) and
-  /// a list of such relays would leave its author without a route, at most 256 bytes, a port (when given) from 1 to 65535 in ASCII digits,
-  /// and a public host name (a relay list must not point the app at the local network). Refused: IPv6 literals; a host whose last label is all digits or starts with `0x`
-  /// (every IPv4 spelling a resolver accepts, hex and short forms included, ends in such a label); a host with a
-  /// character outside ASCII; single-label hosts;
-  /// `localhost` and the local-use names `.localhost`, `.local`, `.localdomain`, `.lan`, `.home.arpa` (and `home.arpa`
-  /// itself), `.internal` and `.onion`.
+  /// fragment, no trailing slash), `wss` only, since iOS refuses an unencrypted connection (App Transport Security)
+  /// and a list of such relays would leave its author without a route, at most 256 bytes, a port (when given) from 1
+  /// to 65535 in ASCII digits, and a public host name (a relay list must not point the app at the local network).
+  /// Refused: IPv6 literals; a host whose last label is all digits or starts with `0x` (every IPv4 spelling a resolver
+  /// accepts, hex and short forms included, ends in such a label); a host with a character outside ASCII; single-label
+  /// hosts; `localhost` and the local-use names `.localhost`, `.local`, `.localdomain`, `.lan`, `.home.arpa` (and
+  /// `home.arpa` itself), `.internal` and `.onion`.
   public static func usableRelay(_ text: String) -> RelayURL? {
     guard text.utf8.count <= 256, let relay = RelayURL(normalizing: text), relay.string.hasPrefix("wss://") else {
       return nil
