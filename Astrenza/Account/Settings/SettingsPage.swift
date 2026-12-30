@@ -89,7 +89,7 @@ struct SettingsPageView: View {
     case .storage: StorageView(app: app, model: app.storage)
     case .dataUse: DataUseView(model: app.dataUse)
     case .advanced: AdvancedSettingsView(preferences: app.preferences)
-    case .diagnostics: DiagnosticsView(session: model.session)
+    case .diagnostics: DiagnosticsView(session: model.session, timeline: tabs.home)
     case .about: AboutView()
     case .licences: LicencesView()
     }

@@ -37,7 +37,7 @@ struct HomeView: View {
     }
     .overlay(alignment: .bottom) {
       HomeBottomBar(
-        session: session, problem: Self.banner(session: session, status: status, model: model),
+        session: session, timeline: model, problem: Self.banner(session: session, status: status, model: model),
         notice: tabs.timelines.notice(notice(of: model)), putAway: tabs.timelines.putAway)
     }
     .toolbar {

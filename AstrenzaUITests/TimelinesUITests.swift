@@ -110,6 +110,13 @@ final class TimelinesUITests: XCTestCase {
     XCTAssertEqual(title.value as? String, "#synthetic")
     XCTAssertFalse(post(in: app, "Synthetic note").exists)
     attach(app, "timelines-hashtag")
+    // The settings' own way to the diagnostics names it too.
+    app.openSettings("diagnostics")
+    let named = app.staticTexts["diagnostics.timeline"]
+    for _ in 0..<6 where !named.exists { app.swipeUp(velocity: .slow) }
+    XCTAssertTrue(named.exists)
+    attach(app, "timelines-diagnostics")
+    app.closeSettings()
     app.swipeUp(velocity: .slow)
     let read = text(in: app, "Tagged note 14 ")
     XCTAssertTrue(read.isHittable)
