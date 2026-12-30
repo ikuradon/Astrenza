@@ -53,10 +53,10 @@ struct AccountStorage: Sendable {
   @concurrent
   func evict(_ policy: RetentionPolicy) async -> RetentionReport? { try? store.evict(policy) }
 
-  /// What is past the end its writer gave it goes, whatever is kept (docs/spec.md, "Storage"). It is short, and no
-  /// coverage is cut for it, so it needs no turn of the sync.
+  /// What is past the end its writer gave it goes, whatever is kept (docs/spec.md, "Storage"), but for what open screens
+  /// show. It is short, and no coverage is cut for it, so it needs no turn of the sync.
   @concurrent
-  func dropEnded() async { _ = try? store.dropEnded() }
+  func dropEnded(but shown: Set<EventID>) async { _ = try? store.dropEnded(but: shown) }
 
   /// After the last step: the records of relays for events that are gone, and the empty pages, each in short steps.
   @concurrent

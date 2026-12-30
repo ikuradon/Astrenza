@@ -2670,8 +2670,10 @@ for an account without a usable stored result.
 - **A post with an end** (NIP-40, `Event.endsAt`) has a row in `event_end`. The insert takes nothing in that has ended, and
   says so (`InsertResult.ended`): its relay's page counts as read, or it would be asked for again and again. The reads for
   lists and counts leave it out in their SQL, since a page that is not full is taken for the last one. `event(id:)` still
-  finds it, for a place that names it and for a post that is open. `dropEnded` deletes it and cuts no coverage, so it does
-  not wait for the retention slot; what the clean-ups by age keep does not hold it.
+  finds it, for a place that names it and for what a screen shows that is open: `HomeStoreReads.held` reads that for a new
+  mute and for a conversation read again, which `PostThreadFeed` would else lose rows of. `dropEnded` deletes it, but not
+  what open screens show, and cuts no coverage, so it does not wait for the retention slot; nothing else the clean-ups by
+  age keep holds it.
 - **Known limits.** A list that was read far down keeps everything it reaches until the next launch: its end asks the
   relays below that, so nobody would load what went above it. Posts a profile or a hashtag shows stay while it is open, but the coverage the open list holds in
   memory is not cut: older posts of it that were deleted come back once it is opened anew. A bookmark in the encrypted

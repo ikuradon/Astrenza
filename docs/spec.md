@@ -467,8 +467,8 @@ behind "N more pinned" follows the profile and has no pull of its own.
 - Opens at once from what is stored, and looks for changed follows and relay lists in the background.
 - **A post can have an end** (NIP-40), such as "live for the next hour". After it the post does not come in, and nothing
   lists, counts, quotes or finds it any more. One that is on the screen when its end passes stays there until the list is
-  loaded again, so nothing moves. A mute reaches it like any other post. It is not reposted, quoted or sent to more relays
-  then, and the app says why.
+  loaded again, so nothing moves; in an open conversation that is until a pull, and the post the page is of stays. A mute
+  reaches it like any other post. It is not reposted, quoted or sent to more relays then, and the app says why.
 - Only encrypted relays (`wss://`) are used, since iOS refuses the others. Whoever names only `ws://` relays is read like
   somebody without a relay list. One that was saved here before is left out, and the others stay.
 - On mobile data, pictures not stored yet load on a tap. Until then their box shows what the post brings of them,
@@ -1639,7 +1639,7 @@ to show until its own copy came back.
   zaps go: how many and about how much is said before it happens, and "Cancel" leaves everything as it was. After that
   it goes on once a day, for every account on the device.
 - A post past the end its author gave it goes with the daily clean-up and with "Free up space", whoever wrote it and
-  also when posts are kept for ever.
+  also when posts are kept for ever. One that an open screen shows goes with a later clean-up.
 - Never deleted for their age: messages, profiles, lists of any kind, drafts, and what is not sent yet.
 - These stay however old they are: what the account wrote, answered, reposted, quoted, reacted to, zapped, bookmarked or
   pinned; what names the account; what somebody else pinned; what a draft answers or quotes; and what a screen shows

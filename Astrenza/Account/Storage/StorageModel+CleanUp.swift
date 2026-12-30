@@ -63,7 +63,7 @@ extension StorageModel {
     await backend.pictureCache.deleteUnused()
     for account in backend.accounts {
       guard let storage = try? backend.storage(of: account) else { continue }
-      await storage.dropEnded()
+      await storage.dropEnded(but: shownPosts(of: account))
       switch await storage.compact() {
       case .done: break
       case .needsRoom(let bytes): outcome.needsRoom = max(outcome.needsRoom ?? 0, bytes)
@@ -92,7 +92,9 @@ extension StorageModel {
     guard (try? await Task.sleep(for: patience)) != nil, await homeHasOpened(), isIdle, limits.isDue(now: now())
     else { return }
     await backend.pictureCache.deleteUnused()
-    for account in backend.accounts { await (try? backend.storage(of: account))?.dropEnded() }
+    for account in backend.accounts {
+      await (try? backend.storage(of: account))?.dropEnded(but: shownPosts(of: account))
+    }
     guard isIdle, !Task.isCancelled else { return }
     if limits.postDays > 0 {
       (work, makesWay) = (.deletingPosts(0), true)
@@ -103,6 +105,12 @@ extension StorageModel {
     noteCleaned()
     // The page may be open, or be opened again with these numbers.
     if accounts != nil { await read() }
+  }
+
+  /// None for an account that is not shown.
+  private func shownPosts(of account: PublicKey) -> Set<EventID> {
+    guard let tabs = app?.tabs, tabs.session.account == account else { return [] }
+    return tabs.heldPosts.union(tabs.home.source?.heldPosts ?? [])
   }
 
   /// The first posts of the account shown are on the screen, or there are none to wait for (`HomeFirst`): a slow phone or

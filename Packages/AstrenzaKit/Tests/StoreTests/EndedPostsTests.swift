@@ -82,20 +82,22 @@ struct EndedPostsTests {
     #expect(try store.dropEnded() == 0)
   }
 
-  /// A clean-up drops what has ended with all that hangs on it, but not where somebody stopped reading: when that was
-  /// written says where the list opens.
+  /// A clean-up drops what has ended with all that hangs on it, but not what a screen shows, nor where somebody stopped
+  /// reading: when that was written says where the list opens.
   @Test func aCleanUpDropsWhatHasEnded() throws {
     let events = [
       event("ended", tags: [["t", "gone"]], endsIn: 60), event("read", endsIn: 60), event("open", endsIn: 999),
+      event("shown", endsIn: 60),
     ]
     _ = try insert(events)
     try store.saveAnchor(TimelineAnchor(eventID: events[1].id, offset: 0), account: Self.account, timeline: "home")
     #expect(try store.dropEnded() == 0)
     time.pass(60)
-    #expect(try store.dropEnded() == 1)
-    #expect(try events.map { try store.event(id: $0.id) != nil } == [false, true, true])
+    #expect(try store.dropEnded(but: [events[3].id]) == 1)
+    #expect(try events.map { try store.event(id: $0.id) != nil } == [false, true, true, true])
     #expect(try store.relays(seen: events[0].id).isEmpty)
     let rows = try store.database.read { try Int.fetchOne($0, sql: "SELECT COUNT(*) FROM event_end") }
-    #expect(rows == 2)
+    #expect(rows == 3)
+    #expect(try store.dropEnded() == 1 && store.event(id: events[3].id) == nil)
   }
 }

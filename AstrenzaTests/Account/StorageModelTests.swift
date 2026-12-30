@@ -143,6 +143,36 @@ struct StorageModelTests {
     }
   }
 
+  /// What an open screen shows stays past its end too: Home's row and the post a page is of, which would turn into one
+  /// that cannot be found. It goes once nothing shows it.
+  @Test func whatHasEndedStaysWhileAScreenShowsIt() async throws {
+    let time = Mutex(Self.now)
+    let store = try GRDBStore(now: { time.withLock(\.self) })
+    (backend.stores[shown], backend.base.timelineStore) = (store, store)
+    let bob = TestSigner(label: "storage-bob")
+    func live(_ number: Int64, by author: TestSigner) -> Event {
+      let tags: [NostrKit.Tag] = [["expiration", "\(Self.now + 60)"]]
+      return author.sign(createdAt: Self.now - number, kind: 1, tags: tags, content: "live \(number)")
+    }
+    let (homes, opened, unseen) = (live(1, by: alice), live(2, by: bob), live(3, by: bob))
+    try add([homes, opened, unseen], to: shown)
+    let app = await launched()
+    let tabs = try #require(app.tabs)
+    await eventually { tabs.session.homeStarts == 1 }
+    let runs = [Task { await tabs.runHome() }, Task { await tabs.runPushed() }]
+    defer { for run in runs { run.cancel() } }
+    tabs.open(post: opened.id, on: .home)
+    await eventually { tabs.home.source?.materializer.post(homes.id) != nil && tabs.heldPosts.contains(opened.id) }
+    time.withLock { $0 += 61 }
+    await app.storage.cleanUpDaily()
+    #expect(try [homes, opened, unseen].map { try store.event(id: $0.id) != nil } == [true, true, false])
+
+    await app.switchTo(other)
+    app.tabs?.session.homeFirst.end()
+    await app.storage.freeUpSpace()
+    #expect(try [homes, opened].allSatisfy { try store.event(id: $0.id) == nil })
+  }
+
   /// Months ahead, the clock makes every post old. The newest one stored says better.
   @Test func aClockSetFarAheadDeletesOnlyWhatIsOld() async throws {
     backend.storageLimits.postDays = 30
