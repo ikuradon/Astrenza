@@ -145,7 +145,8 @@ final class LaunchScreenView: UIView {
     switch plan.show {
     case .start(let start):
       parts = start.parts(
-        on: stage, intro: plan.isStill ? 0.1 : plan.intro, face: plan.isStill ? -81 : plan.face, plan.icon)
+        on: stage, intro: plan.isStill ? 0.1 : plan.intro, face: plan.isStill ? -81 : plan.face, plan.icon,
+        hasRiceCake: plan.hasRiceCake)
       if plan.isStill {
         stage.fade(from: 0, to: 1, LaunchStage.Stretch(start: 0, length: 0.2), [stage.scene, stage.words])
       }
@@ -201,13 +202,17 @@ final class LaunchScreenView: UIView {
 
 extension LaunchStart {
   @MainActor
-  func parts(on stage: LaunchStage, intro: Double, face: Double, _ icon: AppIcon) -> LaunchParts {
-    switch self {
-    case .light: LightStart(stage, intro: intro, face: face).parts
-    case .stars: StarsStart(stage, intro: intro, face: face).parts
-    case .moon: MoonStart(stage, intro: intro, face: face).parts
-    case .icon: IconStart(stage, intro: intro, face: face, icon: icon).parts
-    }
+  func parts(
+    on stage: LaunchStage, intro: Double, face: Double, _ icon: AppIcon, hasRiceCake: Bool = false
+  ) -> LaunchParts {
+    let parts =
+      switch self {
+      case .light: LightStart(stage, intro: intro, face: face).parts
+      case .stars: StarsStart(stage, intro: intro, face: face).parts
+      case .moon: MoonStart(stage, intro: intro, face: face).parts
+      case .icon: IconStart(stage, intro: intro, face: face, icon: icon).parts
+      }
+    return hasRiceCake ? RiceCake.put(on: parts, stage, intro: intro) : parts
   }
 }
 

@@ -77,6 +77,8 @@ struct LaunchDay: Equatable, Sendable {
   let number: Int
   let year: Int
   let isNewYear: Bool
+  /// The first three days of a year.
+  let isNewYearDays: Bool
   let hour: Int
 
   init(_ date: Date, in zone: TimeZone) {
@@ -85,6 +87,7 @@ struct LaunchDay: Equatable, Sendable {
     year = parts.year ?? 0
     number = (year * 100 + month) * 100 + day
     isNewYear = month == 1 && day == 1
+    isNewYearDays = month == 1 && (1...3).contains(day)
     hour = parts.hour ?? 0
   }
 

@@ -77,7 +77,7 @@ struct LaunchDrawingTests {
     for isDark in [false, true] {
       let stage = stage(size, at: 0, isDark: isDark)
       switch show {
-      case .start(let start): _ = start.parts(on: stage, intro: 0.59, face: 3, .stripedPlanet)
+      case .start(let start): _ = start.parts(on: stage, intro: 0.59, face: 3, .stripedPlanet, hasRiceCake: true)
       case .joke(.own): _ = OwnPlanetJoke(stage, own: try own())
       case .joke(let joke): _ = try #require(joke.drawing(on: stage, plan))
       }
@@ -88,13 +88,24 @@ struct LaunchDrawingTests {
   @Test(arguments: LaunchOpening.allCases, sizes) func anOpeningLeavesNothing(_ opening: LaunchOpening, _ size: CGSize)
     throws
   {
-    for start in LaunchStart.allCases {
+    for (start, hasRiceCake) in LaunchStart.allCases.flatMap({ [($0, false), ($0, true)] }) {
       let stage = stage(size, at: 0.8 + opening.seconds)
-      let parts = start.parts(on: stage, intro: 0.59, face: 3, .ringedLetter)
+      let parts = start.parts(on: stage, intro: 0.59, face: 3, .ringedLetter, hasRiceCake: hasRiceCake)
       opening.open(
         stage, parts, LaunchStage.Stretch(start: 0.8, length: opening.seconds),
         pill: CGRect(x: stage.screen.maxX - 70, y: stage.screen.minY + 110, width: 58, height: 30))
-      #expect(try colors(of: stage.layer, size) == [Self.ground], "\(start)")
+      #expect(try colors(of: stage.layer, size) == [Self.ground], "\(start) \(hasRiceCake)")
+    }
+  }
+
+  /// All of it is there while the start stands: the leaf of the orange is its highest part.
+  @Test(arguments: [LaunchStart.light, .stars, .moon], sizes)
+  func theRiceCakeLiesOnThePlanet(_ start: LaunchStart, _ size: CGSize) throws {
+    let leaf = UInt32(0xFFB8_BD4F)
+    for isThere in [true, false] {
+      let stage = stage(size, at: 0.8)
+      _ = start.parts(on: stage, intro: 0.59, face: 3, .pixelPlanet, hasRiceCake: isThere)
+      #expect(try colors(of: stage.layer, size).contains(leaf) == isThere)
     }
   }
 

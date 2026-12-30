@@ -32,6 +32,8 @@ final class LaunchCoverUITests: XCTestCase {
     open(.inJapanese(), "race")
     open(.inJapanese(), "tonight", .dark, size: "UICTContentSizeCategoryAccessibilityXXXL")
     open(.inEnglish(), "still", .dark)
+    open(.inJapanese(), "light+cake")
+    open(.inJapanese(), "moon+land+cake", .dark)
     // Another look and text size than the phone's were chosen in the settings.
     open(
       .inEnglish(), "moon",

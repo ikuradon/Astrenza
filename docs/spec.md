@@ -87,6 +87,8 @@ app's planet and name stand before Home for a moment, and Home opens behind them
   "blazing fast™", a planet that was too fast and rolls back, the user's own planet, which flies to the account's
   picture in Home, the moon as it is tonight, a planet that still sleeps, and the first sunrise of the year on 1
   January.
+- **At New Year the planet is a rice cake.** From 1 to 3 January a small one with its orange comes down on the planet at
+  every everyday start. The first start of the year is the sunrise.
 - **Every number it says is true.** How long the app took is measured at this start, from the moment the user opened the
   app to the frame in which Home's posts stand. When that cannot be known no number is said, and a start that was not
   quick says nothing of speed.
@@ -105,6 +107,8 @@ app's planet and name stand before Home for a moment, and Home opens behind them
   "blazing fast™" at one in 100, never the same twice in a row. The first start of an evening shows the moon at new
   moon, half moon and full moon, and at one in ten on other days. The first start between one and five at night finds
   the planet asleep one time in three.
+- In the three days of the rice cake the icon takes no turn: there may be no planet in it to lay the cake on. The jokes
+  come as on other days.
 - A joke about speed is chosen only when the last start was quick, 0.7 seconds for the race and 0.5 for the other two,
   and its words come only when this one was too.
 - The system's own screen before the first frame follows the phone and cannot know what the settings say. Who chose the
