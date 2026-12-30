@@ -104,6 +104,9 @@ extension SearchModel {
         answer = await pull.over()
       } else {
         pull.hear(.ended)
+        // Whether there is a network says nothing of this device, which answers at once: the planet turns first.
+        await session.pullHost.wait(PullRule.Times.least)
+        guard words == searched else { return }
       }
       if answer == .answered {
         read()

@@ -1,4 +1,5 @@
 import NostrKit
+import Synchronization
 import Testing
 
 @testable import Astrenza
@@ -32,6 +33,27 @@ extension SearchModelTests {
     #expect(model.source.stored == [second.id, first.id])
     #expect(model.source.found == [finds[1].id, finds[0].id], "what a relay found before is gone")
     #expect(await sync.queries.map(\.spec.relays) == [[searching], [searching]])
+  }
+
+  /// This device answers at once, also without a network: the planet still turns before it leaves.
+  @Test(arguments: [false, true]) func aPullOfThisDeviceAloneGoesOnUntilThePlanetTurned(isOffline: Bool) async throws {
+    let turned = Mutex(false)
+    backend.pullWait = {
+      guard $0 == PullRule.Times.least else { return await PullHost.sleep(.seconds(36_000)) }
+      await PullHost.sleep(.milliseconds(100))
+      turned.withLock { $0 = true }
+    }
+    let run = try await running([note(100, "a long walk")])
+    defer { run.task.cancel() }
+    let model = run.model
+    if isOffline {
+      await run.sync.publish { $0.paused = .networkPathDown }
+      await eventually { model.session.state.paused == .networkPathDown }
+    }
+    model.text = "walk"
+    await eventually { !model.isReading }
+    await model.pull()
+    #expect(turned.withLock { $0 } && model.pulls.said == .nothingNew)
   }
 
   /// Without a network the pull leaves what is listed, and says why.

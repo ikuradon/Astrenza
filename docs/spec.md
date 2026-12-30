@@ -160,8 +160,8 @@ pulled the same way and counts anew.
   status bar and the second tap on a tab refresh nothing.
 - What waited to be shown goes in as soon as the list stands still.
 - The pull ends when everybody asked has answered, or three seconds after the first answer, or after ten seconds when
-  nobody answered. With relays that answer at once it still goes on for 0.8 seconds, or the planet would leave before it
-  turned.
+  nobody answered. With relays that answer at once, and in Search when only this device is asked, it still goes on for 0.8
+  seconds, or the planet would leave before it turned.
 - Then either the new posts say it, in Home with the pill and elsewhere as the new rows themselves, or a line does:
   "Nothing new", "No relay answered" or, at once, "No network". The line lies over the top of the list for a moment and
   moves nothing.
