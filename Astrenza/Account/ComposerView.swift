@@ -81,11 +81,7 @@ private struct ComposerPage: View {
       }
       .padding([.horizontal, .top], ComposerSheet.margin)
       .safeAreaInset(edge: .bottom, spacing: 0) {
-        banners.onGeometryChange(for: CGFloat.self) {
-          $0.size.height
-        } action: {
-          sheet.measured(.banners, $0)
-        }
+        part(.banners) { banners }
       }
       .navigationTitle(title)
       .navigationBarTitleDisplayMode(.inline)

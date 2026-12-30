@@ -235,6 +235,9 @@ The testing rule, verbatim:
   `com.apple.keyboard.preferences`, which keeps it on the screen.
   With the Kana keyboard a typed return that ends a field leaves the keyboard standing without a field, over the tabs;
   a tap on the keyboard's own key does not. Which keyboard a simulator shows is left over from earlier runs.
+- **A UI test that waits a minute at every step after the composer opened** ("App animations complete notification not
+  received"): about one opening in fifty over the keyboard leaves iOS 27.3 counting an animation as not ended, until the
+  app is started anew. Nothing runs in the app then, and the test passes. The full sheet from before did not do it.
 - A regression test must fail on the code before the fix. The simulation and the checkers keep mutants (uncompensated,
   per-frame hold, stale anchor, ...) that must fail; a new rule gets one.
 
