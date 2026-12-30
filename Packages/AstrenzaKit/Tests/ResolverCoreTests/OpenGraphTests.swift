@@ -80,6 +80,21 @@ struct OpenGraphTests {
     #expect(title?.count == LinkPreview.maximumTitleLength)
   }
 
+  /// One character holds any number of marks, and a card would lay all of them out: a page's, and what the preview server
+  /// or an earlier launch says of one.
+  @Test func aTitleOfOneCharacterIsClampedToo() throws {
+    let letter = "e" + String(repeating: "\u{301}", count: 500_000)
+    #expect(letter.count == 1)
+    let html = "<head><title>\(letter)</title><meta name=\"description\" content=\"\(letter)\"></head>"
+    for page in [preview(html), LinkPreview(title: letter, description: letter, image: nil)] {
+      let page = try #require(page)
+      #expect(try #require(page.title).utf8.count < 10_000)
+      #expect(try #require(page.description).utf8.count < 10_000)
+    }
+    let families = String(repeating: "👩‍👩‍👧‍👦", count: 100)
+    #expect(preview("<head><title>\(families)</title></head>")?.title == families)
+  }
+
   /// A timeline keeps every preview it applied, so a page cannot make it keep an image URL as long as the page.
   @Test func anImageURLPastTheLimitIsLeftOutForTheNextOne() {
     let long = "https://cdn.example.com/" + String(repeating: "a", count: 3_000)
