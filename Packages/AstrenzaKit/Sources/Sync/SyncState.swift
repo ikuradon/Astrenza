@@ -153,6 +153,9 @@ public struct PlanSummary: Hashable, Sendable {
   public let coveredShare: Double
   /// Followed authors without a relay in the plan, by reason (listed, not shown as gaps).
   public let unrouted: [UnroutedReason: [PublicKey]]
+  /// The relays these people's lists name, as far as they are usable. None for whoever has no list: the bootstrap
+  /// relays they are read from then are a guess.
+  public let unroutedRelays: [PublicKey: [RelayURL]]
   /// How many follows got their route from each source.
   public let routeSources: [RouteSource: Int]
   public let mode: ReadMode
@@ -163,6 +166,8 @@ public struct PlanSummary: Hashable, Sendable {
     covered = plan.covered
     coveredShare = plan.coveredShare
     unrouted = Dictionary(grouping: plan.unrouted.keys.sorted(), by: { plan.unrouted[$0] ?? .noRoute })
+    unroutedRelays = routes.filter { plan.unrouted[$0.key] != nil && $0.value.source != .bootstrap }
+      .mapValues(\.relays)
     routeSources = Dictionary(grouping: plan.follows.compactMap { routes[$0] }, by: \.source).mapValues(\.count)
     mode = plan.mode
   }

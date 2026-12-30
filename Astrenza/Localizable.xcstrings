@@ -14312,6 +14312,17 @@
           }
         }
       }
+    },
+    "No relay known" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "リレー不明"
+          }
+        }
+      },
+      "comment" : "Relay diagnostics, under the name of somebody of whom nobody knows where they write"
     }
   },
   "version" : "1.0"

@@ -6,10 +6,9 @@ import SwiftUI
 /// signer's, a problem, a relay's question, the preview server's, what the relays of a search do otherwise.
 struct HomeBottomBar: View {
   let session: AccountSession
-  /// The timeline shown in Home's place.
-  let timeline: HomeTimelineModel
   let problem: String?
   let notice: SearchTimelineNotice?
+  let openDiagnostics: () -> Void
   let putAway: (SearchTimelineNotice) -> Void
 
   var body: some View {
@@ -19,9 +18,7 @@ struct HomeBottomBar: View {
       remote: session.writer.remote
     ) {
       if let problem {
-        NavigationLink {
-          DiagnosticsView(session: session, timeline: timeline)
-        } label: {
+        Button(action: openDiagnostics) {
           Label(problem, systemImage: "exclamationmark.triangle")
             .font(.callout)
             .lineLimit(2)

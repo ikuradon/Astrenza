@@ -29,7 +29,7 @@ extension PushedScreen {
     // Also what it was opened with, before it read anything: a repost is where its detail begins.
     case .post(let model): [model.named] + model.source.heldPosts
     case .pins(let model): model.source.heldPosts
-    case .conversation, .messageRequests, .messageRelays: []
+    case .conversation, .messageRequests, .messageRelays, .diagnostics, .unrouted: []
     }
   }
 }

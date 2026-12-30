@@ -58,12 +58,29 @@ struct StatusSummaryTests {
     #expect(summary.relays.map(\.relay) == ["wss://relay.example.com", "wss://relay.example.org"])
     #expect(summary.relays.map(\.link) == ["open", "open"])
     #expect(summary.relays.map(\.authors) == [55, 55])
-    #expect(
-      summary.unrouted == [
-        .init(label: "outside the budget", count: 5), .init(label: "no route", count: 3),
-        .init(label: "unreachable for now", count: 2),
-      ])
+    #expect(summary.unrouted.map(\.label) == ["outside the budget", "no route", "unreachable for now"])
+    #expect(summary.unrouted.map(\.people.count) == [5, 3, 2])
     #expect(summary.routeSources == [.init(label: "kind 10002", count: 100), .init(label: "bootstrap", count: 20)])
+  }
+
+  /// Whoever has no relay list is read from bootstrap relays, which say nothing of where they write.
+  @Test func thePeopleWithoutARelayComeWithWhatTheirListsName() {
+    let people = (1...3).map(FixtureData.key)
+    let relays = [RelayURL("wss://relay.example.com"), RelayURL("wss://relay.example.org")]
+    var plan = OutboxPlan()
+    plan.follows = people
+    plan.unrouted = [people[0]: .outsideBudget, people[1]: .outsideBudget, people[2]: .noRoute]
+    let routes = [
+      people[0]: AuthorRoute(author: people[0], relays: relays, source: .relayList),
+      people[1]: AuthorRoute(author: people[1], relays: relays, source: .bootstrap),
+    ]
+    #expect(
+      UnroutedPeople.groups(PlanSummary(plan, routes: routes)) == [
+        UnroutedPeople(
+          reason: .outsideBudget,
+          people: [people[0], people[1]].sorted().map { .init(key: $0, relays: $0 == people[0] ? relays : []) }),
+        UnroutedPeople(reason: .noRoute, people: [.init(key: people[2], relays: [])]),
+      ])
   }
 
   @Test func diagnosticsShowDegradedRelaysUntilTheirCooldownEnds() {

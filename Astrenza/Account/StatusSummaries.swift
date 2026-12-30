@@ -100,7 +100,7 @@ struct DiagnosticsSummary: Equatable {
 
   var coverage: String?
   var relays: [RelayRow] = []
-  var unrouted: [Count] = []
+  var unrouted: [UnroutedPeople] = []
   var degraded: [Degraded] = []
   var routeSources: [Count] = []
   var notes: [String] = []
@@ -118,8 +118,7 @@ struct DiagnosticsSummary: Equatable {
           relay: relay.string, authors: diagnostics.authors, link: Self.describe(diagnostics.link),
           events: diagnostics.events, failures: diagnostics.failures)
       }
-      unrouted = plan.unrouted.map { Count(label: Self.describe($0.key), count: $0.value.count) }
-        .sorted { ($0.count, $1.label) > ($1.count, $0.label) }
+      unrouted = UnroutedPeople.groups(plan)
       routeSources = plan.routeSources.sorted { $0.key < $1.key }.map {
         Count(label: Self.describe($0.key), count: $0.value)
       }

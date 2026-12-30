@@ -17,6 +17,8 @@ struct PushedRoute: Hashable {
     case hashtag(String)
     /// The person's pinned posts behind the one on their profile.
     case pins(PublicKey)
+    case diagnostics
+    case unrouted(UnroutedPeople)
   }
 
   let target: Target
@@ -26,7 +28,7 @@ struct PushedRoute: Hashable {
   var hasSignerBanner: Bool {
     switch target {
     case .conversation, .profile, .hashtag: true
-    case .post, .messageRequests, .messageRelays, .pins: false
+    case .post, .messageRequests, .messageRelays, .pins, .diagnostics, .unrouted: false
     }
   }
 }
@@ -41,13 +43,15 @@ enum PushedScreen {
   case messageRelays(OwnRelaysModel)
   case hashtag(ProfileTimelineModel, String)
   case pins(PinnedPostsModel)
+  case diagnostics
+  case unrouted(UnroutedPeople)
 
   @MainActor func run() async {
     switch self {
     case .profile(let model), .hashtag(let model, _): await model.run()
     case .post(let model): await model.run()
     case .pins(let model): await model.run()
-    case .conversation, .messageRequests, .messageRelays: break
+    case .conversation, .messageRequests, .messageRelays, .diagnostics, .unrouted: break
     }
   }
 
@@ -57,7 +61,7 @@ enum PushedScreen {
     case .post(let model): model.setMutes(rules)
     case .pins(let model): model.setMutes(rules)
     // The messages were read again without the people muted.
-    case .conversation, .messageRequests, .messageRelays: break
+    case .conversation, .messageRequests, .messageRelays, .diagnostics, .unrouted: break
     }
   }
 }
@@ -254,6 +258,18 @@ final class AccountTabsModel {
 
   /// Where the account takes messages: the same editor as in Settings.
   func openMessageRelays() { push(.messageRelays, .messageRelays(settings.messageRelays), on: .messages) }
+
+  /// Pushes the relay diagnostics over Home. A second tap before the screen came does nothing.
+  func openDiagnostics() {
+    guard top(of: .home) != .diagnostics else { return }
+    push(.diagnostics, .diagnostics, on: .home)
+  }
+
+  /// Pushes who has no relay, over the diagnostics.
+  func open(_ people: UnroutedPeople) {
+    guard top(of: .home) != .unrouted(people) else { return }
+    push(.unrouted(people), .unrouted(people), on: .home)
+  }
 
   /// Pushes a hashtag's list on `tab`'s stack. A tap on the hashtag whose list is shown does nothing.
   func open(hashtag: String, on tab: Tab) {

@@ -560,6 +560,10 @@ behind "N more pinned" follows the profile and has no pull of its own.
 - A quoted or answered post is looked for on the relays its reference names, on those that sent the reference, where its
   author writes and where whoever refers to it reads. When nobody has it and the author's relay list is not known, that
   list is looked for with the names, and the post once more when it comes.
+- **Relay diagnostics say how many followed people are read from no relay, and why**, and each reason opens who they
+  are: picture, name, and the relays their list names. A tap opens the profile, from the settings on the tab under them,
+  which close for it. **Chosen here:** the page shows them as they were when it was opened. A name nothing is stored of is
+  looked for like one in a list.
 - When more than half of the relays cannot be reached for five seconds, a line in Home says so. It goes as soon as most
   of them are connected, also when some stay silent.
 - Opens at once from what is stored, and looks for changed follows and relay lists in the background.

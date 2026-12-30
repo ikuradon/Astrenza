@@ -11,6 +11,8 @@ struct DiagnosticsView: View {
   let session: AccountSession
   /// The timeline shown in Home's place.
   let timeline: HomeTimelineModel
+  /// Opens the page of those who have no relay.
+  let open: (UnroutedPeople) -> Void
   @State private var messageProblems: [MessageProblem: Int] = [:]
   @State private var names: [PublicKey: String] = [:]
   private var readsOwnRelays: Bool { session.settings.mode == .ownRelays }
@@ -44,9 +46,11 @@ struct DiagnosticsView: View {
       if readsOwnRelays { unseen }
       Section("Authors without a usable route") {
         if summary.unrouted.isEmpty { Text("None") }
-        ForEach(summary.unrouted) { LabeledContent($0.label, value: $0.count.formatted()) }
+        UnroutedRows(groups: summary.unrouted, open: open)
       }
-      if let shown = timeline.own { OwnPostsSection(subject: timeline.timeline?.subject, state: shown.state) }
+      if let shown = timeline.own {
+        OwnPostsSection(subject: timeline.timeline?.subject, state: shown.state, open: open)
+      }
       Section("Degraded relays") {
         if summary.degraded.isEmpty { Text("None") }
         ForEach(summary.degraded) { relay in
@@ -113,6 +117,7 @@ struct DiagnosticsView: View {
 private struct OwnPostsSection: View {
   let subject: TimelineSubject?
   let state: SyncState
+  let open: (UnroutedPeople) -> Void
 
   var body: some View {
     let summary = DiagnosticsSummary(state)
@@ -120,7 +125,7 @@ private struct OwnPostsSection: View {
     case .home, .list:
       Section {
         Text(summary.coverage ?? String(localized: "No plan yet")).accessibilityIdentifier("diagnostics.timeline")
-        ForEach(summary.unrouted) { LabeledContent($0.label, value: $0.count.formatted()) }
+        UnroutedRows(groups: summary.unrouted, open: open)
       } header: {
         Text(verbatim: TimelineOrigin(subject).title)
       }
