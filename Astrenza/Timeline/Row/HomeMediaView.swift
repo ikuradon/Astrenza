@@ -40,7 +40,7 @@ struct HomeMediaView: View {
         ForEach(Array(shown.enumerated()), id: \.offset) { index, item in
           let more = index == shown.count - 1 ? HomeMediaGeometry.hiddenCount(media.count) : 0
           let tile = HomeMediaTile(
-            item: item, picture: item.isVideo ? nil : display.image(item.url, use),
+            item: item, use: use, picture: item.isVideo ? nil : display.image(item.url, use),
             isComing: !item.isVideo && display.isComing(item.url, use), blurhash: post.blurhash(of: item),
             size: post.pictureSize(of: item), more: more,
             cornerRadius: media.count == 1 ? Self.cornerRadius : 0)
@@ -62,7 +62,7 @@ struct HomeMediaView: View {
             }
             .buttonStyle(.plain)
             .accessibilityLabel(item.spokenLabel)
-            .saysPictureIsComing(tile.isComing, item.url)
+            .saysPictureIsComing(tile.isComing, item.url, use)
             .accessibilityIdentifier("row.media")
           }
         }
@@ -88,6 +88,7 @@ struct HomeMediaView: View {
 /// grid with more items than tiles, that tile's picture blurred under "+N".
 private struct HomeMediaTile: View {
   let item: HomeMedia
+  let use: ImageUse
   let picture: DecodedImage?
   /// The picture is on its way.
   let isComing: Bool
@@ -104,7 +105,8 @@ private struct HomeMediaTile: View {
       .overlay {
         // The number of those not shown has the planet's place.
         ComingPicture(
-          url: item.url, isThere: picture != nil, isComing: isComing && more == 0, isOnPicture: blurhash != nil
+          url: item.url, use: use, isThere: picture != nil, isComing: isComing && more == 0,
+          isOnPicture: blurhash != nil
         ) {
           if let picture {
             if more > 0, let tiny = HomeMediaBlur.shared.tiny(item.url, picture) {

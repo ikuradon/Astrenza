@@ -57,8 +57,9 @@ ring's planet it is the ring's picture once more, cut out by a mask.
   (`RelayAnswers.goingOn`), one part more than there are relays is missing. It never grows less.
 - **Bytes:** a load tells the task it runs in (`LoadProgress`), 24 times at most, and nothing when the server does not say
   the length or packs the body. A value of the task, as the picture cache, the route to a preview server and the sign-in
-  there lie between the picture's box and the loader. `PictureArrivals` keeps it for each picture apart, so a step of one
-  updates one planet.
+  there lie between the picture's box and the loader. `PictureArrivals` keeps it for each picture and use apart, so a step
+  of one updates one planet, until the last load of it ended: two lists may have one each. The full screen has a
+  `PictureArrivals` of its own, as its load has nothing to do with the list's.
 
 ## The moments and the quiet places
 

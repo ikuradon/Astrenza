@@ -3,6 +3,7 @@ import HomeTimeline
 import ResolverCore
 import Resolvers
 import SwiftUI
+import Synchronization
 import Testing
 import TimelineSources
 import UIKit
@@ -76,6 +77,61 @@ struct ViewerStageTests {
     open.finish()
     await eventually { !hasPlanet() }
     #expect(images().map { $0.image?.isSymbolImage } == [true] && page.shown == nil)
+  }
+
+  /// The list still loads the picture that is opened, and the viewer loads it too: each planet shows its own load, and
+  /// the end of one puts out no dot of the other.
+  @Test func theListAndTheViewerEachShowTheirOwnLoad() async throws {
+    let display = ResolverDisplay.shared
+    let saved = display.images
+    defer { display.images = saved }
+    // The list's, a page's that is left, and another page's.
+    let parts = [0.75, 0.5, 0.25]
+    let gates = parts.map { _ in AsyncStream.makeStream(of: Void.self) }
+    let told = Mutex(0)
+    let over = Mutex(0)
+    let images = ImageCache(
+      pixelSizes: ImageCache.appPixelSizes, directory: nil, ended: ImageCache.tellDisplay,
+      arriving: { PictureArrivals.shared.hears(of: $0, $1) },
+      download: { _, _ in
+        let load = told.withLock { $0 }
+        LoadProgress.went(parts[load])
+        told.withLock { $0 += 1 }
+        for await _ in gates[load].stream {}
+        over.withLock { $0 += 1 }
+        return .failed
+      })
+    display.images = images
+    /// What the loads told by now has arrived.
+    func heard() async {
+      for _ in 0..<100 { await Task.yield() }
+      await withCheckedContinuation { done in DispatchQueue.main.async { done.resume() } }
+    }
+    let media = HomeMedia(url: MediaViewerTests.host + "both.jpg", isVideo: false)
+    func part(_ page: ViewerPicture) -> Double? {
+      page.updateProperties()
+      return page.subviews.lazy.compactMap { $0 as? LoadingPlanetView }.first?.part
+    }
+    let list = Task { await images.loadOutcome(media.url, .media) }
+    await eventually { told.withLock { $0 } == 1 }
+    let left = ViewerPicture(media, route: nil)
+    left.isOnScreen = true
+    await eventually { told.withLock { $0 } == 2 }
+    await heard()
+    #expect(part(left) == 0.5)
+    left.isOnScreen = false
+    await eventually { over.withLock { $0 } == 1 }
+    await heard()
+    #expect(PictureArrivals.shared.share(of: media.url, .media)?.part == 0.75, "the list's dots went out")
+    let page = ViewerPicture(media, route: nil)
+    page.isOnScreen = true
+    await eventually { told.withLock { $0 } == 3 }
+    gates[0].continuation.finish()
+    _ = await list.value
+    await heard()
+    #expect(part(page) == 0.25 && PictureArrivals.shared.share(of: media.url, .media) == nil)
+    gates[2].continuation.finish()
+    await eventually { over.withLock { $0 } == 3 }
   }
 
   /// The post says nothing of its three pictures, the preview server knew them: the viewer shows them blurred too, and

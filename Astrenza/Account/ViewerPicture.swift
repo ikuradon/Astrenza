@@ -33,6 +33,8 @@ final class ViewerPicture: UIView {
   /// Stands for a picture that is not there: its symbol, or nothing but the planet over it.
   private let empty = UIImageView()
   private let planet = LoadingPlanetView(size: .regular)
+  /// How much is there of what this page loads.
+  private let arrivals = PictureArrivals()
   /// Nothing brings the picture. Else it is on its way, or will be once the page is on the screen.
   private var isMissing: Bool
   private var loading: Task<Void, Never>?
@@ -75,13 +77,13 @@ final class ViewerPicture: UIView {
       loading?.cancel()
       if isOnScreen {
         if zoom.isHidden { stand(isMissing: landscape == nil && !Self.mayCome(media.url)) }
-        loading = Task { [weak self, media, route, landscape] in
+        loading = Task { [weak self, media, route, landscape, arrivals] in
           if let landscape {
             if let large = await ImageCache.app.drawLargeLandscape(of: landscape), !Task.isCancelled {
               self?.show(large)
             }
           } else {
-            await Self.load(media.url, route) { self?.show($0) }
+            await Self.load(media.url, route, arrivals) { self?.show($0) }
           }
           if !Task.isCancelled, let self, zoom.isHidden { stand(isMissing: true) }
         }
@@ -104,7 +106,7 @@ final class ViewerPicture: UIView {
   /// UIKit calls this again whenever what it read has changed.
   override func updateProperties() {
     super.updateProperties()
-    let share = PictureArrivals.shared.share(of: media.url)
+    let share = arrivals.share(of: media.url, .media)
     planet.part = share?.part
     if !isMissing { empty.accessibilityValue = PictureArrivals.spoken(share) }
   }
@@ -150,10 +152,16 @@ final class ViewerPicture: UIView {
 
   /// The box's thumbnail of `url`, when memory does not hold it: through the app's picture cache, so through the
   /// account's preview server or the public loader. Then the sharp picture, unless the thumbnail is as sharp.
-  private static func load(_ url: String, _ route: PictureRoute?, _ show: (DecodedImage) -> Void) async {
+  private static func load(
+    _ url: String, _ route: PictureRoute?, _ arrivals: PictureArrivals, _ show: (DecodedImage) -> Void
+  ) async {
     guard HomeTimelineSource.isLoadable(url), let images = ResolverDisplay.shared.images else { return }
+    // Over both loads: the planet stands there until a picture does.
+    let hears = arrivals.hears(of: url, .media)
+    defer { hears(nil) }
     if images.image(url, .media) == nil {
-      switch await images.loadOutcome(url, .media, by: route, tapped: true) {
+      let arriving: ImageCache.Arriving = { if let part = $0 { hears(part) } }
+      switch await images.loadOutcome(url, .media, by: route, tapped: true, arriving: arriving) {
       case .ready:
         guard !Task.isCancelled, let thumbnail = images.image(url, .media) else { return }
         show(thumbnail)

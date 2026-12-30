@@ -236,7 +236,8 @@ A relay has answered with the last of what it was asked for, not with its first 
 are asked for one thing after the other: the account's lists, where the people it follows write, their older lists, their
 profiles and their addresses. These five are equal parts of the orbit. In a conversation and in a profile an answer can
 lead to another question, and nobody knows to how many: one part more than there are relays stays unlit until the wait is
-over, and VoiceOver says a percentage.
+over, and VoiceOver says a percentage. The full screen loads a picture for itself, also while the list still does, and
+each planet shows its own load.
 
 Two screens above and below load as well: under a finger first those the list moves to, and in a glide those around the
 place where it will stop. A picture that flew past gives its place to one that is wanted now, and loads when the list

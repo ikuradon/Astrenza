@@ -40,7 +40,9 @@ struct ComingPictureTests {
   }
 
   static func box(height: CGFloat) -> some View {
-    ComingPicture(url: "https://media.example.com/a.jpg", isThere: false, isComing: true, isOnPicture: false) {
+    ComingPicture(
+      url: "https://media.example.com/a.jpg", use: .media, isThere: false, isComing: true, isOnPicture: false
+    ) {
       Color.green
     } standIn: {
       Color.gray

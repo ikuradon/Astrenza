@@ -1,4 +1,6 @@
+import Foundation
 import QuartzCore
+import ResolverCore
 import SyncCore
 import Testing
 
@@ -60,14 +62,19 @@ struct OrbitLightTests {
     #expect(all?.spoken == 0.67.formatted(.percent))
   }
 
-  /// Each picture's is its own, never less than it was, and gone with its load.
+  /// Each picture's is its own, in each size it is drawn at, and never less than it was. It is gone with the last of the
+  /// loads: two lists may have one each.
   @Test func aPictureSaysHowMuchOfItIsThere() {
     let arrivals = PictureArrivals()
     let (one, other) = ("https://media.example.com/a.jpg", "https://media.example.com/b.jpg")
-    arrivals.came(one, 0.5)
-    arrivals.came(one, 0.25)
-    #expect(arrivals.share(of: one) == .portion(0.5) && arrivals.share(of: other) == nil)
-    arrivals.ended(one)
-    #expect(arrivals.share(of: one) == nil)
+    let (first, second) = (UUID(), UUID())
+    arrivals.tell(one, .media, 0.5, by: first)
+    arrivals.tell(one, .media, 0.25, by: second)
+    #expect(arrivals.share(of: one, .media) == .portion(0.5))
+    #expect(arrivals.share(of: one, .mediaCell) == nil && arrivals.share(of: other, .media) == nil)
+    arrivals.tell(one, .media, nil, by: first)
+    #expect(arrivals.share(of: one, .media) == .portion(0.5))
+    arrivals.tell(one, .media, nil, by: second)
+    #expect(arrivals.share(of: one, .media) == nil)
   }
 }
