@@ -323,6 +323,8 @@ final class MentionsTimelineModel {
     round?.hear(.ended)
     await look(.deep)
     self.pull = nil
+    pull.hear(.ended)
+    await pull.over()
   }
 }
 

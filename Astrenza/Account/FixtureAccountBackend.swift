@@ -314,9 +314,10 @@ import TimelineSources
     func discardUnconfirmed(_ account: PublicKey) {}
 
     /// What a list says after a pull stays eight times as long: a UI test looks for it only seconds after its pull. A
-    /// profile's header is held back for as long as anywhere.
+    /// profile's header is held back for as long as anywhere, and a pull goes on for no longer than it does at least.
     let pullWait: @Sendable (Duration) async -> Void = {
-      await PullHost.sleep($0 == ProfileTimelineModel.Times.header ? $0 : $0 * 8)
+      let asEverywhere = [ProfileTimelineModel.Times.header, PullRule.Times.least]
+      await PullHost.sleep(asEverywhere.contains($0) ? $0 : $0 * 8)
     }
 
     func networkPaths() -> AsyncStream<NetworkPathStatus> {

@@ -31,6 +31,11 @@ public final class PullRound {
     self.host = host
     rule = PullRule(isPull: isPull)
     hear(.began)
+    guard isPull, answer == nil else { return }
+    Task { [weak self] in
+      await host.wait(PullRule.Times.least)
+      self?.hear(.seen)
+    }
   }
 
   /// Set once it is over.

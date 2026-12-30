@@ -217,6 +217,9 @@ final class LoadingPlanetView: MovingView {
 
   // MARK: - After a pull
 
+  /// What the tests follow.
+  var moonOnItsWay: CALayer? { moon.animationKeys() == nil ? nil : moon }
+
   /// Where a pull's drawing left the planet and its moon at the lift, if not where the planet turns.
   struct Slung {
     let planet: CGFloat

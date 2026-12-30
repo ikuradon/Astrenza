@@ -46,8 +46,9 @@ While the finger pulls, nothing is an animation. A `PullDrawing` is a function o
 offset and drawn with Core Graphics into a view of 110 by 96 points in the same frame. It decides nothing, and one more
 is one more entry in `PullDrawing.all`. All of them come to the planet's first face with the moon at the left of its
 orbit, where the turning planet begins that takes over at the lift (`LoadingPlanetView.takeOver(from:)`). Only the sling
-leaves both elsewhere, and says where: from there they go to their places in 0.45 s. A debug build draws the one named
-with `-AstrenzaPullDrawing`.
+leaves both elsewhere, and says where: from there they go to their places in 0.45 s, and the moon's way round begins
+then. Until 2026-12-30 that way held its first step from the start on, and Core Animation let it win over the flight: the
+moon stood on its orbit at once. A debug build draws the one named with `-AstrenzaPullDrawing`.
 
 Measured in a debug build on a simulator with 60 frames per second (2026-12-26): twelve quick pulls down and back, three
 with each drawing, lost none of their 1,188 frames, and neither did three with a plain `UIRefreshControl`. Following the

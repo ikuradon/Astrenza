@@ -1,6 +1,7 @@
 import RelayCore
 import Store
 import SwiftUI
+import TimelineSources
 
 /// How much went over the network, for what, and through which relay (docs/spec.md, "Data use").
 struct DataUseView: View {
@@ -40,7 +41,12 @@ struct DataUseView: View {
       isOpen = true
     }
     .task(id: model.period) { await model.read() }
-    .refreshesOnPull { await model.read() }
+    .refreshesOnPull {
+      // No relay is asked: it is there at once.
+      async let least: Void = PullHost.sleep(PullRule.Times.least)
+      await model.read()
+      await least
+    }
     .alert("Reset data use?", isPresented: $asksForReset) {
       Button("Reset", role: .destructive) { Task { await model.reset() } }
       Button("Cancel", role: .cancel) {}

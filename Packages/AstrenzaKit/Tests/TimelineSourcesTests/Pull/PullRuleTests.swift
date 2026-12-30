@@ -14,7 +14,10 @@ final class HandClock: Sendable {
   }
   private let waits = Mutex(Waits())
 
-  var host: PullHost { PullHost(wait: { await self.wait($0) }) }
+  /// The moment a pull goes on at least (`PullRule.Times.least`) is over at once for the tests that wait for others.
+  var host: PullHost { PullHost(wait: { if $0 != PullRule.Times.least { await self.wait($0) } }) }
+  /// Each wait lasts until the test ends it.
+  var patientHost: PullHost { PullHost(wait: { await self.wait($0) }) }
 
   private func wait(_ length: Duration) async {
     let number = waits.withLock {
@@ -65,6 +68,16 @@ struct PullRuleTests {
     round.hear(.answered)
     #expect(round.answer == nil)
     round.hear(.ended)
+    #expect(await round.over() == .answered)
+  }
+
+  /// Relays that answer at once: the planet has turned before it leaves.
+  @Test func aPullThatIsAnsweredAtOnceGoesOnForAMoment() async {
+    let round = PullRound(clock.patientHost)
+    round.hear(.answered)
+    round.hear(.ended)
+    #expect(round.answer == nil)
+    await clock.pass(PullRule.Times.least)
     #expect(await round.over() == .answered)
   }
 

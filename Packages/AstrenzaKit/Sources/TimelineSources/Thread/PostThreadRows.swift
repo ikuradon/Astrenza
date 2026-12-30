@@ -292,6 +292,7 @@ public final class PostThreadRows: TimelineSource {
     Task {
       let isRead = await refreshAction(round)
       round.hear(.ended)
+      round.hear(.seen)
       isRefreshing = false
       guard isRead, let answer = round.answer else { return }
       let now = found

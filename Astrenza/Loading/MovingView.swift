@@ -37,7 +37,8 @@ class MovingView: UIView {
   func stop() {}
 
   /// Lets `layer` go through the steps of some of its values, by their key paths, again and again: one step after
-  /// another without a way between, and all values together. It stands at the first until `delay` seconds are over.
+  /// another without a way between, and all values together. Until `delay` seconds are over the layer has its own
+  /// values: a first step that held until then would win over `once`.
   static func turn(_ layer: CALayer, through steps: [String: [Any]], lasting seconds: Double, after delay: Double = 0) {
     let turn = CAAnimationGroup()
     turn.animations = steps.map { path, values in
@@ -48,10 +49,7 @@ class MovingView: UIView {
       return animation
     }
     turn.duration = seconds
-    if delay > 0 {
-      turn.beginTime = layer.convertTime(CACurrentMediaTime(), from: nil) + delay
-      turn.fillMode = .backwards
-    }
+    if delay > 0 { turn.beginTime = layer.convertTime(CACurrentMediaTime(), from: nil) + delay }
     add(turn, to: layer)
   }
 

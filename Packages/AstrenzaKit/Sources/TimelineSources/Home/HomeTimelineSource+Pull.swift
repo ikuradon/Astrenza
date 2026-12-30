@@ -31,6 +31,7 @@ extension HomeTimelineSource {
       await self?.pullMutes()
       await refreshAction(round)
       round.hear(.ended)
+      round.hear(.seen)
       guard let self else { return }
       showWaitingChanges()
       isRefreshing = false
