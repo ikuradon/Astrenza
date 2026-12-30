@@ -150,6 +150,8 @@ extension PostDetailModel {
       guard isCurrent(sync) else { return nil }
       switch update {
       case .answered(let answers) where answersPull:
+        // What it brings may have replies of its own, which are asked for next.
+        let answers = answers.goingOn
         pull?.hear(answers)
         rows.pulls?.first.hear(answers)
       case .ended(let end):

@@ -48,8 +48,13 @@ dots at once light up in turn by one animation of that path, 0.06 s for each. No
 ring's planet it is the ring's picture once more, cut out by a mask.
 
 - **Relays:** the sync says with each answer who was asked and who answered so far (`RelayAnswers`), for the question of
-  one screen. `ListPulls` keeps it for the pull that runs and for the list that has no post (`RelayWait`), where only the
-  planet and its line observe it: an answer lays out no list.
+  one screen. A relay is among those that answered once nothing it was asked for is left to come. That it sent a page is
+  said too, with nobody new among them: the end of a pull goes by that (`PullRule`). `ListPulls` keeps the answers for the
+  pull that runs and for the list that has no post (`RelayWait`), where only the planet and its line observe it: an answer
+  lays out no list.
+- **Relays that are asked again:** that all of them answered is not the whole then, and `RelayAnswers.reached` says how
+  much is. `DiscoveryShare` counts the phases of a discovery. Where nobody knows how many questions follow
+  (`RelayAnswers.goingOn`), one part more than there are relays is missing. It never grows less.
 - **Bytes:** a load tells the task it runs in (`LoadProgress`), 24 times at most, and nothing when the server does not say
   the length or packs the body. A value of the task, as the picture cache, the route to a preview server and the sign-in
   there lie between the picture's box and the loader. `PictureArrivals` keeps it for each picture apart, so a step of one

@@ -54,7 +54,10 @@ struct OrbitLightTests {
     #expect(LoadingShare(RelayAnswers(asked: FakeSync.oneOfTwo.asked)) == nil)
     let share = LoadingShare(FakeSync.oneOfTwo)
     #expect(share?.part == 0.5 && share?.spoken == "1 of 2 relays answered")
-    #expect(LoadingShare.bytes(0.456).spoken == 0.46.formatted(.percent))
+    #expect(LoadingShare.portion(0.456).spoken == 0.46.formatted(.percent))
+    // Both answered, and are asked for more.
+    let all = LoadingShare(RelayAnswers(answered: FakeSync.oneOfTwo.asked).goingOn)
+    #expect(all?.spoken == 0.67.formatted(.percent))
   }
 
   /// Each picture's is its own, never less than it was, and gone with its load.
@@ -63,7 +66,7 @@ struct OrbitLightTests {
     let (one, other) = ("https://media.example.com/a.jpg", "https://media.example.com/b.jpg")
     arrivals.came(one, 0.5)
     arrivals.came(one, 0.25)
-    #expect(arrivals.share(of: one) == .bytes(0.5) && arrivals.share(of: other) == nil)
+    #expect(arrivals.share(of: one) == .portion(0.5) && arrivals.share(of: other) == nil)
     arrivals.ended(one)
     #expect(arrivals.share(of: one) == nil)
   }

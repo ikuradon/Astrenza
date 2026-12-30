@@ -18,7 +18,7 @@ final class PictureArrivals {
   private var arrivals: [String: Arrival] = [:]
 
   /// Nil: it is not being downloaded, or nobody said how large it is.
-  func share(of url: String) -> LoadingShare? { arrivals[url].map { .bytes($0.part) } }
+  func share(of url: String) -> LoadingShare? { arrivals[url].map { .portion($0.part) } }
 
   /// What VoiceOver says of a picture that is on its way.
   static func spoken(_ share: LoadingShare?) -> String {

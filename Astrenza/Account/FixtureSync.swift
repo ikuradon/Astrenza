@@ -138,7 +138,7 @@ import TimelineSources
     private func somebodyAnswers() async {
       for count in 1...4 {
         try? await Task.sleep(for: .milliseconds(500))
-        state.discovery.answers = FixtureWaits.answers(count)
+        state.discovery.answers = FixtureWaits.discovery(count)
         publish()
       }
     }

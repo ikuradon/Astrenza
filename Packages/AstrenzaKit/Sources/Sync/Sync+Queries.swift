@@ -18,7 +18,7 @@ public enum QueryUpdate: Hashable, Sendable {
   /// `.stored` never says.
   case found([Event])
   /// A relay answered a page of it, whether it had something or not; what it sent was stored before. With all relays
-  /// that did so far.
+  /// that sent their last one so far.
   case answered(RelayAnswers)
   /// The fetch ended: complete, or partial with its reasons. The stream goes on with `.stored` until the caller stops
   /// reading it, since a bounded list still takes what the store writes later.

@@ -126,6 +126,21 @@ struct SyncMachineTests {
     #expect(driver.reports.filter { if case .resumed = $0 { true } else { false } }.count == 2)
   }
 
+  /// A relay is asked for its authors in groups, by where the coverage of each ends: it is waited for until the last.
+  @Test func aRelayIsWaitedForUntilItsLastGroupAnswered() {
+    var driver = SyncDriver()
+    driver.autoAnswer = false
+    var coverage = Self.coverage(Fix.relayA, [0], (Fix.now - 900)...(Fix.now - 600))
+    coverage.record(CoverageAndDiscoveryTests.interval(Fix.relayA, [1], (Fix.now - 900)...(Fix.now - 300)))
+    driver.send(.start(Fix.setup([0: [Fix.relayA], 1: [Fix.relayA]], coverage: coverage)))
+    driver.send(.relayStatus(Fix.relayA, SyncDriver.status(.open)))
+    func answered() -> Int { driver.reports.count { if case .resumed = $0 { true } else { false } } }
+    while answered() == 0, let id = driver.pending.keys.first { driver.answer(id) }
+    #expect(answered() == 1 && driver.machine.resumingRelays == [Fix.relayA])
+    while let id = driver.pending.keys.first { driver.answer(id) }
+    #expect(answered() == 2 && driver.machine.resumingRelays.isEmpty)
+  }
+
   @Test func aStalledRangeCancelsItsOutstandingPageRequests() throws {
     var driver = SyncDriver()
     driver.autoAnswer = false

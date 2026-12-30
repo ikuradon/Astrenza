@@ -22,6 +22,22 @@ struct RelayStretch {
   let questions: Int
 }
 
+/// The relays of one question. One may be asked for several things: it has answered with the last of them.
+private struct AskedRelays {
+  private var left: [RelayURL: Int]
+
+  init(_ specs: [QuerySpec]) {
+    left = Dictionary(specs.compactMap { $0.relays?.first }.map { ($0, 1) }, uniquingKeysWith: +)
+  }
+
+  /// Nil: it still has something to answer.
+  mutating func answered(_ relay: RelayURL?) -> RelayAnswers? {
+    guard let relay, let count = left[relay] else { return nil }
+    left[relay] = count - 1
+    return count > 1 ? nil : RelayAnswers(asked: Set(left.keys), answered: [relay])
+  }
+}
+
 /// Asks relays others write to for what they were not asked for yet. An event can reach a relay long after its date (a
 /// client that was offline, a relay that was down), so each is asked on its own and again for what lies a little below.
 /// What a relay was asked for is in the store's coverage of that relay: one that is slow, down or not asked on mobile
@@ -45,20 +61,15 @@ final class RelayLines {
   ) async -> RelayAnswer? {
     guard !specs.isEmpty else { return .silent(String(localized: "No relay to ask")) }
     let round = given ?? PullRound(host, isPull: false)
-    let (answers, answer) = AsyncStream.makeStream(of: RelayAnswer?.self)
-    let asked = Set(specs.flatMap { $0.relays ?? [] })
+    let (answers, answer) = AsyncStream.makeStream(of: (relay: RelayURL?, answer: RelayAnswer?).self)
+    var asked = AskedRelays(specs)
     for var spec in specs {
       (spec.since, spec.until) = (0, nil)
-      let heard = RelayAnswers(asked: asked, answered: Set(spec.relays ?? []))
       let before = lines[spec]
       lines[spec] = Task { [spec] in
         await before?.value
-        let one = await Self.ask(spec, for: stretch, of: sync, while: isCurrent) {
-          round.hear(.page)
-          round.tell(heard)
-        }
-        if case .asked = one { round.tell(heard) }
-        answer.yield(one)
+        let one = await Self.ask(spec, for: stretch, of: sync, while: isCurrent) { round.hear(.page) }
+        answer.yield((spec.relays?.first, one))
       }
     }
     var (heard, reached, silent) = (0, Int64?.none, String?.none)
@@ -66,11 +77,12 @@ final class RelayLines {
       await round.over()
       answer.finish()
     }
-    for await one in answers {
+    for await (relay, one) in answers {
       heard += 1
       switch one {
       case .asked(let second):
         reached = max(reached ?? second, second)
+        if let there = asked.answered(relay) { round.tell(there) }
         round.hear(.answered)
       case .silent(let reason): silent = silent ?? reason
       case nil: break

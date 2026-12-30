@@ -214,16 +214,10 @@ extension SyncMachine {
   }
 
   /// A page of a query range ended: the pager takes the relay's current limits, then the page.
-  mutating func queryPageFinished(
+  mutating func takeQueryPage(
     _ rangeID: Int, piece: Int, _ events: [Event], _ outcome: RequestOutcome, _ output: inout [SyncCommand]
   ) {
     guard let range = queries.ranges[rangeID] else { return }
-    if outcome.allEOSE {
-      queries.queries[range.query]?.answers.join(RelayAnswers(answered: [range.relay]))
-      if let answers = queries.queries[range.query]?.answers {
-        output.append(.report(.queryAnswered(range.query, answers)))
-      }
-    }
     guard !searchAnswered(range, events, outcome, &output) else { return }
     let relay = range.relay
     var outcome = outcome

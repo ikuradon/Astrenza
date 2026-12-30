@@ -161,7 +161,7 @@ struct ComposerPictureStatus: View {
   @ViewBuilder private var status: some View {
     let pictures = model.pictures
     if let number = pictures.uploading {
-      let share = pictures.sent.map(LoadingShare.bytes)
+      let share = pictures.sent.map(LoadingShare.portion)
       HStack(spacing: 6) {
         LoadingPlanet(size: .small, share: share).accessibilityHidden(true)
         Text("Uploading picture \(number) of \(pictures.items.count)…")

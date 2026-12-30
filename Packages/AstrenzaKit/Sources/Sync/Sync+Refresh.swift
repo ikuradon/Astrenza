@@ -34,8 +34,8 @@ extension Sync {
   }
 
   /// `refresh()` as it goes on: an element each time a relay answered for its newest page, whose events are stored by
-  /// then, with all that did since the call. The stream ends once the resume has; nobody has to read it so far, and the
-  /// resume goes on without a reader.
+  /// then, with all that did since the call. A relay is asked for groups of authors, and has answered with the last of
+  /// them. The stream ends once the resume has; nobody has to read it so far, and the resume goes on without a reader.
   public func pull() -> AsyncStream<RelayAnswers> { pull(.home) }
 
   func pull(_ lane: SyncLane) -> AsyncStream<RelayAnswers> {
@@ -57,10 +57,11 @@ extension Sync {
   /// A relay's newest page came to its end, by an answer or without one.
   func pullsHear(_ lane: SyncLane, _ relay: RelayURL, answers: Bool) {
     guard !calls(lane).pulls.isEmpty else { return }
-    let resuming = machine(lane).map(resumingRelays) ?? []
+    let resuming = machine(lane)?.resumingRelays ?? []
+    let isThere = answers && !resuming.contains(relay)
     changeCalls(lane) { calls in
       for number in calls.pulls.keys {
-        calls.pulls[number]?.heard.join(RelayAnswers(asked: resuming.union([relay]), answered: answers ? [relay] : []))
+        calls.pulls[number]?.heard.join(RelayAnswers(asked: resuming.union([relay]), answered: isThere ? [relay] : []))
         if answers, let pull = calls.pulls[number] { pull.listener.yield(pull.heard) }
       }
     }

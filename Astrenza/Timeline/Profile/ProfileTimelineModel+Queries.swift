@@ -77,6 +77,8 @@ extension ProfileTimelineModel {
       newestAnew = false
       let query = Task.immediate {
         await ended(subject.spec(), on: sync) { answers in
+          // A person's lists are asked for too, and may name other relays for the posts.
+          let answers = author == nil ? answers : answers.goingOn
           newestPull?.hear(answers)
           for list in lists { list.hearFirst(answers) }
         }

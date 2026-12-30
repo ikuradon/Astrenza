@@ -10,6 +10,11 @@
       RelayAnswers(asked: Set(relays), answered: Set(relays.prefix(count)))
     }
 
+    /// Of the first start: the relays answer what they are asked first, and more is asked after it.
+    static func discovery(_ count: Int) -> RelayAnswers {
+      RelayAnswers(asked: Set(relays), answered: Set(relays.prefix(count)), reached: Double(count) / 10)
+    }
+
     /// Of the pictures that never load: two get so far, and nobody says how large the others are.
     @MainActor static func picturesCome() {
       for (name, part) in [("hills.jpg", 0.6), ("leaves.jpg", 0.25)] {

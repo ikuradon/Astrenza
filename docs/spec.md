@@ -208,10 +208,10 @@ feedback").
 - **A link card whose page is still to be read has a small planet at its end.** It goes when the page was read, also one
   that names nothing, or could not be. A page that waits for a tap has its button there instead.
 - **The orbit shows how much is there already.** Its dots light up one after the other: with each relay that answered, of
-  those asked, at the start, in a list without a post yet, in a conversation, in a search and in a pull; with what came
-  of a picture that is downloaded; and with what went up of the pictures of a post. None goes out while the planet is
-  there. Where nobody knows a number the orbit is as it always was. No text says it: VoiceOver does when it comes there,
-  "4 of 6 relays answered" or "40%".
+  those asked, in a list without a post yet, in a conversation, in a search and in a pull; at the first start with each
+  part of what is looked up; with what came of a picture that is downloaded; and with what went up of the pictures of a
+  post. None goes out while the planet is there. Where nobody knows a number the orbit is as it always was. No text says
+  it: VoiceOver does when it comes there, "4 of 6 relays answered" or "40%".
 - **Pictures load while the list moves, except those that fly past.** Under a finger the ones on the screen load, then the
   next ones in the direction it moves. A list that is let go and glides on loads the pictures of the place where it will
   stop.
@@ -231,6 +231,12 @@ A dot lights up once its part is whole, so an orbit that is lit all round means 
 place of the orbit is bright as far as that, and fainter beyond. A relay that never answers counts as asked: a pull may
 end with a part of the orbit unlit. With "Reduce Motion" the dots light up at once, not in turn. There is no number for
 older posts at the end of a list, a gap, a video, a quoted post and a picture whose server does not say how large it is.
+
+A relay has answered with the last of what it was asked for, not with its first page. At the first start the same relays
+are asked for one thing after the other: the account's lists, where the people it follows write, their older lists, their
+profiles and their addresses. These five are equal parts of the orbit. In a conversation and in a profile an answer can
+lead to another question, and nobody knows to how many: one part more than there are relays stays unlit until the wait is
+over, and VoiceOver says a percentage.
 
 Two screens above and below load as well: under a finger first those the list moves to, and in a glide those around the
 place where it will stop. A picture that flew past gives its place to one that is wanted now, and loads when the list

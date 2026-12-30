@@ -30,8 +30,9 @@ actor FakeSync: AccountSync {
   private(set) var marks = 0
   /// What `homeAuthors()` answers.
   var authors: [PublicKey]?
-  /// One relay answers each pull and query at once, before the hold of the rest.
+  /// One relay answers each pull and query at once, before the hold of the rest; a query with these.
   var answersPulls = false
+  var answers = oneOfTwo
   /// When set, each refresh waits for `finishRefresh()`.
   var holdRefreshes = false
   private var heldRefreshes: [CheckedContinuation<Void, Never>] = []
@@ -214,7 +215,7 @@ actor FakeSync: AccountSync {
     let relay = spec.asksAgain ? spec.relays?.first : nil
     if spec.search != nil { for found in searchFinds { continuation.yield(.found(found)) } }
     let posts = spec.kinds.contains(1)
-    if answersPulls { continuation.yield(.answered(Self.oneOfTwo)) }
+    if answersPulls { continuation.yield(.answered(answers)) }
     if holdQueries || (holdListQueries && !posts) || relay.map({ inbox[$0]?.isSlow ?? false }) ?? false {
       await withCheckedContinuation { heldQueries.append($0) }
     }

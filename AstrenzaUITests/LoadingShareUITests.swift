@@ -11,14 +11,13 @@ final class LoadingShareUITests: XCTestCase {
     await MainActor.run { XCUIDevice.shared.appearance = .light }
   }
 
-  /// Four of six relays answer in the first seconds of the first start.
+  /// Four of six relays answer the first of several questions in the first seconds of the first start.
   @MainActor
-  func testTheFirstStartSaysHowManyRelaysAnswered() {
-    let texts = ["en": "4 of 6 relays answered", "ja": "リレー6件中4件が応答"]
-    for (language, text) in texts {
+  func testTheFirstStartSaysHowMuchIsThere() {
+    for language in ["en", "ja"] {
       XCUIDevice.shared.appearance = language == "en" ? .light : .dark
       let app = launch("account-no-snapshot", in: language == "en" ? .inEnglish() : .inJapanese())
-      let line = app.staticTexts.matching(NSPredicate(format: "value == %@", text)).firstMatch
+      let line = app.staticTexts.matching(NSPredicate(format: "value == %@", "40%")).firstMatch
       XCTAssertTrue(line.waitForExistence(timeout: 15))
       attach("share-start-\(language)")
       app.terminate()

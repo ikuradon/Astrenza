@@ -113,14 +113,16 @@ extension HomeTimelineModel {
   }
 
   /// Whom the first posts of a timeline are waited for, from the sync's state: each relay it reads, and whether that one
-  /// has answered for its newest page.
+  /// has answered for all of its newest pages.
   private static func tellFirst(_ state: SyncState, _ source: HomeTimelineSource) {
     // A pull is asked by the finger, and says it itself.
     guard state.resuming, !source.isRefreshing else {
       source.pulls?.first.end()
       return
     }
-    let answered = state.relays.filter { $0.value.resumeResults.contains(where: \.isAnswer) }
+    let answered = state.relays.filter {
+      !state.resumingRelays.contains($0.key) && $0.value.resumeResults.contains(where: \.isAnswer)
+    }
     source.hearFirst(RelayAnswers(asked: Set(state.plan?.relays ?? []), answered: Set(answered.keys)))
   }
 

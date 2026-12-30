@@ -307,7 +307,7 @@ public enum SyncReport: Hashable, Sendable {
   case routeCannotServe(RelayURL, reason: String)
   /// A stored coverage shape the store could not decode (reported by retention).
   case undecodableCoverageShape(String)
-  /// A relay answered a page of a query, with all that did so far; before the query's end.
+  /// A relay answered a page of a query, with all that sent their last one so far; before the query's end.
   case queryAnswered(QueryID, RelayAnswers)
   /// A query ended (status only: what it brought reached the store).
   case queryEnded(QueryID, QueryEnd)
