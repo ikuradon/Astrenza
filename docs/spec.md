@@ -59,6 +59,9 @@ app's planet and name stand before Home for a moment, and Home opens behind them
 - Home ends in one row. Where posts are missing at the very end of the list, as after a first launch, no gap marker
   stands above that row: the load of older posts brings the missing ones too. What it could not get has its marker once
   older posts stand below it; until then the last row says that some relays did not answer.
+- The marker for the time the app was away stands right above the last post that came before, or above the newest post
+  read when the app was started anew. Its time begins a little earlier, and a tap loads that part too. What the relays
+  are still being asked for after a return gets no marker.
 - Posts of one person that the device holds from much further back (a visited profile) appear only when the list has come
   down to their time, so Home never shows one person's past as everybody's.
 - The account's own posts, replies and reposts are in Home like those of the people it follows, whether or not it

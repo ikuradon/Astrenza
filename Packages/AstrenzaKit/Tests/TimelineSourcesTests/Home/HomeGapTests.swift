@@ -85,6 +85,27 @@ struct HomeGapTests {
     #expect(source.index(of: gapID) == 40)
   }
 
+  /// Back after an absence the reader goes on before the relays answered: the row comes above the newest post read, not
+  /// behind them, and stays there whatever they read next.
+  @Test func theRowOfAnAbsenceComesAboveWhatWasReadMeanwhileAndStays() {
+    let (source, recorder) = start(gaps: [])
+    source.receive([Fix.event(bob, 1_500), Fix.event(bob, 2_000)])
+    source.showWaitingChanges()
+    recorder.tick(source)
+    let read = { source.readingAnchor = TimelineAnchor(rowID: source.rowIDs[$0], offset: 0) }
+    source.unread.setMarker(Fix.event(alice, 810).homeOrder)
+    read(41)
+    source.showGaps([941...2_600], jumps: [1_000])
+    recorder.tick(source)
+    let row = HomeGap.rowID(lowerBound: 941)
+    #expect(source.index(of: row) == 41)
+    #expect(source.post(source.rowIDs[42])?.createdAt == 1_500)
+    read(40)
+    source.showGaps([941...2_550], jumps: [1_000])
+    recorder.tick(source)
+    #expect(source.index(of: row) == 41)
+  }
+
   @Test func aTapLoadsTheRangeAndShowsTheLoadingStateInPlace() {
     let (source, recorder) = start(gaps: [gap])
     source.loadGap(gapID)

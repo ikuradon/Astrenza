@@ -74,7 +74,8 @@ extension HomeTimelineModel {
     Task { [weak source] in
       var network = told
       for await state in await sync.states() {
-        source?.showGaps(state.gaps, unreachable: state.unreachableGaps, reached: state.reachedGaps)
+        source?.showGaps(
+          state.gaps, unreachable: state.unreachableGaps, reached: state.reachedGaps, jumps: state.jumps)
         source?.setEndConditions(endConditions(state, of: source?.subject))
         if let source { tellFirst(state, source) }
         guard state.resolveNetwork != network else { continue }
@@ -100,7 +101,8 @@ extension HomeTimelineModel {
   /// The sync's first state on a new source: its gaps show with the first page, and its mobile data mode holds from
   /// the first window on.
   static func show(_ first: SyncState, on source: HomeTimelineSource) {
-    source.showGaps(first.gaps, unreachable: first.unreachableGaps, reached: first.reachedGaps)
+    source.showGaps(
+      first.gaps, unreachable: first.unreachableGaps, reached: first.reachedGaps, jumps: first.jumps)
     source.setEndConditions(endConditions(first, of: source.subject))
     ResolverDisplay.shared.network = first.resolveNetwork
     source.setMobileData(first.mobileData, picturesWait: first.picturesWait)

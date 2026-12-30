@@ -45,14 +45,23 @@ extension SyncMachine {
     output.append(.cancelTimer(.steady))
   }
 
-  /// The gaps of the home timeline to show. What a relay that waits for a steady network has to send is not missing
-  /// yet: a row would come at every return and leave again some seconds later.
+  /// The gaps of the home timeline to show. What a relay has to send that waits for a steady network or is being asked
+  /// for its newest pages is not missing yet: a row would come at every return and leave again some seconds later.
   public func shownGaps(unixNow: Int64) -> GapReport {
     var report = homeGaps(unixNow: unixNow)
-    for author in Set(reach.late.flatMap { relays[$0]?.authors ?? [] }) {
-      guard var missing = report.missing[author] else { continue }
-      missing.removeAll { $0.upperBound >= unixNow }
-      report.missing[author] = missing.isEmpty ? nil : missing
+    var asked: [RelayURL: Int64] = [:]
+    for relay in reach.late { asked[relay] = unixNow }
+    for relay in pathAvailable && foreground ? resumingRelays : [] {
+      // Its new stream counts from when it was sent, so what its pages still have to bring ends a second before.
+      let isPaged = !resumeQueue.contains(relay)
+      asked[relay] = isPaged ? relays[relay]?.pagedUntil.map { $0 - 1 } ?? unixNow : unixNow
+    }
+    for (relay, until) in asked {
+      for author in relays[relay]?.authors ?? [] {
+        guard var missing = report.missing[author] else { continue }
+        missing.removeAll { $0.upperBound >= until }
+        report.missing[author] = missing.isEmpty ? nil : missing
+      }
     }
     return report
   }

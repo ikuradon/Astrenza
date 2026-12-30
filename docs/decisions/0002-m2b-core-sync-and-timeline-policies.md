@@ -1229,6 +1229,13 @@ Also adopted for the timeline: resolves (profiles, quotes, emoji), not only meas
   it show "All posts of this range loaded", disabled, at the same height while it waits to leave, so it is no button
   that does nothing; reported again, it is tappable again. A gap entirely below what is loaded is not shown.
   The gaps known when the first page applies apply with it, so a restored position keeps the rows it was saved among.
+  A gap that goes on past the moment the app stopped reading (it went to the background, or the network went) has its
+  row right above what came before that moment (`SyncMachine.jumps`, `placeGapsAtJumps`): the gap begins `liveOverlap`
+  before the last message heard, so at its oldest end the row stood below the last posts read, on the screen of whoever
+  comes back to them, where it waited under R11 until the reader had passed it. Nobody ever saw one. A new process does
+  not know the moment and takes the newest post read when its gap reaches past it. The place is chosen when the row goes
+  in and stays while it shows; the row's range and what a tap loads do not change. The gaps shown leave out what a relay
+  is still being asked for in a resume (`shownGaps`), or a row would come and go above the reader at every return.
   With a span, a gap row shows only where its range overlaps a loaded stretch; one whose oldest end lies in the span
   shows at the top stretch's lower edge, right above the scan row (clipped there), and a gap reaching from the top
   stretch across the span into the lower stretch shows as one row at its oldest end. A tap on a clipped row loads the

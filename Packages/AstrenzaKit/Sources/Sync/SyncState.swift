@@ -19,6 +19,9 @@ public struct SyncState: Hashable, Sendable {
   /// A timeline of its own (`TimelineSync.states()`): the part of `gaps` that relays reached in this run have to send.
   /// Nil: Home, or a sync that does not tell them apart.
   public var reachedGaps: [ClosedRange<Int64>]?
+  /// The moments inside `gaps` at which the app stopped reading, oldest first (`SyncMachine.jumps(in:)`): the marker of
+  /// such a gap stands above what came before.
+  public var jumps: [Int64] = []
   /// Followed authors with at least one gap.
   public var authorsWithGaps = 0
   /// The missing ranges of each author listed as unreachable (its relays were all down and none connected since): not

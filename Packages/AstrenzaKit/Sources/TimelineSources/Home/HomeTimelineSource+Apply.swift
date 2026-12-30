@@ -47,7 +47,7 @@ extension HomeTimelineSource {
     if let order = order(id) { return HomeRowKey(order) }
     guard case .homeGap(let gap) = modelsByID[id]?.content else { return nil }
     return gapKey(gap)
-      ?? HomeRowKey(HomeGapKeys.key(gap.range.lowerBound), rank: .gap, lowerBound: gap.range.lowerBound)
+      ?? HomeRowKey(HomeGapKeys.key(gapSecond(gap.range.lowerBound)), rank: .gap, lowerBound: gap.range.lowerBound)
   }
 
   /// A row that several are in stands where the newest of them stands, also while a momentum holds back that it shows

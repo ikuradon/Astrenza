@@ -4,10 +4,10 @@ import HomeTimeline
 extension HomeTimelineSource {
   /// Where a gap row of `range` shows, and the part of its range a tap loads (decision 0002, "Gaps"), or `nil` when it
   /// overlaps no loaded stretch. It shows in the lowest stretch its range overlaps (a hole that overlaps two stretches
-  /// has one row, in the lower one): at its oldest end when that lies inside the stretch, else at the stretch's lower
-  /// edge; a tap loads only the part inside that stretch.
+  /// has one row, in the lower one): at its oldest end (or where the list jumps, `gapSecond`) when that lies inside the
+  /// stretch, else at the stretch's lower edge; a tap loads only the part inside that stretch.
   func gapPlacement(_ range: ClosedRange<Int64>) -> (key: HomeRowKey, loads: ClosedRange<Int64>)? {
-    let natural = HomeGapKeys.key(range.lowerBound)
+    let natural = HomeGapKeys.key(gapSecond(range.lowerBound))
     let shape = materializer.shape
     // The edge the tail faces: the oldest post shown while older posts stay in the store, else the oldest second the
     // list shows, if any (`HomeEndState.floor`).

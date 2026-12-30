@@ -59,6 +59,8 @@ struct RelayReach: Hashable, Sendable {
   var learned = LearnedRelays()
   /// Relays for a few people that connect once the network held for a while (`SyncConfig.steadyAfter`).
   var late: [RelayURL] = []
+  /// When the app stopped reading, in Unix seconds, oldest first (`SyncMachine.jumps(in:)`).
+  var stopped: [Int64] = []
 }
 
 extension SyncMachine {

@@ -47,6 +47,7 @@ extension SyncState {
     let report = machine.shownGaps(unixNow: unixNow)
     gaps = report.rows
     reachedGaps = machine.reachedRows(of: report)
+    jumps = machine.jumps(in: report)
     authorsWithGaps = report.missing.count
     unreachableGaps = report.unreachableRanges
     homeFloor = machine.homeFloor

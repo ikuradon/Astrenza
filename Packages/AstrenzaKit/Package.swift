@@ -158,7 +158,7 @@ var targets: [Target] = [
     dependencies: [
       "AstrenzaCore", "NostrKit", "NostrCrypto", "RelayCore", "StoreCore", "SyncCore", "FakeRelay", "NostrTestSupport",
     ]),
-  .testTarget(name: "RelayWorldTests", dependencies: relayWorldTestDependencies),
+  .testTarget(name: "RelayWorldTests", dependencies: relayWorldTestDependencies + ["TimelineRows", "TimelineSources"]),
   // Throwaway-key BIP-340 signer for synthetic fixtures (R12). Its keys are derived from labels and seeds; they are
   // never offered for a real account, and in a keychain only while the simulator test of the key store runs. No product
   // of its own; it reaches the app project only inside the debug harness product (`DebugTimelineWorld`), which only the

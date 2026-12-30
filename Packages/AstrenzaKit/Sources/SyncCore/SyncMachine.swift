@@ -335,6 +335,7 @@ public struct SyncMachine: Hashable, Sendable {
       everyoneAgain(&output)
       if foreground { resumeAll(&output) }
     } else {
+      stopsReading()
       pauseAll(.networkPathDown, &output)
     }
   }
@@ -349,6 +350,7 @@ public struct SyncMachine: Hashable, Sendable {
       everyoneAgain(&output)
       if pathAvailable { resumeAll(&output) }
     } else {
+      stopsReading()
       pauseAll(.background, &output)
     }
   }
