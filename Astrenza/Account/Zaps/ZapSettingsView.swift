@@ -21,6 +21,8 @@ struct ZapSettingsLink: View {
 struct ZapSettingsView: View {
   let writer: AccountWriter
 
+  @State private var limitIsNotSaved = false
+
   /// In satoshis; at 0 the app always asks again.
   private static let limits: [Int64] = [0, 100, 500, 1_000, 5_000, 10_000, 50_000]
 
@@ -53,12 +55,20 @@ struct ZapSettingsView: View {
 
   private var limit: some View {
     Section {
-      Picker("Ask again above", selection: Binding(get: { wallet.limit }, set: { _ = wallet.setLimit($0) })) {
+      Picker(
+        "Ask again above",
+        selection: Binding(get: { wallet.limit }, set: { limitIsNotSaved = !wallet.setLimit($0) })
+      ) {
         ForEach(Self.limits, id: \.self) { limit in
           Text(verbatim: limit == 0 ? String(localized: "Always ask") : ZapText.sats(limit)).tag(limit)
         }
       }
       .accessibilityIdentifier("zaps.limit")
+      if limitIsNotSaved {
+        Label("The settings could not be saved.", systemImage: "xmark.octagon")
+          .foregroundStyle(.red)
+          .accessibilityElement(children: .combine)
+      }
     } footer: {
       Text("Every zap needs a tap on Zap. One above this limit is asked about once more.")
     }
