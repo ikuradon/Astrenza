@@ -56,6 +56,7 @@ struct SyncShellCoverageTests {
   /// mobile data budget from its first plan.
   @Test func theHomeSyncTakesMobileDataModeSetDuringDiscovery() async throws {
     var settings = Fix.settings
+    settings.limitsRelays = true
     settings.mobileDataBudget = 2
     let bed = try SyncWorld.make(settings: settings)
     await bed.sync.discover()
@@ -72,6 +73,7 @@ struct SyncShellCoverageTests {
   /// A sync made with mobile data mode on starts in it: the state, the pool's budget and the first plan.
   @Test func aSyncMadeInMobileDataModeStartsInIt() async throws {
     var settings = Fix.settings
+    settings.limitsRelays = true
     settings.mobileDataBudget = 2
     settings.mobileDataMode = .on
     let bed = try SyncWorld.make(settings: settings)

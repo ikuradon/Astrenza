@@ -19,8 +19,8 @@ struct SyncSettingsTests {
 
   @Test func theDefaultsAreTheDecidedValues() {
     let settings = SyncSettings()
-    #expect(settings.outboxBudget == 20 && settings.mobileDataBudget == 8 && settings.redundancy == 2)
-    #expect(settings.resumeBudget == 4 && settings.socketCap == 24 && settings.resumeGroups == 4)
+    #expect(!settings.limitsRelays && settings.outboxBudget == 20 && settings.mobileDataBudget == 8)
+    #expect(settings.redundancy == 2 && settings.resumeBudget == 4 && settings.resumeGroups == 4)
     #expect(settings.resumeTimeLimitSeconds == 30 && settings.gapTimeLimitSeconds == 120)
     #expect(!settings.mobileData && settings.mode == .outbox)
     // The seven relays of R10 and directory.yabu.me, the second index relay (decision 0002, S1).
@@ -33,8 +33,9 @@ struct SyncSettingsTests {
     #expect(BootstrapRelays.indexes.allSatisfy(settings.bootstrap.contains))
     #expect(settings.problems.isEmpty)
     let config = settings.syncConfig
-    #expect(config.budget.relays == 20 && config.budget.mobileData == 8 && config.budget.redundancy == 2)
-    #expect(config.budget.resume == 4 && config.budget.socketCap == 24 && config.resumeGroups == 4)
+    #expect(config.budget.relays(mobileData: false) == 60 && config.budget.relays(mobileData: true) == 60)
+    #expect(config.budget.redundancy == 2 && config.budget.resume == 4 && config.resumeGroups == 4)
+    #expect(config.budget.socketCap == 72, "twelve beside the plan")
     #expect(config.resumeTimeLimit == .seconds(30) && config.gapTimeLimit == .seconds(120))
     #expect(config.mode == .outbox && !config.mobileData)
   }
@@ -148,7 +149,25 @@ struct SyncSettingsTests {
     #expect(settings.problems == [.notPositive("redundancy"), .budgetsOutOfOrder])
     settings = SyncSettings()
     settings.outboxBudget = 25
-    #expect(settings.problems == [.budgetsOutOfOrder])
+    #expect(settings.problems.isEmpty)
+  }
+
+  /// Before the switch every saved settings held both numbers, also those of somebody who never touched them.
+  @Test(arguments: [
+    (#"{"outboxBudget":20,"mobileDataBudget":8,"socketCap":24}"#, false, 60),
+    (#"{"outboxBudget":12,"mobileDataBudget":4,"socketCap":24}"#, true, 4),
+    (#"{"limitsRelays":true,"outboxBudget":20,"mobileDataBudget":8}"#, true, 8),
+    (#"{"limitsRelays":false,"outboxBudget":12,"mobileDataBudget":4}"#, false, 60),
+  ])
+  func aLimitChosenBeforeTheSwitchStays(saved: String, isLimited: Bool, onMobileData: Int) throws {
+    let store = try GRDBStore()
+    try store.saveAccountSettings(Data(saved.utf8), name: SyncSettings.storeName, account: Self.account)
+    let settings = try store.syncSettings(account: Self.account)
+    #expect(settings.limitsRelays == isLimited)
+    #expect(settings.syncConfig.budget.relays(mobileData: true) == onMobileData)
+    #expect(settings.syncConfig.budget.socketCap == 72)
+    try store.save(settings, account: Self.account)
+    #expect(try store.syncSettings(account: Self.account) == settings)
   }
 
   @Test func settingsArePersistedPerAccount() throws {
@@ -275,7 +294,7 @@ struct SyncSettingsTests {
     let store = try GRDBStore()
     try store.saveAccountSettings(Data(#"{"outboxBudget":10}"#.utf8), name: "sync", account: Self.account)
     var expected = SyncSettings()
-    expected.outboxBudget = 10
+    (expected.limitsRelays, expected.outboxBudget) = (true, 10)
     #expect(try store.syncSettings(account: Self.account) == expected)
   }
 }

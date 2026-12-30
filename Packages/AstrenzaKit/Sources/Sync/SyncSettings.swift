@@ -15,16 +15,18 @@ public struct SyncSettings: Hashable, Sendable, Codable {
     case ownRelays
   }
 
-  /// Outbox relays plus the account's own read relays (20 and 8 confirmed by the S1 measurement, decision 0002).
-  public var outboxBudget = 20
-  /// The relay budget in mobile data mode (R7).
-  public var mobileDataBudget = 8
+  /// The user limits how many relays are read, to `outboxBudget`, and to `mobileDataBudget` in mobile data mode. Without
+  /// that as many are read as it takes for everybody to have two (`OutboxBudget`).
+  public var limitsRelays = false
+  /// The limit: outbox relays plus the account's own read relays.
+  public var outboxBudget = Self.usualLimit.relays
+  public var mobileDataBudget = Self.usualLimit.mobileData
   /// Relays each author is read from, where possible.
   public var redundancy = 2
   /// Relays a resume burst pages at once.
   public var resumeBudget = 4
-  /// Sockets the pool may hold in all (plan 5.2), the discovery plan's included.
-  public var socketCap = 24
+  /// Sockets the pool may hold in all (plan 5.2), the discovery plan's included. Not saved.
+  public var socketCap = OutboxBudget().socketCap
   /// Ranges a relay's resume may page at once.
   public var resumeGroups = 4
   /// Time limits of a resume range and of a gap fill range, in seconds.
@@ -78,6 +80,9 @@ public struct SyncSettings: Hashable, Sendable, Codable {
   /// The group name in the store.
   public static let storeName = "sync"
 
+  /// What the limit starts with, and what counts without one in Low Data Mode and with "My relays only".
+  static let usualLimit = (relays: OutboxBudget().relays, mobileData: OutboxBudget().mobileData)
+
   /// Relays the bootstrap list may hold.
   public static let maximumBootstrapRelays = 16
 
@@ -85,7 +90,7 @@ public struct SyncSettings: Hashable, Sendable, Codable {
 
   public enum Problem: Hashable, Sendable, CustomStringConvertible {
     case notPositive(String)
-    /// The mobile data budget is larger than the normal one, or a budget is larger than the socket cap.
+    /// The mobile data budget is larger than the normal one.
     case budgetsOutOfOrder
     case noBootstrapRelays
     case tooManyBootstrapRelays
@@ -101,7 +106,7 @@ public struct SyncSettings: Hashable, Sendable, Codable {
     public var description: String {
       switch self {
       case .notPositive(let name): "\(name) must be at least 1"
-      case .budgetsOutOfOrder: "the mobile data budget must not exceed the relay budget, nor either the socket cap"
+      case .budgetsOutOfOrder: "the mobile data budget must not exceed the relay budget"
       case .noBootstrapRelays: "at least one bootstrap relay is needed"
       case .tooManyBootstrapRelays: "at most \(SyncSettings.maximumBootstrapRelays) bootstrap relays"
       case .unusableRelay(let text): "not a usable relay: \(RelayURL.displayForm(of: text))"
@@ -121,7 +126,7 @@ public struct SyncSettings: Hashable, Sendable, Codable {
       ("resume time limit", resumeTimeLimitSeconds), ("gap time limit", gapTimeLimitSeconds),
     ]
     problems += counts.filter { $0.1 < 1 }.map { .notPositive($0.0) }
-    if mobileDataBudget > outboxBudget || outboxBudget > socketCap { problems.append(.budgetsOutOfOrder) }
+    if mobileDataBudget > outboxBudget { problems.append(.budgetsOutOfOrder) }
     problems += bootstrapProblems
     if let searchRelay, RouteDiscovery.usableRelay(searchRelay) == nil { problems.append(.unusableRelay(searchRelay)) }
     return problems
@@ -178,8 +183,9 @@ public struct SyncSettings: Hashable, Sendable, Codable {
   /// The sync machine's configuration under these settings.
   public var syncConfig: SyncConfig {
     var config = SyncConfig()
-    config.budget.relays = outboxBudget
-    config.budget.mobileData = mobileDataBudget
+    if limitsRelays {
+      (config.budget.relays, config.budget.mobileData, config.budget.isLimited) = (outboxBudget, mobileDataBudget, true)
+    }
     config.budget.redundancy = redundancy
     config.budget.resume = resumeBudget
     config.budget.socketCap = socketCap
@@ -194,7 +200,7 @@ public struct SyncSettings: Hashable, Sendable, Codable {
   // MARK: - Coding
 
   private enum Key: String, CodingKey {
-    case outboxBudget, mobileDataBudget, redundancy, resumeBudget, socketCap, resumeGroups, resumeTimeLimitSeconds
+    case limitsRelays, outboxBudget, mobileDataBudget, redundancy, resumeBudget, resumeGroups, resumeTimeLimitSeconds
     case gapTimeLimitSeconds, mobileData, mobileDataMode, mode, bootstrapRelays, searchRelay, spamFolding
   }
 
@@ -207,9 +213,12 @@ public struct SyncSettings: Hashable, Sendable, Codable {
     }
     try read(.outboxBudget, into: &outboxBudget)
     try read(.mobileDataBudget, into: &mobileDataBudget)
+    // Settings from before the switch always hold both numbers: the usual ones say that nobody touched them.
+    limitsRelays =
+      try container.decodeIfPresent(Bool.self, forKey: .limitsRelays)
+      ?? ((outboxBudget, mobileDataBudget) != Self.usualLimit)
     try read(.redundancy, into: &redundancy)
     try read(.resumeBudget, into: &resumeBudget)
-    try read(.socketCap, into: &socketCap)
     try read(.resumeGroups, into: &resumeGroups)
     try read(.resumeTimeLimitSeconds, into: &resumeTimeLimitSeconds)
     try read(.gapTimeLimitSeconds, into: &gapTimeLimitSeconds)
@@ -252,11 +261,11 @@ public struct SyncSettings: Hashable, Sendable, Codable {
 
   public func encode(to encoder: any Encoder) throws {
     var container = encoder.container(keyedBy: Key.self)
+    try container.encode(limitsRelays, forKey: .limitsRelays)
     try container.encode(outboxBudget, forKey: .outboxBudget)
     try container.encode(mobileDataBudget, forKey: .mobileDataBudget)
     try container.encode(redundancy, forKey: .redundancy)
     try container.encode(resumeBudget, forKey: .resumeBudget)
-    try container.encode(socketCap, forKey: .socketCap)
     try container.encode(resumeGroups, forKey: .resumeGroups)
     try container.encode(resumeTimeLimitSeconds, forKey: .resumeTimeLimitSeconds)
     try container.encode(gapTimeLimitSeconds, forKey: .gapTimeLimitSeconds)

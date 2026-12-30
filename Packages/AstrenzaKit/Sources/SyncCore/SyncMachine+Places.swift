@@ -3,10 +3,68 @@ import RelayCore
 
 // The few places of a return (`Budget.resume`): a relay has one while its newest pages load.
 extension SyncMachine {
+  /// The relays of the plan in the order in which they are asked.
+  var resumeOrder: [RelayURL] { OutboxPlanner.burstOrder(plan, own: Set(ownReadRelays)) }
+
   /// Queues relays for a resume and starts as many as the resume budget allows.
   mutating func queueResume(_ relays: [RelayURL], _ output: inout [SyncCommand]) {
-    for relay in relays where !resumeQueue.contains(relay) { resumeQueue.append(relay) }
+    for relay in relays where !resumeQueue.contains(relay) {
+      if comesLate(relay) {
+        if reach.late.isEmpty {
+          output.append(.scheduleTimer(.steady, at: reach.heldSince + config.steadyAfter))
+        }
+        if !reach.late.contains(relay) { reach.late.append(relay) }
+      } else {
+        reach.late.removeAll { $0 == relay }
+        resumeQueue.append(relay)
+      }
+    }
     pumpResume(&output)
+  }
+
+  // MARK: - Relays for a few people
+
+  /// There is a network for a while already, and the app is in front.
+  var isSteady: Bool { now >= reach.heldSince + config.steadyAfter }
+
+  /// Not one of the account's own, and not where everybody follows few people: each relay is read for one or two then.
+  private func comesLate(_ relay: RelayURL) -> Bool {
+    !isSteady && plan.relays.count > config.readAtOnce && !isConnected(relay) && !ownReadRelays.contains(relay)
+      && (relays[relay]?.authors.count ?? 0) <= config.fewPeople
+  }
+
+  mutating func networkIsSteady(_ output: inout [SyncCommand]) {
+    let waiting = reach.late
+    reach.late = []
+    queueResume(waiting, &output)
+  }
+
+  mutating func dropLate(_ output: inout [SyncCommand]) {
+    guard !reach.late.isEmpty else { return }
+    reach.late = []
+    output.append(.cancelTimer(.steady))
+  }
+
+  /// The gaps of the home timeline to show. What a relay that waits for a steady network has to send is not missing
+  /// yet: a row would come at every return and leave again some seconds later.
+  public func shownGaps(unixNow: Int64) -> GapReport {
+    var report = homeGaps(unixNow: unixNow)
+    for author in Set(reach.late.flatMap { relays[$0]?.authors ?? [] }) {
+      guard var missing = report.missing[author] else { continue }
+      missing.removeAll { $0.upperBound >= unixNow }
+      report.missing[author] = missing.isEmpty ? nil : missing
+    }
+    return report
+  }
+
+  // MARK: - Another machine beside this one
+
+  /// The relays Home reads changed: the timeline in its place gives up what is above the number for both.
+  mutating func othersRead(_ relays: Set<RelayURL>, _ output: inout [SyncCommand]) {
+    guard relays != reservedSockets else { return }
+    reservedSockets = relays
+    guard account != nil, relays.union(plan.relays).count > config.budget.socketCap else { return }
+    apply(replan(), &output)
   }
 
   /// Starts queued resumes while places are free. The connected ones go first, and wait only for one another: on a slow

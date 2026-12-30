@@ -43,7 +43,7 @@ final class SettingsModel {
     draft = session.settings
   }
 
-  /// The defaults the screen shows beside the budgets (S1, R7).
+  /// The defaults the screen names (S1, R7).
   static let defaults = SyncSettings()
 
   /// What keeps the draft from being saved, as the settings word it.
@@ -113,14 +113,14 @@ final class SettingsModel {
         Relay diagnostics, under Advanced, lists them.
         """)
   }
-  /// The relay budget the stepper offers: from the mobile data budget up to the socket cap, which the screen does not
-  /// edit. The save's rule stays the authority; the bounds only keep the stepper from offering a value it refuses.
+  /// The relay budget the stepper offers: from the mobile data budget up to what is read at most without a limit. The
+  /// save's rule stays the authority; the bounds only keep the stepper from offering a value it refuses.
   var outboxBudgetRange: ClosedRange<Int> {
-    let upper = max(1, draft.socketCap)
+    let upper = OutboxBudget().most
     return min(max(1, draft.mobileDataBudget), upper)...upper
   }
-  /// The mobile data budget the stepper offers: up to the relay budget (and the socket cap).
-  var mobileDataBudgetRange: ClosedRange<Int> { 1...max(1, min(draft.outboxBudget, draft.socketCap)) }
+  /// The mobile data budget the stepper offers: up to the relay budget.
+  var mobileDataBudgetRange: ClosedRange<Int> { 1...min(max(1, draft.outboxBudget), OutboxBudget().most) }
   /// At least one bootstrap relay stays: the last one cannot be removed.
   var canRemoveRelays: Bool { draft.bootstrapRelays.count > 1 }
 

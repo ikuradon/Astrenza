@@ -115,7 +115,7 @@ public actor Sync {
   var slotsWanted: Set<RelayURL> = []
   /// Sessions a swap left with another role than the plan gives them, to open again once no discovery fetch runs there.
   var pendingReroles: Set<RelayURL> = []
-  /// How many relays are read now: as many as on mobile data, or as on any other network.
+  /// The network as the number of relays follows it.
   var budget = NetworkBudget()
   /// Sessions this shell opened, by relay, with their role.
   var sessions: [RelayURL: RelayRole] = [:]
@@ -211,7 +211,7 @@ public actor Sync {
     adjustConfig(&syncConfig)
     machine = SyncMachine(config: syncConfig)
     var configuration = RelayPoolConfiguration(seed: seed)
-    configuration.sessionLimits = Self.sessionLimits(settings)
+    configuration.sessionLimits = Self.sessionLimits(settings, isMobile: settings.mobileData)
     configuration.connections = Self.indexConnections(settings, like: configuration.connection)
     let output = PoolOutputForwarder()
     let readGate = ReadGate(ReadRule(mode: syncConfig.mode, account: account))

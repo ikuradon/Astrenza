@@ -352,6 +352,7 @@ enum SyncWorld {
     adjust: (inout SyncSettings) -> Void = { _ in }
   ) throws -> SyncTestBed {
     var settings = Fix.settings
+    settings.limitsRelays = true
     settings.outboxBudget = budget
     settings.mobileDataBudget = budget
     adjust(&settings)

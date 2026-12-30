@@ -120,17 +120,68 @@ struct OutboxPlannerTests {
     #expect(Set(empty.unrouted.values) == [.noRoute] && empty.unrouted.count == 3)
   }
 
-  @Test func mobileDataModeLowersTheBudget() {
-    let table = Dictionary(uniqueKeysWithValues: (0..<30).map { ($0, [$0]) })
-    let request = OutboxRequest(
-      follows: Array(Self.authors[0..<30]), routes: Self.routes(table), budget: OutboxBudget(), mobileData: true)
-    #expect(request.budget == 8)
-    #expect(OutboxPlanner.plan(request).relays.count == 8)
-    #expect(
-      OutboxPlanner.plan(
-        OutboxRequest(
-          follows: Array(Self.authors[0..<30]), routes: Self.routes(table), budget: OutboxBudget())
-      ).relays.count == 20)
+  // MARK: - How many relays
+
+  /// `people` people with two relays of their own each.
+  static func apart(_ people: Int) -> [PublicKey: AuthorRoute] {
+    let table = (0..<people).map { ($0, [2 * $0, 2 * $0 + 1]) }
+    let keys = (0..<people).map { TestSigner(label: "planner-apart-\($0)").publicKey }
+    return Dictionary(
+      uniqueKeysWithValues: table.map { index, relays in
+        (keys[index], AuthorRoute(author: keys[index], relays: relays.map(relay), source: .relayList))
+      })
+  }
+
+  /// On any network: until everybody has two, and no relay more, though people name others.
+  @Test(arguments: [false, true])
+  func everybodyIsReadFromTwoRelays(mobileData: Bool) {
+    let routes = Self.apart(25).mapValues { route in
+      AuthorRoute(
+        author: route.author, relays: route.relays + [Self.relay(100), Self.relay(101)], source: route.source)
+    }
+    let shared = OutboxPlanner.plan(
+      OutboxRequest(follows: Array(routes.keys), routes: routes, budget: OutboxBudget(), mobileData: mobileData))
+    #expect(shared.relays == [Self.relay(100), Self.relay(101)], "two everybody names are enough")
+    let own = Self.apart(25)
+    let plan = OutboxPlanner.plan(
+      OutboxRequest(follows: Array(own.keys), routes: own, budget: OutboxBudget(), mobileData: mobileData))
+    #expect(plan.relays.count == 50 && plan.relaysByAuthor.values.allSatisfy { $0.count == 2 })
+  }
+
+  @Test func theChoiceEndsAtSixtyRelays() {
+    let routes = Self.apart(40)
+    let plan = OutboxPlanner.plan(OutboxRequest(follows: Array(routes.keys), routes: routes, budget: OutboxBudget()))
+    #expect(plan.relays.count == 60 && plan.unrouted.isEmpty, "everybody has one first")
+  }
+
+  /// The user's limit, "My relays only" and Low Data Mode; the network says which of the two numbers counts.
+  @Test func fewerRelaysAreReadWhereTheUserWantsIt() {
+    var limited = OutboxBudget()
+    (limited.isLimited, limited.relays, limited.mobileData) = (true, 12, 4)
+    let usual = OutboxBudget()
+    #expect(limited.relays(mobileData: false) == 12 && limited.relays(mobileData: true) == 4)
+    #expect(usual.relays(mobileData: false) == 60 && usual.relays(mobileData: true) == 60)
+    #expect(usual.relays(mobileData: false, mode: .ownRelays) == 20)
+    #expect(usual.relays(mobileData: true, mode: .ownRelays) == 8)
+    #expect(usual.relays(mobileData: false, savesData: true) == 20)
+    #expect(usual.relays(mobileData: true, savesData: true) == 8)
+    let routes = Self.apart(40)
+    let request = OutboxRequest(follows: Array(routes.keys), routes: routes, budget: limited, mobileData: true)
+    #expect(OutboxPlanner.plan(request).relays.count == 4)
+  }
+
+  /// A relay that is gone takes nobody's place, and who has no other is read as somebody without a relay list.
+  @Test func aRelayThatIsGoneIsNotChosen() {
+    let table = [0: [0, 1, 2], 1: [0, 1, 2], 2: [0], 3: [5]]
+    var request = OutboxRequest(
+      follows: Array(Self.authors[0..<4]), routes: Self.routes(table), ownReadRelays: [Self.relay(8)], budget: 10)
+    #expect(OutboxPlanner.plan(request).relaysByAuthor[Self.authors[2]] == [Self.relay(0)])
+    (request.gone, request.fallback) = ([Self.relay(0)], [Self.relay(8), Self.relay(9)])
+    let plan = OutboxPlanner.plan(request)
+    #expect(!plan.relays.contains(Self.relay(0)) && plan.unrouted.isEmpty)
+    #expect(Set(plan.relaysByAuthor[Self.authors[0]] ?? []) == [Self.relay(1), Self.relay(2)])
+    #expect(Set(plan.relaysByAuthor[Self.authors[2]] ?? []) == [Self.relay(8), Self.relay(9)])
+    #expect(plan.relaysByAuthor[Self.authors[3]] == [Self.relay(5)])
   }
 
   @Test(arguments: Array(UInt64(1)...20))
@@ -190,14 +241,13 @@ struct OutboxPlannerTests {
     }
   }
 
-  @Test func burstOrderReachesTheMostAuthorsFirst() {
-    let table = [0: [0, 1], 1: [1, 2], 2: [2, 3], 3: [3], 4: [0]]
+  /// The own relay nobody writes to, those of three and two people, and the one chosen first of those of one.
+  @Test func theRelaysOfMostPeopleAreAskedFirstAfterTheOwn() {
+    let table = [0: [0, 1], 1: [0, 1], 2: [0, 2], 3: [3]]
     let plan = OutboxPlanner.plan(
-      OutboxRequest(follows: Array(Self.authors[0..<5]), routes: Self.routes(table), budget: 10))
-    let order = OutboxPlanner.burstOrder(plan, budget: 2)
-    #expect(Set(order) == Set(plan.relays) && order.count == plan.relays.count)
-    let firstWave = Set(order.prefix(2).flatMap { plan.authorsByRelay[$0] ?? [] })
-    #expect(firstWave.count == 4)
+      OutboxRequest(
+        follows: Array(Self.authors[0..<4]), routes: Self.routes(table), ownReadRelays: [Self.relay(9)], budget: 10))
+    #expect(OutboxPlanner.burstOrder(plan, own: [Self.relay(9)]) == [9, 0, 1, 3, 2].map(Self.relay))
   }
 
   static func randomRequest(_ random: inout SeededRandom) -> OutboxRequest {

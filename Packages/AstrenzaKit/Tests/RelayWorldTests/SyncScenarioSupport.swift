@@ -100,7 +100,7 @@ extension World {
     let config = sync?.config ?? SyncConfig()
     var problems: [String] = []
     for plan in plans {
-      if plan.relays.count > config.budget.relays(mobileData: config.mobileData) {
+      if plan.relays.count > config.budget.relays(mobileData: config.mobileData, mode: config.mode) {
         problems.append("plan over budget: \(plan.relays.count)")
       }
       for (author, relays) in plan.relaysByAuthor where relays.count > config.budget.redundancy {

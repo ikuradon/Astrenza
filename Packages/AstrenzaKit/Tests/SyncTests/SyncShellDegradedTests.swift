@@ -24,6 +24,7 @@ struct SyncShellDegradedTests {
   static func bed() throws -> SyncTestBed {
     var settings = Fix.settings
     settings.redundancy = 1
+    settings.limitsRelays = true
     settings.outboxBudget = 3
     settings.mobileDataBudget = 3
     let author = Fix.authors[0]
@@ -148,6 +149,7 @@ struct SyncShellMobileDataTests {
 
   @Test func mobileDataModeLowersTheBudgetOfThePoolAndThePlan() async throws {
     var settings = Fix.settings
+    settings.limitsRelays = true
     settings.mobileDataBudget = 2
     let bed = try SyncWorld.make(settings: settings)
     await bed.discoverAndStart()
@@ -173,6 +175,7 @@ struct SyncShellMobileDataTests {
   /// user chose, and the first network after the start, count at once.
   @Test func howManyRelaysAreReadFollowsTheNetworkAfterAMinute() async throws {
     var settings = Fix.settings
+    settings.limitsRelays = true
     settings.mobileDataBudget = 2
     let bed = try SyncWorld.make(settings: settings)
     let wifi = NetworkPathStatus(available: true, interfaces: ["wifi"])

@@ -44,7 +44,7 @@ extension Sync {
 extension SyncState {
   /// What the timeline of `machine` shows of it.
   mutating func follow(_ machine: SyncMachine, unixNow: Int64) {
-    let report = machine.homeGaps(unixNow: unixNow)
+    let report = machine.shownGaps(unixNow: unixNow)
     gaps = report.rows
     reachedGaps = machine.reachedRows(of: report)
     authorsWithGaps = report.missing.count

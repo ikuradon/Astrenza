@@ -31,6 +31,11 @@ public struct SyncConfig: Hashable, Sendable {
   public var resumeTimeLimit = Interval.seconds(30)
   /// How long a relay that is not open keeps its place among those that resume (`budget.resume`).
   public var resumeOpenLimit = Interval.seconds(3)
+  /// A relay read for no more people than `fewPeople` connects only once there was a network for this long, when the plan
+  /// has more relays than `readAtOnce`: a look at the app between two stations then opens the big ones and not sixty.
+  public var steadyAfter = Interval.seconds(10)
+  public var fewPeople = 2
+  public var readAtOnce = 20
   /// How long a gap fill may page per relay: one limit for every piece it pages there.
   public var gapTimeLimit = Interval.seconds(120)
   /// How long a slice of the home timeline's end may page per relay: the reader waits at the end of the list for it,
@@ -59,6 +64,8 @@ public struct SyncConfig: Hashable, Sendable {
   /// after an absence": 1,000); 0 turns it off.
   public var backfillPosts = 1000
   public var mobileData = false
+  /// Low Data Mode is on at the start (`SyncInput.mobileData`).
+  public var savesData = false
   public var mode = ReadMode.outbox
   /// Every author has one relay that nobody else writes to and no other stands in for (`FilterMask`): an author's gaps
   /// are what that relay has to send, and one that was not reached makes none (`OwnRelayGaps`).
@@ -70,6 +77,8 @@ public struct SyncConfig: Hashable, Sendable {
   public var longestSearchAgain = Interval.hours(1)
   /// The account's own posts are read beside those of its follows; not for a list, which may leave its owner out.
   public var readsAccount = true
+  /// Relays that are gone are tried once a day (`SyncMachine.knock`): by one of the shell's machines.
+  public var knocks = true
   /// What the machine's request ids start with: two machines on the same sessions never use one id.
   public var requestPrefix = "sync"
 
@@ -85,6 +94,9 @@ public struct SyncSetup: Hashable, Sendable {
   public var ownReadRelays: [RelayURL]
   public var coverage: CoverageSnapshot
   public var reservedSockets: Set<RelayURL>
+  /// Relays that did not open lately, and where somebody is read of whom only such relays are known.
+  public var gone = GoneRelays()
+  public var fallback: [RelayURL] = []
   /// Relays another machine of the shell found not to serve this account, with the reason.
   public var cannotServe: [RelayURL: String] = [:]
   /// A timeline of its own beside Home: the oldest second its list shows at first. What is missing above it is a gap
@@ -150,8 +162,11 @@ public enum SyncInput: Hashable, Sendable {
   /// A timer the machine scheduled fired.
   case timer(SyncTimer)
   /// Mobile data mode turned on or off (R7: the network path became constrained or expensive, or the user's setting):
-  /// the plan follows the mobile data budget, or the normal one again.
-  case mobileData(Bool)
+  /// the plan follows, where fewer relays are read then (`OutboxBudget.relays(mobileData:savesData:mode:)`). `savesData`:
+  /// Low Data Mode is on.
+  case mobileData(Bool, savesData: Bool = false)
+  /// The relays another machine of the shell reads now (`SyncSetup.reservedSockets`).
+  case othersRead(Set<RelayURL>)
   /// A newer discovery result changed the follows, the routes or the own read relays while the home sync runs: one
   /// replan moves the sync to them (relays it drops stop, relays it adds or whose authors changed resume).
   case routesChanged(SyncRoutes)
@@ -194,6 +209,8 @@ public enum SyncTimer: Hashable, Sendable {
   case query(Int)
   /// A look at a relay that ended the stream of a search (`SyncMachine+Search`).
   case search(RelayURL)
+  /// There was a network for a while (`SyncConfig.steadyAfter`).
+  case steady
 }
 
 public enum SyncCommand: Hashable, Sendable {
@@ -265,6 +282,8 @@ public enum SyncReport: Hashable, Sendable {
   case routeCannotServe(RelayURL, reason: String)
   /// A stored coverage shape the store could not decode (reported by retention).
   case undecodableCoverageShape(String)
+  /// The relays that do not open changed: the shell keeps them for the next start.
+  case gone(GoneRelays)
   /// A relay answered a page of a query, with all that sent their last one so far; before the query's end.
   case queryAnswered(QueryID, RelayAnswers)
   /// A query ended (status only: what it brought reached the store).

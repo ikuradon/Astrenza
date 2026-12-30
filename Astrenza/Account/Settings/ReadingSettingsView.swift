@@ -2,8 +2,8 @@ import RelayCore
 import SwiftUI
 import Sync
 
-/// "Reading and data": how the account syncs (the read mode, the two budgets, mobile data mode and the bootstrap
-/// relays, checked as they are edited, `SettingsModel`). Nothing counts before Save, since the session may restart for it.
+/// "Reading and data": how the account syncs (the read mode, a limit of the relays, mobile data mode and the
+/// bootstrap relays, checked as they are edited, `SettingsModel`). Nothing counts before Save, since the session may restart for it.
 /// Going back loses nothing: the row that leads here then says that something is not saved.
 struct ReadingSettingsView: View {
   @Bindable var model: SettingsModel
@@ -53,23 +53,43 @@ struct ReadingSettingsView: View {
 
   private var budgetSection: some View {
     Section {
-      Stepper(value: $model.draft.outboxBudget, in: model.outboxBudgetRange) {
-        LabeledContent("Relay budget", value: "\(model.draft.outboxBudget)")
+      Toggle("Limit relays", isOn: $model.draft.limitsRelays.animation())
+        .accessibilityIdentifier("settings.limitsRelays")
+      if model.draft.limitsRelays {
+        Stepper(value: $model.draft.outboxBudget, in: model.outboxBudgetRange) {
+          LabeledContent("Relay budget", value: "\(model.draft.outboxBudget)")
+        }
+        .accessibilityIdentifier("settings.outboxBudget")
+        Stepper(value: $model.draft.mobileDataBudget, in: model.mobileDataBudgetRange) {
+          LabeledContent("Mobile data budget", value: "\(model.draft.mobileDataBudget)")
+        }
+        .accessibilityIdentifier("settings.mobileDataBudget")
       }
-      .accessibilityIdentifier("settings.outboxBudget")
-      Stepper(value: $model.draft.mobileDataBudget, in: model.mobileDataBudgetRange) {
-        LabeledContent("Mobile data budget", value: "\(model.draft.mobileDataBudget)")
-      }
-      .accessibilityIdentifier("settings.mobileDataBudget")
     } header: {
       Text("Relays read")
     } footer: {
+      budgetFooter
+    }
+  }
+
+  @ViewBuilder private var budgetFooter: some View {
+    switch (model.draft.mode, model.draft.limitsRelays) {
+    case (.outbox, false):
+      Text("Reads as many relays as it takes to find everybody you follow on two of theirs, on mobile data too.")
+    case (.outbox, true):
       Text(
         """
-        The most relays the home timeline reads from: your follows' relays and your own read relays. Defaults: \
-        \(SettingsModel.defaults.outboxBudget), and \(SettingsModel.defaults.mobileDataBudget) in mobile data mode. \
-        The mobile data budget cannot exceed the relay budget.
+        The most relays the home timeline reads from: your follows' relays and your own read relays. With a limit, \
+        some people are read from one relay only, or from none, and posts of theirs can be missing.
         """)
+    case (.ownRelays, false):
+      Text(
+        """
+        Asks up to \(SettingsModel.defaults.outboxBudget) of your read relays, and up to \
+        \(SettingsModel.defaults.mobileDataBudget) in mobile data mode.
+        """)
+    case (.ownRelays, true):
+      Text("The most of your read relays the home timeline asks. What only the others have is missing.")
     }
   }
 
@@ -82,20 +102,54 @@ struct ReadingSettingsView: View {
       }
       .accessibilityIdentifier("settings.mobileDataMode")
     } footer: {
-      let normal = model.draft.outboxBudget
-      let mobile = model.draft.mobileDataBudget
-      switch model.draft.mobileDataMode {
-      case .automatic:
-        Text(
-          """
-          Reads from at most \(mobile) relays on cellular, a hotspot or in Low Data Mode, and up to \(normal) \
-          elsewhere.
-          """)
-      case .on:
-        Text("Always reads from at most \(mobile) relays, on every network.")
-      case .off:
-        Text("Reads from up to \(normal) relays on every network, cellular included.")
+      if model.draft.limitsRelays || model.draft.mode == .ownRelays {
+        limitedMobileData
+      } else {
+        mobileData
       }
+    }
+  }
+
+  /// Without a limit mobile data mode changes no number of relays; only Low Data Mode does.
+  @ViewBuilder private var mobileData: some View {
+    switch model.draft.mobileDataMode {
+    case .automatic:
+      Text(
+        """
+        On cellular, a hotspot or in Low Data Mode, the app loads less by itself, such as pictures and posts you \
+        missed. It reads as many relays as on Wi-Fi, but at most \(SettingsModel.defaults.mobileDataBudget) in Low \
+        Data Mode.
+        """)
+    case .on:
+      Text(
+        """
+        Loads less by itself on every network, such as pictures and posts you missed. It reads as many relays as \
+        without it, but at most \(SettingsModel.defaults.mobileDataBudget) in Low Data Mode.
+        """)
+    case .off:
+      Text(
+        """
+        Loads the same on every network, cellular included. Only in Low Data Mode it reads from at most \
+        \(SettingsModel.defaults.outboxBudget) relays.
+        """)
+    }
+  }
+
+  @ViewBuilder private var limitedMobileData: some View {
+    let limits = model.draft.limitsRelays ? model.draft : SettingsModel.defaults
+    let normal = limits.outboxBudget
+    let mobile = limits.mobileDataBudget
+    switch model.draft.mobileDataMode {
+    case .automatic:
+      Text(
+        """
+        Reads from at most \(mobile) relays on cellular, a hotspot or in Low Data Mode, and up to \(normal) \
+        elsewhere.
+        """)
+    case .on:
+      Text("Always reads from at most \(mobile) relays, on every network.")
+    case .off:
+      Text("Reads from up to \(normal) relays on every network, cellular included.")
     }
   }
 

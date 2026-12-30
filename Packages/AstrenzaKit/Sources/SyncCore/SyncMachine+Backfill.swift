@@ -98,7 +98,9 @@ extension SyncMachine {
       return
     default: break
     }
-    guard backfillMayPage, retention == .idle, !isResuming, !isFillingGap, !isLoadingOlder else { return }
+    guard backfillMayPage, retention == .idle, !isResuming, reach.late.isEmpty, !isFillingGap, !isLoadingOlder else {
+      return
+    }
     startBackfill(&output)
   }
 

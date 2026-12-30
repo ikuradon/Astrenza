@@ -11,6 +11,7 @@ extension SyncMachine {
     follows = new.follows
     ownReadRelays = new.ownReadRelays
     routes = routesRead(new.routes)
+    forgetUnnamedGone()
     for (relay, authors) in new.coverage.ranges.sorted(by: { $0.key < $1.key }) {
       let stored = !storedRelays.contains(relay)
       for (author, ranges) in authors {

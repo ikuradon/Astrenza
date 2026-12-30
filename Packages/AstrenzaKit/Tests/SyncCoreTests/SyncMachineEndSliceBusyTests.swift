@@ -283,6 +283,7 @@ extension SyncMachineEndSliceBusyTests {
   /// data mode, the position stays, and B keeps what its answered page proved.
   @Test func mobileDataStopsTheSliceBeforeTheReplan() throws {
     var config = Fix.config
+    config.budget.isLimited = true
     config.budget.mobileData = 1
     let slice = (EndWorld.lowest - 3600)...EndWorld.lowest
     var world = EndWorld(

@@ -22,7 +22,7 @@ extension SyncMachine {
       output.append(.report(.paused(.background)))
       return
     }
-    let planned = OutboxPlanner.burstOrder(plan, budget: config.budget.resume)
+    let planned = resumeOrder
     // The connected ones first: those that do not answer would keep the few places from them.
     let order = planned.filter { statuses[$0]?.link == .open } + planned.filter { statuses[$0]?.link != .open }
     let resuming = Set(ranges.values.filter { $0.purpose == .resume }.map(\.relay))

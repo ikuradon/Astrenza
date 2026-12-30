@@ -16,6 +16,7 @@ struct SyncDegradedScenarioTests {
 
   static var config: SyncConfig {
     var config = SyncPool.config
+    config.budget.isLimited = true
     config.budget.relays = 3
     config.budget.redundancy = 1
     return config

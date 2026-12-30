@@ -10,11 +10,11 @@ import RelayCore
 extension SyncMachine {
   // MARK: - Stops
 
-  /// Mobile data mode turned on or off: one replan under the other budget, after the stop of the slices it makes
-  /// costly, so a slice the replan would leave fewer relays is stopped, not answered by the parts left.
-  mutating func mobileDataChanged(_ on: Bool, _ output: inout [SyncCommand]) {
-    guard on != mobileData else { return }
-    mobileData = on
+  /// Mobile data mode or Low Data Mode turned on or off: one replan under the other budget, after the stop of the slices
+  /// it makes costly, so a slice the replan would leave fewer relays is stopped, not answered by the parts left.
+  mutating func mobileDataChanged(_ on: Bool, savesData: Bool, _ output: inout [SyncCommand]) {
+    guard on != mobileData || savesData != reach.savesData else { return }
+    (mobileData, reach.savesData) = (on, savesData)
     stopSlicesThatMayNotGoOn(&output)
     if account != nil { apply(replan(), &output) }
   }

@@ -2,13 +2,15 @@ import AstrenzaCore
 import RelayPool
 import SyncCore
 
-/// How many relays the sync reads, which follows the network more slowly than everything else: a train that stops for
-/// thirty seconds in a station with Wi-Fi would have the app connect to a dozen relays more and leave them again.
+/// How many relays the sync reads, which follows the network more slowly than everything else: where fewer are read on
+/// mobile data, a train that stops for thirty seconds in a station with Wi-Fi would have the app connect to a dozen
+/// relays more and leave them again.
 struct NetworkBudget {
   static let settling: Interval = .seconds(60)
 
-  /// The small one of mobile data mode counts.
+  /// Mobile data mode counts, and Low Data Mode (`OutboxBudget.relays(mobileData:savesData:mode:)`).
   var isMobile = false
+  var savesData = false
   /// An available path was told of: from then on another one is a change, and not the start.
   var knowsPath = false
 }
@@ -31,19 +33,32 @@ extension Sync {
       (state.mobileData, state.picturesWait) = (on, picturesWait)
       publish()
     }
-    guard on != budget.isMobile else { return timers.cancel(.budget) }
+    guard !budgetIsSettled else { return timers.cancel(.budget) }
     guard settles, budget.knowsPath, foreground else { return await settleBudget() }
     if isNew { timers.schedule(.budget, at: now + NetworkBudget.settling) }
   }
 
-  /// The pool's relay budget and the plan follow the mobile data budget, or the normal one again. The pool's limit
-  /// changes first: a lower one refuses no session the new plan keeps, since a new plan closes the relays it drops
-  /// before it opens others.
+  /// The path says whether Low Data Mode is on, after the app decided on mobile data mode: at the start the relays follow
+  /// at once here too.
+  func noteLowData(_ isOn: Bool) async {
+    let isFirst = !budget.knowsPath
+    (budget.knowsPath, indexes.pathIsConstrained) = (true, isOn)
+    guard !budgetIsSettled else { return timers.cancel(.budget) }
+    guard !isFirst else { return await settleBudget() }
+    if budget.savesData != isOn { timers.schedule(.budget, at: now + NetworkBudget.settling) }
+  }
+
+  private var budgetIsSettled: Bool {
+    budget.isMobile == state.mobileData && budget.savesData == indexes.pathIsConstrained
+  }
+
+  /// The pool's relay budget and the plan follow the network. The pool's limit changes first: a lower one refuses no
+  /// session the new plan keeps, since a new plan closes the relays it drops before it opens others.
   func settleBudget() async {
     timers.cancel(.budget)
-    guard !stopped, budget.isMobile != state.mobileData else { return }
-    budget.isMobile = state.mobileData
+    guard !stopped, !budgetIsSettled else { return }
+    (budget.isMobile, budget.savesData) = (state.mobileData, indexes.pathIsConstrained)
     await pool.setSessionLimits(sessionLimits)
-    await enqueue(.sync(.mobileData(budget.isMobile)))
+    await enqueue(.sync(.mobileData(budget.isMobile, savesData: budget.savesData)))
   }
 }

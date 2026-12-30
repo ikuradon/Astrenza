@@ -36,6 +36,26 @@ extension SyncMachine {
     case .opening(let relay): gaveUpWaiting(for: relay, &output)
     case .query(let id): queryTimeLimit(id, &output)
     case .search(let relay): lookAtSearch(relay, &output)
+    case .steady: networkIsSteady(&output)
     }
+  }
+
+  // MARK: - Relays that cannot serve the account
+
+  mutating func routeCannotServe(_ relay: RelayURL, reason: String, _ output: inout [SyncCommand]) {
+    guard cannotServe[relay] == nil else { return }
+    cannotServe[relay] = reason
+    output.append(.report(.routeCannotServe(relay, reason: reason)))
+    stopRelay(relay, .cannotServe, &output)
+    // After the stream is given up: a query range ending first would send the stream that waited for it.
+    stopQueryRanges(.cannotServe, on: relay, &output)
+    // Before the start there is no plan to change: a plan published then would read as one with no relay.
+    if account != nil { apply(replan(), &output) }
+  }
+
+  /// The relay can serve the account again: replanned with it, so its authors are read there (and are gaps until then).
+  mutating func routeUsable(_ relay: RelayURL, _ output: inout [SyncCommand]) {
+    guard cannotServe.removeValue(forKey: relay) != nil, account != nil else { return }
+    apply(replan(), &output)
   }
 }

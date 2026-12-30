@@ -551,7 +551,18 @@ behind "N more pinned" follows the profile and has no pull of its own.
 
 ### Relays and data
 
-- Reads each person's posts from the relays they write to (outbox), 20 relays at most, 8 on mobile data.
+- **Everybody one follows is read from two of the relays they write to** (outbox), where they name two. The app reads as
+  many relays as that takes, the ones that bring the most people first, on mobile data too: more connections cost little
+  there, and the posts are the same. Whoever wants fewer sets a limit ("Limit relays" in "Reading and data", off; it
+  starts at 20, and 8 on mobile data). It costs people: some are then read from one relay only, or from none. "My relays
+  only" and Low Data Mode keep to 20, and to 8 on mobile data.
+- **A relay that is gone makes room for one that is there.** One that could not be reached for a day, while others could,
+  is chosen no more. The app tries it once a day, and one that answers is read as before. Somebody whose relays are all
+  gone is read from the bootstrap relays until one of theirs is back.
+- **Chosen here:** the relays of the account itself connect first, then those that bring the most people. Those that
+  bring one or two people wait until the network held for 10 seconds, so a look at the app between two stations does not
+  open them all. A pull does not wait for them. 60 relays is the most the app reads for Home and the user's own timelines
+  together; no screen names that number.
 - Somebody without any relay list is read from every bootstrap relay that is asked anyway, not only from two of them,
   since nobody knows where they write.
 - A name and a picture that the relays somebody is read from do not have are looked for on the two index relays, which
@@ -579,8 +590,9 @@ behind "N more pinned" follows the profile and has no pull of its own.
   seconds; then the others are asked, and those that hang when they are there.
 - **On another network the app connects anew at once**, also from one Wi-Fi to another. A connection that does not answer
   within 10 seconds is replaced; one through which anything comes, however slowly, is kept.
-- How many relays are read follows the network after a minute on it, so a stop at a station with Wi-Fi changes nothing.
-  What mobile data means for pictures and for loading ahead holds at once. **Chosen here:** the first network after the
+- What mobile data changes for reading follows the network after a minute on it, so a stop at a station with Wi-Fi
+  changes nothing: how much is loaded ahead, and how many relays are read where a limit counts. What it means for pictures
+  holds at once. **Chosen here:** the first network after the
   start, the one the app comes back to and what the user sets count at once too.
 - When more than half of the relays cannot be reached for five seconds, a line in Home says so. It goes as soon as most
   of them are connected, also when some stay silent.
@@ -1161,11 +1173,12 @@ The first thing after the first release. An account opened with an npub stays re
   then, right above the screen. What only relays that cannot be reached have is marked as in Home, not beside that post.
 - Someone's Home has their own posts too, as Home has the account's. It is asked for by an npub or a NIP-05
   address, and named after the person. This account's own Home cannot be added.
-- It reads 10 relays at most, 4 on mobile data, beside the 20 and 8 of Home, over the same connection where both read
-  one. Relay diagnostics say how many of the people those reach. A relay that allows too few requests beside Home's is
-  left to Home, and whom no other relay reaches counts as not reached.
+- It reads as many relays as it takes for its people to be read from two, within the 60 it shares with Home, over the
+  same connection where both read one. With a limit, and in Low Data Mode, that is 10 at most, 4 on mobile data, beside
+  Home's own. Relay diagnostics say how many of the people those reach. A relay that allows too few requests beside
+  Home's is left to Home, and whom no other relay reaches counts as not reached.
 - With "My relays only", someone's Home is read as the account's own is: everybody on each of the account's read relays,
-  within the same 10 and 4. The person's follow list is asked for there too, and nowhere else.
+  10 of them at most, 4 on mobile data. The person's follow list is asked for there too, and nowhere else.
 - Of somebody who follows more than 1,000 people the last 1,000 of their list are read, the newest follows. "Edit
   timelines" says so. Their list is asked for when the timeline opens and at a pull, but not again within 15 minutes.
 - When no relay has that list, only the person's own posts show, and the last row says that it was not found yet. It is

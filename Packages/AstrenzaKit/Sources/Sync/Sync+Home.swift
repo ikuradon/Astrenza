@@ -32,9 +32,10 @@ extension Sync {
     let relays = Set(result.routes.values.flatMap(\.relays)).union(result.ownReadRelays)
     // A query's session is no reserved socket: the home plan comes first and takes it when it needs it.
     let reserved = Set(sessions.filter { $0.value == .discovery }.keys).subtracting(queryOnlySessions)
-    let setup = SyncSetup(
+    var setup = SyncSetup(
       account: account, follows: result.follows, routes: result.routes, ownReadRelays: result.ownReadRelays,
       coverage: loadCoverage(relays.sorted(), kinds: machine.config.kinds), reservedSockets: reserved)
+    (setup.gone, setup.fallback) = (storedGoneRelays(), BootstrapRelays.fallback(settings.bootstrap))
     await feedSync(.start(setup))
     await startSide()
     await restoreOutbox()
@@ -192,6 +193,7 @@ extension Sync {
     case .paused: break  // `state.paused` follows the machine's path and lifecycle.
     case .routeCannotServe(let relay, let reason): updateRelay(relay) { $0.cannotServe = reason }
     case .undecodableCoverageShape(let shape): note(.undecodableCoverageShape(shape))
+    case .gone(let relays): save(relays)
     }
   }
 

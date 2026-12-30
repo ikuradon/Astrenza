@@ -158,6 +158,7 @@ import SyncCore
       case .paused(let reason): "paused \(reason)"
       case .routeCannotServe(let relay, let reason): "cannot serve \(relay) \(reason)"
       case .queryAnswered, .queryEnded, .queryFound: describeQuery(report)
+      case .gone(let relays): "gone \(relays.relays.sorted()) of \(relays.failures.count) that did not open"
       }
     }
 

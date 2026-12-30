@@ -67,12 +67,10 @@ struct SideNumbers {
 /// smaller than Home's, over the same sessions, store and input queue. It asks for this timeline's posts only;
 /// everything else (queries, lookups, the outbox, AUTH) stays with the home sync.
 struct SideSync {
-  /// The relays it reads, and on mobile data. Those Home reads too cost no socket.
+  /// The relays it reads where Home reads the smaller number (`OutboxBudget.relays(mobileData:savesData:mode:)`), and on
+  /// mobile data. Those Home reads too cost no socket. Else both together have the number of one.
   static let relays = 10
   static let mobileDataRelays = 4
-  /// Sockets on top of the settings' cap while one is shown, so that some stay for profiles, quotes and lookups; none on
-  /// mobile data, where Home leaves enough.
-  static let extraSockets = 6
 
   /// How far back a search begins: a word is rarer than a relay's posts or somebody's follows.
   static let searchWindow = EndSliceRequest.longest
@@ -113,13 +111,16 @@ struct SideSync {
   /// The smaller machine's settings.
   static func config(_ base: SyncConfig, for subject: TimelineSubject) -> SyncConfig {
     var config = base
+    config.knocks = false
     guard let asked = subject.asked else {
       config.budget.relays = min(relays, base.budget.relays)
       config.budget.mobileData = min(mobileDataRelays, base.budget.mobileData)
+      config.budget.socketCap = min(base.budget.socketCap, base.budget.most)
       if case .list = subject { config.readsAccount = false }
       return config
     }
     // As the hashtag's list asks.
+    config.budget.isLimited = true
     config.budget.relays = QueryPlanner.ownRelayLimit
     config.budget.mobileData = QueryPlanner.mobileDataOwnRelayLimit
     config.budget.redundancy = 1

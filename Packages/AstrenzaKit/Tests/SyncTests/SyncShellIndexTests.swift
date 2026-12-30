@@ -33,6 +33,7 @@ struct SyncShellIndexTests {
     var settings = Fix.settings
     settings.bootstrapRelays += BootstrapRelays.indexes.map(\.string)
     settings.mode = mode
+    settings.limitsRelays = true
     (settings.outboxBudget, settings.mobileDataBudget, settings.socketCap) = (min(20, socketCap), 4, socketCap)
     let list = Fix.relayList(Fix.authors[0], write: [Fix.relayA, Fix.relayB])
     let discovery = Fix.accountEvents(follows: [Fix.authors[0]]) + [list]

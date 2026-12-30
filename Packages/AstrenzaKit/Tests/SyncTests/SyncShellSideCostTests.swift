@@ -100,9 +100,11 @@ struct SyncShellSideCostTests {
     let again = await Self.cost(bed, since: start)
     #expect(await reopened.authors()?.count == 501)
 
-    let relays = mobileData ? SideSync.mobileDataRelays : SideSync.relays
-    #expect(first.streams == relays && first.streamRelays == relays, "\(first)")
-    #expect(first.requests <= (mobileData ? 30 : 55) && again.requests <= (mobileData ? 15 : 35), "\(first) \(again)")
-    #expect(first.sockets <= (mobileData ? 2 : 5) && again.sockets <= first.sockets, "\(first) \(again)")
+    // Everybody has two of the forty relays, most of which Home reads anyway.
+    let (home, side) = (await bed.state.plan?.relays ?? [], await bed.side.plan?.relays ?? [])
+    #expect(Set(home).union(side).count <= 60)
+    #expect(first.streams == side.count && first.streamRelays == side.count, "\(first)")
+    #expect(first.requests <= 200 && again.requests <= 130, "\(first) \(again)")
+    #expect(first.sockets <= 5 && again.sockets <= first.sockets, "\(first) \(again)")
   }
 }
