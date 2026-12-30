@@ -28,16 +28,16 @@ import TimelineSources
     private let launchMode: FixtureLaunch
     private let refuses: Bool
     private let asksWhoReads: Bool
-    private let messages: FixtureMessages?
+    let messages: FixtureMessages?
     private var newMessage: Task<Void, Never>?
     private let searches: Bool
     private let readsOwnRelays: Bool
     let storage: FixtureStorage?
     private var follows = FixtureData.follows
     private var swap: Task<Void, Never>?
-    private var state = SyncState()
+    var state = SyncState()
     private var subscribers: [AsyncStream<SyncState>.Continuation] = []
-    private var storedSubscribers: [AsyncStream<[Event]>.Continuation] = []
+    var storedSubscribers: [AsyncStream<[Event]>.Continuation] = []
     private var refreshes = 0
     /// Refresh marks sent: the number of the last one.
     private var marks = 0
@@ -285,7 +285,7 @@ import TimelineSources
 
     func follow(lifecycle source: some ApplicationLifecycleSource) -> Task<Void, Never> { Task {} }
 
-    private func publish() {
+    func publish() {
       for subscriber in subscribers { subscriber.yield(state) }
     }
   }
@@ -367,43 +367,6 @@ import TimelineSources
       state.outbox[event.id] = OutboxItem(
         OutboxEntry(event: event, createdAt: event.createdAt, relays: [relay], isPlanned: true))
       publish()
-    }
-  }
-
-  // Direct messages (`FixtureMessages`): a relay takes each wrap after a second, and the friend answers a while later.
-  extension FixtureSync {
-    func lookUpMessageRelays(of people: [PublicKey]) -> [PublicKey: [RelayURL]] {
-      guard let messages else { return [:] }
-      let relays = Array(FixtureData.relays.prefix(1))
-      return Dictionary(uniqueKeysWithValues: people.map { ($0, messages.takesMessages($0) ? relays : []) })
-    }
-
-    func publish(wrap: Event) throws {
-      guard let messages else { throw PublishError.stopped }
-      guard let verified = VerifiedEvent(verifying: wrap) else { throw PublishError.notVerified }
-      let entry = OutboxEntry(
-        event: wrap, createdAt: wrap.createdAt, relays: [OutboxRelay(relay: FixtureData.relays[0])], isPlanned: true,
-        account: account)
-      _ = try messages.store.insert(verified, outbox: entry, dropping: [])
-      state.outbox[wrap.id] = OutboxItem(entry)
-      publish()
-      for subscriber in storedSubscribers { subscriber.yield([wrap]) }
-      Task { await take(wrap, messages) }
-    }
-
-    private func take(_ wrap: Event, _ messages: FixtureMessages) async {
-      try? await Task.sleep(for: .seconds(1))
-      try? messages.store.removeOutbox(wrap.id)
-      state.outbox[wrap.id] = nil
-      publish()
-      guard MessageRoutes.receiver(of: wrap) == messages.friend.publicKey else { return }
-      await friendWrites("A synthetic answer.", after: .seconds(8))
-    }
-
-    private func friendWrites(_ text: String, after pause: Duration) async {
-      try? await Task.sleep(for: pause)
-      guard !Task.isCancelled, let new = try? messages?.fromFriend(text) else { return }
-      for subscriber in storedSubscribers { subscriber.yield(new) }
     }
   }
 #endif
