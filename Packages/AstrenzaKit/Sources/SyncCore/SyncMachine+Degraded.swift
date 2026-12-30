@@ -74,7 +74,8 @@ extension SyncMachine {
   /// are failing. Relays the plan no longer uses do not count: their sessions are closed, so their last status says
   /// nothing about now. A plan of two or more relays that are all really dead is therefore never degraded (and a plan
   /// of one relay never is, `wouldEmptyThePlan`). The pool's own outage
-  /// state is not an input: it ends only when no relay fails, so one dead relay would hold it for good.
+  /// state is not an input: it is for the line on the screen, so it waits some seconds before it begins, and it counts
+  /// relays the plan does not use.
   var ownNetworkFailing: Bool {
     if plan.relays.contains(where: { statuses[$0]?.link == .open }) { return false }
     let reported = Set(plan.relays).union(degraded.keys).filter { statuses[$0] != nil }

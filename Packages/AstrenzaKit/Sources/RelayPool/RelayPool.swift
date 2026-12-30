@@ -29,10 +29,10 @@ public actor RelayPool {
     var status: SessionStatus?
   }
 
-  struct TimerKey: Hashable, Sendable {
-    let session: SessionKey
-    let incarnation: Int
-    let timer: SessionTimer
+  enum TimerKey: Hashable, Sendable {
+    case session(SessionKey, incarnation: Int, SessionTimer)
+    /// Most relays have been down for as long as it takes to say so.
+    case outage
   }
 
   struct QueuedInput {
@@ -154,13 +154,17 @@ public actor RelayPool {
     closes[key, default: 0] += 1
     guard let slot = slots.removeValue(forKey: key) else { return }
     slot.connection?.close(code: ConnectionMachine.normalCloseCode)
-    for timer in timers.pendingKeys where timer.session == key { timers.cancel(timer) }
+    for timer in timers.pendingKeys {
+      if case .session(key, _, _) = timer { timers.cancel(timer) }
+    }
     for id in questions.withdrawAll(session: key) { emit(.authQuestionWithdrawn(id)) }
     if failingAccounts[key.relay]?.remove(key.account) != nil, failingAccounts[key.relay]?.isEmpty == true {
       runOutage(outage.handle(.relayFailing(key.relay, false), now: now))
     }
     if !slots.keys.contains(where: { $0.relay == key.relay }) {
       runOutage(outage.handle(.relayRemoved(key.relay), now: now))
+    } else {
+      noteOpen(key.relay)
     }
     emit(.sessionClosed(key))
   }
@@ -224,6 +228,7 @@ public actor RelayPool {
   public func setForeground(_ value: Bool) {
     guard value != foreground else { return }
     foreground = value
+    runOutage(outage.handle(.foreground(value), now: now))
     for key in slots.keys.sorted() { feed(value ? .foreground : .background, to: key) }
     if value {
       // A NIP-11 fetch that failed is tried again on the next foreground.
@@ -286,6 +291,7 @@ public actor RelayPool {
     guard status != slot.status else { return }
     slots[key]?.status = status
     countFailures(from: slot.status?.failures ?? 0, to: status.failures, on: key.relay)
+    if status.phase != slot.status?.phase { noteOpen(key.relay) }
     emit(.status(key, status))
   }
 
@@ -312,6 +318,9 @@ public actor RelayPool {
       staleTimerWakeUps += 1
       return
     }
-    feed(.timer(key.timer), to: key.session, incarnation: key.incarnation)
+    switch key {
+    case .session(let session, let incarnation, let timer): feed(.timer(timer), to: session, incarnation: incarnation)
+    case .outage: runOutage(outage.handle(.holdEnded, now: now))
+    }
   }
 }

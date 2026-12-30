@@ -316,9 +316,10 @@ struct PoolOutageTests {
     var machine = PoolOutageMachine()
     for relay in Self.relays { _ = machine.handle(.relayAdded(relay), now: .zero) }
     #expect(machine.handle(.relayFailing(Self.relays[0], true), now: .zero).isEmpty)
-    #expect(machine.handle(.relayFailing(Self.relays[1], true), now: .zero) == [.outageBegan])
+    #expect(machine.handle(.relayFailing(Self.relays[1], true), now: .zero) == [.schedule(at: .seconds(5))])
+    #expect(machine.handle(.holdEnded, now: .seconds(5)) == [.outageBegan])
     #expect(
-      machine.handle(.networkPath(available: true), now: .seconds(5))
+      machine.handle(.networkPath(available: true), now: .seconds(6))
         == [.outageEnded, .resetBackoff([Self.relays[0], Self.relays[1]])])
     #expect(!machine.inOutage)
   }
@@ -331,13 +332,17 @@ struct PoolOutageTests {
     #expect(machine.handle(.networkPath(available: false), now: .zero).isEmpty)
   }
 
-  @Test func outageEndsWhenEveryRelayRecovers() {
+  /// What is said ends with the relays that are open again, but as long as one has not proved healthy, a path that
+  /// comes back still lets those start over.
+  @Test func anOpenRelayIsNotDownThoughItStillCountsAsFailing() {
     var machine = PoolOutageMachine()
     for relay in Self.relays { _ = machine.handle(.relayAdded(relay), now: .zero) }
     for relay in Self.relays { _ = machine.handle(.relayFailing(relay, true), now: .zero) }
-    #expect(machine.inOutage)
-    _ = machine.handle(.relayFailing(Self.relays[0], false), now: .zero)
-    _ = machine.handle(.relayFailing(Self.relays[1], false), now: .zero)
-    #expect(machine.handle(.relayFailing(Self.relays[2], false), now: .zero) == [.outageEnded])
+    #expect(machine.handle(.holdEnded, now: .seconds(5)) == [.outageBegan])
+    #expect(machine.handle(.relayOpen(Self.relays[0], true), now: .seconds(6)).isEmpty)
+    #expect(machine.handle(.relayOpen(Self.relays[1], true), now: .seconds(7)) == [.outageEnded])
+    for relay in Self.relays[..<2] { _ = machine.handle(.relayFailing(relay, false), now: .seconds(40)) }
+    #expect(
+      machine.handle(.networkPath(available: true), now: .seconds(50)) == [.resetBackoff([Self.relays[2]])])
   }
 }

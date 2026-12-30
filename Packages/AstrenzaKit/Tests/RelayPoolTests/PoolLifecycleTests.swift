@@ -120,6 +120,7 @@ struct PoolLifecycleTests {
     for relay in [Fixtures.relayA, Fixtures.relayB, Fixtures.relayC] { keys.append(await bed.open(relay)) }
     for connection in bed.transport.connections { await connection.deliver(.closed(code: 1006)) }
     await bed.pool.drain()
+    await bed.advance(by: .seconds(5))
     #expect(await bed.events.contains(.outage(true)))
     await bed.pool.setNetworkPath(NetworkPathStatus(available: false))
     await bed.pool.setNetworkPath(NetworkPathStatus(available: true, interfaces: ["wifi"]))

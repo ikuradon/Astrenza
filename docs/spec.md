@@ -542,6 +542,8 @@ behind "N more pinned" follows the profile and has no pull of its own.
 ### Relays and data
 
 - Reads each person's posts from the relays they write to (outbox), 20 relays at most, 8 on mobile data.
+- When more than half of the relays cannot be reached for five seconds, a line in Home says so. It goes as soon as most
+  of them are connected, also when some stay silent.
 - Opens at once from what is stored, and looks for changed follows and relay lists in the background.
 - **A post can have an end** (NIP-40), such as "live for the next hour". After it the post does not come in, and nothing
   lists, counts, quotes or finds it any more. One that is on the screen when its end passes stays there until the list is

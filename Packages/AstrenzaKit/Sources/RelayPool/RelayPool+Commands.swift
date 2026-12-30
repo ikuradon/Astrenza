@@ -14,8 +14,8 @@ extension RelayPool {
       slots[key]?.connection?.sendPing()
       emit(.connection(key, .pingSent))
     case .schedule(let timer, let deadline):
-      timers.schedule(TimerKey(session: key, incarnation: incarnation, timer: timer), at: deadline)
-    case .cancel(let timer): timers.cancel(TimerKey(session: key, incarnation: incarnation, timer: timer))
+      timers.schedule(.session(key, incarnation: incarnation, timer), at: deadline)
+    case .cancel(let timer): timers.cancel(.session(key, incarnation: incarnation, timer))
     case .event(let id, let event): pipeline.enqueue(.event(key, id, event))
     default: report(command, key: key, incarnation: incarnation)
     }
@@ -130,11 +130,20 @@ extension RelayPool {
     runOutage(outage.handle(.relayFailing(key.relay, relayFailing), now: now))
   }
 
+  /// The outage rule asks whether the relay is open, whichever account's connection it is.
+  func noteOpen(_ relay: RelayURL) {
+    let isOpen = slots.contains { $0.key.relay == relay && $0.value.session.connection.isOpen }
+    guard isOpen != outage.open.contains(relay) else { return }
+    runOutage(outage.handle(.relayOpen(relay, isOpen), now: now))
+  }
+
   func runOutage(_ commands: [PoolOutageMachine.Command]) {
     for command in commands {
       switch command {
       case .outageBegan: emit(.outage(true))
       case .outageEnded: emit(.outage(false))
+      case .schedule(let deadline): timers.schedule(.outage, at: deadline)
+      case .cancelTimer: timers.cancel(.outage)
       case .resetBackoff(let relays):
         for key in slots.keys.sorted() where relays.contains(key.relay) { feed(.resetBackoff, to: key) }
       }
