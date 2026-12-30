@@ -467,7 +467,8 @@ behind "N more pinned" follows the profile and has no pull of its own.
 - Opens at once from what is stored, and looks for changed follows and relay lists in the background.
 - **A post can have an end** (NIP-40), such as "live for the next hour". After it the post does not come in, and nothing
   lists, counts, quotes or finds it any more. One that is on the screen when its end passes stays there until the list is
-  loaded again, so nothing moves. It is not reposted, quoted or sent to more relays then, and the app says why.
+  loaded again, so nothing moves. A mute reaches it like any other post. It is not reposted, quoted or sent to more relays
+  then, and the app says why.
 - Only encrypted relays (`wss://`) are used, since iOS refuses the others. Whoever names only `ws://` relays is read like
   somebody without a relay list. One that was saved here before is left out, and the others stay.
 - On mobile data, pictures not stored yet load on a tap. Until then their box shows what the post brings of them,

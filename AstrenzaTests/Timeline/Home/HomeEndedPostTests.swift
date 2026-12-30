@@ -49,4 +49,39 @@ struct HomeEndedPostTests {
     #expect(rows(of: reloaded) == [next.id, below.id])
     #expect(opening.restore?.order == HomeOrder(createdAt: 200, id: live.id))
   }
+  /// A new mute dims the ones that ended while they show, like every post, and one dimmed before stays so. A pull takes
+  /// them away.
+  @Test func aMuteReachesAPostThatEndedWhileItShows() async throws {
+    let (bob, carol) = (TestSigner(label: "ended-post-bob"), TestSigner(label: "ended-post-carol"))
+    let now = Mutex<Int64>(1_000)
+    let store = try GRDBStore(now: { now.withLock(\.self) })
+    func post(_ second: Int64, by author: TestSigner, _ tags: [NostrKit.Tag] = []) -> Event {
+      author.sign(createdAt: second, kind: 1, tags: tags, content: "post \(second)")
+    }
+    let ends: [NostrKit.Tag] = [["expiration", "2000"]]
+    let (bobs, carols, stays) = (post(300, by: bob, ends), post(200, by: carol, ends), post(100, by: alice))
+    _ = try store.insert([bobs, carols, stays].compactMap(VerifiedEvent.init(verifying:)), from: nil)
+    let authors = [alice, bob, carol].map(\.publicKey)
+    let feed = HomeFeed(store: store, authors: authors, positions: MemoryHomePosition(nil))
+    let source = HomeTimelineSource(authors: Set(authors))
+    source.mutes.judge = { try? await feed.judge($0) }
+    source.start(try await feed.restoringWindow().window)
+    source.tick(now: 1)
+    func mute(_ people: [TestSigner], version: Int) async {
+      let items = people.map { MuteItem(kind: .person, value: $0.publicKey.hex) }
+      source.setMutes(MuteRules(items, account: nil, at: 0, version: version))
+      await source.mutes.judging?.value
+      source.tick(now: 1 + Double(version))
+    }
+    func mutes() -> [HomeMute?] { [bobs, carols, stays].map { source.post(HomeTimelineSource.rowID($0.id))?.mute } }
+
+    await mute([bob], version: 1)
+    #expect(mutes() == [.dimmed, HomeMute.none, HomeMute.none])
+    now.withLock { $0 = 3_000 }
+    await mute([bob, carol], version: 2)
+    #expect(mutes() == [.dimmed, .dimmed, HomeMute.none])
+    await source.pullMutes()
+    source.tick(now: 4)
+    #expect(source.rowIDs.compactMap { source.post($0)?.id } == [stays.id])
+  }
 }
