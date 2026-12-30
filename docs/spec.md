@@ -1636,9 +1636,9 @@ to show until its own copy came back.
 - **Posts** are kept for ever until the user picks 30 days, 90 days or a year. Then older posts, reposts, reactions and
   zaps go: how many and about how much is said before it happens, and "Cancel" leaves everything as it was. After that
   it goes on once a day, for every account on the device.
-- Never deleted for their age: messages, profiles, lists of any kind, drafts, and what is not sent yet.
 - A post past the end its author gave it goes with the daily clean-up and with "Free up space", whoever wrote it and
   also when posts are kept for ever.
+- Never deleted for their age: messages, profiles, lists of any kind, drafts, and what is not sent yet.
 - These stay however old they are: what the account wrote, answered, reposted, quoted, reacted to, zapped, bookmarked or
   pinned; what names the account; what somebody else pinned; what a draft answers or quotes; and what a screen shows
   that is open, with the replies to it and what people did with it. With every post that stays, whatever keeps it, stays
@@ -1669,10 +1669,10 @@ to show until its own copy came back.
 - "How old" is told by the clock, but never by more than the newest post stored on this device allows: a clock set
   months ahead must not make every post old.
 - A day below the oldest reading place stays too, since a list opens with it.
-- The daily clean-up starts half a minute after the app came to the front, but never before Home has shown its first posts.
 - An end counts for posts, reposts, reactions and zaps alone. A profile, a list, a deletion or a message with one stays as
   it is. A post the user stopped reading at stays stored past its end, until they read on: when it was written says where
   the list opens. A post that an earlier version of the app stored goes only for its age.
+- The daily clean-up starts half a minute after the app came to the front, but never before Home has shown its first posts.
   It works in short steps between which the timeline reads, waits again when another account is opened meanwhile, and
   stops when the app is left. What is done stays done, and the rest goes on the next time. It does not start while the
   page asks whether old posts may go.
