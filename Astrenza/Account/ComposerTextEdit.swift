@@ -44,11 +44,16 @@ extension UITextView {
 @MainActor
 final class ComposerEditor: NSObject, UITextPasteDelegate {
   private let add: ([ComposerPictures.Pick]) async -> Void
+  /// How high the text is; asked for whenever it has another line, also one that is still being converted.
+  private let measured: (CGFloat) -> Void
+  private var measuring: NSKeyValueObservation?
   private weak var view: UITextView?
   /// The pictures of one paste, which come one by one.
   private var pasted: [ComposerPictures.Pick] = []
 
-  init(add: @escaping ([ComposerPictures.Pick]) async -> Void) { self.add = add }
+  init(add: @escaping ([ComposerPictures.Pick]) async -> Void, measured: @escaping (CGFloat) -> Void) {
+    (self.add, self.measured) = (add, measured)
+  }
 
   /// Finds the text view that has the keyboard, or will in a moment.
   func attach() async {
@@ -61,11 +66,26 @@ final class ComposerEditor: NSObject, UITextPasteDelegate {
   }
 
   fileprivate func met(_ view: UITextView) {
-    self.view = view
+    if self.view !== view {
+      self.view = view
+      measuring = view.observe(\.contentSize, options: [.initial, .new]) { [weak self] _, _ in
+        // It changes while the text view is laid out, where nothing else may be changed.
+        Task { @MainActor in self?.measure() }
+      }
+    }
     view.pasteDelegate = self
     let configuration = UIPasteConfiguration(forAccepting: NSString.self)
     configuration.addAcceptableTypeIdentifiers([UTType.image.identifier])
     view.pasteConfiguration = configuration
+  }
+
+  private func measure() {
+    if let view { measured(view.contentSize.height) }
+  }
+
+  /// The line being written stays in sight when there is less room: the text view sees to that only while it is typed.
+  func showCursor() {
+    if let view, view.isFirstResponder { view.scrollRangeToVisible(view.selectedRange) }
   }
 
   /// Another post of a thread is written from now on. SwiftUI's editor goes on showing the one before while it has the

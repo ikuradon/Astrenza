@@ -188,7 +188,10 @@ final class PostActionsUITests: XCTestCase {
     swipe(110)
     let text = app.descendants(matching: .any)["composer.text"]
     XCTAssertTrue(text.waitForExistence(timeout: 5))
-    XCTAssertTrue(app.descendants(matching: .any)["composer.answered"].label.contains(Self.note))
+    app.buttons["composer.height"].tap()
+    let answered = app.descendants(matching: .any)["composer.answered"]
+    XCTAssertTrue(answered.waitForExistence(timeout: 5))
+    XCTAssertTrue(answered.label.contains(Self.note))
     app.buttons["composer.cancel"].tap()
     XCTAssertTrue(text.waitForNonExistence(timeout: 5))
 

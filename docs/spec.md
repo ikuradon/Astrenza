@@ -780,8 +780,8 @@ The first thing after the first release. An account opened with an npub stays re
 
 | # | Behaviour |
 | --- | --- |
-| W1 | **A button on Home opens the composer**: a sheet with the text, the account's avatar, and Post. Without a text or a picture there is nothing to post. |
-| W2 | **Reply** opens it with the answered post above the text. The people of the conversation are told (`p` tags), and the reply names its root and its parent (NIP-10). |
+| W1 | **A button on Home opens the composer**: a sheet right above the keyboard with the text, the account's avatar, and Post. Without a text or a picture there is nothing to post. |
+| W2 | **Reply** opens it saying whom it answers, with the answered post above the text once there is room. The people of the conversation are told (`p` tags), and the reply names its root and its parent (NIP-10). |
 | W3 | **The heart reacts at once** and fills; a second tap takes that reaction back, not one with another emoji. Those are given in the post's detail, and with a long press on the heart. |
 | W4 | **Repost** asks once ("Repost"), then shows as done; a tap on it again offers to take it back. |
 | W5 | **A post of one's own can be deleted**, after a question. It leaves every list at once. |
@@ -833,7 +833,8 @@ The first thing after the first release. An account opened with an npub stays re
   always, and the app asks iOS for the time to finish when it is left. A post that failed leaves the composer open with
   its text and the reason. A private key in the text or in the reason of a warning is left out of the draft.
 - Home goes on behind the composer: one that followed the newest post still does, and shows the new post at once.
-- A reply shows up to five lines of the post it answers, or its content warning, and the name of its author.
+- A reply shows up to five lines of the post it answers, or its content warning, and the name of its author, in the full
+  composer. In the low one a line above the text names the author.
 - A quote ends with the quoted post's `nostr:` address on a line of its own, where other apps look for it, and tells its
   author. Without a text it is not posted: that is a repost.
 - A follow list is changed only when at least half of the account's write relays (the first five are asked, also in
@@ -866,6 +867,13 @@ The first thing after the first release. An account opened with an npub stays re
 
 ### The composer
 
+- **It opens low, right above the keyboard**, so that Post, at its top right, is near the thumb: the title, room for three
+  lines, and the tools. That is so for a new post, a reply and a quote, whose quoted post makes it higher.
+- **It grows with what is written**, up to the whole screen: with another line, pictures, a warning, the other posts of a
+  thread. The line being written is always in sight. It does not get lower again while somebody writes.
+- **It can be pulled**: up it is full, down from full it is low, and down from low it closes and keeps the draft. What the
+  hand chose stays until the composer closes.
+- What is behind it stands dimmed and does not move.
 - **A row of tools stands on the keyboard**: pictures, an emoji, a content warning, a mention, a hashtag, how many
   characters there are, and a menu with the rest: a photo from the camera, pictures from Files, the posts of a thread and
   the drafts. A sign goes in where the cursor is, with a space before it where it needs one.
@@ -885,6 +893,17 @@ The first thing after the first release. An account opened with an npub stays re
 
 **Chosen here:**
 
+- Low is as high as what is around the text and three lines of it need. A pull up from anywhere leads to full and a pull
+  down to low, however far it goes, and a short one goes back. The composer stays full or low also when it goes on with
+  another draft.
+- A tap on what is behind it closes it with its draft too. While a post goes out it cannot be closed.
+- The handle at the top is the app's own, as the system's does nothing on a sheet over the keyboard (decision 0016): a tap
+  on it goes to full and back to low, and VoiceOver reads it as "Height of the composer".
+- A pull that begins on the text moves the composer too. A text longer than its room scrolls first, and a finger on the
+  cursor or on selected words moves those.
+- On a phone held sideways it is always full. So it is where low would be about as high, as at the largest text sizes with
+  a quote; it has no handle then.
+- A picture opened large takes the whole screen, and the composer is as high as before when it closes.
 - A name that is typed without picking somebody stays plain text, and nobody is told.
 - A picked person counts for as long as their "@name" is in the text, and not where it goes on into a longer word: "@ali"
   is not in "@alice". Japanese goes on right after a name, as in "@花子さん". When two picked names fit, the longer one

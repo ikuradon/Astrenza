@@ -187,7 +187,8 @@ Every change that moves rows goes through the container's batches. The rules (de
   `ViewerAltText.swift`, decision 0009): its scroll views, taps and drag lie over the tabs, with no list in them.
   A fourth is the composer, a sheet without a list: its strip of suggestions scrolls sideways
   (`Account/ComposerTools.swift`), its pictures are moved with SwiftUI's `reorderContainer`, and it changes its text and
-  takes pasted pictures through the text view (`Account/ComposerTextEdit.swift`, decisions 0013 and 0014). The last is
+  takes pasted pictures through the text view (`Account/ComposerTextEdit.swift`, decisions 0013 and 0014). Two pans on
+  the whole sheet move and close it (`Account/ComposerSheetPull.swift`, decision 0016). The last is
   the text of an event (`Account/Events/EventText.swift`, decision 0015), in a sheet of its own.
   `scripts/tests/test_gesture_sources.py` fails on any other use (the app and `TimelineSources`). A media box opens the
   full-screen viewer through a plain `Button`; the viewer is an overlay above the tabs, not a cover, so the list stays

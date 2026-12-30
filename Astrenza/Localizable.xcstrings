@@ -14507,6 +14507,36 @@
         }
       },
       "comment" : "Relay diagnostics, value of \"Filled by itself\": how many, and from when to when"
+    },
+    "Height of the composer" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "投稿画面の高さ"
+          }
+        }
+      }
+    },
+    "Full height" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "全体に表示"
+          }
+        }
+      }
+    },
+    "Low" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "低く表示"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

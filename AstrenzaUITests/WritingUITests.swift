@@ -71,7 +71,7 @@ final class WritingUITests: XCTestCase {
     XCTAssertTrue(app.buttons["composer.post"].isHittable)
   }
 
-  /// The answered post stands above the text, and the reply is one of its conversation.
+  /// The answered post stands above the text of the full composer, and the reply is one of its conversation.
   @MainActor
   func testAReplyIsWrittenUnderThePostItAnswers() {
     let app = launch("account-writer")
@@ -81,6 +81,7 @@ final class WritingUITests: XCTestCase {
     answered.buttons["row.action.reply"].tap()
     let text = app.descendants(matching: .any)["composer.text"]
     XCTAssertTrue(text.waitForExistence(timeout: 5))
+    app.buttons["composer.height"].tap()
     let shown = app.descendants(matching: .any)["composer.answered"]
     // The composer is there first, and reads the post meanwhile.
     let isRead = expectation(for: NSPredicate(format: "label CONTAINS %@", "Synthetic note 39:"), evaluatedWith: shown)

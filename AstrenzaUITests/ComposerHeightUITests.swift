@@ -1,0 +1,99 @@
+import XCTest
+
+/// How high the composer's sheet stands (docs/spec.md, "The composer"), on the fixture account that writes. No network.
+final class ComposerHeightUITests: XCTestCase {
+  override func setUp() {
+    continueAfterFailure = false
+  }
+
+  override func tearDown() async throws {
+    await MainActor.run { XCUIDevice.shared.appearance = .light }
+  }
+
+  @MainActor
+  private func launch(_ app: XCUIApplication, size: String = "L") -> XCUIApplication {
+    app.launchArguments += [
+      "-AstrenzaAccountFixture", "account-writer", "-AstrenzaFixturePicker", "synthetic",
+      "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategory\(size)",
+    ]
+    app.launch()
+    XCTAssertTrue(app.descendants(matching: .any)["timeline.list"].waitForExistence(timeout: 10))
+    return app
+  }
+
+  @MainActor
+  private func compose(_ app: XCUIApplication, with button: XCUIElement? = nil) -> XCUIElement {
+    (button ?? app.buttons["home.compose"]).tap()
+    let text = app.descendants(matching: .any)["composer.text"]
+    XCTAssertTrue(text.waitForExistence(timeout: 5))
+    XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
+    return text
+  }
+
+  /// It stands low on the keyboard, grows with the text, goes where it is pulled, and closes from there with its draft.
+  /// Nothing behind it moves.
+  @MainActor
+  func testItOpensLowGrowsAndIsPulled() {
+    let app = launch(.inEnglish())
+    let row = app.cells.containing(NSPredicate(format: "label CONTAINS %@", "Synthetic note 39:")).firstMatch
+    XCTAssertTrue(row.waitForExistence(timeout: 5))
+    let (place, screen) = (row.frame, app.frame.height)
+    let (text, post, bar) = (compose(app), app.buttons["composer.post"], app.navigationBars["New post"])
+    XCTAssertGreaterThan(post.frame.minY, screen / 3, "out of the thumb's reach")
+    XCTAssertEqual(row.frame, place)
+    attach(app, "height-low")
+
+    text.typeText("One line")
+    let low = text.frame.height
+    text.typeText((2...6).map { "\nLine \($0)" }.joined())
+    XCTAssertGreaterThan(text.frame.height, low + 40, "it did not grow")
+    XCTAssertGreaterThan(bar.frame.minY, 100, "more than the text needs")
+    attach(app, "height-grown")
+
+    pull(app, bar, by: -250)
+    XCTAssertLessThan(bar.frame.minY, 100, "not full")
+    attach(app, "height-full")
+    pull(app, bar, by: 250)
+    XCTAssertGreaterThan(post.frame.minY, screen / 3, "not low")
+    XCTAssertLessThan(text.frame.height, low + 20)
+    XCTAssertEqual(row.frame, place)
+    pull(app, bar, by: 200)
+    XCTAssertTrue(text.waitForNonExistence(timeout: 5), "it did not close")
+    XCTAssertEqual((compose(app).value as? String)?.hasSuffix("Line 6"), true)
+  }
+
+  /// In Japanese in the dark, and with the largest text: a reply says whom it answers, and shows the post once there is
+  /// room.
+  @MainActor
+  func testAReplyFitsEverywhere() {
+    XCUIDevice.shared.appearance = .dark
+    for (name, app, size) in [
+      ("japanese", XCUIApplication.inJapanese(), "L"), ("largest", XCUIApplication.inEnglish(), "AccessibilityXXXL"),
+    ] {
+      let app = launch(app, size: size)
+      let text = compose(app, with: app.buttons.matching(identifier: "row.action.reply").firstMatch)
+      XCTAssertTrue(app.staticTexts["composer.answers"].waitForExistence(timeout: 5))
+      XCTAssertGreaterThan(text.frame.height, 60, "no room to write at \(size)")
+      attach(app, "height-reply-\(name)")
+      app.buttons["composer.height"].tap()
+      XCTAssertTrue(app.descendants(matching: .any)["composer.answered"].waitForExistence(timeout: 5))
+      XCTAssertGreaterThan(text.frame.height, 60, "no room to write at \(size)")
+      attach(app, "height-reply-full-\(name)")
+      app.terminate()
+    }
+  }
+
+  @MainActor
+  private func pull(_ app: XCUIApplication, _ bar: XCUIElement, by distance: CGFloat) {
+    let start = bar.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+    start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 0, dy: distance)))
+  }
+
+  @MainActor
+  private func attach(_ app: XCUIApplication, _ name: String) {
+    let attachment = XCTAttachment(screenshot: app.screenshot())
+    attachment.name = name
+    attachment.lifetime = .keepAlways
+    add(attachment)
+  }
+}
