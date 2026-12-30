@@ -30,6 +30,8 @@ struct IndexQuestions {
   /// The calls that wait for the question about people whose profile was opened, by number, with those still missing.
   var calls: [Int: (people: Set<PublicKey>, resume: CheckedContinuation<Void, Never>)] = [:]
   var lastCall = 0
+  /// The notes to ask for again when their author's relay list comes.
+  var notes = NotesAgain()
 }
 
 // Whose profile or relay list the relays asked first did not have is looked for on the index relays (decision 0002,
@@ -84,7 +86,9 @@ extension Sync {
     guard foreground, pathAvailable, readRule.mode == .outbox else {
       return endIndexCalls(waitingFor: Set(indexes.lookups.waitingPeople))
     }
-    endIndexCalls(waitingFor: indexes.lookups.drop(stored: storedForIndexes(indexes.lookups.waitingPeople)))
+    let stored = indexes.lookups.drop(stored: storedForIndexes(indexes.lookups.waitingPeople))
+    endIndexCalls(waitingFor: stored)
+    askForNotesAgain(by: stored)
     let onlyOpened = indexes.pathIsConstrained
     guard let at = indexes.lookups.next(now: now, onlyOpened: onlyOpened) else { return }
     guard at <= now else { return timers.schedule(.indexes(.question), at: at) }
@@ -122,6 +126,7 @@ extension Sync {
         for request in requests { await submitIndex(request) }
       case .ended(let people):
         endIndexCalls(waitingFor: people)
+        askForNotesAgain(by: people)
         timers.schedule(.indexes(.idle), at: now + IndexLookups.linger)
         inbox.append(.indexes(.look))
       }

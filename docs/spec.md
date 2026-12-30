@@ -557,6 +557,9 @@ behind "N more pinned" follows the profile and has no pull of its own.
 - A name and a picture that the relays somebody is read from do not have are looked for on the two index relays, which
   then learn whose names this phone lacks: about 50 people once a minute at most, those on the screen first, and at once
   for a profile that is opened. Not in Low Data Mode, but for an opened profile, and never with "My relays only".
+- A quoted or answered post is looked for on the relays its reference names, on those that sent the reference, where its
+  author writes and where whoever refers to it reads. When nobody has it and the author's relay list is not known, that
+  list is looked for with the names, and the post once more when it comes.
 - When more than half of the relays cannot be reached for five seconds, a line in Home says so. It goes as soon as most
   of them are connected, also when some stay silent.
 - Opens at once from what is stored, and looks for changed follows and relay lists in the background.

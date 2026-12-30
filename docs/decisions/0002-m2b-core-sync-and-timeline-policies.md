@@ -1687,14 +1687,21 @@ each a declared height change of the row ("Content-sized rows").
   The hints (`NoteHints`) come from the referencing event: the relays it names for the note (the `q` tag's relay, the
   `nevent` relays, the repost's `e` tag relay; three at most, compared by UTF-8 bytes), the note's author when it names
   one (the `q` tag's or `nevent`'s author, the repost's `p` tag), and the referencing event itself.
-  - Candidates per note, in this order: the named relays; the relays `event_seen` lists for the referencing event
-    (sorted); the author's write relays from the stored kind 10002, else kind 3 (`QueryPlanner.writeRelays`), else the
-    home plan's relays for the author; the account's read relays; the bootstrap relays. Every one is untrusted and
+  - Candidates per note, in this order: the named relays (three at most); two of those `event_seen` lists for the
+    referencing event (sorted); two of the author's write relays from the stored kind 10002, else kind 3
+    (`QueryPlanner.writeRelays`), else the home plan's relays for the author; two of the relays whoever wrote the
+    referencing event reads from (their stored kind 10002: what they quote reached them there); the account's read
+    relays; the bootstrap relays; last what these limits left out. The limits are there since a note is asked for on
+    six relays at most, and `event_seen` alone can name more than that. Every one is untrusted and
     passes `RouteDiscovery.usableRelay` (wss, a public host, no IP literal and no local-use name, 256 bytes), is
     never an index relay (any spelling), never one that cannot serve the account or is degraded, and is asked once.
-    `event_seen` is a hint here and nothing more: it orders the candidates and never makes a note found. No relay list
-    is fetched for an author whose list is not stored: a fetch per author adds a round trip and reaches index relays,
-    and the home plan and the own relays cover the common case.
+    `event_seen` is a hint here and nothing more: it orders the candidates and never makes a note found.
+  - **Again when the author's relay list came (`NotesAgain`).** The list of an author without a stored one is not waited
+    for. When a lookup ends without the note, the author joins those asked about on the index relays (kind 10002, once a
+    day for each author, in the question of the minute: see "Names nobody had" above), and when the list comes the note
+    is asked for once more, on the relays not asked yet. Its card says "not found" until then, and a found note reaches it
+    from the store. In memory, 200 notes at most; not in "own relays" mode nor for a lookup of mobile data mode, which
+    asks only connections that are open.
   - The filter is `{ids, kinds}` with `PostKinds.named`: whatever may stand for a post, drawn or not (1, 6, 16, 20, 21,
     22, 1068, 1111, 9802, 30023). A filter always names its kinds (see "Transport"), and here that also protects the
     store: a follow list, a profile or a relay list that somebody quotes would come in by its id and count as that

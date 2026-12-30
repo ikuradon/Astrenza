@@ -46,16 +46,17 @@ struct SyncShellIndexTests {
     return bed
   }
 
-  /// The people each question to `relay` was about, by its order. Discovery asks for the account's profile alone:
-  /// everybody else it is about has a relay list.
-  static func questions(to relay: RelayURL, in bed: SyncTestBed) -> [Set<PublicKey>] {
+  /// The people each question to `relay` was about, by its order, without those of discovery: it asks for the
+  /// account's profile alone, and for the relay list of the one it follows.
+  static func questions(to relay: RelayURL, kind: Int = 0, in bed: SyncTestBed) -> [Set<PublicKey>] {
     var relays: [Int: String] = [:]
     var asked: [Set<PublicKey>] = []
     for action in bed.transport.actions {
       if case .open(let connection, let url) = action { relays[connection] = url }
       guard case .send(let connection, let text) = action, relays[connection] == relay.string,
-        case .req(_, let filters)? = try? ClientMessage(json: Array(text.utf8)), filters.first?.kinds == [0],
-        filters.first?.authors != [Fix.account.publicKey]
+        case .req(_, let filters)? = try? ClientMessage(json: Array(text.utf8)), filters.first?.kinds == [kind],
+        let people = filters.first?.authors,
+        people != [(kind == 0 ? Fix.account : Fix.authors[0]).publicKey]
       else { continue }
       asked.append(Set(filters.flatMap { $0.authors ?? [] }))
     }
@@ -161,6 +162,35 @@ struct SyncShellIndexTests {
     _ = await SyncAnswer.wait(in: bed) { await $0.lookUpProfiles([person], for: .opened) }
     await bed.advance(by: .minutes(3))
     for relay in BootstrapRelays.indexes { #expect(Self.questions(to: relay, in: bed).isEmpty) }
+  }
+
+  /// Where its author writes is not known, so a quoted post is not found at first. The card says so and waits for
+  /// nothing; when the author's relay list comes from the index relay, the post is asked for once more.
+  @Test func aQuotedPostIsAskedForAgainWhenItsAuthorsRelayListCame() async throws {
+    let author = Self.strangers[0]
+    let post = Fix.notes(author, count: 1)[0]
+    let bed = try await Self.world(full: [Fix.relayList(author, write: [Fix.relayC])])
+    bed.network.add(Fix.relay(Fix.relayC, [post]))
+    let hints = [post.id: NoteHints(author: author.publicKey)]
+    let first = await SyncAnswer.wait(in: bed) { await $0.lookUpNotes([post.id], hints: hints) }
+    #expect(first == NoteLookupResult(notFound: [post.id]))
+    await bed.settle()
+    #expect(try bed.store.event(id: post.id) != nil)
+    #expect(Self.connections(to: Fix.relayC, in: bed) == 1)
+    #expect(Self.questions(to: Self.full, kind: 10_002, in: bed) == [[author.publicKey]])
+  }
+
+  /// An author without a list anywhere is asked about once a day, however often what they wrote is quoted.
+  @Test func anAuthorWithoutARelayListIsAskedAboutOnce() async throws {
+    let author = Self.strangers[0]
+    let posts = Fix.notes(author, count: 2)
+    let bed = try await Self.world()
+    for post in posts {
+      let hints = [post.id: NoteHints(author: author.publicKey)]
+      _ = await SyncAnswer.wait(in: bed) { await $0.lookUpNotes([post.id], hints: hints) }
+      await bed.advance(by: .minutes(3))
+    }
+    for relay in BootstrapRelays.indexes { #expect(Self.questions(to: relay, kind: 10_002, in: bed).count == 1) }
   }
 
   /// The connection kept for the next question is nobody's hindrance: a quoted post gets its place.

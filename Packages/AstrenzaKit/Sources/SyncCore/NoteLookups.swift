@@ -102,6 +102,14 @@ public struct NoteLookups: Hashable, Sendable {
     return lookup.ids.compactMap { lookup.hints[$0] }
   }
 
+  /// The notes of a running lookup whose author is known, and where each was asked for.
+  public func asked(by lookup: Int) -> [EventID: NotesAgain.Note] {
+    guard let lookup = lookups[lookup] else { return [:] }
+    return lookup.hints.filter { lookup.ids.contains($0.key) && $0.value.author != nil }.reduce(into: [:]) {
+      $0[$1.key] = NotesAgain.Note(hints: $1.value, asked: lookup.asked[$1.key] ?? [])
+    }
+  }
+
   /// The running requests on a relay, by id order.
   public func requests(on relay: RelayURL) -> [RequestID] {
     requests.filter { $0.value.relay == relay }.keys.sorted { $0.raw < $1.raw }
@@ -115,12 +123,15 @@ public struct NoteLookups: Hashable, Sendable {
 
   /// Starts a lookup of `ids` (each once, none asked by a running lookup: see `lookup(asking:)`); its first wave comes
   /// from `nextWave`. `mobileData`: planned as in mobile data mode to its end (one wave; the shell plans each wave
-  /// with the lookup's `mobileData(of:)`).
-  public mutating func start(_ ids: [EventID], hints: [EventID: NoteHints], mobileData: Bool) -> Int {
+  /// with the lookup's `mobileData(of:)`). `asked`: the relays that did not have them before.
+  public mutating func start(
+    _ ids: [EventID], hints: [EventID: NoteHints], mobileData: Bool, asked: [EventID: Set<RelayURL>] = [:]
+  ) -> Int {
     nextLookup += 1
     var unique: Set<EventID> = []
     let ids = ids.filter { asking[$0] == nil && unique.insert($0).inserted }
-    lookups[nextLookup] = Lookup(ids: ids, hints: hints, maxWaves: mobileData ? 1 : Self.waves, mobileData: mobileData)
+    lookups[nextLookup] = Lookup(
+      ids: ids, hints: hints, maxWaves: mobileData ? 1 : Self.waves, mobileData: mobileData, asked: asked)
     for id in ids { asking[id] = nextLookup }
     return nextLookup
   }
