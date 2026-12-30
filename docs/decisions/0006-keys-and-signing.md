@@ -123,7 +123,8 @@ device (NIP-46). The screens, the writer, the messages and the sync learn one th
   not know, or to a request that may have been too long.
 - **The permissions asked for stand in one place** (`SignerPermissions`): the kinds the app signs, encrypting and
   decrypting. Whoever teaches the app another kind adds it there. They are asked for once, when the signer is connected:
-  a connection made before a permission was added does not have it, and only another connection gets it.
+  a connection made before a permission was added does not have it, and only another connection gets it. Until then the
+  signer asks its user each time, or refuses, which the app says where the change was made.
 - **An `auth_url` is a page a stranger chose.** `https` and a public host only, one question at a time with the host in
   it, opened in the browser sheet over the app after a yes.
 - **A signer on this phone** is confirmed in its own app, with this one behind it. The system's time for expiring
