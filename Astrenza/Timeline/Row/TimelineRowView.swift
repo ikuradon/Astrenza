@@ -78,7 +78,7 @@ struct TimelineRowView: View {
     case .end(let end):
       TimelineEndRowContent(id: row.id, end: end, narrowedTo: row.narrowedTo)
         .padding(.bottom, row.hasRoomBelow ? TimelineLayoutPolicy.endRowRoom : 0)
-        .overlay(alignment: .bottom) { if row.hasRoomBelow, end == .exhausted { EndFlag() } }
+        .overlay(alignment: .bottom) { if end == .exhausted { EndFlag(hasRoomBelow: row.hasRoomBelow) } }
     case .thread(let row):
       PostThreadRowView(row: row)
     }

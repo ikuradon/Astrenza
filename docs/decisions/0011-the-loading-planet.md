@@ -65,7 +65,7 @@ round the middle of a view and gives them their animations. One view for all of 
   whatever stops its animation leaves nothing. SwiftUI shows a moment at a button (`PostMoment`) only on the post that was
   tapped, and only while that post's heart or repost holds: a cell that draws another post drops it in the same update.
 - They lie over or under a symbol, in the line's own place, or in blank room that is part of the row anyway
-  (`TimelineLayoutPolicy.endRowRoom`), so no row changes its height by them and the timeline has nothing to declare (TL-1).
+  (`EndFlag`), so no row changes its height by them and the timeline has nothing to declare (TL-1).
 - Chance picks when the tap or the line comes (`SmallMoment.next`), from a short list with their shares. With the fixture
   account and in the unit tests only those come that `-AstrenzaMoments heart-planet,line-planet` names.
 - The moon at the ring round "…" is SwiftUI's, as the ring is: it moves only when a relay answers, for 0.3 s, with the

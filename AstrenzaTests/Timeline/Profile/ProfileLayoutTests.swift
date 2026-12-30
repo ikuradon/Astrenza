@@ -149,7 +149,7 @@ struct ProfileLayoutTests {
       .failed(String(repeating: "A reason long enough to wrap twice on a phone ", count: 4)),
       .exhausted, .quiet(downTo: 1_700_000_000, partly: true),
     ]
-    // With the room below it too, where the flag stands when nothing older was found.
+    // With the room below it too, and with the flag that stands there when nothing older was found.
     let cache = RowHeightCache(key: .init(dynamicTypeSize: size, width: width), scale: 3)
     for hasRoom in [false, true] {
       let heights = states.map {

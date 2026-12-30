@@ -286,8 +286,9 @@ aside. **With "Reduce Motion" there are none.** This is what there is:
 - The first star comes when the first row stands 100 points below its place, the last of the seven at 134, which is about
   300 points of the finger's way: a thumb can do that. In the sling the planet sinks a little meanwhile, or the bar would
   hide the highest star.
-- The flag stands in the blank room under the last row of Home, the timelines, Mentions, a profile and a hashtag, which is
-  there anyway for the round button. Messages, Search and a post's page have no such room and no flag.
+- The flag stands under the words of the last row, and no row is higher for it: in Home and the timelines in the blank room
+  that is there for the round button, in Mentions, a profile and a hashtag on the row's empty second line, where the
+  horizon ends with the row. Messages, Search and a post's page have no such row and no flag.
 - A moment ends at once when its heart or repost is taken back or could not be carried out, and when its row scrolls away.
 - No setting names them or switches them off.
 

@@ -2,16 +2,23 @@ import QuartzCore
 import SwiftUI
 import UIKit
 
-/// A list has nothing older: a flag in the blank room of its last row (`TimelineLayoutPolicy.endRowRoom`), which is as
-/// high without it.
+/// A list has nothing older: a flag under the words of its last row, which is as high without it. Home has blank room
+/// there (`TimelineLayoutPolicy.endRowRoom`). Elsewhere it stands on the row's line for a reason, as this end has none, and
+/// the ground goes down to the row's edge.
 struct EndFlag: View {
+  let hasRoomBelow: Bool
+
   private static let size = CGSize(width: 104, height: 48)
+  /// What there is of it on the line for a reason: that line and the row's margin below it.
+  private static let (line, margin): (CGFloat, CGFloat) = (24, 12)
 
   var body: some View {
     Surprise(.flag)
       .frame(width: Self.size.width, height: Self.size.height)
-      // Near the words above it: the button that opens the composer, and a banner, lie over the lower part.
-      .padding(.bottom, TimelineLayoutPolicy.endRowRoom - Self.size.height - 14)
+      .frame(height: hasRoomBelow ? nil : Self.line + Self.margin, alignment: .top)
+      .clipped()
+      // In Home near the words above it: the button that opens the composer, and a banner, lie over the lower part.
+      .padding(.bottom, hasRoomBelow ? TimelineLayoutPolicy.endRowRoom - Self.size.height - 14 : -Self.margin)
       .allowsHitTesting(false)
       .accessibilityHidden(true)
   }
