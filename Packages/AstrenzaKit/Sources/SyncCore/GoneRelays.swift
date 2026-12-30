@@ -55,11 +55,23 @@ struct RelayReach: Hashable, Sendable {
   var savesData = false
   /// Since when there is a network and the app is in front.
   var heldSince = Instant.zero
+  /// Where somebody writes beside the relays they are read from.
+  var learned = LearnedRelays()
   /// Relays for a few people that connect once the network held for a while (`SyncConfig.steadyAfter`).
   var late: [RelayURL] = []
 }
 
 extension SyncMachine {
+  /// What changes how many relays are read, and which.
+  mutating func reachInput(_ input: SyncInput, _ output: inout [SyncCommand]) {
+    switch input {
+    case .othersRead(let relays): othersRead(relays, &output)
+    case .look(let answer): lookAnswer(answer)
+    case .learned(let learned): takeLearned(learned, &output)
+    default: break
+    }
+  }
+
   /// The relays that did not open for a day (relay diagnostics).
   public var gone: Set<RelayURL> { reach.gone.relays }
   /// What is kept of them.

@@ -79,6 +79,8 @@ public struct SyncConfig: Hashable, Sendable {
   public var readsAccount = true
   /// Relays that are gone are tried once a day (`SyncMachine.knock`): by one of the shell's machines.
   public var knocks = true
+  /// The daily look runs (`DailyLook`): in the machine of Home alone.
+  public var looks = false
   /// What the machine's request ids start with: two machines on the same sessions never use one id.
   public var requestPrefix = "sync"
 
@@ -97,6 +99,9 @@ public struct SyncSetup: Hashable, Sendable {
   /// Relays that did not open lately, and where somebody is read of whom only such relays are known.
   public var gone = GoneRelays()
   public var fallback: [RelayURL] = []
+  /// What is kept of the daily look, and what it learned.
+  public var look = DailyLook.Kept()
+  public var learned = LearnedRelays()
   /// Relays another machine of the shell found not to serve this account, with the reason.
   public var cannotServe: [RelayURL: String] = [:]
   /// A timeline of its own beside Home: the oldest second its list shows at first. What is missing above it is a gap
@@ -191,6 +196,10 @@ public enum SyncInput: Hashable, Sendable {
   case heard(RelayURL)
   /// The query layer (`QueryPagers`).
   case query(QueryInput)
+  /// The answer to `SyncCommand.look`.
+  case look(DailyLook.Answer)
+  /// What the look learned where somebody writes: the plan follows.
+  case learned(LearnedRelays)
 }
 
 /// Timers of the sync machine, scheduled and cancelled through commands (R1: the machine has no clock).
@@ -211,6 +220,8 @@ public enum SyncTimer: Hashable, Sendable {
   case search(RelayURL)
   /// There was a network for a while (`SyncConfig.steadyAfter`).
   case steady
+  /// The app was open long enough for the daily look.
+  case look
 }
 
 public enum SyncCommand: Hashable, Sendable {
@@ -228,6 +239,9 @@ public enum SyncCommand: Hashable, Sendable {
   case runRetention
   case scheduleTimer(SyncTimer, at: Instant)
   case cancelTimer(SyncTimer)
+  /// The daily look is about to begin: of which of these people did nothing come since then? The shell answers with
+  /// `SyncInput.look`.
+  case look(people: [PublicKey], since: Int64)
   case report(SyncReport)
 }
 
@@ -284,6 +298,8 @@ public enum SyncReport: Hashable, Sendable {
   case undecodableCoverageShape(String)
   /// The relays that do not open changed: the shell keeps them for the next start.
   case gone(GoneRelays)
+  /// The daily look stopped or ended (`DailyLook.Kept.ended`): the shell keeps it for the next start.
+  case looked(DailyLook.Kept, isDone: Bool)
   /// A relay answered a page of a query, with all that sent their last one so far; before the query's end.
   case queryAnswered(QueryID, RelayAnswers)
   /// A query ended (status only: what it brought reached the store).

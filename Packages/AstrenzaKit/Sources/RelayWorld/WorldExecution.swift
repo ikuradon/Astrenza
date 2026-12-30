@@ -146,8 +146,15 @@ import SyncCore
       }
       if Self.isSync(id) {
         // A store write that fails is what the sync machine must see: no coverage over that event.
-        let stored = (try? store.insert([verified], from: relay)) != nil
+        let result = try? store.insert([verified], from: relay)
+        let stored = result != nil
         if !stored { syncRecords.unstored.append(event.id) }
+        if DailyLook.isRequest(id), result?.inserted.contains(event.id) == true,
+          DailyLook.postKinds.contains(event.kind)
+        {
+          syncRecords.finds.append(
+            LearnedRelays.Find(id: event.id, author: event.pubkey, createdAt: event.createdAt, relay: relay))
+        }
         deferred.append(.sync(.events(relay, id, [event], unstored: stored ? [] : [event.id])))
         return
       }

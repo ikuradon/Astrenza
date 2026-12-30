@@ -178,21 +178,27 @@ extension GRDBStore: EventStore {
     }
   }
 
-  /// The authors among `authors` of whom one of these relays sent an event of these kinds, dated `since` or later.
+  /// The authors among `authors` of whom one of these relays, or anybody (nil), sent an event of these kinds, dated
+  /// `since` or later.
   public func authors(
-    among authors: [PublicKey], seenOn relays: [RelayURL], kinds: [Int], since: Int64
+    among authors: [PublicKey], seenOn relays: [RelayURL]? = nil, kinds: [Int], since: Int64
   ) throws -> Set<PublicKey> {
     let marks = { (count: Int) in Array(repeating: "?", count: count).joined(separator: ",") }
+    let isSeen = relays.map {
+      """
+       AND EXISTS (SELECT 1 FROM event_seen WHERE event_seen.event_id = event.id
+        AND event_seen.relay IN (\(marks($0.count))))
+      """
+    }
     let sql = """
       SELECT author.value FROM json_each(?) AS author WHERE EXISTS (
-        SELECT 1 FROM event INDEXED BY event_by_author JOIN event_seen ON event_seen.event_id = event.id
-        WHERE event.pubkey = author.value AND event.kind IN (\(marks(kinds.count))) AND event.created_at >= ?
-          AND event_seen.relay IN (\(marks(relays.count))))
+        SELECT 1 FROM event INDEXED BY event_by_author
+        WHERE event.pubkey = author.value AND event.kind IN (\(marks(kinds.count))) AND event.created_at >= ?\(isSeen ?? ""))
       """
     var arguments: StatementArguments = [Self.json(authors.map(\.hex))]
     arguments += StatementArguments(kinds)
     arguments += [since]
-    arguments += StatementArguments(relays.map(\.string))
+    arguments += StatementArguments((relays ?? []).map(\.string))
     let found = try database.read { db in try String.fetchAll(db, sql: sql, arguments: arguments) }
     return Set(found.compactMap(PublicKey.init(hex:)))
   }

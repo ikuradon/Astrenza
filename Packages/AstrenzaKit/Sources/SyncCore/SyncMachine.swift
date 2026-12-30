@@ -62,8 +62,9 @@ public struct SyncMachine: Hashable, Sendable {
   public internal(set) var cannotServe: [RelayURL: String] = [:]
   /// Relays degraded by repeated connection failures, with the end of their cooldown (relay diagnostics).
   public internal(set) var degraded: [RelayURL: Instant] = [:]
-  /// Which relays are gone, and which wait for a steady network.
+  /// Which relays are gone, which wait for a steady network, and what the daily look does.
   var reach = RelayReach()
+  var look = DailyLook()
   /// Relays that want fewer connections, with the end of their wait (`SyncMachine+Refusing`).
   public internal(set) var refusing: [RelayURL: Instant] = [:]
   /// Each relay's failure count when degradations were last lifted: only failures after it count toward degrading.
@@ -177,6 +178,7 @@ public struct SyncMachine: Hashable, Sendable {
     stepEndSlices(&output)
     stepBackfill(after: input, &output)
     knock(&output)
+    stepLook(&output)
     return output
   }
 
@@ -191,7 +193,7 @@ public struct SyncMachine: Hashable, Sendable {
       everyoneAgain(&output)
       resumeAll(&output)
     case .fillGap(let request): fillGap(request, &output)
-    case .othersRead(let relays): othersRead(relays, &output)
+    case .othersRead, .look, .learned: reachInput(input, &output)
     case .loadOlder, .endSliceTaken: endSliceInput(input)
     case .coverageRecorded, .withdrawCoverage, .requestRetention, .retentionFinished: storeInput(input, &output)
     default: sharedSessions(input, &output)
@@ -210,6 +212,7 @@ public struct SyncMachine: Hashable, Sendable {
     loadStoredFloor(setup)
     cannotServe = setup.cannotServe
     (reach.gone, reach.fallback, reach.heldSince) = (setup.gone, setup.fallback, now)
+    (look.kept, reach.learned) = (setup.look, setup.learned)
     forgetUnnamedGone()
     windowStart = max(0, unixNow - config.initialWindow)
     reachStart = min(windowStart, max(0, unixNow - config.gapReach))
@@ -226,7 +229,7 @@ public struct SyncMachine: Hashable, Sendable {
       budget: config.budget, mobileData: mobileData, savesData: reach.savesData, reservedSockets: reservedSockets,
       mode: config.mode, open: Set(statuses.filter { $0.value.link == .open }.keys),
       unavailable: unavailable ?? self.unavailable, account: config.readsAccount ? account : nil)
-    (request.gone, request.fallback) = (gone, reach.fallback)
+    (request.gone, request.fallback, request.learned) = (gone, reach.fallback, reach.learned.relays)
     return OutboxPlanner.plan(request)
   }
 

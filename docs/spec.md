@@ -565,6 +565,17 @@ behind "N more pinned" follows the profile and has no pull of its own.
   together; no screen names that number.
 - Somebody without any relay list is read from every bootstrap relay that is asked anyway, not only from two of them,
   since nobody knows where they write.
+- **Once a day the app looks whether somebody was missed.** Some people write to a relay of theirs that they are not read
+  from, and some posts reach a relay hours after they were written, when nobody asks for that time any more. On Wi-Fi,
+  once the app was open for a minute and has everything else, it asks every relay it is connected to for the last day of
+  the people who name it. What it finds goes in where its date puts it, like any late post: nothing on screen moves. It
+  shows nothing of itself, counts under "Data use", and says nothing about what is missing: no marker comes or goes by it.
+  Somebody it finds on another relay is read from there too from then on, for 30 days after the last such find.
+- **Chosen here, for the daily look:** it runs 20 hours after the last one, not on mobile data, in Low Data Mode or Low
+  Power Mode, and not with "My relays only". It asks two relays at a time, up to 5,000 posts each, and waits while the
+  user asks something. Leaving the app stops it, and it goes on with the relays that are left. Somebody of whom
+  nothing came for three days is looked for three days back, on bootstrap relays as well; up to two of those are connected to for it,
+  others each day, and none with "Limit relays".
 - A name and a picture that the relays somebody is read from do not have are looked for on the two index relays, which
   then learn whose names this phone lacks: about 50 people once a minute at most, those on the screen first, and at once
   for a profile that is opened. Not in Low Data Mode, but for an opened profile, and never with "My relays only".

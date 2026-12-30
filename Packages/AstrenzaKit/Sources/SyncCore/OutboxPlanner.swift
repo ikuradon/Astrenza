@@ -53,6 +53,8 @@ public struct OutboxRequest: Hashable, Sendable {
   /// read, so nothing is gone there.
   public var gone: Set<RelayURL> = []
   public var fallback: [RelayURL] = []
+  /// Where somebody writes beside the relays that are chosen for them (`LearnedRelays`).
+  public var learned: [PublicKey: RelayURL] = [:]
   public var budget: Int
   public var redundancy: Int
   public var socketCap: Int
@@ -134,6 +136,8 @@ public struct OutboxPlan: Hashable, Sendable {
   /// in none of the counts and lists of follows. So its missing time is loaded with everyone's but makes no gap.
   public var ownAuthor: PublicKey?
   public var mode: ReadMode = .outbox
+  /// Whom it reads from one relay more, because a daily look found posts there (`LearnedRelays`).
+  public var learned: [PublicKey: RelayURL] = [:]
 
   public init() {}
 
@@ -162,10 +166,12 @@ public struct OutboxPlan: Hashable, Sendable {
 /// - Each author is read from its first `redundancy` chosen route relays, in choice order. One without any relay list
 ///   is read from every chosen bootstrap relay instead: which of them it writes to is not known, and two of them can
 ///   lack most of its posts. It counts in the choice like the others, so no relay is chosen for that.
+/// - Where a daily look found somebody's posts is read for them too, after everything else and within the same budget
+///   (`LearnedRelays`).
 /// - Own-relays mode reads every follow from every own read relay and from no other, whatever its route (R8/R9).
 ///
 /// Scoring uses routes only: `event_seen` is a hint, not proof that a relay holds an author's events (decision 0002,
-/// M2b-4 review), so it never feeds this step.
+/// M2b-4 review), so it never feeds this step. What was learned does not either: it comes after the choice.
 public enum OutboxPlanner {
   public static func plan(_ request: OutboxRequest) -> OutboxPlan {
     let request = request.withoutTheGone()
@@ -188,6 +194,7 @@ public enum OutboxPlanner {
         _ = chooser.choose(relay)
       }
       outbox(request, authors: authors, plan: &plan, chooser: &chooser)
+      learned(request, plan: &plan, chooser: &chooser)
     case .ownRelays:
       for relay in Set(request.ownReadRelays).sorted() where request.isCandidate(relay) {
         _ = chooser.choose(relay)
@@ -259,6 +266,18 @@ public enum OutboxPlanner {
       }
       plan.relaysByAuthor[author] = picked
       for relay in picked { plan.authorsByRelay[relay, default: []].append(author) }
+    }
+  }
+
+  /// One relay more for whoever was found somewhere else: free where it is read anyway.
+  private static func learned(_ request: OutboxRequest, plan: inout OutboxPlan, chooser: inout Chooser) {
+    for (author, relay) in request.learned.sorted(by: { $0.key < $1.key }) {
+      guard let read = plan.relaysByAuthor[author], !read.contains(relay), request.isCandidate(relay),
+        chooser.contains(relay) || chooser.choose(relay)
+      else { continue }
+      plan.relaysByAuthor[author]?.append(relay)
+      plan.authorsByRelay[relay, default: []].append(author)
+      plan.learned[author] = relay
     }
   }
 

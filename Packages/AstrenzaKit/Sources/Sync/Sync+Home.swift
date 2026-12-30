@@ -36,6 +36,7 @@ extension Sync {
       account: account, follows: result.follows, routes: result.routes, ownReadRelays: result.ownReadRelays,
       coverage: loadCoverage(relays.sorted(), kinds: machine.config.kinds), reservedSockets: reserved)
     (setup.gone, setup.fallback) = (storedGoneRelays(), BootstrapRelays.fallback(settings.bootstrap))
+    (setup.look, setup.learned) = (storedLook(), storedLearnedRelays())
     await feedSync(.start(setup))
     await startSide()
     await restoreOutbox()
@@ -99,9 +100,8 @@ extension Sync {
       case .report(.planned(let plan)):
         replanned = true
         await planned(plan, machine: machine)
-      case .report(.queryEnded(let id, let end)): await queryEnded(id, end)
-      case .report(.queryFound(let id, _, let events)): await queryFound(id, events)
-      case .report(.queryAnswered(let id, let answers)): await queryAnswered(id, answers)
+      case .report(.queryEnded), .report(.queryFound), .report(.queryAnswered): await queryReported(command)
+      case .report(.looked(let kept, let isDone)): await looked(kept, isDone: isDone, plan: machine.plan)
       default: await executeSync(command, resumingBefore: resumingBefore, roundsStarted: &roundsStarted)
       }
     }
@@ -166,6 +166,7 @@ extension Sync {
       await pool.cancel(id, on: key(relay))
     case .recordFilterShape, .recordCompleted, .withdrawCoverage: executeCoverage(command, of: .home)
     case .runRetention: retention.isDue = true
+    case .look(let people, let since): beginLook(people, since: since)
     case .scheduleTimer(let timer, let at): timers.schedule(.sync(timer), at: at)
     case .cancelTimer(let timer): timers.cancel(.sync(timer))
     case .report(let report): reported(report, resumingBefore: resumingBefore, roundsStarted: &roundsStarted)
@@ -174,7 +175,7 @@ extension Sync {
 
   private func reported(_ report: SyncReport, resumingBefore: Set<RelayURL>, roundsStarted: inout Set<RelayURL>) {
     switch report {
-    case .planned, .coverageCut, .liveUnstored, .queryEnded, .queryFound, .queryAnswered: break
+    case .planned, .coverageCut, .liveUnstored, .queryEnded, .queryFound, .queryAnswered, .looked: break
     case .live(let relay, let since): updateRelay(relay) { $0.liveSince = since }
     case .liveEnded(let relay, _): updateRelay(relay) { $0.liveSince = nil }
     case .resumed(let relay, let result):

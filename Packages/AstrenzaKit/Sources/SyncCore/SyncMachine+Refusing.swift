@@ -36,7 +36,8 @@ extension SyncMachine {
     case .opening(let relay): gaveUpWaiting(for: relay, &output)
     case .query(let id): queryTimeLimit(id, &output)
     case .search(let relay): lookAtSearch(relay, &output)
-    case .steady: networkIsSteady(&output)
+    // For the daily look the step after every input looks at the time; nothing is late any more then.
+    case .steady, .look: networkIsSteady(&output)
     }
   }
 

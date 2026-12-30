@@ -502,6 +502,34 @@ replaces it, on mobile data too: a connection costs a few kilobytes, and more re
 either:* to let a gone relay be the last choice of the greedy loop. Most of them would still be chosen, since they are
 all their people have left to give, and each takes a place and 10 seconds.
 
+### The daily look
+
+"Covered" says that a relay answered for a time, not that somebody writes to it, nor that every post was there when it
+answered. Both are missed for good, and no gap row can say so. Two ways were weighed and not taken: asking again for some
+minutes at each return, since most posts that come late come much later than that; and asking relays that nobody names for
+people who are quiet, which would open hundreds of connections and find next to nothing.
+
+- **`DailyLook`** is part of the sync machine (`stepLook` after every input), so the world loop runs it as the shell does.
+  It begins when the last one ended 20 hours ago, the path costs nothing, the app was open for 60 s and neither a resume
+  nor the backfill runs. The shell says of whom nothing is stored for three days, or that Low Power Mode is on: then it
+  tries again 15 minutes later.
+- **Whom it asks.** Each open relay for those who name it and those it is read for, and up to two bootstrap relays that
+  are not open. One question for the last day, one for three days of whoever was quiet. Two relays at a time, 500 events
+  a page (`QuerySpec.pageSize`), ten pages a question. An answer that was cut goes on at the second it reached.
+- **It claims nothing.** Its queries have `recordsCoverage` false, so coverage, gaps and the end of the list are what they
+  were. What it brings is stored like anything else and is a late insert for Home (R11).
+- **It gives way**: to a query of the user's, whose relay it leaves at once, to a gap being filled and to a slice of the
+  end. The background, a metered path and mobile data mode stop it. The relays it finished are kept with the account,
+  and it goes on with the others within a day.
+- **What it learns** (`LearnedRelays`). When it is done, a relay that brought posts of somebody is read for them too, if
+  those posts were new to the store, are older than an hour, and none of the relays they are read from is known to have
+  them. The proof is the insert: an event is verified before it is stored, so somebody signed it and this relay sent it.
+  `event_seen` alone would be none, since it notes copies nobody checked; it serves only to rule a relay out. One relay
+  for each person, the one with the most such posts. It is dropped 30 days after the last post that only that relay had,
+  and with the follow.
+- **The choice of relays itself does not use it.** `OutboxPlanner` chooses by the relay lists as before and adds what was
+  learned at the end: free where the relay is read anyway, else on a place that is left. So a limit keeps its number.
+
 ### My relays only
 
 What the user gets is in the spec, "Relays and data". The planners knew the mode from the start; what went around them did
@@ -2986,7 +3014,8 @@ for an account without a usable stored result.
     since ingest dedupes stored ids before verifying). Relay hints, outbox scoring and diagnostics must not treat it as
     verified evidence. Done in M2b-5b: routes come only from relay lists, kind 3 relay maps, verified NIP-05 relays
     and the bootstrap relays; the sync shell reads `event_seen` only to order the candidates of a by-id read (see
-    "Resolvers").
+    "Resolvers"). The daily look learns from posts it stored, not from `event_seen`, and what it learns is added after
+    the choice ("The daily look").
   - M2b-5: the shell serializes retention with paging and ingest. Otherwise a pager that recorded its interval after an
     evict claims an evicted range, and an ingest racing an evict reports a duplicate that is not stored. Done in M2b-5b:
     retention runs only in the sync machine's retention slot (no page is in flight), through the store writer actor

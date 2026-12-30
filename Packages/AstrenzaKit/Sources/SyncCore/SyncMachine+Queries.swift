@@ -44,7 +44,8 @@ extension SyncMachine {
     query.starting = true
     queries.queries[id] = query
     let asked = planned + extras.map { ($0, []) }
-    for (relay, _) in asked { loadStoredFloor(relay, from: coverage) }
+    // One that claims nothing leaves the stored coverage as it is, to be loaded when it is needed.
+    if recordsCoverage(spec) { for (relay, _) in asked { loadStoredFloor(relay, from: coverage) } }
     let ranges = asked.flatMap { relay, authors in
       queryRanges(id, spec, relay: relay, authors: authors, coverage: coverage)
     }
@@ -145,7 +146,7 @@ extension SyncMachine {
       tops = [high]
       byTop = [high: all]
     }
-    let pageLimit = mobileData ? QueryPlanner.mobileDataPageLimit : QueryPlanner.pageLimit
+    let pageLimit = spec.pageSize ?? (mobileData ? QueryPlanner.mobileDataPageLimit : QueryPlanner.pageLimit)
     return tops.map { top in
       var filter = spec.filter(authors: authors.isEmpty ? [] : byTop[top] ?? [])
       filter.since = spec.since
@@ -203,7 +204,7 @@ extension SyncMachine {
       guard queries.ranges[id] != nil else { return }
       switch command {
       case .fetch(let piece, let filter):
-        let request = newRequestID("query")
+        let request = newRequestID(look.running[range.query] == nil ? "query" : DailyLook.requestKind)
         owners[request] = .query(range: id, piece: piece)
         queries.ranges[id]?.outstanding[request] = piece
         output.append(.submit(range.relay, RequestSpec(id: request, mode: .fetch, filters: [filter])))
@@ -256,6 +257,7 @@ extension SyncMachine {
       startRetentionIfIdle(&output)
       return
     }
+    look.used(range.pager.pagesSent, for: range.query)
     if let reason = claimQueryRange(range, how, &output) { noteQueryReason(reason, on: range.relay, range.query) }
     finishQueryIfDone(range.query, &output)
     queryRangeLeft(range.relay, &output)
@@ -283,6 +285,7 @@ extension SyncMachine {
       !queries.held.contains(where: { $0.query == id })
     else { return }
     queries.queries[id] = nil
+    guard !look.answered(id, query.reasons) else { return }
     output.append(.report(.queryEnded(id, query.reasons.isEmpty ? .complete : .partial(query.reasons))))
   }
 

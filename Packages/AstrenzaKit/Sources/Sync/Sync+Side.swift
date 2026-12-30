@@ -241,6 +241,8 @@ extension Sync {
     case .runRetention: self.side?.retentionReady = true
     case .scheduleTimer(let timer, let at): timers.schedule(.side(timer), at: at)
     case .cancelTimer(let timer): timers.cancel(.side(timer))
+    // The daily look is Home's (`SyncConfig.looks`).
+    case .look: break
     case .report(let report): sideReported(report, of: side)
     }
   }

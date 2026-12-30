@@ -193,6 +193,7 @@ public struct SyncSettings: Hashable, Sendable, Codable {
     config.resumeTimeLimit = .seconds(Int64(resumeTimeLimitSeconds))
     config.gapTimeLimit = .seconds(Int64(gapTimeLimitSeconds))
     config.mobileData = mobileData
+    config.looks = true
     config.mode = mode == .outbox ? .outbox : .ownRelays
     return config
   }

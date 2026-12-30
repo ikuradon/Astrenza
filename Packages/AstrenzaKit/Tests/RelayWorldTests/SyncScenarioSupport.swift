@@ -95,7 +95,8 @@ extension World {
     return problems
   }
 
-  /// Every plan stays within the budget, and no author is read from more relays than the redundancy.
+  /// Every plan stays within the budget, and no author is read from more relays than the redundancy, and one that was
+  /// learned.
   private func planViolations(_ plans: [OutboxPlan]) -> [String] {
     let config = sync?.config ?? SyncConfig()
     var problems: [String] = []
@@ -103,7 +104,8 @@ extension World {
       if plan.relays.count > config.budget.relays(mobileData: config.mobileData, mode: config.mode) {
         problems.append("plan over budget: \(plan.relays.count)")
       }
-      for (author, relays) in plan.relaysByAuthor where relays.count > config.budget.redundancy {
+      for (author, relays) in plan.relaysByAuthor
+      where relays.count > config.budget.redundancy + (plan.learned[author] == nil ? 0 : 1) {
         problems.append("\(author.hex.prefix(8)) read from \(relays.count) relays")
       }
     }

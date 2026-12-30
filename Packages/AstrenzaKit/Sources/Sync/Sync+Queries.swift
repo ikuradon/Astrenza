@@ -160,6 +160,15 @@ extension Sync {
     await feedSync(.query(.cancel(id)))
   }
 
+  func queryReported(_ command: SyncCommand) async {
+    switch command {
+    case .report(.queryEnded(let id, let end)): await queryEnded(id, end)
+    case .report(.queryFound(let id, _, let events)): await queryFound(id, events)
+    case .report(.queryAnswered(let id, let answers)): await queryAnswered(id, answers)
+    default: break
+    }
+  }
+
   /// What a relay found for a search, to the streams that wait for it: the store took nothing in that has ended.
   func queryFound(_ id: QueryID, _ found: [Event]) async {
     let events = found.filter { !$0.hasEnded(at: unixNow) }

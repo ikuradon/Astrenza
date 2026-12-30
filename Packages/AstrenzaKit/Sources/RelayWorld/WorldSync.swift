@@ -22,6 +22,9 @@ import SyncCore
     public var retentionRuns = 0
     public var discoveryResult: DiscoveryResult?
     public var nip05Lookups: [PublicKey] = []
+    /// What the daily look brought that was new to the store, until it is done, and what each one said at its end.
+    var finds: [LearnedRelays.Find] = []
+    public var looks: [DailyLook.Kept] = []
 
     public init() {}
   }
@@ -105,6 +108,27 @@ import SyncCore
       case .cancel(let relay, let id):
         syncRecords.cancelled.append(id)
         input(.cancel(id), to: relay)
+      case .recordFilterShape, .recordCompleted, .withdrawCoverage: recordSync(command)
+      case .runRetention:
+        // The world writes inline, so nothing is ingested while this runs; the coverage is read back as retention left it.
+        syncRecords.retentionRuns += 1
+        let snapshot = (try? storedCoverage()) ?? CoverageSnapshot(kinds: sync?.config.kinds ?? [])
+        deferred.append(.sync(.retentionFinished(undecodableShapes: [], coverage: snapshot)))
+      case .scheduleTimer(let timer, let at): clock.schedule(.sync(timer), at: at)
+      case .cancelTimer(let timer): clock.cancel(.sync(timer))
+      case .look(let people, let since):
+        let filter = Filter(authors: people, kinds: DailyLook.postKinds, since: since)
+        let wrote = Set(((try? store.events(matching: filter)) ?? []).map(\.pubkey))
+        deferred.append(.sync(.look(.quiet(Set(people).subtracting(wrote)))))
+      case .report(let report):
+        if case .looked(let kept, let isDone) = report { looked(kept, isDone: isDone) }
+        syncRecords.reports.append(report)
+        records.log.append("t=\(clock.now.milliseconds) sync \(Self.describe(report))")
+      }
+    }
+
+    private mutating func recordSync(_ command: SyncCommand) {
+      switch command {
       case .recordFilterShape(let relay, let shape):
         storing { try $0.recordFilterShape(shape, relay: relay, account: World.account) }
       case .recordCompleted(let interval):
@@ -114,17 +138,24 @@ import SyncCore
         deferred.append(.sync(.coverageRecorded(interval)))
       case .withdrawCoverage(let interval):
         storing { try $0.withdrawCompleted(interval, account: World.account) }
-      case .runRetention:
-        // The world writes inline, so nothing is ingested while this runs; the coverage is read back as retention left it.
-        syncRecords.retentionRuns += 1
-        let snapshot = (try? storedCoverage()) ?? CoverageSnapshot(kinds: sync?.config.kinds ?? [])
-        deferred.append(.sync(.retentionFinished(undecodableShapes: [], coverage: snapshot)))
-      case .scheduleTimer(let timer, let at): clock.schedule(.sync(timer), at: at)
-      case .cancelTimer(let timer): clock.cancel(.sync(timer))
-      case .report(let report):
-        syncRecords.reports.append(report)
-        records.log.append("t=\(clock.now.milliseconds) sync \(Self.describe(report))")
+      default: break
       }
+    }
+
+    /// A look stopped; at its end it says where people write, as in the shell.
+    private mutating func looked(_ kept: DailyLook.Kept, isDone: Bool) {
+      syncRecords.looks.append(kept)
+      guard isDone, let machine = sync else { return }
+      let store = store
+      var learned = machine.learnedRelays
+      learned.learn(
+        from: syncRecords.finds, plan: machine.plan, at: unixNow,
+        recent: { author in
+          let filter = Filter(authors: [author], kinds: DailyLook.postKinds, since: unixNow - 86_400)
+          return ((try? store.events(matching: filter)) ?? []).map(\.id)
+        }, holders: { (try? store.relays(seen: $0)) ?? [] })
+      syncRecords.finds = []
+      deferred.append(.sync(.learned(learned)))
     }
 
     mutating func runDiscovery(_ input: DiscoveryMachine.Input) {
@@ -158,7 +189,15 @@ import SyncCore
       case .paused(let reason): "paused \(reason)"
       case .routeCannotServe(let relay, let reason): "cannot serve \(relay) \(reason)"
       case .queryAnswered, .queryEnded, .queryFound: describeQuery(report)
+      case .gone, .looked: describeReach(report)
+      }
+    }
+
+    private static func describeReach(_ report: SyncReport) -> String {
+      switch report {
       case .gone(let relays): "gone \(relays.relays.sorted()) of \(relays.failures.count) that did not open"
+      case .looked(let kept, let isDone): "looked \(isDone ? "to the end" : "at \(kept.asked.count) relays")"
+      default: "\(report)"
       }
     }
 

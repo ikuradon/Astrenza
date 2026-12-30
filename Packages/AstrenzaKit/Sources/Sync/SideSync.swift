@@ -111,7 +111,7 @@ struct SideSync {
   /// The smaller machine's settings.
   static func config(_ base: SyncConfig, for subject: TimelineSubject) -> SyncConfig {
     var config = base
-    config.knocks = false
+    (config.knocks, config.looks) = (false, false)
     guard let asked = subject.asked else {
       config.budget.relays = min(relays, base.budget.relays)
       config.budget.mobileData = min(mobileDataRelays, base.budget.mobileData)

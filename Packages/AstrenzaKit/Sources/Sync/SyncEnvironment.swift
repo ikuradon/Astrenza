@@ -1,4 +1,5 @@
 import AstrenzaCore
+import Foundation
 import NostrKit
 import RelayCore
 import RelayPool
@@ -23,6 +24,8 @@ public struct SyncEnvironment: Sendable {
   public var meter: DataUseMeter?
   /// How often the app connected to each relay lately, for all its pools. Nil: this account's pool on its own.
   public var ledger: SharedConnectionLedger?
+  /// Low Power Mode is on: the daily look waits.
+  public var savesPower: @Sendable () -> Bool = { false }
   /// NIP-05 lookups run at once at most.
   public var nip05Concurrency = 4
   /// Authors per store query when discovery reads the stored lists of the follows (well under SQLite's bound
@@ -58,6 +61,7 @@ public struct SyncEnvironment: Sendable {
       nip05: URLSessionNIP05Resolver(userAgent: userAgent, meter: meter))
     environment.meter = meter
     environment.ledger = ledger
+    environment.savesPower = { ProcessInfo.processInfo.isLowPowerModeEnabled }
     return environment
   }
 }
@@ -114,8 +118,24 @@ actor StoreWriter: PoolEventStore {
     batches += 1
     if events.contains(where: { failing.contains($0.id) }) { throw WriteFailed() }
     let result = try insert(events, from: relay, for: requests)
+    if requests.contains(where: DailyLook.isRequest) { noteFinds(events, result, from: relay) }
     announce(events.map(\.event), result, from: relay)
     return result.inserted.count
+  }
+
+  /// The posts daily looks brought that were new to the store, until one is done. A batch that holds one of its answers
+  /// may hold others of the relay's: they say as much.
+  private var finds: [LearnedRelays.Find] = []
+
+  private func noteFinds(_ events: [VerifiedEvent], _ result: InsertResult, from relay: RelayURL) {
+    let new = Set(result.inserted)
+    finds += events.lazy.map(\.event).filter { new.contains($0.id) && DailyLook.postKinds.contains($0.kind) }
+      .map { LearnedRelays.Find(id: $0.id, author: $0.pubkey, createdAt: $0.createdAt, relay: relay) }
+  }
+
+  func takeFinds() -> [LearnedRelays.Find] {
+    defer { finds = [] }
+    return finds
   }
 
   private func insert(
