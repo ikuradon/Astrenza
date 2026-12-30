@@ -48,6 +48,7 @@ extension SyncState {
     gaps = report.rows
     reachedGaps = machine.reachedRows(of: report)
     jumps = machine.jumps(in: report)
+    ownFill = machine.ownFill
     authorsWithGaps = report.missing.count
     unreachableGaps = report.unreachableRanges
     homeFloor = machine.homeFloor

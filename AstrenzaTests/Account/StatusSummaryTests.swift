@@ -52,6 +52,25 @@ struct StatusSummaryTests {
     #expect(HomeStatus.describe(paused: nil, outage: false) == nil)
   }
 
+  @Test func diagnosticsSayWhatTheAppFilledByItself() {
+    #expect(HomeStatus(SyncState()).filled == nil)
+    let noon = Calendar.current.startOfDay(for: now).addingTimeInterval(12 * 3600)
+    let unix = Int64(noon.timeIntervalSince1970)
+    let time = { (second: Int64, date: Date.FormatStyle.DateStyle) in
+      Date(timeIntervalSince1970: TimeInterval(second)).formatted(date: date, time: .shortened)
+    }
+    let morning = OwnFill(returned: unix, posts: 312, times: (unix - 14_400)...(unix - 600))
+    #expect(
+      HomeStatus.describe(morning, now: noon)
+        == "312 posts, \(time(unix - 14_400, .omitted)) to \(time(unix - 600, .omitted))")
+    #expect(
+      HomeStatus.describe(morning, now: noon.addingTimeInterval(86_400))
+        == "312 posts, \(time(unix - 14_400, .numeric)) to \(time(unix - 600, .numeric))")
+    let one = OwnFill(returned: unix, posts: 1, times: unix...unix)
+    #expect(HomeStatus.describe(one, now: noon) == "1 post, \(time(unix, .omitted))")
+    #expect(HomeStatus.describe(OwnFill(returned: unix), now: noon) == "Nothing was missing")
+  }
+
   @Test func diagnosticsListPlanRelaysUnroutedAuthorsAndSources() {
     let summary = DiagnosticsSummary(homeState)
     #expect(summary.coverage == "110 of 120 follows covered (92%)")

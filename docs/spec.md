@@ -59,6 +59,9 @@ app's planet and name stand before Home for a moment, and Home opens behind them
 - Home ends in one row. Where posts are missing at the very end of the list, as after a first launch, no gap marker
   stands above that row: the load of older posts brings the missing ones too. What it could not get has its marker once
   older posts stand below it; until then the last row says that some relays did not answer.
+- **On Wi-Fi, gaps up to a day fill by themselves** after a return, newest first and up to 1,000 posts, so a marker
+  stays there only for what is more or older. On mobile data none fills by itself. "Relay diagnostics" says when the
+  posts filled last are from and how many they were, or that nothing was missing.
 - The marker for the time the app was away stands right above the last post that came before, or above the newest post
   read when the app was started anew. Its time begins a little earlier, and a tap loads that part too. What the relays
   are still being asked for after a return gets no marker.

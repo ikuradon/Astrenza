@@ -30,6 +30,9 @@ struct DiagnosticsView: View {
         LabeledContent("Plan", value: status.plan ?? String(localized: "Not planned yet"))
         LabeledContent("Newest events", value: status.newestEvents.formatted())
           .accessibilityIdentifier("diagnostics.events")
+        if let filled = status.filled {
+          LabeledContent("Filled by itself", value: filled).accessibilityIdentifier("diagnostics.filled")
+        }
         if let paused = status.paused { Text(paused).foregroundStyle(.orange) }
       }
       Section("Plan") {

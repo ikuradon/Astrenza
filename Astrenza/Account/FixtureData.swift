@@ -91,6 +91,7 @@
         state.relays[relay] = diagnostics
       }
       state.relays[RelayURL("wss://small.example.net"), default: RelayDiagnostics()].refusedUntil = unix + 720
+      state.ownFill = OwnFill(returned: unix - 600, posts: 312, times: (unix - 26_100)...(unix - 600))
       state.notes = [.retention(evicted: 0, shrunkCoverage: 0, sweptRelayRecords: 0)]
     }
   }

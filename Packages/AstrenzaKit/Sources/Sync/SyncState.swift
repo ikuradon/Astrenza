@@ -22,6 +22,8 @@ public struct SyncState: Hashable, Sendable {
   /// The moments inside `gaps` at which the app stopped reading, oldest first (`SyncMachine.jumps(in:)`): the marker of
   /// such a gap stands above what came before.
   public var jumps: [Int64] = []
+  /// What the app last filled by itself (`SyncMachine.ownFill`). Nil: nothing yet, as on a metered path.
+  public var ownFill: OwnFill?
   /// Followed authors with at least one gap.
   public var authorsWithGaps = 0
   /// The missing ranges of each author listed as unreachable (its relays were all down and none connected since): not

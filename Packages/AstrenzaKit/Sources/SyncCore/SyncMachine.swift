@@ -147,6 +147,8 @@ public struct SyncMachine: Hashable, Sendable {
   public internal(set) var backfill: Backfill?
   /// The absences of this machine whose backfill may still load, newest first: each keeps its own bound.
   public internal(set) var absences: [Absence] = []
+  /// What the backfill last brought (`OwnFill`).
+  public internal(set) var ownFill: OwnFill?
   /// The last return (a start, or the app coming to the foreground), in Unix seconds: the next absence starts there.
   public internal(set) var lastReturn: Int64?
   var nextRange = 0

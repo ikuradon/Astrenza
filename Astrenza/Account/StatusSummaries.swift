@@ -10,6 +10,8 @@ struct HomeStatus: Equatable {
   var coverage: String?
   /// Events the relays sent since the sync started (the newest pages and the live streams).
   var newestEvents: Int
+  /// What the app last filled by itself.
+  var filled: String?
   var paused: String?
 
   init(_ state: SyncState) {
@@ -22,7 +24,18 @@ struct HomeStatus: Equatable {
       coverage = DiagnosticsSummary.coverage(plan)
     }
     newestEvents = state.relays.values.reduce(0) { $0 + $1.events }
+    filled = state.ownFill.map { Self.describe($0) }
     paused = Self.describe(paused: state.paused, outage: state.outage)
+  }
+
+  /// "312 posts, 7:10 to 14:25"; with the dates once it is not all of today.
+  static func describe(_ fill: OwnFill, now: Date = Date()) -> String {
+    guard fill.posts > 0, let times = fill.times else { return String(localized: "Nothing was missing") }
+    let ends = [times.lowerBound, times.upperBound].map { Date(timeIntervalSince1970: TimeInterval($0)) }
+    let isToday = ends.allSatisfy { Calendar.current.isDate($0, inSameDayAs: now) }
+    let texts = ends.map { $0.formatted(date: isToday ? .omitted : .numeric, time: .shortened) }
+    guard texts[0] != texts[1] else { return String(localized: "\(fill.posts) posts, \(texts[0])") }
+    return String(localized: "\(fill.posts) posts, \(texts[0]) to \(texts[1])")
   }
 
   /// The phase, where the result in use came from, and a discovery running in the background (decision 0002, M2b-L).

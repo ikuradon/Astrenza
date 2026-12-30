@@ -1505,6 +1505,9 @@ user taps them. On a free path the sync loads them itself.
   read where it is; below it, nothing on screen moves); one whose position is on screen waits like any late insert
   (R11, counted in "N more"); during a momentum they all wait and apply in one batch when it ends (Hold). The gap
   row's range shrinks in place at its height; a row whose gap closed leaves like a late removal, as after a resume.
+- **What it says.** `OwnFill` keeps how many posts the last return that needed it brought and the times of the oldest and
+  the newest, for the relay diagnostics: the absences forget their counts when the return is done. A return that finds
+  nothing missing says so only while nothing was filled in this run. It is not stored.
 - **Checks.** Machine tests: the backfill starts only after the resume, below what the resume fetched, loads the day
   before the return newest first and stops at the bound, leaves a row on screen until it leaves, gives way to a tap, a
   pull, a metered path and mobile data mode and goes on after, pauses in the background, loads an absence older than a

@@ -31,6 +31,8 @@ final class UnroutedPeopleUITests: XCTestCase {
   /// Opens the people of the first reason, and leaves a picture of both pages.
   @MainActor
   private func openPeople(_ app: XCUIApplication, _ name: String) -> XCUIElement {
+    XCTAssertTrue(app.descendants(matching: .any)["diagnostics.filled"].firstMatch.waitForExistence(timeout: 5))
+    attach(app, "unrouted-\(name)-filled")
     // Below the reasons: the relay that wants fewer connections, and until when.
     let refusing = app.staticTexts["wss://small.example.net"].firstMatch
     for _ in 0..<8 where !refusing.exists || refusing.frame.midY > app.frame.height * 0.8 {

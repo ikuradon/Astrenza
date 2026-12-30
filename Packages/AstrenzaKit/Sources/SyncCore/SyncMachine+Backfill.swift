@@ -38,6 +38,27 @@ public struct Backfill: Hashable, Sendable {
   var again = false
 }
 
+/// What the app last filled by itself, for the relay diagnostics: the absences forget their counts when a return is
+/// done.
+public struct OwnFill: Hashable, Sendable {
+  /// The return after which it did (Unix seconds).
+  public let returned: Int64
+  /// None: nothing was missing.
+  public internal(set) var posts = 0
+  /// From the oldest to the newest of them.
+  public internal(set) var times: ClosedRange<Int64>?
+
+  public init(returned: Int64, posts: Int = 0, times: ClosedRange<Int64>? = nil) {
+    (self.returned, self.posts, self.times) = (returned, posts, times)
+  }
+
+  mutating func add(_ post: Event) {
+    posts += 1
+    let second = post.createdAt
+    times = min(times?.lowerBound ?? second, second)...max(times?.upperBound ?? second, second)
+  }
+}
+
 extension SyncMachine {
   /// The backfill may page: the path is up and not metered, mobile data mode is off and the app is in the foreground.
   public var backfillMayPage: Bool { pathAvailable && foreground && !meteredPath && !mobileData }
@@ -130,7 +151,9 @@ extension SyncMachine {
   mutating func countBackfilled(_ events: [Event]) {
     for event in events {
       guard let index = absences.firstIndex(where: { $0.span.contains(event.createdAt) }) else { continue }
-      absences[index].brought.insert(event.id)
+      guard absences[index].brought.insert(event.id).inserted, event.kind != 5 else { continue }
+      if ownFill?.returned != lastReturn { ownFill = lastReturn.map { OwnFill(returned: $0) } }
+      ownFill?.add(event)
     }
   }
 
@@ -153,6 +176,7 @@ extension SyncMachine {
         // left is done (a row whose coverage is not confirmed is left for the next return).
         if !onScreen {
           let rows = homeGaps(unixNow: unixNow).rows
+          noteNothingMissing(backfill)
           absences.removeAll { absence in !rows.contains { $0.overlaps(absence.span) } }
           self.backfill = nil
         }
@@ -170,6 +194,14 @@ extension SyncMachine {
         return
       }
     }
+  }
+
+  /// A return without a gap in its reach. It leaves what an earlier one filled.
+  private mutating func noteNothingMissing(_ backfill: Backfill) {
+    guard ownFill == nil else { return }
+    let left = homeGaps(unixNow: unixNow, over: askedCoverage).rows
+    guard !absences.contains(where: { absence in left.contains { $0.overlaps(absence.span) } }) else { return }
+    ownFill = OwnFill(returned: backfill.returned)
   }
 
   /// The newest part of a gap row inside one absence below its bound and inside this return's reach that was not tried

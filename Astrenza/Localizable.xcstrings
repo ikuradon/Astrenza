@@ -14427,6 +14427,86 @@
           }
         }
       }
+    },
+    "Filled by itself" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "抜けの自動読み込み"
+          }
+        }
+      },
+      "comment" : "Relay diagnostics: what the app loaded by itself of what was missing after an absence"
+    },
+    "Nothing was missing" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "抜けなし"
+          }
+        }
+      },
+      "comment" : "Relay diagnostics, value of \"Filled by itself\""
+    },
+    "%lld posts, %@" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld post, %@"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld posts, %@"
+                }
+              }
+            }
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "投稿%1$lld件、%2$@"
+          }
+        }
+      },
+      "comment" : "Relay diagnostics, value of \"Filled by itself\": how many, and when they were written"
+    },
+    "%lld posts, %@ to %@" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld post, %@ to %@"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld posts, %@ to %@"
+                }
+              }
+            }
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "投稿%1$lld件、%2$@から%3$@まで"
+          }
+        }
+      },
+      "comment" : "Relay diagnostics, value of \"Filled by itself\": how many, and from when to when"
     }
   },
   "version" : "1.0"
