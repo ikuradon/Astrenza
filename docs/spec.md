@@ -833,8 +833,8 @@ The first thing after the first release. An account opened with an npub stays re
   always, and the app asks iOS for the time to finish when it is left. A post that failed leaves the composer open with
   its text and the reason. A private key in the text or in the reason of a warning is left out of the draft.
 - Home goes on behind the composer: one that followed the newest post still does, and shows the new post at once.
-- A reply shows up to five lines of the post it answers, or its content warning, and the name of its author, in the full
-  composer. In the low one a line above the text names the author.
+- A line above the text of a reply names whom it answers. Once the composer was pulled to full it also shows up to five
+  lines of that post, or its content warning. One that grew to full with a long text has no room for them.
 - A quote ends with the quoted post's `nostr:` address on a line of its own, where other apps look for it, and tells its
   author. Without a text it is not posted: that is a repost.
 - A follow list is changed only when at least half of the account's write relays (the first five are asked, also in

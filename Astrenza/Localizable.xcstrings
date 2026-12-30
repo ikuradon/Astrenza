@@ -14519,6 +14519,7 @@
       }
     },
     "Full height" : {
+      "comment" : "How high the composer is, read by VoiceOver",
       "localizations" : {
         "ja" : {
           "stringUnit" : {
@@ -14529,6 +14530,7 @@
       }
     },
     "Low" : {
+      "comment" : "How high the composer is, read by VoiceOver",
       "localizations" : {
         "ja" : {
           "stringUnit" : {

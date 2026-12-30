@@ -225,7 +225,11 @@ private struct ComposerSheetHandle: View {
     }
     .buttonStyle(.plain)
     .accessibilityLabel("Height of the composer")
-    .accessibilityValue(sheet.isFull ? Text("Full height") : Text("Low"))
+    .accessibilityValue(
+      sheet.isFull
+        ? Text("Full height", comment: "How high the composer is, read by VoiceOver")
+        : Text("Low", comment: "How high the composer is, read by VoiceOver")
+    )
     .accessibilityAdjustableAction { sheet.choose($0 == .increment ? .full : .low) }
     .accessibilityIdentifier("composer.height")
   }
