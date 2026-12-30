@@ -55,6 +55,20 @@ struct AvatarStandInTests {
     #expect(!display.landscapeStandsIn(for: person, named))
   }
 
+  /// The planet of a link card goes by it: until the page was read, could not be, or waits for a tap.
+  @Test func aLinkedPageIsComingUntilItCouldNotBeRead() {
+    let display = ResolverDisplay()
+    let page = "https://news.example.com/story"
+    #expect(!display.isComing(page: page), "nobody reads pages")
+    display.images = ImageCache(pixelSizes: ImageCache.appPixelSizes, directory: nil) { _, _ in nil }
+    #expect(display.isComing(page: page) && !display.isComing(page: "not a url"))
+    display.ended(page: page, .failed)
+    #expect(!display.isComing(page: page))
+    display.ended(page: page, .read(nil))
+    display.network = ResolveNetwork(mobileData: true)
+    #expect(!display.isComing(page: page), "a tap loads it")
+  }
+
   @Test func aPictureMobileDataHoldsBackIsAPlanetOnlyInThatMode() {
     let display = ResolverDisplay()
     let named = HomeProfile(name: "Example", picture: url)

@@ -55,6 +55,13 @@ ring's planet it is the ring's picture once more, cut out by a mask.
   there lie between the picture's box and the loader. `PictureArrivals` keeps it for each picture apart, so a step of one
   updates one planet.
 
+## The planet of a link card
+
+It lies over the plain card (`ComingPage`), in the room that is kept there for the button of mobile data, so no row
+changes its height by it and the timeline has nothing to declare (TL-1). It has the wait of a picture's box. Pages are
+still read only while the list rests: what they say makes their card higher, and a height that changes while the list
+glides would wait for its end anyway.
+
 ## A pull
 
 A pull is the app's own (`ListPull`), the same for the timelines and for the lists SwiftUI draws. The finger, the list's

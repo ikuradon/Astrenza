@@ -205,6 +205,8 @@ feedback").
 - **A picture in a list has the planet in the middle of its box**, white over blurred colours, and so has the picture of a
   link card. It goes when the picture is there or could not be loaded. A picture that waits for a tap has none, and a
   video has none. In the composer a picture that is being added has one.
+- **A link card whose page is still to be read has a small planet at its end.** It goes when the page was read, also one
+  that names nothing, or could not be. A page that waits for a tap has its button there instead.
 - **The orbit shows how much is there already.** Its dots light up one after the other: with each relay that answered, of
   those asked, at the start, in a list without a post yet, in a conversation, in a search and in a pull; with what came
   of a picture that is downloaded; and with what went up of the pictures of a post. None goes out while the planet is
@@ -222,7 +224,8 @@ settings and of zaps. "Storage" and "Data use" are pages to read: they show the 
 while it deletes. An avatar on its way is its plain colour, without a planet.
 
 A picture that is there within a fifth of a second shows no planet. Later ones do: the planet fades in, and then the
-picture over it. Where a number stands on a picture for those not shown, there is no planet.
+picture over it. Where a number stands on a picture for those not shown, there is no planet. The one of a link card waits
+for the same fifth of a second.
 
 A dot lights up once its part is whole, so an orbit that is lit all round means that everything is there. A ring in the
 place of the orbit is bright as far as that, and fainter beyond. A relay that never answers counts as asked: a pull may

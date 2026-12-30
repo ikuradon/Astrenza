@@ -1,5 +1,6 @@
 #if DEBUG
   import Foundation
+  import HTTPFetch
   import NostrKit
 
   /// Posts with links, for a made-up preview server that reads them: newer than every other post.
@@ -24,6 +25,27 @@
       """,
       "https://files.example.com/list": #"{"status":"none","keep":86400}"#,
     ]
+
+    /// Posts whose linked pages this phone reads itself: one never comes, one cannot be read, one names nothing, and one
+    /// says what it is.
+    static let lateLinks: [Event] = [
+      link(author: 2, minutes: 73, "A page that takes long.", "https://slow.example.com/story"),
+      link(author: 3, minutes: 72, "A page that is gone.", "https://gone.example.com/story"),
+      link(author: 4, minutes: 71, "A page that names nothing.", "https://empty.example.com/list"),
+      link(author: 5, minutes: 70, "Lights on the water.", "https://news.example.com/harbour"),
+    ]
+
+    /// A linked page as its own site hands it over.
+    static func page(at url: URL) async throws(HTTPSLoadError) -> HTTPSResource {
+      switch url.host() {
+      case "slow.example.com":
+        try? await Task.sleep(for: .seconds(3_600))
+        throw .timedOut
+      case "gone.example.com": throw .timedOut
+      case "empty.example.com": return HTTPSResource(body: Data("<p>Nothing</p>".utf8), mediaType: "text/html")
+      default: return HTTPSResource(body: site(of: url), mediaType: "text/html")
+      }
+    }
 
     /// What a linked page's own site says. The ones of `latePictures` have a picture.
     static func site(of url: URL) -> Data {

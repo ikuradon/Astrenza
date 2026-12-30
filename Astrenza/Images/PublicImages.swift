@@ -112,6 +112,11 @@ final class ResolverDisplay {
     mobileData && (picturesWait || unread.contains(url)) && HomeTimelineSource.isLoadable(url)
   }
 
+  /// Whether what a linked page says of itself may still come by itself: not of one that could not be read.
+  func isComing(page url: String) -> Bool {
+    images != nil && !waitsForTap(page: url) && !unread.contains(url) && HomeTimelineSource.isLoadable(url)
+  }
+
   /// Whether a relay said that it has no profile of them, and none came since.
   func hasNoProfile(_ person: PublicKey) -> Bool { unknown.contains(person) }
 

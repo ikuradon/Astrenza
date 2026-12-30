@@ -177,7 +177,7 @@
           images: images,
           previews: LinkPreviewLoader(ended: LinkPreviewLoader.tellDisplay) { url throws(HTTPSLoadError) in
             guard isReached else { throw .network }
-            return HTTPSResource(body: FixtureTimeline.site(of: url), mediaType: "text/html")
+            return try await FixtureTimeline.page(at: url)
           },
           memory: ResolverMemory(), now: { Instant(milliseconds: Int64(ProcessInfo.processInfo.systemUptime * 1000)) },
           pictures: route))
@@ -197,7 +197,8 @@
     /// that lets everybody in; `account-media-server-links`: there too, with the account's own server and posts with
     /// links; `account-media-server-facts`: pictures nothing was said of, still on their way from a server that knows
     /// what they look like; `account-media-server-fails`: on mobile data with one that does not answer;
-    /// `account-late-pictures`: none, and a list of pictures that take a moment;
+    /// `account-late-pictures`: none, and a list of pictures that take a moment; `account-late-links`: none, and links to
+    /// pages of which one takes for ever;
     /// `account-writer-rows`: none, but the address servers answer.
     init?(_ mode: String) {
       switch mode {
@@ -217,6 +218,9 @@
       case "account-late-pictures":
         self.init(server: FixtureMediaServer(.open, pictureTakes: .seconds(3)))
         posts = FixtureTimeline.latePictures
+      case "account-late-links":
+        self.init(server: FixtureMediaServer(.open))
+        posts = FixtureTimeline.lateLinks + FixtureTimeline.picturedAuthors
       case "account-writer-rows":
         self.init(server: FixtureMediaServer(.silent))
         posts = FixtureTimeline.rows(now: Int64(Date.now.timeIntervalSince1970))
