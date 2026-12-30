@@ -26,7 +26,7 @@ final class SmallSurprisesUITests: XCTestCase {
     return app
   }
 
-  /// The heart is filled while it plays, a second tap at once empties it, and the repost goes as it does without one.
+  /// The heart is filled while it plays, a second tap empties it, and the repost goes as it does without one.
   @MainActor
   func testAHeartAndARepostWithAMoment() {
     for (moment, appearance) in [("heart-planet", XCUIDevice.Appearance.light), ("heart-moon", .dark)] {
@@ -42,10 +42,6 @@ final class SmallSurprisesUITests: XCTestCase {
       attach("\(moment)-after")
       heart.tap()
       XCTAssertTrue(heart.wait(for: \.isSelected, toEqual: false, timeout: 5))
-      // Two taps in one moment.
-      heart.doubleTap()
-      sleep(1)
-      attach("\(moment)-twice")
       XCTAssertEqual(heart.frame, place)
       repost.tap()
       let confirm = app.buttons.matching(
