@@ -74,7 +74,7 @@ extension SurpriseDrawing {
     let (tint, ink) = (PlanetTint(look).color.cgColor, UIColor.secondaryLabel.resolvedColor(with: look).cgColor)
     for index in 0..<3 {
       // What it is in the end, and stays until the symbol takes its place.
-      let dot = moon(3, ink, at: CGPoint(x: Double(index - 1) * 6, y: 0))
+      let dot = moon(3, ink, at: CGPoint(x: Double(index - 1) * 5.4, y: 0))
       let (falling, landed) = (LoadingPlanetView.round(3), CGPath(ellipseIn: dotBox, transform: nil))
       dot.path = landed
       func part(_ time: Double) -> Double { (time - Double(index) * 0.05) / 0.2 }
@@ -90,8 +90,8 @@ extension SurpriseDrawing {
     }
   }
 
-  /// A dot of "…".
-  private static let dotBox = CGRect(x: -1.45, y: -1.45, width: 2.9, height: 2.9)
+  /// A dot of "…", as large and as far from the next as the symbol's, which takes its place.
+  private static let dotBox = CGRect(x: -1.4, y: -1.4, width: 2.8, height: 2.8)
 
   /// The planet's faces in the shape of a heart.
   private static let heartStrip: PlanetStrip = {
