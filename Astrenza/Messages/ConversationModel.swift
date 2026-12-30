@@ -18,6 +18,8 @@ final class ConversationModel {
   let conversation: Conversation
   @ObservationIgnored let messages: MessagesModel
   private(set) var shown: [ShownMessage] = []
+  /// What a group is called.
+  private(set) var subject: String?
   private(set) var isLoaded = false
   /// This device has older ones than those shown.
   private(set) var hasOlder = false
@@ -40,6 +42,7 @@ final class ConversationModel {
   init(_ conversation: Conversation, messages: MessagesModel) {
     self.conversation = conversation
     self.messages = messages
+    subject = messages.summaries.first { $0.conversation == conversation }?.subject
   }
 
   var account: PublicKey { messages.session.account }
@@ -96,12 +99,11 @@ final class ConversationModel {
     await readDraft(from: box)
     if isOnScreen { await messages.show(isAtEnd ? conversation : nil) }
     reads += 1
-    let (read, wanted) = (reads, count + held)
-    guard
-      let page = try? await box.messages(
-        of: conversation, newest: wanted, without: messages.session.mutes.rules.people),
-      read == reads
+    let (read, wanted, muted) = (reads, count + held, messages.session.mutes.rules.people)
+    let named = await box.subject(of: conversation, without: muted)
+    guard let page = try? await box.messages(of: conversation, newest: wanted, without: muted), read == reads
     else { return }
+    if named != subject { subject = named }
     isLoaded = true
     hasOlder = page.hasOlder
     guard !isAtEnd || isMoving, let first = shown.first, let last = shown.last else {

@@ -31,11 +31,17 @@ final class MessagesUITests: XCTestCase {
     XCTAssertEqual(rows.count, 2)
     XCTAssertTrue(rows.element(boundBy: 0).label.contains("Example Friend"), rows.element(boundBy: 0).label)
     XCTAssertTrue(rows.element(boundBy: 0).label.contains("Unread"), rows.element(boundBy: 0).label)
-    // A group's row says whose words these are.
+    // A group's row has the name it was given, and says whose words these are.
     let group = rows.element(boundBy: 1).label
+    XCTAssertTrue(group.contains("Synthetic lunch"), group)
     XCTAssertTrue(group.contains("Example Colleague Two: Fine with me too."), group)
     attach(app, "messages")
     attachDark(app, "messages-dark")
+    rows.element(boundBy: 1).tap()
+    XCTAssertTrue(app.navigationBars["Synthetic lunch"].waitForExistence(timeout: 5))
+    XCTAssertTrue(message("Fine with me too.", in: app).waitForExistence(timeout: 5))
+    attach(app, "messages-group")
+    back(app)
 
     app.buttons["messages.requests"].tap()
     XCTAssertTrue(app.navigationBars["Requests"].waitForExistence(timeout: 5))

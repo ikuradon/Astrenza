@@ -1263,9 +1263,10 @@ The first thing after the first release. An account opened with an npub stays re
   their copy by then still gets it. When the signer cannot be reached the app tries again for a day. A signer that
   refuses the copy for the account's other devices is not asked for it again, and the message stays on this one.
 - The row of a group names who wrote its last message.
-- A group that was started with another app shows with everybody's names, and an answer goes to everybody. The app starts
-  none. When somebody in it cannot be reached the others get the message all the same, and "Not sent" names who did not.
-  A message to more than 50 other people is left out.
+- A group that was started with another app shows with the name it was given there, the newest one, or else with
+  everybody's names, and the button in the conversation lists who is in it. An answer goes to everybody. The app starts
+  none, and names none. When somebody in it cannot be reached the others get the message all the same, and "Not sent"
+  names who did not. A message to more than 50 other people is left out.
 - The relays of the account's list are asked, up to five of them, or the relays it reads from while it has none: at
   launch, when the app comes back, on a pull, every minute while the tab is on screen and every 30 seconds in a
   conversation. Nothing is asked for an account that is not shown.

@@ -30,8 +30,9 @@ final class MessagePeople {
     profiles[person]?.name.map(NotSentSection.line) ?? HomeKeyLabel.short(person)
   }
 
-  /// Everybody in it, or the first two of a larger group and how many more.
-  func title(of conversation: Conversation) -> String {
+  /// The name a group has, else everybody in it, or the first two of a larger group and how many more.
+  func title(of conversation: Conversation, named subject: String?) -> String {
+    if let subject { return subject }
     let people = conversation.people
     guard !people.isEmpty else { return String(localized: "Notes to yourself") }
     guard people.count > 3 else { return people.map(name).formatted(.list(type: .and)) }

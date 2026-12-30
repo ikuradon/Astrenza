@@ -47,6 +47,8 @@ public struct ShownMessage: Hashable, Sendable, Identifiable {
 /// A conversation as the list shows it.
 public struct ConversationSummary: Hashable, Sendable, Identifiable {
   public let conversation: Conversation
+  /// The name of a group that has one.
+  public let subject: String?
   /// Its newest message, with the text's first words on one line.
   public let last: ShownMessage
   /// Something came that was not on screen yet.
