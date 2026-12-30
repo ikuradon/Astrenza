@@ -542,6 +542,8 @@ behind "N more pinned" follows the profile and has no pull of its own.
 ### Relays and data
 
 - Reads each person's posts from the relays they write to (outbox), 20 relays at most, 8 on mobile data.
+- Somebody without any relay list is read from every bootstrap relay that is asked anyway, not only from two of them,
+  since nobody knows where they write.
 - When more than half of the relays cannot be reached for five seconds, a line in Home says so. It goes as soon as most
   of them are connected, also when some stay silent.
 - Opens at once from what is stored, and looks for changed follows and relay lists in the background.

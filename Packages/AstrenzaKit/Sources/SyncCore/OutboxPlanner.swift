@@ -122,7 +122,8 @@ public struct OutboxPlan: Hashable, Sendable {
   /// The authors each chosen relay is asked for, sorted. A relay chosen for no author (an own read relay no author
   /// routes through) has an empty list.
   public var authorsByRelay: [RelayURL: [PublicKey]] = [:]
-  /// The chosen relays each author is read from, in choice order (at most the redundancy in outbox mode).
+  /// The chosen relays each author is read from, in choice order (at most the redundancy in outbox mode, but for those
+  /// without a relay list).
   public var relaysByAuthor: [PublicKey: [RelayURL]] = [:]
   /// Followed authors without a relay in the plan, with the reason.
   public var unrouted: [PublicKey: UnroutedReason] = [:]
@@ -156,7 +157,9 @@ public struct OutboxPlan: Hashable, Sendable {
 /// - Then, while the budget and the socket cap allow, the relay that brings the most authors their first relay is
 ///   chosen, then the one that brings the most authors any relay they still need, then one that is open now, then the
 ///   lower URL.
-/// - Each author is read from its first `redundancy` chosen route relays, in choice order.
+/// - Each author is read from its first `redundancy` chosen route relays, in choice order. One without any relay list
+///   is read from every chosen bootstrap relay instead: which of them it writes to is not known, and two of them can
+///   lack most of its posts. It counts in the choice like the others, so no relay is chosen for that.
 /// - Own-relays mode reads every follow from every own read relay and from no other, whatever its route (R8/R9).
 ///
 /// Scoring uses routes only: `event_seen` is a hint, not proof that a relay holds an author's events (decision 0002,
@@ -261,7 +264,8 @@ public enum OutboxPlanner {
     }
     for author in authors {
       let relays = (usable[author] ?? []).filter(chooser.contains).sorted { chooser.rank($0) < chooser.rank($1) }
-      let picked = Array(relays.prefix(redundancy))
+      let isGuess = request.routes[author]?.source == .bootstrap
+      let picked = isGuess ? relays : Array(relays.prefix(redundancy))
       guard !picked.isEmpty else {
         plan.unrouted[author] = unroutedReason(author, request)
         continue

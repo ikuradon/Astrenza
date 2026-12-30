@@ -36,6 +36,27 @@ struct OutboxPlannerTests {
     }
   }
 
+  /// Which bootstrap relays somebody without any relay list writes to is not known, so all of them that are read anyway
+  /// are asked. That chooses no relay: relay 5 is left out though the budget has room for it.
+  @Test func somebodyWithoutARelayListIsReadFromEveryBootstrapRelayOfThePlan() {
+    let table = [0: [0, 1], 1: [2, 3], 2: [1, 2]]
+    let bootstrap = [0, 1, 2, 3, 5].map(Self.relay)
+    let (listed, unlisted) = (Array(Self.authors[0..<3]), Self.authors[3])
+    func plan(_ source: RouteSource) -> OutboxPlan {
+      var routes = Self.routes(table)
+      routes[unlisted] = AuthorRoute(author: unlisted, relays: bootstrap, source: source)
+      return OutboxPlanner.plan(OutboxRequest(follows: listed + [unlisted], routes: routes, budget: 10))
+    }
+    let (withList, without) = (plan(.relayList), plan(.bootstrap))
+    #expect(withList.relaysByAuthor[unlisted]?.count == 2)
+    #expect(Set(without.relaysByAuthor[unlisted] ?? []) == Set([0, 1, 2, 3].map(Self.relay)))
+    #expect(without.relays == withList.relays)
+    for author in listed {
+      #expect(without.relaysByAuthor[author] == withList.relaysByAuthor[author])
+      #expect(without.relaysByAuthor[author]?.count == 2)
+    }
+  }
+
   @Test func aTightBudgetLeavesAuthorsOutsideItAndCountsTheShare() {
     let table = [0: [0], 1: [0], 2: [1], 3: [2], 4: [3, 4]]
     let plan = OutboxPlanner.plan(
