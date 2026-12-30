@@ -222,3 +222,23 @@ extension GRDBStore {
     }
   }
 }
+
+// MARK: What has ended
+
+extension GRDBStore {
+  /// Deletes what is past the end its writer gave it (NIP-40), whatever the user keeps. Coverage stays as it is: the
+  /// relays have it no more, and it would not come in again. So does a post somebody stopped reading at, until they went
+  /// on: when it was written says where the list opens.
+  public func dropEnded() throws -> Int {
+    let now = now()
+    return try database.write { db in
+      let going = """
+        SELECT event.id FROM event_end JOIN event ON event.seq = event_end.event_seq
+        WHERE event_end.ends_at <= ? AND event.id NOT IN (SELECT event_id FROM timeline_anchor)
+        """
+      try db.execute(sql: "DELETE FROM event_seen WHERE event_id IN (\(going))", arguments: [now])
+      try db.execute(sql: "DELETE FROM event WHERE id IN (\(going))", arguments: [now])
+      return db.changesCount
+    }
+  }
+}

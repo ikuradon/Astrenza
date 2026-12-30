@@ -6,6 +6,7 @@ import NostrKit
 import Pictures
 import Store
 import StoreCore
+import Synchronization
 import Testing
 
 @testable import Astrenza
@@ -122,6 +123,24 @@ struct StorageModelTests {
     #expect(backend.storageLimits.cleanedAt == nil)
     await storage.delete(question)
     #expect(try kept(by: shown) == [new.id] && backend.storageLimits.postDays == 30)
+  }
+
+  /// What its author gave an end (NIP-40) goes once that has passed, from every account, also when posts are kept for
+  /// ever.
+  @Test func theDailyCleanUpDropsWhatHasEnded() async throws {
+    let time = Mutex(Self.now)
+    for account in [shown, other] { backend.stores[account] = try GRDBStore(now: { time.withLock(\.self) }) }
+    let live = alice.sign(
+      createdAt: Self.now, kind: 1, tags: [["expiration", "\(Self.now + 60)"]], content: "live for a minute")
+    for account in [shown, other] { try add([live, note(1, daysAgo: 400)], to: account) }
+    time.withLock { $0 += 61 }
+    let storage = await launched().storage
+    await storage.cleanUpDaily()
+    #expect(storage.limits.postDays == 0)
+    for account in [shown, other] {
+      let store = try #require(backend.stores[account])
+      #expect(try store.event(id: live.id) == nil && kept(by: account) == [note(1, daysAgo: 400).id])
+    }
   }
 
   /// Months ahead, the clock makes every post old. The newest one stored says better.

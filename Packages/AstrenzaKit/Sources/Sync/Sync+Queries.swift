@@ -158,8 +158,9 @@ extension Sync {
     await feedSync(.query(.cancel(id)))
   }
 
-  /// What a relay found for a search, to the streams that wait for it.
-  func queryFound(_ id: QueryID, _ events: [Event]) async {
+  /// What a relay found for a search, to the streams that wait for it: the store took nothing in that has ended.
+  func queryFound(_ id: QueryID, _ found: [Event]) async {
+    let events = found.filter { !$0.hasEnded(at: unixNow) }
     for number in (queryStreams.running[id]?.streams ?? []).sorted() { await writer.sendFound(events, to: number) }
   }
 

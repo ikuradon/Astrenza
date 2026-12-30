@@ -22,6 +22,8 @@ public enum PublishError: Error, Hashable, Sendable {
   case notForBroadcast
   /// `Sync.broadcast`: its author deleted the post.
   case deleted
+  /// `Sync.broadcast`: the post is past the end its author gave it (NIP-40).
+  case ended
   /// None of the relays can be sent anything.
   case noRelay
 }

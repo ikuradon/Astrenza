@@ -103,11 +103,13 @@ public actor PostThreadFeed {
     return deleted
   }
 
-  /// The post and what it answers, up to the start; a note's root too, in case one between is not stored.
+  /// The post, also when it ended while somebody looked at it, and what it answers, up to the start; a note's root too,
+  /// in case one between is not stored.
   private func readParents(of opened: EventID, into notes: inout ConversationNotes) throws {
     var waiting = [opened]
     while let id = waiting.popLast(), notes.events.count <= Self.parentLimit {
-      guard notes[id] == nil, let event = try store.event(id: id) else { continue }
+      let event = try id == opened ? store.event(id: id) : store.events(matching: Filter(ids: [id], limit: 1)).first
+      guard notes[id] == nil, let event else { continue }
       notes.insert(event)
       guard let place = notes.places[id] else { continue }
       waiting += [place.root?.id, place.parent.id].compactMap(\.self)

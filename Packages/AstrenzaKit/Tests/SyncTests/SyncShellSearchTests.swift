@@ -26,8 +26,11 @@ struct SyncShellSearchTests {
       Fix.authors[2].sign(createdAt: Fix.now - second, kind: 1, content: "found word \(second)")
     }
     let other = Fix.authors[2].sign(createdAt: Fix.now - 5, kind: 1, content: "something else")
+    // Past the end its author gave it (NIP-40): no find.
+    let ended = Fix.authors[2].sign(
+      createdAt: Fix.now - 15, kind: 1, tags: [["expiration", "\(Fix.now)"]], content: "found word that ended")
     bed.network.add(Fix.relay(Fix.relayC, []))
-    bed.network.store(finds + [other], on: Fix.relayC)
+    bed.network.store(finds + [other, ended], on: Fix.relayC)
     await bed.sync.writer.storeForTest([try #require(VerifiedEvent(verifying: finds[1]))], from: Fix.relayA)
 
     var spec = QuerySpec(authors: [], kinds: [1], since: 7, recordsCoverage: false)

@@ -108,9 +108,9 @@ actor StoreWriter: PoolEventStore {
   func store(_ events: [VerifiedEvent], from relay: RelayURL, for requests: [RequestID]) throws -> Int {
     batches += 1
     if events.contains(where: { failing.contains($0.id) }) { throw WriteFailed() }
-    let inserted = try insert(events, from: relay, for: requests).inserted
-    announce(events.map(\.event), inserted: inserted, from: relay)
-    return inserted.count
+    let result = try insert(events, from: relay, for: requests)
+    announce(events.map(\.event), result, from: relay)
+    return result.inserted.count
   }
 
   private func insert(
@@ -123,9 +123,11 @@ actor StoreWriter: PoolEventStore {
   }
 
   /// The events of a batch that were inserted, to every subscriber; to one that is about the relay they came from, the
-  /// posts stored before as well: they belong to its timeline only from now on. An empty batch would be a mark.
-  private func announce(_ events: [Event], inserted: [EventID], from relay: RelayURL? = nil) {
-    let inserted = Set(inserted)
+  /// posts stored before as well: they belong to its timeline only from now on. Not what has ended: no timeline lists
+  /// it. An empty batch would be a mark.
+  private func announce(_ events: [Event], _ result: InsertResult, from relay: RelayURL? = nil) {
+    let inserted = Set(result.inserted)
+    let events = result.ended.isEmpty ? events : events.filter { !result.ended.contains($0.id) }
     let stored = events.filter { inserted.contains($0.id) }
     for subscriber in storedSubscribers.values {
       let isAbout = relay.map(subscriber.seenOn.contains) ?? false
@@ -144,7 +146,7 @@ actor StoreWriter: PoolEventStore {
   /// a relay's.
   func store(_ event: VerifiedEvent, outbox entry: OutboxEntry, dropping: [EventID]) throws {
     if failing.contains(event.id) { throw WriteFailed() }
-    announce([event.event], inserted: try store.insert(event, outbox: entry, dropping: dropping).inserted)
+    announce([event.event], try store.insert(event, outbox: entry, dropping: dropping))
   }
 
   func saveOutbox(_ entry: OutboxEntry) throws { try store.saveOutbox(entry) }

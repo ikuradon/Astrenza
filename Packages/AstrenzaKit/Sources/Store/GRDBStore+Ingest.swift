@@ -80,7 +80,7 @@ extension GRDBStore {
     for start in stride(from: 0, to: verified.count, by: size) {
       let batch = Array(verified[start..<min(start + size, verified.count)])
       do {
-        let result = try database.write { try Self.insert(batch, from: relay, in: $0) }
+        let result = try database.write { try insert(batch, from: relay, in: $0) }
         report.inserted += result.inserted
         report.duplicates += result.duplicates
         report.superseded += result.superseded

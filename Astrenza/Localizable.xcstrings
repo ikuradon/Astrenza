@@ -14242,6 +14242,26 @@
           }
         }
       }
+    },
+    "Its author gave this post a time limit, which has passed. Nothing was sent." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "投稿した人が付けた期限が過ぎているため、送っていません。"
+          }
+        }
+      }
+    },
+    "Its author gave this post a time limit, which has passed. It is not sent to more relays." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "投稿した人が付けた期限が過ぎているため、ほかのリレーには送りません。"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

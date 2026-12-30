@@ -10,7 +10,7 @@ extension GRDBStore: OutboxStore {
   public func insert(_ event: VerifiedEvent, outbox entry: OutboxEntry, dropping: [EventID]) throws -> InsertResult {
     try database.write { db in
       for id in dropping { try Self.deleteEntry(id, in: db) }
-      let result = try Self.insert([event], from: nil, in: db)
+      let result = try insert([event], from: nil, in: db)
       try db.execute(
         sql: """
           INSERT OR REPLACE INTO outbox (event_id, account, raw_json, created_at, planned, relays, broadcast)

@@ -6,6 +6,7 @@ import RelayPool
 import Store
 import StoreCore
 import SyncCore
+import Synchronization
 import Testing
 
 @testable import Sync
@@ -101,6 +102,26 @@ struct SyncShellBroadcastTests {
     try await bed.sync.broadcast(ownProtected.id, to: [Self.picked])
     await bed.settle()
     #expect(bed.network.relay(Self.picked)?.events.map(\.id) == [ownProtected.id])
+  }
+
+  /// A post its author gave an end (NIP-40) goes to no further relay after it, although a list still shows it; and a relay
+  /// that sends it again brings it to no timeline.
+  @Test func aPostPastItsEndIsNotSentOn() async throws {
+    let post = Self.theirs([["expiration", "\(Fix.now + 60)"]])
+    let time = Mutex(Fix.now)
+    let bed = try Self.world([post], store: try GRDBStore(now: { time.withLock(\.self) }))
+    await bed.advance(by: .seconds(61))
+    time.withLock { $0 += 61 }
+    await #expect(throws: PublishError.ended) { try await bed.sync.broadcast(post.id, to: [Self.picked]) }
+    #expect(bed.network.relay(Self.picked)?.events.isEmpty == true)
+
+    let writer = StoreWriter(store: bed.store)
+    var batches = await writer.storedEvents(seenOn: [Self.picked]).makeAsyncIterator()
+    let next = Self.theirs([["t", "next"]])
+    for event in [post, next] {
+      await writer.storeForTest([try #require(VerifiedEvent(verifying: event))], from: Self.picked)
+    }
+    #expect(await batches.next() == [next])
   }
 
   /// It took the post once, so it counts as having it, and has it no longer. The page hears that it is on its way there

@@ -2668,6 +2668,11 @@ for an account without a usable stored result.
   that slot, after the reading place was saved: a place of a moment ago could be above what is on screen now. An account
   that is not shown has no sync that pages; its store is cleaned directly, as a change of the app model, so that it is not
   opened meanwhile. One whose session is still closing waits for the next time.
+- **A post with an end** (NIP-40, `Event.endsAt`) has a row in `event_end`. The insert takes nothing in that has ended, and
+  says so (`InsertResult.ended`): its relay's page counts as read, or it would be asked for again and again. The reads for
+  lists and counts leave it out in their SQL, since a page that is not full is taken for the last one. `event(id:)` still
+  finds it, for a place that names it and for a post that is open. `dropEnded` deletes it and cuts no coverage, so it does
+  not wait for the retention slot; what the clean-ups by age keep does not hold it.
 - **Known limits.** A list that was read far down keeps everything it reaches until the next launch: its end asks the
   relays below that, so nobody would load what went above it. Posts a profile or a hashtag shows stay while it is open, but the coverage the open list holds in
   memory is not cut: older posts of it that were deleted come back once it is opened anew. A bookmark in the encrypted

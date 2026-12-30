@@ -11,6 +11,7 @@ enum Schema {
     migrator.registerMigration("v4", migrate: v4)
     migrator.registerMigration("v5", migrate: v5)
     migrator.registerMigration("v6", migrate: v6)
+    migrator.registerMigration("v7", migrate: v7)
     return migrator
   }
 
@@ -18,7 +19,7 @@ enum Schema {
   static let tables = [
     "event", "event_tag", "event_seen", "deletion_target", "filter_shape", "coverage", "read_marker",
     "timeline_anchor", "learned_limit", "account_settings", "outbox", "message", "message_outgoing",
-    "delivery", "search", "search_found",
+    "delivery", "search", "search_found", "event_end",
   ]
 
   /// Internal for the rollback test, which opens a v2 store with a migrator that knows only v1 (an older build).
@@ -202,6 +203,18 @@ enum Schema {
           PRIMARY KEY (search_id, event_seq)
         ) WITHOUT ROWID;
         CREATE INDEX search_found_by_event ON search_found(event_seq);
+        """)
+  }
+
+  /// v7 adds the ends some writers give their posts (NIP-40, `Event.endsAt`), one row for each that has one (decision
+  /// 0004: not a data migration, so what was stored before has none). A row goes with its event.
+  private static func v7(_ db: Database) throws {
+    try db.execute(
+      sql: """
+        CREATE TABLE event_end (
+          event_seq INTEGER PRIMARY KEY REFERENCES event(seq) ON DELETE CASCADE,
+          ends_at INTEGER NOT NULL
+        );
         """)
   }
 

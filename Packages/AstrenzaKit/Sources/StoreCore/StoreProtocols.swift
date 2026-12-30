@@ -56,6 +56,8 @@ public struct InsertResult: Hashable, Sendable {
   public var duplicates: [EventID] = []
   /// A replaceable event older than the stored one of its key (or the same age with a higher id): not stored.
   public var superseded: [EventID] = []
+  /// Past the end its writer gave it (NIP-40): not stored.
+  public var ended: [EventID] = []
 
   public init() {}
 }
@@ -67,8 +69,10 @@ public protocol EventStore {
   /// (0, 3, 10000-19999) keep only the newest per author and kind, addressable kinds (30000-39999) per author, kind and
   /// `d` tag; on equal `created_at` the lower id wins (NIP-01).
   mutating func insert(_ events: [VerifiedEvent], from relay: RelayURL?) throws -> InsertResult
-  /// Stored events matching the filter, newest first (ties by lower id first, NIP-01), at most `limit`.
+  /// Stored events matching the filter, newest first (ties by lower id first, NIP-01), at most `limit`. The GRDB store
+  /// leaves out what has ended (`Event.hasEnded(at:)`) here, on a page and in a count, and takes none of it in.
   func events(matching filter: Filter) throws -> [Event]
+  /// Also one that has ended.
   func event(id: EventID) throws -> Event?
   /// The relays an event was received from.
   func relays(seen id: EventID) throws -> Set<RelayURL>

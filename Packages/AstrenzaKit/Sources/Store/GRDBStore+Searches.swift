@@ -25,7 +25,7 @@ extension GRDBStore {
   ) throws -> InsertResult {
     let shape = try Self.text(of: search.shape)
     return try database.write { db in
-      let result = try Self.insert(events, from: relay, in: db)
+      let result = try insert(events, from: relay, in: db)
       let id = try Int64.fetchOne(
         db, sql: "SELECT id FROM search WHERE account = ? AND shape = ? AND relay = ?",
         arguments: [search.account.hex, shape, relay.string])

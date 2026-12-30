@@ -14,7 +14,7 @@ struct SchemaTests {
     #expect(empty.isEmpty)
     try Schema.migrator.migrate(database)
     let applied = try database.read { try Schema.migrator.appliedIdentifiers($0) }
-    #expect(applied == ["v1", "v2", "v3", "v4", "v5", "v6"])
+    #expect(applied == ["v1", "v2", "v3", "v4", "v5", "v6", "v7"])
     #expect(try database.read { try Schema.migrator.hasCompletedMigrations($0) })
     let tables = try database.read {
       try String.fetchAll($0, sql: "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'grdb_%'")
@@ -49,7 +49,7 @@ struct SchemaTests {
     _ = try GRDBStore(path: path)
     let reopened = try GRDBStore(path: path)
     let applied = try reopened.database.read { try Schema.migrator.appliedIdentifiers($0) }
-    #expect(applied == ["v1", "v2", "v3", "v4", "v5", "v6"])
+    #expect(applied == ["v1", "v2", "v3", "v4", "v5", "v6", "v7"])
   }
 
   @Test func foreignKeysAreEnforced() throws {
@@ -151,7 +151,7 @@ struct SchemaTests {
       let database = try DatabaseQueue(path: path)
       try older.migrate(database)
       let applied = try database.read { try String.fetchAll($0, sql: "SELECT identifier FROM grdb_migrations") }
-      #expect(applied == ["v1", "v2", "v3", "v4", "v5", "v6"], "the later markers stay")
+      #expect(applied == ["v1", "v2", "v3", "v4", "v5", "v6", "v7"], "the later markers stay")
       let tables = try database.read {
         try String.fetchAll(
           $0, sql: "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'account_settings'")

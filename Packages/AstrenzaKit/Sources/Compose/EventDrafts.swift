@@ -16,6 +16,8 @@ public enum ComposeRefusal: Error, Hashable, Sendable {
   case unsupportedKind(Int)
   /// A repost of an event its author marked as protected (NIP-70): a copy of it is not theirs to spread.
   case protected
+  /// A repost or a quote of an event past the end its author gave it (NIP-40).
+  case ended
   /// A deletion of someone else's event, which every relay would ignore.
   case notOwnEvent
   /// The account's newest profile is not one JSON object: what other apps keep in it would be lost.
@@ -71,6 +73,7 @@ extension EventDraft {
     _ text: String, pictures: [UploadedPicture] = [], emoji: [CustomEmoji] = [], warning: String? = nil,
     of event: Event, seenOn relay: RelayURL? = nil, by account: PublicKey, createdAt: Int64
   ) throws(ComposeRefusal) -> EventDraft {
+    guard !event.hasEnded(at: createdAt) else { throw .ended }
     let content = content(text, pictures)
     guard !content.allSatisfy(\.isWhitespace) else { throw .empty }
     let address = NostrURI.address(
@@ -100,6 +103,7 @@ extension EventDraft {
     of event: Event, seenOn relay: RelayURL? = nil, createdAt: Int64
   ) throws(ComposeRefusal) -> EventDraft {
     guard !event.tags.contains(where: { $0.name == "-" }) else { throw .protected }
+    guard !event.hasEnded(at: createdAt) else { throw .ended }
     var tags = [reference(to: event, seenOn: relay), ["p", event.pubkey.hex]]
     if event.kind != 1 { tags += [kindTag(event)] + addressTags(event, seenOn: relay) }
     // Written again from the signed fields: what was received may carry others, which a relay can add and nobody signed.

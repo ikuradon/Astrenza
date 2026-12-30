@@ -63,6 +63,7 @@ extension StorageModel {
     await backend.pictureCache.deleteUnused()
     for account in backend.accounts {
       guard let storage = try? backend.storage(of: account) else { continue }
+      await storage.dropEnded()
       switch await storage.compact() {
       case .done: break
       case .needsRoom(let bytes): outcome.needsRoom = max(outcome.needsRoom ?? 0, bytes)
@@ -84,12 +85,14 @@ extension StorageModel {
 
   // MARK: - By itself
 
-  /// Once a day while the app is in front: pictures nobody looked at go, and posts older than the limit the user chose.
+  /// Once a day while the app is in front: pictures nobody looked at go, posts past the end their writers gave them, and
+  /// posts older than the limit the user chose.
   /// Cancelled when the app is left: it ends between two steps, and starts anew the next time.
   func cleanUpDaily() async {
     guard (try? await Task.sleep(for: patience)) != nil, await homeHasOpened(), isIdle, limits.isDue(now: now())
     else { return }
     await backend.pictureCache.deleteUnused()
+    for account in backend.accounts { await (try? backend.storage(of: account))?.dropEnded() }
     guard isIdle, !Task.isCancelled else { return }
     if limits.postDays > 0 {
       (work, makesWay) = (.deletingPosts(0), true)
