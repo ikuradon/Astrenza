@@ -33,6 +33,7 @@ extension SyncMachine {
     case .replan: batchedReplan(&output)
     case .degraded(let relay): cooldownEnded(relay, &output)
     case .refusing(let relay): if refusing.removeValue(forKey: relay) != nil { scheduleReplan(&output) }
+    case .opening(let relay): gaveUpWaiting(for: relay, &output)
     case .query(let id): queryTimeLimit(id, &output)
     case .search(let relay): lookAtSearch(relay, &output)
     }

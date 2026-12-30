@@ -69,7 +69,7 @@ actor ListedSync: AccountSync {
   func queryCoverage(_ spec: QuerySpec, leavingOut: Set<RelayURL>) -> [ClosedRange<Int64>] { [] }
   func storedEventsCountingMarks() -> StoredEvents { StoredEvents(events: AsyncStream { _ in }, marksBefore: 0) }
   func setNetworkPath(_ status: NetworkPathStatus) {}
-  func setMobileData(_ on: Bool, picturesWait: Bool) {}
+  func setMobileData(_ on: Bool, picturesWait: Bool, settles: Bool) {}
   func states() -> AsyncStream<SyncState> {
     let (stream, continuation) = AsyncStream.makeStream(of: SyncState.self)
     continuation.yield(state)

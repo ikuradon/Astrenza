@@ -61,6 +61,8 @@ struct SyncShellLifecycleTests {
     let ran = await Self.overtake(
       bed, first: { await kind.set(true, on: $0) }, second: { await kind.set(false, on: $0) })
     guard ran else { return }
+    // The pool takes what the path says so soon after its return for one change.
+    await bed.advance(by: .seconds(3))
     let heard = try await kind.heard(by: bed.sync)
     #expect(!heard.pool && !heard.machine, "\(heard)")
     #expect(await bed.state.paused == kind.pause)

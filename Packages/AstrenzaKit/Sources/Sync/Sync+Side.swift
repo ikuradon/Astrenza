@@ -130,7 +130,7 @@ extension Sync {
     adjustConfig(&config)
     config = SideSync.config(config, for: subject)
     config.requestPrefix = "side\(sides.machines)"
-    config.mobileData = state.mobileData
+    config.mobileData = budget.isMobile
     config.budget.socketCap = socketCap
     side?.machine = SyncMachine(config: config)
     for (relay, status) in home.statuses.sorted(by: { $0.key < $1.key }) { await feedSide(.relayStatus(relay, status)) }
@@ -306,10 +306,10 @@ extension Sync {
   }
 
   /// Sockets the shell may hold now.
-  var socketCap: Int { settings.socketCap + (side == nil || state.mobileData ? 0 : SideSync.extraSockets) }
+  var socketCap: Int { settings.socketCap + (side == nil || budget.isMobile ? 0 : SideSync.extraSockets) }
 
   var sessionLimits: SessionLimits {
     SessionLimits(
-      socketCap: socketCap, relayBudget: state.mobileData ? settings.mobileDataBudget : settings.outboxBudget)
+      socketCap: socketCap, relayBudget: budget.isMobile ? settings.mobileDataBudget : settings.outboxBudget)
   }
 }

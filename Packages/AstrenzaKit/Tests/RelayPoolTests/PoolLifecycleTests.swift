@@ -7,7 +7,7 @@ import Testing
 
 @testable import RelayPool
 
-/// Connections, lifecycle, path, ping, the dead-socket probe and learned limits through the shell.
+/// Connections, lifecycle, path, ping and learned limits through the shell.
 @Suite(.hangCap)
 struct PoolLifecycleTests {
   typealias Fixtures = PoolFixtures
@@ -83,35 +83,45 @@ struct PoolLifecycleTests {
     #expect(bed.opens == 2)
   }
 
-  /// After a path change with the socket still open, a REQ that matches nothing checks it; no answer in 10 s closes it.
-  @Test func aPathChangeProbesTheOpenSocket() async throws {
+  /// From one Wi-Fi to another nothing the path says is different, and the sockets are dead all the same.
+  @Test func aPathUpdateAsksTheOpenSocketForASignOfLife() async {
     let bed = PoolTestBed()
     _ = await bed.open(Fixtures.relayA)
-    await bed.pool.setNetworkPath(NetworkPathStatus(available: true, interfaces: ["cellular"]))
+    let wifi = NetworkPathStatus(available: true, interfaces: ["wifi"])
+    await bed.pool.setNetworkPath(wifi)
+    #expect(bed.pings == 0, "the first word on the path is no change")
+    await bed.pool.setNetworkPath(wifi)
     await bed.pool.drain()
-    let probe = try #require(bed.sent.last)
-    guard case .req(let id, let filters) = probe else {
-      Issue.record("expected the probe REQ, got \(probe.type)")
-      return
-    }
-    #expect(filters.first?.ids == [try #require(EventID(bytes: Array(repeating: 0, count: 32)))])
+    #expect(bed.pings == 1 && bed.sent.isEmpty, "a ping, no question to the relay's database")
+    await bed.relay(.pong)
+    await bed.advance(by: .seconds(30))
+    #expect(bed.closes.isEmpty)
+    await bed.pool.setNetworkPath(wifi)
     await bed.advance(by: .seconds(9))
     #expect(bed.closes.isEmpty)
     await bed.advance(by: .seconds(1))
     #expect(bed.closes == [1000])
-    _ = id
   }
 
-  @Test func anAnsweredProbeKeepsTheSocket() async {
+  /// A phone between two networks says up to ten things in a second.
+  @Test func whatThePathSaysWithinThreeSecondsOfItsReturnIsOneChange() async {
     let bed = PoolTestBed()
-    _ = await bed.open(Fixtures.relayA)
-    await bed.pool.setNetworkPath(NetworkPathStatus(available: true, interfaces: ["wifi"]))
-    await bed.pool.drain()
-    let id = bed.reqIDs.last ?? ""
-    await bed.relay(Fixtures.frame(.eose(subscriptionID: id, hints: nil)))
-    #expect(bed.sentTypes.last == "CLOSE")
-    await bed.advance(by: .seconds(30))
-    #expect(bed.closes.isEmpty)
+    _ = await bed.open(Fixtures.relayA, opened: false)
+    let wifi = NetworkPathStatus(available: true, interfaces: ["wifi"])
+    let mobile = NetworkPathStatus(available: true, interfaces: ["cellular"])
+    await bed.pool.setNetworkPath(wifi)
+    await bed.pool.setNetworkPath(NetworkPathStatus(available: false))
+    await bed.pool.setNetworkPath(mobile)
+    #expect(bed.opens == 2, "it connects at once")
+    for status in [wifi, mobile, NetworkPathStatus(available: false), wifi, mobile] {
+      await bed.pool.setNetworkPath(status)
+    }
+    await bed.advance(by: .seconds(2))
+    #expect(bed.opens == 2)
+    await bed.advance(by: .seconds(1))
+    #expect(bed.opens == 3, "and once more on the path that stayed")
+    await bed.advance(by: .seconds(4))
+    #expect(bed.opens == 3)
   }
 
   @Test func mostRelaysFailingIsAnOutageAndThePathReturnResetsTheirBackoff() async {

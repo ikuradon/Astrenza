@@ -47,7 +47,6 @@ extension RequestMachine {
     connected = false
     readsNeedAuth = false
     holdsMessages = false
-    probeID = nil
     for subscription in subscriptions.values.sorted(by: { $0.sequence < $1.sequence }) {
       switch subscription.phase {
       case .active, .awaitingAuth:

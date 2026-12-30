@@ -49,7 +49,7 @@ actor GatedSync: AccountSync {
   }
 
   func setNetworkPath(_ status: NetworkPathStatus) {}
-  func setMobileData(_ on: Bool, picturesWait: Bool) {}
+  func setMobileData(_ on: Bool, picturesWait: Bool, settles: Bool) {}
   func states() -> AsyncStream<SyncState> { AsyncStream { $0.yield(SyncState()) } }
   func follow(lifecycle source: some ApplicationLifecycleSource) -> Task<Void, Never> { Task {} }
   func count(_ call: String) -> Int { calls.filter { $0 == call }.count }

@@ -571,6 +571,14 @@ behind "N more pinned" follows the profile and has no pull of its own.
   people read from it are read from another relay of theirs meanwhile, and "Relay diagnostics" names it and says until
   when. **Chosen here:** what waits for such a relay to be sent says "Takes no more for the moment", as when it refuses
   posts.
+- **A relay that hangs holds up nobody**: a connection that is not there after 10 seconds is given up and tried again,
+  with 20, 40 and 60 seconds for the next tries. After a return the four relays asked first keep their place for 3
+  seconds; then the others are asked, and those that hang when they are there.
+- **On another network the app connects anew at once**, also from one Wi-Fi to another. A connection that does not answer
+  within 10 seconds is replaced; one through which anything comes, however slowly, is kept.
+- How many relays are read follows the network after a minute on it, so a stop at a station with Wi-Fi changes nothing.
+  What mobile data means for pictures and for loading ahead holds at once. **Chosen here:** the first network after the
+  start, the one the app comes back to and what the user sets count at once too.
 - When more than half of the relays cannot be reached for five seconds, a line in Home says so. It goes as soon as most
   of them are connected, also when some stay silent.
 - Opens at once from what is stored, and looks for changed follows and relay lists in the background.

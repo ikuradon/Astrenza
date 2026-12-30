@@ -38,6 +38,7 @@ public struct RequestMachine: Hashable, Sendable {
     var servedAt: Instant?
     /// Events taken since the last send, counted for a search alone (`searchLimit`).
     var taken = 0
+    var sentAt = Instant.zero
 
     /// A search (NIP-50) and nothing else: what its refusal says is about searching, not about the relay's posts.
     var isSearch: Bool { !filters.isEmpty && filters.allSatisfy { $0.search != nil } }
@@ -60,6 +61,7 @@ public struct RequestMachine: Hashable, Sendable {
     let event: Event
     var sequence: Int
     var phase: Phase
+    var sentAt = Instant.zero
     var authReplayed = false
     /// Times it did not get through (`RequestConfig.publishAttempts`).
     var failures = 0
@@ -81,7 +83,6 @@ public struct RequestMachine: Hashable, Sendable {
   public internal(set) var readsNeedAuth = false
   /// The relay may leave direct messages out for a reader it does not know, without a word: reads of them wait for AUTH.
   public internal(set) var holdsMessages = false
-  var probeID: String?
   var sequence = 0
   var subscriptionNumber = 0
   var retryAt: Instant?
@@ -102,10 +103,8 @@ public struct RequestMachine: Hashable, Sendable {
     subscriptions[id].map { ($0.request, $0.mode) }
   }
 
-  /// Subscriptions holding a slot, the probe included.
-  public var activeCount: Int {
-    subscriptions.values.count { $0.phase == .active } + (probeID == nil ? 0 : 1)
-  }
+  /// Subscriptions holding a slot.
+  public var activeCount: Int { subscriptions.values.count { $0.phase == .active } }
 
   public var activeSubscriptionIDs: Set<String> {
     Set(subscriptions.values.filter { $0.phase == .active }.map(\.id))
@@ -115,7 +114,7 @@ public struct RequestMachine: Hashable, Sendable {
     var commands: [RequestCommand] = []
     expireLearned(now: now, &commands)
     switch input {
-    case .submit, .cancel, .publish, .withdraw, .probe: caller(input, &commands)
+    case .submit, .cancel, .publish, .withdraw: caller(input, &commands)
     case .connected, .disconnected, .connectAttemptFailed, .connectionHeld, .closedForGood: connection(input, &commands)
     case .received(let message): received(message, now: now, &commands)
     case .timer(let timer): fired(timer, now: now, &commands)
@@ -133,9 +132,7 @@ public struct RequestMachine: Hashable, Sendable {
     return commands
   }
 
-  var hasWork: Bool {
-    !subscriptions.isEmpty || !publishes.isEmpty || probeID != nil
-  }
+  var hasWork: Bool { !subscriptions.isEmpty || !publishes.isEmpty }
 
   // MARK: - Submitting
 
@@ -151,7 +148,7 @@ public struct RequestMachine: Hashable, Sendable {
       sequence += 1
       publishes[event.id] = Publish(event: event, sequence: sequence, phase: .queued(notBefore: nil))
     case .withdraw(let id): publishes[id] = nil
-    default: probe(&commands)
+    default: break
     }
   }
 
@@ -192,20 +189,6 @@ public struct RequestMachine: Hashable, Sendable {
     }
   }
 
-  private mutating func probe(_ commands: inout [RequestCommand]) {
-    guard probeID == nil else { return }
-    guard connected, activeCount < limits.maxSubscriptions, let nothing = EventID(bytes: Array(repeating: 0, count: 32))
-    else {
-      commands.append(.probeUnavailable)
-      return
-    }
-    subscriptionNumber += 1
-    let id = "\(config.subscriptionPrefix)p\(subscriptionNumber)"
-    probeID = id
-    commands.append(.send(.req(subscriptionID: id, filters: [Filter(ids: [nothing], kinds: [0], limit: 1)])))
-    peakActive = max(peakActive, activeCount)
-  }
-
   // MARK: - Dispatch
 
   /// Sends the oldest queued publish and as many queued subscriptions as free slots allow, oldest first. Events go out
@@ -225,6 +208,7 @@ public struct RequestMachine: Hashable, Sendable {
         case .queued(let notBefore) = publish.phase, ready(notBefore, "EVENT")
       {
         publishes[publish.event.id]?.phase = .active
+        publishes[publish.event.id]?.sentAt = now
         commands.append(.send(.event(publish.event)))
         commands.append(.schedule(.publishAnswer, at: now + config.publishTimeout))
       }
@@ -249,6 +233,7 @@ public struct RequestMachine: Hashable, Sendable {
   private mutating func send(_ subscription: Subscription, now: Instant, _ commands: inout [RequestCommand]) {
     subscriptions[subscription.id]?.phase = .active
     subscriptions[subscription.id]?.taken = 0
+    subscriptions[subscription.id]?.sentAt = now
     peakActive = max(peakActive, activeCount)
     switch subscription.operation {
     case .count: commands.append(.send(.count(subscriptionID: subscription.id, filters: subscription.filters)))
@@ -286,12 +271,14 @@ public struct RequestMachine: Hashable, Sendable {
     case .retry: retryAt = nil
     case .publishAnswer:
       if let publish = publishes.values.first(where: { $0.phase == .active }) {
+        commands.append(.unanswered(since: publish.sentAt))
         endPublish(publish.event.id, RelayReason("error: \(Self.unansweredWords)"), &commands)
       }
     case .eoseIdle(let id):
       guard let subscription = subscriptions[id], subscription.phase == .active, !subscription.eoseReceived else {
         return
       }
+      commands.append(.unanswered(since: subscription.sentAt))
       if subscription.mode == .stream, subscription.operation == .req {
         subscriptions[id]?.idleTimedOut = true
         commands.append(.caughtUp(subscription.request, .timedOut))

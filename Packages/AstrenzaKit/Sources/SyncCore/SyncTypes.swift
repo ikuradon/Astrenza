@@ -29,6 +29,8 @@ public struct SyncConfig: Hashable, Sendable {
   public var resumeGroups = 4
   /// How long a resume range may page before it stops with what it fetched (S2: a resume has a time budget).
   public var resumeTimeLimit = Interval.seconds(30)
+  /// How long a relay that is not open keeps its place among those that resume (`budget.resume`).
+  public var resumeOpenLimit = Interval.seconds(3)
   /// How long a gap fill may page per relay: one limit for every piece it pages there.
   public var gapTimeLimit = Interval.seconds(120)
   /// How long a slice of the home timeline's end may page per relay: the reader waits at the end of the list for it,
@@ -186,6 +188,8 @@ public enum SyncTimer: Hashable, Sendable {
   case degraded(RelayURL)
   /// A relay that wants fewer connections takes the next one.
   case refusing(RelayURL)
+  /// The relay was asked to resume and may not have opened yet (`SyncConfig.resumeOpenLimit`).
+  case opening(RelayURL)
   /// A query range's time limit.
   case query(Int)
   /// A look at a relay that ended the stream of a search (`SyncMachine+Search`).

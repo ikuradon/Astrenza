@@ -102,8 +102,9 @@ protocol AccountSync: TimelinePosts, MessageCarrier {
   func retryAuth() async
   func stop() async
   func setNetworkPath(_ status: NetworkPathStatus) async
-  /// `picturesWait`: pictures wait for a tap there; not when the account's preview server hands them over.
-  func setMobileData(_ on: Bool, picturesWait: Bool) async
+  /// `picturesWait`: pictures wait for a tap there; not when the account's preview server hands them over. `settles`: the
+  /// network changed, and how many relays are read follows a while later.
+  func setMobileData(_ on: Bool, picturesWait: Bool, settles: Bool) async
   /// One step of a clean-up, between two pages (`Sync.cleanUp`); nil: nothing was deleted.
   func cleanUp(_ policy: @escaping @Sendable () async -> RetentionPolicy?) async -> RetentionReport?
   /// Follows the app's lifecycle until the returned task is cancelled (subscribe first, then the snapshot).
@@ -203,7 +204,7 @@ extension AccountSync {
   func setSigner(_ signer: (any EventSigner)?) async {}
   func answerAuth(_ id: AuthQuestionID, _ answer: AuthAnswer) async {}
   func retryAuth() async {}
-  func setMobileData(_ on: Bool) async { await setMobileData(on, picturesWait: on) }
+  func networkChanged(isMobileData on: Bool) async { await setMobileData(on, picturesWait: on, settles: true) }
   func cleanUp(_ policy: @escaping @Sendable () async -> RetentionPolicy?) async -> RetentionReport? { nil }
 
   /// A sync without relays to ask (the fixtures make no resolvers): every note fails.

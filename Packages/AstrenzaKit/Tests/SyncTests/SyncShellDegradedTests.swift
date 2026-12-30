@@ -168,4 +168,35 @@ struct SyncShellMobileDataTests {
     #expect(state.plan?.relays == normal)
     #expect(await bed.sync.pool.sessionLimits.relayBudget == settings.outboxBudget)
   }
+
+  /// A train stops for half a minute in a station with Wi-Fi: nothing is connected and nothing left for it. What the
+  /// user chose, and the first network after the start, count at once.
+  @Test func howManyRelaysAreReadFollowsTheNetworkAfterAMinute() async throws {
+    var settings = Fix.settings
+    settings.mobileDataBudget = 2
+    let bed = try SyncWorld.make(settings: settings)
+    let wifi = NetworkPathStatus(available: true, interfaces: ["wifi"])
+    await bed.sync.setMobileData(true, picturesWait: true, settles: true)
+    #expect(await bed.sync.pool.sessionLimits.relayBudget == 2, "the start waits for nothing")
+    await bed.sync.setNetworkPath(wifi)
+    await bed.sync.setMobileData(false, picturesWait: false, settles: false)
+    await bed.discoverAndStart()
+    let normal = try #require(await bed.state.plan?.relays)
+    #expect(normal.count > 2)
+    await bed.sync.setMobileData(true, picturesWait: true, settles: true)
+    var state = await bed.state
+    #expect(state.mobileData && state.picturesWait, "pictures wait at once")
+    await bed.advance(by: .seconds(59))
+    await bed.sync.setMobileData(false, picturesWait: false, settles: true)
+    await bed.advance(by: .seconds(30))
+    #expect(await bed.state.plan?.relays == normal)
+    await bed.sync.setMobileData(true, picturesWait: true, settles: true)
+    await bed.advance(by: .seconds(59))
+    #expect(await bed.state.plan?.relays == normal)
+    await bed.advance(by: .seconds(1))
+    await bed.settle()
+    state = await bed.state
+    #expect(state.plan?.relays.count == 2)
+    #expect(await bed.sync.pool.sessionLimits.relayBudget == 2)
+  }
 }

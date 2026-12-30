@@ -211,8 +211,9 @@ struct SyncTestBed {
     }
   }
 
-  /// Fires the timers due by then, in order, settling after each.
+  /// Fires the timers due by then, in order, settling before the first and after each: what is on its way takes no time.
   func advance(by interval: Interval) async {
+    await settle()
     let target = clock.now + interval
     while let next = host.nextFiringDeadline, next <= target {
       await host.advance(to: next)

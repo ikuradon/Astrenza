@@ -119,8 +119,6 @@ public enum RequestInput: Hashable, Sendable {
   case timer(RequestTimer)
   case information(RelayInformation)
   case restoreLearned(LearnedLimits)
-  /// Send the dead-socket probe if a subscription slot is free.
-  case probe
   /// AUTH succeeded: replay the messages refused with `auth-required`, once.
   case replayAfterAuth
   /// AUTH cannot complete: end the refused messages.
@@ -174,9 +172,8 @@ public enum RequestCommand: Hashable, Sendable {
   case persistLearned(LearnedLimits)
   /// Whether anything needs the connection.
   case demand(Bool)
-  case probeAnswered
-  /// No slot is free for the probe REQ; the session pings instead.
-  case probeUnavailable
+  /// A question or an event that went out at this moment ran into its time limit.
+  case unanswered(since: Instant)
 }
 
 public struct RequestConfig: Hashable, Sendable {

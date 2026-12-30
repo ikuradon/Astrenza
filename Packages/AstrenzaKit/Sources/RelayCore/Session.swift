@@ -26,6 +26,8 @@ public enum SessionInput: Hashable, Sendable {
   case foreground
   case background
   case networkPath(available: Bool)
+  /// `ConnectionInput.pathUpdated`.
+  case pathUpdated
   case resetBackoff
   case information(RelayInformation)
   case restoreLearned(LearnedLimits)
@@ -155,6 +157,7 @@ public struct RelaySession: Hashable, Sendable {
     case .foreground: .foreground
     case .background: .background
     case .networkPath(let available): .networkPath(available: available)
+    case .pathUpdated: .pathUpdated
     case .resetBackoff: .resetBackoff
     case .timer(.connection(let timer)): .timer(timer)
     default: noConnection(input)
@@ -184,6 +187,7 @@ public struct RelaySession: Hashable, Sendable {
   }
 
   private mutating func received(_ message: RelayMessage, _ now: Instant, _ output: inout [SessionCommand]) {
+    connect(.heard, now, &output)
     switch message {
     case .auth(let challenge):
       authenticate(.challenge(challenge), now, &output)
@@ -208,7 +212,6 @@ public struct RelaySession: Hashable, Sendable {
         continue
       }
       switch command {
-      case .sendProbe: request(.probe, now, &output)
       case .up: request(.connected, now, &output)
       case .attemptFailed: request(.connectAttemptFailed, now, &output)
       case .down:
@@ -250,8 +253,7 @@ public struct RelaySession: Hashable, Sendable {
       switch command {
       case .authRequired: authenticate(.refused, now, &output)
       case .demand(let demand): connect(.demand(demand), now, &output)
-      case .probeAnswered: connect(.probeAnswered, now, &output)
-      case .probeUnavailable: output.append(.sendPing)
+      case .unanswered(let since): connect(.unanswered(since: since), now, &output)
       default: break
       }
     }

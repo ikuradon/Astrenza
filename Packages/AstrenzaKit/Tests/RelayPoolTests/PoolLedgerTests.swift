@@ -13,13 +13,15 @@ struct PoolLedgerTests {
   typealias Fixtures = PoolFixtures
   let relay = Fixtures.relayA
 
-  /// The path goes and comes back, and the relay takes every connection that reaches it.
+  /// The path goes and comes back, each time long enough after the last, and the relay takes every connection that
+  /// reaches it.
   private func breaks(_ bed: PoolTestBed, times: Int) async {
     for _ in 0..<times {
       await bed.pool.setNetworkPath(NetworkPathStatus(available: false))
       await bed.pool.setNetworkPath(NetworkPathStatus(available: true, interfaces: ["cellular"]))
       await bed.pool.drain()
       await bed.relay(.opened)
+      await bed.advance(by: PathNews.settling)
     }
   }
 
@@ -38,7 +40,8 @@ struct PoolLedgerTests {
     let key = await third.open(relay, opened: false)
     #expect(third.opens == 0)
     #expect(await third.pool.slots[key]?.session.connection.hold == ConnectionHold(until: .seconds(60), reason: .floor))
-    #expect(await second.pool.slots[key]?.session.connection.phase == .waiting(until: .seconds(3 * 3600 + 60)))
+    // By its own clock it was held back at the second return, three seconds after the first.
+    #expect(await second.pool.slots[key]?.session.connection.phase == .waiting(until: .seconds(3 * 3600 + 3 + 60)))
   }
 
   @Test func aPullPassesTheFloorOnce() async {
@@ -77,7 +80,7 @@ struct PoolLedgerTests {
     await bed.relay(.closed(ConnectionEnd(status: 429, retryAfter: .minutes(5))))
     await bed.pool.passFloor()
     await breaks(bed, times: 3)
-    await bed.advance(by: .seconds(299))
+    await bed.advance(to: .seconds(299))
     #expect(bed.opens == 1)
     #expect(await bed.pool.slots[key]?.status?.hold == ConnectionHold(until: .seconds(300), reason: .refused))
     await bed.advance(by: .seconds(1))

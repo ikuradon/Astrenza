@@ -71,21 +71,6 @@ public actor Sync {
     case homeOpened
   }
 
-  enum TimerKey: Hashable, Sendable {
-    case sync(SyncTimer)
-    case side(SyncTimer)
-    case discovery
-    case profileLookup(Int)
-    /// The deadline of a by-id lookup's wave.
-    case noteLookup(Int)
-    case indexes(IndexTimer)
-    case outbox
-    /// The time limit of a lookup of relay lists for the outbox.
-    case listLookup(Int)
-    /// The time limit of the question whether a relay has a post.
-    case postCheck(RequestID)
-  }
-
   public let account: PublicKey
   public private(set) var settings: SyncSettings
   let environment: SyncEnvironment
@@ -130,6 +115,8 @@ public actor Sync {
   var slotsWanted: Set<RelayURL> = []
   /// Sessions a swap left with another role than the plan gives them, to open again once no discovery fetch runs there.
   var pendingReroles: Set<RelayURL> = []
+  /// How many relays are read now: as many as on mobile data, or as on any other network.
+  var budget = NetworkBudget()
   /// Sessions this shell opened, by relay, with their role.
   var sessions: [RelayURL: RelayRole] = [:]
   /// Ids of events whose store write failed in the pool output batch being handled. The pool reports a batch's
@@ -217,6 +204,7 @@ public actor Sync {
     self.settings = settings
     self.adjustConfig = adjustConfig
     (state.mobileData, state.picturesWait) = (settings.mobileData, settings.mobileData)
+    budget.isMobile = settings.mobileData
     self.environment = environment
     writer = StoreWriter(store: environment.store)
     var syncConfig = settings.syncConfig

@@ -34,10 +34,10 @@ public struct SyncState: Hashable, Sendable {
   public var paused: PauseReason?
   /// Most relays fail at once: the cause is probably our network.
   public var outage = false
-  /// Mobile data mode is on (R7): the plan uses the mobile data budget.
+  /// Mobile data mode is on (R7). The plan follows with the mobile data budget (`NetworkBudget`).
   public var mobileData = false
   /// Pictures come from the device only until a tap: in mobile data mode, unless the user's preview server hands them
-  /// over (`Sync.setMobileData(_:picturesWait:)`). The sync only passes it on, to every list alike.
+  /// over (`Sync.setMobileData(_:picturesWait:settles:)`). The sync only passes it on, to every list alike.
   public var picturesWait = false
   /// The path is expensive or constrained, or not known yet: older posts load from the relays on a tap only.
   public var meteredPath = true

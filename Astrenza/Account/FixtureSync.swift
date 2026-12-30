@@ -270,7 +270,7 @@ import TimelineSources
       for subscriber in storedSubscribers { subscriber.finish() }
     }
     func setNetworkPath(_ status: NetworkPathStatus) {}
-    func setMobileData(_ on: Bool, picturesWait: Bool) {
+    func setMobileData(_ on: Bool, picturesWait: Bool, settles: Bool) {
       guard on != state.mobileData || picturesWait != state.picturesWait else { return }
       (state.mobileData, state.picturesWait) = (on, picturesWait)
       publish()

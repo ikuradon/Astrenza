@@ -22,7 +22,12 @@ public struct ConnectionConfig: Hashable, Sendable {
   public var idleGrace: Interval = .seconds(30)
   public var pingInterval: Interval = .seconds(120)
   public var pingTimeout: Interval = .seconds(15)
-  public var probeTimeout: Interval = .seconds(10)
+  /// How long an attempt to connect may take: this long after so many in a row that took too long. Not the first for
+  /// ever: the name, the connection, TLS and the upgrade are four ways there and back, which a slow network needs
+  /// longer for.
+  public var attemptLimits: [Interval] = [.seconds(10), .seconds(20), .seconds(40), .seconds(60)]
+  /// How long a socket that may be dead has for a sign of life.
+  public var signTimeout: Interval = .seconds(10)
 
   public init() {}
 }
@@ -33,7 +38,9 @@ public enum ConnectionTimer: Hashable, Sendable, CaseIterable {
   case idleGrace
   case ping
   case pingTimeout
-  case probeTimeout
+  /// The attempt takes too long.
+  case attempt
+  case signOfLife
 }
 
 public enum ConnectionInput: Hashable, Sendable {
@@ -51,12 +58,17 @@ public enum ConnectionInput: Hashable, Sendable {
   /// The relay answered EVENT, EOSE or OK on this connection.
   case answered
   case pong
-  /// The dead-socket probe got an answer.
-  case probeAnswered
+  /// Something came over the socket, whatever it was.
+  case heard
+  /// What went out at this moment was not answered in its time.
+  case unanswered(since: Instant)
   case timer(ConnectionTimer)
   case background
   case foreground
+  /// The path went away, came back or changed to another one.
   case networkPath(available: Bool)
+  /// The path told of itself without a change that shows: the socket may be dead all the same.
+  case pathUpdated
   /// The pool decided a failure wave was our network: start over without backoff or suppression.
   case resetBackoff
 
@@ -70,8 +82,6 @@ public enum ConnectionCommand: Hashable, Sendable {
   case schedule(ConnectionTimer, at: Instant)
   case cancel(ConnectionTimer)
   case sendPing
-  /// Send the dead-socket probe: a REQ that matches nothing, or a ping when no subscription slot is free.
-  case sendProbe
   /// The connection is open: requests may be sent.
   case up
   /// The connection is gone: requests in flight are interrupted.
@@ -90,7 +100,7 @@ public enum ConnectionCommand: Hashable, Sendable {
 
 /// The connection lifecycle of one relay: connect on demand or policy, capped exponential backoff with seeded jitter
 /// that resets only after a healthy connection, health suppression after sustained failure while reconnects go on,
-/// ping and the dead-socket probe after resume (decision 0002, "Transport").
+/// a limit for each attempt, and a ping now and then and whenever the socket may be dead (decision 0002, "Transport").
 public struct ConnectionMachine: Hashable, Sendable {
   public enum Phase: Hashable, Sendable {
     case idle
@@ -122,7 +132,12 @@ public struct ConnectionMachine: Hashable, Sendable {
   var answered = false
   var healthyReached = false
   var failingReported = false
-  var probing = false
+  /// The socket was asked for a sign of life.
+  var isChecking = false
+  /// When something last came over the socket, or it opened.
+  var heardAt = Instant.zero
+  /// Attempts in a row that took too long.
+  var slowAttempts = 0
   var scheduled: Set<ConnectionTimer> = []
   var random: SeededRandom
 
@@ -156,11 +171,12 @@ public struct ConnectionMachine: Hashable, Sendable {
     case .demand(let value): setDemand(value, now: now, &commands)
     case .opened: opened(now: now, &commands)
     case .closed, .heldBack, .letThrough: noConnection(input, now: now, &commands)
-    case .answered, .pong, .probeAnswered: heard(input, now: now, &commands)
+    case .answered, .pong, .heard, .unanswered: socket(input, now: now, &commands)
     case .timer(let timer): fired(timer, now: now, &commands)
     case .background: goBackground(&commands)
     case .foreground: goForeground(now: now, &commands)
     case .networkPath(let available): networkPath(available: available, now: now, &commands)
+    case .pathUpdated: askForSign(now: now, &commands)
     case .resetBackoff: resetBackoff(now: now, &commands)
     }
     return commands

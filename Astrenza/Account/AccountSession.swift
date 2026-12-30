@@ -231,7 +231,7 @@ final class AccountSession {
       await restartSync()
     } else if let lastPath, lastPath.available {
       setPictureNetwork(for: lastPath)
-      await tellNetwork(to: sync)
+      await tellNetwork(to: sync, settles: false)
     }
   }
 
@@ -250,12 +250,12 @@ final class AccountSession {
   }
 
   /// Mobile data mode, and whether pictures and link pages wait for a tap: through the account's preview server they load
-  /// there too.
-  private func tellNetwork(to target: any AccountSync) async {
+  /// there too. How many relays are read follows at once when the user chose so, and a while later on another network.
+  private func tellNetwork(to target: any AccountSync, settles: Bool = true) async {
     let network = ResolveNetwork(
       mobileData: pictureNetwork != .wifi, picturesWait: mediaServer.route.status.loading.waitsForTap)
     told = network
-    await target.setMobileData(network.mobileData, picturesWait: network.picturesWait)
+    await target.setMobileData(network.mobileData, picturesWait: network.picturesWait, settles: settles)
   }
 
   /// A server came, went or takes this phone no longer.

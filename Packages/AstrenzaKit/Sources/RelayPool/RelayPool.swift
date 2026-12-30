@@ -36,6 +36,8 @@ public actor RelayPool {
     case session(SessionKey, incarnation: Int, SessionTimer)
     /// Most relays have been down for as long as it takes to say so.
     case outage
+    /// The path has settled (`PathNews`).
+    case path
   }
 
   struct QueuedInput {
@@ -60,7 +62,9 @@ public actor RelayPool {
   var fetchingInformation: Set<RelayURL> = []
   /// Assumed until `follow(lifecycle:)` gives the app's state (or `setForeground` is called).
   var foreground = true
+  /// The path as the sessions know it.
   var path = NetworkPathStatus(available: true)
+  var pathNews = PathNews()
   /// Signers by account (`setSigner`). The app sets none before an independent check of the AUTH machine found nothing
   /// blocking (decision 0002, "M3 entry blockers for signing").
   var signers: [PublicKey: AttachedSigner] = [:]
@@ -246,18 +250,6 @@ public actor RelayPool {
     }
   }
 
-  /// A network path update. Sessions hear about a change of availability or interfaces (an immediate retry, or a
-  /// probe of open sockets); the pool's outage rule resets the backoff of failing relays when the path returns.
-  public func setNetworkPath(_ status: NetworkPathStatus) {
-    guard status.available != path.available || status.interfaces != path.interfaces else {
-      path = status
-      return
-    }
-    path = status
-    runOutage(outage.handle(.networkPath(available: status.available), now: now))
-    for key in slots.keys.sorted() { feed(.networkPath(available: status.available), to: key) }
-  }
-
   // MARK: - Quiescence
 
   /// Returns when the work started so far has settled: NIP-11 fetches and signers have answered and been fed, and the
@@ -331,6 +323,7 @@ public actor RelayPool {
     switch key {
     case .session(let session, let incarnation, let timer): feed(.timer(timer), to: session, incarnation: incarnation)
     case .outage: runOutage(outage.handle(.holdEnded, now: now))
+    case .path: pathSettled()
     }
   }
 }

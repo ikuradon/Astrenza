@@ -126,7 +126,7 @@ import SyncCore
       if case .req(let id, _) = message {
         let owner = sessions[relay]?.requests.owner(ofSubscription: id)
         let key = "\(relay.string) \(id)"
-        records.subscriptionOwners[key, default: []].append(owner?.request ?? RequestID("probe"))
+        if let owner { records.subscriptionOwners[key, default: []].append(owner.request) }
         if let mode = owner?.mode {
           if let known = records.subscriptionModes[key], known != mode {
             records.violations.append("subscription \(key) used for \(known) and \(mode)")
