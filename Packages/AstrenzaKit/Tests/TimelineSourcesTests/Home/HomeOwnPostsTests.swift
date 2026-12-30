@@ -92,6 +92,27 @@ struct HomeOwnPostsTests {
     #expect(list.source.rowIDs.firstIndex(of: HomeGap.rowID(lowerBound: next.createdAt + 1)) == 2)
   }
 
+  /// Whoever writes a post chooses its date. One dated at the last second there is stands at the top, and with it as the
+  /// place the list was left at every opening ended the app.
+  @Test func aPostDatedAtTheLastSecondIsAPlaceLikeAnyOther() async throws {
+    let floor = Self.newest - 50_000
+    let (top, below) = (HomeHashtagTests.tagged(.max), Self.post(0))
+    let gap = Self.start...(Self.newest - 10)
+    let saved = HomeSavedPosition(post: top.id, offset: 0, marker: top.homeOrder, floor: floor)
+    let list = try await open([top, below, Self.post(30_000)], saved: saved, gaps: [gap], reached: [gap], floor: floor)
+    #expect(list.posts.first == .max && list.source.pendingRestore?.rowID == HomeTimelineSource.rowID(top.id))
+    // The same post at the top of the screen, when its relay is reached only then.
+    let scrolled = try await open(
+      [top, below, Self.post(30_000)],
+      saved: HomeSavedPosition(post: below.id, offset: 0, marker: below.homeOrder, floor: floor), gaps: [gap],
+      reached: [], floor: floor)
+    scrolled.source.didRestore()
+    scrolled.hold.rowsOnScreen = [HomeTimelineSource.rowID(top.id)]
+    scrolled.source.showGaps([gap], reached: [gap])
+    await scrolled.settle()
+    #expect(scrolled.gaps == [gap])
+  }
+
   /// Somebody whose relay is away is missing all of the time, the others only since the list was left: their marker is
   /// where Home would have it.
   @Test func whatRelaysThatAreAwayLackHidesNoMarkerOfTheOthers() async throws {
