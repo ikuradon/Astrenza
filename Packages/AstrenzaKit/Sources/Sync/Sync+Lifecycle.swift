@@ -83,14 +83,6 @@ extension Sync {
     }
   }
 
-  /// Follows a network path source until the returned task is cancelled.
-  public func follow(paths source: some NetworkPathSource) -> Task<Void, Never> {
-    let statuses = source.statuses()
-    return Task { [weak self] in
-      for await status in statuses { await self?.setNetworkPath(status) }
-    }
-  }
-
   func holdLifecycleSteps(with hook: @escaping @Sendable () async -> Void) {
     betweenLifecycleSteps = hook
   }

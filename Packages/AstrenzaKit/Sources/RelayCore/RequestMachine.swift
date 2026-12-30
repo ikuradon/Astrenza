@@ -158,12 +158,6 @@ public struct RequestMachine: Hashable, Sendable {
       commands.append(.finished(spec.id, RequestOutcome(ends: [.interrupted])))
       return
     }
-    guard spec.operation != .negentropy else {
-      // NIP-77 sessions are not plain REQs; they arrive in M2c.
-      commands.append(
-        .finished(spec.id, RequestOutcome(ends: [.refused("NIP-77 negentropy is not served before M2c")])))
-      return
-    }
     let chunks: [[Filter]]
     do {
       chunks = try RequestPlanner.plan(
@@ -256,7 +250,7 @@ public struct RequestMachine: Hashable, Sendable {
     peakActive = max(peakActive, activeCount)
     switch subscription.operation {
     case .count: commands.append(.send(.count(subscriptionID: subscription.id, filters: subscription.filters)))
-    case .req, .negentropy:
+    case .req:
       commands.append(.send(.req(subscriptionID: subscription.id, filters: subscription.filters)))
     }
     commands.append(.schedule(.eoseIdle(subscriptionID: subscription.id), at: now + config.eoseIdleTimeout))

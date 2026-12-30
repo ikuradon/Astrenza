@@ -8,10 +8,6 @@ struct AppMetadataTests {
     #expect(AppMetadata.displayName == "Astrenza")
   }
 
-  @Test func coreVersionComesFromAstrenzaCore() {
-    #expect(AppMetadata.coreVersion.split(separator: ".").count == 3)
-  }
-
   /// A second window would keep its own copy of what the first one writes, the open payments among it.
   @Test func theAppHasOneWindow() throws {
     let manifest = try #require(

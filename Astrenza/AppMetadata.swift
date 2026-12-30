@@ -1,4 +1,3 @@
-import AstrenzaCore
 import Foundation
 
 /// Static, non-UI facts about the app. Kept separate from views so they can be unit tested.
@@ -14,7 +13,4 @@ enum AppMetadata {
 
   /// Where the source is.
   static let source = URL(string: "https://github.com/ikuradon/Astrenza") ?? URL(filePath: "/")
-
-  /// Version of the shared `AstrenzaCore` module the app is linked against.
-  static var coreVersion: String { AstrenzaCore.version }
 }

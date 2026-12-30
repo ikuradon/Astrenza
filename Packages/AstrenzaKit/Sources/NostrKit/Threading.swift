@@ -100,16 +100,13 @@ public enum QuoteReference: Hashable, Sendable {
 }
 
 extension Event {
-  /// NIP-10 thread references from the `e` tags.
-  public var threadReferences: ThreadReferences { ThreadReferences(tags: tags) }
-
   /// The note this note answers and the start of its conversation (NIP-10). `nil` for a note that answers none. The
   /// conversation is drawn and a reply's tags are written by this one rule, so a reply shows where it was written.
   public var replyReferences: (root: EventReference?, parent: EventReference)? {
     replyThread.flatMap { thread in thread.reply.map { (thread.root, $0) } }
   }
 
-  /// `threadReferences` of a note that answers another. An unmarked `e` tag of a note that a `q` tag or a `nostr:` link
+  /// The NIP-10 references of a note that answers another. An unmarked `e` tag of a note that a `q` tag or a `nostr:` link
   /// in the text names too is a quote, as some clients write it, and says nothing of the place.
   public var replyThread: ThreadReferences? {
     guard kind == 1 else { return nil }

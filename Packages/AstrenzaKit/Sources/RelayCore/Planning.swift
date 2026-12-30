@@ -117,8 +117,6 @@ public struct EffectiveLimits: Hashable, Sendable {
 public enum RequestOperation: String, Hashable, Sendable {
   case req = "REQ"
   case count = "COUNT"
-  /// NIP-77 (M2c); planned here so its filters get the same checks.
-  case negentropy = "NEG-OPEN"
 }
 
 public enum PlanningError: Error, Hashable, Sendable {
@@ -252,7 +250,6 @@ public enum RequestPlanner {
       switch operation {
       case .req: .req(subscriptionID: placeholder, filters: filters)
       case .count: .count(subscriptionID: placeholder, filters: filters)
-      case .negentropy: .negOpen(subscriptionID: placeholder, filter: filters.first ?? Filter(), initialMessage: "")
       }
     return (try? message.encoded().count) ?? .max
   }

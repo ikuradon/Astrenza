@@ -74,20 +74,6 @@ private let displayTextCases: [(String, String)] = [
 ]
 
 struct NoteContentInvariantTests {
-  @Test func theUTF16RangesMatchThePartsText() {
-    let content = NoteContent(
-      "👩‍👩‍👧 #タグ https://example.com/a 🇯🇵 :blob: \r\n é", context: ContentContext(emoji: ["blob": blob]))
-    let ranges = content.utf16Ranges()
-    #expect(ranges.count == content.parts.count)
-    var offset = 0
-    for (part, range) in zip(content.parts, ranges) {
-      #expect(range.lowerBound == offset)
-      #expect(range.count == content[part].utf16.count)
-      offset = range.upperBound
-    }
-    #expect(offset == content.text.utf16.count)
-  }
-
   @Test func aFixedSeedFuzzNeverTrapsAndKeepsTheInvariants() {
     // Pieces that meet at every boundary the rules look at.
     let pieces = [

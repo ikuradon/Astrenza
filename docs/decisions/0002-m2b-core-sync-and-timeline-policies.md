@@ -188,7 +188,7 @@ Read-only npub accounts (M2b) have no signer, so AUTH cannot complete: the state
   its first status; the machine's own page caps and the relays that cannot serve the account are kept apart from the
   statuses. `stop()` is final: queued inputs and NIP-05 lookups are dropped, timers and running lookups cancelled,
   every session closed, every query stream ended, and nothing is handled after it.
-  The app reads the state through `Sync.states()` or `SyncObserver` (`@MainActor @Observable`). `make probe-sync` (local
+  The app reads the state through `Sync.states()`. `make probe-sync` (local
   tier, never CI) runs the shell live for an account given in the environment, read-only, and prints aggregates only;
   the S1 measurement on a follow list chosen with the owner uses it.
 - **Settings (M2b-5b).** Sync settings are per account, in the account's store: JSON in a new `account_settings` table
@@ -2107,13 +2107,12 @@ never disagree (owner decision 2026-12-12).
   whose URL the text does not hold, the quote card's note, and whether the whole text was looked at. The parts cover
   the text exactly, in order, without overlap.
   - **Range unit.** `Range<String.Index>` into the parsed text, always on character boundaries (the scanner walks
-    characters, so no part splits a character such as `e` and a combining accent or `\r\n`). `utf16Ranges()` gives the
-    same ranges in UTF-16 code units for attributed text.
+    characters, so no part splits a character such as `e` and a combining accent or `\r\n`).
   - **Roles.** A web URL is an image, a video or a link, with its `imeta` entry; a media URL seen before is marked as a
     repeat (no second box); the first link that is not media is marked as the link card. The reference that became the
     quote card is marked. So the display rules of the next step need no second parse, and a display string is derived
     from the parts alone (`displayText`, the row's text).
-  - **Derived attributes (decision 0005, section 5).** `hasMedia` (a media box), `hasLink` (a link card) and `hasQuote`
+  - **Derived attributes (decision 0005, section 5).** `hasMedia` (a media box), `hasLink` (a link card) and `quote`
     (a quote card) are exactly what the row shows. A repost's come from its stored target's content, never from the
     kind 6 content.
 - **Web URLs.**

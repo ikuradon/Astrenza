@@ -92,19 +92,6 @@ public struct RowResolveState: Hashable, Sendable {
   }
 }
 
-/// An event plus its presentation state: what a list renders.
-public struct SyntheticRow: Hashable, Sendable, Identifiable {
-  public let event: SyntheticEvent
-  public var state: RowResolveState
-
-  public init(event: SyntheticEvent, state: RowResolveState = RowResolveState()) {
-    self.event = event
-    self.state = state
-  }
-
-  public var id: TimelineRowID { event.id }
-}
-
 /// Builds the resolve schedule of an event.
 public enum ResolveScheduleBuilder {
   /// Maximum resolve delay before `timeScale` (plan 4.5 d: 0-3 s).

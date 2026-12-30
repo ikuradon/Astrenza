@@ -2,11 +2,11 @@ import NostrKit
 import NostrTestSupport
 import RelayCore
 import RelayPool
-import Store
 import StoreCore
 import SyncCore
 import Testing
 
+@testable import Store
 @testable import Sync
 
 /// A launch shows Home's posts first (docs/spec.md, "Home"): the discovery behind them waits until they show, always

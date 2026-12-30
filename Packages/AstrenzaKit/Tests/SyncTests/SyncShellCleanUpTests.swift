@@ -4,11 +4,11 @@ import NostrKit
 import NostrTestSupport
 import RelayCore
 import RelayPool
-import Store
 import StoreCore
 import Synchronization
 import Testing
 
+@testable import Store
 @testable import Sync
 @testable import SyncCore
 

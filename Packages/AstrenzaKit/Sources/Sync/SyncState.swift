@@ -6,7 +6,7 @@ import SyncCore
 
 /// What the sync shows the app (M2b-5c builds the entry, settings and relay diagnostics screens on it): discovery
 /// progress and result, the plan, per-relay status, diagnostics and gaps. A value: the shell publishes a new one after
-/// each batch of work (`Sync.states()`, `SyncObserver`).
+/// each batch of work (`Sync.states()`).
 public struct SyncState: Hashable, Sendable {
   public var discovery = DiscoveryState()
   /// The outbox plan, once the home sync started.
@@ -44,7 +44,7 @@ public struct SyncState: Hashable, Sendable {
   /// Relays that want to know who the account is, and are not its own: the user answers each once (`Sync.answerAuth`),
   /// oldest first.
   public var authQuestions: [AuthQuestion] = []
-  /// A resume runs (`SyncMachine.isResuming`): pull-to-refresh spins while it does (`Sync.refresh()`).
+  /// A resume runs (`SyncMachine.isResuming`): pull-to-refresh spins while it does (`Sync.pull()`).
   public var resuming = false
   /// A gap fill runs (`SyncMachine.isFillingGap`): the gap row shows its loading state while it does.
   public var fillingGap = false

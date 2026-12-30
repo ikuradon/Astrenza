@@ -147,16 +147,6 @@ struct RequestMachineTests {
     #expect(harness.receive(.eose(subscriptionID: "rc-s1", hints: nil)).isEmpty)
   }
 
-  @Test func negentropyRequestsAreRefusedUntilM2c() {
-    var harness = RequestHarness()
-    let output = harness.send(
-      .submit(RequestSpec(id: RequestID("neg"), mode: .fetch, operation: .negentropy, filters: [Self.notes])))
-    #expect(RequestHarness.sent(output).isEmpty)
-    #expect(
-      RequestHarness.finished(output)[RequestID("neg")]
-        == RequestOutcome(ends: [.refused("NIP-77 negentropy is not served before M2c")]))
-  }
-
   @Test func eventsOutsideTheFilterAreDropped() {
     var harness = RequestHarness()
     harness.send(Self.fetch("a", [Filter(authors: [Self.author.publicKey], kinds: [7])]))

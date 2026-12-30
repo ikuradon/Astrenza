@@ -4,34 +4,34 @@ import RelayCore
 import StoreCore
 
 /// What an ingest did with each event.
-public struct IngestReport: Hashable, Sendable {
-  public var inserted: [EventID] = []
+struct IngestReport: Hashable, Sendable {
+  var inserted: [EventID] = []
   /// Already stored before this ingest (not verified again; only the relay was recorded), or an id that already
   /// verified earlier in the input.
-  public var duplicates: [EventID] = []
+  var duplicates: [EventID] = []
   /// Replaceable events that lost to a newer one of their key: stored ones replaced, or new ones not stored.
-  public var superseded: [EventID] = []
+  var superseded: [EventID] = []
   /// Events whose id or signature did not verify: not stored, and their relay not recorded. A forged copy of an id that
   /// verified earlier in the input is a duplicate instead (it is not verified).
-  public var rejected: [EventID] = []
+  var rejected: [EventID] = []
   /// Batches whose transaction failed and was rolled back: none of their events (and none of their relay records) were
   /// stored. Other batches are not affected.
-  public var failedBatches: [IngestFailure] = []
-
-  public init() {}
+  var failedBatches: [IngestFailure] = []
 }
 
 /// A batch whose write failed.
-public struct IngestFailure: Hashable, Sendable {
+struct IngestFailure: Hashable, Sendable {
   /// The verified events of the batch, in input order.
-  public let ids: [EventID]
-  public let error: String
+  let ids: [EventID]
+  let error: String
 }
 
 extension GRDBStore {
   /// Events per write transaction when the caller does not say.
-  public static let defaultBatchSize = 500
+  static let defaultBatchSize = 500
 
+  /// Only tests take events in through here: what a relay sends goes through `IngestPipeline` and `insert`.
+  ///
   /// Takes events as received from a relay and inserts the ones that verify, `batchSize` per transaction. An id
   /// already stored is a duplicate before any verification (its relay is recorded once); an id already verified in
   /// this call is a duplicate without being verified again (a valid event is verified once). Any other event is
@@ -43,7 +43,7 @@ extension GRDBStore {
   ///   verification but not skip it.
   /// - Throws: when the duplicate lookup fails (nothing was written then). A failing batch write does not throw; it is
   ///   reported in `failedBatches`.
-  public func ingest(
+  func ingest(
     _ events: [Event], from relay: RelayURL?, batchSize: Int = defaultBatchSize,
     verify: (Event) -> VerifiedEvent? = { VerifiedEvent(verifying: $0) }
   ) throws -> IngestReport {

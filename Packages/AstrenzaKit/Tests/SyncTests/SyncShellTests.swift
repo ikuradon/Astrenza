@@ -234,15 +234,11 @@ struct SyncShellTests {
     await bed.settle()
     #expect(source.calls == ["subscribe", "snapshot"])
     #expect(await bed.state.paused == .background, "the stale change numbered 1 is not applied after the snapshot")
-    // The observer sees the change applied (the follower runs on its own task).
-    let observer = await SyncObserver()
-    await observer.follow(bed.sync)
-    await observer.wait { $0.paused == .background }
+    // The follower runs on its own task: the change is applied once a state says so.
     source.post(LifecycleChange(number: 2, isForeground: true))
-    await observer.wait { $0.paused == nil }
+    for await state in await bed.sync.states() where state.paused == nil { break }
     await bed.settle()
     #expect(await bed.state.relays[Fix.relayA]?.liveSince != nil)
     task.cancel()
-    await observer.stop()
   }
 }

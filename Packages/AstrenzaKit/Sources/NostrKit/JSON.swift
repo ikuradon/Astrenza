@@ -41,17 +41,6 @@ struct JSONNode: Sendable {
     }
     return nil
   }
-
-  var typeName: String {
-    switch value {
-    case .null: "null"
-    case .bool: "bool"
-    case .number: "number"
-    case .string: "string"
-    case .array: "array"
-    case .object: "object"
-    }
-  }
 }
 
 struct JSONParser {

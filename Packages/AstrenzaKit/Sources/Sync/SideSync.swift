@@ -161,7 +161,7 @@ public final class TimelineSync: Sendable {
   public func authors() async -> [PublicKey]? { await sync.sideAuthors(number) }
 
   /// `Sync.refresh()`.
-  @discardableResult public func refresh() async -> Int { await sync.refresh(lane) }
+  @discardableResult func refresh() async -> Int { await sync.refresh(lane) }
 
   /// `Sync.pull()`.
   public func pull() async -> AsyncStream<Void> { await sync.pull(lane) }

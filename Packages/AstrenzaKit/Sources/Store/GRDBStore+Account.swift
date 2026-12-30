@@ -5,17 +5,6 @@ import NostrKit
 import RelayCore
 import StoreCore
 
-/// How far an account has read a timeline.
-public struct ReadMarker: Hashable, Sendable {
-  public var eventID: EventID
-  public var createdAt: Int64
-
-  public init(eventID: EventID, createdAt: Int64) {
-    self.eventID = eventID
-    self.createdAt = createdAt
-  }
-}
-
 /// The reading position restored on relaunch (decision 0002: only the anchor, event id and offset, is restored).
 public struct TimelineAnchor: Hashable, Sendable {
   public var eventID: EventID
@@ -28,26 +17,8 @@ public struct TimelineAnchor: Hashable, Sendable {
   }
 }
 
-// Read markers and anchors per account and timeline (`timeline` names the timeline, for example "home").
+// Anchors per account and timeline (`timeline` names the timeline, for example "home").
 extension GRDBStore {
-  public func saveReadMarker(_ marker: ReadMarker, account: PublicKey, timeline: String) throws {
-    try database.write { db in
-      try db.execute(
-        sql: "INSERT OR REPLACE INTO read_marker (account, timeline, event_id, created_at) VALUES (?, ?, ?, ?)",
-        arguments: [account.hex, timeline, marker.eventID.hex, marker.createdAt])
-    }
-  }
-
-  public func readMarker(account: PublicKey, timeline: String) throws -> ReadMarker? {
-    let row = try database.read { db in
-      try Row.fetchOne(
-        db, sql: "SELECT event_id, created_at FROM read_marker WHERE account = ? AND timeline = ?",
-        arguments: [account.hex, timeline])
-    }
-    guard let row else { return nil }
-    return ReadMarker(eventID: try Self.eventID(row["event_id"]), createdAt: row["created_at"])
-  }
-
   public func saveAnchor(_ anchor: TimelineAnchor, account: PublicKey, timeline: String) throws {
     try database.write { db in
       try db.execute(
@@ -83,10 +54,9 @@ extension GRDBStore {
   }
 }
 
-// The read state (`ReadStateStore`) in `read_marker` rows: the marker in the timeline's own row, the row
-// `saveReadMarker(_:account:timeline:)` writes and `readMarker(account:timeline:)` reads, and the unread range's two
-// ends in rows named after the timeline with `/unread-upper` and `/unread-lower` (no schema change). One write saves or
-// removes all three, so a crash never leaves half a range.
+// The read state (`ReadStateStore`) in `read_marker` rows: the marker in the timeline's own row, and the unread range's
+// two ends in rows named after the timeline with `/unread-upper` and `/unread-lower` (no schema change). One write saves
+// or removes all three, so a crash never leaves half a range.
 extension GRDBStore: ReadStateStore {
   public func saveReadState(_ state: TimelineReadState, account: PublicKey, timeline: String) throws {
     try database.write { db in
