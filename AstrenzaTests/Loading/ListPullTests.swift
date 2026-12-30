@@ -135,7 +135,7 @@ struct ListPullTests {
     screen.view.addSubview(planet)
     planet.takeOver(from: LoadingPlanetView.Slung(planet: -20, moon: 30))
     CATransaction.flush()
-    let moon = try #require(planet.moonOnItsWay)
+    let moon = planet.moon
     let left = LoadingPlanet.Size.regular.orbit.place(0).point
     var way = [moon.presentation()?.position ?? left]
     for _ in 0..<40 {

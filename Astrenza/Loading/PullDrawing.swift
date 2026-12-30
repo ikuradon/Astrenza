@@ -125,7 +125,7 @@ struct PullCanvas {
   /// how much of the orbit is there.
   func system(
     at height: CGFloat, face: Int = 0, turn: CGFloat?, dots: CGFloat = 1,
-    light: CGFloat = CGFloat(LoadingPlanetView.light), moon side: CGFloat = 6
+    light: CGFloat = CGFloat(PlanetScene.light), moon side: CGFloat = 6
   ) {
     let orbit = Self.path
     let places = (0..<Int(dots * CGFloat(orbit.dots) + 0.001)).map { orbit.place($0, of: orbit.dots) }

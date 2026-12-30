@@ -83,10 +83,10 @@ app's planet and name stand before Home for a moment, and Home opens behind them
   the moon passes and drops the letters, or the app's icon the user chose comes first. **So do the ways they give way**:
   the orbit spreads like a ripple, the screen opens along the orbit, or the moon flies to the count of unread posts. Who
   was away for a day is welcomed back: the planet comes near and becomes the horizon.
-- **Now and then it is a small joke instead**, which stands for 1.1 to 1.5 seconds: a race with light to the moon,
-  "blazing fast™", a planet that was too fast and rolls back, the user's own planet, which flies to the account's
-  picture in Home, the moon as it is tonight, a planet that still sleeps, and the first sunrise of the year on 1
-  January.
+- **Now and then it is a small joke instead** (see "Small surprises"), which stands for 1.1 to 1.5 seconds: a race with
+  light to the moon, "blazing fast™", a planet that was too fast and rolls back, the user's own planet, which flies to
+  the account's picture in Home, the moon as it is tonight, a planet that still sleeps, and the first sunrise of the
+  year on 1 January.
 - **At New Year the planet is a rice cake.** From 1 to 3 January a small one with its orange comes down on the planet at
   every everyday start. The first start of the year is the sunrise.
 - **Every number it says is true.** How long the app took is measured at this start, from the moment the user opened the
@@ -168,10 +168,9 @@ pulled the same way and counts anew.
 - A relay that answers later is not lost: what it sends goes in as new posts do without a pull.
 - Whoever leaves Home before the pull ended, for another tab or another app, is told nothing when they come back.
 
-**Small surprises,** such as these drawings, change how something looks, never where it stands, how long it takes, what it
-means or whether it can be read. Nobody waits for one, the start of the app aside. With "Reduce Motion" there are none: a
-pull then shows the planet standing still, brighter the farther the finger is, and the taps in the finger stay. They have
-a switch of their own, "Haptics" ("Gestures and feedback").
+**These drawings are small surprises** (see there): with "Reduce Motion" a pull shows the planet standing still, brighter
+the farther the finger is. The taps in the finger stay. They have a switch of their own, "Haptics" ("Gestures and
+feedback").
 
 **Chosen here:**
 
@@ -228,6 +227,34 @@ and behind "N more pinned" nothing starts to load in a glide, because the list t
 
 Alone in the place of a whole list or conversation the planet shows only after 0.6 seconds, or it would flash at every
 opening. Home waits a little longer, as the cover of a start does ("Home").
+
+### Small surprises
+
+**The app's planet does something else now and then, and always in play.** A surprise changes how something looks, never
+where it stands, how long it takes, what it means or whether it can be read. Nobody waits for one, the start of the app
+aside. **With "Reduce Motion" there are none.** This is what there is:
+
+- **At the start of the app** (see there): the ways it comes and gives way, its jokes, the rice cake of New Year, and the
+  hare in the moon on the evening of a full moon.
+- **In a pull** (see there): the four drawings under the finger.
+- **While something loads** the planet looks different now and then:
+  - a comet flies round it in place of the moon, and its way glows behind it for a moment;
+  - day and night go round it with the moon, and at night its towns are lit;
+  - its orbit is a ring like the icon's, which tilts under the weight of the moon;
+  - the rare guest: the moon is in the middle with its hare, which hops after the planet that goes round it.
+- **When it takes longer than five seconds** the planet opens its eyes, looks after the moon and blinks.
+
+**Chosen here:**
+
+- Of 30 waits five have the comet, five the night, five the ring and one the hare. The other fourteen have the planet as
+  it always was.
+- **All planets that turn at the same time are the same one,** those over pictures too, and none changes while it is
+  seen. The next one is picked when nothing has turned for a second. The first one after the start of the app is the
+  usual one, and so is one whose pictures are not made yet.
+- A pull hands over to whichever planet it is. The comet and the ring go on where the drawing ended; the night and the
+  hare fade in over it.
+- Only the planet with the icon's face has eyes, not the one of the night and not the moon. Over a picture it has none.
+- No setting names them or switches them off.
 
 ### A post in a list
 

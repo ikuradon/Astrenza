@@ -34,6 +34,10 @@ final class PullView: UIView {
     isHidden = false
     planet.takeOver(
       from: slung.map { LoadingPlanetView.Slung(planet: $0.planet - planet.center.y, moon: $0.moon - planet.center.y) })
+    guard window != nil, !planet.beginsAsTheIcon else { return }
+    let fade = CATransition()
+    fade.duration = 0.3
+    layer.add(fade, forKey: "turns into another")
   }
 
   /// Nothing is pulled any more, and nothing turns.

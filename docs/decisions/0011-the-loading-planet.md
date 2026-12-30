@@ -22,6 +22,24 @@ comes later than that fades in over the planet, and one that comes sooner, from 
 stands there. A list keeps the cell of a row that scrolled away, hidden but in the window, and makes cells that it only
 measures, so the box hides its planet itself until it is on the screen, and again when it leaves it.
 
+## The other planets
+
+What turns is a `PlanetScene`: strips of prepared pictures for the ball, for what the moon leaves behind it and for
+whatever goes round in the moon's place, and the places of the moon on its way. Today's planet is one of them, so the
+view (`LoadingPlanetView`) moves every kind the same way, with one to three more animations and nothing per frame. The
+kinds are a short list (`PlanetKind.all`), as the pull's drawings are: a name, how often it comes, and a function that
+draws it. One more is one more entry.
+
+- The parts of a comet's tail or of a ring that lie behind the planet are cut out of its pictures by the planet's
+  outline, so one layer over the planet is enough for what goes behind and before it.
+- `PlanetPick` says which kind turns: one for all planets at the same time. It counts those that turn, and throws the
+  dice for the next while the present one turns. That one's pictures, for three sizes in three colours, are then made
+  off the main thread (2 to 5 ms optimized, some 2 MB for a comet), once; when they are not there in time, today's
+  planet turns. Nothing is made at the start of the app.
+- The eyes (`PlanetEyes`) are one layer, made of 20 small pictures. Its animation begins with the planet's and keeps it
+  out of sight for five seconds, so no timer runs for it. It repeats after two of the moon's ways round.
+- The fixture account and the unit tests have today's planet. `-AstrenzaPlanet comet` names another in a debug build.
+
 ## A pull
 
 A pull is the app's own (`ListPull`), the same for the timelines and for the lists SwiftUI draws. The finger, the list's
