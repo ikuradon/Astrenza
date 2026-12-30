@@ -1364,7 +1364,7 @@ The first thing after the first release. An account opened with an npub stays re
 - Several receipts for one payment are one zap, in Mentions, in its badge and in a post's total.
 - A known limit: a receipt is the word of the address's server. Whoever has an account with the same provider can make it
   write receipts for sums that this account never got, and NIP-57 has no check against it.
-- One switch in the code (`ZapFeature.isOn`) turns all of it off: the bolt stays, and does nothing.
+- One switch in the code (`ZapFeature.isOn`) turns all of it off: no post has a bolt then.
 - Not part of it: splits (a post that names several receivers pays its author alone), zap goals, private zaps, and a
   wallet of the app's own.
 
@@ -1560,7 +1560,7 @@ what counts for the whole app is under "General": no setting is in both.
 **Chosen here:**
 
 - No page is empty and no entry grey: an entry comes with what it sets. An account that only reads has no "Edit profile"
-  and no "Upload server".
+  and no "Upload server", and "Wallet and zaps" only while a wallet is connected or the end of a payment is not known.
 - A row has a symbol and a name. What a choice does stands below its section, on its page.
 - The settings open on their first page, whatever page they were closed on. With two accounts of the same name the short
   key stands below it.
