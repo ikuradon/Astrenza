@@ -105,7 +105,8 @@ struct SyncShellQueryTests {
     await bed.settle()
     let reader = await World.read(World.spec(), in: bed)
     await bed.settle()
-    _ = await spin(until: { reader.updates.contains(.answered) })
+    let answers = RelayAnswers(asked: [Fix.relayA, Fix.relayB], answered: [Fix.relayA])
+    _ = await spin(until: { reader.updates.contains(.answered(answers)) })
     #expect(reader.end == nil)
     #expect(reader.stored.count == 1, "what it sent comes first")
   }

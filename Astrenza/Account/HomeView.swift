@@ -26,9 +26,15 @@ struct HomeView: View {
             if let condition = model.timeline?.condition { NothingFits(source: source, condition: condition) }
           }
       } else if Self.showsLoadingCard(session.state) {
-        LoadingNote(Self.lookedFor(session.state.discovery)).accessibilityIdentifier("home.discovery")
+        LoadingNote(
+          Self.lookedFor(session.state.discovery), share: LoadingShare(session.state.discovery.answers)
+        )
+        .accessibilityIdentifier("home.discovery")
       } else if model.looksForPeople {
-        LoadingNote(Self.lookedFor(model.timeline?.subject)).accessibilityIdentifier("home.people")
+        LoadingNote(
+          Self.lookedFor(model.timeline?.subject), share: LoadingShare(model.own?.state.discovery.answers)
+        )
+        .accessibilityIdentifier("home.people")
       } else if model.problem == nil, session.syncProblem == nil {
         OpeningPosts()
       } else {

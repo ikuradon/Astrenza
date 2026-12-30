@@ -78,15 +78,19 @@ private struct PostDetailAuthor: View {
 /// Between the post and its replies, one line whatever it says: that relays are asked, or that there are none.
 struct PostRepliesHeader: View {
   let replies: PostThreadReplies
+  @Environment(\.firstPosts) private var asked
   @ScaledMetric(relativeTo: .subheadline) private var height: CGFloat = 40
 
   var body: some View {
+    let isLooking = replies.isEmpty && replies.status == .looking
+    let share = isLooking ? LoadingShare(asked?.answers) : nil
     HStack(spacing: 8) {
       text
-      if replies.isEmpty, replies.status == .looking { LoadingPlanet(size: .small).accessibilityHidden(true) }
+      if isLooking { LoadingPlanet(size: .small, share: share).accessibilityHidden(true) }
       Spacer(minLength: 0)
     }
     .accessibilityElement(children: .combine)
+    .accessibilityValue(share)
     .accessibilityIdentifier("post.replies")
     .lineLimit(1)
     .minimumScaleFactor(0.7)

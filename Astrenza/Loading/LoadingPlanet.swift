@@ -1,5 +1,6 @@
 import QuartzCore
 import SwiftUI
+import TimelineSources
 import UIKit
 
 /// Something is on its way: the planet of the app's icon turns, and a moon goes round it on its orbit
@@ -47,36 +48,45 @@ struct LoadingPlanet: View {
   var isOnPicture = false
   /// Shows only what takes a moment, and says since when.
   var wait: PictureWait?
+  /// How much of it is there: so much of the orbit is lit. Nil: nobody knows.
+  var share: LoadingShare?
 
   var body: some View {
-    Drawing(size: size, isOnPicture: isOnPicture, wait: wait)
+    Drawing(size: size, isOnPicture: isOnPicture, wait: wait, part: share?.part)
       .frame(width: size.room.width, height: size.room.height)
       .accessibilityElement()
       .accessibilityLabel("Loading")
+      .accessibilityValue(share)
   }
 
   private struct Drawing: UIViewRepresentable {
     let size: Size
     let isOnPicture: Bool
     let wait: PictureWait?
+    let part: Double?
 
     func makeUIView(context: Context) -> LoadingPlanetView { LoadingPlanetView(size: size, wait: wait) }
 
-    func updateUIView(_ view: LoadingPlanetView, context: Context) { view.tintColor = isOnPicture ? .white : nil }
+    func updateUIView(_ view: LoadingPlanetView, context: Context) {
+      view.tintColor = isOnPicture ? .white : nil
+      view.part = part
+    }
   }
 }
 
 /// The planet with a line that says what is on its way, in the middle of the place it is to fill.
 struct LoadingNote: View {
   let text: LocalizedStringKey
+  let share: LoadingShare?
 
-  init(_ text: LocalizedStringKey) { self.text = text }
+  init(_ text: LocalizedStringKey, share: LoadingShare? = nil) { (self.text, self.share) = (text, share) }
 
   var body: some View {
     VStack(spacing: 16) {
       // The line says it.
-      LoadingPlanet().accessibilityHidden(true)
+      LoadingPlanet(share: share).accessibilityHidden(true)
       Text(text)
+        .accessibilityValue(share)
         .font(.callout)
         .foregroundStyle(.secondary)
         .multilineTextAlignment(.center)
@@ -90,12 +100,14 @@ struct LoadingNote: View {
 /// from the store before, and it would only flash.
 struct LatePlanet: View {
   private static let delay = Duration.milliseconds(600)
+  /// Whom it waits for, when it is known.
+  var relays: RelayWait?
   @State private var isLate = false
 
   var body: some View {
     ZStack {
       Color.clear
-      if isLate { LoadingPlanet() }
+      if isLate { LoadingPlanet(share: LoadingShare(relays?.answers)) }
     }
     .task {
       try? await Task.sleep(for: Self.delay)
@@ -123,58 +135,63 @@ struct PlanetOrbit {
   /// `turn` of the way round, from the orbit's left, 1 being the whole. From the middle, on whole points as everything in
   /// a drawing of cells.
   func place(_ turn: CGFloat) -> (point: CGPoint, isBehind: Bool) {
+    let (point, isBehind) = point(turn)
+    return (CGPoint(x: point.x.rounded(), y: point.y.rounded()), isBehind)
+  }
+
+  func point(_ turn: CGFloat) -> (point: CGPoint, isBehind: Bool) {
     let angle = .pi - turn * 2 * .pi
     let (across, down) = (width * cos(angle), height * sin(angle))
     let turn = tilt * .pi / 180
-    let point = CGPoint(
-      x: (across * cos(turn) - down * sin(turn)).rounded(), y: (across * sin(turn) + down * cos(turn)).rounded())
-    return (point, sin(angle) < -0.001)
+    return (
+      CGPoint(x: across * cos(turn) - down * sin(turn), y: across * sin(turn) + down * cos(turn)), sin(angle) < -0.001
+    )
   }
 }
 
-/// What `LoadingPlanet` draws. The planet has its own colours; the orbit and the moon have the view's tint.
+/// What `LoadingPlanet` draws: the scene of today's planet, or of another kind while that one is picked (`PlanetPick`).
+/// The ball in the middle has its own colours; the orbit and the moon have the view's tint.
 final class LoadingPlanetView: MovingView {
-  /// How long a turn of the planet takes, and the moon's way round it, in seconds.
-  private static let turn = 4.0
-  private static let lap = 3.0
-  /// The steps of the moon's way round.
-  private static let steps = 32
-
-  /// The orbit's brightness.
-  static let light: Float = 0.45
-
-  private let orbit: PlanetOrbit
+  private let size: LoadingPlanet.Size
+  private var orbit: PlanetOrbit { size.orbit }
   private let wait: PictureWait?
+  private let pick: PlanetPick
+  /// Nil while nothing turns, and for today's planet.
+  private var film: PlanetFilm?
+  private var isTurning = false
+  private var scene: PlanetScene
   /// How long the moon that a pull let go flies until the planet turns, in seconds.
   private var flight = 0.0
   /// Holds the layers around their middle, whatever the view's size.
   private let drawing = CALayer()
-  private let planet = CALayer()
+  private let ball = CALayer()
   private let behind = CAShapeLayer()
   private let before = CAShapeLayer()
-  private let moon = CAShapeLayer()
+  private let trail = CALayer()
+  let moon = CAShapeLayer()
+  private let guest = CALayer()
+  private let eyes: PlanetEyes
+  private let light: OrbitLight
+  /// How much of what is waited for is there, up to 1; nil: nobody knows. A smaller part than before puts nothing out.
+  var part: Double? { didSet { if part != oldValue { lightUp() } } }
 
-  init(size: LoadingPlanet.Size, wait: PictureWait? = nil) {
-    orbit = size.orbit
-    self.wait = wait
+  init(size: LoadingPlanet.Size, wait: PictureWait? = nil, pick: PlanetPick = .shared) {
+    (self.size, self.wait, self.pick) = (size, wait, pick)
+    scene = .today(size)
+    eyes = PlanetEyes(cell: size.cell)
+    light = OrbitLight(size.orbit, scene)
     super.init(frame: CGRect(origin: .zero, size: size.room))
     wait?.planet = self
-    let width = CGFloat(TurningPlanet.side) * size.cell
-    planet.frame = CGRect(x: -width / 2, y: -width / 2, width: width, height: width)
-    planet.contents = TurningPlanet.strip
-    planet.contentsRect = Self.face(0)
-    planet.magnificationFilter = .nearest
-    planet.minificationFilter = .nearest
-    planet.zPosition = 2
-    (behind.path, before.path) = dots()
-    for layer in [behind, before] { layer.opacity = Self.light }
-    before.zPosition = 3
-    moon.path = Self.round(orbit.moon)
-    // Where it stands when nothing moves: before the planet's side.
-    place(moon, at: Self.steps * 3 / 8)
-    for layer in [behind, planet, before, moon] { drawing.addSublayer(layer) }
+    for picture in [ball, trail, guest] {
+      picture.magnificationFilter = .nearest
+      picture.minificationFilter = .nearest
+    }
+    (ball.zPosition, before.zPosition, trail.zPosition) = (2, 3, 3.5)
+    for layer in [behind, ball, eyes.layer, before, trail, moon] + light.layers { drawing.addSublayer(layer) }
+    moon.addSublayer(guest)
     layer.addSublayer(drawing)
-    color()
+    lay()
+    registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (view: Self, _) in view.lay() }
   }
 
   override func layoutSubviews() {
@@ -187,11 +204,31 @@ final class LoadingPlanetView: MovingView {
 
   override func tintColorDidChange() {
     super.tintColorDidChange()
-    color()
+    lay()
   }
 
-  private func color() {
+  /// Puts the scene's pictures into the layers, in the view's tint.
+  private func lay() {
+    let tint = tintColor == .white ? PlanetTint.picture : PlanetTint(traitCollection)
+    scene = film?.scene(size, tint) ?? .today(size)
+    CATransaction.begin()
+    CATransaction.setDisableActions(true)
+    for (layer, strip) in [(ball, scene.ball), (trail, scene.trail), (guest, scene.guest)] {
+      layer.contents = strip?.picture
+      layer.bounds.size = strip?.size ?? .zero
+      layer.contentsRect = strip?.parts.first ?? .zero
+    }
+    behind.path = orbit.path(of: scene.dots.filter(\.isBehind))
+    before.path = orbit.path(of: scene.dots.filter { !$0.isBehind })
+    for layer in [behind, before] { layer.opacity = scene.light }
+    moon.path = scene.guest == nil ? Self.round(orbit.moon) : nil
+    // Where it stands when nothing moves: before the planet's side.
+    let still = scene.way[scene.way.count * 3 / 8]
+    (moon.position, moon.zPosition) = (still.point, Self.depth(isBehind: still.isBehind))
     for layer in [behind, before, moon] { layer.fillColor = tintColor.cgColor }
+    light.lay(scene, in: tintColor.cgColor)
+    trail.opacity = light.ringLight
+    CATransaction.commit()
   }
 
   // MARK: - Moving
@@ -201,21 +238,46 @@ final class LoadingPlanetView: MovingView {
       wait.begin()
       Self.come(layer, after: PictureWait.patience)
     }
+    // The large one is the start's, which has surprises of its own.
+    isTurning = !isStill && size != .large
+    film = isTurning ? pick.begin() : nil
+    lay()
+    defer { lightUp() }
     guard !isStill else { return Self.breathe(drawing, from: 1, to: 0.45, lasting: 3) }
-    let faces = (0..<TurningPlanet.faces).map(Self.face)
-    Self.turn(planet, through: ["contentsRect": faces], lasting: Self.turn, after: flight)
-    let places = (0..<Self.steps).map { orbit.place($0, of: Self.steps) }
-    let depths = places.map { Self.depth(isBehind: $0.isBehind) }
+    for (layer, strip) in [(ball, scene.ball), (trail, scene.trail), (guest, scene.guest)] {
+      if let strip { Self.turn(layer, through: ["contentsRect": strip.parts], lasting: strip.seconds, after: flight) }
+    }
+    light.turn(after: flight)
+    let depths = scene.way.map { Self.depth(isBehind: $0.isBehind) }
     Self.turn(
-      moon, through: ["position": places.map(\.point), "zPosition": depths], lasting: Self.lap, after: flight)
+      moon, through: ["position": scene.way.map(\.point), "zPosition": depths], lasting: scene.lap, after: flight)
+    if [.small, .regular].contains(size), scene.isIcon { eyes.wait(for: scene, of: orbit, after: flight) }
   }
 
   override func stop() {
     wait?.end()
-    for layer in [layer, drawing, planet, moon, behind, before] { layer.removeAllAnimations() }
+    for layer in [layer, drawing, ball, behind, before, trail, moon, guest] { layer.removeAllAnimations() }
+    eyes.close()
+    light.close()
+    guard isTurning else { return }
+    isTurning = false
+    pick.end()
+  }
+
+  private func lightUp() {
+    guard window != nil, !isHidden else { return }
+    if let part {
+      light.show(part, isStill: UIAccessibility.isReduceMotionEnabled)
+    } else {
+      light.goOut()
+    }
+    if trail.opacity != light.ringLight { trail.opacity = light.ringLight }
   }
 
   // MARK: - After a pull
+
+  /// Whether it begins with the face with which the drawings of a pull end.
+  var beginsAsTheIcon: Bool { scene.isIcon }
 
   /// Where a pull's drawing left the planet and its moon at the lift, if not where the planet turns.
   struct Slung {
@@ -227,23 +289,24 @@ final class LoadingPlanetView: MovingView {
   /// moon at the left of its orbit, both a little brighter or larger than everywhere else; `slung`, from this view's
   /// middle, with the moon drawn down under the planet: that one flies up onto the orbit first.
   func takeOver(from slung: Slung? = nil) {
-    flight = slung == nil ? 0 : 0.45
+    flight = slung == nil ? 0 : Self.flight
     isHidden = true
     isHidden = false
     let flight = flight
     self.flight = 0
     guard window != nil, !UIAccessibility.isReduceMotionEnabled else { return }
     for layer in [behind, before] {
-      Self.once(layer, "opacity", through: [slung == nil ? 1 : 0, Self.light], lasting: slung == nil ? 0.4 : flight)
+      Self.once(layer, "opacity", through: [slung == nil ? 1 : 0, scene.light], lasting: slung == nil ? 0.4 : flight)
     }
+    let ring = light.ringLight
+    Self.once(
+      trail, "opacity", through: slung == nil ? [0, ring] : [0, 0, ring], lasting: slung == nil ? 0.4 : flight)
     let larger = (orbit.moon + (slung == nil ? 2 : 3)) / orbit.moon
     Self.once(moon, "transform.scale", through: [larger, 1], lasting: slung == nil ? 0.25 : flight)
     guard let slung else { return }
     let end = orbit.place(0).point
-    let ways = (0...27).map { CGFloat($0) / 27 }
-    // How much of the way is left, less and less of it in each step.
-    let left = ways.map { pow(1 - $0, 3) }
-    Self.once(drawing, "transform.translation.y", through: left.map { slung.planet * $0 }, lasting: flight)
+    let (ways, left) = (Self.ways, Self.left)
+    Self.flyHome(drawing, from: slung.planet)
     let path = zip(ways, left).map { way, left in
       CGPoint(
         x: end.x * (1 - left), y: (slung.moon - slung.planet) * left + end.y * (1 - left) - 34 * sin(way * .pi))
@@ -251,35 +314,24 @@ final class LoadingPlanetView: MovingView {
     Self.once(moon, "position", through: path, lasting: flight)
   }
 
-  // MARK: - Drawing
+  /// How long the flight of a moon that was slung takes, in seconds.
+  private static let flight = 0.45
+  private static let ways = (0...27).map { CGFloat($0) / 27 }
+  /// How much of the way is left, less and less of it in each step.
+  private static let left = ways.map { pow(1 - $0, 3) }
 
-  /// The part of the strip that shows one face.
-  private static func face(_ index: Int) -> CGRect {
-    CGRect(x: CGFloat(index) / CGFloat(TurningPlanet.faces), y: 0, width: 1 / CGFloat(TurningPlanet.faces), height: 1)
+  /// Leads a layer from `height` above or below its place to it, as the planet goes that was slung.
+  static func flyHome(_ layer: CALayer, from height: CGFloat) {
+    once(layer, "transform.translation.y", through: left.map { height * $0 }, lasting: flight)
   }
+
+  // MARK: - Drawing
 
   /// The planet lies between.
   private static func depth(isBehind: Bool) -> CGFloat { isBehind ? 1 : 4 }
 
-  private func place(_ layer: CALayer, at step: Int) {
-    let (point, isBehind) = orbit.place(step, of: Self.steps)
-    (layer.position, layer.zPosition) = (point, Self.depth(isBehind: isBehind))
-  }
-
-  /// The orbit's dots behind the planet, and those before it.
-  private func dots() -> (behind: CGPath, before: CGPath) {
-    let (behind, before) = (CGMutablePath(), CGMutablePath())
-    for dot in 0..<orbit.dots {
-      let (point, isBehind) = orbit.place(dot, of: orbit.dots)
-      let half = orbit.dot / 2
-      (isBehind ? behind : before)
-        .addRect(CGRect(x: point.x - half, y: point.y - half, width: orbit.dot, height: orbit.dot))
-    }
-    return (behind, before)
-  }
-
   /// A square without its corners, as round as a few cells can be.
-  static func round(_ width: CGFloat) -> CGPath {
+  nonisolated static func round(_ width: CGFloat) -> CGPath {
     let corner = max((width / 4).rounded(.down), 1)
     let path = CGMutablePath()
     path.addRect(CGRect(x: -width / 2 + corner, y: -width / 2, width: width - corner * 2, height: width))

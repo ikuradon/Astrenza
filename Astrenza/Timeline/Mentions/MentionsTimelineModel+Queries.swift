@@ -92,13 +92,16 @@ extension MentionsTimelineModel {
     source?.beginEndFill()
     let now = max(clock(), floor)
     if look == .deep { askForZapKey() }
-    let round = pull ?? PullRound(session.pullHost, isPull: false)
+    // Until the list has an entry its last row says whom it waits for.
+    let isEmpty = source?.rows.contains { $0.content.isPost } == false
+    let round = pull ?? PullRound(session.pullHost, isPull: false, telling: isEmpty ? source?.pulls?.first : nil)
     (self.round, pull) = (round, nil)
     let answer = await ask(for: floor...now, lead: look.lead, questions: Self.lookQuestions, of: sync, until: round)
     round.hear(.ended)
     if case .silent = answer { owed = max(owed ?? look, look) }
     await readNewest(feed)
     guard self.feed === feed else { return }
+    source?.pulls?.first.end()
     source?.endFillEnded()
     if showsLate { source?.showWaitingRows() }
     await count()

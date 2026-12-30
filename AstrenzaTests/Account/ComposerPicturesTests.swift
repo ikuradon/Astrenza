@@ -125,9 +125,12 @@ struct ComposerPicturesTests {
     let posting = Task { await model.post() }
     await eventually { server.asked == 1 }
     #expect(model.isPosting && model.pictures.uploading == 1)
+    // The server took half of it, and says nothing.
+    await eventually { model.pictures.sent == 0.5 }
     model.pictures.stopUpload()
     await posting.value
     #expect(!model.isPosted && !model.isPosting && model.problem == nil && model.pictures.items.count == 1)
+    #expect(model.pictures.sent == nil)
     #expect(await sync.published.isEmpty)
     server.setSilent(false)
     await model.post()

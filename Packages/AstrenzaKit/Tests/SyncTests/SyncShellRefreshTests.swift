@@ -1,6 +1,7 @@
 import Foundation
 import NostrKit
 import RelayPool
+import SyncCore
 import Synchronization
 import Testing
 
@@ -64,14 +65,17 @@ struct SyncShellRefreshTests {
     bed.network.store([newer], on: Fix.relayA)
     let ended = Mutex(false)
     let answers = await bed.sync.pull()
-    let (heard, hears) = AsyncStream.makeStream(of: Void.self)
+    let (heard, hears) = AsyncStream.makeStream(of: RelayAnswers.self)
     let pull = Task {
-      for await _ in answers { hears.yield() }
+      for await answers in answers { hears.yield(answers) }
       ended.withLock { $0 = true }
     }
     guard await spin(until: { await bed.state.resuming }) else { return }
     await bed.settle()
-    for await _ in heard { break }
+    for await answers in heard {
+      #expect(answers.asked.contains(Fix.relayB) && !answers.answered.contains(Fix.relayB), "\(answers)")
+      if answers.answered.contains(Fix.relayA) { break }
+    }
     #expect(await bed.state.resuming, "every relay answered, or was given up")
     #expect(!ended.withLock { $0 })
     #expect(try await bed.sync.store.event(id: newer.id) != nil)

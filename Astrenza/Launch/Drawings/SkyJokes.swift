@@ -5,8 +5,9 @@ import QuartzCore
 extension SkyMoon {
   private static let craters = [(3.0, 5.0, 1.1), (13, 4, 1.5), (14, 10, 1.1), (3, 12, 1.5), (10, 14, 1.2), (7, 7, 1.6)]
 
-  /// The moon in the planet's cells, `angle` degrees from the sun: lit from the right while it grows.
-  static func draw(_ angle: Double, isMirrored: Bool, isDark: Bool, in cells: inout LaunchCells) {
+  /// The moon in the planet's cells, `angle` degrees from the sun: lit from the right while it grows. `hare`: the full
+  /// moon shows its hare (`MoonHare`) where it is lit, at that step of the planet's 32 round it.
+  static func draw(_ angle: Double, isMirrored: Bool, isDark: Bool, hare: Int? = nil, in cells: inout LaunchCells) {
     let tones: [UInt32] = isDark ? [0xD9D6FF, 0xA39DFF, 0x2A2456, 0x362F6B] : [0xC6C1F8, 0x958EF0, 0x2C2580, 0x3A33A6]
     let edge = cos(angle * .pi / 180)
     for (line, row) in TurningPlanet.rows.enumerated() {
@@ -16,6 +17,12 @@ extension SkyMoon {
         let side = isMirrored ? -place : place
         let isLit = angle <= 180 ? side > edge : side < -edge
         let column = (TurningPlanet.side - wide) / 2 + index
+        if isLit, let hare {
+          let isShaded = index >= wide - row.shaded
+          let color = MoonHare(isDark ? .dark : .light).color(column, line, isShaded: isShaded, at: hare, of: 32)
+          cells.set(column, line, color)
+          continue
+        }
         let isCrater = craters.contains { hypot(Double(column) - $0.0, Double(line) - $0.1) <= $0.2 }
         cells.set(column, line, LaunchColor(tones[(isLit ? 0 : 2) + (isCrater ? 1 : 0)]))
       }
@@ -38,7 +45,7 @@ extension LaunchStage {
   }
 }
 
-/// Planet and moon change places: the moon as it is tonight, with its name.
+/// Planet and moon change places: the moon as it is tonight, with its name. A full one has its hare.
 @MainActor
 struct TonightJoke: LaunchDrawing {
   private let stage: LaunchStage
@@ -48,12 +55,17 @@ struct TonightJoke: LaunchDrawing {
     let (all, scene) = (LaunchStage.Stretch.all, stage.scene)
     scene.addSublayer(stage.stars { $0.part(0.1, 0.4) })
     let half = LaunchPlace.planet / 2
+    let turn = { (time: Double) in (0.62 + LaunchOrbit.lap(max(time - 0.36, 0))).wrapped(1) }
+    // It hops after the planet.
+    let hare = { (time: Double) in moon.name == .full ? Int(turn(time) * 32) : nil }
     let disc = stage.film(
       columns: TurningPlanet.side, rows: TurningPlanet.side,
-      at: CGPoint(x: LaunchPlace.x - half, y: LaunchPlace.y - half), all, key: { Int((min($0, 0.65) * 60).rounded()) },
+      at: CGPoint(x: LaunchPlace.x - half, y: LaunchPlace.y - half), all,
+      key: { Int((min($0, 0.65) * 60).rounded()) * 32 + (hare($0) ?? 0) },
       draw: { time, cells in
         SkyMoon.draw(
-          moon.angle * time.part(0.1, 0.62).soft, isMirrored: moon.isMirrored, isDark: stage.colors.isDark, in: &cells)
+          moon.angle * time.part(0.1, 0.62).soft, isMirrored: moon.isMirrored, isDark: stage.colors.isDark,
+          hare: hare(time), in: &cells)
       })
     disc.zPosition = LaunchSystem.Depth.body
     stage.fade(disc, all) { $0.part(0, 0.14) }
@@ -61,7 +73,6 @@ struct TonightJoke: LaunchDrawing {
 
     let system = LaunchSystem(stage, in: scene)
     system.light(all) { time, _ in 0.45 * time.part(0.3, 0.5) }
-    let turn = { (time: Double) in (0.62 + LaunchOrbit.lap(max(time - 0.36, 0))).wrapped(1) }
     system.moon.isHidden = true
     let planet = Self.littlePlanet(stage)
     stage.show(planet, all) { $0 >= 0.36 }
@@ -87,20 +98,9 @@ struct TonightJoke: LaunchDrawing {
 
   /// The app's planet as small as a moon, turning.
   private static func littlePlanet(_ stage: LaunchStage) -> CALayer {
-    let ground = Array("bsscbbsscb")
-    return stage.film(
+    stage.film(
       columns: 5, rows: 5, cell: CGSize(width: 6, height: 6), at: .zero, .all, key: { Int($0 * 5) },
-      draw: { time, cells in
-        for (row, wide) in [3, 5, 5, 5, 3].enumerated() {
-          let shaded = [0, 0, 1, 3, 3][row]
-          for index in 0..<wide {
-            let column = (5 - wide) / 2 + index
-            let sign = ground[((column - row - Int(time * 5)) % 10 + 10) % 10]
-            guard let ground = TurningPlanet.Ground(rawValue: sign) else { continue }
-            cells.set(column, row, LaunchColor(index >= wide - shaded ? ground.shade : ground.color))
-          }
-        }
-      })
+      draw: { LittlePlanet.draw(turned: Int($0 * 5), in: &$1) })
   }
 
   var waiting: LaunchLine { LaunchLine(baseline: LaunchPlace.y + 188, block: LaunchPlace.y + 108) }

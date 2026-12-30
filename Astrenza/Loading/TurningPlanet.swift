@@ -94,7 +94,14 @@ enum TurningPlanet {
     Row("bbbbb", shaded: 5),
   ]
 
-  /// The far side is the near one in the mirror, so the bands run round the planet, up on this side and down on that.
+  /// The ground at 0 to 16 across a row of a face. The far side is the near one in the mirror, so the bands run round
+  /// the planet, up on this side and down on that.
+  static func ground(_ line: Int, _ across: Int, face: Int) -> Ground {
+    let (cells, place) = (rows[line].cells, (across - face % faces + faces) % faces)
+    let near = place < side ? place : faces - 1 - place
+    return cells[(near * 2 + 1) * cells.count / (side * 2)]
+  }
+
   private static var pixels: [UInt8] {
     var pixels = [UInt8](repeating: 0, count: side * faces * side * 4)
     for (line, row) in rows.enumerated() {
@@ -102,9 +109,7 @@ enum TurningPlanet {
       for face in 0..<faces {
         for column in 0..<width {
           // A narrower row shows as much of the surface as a wide one.
-          let place = ((column * 2 + 1) * side / (width * 2) - face + faces) % faces
-          let near = place < side ? place : faces - 1 - place
-          let ground = row.cells[(near * 2 + 1) * width / (side * 2)]
+          let ground = ground(line, (column * 2 + 1) * side / (width * 2), face: face)
           let color = column >= width - row.shaded ? ground.shade : ground.color
           let index = (line * side * faces + face * side + (side - width) / 2 + column) * 4
           pixels[index] = UInt8(color >> 16 & 0xFF)

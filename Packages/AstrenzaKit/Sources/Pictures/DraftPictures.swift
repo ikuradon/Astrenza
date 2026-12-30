@@ -106,6 +106,12 @@ public struct DraftPictureFiles: Sendable {
     try Data(contentsOf: folder(of: place).appending(path: picture.sha256))
   }
 
+  /// How many bytes its file has.
+  public func size(of picture: DraftPicture, at place: DraftPlace) -> Int? {
+    let file = folder(of: place).appending(path: picture.sha256)
+    return try? file.resourceValues(forKeys: [.fileSizeKey]).fileSize
+  }
+
   public func remove(_ sha256: String, at place: DraftPlace) {
     try? FileManager.default.removeItem(at: folder(of: place).appending(path: sha256))
   }

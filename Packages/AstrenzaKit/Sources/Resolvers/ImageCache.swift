@@ -35,6 +35,7 @@ public final class ImageCache: Sendable {
   let disk: ImageDiskCache?
   private let fetch: @Sendable (URL, _ maximumSize: Int) async -> Download
   private let ended: @Sendable (String, ImageUse, Outcome) -> Void
+  private let arriving: @Sendable (String, ImageUse) -> Arriving
   private let fullDecoder = FullPictureDecoder()
 
   /// What a download brought.
@@ -59,14 +60,19 @@ public final class ImageCache: Sendable {
     case notCached
   }
 
+  /// Hears how much of one load is there while it is downloaded, as a part of the whole, when the server said how large
+  /// it is; nil: it ended, or was cut off.
+  public typealias Arriving = @Sendable (Double?) -> Void
+
   /// `pixelSizes`: the side of each use's box, in pixels (`decode(_:_:side:)` says how it sizes the thumbnail).
   /// `directory`: the disk cache, or none.
-  /// `ended`: hears how every load ended, but not one that was cut off.
+  /// `ended`: hears how every load ended, but not one that was cut off. `arriving`: who hears of one load as it goes on.
   /// `download`: the bytes at a URL from its own site, at most `maximumSize` of them, or why there are none.
   public init(
     pixelSizes: [ImageUse: Int], directory: URL?, memoryCapacity: Int = 48 << 20,
     limits: PictureLimits = PictureLimits(capacity: 100 << 20),
     ended: @escaping @Sendable (String, ImageUse, Outcome) -> Void = { _, _, _ in },
+    arriving: @escaping @Sendable (String, ImageUse) -> Arriving = { _, _ in { _ in } },
     download: @escaping @Sendable (URL, _ maximumSize: Int) async -> Download
   ) {
     self.pixelSizes = pixelSizes
@@ -74,7 +80,7 @@ public final class ImageCache: Sendable {
     memory = Mutex(CostLRU(capacity: memoryCapacity))
     disk = directory.map { ImageDiskCache(directory: $0, limits: limits) }
     fetch = download
-    self.ended = ended
+    (self.ended, self.arriving) = (ended, arriving)
   }
 
   /// As `init(pixelSizes:directory:memoryCapacity:limits:ended:download:)`, with `fetch` giving the bytes or `nil` when
@@ -95,11 +101,12 @@ public final class ImageCache: Sendable {
   /// the caches directory.
   public static func standard(
     loader: PublicHTTPSLoader, pixelSizes: [ImageUse: Int], limits: PictureLimits,
-    ended: @escaping @Sendable (String, ImageUse, Outcome) -> Void
+    ended: @escaping @Sendable (String, ImageUse, Outcome) -> Void,
+    arriving: @escaping @Sendable (String, ImageUse) -> Arriving
   ) -> ImageCache {
     let directory = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first?
       .appending(path: "ResolverImages", directoryHint: .isDirectory)
-    return ImageCache(pixelSizes: pixelSizes, directory: directory, limits: limits, ended: ended) {
+    return ImageCache(pixelSizes: pixelSizes, directory: directory, limits: limits, ended: ended, arriving: arriving) {
       (url, maximumSize) -> Download in
       do {
         return .bytes(
@@ -141,13 +148,18 @@ public final class ImageCache: Sendable {
 
   /// As `load(_:_:)`, saying how it ended. `mayDownload` false: from memory or the disk only (mobile data mode before a
   /// tap, R7). `route`: how the pictures of the account that asks come here; nil: from their own sites. `tapped`: the
-  /// user asked for this picture. What is on the device is shown without asking anybody.
+  /// user asked for this picture. What is on the device is shown without asking anybody. `arriving`: who hears of this
+  /// load in place of the cache's.
   public func loadOutcome(
-    _ url: String, _ use: ImageUse, by route: PictureRoute? = nil, mayDownload: Bool = true, tapped: Bool = false
+    _ url: String, _ use: ImageUse, by route: PictureRoute? = nil, mayDownload: Bool = true, tapped: Bool = false,
+    arriving: Arriving? = nil
   ) async -> Outcome {
     let sources = mayDownload ? route?.sources(tapped: tapped) ?? [.site] : []
-    let outcome = await outcome(url, use, sources, route, tapped: tapped)
+    let hears = arriving ?? self.arriving(url, use)
+    let outcome = await LoadProgress.tell(
+      { hears($0) }, of: { await outcome(url, use, sources, route, tapped: tapped) })
     if !Task.isCancelled { ended(url, use, outcome) }
+    hears(nil)
     return outcome
   }
 

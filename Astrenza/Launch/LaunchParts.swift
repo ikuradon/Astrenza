@@ -47,6 +47,8 @@ struct LaunchSystem {
   enum Depth {
     static let behind = CGFloat(1)
     static let body = CGFloat(2)
+    /// What lies on the planet.
+    static let cake = CGFloat(2.5)
     static let before = CGFloat(3)
 
     static func moon(isBehind: Bool) -> CGFloat { isBehind ? 1.5 : 4 }
@@ -127,6 +129,8 @@ struct LaunchParts {
   let system: LaunchSystem
   /// How light the orbit's dots are.
   let light: Double
+  /// How far all of it reaches over the middle, in points.
+  var height = LaunchPlace.planet / 2
   /// Where the moon is on its way round.
   let turn: (Double) -> Double
 }

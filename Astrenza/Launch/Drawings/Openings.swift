@@ -119,7 +119,7 @@ extension LaunchOpening {
     let (slope, half) = (tan(orbit.tilt), Double(screen.width) / 2)
     // Until nothing of either half is left, the planet on the lower one included.
     let edge = half * abs(slope) + 40
-    let far = max(screen.maxY - LaunchPlace.y + max(edge, 100), LaunchPlace.y - screen.minY + edge)
+    let far = max(screen.maxY - LaunchPlace.y + max(edge, parts.height + 32), LaunchPlace.y - screen.minY + edge)
     let away = { (time: Double) in (pow(stretch.part(time).part(0.16, 1), 1.9) * far).snapped(1) }
     let flat = { (time: Double) in stretch.part(time).part(0, 0.34).out }
     let grid = LaunchGrid(screen)
@@ -236,6 +236,8 @@ extension LaunchOpening {
   private static func land(_ stage: LaunchStage, _ parts: LaunchParts, _ stretch: LaunchStage.Stretch) {
     let screen = stage.screen
     let near = { (time: Double) in pow(stretch.part(time).part(0, 0.6), 1.8) }
+    // Until nothing of it stands above the lower edge.
+    let far = screen.maxY - LaunchPlace.y - 226 + parts.height * 4.5
     stage.open(stage.sheet, stretch) { part in
       let front = part.part(0.1, 0.95).mix(0, screen.height + 116)
       return { $0.y - screen.minY + $0.grain * 90 < front }
@@ -243,7 +245,7 @@ extension LaunchOpening {
     for body in parts.body {
       stage.size(body, stretch) { near($0).mix(8, 36).snapped(1) / 8 }
       stage.move(body, stretch) { time in
-        let sunk = pow(stretch.part(time).part(0.45, 1), 1.7) * (screen.maxY - 316)
+        let sunk = pow(stretch.part(time).part(0.45, 1), 1.7) * far
         return CGPoint(x: LaunchPlace.x, y: (LaunchPlace.y + near(time) * 250 + sunk).snapped(1))
       }
     }

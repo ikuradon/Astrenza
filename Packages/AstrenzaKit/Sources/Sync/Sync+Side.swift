@@ -249,7 +249,7 @@ extension Sync {
   private func sideReported(_ report: SyncReport, of side: SideSync) {
     switch report {
     case .planned(let plan): self.side?.state.plan = PlanSummary(plan, routes: side.machine?.routes ?? [:])
-    case .resumed(_, let result): if result.isAnswer { pullsHearAnAnswer(.side(side.number)) }
+    case .resumed(let relay, let result): pullsHear(.side(side.number), relay, answers: result.isAnswer)
     // The relays' diagnostics are the home sync's.
     default: break
     }

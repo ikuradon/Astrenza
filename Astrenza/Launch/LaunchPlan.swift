@@ -13,6 +13,8 @@ struct LaunchPlan: Equatable, Sendable {
   var intro: Double
   /// "Reduce Motion": one picture that comes and goes.
   var isStill = false
+  /// The planet of an everyday start is New Year's rice cake (`RiceCake`).
+  var hasRiceCake = false
   /// The face the planet shows first.
   var face = 0.0
   /// Which of its lines a joke says.
@@ -48,7 +50,11 @@ struct LaunchMoment {
       show: .start(.light), stands: taste.stands, intro: LaunchTimes.intro(taste.stands), isStill: isStill,
       date: date, zone: zone, icon: icon, account: account)
     guard !isStill else { return plan }
-    plan.show = show(hasOwnIcon: icon != .pixelPlanet, using: &dice)
+    let isNewYear = LaunchDay(date, in: zone).isNewYearDays && taste.jokes != .never
+    // The other icons are no planet to lay it on.
+    let starts = LaunchStart.allCases.filter { !isNewYear || $0 != .icon }
+    plan.show = show(one: starts, hasOwnIcon: icon != .pixelPlanet, using: &dice)
+    if isNewYear, case .start(let start) = plan.show { plan.hasRiceCake = start != .icon }
     if case .joke(let joke) = plan.show { plan.stands = max(joke.seconds, taste.stands) }
     plan.face = Double(Int.random(in: 0..<TurningPlanet.faces, using: &dice))
     plan.round = Int.random(in: 0..<2, using: &dice)
@@ -58,10 +64,12 @@ struct LaunchMoment {
     return plan
   }
 
-  private func show(hasOwnIcon: Bool, using dice: inout some RandomNumberGenerator) -> LaunchShow {
+  private func show(
+    one starts: [LaunchStart], hasOwnIcon: Bool, using dice: inout some RandomNumberGenerator
+  ) -> LaunchShow {
     if let show = taste.show, show != .joke(.own) || hasOwnPlanet { return show }
     if let joke = joke(using: &dice) { return .joke(joke) }
-    return .start(Self.one(of: LaunchStart.allCases, using: &dice) { $0.share(hasOwnIcon: hasOwnIcon) })
+    return .start(Self.one(of: starts, using: &dice) { $0.share(hasOwnIcon: hasOwnIcon) })
   }
 
   /// One for the day or the hour first, then one of those that can come at any time.

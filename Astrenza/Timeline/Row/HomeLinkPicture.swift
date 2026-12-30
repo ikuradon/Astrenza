@@ -27,7 +27,7 @@ struct HomeLinkPicture: View {
         .frame(maxWidth: .infinity)
         .overlay {
           ComingPicture(
-            isThere: picture != nil, isComing: display.isComing(url, .preview),
+            url: url, use: .preview, isThere: picture != nil, isComing: display.isComing(url, .preview),
             isOnPicture: post.linkPictureBlurhash != nil
           ) {
             if let picture { Image(decorative: picture.cgImage, scale: 1).resizable().scaledToFill() }

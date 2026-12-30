@@ -25,7 +25,8 @@ class MovingView: UIView {
     restart()
   }
 
-  @objc private func restart() {
+  /// Begins anew with what it shows now.
+  @objc final func restart() {
     stop()
     if window != nil, !isHidden { start(isStill: UIAccessibility.isReduceMotionEnabled) }
   }
@@ -37,7 +38,8 @@ class MovingView: UIView {
   func stop() {}
 
   /// Lets `layer` go through the steps of some of its values, by their key paths, again and again: one step after
-  /// another without a way between, and all values together. It stands at the first until `delay` seconds are over.
+  /// another without a way between, and all values together. Until `delay` seconds are over the layer has its own
+  /// values: a first step that held until then would win over `once`.
   static func turn(_ layer: CALayer, through steps: [String: [Any]], lasting seconds: Double, after delay: Double = 0) {
     let turn = CAAnimationGroup()
     turn.animations = steps.map { path, values in
@@ -48,17 +50,18 @@ class MovingView: UIView {
       return animation
     }
     turn.duration = seconds
-    if delay > 0 {
-      turn.beginTime = layer.convertTime(CACurrentMediaTime(), from: nil) + delay
-      turn.fillMode = .backwards
-    }
+    if delay > 0 { turn.beginTime = layer.convertTime(CACurrentMediaTime(), from: nil) + delay }
     add(turn, to: layer)
   }
 
-  /// Leads one of `layer`'s values through `values`, evenly and once, over whatever else moves it.
-  static func once(_ layer: CALayer, _ path: String, through values: [Any], lasting seconds: Double) {
+  /// Leads one of `layer`'s values through `values`, evenly and once, over whatever else moves it. `isStepped`: from one
+  /// to the next without a way between.
+  static func once(
+    _ layer: CALayer, _ path: String, through values: [Any], lasting seconds: Double, isStepped: Bool = false
+  ) {
     let animation = CAKeyframeAnimation(keyPath: path)
     animation.values = values
+    if isStepped { animation.calculationMode = .discrete }
     animation.duration = seconds
     layer.add(animation, forKey: "once \(path)")
   }

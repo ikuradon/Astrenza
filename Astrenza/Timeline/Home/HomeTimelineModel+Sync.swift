@@ -76,6 +76,7 @@ extension HomeTimelineModel {
       for await state in await sync.states() {
         source?.showGaps(state.gaps, unreachable: state.unreachableGaps, reached: state.reachedGaps)
         source?.setEndConditions(endConditions(state, of: source?.subject))
+        if let source { tellFirst(state, source) }
         guard state.resolveNetwork != network else { continue }
         network = state.resolveNetwork
         ResolverDisplay.shared.network = network
@@ -111,13 +112,27 @@ extension HomeTimelineModel {
     return SyncState()
   }
 
+  /// Whom the first posts of a timeline are waited for, from the sync's state: each relay it reads, and whether that one
+  /// has answered for all of its newest pages.
+  private static func tellFirst(_ state: SyncState, _ source: HomeTimelineSource) {
+    // A pull is asked by the finger, and says it itself.
+    guard state.resuming, !source.isRefreshing else {
+      source.pulls?.first.end()
+      return
+    }
+    let answered = state.relays.filter {
+      !state.resumingRelays.contains($0.key) && $0.value.resumeResults.contains(where: \.isAnswer)
+    }
+    source.hearFirst(RelayAnswers(asked: Set(state.plan?.relays ?? []), answered: Set(answered.keys)))
+  }
+
   /// A pull: asks the relays, waits as long as the rule says, and then until what they sent by then has reached the
   /// source. What comes later goes in as posts of the live stream do. Without a network nobody is asked: the sync asks
   /// once there is one.
   static func pull(_ sync: any TimelinePosts, until round: PullRound, into marks: HomeFeedMarks) async {
     if round.answer == nil {
       Task {
-        for await _ in await sync.pull() { round.hear(.answered) }
+        for await answers in await sync.pull() { round.hear(answers) }
         round.hear(.ended)
       }
     }

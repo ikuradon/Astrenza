@@ -16,6 +16,8 @@
     case swap
     /// A stored result at once, and `slowSeconds` before Home can begin.
     case slow
+    /// As `discover`, and the relays answer a pull one after the other.
+    case answering
 
     init(mode: String) {
       switch mode {
@@ -23,6 +25,7 @@
       case "account-no-snapshot": self = .noSnapshot
       case "account-swap": self = .swap
       case "account-slow": self = .slow
+      case "account-pictures": self = .answering
       default: self = .discover
       }
     }

@@ -161,7 +161,14 @@ struct ComposerPictureStatus: View {
   @ViewBuilder private var status: some View {
     let pictures = model.pictures
     if let number = pictures.uploading {
-      Text("Uploading picture \(number) of \(pictures.items.count)…").accessibilityIdentifier("composer.uploading")
+      let share = pictures.sent.map(LoadingShare.portion)
+      HStack(spacing: 6) {
+        LoadingPlanet(size: .small, share: share).accessibilityHidden(true)
+        Text("Uploading picture \(number) of \(pictures.items.count)…")
+      }
+      .accessibilityElement(children: .combine)
+      .accessibilityValue(share)
+      .accessibilityIdentifier("composer.uploading")
     } else if pictures.items.isEmpty || model.sending != nil {
       EmptyView()
     } else if let server = pictures.server?.server {

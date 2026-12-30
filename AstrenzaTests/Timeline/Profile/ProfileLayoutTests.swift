@@ -149,8 +149,14 @@ struct ProfileLayoutTests {
       .failed(String(repeating: "A reason long enough to wrap twice on a phone ", count: 4)),
       .exhausted, .quiet(downTo: 1_700_000_000, partly: true),
     ]
-    let heights = states.map { Self.height(.end($0), width: width, size: size) }
-    #expect(Set(heights).count == 1, "width \(width), \(size): \(zip(states, heights).map { "\($0) \($1)" })")
+    // With the room below it too, and with the flag that stands there when nothing older was found.
+    let cache = RowHeightCache(key: .init(dynamicTypeSize: size, width: width), scale: 3)
+    for hasRoom in [false, true] {
+      let heights = states.map {
+        cache.measure(TimelineRowModel(id: ProfileListState.headerRowID, content: .end($0), hasRoomBelow: hasRoom))
+      }
+      #expect(Set(heights).count == 1, "width \(width), \(size): \(zip(states, heights).map { "\($0) \($1)" })")
+    }
   }
 
   /// The home rows' resolver, link card and load-button cases at the accessibility sizes.

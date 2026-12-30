@@ -233,6 +233,7 @@ private struct HomeLinkCard: View {
 
   var body: some View {
     let layout = HomeTimelineSource.layout(of: post).link ?? .plain
+    let isComing = !post.resolved.linkRead && ResolverDisplay.shared.isComing(page: url)
     VStack(alignment: .leading, spacing: 0) {
       if case .large(let aspect, _, _) = layout, let image = post.resolved.linkPreview?.image {
         HomeLinkPicture(url: image, aspect: aspect, post: post, open: open)
@@ -245,6 +246,7 @@ private struct HomeLinkCard: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .accessibilityValue(isComing ? Text("Loading") : Text(verbatim: ""))
         .accessibilityHint("Opens the page")
         .accessibilityIdentifier("row.link")
         if layout == .plain {
@@ -262,6 +264,9 @@ private struct HomeLinkCard: View {
           .frame(width: slotWidth)
           .padding([.top, .trailing], 10)
         }
+      }
+      .overlay(alignment: .trailing) {
+        if layout == .plain { ComingPage(isComing: isComing).frame(width: slotWidth).padding(.trailing, 10).id(url) }
       }
     }
     .clipShape(RoundedRectangle(cornerRadius: 8))

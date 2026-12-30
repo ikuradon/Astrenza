@@ -83,10 +83,12 @@ app's planet and name stand before Home for a moment, and Home opens behind them
   the moon passes and drops the letters, or the app's icon the user chose comes first. **So do the ways they give way**:
   the orbit spreads like a ripple, the screen opens along the orbit, or the moon flies to the count of unread posts. Who
   was away for a day is welcomed back: the planet comes near and becomes the horizon.
-- **Now and then it is a small joke instead**, which stands for 1.1 to 1.5 seconds: a race with light to the moon,
-  "blazing fast™", a planet that was too fast and rolls back, the user's own planet, which flies to the account's
-  picture in Home, the moon as it is tonight, a planet that still sleeps, and the first sunrise of the year on 1
-  January.
+- **Now and then it is a small joke instead** (see "Small surprises"), which stands for 1.1 to 1.5 seconds: a race with
+  light to the moon, "blazing fast™", a planet that was too fast and rolls back, the user's own planet, which flies to
+  the account's picture in Home, the moon as it is tonight, a planet that still sleeps, and the first sunrise of the
+  year on 1 January.
+- **At New Year the planet is a rice cake.** From 1 to 3 January a small one with its orange comes down on the planet at
+  every everyday start. The first start of the year is the sunrise.
 - **Every number it says is true.** How long the app took is measured at this start, from the moment the user opened the
   app to the frame in which Home's posts stand. When that cannot be known no number is said, and a start that was not
   quick says nothing of speed.
@@ -105,6 +107,8 @@ app's planet and name stand before Home for a moment, and Home opens behind them
   "blazing fast™" at one in 100, never the same twice in a row. The first start of an evening shows the moon at new
   moon, half moon and full moon, and at one in ten on other days. The first start between one and five at night finds
   the planet asleep one time in three.
+- In the three days of the rice cake the icon takes no turn: there may be no planet in it to lay the cake on. The jokes
+  come as on other days.
 - A joke about speed is chosen only when the last start was quick, 0.7 seconds for the race and 0.5 for the other two,
   and its words come only when this one was too.
 - The system's own screen before the first frame follows the phone and cannot know what the settings say. Who chose the
@@ -156,17 +160,17 @@ pulled the same way and counts anew.
   status bar and the second tap on a tab refresh nothing.
 - What waited to be shown goes in as soon as the list stands still.
 - The pull ends when everybody asked has answered, or three seconds after the first answer, or after ten seconds when
-  nobody answered.
+  nobody answered. With relays that answer at once, and in Search when only this device is asked, it still goes on for 0.8
+  seconds, or the planet would leave before it turned.
 - Then either the new posts say it, in Home with the pill and elsewhere as the new rows themselves, or a line does:
   "Nothing new", "No relay answered" or, at once, "No network". The line lies over the top of the list for a moment and
   moves nothing.
 - A relay that answers later is not lost: what it sends goes in as new posts do without a pull.
 - Whoever leaves Home before the pull ended, for another tab or another app, is told nothing when they come back.
 
-**Small surprises,** such as these drawings, change how something looks, never where it stands, how long it takes, what it
-means or whether it can be read. Nobody waits for one, the start of the app aside. With "Reduce Motion" there are none: a
-pull then shows the planet standing still, brighter the farther the finger is, and the taps in the finger stay. They have
-a switch of their own, "Haptics" ("Gestures and feedback").
+**These drawings are small surprises** (see there): with "Reduce Motion" a pull shows the planet standing still, brighter
+the farther the finger is. The taps in the finger stay. They have a switch of their own, "Haptics" ("Gestures and
+feedback").
 
 **Chosen here:**
 
@@ -201,6 +205,13 @@ a switch of their own, "Haptics" ("Gestures and feedback").
 - **A picture in a list has the planet in the middle of its box**, white over blurred colours, and so has the picture of a
   link card. It goes when the picture is there or could not be loaded. A picture that waits for a tap has none, and a
   video has none. In the composer a picture that is being added has one.
+- **A link card whose page is still to be read has a small planet at its end.** It goes when the page was read, also one
+  that names nothing, or could not be. A page that waits for a tap has its button there instead.
+- **The orbit shows how much is there already.** Its dots light up one after the other: with each relay that answered, of
+  those asked, in a list without a post yet, in a conversation, in a search and in a pull; at the first start with each
+  part of what is looked up; with what came of a picture that is downloaded; and with what went up of the pictures of a
+  post. None goes out while the planet is there. Where nobody knows a number the orbit is as it always was. No text says
+  it: VoiceOver does when it comes there, "4 of 6 relays answered" or "40%".
 - **Pictures load while the list moves, except those that fly past.** Under a finger the ones on the screen load, then the
   next ones in the direction it moves. A list that is let go and glides on loads the pictures of the place where it will
   stop.
@@ -213,16 +224,80 @@ settings and of zaps. "Storage" and "Data use" are pages to read: they show the 
 while it deletes. An avatar on its way is its plain colour, without a planet.
 
 A picture that is there within a fifth of a second shows no planet. Later ones do: the planet fades in, and then the
-picture over it. Where a number stands on a picture for those not shown, there is no planet.
+picture over it. Where a number stands on a picture for those not shown, there is no planet. The one of a link card waits
+for the same fifth of a second.
+
+A dot lights up once its part is whole, so an orbit that is lit all round means that everything is there. A ring in the
+place of the orbit is bright as far as that, and fainter beyond. A relay that never answers counts as asked: a pull may
+end with a part of the orbit unlit. With "Reduce Motion" the dots light up at once, not in turn. There is no number for
+older posts at the end of a list, a gap, a video, a quoted post and a picture whose server does not say how large it is.
+
+A relay has answered with the last of what it was asked for, not with its first page. At the first start the same relays
+are asked for one thing after the other: the account's lists, where the people it follows write, their older lists, their
+profiles and their addresses. These five are equal parts of the orbit. In a conversation and in a profile an answer can
+lead to another question, and nobody knows to how many: one part more than there are relays stays unlit until the wait is
+over, and VoiceOver says a percentage. The full screen loads a picture for itself, also while the list still does, and
+each planet shows its own load.
 
 Two screens above and below load as well: under a finger first those the list moves to, and in a glide those around the
 place where it will stop. A picture that flew past gives its place to one that is wanted now, and loads when the list
 comes back to it. Names and avatars load by the same rule. Everything else waits until the list rests: linked pages,
-quoted and reposted posts, the mark beside an address, and what the user's preview server knows of pictures. In Search
-and behind "N more pinned" nothing starts to load in a glide, because the list there does not say where it will stop.
+which change the height of their card, quoted and reposted posts, the mark beside an address, and what the user's
+preview server knows of pictures. In Search and behind "N more pinned" nothing starts to load in a glide, because the
+list there does not say where it will stop.
 
 Alone in the place of a whole list or conversation the planet shows only after 0.6 seconds, or it would flash at every
 opening. Home waits a little longer, as the cover of a start does ("Home").
+
+### Small surprises
+
+**The app's planet does something else now and then, and always in play.** A surprise changes how something looks, never
+where it stands, how long it takes, what it means or whether it can be read. Nobody waits for one, the start of the app
+aside. **With "Reduce Motion" there are none.** This is what there is:
+
+- **At the start of the app** (see there): the ways it comes and gives way, its jokes, the rice cake of New Year, and the
+  hare in the moon on the evening of a full moon.
+- **In a pull** (see there): the four drawings under the finger. When it goes on far beyond the point at which it asks,
+  the stars of the app's icon light up round the planet, one after the other, and go out with the finger's way back.
+- **At a tap on the heart** it is the planet for a moment, turns and is a heart again; or the moon goes once round it. The
+  heart is filled from the first moment as always.
+- **At a repost**, once "Repost" was chosen in the question, the moon goes half round the arrows and leaves with the post.
+- **While a post is sent** the moon sits at the tip of the ring round "…" and goes from relay to relay with it. When all
+  took the post, the check comes and goes as it always did, and then three moons fall from the ring and are the dots of
+  "…".
+- **Beside "Nothing new"** the planet rises, turns, and has set when the line goes.
+- **While something loads** the planet looks different now and then:
+  - a comet flies round it in place of the moon, and its way glows behind it for a moment;
+  - day and night go round it with the moon, and at night its towns are lit;
+  - its orbit is a ring like the icon's, which tilts under the weight of the moon;
+  - the rare guest: the moon is in the middle with its hare, which hops after the planet that goes round it.
+- **When it takes longer than five seconds** the planet opens its eyes, looks after the moon and blinks.
+- **At the end of a list that has nothing older** a flag waves on the horizon of a planet, and the moon sits beside it.
+- **In Messages while there is none** the envelope floats in a ring like the icon's.
+
+**Chosen here:**
+
+- Of 30 waits five have the comet, five the night, five the ring and one the hare. The other fourteen have the planet as
+  it always was.
+- **All planets that turn at the same time are the same one,** those over pictures too, and none changes while it is
+  seen. The next one is picked when nothing has turned for a second. The first one after the start of the app is the
+  usual one, and so is one whose pictures are not made yet.
+- A pull hands over to whichever planet it is. The comet and the ring go on where the drawing ended; the night and the
+  hare fade in over it.
+- Only the planet with the icon's face has eyes, not the one of the night and not the moon. Over a picture it has none.
+- One heart in four is the planet and one in four has the moon, in lists and under an opened post. A tap that takes the
+  heart back has neither, nor has a reaction by a swipe or a menu. One repost in two has the moon, and one "Nothing new"
+  in two the planet. The ring's moon, the stars, the flag and the envelope are always there.
+- The planet beside "Nothing new" has a place of its own at the start of the line, which is 22 points wider for it from
+  the start: the words never meet it. At the accessibility text sizes the line has no planet.
+- The first star comes when the first row stands 100 points below its place, the last of the seven at 134, which is about
+  300 points of the finger's way: a thumb can do that. In the sling the planet sinks a little meanwhile, or the bar would
+  hide the highest star.
+- The flag stands under the words of the last row, and no row is higher for it: in Home and the timelines in the blank room
+  that is there for the round button, in Mentions, a profile and a hashtag on the row's empty second line, where the
+  horizon ends with the row. Messages, Search and a post's page have no such row and no flag.
+- A moment ends at once when its heart or repost is taken back or could not be carried out, and when its row scrolls away.
+- No setting names them or switches them off.
 
 ### A post in a list
 

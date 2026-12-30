@@ -1,5 +1,7 @@
 import HomeTimeline
 import NostrKit
+import RelayCore
+import SyncCore
 import Synchronization
 import Testing
 
@@ -14,7 +16,10 @@ final class HandClock: Sendable {
   }
   private let waits = Mutex(Waits())
 
-  var host: PullHost { PullHost(wait: { await self.wait($0) }) }
+  /// The moment a pull goes on at least (`PullRule.Times.least`) is over at once for the tests that wait for others.
+  var host: PullHost { PullHost(wait: { if $0 != PullRule.Times.least { await self.wait($0) } }) }
+  /// Each wait lasts until the test ends it.
+  var patientHost: PullHost { PullHost(wait: { await self.wait($0) }) }
 
   private func wait(_ length: Duration) async {
     let number = waits.withLock {
@@ -68,6 +73,16 @@ struct PullRuleTests {
     #expect(await round.over() == .answered)
   }
 
+  /// Relays that answer at once: the planet has turned before it leaves.
+  @Test func aPullThatIsAnsweredAtOnceGoesOnForAMoment() async {
+    let round = PullRound(clock.patientHost)
+    round.hear(.answered)
+    round.hear(.ended)
+    #expect(round.answer == nil)
+    await clock.pass(PullRule.Times.least)
+    #expect(await round.over() == .answered)
+  }
+
   @Test func aPullWaitsThreeSecondsForTheOthersOnceOneAnswered() async {
     let round = PullRound(clock.host)
     round.hear(.answered)
@@ -94,6 +109,21 @@ struct PullRuleTests {
     #expect(rule.handle(.answered, isOffline: false) == .seconds(3))
     _ = rule.handle(.timeIsUp, isOffline: false)
     #expect(rule.answer == .answered)
+  }
+
+  /// The planet's orbit shows it. What is not known is not said: until a relay answered, and once the pull is over.
+  @Test func aPullTellsWhichRelaysAnsweredUntilItIsOver() async {
+    let pulls = ListPulls(clock.host)
+    let relays = (1...3).map { RelayURL("wss://relay-\($0).example.com") }
+    let round = pulls.begin()
+    round.tell(RelayAnswers(asked: Set(relays)))
+    #expect(pulls.relays.answers == nil)
+    round.hear(RelayAnswers(asked: Set(relays), answered: [relays[0]]))
+    round.hear(RelayAnswers(asked: Set(relays), answered: [relays[2]]))
+    #expect(pulls.relays.answers == RelayAnswers(asked: Set(relays), answered: [relays[0], relays[2]]))
+    round.hear(.ended)
+    pulls.end(await round.over(), hasNew: true)
+    #expect(pulls.relays.answers == nil)
   }
 
   // MARK: What the list says

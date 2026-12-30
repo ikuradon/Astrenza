@@ -87,6 +87,7 @@ public struct DiscoveryMachine: Hashable, Sendable {
   private var pending: Set<RequestID> = []
   /// The authors each fetch asks for.
   private var requestAuthors: [RequestID: [PublicKey]] = [:]
+  private var share = DiscoveryShare()
   /// Authors with a known version, per kind (from `known`).
   private var knownAuthors: [Int: Set<PublicKey>] = [:]
   /// Authors an event of the kind arrived for from a relay, per kind.
@@ -147,6 +148,7 @@ public struct DiscoveryMachine: Hashable, Sendable {
   }
 
   public mutating func handle(_ input: Input, now: Instant) -> [Command] {
+    defer { share.reach(phase, step: step, of: steps.count, isOwnRelays: ownAsked != nil) }
     switch input {
     case .start: return start()
     case .events(let id, let events):
@@ -158,6 +160,7 @@ public struct DiscoveryMachine: Hashable, Sendable {
       guard pending.contains(id) else { return [] }
       answeredInPhase.formUnion(requestAuthors[id] ?? [])
       hasAnswer = hasAnswer || phase == .account
+      share.answered(id)
       return ended(id, now: now)
     case .failed(let id):
       hasSilence = hasSilence || phase == .account && pending.contains(id)
@@ -190,6 +193,7 @@ public struct DiscoveryMachine: Hashable, Sendable {
   private mutating func answered(_ author: PublicKey, relays: [String]?) -> [Command] {
     guard phase == .nip05, awaitingNIP05.remove(author) != nil else { return [] }
     if let relays { nip05Relays[author] = relays }
+    share.answered()
     return awaitingNIP05.isEmpty ? [.cancelTimer] + finish() : []
   }
 
@@ -217,6 +221,7 @@ public struct DiscoveryMachine: Hashable, Sendable {
       guard !authors.isEmpty else { return finish() }
       phase = .nip05
       awaitingNIP05 = Set(authors)
+      share.begin(authors.count)
       return [.lookupNIP05(authors), .scheduleTimer(at: now + nip05Timeout)]
     default: return []
     }
@@ -335,6 +340,9 @@ public struct DiscoveryMachine: Hashable, Sendable {
 
 // What is asked.
 extension DiscoveryMachine {
+  /// The relays asked for anything so far, those that answered anything, and how much of everything is there.
+  public var answers: RelayAnswers { share.answers }
+
   /// Fetches per relay and chunk of authors, one filter per kind and `since` group (limit: one event per author and
   /// kind), at most `maxFilters` filters per fetch.
   private mutating func fetch(authors: [PublicKey], kinds: [Int], on relays: [RelayURL]) -> [Command] {
@@ -355,8 +363,10 @@ extension DiscoveryMachine {
   mutating func submit(_ filters: [Filter], to relay: RelayURL) -> Command {
     requestNumber += 1
     let id = RequestID("discovery-\(requestNumber)")
+    if pending.isEmpty { share.begin() }
     pending.insert(id)
     requestAuthors[id] = OutboxPlanner.uniqueKeys(filters.flatMap { $0.authors ?? [] })
+    share.ask(relay, id)
     return .submit(relay, RequestSpec(id: id, mode: .fetch, filters: filters))
   }
 

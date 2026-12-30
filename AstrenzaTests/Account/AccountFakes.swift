@@ -30,8 +30,9 @@ actor FakeSync: AccountSync {
   private(set) var marks = 0
   /// What `homeAuthors()` answers.
   var authors: [PublicKey]?
-  /// One relay answers each pull and query at once, before the hold of the rest.
+  /// One relay answers each pull and query at once, before the hold of the rest; a query with these.
   var answersPulls = false
+  var answers = oneOfTwo
   /// When set, each refresh waits for `finishRefresh()`.
   var holdRefreshes = false
   private var heldRefreshes: [CheckedContinuation<Void, Never>] = []
@@ -108,13 +109,13 @@ actor FakeSync: AccountSync {
   func homeOpened() { calls.append("homeOpened") }
 
   /// As the sync's, of two relays: one answers at once with `answersPulls`, the other once the refresh is not held.
-  func pull() -> AsyncStream<Void> {
+  func pull() -> AsyncStream<RelayAnswers> {
     calls.append("refresh")
-    let (stream, answers) = AsyncStream.makeStream(of: Void.self)
-    if answersPulls { answers.yield() }
+    let (stream, answers) = AsyncStream.makeStream(of: RelayAnswers.self)
+    if answersPulls { answers.yield(Self.oneOfTwo) }
     Task {
       if holdRefreshes { await withCheckedContinuation { heldRefreshes.append($0) } }
-      answers.yield()
+      answers.yield(RelayAnswers(answered: Self.oneOfTwo.asked))
       answers.finish()
     }
     return stream
@@ -214,7 +215,7 @@ actor FakeSync: AccountSync {
     let relay = spec.asksAgain ? spec.relays?.first : nil
     if spec.search != nil { for found in searchFinds { continuation.yield(.found(found)) } }
     let posts = spec.kinds.contains(1)
-    if answersPulls { continuation.yield(.answered) }
+    if answersPulls { continuation.yield(.answered(answers)) }
     if holdQueries || (holdListQueries && !posts) || relay.map({ inbox[$0]?.isSlow ?? false }) ?? false {
       await withCheckedContinuation { heldQueries.append($0) }
     }

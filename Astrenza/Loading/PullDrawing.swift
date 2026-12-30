@@ -74,8 +74,10 @@ struct PullDrawing {
     slungPlace(reach)
   }
 
+  /// Drawn as far as it goes it sinks a little with the space, and there is room for the stars above it.
   private static func slungPlace(_ reach: CGFloat) -> LoadingPlanetView.Slung {
-    LoadingPlanetView.Slung(planet: 24, moon: 30 + 46 * min(reach, 1.15))
+    let sunk = min(max(reach - 1.15, 0) * 40, 8).rounded()
+    return LoadingPlanetView.Slung(planet: 24 + sunk, moon: 30 + 46 * min(reach, 1.15) + sunk)
   }
 
   // MARK: - Which one
@@ -125,7 +127,7 @@ struct PullCanvas {
   /// how much of the orbit is there.
   func system(
     at height: CGFloat, face: Int = 0, turn: CGFloat?, dots: CGFloat = 1,
-    light: CGFloat = CGFloat(LoadingPlanetView.light), moon side: CGFloat = 6
+    light: CGFloat = CGFloat(PlanetScene.light), moon side: CGFloat = 6
   ) {
     let orbit = Self.path
     let places = (0..<Int(dots * CGFloat(orbit.dots) + 0.001)).map { orbit.place($0, of: orbit.dots) }

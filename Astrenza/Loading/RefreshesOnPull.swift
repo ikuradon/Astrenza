@@ -1,22 +1,26 @@
 import SwiftUI
+import TimelineSources
 import UIKit
 
 extension View {
   /// Lets this list, one that SwiftUI draws, be pulled as the timelines are (`ListPull`). In place of `.refreshable`,
   /// whose control starts while the finger is still down. It comes after the list's `accessibilityIdentifier`, which
   /// would name what stands behind the list too.
-  func refreshesOnPull(_ refresh: @escaping @MainActor () async -> Void) -> some View {
-    modifier(PulledList(refresh: refresh))
+  /// `relays`: whom a pull waits for, when it is known.
+  func refreshesOnPull(telling relays: RelayWait? = nil, _ refresh: @escaping @MainActor () async -> Void) -> some View
+  {
+    modifier(PulledList(relays: relays, refresh: refresh))
   }
 }
 
 private struct PulledList: ViewModifier {
+  let relays: RelayWait?
   let refresh: @MainActor () async -> Void
   @State private var pulled = PullTarget()
 
   func body(content: Content) -> some View {
     content
-      .background { ListFinder(target: pulled, refresh: refresh).accessibilityHidden(true) }
+      .background { ListFinder(target: pulled, relays: relays, refresh: refresh).accessibilityHidden(true) }
       .overlay(alignment: .top) { RefreshElement { pulled.pull?.run() } }
   }
 }
@@ -51,12 +55,13 @@ struct RefreshElement: View {
 /// SwiftUI hands nobody the view behind its list. It is looked for in the views around this one, which lies behind it.
 private struct ListFinder: UIViewRepresentable {
   let target: PullTarget
+  let relays: RelayWait?
   let refresh: @MainActor () async -> Void
 
   func makeUIView(context: Context) -> FinderView { FinderView() }
 
   func updateUIView(_ view: FinderView, context: Context) {
-    (view.target, view.refresh) = (target, refresh)
+    (view.target, view.relays, view.refresh) = (target, relays, refresh)
     view.find()
   }
 
@@ -64,6 +69,7 @@ private struct ListFinder: UIViewRepresentable {
 
   final class FinderView: UIView {
     weak var target: PullTarget?
+    var relays: RelayWait?
     var refresh: @MainActor () async -> Void = {}
     private(set) var pull: ListPull?
     private weak var list: UICollectionView?
@@ -81,6 +87,7 @@ private struct ListFinder: UIViewRepresentable {
         pull?.leave()
         self.list = list
         let pull = ListPull(list) { [weak self] in self?.run() }
+        pull.relays = relays
         self.pull = pull
         target?.pull = pull
         // In a sheet a finger that draws a list down at its top moves the sheet. UIKit leaves it to a list with a refresh

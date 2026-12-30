@@ -22,6 +22,70 @@ comes later than that fades in over the planet, and one that comes sooner, from 
 stands there. A list keeps the cell of a row that scrolled away, hidden but in the window, and makes cells that it only
 measures, so the box hides its planet itself until it is on the screen, and again when it leaves it.
 
+## The other planets
+
+What turns is a `PlanetScene`: strips of prepared pictures for the ball, for what the moon leaves behind it and for
+whatever goes round in the moon's place, and the places of the moon on its way. Today's planet is one of them, so the
+view (`LoadingPlanetView`) moves every kind the same way, with one to three more animations and nothing per frame. The
+kinds are a short list (`PlanetKind.all`), as the pull's drawings are: a name, how often it comes, and a function that
+draws it. One more is one more entry.
+
+- The parts of a comet's tail or of a ring that lie behind the planet are cut out of its pictures by the planet's
+  outline, so one layer over the planet is enough for what goes behind and before it.
+- `PlanetPick` says which kind turns: one for all planets at the same time. It counts those that turn, and throws the
+  dice for the next while the present one turns. That one's pictures, for three sizes in three colours, are then made
+  off the main thread (2 to 5 ms optimized, some 2 MB for a comet), once; when they are not there in time, today's
+  planet turns. Nothing is made at the start of the app.
+- The eyes (`PlanetEyes`) are one layer, made of 20 small pictures. Its animation begins with the planet's and keeps it
+  out of sight for five seconds, so no timer runs for it. It repeats after two of the moon's ways round.
+- The fixture account and the unit tests have today's planet. `-AstrenzaPlanet comet` names another in a debug build.
+
+## What is there already
+
+`LoadingShare` is how much of what is waited for is there, and `OrbitLight` shows it: two more layers over those of the
+dots, with the same dots at full strength, and only as many of them as are lit. A new number sets their path once. Several
+dots at once light up in turn by one animation of that path, 0.06 s for each. Nothing runs between two numbers. On the
+ring's planet it is the ring's picture once more, cut out by a mask.
+
+- **Relays:** the sync says with each answer who was asked and who answered so far (`RelayAnswers`), for the question of
+  one screen. A relay is among those that answered once nothing it was asked for is left to come. That it sent a page is
+  said too, with nobody new among them: the end of a pull goes by that (`PullRule`). `ListPulls` keeps the answers for the
+  pull that runs and for the list that has no post (`RelayWait`), where only the planet and its line observe it: an answer
+  lays out no list.
+- **Relays that are asked again:** that all of them answered is not the whole then, and `RelayAnswers.reached` says how
+  much is. `DiscoveryShare` counts the phases of a discovery. Where nobody knows how many questions follow
+  (`RelayAnswers.goingOn`), one part more than there are relays is missing. It never grows less.
+- **Bytes:** a load tells the task it runs in (`LoadProgress`), 24 times at most, and nothing when the server does not say
+  the length or packs the body. A value of the task, as the picture cache, the route to a preview server and the sign-in
+  there lie between the picture's box and the loader. `PictureArrivals` keeps it for each picture and use apart, so a step
+  of one updates one planet, until the last load of it ended: two lists may have one each. The full screen has a
+  `PictureArrivals` of its own, as its load has nothing to do with the list's.
+
+## The moments and the quiet places
+
+The surprises that are no waiting (`Loading/Moments`) are a `SurpriseView`: a function (`SurpriseDrawing`) puts layers
+round the middle of a view and gives them their animations. One view for all of them.
+
+- **Nothing half played is left.** The layers are made when the view comes into a window, and are gone when it leaves it or
+  is hidden, as a cell is that scrolled away. A layer that moves for a moment is out of sight by its own values, so
+  whatever stops its animation leaves nothing. SwiftUI shows a moment at a button (`PostMoment`) only on the post that was
+  tapped, and only while that post's heart or repost holds: a cell that draws another post drops it in the same update.
+- They lie over or under a symbol, in the line's own place, or in blank room that is part of the row anyway
+  (`EndFlag`), so no row changes its height by them and the timeline has nothing to declare (TL-1).
+- Chance picks when the tap or the line comes (`SmallMoment.next`), from a short list with their shares. With the fixture
+  account and in the unit tests only those come that `-AstrenzaMoments heart-planet,line-planet` names.
+- The moon at the ring round "…" is SwiftUI's, as the ring is: it moves only when a relay answers, for 0.3 s, with the
+  ring's own animation. The three that land are a `SurpriseView` over the dots, which stay out of sight for as long.
+- The stars of a pull (`PullStars`) are a function of how far the list is open, like its drawings, in a view of their own
+  that lies under all of them. So they go out by themselves while the list goes back after the lift.
+
+## The planet of a link card
+
+It lies over the plain card (`ComingPage`), in the room that is kept there for the button of mobile data, so no row
+changes its height by it and the timeline has nothing to declare (TL-1). It has the wait of a picture's box. Pages are
+still read only while the list rests: what they say makes their card higher, and a height that changes while the list
+glides would wait for its end anyway.
+
 ## A pull
 
 A pull is the app's own (`ListPull`), the same for the timelines and for the lists SwiftUI draws. The finger, the list's
@@ -46,8 +110,9 @@ While the finger pulls, nothing is an animation. A `PullDrawing` is a function o
 offset and drawn with Core Graphics into a view of 110 by 96 points in the same frame. It decides nothing, and one more
 is one more entry in `PullDrawing.all`. All of them come to the planet's first face with the moon at the left of its
 orbit, where the turning planet begins that takes over at the lift (`LoadingPlanetView.takeOver(from:)`). Only the sling
-leaves both elsewhere, and says where: from there they go to their places in 0.45 s. A debug build draws the one named
-with `-AstrenzaPullDrawing`.
+leaves both elsewhere, and says where: from there they go to their places in 0.45 s, and the moon's way round begins
+then. Until 2026-12-30 that way held its first step from the start on, and Core Animation let it win over the flight: the
+moon stood on its orbit at once. A debug build draws the one named with `-AstrenzaPullDrawing`.
 
 Measured in a debug build on a simulator with 60 frames per second (2026-12-26): twelve quick pulls down and back, three
 with each drawing, lost none of their 1,188 frames, and neither did three with a plain `UIRefreshControl`. Following the

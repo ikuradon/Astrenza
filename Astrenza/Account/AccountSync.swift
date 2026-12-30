@@ -19,7 +19,7 @@ import UIKit
 protocol TimelinePosts: AnyObject, Sendable {
   /// Pull-to-refresh: asks every relay for its newest posts. An element each time one answered, whose posts are stored
   /// by then; the stream ends once all have or were given up. They are asked to the end, whether or not it is read on.
-  func pull() async -> AsyncStream<Void>
+  func pull() async -> AsyncStream<RelayAnswers>
   /// Marks the end of what is stored so far with an empty batch in the stored events, and returns the mark's number
   /// (`storedEventsCountingMarks()`).
   func markStored() async -> Int
@@ -135,7 +135,7 @@ final class BorrowedTimeline: OwnTimelineSync {
 
   func authors() async -> [PublicKey]? { people }
   func close() async {}
-  func pull() async -> AsyncStream<Void> { await sync.pull() }
+  func pull() async -> AsyncStream<RelayAnswers> { await sync.pull() }
   func markStored() async -> Int { await sync.markStored() }
   func fillGap(_ range: ClosedRange<Int64>, end: GapEnd) async -> GapFillResult { await sync.fillGap(range, end: end) }
   func loadOlder(through: Int64, span: Int64, tapped: Bool, below: TimelineCursor?) async -> EndSliceResult {

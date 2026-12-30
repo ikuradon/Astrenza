@@ -112,6 +112,7 @@ private struct HomeRepostButton: View {
   let post: EventID
   let writer: AccountWriter?
   @State private var asked: EventID?
+  @State private var moment: PostMoment?
 
   var body: some View {
     let isReposted = writer?.activity.isReposted(post) ?? false
@@ -120,6 +121,7 @@ private struct HomeRepostButton: View {
     } label: {
       HomeActionIcon(symbol: "arrow.2.squarepath")
         .foregroundStyle(isReposted ? AnyShapeStyle(.green) : AnyShapeStyle(.secondary))
+        .plays(moment?.shown(on: post, isDone: isReposted))
     }
     .accessibilityLabel("Repost")
     .accessibilityAddTraits(isReposted ? .isSelected : [])
@@ -128,7 +130,10 @@ private struct HomeRepostButton: View {
       if writer?.activity.isReposted(post) == true {
         Button("Undo repost", role: .destructive) { Task { await writer?.undoRepost(of: post) } }
       } else {
-        Button("Repost") { Task { await writer?.repost(post) } }
+        Button("Repost") {
+          $moment.play([.repostMoon], on: post)
+          Task { await writer?.repost(post) }
+        }
       }
       Button("Quote") { writer?.compose(at: .quote(of: post)) }
     }
@@ -153,16 +158,21 @@ private struct HomeReactButton: View {
   let writer: AccountWriter?
   /// Counts the taps, not the reactions: a cell that takes over another post must not tick or bounce.
   @State private var taps = 0
+  @State private var moment: PostMoment?
 
   var body: some View {
     let isReacted = writer?.activity.isReacted(post) ?? false
     Button {
-      if writer?.canWrite == true { taps += 1 }
+      if writer?.canWrite == true {
+        taps += 1
+        $moment.play(isReacted ? [] : [.heartPlanet, .heartMoon], on: post)
+      }
       Task { await writer?.toggleReaction(to: post) }
     } label: {
       HomeActionIcon(symbol: isReacted ? "heart.fill" : "heart")
         .foregroundStyle(isReacted ? AnyShapeStyle(.pink) : AnyShapeStyle(.secondary))
         .symbolEffect(.bounce, value: taps)
+        .plays(moment?.shown(on: post, isDone: isReacted))
     }
     .tapFeedback(taps)
     .accessibilityLabel("React")

@@ -303,7 +303,7 @@ final class CollectionTimelineController: UIViewController {
           openMedia: { [weak self] item in self?.pictureTapped(item) },
           openNote: { [weak self] id in self?.openNote.handler(id) },
           openHashtag: { [weak self] hashtag in self?.openHashtag.handler(hashtag) }),
-        writer: writer
+        writer: writer, firstPosts: source.pulls?.first
       )
       // The cell is exactly the measured height; keep the row at its top in any case.
       .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)

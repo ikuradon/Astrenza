@@ -151,10 +151,12 @@ extension Sync {
     discoveryRequests = machine.requestNumber
     if discoveryPerson != nil {
       // Relay diagnostics are about the account.
+      side?.state.discovery.answers = machine.answers
     } else if discoveryInBackground {
       state.discovery.background = machine.phase == .done ? nil : machine.phase
     } else {
       state.discovery.phase = machine.phase == .done ? .finished : .running(machine.phase)
+      state.discovery.answers = machine.answers
     }
     // A command list still running when `stop()` came is dropped there.
     for command in commands where !stopped { await executeDiscovery(command) }

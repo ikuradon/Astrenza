@@ -23,6 +23,7 @@ extension CollectionTimelineController {
     let pull = ListPull(collectionView) { [weak self] in self?.refresh() }
     pull.motion = { [weak self] in self?.scrollMotion ?? (decelerating: false, tracking: false) }
     pull.isOnPicture = { [weak self] in self?.profileTop?.hasBannerPicture == true }
+    pull.relays = source.pulls?.relays
     // It holds until the finger is off the list and the bounce is over: until the band stands open, or the list is back
     // at its top.
     pull.pulls = { [weak self] in self?.momentum.beginClosing() }

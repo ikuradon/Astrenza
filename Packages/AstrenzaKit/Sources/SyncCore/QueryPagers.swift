@@ -83,6 +83,8 @@ public struct RunningQuery: Hashable, Sendable {
   var starting = false
   /// The relays asked beside the planned ones (`QueryPlanner.extras`): the query is complete without them.
   var extras: Set<RelayURL> = []
+  /// The relays it asks, and those that answered with their last page.
+  var answers = RelayAnswers()
 }
 
 /// One relay's range of a query.

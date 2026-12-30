@@ -5,6 +5,8 @@
 /// for until it is through, however many pages it sends, and only the others have a limit.
 public struct PullRule: Hashable, Sendable {
   public enum Times {
+    /// How long a pull goes on at least: with relays that answer at once the planet would leave before it turned.
+    public static let least = Duration.milliseconds(800)
     /// How long the other relays are waited for once one answered.
     public static let others = Duration.seconds(3)
     /// How long the first answer is waited for.
@@ -24,6 +26,8 @@ public struct PullRule: Hashable, Sendable {
     case ended
     /// The wait asked for last is over.
     case timeIsUp
+    /// The pull went on for as long as it does at least (`Times.least`), or whoever began it did not wait for its end.
+    case seen
   }
 
   public enum Answer: Hashable, Sendable {
@@ -35,9 +39,15 @@ public struct PullRule: Hashable, Sendable {
   /// Set once the pull is over.
   public private(set) var answer: Answer?
   private var isAnswered = false
+  private var isSeen: Bool
+  /// What it came to, once that is known.
+  private var result: Answer?
   private let isPull: Bool
 
-  public init(isPull: Bool = true) { self.isPull = isPull }
+  public init(isPull: Bool = true) {
+    self.isPull = isPull
+    isSeen = !isPull
+  }
 
   /// Returns how long to wait from now on, in place of the wait before; nil: that one goes on, or the pull is over.
   public mutating func handle(_ input: Input, isOffline: Bool) -> Duration? {
@@ -47,13 +57,17 @@ public struct PullRule: Hashable, Sendable {
     case .began where !isPull, .page where !isPull: return nil
     case .began where !isOffline: return Times.first
     case .page, .answered:
-      guard !isAnswered else { return nil }
+      guard !isAnswered, result == nil else { return nil }
       isAnswered = true
       return Times.others
     case .began, .ended, .timeIsUp:
-      answer = isAnswered ? .answered : isOffline ? .offline : .silent
-      return nil
+      result = result ?? (isAnswered ? .answered : isOffline ? .offline : .silent)
+      // Nobody was asked, which is said at once.
+      if input == .began { isSeen = true }
+    case .seen: isSeen = true
     }
+    if isSeen { answer = result }
+    return nil
   }
 }
 

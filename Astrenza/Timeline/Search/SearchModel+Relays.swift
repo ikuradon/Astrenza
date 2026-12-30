@@ -45,6 +45,7 @@ extension SearchModel {
     guard let asked = SearchTerm.askable(text), let sync, let feed else { return false }
     var spec = QuerySpec(authors: [], kinds: [1], search: asked, pages: 1, recordsCoverage: false)
     spec.relays = relays.relays
+    pulls.first.end()
     question = Task { [spec] in
       let end = await find(spec, on: sync, from: feed, until: pull)
       if !Task.isCancelled { asking = .ended(relays, unanswered: PostDetailModel.isUnanswered(end)) }
@@ -59,7 +60,9 @@ extension SearchModel {
   ) async -> QueryEnd? {
     for await update in await sync.query(spec, readsLocal: false) {
       switch update {
-      case .answered: pull?.hear(.answered)
+      case .answered(let answers):
+        pull?.hear(answers)
+        if pull == nil { pulls.first.hear(answers) }
       case .found(let events):
         // What this device has comes first, as far as it was read by then, and a post is listed once.
         await reading?.value
@@ -101,6 +104,9 @@ extension SearchModel {
         answer = await pull.over()
       } else {
         pull.hear(.ended)
+        // Whether there is a network says nothing of this device, which answers at once: the planet turns first.
+        await session.pullHost.wait(PullRule.Times.least)
+        guard words == searched else { return }
       }
       if answer == .answered {
         read()

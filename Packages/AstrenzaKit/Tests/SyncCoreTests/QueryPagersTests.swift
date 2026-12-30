@@ -25,6 +25,18 @@ struct QueryPagersTests {
     #expect(driver.machine.queries.isEmpty && driver.machine.queries.queries.isEmpty)
   }
 
+  /// Whoever waits hears of each page, and of the relay as one that answered with its last page only.
+  @Test func aRelayHasAnsweredWithItsLastPage() {
+    var driver = Query.driver(notes: 160)
+    Query.start(&driver, 1, Query.spec(), lists: Query.lists())
+    let answers = driver.reports.compactMap { report -> RelayAnswers? in
+      if case .queryAnswered(_, let answers) = report { answers } else { nil }
+    }
+    #expect(answers.count > 1 && answers.last == RelayAnswers(answered: [Fix.relayA]))
+    #expect(answers.dropLast().allSatisfy { $0 == RelayAnswers(asked: [Fix.relayA]) })
+    #expect(Query.ended(driver) == .complete)
+  }
+
   /// Coverage the store holds is not fetched again: a covered window asks nothing and is complete at once.
   @Test func aCoveredWindowAsksNothing() {
     var driver = Query.driver(notes: 30)

@@ -45,11 +45,11 @@ extension SyncMachine {
     queries.queries[id] = query
     let asked = planned + extras.map { ($0, []) }
     for (relay, _) in asked { loadStoredFloor(relay, from: coverage) }
-    for (relay, authors) in asked {
-      for range in queryRanges(id, spec, relay: relay, authors: authors, coverage: coverage) {
-        startQueryRange(range, &output)
-      }
+    let ranges = asked.flatMap { relay, authors in
+      queryRanges(id, spec, relay: relay, authors: authors, coverage: coverage)
     }
+    queries.queries[id]?.answers = RelayAnswers(asked: Set(ranges.map(\.relay)))
+    for range in ranges { startQueryRange(range, &output) }
     queries.queries[id]?.starting = false
     finishQueryIfDone(id, &output)
   }
@@ -214,11 +214,10 @@ extension SyncMachine {
   }
 
   /// A page of a query range ended: the pager takes the relay's current limits, then the page.
-  mutating func queryPageFinished(
+  mutating func takeQueryPage(
     _ rangeID: Int, piece: Int, _ events: [Event], _ outcome: RequestOutcome, _ output: inout [SyncCommand]
   ) {
     guard let range = queries.ranges[rangeID] else { return }
-    if outcome.allEOSE { output.append(.report(.queryAnswered(range.query, range.relay))) }
     guard !searchAnswered(range, events, outcome, &output) else { return }
     let relay = range.relay
     var outcome = outcome

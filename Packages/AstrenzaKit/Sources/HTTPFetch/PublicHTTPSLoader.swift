@@ -307,7 +307,8 @@ public final class PublicHTTPSLoader: Sendable {
   /// A redirect's target is read from the answer, not followed here.
   private func read(_ request: URLRequest, _ limits: Limits) async throws -> Answer {
     let maximumSize = limits.maximumSize
-    let (bytes, response) = try await session.bytes(for: request)
+    let sending = limits.upload.flatMap { _ in LoadProgress.listener.map { SentBody($0, refusal: refusal) } }
+    let (bytes, response) = try await session.bytes(for: request, delegate: sending)
     limits.answered.set()
     func fail(_ error: HTTPSLoadError) -> HTTPSLoadError {
       bytes.task.cancel()
@@ -332,6 +333,10 @@ public final class PublicHTTPSLoader: Sendable {
     if response.expectedContentLength > 0 {
       body.reserveCapacity(Int(min(response.expectedContentLength, Int64(maximumSize))))
     }
+    let encoding = http.value(forHTTPHeaderField: "Content-Encoding")?.lowercased() ?? "identity"
+    // Of an upload the answer is no news.
+    var arriving = ArrivingBody(
+      limits.upload == nil ? response.expectedContentLength : 0, isEncoded: encoding != "identity")
     for try await byte in bytes {
       guard body.count < maximumSize else {
         guard prefixOnly else { throw fail(.tooLarge) }
@@ -339,6 +344,7 @@ public final class PublicHTTPSLoader: Sendable {
         break
       }
       body.append(byte)
+      arriving.came(body.count)
     }
     let mediaType = http.mimeType?.lowercased()
     return .resource(
@@ -353,43 +359,4 @@ private final class Flag: Sendable {
   var isSet: Bool { value.withLock { $0 } }
 
   func set() { value.withLock { $0 = true } }
-}
-
-/// Resumes a continuation with the first answer it is given and ignores the rest (an answer may come before the
-/// continuation is there, from a cancellation).
-private final class FirstAnswer<Value: Sendable>: Sendable {
-  private struct State {
-    var continuation: CheckedContinuation<Value, Never>?
-    var answer: Value?
-    var resumed = false
-  }
-
-  private let state = Mutex(State())
-
-  func start(_ continuation: CheckedContinuation<Value, Never>) {
-    let early: Value? = state.withLock { state in
-      guard !state.resumed else { return nil }
-      if let answer = state.answer {
-        state.resumed = true
-        return answer
-      }
-      state.continuation = continuation
-      return nil
-    }
-    if let early { continuation.resume(returning: early) }
-  }
-
-  func answer(_ value: Value) {
-    let continuation: CheckedContinuation<Value, Never>? = state.withLock { state in
-      guard !state.resumed, state.answer == nil else { return nil }
-      guard let continuation = state.continuation else {
-        state.answer = value
-        return nil
-      }
-      state.resumed = true
-      state.continuation = nil
-      return continuation
-    }
-    continuation?.resume(returning: value)
-  }
 }

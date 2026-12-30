@@ -20,6 +20,7 @@ extension PostDetailModel {
     let commands = walk.handle(input, now: Self.now)
     self.walk = walk
     if rows.status != walk.status { rows.status = walk.status }
+    if walk.status != .looking { rows.pulls?.first.end() }
     let leftOut = Set(walk.leftOut)
     if !leftOut.isEmpty { source.lookupEnded(NoteLookupResult(failed: leftOut)) }
     for command in commands { start(asks: true) { await self.carryOut(command, on: sync) } }
@@ -148,11 +149,15 @@ extension PostDetailModel {
     for await update in await sync.query(spec, readsLocal: false) {
       guard isCurrent(sync) else { return nil }
       switch update {
-      case .answered: if answersPull { pull?.hear(.answered) }
+      case .answered(let answers) where answersPull:
+        // What it brings may have replies of its own, which are asked for next.
+        let answers = answers.goingOn
+        pull?.hear(answers)
+        rows.pulls?.first.hear(answers)
       case .ended(let end):
         if end == .complete, answersPull { pull?.hear(.answered) }
         return end
-      case .local, .stored, .found: break
+      case .answered, .local, .stored, .found: break
       }
     }
     return nil

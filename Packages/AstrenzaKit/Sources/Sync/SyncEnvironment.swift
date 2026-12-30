@@ -240,8 +240,8 @@ actor StoreWriter: PoolEventStore {
     send(.ended(end), to: number)
   }
 
-  func sendAnswered(to number: Int) {
-    send(.answered, to: number)
+  func sendAnswered(_ answers: RelayAnswers, to number: Int) {
+    send(.answered(answers), to: number)
   }
 
   func sendFound(_ events: [Event], to number: Int) {

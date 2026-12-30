@@ -95,6 +95,7 @@ struct CollectionRowContent: View {
   var gapAction = TimelineGapAction.none
   var actions = TimelineRowActions.none
   var writer: AccountWriter?
+  var firstPosts: RelayWait?
 
   var body: some View {
     TimelineRowView(row: row)
@@ -106,6 +107,7 @@ struct CollectionRowContent: View {
       .environment(\.timelineGapAction, gapAction)
       .environment(\.timelineRowActions, actions)
       .environment(\.accountWriter, writer)
+      .environment(\.firstPosts, firstPosts)
   }
 }
 

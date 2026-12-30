@@ -46,6 +46,8 @@ public struct SyncState: Hashable, Sendable {
   public var authQuestions: [AuthQuestion] = []
   /// A resume runs (`SyncMachine.isResuming`): pull-to-refresh spins while it does (`Sync.pull()`).
   public var resuming = false
+  /// The relays whose newest pages it still waits for (`SyncMachine.resumingRelays`).
+  public var resumingRelays: Set<RelayURL> = []
   /// A gap fill runs (`SyncMachine.isFillingGap`): the gap row shows its loading state while it does.
   public var fillingGap = false
   /// What the account wrote that is still on its way, by event id (`Sync.publish`): an event not listed here is done.
@@ -73,6 +75,8 @@ public struct DiscoveryState: Hashable, Sendable {
   }
 
   public var phase = Phase.idle
+  /// The relays the running discovery asked so far, those that answered, and how much of it is there.
+  public var answers = RelayAnswers()
   /// Set when discovery finished.
   public var account: AccountSummary?
   /// Where the result in use came from (decision 0002, "Launch from the stored discovery snapshot").

@@ -38,6 +38,8 @@ final class ListPull: NSObject {
   private weak var list: UIScrollView?
   private let refresh: () -> Void
   private let view = PullView()
+  /// Whom the pull waits for (`ListPulls.relays`).
+  var relays: RelayWait? { didSet { view.share = { [relays] in LoadingShare(relays?.answers) } } }
   private let feedback = PullFeedback()
   private var phase = Phase.rest
   private var reach = PullReach()

@@ -113,6 +113,30 @@ struct LaunchPlanTests {
     expect(shares(of: moment), ["sunrise": 1])
   }
 
+  /// On every everyday start of three days, once the year has had its sunrise.
+  @Test func theFirstThreeDaysLieARiceCakeOnThePlanet() throws {
+    var first = try moment("2027-01-01T08:00:00")
+    expect(shares(of: first) { "\($0.show.name) \($0.hasRiceCake)" }, ["sunrise false": 1])
+    first.write(.joke(.sunrise), to: &first.diary)
+    let day = first.diary.day
+    let everyday = ["light true": 5 / 9.0, "stars true": 2 / 9.0, "moon true": 2 / 9.0]
+    for time in ["2027-01-01T08:10:00", "2027-01-02T09:00:00", "2027-01-03T23:59:00"] {
+      let moment = try moment(time) {
+        ($0.diary.day, $0.diary.evening, $0.diary.joke) = (day, 20_270_103, .sunrise)
+        $0.elapsed = nil
+        $0.diary.planet = nil
+        // The planet of the app stands under it, whichever icon was chosen.
+        $0.diary.icon = AppIcon.comet.rawValue
+      }
+      expect(shares(of: moment) { "\($0.show.name) \($0.hasRiceCake)" }, everyday)
+    }
+    for time in ["2026-12-31T23:59:00", "2027-01-04T00:01:00"] {
+      #expect(shares(of: try moment(time)) { "\($0.hasRiceCake)" }["true"] == nil, "\(time)")
+    }
+    let without = try moment("2027-01-02T09:00:00") { $0.taste.jokes = .never }
+    #expect(shares(of: without) { "\($0.hasRiceCake)" }["true"] == nil)
+  }
+
   @Test func theNightcapComesOneTimeInThreeAtTheFirstStartDeepInTheNight() throws {
     var moment = try moment("2026-11-20T03:00:00") { $0.diary.evening = 20_261_119 }
     #expect(abs((shares(of: moment)["nightcap"] ?? 0) - 1 / 3) < 0.01)
@@ -161,7 +185,7 @@ struct LaunchPlanTests {
     }
     var dice = Dice(state: 3)
     let plan = try #require(moment.plan(using: &dice))
-    #expect(plan.isStill && plan.show == .start(.light))
+    #expect(plan.isStill && plan.show == .start(.light) && !plan.hasRiceCake)
   }
 
   @Test func whoWasAwayForADayIsWelcomedBack() throws {

@@ -112,6 +112,11 @@ final class ResolverDisplay {
     mobileData && (picturesWait || unread.contains(url)) && HomeTimelineSource.isLoadable(url)
   }
 
+  /// Whether what a linked page says of itself may still come by itself: not of one that could not be read.
+  func isComing(page url: String) -> Bool {
+    images != nil && !waitsForTap(page: url) && !unread.contains(url) && HomeTimelineSource.isLoadable(url)
+  }
+
   /// Whether a relay said that it has no profile of them, and none came since.
   func hasNoProfile(_ person: PublicKey) -> Bool { unknown.contains(person) }
 
@@ -164,7 +169,8 @@ extension ImageCache {
   static let app = ImageCache.standard(
     loader: PublicImageLoader.app.loader, pixelSizes: appPixelSizes,
     // From the start: the first picture written would trim the others to a smaller limit.
-    limits: StorageLimits.stored(in: .standard).pictures, ended: tellDisplay)
+    limits: StorageLimits.stored(in: .standard).pictures, ended: tellDisplay,
+    arriving: { PictureArrivals.shared.hears(of: $0, $1) })
 
   /// How every load ended, for the rows.
   static let tellDisplay: @Sendable (String, ImageUse, Outcome) -> Void = { url, use, outcome in

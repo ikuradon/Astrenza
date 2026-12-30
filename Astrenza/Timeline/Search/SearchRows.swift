@@ -163,13 +163,15 @@ struct SearchRelaySection: View {
         SearchRelayEntry(model: model)
       }
     case .running(let relays):
+      let share = LoadingShare(model.pulls.first.answers)
       HStack(spacing: 8) {
-        LoadingPlanet(size: .small).accessibilityHidden(true)
+        LoadingPlanet(size: .small, share: share).accessibilityHidden(true)
         Text("Asking \(Self.hosts(relays))…").foregroundStyle(.secondary)
       }
       .font(.subheadline)
       .padding(16)
       .accessibilityElement(children: .combine)
+      .accessibilityValue(share)
     case .ended(let relays, let unanswered):
       SearchNotice(Self.result(relays, unanswered: unanswered, isEmpty: model.source.found.isEmpty))
         .accessibilityIdentifier("search.answered")

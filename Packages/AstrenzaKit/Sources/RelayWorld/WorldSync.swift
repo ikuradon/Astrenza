@@ -161,7 +161,8 @@ import SyncCore
 
     private static func describeQuery(_ report: SyncReport) -> String {
       switch report {
-      case .queryAnswered(let id, let relay): "\(id) answered by \(relay)"
+      case .queryAnswered(let id, let answers):
+        "\(id) answered by \(answers.answered.sorted()) of \(answers.asked.count)"
       case .queryEnded(let id, let end): "\(id) ended \(end)"
       case .queryFound(let id, let relay, let events): "\(id) found \(events.count) on \(relay)"
       default: "\(report)"

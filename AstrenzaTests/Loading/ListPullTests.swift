@@ -126,6 +126,28 @@ struct ListPullTests {
 
   // MARK: - The drawings
 
+  /// The moon drawn down from the planet flies up over it, onto its orbit, and goes round from there.
+  @Test func theMoonLetGoFliesOntoItsOrbit() async throws {
+    let screen = UIViewController()
+    let window = try HomeLatePictureTests.window(showing: screen)
+    defer { window.isHidden = true }
+    let planet = LoadingPlanetView(size: .regular)
+    screen.view.addSubview(planet)
+    planet.takeOver(from: LoadingPlanetView.Slung(planet: -20, moon: 30))
+    CATransaction.flush()
+    let moon = planet.moon
+    let left = LoadingPlanet.Size.regular.orbit.place(0).point
+    var way = [moon.presentation()?.position ?? left]
+    for _ in 0..<40 {
+      try await Task.sleep(for: .milliseconds(10))
+      way.append(moon.presentation()?.position ?? left)
+    }
+    #expect(way.contains { $0.y < 0 && $0.x > left.x }, "it stood on its orbit at once")
+    try await Task.sleep(for: .milliseconds(400))
+    let after = try #require(moon.presentation()?.position)
+    #expect(after != left && hypot(after.x - left.x, after.y - left.y) < 20, "it does not go round")
+  }
+
   @Test func noPullIsDrawnAsTheOneBefore() {
     let names = (0..<200).map { _ in PullDrawing.next().name }
     #expect(zip(names, names.dropFirst()).allSatisfy { $0 != $1 })

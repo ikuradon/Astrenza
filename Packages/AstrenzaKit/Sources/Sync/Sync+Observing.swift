@@ -53,6 +53,7 @@ extension SyncState {
     meteredPath = machine.meteredPath
     paused = machine.pathAvailable ? (machine.foreground ? nil : .background) : .networkPathDown
     resuming = machine.isResuming
+    resumingRelays = machine.resumingRelays
     fillingGap = machine.isFillingGap
   }
 }
