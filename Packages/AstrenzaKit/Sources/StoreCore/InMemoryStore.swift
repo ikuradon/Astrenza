@@ -9,6 +9,8 @@ public struct InMemoryStore: SyncStore, ReadStateStore, Sendable {
   private var deletionTargets: [EventID: Set<PublicKey>] = [:]
   private var readStates: [ReadStateKey: TimelineReadState] = [:]
   var outboxEntries: [EventID: OutboxEntry] = [:]
+  /// The entries in the order they were stored.
+  var outboxOrder: [EventID] = []
   var delivered: [PublicKey: [EventID: Delivery]] = [:]
   private var replaceable: [ReplaceableKey: EventID] = [:]
   private var seen: [EventID: Set<RelayURL>] = [:]

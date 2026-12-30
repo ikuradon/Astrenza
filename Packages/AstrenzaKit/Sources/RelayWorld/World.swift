@@ -20,6 +20,8 @@ import SyncCore
     public var userAnswer: AuthAnswer?
     /// The relay refuses connections.
     public var unreachable = false
+    /// How long it takes to answer each event it is sent, one after the other.
+    public var publishDelay = Interval.zero
 
     public init(
       config: FakeRelayConfig, events: [Event] = [], policy: ConnectionPolicy = .keep,
@@ -33,10 +35,11 @@ import SyncCore
     }
   }
 
-  /// A timer of the world: a relay session's, the hosted sync machine's, or a by-id lookup wave's deadline.
+  /// A timer of the world: a relay session's, a hosted machine's, or a by-id lookup wave's deadline.
   public enum WorldTimer: Hashable, Sendable {
     case session(RelayURL, SessionTimer)
     case sync(SyncTimer)
+    case outbox
     case noteLookup(Int)
   }
 
@@ -99,6 +102,10 @@ import SyncCore
     public internal(set) var syncRecords = SyncRecords()
     /// The by-id lookups the world hosts (`lookUpNotes`), and how they ended.
     public internal(set) var notes = WorldNotes()
+    /// What the account wrote and the world sends (`outbox(_:)`), and when each relay took what.
+    public internal(set) var outbox = OutboxMachine()
+    var outboxStatus: [RelayURL: RelayStatus] = [:]
+    public internal(set) var taken: [RelayURL: [(event: EventID, at: Instant)]] = [:]
     /// What the simulated NIP-05 lookups answer (the verified document's relays); a key without an entry fails.
     public var nip05Answers: [PublicKey: [String]] = [:]
     /// The status last passed to the sync machine per relay.
@@ -227,6 +234,7 @@ import SyncCore
       switch clock.popNext(notAfter: .init(milliseconds: .max)) {
       case .session(let relay, let timer): input(.timer(timer), to: relay)
       case .sync(let timer): syncInput(.timer(timer))
+      case .outbox: outbox(.timer)
       case .noteLookup(let lookup):
         deferred.append(.noteExpired(lookup))
         runDeferred()
@@ -258,9 +266,11 @@ import SyncCore
 
     // MARK: - Queue
 
-    mutating func enqueue(_ message: WorldMessage, relay: RelayURL, direction: String) {
+    mutating func enqueue(
+      _ message: WorldMessage, relay: RelayURL, direction: String, after delay: Interval = .zero
+    ) {
       let channel = "\(relay.string) \(direction)"
-      let latency = Interval.milliseconds(random.int64(in: 5...80))
+      let latency = delay + .milliseconds(random.int64(in: 5...80))
       let earliest = clock.now + latency
       let deliverAt = max(earliest, lastDelivery[channel] ?? earliest)
       lastDelivery[channel] = deliverAt

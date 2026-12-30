@@ -23,6 +23,8 @@ public struct RelayReason: Hashable, Sendable {
       "duplicate": .duplicate, "pow": .pow, "blocked": .blocked, "rate-limited": .rateLimited, "invalid": .invalid,
       "restricted": .restricted, "mute": .mute, "error": .error, "auth-required": .authRequired,
       "unsupported": .unsupported, "closed": .closed,
+      // No word of NIP-01, but what a common relay plugin says.
+      "rate-limit": .rateLimited,
     ]
 
     init(word: String) {

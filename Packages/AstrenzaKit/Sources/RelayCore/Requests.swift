@@ -198,10 +198,13 @@ public struct RequestConfig: Hashable, Sendable {
   public var concurrencyRefusalsForgivenAfter: Interval = .seconds(60)
   /// How long the relay may take to answer an event before it counts as not taken.
   public var publishTimeout: Interval = .seconds(30)
-  /// How often one event may fail to get through (the connection dropped before its OK or could not be made, or the
-  /// relay limited the rate) before it is reported as not taken. Whoever sent it decides when to try again: a relay
-  /// that drops every connection would otherwise be sent the same events for ever.
+  /// How often one event may fail to get through (the connection dropped before its OK or could not be made) before it
+  /// is reported as not taken. Whoever sent it decides when to try again: a relay that drops every connection would
+  /// otherwise be sent the same events for ever.
   public var publishAttempts = 3
+  /// How often one event is sent to a relay that takes no more for the moment, before it is reported with the relay's
+  /// words. Relays count what they refuse too, and some ban for it, so the one who sent it waits.
+  public var limitedPublishAttempts = 1
   /// Prefix of the subscription ids this machine generates.
   public var subscriptionPrefix = "rc-"
 

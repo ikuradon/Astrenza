@@ -22,6 +22,8 @@ final class PostRelaysModel {
     case waiting
     /// It gave no answer yet, and is asked again.
     case triedAgain
+    /// It takes no more posts for the moment, this one or those before it, and is asked again.
+    case limited
     case refused
     case silent
     /// It was asked and answered without the post.
@@ -109,6 +111,7 @@ final class PostRelaysModel {
     }
     return switch sent.progress {
     case .taken: Line(relay: relay, standing: known ?? .has)
+    case .waiting where Self.reason(sent) == .limited: Line(relay: relay, standing: .limited)
     // Asked anew: what it said the time before is no answer to that.
     case .waiting where sent.attempts == 0: Line(relay: relay, standing: .waiting)
     case .waiting: Line(relay: relay, standing: .triedAgain, reason: Self.reason(sent))

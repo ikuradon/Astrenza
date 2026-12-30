@@ -171,6 +171,7 @@ extension PostRelaysModel.Standing {
     case .has: "Has the post"
     case .waiting: "Waiting for its answer"
     case .triedAgain: "No answer yet. It is tried again."
+    case .limited: "Takes no more for the moment. It is tried again."
     case .refused: "Refused the post"
     case .silent: "No answer"
     case .lacks: "Does not have the post"
@@ -182,7 +183,7 @@ extension PostRelaysModel.Standing {
   fileprivate var symbol: String {
     switch self {
     case .has: "checkmark.circle.fill"
-    case .waiting, .triedAgain: "hourglass"
+    case .waiting, .triedAgain, .limited: "hourglass"
     case .refused: "xmark.circle.fill"
     case .silent: "exclamationmark.triangle.fill"
     case .lacks: "minus.circle"

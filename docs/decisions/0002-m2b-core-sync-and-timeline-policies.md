@@ -42,7 +42,7 @@ Adopted from rx-nostr's model (ideas only) and the survey:
 - EOSE idle timeout counts only relay progress (10-15 s on mobile) and pauses while our own handler runs. A timed-out page is partial and never marks a range complete.
 - Messages from one connection are processed in wire order, so EOSE never overtakes the EVENTs before it (tested with the fake relay).
 - `NOTICE` is handled explicitly: surfaced in relay diagnostics, and a NOTICE that names a request we sent ends that request as refused instead of waiting for a timeout.
-- `CLOSED` reasons: `auth-required` goes to the AUTH state machine; `rate-limited` backs off that message type; other reasons go to diagnostics without blind retry.
+- `CLOSED` reasons: `auth-required` goes to the AUTH state machine; `rate-limited` backs off that message type; other reasons go to diagnostics without blind retry. A `rate-limited` OK ends the event with that reason: whoever sent it waits ("Outbox").
 - Filters always name their kinds. NEG-* and COUNT filters never match DM kinds (4, 1059): relays reject them (yabu.me since 2026-12-08, also for filters without `kinds`).
 - `URLSessionWebSocketTask` maximum message size is raised; the HTTP upgrade identifies the app in `User-Agent`. The
   socket's delegate refuses every redirect of the upgrade (see "Relay WebSockets" below).
@@ -468,8 +468,26 @@ How an event the account wrote gets to the relays (spec, "Writing", W6). `Publis
 - **Each relay is tried on its own.** `OK true` and `duplicate:` are done. `blocked:`, `invalid:`, `restricted:`, `pow:`,
   `mute:`, `unsupported:` and `auth-required:` are final: another try gets the same answer, and the last one comes only
   after AUTH was refused there (an AUTH that merely failed, by a timeout or a signature that failed, is an `error:`).
-  Anything else (`rate-limited:`, `error:`, unknown words, no answer in 30 seconds, a connection that failed) is tried
-  again after 30 seconds, doubling up to 2 hours.
+  Anything else (`error:`, unknown words, no answer in 30 seconds, a connection that failed) is tried again after 30
+  seconds, doubling up to 2 hours. The 30 seconds for an answer begin once the relay is connected. A relay that could not
+  be reached was tried for everything that is due there, or each event would open a connection of its own.
+- **One line for each relay** (`OutboxMachine+Line`). The pool gets one event for a relay, the next after the answer to
+  it: with all of them handed over at once, their 30 seconds ran out while they waited behind each other, and each was
+  tried again by its own clock. The line goes by the event's own date, then by the order in which the events were stored
+  (a thread's posts are stored in one second), and by the stored time for a wrapped message, whose date is made up. A kind 1 or
+  1111 waits for the posts it answers (`Event.replyReferences`) while they wait for the same relay, or while their
+  people's relays are looked up: nobody should see an answer to a post that is not there. Nothing else waits for another
+  event. A relay that never answers therefore gets the first post of a thread alone, for as long as that is tried.
+- **A limit stops the line.** `rate-limited:`, and `rate-limit:`, which a common relay plugin says, are no failure of the
+  event. Nothing is sent there but the first of the line, after 10 s, 20, 40, 80 and then every 2 minutes; after ten
+  minutes with nothing but refusals the waits double up to 2 hours. A longer delay the relay names counts, up to the same
+  2 hours. Any other word about an event opens the line. A limit that comes back within ten minutes starts with as long a
+  wait as the last one took: a relay that allows ten posts and then two in three minutes refused 34 of the tries for a
+  thread of 25 when each limit began at 10 s, and 10 this way, in 27 minutes instead of 24. Relays count refusals as
+  well, and some ban for them. So the pool does not try again by itself either (`limitedPublishAttempts`; a request to a
+  signer, which somebody waits for, keeps its three tries). A lost path and Try again change nothing of a limit. It is
+  not stored: after a relaunch one try finds it again. `OutboxMachine.shown` has the entries as a screen shows them, with
+  the relay's words at everything that waits behind them.
 - **Three days** after it was written, the relays still waiting are given up. An event at least one relay took leaves the
   outbox then, or as soon as no relay waits. One that no relay took fails, and stays until Try again (three new days, and
   the relays are planned again) or Discard.

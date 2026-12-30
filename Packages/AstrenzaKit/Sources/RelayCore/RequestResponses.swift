@@ -160,10 +160,10 @@ extension RequestMachine {
     case .authRequired where !publish.authReplayed:
       publishes[eventID]?.phase = .awaitingAuth
       commands.append(.authRequired)
-    case .rateLimited:
+    case .rateLimited where publish.limits + 1 < config.limitedPublishAttempts:
       let delay = rateDelay("EVENT", reason: reason, now: now, &commands)
       publishes[eventID]?.phase = .queued(notBefore: now + delay)
-      publishFailed(eventID, reason, &commands)
+      publishes[eventID]?.limits += 1
     default:
       commands.append(.diagnostic(.publishRejected(eventID, reason)))
       endPublish(eventID, reason, &commands)

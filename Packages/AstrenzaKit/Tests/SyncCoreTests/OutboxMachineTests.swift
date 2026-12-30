@@ -8,7 +8,7 @@ import Testing
 @testable import SyncCore
 
 /// Drives the machine with one clock: wall time runs with the monotonic one.
-private struct OutboxDriver {
+struct OutboxDriver {
   static let start: Int64 = 1_700_000_000
   static let relayA: RelayURL = "wss://out-a.example.com"
   static let relayB: RelayURL = "wss://out-b.example.com"
@@ -140,12 +140,12 @@ struct OutboxMachineTests {
     #expect(driver.advance(to: .seconds(3600)).isEmpty)
     #expect(driver.relay(Driver.relayA, of: event)?.attempts == 0)
     let back = driver.commands(.online(true))
-    #expect(back.count(where: { if case .send = $0 { true } else { false } }) == 4)
+    #expect(back.contains(.send(event.id, Driver.relayA)) && back.contains(.send(event.id, Driver.relayB)))
     #expect(back.contains(.plan(second.id)))
     // A relay that failed before is not waited for after the return.
     driver.answer(Driver.relayA, event, false, "error: busy")
     driver.feed(.online(false))
-    #expect(driver.feed(.online(true)).filter { $0 == Driver.relayA }.count == 2)
+    #expect(driver.commands(.online(true)).contains(.send(event.id, Driver.relayA)))
   }
 
   /// The path goes just as the event goes out, before the relay is known to be connected. It may be there: a deletion

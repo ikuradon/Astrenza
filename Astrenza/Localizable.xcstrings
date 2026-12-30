@@ -14323,6 +14323,28 @@
         }
       },
       "comment" : "Relay diagnostics, under the name of somebody of whom nobody knows where they write"
+    },
+    "Takes no more for the moment. It is tried again." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "今はこれ以上受け付けていません。自動で再試行します。"
+          }
+        }
+      },
+      "comment" : "How a post stands on a relay that limits how many posts it takes"
+    },
+    "The relay takes no more for the moment." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "リレーが今はこれ以上受け付けていません。"
+          }
+        }
+      },
+      "comment" : "Why a relay did not take a post, a reaction or a message"
     }
   },
   "version" : "1.0"

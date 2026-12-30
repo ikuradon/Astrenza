@@ -40,11 +40,18 @@ struct RequestLimitsTests {
     #expect(!again.contains { if case .finished = $0 { true } else { false } }, "the request ended")
   }
 
+  /// An event is tried again inside the connection, as a signer's requests are.
+  private static let triesAgain: RequestConfig = {
+    var config = RequestConfig()
+    config.limitedPublishAttempts = 3
+    return config
+  }()
+
   /// A relay's delay is untrusted. One near `Int64.max` must not wrap into the past (the REQ would go out again at once
   /// for every CLOSED), and one of years must not hold a request or an event for as long: both wait an hour.
   @Test(arguments: ["9223372036854775807", "100000000000000"])
   func anAbsurdRelayDelayWaitsAnHour(_ delay: String) {
-    var harness = RequestHarness()
+    var harness = RequestHarness(config: Self.triesAgain)
     harness.advance(to: .seconds(1))
     let note = RequestMachineTests.note
     harness.send(RequestMachineTests.fetch("a"))
@@ -82,7 +89,7 @@ struct RequestLimitsTests {
   }
 
   @Test func aRateLimitedPublishHoldsLaterPublishes() {
-    var harness = RequestHarness()
+    var harness = RequestHarness(config: Self.triesAgain)
     let first = RequestMachineTests.author.sign(createdAt: 1_700_000_200, kind: 1, content: "first synthetic publish")
     let second = RequestMachineTests.author.sign(createdAt: 1_700_000_201, kind: 1, content: "second synthetic publish")
     harness.send(.publish(first))

@@ -739,6 +739,12 @@ The first thing after the first release. An account opened with an npub stays re
   the app says so and leads to "Your relays", where the list is made ("Profile and relays").
 - A post counts as sent once one relay took it; the others are tried for three days. It is sent while the app is open;
   what is left goes on at the next launch.
+- **What waits goes out in order**, each relay for itself: by the date a post has, and an answer never before the post it
+  answers. A reaction, a list or another post does not wait for a thread that is held up. This holds after a lost
+  connection and after a relaunch too.
+- **A relay that takes no more for the moment gets no more**: only the oldest of what waits is tried, after ten seconds
+  and then ever later, and the rest follows once the relay takes one again. Many relays allow about ten posts at once and
+  then a few a minute, so a long thread can take minutes there, and half an hour on a strict one.
 - A post says that no relay took it once every relay refused it for good, or after three days.
 - Deleting a post that no relay can have yet takes it back: nothing is sent.
 - The heart and the repost button show the tap at once. When it could not be carried out they go back, and the app says
@@ -930,6 +936,8 @@ The first thing after the first release. An account opened with an npub stays re
 - A check waits ten seconds for an answer.
 - A relay that did not answer is tried again for three days. The ring does not wait for it once every relay was tried and
   one took the post.
+- A relay that takes no more for the moment stands with these words at every post that waits for it, also at one that was
+  not sent there yet, and Try again does not ask it sooner. The ring goes on for ten minutes of that.
 - Kept on the device for each account: how its posts went out, and what it sent on, the last 500. Reactions, reposts and
   lists are not in it.
 - A relay that asks who is writing is answered as for one's own posts: the account's own relays without a question, others

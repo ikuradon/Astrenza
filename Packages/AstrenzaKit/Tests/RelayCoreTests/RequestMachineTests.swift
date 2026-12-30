@@ -10,8 +10,10 @@ struct RequestHarness {
   var clock = ManualClock<RequestTimer>()
   var commands: [RequestCommand] = []
 
-  init(information: RelayInformation = RelayInformation(), connected: Bool = true) {
-    machine = RequestMachine()
+  init(
+    information: RelayInformation = RelayInformation(), connected: Bool = true, config: RequestConfig = RequestConfig()
+  ) {
+    machine = RequestMachine(config: config)
     send(.information(information))
     if connected { send(.connected) }
   }

@@ -249,7 +249,7 @@ extension Sync {
       }
     }
     guard !stopped else { return }
-    state.outbox = outbox.entries.mapValues(OutboxItem.init)
+    state.outbox = outbox.shown.mapValues(OutboxItem.init)
     await ownRelaysFollowOutbox()
     await releaseQuerySessions()
     answerSenders()

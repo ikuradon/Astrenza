@@ -72,7 +72,9 @@ import SyncCore
         records.diagnostics[relay, default: []].append(diagnostic)
         if case .notice = diagnostic { records.noticesReceived[relay, default: 0] += 1 }
       case .persistLearned(let learned): records.learned[relay] = learned
-      case .published(let id, let accepted, _): records.published[id, default: []].append(accepted)
+      case .published(let id, let accepted, let reason):
+        records.published[id, default: []].append(accepted)
+        deferred.append(.outbox(.answered(relay, id, accepted: accepted, reason: reason)))
       case .health(let health):
         records.health[relay, default: []].append("\(clock.now.milliseconds) \(health)")
         if health == .healthy { checkHealthy(relay) }
@@ -197,6 +199,7 @@ import SyncCore
       case page(PagerPiece, [Event], RequestOutcome)
       case authPending(Int)
       case sync(SyncInput)
+      case outbox(OutboxMachine.Input)
       case discovery(DiscoveryMachine.Input)
       case noteWave(Int)
       case noteFinished(RequestID, answered: Bool)
@@ -216,6 +219,7 @@ import SyncCore
         case .authPending(let index):
           runPager(index, pagers[index].handle(.authPending))
         case .sync(let input): runSync(input)
+        case .outbox(let input): runOutbox(input)
         case .discovery(let input): runDiscovery(input)
         case .noteWave(let lookup): advanceNotes(lookup)
         case .noteFinished(let id, let answered): noteRequestFinished(id, answered: answered)
@@ -268,9 +272,13 @@ import SyncCore
       guard transportOpen.contains(relay), let bytes = try? message.encoded(),
         let decoded = try? ClientMessage(json: bytes), var fake = fakes[relay]
       else { return }
-      let output = fake.receive(decoded)
+      let output = fake.receive(decoded, at: clock.now.milliseconds)
       fakes[relay] = fake
-      for answer in output.messages { enqueue(.toClient(answer), relay: relay, direction: "in") }
+      for answer in output.messages {
+        var delay = Interval.zero
+        if case .ok = answer { delay = setups[relay]?.publishDelay ?? .zero }
+        enqueue(.toClient(answer), relay: relay, direction: "in", after: delay)
+      }
       if let code = output.closeCode {
         transportOpen.remove(relay)
         log(relay, "relay drops \(code)")

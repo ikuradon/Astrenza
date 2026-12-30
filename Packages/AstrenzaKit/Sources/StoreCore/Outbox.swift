@@ -142,7 +142,7 @@ public protocol OutboxStore {
   mutating func removeOutbox(_ id: EventID) throws
   /// Takes the events back: their entries and the events themselves, in one write. An id without an entry is left alone.
   mutating func discardOutbox(_ ids: [EventID]) throws
-  /// The account's entries, oldest first.
+  /// The account's entries, oldest first, and those of one second in the order they were stored.
   func outbox(account: PublicKey) throws -> [OutboxEntry]
   /// Keeps what came of an event instead of its entry, if it still has one, and instead of what came of it before, in
   /// one write. Beyond `Delivery.limit` the account's oldest go.
@@ -155,6 +155,7 @@ extension InMemoryStore: OutboxStore {
   public mutating func insert(_ event: VerifiedEvent, outbox entry: OutboxEntry, dropping: [EventID]) -> InsertResult {
     for id in dropping { outboxEntries[id] = nil }
     outboxEntries[entry.id] = entry
+    outboxOrder = outboxOrder.filter { outboxEntries[$0] != nil && $0 != entry.id } + [entry.id]
     return insert([event], from: nil)
   }
 
@@ -171,7 +172,8 @@ extension InMemoryStore: OutboxStore {
   }
 
   public func outbox(account: PublicKey) -> [OutboxEntry] {
-    outboxEntries.values.filter { $0.account == account }.sorted { ($0.createdAt, $0.id) < ($1.createdAt, $1.id) }
+    outboxOrder.compactMap { outboxEntries[$0] }.enumerated().filter { $0.element.account == account }
+      .sorted { ($0.element.createdAt, $0.offset) < ($1.element.createdAt, $1.offset) }.map(\.element)
   }
 
   public mutating func keep(_ delivery: Delivery, account: PublicKey) {

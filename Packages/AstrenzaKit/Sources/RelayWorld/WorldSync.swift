@@ -80,8 +80,10 @@ import SyncCore
 
     /// Passes a session's status to the sync machine when it changed.
     mutating func noteStatus(_ relay: RelayURL) {
-      guard sync != nil, let session = sessions[relay] else { return }
+      guard let session = sessions[relay] else { return }
       let status = RelayStatus(session)
+      noteOutboxStatus(relay, status)
+      guard sync != nil else { return }
       guard syncStatus[relay] != status else { return }
       syncStatus[relay] = status
       deferred.append(.sync(.relayStatus(relay, status)))

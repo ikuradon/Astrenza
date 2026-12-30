@@ -80,6 +80,8 @@ actor SignerLink {
     var configuration = RelayPoolConfiguration(seed: .random(in: .min ... .max))
     // Some relays never say that they passed an ephemeral event on, and the next request waits that long there.
     configuration.request.publishTimeout = .seconds(10)
+    // Somebody waits for the answer, and the machine does not ask again because of a limit.
+    configuration.request.limitedPublishAttempts = 3
     for relay in relays where relay.isOnThisDevice {
       configuration.connections[relay, default: configuration.connection].backoffCap =
         environment.limits.retryOnThisDevice

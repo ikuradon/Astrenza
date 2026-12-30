@@ -18,6 +18,8 @@ import Testing
     ("error: relay closed for good", .notReached),
     ("error: the relay did not answer", .noAnswer),
     ("error: the connection closed before the relay answered", .noAnswer),
+    ("rate-limited: slow down", .limited),
+    ("rate-limit: you note too much", .limited),
   ])
   func theAppsOwnWordsBecomeAReason(words: String, reason: UnsentReason) {
     #expect(UnsentReason(words) == reason)

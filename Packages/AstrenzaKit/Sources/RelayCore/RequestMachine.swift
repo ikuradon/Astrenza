@@ -63,6 +63,8 @@ public struct RequestMachine: Hashable, Sendable {
     var authReplayed = false
     /// Times it did not get through (`RequestConfig.publishAttempts`).
     var failures = 0
+    /// Times the relay took no more events (`RequestConfig.limitedPublishAttempts`).
+    var limits = 0
   }
 
   public let config: RequestConfig
