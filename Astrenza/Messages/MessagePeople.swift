@@ -30,13 +30,18 @@ final class MessagePeople {
     profiles[person]?.name.map(NotSentSection.line) ?? HomeKeyLabel.short(person)
   }
 
-  /// The name a group has, else everybody in it, or the first two of a larger group and how many more.
+  /// The name a group has, else everybody in it, or the first two of a larger group and how many more. Anybody in it can
+  /// name it: one line that cannot turn the text around, and a name nobody can see is none.
   func title(of conversation: Conversation, named subject: String?) -> String {
-    if let subject { return subject }
+    if let subject, subject.unicodeScalars.contains(where: Self.isSeen) { return NotSentSection.line(subject) }
     let people = conversation.people
     guard !people.isEmpty else { return String(localized: "Notes to yourself") }
     guard people.count > 3 else { return people.map(name).formatted(.list(type: .and)) }
     return String(localized: "\(name(of: people[0])), \(name(of: people[1])) and \(people.count - 2) others")
+  }
+
+  private static func isSeen(_ scalar: Unicode.Scalar) -> Bool {
+    !scalar.properties.isWhitespace && !scalar.properties.isDefaultIgnorableCodePoint
   }
 
   /// A screen shows these people. The rows of a list ask one after another: one lookup for all. `onlyNames`: they are
