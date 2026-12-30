@@ -37,16 +37,20 @@ public struct ConnectionLedger: Hashable, Sendable {
 
   /// Somebody wants to connect. Nil: go ahead, and say how it went (`ended`). Else until when nobody does.
   public mutating func begin(_ relay: RelayURL, rule: Rule = .held, now: Instant) -> ConnectionHold? {
+    if rule == .held, let hold = hold(on: relay, now: now) { return hold }
     var line = lines[relay] ?? Line()
-    if rule == .held {
-      if let until = line.refusedUntil, now < until { return ConnectionHold(until: until, reason: .refused) }
-      let free = max(line.fullAt, now) + Self.oneMoreEvery * (line.running + 1 - Self.saved)
-      if free > now, !line.hasPass { return ConnectionHold(until: free, reason: .floor) }
-    }
     line.hasPass = false
     line.running += 1
     lines[relay] = line
     return nil
+  }
+
+  /// Until when nobody connects to the relay. Nil: one more connection is fine.
+  public func hold(on relay: RelayURL, now: Instant) -> ConnectionHold? {
+    guard let line = lines[relay] else { return nil }
+    if let until = line.refusedUntil, now < until { return ConnectionHold(until: until, reason: .refused) }
+    let free = max(line.fullAt, now) + Self.oneMoreEvery * (line.running + 1 - Self.saved)
+    return free > now && !line.hasPass ? ConnectionHold(until: free, reason: .floor) : nil
   }
 
   /// An attempt that `begin` let through opened, or came to its end without opening.

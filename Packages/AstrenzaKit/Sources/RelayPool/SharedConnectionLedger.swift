@@ -21,6 +21,12 @@ public final class SharedConnectionLedger: Sendable {
       .map { ConnectionHold(until: now + ($0.until - here), reason: $0.reason) }
   }
 
+  /// Whether nobody connects to the relay now.
+  func isHeld(_ relay: RelayURL) -> Bool {
+    let here = clock.now
+    return ledger.withLock { $0.hold(on: relay, now: here) } != nil
+  }
+
   func ended(_ relay: RelayURL, reached: Bool) {
     let here = clock.now
     ledger.withLock { $0.ended(relay, reached: reached, now: here) }

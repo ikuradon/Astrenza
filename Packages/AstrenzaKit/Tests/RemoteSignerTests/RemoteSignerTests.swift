@@ -181,7 +181,7 @@ struct RemoteSignerTests {
     await #expect(throws: SignerFailure.silent) { try await silent.value }
     let away = bed.signer(on: [two])
     let unreached = Task { try await away.sign(draft) }
-    await eventually { bed.network.openings == 2 }
+    await eventually { bed.network.openings(of: two) == 1 }
     await bed.host.advance(by: .seconds(26))
     await #expect(throws: SignerFailure.unreachable) { try await unreached.value }
   }

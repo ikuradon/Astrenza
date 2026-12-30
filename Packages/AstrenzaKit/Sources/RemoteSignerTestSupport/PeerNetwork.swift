@@ -127,6 +127,7 @@ import Synchronization
     /// The relays with a socket now, and how often one was opened.
     public var connected: Set<RelayURL> { state.withLock { Set($0.sockets.keys) } }
     public var openings: Int { state.withLock { $0.opened.count } }
+    public func openings(of url: RelayURL) -> Int { state.withLock { $0.opened.count { $0 == url } } }
 
     /// The relays where the client listens now, and who authenticated there.
     public var listening: Set<RelayURL> {

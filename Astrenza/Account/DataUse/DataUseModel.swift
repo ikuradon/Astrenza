@@ -69,6 +69,13 @@ extension SharedConnectionLedger {
   static let app = SharedConnectionLedger()
 }
 
+extension RelayPages {
+  /// What the relays say of themselves, for every account's sync, signer and wallet.
+  static let app = RelayPages(
+    URLSessionInformationFetcher(userAgent: RelayPoolConfiguration(seed: 0).userAgent, meter: .app),
+    file: .cachesDirectory.appending(path: "Relays/Pages.json", directoryHint: .notDirectory), ledger: .app)
+}
+
 extension DataUseLog {
   static let app = DataUseLog(
     meter: .app,

@@ -55,12 +55,12 @@ public struct SignerEnvironment: Sendable {
     /// The real network, clocks and app state.
     public static func live(
       userAgent: String = RelayPoolConfiguration(seed: 0).userAgent, meter: DataUseMeter? = nil,
-      ledger: SharedConnectionLedger? = nil
+      ledger: SharedConnectionLedger? = nil, pages: RelayPages? = nil
     ) -> SignerEnvironment {
       let clock = SystemMonotonicClock()
       var environment = SignerEnvironment(
         transport: URLSessionTransport(),
-        informationFetcher: URLSessionInformationFetcher(userAgent: userAgent, meter: meter),
+        informationFetcher: pages ?? URLSessionInformationFetcher(userAgent: userAgent, meter: meter),
         timerHost: TaskTimerHost(clock: clock), monotonicClock: clock, wallClock: SystemWallClock(),
         lifecycle: SystemApplicationLifecycleSource(), paths: SystemNetworkPathSource(),
         backgroundTime: SystemBackgroundTime())

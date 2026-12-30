@@ -44,15 +44,16 @@ public struct SyncEnvironment: Sendable {
     self.learnedLimits = learnedLimits
   }
 
-  /// URLSession WebSockets, NIP-11 and NIP-05, the system clocks and real timers.
+  /// URLSession WebSockets, NIP-11 and NIP-05, the system clocks and real timers. `pages`: what the relays say of
+  /// themselves, asked for the whole app together. Nil: each sync asks for itself.
   public static func live(
     store: GRDBStore, userAgent: String = RelayPoolConfiguration(seed: 0).userAgent, meter: DataUseMeter? = nil,
-    ledger: SharedConnectionLedger? = nil
+    ledger: SharedConnectionLedger? = nil, pages: RelayPages? = nil
   ) -> SyncEnvironment {
     let clock = SystemMonotonicClock()
     var environment = SyncEnvironment(
       transport: URLSessionTransport(),
-      informationFetcher: URLSessionInformationFetcher(userAgent: userAgent, meter: meter),
+      informationFetcher: pages ?? URLSessionInformationFetcher(userAgent: userAgent, meter: meter),
       timerHost: TaskTimerHost(clock: clock), monotonicClock: clock, wallClock: SystemWallClock(), store: store,
       nip05: URLSessionNIP05Resolver(userAgent: userAgent, meter: meter))
     environment.meter = meter

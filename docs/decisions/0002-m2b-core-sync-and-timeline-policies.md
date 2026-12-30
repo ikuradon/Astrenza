@@ -325,6 +325,15 @@ Read-only npub accounts (M2b) have no signer, so AUTH cannot complete: the state
   checks the name only (and refuses redirects): no relay on a local address is allowed on purpose (routes, the settings and the bootstrap
   relays all pass `usableRelay`), so a relay whose name resolves to a local address loses only its document, and
   checking the socket's addresses too would need the transport of our own named above.
+- **A document is asked for once a day (`RelayPages`).** It is a connection too, and each pool asked for it at every
+  session, and at every return as long as it could not be read. One keeper for the whole app now stands between the
+  pools and the loader: it answers for 24 hours from what the relay said, over launches, in a file in the caches
+  (`Relays/Pages.json`), which drops what is older. Two accounts that start together ask once. A document that cannot be
+  read, or does not come in time, waits a day as well: the defaults and the limits learned from refusals serve until
+  then. Two failures do not count, since the relay heard nothing: no connection at all, and a name that resolves to a
+  local address, which is how the sign-in page of a train's Wi-Fi looks. A relay the ledger holds back ("Connecting
+  anew has a floor") is not asked for its document either. The numbers saturate as before, and of the NIPs a document
+  names the 200 lowest are kept.
 - **App (M2b-5c).** The app keeps one GRDB store per account in Application Support and the confirmed account in the
   user defaults; the next launch opens it without the entry screen and starts the home sync from the stored discovery
   result, with discovery running again in the background ("Launch from the stored discovery snapshot (M2b-L)"). The account's `Sync` follows the lifecycle (`Sync.follow(lifecycle:)`: subscribe, then the
