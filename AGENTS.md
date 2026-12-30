@@ -94,8 +94,9 @@ The app (`Astrenza/`) links every library above except the test and debug ones:
   `LaunchPlan` chooses, `LaunchStage` turns each drawing in `Drawings/` into Core Animation layers (decision 0011), and
   `LaunchTaste` and `LaunchDiary` are what the user may set and what the phone remembers of its starts. When it goes is
   decided by `Account/LaunchCover.swift`.
-- `Loading/`: what shows that something is on its way (decision 0011): the turning planet, and the pull
-  of every list (`ListPull`) with its drawings (`PullDrawing`).
+- `Loading/`: what shows that something is on its way (decision 0011): the turning planet and those that turn in its
+  place now and then (`Planets/`), and the pull of every list (`ListPull`) with its drawings (`PullDrawing`). `Moments/`:
+  the small surprises that are no waiting, at the buttons under a post and in the quiet places.
 - `AppIcon.icon` and `AlternateIcons/`: the app's icon and those to choose from (`Account/AppIconView.swift`,
   decision 0012).
 - `Licences/`: the licences of the code by others in the app, as `Account/LicencesView.swift` names them: a new package

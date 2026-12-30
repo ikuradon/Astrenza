@@ -6,6 +6,7 @@ final class PullView: UIView {
   private let shade = PullShadeView()
   private let canvas = PullCanvasView()
   private let planet = LoadingPlanetView(size: .regular)
+  private let stars = PullStarsView()
   /// How much of what the pull waits for is there; nil: nobody knows.
   var share: () -> LoadingShare? = { nil }
 
@@ -15,7 +16,7 @@ final class PullView: UIView {
     accessibilityElementsHidden = true
     isHidden = true
     planet.isHidden = true
-    for view in [shade, canvas, planet] { addSubview(view) }
+    for view in [shade, stars, canvas, planet] { addSubview(view) }
   }
 
   @available(*, unavailable)
@@ -24,6 +25,8 @@ final class PullView: UIView {
   /// A pull begins, drawn as `drawing`.
   func begin(_ drawing: PullDrawing) {
     canvas.drawing = drawing
+    // The one for "Reduce Motion" has none.
+    stars.isHidden = drawing.name == PullDrawing.calm.name
     canvas.isHidden = false
     planet.isHidden = true
     isHidden = false
@@ -32,16 +35,20 @@ final class PullView: UIView {
   /// The finger was lifted beyond the threshold.
   func planetTakesOver() {
     planet.part = nil
-    let slung = canvas.isHidden ? nil : canvas.drawing.slung?(canvas.reach)
+    let slung = slung
     canvas.isHidden = true
     isHidden = false
     planet.takeOver(
       from: slung.map { LoadingPlanetView.Slung(planet: $0.planet - planet.center.y, moon: $0.moon - planet.center.y) })
+    if let slung { LoadingPlanetView.flyHome(stars.layer, from: slung.planet - planet.center.y) }
     guard window != nil, !planet.beginsAsTheIcon else { return }
     let fade = CATransition()
     fade.duration = 0.3
     layer.add(fade, forKey: "turns into another")
   }
+
+  /// Where the drawing under the finger has the planet and its moon, if not where the planet turns.
+  private var slung: LoadingPlanetView.Slung? { canvas.isHidden ? nil : canvas.drawing.slung?(canvas.reach) }
 
   /// UIKit calls this again whenever what it read has changed. What was lit when the pull ended stays so while the space
   /// closes.
@@ -65,6 +72,8 @@ final class PullView: UIView {
     canvas.frame = CGRect(x: middle.x - 55, y: 0, width: 110, height: 96)
     canvas.show(reach: reach, open: space.height, isOnPicture: isOnPicture)
     planet.center = middle
+    stars.center = CGPoint(x: middle.x, y: slung?.planet ?? middle.y.rounded())
+    stars.show(open: space.height, isOnPicture: isOnPicture)
     planet.tintColor = isOnPicture ? .white : .accent
     planet.alpha = leaves ? min(space.height / ListPull.band, 1) : isOnPicture ? min(space.height / 34, 1) : 1
     shade.isHidden = !isOnPicture

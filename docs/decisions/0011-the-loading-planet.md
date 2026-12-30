@@ -55,6 +55,24 @@ ring's planet it is the ring's picture once more, cut out by a mask.
   there lie between the picture's box and the loader. `PictureArrivals` keeps it for each picture apart, so a step of one
   updates one planet.
 
+## The moments and the quiet places
+
+The surprises that are no waiting (`Loading/Moments`) are a `SurpriseView`: a function (`SurpriseDrawing`) puts layers
+round the middle of a view and gives them their animations. One view for all of them.
+
+- **Nothing half played is left.** The layers are made when the view comes into a window, and are gone when it leaves it or
+  is hidden, as a cell is that scrolled away. A layer that moves for a moment is out of sight by its own values, so
+  whatever stops its animation leaves nothing. SwiftUI shows a moment at a button (`PostMoment`) only on the post that was
+  tapped, and only while that post's heart or repost holds: a cell that draws another post drops it in the same update.
+- They lie over or under a symbol, in the line's own place, or in blank room that is part of the row anyway
+  (`TimelineLayoutPolicy.endRowRoom`), so no row changes its height by them and the timeline has nothing to declare (TL-1).
+- Chance picks when the tap or the line comes (`SmallMoment.next`), from a short list with their shares. With the fixture
+  account and in the unit tests only those come that `-AstrenzaMoments heart-planet,line-planet` names.
+- The moon at the ring round "…" is SwiftUI's, as the ring is: it moves only when a relay answers, for 0.3 s, with the
+  ring's own animation. The three that land are a `SurpriseView` over the dots, which stay out of sight for as long.
+- The stars of a pull (`PullStars`) are a function of how far the list is open, like its drawings, in a view of their own
+  that lies under all of them. So they go out by themselves while the list goes back after the lift.
+
 ## The planet of a link card
 
 It lies over the plain card (`ComingPage`), in the room that is kept there for the button of mobile data, so no row

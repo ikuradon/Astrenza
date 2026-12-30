@@ -250,13 +250,23 @@ aside. **With "Reduce Motion" there are none.** This is what there is:
 
 - **At the start of the app** (see there): the ways it comes and gives way, its jokes, the rice cake of New Year, and the
   hare in the moon on the evening of a full moon.
-- **In a pull** (see there): the four drawings under the finger.
+- **In a pull** (see there): the four drawings under the finger. When it goes on far beyond the point at which it asks,
+  the stars of the app's icon light up round the planet, one after the other, and go out with the finger's way back.
+- **At a tap on the heart** it is the planet for a moment, turns and is a heart again; or the moon goes once round it. The
+  heart is filled from the first moment as always.
+- **At a repost**, once "Repost" was chosen in the question, the moon goes half round the arrows and leaves with the post.
+- **While a post is sent** the moon sits at the tip of the ring round "…" and goes from relay to relay with it. When all
+  took the post, the check comes and goes as it always did, and then three moons fall from the ring and are the dots of
+  "…".
+- **Beside "Nothing new"** the planet rises, turns, and has set when the line goes.
 - **While something loads** the planet looks different now and then:
   - a comet flies round it in place of the moon, and its way glows behind it for a moment;
   - day and night go round it with the moon, and at night its towns are lit;
   - its orbit is a ring like the icon's, which tilts under the weight of the moon;
   - the rare guest: the moon is in the middle with its hare, which hops after the planet that goes round it.
 - **When it takes longer than five seconds** the planet opens its eyes, looks after the moon and blinks.
+- **At the end of a list that has nothing older** a flag waves on the horizon of a planet, and the moon sits beside it.
+- **In Messages while there is none** the envelope floats in a ring like the icon's.
 
 **Chosen here:**
 
@@ -268,6 +278,17 @@ aside. **With "Reduce Motion" there are none.** This is what there is:
 - A pull hands over to whichever planet it is. The comet and the ring go on where the drawing ended; the night and the
   hare fade in over it.
 - Only the planet with the icon's face has eyes, not the one of the night and not the moon. Over a picture it has none.
+- One heart in four is the planet and one in four has the moon, in lists and under an opened post. A tap that takes the
+  heart back has neither, nor has a reaction by a swipe or a menu. One repost in two has the moon, and one "Nothing new"
+  in two the planet. The ring's moon, the stars, the flag and the envelope are always there.
+- The planet beside "Nothing new" has a place of its own at the start of the line, which is 22 points wider for it from
+  the start: the words never meet it. At the accessibility text sizes the line has no planet.
+- The first star comes when the first row stands 100 points below its place, the last of the seven at 134, which is about
+  300 points of the finger's way: a thumb can do that. In the sling the planet sinks a little meanwhile, or the bar would
+  hide the highest star.
+- The flag stands in the blank room under the last row of Home, the timelines, Mentions, a profile and a hashtag, which is
+  there anyway for the round button. Messages, Search and a post's page have no such room and no flag.
+- A moment ends at once when its heart or repost is taken back or could not be carried out, and when its row scrolls away.
 - No setting names them or switches them off.
 
 ### A post in a list

@@ -1,4 +1,5 @@
 import CoreGraphics
+import UIKit
 
 /// One of the ways the planet is drawn now and then while something loads (docs/spec.md, "Small surprises"; decision
 /// 0011). It says what turns; `LoadingPlanetView` moves it.
@@ -26,6 +27,9 @@ enum PlanetTint: CaseIterable, Sendable {
   case light
   case dark
   case picture
+
+  /// The app's accent colour in this look.
+  init(_ look: UITraitCollection) { self = look.userInterfaceStyle == .dark ? .dark : .light }
 
   var color: LaunchColor {
     switch self {

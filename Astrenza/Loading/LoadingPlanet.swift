@@ -209,8 +209,7 @@ final class LoadingPlanetView: MovingView {
 
   /// Puts the scene's pictures into the layers, in the view's tint.
   private func lay() {
-    let isOnPicture = tintColor == .white
-    let tint = isOnPicture ? PlanetTint.picture : traitCollection.userInterfaceStyle == .dark ? .dark : .light
+    let tint = tintColor == .white ? PlanetTint.picture : PlanetTint(traitCollection)
     scene = film?.scene(size, tint) ?? .today(size)
     CATransaction.begin()
     CATransaction.setDisableActions(true)
@@ -290,7 +289,7 @@ final class LoadingPlanetView: MovingView {
   /// moon at the left of its orbit, both a little brighter or larger than everywhere else; `slung`, from this view's
   /// middle, with the moon drawn down under the planet: that one flies up onto the orbit first.
   func takeOver(from slung: Slung? = nil) {
-    flight = slung == nil ? 0 : 0.45
+    flight = slung == nil ? 0 : Self.flight
     isHidden = true
     isHidden = false
     let flight = flight
@@ -306,15 +305,24 @@ final class LoadingPlanetView: MovingView {
     Self.once(moon, "transform.scale", through: [larger, 1], lasting: slung == nil ? 0.25 : flight)
     guard let slung else { return }
     let end = orbit.place(0).point
-    let ways = (0...27).map { CGFloat($0) / 27 }
-    // How much of the way is left, less and less of it in each step.
-    let left = ways.map { pow(1 - $0, 3) }
-    Self.once(drawing, "transform.translation.y", through: left.map { slung.planet * $0 }, lasting: flight)
+    let (ways, left) = (Self.ways, Self.left)
+    Self.flyHome(drawing, from: slung.planet)
     let path = zip(ways, left).map { way, left in
       CGPoint(
         x: end.x * (1 - left), y: (slung.moon - slung.planet) * left + end.y * (1 - left) - 34 * sin(way * .pi))
     }
     Self.once(moon, "position", through: path, lasting: flight)
+  }
+
+  /// How long the flight of a moon that was slung takes, in seconds.
+  private static let flight = 0.45
+  private static let ways = (0...27).map { CGFloat($0) / 27 }
+  /// How much of the way is left, less and less of it in each step.
+  private static let left = ways.map { pow(1 - $0, 3) }
+
+  /// Leads a layer from `height` above or below its place to it, as the planet goes that was slung.
+  static func flyHome(_ layer: CALayer, from height: CGFloat) {
+    once(layer, "transform.translation.y", through: left.map { height * $0 }, lasting: flight)
   }
 
   // MARK: - Drawing
@@ -323,7 +331,7 @@ final class LoadingPlanetView: MovingView {
   private static func depth(isBehind: Bool) -> CGFloat { isBehind ? 1 : 4 }
 
   /// A square without its corners, as round as a few cells can be.
-  static func round(_ width: CGFloat) -> CGPath {
+  nonisolated static func round(_ width: CGFloat) -> CGPath {
     let corner = max((width / 4).rounded(.down), 1)
     let path = CGMutablePath()
     path.addRect(CGRect(x: -width / 2 + corner, y: -width / 2, width: width - corner * 2, height: width))

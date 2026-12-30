@@ -70,13 +70,10 @@ extension PlanetPick.Choice {
   /// `-AstrenzaPlanet comet` names one. The fixture account and the unit tests have today's without it.
   @MainActor static var forThisLaunch: PlanetPick.Choice {
     #if DEBUG
-      let (defaults, process) = (UserDefaults.standard, ProcessInfo.processInfo)
-      if let name = defaults.string(forKey: "AstrenzaPlanet") {
+      if let name = UserDefaults.standard.string(forKey: "AstrenzaPlanet") {
         return .only(PlanetKind.all.first { $0.name == name })
       }
-      if defaults.string(forKey: "AstrenzaAccountFixture") != nil { return .only(nil) }
-      if process.environment["XCTestConfigurationFilePath"] != nil { return .only(nil) }
     #endif
-    return .byChance
+    return Chance.isOn ? .byChance : .only(nil)
   }
 }

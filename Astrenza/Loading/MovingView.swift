@@ -25,7 +25,8 @@ class MovingView: UIView {
     restart()
   }
 
-  @objc private func restart() {
+  /// Begins anew with what it shows now.
+  @objc final func restart() {
     stop()
     if window != nil, !isHidden { start(isStill: UIAccessibility.isReduceMotionEnabled) }
   }
@@ -53,10 +54,14 @@ class MovingView: UIView {
     add(turn, to: layer)
   }
 
-  /// Leads one of `layer`'s values through `values`, evenly and once, over whatever else moves it.
-  static func once(_ layer: CALayer, _ path: String, through values: [Any], lasting seconds: Double) {
+  /// Leads one of `layer`'s values through `values`, evenly and once, over whatever else moves it. `isStepped`: from one
+  /// to the next without a way between.
+  static func once(
+    _ layer: CALayer, _ path: String, through values: [Any], lasting seconds: Double, isStepped: Bool = false
+  ) {
     let animation = CAKeyframeAnimation(keyPath: path)
     animation.values = values
+    if isStepped { animation.calculationMode = .discrete }
     animation.duration = seconds
     layer.add(animation, forKey: "once \(path)")
   }

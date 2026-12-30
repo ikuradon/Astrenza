@@ -113,8 +113,14 @@ struct MessagesView: View {
       }
       .accessibilityIdentifier("messages.signerReads")
     } else if model.isLoaded, model.end != .loading {
-      ContentUnavailableView("No messages yet", systemImage: "envelope")
-        .accessibilityIdentifier("messages.empty")
+      ContentUnavailableView {
+        Label {
+          Text("No messages yet")
+        } icon: {
+          NoMessagesSign()
+        }
+      }
+      .accessibilityIdentifier("messages.empty")
     } else if model.problem == nil {
       LatePlanet(relays: model.pulls.first)
     }

@@ -32,11 +32,14 @@ struct HomeMenuButton: View {
   }
 }
 
-/// While a post is sent: a ring that fills as relays take it, with their number. Then a check for a moment, or the dots
-/// in as much of a ring as relays took it. Just the dots when all did.
+/// While a post is sent: a ring that fills as relays take it, with their number, and the moon at its tip, which so goes
+/// from relay to relay. Then a check for a moment, or the dots in as much of a ring as relays took it. Just the dots when
+/// all did: three moons that fall from the ring.
 private struct RelayRing: View {
   let delivery: PostDelivery
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
+  /// The moons fall, and are the dots at the end.
+  @State private var isLanding = false
 
   private static let size: CGFloat = 26
 
@@ -53,14 +56,32 @@ private struct RelayRing: View {
           )
           .rotationEffect(.degrees(-90))
       }
+      if !isSmall, !reduceMotion {
+        MoonShape()
+          .fill(.tint)
+          .frame(width: 6, height: 6)
+          // It goes the last way with the ring and is gone when that is whole.
+          .scaleEffect(delivery.stage == .underWay ? 1 : 0)
+          .animation(.easeIn(duration: 0.12).delay(0.18), value: delivery.stage)
+          .modifier(OnRing(share: delivery.share, radius: Self.size / 2))
+      }
       switch delivery.stage {
       case .underWay: count
       case .arrived: Image(systemName: "checkmark").font(.system(size: 11, weight: .bold)).foregroundStyle(.tint)
-      case .ended: Image(systemName: "ellipsis")
+      case .ended: Image(systemName: "ellipsis").opacity(isLanding ? 0 : 1)
       }
     }
     .frame(width: Self.size, height: Self.size)
     .animation(reduceMotion ? nil : .easeOut(duration: 0.3), value: delivery)
+    .overlay { if isLanding { Surprise(.moonsLand) } }
+    .onChange(of: delivery.stage) { before, now in
+      isLanding = !reduceMotion && before == .arrived && now == .ended
+      guard isLanding else { return }
+      Task {
+        try? await Task.sleep(for: .seconds(SurpriseDrawing.landing))
+        isLanding = false
+      }
+    }
   }
 
   private var count: some View {
@@ -71,5 +92,28 @@ private struct RelayRing: View {
       .minimumScaleFactor(0.6)
       .frame(width: Self.size - 6)
       .contentTransition(.identity)
+  }
+}
+
+/// Holds a view on the tip of a ring that fills from its top, upright and on whole points.
+private struct OnRing: ViewModifier, Animatable {
+  var share: Double
+  let radius: CGFloat
+
+  nonisolated var animatableData: Double {
+    get { share }
+    set { share = newValue }
+  }
+
+  func body(content: Content) -> some View {
+    let angle = (share - 0.25) * 2 * .pi
+    content.offset(x: (cos(angle) * radius).rounded(), y: (sin(angle) * radius).rounded())
+  }
+}
+
+/// The planet's moon (`LoadingPlanetView`).
+private struct MoonShape: Shape {
+  nonisolated func path(in rect: CGRect) -> Path {
+    Path(LoadingPlanetView.round(rect.width)).offsetBy(dx: rect.midX, dy: rect.midY)
   }
 }

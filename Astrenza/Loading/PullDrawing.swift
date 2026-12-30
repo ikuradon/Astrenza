@@ -74,8 +74,10 @@ struct PullDrawing {
     slungPlace(reach)
   }
 
+  /// Drawn as far as it goes it sinks a little with the space, and there is room for the stars above it.
   private static func slungPlace(_ reach: CGFloat) -> LoadingPlanetView.Slung {
-    LoadingPlanetView.Slung(planet: 24, moon: 30 + 46 * min(reach, 1.15))
+    let sunk = min(max(reach - 1.15, 0) * 40, 8).rounded()
+    return LoadingPlanetView.Slung(planet: 24 + sunk, moon: 30 + 46 * min(reach, 1.15) + sunk)
   }
 
   // MARK: - Which one
