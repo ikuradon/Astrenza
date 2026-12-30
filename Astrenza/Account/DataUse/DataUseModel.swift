@@ -64,6 +64,11 @@ extension DataUseMeter {
   static let app = DataUseMeter()
 }
 
+extension SharedConnectionLedger {
+  /// The app's one ledger: every account's sync, signer and wallet asks it before it connects.
+  static let app = SharedConnectionLedger()
+}
+
 extension DataUseLog {
   static let app = DataUseLog(
     meter: .app,

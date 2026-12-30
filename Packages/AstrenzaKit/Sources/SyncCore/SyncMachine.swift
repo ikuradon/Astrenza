@@ -61,6 +61,8 @@ public struct SyncMachine: Hashable, Sendable {
   public internal(set) var cannotServe: [RelayURL: String] = [:]
   /// Relays degraded by repeated connection failures, with the end of their cooldown (relay diagnostics).
   public internal(set) var degraded: [RelayURL: Instant] = [:]
+  /// Relays that want fewer connections, with the end of their wait (`SyncMachine+Refusing`).
+  public internal(set) var refusing: [RelayURL: Instant] = [:]
   /// Each relay's failure count when degradations were last lifted: only failures after it count toward degrading.
   var failureBase: [RelayURL: Int] = [:]
   /// Relays whose cooldown ended and that have not opened since: their next failure degrades them again.
@@ -173,16 +175,6 @@ public struct SyncMachine: Hashable, Sendable {
     return output
   }
 
-  private mutating func fired(_ timer: SyncTimer, _ output: inout [SyncCommand]) {
-    switch timer {
-    case .range(let id): if ranges[id] != nil { end(id, .stopped(.timeLimit), &output) }
-    case .replan: batchedReplan(&output)
-    case .degraded(let relay): cooldownEnded(relay, &output)
-    case .query(let id): queryTimeLimit(id, &output)
-    case .search(let relay): lookAtSearch(relay, &output)
-    }
-  }
-
   /// Inputs from the app: lifecycle, path, user actions and the store.
   private mutating func app(_ input: SyncInput, _ output: inout [SyncCommand]) {
     switch input {
@@ -215,16 +207,17 @@ public struct SyncMachine: Hashable, Sendable {
     reachStart = min(windowStart, max(0, unixNow - config.gapReach))
     shownFrom = setup.shownFrom.map { min($0, windowStart) }
     armBackfill()
+    for (relay, status) in statuses.sorted(by: { $0.key < $1.key }) { noteRefusal(relay, status, &output) }
     apply(replan(), &output)
   }
 
-  /// The plan for the current inputs, with `unavailable` (default: the degraded relays) left out.
+  /// The plan for the current inputs, with `unavailable` (default: those not to read now) left out.
   func replan(unavailable: Set<RelayURL>? = nil) -> OutboxPlan {
     OutboxPlanner.plan(
       OutboxRequest(
         follows: follows, routes: routes, ownReadRelays: ownReadRelays, cannotServe: Set(cannotServe.keys),
         budget: config.budget, mobileData: mobileData, reservedSockets: reservedSockets, mode: config.mode,
-        open: Set(statuses.filter { $0.value.link == .open }.keys), unavailable: unavailable ?? Set(degraded.keys),
+        open: Set(statuses.filter { $0.value.link == .open }.keys), unavailable: unavailable ?? self.unavailable,
         account: config.readsAccount ? account : nil))
   }
 
@@ -291,6 +284,7 @@ public struct SyncMachine: Hashable, Sendable {
     statuses[relay] = status
     reached.formUnion([relay].filter(isReached))
     noteFailures(relay, old: old, new: status, &output)
+    noteRefusal(relay, status, &output)
     queryStatusChanged(relay, old: old, status, &output)
     let wasOpen = old?.link == .open
     let isOpen = status.link == .open

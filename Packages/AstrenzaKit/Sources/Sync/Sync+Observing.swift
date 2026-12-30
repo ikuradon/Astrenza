@@ -31,7 +31,7 @@ extension Sync {
   func publish() {
     if let machine {
       state.follow(machine, unixNow: unixNow)
-      showDegraded(machine)
+      showLeftAlone(machine)
     } else {
       (state.resuming, state.fillingGap) = (false, false)
     }

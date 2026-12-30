@@ -53,7 +53,7 @@ extension SyncMachine {
     let counted = new.failures - (failureBase[relay] ?? 0)
     guard new.failures > (old?.failures ?? 0),
       counted >= max(1, config.degradeAfterFailures) || failedAfterCooldown.contains(relay),
-      degraded[relay] == nil, !wouldEmptyThePlan(degrading: relay)
+      degraded[relay] == nil, !wouldEmptyThePlan(without: relay)
     else { return }
     failedAfterCooldown.remove(relay)
     let until = now + config.degradedCooldown
@@ -62,11 +62,11 @@ extension SyncMachine {
     scheduleReplan(&output)
   }
 
-  /// Degrading the relay would leave the plan without a relay: a plan of one relay, such as own-relays
+  /// Doing without the relay would leave the plan without a relay: a plan of one relay, such as own-relays
   /// mode with a single read relay, where the outage guard cannot compare relays. Its authors have nowhere else to go,
   /// so the relay stays planned and keeps its reason to reconnect.
-  func wouldEmptyThePlan(degrading relay: RelayURL) -> Bool {
-    replan(unavailable: Set(degraded.keys).union([relay])).relays.isEmpty
+  func wouldEmptyThePlan(without relay: RelayURL) -> Bool {
+    replan(unavailable: unavailable.union([relay])).relays.isEmpty
   }
 
   /// The failures look like our own network, not the relays (decision 0002, "Transport"): no relay of the plan is open,

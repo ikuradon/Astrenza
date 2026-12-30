@@ -77,7 +77,7 @@ extension SyncMachine {
     var input = QueryPlanner.Input(
       authors: spec.authors, lists: lists, homeRelays: plan.relaysByAuthor, ownReadRelays: ownReadRelays,
       mode: config.mode, mobileData: mobileData, open: Set(statuses.filter { $0.value.link == .open }.keys),
-      unavailable: Set(cannotServe.keys).union(degraded.keys))
+      unavailable: Set(cannotServe.keys).union(unavailable))
     (input.recipients, input.others, input.hints) = (spec.recipients, spec.others, spec.hints)
     return input
   }

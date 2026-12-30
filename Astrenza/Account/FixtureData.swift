@@ -90,6 +90,7 @@
         diagnostics.resumeResults = index < 2 ? [.complete, .gap(unix - 7_200...unix - 3_600)] : []
         state.relays[relay] = diagnostics
       }
+      state.relays[RelayURL("wss://small.example.net"), default: RelayDiagnostics()].refusedUntil = unix + 720
       state.notes = [.retention(evicted: 0, shrunkCoverage: 0, sweptRelayRecords: 0)]
     }
   }

@@ -201,6 +201,11 @@ public struct RelayDiagnostics: Hashable, Sendable {
   /// While the relay is degraded for failing again and again (decision 0002): the end of its cooldown, in Unix
   /// seconds. Its authors are read elsewhere meanwhile, or listed as unreachable.
   public var degradedUntil: Int64?
+  /// While the relay wants fewer connections: when it is asked again, in Unix seconds. Its people are read elsewhere
+  /// meanwhile.
+  public var refusedUntil: Int64?
+  /// Why nobody connects to it now, and until when, in the shell's time.
+  var hold: ConnectionHold?
   /// The session limits refused a session here.
   public var sessionRefused = false
   /// Its NIP-11 document.

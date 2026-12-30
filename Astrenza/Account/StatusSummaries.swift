@@ -102,6 +102,8 @@ struct DiagnosticsSummary: Equatable {
   var relays: [RelayRow] = []
   var unrouted: [UnroutedPeople] = []
   var degraded: [Degraded] = []
+  /// The relays that want fewer connections of this device.
+  var refusing: [Degraded] = []
   var routeSources: [Count] = []
   var notes: [String] = []
   var resumeResults: [Results] = []
@@ -123,12 +125,8 @@ struct DiagnosticsSummary: Equatable {
         Count(label: Self.describe($0.key), count: $0.value)
       }
     }
-    degraded = state.relays.compactMap { relay, diagnostics in
-      diagnostics.degradedUntil.map {
-        Degraded(relay: relay.string, until: Date(timeIntervalSince1970: TimeInterval($0)))
-      }
-    }
-    .sorted { $0.relay < $1.relay }
+    degraded = Self.leftAlone(state, until: \.degradedUntil)
+    refusing = Self.leftAlone(state, until: \.refusedUntil)
     if let plan = state.plan {
       let relays = Set(plan.relays).union(state.leftOut.keys)
       reach = String(localized: "Read from \(relays.count - state.leftOut.count) of \(relays.count) relays")
@@ -143,6 +141,13 @@ struct DiagnosticsSummary: Equatable {
     resumeResults = state.relays.filter { !$0.value.resumeResults.isEmpty }
       .map { Results(relay: $0.key.string, results: $0.value.resumeResults.map(Self.describe)) }
       .sorted { $0.relay < $1.relay }
+  }
+
+  private static func leftAlone(_ state: SyncState, until end: (RelayDiagnostics) -> Int64?) -> [Degraded] {
+    state.relays.compactMap { relay, diagnostics in
+      end(diagnostics).map { Degraded(relay: relay.string, until: Date(timeIntervalSince1970: TimeInterval($0))) }
+    }
+    .sorted { $0.relay < $1.relay }
   }
 
   static func coverage(_ plan: PlanSummary) -> String {

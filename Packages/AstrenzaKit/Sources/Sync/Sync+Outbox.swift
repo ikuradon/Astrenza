@@ -285,6 +285,7 @@ extension Sync {
 
   private func standing(of relay: RelayURL) -> OutboxMachine.Input? {
     guard let diagnostics = state.relays[relay], let link = diagnostics.link else { return nil }
+    if let hold = diagnostics.hold, hold.until > now { return .heldBack(relay, hold) }
     return .status(relay, link, asksUser: diagnostics.authQuestionOpen)
   }
 

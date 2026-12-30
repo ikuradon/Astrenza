@@ -147,6 +147,22 @@ struct OutboxLineTests {
     #expect(driver.advance(to: .seconds(60)).map(\.seconds) == [60])
   }
 
+  /// The app connected there too often lately, or the relay said so: the event waits, and that is no attempt. A session
+  /// that closes meanwhile, as this event's own does, asks nobody again.
+  @Test func anEventWaitsForARelayNobodyMayConnectTo() {
+    var driver = Driver()
+    let post = Self.answer(nil, to: nil, 0)
+    driver.feed(.added(driver.entry(post, relays: [Self.relay])))
+    let hold = ConnectionHold(until: .seconds(40), reason: .refused)
+    let held = driver.commands(.heldBack(Self.relay, hold))
+    #expect(held.contains(.withdraw(post.id, Self.relay)) && Self.sent(held).isEmpty)
+    #expect(Self.sent(driver.commands(.sessionClosed(Self.relay))).isEmpty)
+    #expect(driver.relay(Self.relay, of: post)?.attempts == 0)
+    #expect(driver.machine.shown[post.id]?.relays.first?.reason.map(UnsentReason.init) == .limited)
+    #expect(driver.advance(to: .seconds(60)).map(\.seconds) == [40])
+    #expect(driver.machine.shown[post.id]?.relays.first?.reason == nil)
+  }
+
   /// Nobody can be reached there: that was the try of everything that waits for the relay, or each would open a
   /// connection of its own.
   @Test func aRelayOutOfReachIsTriedOnceForAll() {

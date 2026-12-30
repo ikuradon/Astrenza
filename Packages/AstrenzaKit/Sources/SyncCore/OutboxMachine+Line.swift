@@ -10,6 +10,8 @@ extension OutboxMachine {
   static let limitPatience: Int64 = 600
   static let firstLimitWait: Int64 = 10
   static let steadyLimitWait: Int64 = 120
+  /// What is shown of a relay that takes no connection for the moment: the same as of one that takes no event.
+  static let refusedWords = "rate-limited:"
 
   /// Where an entry stands: by the date its author gave it, then in the order they were stored.
   struct Place: Hashable, Sendable {
@@ -66,6 +68,17 @@ extension OutboxMachine {
     limits[send.relay] = Limit(since: since, wait: wait, until: until, words: words)
   }
 
+  /// What was on its way to a connected relay may be there, so that was an attempt. Else nothing went out.
+  mutating func heldBack(
+    _ relay: RelayURL, _ hold: ConnectionHold, unixTime: Int64, _ commands: inout [Command]
+  ) {
+    guard let send = running(on: relay) else { return }
+    holds[relay] = hold
+    if standings[relay]?.link == .open { return endUnanswered(send, unixTime: unixTime, &commands) }
+    sends[send] = nil
+    commands.append(.withdraw(send.id, send.relay))
+  }
+
   mutating func opens(_ relay: RelayURL, unixTime: Int64) {
     guard let limit = limits.removeValue(forKey: relay) else { return }
     paces[relay] = Pace(lasted: unixTime - limit.since, openedAt: unixTime)
@@ -97,6 +110,7 @@ extension OutboxMachine {
   mutating func nextSends(now: Instant, unixTime: Int64) -> [Command] {
     guard online else { return [] }
     socketWaits = socketWaits.filter { $0.value > now }
+    holds = holds.filter { $0.value.until > now }
     var commands: [Command] = []
     for entry in entries.values.sorted(by: comesBefore) {
       if !entry.isPlanned, planning.insert(entry.id).inserted { commands.append(.plan(entry.id)) }
@@ -121,6 +135,7 @@ extension OutboxMachine {
     guard relay.progress == .waiting, !busyRelays.contains(relay.relay), !needsUser(entry, on: relay.relay),
       awaited(by: entry, on: relay.relay) == nil
     else { return nil }
+    if let hold = holds[relay.relay] { return hold.until }
     if let socket = socketWaits[relay.relay] { return socket }
     let waits = [relay.notBefore, limits[relay.relay]?.until ?? 0].filter { !Self.isOver($0, unixTime) }
     return waits.max().map { now + .seconds($0 - unixTime) } ?? now
@@ -170,6 +185,8 @@ extension OutboxMachine {
       if let limit = limits[relay] {
         entry.relays[index].reason = limit.words
         isTriedForLong = limit.isLong
+      } else if holds[relay]?.reason == .refused {
+        entry.relays[index].reason = Self.refusedWords
       } else {
         if entry.relays[index].reason.map(UnsentReason.init) == .limited { entry.relays[index].reason = nil }
         isTriedForLong = isBehindATriedOne(entry, on: relay)

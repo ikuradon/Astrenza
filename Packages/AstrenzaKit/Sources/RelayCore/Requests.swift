@@ -111,6 +111,8 @@ public enum RequestInput: Hashable, Sendable {
   case disconnected
   /// A connection attempt failed: one-shot requests that were waiting for it end as interrupted.
   case connectAttemptFailed
+  /// Nobody connects for a while (`ConnectionHold`).
+  case connectionHeld
   /// The relay closed with code 4000: every request ends, and later ones end at once.
   case closedForGood
   case received(RelayMessage)

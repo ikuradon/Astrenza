@@ -61,6 +61,57 @@ struct SyncShellDegradedTests {
     state = await bed.state
     #expect(state.relays[Fix.relayA]?.degradedUntil == nil)
   }
+
+  /// A relay that wants fewer connections: its author is read from the other one at once, and the diagnostics say until
+  /// when.
+  @Test func aRelayThatRefusesIsReadElsewhereUntilItsWaitIsOver() async throws {
+    let bed = try Self.bed()
+    bed.network.setRefusal(Fix.relayA, ConnectionEnd(status: 429, retryAfter: .minutes(2)))
+    await bed.discoverAndStart()
+    await bed.advance(by: .seconds(3))
+    var state = await bed.state
+    #expect(state.plan?.relays.sorted() == [Fix.own, Fix.relayB].sorted())
+    let until = try #require(state.relays[Fix.relayA]?.refusedUntil)
+    #expect((bed.unixNow + 110...bed.unixNow + 120).contains(until))
+    await SyncShellOutboxTests.offline(bed)
+    await SyncShellOutboxTests.online(bed)
+    await bed.advance(by: .seconds(100))
+    #expect(bed.opens(Fix.relayA) == 1, "a path that returns does not skip it")
+    bed.network.setRefusal(Fix.relayA, nil)
+    bed.network.setReachable(Fix.relayB, false)
+    await bed.drop(Fix.relayB)
+    await bed.advance(by: .seconds(20))
+    state = await bed.state
+    #expect(state.relays[Fix.relayA]?.refusedUntil == nil)
+    #expect(state.plan?.relays.contains(Fix.relayA) == true)
+    #expect(state.relays[Fix.relayA]?.link == .open)
+  }
+
+  /// What the account writes for such a relay waits as long, and costs no attempt.
+  @Test func aPostWaitsForARelayThatRefuses() async throws {
+    let bed = try SyncShellOutboxTests.world()
+    bed.network.setRefusal(Fix.relayA, ConnectionEnd(status: 429, retryAfter: .minutes(2)))
+    let post = SyncShellOutboxTests.post()
+    try await bed.sync.publish(post)
+    await bed.settle()
+    #expect(SyncShellOutboxTests.holds(Fix.own, post, in: bed))
+    await bed.advance(by: .seconds(110))
+    #expect(bed.opens(Fix.relayA) == 1)
+    let sent = await SyncShellOutboxTests.item(post, in: bed)?.relays.first { $0.relay == Fix.relayA }
+    #expect(sent?.attempts == 0 && sent?.progress == .waiting)
+    #expect(sent?.reason.map(UnsentReason.init) == .limited)
+    bed.network.setRefusal(Fix.relayA, nil)
+    await bed.advance(by: .seconds(15))
+    #expect(SyncShellOutboxTests.holds(Fix.relayA, post, in: bed))
+    #expect(await bed.state.outbox.isEmpty)
+  }
+}
+
+extension SyncTestBed {
+  /// The connections begun to a relay so far.
+  func opens(_ relay: RelayURL) -> Int {
+    transport.actions.count { if case .open(_, let url) = $0 { RelayURL(url) == relay } else { false } }
+  }
 }
 
 /// Relays A, B and the own relay fail one after another, 20 s apart: A and B are degraded on the way, and their

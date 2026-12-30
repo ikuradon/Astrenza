@@ -30,7 +30,12 @@ import SyncCore
     mutating func noteOutboxStatus(_ relay: RelayURL, _ status: RelayStatus) {
       guard outbox.busyRelays.contains(relay), outboxStatus[relay] != status else { return }
       outboxStatus[relay] = status
-      deferred.append(.outbox(.status(relay, status.link, asksUser: status.authQuestionOpen)))
+      deferred.append(.outbox(standing(relay, status)))
+    }
+
+    private func standing(_ relay: RelayURL, _ status: RelayStatus) -> OutboxMachine.Input {
+      if let hold = status.hold, hold.until > clock.now { return .heldBack(relay, hold) }
+      return .status(relay, status.link, asksUser: status.authQuestionOpen)
     }
 
     mutating func runOutbox(_ input: OutboxMachine.Input) {
@@ -45,7 +50,7 @@ import SyncCore
           guard let session = sessions[relay] else { continue }
           let status = RelayStatus(session)
           outboxStatus[relay] = status
-          deferred.append(.outbox(.status(relay, status.link, asksUser: status.authQuestionOpen)))
+          deferred.append(.outbox(standing(relay, status)))
         case .withdraw(let id, let relay): self.input(.withdraw(id), to: relay)
         case .scheduleTimer(let at): clock.schedule(.outbox, at: at)
         case .cancelTimer: clock.cancel(.outbox)

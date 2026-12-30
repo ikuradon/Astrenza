@@ -21,6 +21,8 @@ public struct SyncEnvironment: Sendable {
   public var learnedLimits: (any LearnedLimitsPersistence)?
   /// Counts what the relays send and are sent (docs/spec.md, "Data use").
   public var meter: DataUseMeter?
+  /// How often the app connected to each relay lately, for all its pools. Nil: this account's pool on its own.
+  public var ledger: SharedConnectionLedger?
   /// NIP-05 lookups run at once at most.
   public var nip05Concurrency = 4
   /// Authors per store query when discovery reads the stored lists of the follows (well under SQLite's bound
@@ -44,7 +46,8 @@ public struct SyncEnvironment: Sendable {
 
   /// URLSession WebSockets, NIP-11 and NIP-05, the system clocks and real timers.
   public static func live(
-    store: GRDBStore, userAgent: String = RelayPoolConfiguration(seed: 0).userAgent, meter: DataUseMeter? = nil
+    store: GRDBStore, userAgent: String = RelayPoolConfiguration(seed: 0).userAgent, meter: DataUseMeter? = nil,
+    ledger: SharedConnectionLedger? = nil
   ) -> SyncEnvironment {
     let clock = SystemMonotonicClock()
     var environment = SyncEnvironment(
@@ -53,6 +56,7 @@ public struct SyncEnvironment: Sendable {
       timerHost: TaskTimerHost(clock: clock), monotonicClock: clock, wallClock: SystemWallClock(), store: store,
       nip05: URLSessionNIP05Resolver(userAgent: userAgent, meter: meter))
     environment.meter = meter
+    environment.ledger = ledger
     return environment
   }
 }

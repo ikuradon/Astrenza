@@ -14345,6 +14345,17 @@
         }
       },
       "comment" : "Why a relay did not take a post, a reaction or a message"
+    },
+    "Relays that want fewer connections" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "接続を減らしてほしいと答えたリレー"
+          }
+        }
+      },
+      "comment" : "Relay diagnostics: relays that refused a connection because this device connected too often. Each row says until when they are left alone."
     }
   },
   "version" : "1.0"

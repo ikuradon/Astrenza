@@ -42,18 +42,6 @@ extension Sync {
     await startPendingDiscovery()
   }
 
-  /// The degraded relays with the end of their cooldown as a wall time, for relay diagnostics.
-  func showDegraded(_ machine: SyncMachine) {
-    for relay in state.relays.keys where state.relays[relay]?.degradedUntil != nil && machine.degraded[relay] == nil {
-      state.relays[relay]?.degradedUntil = nil
-    }
-    let now = self.now
-    let unixNow = self.unixNow
-    for (relay, until) in machine.degraded {
-      updateRelay(relay) { $0.degradedUntil = unixNow + (until - now).milliseconds / 1000 }
-    }
-  }
-
   /// Mobile data mode on or off (R7; the app decides from the setting and the network path): the pool's relay budget
   /// and the plan follow the mobile data budget, or the normal one again. The pool's limit changes first: a lower one
   /// refuses no session the new plan keeps, since a new plan closes the relays it drops before it opens others.
@@ -338,6 +326,7 @@ extension Sync {
         $0.link = RelayStatus(status).link
         $0.authQuestionOpen = status.authQuestionOpen
         $0.failures = status.failures
+        $0.hold = status.hold
       }
     case .diagnostic(_, let diagnostic):
       updateRelay(relay) { diagnostics in
@@ -370,7 +359,7 @@ extension RelayStatus {
       }
     self.init(
       link: link, authQuestionOpen: status.authQuestionOpen, limits: status.limits, learned: status.learned,
-      failures: status.failures)
+      failures: status.failures, hold: status.hold)
   }
 }
 

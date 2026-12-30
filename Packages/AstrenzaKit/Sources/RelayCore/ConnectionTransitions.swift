@@ -9,7 +9,7 @@ extension ConnectionMachine {
     if value {
       graceRunning = false
       cancel(.idleGrace, &commands)
-      connectIfWanted(&commands)
+      connectIfWanted(now: now, &commands)
       return
     }
     switch phase {
@@ -47,12 +47,23 @@ extension ConnectionMachine {
     cancel(.probeTimeout, &commands)
   }
 
-  mutating func transportClosed(code: Int?, now: Instant, _ commands: inout [ConnectionCommand]) {
+  /// There is no connection, or there may be one again.
+  mutating func noConnection(_ input: ConnectionInput, now: Instant, _ commands: inout [ConnectionCommand]) {
+    switch input {
+    case .closed(let end, let refusedUntil): transportClosed(end, refusedUntil: refusedUntil, now: now, &commands)
+    case .heldBack(let hold): heldBack(hold, &commands)
+    default: letThrough(now: now, &commands)
+    }
+  }
+
+  private mutating func transportClosed(
+    _ end: ConnectionEnd, refusedUntil: Instant?, now: Instant, _ commands: inout [ConnectionCommand]
+  ) {
     switch phase {
     case .open, .connecting: break
     default: return  // We closed it ourselves, or it is already handled.
     }
-    if code == Self.doNotReconnectCode {
+    if end.code == Self.doNotReconnectCode {
       let wasOpen = isOpen
       cancelAll(&commands)
       phase = .closedForGood
@@ -60,7 +71,38 @@ extension ConnectionMachine {
       commands.append(.closedForGood)
       return
     }
+    if let refusedUntil { return refused(until: refusedUntil, &commands) }
     connectionFailed(now: now, &commands)
+    if end.isBusy, case .waiting(let until) = phase { hold = ConnectionHold(until: until, reason: .busy) }
+  }
+
+  /// No failure: the relay is there, and says itself when it takes the next connection.
+  mutating func refused(until: Instant, _ commands: inout [ConnectionCommand]) {
+    let wasOpen = isOpen
+    cancelAll(&commands)
+    commands.append(wasOpen ? .down : .attemptFailed)
+    hold = ConnectionHold(until: until, reason: .refused)
+    guard foreground, pathAvailable else {
+      phase = foreground ? .offline : .background
+      return
+    }
+    wait(until: until, &commands)
+  }
+
+  /// The attempt never began. What asks for it waits as in any backoff, and nothing counts as failed.
+  mutating func heldBack(_ hold: ConnectionHold, _ commands: inout [ConnectionCommand]) {
+    guard phase == .connecting else { return }
+    self.hold = hold
+    wait(until: hold.until, &commands)
+  }
+
+  mutating func letThrough(now: Instant, _ commands: inout [ConnectionCommand]) {
+    guard hold?.reason == .floor else { return }
+    hold = nil
+    guard case .waiting = phase else { return }
+    cancel(.reconnect, &commands)
+    phase = .idle
+    connectIfWanted(now: now, &commands)
   }
 
   /// The connection attempt failed or an open connection dropped (closed by the relay or found dead).
@@ -89,7 +131,10 @@ extension ConnectionMachine {
     // The backoff runs even when nothing wants the connection now (a lazy relay whose requests were cancelled while it
     // was connecting): new demand waits for it, and when it ends with no demand the relay stays idle. Otherwise every
     // submit-cancel-fail cycle would open at once.
-    let until = now + backoffDelay(step: step)
+    wait(until: now + backoffDelay(step: step), &commands)
+  }
+
+  mutating func wait(until: Instant, _ commands: inout [ConnectionCommand]) {
     phase = .waiting(until: until)
     schedule(.reconnect, at: until, &commands)
   }
@@ -124,7 +169,8 @@ extension ConnectionMachine {
     case .reconnect:
       guard case .waiting = phase else { return }
       phase = .idle
-      connectIfWanted(&commands)
+      hold = nil
+      connectIfWanted(now: now, &commands)
     case .healthy:
       if answered { markHealthy(&commands) }
     case .idleGrace: idleGraceEnded(&commands)
@@ -190,9 +236,9 @@ extension ConnectionMachine {
     switch phase {
     case .background:
       phase = pathAvailable ? .idle : .offline
-      connectIfWanted(&commands)
+      connectIfWanted(now: now, &commands)
     case .idle:
-      connectIfWanted(&commands)
+      connectIfWanted(now: now, &commands)
     case .open:
       // The shell did not close the socket before suspension: check that it still works.
       startProbe(now: now, &commands)
@@ -218,12 +264,12 @@ extension ConnectionMachine {
     switch phase {
     case .offline:
       phase = .idle
-      connectIfWanted(&commands)
+      connectIfWanted(now: now, &commands)
     case .waiting:
       // A path change means an immediate retry.
       cancel(.reconnect, &commands)
       phase = .idle
-      connectIfWanted(&commands)
+      connectIfWanted(now: now, &commands)
     case .open:
       startProbe(now: now, &commands)
     default: break
@@ -244,7 +290,7 @@ extension ConnectionMachine {
     if case .waiting = phase {
       cancel(.reconnect, &commands)
       phase = .idle
-      connectIfWanted(&commands)
+      connectIfWanted(now: now, &commands)
     }
   }
 
@@ -257,8 +303,10 @@ extension ConnectionMachine {
     schedule(.probeTimeout, at: now + config.probeTimeout, &commands)
   }
 
-  mutating func connectIfWanted(_ commands: inout [ConnectionCommand]) {
+  mutating func connectIfWanted(now: Instant, _ commands: inout [ConnectionCommand]) {
     guard phase == .idle, wanted, foreground, pathAvailable else { return }
+    if let hold, now < hold.until { return wait(until: hold.until, &commands) }
+    hold = nil
     phase = .connecting
     commands.append(.open)
   }

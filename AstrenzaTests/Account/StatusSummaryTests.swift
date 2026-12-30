@@ -87,6 +87,7 @@ struct StatusSummaryTests {
     let summary = DiagnosticsSummary(homeState)
     #expect(
       summary.degraded == [.init(relay: "wss://relay.example.net", until: now.addingTimeInterval(300))])
+    #expect(summary.refusing == [.init(relay: "wss://small.example.net", until: now.addingTimeInterval(720))])
   }
 
   @Test func diagnosticsShowResumeResultsPerRelayAndNotes() {

@@ -19,6 +19,8 @@ extension OutboxMachine {
     case noSocket(RelayURL, EventID)
     /// How a relay a send runs on stands: once when the send went to its session, then with every change.
     case status(RelayURL, RelayStatus.Link, asksUser: Bool)
+    /// In place of a status: nobody connects to the relay before the hold is over.
+    case heldBack(RelayURL, ConnectionHold)
     /// The shell closed the relay's session, whoever used it.
     case sessionClosed(RelayURL)
     /// The app is in the foreground with a network path.

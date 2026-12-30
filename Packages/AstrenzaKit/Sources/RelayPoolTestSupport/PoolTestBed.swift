@@ -139,7 +139,8 @@ public struct PoolTestBed: Sendable {
     configuration: RelayPoolConfiguration = RelayPoolConfiguration(seed: 1),
     documents: [RelayURL: RelayInformationDocument] = [:], learned: MemoryLearnedLimits = MemoryLearnedLimits(),
     persistence: (any LearnedLimitsPersistence)? = nil, unixMillisecondsAtZero: Int64 = 1_700_000_000_000,
-    eventStore: (any PoolEventStore)? = nil, meter: DataUseMeter? = nil
+    eventStore: (any PoolEventStore)? = nil, meter: DataUseMeter? = nil, ledger: SharedConnectionLedger? = nil,
+    connectionRule: ConnectionLedger.Rule = .held
   ) {
     clock = ManualMonotonicClock()
     wall = ManualWallClock(following: clock, unixMillisecondsAtZero: unixMillisecondsAtZero)
@@ -150,6 +151,7 @@ public struct PoolTestBed: Sendable {
       transport: transport, informationFetcher: fetcher, timerHost: host, monotonicClock: clock, wallClock: wall,
       output: output, eventStore: eventStore ?? store, learnedLimits: persistence ?? learned)
     environment.meter = meter
+    (environment.ledger, environment.connectionRule) = (ledger, connectionRule)
     pool = RelayPool(configuration: configuration, environment: environment)
   }
 

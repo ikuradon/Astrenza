@@ -41,8 +41,13 @@ public enum ConnectionInput: Hashable, Sendable {
   case demand(Bool)
   /// The transport opened.
   case opened
-  /// The transport closed or failed to open; `code` is the WebSocket close code when the relay sent one.
-  case closed(code: Int?)
+  /// The transport closed or failed to open. `refusedUntil`: the relay wants fewer connections, and is left alone so
+  /// long, whatever else happens.
+  case closed(ConnectionEnd, refusedUntil: Instant? = nil)
+  /// Nobody may connect now: the answer to `open` when the app connected to the relay too often lately.
+  case heldBack(ConnectionHold)
+  /// The floor does not count for the next attempt: somebody waits for it.
+  case letThrough
   /// The relay answered EVENT, EOSE or OK on this connection.
   case answered
   case pong
@@ -54,9 +59,12 @@ public enum ConnectionInput: Hashable, Sendable {
   case networkPath(available: Bool)
   /// The pool decided a failure wave was our network: start over without backoff or suppression.
   case resetBackoff
+
+  public static func closed(code: Int?) -> ConnectionInput { .closed(ConnectionEnd(code: code)) }
 }
 
 public enum ConnectionCommand: Hashable, Sendable {
+  /// Connect, or say `heldBack`.
   case open
   case close(code: Int)
   case schedule(ConnectionTimer, at: Instant)
@@ -104,6 +112,8 @@ public struct ConnectionMachine: Hashable, Sendable {
   /// Failed attempts since the last healthy connection; the next delay is drawn from this step.
   public internal(set) var failures = 0
   public internal(set) var suppressedUntil: Instant?
+  /// Nobody connects before it is over: no path, no return to the front and no `resetBackoff` skips it.
+  public internal(set) var hold: ConnectionHold?
   var suppressionLevel = 0
   var demand = false
   var graceRunning = false
@@ -127,6 +137,11 @@ public struct ConnectionMachine: Hashable, Sendable {
     return false
   }
 
+  /// Nobody connects for a while, however much the relay is wanted.
+  var isHeld: Bool {
+    if case .waiting = phase { hold != nil } else { false }
+  }
+
   public func isSuppressed(at now: Instant) -> Bool {
     suppressedUntil.map { now < $0 } ?? false
   }
@@ -140,7 +155,7 @@ public struct ConnectionMachine: Hashable, Sendable {
     switch input {
     case .demand(let value): setDemand(value, now: now, &commands)
     case .opened: opened(now: now, &commands)
-    case .closed(let code): transportClosed(code: code, now: now, &commands)
+    case .closed, .heldBack, .letThrough: noConnection(input, now: now, &commands)
     case .answered, .pong, .probeAnswered: heard(input, now: now, &commands)
     case .timer(let timer): fired(timer, now: now, &commands)
     case .background: goBackground(&commands)

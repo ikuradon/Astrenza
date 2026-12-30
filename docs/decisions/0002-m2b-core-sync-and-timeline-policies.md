@@ -36,6 +36,34 @@ Adopted from rx-nostr's model (ideas only) and the survey:
 
 - Connections: **keep** for the account's own relays, **lazy** (closed after an idle grace) for outbox and discovery relays; everything closes on background and reconnects on foreground. Close code 4000: no reconnect.
 - Reconnect: capped exponential backoff with jitter (1 s to 30 s, ±20 %), seeded in tests; immediate retry on a network path change. The backoff resets only after a connection proved healthy (open 30-60 s and answered EVENT, EOSE or OK), not on open. If most relays fail at once, the cause is our network: backoffs reset when the path returns. The screen says so ("Most relays are failing") while more than half of at least two relays are failing **and not open**, once that has held for 5 s, and takes it back at once. A relay counts as failing until its connection has proved healthy, so without "not open" the line would stay long after the posts came; with it at the end alone, the line would flicker. Who starts over when the path returns goes by the failures alone, from the moment most fail until none does. In the background nothing counts: the app closed those connections itself. Relay health suppression after sustained failure (5 min growing to 1 h), with reconnects continuing under suppression.
+- **Connecting anew has a floor** (`ConnectionLedger`). A common relay program counts the connections of an address,
+  gives one back every few minutes and answers HTTP 429 to the rest, so five short tunnels in a minute can cost a
+  commuter the relay for hours. The app keeps one ledger beside the data meter, which every pool asks before it opens a
+  socket: a relay has five connections saved up and gets one more a minute. One for the whole app, since each account has
+  a pool of its own and a changed setting makes a new one, and with a clock of its own, since two pools' instants say
+  nothing to each other. Rather than a longer backoff, which starts anew with every session and is skipped whenever the
+  path returns.
+  - Only an attempt that reached the relay uses one up: it opened, or an HTTP status or a close code came back. If the
+    others counted, a tunnel would bar every relay for the rest of the minute. Attempts that still run count until it is
+    known. One the app ended itself reached nobody.
+  - Whoever is not let through hears until when (`ConnectionHold`), and the session waits so long, as in a backoff:
+    nothing failed, live streams and events stay with it, and a one-shot request ends as interrupted at once, so that
+    whoever asked goes to another relay instead of waiting. Backoff, path, front, `resetBackoff`, quotes, posts and
+    profiles all ask the ledger. A pull passes once for each relay, at most once a minute, and what went past
+    makes no later wait longer than a minute.
+  - The connections to a signer and a wallet, and one on which messages (kind 1059) are asked for or sent, are counted
+    and never held back: somebody waits for them.
+  - **A relay that wants fewer connections says so**: HTTP 429, or close code 1008 or 1013. It is left alone for 30 s,
+    doubling up to 15 min, or for as long as `Retry-After` says (seconds or a date), within the same 15 min. The next
+    connection that proves healthy ends that. Nothing skips the wait. A relay that says "at once" gets at least 1 s,
+    doubling up to 30 s: again and again at once is what it refused. HTTP 503 has the ordinary backoff, which nothing
+    skips either. A drop without a code, 1006 among them, is the network's and never counts, however often it comes.
+  - **The plan does without such a relay at once** (`SyncMachine.refusing`), beside the degraded ones, which leave it only
+    after four failures; its people are read from another relay of theirs until its wait is over. The path, the front and
+    a pull lift the degraded ones and not these. It stays planned when nobody else is left, as in own-relays mode with one
+    relay. The refusal is no failure, so it neither degrades a relay nor looks like an outage. The outbox keeps what waits
+    for a relay nobody may connect to, without an attempt.
+  - The ledger lives in memory: a new launch starts with five.
 - Drop detection: WebSocket ping (120 s interval) with a timeout, and after resume a dead-socket probe (a REQ that matches nothing, closed when no answer arrives in 10 s).
 - Requests: live (`stream`) and one-shot (`fetch`, ended by EOSE) never share a REQ. A REQ queue respects NIP-11 `max_subscriptions` (default 10 when absent) and releases a slot only after CLOSE. Batching windows have an at-least delay and an uncancellable at-most bound; lookups (kind 0, kind 10002, quoted ids) are merged into `authors`/`ids` unions and deduplicated in flight. Filters are chunked by `max_message_length` and a relay's `max_filters` when advertised, clamped to `max_limit`; authors are sorted so a filter has a stable identity; home filters are split into kind classes so one busy kind cannot starve the others.
 - Limits are also learned from refusals: a concurrency ladder on "too many subscriptions", a rate ladder on `rate-limited` (honouring its delay up to an hour: the number is untrusted, and one near the largest integer must not wrap into the past), a per-filter memory that stops replaying a filter a relay keeps closing, and relay classes ("search-only", "write-only") that leave read plans. Learned limits persist per relay.
@@ -495,6 +523,9 @@ How an event the account wrote gets to the relays (spec, "Writing", W6). `Publis
   an attempt. Back online, events no relay took are tried at once. While a relay that wants AUTH for the whole connection
   asks the user about it, a send there waits up to 2 minutes instead of 30 seconds; one that wants it only for writing
   gets the 30 seconds, and the event goes out with a later try.
+- **A relay nobody may connect to** ("Connecting anew has a floor") keeps its line until the hold is over: what was to go
+  is taken back without an attempt, and a session that closes does not ask again, as it does for a send without a socket,
+  since it may be the send's own. A screen says of a relay that refuses what it says of one that takes no more posts.
 - **Sockets.** An open session is used, whoever opened it. Otherwise the outbox opens one as a query does ("Query
   layer"): within the socket cap, never in place of a session of the home plan or discovery, closed when nothing uses it,
   two at a time (a relay waiting for the user's answer does not count). A send without a socket waits for one, which

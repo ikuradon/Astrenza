@@ -51,13 +51,13 @@ struct DiagnosticsView: View {
       if let shown = timeline.own {
         OwnPostsSection(subject: timeline.timeline?.subject, state: shown.state, open: open)
       }
+      if !summary.refusing.isEmpty {
+        Section("Relays that want fewer connections") { until(summary.refusing) }
+          .accessibilityIdentifier("diagnostics.refusing")
+      }
       Section("Degraded relays") {
         if summary.degraded.isEmpty { Text("None") }
-        ForEach(summary.degraded) { relay in
-          LabeledContent(relay.relay) {
-            Text("until \(relay.until.formatted(date: .omitted, time: .shortened))")
-          }
-        }
+        until(summary.degraded)
       }
       // Everybody is read from the account's own relays then, whatever route they have.
       if !readsOwnRelays {
@@ -91,6 +91,14 @@ struct DiagnosticsView: View {
     .task(id: session.state.discovery.account) { if readsOwnRelays { session.lookForUnseenFollows() } }
     .task(id: session.unseen.people) { names = await session.writer.names(of: Set(session.unseen.people ?? [])) }
     .navigationTitle("Relay diagnostics")
+  }
+
+  private func until(_ relays: [DiagnosticsSummary.Degraded]) -> some View {
+    ForEach(relays) { relay in
+      LabeledContent(relay.relay) {
+        Text("until \(relay.until.formatted(date: .omitted, time: .shortened))")
+      }
+    }
   }
 
   /// Whom "My relays only" leaves out.

@@ -564,6 +564,13 @@ behind "N more pinned" follows the profile and has no pull of its own.
   are: picture, name, and the relays their list names. A tap opens the profile, from the settings on the tab under them,
   which close for it. **Chosen here:** the page shows them as they were when it was opened. A name nothing is stored of is
   looked for like one in a list.
+- **On a network that comes and goes the app does not tire the relays**: it connects to each one five times in a row at
+  most and then once a minute, whatever asks for it and for all accounts together. A connection that reached nobody does
+  not count, so a tunnel costs nothing. A pull connects all the same, once a minute. Signers, wallets and messages never
+  wait. A relay that says it wants fewer connections is left alone for as long as it says, 15 minutes at most; the
+  people read from it are read from another relay of theirs meanwhile, and "Relay diagnostics" names it and says until
+  when. **Chosen here:** what waits for such a relay to be sent says "Takes no more for the moment", as when it refuses
+  posts.
 - When more than half of the relays cannot be reached for five seconds, a line in Home says so. It goes as soon as most
   of them are connected, also when some stay silent.
 - Opens at once from what is stored, and looks for changed follows and relay lists in the background.

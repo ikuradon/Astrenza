@@ -68,8 +68,9 @@ final class Inbox: Sendable {
       case .timeout: continue
       case .event(let event):
         if let result = accept(event) { return .success(result) }
-        if case .closed(let code) = event {
-          return .failure(ProbeFailure("closed, code \(code.map(String.init) ?? "none")"))
+        if case .closed(let end) = event {
+          let status = end.status.map { ", HTTP \($0)" } ?? ""
+          return .failure(ProbeFailure("closed, code \(end.code.map(String.init) ?? "none")\(status)"))
         }
       }
     }

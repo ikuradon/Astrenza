@@ -17,6 +17,7 @@ import StoreCore
 /// - Offline or in the background nothing is sent, and what was on its way is taken back without counting an attempt.
 ///   Back online, entries no relay took are tried at once. A send without a socket waits for one and costs no attempt
 ///   either.
+/// - Nothing is sent to a relay nobody may connect to now (`ConnectionHold`), and that costs no attempt.
 /// - While the relay asks the user something (AUTH), a send there waits for the answer up to `questionLimit`. Where the
 ///   user would have to answer and nobody can ask them (`unanswerable`), it is an attempt, and this run makes no other.
 ///
@@ -55,6 +56,8 @@ public struct OutboxMachine: Hashable, Sendable {
   var standings: [RelayURL: Standing] = [:]
   /// Relays that had no socket, with the time they are tried again at the latest.
   var socketWaits: [RelayURL: Instant] = [:]
+  /// Relays nobody connects to for now.
+  var holds: [RelayURL: ConnectionHold] = [:]
   /// Sends that need the user, whom this run cannot ask: a later one may.
   var unanswerable: Set<Send> = []
   /// Entries whose relays are being looked up.
@@ -98,7 +101,7 @@ public struct OutboxMachine: Hashable, Sendable {
     var commands: [Command] = []
     changed = []
     switch input {
-    case .answered, .unanswerable, .noSocket, .status, .sessionClosed:
+    case .answered, .unanswerable, .noSocket, .status, .heldBack, .sessionClosed:
       heard(input, now: now, unixTime: unixTime, &commands)
     default: asked(input, unixTime: unixTime, &commands)
     }
@@ -114,7 +117,7 @@ public struct OutboxMachine: Hashable, Sendable {
 
   // MARK: - State
 
-  private func running(on relay: RelayURL) -> Send? { sends.keys.first { $0.relay == relay } }
+  func running(on relay: RelayURL) -> Send? { sends.keys.first { $0.relay == relay } }
 
   private static func before(_ lhs: Send, _ rhs: Send) -> Bool { (lhs.relay, lhs.id) < (rhs.relay, rhs.id) }
 
@@ -166,6 +169,7 @@ extension OutboxMachine {
       if sends.removeValue(forKey: Send(id: id, relay: relay)) != nil { socketWaits[relay] = now + Self.socketWait }
     case .status(let relay, let link, let asksUser):
       stands(relay, Standing(link: link, asksUser: asksUser), now: now, unixTime: unixTime, &commands)
+    case .heldBack(let relay, let hold): heldBack(relay, hold, unixTime: unixTime, &commands)
     case .sessionClosed(let relay):
       if let send = running(on: relay) { cutOff(send) }
       socketWaits = [:]
@@ -305,7 +309,7 @@ extension OutboxMachine {
   /// A connected relay did not answer this one, and may well take the next. One that could not be reached, or whose
   /// question to the user stayed open, would let all that is due there wait as long, one after the other: it was the
   /// attempt of them all.
-  private mutating func endUnanswered(_ send: Send, unixTime: Int64, _ commands: inout [Command]) {
+  mutating func endUnanswered(_ send: Send, unixTime: Int64, _ commands: inout [Command]) {
     let standing = standings[send.relay]
     if limits[send.relay] == nil, standing?.link != .open || standing?.asksUser == true {
       for id in due(on: send.relay, unixTime: unixTime) where id != send.id {

@@ -308,6 +308,9 @@ The testing rule, verbatim:
   sends: an answer, a relay list or a removed key may come while the signer works.
 - **An event sent to a relay has one answer** (`PoolEvent.published`), and `accepted` false does not always mean the
   relay refused it: it may never have got there (`error:`). Never send it again at once on that answer.
+- **Every pool of the app gets the app's one connection ledger** (`SharedConnectionLedger.app`): a relay counts the
+  connections of an address, whoever they are for. A pool without it starts with five of its own (0002, "Connecting anew
+  has a floor").
 - **A change to the AUTH machine needs an independent check** against the "M3 entry blockers for signing" in 0002: a
   real key signs what it asks for.
 - **Coverage claims only what the store holds.** Fewer events than `limit` does not prove a range complete: only a

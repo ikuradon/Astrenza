@@ -20,6 +20,10 @@ import SyncCore
     public var userAnswer: AuthAnswer?
     /// The relay refuses connections.
     public var unreachable = false
+    /// What it answers instead of opening a connection.
+    public var refusal: ConnectionEnd?
+    /// A connection to it neither opens nor fails.
+    public var hangs = false
     /// How long it takes to answer each event it is sent, one after the other.
     public var publishDelay = Interval.zero
 
@@ -48,7 +52,7 @@ import SyncCore
     case toRelay(ClientMessage)
     case toClient(RelayMessage)
     case opened
-    case closed(code: Int?)
+    case closed(ConnectionEnd)
     case pong
     case input(SessionInput)
   }
@@ -89,9 +93,16 @@ import SyncCore
     var requestNumber = 0
     /// Connection number per relay: messages of an earlier connection are dropped on delivery.
     var generation: [RelayURL: Int] = [:]
+    /// The connection through which nothing passes any more, by its number.
+    var deadSockets: [RelayURL: Int] = [:]
+    /// The app's ledger, as every pool asks it.
+    var ledger = ConnectionLedger()
+    var attempting: Set<RelayURL> = []
     var openedAt: [RelayURL: Instant] = [:]
     var answeredSinceOpen: Set<RelayURL> = []
     var deferred: [Deferred] = []
+    /// How deep `runDeferred` runs within itself.
+    var deferredDepth = 0
     var depth = 0
     let signer: TestSigner?
     /// The account the world syncs for (coverage is kept per account).
@@ -261,7 +272,7 @@ import SyncCore
       guard transportOpen.contains(relay) else { return }
       fakes[relay]?.disconnect()
       transportOpen.remove(relay)
-      enqueue(.closed(code: code), relay: relay, direction: "in")
+      enqueue(.closed(ConnectionEnd(code: code)), relay: relay, direction: "in")
     }
 
     // MARK: - Queue
@@ -269,6 +280,7 @@ import SyncCore
     mutating func enqueue(
       _ message: WorldMessage, relay: RelayURL, direction: String, after delay: Interval = .zero
     ) {
+      if message.belongsToConnection, isDead(relay) { return }
       let channel = "\(relay.string) \(direction)"
       let latency = delay + .milliseconds(random.int64(in: 5...80))
       let earliest = clock.now + latency

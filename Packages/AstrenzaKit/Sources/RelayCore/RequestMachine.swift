@@ -116,7 +116,7 @@ public struct RequestMachine: Hashable, Sendable {
     expireLearned(now: now, &commands)
     switch input {
     case .submit, .cancel, .publish, .withdraw, .probe: caller(input, &commands)
-    case .connected, .disconnected, .connectAttemptFailed, .closedForGood: connection(input, &commands)
+    case .connected, .disconnected, .connectAttemptFailed, .connectionHeld, .closedForGood: connection(input, &commands)
     case .received(let message): received(message, now: now, &commands)
     case .timer(let timer): fired(timer, now: now, &commands)
     case .information(let information): self.information = information

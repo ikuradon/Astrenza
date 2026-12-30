@@ -27,6 +27,9 @@ public actor RelayPool {
     var connection: (any WebSocketConnection)?
     /// The status last reported.
     var status: SessionStatus?
+    /// The socket neither opened nor failed yet, and the ledger waits to hear which.
+    var isAttempting = false
+    var awaited: Set<Awaited> = []
   }
 
   enum TimerKey: Hashable, Sendable {
@@ -44,6 +47,7 @@ public actor RelayPool {
   let configuration: RelayPoolConfiguration
   var sessionLimits: SessionLimits
   let environment: RelayPoolEnvironment
+  let ledger: SharedConnectionLedger
   let pipeline: IngestPipeline
   var slots: [SessionKey: Slot] = [:]
   /// `closeSession` calls per key. An open that waited for its learned limits goes on only if no close came while it
@@ -81,6 +85,7 @@ public actor RelayPool {
   public init(configuration: RelayPoolConfiguration, environment: RelayPoolEnvironment) {
     self.configuration = configuration
     self.environment = environment
+    ledger = environment.ledger ?? SharedConnectionLedger(clock: environment.monotonicClock)
     sessionLimits = configuration.sessionLimits
     random = SeededRandom(seed: configuration.seed)
     pipeline = IngestPipeline(
@@ -152,6 +157,7 @@ public actor RelayPool {
   /// to it (frames, timers, signer results) is dropped. A late answer to its question is still remembered.
   public func closeSession(_ key: SessionKey) {
     closes[key, default: 0] += 1
+    attemptEnded(key, reached: false)
     guard let slot = slots.removeValue(forKey: key) else { return }
     slot.connection?.close(code: ConnectionMachine.normalCloseCode)
     for timer in timers.pendingKeys {
@@ -196,6 +202,7 @@ public actor RelayPool {
   public func submit(_ spec: RequestSpec, to key: SessionKey) -> Bool {
     guard slots[key] != nil, environment.mayRead?(key.relay, spec.filters) ?? true else { return false }
     countUse(of: key, asking: spec.filters)
+    if RelayPurposes(asked: spec.filters, ofOwn: false) == .messages { awaits(.messages(spec.id), on: key) }
     feed(.submit(spec), to: key)
     return true
   }
@@ -207,6 +214,7 @@ public actor RelayPool {
   public func publish(_ event: Event, to key: SessionKey) -> Bool {
     guard slots[key] != nil else { return false }
     countUse(of: key, sending: event)
+    if RelayPurposes(sent: event, toOwn: false) == .messages { awaits(.message(event.id), on: key) }
     feed(.publish(event), to: key)
     return true
   }
@@ -214,10 +222,12 @@ public actor RelayPool {
   /// The event is not sent to the session's relay any more, nor again after a reconnect. No `PoolEvent.published`
   /// comes for it.
   public func withdraw(_ event: EventID, on key: SessionKey) {
+    isOver(.message(event), on: key)
     feed(.withdraw(event), to: key)
   }
 
   public func cancel(_ request: RequestID, on key: SessionKey) {
+    isOver(.messages(request), on: key)
     feed(.cancel(request), to: key)
   }
 

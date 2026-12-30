@@ -278,7 +278,7 @@ extension Sync {
       mode: machine?.config.mode ?? (settings.mode == .outbox ? .outbox : .ownRelays),
       mobileData: mobileData,
       open: Set(sessions.keys),
-      unavailable: Set((machine?.cannotServe ?? [:]).keys).union((machine?.degraded ?? [:]).keys))
+      unavailable: Set((machine?.cannotServe ?? [:]).keys).union(machine?.unavailable ?? []))
   }
 }
 

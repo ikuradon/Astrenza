@@ -65,4 +65,47 @@ struct SyncDegradedScenarioTests {
     #expect(sync.relays[failing]?.live != nil, "seed \(seed): no live stream on the restored relay")
     #expect(world.resumeResults[failing]?.isEmpty == false, "seed \(seed): the restored relay never resumed")
   }
+
+  /// A relay that wants fewer connections says so at once, and is left alone as long as it says, whatever the path does.
+  @Test(arguments: WorldStore.all, Pool.seeds)
+  func thePeopleOfARefusingRelayAreReadElsewhereAtOnceAndComeBack(store: WorldStore, seed: UInt64) throws {
+    let refusing = SyncPool.relays[0]
+    var early: OutboxPlan?
+    var asked = 0
+    let world = try repeatable(seed: seed) {
+      let setups = SyncPool.setups(Self.table, relayCount: 4, seed: seed)
+      var world = World(seed: seed, relays: setups, signer: nil, store: try store.make())
+      world.setRefusal(ConnectionEnd(status: 429, retryAfter: .minutes(4)), relay: refusing)
+      world.broadcast(.foreground)
+      world.startSync(SyncPool.setup(Self.table), config: Self.config)
+      world.run(for: .seconds(3))
+      early = world.sync?.plan
+      world.setRefusal(nil, relay: refusing)
+      for _ in 0..<5 {
+        world.setPath(available: false)
+        world.run(for: .seconds(2))
+        world.setPath(available: true)
+        world.syncInput(.resume)
+        world.run(for: .seconds(30))
+      }
+      asked = Self.attempts(world, refusing)
+      world.run(for: .minutes(3))
+      return world
+    }
+    let problems = try world.syncViolations()
+    #expect(problems.isEmpty, "seed \(seed): \(problems)")
+    #expect(early?.relays.contains(refusing) == false, "seed \(seed)")
+    for (author, relays) in Self.table {
+      #expect(early?.relaysByAuthor[SyncPool.keys[author]] == [SyncPool.relays[relays[1]]], "seed \(seed)")
+    }
+    #expect(asked == 1, "seed \(seed): asked \(asked) times while it refused")
+    let sync = try #require(world.sync)
+    #expect(sync.refusing.isEmpty && sync.degraded.isEmpty, "seed \(seed)")
+    #expect(sync.plan.relays == [refusing], "seed \(seed): \(sync.plan.relays)")
+    #expect(sync.relays[refusing]?.live != nil && sync.statuses[refusing]?.link == .open, "seed \(seed)")
+  }
+
+  private static func attempts(_ world: World, _ relay: RelayURL) -> Int {
+    world.records.log.count { $0.hasSuffix(" \(relay.string) open") }
+  }
 }

@@ -1,4 +1,5 @@
 import Foundation
+import RelayCore
 
 /// What a WebSocket connection reports, in wire order.
 public enum TransportEvent: Hashable, Sendable {
@@ -8,9 +9,11 @@ public enum TransportEvent: Hashable, Sendable {
   case message([UInt8])
   /// The answer to `sendPing()`.
   case pong
-  /// The connection closed or failed to open; `code` is the WebSocket close code when the peer sent one. Always the
-  /// last event of a connection, at most once.
-  case closed(code: Int?)
+  /// The connection closed or failed to open, in the peer's words when it had some. Always the last event of a
+  /// connection, at most once.
+  case closed(ConnectionEnd)
+
+  public static func closed(code: Int?) -> TransportEvent { .closed(ConnectionEnd(code: code)) }
 }
 
 /// How to open one WebSocket.
