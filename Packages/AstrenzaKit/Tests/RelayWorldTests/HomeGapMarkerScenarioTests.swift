@@ -19,7 +19,7 @@ struct HomeGapMarkerScenarioTests {
   /// came back to them, where nothing goes in, and was never seen.
   @Test(arguments: [false, true])
   func theMarkerStandsRightAboveTheLastPostReadAndItsTapFills(relaunched: Bool) throws {
-    var (world, cursor) = Self.anHourRead()
+    var (world, cursor) = Self.anHourRead
     var home = try ShownHome(world)
     let read = try #require(home.source.rowIDs.first)
     let left = world.unixNow
@@ -53,25 +53,26 @@ struct HomeGapMarkerScenarioTests {
   }
 
   /// What the relays are still being asked for is not missing yet, and ten minutes are within the newest pages.
-  @Test(arguments: [false, true])
-  func aShortAbsenceShowsNoMarkerAlsoWhileTheRelaysAreAsked(answered: Bool) throws {
-    var (world, cursor) = Self.anHourRead()
+  @Test(arguments: [1, 4])
+  func aShortAbsenceShowsNoMarkerAlsoWhileRelaysAreAsked(answering: Int) throws {
+    var (world, cursor) = Self.anHourRead
     let home = try ShownHome(world)
     let before = home.source.rowIDs.count
     Self.away(&world, cursor: &cursor, minutes: 10)
-    for relay in Absence.relays { world.reconfigure(relay) { $0.neverAnswer = !answered } }
+    for relay in Absence.relays.dropFirst(answering) { world.reconfigure(relay) { $0.neverAnswer = true } }
     world.broadcast(.foreground)
     world.syncInput(.foreground)
     for _ in 0..<10 {
       try home.follow(&world, frames: 1)
       #expect(home.markers.isEmpty)
     }
-    #expect(world.sync?.isResuming == !answered)
-    #expect((home.source.rowIDs.count > before) == answered)
+    #expect(world.sync?.isResuming == (answering < Absence.relays.count))
+    #expect(home.source.rowIDs.count > before)
   }
 
-  /// The world after an hour read live on mobile data, and up to when the authors posted.
-  private static func anHourRead() -> (World, cursor: Int64) {
+  /// The world after an hour read live on mobile data, and up to when the authors posted. Made once: signing thirteen
+  /// hours of notes takes longer than all the rest.
+  private static let anHourRead: (World, cursor: Int64) = {
     let config = SyncConfig()
     var world = Absence.world()
     world.broadcast(.foreground)
@@ -81,7 +82,7 @@ struct HomeGapMarkerScenarioTests {
     var cursor = World.epoch - 30
     Absence.advance(&world, cursor: &cursor, minutes: 60, step: 1)
     return (world, cursor)
-  }
+  }()
 
   private static func away(_ world: inout World, cursor: inout Int64, minutes: Int64) {
     world.syncInput(.background)

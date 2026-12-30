@@ -43,6 +43,13 @@ extension HomeTimelineSource {
     }
   }
 
+  /// No post stands above the place of the gap from `lower` on: the network went a moment ago, or nobody answered yet. A
+  /// row there would come and go at the top of the list with every break.
+  func isNoJumpYet(_ lower: Int64) -> Bool {
+    guard let second = gapJumps.seconds[lower], indexByID[gapRowID(lowerBound: lower)] == nil else { return false }
+    return materializer.order.first.map { HomeGapKeys.key(second) < $0 } ?? true
+  }
+
   /// The gap lies above everything the list left out: a row further up would stand in another stretch than its gap.
   private func isInTopStretch(_ gap: ClosedRange<Int64>) -> Bool {
     let shape = materializer.shape

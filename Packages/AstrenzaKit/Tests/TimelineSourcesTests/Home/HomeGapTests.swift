@@ -85,6 +85,19 @@ struct HomeGapTests {
     #expect(source.index(of: gapID) == 40)
   }
 
+  /// The network went while the list stood at its top: nothing is missing between two posts, and no row comes and goes
+  /// with every break.
+  @Test func aBreakOfTheNetworkHasNoRowUntilAPostStandsAboveIt() {
+    let (source, recorder) = start(gaps: [])
+    source.showGaps([2_941...3_050], jumps: [3_000])
+    recorder.tick(source)
+    #expect(source.rowIDs.count == 60)
+    source.receive([Fix.event(bob, 3_100)])
+    recorder.tick(source)
+    recorder.tick(source)
+    #expect(source.index(of: HomeGap.rowID(lowerBound: 2_941)) == 1)
+  }
+
   /// Back after an absence the reader goes on before the relays answered: the row comes above the newest post read, not
   /// behind them, and stays there whatever they read next.
   @Test func theRowOfAnAbsenceComesAboveWhatWasReadMeanwhileAndStays() {

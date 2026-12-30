@@ -1234,8 +1234,10 @@ Also adopted for the timeline: resolves (profiles, quotes, emoji), not only meas
   before the last message heard, so at its oldest end the row stood below the last posts read, on the screen of whoever
   comes back to them, where it waited under R11 until the reader had passed it. Nobody ever saw one. A new process does
   not know the moment and takes the newest post read when its gap reaches past it. The place is chosen when the row goes
-  in and stays while it shows; the row's range and what a tap loads do not change. The gaps shown leave out what a relay
-  is still being asked for in a resume (`shownGaps`), or a row would come and go above the reader at every return.
+  in and stays while it shows; the row's range and what a tap loads do not change. It goes in once a post stands above
+  it: before, the list does not jump, and a break of the network would bring a row to its top. The gaps shown leave out
+  what a relay is still being asked for in a resume (`shownGaps`), or a row would come and go above the reader at every
+  return.
   With a span, a gap row shows only where its range overlaps a loaded stretch; one whose oldest end lies in the span
   shows at the top stretch's lower edge, right above the scan row (clipped there), and a gap reaching from the top
   stretch across the span into the lower stretch shows as one row at its oldest end. A tap on a clipped row loads the

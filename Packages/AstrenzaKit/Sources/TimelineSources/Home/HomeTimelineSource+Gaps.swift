@@ -136,7 +136,7 @@ extension HomeTimelineSource {
     for (lower, range) in loadingGaps where gaps[lower] == nil {
       gaps[lower] = HomeGap(range: range, load: .loading)
     }
-    return gaps.filter { gapPlacement($0.value.range) != nil }
+    return gaps.filter { gapPlacement($0.value.range) != nil && !isNoJumpYet($0.key) }
   }
 
   /// The gap whose running load brought post `id`, by lower bound: its time is in the range asked for (an older end's
