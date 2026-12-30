@@ -6,6 +6,8 @@ import NostrKit
 // tables tell it: `link`, what events name without a tag the store has in its index, and `held`, what stays under a
 // policy for a reason of its own. What those and the newer posts show stays too, and what that shows (`mayGo`).
 extension GRDBStore {
+  /// The kinds whose rows and cards show what they name.
+  private static let showing = PostKinds.drawn.union(Repost.kinds).sorted().map(String.init).joined(separator: ", ")
   /// The events one transaction reads for `link`, so that the timeline does not wait for all of them.
   static let linkSlice: Int64 = 2_000
 
@@ -26,7 +28,7 @@ extension GRDBStore {
       db,
       sql: """
         SELECT seq, raw_json FROM event WHERE seq > ? AND seq <= ? AND (kind = 9735 OR (
-          kind IN (1, 6, 16) AND CAST(raw_json AS TEXT) LIKE '%nostr:n%'
+          kind IN (\(showing)) AND CAST(raw_json AS TEXT) LIKE '%nostr:n%'
           AND (CAST(raw_json AS TEXT) LIKE '%nostr:note1%' OR CAST(raw_json AS TEXT) LIKE '%nostr:nevent1%')))
         """, arguments: [looked, end])
     let insert = try db.cachedStatement(sql: "INSERT OR IGNORE INTO temp.link (value, source) VALUES (?, ?)")
@@ -128,13 +130,13 @@ extension GRDBStore {
           CROSS JOIN event_tag AS reference INDEXED BY event_tag_by_value
             ON reference.name IN ('e', 'q') AND reference.value = shown.id
           CROSS JOIN event AS later ON later.seq = reference.event_seq
-          WHERE later.kind IN (1, 6, 16)
+          WHERE later.kind IN (\(showing))
         UNION
         SELECT later.seq FROM above
           CROSS JOIN event AS shown ON shown.seq = above.seq
           CROSS JOIN temp.link AS reference ON reference.value = shown.id
           CROSS JOIN event AS later ON later.seq = reference.source
-          WHERE later.kind IN (1, 6, 16)
+          WHERE later.kind IN (\(showing))
       )
       SELECT 1 FROM above CROSS JOIN event AS later ON later.seq = above.seq
       WHERE later.created_at >= :cut

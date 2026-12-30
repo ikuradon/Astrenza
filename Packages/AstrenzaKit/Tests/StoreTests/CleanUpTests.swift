@@ -39,8 +39,10 @@ struct CleanUpTests {
 
   @Test func onlyPostsRepostsReactionsAndZapsGo() throws {
     let store = try GRDBStore()
-    let going = [1, 6, 7, 16, 9735].map { Self.friend.sign(createdAt: 100, kind: $0, content: "") }
-    let staying = [0, 3, 4, 5, 1059, 10_000, 10_002, 30_000, 30_078, 30_023, 1984, 1111].enumerated().map {
+    let going = [1, 6, 7, 16, 20, 21, 22, 1068, 1111, 9735, 9802, 30_023].map {
+      Self.friend.sign(createdAt: 100, kind: $0, content: "")
+    }
+    let staying = [0, 3, 4, 5, 1059, 10_000, 10_002, 30_000, 30_078, 1984].enumerated().map {
       index, kind in
       Self.friend.sign(
         createdAt: 100 + Int64(index), kind: kind, tags: kind >= 30_000 ? [["d", "\(kind)"]] : [], content: "")

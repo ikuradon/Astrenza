@@ -151,9 +151,8 @@ public struct NoteLookups: Hashable, Sendable {
     return .requests(sent)
   }
 
-  /// The kinds a lookup asks for: a filter always names its kinds (decision 0002, transport), and a card draws the text
-  /// of a kind 1 only. A note of another kind is not asked for; one the store holds some other way still fills its card.
-  public static let kinds = [1]
+  /// The kinds a lookup asks for: a filter always names its kinds (decision 0002, transport).
+  public static let kinds = PostKinds.named
 
   /// The fetch of `ids`: the notes by id, and the deletions of those whose author a reference names, by that author.
   static func spec(_ id: RequestID, _ ids: [EventID], _ hints: [EventID: NoteHints]) -> RequestSpec {

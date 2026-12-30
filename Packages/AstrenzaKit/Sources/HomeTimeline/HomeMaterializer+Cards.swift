@@ -31,7 +31,7 @@ extension HomeMaterializer {
   }
 
   /// Keeps a stored note for the cards that show it, deleted when its author's deletion is known. Any kind: one the
-  /// card does not draw shows as unsupported. A kind 1 not deleted is kept as a post too, for the reposts that draw it.
+  /// card does not draw shows as unsupported. One it draws is kept as a post too, for the reposts that draw it.
   mutating func storeNote(_ event: Event) {
     guard targets[event.id] == nil else { return }
     cardEnds[event.id] = nil
@@ -39,15 +39,15 @@ extension HomeMaterializer {
       targets[event.id] = .deleted(by: event.pubkey, kind: event.kind)
       return
     }
-    let post = event.kind == 1 ? HomePost(event: event) : nil
+    let post = event.isDrawnAsPost ? HomePost(event: event) : nil
     targetPosts[event.id] = post
     targets[event.id] = HomeRepostedNote(
       author: event.pubkey, text: post?.text ?? "", contentWarning: event.contentWarning.map { $0.reason ?? "" },
       kind: event.kind)
   }
 
-  /// The post with its card showing `note` and its author's known profile. A repost draws the note as a post when it
-  /// is a kind 1 not deleted (`shownTarget`), else its placeholder; a quote card draws it as its `post`
+  /// The post with its card showing `note` and its author's known profile. A repost draws the note as a post when its
+  /// kind is drawn and it is not deleted (`shownTarget`), else its placeholder; a quote card draws it as its `post`
   /// (`quotedPost`), else its small card. A muted note is never drawn (`withholds`): the card says so.
   mutating func filled(_ post: HomePost, with note: HomeRepostedNote, batch: [EventID: Event]) -> HomePost {
     var post = post

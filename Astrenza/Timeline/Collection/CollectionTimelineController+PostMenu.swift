@@ -17,16 +17,33 @@ extension CollectionTimelineController {
   /// without an account.
   func menu(of id: TimelineRowID) -> PostMenu? {
     let content = source.row(id)?.content
-    let row: HomePost? =
-      switch content {
-      case .post(let post): post
-      case .thread(let row): row.post
-      default: nil
-      }
-    guard let writer, let row, let post = row.drawn else { return nil }
+    guard let writer, let row = post(in: content), let post = row.drawn else { return nil }
     // The opened post of a detail is not opened again.
     let isOpened = if case .thread(.opened) = content { true } else { false }
     return PostMenu(post: post, row: row.id, writer: writer, open: isOpened ? nil : openNote.handler)
+  }
+
+  private func post(in content: TimelineRowContent?) -> HomePost? {
+    switch content {
+    case .post(let post): post
+    case .thread(let row): row.post
+    default: nil
+    }
+  }
+
+  /// Of a repost, or a place in a conversation, whose post the app cannot draw.
+  private func undrawnMenu(of id: TimelineRowID) -> UIContextMenuConfiguration? {
+    let content = source.row(id)?.content
+    let place = if case .thread(let row) = content { row.place?.entry } else { nil as PostThread.Entry? }
+    let groups: [[PostMenuItem]]? =
+      if case .unsupported = place?.missing, let place, let writer {
+        PostMenu.event(place.id, row: place.id, writer: writer)
+      } else if let row = post(in: content), row.drawn == nil, let undrawn = row.undrawn, let writer {
+        PostMenu.event(undrawn, row: row.id, writer: writer)
+      } else {
+        nil
+      }
+    return groups.map { groups in UIContextMenuConfiguration(actionProvider: { _ in PostMenuItem.menu(groups) }) }
   }
 
   func collectionView(
@@ -34,7 +51,8 @@ extension CollectionTimelineController {
   ) -> UIContextMenuConfiguration? {
     guard let indexPath = indexPaths.first else { return nil }
     if let menu = reactionMenu(at: point, of: indexPath, in: collectionView) { return menu }
-    guard ids.indices.contains(indexPath.item), let menu = menu(of: ids[indexPath.item]) else { return nil }
+    guard ids.indices.contains(indexPath.item) else { return nil }
+    guard let menu = menu(of: ids[indexPath.item]) else { return undrawnMenu(of: ids[indexPath.item]) }
     // Under the finger may be one of the buttons, which has a menu of its own.
     let cell = collectionView.cellForItem(at: indexPath)
     if let cell, let bar = PostBarAnchorView.find(in: cell.contentView),

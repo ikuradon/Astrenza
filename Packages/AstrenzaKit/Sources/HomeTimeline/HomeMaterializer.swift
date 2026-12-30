@@ -70,7 +70,7 @@ public struct HomeUpdate: Hashable, Sendable {
 ///   height, as it is.
 ///   A card's note (a quote's, a repost's target), once stored, resolves the post; until then the card shows the
 ///   lookup's end (`notesEnded(notFound:failed:)`). A card shows a deletion only by the stored note's author.
-/// - A repost draws its stored kind 1 target as a full post (`HomePost.Body.repost`), whose own profile, resolver
+/// - A repost draws its stored target as a full post (`HomePost.Body.repost`), whose own profile, resolver
 ///   results and quote card are kept like a post's; every rule that reaches a post reaches it too. So does every rule
 ///   reach the note a quote card draws (`HomeCardNote.post`), a row's or a repost's target's.
 public struct HomeMaterializer: Sendable {
@@ -81,6 +81,8 @@ public struct HomeMaterializer: Sendable {
   /// Notes that reply to another note (NIP-10) are posts; false: they are left out (a profile's "Posts" tab, decision
   /// 0002 "Profiles"). Reposts are never replies.
   public let includesReplies: Bool
+  /// Picture posts and comments are rows as well as notes: in a conversation, which goes through them.
+  public var takesEveryPost = false
   /// The account whose posts the rows are about (Mentions): reposts and reactions are rows of their own
   /// (`HomePost.Body.activity`). `nil`: reactions are ignored, and a repost shows the post.
   public let activityAccount: PublicKey?
@@ -129,7 +131,7 @@ public struct HomeMaterializer: Sendable {
   var waitingCards: [EventID: Set<EventID>] = [:]
   /// Stored notes that cards and reply lines show, by id.
   var targets: [EventID: HomeRepostedNote] = [:]
-  /// The stored kind 1 notes among `targets` that their authors did not delete, as posts: what a repost, a quote card and a reply line draw.
+  /// Those among `targets` that are drawn, as posts: what a repost, a quote card and a reply line draw.
   var targetPosts: [EventID: HomePost] = [:]
   /// How the last lookup of a note no card shows ended, for posts accepted later (memory only, like the verdicts).
   var cardEnds: [EventID: HomeCardNote.State] = [:]

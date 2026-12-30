@@ -225,7 +225,7 @@ public struct NoteContent: Hashable, Sendable {
   }
 
   public init(event: Event, limits: ContentLimits = .standard) {
-    self.init(event.content, context: ContentContext(event: event), limits: limits)
+    self.init(event.postText, context: ContentContext(event: event), limits: limits)
   }
 
   private static func quotable(_ kind: ContentPart.Kind) -> EventID? {

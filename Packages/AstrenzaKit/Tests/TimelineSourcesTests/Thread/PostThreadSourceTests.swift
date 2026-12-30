@@ -60,6 +60,21 @@ struct PostThreadSourceTests {
     #expect(source.openedAuthor == Self.bob.publicKey)
   }
 
+  /// A picture post opened from a card has a page of its own, and stands above what answers it.
+  @Test func aPicturePostHasAPageAndAPlaceInAConversation() async throws {
+    let picture = Self.bob.sign(
+      createdAt: 100, kind: 20, tags: [["title", "The harbour"], ["imeta", "url https://media.example.com/a.jpg"]],
+      content: "")
+    let answer = note(200, [["e", picture.id.hex]])
+    let feed = PostThreadFeed(store: SharedStore([picture, answer]))
+    let source = PostThreadSource()
+    source.take(try await feed.read(picture.id))
+    #expect(source.post(picture.id)?.text == "The harbour" && source.thread?.replies.map(\.id) == [answer.id])
+    let above = PostThreadSource()
+    above.take(try await feed.read(answer.id))
+    #expect(above.thread?.parents.map(\.id) == [picture.id] && above.post(picture.id)?.text == "The harbour")
+  }
+
   /// Some clients name a quoted post with a plain `e` tag, so the quote is no reply; an answer to it that names the
   /// quoted post as its start shows below it, and nothing waits for the stored quote.
   @Test func anAnswerToAStoredQuoteOfThePostShowsAsItsReply() async throws {

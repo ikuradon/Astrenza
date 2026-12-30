@@ -204,6 +204,18 @@ struct SyncShellNoteTests {
     #expect(try bed.store.event(id: target.id) == nil)
   }
 
+  /// A picture post is found like a note. A follow list a post quotes would count as that person's once it is stored: it
+  /// is not asked for, and does not come in when a relay sends it all the same.
+  @Test func otherPostsAreFoundByTheirIdAndAFollowListIsNot() async throws {
+    let picture = Self.stranger.sign(createdAt: Fix.now - 40_000, kind: 20, content: "pictures")
+    let follows = Self.stranger.sign(createdAt: Fix.now - 30_000, kind: 3, content: "")
+    let bed = try await Self.world(onHint: [picture, follows]) { $0.unaskedEvents = [follows] }
+    let result = await Self.lookUp(
+      [picture.id, follows.id], hints: Self.hints(picture.id).merging(Self.hints(follows.id)) { $1 }, in: bed)
+    #expect(result.found == [picture.id])
+    #expect(try bed.store.event(id: follows.id) == nil)
+  }
+
   /// The deletions of a note whose author a reference names come with it, by that author.
   @Test func theNamedAuthorsDeletionComesWithTheNote() async throws {
     let deletion = Self.stranger.sign(

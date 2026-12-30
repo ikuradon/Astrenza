@@ -101,6 +101,34 @@ struct PostMenuTests {
     #expect(reposted.writer.showingEvent == .post(post.id, row: repost))
   }
 
+  /// The event of a post its card cannot draw comes with it: nothing else says more of it than its kind.
+  @Test func showEventHasWhatACardCannotDraw() throws {
+    AppPreferences.shared = AppPreferences(store: MemoryPreferences())
+    defer { AppPreferences.shared = AppPreferences(store: MemoryPreferences()) }
+    AppPreferences.shared.developerMode = true
+    let poll = HomeFixtures.event(HomeFixtures.key(2), 50, kind: 1068)
+    var quoting = try #require(HomePost(event: HomeFixtures.event(alice, 100, tags: [["q", poll.id.hex]])))
+    #expect(quoting.undrawn == nil)
+    quoting.card?.state = .note(HomeRepostedNote(author: poll.pubkey, text: "", kind: 1068))
+    let writer = menu(quoting)
+    writer.whole.last?.first?.perform()
+    #expect(writer.writer.showingEvent == .post(quoting.id, row: quoting.id, card: poll.id))
+    PostMenu.event(poll.id, row: quoting.id, writer: writer.writer)?.first?.first?.perform()
+    #expect(writer.writer.showingEvent == .post(poll.id, row: quoting.id))
+  }
+
+  /// A picture post cannot be answered yet: that is said before anybody wrote the answer, and no other account offers one.
+  @Test func anAnswerToAPicturePostIsRefusedAtTheTap() throws {
+    let account = FixtureData.writerKey.publicKey
+    try backend.keys.save(FixtureData.writerKey, for: account)
+    let writer = AccountWriter(account: account, activity: OwnActivityModel(account: account), backend: backend)
+    let picture = try #require(HomePost(event: HomeFixtures.event(alice, 100, kind: 20, content: "pictures")))
+    writer.answer(picture)
+    #expect(writer.composing == nil && writer.problem == .refused(.unsupportedKind(20)))
+    writer.answer(try post(by: alice))
+    #expect(writer.composing != nil)
+  }
+
   /// What a post cannot do is no swipe on it, and a swipe that reposts asks.
   @Test func aSwipeDoesWhatTheMenuDoes() throws {
     let post = try post(by: alice)

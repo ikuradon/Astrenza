@@ -21,7 +21,13 @@ public struct EventReference: Hashable, Sendable {
   /// fourth element is a marker when it is one of the known markers or empty (no marker, the author follows), an
   /// author when it is a public key.
   init?(eTag tag: Tag) {
-    guard tag.name == "e", let value = tag.value, let id = EventID(hex: value) else { return nil }
+    guard tag.name == "e" else { return nil }
+    self.init(naming: tag)
+  }
+
+  /// The same of a tag with another name.
+  init?(naming tag: Tag) {
+    guard let value = tag.value, let id = EventID(hex: value) else { return nil }
     self.id = id
     relay = tag[2].flatMap { $0.isEmpty ? nil : $0 }
     if let fourth = tag[3], fourth.isEmpty || Self.markers.contains(fourth) {
@@ -46,6 +52,14 @@ public struct ThreadReferences: Hashable, Sendable {
   public var mentions: [EventReference]
 
   public var isReply: Bool { reply != nil }
+
+  /// Of a comment (NIP-22): `E` names what everything is about, `e` what this one answers. An address or a web page it
+  /// is about instead is no event to show.
+  init(comment tags: [Tag]) {
+    root = tags.lazy.filter { $0.name == "E" }.compactMap(EventReference.init(naming:)).first
+    reply = tags.lazy.compactMap(EventReference.init(eTag:)).first ?? root
+    mentions = []
+  }
 
   /// `quoted`: the notes the event quotes. An unmarked tag of one of them gives no position.
   public init(tags: [Tag], quoted: Set<EventID> = []) {
@@ -100,15 +114,20 @@ public enum QuoteReference: Hashable, Sendable {
 }
 
 extension Event {
-  /// The note this note answers and the start of its conversation (NIP-10). `nil` for a note that answers none. The
+  /// The post this one answers and the start of its conversation (NIP-10, NIP-22). `nil` for one that answers none. The
   /// conversation is drawn and a reply's tags are written by this one rule, so a reply shows where it was written.
   public var replyReferences: (root: EventReference?, parent: EventReference)? {
     replyThread.flatMap { thread in thread.reply.map { (thread.root, $0) } }
   }
 
-  /// The NIP-10 references of a note that answers another. An unmarked `e` tag of a note that a `q` tag or a `nostr:` link
-  /// in the text names too is a quote, as some clients write it, and says nothing of the place.
+  /// The references of a note (NIP-10) or a comment (NIP-22) that answers another post. An unmarked `e` tag of a note
+  /// that a `q` tag or a `nostr:` link in the text names too is a quote, as some clients write it, and says nothing of the
+  /// place.
   public var replyThread: ThreadReferences? {
+    if kind == 1111 {
+      let thread = ThreadReferences(comment: tags)
+      return thread.isReply ? thread : nil
+    }
     guard kind == 1 else { return nil }
     let unmarked = Set(tags.compactMap(EventReference.init(eTag:)).filter { $0.marker == nil }.map(\.id))
     let thread = ThreadReferences(tags: tags, quoted: unmarked.isEmpty ? [] : quotedNotes(among: unmarked))

@@ -68,11 +68,12 @@ struct PostMenu {
     switch place {
     case .reply:
       filled([
-        others {
-          String(localized: "Reply from \($0)")
-        } does: {
-          .reply(to: $0)
-        }, [conversation],
+        post.kind == 1
+          ? others {
+            String(localized: "Reply from \($0)")
+          } does: {
+            .reply(to: $0)
+          } : [], [conversation],
       ])
     case .repost:
       filled([
@@ -103,7 +104,7 @@ struct PostMenu {
   // MARK: What the buttons do
 
   private var reply: PostMenuItem {
-    PostMenuItem(title: String(localized: "Reply"), symbol: "bubble.left") { writer.compose(at: .reply(to: id)) }
+    PostMenuItem(title: String(localized: "Reply"), symbol: "bubble.left") { writer.answer(post) }
   }
 
   private var repost: PostMenuItem {
@@ -142,7 +143,7 @@ struct PostMenu {
 
   private var share: PostMenuItem {
     PostMenuItem(title: String(localized: "Share"), symbol: "square.and.arrow.up") {
-      Task { await writer.share(id, by: post.author) }
+      Task { await writer.share(post) }
     }
   }
 
@@ -196,14 +197,14 @@ struct PostMenu {
 
   private var copyAddress: PostMenuItem {
     PostMenuItem(title: String(localized: "Copy address"), symbol: "link") {
-      Task { UIPasteboard.general.string = await writer.address(of: id, by: post.author) }
+      Task { UIPasteboard.general.string = await writer.address(of: post) }
     }
   }
 
   private var browser: PostMenuItem {
     PostMenuItem(title: String(localized: "Open in browser"), symbol: "safari") {
       Task {
-        guard let page = PostWebPage.url(for: await writer.address(of: id, by: post.author)) else { return }
+        guard let page = PostWebPage.url(for: await writer.address(of: post)) else { return }
         await UIApplication.shared.open(page)
       }
     }
@@ -215,7 +216,12 @@ struct PostMenu {
   }
 
   private var event: PostMenuItem? {
-    PostMenuItem.showEvent { writer.showingEvent = .post(id, row: row ?? id) }
+    PostMenuItem.showEvent { writer.showingEvent = .post(id, row: row ?? id, card: post.undrawn) }
+  }
+
+  /// The menu of a row in place of a post the app cannot draw, `undrawn`; nil without developer mode.
+  static func event(_ undrawn: EventID, row: EventID, writer: AccountWriter) -> [[PostMenuItem]]? {
+    PostMenuItem.showEvent { writer.showingEvent = .post(undrawn, row: row) }.map { [[$0]] }
   }
 
   private var mute: PostMenuItem {
@@ -323,5 +329,11 @@ extension HomePost {
     case .activity: nil
     case .text, .media: self
     }
+  }
+
+  /// The stored post its card names and cannot draw, for its kind.
+  var undrawn: EventID? {
+    guard let card, let note = card.note, !note.isSupported, !note.isDeleted else { return nil }
+    return card.id
   }
 }

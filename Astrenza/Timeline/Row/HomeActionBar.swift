@@ -47,7 +47,7 @@ private struct HomeActionButtons: View {
   var body: some View {
     PostBarLayout {
       Button {
-        writer?.compose(at: .reply(to: post.id))
+        writer?.answer(post)
       } label: {
         HomeActionIcon(symbol: "bubble.left")
       }
@@ -58,7 +58,7 @@ private struct HomeActionButtons: View {
       HomeReactButton(post: post.id, writer: writer).pressMenu(menu, at: .react)
       zap
       Button {
-        Task { await writer?.share(post.id, by: post.author) }
+        Task { await writer?.share(post) }
       } label: {
         HomeActionIcon(symbol: "square.and.arrow.up")
       }

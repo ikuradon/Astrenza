@@ -129,7 +129,7 @@ public struct HomeRepostedNote: Hashable, Sendable {
   /// NIP-36: the card shows the cover (its reason, which may be empty) instead of the text, as the note's own row
   /// does.
   public let contentWarning: String?
-  /// The stored event's kind. A card draws the text of a kind 1 only; any other kind shows as unsupported in the same
+  /// The stored event's kind. A card draws the kinds of `PostKinds.drawn`; any other shows as unsupported in the same
   /// card. A verified event is the one referenced (its id is its hash), so a reference that names another kind is the
   /// referencing event's error.
   public let kind: Int
@@ -138,7 +138,7 @@ public struct HomeRepostedNote: Hashable, Sendable {
     author: PublicKey, text: String, profile: HomeProfile? = nil, isDeleted: Bool = false,
     contentWarning: String? = nil, kind: Int = 1
   ) {
-    let drawn = !isDeleted && kind == 1
+    let drawn = !isDeleted && PostKinds.drawn.contains(kind)
     self.author = author
     self.text = drawn ? text : ""
     self.profile = profile
@@ -147,8 +147,8 @@ public struct HomeRepostedNote: Hashable, Sendable {
     self.kind = kind
   }
 
-  /// The card draws the note's text (or its cover): a kind 1 its author did not delete.
-  public var isSupported: Bool { kind == 1 }
+  /// The card draws a note of this kind.
+  public var isSupported: Bool { PostKinds.drawn.contains(kind) }
 
   /// The card of a note its author deleted.
   public static func deleted(by author: PublicKey, profile: HomeProfile? = nil, kind: Int = 1) -> Self {
@@ -195,8 +195,8 @@ public struct HomeCardNote: Hashable, Sendable {
     self.state = state
   }
 
-  /// A quote card's stored note as a post, with its author's profile and its resolver results, when it is a kind 1 its
-  /// author did not delete; `nil` in every other state and for a repost's card (its body draws the note). The post has no
+  /// A quote card's stored note as a post, with its author's profile and its resolver results, when it is of a kind that is
+  /// drawn and its author did not delete it; `nil` in every other state and for a repost's card (its body draws the note). The post has no
   /// card of its own (`HomePost.quote` still names its quote): a quote card draws its note's quote as one line, never
   /// looked up.
   public var post: HomePost? {
@@ -229,16 +229,18 @@ public struct HomePost: Hashable, Sendable, Identifiable {
     case text
     /// A note with media, in content order: one box, or a grid for several (`HomeMediaLayout`).
     case media([HomeMedia])
-    /// A repost (kind 6) of `target`, under a strip naming the reposter: `post` is the stored target, a kind 1 its
-    /// author did not delete, drawn as a full post with its own profile, resolver results and quote card (decision
+    /// A repost of `target`, under a strip naming the reposter: `post` is the stored target, of a kind that is drawn and
+    /// not deleted by its author, drawn as a full post with its own profile, resolver results and quote card (decision
     /// 0002, "Reposts"); `nil` until it is stored, and for every other state of `card` (the placeholder). Never the
-    /// event embedded in the repost's content. A kind 1 is never a repost, so the nesting is one level.
+    /// event embedded in the repost's content. What is drawn is never a repost, so the nesting is one level.
     indirect case repost(target: EventID?, targetAuthor: PublicKey?, post: HomePost?)
     /// What somebody did with the account's post, which `card` shows: only in a list of such rows (Mentions).
     case activity(HomeActivity)
   }
 
   public internal(set) var id: EventID
+  /// The event's: one of `PostKinds.drawn`, or a repost's.
+  public internal(set) var kind = 1
   public let author: PublicKey
   public let createdAt: Int64
   /// The content without its media URLs (they become boxes) and the reference that became the quote card, as written;
@@ -303,10 +305,10 @@ public struct HomePost: Hashable, Sendable, Identifiable {
     self.card = card
   }
 
-  /// The row of a kind 1 or kind 6 event; `nil` for any other kind.
+  /// A post of `PostKinds.drawn` or a repost; `nil` for any other kind.
   public init?(event: Event) {
     switch event.kind {
-    case 1:
+    case _ where event.isDrawnAsPost:
       let parsed = HomeText(event: event)
       self.init(
         id: event.id, author: event.pubkey, createdAt: event.createdAt, text: parsed.text,
@@ -314,8 +316,9 @@ public struct HomePost: Hashable, Sendable, Identifiable {
         body: parsed.media.isEmpty ? .text : .media(parsed.media), link: parsed.link, quote: parsed.quote,
         emoji: event.customEmojiByShortcode.mapValues(\.imageURL),
         card: parsed.quote.map { HomeCardNote(id: $0, hints: parsed.quoteHints) }, runs: parsed.runs)
+      kind = event.kind
       answered = HomeAnswered(by: event)
-    case 6:
+    case 6, 16:
       let repost = Repost(event: event)
       let card = repost?.target.map { target in
         HomeCardNote(
@@ -327,6 +330,7 @@ public struct HomePost: Hashable, Sendable, Identifiable {
       self.init(
         id: event.id, author: event.pubkey, createdAt: event.createdAt, text: "",
         body: .repost(target: repost?.target?.id, targetAuthor: repost?.targetAuthor, post: nil), card: card)
+      kind = event.kind
     default:
       return nil
     }

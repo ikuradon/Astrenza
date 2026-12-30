@@ -29,6 +29,7 @@ public final class PostThreadSource: PostRowsSource {
   override func prepare(_ materializer: inout HomeMaterializer) {
     // A conversation keeps the place of a muted note: what answers it stands below it.
     materializer.collapsesMuted = true
+    materializer.takesEveryPost = true
   }
 
   override var drawn: [EventID] {

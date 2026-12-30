@@ -346,6 +346,12 @@ aside. **With "Reduce Motion" there are none.** This is what there is:
 - After a relaunch, pictures and link cards that were seen before have their shape from the start.
 - A repost shows who reposted and when, then the original as a full post. Reposts of one post are not merged.
 - A quote is a card with its author, up to six lines of text and its media. A tap opens the quoted post's detail.
+- **Picture posts (kind 20) and comments (kind 1111)** are read where a post names one: quoted, reposted or answered. A
+  picture post shows its title, its text and its pictures, a comment its text, in the card, in the line that says whom a
+  post answers, and as a post of its conversation. Each has a page like any post. Content warnings, mutes and an end hold
+  as for every post. No list has them as rows of its own.
+- What the app cannot draw yet (videos, polls, highlights, articles, a quoted repost) is looked for all the same and
+  shows as one line with its kind.
 - A content warning covers text and media until it is tapped.
 - `nostr:` links without tags work too. A mention shows the person's name and opens their profile.
 - Web links in the text are shortened. A tap opens the page where "Links" in the settings says, and so does one on the
@@ -361,6 +367,10 @@ characters. Links to
 articles (`naddr`) are short text without a tap. A revealed content warning stays open until the list is built again. A
 tap on an empty place of a post opens its detail too, which is how a picture without a text gets there, and one on an
 empty place of a quote card the quoted post's.
+
+The title of a picture post is the first line of its text, and shows once when the text repeats it. Its words count for
+muted words, and a timeline of posts with pictures shows a repost of one. An answer to a picture post or a comment cannot
+be written yet: NIP-22 has a kind of its own for that, so the app says so at the tap, before anything is written.
 
 The two lines of a reply have their place from the start and one height whatever they say. A post answered that the
 device lacks is looked for by its id, as a quoted one is, and its line says meanwhile that it loads, or why it cannot be
@@ -1705,7 +1715,9 @@ reaction from another account: the buttons on the screen are not that account's,
 - For who wants to see what the app got: "Developer mode", off by default. With it, "Show event" is the last entry in
   the menu of a post, of a person and of a message.
 - It shows the kind, the date, the id, the JSON in its own order of fields, set in lines, and the relays it came from.
-  Text in it can be selected, and "Copy" copies it as it was received. A repost shows itself and its post. A person shows
+  Text in it can be selected, and "Copy" copies it as it was received. A repost shows itself and its post, and a post
+  also the event its card names and cannot draw. A row or a place in a conversation that stands for such an event has the
+  menu for it alone. A person shows
   their profile, and at a tap their follow list and relay list, when this device has them.
 - **A message shows as the relays have it: encrypted.** What was in it is below, closed until a tap, in another colour,
   and says that it has no signature of its own. It is written nowhere, not logged and not in the diagnostics, and its
@@ -1881,4 +1893,5 @@ Decided by the owner up to 2026-12-24: what stays as it is, and what may come. W
   writes their shape and blurhash (NIP-92).
 
 Not in v1: several timelines beside each other, long-form posts, communities, push notifications through a server,
-comments (kind 1111), picture posts (kind 20), generic reposts (kind 16).
+comments (kind 1111) and picture posts (kind 20) as rows of a list or among the replies to a post, generic reposts (kind
+16) as rows.

@@ -29,7 +29,7 @@ struct PostThreadBuilder {
     }
     if deleted.contains(id) {
       entry.missing = .deleted
-    } else if note.kind != 1 {
+    } else if !note.isDrawnAsPost {
       entry.missing = .unsupported(kind: note.kind)
     }
     return entry

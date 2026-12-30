@@ -232,11 +232,11 @@ enum HomeStoreReads {
     let cardIDs = notes(posts)
     let targets = cardIDs.isEmpty ? [] : try store.events(matching: Filter(ids: cardIDs.sorted()))
     let repostTargets = Set(posts.compactMap(\.repostTarget))
-    let drawnTargets = targets.filter { $0.kind == 1 }.compactMap(HomePost.init(event:))
+    let drawnTargets = targets.filter(\.isDrawnAsPost).compactMap(HomePost.init(event:))
     let reposted = drawnTargets.filter { repostTargets.contains($0.id) }
     let quotedIDs = notes(reposted).subtracting(cardIDs)
     let quoted = quotedIDs.isEmpty ? [] : try store.events(matching: Filter(ids: quotedIDs.sorted()))
-    let drawnQuotes = quoted.filter { $0.kind == 1 }.compactMap(HomePost.init(event:))
+    let drawnQuotes = quoted.filter(\.isDrawnAsPost).compactMap(HomePost.init(event:))
     let named = Set(posts.map(\.id)).union(cardIDs).union(quotedIDs).map(\.hex).sorted()
     let deletions = try store.events(matching: Filter(kinds: [5], tagValues: ["e": named]))
     let mentioned = (posts + drawnTargets + drawnQuotes).flatMap(\.mentions)

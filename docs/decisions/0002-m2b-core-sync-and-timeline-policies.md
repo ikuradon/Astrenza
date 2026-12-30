@@ -1655,10 +1655,14 @@ each a declared height change of the row ("Content-sized rows").
   its first `nostr:note` or `nevent`, see "Content parser") and a kind 6 repost's target each get a card with the note's
   id, its hints and a state: loading (the placeholder), the note, not found, or failed. The note draws its text, "Deleted
   note" (a deletion by the note's author only, the same rule as a repost's target, now also for quote cards), its
-  content-warning cover, or, for a kind other than 1 that the store holds some other way, an unsupported note with its
-  kind; a repost draws kind 1 only.
-  A quote card draws its stored kind 1 as the note, its content warning's cover until a tap reveals it, and every
-  other state in its small card ("Quote cards (Content rows 4)"); a repost draws its stored kind 1 as a full post under
+  content-warning cover, or, for a kind that is not drawn, an unsupported note with its kind.
+  What is drawn is `PostKinds.drawn`: a note, a picture post (kind 20) and a comment (kind 1111), the same in a quote
+  card, as a repost's target, in the line of a reply and in a conversation. `Event.postText` puts the title of a picture
+  post before its text, for the row, the mutes and the conditions alike, and its pictures are the boxes `imeta` entries
+  without a URL in the text already had. Only a conversation takes the three as rows
+  (`HomeMaterializer.takesEveryPost`); every list, plan and coverage goes on naming kinds 1 and 6.
+  A quote card draws its stored note as the note, its content warning's cover until a tap reveals it, and every
+  other state in its small card ("Quote cards (Content rows 4)"); a repost draws its stored note as a full post under
   its strip, and every other state in its placeholder ("Reposts"). The small card and the placeholder draw one status
   line of a fixed height ("Loading post", "Deleted post", "Unsupported post (kind N)", "Post not found", "Couldn't load
   post") beside a trailing slot of a fixed width reserved in every state for mobile data mode's load button (below), so
@@ -1691,9 +1695,10 @@ each a declared height change of the row ("Content-sized rows").
     `event_seen` is a hint here and nothing more: it orders the candidates and never makes a note found. No relay list
     is fetched for an author whose list is not stored: a fetch per author adds a round trip and reaches index relays,
     and the home plan and the own relays cover the common case.
-  - The filter is `{ids, kinds: [1]}`: a filter always names its kinds (see "Transport"), and a card draws the text of
-    a kind 1 only. So a quoted note of another kind ends not found, though a relay holds it under that kind; asking for
-    every kind would need a filter without kinds.
+  - The filter is `{ids, kinds}` with `PostKinds.named`: whatever may stand for a post, drawn or not (1, 6, 16, 20, 21,
+    22, 1068, 1111, 9802, 30023). A filter always names its kinds (see "Transport"), and here that also protects the
+    store: a follow list, a profile or a relay list that somebody quotes would come in by its id and count as that
+    person's. `RequestResponses` drops one that a relay sends all the same.
   - Caps: three relays per note per wave, two waves (the second only for the notes the first did not find, on their
     next candidates, after the first ended), 50 ids per filter (one request per relay per wave), at most six relays
     and three new sessions per wave, relays ranked by how many notes they serve, then by first appearance. A note
@@ -1744,9 +1749,8 @@ each a declared height change of the row ("Content-sized rows").
     few stored posts to close it), one older than the oldest accepted post is appended below the last row, and older
     pages between it and the previous oldest row land as late inserts above it (R11), also after the window closed. On a
     profile, a quoted note of the profile's author that arrives while an older query runs, at or below that query's
-    upper end, shows as a post instead of only filling the card. Nothing on screen moves in either case. A quote of
-    another kind than 1, an article for example, shows as not found until the cards draw that kind. The embedded event
-    of a kind 6 stays unused. Not found and failed are kept per timeline's resolvers, in memory: a rebuilt timeline asks
+    upper end, shows as a post instead of only filling the card. Nothing on screen moves in either case. What is quoted
+    by its address and not by an id (`naddr`) is not looked up. The embedded event of a kind 6 stays unused. Not found and failed are kept per timeline's resolvers, in memory: a rebuilt timeline asks
     again at once.
 - **Scheduling (plan 4.5 c, changed 2026-12-26).** Until then nothing started while the list moved, so whoever scrolled
   saw boxes nobody had asked for yet. Now pictures and profiles start while it moves, for the rows the list names
@@ -2041,7 +2045,8 @@ each a declared height change of the row ("Content-sized rows").
   "Post not found", "Couldn't load post", "Deleted post", "Unsupported post (kind N)") beside the slot of mobile data
   mode's load button, reserved in every state. The name line shows the stored note's author, else the short key of the
   author the repost's `p` tag names (an untrusted tag never names a profile), else "Reposted post". A change between
-  these states changes no height. Home shows kinds 1 and 6 only, so a kind 16 (generic repost) is not shown.
+  these states changes no height. Home shows kinds 1 and 6 only, so a kind 16 (generic repost) is no row; a quoted one
+  opens the page of what it reposts.
 - **Height.** What a repost draws under its strip is its layout (`HomeRowLayout.repost`: the placeholder, or the
   target at its own layout). A target stored after the repost showed, a drawn target's link card or picture that
   changes its layout, and a drawn target's deletion are declared height changes of the repost's row
@@ -2071,7 +2076,7 @@ each a declared height change of the row ("Content-sized rows").
 - **The card.** A note's quote card (see "Quote and repost cards") is a bordered card at the column's width, sized to
   the note it draws (owner, 2026-12-17). Until the note is stored, and in every state that draws no note (not found,
   failed, deleted, an unsupported kind), it is the small card: one status line of a fixed height beside the slot of
-  mobile data mode's load button. The stored kind 1 draws its author line, one line of a fixed height: a mini avatar
+  mobile data mode's load button. The stored note draws its author line, one line of a fixed height: a mini avatar
   (16 pt), the name (its custom emoji as fixed glyphs, else the short key), `@handle` and the note's time, which never
   truncates; the handle truncates first, then the name. `HomeProfile.handle` is the kind 0's `name` when it also has a
   `display_name`, cut like a display name and never taken from a tag (none when the two are the same). Under it the
@@ -2659,8 +2664,9 @@ for an account without a usable stored result.
 
 "Storage" in docs/spec.md says what the user gets. This is how the store and the sync do it.
 
-- **The policy names what may go** (`RetentionPolicy.kinds`: 1, 6, 7, 16, 9735), not what stays. Kept kinds would delete
-  whatever nobody thought of: profiles, lists, gift wraps and with them the opened messages.
+- **The policy names what may go** (`RetentionPolicy.kinds`: 1, 6, 7, 16, 9735 and the kinds a card is looked up by), not
+  what stays. Kept kinds would delete whatever nobody thought of: profiles, lists, gift wraps and with them the opened
+  messages.
 - **The cut** is the earlier of the age limit and a day below the oldest reading place: every `timeline_anchor` and
   `read_marker` of the store, and how far down the lists on screen reach. A place whose post is not stored and which has
   no marker stops the clean-up: nothing says what would be above it.
@@ -2678,7 +2684,9 @@ for an account without a usable stored result.
 - **Coverage is cut in the same transaction.** A shape of people loses everything up to the newest deleted second, also
   when none of these people lost a post: the coverage of one person lies in many shapes with other people in each, and
   shapes cut one by one leave a hole between two of them, which shows as a gap. The stored depth of the user's own
-  timelines (`TimelineDepth`) is raised to the cut there too, since their gaps start at it.
+  timelines (`TimelineDepth`) is raised to the cut there too, since their gaps start at it. Only the kinds lists are
+  asked for count for that second (`listedKinds`): a picture post came because a post named it, no coverage claims it, and
+  its going cuts none.
 - **Home remembers whose coverage was cut** (`CutCoverage`, in `account_settings`). An author's gaps in Home start at
   the oldest coverage, so when a clean-up takes all of it below a hole, the coverage that is left begins after the hole
   and the gap row would go, with the posts in it never asked for. The author's gaps start right above the cut instead.
