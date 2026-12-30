@@ -46,12 +46,18 @@ final class RelayLines {
     guard !specs.isEmpty else { return .silent(String(localized: "No relay to ask")) }
     let round = given ?? PullRound(host, isPull: false)
     let (answers, answer) = AsyncStream.makeStream(of: RelayAnswer?.self)
+    let asked = Set(specs.flatMap { $0.relays ?? [] })
     for var spec in specs {
       (spec.since, spec.until) = (0, nil)
+      let heard = RelayAnswers(asked: asked, answered: Set(spec.relays ?? []))
       let before = lines[spec]
       lines[spec] = Task { [spec] in
         await before?.value
-        let one = await Self.ask(spec, for: stretch, of: sync, while: isCurrent) { round.hear(.page) }
+        let one = await Self.ask(spec, for: stretch, of: sync, while: isCurrent) {
+          round.hear(.page)
+          round.tell(heard)
+        }
+        if case .asked = one { round.tell(heard) }
         answer.yield(one)
       }
     }

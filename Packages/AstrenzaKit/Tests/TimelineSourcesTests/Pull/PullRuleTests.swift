@@ -1,5 +1,7 @@
 import HomeTimeline
 import NostrKit
+import RelayCore
+import SyncCore
 import Synchronization
 import Testing
 
@@ -107,6 +109,21 @@ struct PullRuleTests {
     #expect(rule.handle(.answered, isOffline: false) == .seconds(3))
     _ = rule.handle(.timeIsUp, isOffline: false)
     #expect(rule.answer == .answered)
+  }
+
+  /// The planet's orbit shows it. What is not known is not said: until a relay answered, and once the pull is over.
+  @Test func aPullTellsWhichRelaysAnsweredUntilItIsOver() async {
+    let pulls = ListPulls(clock.host)
+    let relays = (1...3).map { RelayURL("wss://relay-\($0).example.com") }
+    let round = pulls.begin()
+    round.tell(RelayAnswers(asked: Set(relays)))
+    #expect(pulls.relays.answers == nil)
+    round.hear(RelayAnswers(asked: Set(relays), answered: [relays[0]]))
+    round.hear(RelayAnswers(asked: Set(relays), answered: [relays[2]]))
+    #expect(pulls.relays.answers == RelayAnswers(asked: Set(relays), answered: [relays[0], relays[2]]))
+    round.hear(.ended)
+    pulls.end(await round.over(), hasNew: true)
+    #expect(pulls.relays.answers == nil)
   }
 
   // MARK: What the list says

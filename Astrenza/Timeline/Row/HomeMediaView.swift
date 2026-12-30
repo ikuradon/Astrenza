@@ -62,7 +62,7 @@ struct HomeMediaView: View {
             }
             .buttonStyle(.plain)
             .accessibilityLabel(item.spokenLabel)
-            .accessibilityValue(tile.isComing ? Text("Loading") : Text(verbatim: ""))
+            .saysPictureIsComing(tile.isComing, item.url)
             .accessibilityIdentifier("row.media")
           }
         }
@@ -103,7 +103,9 @@ private struct HomeMediaTile: View {
       .fill(Color.gray.opacity(0.2))
       .overlay {
         // The number of those not shown has the planet's place.
-        ComingPicture(isThere: picture != nil, isComing: isComing && more == 0, isOnPicture: blurhash != nil) {
+        ComingPicture(
+          url: item.url, isThere: picture != nil, isComing: isComing && more == 0, isOnPicture: blurhash != nil
+        ) {
           if let picture {
             if more > 0, let tiny = HomeMediaBlur.shared.tiny(item.url, picture) {
               Image(decorative: tiny, scale: 1).resizable().interpolation(.medium).scaledToFill()

@@ -87,6 +87,9 @@ public struct DiscoveryMachine: Hashable, Sendable {
   private var pending: Set<RequestID> = []
   /// The authors each fetch asks for.
   private var requestAuthors: [RequestID: [PublicKey]] = [:]
+  private var requestRelays: [RequestID: RelayURL] = [:]
+  /// The relays asked for anything so far, and those that answered anything.
+  public private(set) var answers = RelayAnswers()
   /// Authors with a known version, per kind (from `known`).
   private var knownAuthors: [Int: Set<PublicKey>] = [:]
   /// Authors an event of the kind arrived for from a relay, per kind.
@@ -158,6 +161,7 @@ public struct DiscoveryMachine: Hashable, Sendable {
       guard pending.contains(id) else { return [] }
       answeredInPhase.formUnion(requestAuthors[id] ?? [])
       hasAnswer = hasAnswer || phase == .account
+      if let relay = requestRelays[id] { answers.join(RelayAnswers(answered: [relay])) }
       return ended(id, now: now)
     case .failed(let id):
       hasSilence = hasSilence || phase == .account && pending.contains(id)
@@ -182,7 +186,7 @@ public struct DiscoveryMachine: Hashable, Sendable {
   /// A fetch ended; once every fetch of the step ended, the next step or phase starts.
   private mutating func ended(_ id: RequestID, now: Instant) -> [Command] {
     guard pending.remove(id) != nil else { return [] }
-    requestAuthors[id] = nil
+    (requestAuthors[id], requestRelays[id]) = (nil, nil)
     guard pending.isEmpty else { return [] }
     return nextStep() ?? advance(now: now)
   }
@@ -357,6 +361,8 @@ extension DiscoveryMachine {
     let id = RequestID("discovery-\(requestNumber)")
     pending.insert(id)
     requestAuthors[id] = OutboxPlanner.uniqueKeys(filters.flatMap { $0.authors ?? [] })
+    requestRelays[id] = relay
+    answers.join(RelayAnswers(asked: [relay]))
     return .submit(relay, RequestSpec(id: id, mode: .fetch, filters: filters))
   }
 

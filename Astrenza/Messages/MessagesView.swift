@@ -72,7 +72,7 @@ struct MessagesView: View {
         }
       }
     }
-    .refreshesOnPull { await model.pull() }
+    .refreshesOnPull(telling: model.pulls.relays) { await model.pull() }
     .saysWhatPullsBrought(model.pulls)
     .navigationTitle("Messages")
     .navigationBarTitleDisplayMode(.inline)
@@ -116,7 +116,7 @@ struct MessagesView: View {
       ContentUnavailableView("No messages yet", systemImage: "envelope")
         .accessibilityIdentifier("messages.empty")
     } else if model.problem == nil {
-      LatePlanet()
+      LatePlanet(relays: model.pulls.first)
     }
   }
 }
@@ -247,12 +247,13 @@ struct OlderMessagesRow: View {
   }
 
   var body: some View {
+    let share = model.end.isLoading ? LoadingShare(model.pulls.first.answers) : nil
     Button {
       Task { await model.loadOlder() }
     } label: {
       VStack(spacing: 2) {
         HStack(spacing: 6) {
-          if model.end == .loading { LoadingPlanet(size: .small).accessibilityHidden(true) }
+          if model.end == .loading { LoadingPlanet(size: .small, share: share).accessibilityHidden(true) }
           Text(label)
         }
         .font(.callout.weight(.medium))
@@ -265,6 +266,7 @@ struct OlderMessagesRow: View {
     }
     .buttonStyle(.plain)
     .disabled(!model.end.isTappable)
+    .accessibilityValue(share)
     .listRowSeparator(.hidden, edges: .bottom)
     .accessibilityIdentifier("messages.older")
     .task(id: Look(end: model.end, isInSight: isInSight)) {

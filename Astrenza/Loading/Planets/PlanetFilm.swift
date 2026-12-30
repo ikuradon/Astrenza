@@ -47,6 +47,8 @@ struct PlanetScene: Sendable {
   var dots: [Place]
   /// How bright they are.
   var light = PlanetScene.light
+  /// `trail` is the orbit, and no dots are seen.
+  var isRing = false { didSet { if isRing { light = 0 } } }
 
   /// How bright the orbit is of today's planet.
   static let light: Float = 0.45

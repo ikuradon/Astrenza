@@ -1,4 +1,5 @@
 import NostrKit
+import RelayCore
 import SyncCore
 
 // Pull-to-refresh (decision 0002, M2b-6b part 2) and a gap row's load (UX-3): the resume or the fill, and waiting
@@ -33,27 +34,36 @@ extension Sync {
   }
 
   /// `refresh()` as it goes on: an element each time a relay answered for its newest page, whose events are stored by
-  /// then. The stream ends once the resume has; nobody has to read it so far, and the resume goes on without a reader.
-  public func pull() -> AsyncStream<Void> { pull(.home) }
+  /// then, with all that did since the call. The stream ends once the resume has; nobody has to read it so far, and the
+  /// resume goes on without a reader.
+  public func pull() -> AsyncStream<RelayAnswers> { pull(.home) }
 
-  func pull(_ lane: SyncLane) -> AsyncStream<Void> {
-    let (stream, answers) = AsyncStream.makeStream(of: Void.self)
+  func pull(_ lane: SyncLane) -> AsyncStream<RelayAnswers> {
+    let (stream, listener) = AsyncStream.makeStream(of: RelayAnswers.self)
     var number = 0
     changeCalls(lane) {
       $0.lastPull += 1
       number = $0.lastPull
-      $0.pulls[number] = answers
+      $0.pulls[number] = (listener, RelayAnswers())
     }
     Task {
       _ = await refresh(lane)
-      answers.finish()
+      listener.finish()
       changeCalls(lane) { $0.pulls[number] = nil }
     }
     return stream
   }
 
-  func pullsHearAnAnswer(_ lane: SyncLane) {
-    for answers in calls(lane).pulls.values { answers.yield() }
+  /// A relay's newest page came to its end, by an answer or without one.
+  func pullsHear(_ lane: SyncLane, _ relay: RelayURL, answers: Bool) {
+    guard !calls(lane).pulls.isEmpty else { return }
+    let resuming = machine(lane).map(resumingRelays) ?? []
+    changeCalls(lane) { calls in
+      for number in calls.pulls.keys {
+        calls.pulls[number]?.heard.join(RelayAnswers(asked: resuming.union([relay]), answered: answers ? [relay] : []))
+        if answers, let pull = calls.pulls[number] { pull.listener.yield(pull.heard) }
+      }
+    }
   }
 
   /// Marks the end of what is stored so far, as `refresh()` does at its end: the mark's number.

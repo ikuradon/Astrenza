@@ -35,6 +35,7 @@ public final class ImageCache: Sendable {
   let disk: ImageDiskCache?
   private let fetch: @Sendable (URL, _ maximumSize: Int) async -> Download
   private let ended: @Sendable (String, ImageUse, Outcome) -> Void
+  private let arriving: @Sendable (String, Double) -> Void
   private let fullDecoder = FullPictureDecoder()
 
   /// What a download brought.
@@ -61,12 +62,14 @@ public final class ImageCache: Sendable {
 
   /// `pixelSizes`: the side of each use's box, in pixels (`decode(_:_:side:)` says how it sizes the thumbnail).
   /// `directory`: the disk cache, or none.
-  /// `ended`: hears how every load ended, but not one that was cut off.
+  /// `ended`: hears how every load ended, but not one that was cut off. `arriving`: hears how much of a picture is
+  /// there while it is downloaded, as a part of the whole, when the server said how large it is; 0: it was cut off.
   /// `download`: the bytes at a URL from its own site, at most `maximumSize` of them, or why there are none.
   public init(
     pixelSizes: [ImageUse: Int], directory: URL?, memoryCapacity: Int = 48 << 20,
     limits: PictureLimits = PictureLimits(capacity: 100 << 20),
     ended: @escaping @Sendable (String, ImageUse, Outcome) -> Void = { _, _, _ in },
+    arriving: @escaping @Sendable (String, Double) -> Void = { _, _ in },
     download: @escaping @Sendable (URL, _ maximumSize: Int) async -> Download
   ) {
     self.pixelSizes = pixelSizes
@@ -74,7 +77,7 @@ public final class ImageCache: Sendable {
     memory = Mutex(CostLRU(capacity: memoryCapacity))
     disk = directory.map { ImageDiskCache(directory: $0, limits: limits) }
     fetch = download
-    self.ended = ended
+    (self.ended, self.arriving) = (ended, arriving)
   }
 
   /// As `init(pixelSizes:directory:memoryCapacity:limits:ended:download:)`, with `fetch` giving the bytes or `nil` when
@@ -95,11 +98,12 @@ public final class ImageCache: Sendable {
   /// the caches directory.
   public static func standard(
     loader: PublicHTTPSLoader, pixelSizes: [ImageUse: Int], limits: PictureLimits,
-    ended: @escaping @Sendable (String, ImageUse, Outcome) -> Void
+    ended: @escaping @Sendable (String, ImageUse, Outcome) -> Void,
+    arriving: @escaping @Sendable (String, Double) -> Void
   ) -> ImageCache {
     let directory = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first?
       .appending(path: "ResolverImages", directoryHint: .isDirectory)
-    return ImageCache(pixelSizes: pixelSizes, directory: directory, limits: limits, ended: ended) {
+    return ImageCache(pixelSizes: pixelSizes, directory: directory, limits: limits, ended: ended, arriving: arriving) {
       (url, maximumSize) -> Download in
       do {
         return .bytes(
@@ -146,8 +150,9 @@ public final class ImageCache: Sendable {
     _ url: String, _ use: ImageUse, by route: PictureRoute? = nil, mayDownload: Bool = true, tapped: Bool = false
   ) async -> Outcome {
     let sources = mayDownload ? route?.sources(tapped: tapped) ?? [.site] : []
-    let outcome = await outcome(url, use, sources, route, tapped: tapped)
-    if !Task.isCancelled { ended(url, use, outcome) }
+    let outcome = await LoadProgress.tell(
+      { [arriving] in arriving(url, $0) }, of: { await outcome(url, use, sources, route, tapped: tapped) })
+    if Task.isCancelled { arriving(url, 0) } else { ended(url, use, outcome) }
     return outcome
   }
 

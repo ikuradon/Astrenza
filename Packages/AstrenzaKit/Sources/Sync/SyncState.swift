@@ -73,6 +73,8 @@ public struct DiscoveryState: Hashable, Sendable {
   }
 
   public var phase = Phase.idle
+  /// The relays the running discovery asked so far, and those that answered.
+  public var answers = RelayAnswers()
   /// Set when discovery finished.
   public var account: AccountSummary?
   /// Where the result in use came from (decision 0002, "Launch from the stored discovery snapshot").

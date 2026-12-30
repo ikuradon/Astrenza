@@ -29,6 +29,8 @@ final class ComposerPictures {
   private(set) var isUploading = false
   /// Which picture is on its way, counted from one, over all posts.
   private(set) var uploading: Int?
+  /// How much of all their files went up, as a part of the whole.
+  private(set) var sent: Double?
   /// Where they go; nil while nobody said.
   private(set) var server: PictureServerChoice?
   private(set) var isLookingForServer = false
@@ -240,7 +242,7 @@ final class ComposerPictures {
     }
     (uploads, isUploading) = (task, true)
     let result = await task.value
-    (uploads, isUploading, uploading) = (nil, false, nil)
+    (uploads, isUploading, uploading, sent) = (nil, false, nil, nil)
     guard !task.isCancelled else { return nil }
     return try result.get()
   }
@@ -250,12 +252,22 @@ final class ComposerPictures {
   private func uploadAll() async throws(WriteProblem) -> [String: [UploadedPicture]]? {
     guard let server = try await serverForPost() else { return nil }
     var uploaded: [String: [UploadedPicture]] = [:]
+    let sizes = sizes(notOn: server)
+    let whole = sizes.values.reduce(0, +)
+    var done = 0.0
     for (index, picture) in items.enumerated() {
       guard !Task.isCancelled else { return nil }
       // Another post of the thread may have the same file.
       let known = items.lazy.filter { $0.sha256 == picture.sha256 }.compactMap { $0.address(on: server) }.first
       if known == nil { uploading = index + 1 }
-      let address = if let known { known } else { try await writer.upload(picture, at: place, to: server) }
+      let size = known == nil ? sizes[picture.sha256] ?? 0 : 0
+      let address =
+        if let known { known } else {
+          try await writer.upload(picture, at: place, to: server) { [weak self, done] part in
+            Task { @MainActor in self?.wentUp((done + size * part) / whole) }
+          }
+        }
+      done += size
       if picture.address(on: server) == nil {
         items[index].setUploaded(at: address, on: server)
         save()
@@ -263,5 +275,16 @@ final class ComposerPictures {
       uploaded[picture.post, default: []].append(picture.uploaded(at: address))
     }
     return uploaded
+  }
+
+  /// How many bytes each file has that is not on `server`, by `DraftPicture.sha256`.
+  private func sizes(notOn server: PictureServer) -> [String: Double] {
+    guard let files = try? writer.pictures().files else { return [:] }
+    let missing = items.filter { $0.address(on: server) == nil }
+    return Dictionary(missing.map { ($0.sha256, Double(files.size(of: $0, at: place) ?? 0)) }) { size, _ in size }
+  }
+
+  private func wentUp(_ part: Double) {
+    if uploading != nil, part.isFinite { sent = max(sent ?? 0, part) }
   }
 }

@@ -23,6 +23,7 @@ final class OwnTimelineRun {
     var states = await sync.states().makeAsyncIterator()
     while let state = await states.next() {
       guard state.discovery.phase == .finished else {
+        self.state = state
         looking()
         continue
       }

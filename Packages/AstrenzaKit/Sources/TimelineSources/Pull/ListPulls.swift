@@ -1,4 +1,5 @@
 import Observation
+import SyncCore
 
 /// What the pulls, and whatever else of a list waits, take from the app: its clock, and whether there is a network now.
 public struct PullHost: Sendable {
@@ -23,12 +24,14 @@ public struct PullHost: Sendable {
 public final class PullRound {
   private var rule: PullRule
   private let host: PullHost
+  /// Told whom it waits for.
+  private let relays: RelayWait?
   private var timer: Task<Void, Never>?
   private var waiting: [CheckedContinuation<PullRule.Answer, Never>] = []
 
   /// `isPull`: false for a question nobody pulled for.
-  public init(_ host: PullHost, isPull: Bool = true) {
-    self.host = host
+  public init(_ host: PullHost, isPull: Bool = true, telling relays: RelayWait? = nil) {
+    (self.host, self.relays) = (host, relays)
     rule = PullRule(isPull: isPull)
     hear(.began)
     guard isPull, answer == nil else { return }
@@ -57,6 +60,17 @@ public final class PullRound {
     for continuation in waited { continuation.resume(returning: answer) }
   }
 
+  /// These relays have answered so far.
+  public func tell(_ answers: RelayAnswers) {
+    if answer == nil { relays?.hear(answers) }
+  }
+
+  /// Another relay answered: these have so far.
+  public func hear(_ answers: RelayAnswers) {
+    tell(answers)
+    hear(.answered)
+  }
+
   /// Returns once it is over.
   @discardableResult
   public func over() async -> PullRule.Answer {
@@ -70,6 +84,10 @@ public final class PullRound {
 public final class ListPulls {
   /// What the list says now.
   public private(set) var said: PullResult?
+  /// Whom the pull waits for that runs.
+  @ObservationIgnored public let relays = RelayWait()
+  /// Whom the list waits for as long as it has no post.
+  @ObservationIgnored public let first = RelayWait()
   @ObservationIgnored private let host: PullHost
   @ObservationIgnored private var fading: Task<Void, Never>?
 
@@ -78,11 +96,15 @@ public final class ListPulls {
   /// A pull begins.
   public func begin() -> PullRound {
     say(nil)
-    return PullRound(host)
+    relays.end()
+    return PullRound(host, telling: relays)
   }
 
   /// It ended, and what it brought shows. `hasNew`: something the reader can see is new.
-  public func end(_ answer: PullRule.Answer, hasNew: Bool) { say(PullResult(answer, hasNew: hasNew)) }
+  public func end(_ answer: PullRule.Answer, hasNew: Bool) {
+    relays.end()
+    say(PullResult(answer, hasNew: hasNew))
+  }
 
   private func say(_ result: PullResult?) {
     fading?.cancel()

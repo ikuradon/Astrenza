@@ -1,4 +1,5 @@
 import HomeTimeline
+import SyncCore
 import TimelineRows
 
 /// A pull until the list said what it came to.
@@ -45,6 +46,12 @@ extension HomeTimelineSource {
     guard !showsWaitingRequested || waitingLateCount == 0 else { return }
     pull = nil
     pulls?.end(answer, hasNew: hasNewPost(since: ended.before))
+  }
+
+  /// The relays asked for the newest posts have answered so far as `answers` says: under a list without a post the planet
+  /// shows it. Until `pulls.first.end()`.
+  public func hearFirst(_ answers: RelayAnswers) {
+    if !rows.contains(where: \.content.isPost) { pulls?.first.hear(answers) }
   }
 
   /// The reader left the list: what a pull came to is not said to who comes back, who no longer waits for it.

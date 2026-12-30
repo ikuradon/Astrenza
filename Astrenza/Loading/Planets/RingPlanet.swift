@@ -26,7 +26,7 @@ extension PlanetKind {
       scene.trail = PlanetStrip(rings, of: size, in: tint, seconds: lap)
       scene.way = moons.map { (CGPoint(x: $0.point.x.rounded(), y: $0.point.y.rounded()), $0.isBehind) }
       scene.lap = lap
-      scene.light = 0
+      scene.isRing = true
       return scene
     }
   }

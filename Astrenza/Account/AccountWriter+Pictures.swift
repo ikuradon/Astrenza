@@ -1,6 +1,7 @@
 import Compose
 import ContentParser
 import Foundation
+import HTTPFetch
 import NostrCrypto
 import NostrKit
 import Pictures
@@ -87,9 +88,10 @@ extension AccountWriter {
     do { _ = try kind.draft(of: post, by: account, createdAt: 0) } catch { throw .refused(error) }
   }
 
-  /// Uploads one picture of a draft and returns its address.
+  /// Uploads one picture of a draft and returns its address. `sent`: told how much of it went up, as a part of the whole.
   func upload(
-    _ picture: DraftPicture, at place: DraftPlace, to server: PictureServer
+    _ picture: DraftPicture, at place: DraftPlace, to server: PictureServer,
+    sent: @escaping @Sendable (Double) -> Void = { _ in }
   ) async throws(WriteProblem) -> String {
     guard let pictures = try? pictures() else { throw .notReady }
     let files = pictures.files
@@ -98,7 +100,9 @@ extension AccountWriter {
     }
     let word = try await permission(for: picture, on: server)
     do throws(PictureUploadProblem) {
-      return try await pictures.uploader.upload(file, of: picture, to: server, authorization: word)
+      return try await LoadProgress.tell(sent) { () async throws(PictureUploadProblem) in
+        try await pictures.uploader.upload(file, of: picture, to: server, authorization: word)
+      }
     } catch {
       throw .notUploaded(error, server: server.name)
     }

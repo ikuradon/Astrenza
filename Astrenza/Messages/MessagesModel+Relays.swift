@@ -126,12 +126,14 @@ extension MessagesModel {
       let window = floor...max(clock(), floor)
       let stretch = RelayStretch(window: window, lead: Self.lead, questions: Self.lookQuestions)
       let pull = pulled
-      let round = pull ?? PullRound(session.pullHost, isPull: false)
+      // Until there is a message the list says whom it waits for.
+      let round = pull ?? PullRound(session.pullHost, isPull: false, telling: opened == 0 ? pulls.first : nil)
       (self.round, pulled) = (round, nil)
       let answer = await ask(look, for: stretch, of: sync, until: round)
       // A pull goes on until what came is opened.
       if pull == nil { round.hear(.ended) }
       guard self.sync === sync else { return }
+      pulls.first.end()
       if case .silent = answer { owed = max(owed ?? look, look) }
       openWaiting()
       if end == .loading, !olderRuns { end = .more }

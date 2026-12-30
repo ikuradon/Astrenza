@@ -40,6 +40,21 @@ draws it. One more is one more entry.
   out of sight for five seconds, so no timer runs for it. It repeats after two of the moon's ways round.
 - The fixture account and the unit tests have today's planet. `-AstrenzaPlanet comet` names another in a debug build.
 
+## What is there already
+
+`LoadingShare` is how much of what is waited for is there, and `OrbitLight` shows it: two more layers over those of the
+dots, with the same dots at full strength, and only as many of them as are lit. A new number sets their path once. Several
+dots at once light up in turn by one animation of that path, 0.06 s for each. Nothing runs between two numbers. On the
+ring's planet it is the ring's picture once more, cut out by a mask.
+
+- **Relays:** the sync says with each answer who was asked and who answered so far (`RelayAnswers`), for the question of
+  one screen. `ListPulls` keeps it for the pull that runs and for the list that has no post (`RelayWait`), where only the
+  planet and its line observe it: an answer lays out no list.
+- **Bytes:** a load tells the task it runs in (`LoadProgress`), 24 times at most, and nothing when the server does not say
+  the length or packs the body. A value of the task, as the picture cache, the route to a preview server and the sign-in
+  there lie between the picture's box and the loader. `PictureArrivals` keeps it for each picture apart, so a step of one
+  updates one planet.
+
 ## A pull
 
 A pull is the app's own (`ListPull`), the same for the timelines and for the lists SwiftUI draws. The finger, the list's

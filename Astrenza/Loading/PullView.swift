@@ -6,6 +6,8 @@ final class PullView: UIView {
   private let shade = PullShadeView()
   private let canvas = PullCanvasView()
   private let planet = LoadingPlanetView(size: .regular)
+  /// How much of what the pull waits for is there; nil: nobody knows.
+  var share: () -> LoadingShare? = { nil }
 
   init() {
     super.init(frame: .zero)
@@ -29,6 +31,7 @@ final class PullView: UIView {
 
   /// The finger was lifted beyond the threshold.
   func planetTakesOver() {
+    planet.part = nil
     let slung = canvas.isHidden ? nil : canvas.drawing.slung?(canvas.reach)
     canvas.isHidden = true
     isHidden = false
@@ -38,6 +41,13 @@ final class PullView: UIView {
     let fade = CATransition()
     fade.duration = 0.3
     layer.add(fade, forKey: "turns into another")
+  }
+
+  /// UIKit calls this again whenever what it read has changed. What was lit when the pull ended stays so while the space
+  /// closes.
+  override func updateProperties() {
+    super.updateProperties()
+    if let part = share()?.part { planet.part = part }
   }
 
   /// Nothing is pulled any more, and nothing turns.

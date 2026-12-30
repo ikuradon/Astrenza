@@ -66,9 +66,10 @@ import TimelineSources
 
     func launch() {
       switch launchMode {
-      case .discover: return discover()
+      case .discover, .answering: return discover()
       case .noSnapshot:
         state.discovery.phase = .running(.account)
+        Task { await self.somebodyAnswers() }
       case .snapshot, .swap, .slow:
         state.discovery.phase = .finished
         state.discovery.source = .snapshot
@@ -133,11 +134,26 @@ import TimelineSources
       publish()
     }
 
-    func pull() -> AsyncStream<Void> {
-      let (stream, answers) = AsyncStream.makeStream(of: Void.self)
+    /// Four of the six relays asked, half a second after each other.
+    private func somebodyAnswers() async {
+      for count in 1...4 {
+        try? await Task.sleep(for: .milliseconds(500))
+        state.discovery.answers = FixtureWaits.answers(count)
+        publish()
+      }
+    }
+
+    func pull() -> AsyncStream<RelayAnswers> {
+      let (stream, answers) = AsyncStream.makeStream(of: RelayAnswers.self)
       Task {
+        if launchMode == .answering {
+          for count in 1...4 {
+            answers.yield(FixtureWaits.answers(count))
+            try? await Task.sleep(for: .milliseconds(500))
+          }
+        }
         await refresh()
-        answers.yield()
+        answers.yield(FixtureWaits.answers(6))
         answers.finish()
       }
       return stream

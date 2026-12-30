@@ -28,8 +28,13 @@ extension PublicHTTPSLoaderTests {
       ("moved.example.com", HTTPSLoadError.redirectRefused), ("long.example.com", .tooLarge),
       ("127.0.0.1", .notAPublicHost),
     ] {
+      let url = try Self.url("https://\(host)/upload")
       await #expect(throws: problem, "\(host)") {
-        _ = try await loader.upload(upload, to: try Self.url("https://\(host)/upload"), maximumSize: 1024)
+        // Somebody hears how much went up, as in the app: the task then has a delegate of its own.
+        let hears: LoadProgress.Listener = { _ in }
+        _ = try await LoadProgress.tell(hears) { () async throws(HTTPSLoadError) in
+          try await loader.upload(upload, to: url, maximumSize: 1024)
+        }
       }
     }
     #expect(StubHTTPS.requests.compactMap(\.url?.host) == ["up.example.com", "moved.example.com", "long.example.com"])

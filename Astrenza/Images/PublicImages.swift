@@ -164,10 +164,12 @@ extension ImageCache {
   static let app = ImageCache.standard(
     loader: PublicImageLoader.app.loader, pixelSizes: appPixelSizes,
     // From the start: the first picture written would trim the others to a smaller limit.
-    limits: StorageLimits.stored(in: .standard).pictures, ended: tellDisplay)
+    limits: StorageLimits.stored(in: .standard).pictures, ended: tellDisplay,
+    arriving: { PictureArrivals.tell($0, $1 > 0 ? $1 : nil) })
 
   /// How every load ended, for the rows.
   static let tellDisplay: @Sendable (String, ImageUse, Outcome) -> Void = { url, use, outcome in
+    PictureArrivals.tell(url, nil)
     Task { @MainActor in ResolverDisplay.shared.ended(url, use, outcome) }
   }
 }

@@ -17,13 +17,13 @@ extension ProfileTimelineModel {
 
   /// Runs `spec` and returns how it ended once it did; `nil` when the task was cancelled or the stream ended first.
   /// What it brings reaches the lists as the store's batches (`show`): the stream's own batches are not read.
-  /// `answered` is called for each relay's answer.
+  /// `answered` is called for each relay's answer, with those before it.
   func ended(
-    _ spec: QuerySpec, on sync: any AccountSync, answered: @MainActor () -> Void = {}
+    _ spec: QuerySpec, on sync: any AccountSync, answered: @MainActor (RelayAnswers) -> Void = { _ in }
   ) async -> QueryEnd? {
     for await update in await sync.query(spec, readsLocal: false) {
       switch update {
-      case .answered: answered()
+      case .answered(let answers): answered(answers)
       case .ended(let end): return end
       case .local, .stored, .found: break
       }
@@ -61,6 +61,7 @@ extension ProfileTimelineModel {
     let end = await askNewest(on: sync)
     guard self.sync === sync else { return }
     newestRunning = false
+    for list in lists { list.pulls?.first.end() }
     guard let end else { return }
     await handle(end, of: .newest)
     if newestAgain {
@@ -75,7 +76,10 @@ extension ProfileTimelineModel {
     while true {
       newestAnew = false
       let query = Task.immediate {
-        await ended(subject.spec(), on: sync) { newestPull?.hear(.answered) }
+        await ended(subject.spec(), on: sync) { answers in
+          newestPull?.hear(answers)
+          for list in lists { list.hearFirst(answers) }
+        }
       }
       newestQuery = query
       let end = await withTaskCancellationHandler {

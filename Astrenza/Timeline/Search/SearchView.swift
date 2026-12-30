@@ -31,7 +31,7 @@ struct SearchView: View {
         .listStyle(.plain)
         .environment(\.defaultMinListRowHeight, 0)
         .scrollDismissesKeyboard(.immediately)
-        .refreshesOnPull { await model.pull() }
+        .refreshesOnPull(telling: model.pulls.relays) { await model.pull() }
         .saysWhatPullsBrought(model.pulls)
         .onScrollPhaseChange { _, phase in source.moving(in: phase) }
         .onChange(of: model.term) { scroll.scrollTo(Self.top, anchor: .top) }

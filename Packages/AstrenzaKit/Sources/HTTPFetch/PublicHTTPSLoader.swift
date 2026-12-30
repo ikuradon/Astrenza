@@ -307,7 +307,8 @@ public final class PublicHTTPSLoader: Sendable {
   /// A redirect's target is read from the answer, not followed here.
   private func read(_ request: URLRequest, _ limits: Limits) async throws -> Answer {
     let maximumSize = limits.maximumSize
-    let (bytes, response) = try await session.bytes(for: request)
+    let sending = limits.upload.flatMap { _ in LoadProgress.listener.map { SentBody($0, refusal: refusal) } }
+    let (bytes, response) = try await session.bytes(for: request, delegate: sending)
     limits.answered.set()
     func fail(_ error: HTTPSLoadError) -> HTTPSLoadError {
       bytes.task.cancel()
@@ -332,6 +333,10 @@ public final class PublicHTTPSLoader: Sendable {
     if response.expectedContentLength > 0 {
       body.reserveCapacity(Int(min(response.expectedContentLength, Int64(maximumSize))))
     }
+    let encoding = http.value(forHTTPHeaderField: "Content-Encoding")?.lowercased() ?? "identity"
+    // Of an upload the answer is no news.
+    var arriving = ArrivingBody(
+      limits.upload == nil ? response.expectedContentLength : 0, isEncoded: encoding != "identity")
     for try await byte in bytes {
       guard body.count < maximumSize else {
         guard prefixOnly else { throw fail(.tooLarge) }
@@ -339,6 +344,7 @@ public final class PublicHTTPSLoader: Sendable {
         break
       }
       body.append(byte)
+      arriving.came(body.count)
     }
     let mediaType = http.mimeType?.lowercased()
     return .resource(

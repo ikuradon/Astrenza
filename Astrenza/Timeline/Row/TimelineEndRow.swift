@@ -10,9 +10,11 @@ struct TimelineEndRowContent: View {
   /// Which posts the timeline is about (`TimelineRowModel.narrowedTo`).
   let narrowedTo: String?
   @Environment(\.timelineGapAction) private var action
+  @Environment(\.firstPosts) private var firstPosts
   @ScaledMetric(relativeTo: .body) private var height = TimelineLayoutPolicy.homeGapRowHeight
 
   var body: some View {
+    let share = end.isLoading ? LoadingShare(firstPosts?.answers) : nil
     Button {
       action.handler(id)
     } label: {
@@ -20,7 +22,7 @@ struct TimelineEndRowContent: View {
         HStack(spacing: 6) {
           switch end {
           case .loading, .loadingPartly, .people(_, loading: true):
-            LoadingPlanet(size: .small).accessibilityHidden(true)
+            LoadingPlanet(size: .small, share: share).accessibilityHidden(true)
           case .people(.namesNobody, _): Image(systemName: "person.2.slash")
           case .more, .quiet, .people(_, loading: false): Image(systemName: "arrow.down.circle")
           case .failed, .exhausted: Image(systemName: "arrow.clockwise")
@@ -43,6 +45,7 @@ struct TimelineEndRowContent: View {
     }
     .buttonStyle(.plain)
     .disabled(!end.isTappable)
+    .accessibilityValue(share)
     .accessibilityIdentifier("timeline.end")
   }
 }

@@ -50,7 +50,9 @@
         return (state.refusals[state.asked], state.isSilent)
       }
       // Long enough for the composer to say what it is doing.
+      LoadProgress.went(0.5)
       try? await Task.sleep(for: isSilent ? .seconds(3600) : .milliseconds(400))
+      LoadProgress.went(1)
       if Task.isCancelled { throw .network }
       if let refusal { throw refusal }
       let hash = SHA256.hash(data: upload.body).map { String(format: "%02x", $0) }.joined()

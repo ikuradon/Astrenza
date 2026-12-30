@@ -5,6 +5,7 @@ import SwiftUI
 /// stands in for it, with the planet over that once it takes a moment. The picture fades in only where the planet was
 /// seen, so one that is on the device just stands there. The box gives it its size.
 struct ComingPicture<Picture: View, StandIn: View>: View {
+  let url: String
   let isThere: Bool
   let isComing: Bool
   /// The stand-in has colours.
@@ -17,7 +18,7 @@ struct ComingPicture<Picture: View, StandIn: View>: View {
     ZStack {
       if isThere { picture() } else { standIn() }
       if isComing {
-        LoadingPlanet(size: .picture, isOnPicture: isOnPicture, wait: wait)
+        PicturePlanet(url: url, isOnPicture: isOnPicture, wait: wait)
           .allowsHitTesting(false)
           // The box says that a picture is here, and that it is loading.
           .accessibilityHidden(true)

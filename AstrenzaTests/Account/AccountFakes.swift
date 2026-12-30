@@ -108,13 +108,13 @@ actor FakeSync: AccountSync {
   func homeOpened() { calls.append("homeOpened") }
 
   /// As the sync's, of two relays: one answers at once with `answersPulls`, the other once the refresh is not held.
-  func pull() -> AsyncStream<Void> {
+  func pull() -> AsyncStream<RelayAnswers> {
     calls.append("refresh")
-    let (stream, answers) = AsyncStream.makeStream(of: Void.self)
-    if answersPulls { answers.yield() }
+    let (stream, answers) = AsyncStream.makeStream(of: RelayAnswers.self)
+    if answersPulls { answers.yield(Self.oneOfTwo) }
     Task {
       if holdRefreshes { await withCheckedContinuation { heldRefreshes.append($0) } }
-      answers.yield()
+      answers.yield(RelayAnswers(answered: Self.oneOfTwo.asked))
       answers.finish()
     }
     return stream
@@ -214,7 +214,7 @@ actor FakeSync: AccountSync {
     let relay = spec.asksAgain ? spec.relays?.first : nil
     if spec.search != nil { for found in searchFinds { continuation.yield(.found(found)) } }
     let posts = spec.kinds.contains(1)
-    if answersPulls { continuation.yield(.answered) }
+    if answersPulls { continuation.yield(.answered(Self.oneOfTwo)) }
     if holdQueries || (holdListQueries && !posts) || relay.map({ inbox[$0]?.isSlow ?? false }) ?? false {
       await withCheckedContinuation { heldQueries.append($0) }
     }

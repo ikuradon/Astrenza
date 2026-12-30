@@ -101,6 +101,14 @@ final class ViewerPicture: UIView {
       x: (bounds.midX - size.width / 2).rounded(), y: (bounds.midY - size.height / 2).rounded())
   }
 
+  /// UIKit calls this again whenever what it read has changed.
+  override func updateProperties() {
+    super.updateProperties()
+    let share = PictureArrivals.shared.share(of: media.url)
+    planet.part = share?.part
+    if !isMissing { empty.accessibilityValue = PictureArrivals.spoken(share) }
+  }
+
   /// Where the picture stands, or what shows of it until it is there. `nil`: nothing does.
   var shown: CGRect? {
     guard zoom.isHidden else { return zoom.pictureFrame }
@@ -120,7 +128,8 @@ final class ViewerPicture: UIView {
     self.isMissing = isMissing
     (still.isHidden, empty.isHidden, planet.isHidden, zoom.isHidden) = (isMissing, false, isMissing, true)
     empty.image = isMissing ? UIImage(systemName: "photo") : nil
-    empty.accessibilityValue = isMissing ? nil : String(localized: "Loading")
+    empty.accessibilityValue = isMissing ? nil : PictureArrivals.spoken(nil)
+    setNeedsUpdateProperties()
   }
 
   private func showThumbnail() {
