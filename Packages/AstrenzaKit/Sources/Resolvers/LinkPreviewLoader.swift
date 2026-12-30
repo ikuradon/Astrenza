@@ -8,7 +8,7 @@ import Sync
 /// What a link's page says of itself, for its card (decision 0002, "Resolvers"): from the account's preview server, or
 /// read here. Then it goes through the public loader (HTTPS, public hosts, a few redirects followed, each checked, no
 /// cookies), the first `maximumSize` bytes only, within `timeout`, HTML only, and nothing in it runs: `OpenGraph` reads
-/// the title and the image from the bytes.
+/// the title and the image from the bytes, once `PageText` made UTF-8 of them.
 public struct LinkPreviewLoader: Sendable {
   /// YouTube names its preview after some 830 KiB of scripts.
   public static let maximumSize = 1024 * 1024
@@ -75,7 +75,23 @@ public struct LinkPreviewLoader: Sendable {
     }
     guard let type = page.mediaType, type == "text/html" || type == "application/xhtml+xml" else { return .read(nil) }
     // A relative image is the answering page's, not a shortened link's.
-    return .read(OpenGraph.preview(html: Array(page.body), pageURL: page.url?.absoluteString ?? url))
+    let text = PageText.utf8(Array(page.body), charset: page.charset, decode: Self.text)
+    return .read(OpenGraph.preview(html: text, pageURL: page.url?.absoluteString ?? url))
+  }
+
+  /// `bytes` read with the system's table of `charset`. Lossy: a strict conversion returns nothing for a page that ends
+  /// within a character, as one cut at `maximumSize` can.
+  private static func text(in charset: String, of bytes: [UInt8]) -> String? {
+    let encoding = CFStringConvertIANACharSetNameToEncoding(charset as CFString)
+    guard encoding != kCFStringEncodingInvalidId else { return nil }
+    var text: NSString?
+    _ = NSString.stringEncoding(
+      for: Data(bytes),
+      encodingOptions: [
+        .suggestedEncodingsKey: [CFStringConvertEncodingToNSStringEncoding(encoding)],
+        .useOnlySuggestedEncodingsKey: true, .allowLossyKey: true, .lossySubstitutionKey: "\u{FFFD}",
+      ], convertedString: &text, usedLossyConversion: nil)
+    return text as String?
   }
 
   static func isTransient(_ error: HTTPSLoadError) -> Bool {

@@ -397,6 +397,9 @@ again when its card is on screen a day later or more, on mobile data only throug
 that shows keeps what it says; the next list has the new one. The size a list first learned of a picture counts for as
 long as the list is there, so no post grows twice.
 
+The card of a page in Shift_JIS, EUC-JP or ISO-2022-JP shows its words as they are written there, also when the page
+names no encoding or a wrong one, and a title that was kept garbled before that is asked for again once.
+
 Full screen shows up to 4,096 pixels on the longer side. That comes from the file on the device: nothing is downloaded a
 second time, and when the system deleted the file, the picture stays as the list shows it. A double tap fills the screen
 with the picture, and another one shows it whole again. Every page starts whole, in the middle of the screen, and does

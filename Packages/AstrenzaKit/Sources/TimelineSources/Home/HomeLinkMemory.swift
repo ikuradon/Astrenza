@@ -209,6 +209,8 @@ extension HomeLinkMemory {
     static let maximumPageLength = 8_192
 
     fileprivate var version = currentVersion
+    /// 1: pages in every encoding are read. A file written before took all for UTF-8 and has none.
+    fileprivate var pageReader: Int? = 1
     fileprivate var pages: [KeptPage]
     fileprivate var sizes: [KeptSize]
     /// A file written before there were any has none.
@@ -241,7 +243,8 @@ extension HomeLinkMemory {
     guard kept.version == Kept.currentVersion, pages.entries.isEmpty, pictures.entries.isEmpty,
       addresses.entries.isEmpty
     else { return }
-    for page in kept.pages {
+    // Without the garbled ones of a reader before, which are asked for again; one that is garbled now is so on its site.
+    for page in kept.pages where kept.pageReader != nil || !page.isGarbled {
       let size = page.width.flatMap { width in page.height.flatMap { PictureSize(width: width, height: $0) } }
       let preview = LinkPreview(
         title: page.title, description: page.description, image: page.image, imageSize: size,
@@ -271,6 +274,11 @@ private struct KeptPage: Codable {
   let height: Int?
   let blurhash: String?
   let readAt: Int64
+
+  /// It holds what was no UTF-8, or the escapes of ISO-2022-JP.
+  var isGarbled: Bool {
+    [title, description].contains { $0?.unicodeScalars.contains { $0 == "\u{FFFD}" || $0 == "\u{1B}" } ?? false }
+  }
 
   var length: Int { [url, title, description, image].reduce(0) { $0 + ($1?.utf8.count ?? 0) } }
 }

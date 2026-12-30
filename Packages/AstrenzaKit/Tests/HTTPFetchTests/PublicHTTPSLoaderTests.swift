@@ -23,7 +23,7 @@ struct PublicHTTPSLoaderTests {
     let resource = try await Self.loader().load(
       try Self.url("https://img.example.com/a.png"), accept: "image/*", maximumSize: 1024)
     #expect(resource.body == Data([0x89, 0x50, 0x4E, 0x47]))
-    #expect(resource.mediaType == "image/png")
+    #expect(resource.mediaType == "image/png" && resource.charset == "binary")
     let request = try #require(StubHTTPS.requests.first)
     #expect(request.value(forHTTPHeaderField: "Accept") == "image/*")
     #expect(request.value(forHTTPHeaderField: "User-Agent") == "Astrenza/0.1")

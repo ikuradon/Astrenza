@@ -1800,6 +1800,12 @@ each a declared height change of the row ("Content-sized rows").
   (decision 0010). Else, and where the server could not, the page is
   read through the public loader: HTTPS and a public host, redirects checked, `text/html` only, its first 1 MiB (YouTube names its preview after some
   830 KiB), 5 s.
+  `PageText` makes UTF-8 of it first. The encoding is told by a byte order mark, by bytes that are UTF-8, by the header,
+  by a tag of the head, and else by a guess among Shift_JIS, EUC-JP and ISO-2022-JP. A name counts only when at most a
+  tenth of what is not ASCII is wrong in it, and the Western one never before the guess: old servers say it of every
+  page. The choice is pure, the tables are Foundation's; EUC-JP and ISO-2022-JP are renumbered to Windows' Shift_JIS,
+  since Foundation's EUC-JP reads ① and ㈱ as other signs. The kept pages say which reader wrote them, and a garbled one
+  of the reader before is dropped once.
   `OpenGraph` scans the bytes of the head, with no JavaScript and no web view, for `og:title` (else `<title>`),
   `og:description` (else the `description` meta tag) and `og:image` (an absolute HTTPS URL, or one relative to the
   page) with the `og:image:width` and `og:image:height` the page states for that image; the title and the description

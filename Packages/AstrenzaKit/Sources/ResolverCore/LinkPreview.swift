@@ -57,7 +57,7 @@ public struct LinkPreview: Hashable, Sendable {
 /// no DOM, no rendering. It stops at `</head>` or `<body>`, skips comments, scripts and styles, and reads `<meta>`
 /// tags whose `property` or `name` is `og:title`, `og:description`, `description`, `og:image`, `og:image:secure_url`,
 /// `og:image:url`, `og:image:width` or `og:image:height`, and the `<title>` element. Values are decoded as UTF-8
-/// (invalid bytes replaced) with the common character references.
+/// (invalid bytes replaced; `PageText` makes it of a page in another encoding) with the common character references.
 public enum OpenGraph {
   /// The preview of a page at `pageURL` (to resolve a root-relative or scheme-relative image); `nil` when the page
   /// names no title, description or usable image.
