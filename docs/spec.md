@@ -2082,12 +2082,13 @@ there is something, and nothing else in the app speaks of it.
 - **Small surprises.** How often they come: never, seldom, as meant, often or always. What turns while something loads,
   what a pull draws, and what a heart and a repost play: by chance, or always one of them. Each stands there with its
   real drawing, which moves as in the app and is as large.
-- **What was found.** Every surprise as a little picture under the place where it comes, and "14 of 33". One that was not
+- **What was found.** Every surprise as a little picture under the place where it comes, and "14 of 36". One that was not
   seen yet is its shadow with "?" and a hint of about three words.
 - **blazing fast™.** The quickest start ever measured, the median of the last twenty and a bar for each of them.
   "Forget them" takes the numbers away after a question. Every number is a start that was measured ("The start").
 - **Another day.** "Play it now" and the planet that turns while something loads are as on New Year's Day, at a full moon
   or deep in the night, until the app is started anew.
+- **Chill.** Quiet scenes that fill the screen ("Chill mode" below).
 - **What is chosen here wins over chance, and "Reduce Motion" and Low Power Mode win over all of it.** The page says so.
 - **"As it was"** takes back every choice of the page at once. What was found and the measured starts stay. **"Hide
   again"** takes the row away and leads back; what was chosen stays, and the way to the page is the same as before.
@@ -2109,6 +2110,41 @@ there is something, and nothing else in the app speaks of it.
   count began with the version that brought the page, and it is this iPhone's own.
 - The median is always a start that was measured: with an even number of them the slower one of the two in the middle.
 - What Apple is told of the page is in [review-notes.md](review-notes.md).
+
+#### Chill mode
+
+For when the app is open and nobody wants to read: a quiet picture that goes on by itself, in the planet's pixels.
+
+- **Three scenes:** a rainy window with a town behind it, a fireplace with a cat, and the far side of the moon, where
+  somebody sits and watches the app's planet rise. Each has a small surprise of its own that comes now and then and counts
+  under "What was found".
+- **It fills the screen**, over everything, and has no buttons. A tap anywhere ends it, also one on a post or where
+  the status bar was, and VoiceOver has "End". A line says so for the first seconds, on a dark band of its own. It comes
+  and goes cell by cell. There is no sound.
+- **The screen stays on while it runs**, but not in Low Power Mode and not with less than a fifth of the battery left.
+  Then the phone locks itself as always. After ten minutes the picture grows dimmer and warmer.
+- **"Clock"** puts the time into the scene, large, as this phone writes it.
+- **"Posts drift by"** lets a post come now and then: who wrote it and up to two lines of it, on the dark band. The posts
+  are those the Home tab has in its list, so nothing is asked for. Never one that is muted, hidden or folded, that has a
+  content warning, that answers somebody, or that has no words beside its pictures and links. None of them counts as read,
+  and the list under it does not move.
+- **With "Reduce Motion" and in Low Power Mode** the scene is a picture: only the clock goes on, and a post stands until
+  the minute is over.
+- Nothing goes on while the app is not in front. Back in it, the scene goes on until a tap.
+
+**Chosen here:**
+
+- Both switches are off until somebody turns them on, are remembered for the whole app, and go with "As it was".
+- A post is picked by chance from the newest 200 rows of Home, or of whatever timeline its tab shows, and each comes once
+  before one comes again. A repost never does. It stands for eight seconds, and the next follows about six later.
+- A small planet stands for who wrote a post, always the same one. It has the scene's colours, not the person's own.
+- Surprises go by "How often": as meant the first one comes after about a minute, and each of the next one and a half to
+  three minutes after the last. A still picture has none.
+- With the phone on its side, and on an iPad, the whole picture is in the middle with black beside it. Otherwise the
+  screen is full and up to a fifth of the picture is cut off at its edges.
+- The status bar is hidden where it has room of its own beside the camera. Elsewhere it stays: taking it away would move
+  what lies under the scene. A tap on it is iOS' own then, and ends nothing.
+- With the battery under a fifth it does not matter whether the phone is being charged.
 
 ## Storage
 

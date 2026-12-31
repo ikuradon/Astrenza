@@ -104,6 +104,34 @@ question whether anything may move at all.
 - Another day is a date in the plan of a played start and a kind of planet. It is held in memory only, and the app's clock
   is not touched: nothing else in the app has another day.
 
+## Scenes that fill the screen
+
+Chill mode (docs/spec.md) has no layers. A `ChillScene` is a function of a frame number and of a throw with a seed: it
+draws 98 by 212 cells, each the number of one of the scene's sixteen colours. `ChillStage` lets the surprise come and
+makes a picture with a pixel for a cell, `ChillPainter` does that in an actor off the main thread, and SwiftUI shows it
+across the screen without smoothing. `ChillRun` asks for ten a second. One more scene is one more entry in
+`ChillKind.all`.
+
+- **Why no layers here.** What this decision puts into layers is one picture that moves, or a short round of them. Flames,
+  mist and what a drop shows of the town behind it are another picture each time, and what a cell becomes hangs on what
+  was under it. As prepared pictures a minute without a repeat would be 600 of them, 50 MB. And nothing is won: layers go
+  on while the app is busy, and here it does nothing else.
+- **What it costs.** In an optimized build on a simulator (2027-01-01), a minute of each with the clock and the posts
+  took 3.4% of one core for the rain, 3.5% for the fire and 4.3% for the moon, and the page under them alone 0.4%. The
+  memory grew by 5 to 6 MB and stayed there. A picture takes 0.13 to 0.28 ms to draw, so nearly all of it is SwiftUI
+  that lays out and hands over ten times a second. A debug build takes 13 to 19%. No phone was measured. All three stay
+  as they are.
+- **A loop of its own**, in a task that SwiftUI ends when the app leaves the front or the scene goes: each picture is due
+  0.1 s after the one before, with 20 ms for the system to put wake-ups together, and none is made up for after a wait. A
+  still picture sleeps until the minute is over. A `TimelineView` would draw on the main thread and keep its own time.
+- **The screen** is kept on by `ScreenAwake`, which looks at the battery and Low Power Mode with each picture and is told
+  to let go where the loop ends, however it ends, and by whoever drops it. When the whole app goes, iOS takes it back.
+- **It lies over the page** in a full-screen cover with a clear background, as a played start does. So nothing under it
+  appears or disappears, it can come and go cell by cell, and Home hears nothing of it (TL-1). `CoveredLists` keeps a tap
+  on the status bar from the lists below.
+- **The posts** are read from the rows of the Home tab when one is due (`ChillPosts`). Nothing observes the list, nothing
+  is written, and what may not come is left out in one place (`ChillPost`).
+
 ## The planet of a link card
 
 It lies over the plain card (`ComingPage`), in the room that is kept there for the button of mobile data, so no row

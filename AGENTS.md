@@ -105,6 +105,9 @@ The app (`Astrenza/`) links every library above except the test and debug ones:
 - `FarSide/`: "The far side of the moon", the page behind the planet of "About Astrenza": how the app starts and which
   surprises come (`FarSide`, asked wherever chance picks one), and which this phone has shown (`AppSurprise`). A new
   start, pull, planet or moment gets its name and hint there.
+- `Chill/`: chill mode, the scenes that fill the screen from that page (decision 0011): `ChillKind.all` names them, each a
+  function of a frame number over 98 by 212 cells (`Scenes/`). `ChillStage` adds the surprise, `ChillPainter` makes the
+  pictures off the main actor, `ChillRun` asks for them and says what lies over them, `ScreenAwake` keeps the screen on.
 - `Loading/`: what shows that something is on its way (decision 0011): the turning planet and those that turn in its
   place now and then (`Planets/`), and the pull of every list (`ListPull`) with its drawings (`PullDrawing`). `Moments/`:
   the small surprises that are no waiting, at the buttons under a post and in the quiet places.
