@@ -9,6 +9,10 @@ import ResolverCore
 @MainActor @Observable
 public class PostRowsSource {
   var materializer = HomeMaterializer(authors: nil, rowCap: .max)
+  /// Whether the posts show what their content warning covers: asked now, and whenever the list starts over.
+  @ObservationIgnored public var opensWarnings: @MainActor () -> Bool = { false } {
+    didSet { materializer.opensWarnings = opensWarnings() }
+  }
   /// The rules the next read is judged by.
   @ObservationIgnored public private(set) var mutes: MuteRules
   @ObservationIgnored private let links: HomeLinkMemory?
@@ -38,6 +42,7 @@ public class PostRowsSource {
   func startOver() {
     var fresh = HomeMaterializer(authors: nil, rowCap: .max)
     _ = fresh.mute(mutes.people)
+    fresh.opensWarnings = opensWarnings()
     prepare(&fresh)
     if let links { _ = fresh.apply(links.known) }
     materializer = fresh
@@ -87,9 +92,23 @@ public class PostRowsSource {
     case .load(let job): resolverFeed?.send(.tapped(job))
     case .revealPost(let id): revealed(materializer.revealPost(of: id))
     case .revealQuote(let id): revealed(materializer.revealQuote(of: id))
+    case .hide(let note, let row): hide(note, in: row)
     case .expandBio, .showTab, .showPins, .showPeople, .conversation: break
     }
   }
+
+  /// The user hid a post in this row: it is one line now, or it leaves the list.
+  private func hide(_ note: EventID, in row: EventID) {
+    let hidden = materializer.hid(note, in: row)
+    for id in hidden.leaving {
+      materializer.removalApplied(id)
+      leaves(id)
+    }
+    windowChanged()
+  }
+
+  /// The row of `id` goes for good.
+  func leaves(_ id: EventID) {}
 
   /// What a content warning covered shows now: its pictures may be needed.
   private func revealed(_ rows: [EventID]) {

@@ -32,8 +32,14 @@ final class AccountWriter {
   var discarding: EventID?
   /// The post a swipe asks about: whether to repost it.
   var reposting: EventID?
+  /// The person the user is asked about: whether to follow them no longer.
+  var unfollowing: ListedPerson?
   /// The person whose follow is being changed: their relays are asked for the newest list first, which takes a moment.
   private(set) var changingFollow: PublicKey?
+  /// The post being pinned or unpinned, for the same reason, and the last list of pinned posts written here, which a
+  /// profile shows at once.
+  @ObservationIgnored var changingPin: EventID?
+  @ObservationIgnored var writtenPins: EventID?
   /// The editor of the account's profile is open.
   var isEditingProfile = false
   /// What the zap sheet is open for.
@@ -45,6 +51,8 @@ final class AccountWriter {
   var choosingEmoji: EmojiRequest? { didSet { if choosingEmoji != nil { isReactionSheetOpen = true } } }
   /// Until it has closed.
   @ObservationIgnored private var isReactionSheetOpen = false
+  /// Opens a list of a post; nil where nothing shows one (`AccountTabsModel`).
+  @ObservationIgnored var openList: (@MainActor (PostList, EventID) -> Void)?
   /// The text the system's translation is open for.
   var translating: String?
   /// What the share sheet is open for.
@@ -87,7 +95,7 @@ final class AccountWriter {
   @ObservationIgnored var hasSavedDrafts = false
   /// The time of the last event written.
   @ObservationIgnored private var lastWritten: Int64 = 0
-  /// The device's other accounts, for a tap from one of them; nil for such an account itself.
+  /// The device's other accounts, for a tap from one of them and for a composer that posts from one.
   @ObservationIgnored weak var others: (any OtherAccounts)?
   /// The posts of the account shown that this one was made to answer (`GuestAccount`).
   @ObservationIgnored var lent: [EventID: LentPost] = [:]

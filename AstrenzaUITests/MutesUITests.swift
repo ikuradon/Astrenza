@@ -17,11 +17,11 @@ final class MutesUITests: XCTestCase {
     let mute = app.buttons["Mute @Example Author 5"]
     XCTAssertTrue(mute.waitForExistence(timeout: 5))
     mute.tap()
-    let question = app.alerts["Mute @Example Author 5?"]
-    XCTAssertTrue(question.waitForExistence(timeout: 5))
-    attach(app, "mute-question")
-    question.buttons["For 1 week"].tap()
-    XCTAssertTrue(question.waitForNonExistence(timeout: 5))
+    let week = app.buttons["For 1 week"]
+    XCTAssertTrue(week.waitForExistence(timeout: 5))
+    attach(app, "mute-times")
+    week.tap()
+    XCTAssertTrue(week.waitForNonExistence(timeout: 5))
     // It dims where it is, and a pull takes it away.
     XCTAssertTrue(post.exists)
     let list = app.descendants(matching: .any)["timeline.list"].firstMatch
@@ -31,7 +31,13 @@ final class MutesUITests: XCTestCase {
     XCTAssertTrue(post.waitForNonExistence(timeout: 10))
 
     app.openSettings("mutes")
-    XCTAssertTrue(item(app, "Example Author 5").waitForExistence(timeout: 5))
+    let person = item(app, "Example Author 5")
+    XCTAssertTrue(person.waitForExistence(timeout: 5))
+    app.buttons.matching(identifier: "mutes.pause").firstMatch.tap()
+    let paused = expectation(for: NSPredicate(format: "label CONTAINS 'paused'"), evaluatedWith: person)
+    XCTAssertEqual(XCTWaiter.wait(for: [paused], timeout: 5), .completed, person.label)
+    attach(app, "mutes-paused")
+    app.buttons.matching(identifier: "mutes.pause").firstMatch.tap()
 
     let entry = app.textFields["mutes.entry"]
     entry.tap()

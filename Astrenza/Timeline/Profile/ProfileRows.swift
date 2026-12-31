@@ -40,7 +40,7 @@ struct ProfileHeaderRowContent: View {
         }
         bio
         moreLine
-        tabBar
+        ProfileTabBar(shown: row.tab, height: tabsHeight)
       }
       .padding(.horizontal, ProfileTopPlaces.margin)
     }
@@ -174,31 +174,6 @@ struct ProfileHeaderRowContent: View {
         .accessibilityIdentifier("profile.following")
       }
     }
-  }
-
-  private var tabBar: some View {
-    HStack(spacing: 0) {
-      ForEach(ProfileListTab.allCases, id: \.self) { tab in
-        Button {
-          actions.perform(.showTab(tab))
-        } label: {
-          Text(tab.title)
-            .font(.subheadline.weight(tab == row.tab ? .semibold : .regular))
-            .foregroundStyle(tab == row.tab ? .primary : .secondary)
-            .lineLimit(1)
-            .minimumScaleFactor(0.7)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .overlay(alignment: .bottom) {
-              Rectangle().fill(tab == row.tab ? Color.accentColor : .clear).frame(height: 2)
-            }
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityIdentifier("profile.tab.\(tab.rawValue)")
-        .accessibilityAddTraits(tab == row.tab ? .isSelected : [])
-      }
-    }
-    .frame(height: tabsHeight)
   }
 }
 

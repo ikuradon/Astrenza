@@ -83,6 +83,7 @@ extension HomeTimelineSource {
     case .load(let job): resolverFeed?.send(.tapped(job))
     case .revealPost(let id): resolved(materializer.revealPost(of: id))
     case .revealQuote(let id): resolved(materializer.revealQuote(of: id))
+    case .hide(let note, let row): hide(note, in: row)
     case .expandBio, .showTab, .showPins, .showPeople: performProfile(action)
     case .conversation: break
     }
@@ -202,6 +203,17 @@ extension HomeTimelineSource {
       work.resolved.remove(id)
       if !held { changes.hold(.growth(of: id), time: now) }
     }
+  }
+
+  func beginTick() {
+    followWarnings()
+    changes.beginTick()
+  }
+
+  /// Posts that come from now on show what their content warning covers, or its cover: the choice may have changed.
+  func followWarnings() {
+    let opens = host.opensWarnings()
+    if materializer.opensWarnings != opens { materializer.opensWarnings = opens }
   }
 
   /// HTTPS and a public host as written: what the public loader may ask for (`PublicURL.loadable`).

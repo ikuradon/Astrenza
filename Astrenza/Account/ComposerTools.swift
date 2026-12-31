@@ -27,7 +27,7 @@ struct ComposerToolBar: View {
   var body: some View {
     let question = ComposerSuggestions.Question(focus.wrappedValue == .warning ? nil : model.word)
     Group {
-      if let found = model.suggestions.found(for: question) {
+      if let found = model.author.suggestions.found(for: question) {
         ComposerSuggestionStrip(model: model, found: found, write: write)
       } else {
         tools
@@ -37,7 +37,7 @@ struct ComposerToolBar: View {
     .frame(height: Self.height)
     .overlay(alignment: .top) { Divider() }
     .disabled(!model.isOpen || model.isPosting)
-    .task(id: question) { await model.suggestions.look(for: question) }
+    .task(id: question) { await model.author.suggestions.look(for: question) }
     .onChange(of: focus.wrappedValue) { _, field in
       if field == .text { waiting?() }
       waiting = nil
@@ -65,8 +65,12 @@ struct ComposerToolBar: View {
         .accessibilityIdentifier("composer.mention")
       tool("Hashtag", symbol: "number") { write { model.begin(.hashtag) } }
         .accessibilityIdentifier("composer.hashtag")
-      Spacer(minLength: 4)
-      ComposerLength(length: model.length)
+      Spacer(minLength: 4).layoutPriority(-1)
+      ComposerLength(length: model.length).fixedSize()
+      // At the count, away from the avatar and its menu: a thumb would hit the wrong one of the two there.
+      tool("Add a post", symbol: "plus.circle") { model.addPost() }
+        .disabled(!model.canAddPost)
+        .accessibilityIdentifier("composer.addPost")
       ComposerMenu(
         model: model, canAddPictures: canAddPictures, pick: pick, paste: paste, openDraft: openDraft)
     }
@@ -120,7 +124,7 @@ struct ComposerToolBar: View {
   }
 }
 
-/// How a tool stands in the row.
+/// How a tool stands in the row. Beside a long count on a narrow phone they stand closer together.
 struct ComposerToolLabel: View {
   let title: LocalizedStringKey
   let symbol: String
@@ -129,7 +133,7 @@ struct ComposerToolLabel: View {
     Label(title, systemImage: symbol)
       .labelStyle(.iconOnly)
       .font(.title3)
-      .frame(minWidth: 44, minHeight: 44)
+      .frame(minWidth: 34, maxWidth: 44, minHeight: 44)
       .contentShape(.rect)
   }
 }

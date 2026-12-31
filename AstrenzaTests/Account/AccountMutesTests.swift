@@ -120,11 +120,35 @@ struct AccountMutesTests {
     let first = try await launched(at: 1_000)
     #expect(try first.mute(.word, "spoiler", for: .forGood))
     #expect(try first.mute(.person, Self.alice.publicKey.hex, for: .day))
+    #expect(first.hide(post("hidden").id))
     let second = try await launched(at: 2_000)
-    #expect(second.items == first.items && second.items.count == 2)
+    #expect(second.items == first.items && second.items.count == 3)
     #expect(second.isMuted(Self.alice.publicKey))
     let dayLater = try await launched(at: 1_000 + 86_400)
-    #expect(dayLater.items == [MuteItem(kind: .word, value: "spoiler")])
+    #expect(Set(dayLater.items.map(\.kind)) == [.word, .post])
+  }
+
+  /// Hidden from the menu of a repost: the row it was tapped on goes, and the post stays hidden at the next launch.
+  @Test func aHiddenPostStaysHiddenAfterARelaunch() async throws {
+    let theirs = try #require(HomePost(event: post("theirs")))
+    let repost = TestSigner(label: "mutes-bob").sign(
+      createdAt: 200, kind: 6, tags: [["e", theirs.id.hex]], content: ""
+    ).id
+    let (session, _) = try await session()
+    await session.mutes.load()
+    var asked: [TimelineRowAction] = []
+    func menu() -> PostMenu {
+      PostMenu(post: theirs, row: repost, writer: session.writer, open: nil) { asked.append($0) }
+    }
+    try #require(menu().more.first?.first).perform()
+    #expect(asked == [.hide(theirs.id, row: repost)])
+    let (later, _) = try await self.session()
+    await later.mutes.load()
+    #expect(later.mutes.hiddenPosts == [theirs.id] && later.mutes.rules.posts == [theirs.id])
+    let again = try #require(PostMenu(post: theirs, writer: later.writer, open: nil).more.first?.first)
+    #expect(again.title == "Show again")
+    again.perform()
+    #expect(later.mutes.items.isEmpty)
   }
 
   @Test func theMenuMutesOthersOnly() async throws {
@@ -139,7 +163,37 @@ struct AccountMutesTests {
     #expect(try titles(own).allSatisfy { !$0.contains("ute @") })
     #expect(try titles(post("theirs")).last?.hasPrefix("Mute @") == true)
     #expect(try session.mutes.mute(.person, Self.alice.publicKey.hex, for: .week))
-    #expect(try titles(post("theirs")).last?.hasPrefix("Unmute @") == true)
+    #expect(try titles(post("theirs")).suffix(2).first?.hasPrefix("Unmute @") == true)
+  }
+
+  /// The published list is other apps' alone: a mute made here, its pause and its end, and a pause of one of the list
+  /// write nothing for a relay, and the list is read as it was.
+  @Test func aPauseAndAnEndLeaveThePublishedListAlone() async throws {
+    let person = Self.alice.publicKey
+    try backend.keys.save(Self.me.accountKey, for: Self.me.publicKey)
+    let list = try muteList(at: 50, tags: [["p", person.hex]], privately: #"[["word","secret"]]"#)
+    let store = FixtureEventStore([list])
+    backend.timelineStore = store
+    let (session, sync) = try await session()
+    await session.mutes.load()
+    func menu() throws -> [PostMenuItem] {
+      let post = try #require(HomePost(event: post("theirs")))
+      return PostMenu(post: post, writer: session.writer, open: nil).more.last ?? []
+    }
+    let pause = try #require(try menu().last)
+    #expect(pause.title == "Pause the mute")
+    pause.perform()
+    #expect(!session.mutes.isMuted(person) && session.mutes.isPaused(MuteItem(kind: .person, value: person.hex)))
+    let secret = MuteItem(kind: .word, value: "secret")
+    session.mutes.pause(secret)
+    #expect(session.mutes.rules.muted(among: [post("a secret")]).isEmpty)
+    let again = try #require(try menu().last)
+    #expect(again.title.hasSuffix(" again"))
+    again.perform()
+    session.mutes.resume(secret)
+    #expect(session.mutes.isMuted(person) && session.mutes.items.isEmpty)
+    #expect(await sync.published.isEmpty)
+    #expect(try store.events(matching: Filter(authors: [Self.me.publicKey], kinds: [10_000])) == [list])
   }
 
   @Test func aPersonTheListMutesIsNotUnmutedHere() async throws {
@@ -149,9 +203,9 @@ struct AccountMutesTests {
     let mutes = session.mutes
     await mutes.load()
     #expect(try mutes.mute(.person, person.hex, for: .week))
-    mutes.tapped(person, name: "alice")
+    mutes.unmute(person, name: "alice")
     #expect(mutes.items.isEmpty && mutes.isMuted(person))
-    #expect(mutes.question?.isListed == true)
+    #expect(mutes.notice?.person == person)
   }
 
   @Test func aMuteThatCannotBeSavedIsToldAndNotKept() async throws {

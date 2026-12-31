@@ -87,7 +87,7 @@ extension HomeMaterializer {
   /// cap closes it), or no row: in the span, below an unloaded tail or below the append floor it is left to the read of
   /// that part, and parked while one runs. A muted one gets none either where they are left out (`taken`).
   mutating func accept(_ event: Event, bounds: Bounds, batch: [EventID: Event], _ update: inout HomeUpdate) {
-    guard posts[event.id] == nil, !removed.contains(event.id), includesReplies || !Self.isReply(event),
+    guard posts[event.id] == nil, !removed.contains(event.id), isListed(event),
       let post = HomePost(event: event, showsActivity: activityAccount != nil)
     else { return }
     if deletions[event.id]?.contains(event.pubkey) == true {
@@ -135,7 +135,7 @@ extension HomeMaterializer {
   /// Takes `post` as accepted, with its author's known profile, the resolver results known for it and its cards.
   mutating func admit(_ post: HomePost, batch: [EventID: Event]) -> EventID {
     let key = post.order
-    let post = withCard(withKnownResults(withKnownProfiles(post)), row: post.id, batch: batch)
+    let post = withCard(withKnownResults(withKnownProfiles(opened(post))), row: post.id, batch: batch)
     posts[post.id] = post
     order.insert(key, at: insertionIndex(key))
     if newestAccepted.map({ key < $0 }) ?? true { newestAccepted = key }
@@ -294,7 +294,7 @@ extension HomeMaterializer {
   /// A post a read loaded: accepted wherever it lands, unless it is shown already, removed, a reply or a muted post the
   /// list leaves out, or deleted by its author.
   private mutating func load(_ event: Event, batch: [EventID: Event], _ update: inout HomeUpdate) {
-    guard posts[event.id] == nil, !removed.contains(event.id), includesReplies || !Self.isReply(event),
+    guard posts[event.id] == nil, !removed.contains(event.id), isListed(event),
       let post = HomePost(event: event, showsActivity: activityAccount != nil)
     else { return }
     guard deletions[event.id]?.contains(event.pubkey) != true else {

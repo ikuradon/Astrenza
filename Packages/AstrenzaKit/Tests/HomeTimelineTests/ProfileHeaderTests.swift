@@ -142,4 +142,30 @@ struct ProfileHeaderTests {
     let allRows = all.start(events, cut: false)
     #expect(allRows.count == 4)
   }
+
+  /// "Media" and "Reposts" are lists of the author's own posts as well: of a picture somebody else posted there is a
+  /// repost, and no post with a picture.
+  @Test func theMediaAndTheRepostsListsShowThatOnly() {
+    let theirs = bob.sign(createdAt: 50, kind: 1, content: "https://pictures.example.com/theirs.jpg")
+    let words = alice.sign(createdAt: 100, kind: 1, content: "words, and https://example.com/page")
+    let picture = alice.sign(createdAt: 200, kind: 1, content: "https://pictures.example.com/one.jpg")
+    let answer = alice.sign(
+      createdAt: 210, kind: 1, tags: [["e", words.id.hex, "", "reply"]],
+      content: "https://pictures.example.com/two.mp4")
+    let repost = alice.sign(createdAt: 300, kind: 6, tags: [["e", theirs.id.hex]], content: "")
+    let events = [words, picture, answer, repost]
+    func rows(_ sort: HomeCondition.Sort) -> [HomeRow] {
+      var list = HomeMaterializer(authors: [alice.publicKey])
+      list.only = HomeCondition(sort)
+      return list.start(events, context: [theirs], cut: false)
+    }
+    #expect(rows(.media) == [.post(answer.id), .post(picture.id)])
+    #expect(rows(.reposts) == [.post(repost.id)])
+    // What comes later is judged as well.
+    var list = HomeMaterializer(authors: [alice.publicKey])
+    list.only = HomeCondition(.media)
+    #expect(list.start([words], cut: false).isEmpty)
+    let update = list.ingest([picture, repost])
+    #expect(update.top + update.late + update.appended == [picture.id])
+  }
 }

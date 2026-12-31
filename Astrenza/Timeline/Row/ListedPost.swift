@@ -1,9 +1,11 @@
 import HomeTimeline
+import Resolvers
 import SwiftUI
 import TimelineSources
 
 /// A post in a list SwiftUI draws (the search, a profile's other pinned posts): its row, and the menu of a long press,
-/// which a timeline's container has of its own, as it has those of a long press on a button.
+/// which a timeline's container has of its own. The post has one menu, wherever the finger rests: a `List` takes one
+/// `.contextMenu` for a whole row, also when it stands on a button in it.
 struct ListedPost: View {
   let post: HomePost
   let source: PostRowsSource
@@ -16,7 +18,7 @@ struct ListedPost: View {
     VStack(spacing: 0) {
       HomePostRowContent(post: post)
         .listedPostPadding(of: post, look)
-        .contextMenu { PostMenuButtons(post: post, writer: writer, open: actions.openNote) }
+        .contextMenu { PostMenuButtons(post: post, writer: writer, actions: actions) }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier(identifier)
       Divider()
@@ -26,12 +28,6 @@ struct ListedPost: View {
   }
 }
 
-extension EnvironmentValues {
-  /// The list is drawn by SwiftUI, so a button under a post brings the menu of its long press itself (`pressMenu`). A
-  /// timeline's container finds the button under the finger instead: a gesture in its rows could hold its pan back.
-  @Entry var showsPressMenus = false
-}
-
 extension View {
   /// The room around a post in a list SwiftUI draws: that of a timeline's row.
   func listedPostPadding(of post: HomePost, _ look: RowLook) -> some View {
@@ -39,11 +35,6 @@ extension View {
       .padding(.top, look.margin)
       .padding(.bottom, post.mute.isOneLine ? look.margin : TimelineLayoutPolicy.postBottomPadding)
       .frame(maxWidth: .infinity, alignment: .leading)
-  }
-
-  /// The menu of a long press on this button, in a list SwiftUI draws.
-  func pressMenu(_ menu: PostMenu?, at place: PostBarPlace) -> some View {
-    modifier(PressMenu(menu: menu, place: place))
   }
 
   /// What the taps in the posts of `source` reach.
@@ -58,21 +49,11 @@ private struct ListedPostActions: ViewModifier {
   @Environment(\.timelineOpenHashtag) private var openHashtag
 
   func body(content: Content) -> some View {
-    content.environment(\.showsPressMenus, true).environment(
+    content.environment(
       \.timelineRowActions,
       TimelineRowActions(
         perform: { [source] in source.perform($0) }, openAuthor: { [openAuthor] in openAuthor.handler($0) },
         openMedia: { [openMedia] in openMedia.handler($0) }, openNote: { [openNote] in openNote.handler($0) },
         openHashtag: { [openHashtag] in openHashtag.handler($0) }))
-  }
-}
-
-private struct PressMenu: ViewModifier {
-  let menu: PostMenu?
-  let place: PostBarPlace
-  @Environment(\.showsPressMenus) private var isShown
-
-  func body(content: Content) -> some View {
-    if isShown { content.contextMenu { PostMenuButtons(menu, at: place) } } else { content }
   }
 }

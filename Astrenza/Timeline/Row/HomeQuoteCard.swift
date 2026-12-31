@@ -137,6 +137,7 @@ private struct HomeQuoteNote: View {
   @Environment(\.timelineRowActions) private var actions
 
   var body: some View {
+    if let warning = post.contentWarning { OpenWarningLine(warning: warning).padding(.top, spacing) }
     if !post.runs.isEmpty {
       HomePostText(
         post: post, length: .cut(lines: TimelineLayoutPolicy.quoteLineLimit), style: .subheadline, font: .subheadline

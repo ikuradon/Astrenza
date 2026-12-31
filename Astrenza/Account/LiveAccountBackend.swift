@@ -34,11 +34,12 @@ final class LiveAccountBackend: AccountBackend {
   private var lookedUp: Set<PublicKey> = []
   private let environment: (GRDBStore) -> SyncEnvironment
   private let paths: any NetworkPathSource
-  let lifecycle: any ApplicationLifecycleSource = SystemApplicationLifecycleSource()
+  /// Everything of the app that keeps a connection follows this one, so it all closes and comes back together.
+  let lifecycle: any ApplicationLifecycleSource
   let keys: any AccountKeyStore
   private let vaults: any VaultStore
   let connections: any SignerConnectionStore
-  let signerEnvironment = SignerEnvironment.live(meter: .app, ledger: .app, pages: .app)
+  let signerEnvironment: SignerEnvironment
   let zaps: ZapParts
   let mediaServers: MediaServerParts
   let draftKeepers = DraftKeepers()
@@ -55,7 +56,8 @@ final class LiveAccountBackend: AccountBackend {
     environment: @escaping (GRDBStore) -> SyncEnvironment = {
       .live(store: $0, meter: .app, ledger: .app, pages: .app)
     },
-    paths: any NetworkPathSource = SystemNetworkPathSource()
+    paths: any NetworkPathSource = SystemNetworkPathSource(),
+    lifecycle: any ApplicationLifecycleSource = LingeringLifecycle.system()
   ) {
     self.defaults = defaults
     self.directory = directory
@@ -63,6 +65,8 @@ final class LiveAccountBackend: AccountBackend {
     self.keys = keys
     self.vaults = vaults
     self.connections = connections
+    self.lifecycle = lifecycle
+    signerEnvironment = .live(lifecycle: lifecycle, meter: .app, ledger: .app, pages: .app)
     zaps = .live(connections: wallets, environment: signerEnvironment)
     self.mediaServers = mediaServers
     self.environment = environment

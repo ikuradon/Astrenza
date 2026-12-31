@@ -16,8 +16,15 @@ once: when the delegate returns none, nothing cancels the chip's button, and the
 
 A long press that begins on one of the buttons under a post opens that button's menu instead, and lifts the button
 alone. The collection view asks the same method for it: a view without touches of its own behind the buttons (`PostBarAnchor`)
-says which place is under the finger, and what is lifted is a snapshot of it, as it is for a chip. In the lists SwiftUI
-draws each button has a `.contextMenu` of its own.
+says which place is under the finger, and what is lifted is a snapshot of it, as it is for a chip.
+
+One on somebody's picture or on a link's card works the same way: a view behind it (`PressAnchor`) says what it is. For a
+person and over the heart and the repost button the menu's `previewProvider` draws a card from the store. It asks no
+relay: a finger that rests is no question. The read begins with the press, since a preview keeps the size it opened with.
+
+The lists SwiftUI draws have neither: a `List` keeps one `.contextMenu` for a whole row, whichever view in it that stands
+on (iOS 27.3). With one on the picture and one on the post, either could open for the other. So the post's stands alone,
+and what only the menus on the buttons have elsewhere, the entries for the account's other accounts, is a submenu of it.
 
 The "…" button is a plain SwiftUI button. Its tap makes the `UIMenu` and opens it with a `UIButton` that the view behind
 the buttons makes at that moment, puts at the last place and fires (`performPrimaryAction()`). That button takes no touch.

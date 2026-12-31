@@ -22,10 +22,11 @@ final class PostReactionsUITests: XCTestCase {
   /// Opens the fixture note people reacted to, from the quote of it in Home, down to its chips.
   @MainActor
   private func open(
-    _ fixture: String = "account-writer-reactions", size: String? = nil, appearance: XCUIDevice.Appearance = .light
+    _ fixture: String = "account-writer-reactions", size: String? = nil, appearance: XCUIDevice.Appearance = .light,
+    language: XCUIApplication = .inEnglish()
   ) -> XCUIApplication {
     XCUIDevice.shared.appearance = appearance
-    let app = XCUIApplication.inEnglish()
+    let app = language
     app.launchArguments += ["-AstrenzaAccountFixture", fixture]
     if let size { app.launchArguments += ["-UIPreferredContentSizeCategoryName", size] }
     app.launch()
@@ -108,6 +109,20 @@ final class PostReactionsUITests: XCTestCase {
     attach(app, "reactions-search")
     rocket.tap()
     XCTAssertTrue(chip(app, "1 person reacted with 🚀").waitForExistence(timeout: 5))
+  }
+
+  /// As it is typed, before it is converted.
+  @MainActor
+  func testAnEmojiIsFoundByItsJapaneseName() {
+    let app = open(appearance: .dark, language: .inJapanese())
+    app.buttons["reaction.add"].tap()
+    let field = app.searchFields.firstMatch
+    XCTAssertTrue(field.waitForExistence(timeout: 5))
+    field.tap()
+    field.typeText("ねこ")
+    XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label == '🐱'")).firstMatch.waitForExistence(timeout: 5))
+    sleep(2)
+    attach(app, "reactions-search-japanese")
   }
 
   /// A long press names the first and reacts with nothing; the list has all, and a tap on one opens the profile.

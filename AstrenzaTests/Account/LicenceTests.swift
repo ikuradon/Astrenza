@@ -6,7 +6,7 @@ import Testing
 @MainActor
 struct LicenceTests {
   @Test func everyLicenceHasItsTexts() {
-    for licence in Licence.packages + Licence.ported {
+    for licence in Licence.packages + Licence.ported + Licence.names {
       #expect(licence.texts.count == licence.files.count, "\(licence.name)")
       #expect(licence.texts.allSatisfy { $0.localizedCaseInsensitiveContains("copyright") }, "\(licence.name)")
     }

@@ -205,6 +205,17 @@ extension HomeMaterializer {
     return (judgedRows(of: changed, and: gone.others), gone.emptied)
   }
 
+  /// The user hid the post `note` in the row `id`, which shows it at once, without a pull: the row is one line from now
+  /// on, or it leaves a list without muted posts. The other rows wait for the verdict (`judged`) and the next pull.
+  public mutating func hid(_ note: EventID, in id: EventID) -> (changed: [EventID], leaving: [EventID]) {
+    mutedNotes.insert(note)
+    guard !leaves(id) else { return ([], [id]) }
+    guard !isRemoved(id), var post = posts[id], isMuted(post) else { return ([], []) }
+    post.mute = .collapsed
+    posts[id] = withMutedCards(post, drawn: nil)
+    return ([id], [])
+  }
+
   /// How `post` shows under new verdicts, at the height of the row it has.
   private mutating func judgedMute(of post: HomePost, hasRow: Bool) -> HomeMute {
     switch (isMuted(post), post.mute) {

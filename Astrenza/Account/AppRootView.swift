@@ -136,6 +136,9 @@ struct AccountTabs: View {
     .environment(\.timelineOpenMedia, TimelineOpenMedia { [viewer] in viewer.open($0) })
     .overlay { MediaViewerOverlay(presenter: viewer) }
     .onChange(of: tabs.openedAlerts) { viewer.close() }
+    .presentsReactions(of: tabs.people.model?.source, closed: tabs.people.closed)
+    // For that sheet: a screen of a tab has its own.
+    .environment(\.timelineOpenAuthor, TimelineOpenAuthor { [tabs] in tabs.open($0, on: tabs.selection) })
     .environment(\.showSettings, ShowSettings { [tabs] in tabs.showSettings($0) })
     .environment(\.alerts, app.alerts)
     .presentsWriting(of: tabs.session.writer, isCovered: tabs.isShowingSettings) { tabs.showSettings($0) }
@@ -234,15 +237,16 @@ extension View {
       .signerBanner(tab == .search ? tabs.session.writer.remote : nil)
       .navigationDestination(for: PushedRoute.self) { route in
         Group {
-          switch tabs.screen(for: route) {
+          let screen = tabs.screen(for: route)
+          switch screen {
           case .profile(let model): ProfileView(model: model, timelines: tabs.timelines)
           case .post(let model): PostDetailView(model: model)
-          case .conversation(let model): ConversationView(model: model)
-          case .messageRequests(let model): MessageRequestsView(model: model)
-          case .messageRelays(let model): OwnRelaysView(model: model)
+          case .conversation, .messageRequests, .messageRelays: messageScreen(screen)
           case .hashtag(let model, let hashtag):
             HashtagView(model: model, hashtag: hashtag, timelines: tabs.timelines)
           case .pins(let model): PinnedPostsView(model: model)
+          case .quotes(let model): PostQuotesView(model: model)
+          case .narrowed(let narrowed): NarrowedTimelineView(tabs: tabs, narrowed: narrowed)
           case .diagnostics: DiagnosticsView(session: tabs.session, timeline: tabs.home) { tabs.open($0) }
           case .unrouted(let group):
             UnroutedPeopleView(group: group, people: tabs.messages.people) { tabs.open($0, on: tab) }
@@ -252,6 +256,15 @@ extension View {
         .opensScreens(tabs, on: tab)
         .signerBanner(route.hasSignerBanner ? nil : tabs.session.writer.remote)
       }
+  }
+
+  @ViewBuilder private func messageScreen(_ screen: PushedScreen?) -> some View {
+    switch screen {
+    case .conversation(let model): ConversationView(model: model)
+    case .messageRequests(let model): MessageRequestsView(model: model)
+    case .messageRelays(let model): OwnRelaysView(model: model)
+    default: EmptyView()
+    }
   }
 
   private func opensScreens(_ tabs: AccountTabsModel, on tab: AccountTabsModel.Tab) -> some View {

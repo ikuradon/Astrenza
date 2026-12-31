@@ -2,7 +2,8 @@ import NostrKit
 import RelayCore
 
 /// Which relays a by-id read asks for which notes (decision 0002, "Resolvers", by-id reads), pure. Each note's
-/// candidates, in order: those the references name (`NoteHints.explicit`, three at most), then `relaysPerReason` each
+/// candidates, in order: those the references name (`NoteHints.explicit`, three at most, unless the user turned that
+/// off), then `relaysPerReason` each
 /// of those that sent a referencing event (`event_seen`: a hint, never proof), of the write relays of the author the
 /// references name (its stored kind 10002, else its kind 3 relay map, else the relays the home plan reads it from), and
 /// of those whoever wrote the reference reads from (their stored kind 10002: what they quote reached them there). Then
@@ -47,12 +48,14 @@ public enum IdPlanner {
     public var open: Set<RelayURL>
     /// Relays not to ask now: those that cannot serve the account, and degraded ones.
     public var unavailable: Set<RelayURL>
+    /// The relays the references name are asked (`SyncSettings.asksNamedRelays`).
+    public var asksNamed: Bool
 
     public init(
       seen: [EventID: [RelayURL]] = [:], referrers: [EventID: PublicKey] = [:], lists: [Event] = [],
       homeRelays: [PublicKey: [RelayURL]] = [:],
       ownReadRelays: [RelayURL] = [], bootstrap: [RelayURL] = [], mode: ReadMode = .outbox, mobileData: Bool = false,
-      open: Set<RelayURL> = [], unavailable: Set<RelayURL> = []
+      open: Set<RelayURL> = [], unavailable: Set<RelayURL> = [], asksNamed: Bool = true
     ) {
       self.seen = seen
       self.referrers = referrers
@@ -64,6 +67,7 @@ public enum IdPlanner {
       self.mobileData = mobileData
       self.open = open
       self.unavailable = unavailable
+      self.asksNamed = asksNamed
     }
   }
 
@@ -98,7 +102,7 @@ public enum IdPlanner {
     }
     let seen = hints.referencing.flatMap { context.seen[$0] ?? [] }
     // What strangers name stands in this one place.
-    var chosen = RouteDiscovery.unique(usable(hints.explicit))
+    var chosen = RouteDiscovery.unique(usable(context.asksNamed ? hints.explicit : []))
     let reasons = [seen, writes, reads].map { usable($0.map(\.string)) }
     for relays in reasons {
       chosen += RouteDiscovery.unique(relays).filter { !chosen.contains($0) }.prefix(relaysPerReason)

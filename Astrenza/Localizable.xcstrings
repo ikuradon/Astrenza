@@ -3247,6 +3247,17 @@
         }
       }
     },
+    "From another account" : {
+      "comment" : "A post's menu in the search, the quotes and the pinned posts: opens Reply, Repost and React from each other account of the user",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "別のアカウントを使う"
+          }
+        }
+      }
+    },
     "From people you do not follow. Answering moves a conversation to the others." : {
       "localizations" : {
         "ja" : {
@@ -4199,26 +4210,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "@%@をミュート"
-          }
-        }
-      }
-    },
-    "Mute @%@?" : {
-      "localizations" : {
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "@%@をミュートしますか？"
-          }
-        }
-      }
-    },
-    "Mute people from the menu of a post or on their profile. Posts leave your lists, or come back, at the next refresh." : {
-      "localizations" : {
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "ユーザをミュートするには、投稿のメニューかプロフィールを開きます。変更は、次に一覧を更新したときに反映されます。"
           }
         }
       }
@@ -6840,12 +6831,12 @@
       }
     },
     "Search or type an emoji" : {
-      "comment" : "A search field. The names it finds are English in every language",
+      "comment" : "A search field. It finds the English and the Japanese names of emoji",
       "localizations" : {
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "英語名で検索、または絵文字を入力"
+            "value" : "検索、または絵文字を入力"
           }
         }
       }
@@ -8463,16 +8454,6 @@
         }
       }
     },
-    "Their posts leave your lists at the next refresh. Only this device knows." : {
-      "localizations" : {
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "次に一覧を更新すると、この人の投稿は表示されなくなります。ミュートしたことは、このiPhoneの外には伝わりません。"
-          }
-        }
-      }
-    },
     "There may be more replies" : {
       "comment" : "Under the button \"Load more replies\"",
       "localizations" : {
@@ -9772,16 +9753,6 @@
         }
       }
     },
-    "Written by your other apps. Astrenza applies this list and never changes it." : {
-      "localizations" : {
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "ほかのアプリで作ったリストです。Astrenzaでも適用しますが、書き換えることはありません。"
-          }
-        }
-      }
-    },
     "wss://relay.example.com" : {
       "localizations" : {
         "ja" : {
@@ -9871,16 +9842,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "最新のプロフィールを読み取れなかったため、変更していません。このまま変更すると、ほかのアプリが保存した内容が失われます。"
-          }
-        }
-      }
-    },
-    "Your Nostr mute list, which other apps write, mutes them. Astrenza never changes it: unmute them there." : {
-      "localizations" : {
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "ほかのアプリで作ったNostrのミュートリストに入っています。Astrenzaはこのリストを書き換えないため、ミュートの解除はそのアプリで行ってください。"
           }
         }
       }
@@ -15275,6 +15236,516 @@
           }
         }
       }
+    },
+    "Hide post" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "投稿を非表示"
+          }
+        }
+      }
+    },
+    "Show again" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "再び表示"
+          }
+        }
+      },
+      "comment" : "Shows a hidden post again"
+    },
+    "Hidden posts" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "非表示の投稿"
+          }
+        }
+      }
+    },
+    "Hide a post from its menu. Only this device knows, and nobody is told." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "投稿のメニューから非表示にできます。このiPhoneだけに保存し、誰にも知らせません。"
+          }
+        }
+      }
+    },
+    "Pin to profile" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "プロフィールに固定"
+          }
+        }
+      }
+    },
+    "Unpin" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "固定を解除"
+          }
+        }
+      }
+    },
+    "Pinned posts" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "固定された投稿"
+          }
+        }
+      }
+    },
+    "Your relays did not say what your newest list of pinned posts is, so it was not changed." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "固定された投稿の最新のリストをリレーで確認できなかったため、変更していません。"
+          }
+        }
+      }
+    },
+    "No relay took your pinned posts. Try again in Settings, under Not sent." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "固定された投稿の変更は、どのリレーにも届いていません。設定の「未送信」から、もう一度送れます。"
+          }
+        }
+      }
+    },
+    "View quotes" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "引用を表示"
+          }
+        }
+      }
+    },
+    "View reposts" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "リポストを表示"
+          }
+        }
+      }
+    },
+    "View reactions" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "リアクションを表示"
+          }
+        }
+      }
+    },
+    "View zaps" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zapを表示"
+          }
+        }
+      }
+    },
+    "No quotes found" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "引用が見つかりません"
+          }
+        }
+      }
+    },
+    "No reposts found" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "リポストが見つかりません"
+          }
+        }
+      }
+    },
+    "No reactions found" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "リアクションが見つかりません"
+          }
+        }
+      }
+    },
+    "No zaps found" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zapが見つかりません"
+          }
+        }
+      }
+    },
+    "Quoted in %lld posts" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Quoted in %lld post"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Quoted in %lld posts"
+                }
+              }
+            }
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld件の投稿で引用"
+          }
+        }
+      },
+      "comment" : "VoiceOver, on the number of quotes under a post"
+    },
+    "For 6 hours" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "6時間"
+          }
+        }
+      }
+    },
+    "For 1 month" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1か月"
+          }
+        }
+      }
+    },
+    "Only this device knows" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ほかの人には伝わりません"
+          }
+        }
+      },
+      "comment" : "Over the times to mute somebody for, in a menu: nobody is told and nothing is published."
+    },
+    "Pause the mute" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ミュートを一時停止"
+          }
+        }
+      }
+    },
+    "Mute @%@ again" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "@%@のミュートを再開"
+          }
+        }
+      }
+    },
+    "Mute this person again" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ミュートを再開"
+          }
+        }
+      }
+    },
+    "Mute again" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ミュートを再開"
+          }
+        }
+      }
+    },
+    "%@, paused" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@・一時停止中"
+          }
+        }
+      },
+      "comment" : "What is muted, such as \"Person\", and that the mute is paused."
+    },
+    "Your Nostr mute list, which other apps write, mutes them. Astrenza never changes it: unmute them there, or pause the mute on this device." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ほかのアプリで作ったNostrのミュートリストに入っています。Astrenzaはこのリストを書き換えないため、ミュートの解除はほかのアプリで行ってください。このiPhoneだけでミュートを一時停止することもできます。"
+          }
+        }
+      }
+    },
+    "Mute people from the menu of a post or on their profile. Posts leave your lists, or come back, at the next refresh. How long a mute lasts and whether it is paused stays on this device." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ユーザをミュートするには、投稿のメニューかプロフィールを開きます。変更は、次に一覧を更新したときに反映されます。期間と一時停止は、このiPhoneだけに保存します。"
+          }
+        }
+      }
+    },
+    "Written by your other apps. Astrenza applies this list and never changes it. A pause counts on this device only." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ほかのアプリで作ったリストです。Astrenzaでも適用しますが、書き換えることはありません。一時停止しても、このiPhoneだけに反映されます。"
+          }
+        }
+      }
+    },
+    "Open link" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "リンクを開く"
+          }
+        }
+      }
+    },
+    "Unfollow @%@?" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "@%@のフォローを解除しますか？"
+          }
+        }
+      }
+    },
+    "Follows you" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "フォローされています"
+          }
+        }
+      },
+      "comment" : "On the card of a person: their follow list names the account"
+    },
+    "%lld or more posts" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "投稿%lld件以上"
+          }
+        }
+      }
+    },
+    "As far as this device knows" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このiPhoneにある情報です"
+          }
+        }
+      },
+      "comment" : "Under the numbers of a person, or under who reacted to a post: nobody was asked, so there may be more"
+    },
+    "%lld others" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld other"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld others"
+                }
+              }
+            }
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ほか%lld人"
+          }
+        }
+      },
+      "comment" : "The last of a list of names: “Haru, Sora and 3 others”"
+    },
+    "And %lld other emoji" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ほかの絵文字%lld種類"
+          }
+        }
+      }
+    },
+    "Post from" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "投稿するアカウント"
+          }
+        }
+      },
+      "comment" : "Above the accounts in the menu at the top of the composer, and what VoiceOver calls its button"
+    },
+    "The account you chose cannot post at the moment. This goes out from %@." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "選んだアカウントでは今投稿できません。このまま投稿すると、%@から送ります。"
+          }
+        }
+      }
+    },
+    "Always open content warnings" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "閲覧注意の内容を常に表示"
+          }
+        }
+      },
+      "comment" : "A switch: what a content warning covers shows without a tap"
+    },
+    "Text and pictures show at once, with the warning above them. Posts already in a list stay as they are." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "本文と画像を最初から表示し、その上に閲覧注意の理由を表示します。すでに表示している投稿は変わりません。"
+          }
+        }
+      }
+    },
+    "Only pictures and videos" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "画像と動画だけ"
+          }
+        }
+      },
+      "comment" : "In the menu of a timeline: shows only these of its posts for a moment"
+    },
+    "Only links" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "リンクだけ"
+          }
+        }
+      },
+      "comment" : "In the menu of a timeline: shows only its posts with a link for a moment"
+    },
+    "Only reposts" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "リポストだけ"
+          }
+        }
+      },
+      "comment" : "In the menu of a timeline: shows only its reposts for a moment"
+    },
+    "Ask relays named in posts" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "投稿に書かれたリレーにも問い合わせる"
+          }
+        }
+      },
+      "comment" : "A switch: a post that quotes another one can name a relay that has it"
+    },
+    "A post that quotes or answers another one can name a relay that has it, and so can the address of a post or a list. That relay sees this device's IP address when it is asked. When this is off, it is not asked, and some posts and lists are not found." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "引用や返信、投稿やリストのアドレスには、元の投稿やリストがあるリレーが書かれていることがあります。問い合わせると、そのリレーにIPアドレスが伝わります。オフにすると問い合わせないため、見つからない投稿やリストがあります。"
+          }
+        }
+      }
+    },
+    "The search for an emoji knows its Japanese names from here." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "絵文字の検索で使う日本語の名前は、このデータから取っています。"
+          }
+        }
+      },
+      "comment" : "Licences, below Unicode CLDR"
     }
   },
   "version" : "1.0"

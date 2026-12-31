@@ -43,8 +43,10 @@ struct HomeMuteTests {
     let source: HomeTimelineSource
     let hold = FakeHold()
     private(set) var batches: [TimelineApplyBatch] = []
-    /// The rules a pull takes.
+    /// The rules a pull takes, and a post that is hidden.
     var atPull: MuteRules
+    /// How often what a pull asks for was asked for.
+    private(set) var pulls = 0
     /// The slices of time the end asked the relays for.
     private(set) var asked: [EndSliceRequest] = []
     /// The store reads that run.
@@ -59,7 +61,11 @@ struct HomeMuteTests {
       source = HomeTimelineSource(authors: Set(authors), account: me.publicKey, mutes: mutes, host: .manual())
       atPull = mutes
       source.mutes.judge = { [feed] in try? await feed.judge($0) }
-      source.mutes.atPull = { [unowned self] in atPull }
+      source.mutes.current = { [unowned self] in atPull }
+      source.mutes.atPull = { [unowned self] in
+        pulls += 1
+        return atPull
+      }
       source.refreshAction = { _ in }
       source.addApplyObserver { [unowned self] in batches.append($0) }
       source.loadsOlderPosts(

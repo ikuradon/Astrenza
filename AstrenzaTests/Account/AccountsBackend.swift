@@ -184,6 +184,7 @@ final class AccountsBackend: AccountBackend {
   var draftKeepers: DraftKeepers { base.draftKeepers }
   func mutes(for account: PublicKey) throws -> any DeviceMutes { try base.mutes(for: account) }
   func timelines(for account: PublicKey) throws -> any UserTimelineStore { base.userTimelines }
+  func pictures(for account: PublicKey) throws -> PostPictures { try base.pictures(for: account) }
   func mentionMarks(for account: PublicKey) throws -> any MentionMarkStore { try base.mentionMarks(for: account) }
   func networkPaths() -> AsyncStream<NetworkPathStatus> { base.networkPaths() }
 }

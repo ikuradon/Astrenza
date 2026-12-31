@@ -1,10 +1,11 @@
+import HomeTimeline
 import NostrKit
 import SwiftUI
 import TimelineSources
 import Translation
 
-/// What a tap or a swipe on a post asks or opens: whether to repost, delete or discard it, for how long to mute its
-/// author, and the share sheet (`presentsWriting` shows them).
+/// What a tap or a swipe on a post asks or opens: whether to repost, delete or discard it or to unfollow somebody, why its
+/// author stays muted, and the share sheet (`presentsWriting` shows them).
 struct PostQuestions: ViewModifier {
   @Bindable var writer: AccountWriter
   /// The settings are open over it: they ask.
@@ -41,6 +42,13 @@ struct PostQuestions: ViewModifier {
           ? Text("No relay took it. What it deleted is shown again the next time the app opens.")
           : Text("No relay took it. Its text will be lost.")
       }
+      .alert(
+        writer.unfollowing.map { String(localized: "Unfollow @\($0.name)?") } ?? "", isPresented: isSet(\.unfollowing),
+        presenting: writer.unfollowing
+      ) { person in
+        Button("Unfollow", role: .destructive) { Task { await writer.setFollowing(person.id, false) } }
+        Button("Cancel", role: .cancel) {}
+      }
       .modifier(MuteQuestions(mutes: writer.mutes, isCovered: isCovered))
       .translationPresentation(isPresented: isSet(\.translating), text: writer.translating ?? "")
       .sheet(item: $writer.sharing, onDismiss: writer.sheetClosed) { address in
@@ -61,7 +69,7 @@ struct PostQuestions: ViewModifier {
   }
 }
 
-/// For how long to mute a person, why this app cannot unmute one, and that a mute could not be saved.
+/// Why this app cannot unmute a person, and that a mute could not be saved.
 private struct MuteQuestions: ViewModifier {
   let mutes: MuteModel
   let isCovered: Bool
@@ -69,23 +77,18 @@ private struct MuteQuestions: ViewModifier {
   func body(content: Content) -> some View {
     content
       .alert(
-        mutes.question.map(title) ?? "",
-        isPresented: Binding(get: { !isCovered && mutes.question != nil }, set: { if !$0 { mutes.question = nil } }),
-        presenting: mutes.question
-      ) { question in
-        if question.isListed {
-          Button("OK", role: .cancel) {}
-        } else {
-          ForEach(MuteLength.allCases, id: \.self) { length in
-            Button(length.title) { _ = try? mutes.mute(.person, question.person.hex, for: length) }
-          }
-          Button("Cancel", role: .cancel) {}
-        }
-      } message: { question in
-        question.isListed
-          ? Text(
-            "Your Nostr mute list, which other apps write, mutes them. Astrenza never changes it: unmute them there.")
-          : Text("Their posts leave your lists at the next refresh. Only this device knows.")
+        mutes.notice.map { String(localized: "@\($0.name) stays muted") } ?? "",
+        isPresented: Binding(get: { !isCovered && mutes.notice != nil }, set: { if !$0 { mutes.notice = nil } }),
+        presenting: mutes.notice
+      ) { notice in
+        Button("Pause the mute") { mutes.pause(MuteItem(kind: .person, value: notice.person.hex)) }
+        Button("OK", role: .cancel) {}
+      } message: { _ in
+        Text(
+          """
+          Your Nostr mute list, which other apps write, mutes them. Astrenza never changes it: unmute them there, or \
+          pause the mute on this device.
+          """)
       }
       .alert(
         "The mutes were not changed",
@@ -96,21 +99,6 @@ private struct MuteQuestions: ViewModifier {
         Text("They could not be saved on this device. Try again.")
       }
   }
-
-  private func title(_ question: MuteQuestion) -> String {
-    question.isListed
-      ? String(localized: "@\(question.name) stays muted") : String(localized: "Mute @\(question.name)?")
-  }
-}
-
-extension MuteLength {
-  var title: String {
-    switch self {
-    case .day: String(localized: "For 1 day")
-    case .week: String(localized: "For 1 week")
-    case .forGood: String(localized: "For good")
-    }
-  }
 }
 
 /// The `nostr:` address the share sheet is open for.
@@ -120,13 +108,14 @@ struct SharedAddress: Identifiable, Hashable {
 }
 
 /// The system's share sheet (decision 0007): `ShareLink` wants its text before the tap, and the address names a relay
-/// only the sync knows.
+/// only the sync knows. A web address goes as one: some of the places to share to take no text.
 private struct ShareSheet: UIViewControllerRepresentable {
   let text: String
   let ended: () -> Void
 
   func makeUIViewController(context: Context) -> UIActivityViewController {
-    let sheet = UIActivityViewController(activityItems: [text], applicationActivities: nil)
+    let page = text.hasPrefix("http") ? URL(string: text) : nil
+    let sheet = UIActivityViewController(activityItems: [page ?? text], applicationActivities: nil)
     sheet.completionWithItemsHandler = { _, _, _, _ in ended() }
     return sheet
   }

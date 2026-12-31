@@ -180,8 +180,8 @@ final class ListsUITests: XCTestCase {
 
   @MainActor
   private func editTimelines(_ app: XCUIApplication) {
-    tap("home.timeline", in: app)
-    tap("timelines.edit", in: app)
+    XCTAssertTrue(app.buttons["home.timeline"].waitForExistence(timeout: 10))
+    app.editTimelines()
     XCTAssertTrue(app.buttons["timelines.done"].waitForExistence(timeout: 5))
   }
 

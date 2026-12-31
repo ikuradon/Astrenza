@@ -73,6 +73,21 @@ struct SyncShellListTests {
     #expect(!discovery.missesFollowList && discovery.list == .init(isEmpty: true, hasPrivatePart: false))
   }
 
+  /// Only the relay the address names has the list. With "Ask relays named in posts" off nothing connects there, however
+  /// often it is looked for.
+  @Test(arguments: [true, false]) func aRelayTheAddressNamesIsAskedOnlyWhenTheUserLetsIt(isAsked: Bool) async throws {
+    var settings = Fix.settings
+    settings.asksNamedRelays = isAsked
+    let bed = try World.make(notes: [Fix.relayC: [Self.list([])]], settings: settings)
+    await bed.discoverAndStart()
+    _ = await bed.open(.list(Self.address, hints: [Fix.relayC]))
+    await bed.sync.setForeground(false)
+    await bed.sync.setForeground(true)
+    await bed.settle()
+    #expect(await bed.side.discovery.missesFollowList == !isAsked)
+    #expect((bed.sockets(to: Fix.relayC) > 0) == isAsked)
+  }
+
   /// The account puts somebody on its list, whose timeline is open: that reads them from now on, also while a relay that
   /// is asked where they write says nothing.
   @Test(arguments: [false, true]) func aChangeOfAnOpenListIsTakenOverAtOnce(isSilent: Bool) async throws {

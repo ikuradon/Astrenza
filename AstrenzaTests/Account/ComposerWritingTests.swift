@@ -72,7 +72,7 @@ struct ComposerWritingTests {
       #expect(model.word?.typed == marked)
     }
     let question = ComposerSuggestions.Question(model.word)
-    await eventually { model.suggestions.found(for: question) != nil }
+    await eventually { model.author.suggestions.found(for: question) != nil }
     #expect(text.markedTextRange != nil)
 
     model.pick(Self.person(Self.hanako))
@@ -125,7 +125,7 @@ struct ComposerWritingTests {
     await eventually { text.text == "これ # 見て" }
     #expect(model.word == WordBeingWritten(in: model.text, at: model.text.index(model.text.startIndex, offsetBy: 4)))
     let question = ComposerSuggestions.Question(model.word)
-    await eventually { model.suggestions.found(for: question) == .hashtags(["写真"]) }
+    await eventually { model.author.suggestions.found(for: question) == .hashtags(["写真"]) }
     model.pick(hashtag: "写真")
     await eventually { text.text == "これ #写真 見て" }
     await eventually { text.selectedRange == NSRange(location: 7, length: 0) }

@@ -3,7 +3,6 @@ import HTTPFetch
 import Network
 import NostrKit
 import RelayCore
-import Synchronization
 
 /// Reads NIP-11 documents with `Accept: application/nostr+json` through `PublicHTTPSLoader`, like every other load
 /// from a name the network gave (decision 0002, "Host rule for loads"): HTTPS only, the name and every address it
@@ -103,26 +102,44 @@ public struct SystemNetworkPathSource: NetworkPathSource {
   }
 }
 
-/// A foreground (true) or background (false) change and its number in its subscription (1, 2, 3, ...).
+/// Where the app is, for its connections.
+public enum AppPlace: Hashable, Sendable {
+  case front
+  /// It was left a moment ago (`LingeringLifecycle`): the connections stay, and nothing new is asked over them.
+  case leaving
+  case away
+
+  public init(isForeground: Bool) { self = isForeground ? .front : .away }
+
+  public var keepsConnections: Bool { self != .away }
+}
+
+/// Where the app went, and the change's number: each one's is higher than that of the one before.
 public struct LifecycleChange: Hashable, Sendable {
   public let number: Int
-  public let isForeground: Bool
+  public let place: AppPlace
+
+  public init(number: Int, place: AppPlace) {
+    self.number = number
+    self.place = place
+  }
 
   public init(number: Int, isForeground: Bool) {
-    self.number = number
-    self.isForeground = isForeground
+    self.init(number: number, place: AppPlace(isForeground: isForeground))
   }
 }
 
 /// The app's state and the number of the last change of the subscription that it already reflects (0: none).
 public struct LifecycleSnapshot: Hashable, Sendable {
-  public let isForeground: Bool
+  public let place: AppPlace
   public let after: Int
 
-  public init(isForeground: Bool, after: Int) {
-    self.isForeground = isForeground
+  public init(place: AppPlace, after: Int) {
+    self.place = place
     self.after = after
   }
+
+  public init(isForeground: Bool, after: Int) { self.init(place: AppPlace(isForeground: isForeground), after: after) }
 }
 
 /// A subscription to the app's lifecycle: the changes from the moment it was made, in posting order and numbered,
@@ -143,96 +160,15 @@ public protocol ApplicationLifecycleSource: Sendable {
   func subscribe() -> LifecycleSubscription
 }
 
-/// Foreground and background changes from two notifications, in the order they were posted (M2b-3 review R4): both
-/// observers run on the main queue and yield synchronously into one stream, so a background followed by a foreground
-/// is never reordered, and nothing posted after `subscribe()` returns is lost. The observers number the changes and
-/// are removed when the stream ends. The snapshot reads `isForeground` and the number of the last change in one turn
-/// of the main actor, where the observers also run, so no change can fall between the two reads.
-public struct NotificationLifecycleSource: ApplicationLifecycleSource {
-  let center: NotificationCenter
-  let background: Notification.Name
-  let foreground: Notification.Name
-  let currentState: @MainActor @Sendable () -> Bool
-
-  public init(
-    center: NotificationCenter = .default, background: Notification.Name, foreground: Notification.Name,
-    isForeground: @escaping @MainActor @Sendable () -> Bool
-  ) {
-    self.center = center
-    self.background = background
-    self.foreground = foreground
-    currentState = isForeground
-  }
-
-  public func subscribe() -> LifecycleSubscription {
-    let counter = Counter()
-    let changes = AsyncStream<LifecycleChange> { continuation in
-      let yield: @Sendable (Bool) -> Void = { value in
-        continuation.yield(LifecycleChange(number: counter.next(), isForeground: value))
-      }
-      let observers = Observers(
-        center: center,
-        tokens: [
-          center.addObserver(forName: background, object: nil, queue: .main) { _ in yield(false) },
-          center.addObserver(forName: foreground, object: nil, queue: .main) { _ in yield(true) },
-        ])
-      continuation.onTermination = { _ in observers.remove() }
-    }
-    let currentState = currentState
-    return LifecycleSubscription(changes: changes) {
-      await MainActor.run { LifecycleSnapshot(isForeground: currentState(), after: counter.last) }
-    }
-  }
-
-  /// The number of the last change.
-  private final class Counter: Sendable {
-    private let value = Mutex(0)
-
-    var last: Int { value.withLock { $0 } }
-
-    func next() -> Int {
-      value.withLock { value in
-        value += 1
-        return value
-      }
-    }
-  }
-
-  /// The observer tokens, removed once when the stream ends.
-  private final class Observers: @unchecked Sendable {
-    let center: NotificationCenter
-    let tokens: [any NSObjectProtocol]
-
-    init(center: NotificationCenter, tokens: [any NSObjectProtocol]) {
-      self.center = center
-      self.tokens = tokens
-    }
-
-    func remove() {
-      for token in tokens { center.removeObserver(token) }
-    }
+extension ApplicationLifecycleSource {
+  /// Returns once the app is not leaving any more: its connections close now, or it is in front again.
+  public func hasLeft() async {
+    let subscription = subscribe()
+    let snapshot = await subscription.snapshot()
+    guard snapshot.place == .leaving else { return }
+    for await change in subscription.changes where change.number > snapshot.after && change.place != .leaving { return }
   }
 }
-
-#if canImport(UIKit)
-  import UIKit
-
-  /// `UIApplication` background and foreground notifications, in posting order, and its `applicationState`.
-  public struct SystemApplicationLifecycleSource: ApplicationLifecycleSource {
-    public init() {}
-
-    public func subscribe() -> LifecycleSubscription {
-      NotificationLifecycleSource(
-        background: UIApplication.didEnterBackgroundNotification,
-        foreground: UIApplication.willEnterForegroundNotification, isForeground: Self.applicationIsForeground
-      ).subscribe()
-    }
-
-    @MainActor static func applicationIsForeground() -> Bool {
-      UIApplication.shared.applicationState != .background
-    }
-  }
-#endif
 
 extension RelayPool {
   /// Follows the app's lifecycle until the returned task is cancelled (the M2b-3 re-review's F3, gate G5). It
@@ -242,10 +178,10 @@ extension RelayPool {
   public func follow(lifecycle source: some ApplicationLifecycleSource) async -> Task<Void, Never> {
     let subscription = source.subscribe()
     let snapshot = await subscription.snapshot()
-    setForeground(snapshot.isForeground)
+    setForeground(snapshot.place.keepsConnections)
     return Task { [weak self] in
       for await change in subscription.changes where change.number > snapshot.after {
-        await self?.setForeground(change.isForeground)
+        await self?.setForeground(change.place.keepsConnections)
       }
     }
   }

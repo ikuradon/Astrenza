@@ -6,8 +6,9 @@ import TimelineSources
 import UIKit
 
 /// Under the opened post what people did with it (docs/spec.md, "Post detail"): a chip for each emoji with the number of
-/// people, the reposts and the zaps beside them, and a button for another emoji. A tap on an emoji reacts with it, or
-/// takes that reaction back; who it was says a long press (`CollectionTimelineController+ReactionMenu.swift`).
+/// people, the reposts, the quotes and the zaps beside them, and a button for another emoji. A tap on an emoji reacts
+/// with it, or takes that reaction back; who it was says a long press
+/// (`CollectionTimelineController+ReactionMenu.swift`).
 ///
 /// The emoji come first: what comes in late moves only chips that write nothing.
 struct PostReactionsRow: View {
@@ -26,7 +27,7 @@ struct PostReactionsRow: View {
           Task { [writer, post = reactions.post] in await writer?.toggleReaction(to: post, with: chip.emoji) }
         } label: {
           ReactionGlyph(emoji: chip.emoji, picturesReady: reactions.picturesReady)
-          count(chip.count)
+          count(chip.count, isCut: reactions.isCut)
         }
         .accessibilityLabel("\(chip.count) people reacted with \(chip.emoji.spoken)")
         .accessibilityHint(chip.isOwn ? Text("Takes your reaction back") : Text(verbatim: ""))
@@ -47,10 +48,20 @@ struct PostReactionsRow: View {
           show(.reposts)
         } label: {
           Image(systemName: "arrow.2.squarepath").foregroundStyle(.green)
-          count(reactions.reposts)
+          count(reactions.reposts, isCut: reactions.isCut)
         }
         .accessibilityLabel("Reposted by \(reactions.reposts) people")
         .accessibilityIdentifier("post.reposts")
+      }
+      if reactions.quotes > 0 {
+        ReactionChip(part: nil, isOwn: false, tint: .accentColor) {
+          writer?.openList?(.quotes, reactions.post)
+        } label: {
+          Image(systemName: "quote.bubble").foregroundStyle(.tint)
+          count(reactions.quotes, isCut: reactions.quotesAreCut)
+        }
+        .accessibilityLabel("Quoted in \(reactions.quotes) posts")
+        .accessibilityIdentifier("post.quotes")
       }
       if let satoshis = reactions.satoshis {
         ReactionChip(part: .zaps, isOwn: false, tint: .orange) {
@@ -89,8 +100,8 @@ struct PostReactionsRow: View {
   private func show(_ part: PostReactionsPart) { actions.perform(.conversation(.showPeople(part))) }
 
   /// With a "+" when the relays have more than was asked for.
-  private func count(_ count: Int) -> some View {
-    Text(verbatim: count.formatted(.number.notation(.compactName)) + (reactions.isCut ? "+" : ""))
+  private func count(_ count: Int, isCut: Bool) -> some View {
+    Text(verbatim: count.formatted(.number.notation(.compactName)) + (isCut ? "+" : ""))
       .monospacedDigit()
       .foregroundStyle(.secondary)
   }

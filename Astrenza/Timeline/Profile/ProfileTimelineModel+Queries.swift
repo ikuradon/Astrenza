@@ -96,7 +96,7 @@ extension ProfileTimelineModel {
 
   /// A pull: the newest posts and the author's lists again; every stretch that may miss posts is asked for again as the
   /// reader comes near it. When the pull is over, the newest posts stored by then and what the person pinned show with
-  /// it; what comes later goes in as it does without a pull. The mutes reach both lists, the one pulled by itself.
+  /// it; what comes later goes in as it does without a pull. The mutes reach every list, the one pulled by itself.
   func pulled(until pull: PullRound) async {
     for list in lists where list !== shown { await list.pullMutes() }
     for list in lists { list.setHoles(holes, again: true) }
@@ -256,7 +256,7 @@ extension ProfileTimelineModel {
     guard let sync, let feed else { return }
     let change = coverage.take(await covered(after: end, on: sync))
     let failure = ProfileCoverage.failure(end, grew: change.grew)
-    if load == .newest, lists.contains(where: { $0.profile?.endFill != nil }) {
+    if load == .newest, whole?.profile?.endFill != nil {
       await receiveStored(since: coverage.shownFrom, from: feed)
     } else {
       if let proven = change.proven, storedBelow == nil {
@@ -279,7 +279,7 @@ extension ProfileTimelineModel {
     return await sync.queryCoverage(spec, leavingOut: silent)
   }
 
-  /// The next stored page of a stretch, to both lists; what it leaves comes with the pages after it (`storedBelow`).
+  /// The next stored page of a stretch, to every list; what it leaves comes with the pages after it (`storedBelow`).
   private func receiveStored(
     since: Int64?, until: Int64? = nil, below: TimelineCursor? = nil, from feed: ProfileFeed
   ) async {
@@ -329,14 +329,15 @@ extension ProfileTimelineModel {
     }
   }
 
-  /// The end row: loading while older posts load, or the newest while nothing is covered or the list fills. While the
+  /// Each list's end row: loading while older posts load, or the newest while nothing is covered or that list fills. While the
   /// store holds more, nothing else that went wrong stands in the way of the next page.
   func updateEnd() {
-    let fills = lists.contains { $0.profile?.endFill != nil }
-    let loading = olderRunning || (newestRunning && (coverage.floor == nil || fills))
-    let end =
-      storedBelow != nil && !loading ? .more : coverage.end(loading: loading, failure: failure, complete: complete)
-    for list in lists { list.setEnd(end) }
+    for list in lists {
+      let fills = list.profile?.endFill != nil
+      let loading = olderRunning || (newestRunning && (coverage.floor == nil || fills))
+      list.setEnd(
+        storedBelow != nil && !loading ? .more : coverage.end(loading: loading, failure: failure, complete: complete))
+    }
   }
 
   /// The newest posts and the lists again when the newest ended without an answer and discovery then finished (no
@@ -358,8 +359,8 @@ extension ProfileTimelineModel {
     }
   }
 
-  /// The list that holds every post: "With replies" those of "Posts" too, or a hashtag's one.
-  private var whole: HomeTimelineSource? { lists.last }
+  /// The list that holds every post: "With replies" those of the other tabs too, or a hashtag's one.
+  private var whole: HomeTimelineSource? { replies ?? posts }
 
   /// The oldest post the lists hold, or left out for a mute: a stretch of muted posts is not asked for again.
   var oldestShown: Int64? { whole?.materializer.oldestRead?.createdAt }

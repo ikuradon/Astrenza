@@ -2,6 +2,7 @@ import AccountKeys
 import AlertCore
 import FakeRelay
 import Foundation
+import HomeTimeline
 import NostrCrypto
 import NostrKit
 import NostrTestSupport
@@ -39,12 +40,13 @@ struct AlertCheckTests {
   /// A backend on these relays, with an account that reads there and wants notifications since an hour ago.
   func backend(
     _ files: LiveAccountBackendTests, _ network: AnsweringRelays, keys: any AccountKeyStore = InMemoryAccountKeyStore(),
-    connections: any SignerConnectionStore = InMemorySignerConnectionStore(), path: NetworkPathStatus = .wifi
+    connections: any SignerConnectionStore = InMemorySignerConnectionStore(), path: NetworkPathStatus = .wifi,
+    lifecycle: any ApplicationLifecycleSource = FixtureLifecycle()
   ) throws -> LiveAccountBackend {
     LiveAccountBackend(
       defaults: try #require(UserDefaults(suiteName: files.suite)), directory: files.directory, caches: files.caches,
       keys: keys, connections: connections, wallets: files.wallets, vaults: files.vaults,
-      environment: network.environment, paths: FakePaths(path))
+      environment: network.environment, paths: FakePaths(path), lifecycle: lifecycle)
   }
 
   func add(_ account: TestSigner, reading relays: [FakeRelay], to backend: LiveAccountBackend) throws {
@@ -105,6 +107,26 @@ struct AlertCheckTests {
     #expect(await look(backend, .init(asking: .zero)).isEmpty)
     #expect(network.opened == [])
     #expect(await look(backend).map(\.account) == [bob.publicKey, alice.publicKey])
+  }
+
+  /// Nobody opened the app since: the look itself has to know that a mute ended meanwhile, or that it was paused.
+  @Test(arguments: [true, false])
+  func aMuteThatEndedOrIsPausedLetsTheNewsThrough(isPaused: Bool) async throws {
+    let files = LiveAccountBackendTests()
+    defer { files.cleanUp() }
+    let news = mention(alice)
+    let own = Self.relay("own", [news])
+    let backend = try backend(files, AnsweringRelays([own]))
+    try add(alice, reading: [own], to: backend)
+    var mute = MuteItem(kind: .person, value: carol.publicKey.hex, until: now + 1)
+    func keep() throws {
+      try backend.mutes(for: alice.publicKey).saveMuteItems(MuteItem.storedForm(of: [mute]), of: alice.publicKey)
+    }
+    try keep()
+    #expect(await look(backend).isEmpty)
+    if isPaused { mute.isPaused = true } else { mute.until = now }
+    try keep()
+    #expect(await look(backend).map(\.events) == [[news.id]])
   }
 
   enum Credential: CaseIterable { case here, locked, withASigner }

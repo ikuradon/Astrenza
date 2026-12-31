@@ -12,6 +12,8 @@ public final class PostReactionsSource {
   private var emoji: [ReactionEmoji] = []
   private var people: [ReactionEmoji: [PublicKey]] = [:]
   private var reposters: [PublicKey] = []
+  private var quotes = 0
+  private var quotesAreCut = false
   /// Who zapped it, and how much of it in satoshis, the most first.
   public private(set) var zaps: [(person: PublicKey, satoshis: Int64)] = []
   private var satoshis: Int64?
@@ -20,6 +22,15 @@ public final class PostReactionsSource {
   private var isCutByStore = false
   /// The numbers are the least there are.
   public var isCut: Bool { isCutByRelays || isCutByStore }
+  /// How asking relays went, for a list of people that has nobody to show: of the reactions and reposts, and of the zaps.
+  public enum Asking: Sendable {
+    case running
+    case ended
+    /// Some relay said nothing.
+    case unanswered
+  }
+  public private(set) var acts = Asking.running
+  public private(set) var zapsAsked = Asking.running
   /// Counts the chips' pictures that became ready, and what came in of the people: their profiles and their pictures.
   public private(set) var picturesReady = 0
   public private(set) var peopleReady = 0
@@ -35,7 +46,7 @@ public final class PostReactionsSource {
 
   /// The post the last read was of.
   public var post: EventID? { read?.post }
-  /// The reactions and reposts it found, which somebody may have taken back.
+  /// The reactions, reposts and quotes it found, which somebody may have taken back.
   public var events: Set<EventID> { read?.ids ?? [] }
 
   private static let maximumParts = 200
@@ -58,6 +69,7 @@ public final class PostReactionsSource {
     shown.others = chips.count - shown.chips.count
     shown.isReposted = own?.isReposted(post) ?? false
     shown.reposts = reposters.count + (shown.isReposted ? 1 : 0)
+    (shown.quotes, shown.quotesAreCut) = (quotes, quotesAreCut)
     (shown.satoshis, shown.isCut, shown.picturesReady) = (satoshis, isCut, picturesReady)
     return shown
   }
@@ -97,6 +109,8 @@ public final class PostReactionsSource {
     let shared = read.reactions.reposters.filter { $0 != me }
     if shared != reposters { reposters = shared }
     if read.isCut != isCutByStore { isCutByStore = read.isCut }
+    if read.quotes != quotes { quotes = read.quotes }
+    if read.quotesAreCut != quotesAreCut { quotesAreCut = read.quotesAreCut }
   }
 
   /// The profiles or the pictures of some people came.
@@ -105,9 +119,17 @@ public final class PostReactionsSource {
   /// The next read puts the emoji with the most people first.
   public func sortAgain() { sortsAgain = true }
 
-  /// How asking the relays ended.
-  public func asked(isCut: Bool) {
+  /// How asking the relays for reactions and reposts ended.
+  public func asked(isCut: Bool, isUnanswered: Bool = false) {
     if isCut != isCutByRelays { isCutByRelays = isCut }
+    let acts = isUnanswered ? Asking.unanswered : .ended
+    if acts != self.acts { self.acts = acts }
+  }
+
+  /// And for zaps.
+  public func askedForZaps(isUnanswered: Bool) {
+    let asked = isUnanswered ? Asking.unanswered : .ended
+    if asked != zapsAsked { zapsAsked = asked }
   }
 
   /// `senders`: in millisatoshis.
@@ -118,7 +140,7 @@ public final class PostReactionsSource {
     if satoshis != self.satoshis { self.satoshis = satoshis }
   }
 
-  /// A batch the store inserted brings a reaction to the post, or takes back one that was read.
+  /// A batch the store inserted brings a reaction to the post or a quote of it, or takes back one that was read.
   public func touches(_ batch: [Event]) -> Bool {
     guard let read else { return !batch.isEmpty }
     return batch.contains { event in
@@ -128,6 +150,7 @@ public final class PostReactionsSource {
         }
       }
       return PostReactions.kinds.contains(event.kind) && PostReactions.target(of: event) == read.post
+        || event.isQuote(of: read.post)
     }
   }
 

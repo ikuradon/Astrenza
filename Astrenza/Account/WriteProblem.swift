@@ -19,6 +19,8 @@ enum WriteProblem: Error, Hashable {
   /// What was written could not be stored.
   case notStored
   case notReady
+  /// The account a composer was to post from cannot be opened, or cannot sign any more. It posts from this one.
+  case accountNotReady(instead: String)
   /// Too few of the account's relays said what its newest profile, follow list or relay list is; those that did not
   /// answer.
   case newestUnknown(AccountRecord, silent: [RelayURL])
@@ -95,6 +97,8 @@ enum WriteProblem: Error, Hashable {
       String(localized: "The post it is about is not on this device any more. Nothing was sent.")
     case .notStored: String(localized: "This could not be saved on the device. Nothing was sent.")
     case .notReady: String(localized: "The app is still busy with this account. Try again in a moment.")
+    case .accountNotReady(let name):
+      String(localized: "The account you chose cannot post at the moment. This goes out from \(name).")
     case .newestUnknown(let record, let silent): notChanged(Self.notChanged(record), silent)
     case .listUnknown(let silent):
       notChanged(
@@ -150,6 +154,8 @@ enum WriteProblem: Error, Hashable {
       String(localized: "Your relays did not say what your newest profile is, so it was not changed.")
     case .follows:
       String(localized: "Your relays did not say what your newest follow list is, so it was not changed.")
+    case .pins:
+      String(localized: "Your relays did not say what your newest list of pinned posts is, so it was not changed.")
     case .relays:
       String(localized: "Your relays did not say what your newest relay list is, so it was not changed.")
     case .messageRelays:

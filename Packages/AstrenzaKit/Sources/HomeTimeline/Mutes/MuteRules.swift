@@ -14,20 +14,35 @@ public struct MuteItem: Hashable, Sendable {
     case regex
     /// An event id in hexadecimal digits: that post, and what is written under it.
     case conversation
+    /// An event id in hexadecimal digits: that post alone, which the user hid. Only ever kept on the device.
+    case post
   }
 
   public let kind: Kind
   public let value: String
   /// The end of the mute (Unix seconds); nil: it stays until it is removed.
   public var until: Int64?
+  /// The user paused it on this device: it mutes nothing until they say so, and its end comes meanwhile too.
+  public var isPaused: Bool
 
-  public init(kind: Kind, value: String, until: Int64? = nil) {
+  public init(kind: Kind, value: String, until: Int64? = nil, isPaused: Bool = false) {
     self.kind = kind
     self.value = value
     self.until = until
+    self.isPaused = isPaused
   }
 
   public func hasEnded(at time: Int64) -> Bool { until.map { $0 <= time } ?? false }
+
+  /// Whether both are about the same person, word or post, however long.
+  public func isSame(as other: MuteItem) -> Bool { kind == other.kind && value == other.value }
+
+  /// What mutes: the items of this device and those of the account's `list`, which is never changed. One that is paused
+  /// here counts nowhere, whoever wrote it.
+  public static func inForce(_ own: [MuteItem], list: [MuteItem]) -> [MuteItem] {
+    let paused = own.filter(\.isPaused)
+    return own.filter { !$0.isPaused } + list.filter { item in !paused.contains { $0.isSame(as: item) } }
+  }
 }
 
 /// The mutes of an account at one moment, compiled into one test. It says which events are muted and never why; the
@@ -39,20 +54,25 @@ public struct MuteRules: Sendable {
   public let version: Int
   /// The muted people, never the account itself.
   public let people: Set<PublicKey>
+  /// The posts hidden one by one.
+  public let posts: Set<EventID>
   private let account: PublicKey?
   private let conversations: Set<EventID>
   private let words: [MutedWord]
   private let hashtags: [[Unicode.Scalar]]
   private let patterns: [MutePattern]
 
-  /// `time`: items that ended by then are left out.
+  /// `time`: items that ended by then are left out, and so are those paused.
   public init(_ items: [MuteItem], account: PublicKey?, at time: Int64, version: Int) {
     self.version = version
     self.account = account
     var values: [MuteItem.Kind: [String]] = [:]
-    for item in items where !item.hasEnded(at: time) { values[item.kind, default: []].append(item.value) }
+    for item in items where !item.hasEnded(at: time) && !item.isPaused {
+      values[item.kind, default: []].append(item.value)
+    }
     people = Set((values[.person] ?? []).compactMap(PublicKey.init(hex:))).filter { $0 != account }
     conversations = Set((values[.conversation] ?? []).compactMap(EventID.init(hex:)))
+    posts = Set((values[.post] ?? []).compactMap(EventID.init(hex:)))
     words = (values[.word] ?? []).compactMap(MutedWord.init)
     hashtags = (values[.hashtag] ?? []).map { MuteText($0).scalars }.filter { !$0.isEmpty }
     patterns = (values[.regex] ?? []).compactMap { try? MutePattern($0) }
@@ -121,12 +141,13 @@ public struct MuteRules: Sendable {
 
   private func isMuted(_ repost: Repost, by reposter: PublicKey) -> Bool {
     people.contains(reposter) || repost.targetAuthor.map(people.contains) == true
-      || (repost.target?.id).map(conversations.contains) == true
+      || (repost.target?.id).map { conversations.contains($0) || posts.contains($0) } == true
   }
 
-  /// Muted for its author or its conversation.
+  /// Muted for its author or its conversation, or hidden: what answers a hidden post stays.
   private func isMutedUnread(_ event: Event) -> Bool {
-    people.contains(event.pubkey) || (!conversations.isEmpty && isInMutedConversation(event))
+    people.contains(event.pubkey) || posts.contains(event.id)
+      || (!conversations.isEmpty && isInMutedConversation(event))
   }
 
   private func mentionsMuted(_ event: Event) -> Bool {

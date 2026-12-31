@@ -41,11 +41,9 @@ final class ComposerModel {
   private(set) var isPosted = false
   /// Why the last try did not post the text.
   private(set) var problem: WriteProblem?
-  private(set) var profile: HomeProfile?
   private(set) var subject = Subject.loading
-  @ObservationIgnored let writer: AccountWriter
+  let author: ComposerAuthor
   let pictures: ComposerPictures
-  let suggestions: ComposerSuggestions
   /// The draft as it is stored; nil: the store did not take it, and it is saved again at the next chance.
   @ObservationIgnored private var kept: ThreadDraft? = ThreadDraft()
   /// The composer is gone from the screen.
@@ -56,12 +54,15 @@ final class ComposerModel {
   @ObservationIgnored private var reasons: [String: String] = [:]
 
   init(writer: AccountWriter, place: DraftPlace, mentioning person: ComposedPerson? = nil) {
-    self.writer = writer
+    author = ComposerAuthor(writer)
     self.place = place
     self.person = person
-    pictures = ComposerPictures(writer: writer, place: place)
-    suggestions = ComposerSuggestions(writer: writer)
+    pictures = ComposerPictures(author: author, place: place)
   }
+
+  /// Whose draft it is, and who posts it (`ComposerAuthor`).
+  var home: AccountWriter { author.home }
+  var writer: AccountWriter { author.writer }
 
   /// The post that is being written.
   var draft: PostDraft {
@@ -76,7 +77,8 @@ final class ComposerModel {
 
   /// A picture alone is a post too; a post with nothing in it is left out of its thread.
   var canPost: Bool {
-    isOpen && !isPosting && !isPosted && pictures.adding == 0 && thread.posts.contains(where: hasContent)
+    isOpen && !isPosting && !isPosted && !author.isChanging && pictures.adding == 0
+      && thread.posts.contains(where: hasContent)
   }
 
   func hasContent(_ post: PostDraft) -> Bool { !post.isBlank || pictures.has(post.id) }
@@ -90,14 +92,18 @@ final class ComposerModel {
   /// Brings back the draft of the place.
   func open() async {
     guard !isOpen else { return }
-    var thread = await writer.draft(at: place)
+    var thread = await home.draft(at: place)
+    // Before anything else: only the store of who posts it knows what of the thread is out.
+    let isLeft = await !takeAuthor(of: &thread)
     let (first, signed) = (thread.posts[0].id, thread.signed)
     // The app ended while the first post was handed over. When the store has it, it goes out from there.
     let isOut = if let signed { await writer.read { try $0.event(id: signed) } != nil } else { false }
     let last = isOut ? signed : thread.after
     let isGone = if let last { await writer.isGone(last) } else { false }
-    guard !isOpen else { return }
+    guard !isOpen, !isClosed else { return }
     pictures.open(posts: thread.posts.map(\.id))
+    // What another account uploaded is no use to this one.
+    if isLeft { pictures.authorChanged() }
     thread.signed = nil
     if let signed, isOut {
       thread.firstIsOut(as: signed)
@@ -107,14 +113,28 @@ final class ComposerModel {
     self.thread = thread
     // Where it was left; a rest that could not be posted, where it goes on.
     index = last == nil ? thread.posts.count - 1 : 0
-    if let person, !draft.mentioned.contains(person.key) {
-      let sign = text.last?.isWhitespace == false ? " @" : "@"
-      text += sign + draft.mention(person, shortKey: HomeKeyLabel.short(person.key)) + " "
-    }
+    begin(with: person)
     // The person alone is nothing written: it is kept once there is more.
-    kept = writer.drafts.isRefused(at: place) ? nil : toKeep
-    if signed != nil { keep(toKeep) }
+    kept = home.drafts.isRefused(at: place) ? nil : toKeep
+    // One that waits for its account stays as it is until something is written.
+    if signed != nil, !isLeft { keep(toKeep) }
     isOpen = true
+    if isLeft { await sayWhoPosts() }
+  }
+
+  /// From here on `author` says who posts it. False: that account cannot.
+  private func takeAuthor(of thread: inout ThreadDraft) async -> Bool {
+    guard let account = thread.account else { return true }
+    thread.account = nil
+    let canPost = await author.change(to: account, for: place)
+    await author.readProfile()
+    return canPost
+  }
+
+  private func begin(with person: ComposedPerson?) {
+    guard let person, !draft.mentioned.contains(person.key) else { return }
+    let sign = text.last?.isWhitespace == false ? " @" : "@"
+    text += sign + draft.mention(person, shortKey: HomeKeyLabel.short(person.key)) + " "
   }
 
   /// Pictures are kept with the draft at once.
@@ -133,13 +153,15 @@ final class ComposerModel {
   /// What stays when the composer closes. Blank space alone is nothing, and a warning is something as long as it says
   /// why or covers a picture: that one must not be posted without it later.
   var toKeep: ThreadDraft {
-    thread.compactMap { post in
+    var kept = thread.compactMap { post in
       guard post.isBlank else { return post }
       guard pictures.has(post.id) || post.contentWarning?.isEmpty == false else { return nil }
       var post = post
       post.text = ""
       return post
     }
+    if writer !== home, !kept.isEmpty || !pictures.items.isEmpty { kept.account = writer.account }
+    return kept
   }
 
   func keepDraft() {
@@ -149,14 +171,14 @@ final class ComposerModel {
   }
 
   private func keep(_ draft: ThreadDraft) {
-    writer.saveDraft(draft, at: place)
+    home.saveDraft(draft, at: place)
     kept = draft
     guard !draft.isEmpty else { return }
     Task {
-      guard await !writer.drafts.isWritten(at: place) else { return }
+      guard await !home.drafts.isWritten(at: place) else { return }
       if kept == draft { kept = nil }
       if isClosed {
-        writer.tell(.draftNotKept)
+        home.tell(.draftNotKept)
       } else if !isPosting, problem == nil {
         problem = .draftNotKept
       }
@@ -171,9 +193,9 @@ final class ComposerModel {
     // Nothing more is written or kept from here on.
     isOpen = false
     var refused: WriteProblem?
-    if await !writer.drafts.isWritten(at: place) {
+    if await !home.drafts.isWritten(at: place) {
       (kept, refused) = (nil, .draftNotKept)
-    } else if puttingAside, await !writer.putNewPostAside() {
+    } else if puttingAside, await !home.putNewPostAside() {
       refused = .noRoomForDraft
     }
     if let refused {
@@ -187,13 +209,14 @@ final class ComposerModel {
   func deleteDraft() {
     pictures.close()
     isOpen = false
-    writer.removeDraft(at: place)
+    home.removeDraft(at: place)
   }
 
   func close() {
     isClosed = true
     keepDraft()
     pictures.close()
+    if !isPosting { author.close() }
   }
 
   // MARK: - The content warning
@@ -211,6 +234,27 @@ final class ComposerModel {
   var warning: String {
     get { draft.contentWarning ?? "" }
     set { if isCovered { draft.contentWarning = newValue } }
+  }
+}
+
+/// Who posts it (docs/spec.md, "The composer").
+extension ComposerModel {
+  /// Once a post of the thread is out, the rest is its account's too.
+  var canChangeAccount: Bool { isOpen && !isPosting && !isPosted && !author.isChanging && thread.after == nil }
+
+  /// Another account of this device posts it from now on. Nothing of what is written changes.
+  func write(as account: PublicKey) async {
+    guard canChangeAccount, account != writer.account else { return }
+    problem = nil
+    guard await author.change(to: account, for: place) else { return await sayWhoPosts() }
+    pictures.authorChanged()
+    keepDraft()
+    await author.readProfile()
+  }
+
+  private func sayWhoPosts() async {
+    await author.readProfile()
+    if !isClosed { problem = .accountNotReady(instead: author.name) }
   }
 }
 
@@ -261,7 +305,10 @@ extension ComposerModel {
   func post() async {
     guard canPost else { return }
     isPosting = true
-    defer { (isPosting, sending) = (false, nil) }
+    defer {
+      (isPosting, sending) = (false, nil)
+      if isClosed { author.close() }
+    }
     problem = nil
     leaveOutEmptyPosts()
     // The app may end before the first one is stored.
@@ -305,7 +352,7 @@ extension ComposerModel {
   private func isSigned(as id: EventID) async throws(WriteProblem) {
     thread.signed = id
     keep(toKeep)
-    guard await writer.drafts.isWritten(at: place) else { throw .notStored }
+    guard await home.drafts.isWritten(at: place) else { throw .notStored }
   }
 
   private func leaveOutEmptyPosts() {
@@ -334,67 +381,18 @@ extension ComposerModel {
     }
     return posts
   }
-
-  /// How often the remote signer of the account will be asked: for each upload and each post; nil: it has none.
-  var questions: Int? {
-    guard writer.signing == .remote else { return nil }
-    return thread.posts.count(where: hasContent) + pictures.toUpload
-  }
 }
 
 /// What is shown beside the text.
 extension ComposerModel {
-  /// The post above the first one: the one it answers, or the last one of its thread that is out.
-  var above: EventID? {
-    if let after = thread.after { return after }
-    return if case .reply(let post) = place { post } else { nil }
-  }
-
-  var showsAnswered: Bool { index == 0 && above != nil }
-
-  /// A quote is the first post of its thread.
-  var showsQuoted: Bool {
-    guard case .quote = place else { return false }
-    return index == 0 && thread.after == nil
-  }
-
-  /// The post `subject` is about.
-  var subjectID: EventID? {
-    guard above == nil, case .quote(let post) = place else { return above }
-    return post
-  }
-
-  /// Reads the account's profile and the answered or quoted post from the store: an account without a stored profile has
-  /// an empty one from here on.
+  /// Reads the account's profile and the answered or quoted post from the store.
   func readSurroundings() async {
-    let account = writer.account
-    if profile == nil {
-      profile =
-        await writer.read { try Self.profile(of: account, in: $0) } ?? HomeProfile(name: nil, picture: nil)
-    }
+    await author.readProfile()
     guard let id = subjectID else { return }
-    let post = await writer.read { try Self.post(id, in: $0) } ?? writer.lent[id]?.post
+    // A post of the thread is in the store of who posted it.
+    let reader = thread.after == nil ? home : writer
+    let post = await reader.read { try Self.post(id, in: $0) } ?? reader.lent[id]?.post
     guard !Task.isCancelled else { return }
     subject = post.map(Subject.post) ?? .missing
-  }
-
-  nonisolated static func post(_ id: EventID, in store: any EventStore) throws -> HomePost? {
-    guard var post = try store.event(id: id).flatMap(HomePost.init(event:)) else { return nil }
-    post.profile = try profile(of: post.author, in: store)
-    for person in post.mentions { post.mentionNames[person] = try profile(of: person, in: store)?.name }
-    return post
-  }
-
-  nonisolated private static func profile(of author: PublicKey, in store: any EventStore) throws -> HomeProfile? {
-    guard let event = try store.events(matching: Filter(authors: [author], kinds: [0], limit: 1)).first,
-      let metadata = ProfileMetadata(event: event)
-    else { return nil }
-    return HomeProfile(metadata, emoji: event.customEmojiByShortcode.mapValues(\.imageURL))
-  }
-}
-
-extension PostDraft {
-  mutating func mention(_ person: ComposedPerson, shortKey: String) -> String {
-    mention(person.key, named: person.name, shortKey: shortKey)
   }
 }

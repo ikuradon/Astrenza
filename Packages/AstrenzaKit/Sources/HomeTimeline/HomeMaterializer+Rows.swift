@@ -4,6 +4,15 @@ extension HomeMaterializer {
   /// A note that replies to another note, by the rule a conversation is drawn by.
   static func isReply(_ event: Event) -> Bool { event.replyReferences != nil }
 
+  /// Whether a post by one of the authors is one of this list's. One that is not moves the read cursors all the same.
+  func isListed(_ event: Event) -> Bool {
+    guard includesReplies || !Self.isReply(event) else { return false }
+    return only.map { $0.judge(event, languages: Self.anyLanguage) == .fits } ?? true
+  }
+
+  /// `only` names no language, so nothing is asked of it.
+  private static let anyLanguage = PostLanguages()
+
   /// Where `key` goes in `order` (binary search).
   func insertionIndex(_ key: HomeOrder) -> Int {
     var low = 0
@@ -24,6 +33,14 @@ extension HomeMaterializer {
   }
 
   // MARK: Reveal
+
+  /// `post` as a list takes it that shows what a content warning covers.
+  func opened(_ post: HomePost) -> HomePost {
+    guard opensWarnings, post.contentWarning != nil else { return post }
+    var post = post
+    post.isRevealed = true
+    return post
+  }
 
   /// The user tapped what stands for row `id`'s post: the line of a collapsed or folded post, or the content warning of
   /// its note or of the note its repost draws. One tap opens one of them, for good in this list: a muted post under a

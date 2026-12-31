@@ -183,6 +183,8 @@ struct ThreadDraftTests {
     thread.signed = id
     let rest = thread[1]
     thread.firstIsOut(as: id)
+    // From whom it goes out is kept with it.
+    thread.account = alice
     #expect(thread.posts == [rest] && thread.after == id && thread.signed == nil && !thread.isEmpty)
     #expect(try JSONDecoder().decode(ThreadDraft.self, from: JSONEncoder().encode(thread)) == thread)
     thread.firstIsOut(as: id)

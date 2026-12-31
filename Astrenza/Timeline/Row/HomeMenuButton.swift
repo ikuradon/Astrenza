@@ -28,7 +28,6 @@ struct HomeMenuButton: View {
     .accessibilityLabel("More")
     .accessibilityValue(delivery.map { Text("\($0.taken) of \($0.relays.count) relays") } ?? Text(verbatim: ""))
     .accessibilityIdentifier("row.action.more")
-    .pressMenu(menu, at: .more)
   }
 }
 

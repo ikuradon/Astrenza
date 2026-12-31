@@ -128,8 +128,7 @@ extension XCTestCase {
   /// A relay that lists what fits best and one that sends nothing new go into the timeline on screen.
   @MainActor
   fileprivate func addRelays(_ app: XCUIApplication) {
-    app.buttons["home.timeline"].tap()
-    tap(app.buttons["timelines.edit"], in: app)
+    app.editTimelines()
     tap(app.buttons["timelines.change"], in: app)
     let relay = app.textFields["timelines.filter.relay"]
     for address in ["wss://relay.example.org", "wss://relay.example.net"] {
@@ -145,8 +144,7 @@ extension XCTestCase {
   /// The form of a new timeline from relays, with words to search for and no relay.
   @MainActor
   fileprivate func fillForm(_ app: XCUIApplication) {
-    app.buttons["home.timeline"].tap()
-    tap(app.buttons["timelines.edit"], in: app)
+    app.editTimelines()
     tap(app.buttons["timelines.add"], in: app)
     tap(app.buttons["timelines.origin"], in: app)
     let filter = app.buttons.matching(NSPredicate(format: "label IN %@", ["Relays or a filter", "リレーとフィルタ"]))

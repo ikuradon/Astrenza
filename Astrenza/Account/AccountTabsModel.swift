@@ -17,6 +17,10 @@ struct PushedRoute: Hashable {
     case hashtag(String)
     /// The person's pinned posts behind the one on their profile.
     case pins(PublicKey)
+    /// The posts that quote it.
+    case quotes(EventID)
+    /// Fewer posts of the timeline in the Home tab, for a moment.
+    case narrowed
     case diagnostics
     case unrouted(UnroutedPeople)
   }
@@ -27,8 +31,8 @@ struct PushedRoute: Hashable {
   /// The screen has a place of its own for the remote signer's banner.
   var hasSignerBanner: Bool {
     switch target {
-    case .conversation, .profile, .hashtag: true
-    case .post, .messageRequests, .messageRelays, .pins, .diagnostics, .unrouted: false
+    case .conversation, .profile, .hashtag, .narrowed: true
+    case .post, .messageRequests, .messageRelays, .pins, .quotes, .diagnostics, .unrouted: false
     }
   }
 }
@@ -43,6 +47,8 @@ enum PushedScreen {
   case messageRelays(OwnRelaysModel)
   case hashtag(ProfileTimelineModel, String)
   case pins(PinnedPostsModel)
+  case quotes(PostQuotesModel)
+  case narrowed(NarrowedTimeline)
   case diagnostics
   case unrouted(UnroutedPeople)
 
@@ -51,6 +57,8 @@ enum PushedScreen {
     case .profile(let model), .hashtag(let model, _): await model.run()
     case .post(let model): await model.run()
     case .pins(let model): await model.run()
+    case .quotes(let model): await model.run()
+    case .narrowed(let narrowed): await narrowed.run()
     case .conversation, .messageRequests, .messageRelays, .diagnostics, .unrouted: break
     }
   }
@@ -60,6 +68,8 @@ enum PushedScreen {
     case .profile(let model), .hashtag(let model, _): model.setMutes(rules)
     case .post(let model): model.setMutes(rules)
     case .pins(let model): model.setMutes(rules)
+    case .quotes(let model): model.setMutes(rules)
+    case .narrowed(let narrowed): narrowed.model.setMutes(rules)
     // The messages were read again without the people muted.
     case .conversation, .messageRequests, .messageRelays, .diagnostics, .unrouted: break
     }
@@ -107,6 +117,8 @@ final class AccountTabsModel {
   /// The account's own profile (decision 0002, "Profiles").
   let profile: ProfileTimelineModel
   let settings: SettingsModel
+  /// Who did something with a post, for the menus of its row.
+  let people: PostPeople
   /// The runs of Home's timeline started (`runHome()`). Only tests read it.
   @ObservationIgnored private(set) var homeRuns = 0
   @ObservationIgnored let session: AccountSession
@@ -130,9 +142,11 @@ final class AccountTabsModel {
     search = SearchModel(session: session)
     profile = ProfileTimelineModel(session: session, author: session.account)
     settings = SettingsModel(session: session)
+    people = PostPeople(session: session)
     search.open = { [weak self] in self?.open($0) }
     profile.openPins = { [weak self] in self?.open(pinsOf: session.account, on: .profile) }
     timelines.changed = { [weak self] in self?.showChosenTimeline() }
+    session.writer.openList = { [weak self] in self?.open($0, of: $1) }
   }
 
   /// What starts a new run of Home's timeline: a home sync started (a restart with new settings starts another).
@@ -196,6 +210,7 @@ final class AccountTabsModel {
       await messages.refresh()
       search.setMutes(rules)
       profile.setMutes(rules)
+      people.model?.setMutes(rules)
       for screen in pushed.values { screen.setMutes(rules) }
     }
   }
@@ -249,6 +264,12 @@ final class AccountTabsModel {
     push(.post(post), .post(PostDetailModel(session: session, post: post, hints: hints)), on: tab)
   }
 
+  /// Pushes the posts that quote `post`. A second tap before the screen came does nothing.
+  func open(quotesOf post: EventID, on tab: Tab) {
+    guard top(of: tab) != .quotes(post) else { return }
+    push(.quotes(post), .quotes(PostQuotesModel(session: session, post: post)), on: tab)
+  }
+
   /// Pushes a conversation on `tab`'s stack. A second tap before the screen came does nothing.
   func open(_ conversation: Conversation, on tab: Tab) {
     guard top(of: tab) != .conversation(conversation) else { return }
@@ -291,7 +312,7 @@ final class AccountTabsModel {
 
   private func top(of tab: Tab) -> PushedRoute.Target? { self[keyPath: Self.path(of: tab)].last?.target }
 
-  private func push(_ target: PushedRoute.Target, _ screen: PushedScreen, on tab: Tab) {
+  func push(_ target: PushedRoute.Target, _ screen: PushedScreen, on tab: Tab) {
     routes += 1
     let route = PushedRoute(target: target, number: routes)
     pushed[route.number] = screen

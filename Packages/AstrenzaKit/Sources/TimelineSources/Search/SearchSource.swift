@@ -36,6 +36,11 @@ public final class SearchSource: PostRowsSource {
     stored += take(page)
   }
 
+  override func leaves(_ id: EventID) {
+    stored.removeAll { $0 == id }
+    found.removeAll { $0 == id }
+  }
+
   /// What one relay found, after what the ones before it did.
   public func append(found page: HomeStorePage) {
     found += take(page)

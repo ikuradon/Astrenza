@@ -29,7 +29,9 @@ So the sheet has one detent at any time, and the app changes its number:
 - **A second pan only looks on while the system's closes.** With the keyboard there, the system's own ends by putting the
   keyboard away and leaves the sheet open. This one closes it then.
 - **The handle is a button**, where the system has its own. With one detent the system's does nothing but put the keyboard
-  away, for VoiceOver too. It lies under the two pans, as a pull is to begin on it.
+  away, for VoiceOver too. It lies under the two pans, as a pull is to begin on it. Under the button with the account's
+  name it is 16 points high instead of 28 and wider: it lay over the upper edge of that button, where a tap then moved the
+  sheet.
 - **The answered post is no part of the sum.** It gets as many lines as are left beside the parts and three lines to write
   in, or one line beside one, and nothing where that is too much.
 
@@ -49,4 +51,8 @@ So the sheet has one detent at any time, and the app changes its number:
 
 - With a new iOS, look at the composer on the keyboard first: whether it stands on it, and whether several detents hold by
   then. The two numbers above have no name in the SDK.
+- A menu in the composer leaves the keyboard where it is, and the sheet with it. But iOS mostly takes the bar of words off
+  the keyboard while a menu is open: the sheet goes 27 points down with it, and back when the menu closes. Making the
+  sheet higher for that long was tried. A new height counts only once the keyboard has moved, so the sheet went down and
+  up again at the opening, and up and down at the closing.
 - What is added to the composer goes into one of the parts `ComposerSheet.Part` names, or the sheet is too low by it.

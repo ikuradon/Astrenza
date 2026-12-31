@@ -58,6 +58,10 @@ public struct SyncSettings: Hashable, Sendable, Codable {
     }
   }
   public var mode = Mode.outbox
+  /// A post known by its id only is also asked for on the relays that other people's posts name for it, and a list on
+  /// those its address names. Such a relay is nobody's the account chose, and it sees the device's IP address (decision
+  /// 0005, owner decision 4).
+  public var asksNamedRelays = true
   /// The bootstrap relays for discovery (R10), editable; at least one that is not an index relay stays, and of those
   /// at least one non-Japanese.
   public var bootstrapRelays = BootstrapRelays.defaults.map(\.string)
@@ -203,6 +207,7 @@ public struct SyncSettings: Hashable, Sendable, Codable {
   private enum Key: String, CodingKey {
     case limitsRelays, outboxBudget, mobileDataBudget, redundancy, resumeBudget, resumeGroups, resumeTimeLimitSeconds
     case gapTimeLimitSeconds, mobileData, mobileDataMode, mode, bootstrapRelays, searchRelay, spamFolding
+    case asksNamedRelays
   }
 
   /// A missing field takes its default.
@@ -232,6 +237,7 @@ public struct SyncSettings: Hashable, Sendable, Codable {
     bootstrapRelays = Self.droppingRepeats(Self.droppingUnencrypted(bootstrapRelays))
     searchRelay = try container.decodeIfPresent(String.self, forKey: .searchRelay)
     try read(.spamFolding, into: &spamFolding)
+    try read(.asksNamedRelays, into: &asksNamedRelays)
   }
 
   /// The stored list without the `ws://` relays that earlier versions took. iOS connects to none of them, and the save
@@ -275,6 +281,7 @@ public struct SyncSettings: Hashable, Sendable, Codable {
     try container.encode(bootstrapRelays, forKey: .bootstrapRelays)
     try container.encodeIfPresent(searchRelay, forKey: .searchRelay)
     try container.encode(spamFolding, forKey: .spamFolding)
+    try container.encode(asksNamedRelays, forKey: .asksNamedRelays)
   }
 }
 

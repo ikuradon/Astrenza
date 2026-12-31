@@ -49,7 +49,8 @@ extension Sync {
       requestBase: discoveryRequests, mode: readRule.mode,
       // The account's own lists are where it writes them.
       listRelays: person == nil ? nil : listRelays + (list?.address.pubkey == account ? writeRelays() : []),
-      followLimit: person == nil ? nil : TimelineSubject.followLimit, list: list?.address, listHints: list?.hints ?? [])
+      followLimit: person == nil ? nil : TimelineSubject.followLimit, list: list?.address,
+      listHints: settings.asksNamedRelays ? list?.hints ?? [] : [])
     discoveryCutShort = false
     guard person == nil else {
       side?.discoveryPending = false

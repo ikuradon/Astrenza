@@ -152,6 +152,32 @@ struct HomeQuoteCardTests {
     #expect(layout(first.id) == .small && home.post(first.id)?.card?.revealed == true)
   }
 
+  /// Where warnings are always opened, everything a row draws is open as it comes: the post, what a repost draws and
+  /// what a quote card draws. A post taken in before stays covered.
+  @Test func aListThatOpensWarningsTakesEveryPostOpen() {
+    let covered = note(carol, 100, "covered \(picture)", tags: [["content-warning", "spoiler"]])
+    let before = note(alice, 150, "before", tags: [["content-warning", ""]])
+    let own = note(alice, 200, "own", tags: [["content-warning", ""]])
+    let quoting = quote(alice, 210, of: covered)
+    let reposting = repost(alice, 220, of: covered)
+    var home = HomeMaterializer(authors: [alice.publicKey])
+    _ = home.start([before], cut: false)
+    home.opensWarnings = true
+    _ = home.ingest([own, quoting, reposting], context: [covered])
+    #expect(home.post(before.id)?.isCovered == true)
+    #expect(home.post(own.id)?.isCovered == false && home.post(own.id)?.contentWarning == "")
+    #expect(
+      home.post(quoting.id)?.rowLayout(loadable: loadable).quote
+        == .note(media: .single(aspect: HomeMediaLayout.capAspect)))
+    #expect(home.post(reposting.id)?.repostedPost?.isCovered == false)
+    // What the store brings later for a card is open too.
+    let late = note(bob, 90, "late", tags: [["content-warning", "spoiler"]])
+    let waiting = quote(alice, 230, of: late)
+    _ = home.ingest([waiting])
+    _ = home.ingest([late])
+    #expect(home.post(waiting.id)?.rowLayout(loadable: loadable).quote == .note(media: nil))
+  }
+
   /// Each resolver result reaches the note a quote card draws, at a row's quote and at a repost's target's quote, and
   /// the row reports it once; the quoted single picture's size changes the layout.
   @Test(arguments: [false, true])

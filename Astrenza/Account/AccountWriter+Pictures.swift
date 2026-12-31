@@ -88,13 +88,13 @@ extension AccountWriter {
     do { _ = try kind.draft(of: post, by: account, createdAt: 0) } catch { throw .refused(error) }
   }
 
-  /// Uploads one picture of a draft and returns its address. `sent`: told how much of it went up, as a part of the whole.
+  /// Uploads one picture of a draft of `home` and returns its address. `sent`: told how much of it went up, as a part of
+  /// the whole.
   func upload(
-    _ picture: DraftPicture, at place: DraftPlace, to server: PictureServer,
+    _ picture: DraftPicture, at place: DraftPlace, of home: AccountWriter, to server: PictureServer,
     sent: @escaping @Sendable (Double) -> Void = { _ in }
   ) async throws(WriteProblem) -> String {
-    guard let pictures = try? pictures() else { throw .notReady }
-    let files = pictures.files
+    guard let pictures = try? pictures(), let files = try? home.pictures().files else { throw .notReady }
     guard let file = await Task.detached(operation: { try? files.file(of: picture, at: place) }).value else {
       throw .pictureGone
     }

@@ -69,8 +69,8 @@ actor shells own the sockets, the database and the timers, feed inputs in arriva
 
 | Layer | Targets | Notes |
 | --- | --- | --- |
-| Pure cores | `AstrenzaCore`, `NostrKit` (types, codecs, NIP-19), `NostrCrypto` (event ids, BIP-340 verify, an account's `SecretKey`, the comparison of two sets of events, NIP-77), `RelayCore` (connection, REQ planning, comparing, paging, AUTH), `StoreCore` (store protocols, in-memory store), `SyncCore` (routes, outbox plan, coverage, gaps, resume, query pagers, how a conversation is asked for), `HomeTimeline` (home rows from stored events), `ContentParser` (a note's content split once into parts; a draft's tags), `Compose` (the events the app writes, unsigned; a draft with the people it names; a post's address; direct messages sealed, wrapped and opened; what is suggested for the account's relay list), `ResolverCore` (resolver scheduling, NIP-05 verdicts, Open Graph, blurhashes), `SignerCore` (the connection to a remote signer, NIP-46: its addresses, messages and state machine), `ZapCore` (zaps, NIP-57: lightning addresses, invoices and their checks, receipts, the payment written down; `ZapFeature.isOn` switches them off), `WalletCore` (the connection to a wallet, NIP-47: its address, messages and state machine), `Stellarid` (the planet that stands for a person without a picture, and the landscape on it for one without a banner, from their key), `MediaServerCore` (the user's preview server: its address, requests and answers, the sign-in with a key of the phone, where a picture or a link's preview is loaded from; decision 0010), `AlertCore` (notifications: what an event is to the account, how many of them one look makes, their text, and what an account keeps of them; decision 0017), `TimelineRows` (row ids, resolve state, synthetic rows; `TimelineSpikeKit` re-exports it), `TimelineSources` (the app's timeline logic without UIKit or SwiftUI: the source protocol and row model, the change owner and hold types, the home and profile sources with their gaps, unread count, reading position and link memory, a post's conversation, what a search finds, what the account reacted to and reposted, the timelines the user makes, when a pull ends) | Foundation, Dispatch, Synchronization, Observation and the two crypto packages only. Also built and tested on Linux, where an Apple-only import fails |
-| Shells | `RelayPool` (around `RelayCore`: URLSession WebSockets, NIP-11, timers), `Store` (GRDB, implements the `StoreCore` protocols), `Sync` (`SyncCore` and discovery over `RelayPool` and `Store`, query streams, NIP-05 lookups, settings), `DirectMessages` (the messages opened from the store, kept sealed, and those on their way), `HTTPFetch` (`PublicHTTPSLoader`: every load from an untrusted URL, avatars, NIP-05 and NIP-11 included; image thumbnails; uploads), `Resolvers` (runs the resolver jobs; picture cache with the planets, link pages; `PictureRoute`, an account's way to its preview server), `Pictures` (a post's pictures: redrawn without metadata, kept with the draft, uploaded to a Blossom server), `AccountKeys` (the accounts' keys and their connections to remote signers, wallets and preview servers in the Keychain, and the signer that reads the keys, decision 0006; the Keychain code compiles for iOS only), `RemoteSigner` (`SignerCore` over a `RelayPool` of its own), `Zaps` (`WalletCore` over a `RelayPool` of its own, and the address servers over `HTTPFetch`) | Apple-only |
+| Pure cores | `AstrenzaCore`, `NostrKit` (types, codecs, NIP-19), `NostrCrypto` (event ids, BIP-340 verify, an account's `SecretKey`, the comparison of two sets of events, NIP-77), `RelayCore` (connection, REQ planning, comparing, paging, AUTH), `StoreCore` (store protocols, in-memory store), `SyncCore` (routes, outbox plan, coverage, gaps, resume, query pagers, how a conversation is asked for), `HomeTimeline` (home rows from stored events), `ContentParser` (a note's content split once into parts; a draft's tags), `Compose` (the events the app writes, unsigned; a draft with the people it names; a post's address; direct messages sealed, wrapped and opened; what is suggested for the account's relay list), `ResolverCore` (resolver scheduling, NIP-05 verdicts, Open Graph, blurhashes), `SignerCore` (the connection to a remote signer, NIP-46: its addresses, messages and state machine), `ZapCore` (zaps, NIP-57: lightning addresses, invoices and their checks, receipts, the payment written down; `ZapFeature.isOn` switches them off), `WalletCore` (the connection to a wallet, NIP-47: its address, messages and state machine), `Stellarid` (the planet that stands for a person without a picture, and the landscape on it for one without a banner, from their key), `MediaServerCore` (the user's preview server: its address, requests and answers, the sign-in with a key of the phone, where a picture or a link's preview is loaded from; decision 0010), `AlertCore` (notifications: what an event is to the account, how many of them one look makes, their text, and what an account keeps of them; decision 0017), `TimelineRows` (row ids, resolve state, synthetic rows; `TimelineSpikeKit` re-exports it), `TimelineSources` (the app's timeline logic without UIKit or SwiftUI: the source protocol and row model, the change owner and hold types, the home and profile sources with their gaps, unread count, reading position and link memory, a post's conversation and its quotes, what a search finds, what the account reacted to and reposted, the timelines the user makes, when a pull ends) | Foundation, Dispatch, Synchronization, Observation and the two crypto packages only. Also built and tested on Linux, where an Apple-only import fails |
+| Shells | `RelayPool` (around `RelayCore`: URLSession WebSockets, NIP-11, timers, and `LingeringLifecycle`: the app was left, and its connections stay for 15 seconds), `Store` (GRDB, implements the `StoreCore` protocols), `Sync` (`SyncCore` and discovery over `RelayPool` and `Store`, query streams, NIP-05 lookups, settings), `DirectMessages` (the messages opened from the store, kept sealed, and those on their way), `HTTPFetch` (`PublicHTTPSLoader`: every load from an untrusted URL, avatars, NIP-05 and NIP-11 included; image thumbnails; uploads), `Resolvers` (runs the resolver jobs; picture cache with the planets, link pages; `PictureRoute`, an account's way to its preview server), `Pictures` (a post's pictures: redrawn without metadata, kept with the draft, uploaded to a Blossom server), `AccountKeys` (the accounts' keys and their connections to remote signers, wallets and preview servers in the Keychain, and the signer that reads the keys, decision 0006; the Keychain code compiles for iOS only), `RemoteSigner` (`SignerCore` over a `RelayPool` of its own), `Zaps` (`WalletCore` over a `RelayPool` of its own, and the address servers over `HTTPFetch`) | Apple-only |
 | Test and debug only | `NostrTestSupport` (throwaway-key signer), `FakeRelay` (in-memory relay with faults), `RelayWorld` (deterministic world loop), `DebugTimelineWorld` (the three above plus the home world and the trace recorder), `StoreConformance`, `RelayPoolTestSupport`, `RemoteSignerTestSupport` (a remote signer behind fake relays), `WalletTestSupport` (a wallet that pays nothing) | The app target never links them; only the test bundles link `DebugTimelineWorld` |
 | Timeline spike and tools | `TimelineSpikeKit` (the shared anchor picker `AnchorPicker`, synthetic scenarios, fling judge), `spike-rejudge`, `relay-probe`, `sync-probe` | Not built on Linux. The app links `TimelineSpikeKit` (its judges and scenarios compile only in debug builds); the three tools run on macOS |
 
@@ -80,16 +80,16 @@ The app (`Astrenza/`) links every library above except the test and debug ones:
   account writes) and the composer, Home, profile, diagnostics; `SettingsView`, the settings' first page, and
   `Account/Settings/`, their pages (`SettingsPage` names them all) and rows; `AppPreferences`, what is chosen for the
   whole app, with `WindowLook` for the appearance and the text size (decision 0015); `Account/Events/`: "Show event";
-  `Account/Reactions/`: who reacted to a post,
-  the sheet to choose an emoji and the account's custom ones; `Account/Lists/`: the account's lists of people
-  (`PeopleListsModel`), each changed on top of its newest version; `Account/Zaps/`: the zap sheet, the account's
-  wallet and the payments it was asked for (`WalletModel`, the only caller of a payment), "Wallet and zaps"; the
-  full-screen viewer (`MediaViewer`), which enlarges pictures and plays videos (`VideoPlayback`); the preview server's
-  settings and quiet line (`MediaServerModel`; `PictureServerView` is the one for uploads); `Account/Storage/`: the
-  storage page and the clean-up of posts and pictures by age (`StorageModel`); `Account/DataUse/`: what went over the
-  network and through which relay (`DataUseModel` over `RelayCore`'s `DataUseMeter`, which every pool and loader counts
-  on, and `Store`'s `DataUseLog`, which keeps the days), and what iOS measured of the app (`PhoneReports`); `LowPower`,
-  iOS' Low Power Mode while the app runs, and `Stillness`, which what moves only to please asks (decision 0018).
+  `Account/Reactions/`: who reacted to a post (`PostPeople` opens that list from a row), the sheet to choose an emoji,
+  with the file of their Japanese names, and the account's custom ones; `Account/Lists/`: the account's lists of people
+  (`PeopleListsModel`), each changed on top of its newest version; `Account/Zaps/`: the zap sheet, the account's wallet
+  and the payments it was asked for (`WalletModel`, the only caller of a payment), "Wallet and zaps"; the full-screen
+  viewer (`MediaViewer`), which enlarges pictures and plays videos (`VideoPlayback`); the preview server's settings and
+  quiet line (`MediaServerModel`; `PictureServerView` is the one for uploads); `Account/Storage/`: the storage page and
+  the clean-up of posts and pictures by age (`StorageModel`); `Account/DataUse/`: what went over the network and through
+  which relay (`DataUseModel` over `RelayCore`'s `DataUseMeter`, which every pool and loader counts on, and `Store`'s
+  `DataUseLog`, which keeps the days), and what iOS measured of the app (`PhoneReports`); `LowPower`, iOS' Low Power
+  Mode while the app runs, and `Stillness`, which what moves only to please asks (decision 0018).
 - `Alerts/`: the notifications (decision 0017): `Alerts`, one for the process, over `AlertCheck` (the look for news while
   the app is not in front; `AlertRoutes` says which relay it asks for what) and `AlertCenter` (iOS's notification
   centre); their words in `AlertWords`, their settings, and `PostBell`, somebody's new posts turned on in their profile.
@@ -107,20 +107,20 @@ The app (`Astrenza/`) links every library above except the test and debug ones:
 - `AppIcon.icon` and `AlternateIcons/`: the app's icon and those to choose from (`Account/AppIconView.swift`,
   decision 0012).
 - `Licences/`: the licences of the code by others in the app, as `Account/LicencesView.swift` names them: a new package
-  brings its own.
+  brings its own, and so does data by others.
 - `Messages/`: the direct messages: `MessagesModel` over `DirectMessages`' `MessageBox` (which relays are asked, what is
   sent), the conversations, one of them, a new message.
 - `Timeline/Collection/`: the timeline list, a `UICollectionView` container (`TimelineStackLayout`,
-  `CollectionTimelineController`: anchor, hold, prefetch, refresh) with SwiftUI cells, and the swipes;
-  `Timeline/Row/`: the rows, `TimelineLayoutPolicy` and the look chosen for them (`RowLook`); `Timeline/Home/`: the
-  home model over `TimelineSources`' `HomeTimelineSource`, its frames
-  (`HomeSourceHost.display()`), the stored reading position, the gap row; `Timeline/Profile/`: a profile's model and
-  rows (its lists are the home source over one author, with its header, pinned post and end row; its banner and
-  avatar, `ProfileTop`, are no rows), the list of the other
-  pinned posts, and a hashtag's list, the same model over a hashtag; `Timeline/Detail/`: a post's detail, the
-  timeline list over `TimelineSources`' `PostThreadRows`, and what asks the relays as `SyncCore`'s `ConversationWalk`
-  says; `Timeline/Search/`: the Search tab, a SwiftUI list over
-  `SearchSource`; `Timeline/`: the synthetic `TimelineStore` and its `TimelineMutation`.
+  `CollectionTimelineController`: anchor, hold, prefetch, refresh) with SwiftUI cells, and the swipes; `Timeline/Row/`:
+  the rows, `TimelineLayoutPolicy` and the look chosen for them (`RowLook`); `Timeline/Home/`: the home model over
+  `TimelineSources`' `HomeTimelineSource`, its frames (`HomeSourceHost.display()`), the stored reading position, the gap
+  row, a timeline narrowed for a moment (`HomeTimelineModel+Narrowed.swift`); `Timeline/Profile/`: a profile's model
+  and rows (its lists are the home source over one author, with its header, pinned post and end row; its banner and
+  avatar, `ProfileTop`, are no rows), the list of the other pinned posts, and a hashtag's list, the same model over a
+  hashtag; `Timeline/Detail/`: a post's detail, the timeline list over `TimelineSources`' `PostThreadRows`, and what
+  asks the relays as `SyncCore`'s `ConversationWalk` says, and the list of its quotes (`PostQuotesModel`);
+  `Timeline/Search/`: the Search tab, a SwiftUI list over `SearchSource`; `Timeline/`: the synthetic `TimelineStore`
+  and its `TimelineMutation`.
 - `Timeline/Harness/`, `Timeline/Probe/`: the spike harness, the anchor probe and the home replay, started by launch
   arguments (`TimelineSpikeConfiguration.swift`, `HomeReplayConfiguration.swift`). They, `Timeline/Naive/`,
   `Timeline/SwiftUI/` (the other lists the spike compared; the naive one is the probe's negative control) and the

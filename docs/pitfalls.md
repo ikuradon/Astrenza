@@ -182,12 +182,13 @@ Every change that moves rows goes through the container's batches. The rules (de
   `.contextMenu`, `.swipeActions`, drag and drop, and views that bring their own (`.textSelection`, a `ScrollView` other
   than the naive list, `VideoPlayer`, `UITextView`). They can hold the list's pan back and look like a late UIKit pan
   begin. A `Menu` in a row is one too: a drag that begins on it after a rest of 0.2 s does not scroll the list at all,
-  so a row's button opens a dialog. Five exceptions. The lists SwiftUI draws, the search's and the pinned posts'
-  (`Timeline/Row/ListedPost.swift`), are screens of their own, with no list the probe judges: they have a
-  `.contextMenu`. The swipe on a post is one
-  pan on the list that nothing waits for (`TimelineSwipe`, decision 0008), and a long press opens the collection view's
-  own menu. A third is the full-screen viewer (`Account/ViewerStage.swift`, `ZoomedPicture.swift` and
-  `ViewerAltText.swift`, decision 0009): its scroll views, taps and drag lie over the tabs, with no list in them.
+  so a row's button opens a dialog. Five exceptions. The lists SwiftUI draws, the search's, the quotes' and the pinned
+  posts' (`Timeline/Row/ListedPost.swift`), are screens of their own, with no list the probe judges: they have a
+  `.contextMenu`, one for a whole post, as a `List` keeps no second one in a row. The swipe on a post is one pan on the
+  list that nothing waits for (`TimelineSwipe`, decision 0008), and a long press opens the collection view's own menu,
+  also on a picture, a button or a link's card in the row. A third is the full-screen viewer
+  (`Account/ViewerStage.swift`, `ZoomedPicture.swift` and `ViewerAltText.swift`, decision 0009): its scroll views, taps
+  and drag lie over the tabs, with no list in them.
   A fourth is the composer, a sheet without a list: its strip of suggestions scrolls sideways
   (`Account/ComposerTools.swift`), its pictures are moved with SwiftUI's `reorderContainer`, and it changes its text and
   takes what is pasted through the text view (`Account/ComposerTextEdit.swift`, decisions 0013 and 0014). Two pans on

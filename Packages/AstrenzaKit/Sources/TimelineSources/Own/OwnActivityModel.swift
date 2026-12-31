@@ -34,6 +34,8 @@ public final class OwnActivityModel {
 
   /// The people the account follows, by its newest stored list.
   public private(set) var follows: Set<PublicKey> = []
+  /// The posts it pinned, by the newest stored list of them.
+  public private(set) var pins: Set<EventID> = []
 
   public init(account: PublicKey) {
     activity = OwnActivity(account: account)
@@ -72,7 +74,7 @@ public final class OwnActivityModel {
   /// Applies events of the account that are stored, or about to be; the same event may come again from the store.
   public func apply(_ events: [Event]) {
     refresh(activity.apply(events))
-    if events.contains(where: { $0.kind == RelayLists.contactListKind }) { refreshFollows() }
+    if events.contains(where: { [RelayLists.contactListKind, PinList.kind, 5].contains($0.kind) }) { refreshLists() }
   }
 
   /// Reads the account's own events from the store, then follows `events`, the batches stored from now on, until the
@@ -83,7 +85,7 @@ public final class OwnActivityModel {
     stored.merge(activity)
     activity = stored
     refresh(marks.keys)
-    refreshFollows()
+    refreshLists()
     if !isRead { isRead = true }
     for await batch in events { apply(batch) }
   }
@@ -122,9 +124,10 @@ public final class OwnActivityModel {
     return shown
   }
 
-  private func refreshFollows() {
-    let new = Set(activity.follows)
-    if new != follows { follows = new }
+  private func refreshLists() {
+    let (people, posts) = (Set(activity.follows), activity.pins)
+    if people != follows { follows = people }
+    if posts != pins { pins = posts }
   }
 
   /// Sets only what changed: setting an equal value would draw the row again.

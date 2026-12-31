@@ -5,31 +5,6 @@ import TimelineSources
 import UIKit
 import ZapCore
 
-/// One entry of a post's menus. The timelines and a post's detail show them as a menu of UIKit's, the lists SwiftUI draws
-/// (`ListedPost`) as one of SwiftUI's (`PostMenuButtons`).
-struct PostMenuItem {
-  let title: String
-  let symbol: String
-  var isDestructive = false
-  /// It opens these instead of doing something.
-  var children: [PostMenuItem] = []
-  var perform: @MainActor () -> Void = {}
-
-  /// The groups as UIKit shows them, a line between two.
-  @MainActor static func menu(_ groups: [[PostMenuItem]]) -> UIMenu {
-    UIMenu(
-      children: groups.map { group in
-        UIMenu(options: .displayInline, children: group.map(\.element))
-      })
-  }
-
-  @MainActor private var element: UIMenuElement {
-    let image = UIImage(systemName: symbol)
-    guard children.isEmpty else { return UIMenu(title: title, image: image, children: children.map(\.element)) }
-    return UIAction(title: title, image: image, attributes: isDestructive ? .destructive : []) { _ in perform() }
-  }
-}
-
 /// What a post's menus offer (docs/spec.md, W10), in groups: the menu button's, a long press on one of the buttons, and
 /// a long press on the post, which has it all. The same for everybody's posts, but for zapping, muting and deleting.
 @MainActor
@@ -41,21 +16,39 @@ struct PostMenu {
   let writer: AccountWriter
   /// Opens the post's detail; nil where that is open.
   let open: (@MainActor (EventID) -> Void)?
+  /// What the list the row is in does itself.
+  var perform: @MainActor (TimelineRowAction) -> Void = { _ in }
 
   private var id: EventID { post.id }
   private var isOwn: Bool { post.author == writer.account }
 
   /// The menu button's. What stands on a button of its own is not in it.
   var more: [[PostMenuItem]] {
-    filled([[relays], [translate], [copyAddress, browser], [details], isOwn ? [delete] : [mute], [event]])
+    filled([
+      [hide], [relays], [translate], [copyAddress, browser], PostList.allCases.map(view) + [details],
+      isOwn ? [pin, delete] : mutes, [event],
+    ])
   }
 
   /// A long press on the post.
   var whole: [[PostMenuItem]] {
     filled([
-      [reply, repost, quote, react, chooseEmoji, zap], links, [relays],
-      [translate, copyText, copyAddress, share, browser], isOwn ? [delete] : [mute], [event],
+      [reply, repost, quote, react, chooseEmoji, zap], links, [hide], [relays],
+      [translate, copyText, copyAddress, share, browser], PostList.allCases.map(view),
+      isOwn ? [pin, delete] : mutes, [event],
     ])
+  }
+
+  /// The one menu of a post in a list SwiftUI draws: with what only those on the buttons have elsewhere. The amounts
+  /// of a zap stand in its sheet.
+  var alone: [[PostMenuItem]] {
+    var groups = whole
+    let others = otherAccounts.flatMap { [reply(from: $0), repost(from: $0), react(from: $0)].compactMap(\.self) }
+    guard !others.isEmpty else { return groups }
+    let entry = PostMenuItem(
+      title: String(localized: "From another account"), symbol: "person.crop.circle", children: others)
+    groups.insert([entry], at: 1)
+    return groups
   }
 
   /// A long press on a button; nil where that button is missing or has nothing of its own to offer.
@@ -67,31 +60,12 @@ struct PostMenu {
   private func entries(at place: PostBarPlace) -> [[PostMenuItem]] {
     switch place {
     case .reply:
-      filled([
-        post.kind == 1
-          ? others {
-            String(localized: "Reply from \($0)")
-          } does: {
-            .reply(to: $0)
-          } : [], [conversation],
-      ])
+      filled([otherAccounts.map(reply(from:)), [conversation]])
     case .repost:
-      filled([
-        others {
-          String(localized: "Repost from \($0)")
-        } does: {
-          .repost($0)
-        }, [quote, repost],
-      ])
+      filled([[view(.quotes), view(.reposts)], otherAccounts.map(repost(from:)), [quote, repost]])
     case .react:
-      filled([
-        others {
-          String(localized: "React from \($0)")
-        } does: {
-          .react(to: $0)
-        }, [react, chooseEmoji],
-      ])
-    case .zap: zap == nil ? [] : [ZapModel.amounts.map(zapping)]
+      filled([[view(.reactions)], otherAccounts.map(react(from:)), [react, chooseEmoji]])
+    case .zap: zap == nil ? [] : filled([[view(.zaps)], ZapModel.amounts.map(zapping)])
     case .share: filled([[copyAddress, copyText, browser]])
     case .more: more
     }
@@ -159,14 +133,24 @@ struct PostMenu {
     }
   }
 
-  /// The account's other accounts on this device that can sign, one entry each.
-  private func others(
-    _ title: (String) -> String, does tap: @escaping (EventID) -> OtherAccountTap
-  ) -> [PostMenuItem] {
-    (writer.others?.signingAccounts(besides: writer.account) ?? []).map { other in
-      PostMenuItem(title: title(other.title), symbol: "person.crop.circle") {
-        writer.others?.carryOut(tap(id), as: other.account, for: writer)
-      }
+  /// The account's other accounts on this device that can sign.
+  private var otherAccounts: [AccountListEntry] { writer.others?.signingAccounts(besides: writer.account) ?? [] }
+
+  private func reply(from other: AccountListEntry) -> PostMenuItem? {
+    post.kind == 1 ? item(String(localized: "Reply from \(other.title)"), .reply(to: id), from: other) : nil
+  }
+
+  private func repost(from other: AccountListEntry) -> PostMenuItem {
+    item(String(localized: "Repost from \(other.title)"), .repost(id), from: other)
+  }
+
+  private func react(from other: AccountListEntry) -> PostMenuItem {
+    item(String(localized: "React from \(other.title)"), .react(to: id), from: other)
+  }
+
+  private func item(_ title: String, _ tap: OtherAccountTap, from other: AccountListEntry) -> PostMenuItem {
+    PostMenuItem(title: title, symbol: "person.crop.circle") {
+      writer.others?.carryOut(tap, as: other.account, for: writer)
     }
   }
 
@@ -180,6 +164,21 @@ struct PostMenu {
     open.map { open in
       PostMenuItem(title: String(localized: "View details"), symbol: "doc.text.magnifyingglass") { open(id) }
     }
+  }
+
+  /// A list of who did something with the post, or of what quotes it. None of one no relay has, and its zaps only when it
+  /// can get any.
+  private func view(_ list: PostList) -> PostMenuItem? {
+    guard let open = writer.openList, writer.unsent[id] == nil else { return nil }
+    if list == .zaps, !ZapFeature.isOn || post.profile?.takesZaps != true { return nil }
+    let (title, symbol) =
+      switch list {
+      case .quotes: (String(localized: "View quotes"), "text.quote")
+      case .reposts: (String(localized: "View reposts"), "person.2")
+      case .reactions: (String(localized: "View reactions"), "heart.text.square")
+      case .zaps: (String(localized: "View zaps"), "bolt.circle")
+      }
+    return PostMenuItem(title: title, symbol: symbol) { open(list, id) }
   }
 
   private var translate: PostMenuItem? {
@@ -224,13 +223,35 @@ struct PostMenu {
     PostMenuItem.showEvent { writer.showingEvent = .post(undrawn, row: row) }.map { [[$0]] }
   }
 
-  private var mute: PostMenuItem {
+  /// The post alone, for this account on this device (docs/spec.md, "Mutes"); its own can be deleted. The row it was
+  /// tapped on follows at once, everything else as after a mute.
+  private var hide: PostMenuItem? {
+    guard !isOwn else { return nil }
+    let row = row ?? id
+    guard writer.mutes.isHidden(id) else {
+      return PostMenuItem(title: String(localized: "Hide post"), symbol: "eye.slash") {
+        if writer.mutes.hide(id) { perform(.hide(id, row: row)) }
+      }
+    }
+    return PostMenuItem(title: String(localized: "Show again"), symbol: "eye") {
+      writer.mutes.showAgain(id)
+      if post.mute.isOneLine { perform(.revealPost(row)) }
+    }
+  }
+
+  private var mutes: [PostMenuItem?] {
     let name = NotSentSection.line(post.profile?.name ?? HomeKeyLabel.short(post.author))
-    let isMuted = writer.mutes.isMuted(post.author)
+    return PersonMenu.mutes(of: post.author, as: .named(name), writer: writer)
+  }
+
+  /// On the account's profile, where its notes can stand: not one that no relay has yet.
+  private var pin: PostMenuItem? {
+    guard isOwn, post.kind == 1, writer.unsent[id] == nil else { return nil }
+    let isPinned = writer.activity.pins.contains(id)
     return PostMenuItem(
-      title: isMuted ? String(localized: "Unmute @\(name)") : String(localized: "Mute @\(name)"),
-      symbol: isMuted ? "speaker.wave.2" : "speaker.slash"
-    ) { writer.mutes.tapped(post.author, name: name) }
+      title: isPinned ? String(localized: "Unpin") : String(localized: "Pin to profile"),
+      symbol: isPinned ? "pin.slash" : "pin"
+    ) { Task { await writer.setPinned(id, !isPinned) } }
   }
 
   private var delete: PostMenuItem {
@@ -276,46 +297,16 @@ enum PostWebPage {
   }
 }
 
-/// A menu's entries where SwiftUI shows it: `place`'s, or without one those of the whole post.
+/// The menu of a post where SwiftUI shows it.
 struct PostMenuButtons: View {
-  let menu: PostMenu?
-  var place: PostBarPlace?
-
-  init(_ menu: PostMenu?, at place: PostBarPlace? = nil) { (self.menu, self.place) = (menu, place) }
-
-  init(post: HomePost, writer: AccountWriter?, open: (@MainActor (EventID) -> Void)?) {
-    menu = writer.flatMap { writer in
-      post.drawn.map { PostMenu(post: $0, row: post.id, writer: writer, open: open) }
-    }
-  }
+  let post: HomePost
+  let writer: AccountWriter?
+  let actions: TimelineRowActions
 
   var body: some View {
-    MenuItems { menu.map { menu in place.flatMap(menu.groups) ?? menu.whole } ?? [] }
-  }
-}
-
-/// The groups of a menu as SwiftUI shows them. Asked for when the menu opens, not with every row.
-struct MenuItems: View {
-  let groups: () -> [[PostMenuItem]]
-
-  init(_ groups: @escaping () -> [[PostMenuItem]]) { self.groups = groups }
-
-  var body: some View {
-    ForEach(Array(groups().enumerated()), id: \.offset) { _, group in Section { items(group) } }
-  }
-
-  /// By their place: two accounts may have one name.
-  private func items(_ items: [PostMenuItem]) -> some View {
-    ForEach(Array(items.enumerated()), id: \.offset) { _, item in
-      if item.children.isEmpty {
-        Button(item.title, systemImage: item.symbol, role: item.isDestructive ? .destructive : nil) { item.perform() }
-      } else {
-        Menu(item.title, systemImage: item.symbol) {
-          ForEach(Array(item.children.enumerated()), id: \.offset) { _, child in
-            Button(child.title, systemImage: child.symbol) { child.perform() }
-          }
-        }
-      }
+    MenuItems {
+      guard let writer, let drawn = post.drawn else { return [] }
+      return PostMenu(post: drawn, row: post.id, writer: writer, open: actions.openNote, perform: actions.perform).alone
     }
   }
 }

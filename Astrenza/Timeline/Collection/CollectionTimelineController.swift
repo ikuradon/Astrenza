@@ -1,4 +1,5 @@
 import HomeTimeline
+import Resolvers
 import SwiftUI
 import TimelineSources
 import TimelineSpikeKit
@@ -27,6 +28,8 @@ final class CollectionTimelineController: UIViewController {
   var openHashtag = TimelineOpenHashtag.none
   /// What the action buttons write with; the same one as long as the list lives.
   var writer: AccountWriter?
+  /// How the pictures of a card come to this phone (`+PressedPart`).
+  var pictureRoute: PictureRoute?
   private(set) var swipe: TimelineSwipe?
 
   /// Row order the collection view shows; follows `source.rowIDs` batch by batch.

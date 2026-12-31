@@ -549,8 +549,8 @@ The owner chose the recommended answer to each question; the alternatives are ke
 4. **Relay hints from other people's notes.** Fetching a quoted note from the relay its hint names connects to a relay
    the user never chose, which sees the user's IP address. Decided: allow it for by-id reads only, after the
    relay URL and public-host rules, on short-lived sessions within the socket cap, and add a setting to turn it off
-   later. Alternative: read by id only from known routes, the account's relays and the bootstrap relays (more quotes
-   stay "not found").
+   later (built since: "Ask relays named in posts"). Alternative: read by id only from known routes, the account's
+   relays and the bootstrap relays (more quotes stay "not found").
 5. **When a follow or mute change may move rows.** Today a follows change found while Home is shown waits until Home
    leaves the screen or the next pull (owner, 2026-12-12), and a new mute dims rows at once and collapses them on the
    next refresh (plan 4.5); switching tabs keeps every list (0002). The question was whether a mute, an expired timed

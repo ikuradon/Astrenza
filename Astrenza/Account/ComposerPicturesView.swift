@@ -40,7 +40,8 @@ struct ComposerPictureStrip: View {
     .disabled(model.isPosting)
     .padding(.vertical, items.isEmpty && pictures.adding == 0 ? 0 : 8)
     .task(id: pictures.items.map(\.id)) { await pictures.loadThumbnails() }
-    .task(id: pictures.items.isEmpty) { await pictures.findServer() }
+    // Each account has its own.
+    .task(id: pictures.items.isEmpty ? nil : model.writer.account) { await pictures.findServer() }
     .sheet(item: $described) { PictureDescriptionView(pictures: pictures, picture: $0) }
   }
 

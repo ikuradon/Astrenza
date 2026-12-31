@@ -57,7 +57,11 @@ final class AlertCheck {
       .filter(\.1.choices.tellsAnything)
     let accounts = wanted.sorted { ($0.1.askedAt ?? 0) < ($1.1.askedAt ?? 0) }.map(\.0)
     guard !accounts.isEmpty, !isOver else { return }
-    let network = Task { await self.path() }
+    let network = Task {
+      // The app was left just now, and its connections still stand: no more beside them.
+      await backend.lifecycle.hasLeft()
+      return await self.path()
+    }
     self.network = network
     let path = await network.value
     for account in accounts {
@@ -147,11 +151,12 @@ final class AlertCheck {
   }
 
   /// The mutes made on this device and those of the account's list. Its private part is read with the account's key, or
-  /// is what a remote signer read of it before; a locked phone keeps back both. The account shown has it in memory.
+  /// is what a remote signer read of it before; a locked phone keeps back both. The account shown has it in memory, where
+  /// a mute may have ended while the app stood still.
   func mutes(of account: PublicKey) async -> MuteRules {
     if let session = app()?.tabs?.session, session.account == account {
       await session.mutes.load()
-      return session.mutes.rules
+      return session.mutes.recompile()
     }
     let source = AccountMutes(account: account, backend: backend)
     let mutes = MuteModel(account: account, source: source, now: now)

@@ -85,9 +85,9 @@ struct ComposerModelTests {
   @Test func anAccountWithoutAProfileHasItsPlanet() async throws {
     let model = await open(.newPost, try await writer())
     let account = Self.signer.publicKey
-    #expect(!ResolverDisplay().standsIn(for: account, model.profile))
+    #expect(!ResolverDisplay().standsIn(for: account, model.author.profile))
     await model.readSurroundings()
-    #expect(ResolverDisplay().standsIn(for: account, model.profile))
+    #expect(ResolverDisplay().standsIn(for: account, model.author.profile))
   }
 
   /// No list draws the account's picture any more, and the sheet shows it all the same.

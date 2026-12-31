@@ -65,8 +65,12 @@
       event(
         author: haru, at: start, kind: 0, tags: [],
         content: """
-          {"name":"haru","display_name":"Haru Example","nip05":"haru@example.com","lud16":"haru@example.com"}
+          {"name":"haru","display_name":"Haru Example","nip05":"haru@example.com","lud16":"haru@example.com",
+          "about":"Walks along the river, bread, boats and old maps.\\nWrites in the morning."}
           """),
+      event(
+        author: haru, at: start, kind: 3,
+        tags: [["p", FixtureData.writerKey.publicKey.hex], ["p", FixtureData.key(sora).hex]], content: ""),
       event(
         author: mio, at: start, kind: 0, tags: [],
         content: """

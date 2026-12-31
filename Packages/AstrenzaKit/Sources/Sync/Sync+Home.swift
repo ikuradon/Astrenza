@@ -48,7 +48,7 @@ extension Sync {
   func remember(_ input: SyncInput) {
     switch input {
     case .foreground:
-      foreground = true
+      (foreground, isLeaving) = (true, false)
       discoverAgainIfUnanswered()
       askForPersonAgain()
     case .background: foreground = false

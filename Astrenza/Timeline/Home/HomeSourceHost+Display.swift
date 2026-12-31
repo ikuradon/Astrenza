@@ -7,6 +7,7 @@ extension HomeSourceHost {
     HomeSourceHost(
       frames: DisplayLinkFrameDriver(), clock: DisplayLinkFrameDriver.now,
       pictureReady: { ResolverDisplay.shared.image($0, $1) != nil },
-      nameLineHeight: Double(TimelineLayoutPolicy.nameLineHeight), pulls: pulls)
+      nameLineHeight: Double(TimelineLayoutPolicy.nameLineHeight), pulls: pulls,
+      opensWarnings: { AppPreferences.shared.opensWarnings })
   }
 }

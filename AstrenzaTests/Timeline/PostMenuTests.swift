@@ -1,6 +1,7 @@
 import CoreGraphics
 import HomeTimeline
 import NostrKit
+import Store
 import Testing
 
 @testable import Astrenza
@@ -15,14 +16,20 @@ struct PostMenuTests {
   private final class Others: OtherAccounts {
     var accounts: [AccountListEntry] = []
     var taps: [OtherAccountTap] = []
-    func signingAccounts(besides account: PublicKey) -> [AccountListEntry] { accounts }
+    let pictures = AccountPictures()
+    var signingAccounts: [AccountListEntry] { accounts }
     func carryOut(_ tap: OtherAccountTap, as account: PublicKey, for shown: AccountWriter) { taps.append(tap) }
+    func borrow(_ account: PublicKey, for place: DraftPlace, of home: AccountWriter) async -> BorrowedWriter? { nil }
   }
+
+  private final class Lists { var opened: [(list: PostList, post: EventID)] = [] }
+  private let lists = Lists()
 
   private func menu(_ post: HomePost, others: Others? = nil, opens: Bool = true) -> PostMenu {
     let account = HomeFixtures.key(9)
     let writer = AccountWriter(account: account, activity: OwnActivityModel(account: account), backend: backend)
     writer.others = others
+    writer.openList = { [lists] list, post in lists.opened.append((list, post)) }
     guard opens else { return PostMenu(post: post, writer: writer, open: nil) }
     return PostMenu(post: post, writer: writer, open: { _ in })
   }
@@ -35,13 +42,32 @@ struct PostMenuTests {
 
   private func titles(_ groups: [[PostMenuItem]]?) -> [[String]]? { groups.map { $0.map { $0.map(\.title) } } }
 
-  /// The same menu on every post; only who wrote it decides what ends it.
+  /// The same menu on every post; only who wrote it decides what begins and ends it.
   @Test func theMenuButtonOffersTheSameOnEveryPost() throws {
     let theirs = titles(menu(try post(by: alice)).more)
     let own = titles(menu(try post(by: HomeFixtures.key(9))).more)
-    #expect(theirs == [["Relays"], ["Copy address", "Open in browser"], ["View details"], ["Mute @Alice"]])
-    #expect(own == [["Relays"], ["Copy address", "Open in browser"], ["View details"], ["Delete post"]])
-    #expect(titles(menu(try post(by: alice), opens: false).more)?.contains(["View details"]) == false)
+    let views = ["View quotes", "View reposts", "View reactions"]
+    let both = [["Relays"], ["Copy address", "Open in browser"], views + ["View details"]]
+    #expect(theirs == [["Hide post"]] + both + [["Mute @Alice"]])
+    #expect(own == both + [["Pin to profile", "Delete post"]])
+    #expect(titles(menu(try post(by: alice), opens: false).more)?.contains(views) == true)
+    let times = try #require(menu(try post(by: alice)).more.last?.first)
+    #expect(
+      times.children.map(\.title) == ["For 6 hours", "For 1 day", "For 1 week", "For 1 month", "For good"])
+    let zapped = menu(try post(by: alice, zaps: true))
+    #expect(titles(zapped.more)?.contains(views + ["View zaps", "View details"]) == true)
+  }
+
+  /// The lists stand on the buttons they belong to, and in every menu nothing that opens none.
+  @Test func theListsOfAPostStandOnItsButtons() throws {
+    let post = try post(by: alice, zaps: true)
+    let menu = menu(post)
+    let entries = [PostBarPlace.repost, .react, .zap].compactMap { menu.groups(at: $0)?.first }
+    #expect(titles(entries) == [["View quotes", "View reposts"], ["View reactions"], ["View zaps"]])
+    for entry in entries.joined() { entry.perform() }
+    #expect(lists.opened.map(\.list) == PostList.allCases && lists.opened.allSatisfy { $0.post == post.id })
+    menu.writer.openList = nil
+    #expect((menu.whole + menu.more).joined().allSatisfy { !$0.title.hasPrefix("View ") || $0.title == "View details" })
   }
 
   @Test func aLongPressOnAButtonOffersOnlyWhatWorks() throws {
@@ -49,18 +75,33 @@ struct PostMenuTests {
     // One account, a post that is open already, and somebody who cannot be zapped.
     #expect(menu(post, opens: false).groups(at: .reply) == nil && menu(post).groups(at: .zap) == nil)
     #expect(titles(menu(post).groups(at: .reply)) == [["Open conversation"]])
-    #expect(titles(menu(post).groups(at: .repost)) == [["Quote", "Repost"]])
+    #expect(titles(menu(post).groups(at: .repost)) == [["View quotes", "View reposts"], ["Quote", "Repost"]])
     let amounts = menu(try self.post(by: alice, zaps: true)).groups(at: .zap)
-    #expect(titles(amounts)?.first?.first == "21 sats")
-    #expect(amounts?.first?.count == ZapModel.amounts.count)
+    #expect(titles(amounts)?.last?.first == "21 sats")
+    #expect(amounts?.last?.count == ZapModel.amounts.count)
     let others = Others()
     others.accounts = [AccountListEntry(account: HomeFixtures.key(8), name: "Bob", canWrite: true)]
     #expect(
-      titles(menu(post, others: others).groups(at: .react)) == [["React from Bob"], ["React", "Choose an emoji"]])
+      titles(menu(post, others: others).groups(at: .react))
+        == [["View reactions"], ["React from Bob"], ["React", "Choose an emoji"]])
     let reply = try #require(menu(post, others: others).groups(at: .reply))
     #expect(titles(reply) == [["Reply from Bob"], ["Open conversation"]])
     reply.first?.first?.perform()
     #expect(others.taps == [.reply(to: post.id)])
+  }
+
+  /// The search, the quotes and the pinned posts have no menus on the buttons.
+  @Test func theOnlyMenuOfAPostHasTheOtherAccountsToo() throws {
+    let post = try post(by: alice)
+    #expect(titles(menu(post).alone) == titles(menu(post).whole))
+    let others = Others()
+    others.accounts = [AccountListEntry(account: HomeFixtures.key(8), name: "Bob", canWrite: true)]
+    let groups = menu(post, others: others).alone
+    #expect(titles(groups)?.filter { $0 != ["From another account"] } == titles(menu(post, others: others).whole))
+    let entry = try #require(groups.joined().first { $0.title == "From another account" })
+    #expect(entry.children.map(\.title) == ["Reply from Bob", "Repost from Bob", "React from Bob"])
+    for child in entry.children { child.perform() }
+    #expect(others.taps == [.reply(to: post.id), .repost(post.id), .react(to: post.id)])
   }
 
   /// A long press opens a link where a tap does not, and copies it: with several it asks which. None of a covered post.
@@ -69,7 +110,7 @@ struct PostMenuTests {
     defer { AppPreferences.shared = AppPreferences(store: MemoryPreferences()) }
     let one = menu(try post(by: alice, "see https://example.com/a and https://example.com/a")).whole
     #expect(titles(one)?.contains(["Open link in browser", "Copy link"]) == true)
-    #expect(one.joined().allSatisfy { $0.children.isEmpty })
+    #expect(one.joined().first { $0.title == "Copy link" }?.children.isEmpty == true)
     let two = menu(try post(by: alice, "https://example.com/a https://example.com/b #tag")).whole
     let links = try #require(two.first { $0.first?.title == "Open link in browser" })
     #expect(links.map { $0.children.map(\.title) } == Array(repeating: ["example.com/a", "example.com/b"], count: 2))

@@ -19,7 +19,7 @@ extension MuteItem {
     let value =
       switch kind {
       case .person: PublicKey(hex: text)?.hex
-      case .conversation: EventID(hex: text)?.hex
+      case .conversation, .post: EventID(hex: text)?.hex
       case .word: MutedWord(text).map { _ in text }
       case .hashtag: try hashtag(text)
       // As it was typed: a space may be part of it.
@@ -41,7 +41,11 @@ extension MuteItem {
     let kind: Kind
     let value: String
     let until: Int64?
+    /// Nil: it mutes, as everything an older version kept.
+    let state: StoredState?
   }
+
+  private enum StoredState: String, Codable { case paused }
 
   /// An element that cannot be read leaves the others alone.
   private struct Readable<Value: Decodable>: Decodable {
@@ -53,13 +57,18 @@ extension MuteItem {
   /// The items kept on the device (`storedForm(of:)`), without those that cannot be read.
   public static func items(stored data: Data) -> [MuteItem] {
     let entries = (try? JSONDecoder().decode([Readable<Stored>].self, from: data)) ?? []
-    return entries.compactMap(\.value).compactMap { try? checked($0.kind, $0.value, until: $0.until) }
+    return entries.compactMap(\.value).compactMap { stored in
+      var item = try? checked(stored.kind, stored.value, until: stored.until)
+      item?.isPaused = stored.state == .paused
+      return item
+    }
   }
 
   public static func storedForm(of items: [MuteItem]) throws -> Data {
     let encoder = JSONEncoder()
     encoder.outputFormatting = .sortedKeys
-    return try encoder.encode(items.map { Stored(kind: $0.kind, value: $0.value, until: $0.until) })
+    return try encoder.encode(
+      items.map { Stored(kind: $0.kind, value: $0.value, until: $0.until, state: $0.isPaused ? .paused : nil) })
   }
 
   // MARK: - The account's NIP-51 mute list

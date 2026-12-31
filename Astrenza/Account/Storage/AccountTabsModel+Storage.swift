@@ -17,7 +17,7 @@ extension AccountTabsModel {
 
   /// The posts of every open screen but Home's list, which holds everything down to where it reaches.
   var heldPosts: Set<EventID> {
-    let lists = [mentions.source, profile.posts, profile.replies].compactMap(\.self)
+    let lists = [mentions.source].compactMap(\.self) + profile.lists
     return Set(lists.flatMap(\.heldPosts) + search.source.heldPosts + pushed.values.flatMap(\.heldPosts))
   }
 }
@@ -29,6 +29,9 @@ extension PushedScreen {
     // Also what it was opened with, before it read anything: a repost is where its detail begins.
     case .post(let model): [model.named] + model.source.heldPosts
     case .pins(let model): model.source.heldPosts
+    // Also the post itself, which its quotes show and are asked for by.
+    case .quotes(let model): [model.post] + model.source.heldPosts
+    case .narrowed(let narrowed): narrowed.model.source?.heldPosts ?? []
     case .conversation, .messageRequests, .messageRelays, .diagnostics, .unrouted: []
     }
   }

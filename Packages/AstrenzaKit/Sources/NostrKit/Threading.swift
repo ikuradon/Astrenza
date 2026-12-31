@@ -144,4 +144,15 @@ extension Event {
 
   /// NIP-18 quotes from the `q` tags.
   public var quotes: [QuoteReference] { tags.compactMap(QuoteReference.init(tag:)) }
+
+  /// This note quotes the post: a `q` tag names it (NIP-18), or an `e` tag as clients wrote it before there was one,
+  /// marked `mention`, or without a mark while a `nostr:` link in the text names it too.
+  public func isQuote(of post: EventID) -> Bool {
+    guard kind == 1 else { return false }
+    let isTagged = quotes.contains { if case .event(post, _, _) = $0 { true } else { false } }
+    if isTagged { return true }
+    let named = tags.compactMap(EventReference.init(eTag:)).filter { $0.id == post }
+    if named.contains(where: { $0.marker == "mention" }) { return true }
+    return named.contains { $0.marker == nil } && NostrURI.notes(linkedIn: content).contains(post)
+  }
 }

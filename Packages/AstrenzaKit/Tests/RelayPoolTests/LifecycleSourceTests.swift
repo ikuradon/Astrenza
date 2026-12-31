@@ -6,7 +6,8 @@ import Testing
 @testable import RelayPool
 
 /// The lifecycle source on a private notification center (the M2b-3 review's R4): changes arrive in posting order,
-/// including those posted right after the stream was made.
+/// including those posted right after the stream was made. There is no time in the background here, so the app is away as
+/// soon as it was left.
 @Suite(.hangCap)
 struct LifecycleSourceTests {
   static let background = Notification.Name("synthetic.lifecycle.background")
@@ -15,8 +16,9 @@ struct LifecycleSourceTests {
   @MainActor
   @Test func changesArriveInPostingOrderFromTheFirstOne() async {
     let center = NotificationCenter()
-    let source = NotificationLifecycleSource(
-      center: center, background: Self.background, foreground: Self.foreground, isForeground: { true })
+    let source = LingeringLifecycle(
+      center: center, background: Self.background, foreground: Self.foreground, isForeground: { true },
+      time: { _ in nil })
     let subscription = source.subscribe()
     // Posted at once, before anything reads the stream: a background and its foreground must not swap.
     for _ in 0..<50 {
@@ -37,8 +39,9 @@ struct LifecycleSourceTests {
   @Test func theSnapshotNamesTheChangesItReflects() async {
     let center = NotificationCenter()
     let state = Mutex(true)
-    let source = NotificationLifecycleSource(
-      center: center, background: Self.background, foreground: Self.foreground, isForeground: { state.withLock { $0 } })
+    let source = LingeringLifecycle(
+      center: center, background: Self.background, foreground: Self.foreground,
+      isForeground: { state.withLock { $0 } }, time: { _ in nil })
     let subscription = source.subscribe()
     #expect(await subscription.snapshot() == LifecycleSnapshot(isForeground: true, after: 0))
     state.withLock { $0 = false }

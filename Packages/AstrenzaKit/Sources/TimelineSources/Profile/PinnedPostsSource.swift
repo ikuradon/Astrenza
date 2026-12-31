@@ -13,13 +13,15 @@ public final class PinnedPostsSource: PostRowsSource {
   /// What is pinned now, by the rules this list has. A post muted while it shows stays, dimmed.
   public func take(_ read: ProfilePins) {
     // The posts of somebody muted are one line each until a tap, as on their profile.
-    materializer.collapsesMuted = read.page.events.contains { read.page.muted.ids.contains($0.id) }
+    materializer.collapsesMuted = read.page.events.contains { mutes.people.contains($0.pubkey) }
     let behind = read.page.events.dropFirst()
     _ = materializer.ingest(Array(behind), context: read.page.context, muted: read.page.muted.ids)
     let listed = Set(pins).union(behind.map(\.id)).subtracting(read.page.events.prefix(1).map(\.id))
     pins = read.order.filter { listed.contains($0) && materializer.post($0) != nil }
     windowChanged()
   }
+
+  override func leaves(_ id: EventID) { pins.removeAll { $0 == id } }
 
   /// A card here waits for this note.
   public func waitsForCard(_ id: EventID) -> Bool { materializer.waitsForCard(id) }

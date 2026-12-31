@@ -26,8 +26,8 @@ final class MentionsTimelineModel {
   /// Set when the store could not be read: the list shows what it has, and the screen says so.
   var problem: String?
   /// Everybody who did something with the post of a row, whom a sheet over the list shows.
-  private(set) var people: PostDetailModel?
-  @ObservationIgnored private var peopleRun: Task<Void, Never>?
+  private let peopleList: PostPeople
+  var people: PostDetailModel? { peopleList.model }
   @ObservationIgnored let session: AccountSession
   /// One for all runs: what an earlier one saved is written before a later one reads.
   @ObservationIgnored private var keeper: MentionMarkKeeper?
@@ -83,6 +83,7 @@ final class MentionsTimelineModel {
     clock: @escaping @MainActor () -> Int64 = { Int64(Date().timeIntervalSince1970) }
   ) {
     self.session = session
+    peopleList = PostPeople(session: session)
     zaps = OwnZapReceiver(writer: session.writer)
     self.pause = pause
     lines = RelayLines(session.pullHost)
@@ -153,6 +154,7 @@ final class MentionsTimelineModel {
     list.opensAtNewest = true
     list.mutes.judge = { try? await feed.judge($0) }
     list.mutes.atPull = { [session] in session.refreshMutes() }
+    list.mutes.current = { [session] in session.mutes.rules }
     list.profile?.actions = { [weak self] in self?.perform($0) }
     // In a task of its own: a list that leaves the screen cancels its pull, not the query.
     list.refreshAction = { [weak self] pull in await Task { await self?.refresh(until: pull) }.value }
@@ -166,23 +168,13 @@ final class MentionsTimelineModel {
     case .showsNewest(let newest):
       newestShown = newest
       markSeen()
-    case .showPeople(let post, let part): showPeople(of: post, from: part)
+    case .showPeople(let post, let part): peopleList.show(of: post, from: .at(part))
     case .expandBio, .showTab, .showPins, .loadHole: break
     }
   }
 
-  private func showPeople(of post: EventID, from part: PostReactionsPart) {
-    let people = PostDetailModel(session: session, post: post, people: part)
-    self.people = people
-    peopleRun?.cancel()
-    peopleRun = Task { await people.run() }
-  }
-
   /// The sheet of them was closed.
-  func peopleClosed() {
-    peopleRun?.cancel()
-    (people, peopleRun) = (nil, nil)
-  }
+  func peopleClosed() { peopleList.closed() }
 
   // MARK: The store
 

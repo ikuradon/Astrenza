@@ -1,4 +1,5 @@
 import HomeTimeline
+import NostrCrypto
 import NostrKit
 import NostrTestSupport
 import SyncCore
@@ -49,6 +50,37 @@ struct ProfilePinModelTests {
     let reading = Task { await others.run() }
     defer { reading.cancel() }
     await eventually { others.source.pins == [posts[1].id] }
+  }
+
+  /// The account pins a post of its own while its profile is read: whoever tapped looks for it, so it does not wait.
+  @Test func aPostPinnedHereShowsAtOnce() async throws {
+    let key = FixtureData.writerKey
+    let post = try key.sign(EventDraft(kind: 1, content: "mine", createdAt: 300))
+    let store = RecordingStore([post])
+    backend.timelineStore = store
+    try backend.keys.save(key, for: key.publicKey)
+    let session = try AccountSession(account: key.publicKey, backend: backend)
+    await session.start()
+    let sync = try #require(backend.lastSync)
+    await sync.setAnswerStore(store)
+    let model = ProfileTimelineModel(session: session, author: key.publicKey)
+    let task = Task { await model.run() }
+    defer { task.cancel() }
+    await eventually { model.endsHandled == 1 && !model.newestRunning }
+    let list = try #require(model.posts)
+    let hold = FakeHold()
+    hold.onScreen = true
+    list.growthHold = hold
+    #expect(pinned(model) == nil)
+    list.restoredReferenceEnded(.touch)
+
+    await sync.setNewest(.pins, .none)
+    await session.writer.setPinned(post.id, true)
+    let written = try #require(await sync.published.last)
+    store.add([written])
+    await sync.store([written])
+    await eventually { pinned(model)?.repostedPost?.id == post.id }
+    withExtendedLifetime(hold) {}
   }
 
   /// The person pinned something since. A pull brings it, though their lists come after their newest posts: it ends only

@@ -52,6 +52,16 @@ struct IdPlannerTests {
     #expect(anonymous == [Self.hint, Self.own, Self.boot])
   }
 
+  /// The user can turn off that relays named in posts are asked: every other way to the note stays.
+  @Test func aRelayNamedInAPostIsNotAskedWhenThatIsOff() {
+    var context = Self.context(lists: [Self.relayList([Self.write.string])])
+    context.asksNamed = false
+    #expect(IdPlanner.candidates(Self.hints(), context) == [Self.seen, Self.write, Self.own, Self.boot])
+    // One that is known for another reason too keeps that place.
+    let hints = Self.hints([Self.hint.string, Self.write.string])
+    #expect(IdPlanner.candidates(hints, context) == [Self.seen, Self.write, Self.own, Self.boot])
+  }
+
   /// A note is asked for on six relays: a referencing event that ten relays sent leaves the author's relays and those its
   /// writer reads from their place. What the limits left out comes last.
   @Test func twoRelaysOfEachReasonComeBeforeTheRest() {

@@ -95,6 +95,17 @@ extension XCUIApplication {
 }
 
 extension XCUIApplication {
+  /// "Edit timelines", the last entry in the menu of Home's title: with large text it is below the menu's end.
+  @MainActor
+  func editTimelines() {
+    buttons["home.timeline"].tap()
+    let entry = buttons["timelines.edit"]
+    for _ in 0..<4 where !(entry.waitForExistence(timeout: 2) && entry.isHittable) {
+      collectionViews.allElementsBoundByIndex.last?.swipeUp()
+    }
+    entry.tap()
+  }
+
   /// Closes the menu of a long press, which has `entry`, with a tap at the right edge, beside it and the lifted post.
   @MainActor
   func closeMenu(with entry: String, file: StaticString = #filePath, line: UInt = #line) {

@@ -11,6 +11,8 @@ public struct HomeMutes {
   public var judge: (@MainActor (HomeMuteRequest) async -> HomeMuteAnswer?)?
   /// The rules as of now, for a pull to refresh: mutes end by time, and nothing else says so.
   public var atPull: (@MainActor () -> MuteRules)?
+  /// The rules after a change on this device. Nobody is asked for anything: a pull does that, with `atPull`.
+  public var current: (@MainActor () -> MuteRules)?
   var judging: Task<Void, Never>?
 
   init(rules: MuteRules) { self.rules = rules }
@@ -29,6 +31,16 @@ extension HomeTimelineSource {
     // that.
     if mutesSubject { materializer.collapsesMuted = true }
     judgeHeld()
+  }
+
+  /// The user hid a post in this row. The row goes now, as after the account's own deletion; what else shows the post
+  /// follows with the rules (`setMutes(_:)`). Those are the newest from here on, so nothing judged before brings the
+  /// post back.
+  func hide(_ note: EventID, in row: EventID) {
+    if let rules = mutes.current?(), rules.version > mutes.rules.version { follow(rules) }
+    let hidden = materializer.hid(note, in: row)
+    resolved(hidden.changed)
+    for id in hidden.leaving { leave(id, asked: true) }
   }
 
   /// The rules from now on. The line of a reply to somebody follows at once, at the height it has.

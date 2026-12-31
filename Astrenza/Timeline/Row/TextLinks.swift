@@ -37,6 +37,17 @@ extension PostMenuItem {
     ].compactMap(\.self)
   }
 
+  /// A link card's: its page opens as at a tap, or the other way, and its address is copied or shared. None for what is no
+  /// web address: a tap opens nothing there either.
+  @MainActor static func linkCard(_ address: String, writer: AccountWriter) -> [[PostMenuItem]] {
+    guard let url = URL(string: address), case .web(let page) = HomeTextLink(url) else { return [] }
+    let open = PostMenuItem(title: String(localized: "Open link"), symbol: "safari") { WebLinks.open(page) }
+    let share = PostMenuItem(title: String(localized: "Share"), symbol: "square.and.arrow.up") {
+      writer.sharing = SharedAddress(text: page.absoluteString)
+    }
+    return [[open] + links([TextLink(label: address, url: page)]) + [share]]
+  }
+
   @MainActor private static func item(
     _ title: String, _ symbol: String, _ links: [TextLink], does tap: @escaping @MainActor (URL) -> Void
   ) -> PostMenuItem? {

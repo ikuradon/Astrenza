@@ -11,6 +11,9 @@ public enum TimelineRowAction: Hashable, Sendable {
   /// A quote card's reveal of its note's content warning, in the row of this post (a note's own quote, or the quote of
   /// the note a repost draws): a user-started height change of that row, declared.
   case revealQuote(EventID)
+  /// The user hid a post in this row, and the account's mutes have it already: the row leaves the list, or folds to one
+  /// line where muted posts do.
+  case hide(EventID, row: EventID)
   /// A profile header's "more" (true) or "less" (false).
   case expandBio(Bool)
   /// A profile header's list tab.

@@ -29,8 +29,8 @@ extension ComposerWritingTests {
     text.selectedRange = NSRange(location: 5, length: 0)
     await eventually { model.word?.kind == .emoji }
     let question = ComposerSuggestions.Question(model.word)
-    await eventually { model.suggestions.found(for: question) != nil }
-    guard case .emoji(let found) = model.suggestions.found(for: question) else {
+    await eventually { model.author.suggestions.found(for: question) != nil }
+    guard case .emoji(let found) = model.author.suggestions.found(for: question) else {
       Issue.record("no emoji were found")
       return
     }

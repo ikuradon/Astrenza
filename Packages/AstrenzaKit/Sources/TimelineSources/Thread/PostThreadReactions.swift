@@ -20,6 +20,9 @@ public struct PostThreadReactions: Hashable, Sendable {
   public var others = 0
   public var reposts = 0
   public var isReposted = false
+  /// Posts that quote it; `quotesAreCut`: it is the least there are.
+  public var quotes = 0
+  public var quotesAreCut = false
   /// What the post got in zaps; `nil` while it is not known to have got any.
   public var satoshis: Int64?
   /// Relays have more than was read: the numbers are the least there are.
@@ -32,8 +35,8 @@ public struct PostThreadReactions: Hashable, Sendable {
   /// Somebody did something with the post since `before`: a number of it grew.
   func hasMore(than before: Self) -> Bool {
     let counts = Dictionary(before.chips.map { ($0.emoji, $0.count) }) { first, _ in first }
-    return others > before.others || reposts > before.reposts || satoshis ?? 0 > before.satoshis ?? 0
-      || chips.contains { $0.count > counts[$0.emoji] ?? 0 }
+    return others > before.others || reposts > before.reposts || quotes > before.quotes
+      || satoshis ?? 0 > before.satoshis ?? 0 || chips.contains { $0.count > counts[$0.emoji] ?? 0 }
   }
 
   /// Emoji shown, at most, beside the account's own: each may be a picture to load, and anybody can send any number.

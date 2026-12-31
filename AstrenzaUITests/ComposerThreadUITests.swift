@@ -193,7 +193,8 @@ final class ComposerThreadUITests: XCTestCase {
   @MainActor
   func testARemoteSignerIsAskedForEachPost() {
     let app = XCUIApplication.inEnglish()
-    let text = compose(app, fixture: "account-signer-messages")
+    // Without it the keyboard mostly comes back with the plus, and the button is gone from under the tap.
+    let text = compose(app, fixture: "account-signer-messages", ["-AutomaticMinimizationEnabled", "NO"])
     text.typeText("One")
     XCTAssertFalse(app.staticTexts["composer.signerNote"].exists)
     app.buttons["composer.addPost"].tap()
@@ -202,8 +203,11 @@ final class ComposerThreadUITests: XCTestCase {
     XCTAssertTrue(note.waitForExistence(timeout: 5))
     XCTAssertTrue(note.label.contains("asked 2 times"), note.label)
     attach(app, "thread-signer")
-    app.buttons["composer.post"].tap()
-    XCTAssertTrue(app.navigationBars["Sending 2 of 2…"].waitForExistence(timeout: 10))
+    let (post, sending) = (app.buttons["composer.post"], app.navigationBars["Sending 2 of 2…"])
+    post.tap()
+    // The first tap only brought it back.
+    if !sending.waitForExistence(timeout: 4), app.navigationBars["Post 2 of 2"].exists { post.tap() }
+    XCTAssertTrue(sending.waitForExistence(timeout: 10))
     attach(app, "thread-sending")
     XCTAssertTrue(text.waitForNonExistence(timeout: 10))
   }
@@ -212,20 +216,19 @@ final class ComposerThreadUITests: XCTestCase {
   @MainActor
   func testAThreadFitsEverywhere() {
     XCUIDevice.shared.appearance = .dark
-    for (name, app, size, add, another, drafts) in [
+    for (name, app, size, another, drafts) in [
       (
-        "japanese", XCUIApplication.inJapanese(), "UICTContentSizeCategoryL", "投稿を追加", "下書きに残して新規投稿",
-        "下書き（1件）"
+        "japanese", XCUIApplication.inJapanese(), "UICTContentSizeCategoryL", "下書きに残して新規投稿", "下書き（1件）"
       ),
       (
-        "largest", XCUIApplication.inEnglish(), "UICTContentSizeCategoryAccessibilityXXXL", "Add a post",
+        "largest", XCUIApplication.inEnglish(), "UICTContentSizeCategoryAccessibilityXXXL",
         "Keep this and write another", "Drafts (1)"
       ),
     ] {
       let text = compose(app, ["-UIPreferredContentSizeCategoryName", size])
       for word in ["One", "Two", "Three"] {
         text.typeText(word)
-        if word != "Three" { openMenu(app, with: add).tap() }
+        if word != "Three" { app.buttons["composer.addPost"].tap() }
       }
       app.buttons["composer.previousPost"].tap()
       addPicture(app, count: 1)

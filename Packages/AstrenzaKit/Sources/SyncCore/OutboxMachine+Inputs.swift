@@ -25,7 +25,7 @@ extension OutboxMachine {
     case sessionClosed(RelayURL)
     /// A session is used no more, and gives its socket to a send that waits for one.
     case socketFree
-    /// The app is in the foreground with a network path.
+    /// The app is in the foreground, or was left a moment ago, with a network path.
     case online(Bool)
     /// Try again: a failed entry starts over.
     case retry(EventID)

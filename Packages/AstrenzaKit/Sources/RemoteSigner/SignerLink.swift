@@ -195,9 +195,9 @@ actor SignerLink {
     followers.append(
       Task { [weak self] in
         let snapshot = await subscription.snapshot()
-        await self?.setForeground(snapshot.isForeground)
+        await self?.setForeground(snapshot.place.keepsConnections)
         for await change in subscription.changes where change.number > snapshot.after {
-          await self?.setForeground(change.isForeground)
+          await self?.setForeground(change.place.keepsConnections)
         }
       })
     followPaths()

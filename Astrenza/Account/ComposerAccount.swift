@@ -1,0 +1,94 @@
+import SwiftUI
+
+/// In the title's place when more than one account can post: what is written, and from whom, which a tap changes
+/// (docs/spec.md, "The composer").
+struct ComposerAccountPill: View {
+  let model: ComposerModel
+  let title: Text
+
+  var body: some View {
+    ComposerAccountMenu(model: model) {
+      VStack(spacing: 0) {
+        title.font(.caption2).foregroundStyle(.secondary)
+        HStack(spacing: 4) {
+          Text(verbatim: name).font(.subheadline.weight(.semibold)).foregroundStyle(.primary)
+          Image(systemName: "chevron.up.chevron.down").font(.caption2.weight(.semibold)).foregroundStyle(.secondary)
+        }
+      }
+      .lineLimit(1)
+      .padding(.horizontal, 14)
+      .frame(height: 44)
+      .background(Color(.tertiarySystemFill), in: .capsule)
+      .contentShape(.capsule)
+      // As the system's own bars.
+      .dynamicTypeSize(...DynamicTypeSize.xLarge)
+      .accessibilityElement()
+      .accessibilityLabel("Post from")
+    }
+    .accessibilityValue(Text(verbatim: name))
+    .accessibilityShowsLargeContentViewer {
+      Label {
+        Text(verbatim: name)
+      } icon: {
+        Image(systemName: "person.crop.circle")
+      }
+    }
+    .accessibilityIdentifier("composer.account")
+  }
+
+  private var name: String { model.author.name }
+}
+
+/// Beside the text: who posts it. With more than one account that can, a tap has the menu of the pill at the top.
+struct ComposerAvatar: View {
+  let model: ComposerModel
+  let size: CGFloat
+
+  var body: some View {
+    if model.author.choices.isEmpty {
+      picture
+    } else {
+      ComposerAccountMenu(model: model) { picture.contentShape(.circle) }
+        // The pill says the same, and has the name.
+        .accessibilityHidden(true)
+    }
+  }
+
+  private var picture: some View {
+    SheetAvatar(author: model.writer.account, profile: model.author.profile, size: size)
+  }
+}
+
+/// The accounts that can post what is written.
+private struct ComposerAccountMenu<Label: View>: View {
+  let model: ComposerModel
+  @ViewBuilder let label: Label
+
+  var body: some View {
+    let pictures = model.home.others?.pictures
+    let ready = pictures?.ready ?? 0
+    Menu {
+      if let pictures {
+        AccountChoice(
+          title: "Post from", entries: model.author.choices, pictures: pictures, picturesReady: ready,
+          selection: Binding {
+            model.writer.account
+          } set: { account in
+            if let account { Task { await model.write(as: account) } }
+          })
+      }
+    } label: {
+      label.opacity(model.author.isChanging ? 0.4 : 1).animation(.default.delay(0.3), value: model.author.isChanging)
+    }
+    .menuStyle(.button)
+    .buttonStyle(ComposerAccountButtonStyle())
+    .disabled(!model.canChangeAccount)
+  }
+}
+
+/// As large as its label. In a bar a menu of any other style takes taps on 36 points only, however high it is drawn.
+private struct ComposerAccountButtonStyle: ButtonStyle {
+  func makeBody(configuration: Configuration) -> some View {
+    configuration.label.opacity(configuration.isPressed ? 0.6 : 1)
+  }
+}

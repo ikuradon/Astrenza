@@ -17,7 +17,7 @@ enum ComposerField: Hashable {
 struct ComposerView: View {
   @State private var model: ComposerModel
   @State private var sheet = ComposerSheet()
-  /// The account that writes is not the one shown: the title says which it is.
+  /// The account it was opened for is not the one shown: the title says which it is.
   private let isGuest: Bool
   /// Where what was copied is; a test has its own.
   private let clipboard: UIPasteboard
@@ -33,7 +33,7 @@ struct ComposerView: View {
 
   var body: some View {
     ComposerPage(model: model, sheet: sheet, isGuest: isGuest, clipboard: clipboard) {
-      model = ComposerModel(writer: model.writer, place: $0)
+      model = ComposerModel(writer: model.home, place: $0)
     }
     .id(ObjectIdentifier(model))
   }
@@ -59,7 +59,6 @@ private struct ComposerPage: View {
   @ScaledMetric(relativeTo: .body) private var avatar = TimelineLayoutPolicy.avatarSize
   @Environment(\.dismiss) private var dismiss
   @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-  @Environment(\.verticalSizeClass) private var verticalSizeClass
   @Environment(\.scenePhase) private var scenePhase
 
   init(
@@ -89,11 +88,11 @@ private struct ComposerPage: View {
       .safeAreaInset(edge: .bottom, spacing: 0) {
         part(.banners) { banners }
       }
-      .navigationTitle(title)
+      .navigationTitle(title(naming: isGuest))
       .navigationBarTitleDisplayMode(.inline)
       .toolbar { buttons }
     }
-    .stands(as: sheet, mayClose: !model.isPosting) { dismiss() }
+    .stands(as: sheet, underHandle: !model.author.choices.isEmpty, mayClose: !model.isPosting) { dismiss() }
     // The keyboard is on its way out by then, and nothing at the top of a sheet keeps the buttons from its round corner.
     .overlay { MediaViewerOverlay(presenter: viewer).safeAreaPadding(.top, 12).ignoresSafeArea(.keyboard) }
     .interactiveDismissDisabled(model.isPosting || viewer.item != nil)
@@ -134,12 +133,7 @@ private struct ComposerPage: View {
   @ViewBuilder private var parts: some View {
     part(.before) { ComposerNeighbour(model: model, number: model.index - 1) }
     HStack(alignment: .top, spacing: 10) {
-      VStack(spacing: 0) {
-        SheetAvatar(author: model.writer.account, profile: model.profile, size: avatar)
-        if showsAddButton { ComposerAddPost(model: model) }
-      }
-      // The button is wider: the text would move when it comes. Nor does it count for the height, which follows the text.
-      .frame(width: avatar, height: avatar, alignment: .top)
+      ComposerAvatar(model: model, size: avatar)
       VStack(alignment: .leading, spacing: 0) {
         part(.lines) {
           if showsAnswers {
@@ -153,6 +147,12 @@ private struct ComposerPage: View {
           if model.isCovered { ComposerWarningField(model: model, focus: $focus) }
         }
         editor
+      }
+    }
+    // Under the avatar, to the next post of the thread.
+    .background(alignment: .topLeading) {
+      if model.thread.posts.count > model.index + 1 {
+        PostThreadLine(above: false, below: true).padding(.top, -8)
       }
     }
     part(.pictures) { ComposerPictureStrip(model: model, described: $described, look: look) }
@@ -219,11 +219,6 @@ private struct ComposerPage: View {
 
   private var hasPictures: Bool { model.pictures.has(model.draft.id) }
 
-  /// Under the avatar, where the next post will stand; where there is no room for it the menu has the same.
-  private var showsAddButton: Bool {
-    model.canAddPost && !dynamicTypeSize.isAccessibilitySize && verticalSizeClass != .compact
-  }
-
   /// With pictures the largest text leaves no room to write.
   private func subject(lines: Int = .max) -> some View {
     ComposerSubjectPost(subject: model.subject, room: lines)
@@ -269,14 +264,13 @@ private struct ComposerPage: View {
       .padding(.top, showsAnswers || model.isCovered ? 0 : -ComposerSheet.inset)
   }
 
-  private var title: Text {
+  private func title(naming: Bool) -> Text {
     if let sending = model.sending { return Text("Sending \(sending.number) of \(sending.count)…") }
     let count = model.thread.posts.count
     if count > 1 { return Text("Post \(model.index + 1) of \(count)") }
     if model.thread.after != nil { return Text("Rest of the thread") }
-    if isGuest {
-      let name = NotSentSection.line(model.profile?.name ?? HomeKeyLabel.short(model.writer.account))
-      return Text("Reply from \(name)")
+    if naming, model.writer === model.home {
+      return Text("Reply from \(model.author.name)")
     }
     return switch model.place {
     case .newPost, .another: Text("New post")
@@ -309,6 +303,9 @@ private struct ComposerPage: View {
       .disabled(model.isPosting && !model.pictures.isUploading && !model.writer.remote.isWaiting)
       .accessibilityHint(model.pictures.isUploading ? "Stops the upload" : "Keeps the text as a draft")
       .accessibilityIdentifier("composer.cancel")
+    }
+    if !model.author.choices.isEmpty {
+      ToolbarItem(placement: .principal) { ComposerAccountPill(model: model, title: title(naming: false)) }
     }
     ToolbarItem(placement: .confirmationAction) {
       Button {
