@@ -493,7 +493,8 @@ reaction under an opened post.
   as pictures (NIP-30), one's own marked, and beside them the reposts, the quotes and what it got in zaps.
   - A tap on an emoji reacts with the same one; a second tap takes back only that one.
   - A plus opens a sheet with the emoji used last, common ones, the account's own custom ones (its emoji list, NIP-51
-    kind 10030, and the sets that names, kind 30030) and a search.
+    kind 10030, and the sets that names, kind 30030) and a search. Over the account's own it says how many sets and emoji
+    there are, and how many sets were not found.
   - A long press on a chip says who it was, and a tap on a name opens the profile. A tap on the reposts or the zaps
     lists everybody, one on the quotes the posts that quote it.
   - The same lists open from the menus of the post's row in every list, over it: "View reposts", "View reactions" and
@@ -545,8 +546,20 @@ opens and at a pull. A muted or deleted quote does not count.
 
 The search takes the English and Japanese names of emoji, the names of the account's custom ones, and any emoji typed
 there, flags and skin tones too. A Japanese name is found before it is converted where Unicode has it in kana, and by a
-part of it; emoji of just that name come first. The sets are asked from the relays of whoever made them, when the sheet opens; one its maker deleted
-is left out. The app does not change the emoji list.
+part of it; emoji of just that name come first. Of the custom ones, those of just that name come first too, then those
+whose name begins with it. The app does not change the emoji list.
+
+The sets are asked for when the sheet opens, from the relays of whoever made them. Those that are missing then are asked
+for from the account's own read relays as well, eight at most and three on mobile data: another app that subscribed to a
+set found it there. With "My relays only" these are the only ones asked. The question goes on when the sheet closes. A set
+is asked for again after 24 hours, whether it was found or not, so that what its maker added comes: also after a new
+start of the app, and on Wi-Fi when it was looked for on mobile data. One that nobody answered about is asked for when
+the sheet opens again. Meanwhile what was there before shows: a relay that does not answer takes no set away. A set its
+maker deleted is left out, and does not count as not found.
+
+Up to 200 sets are read, 1,000 emoji in each and 10,000 together, in the order of the list. A picture that is in several
+sets shows in each of them and counts in each. Other apps can show more or less: this one leaves out deleted sets,
+pictures without an https address and names with other signs than NIP-30 allows.
 
 Replies are asked for by the opened post, by the start of the conversation, and then by every reply found, until nothing
 new comes, or at 1,000 posts, 30 questions or 200 missing posts looked for by their id; from there the row under the
@@ -1039,8 +1052,8 @@ The first thing after the first release. An account opened with an npub stays re
   another.
 - A `:name:` that is typed and not picked is a custom emoji when it is one of the account's own. When two picked ones have
   the same name, the second gets a number: a post has one picture for each name.
-- The account's list of emoji and the sets it names are asked for once while the app runs, when the sheet opens or the
-  first ":name" is written. The relays learn nothing of the word.
+- The sets the account's list of emoji names are asked for once a day while the app runs, when the sheet opens or the
+  first ":name" is written ("Post detail" says where). The relays learn nothing of the word.
 - People come from the profiles on this device, by name and by NIP-05 address, twenty at most. The account's last 500
   posts say whom it wrote to and which hashtags it used. Their pictures load as in every other list of people.
 - The warning and its reason are kept with the draft. A warning without a reason is not kept when there is neither text
@@ -2241,7 +2254,7 @@ For when the app is open and nobody wants to read: a quiet picture that goes on 
   were counted in full.
   Pictures, link pages and the preview server are counted as the system measured them, videos as the player says.
 - The pictures of a post count with the pictures as they are uploaded, whatever the server. The composer's suggestions
-  cost only the pictures of the people and emoji in them, and the account's lists of emoji, once while the app runs.
+  cost only the pictures of the people and emoji in them, and the account's sets of emoji, once a day while the app runs.
 - The page opens with "This month", whatever it showed the last time. "Preview server" and "NIP-05 and lightning addresses" have a row once there is
   something to say.
 - New is what the account's store did not have. An event that comes for two accounts of this device is new for both. A

@@ -25,9 +25,9 @@ struct EmojiPicker: View {
   let pick: (ReactionEmoji) -> Void
   @State private var search = ""
   @State private var last: [ReactionEmoji] = []
-  @State private var pictures = AccountPictures()
+  /// Many times more than are on the screen: thousands of an account's own would fill the memory.
+  @State private var pictures = AccountPictures(atMost: 400)
   @Environment(\.dismiss) private var dismiss
-  @Environment(\.pictureRoute) private var route
   @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
   /// Found by a search, at most: whoever looks for more types another letter.
@@ -40,16 +40,13 @@ struct EmojiPicker: View {
   }
 
   var body: some View {
+    let shelves = words.isEmpty ? general : found
     NavigationStack {
       List {
-        ForEach(shelves) { shelf in
-          Section {
-            ForEach(rows(of: shelf)) { row($0.emoji) }
-          } header: {
-            if let title = shelf.title { Text(verbatim: title) }
-          }
-          .listRowSeparator(.hidden)
-          .listSectionSeparator(.hidden)
+        sections(shelves)
+        if words.isEmpty {
+          if emoji.lists.emojiCount > 0 || emoji.notFound > 0 { summary }
+          sections(own)
         }
       }
       .listStyle(.plain)
@@ -81,29 +78,34 @@ struct EmojiPicker: View {
 
   private var words: String { search.trimmingCharacters(in: .whitespacesAndNewlines) }
 
-  private var shelves: [Shelf] {
-    if words.isEmpty {
-      let own = emoji.lists.sections.map { section in
-        Shelf(id: "own.\(section.id)", title: section.title ?? String(localized: "Your emoji"), emoji: section.emoji)
-      }
-      return [
-        Shelf(id: "last", title: String(localized: "Last used"), emoji: last),
-        Shelf(id: "common", title: String(localized: "Common"), emoji: EmojiNames.common),
-      ].filter { !$0.emoji.isEmpty } + own
+  private var general: [Shelf] {
+    [
+      Shelf(id: "last", title: String(localized: "Last used"), emoji: last),
+      Shelf(id: "common", title: String(localized: "Common"), emoji: EmojiNames.common),
+    ].filter { !$0.emoji.isEmpty }
+  }
+
+  private var own: [Shelf] {
+    emoji.lists.sections.map { section in
+      Shelf(id: "own.\(section.id)", title: section.title ?? String(localized: "Your emoji"), emoji: section.emoji)
     }
-    let found = Self.found(words, among: emoji.lists.sections.flatMap(\.emoji) + last, most: Self.maximumFound)
+  }
+
+  private var found: [Shelf] {
+    let found = Self.found(words, among: emoji.lists, last, most: Self.maximumFound)
     return found.isEmpty ? [] : [Shelf(id: "found", title: nil, emoji: found)]
   }
 
-  /// What was typed when it is an emoji, then the custom ones with the word in their name, then the others.
+  /// What was typed when it is an emoji, then the custom ones with the word in their name, the account's own and those
+  /// used last, then the others.
   static func found(
-    _ text: String, among custom: [ReactionEmoji], most: Int, namesOthers: Bool = true
+    _ text: String, among own: EmojiLists, _ last: [ReactionEmoji] = [], most: Int, namesOthers: Bool = true
   ) -> [ReactionEmoji] {
     let name = text.trimmingCharacters(in: CharacterSet(charactersIn: ":"))
     var seen: Set<ReactionEmoji> = []
     let typed = ReactionEmoji(text).map { [$0] } ?? []
-    let named = custom.filter { !name.isEmpty && $0.custom?.shortcode.localizedCaseInsensitiveContains(name) == true }
-    let all = typed + named + (namesOthers ? others(name, most: most) : [])
+    let used = last.filter { !name.isEmpty && $0.custom?.shortcode.localizedCaseInsensitiveContains(name) == true }
+    let all = typed + own.matching(name, most: most) + used + (namesOthers ? others(name, most: most) : [])
     return Array(all.filter { seen.insert($0).inserted }.prefix(most))
   }
 
@@ -113,6 +115,42 @@ struct EmojiPicker: View {
   }
 
   // MARK: Rows
+
+  private func sections(_ shelves: [Shelf]) -> some View {
+    ForEach(shelves) { shelf in
+      Section {
+        ForEach(rows(of: shelf)) { row in
+          EmojiRow(
+            emoji: row.emoji, columns: columns, activity: activity, post: post, pictures: pictures, pick: pick)
+        }
+      } header: {
+        if let title = shelf.title { Text(verbatim: title) }
+      }
+      .listRowSeparator(.hidden)
+      .listSectionSeparator(.hidden)
+    }
+  }
+
+  /// How many the account has, to be compared with another app, and what is missing of them.
+  private var summary: some View {
+    Section {
+      VStack(alignment: .leading, spacing: 2) {
+        let lists = emoji.lists
+        if lists.setCount > 0 {
+          Text("\(lists.setCount) sets, \(lists.emojiCount) emoji").accessibilityIdentifier("emoji.count")
+        } else if lists.emojiCount > 0 {
+          Text("\(lists.emojiCount) emoji").accessibilityIdentifier("emoji.count")
+        }
+        if emoji.notFound > 0 {
+          Text("\(emoji.notFound) sets were not found").accessibilityIdentifier("emoji.notFound")
+        }
+      }
+      .font(.footnote)
+      .foregroundStyle(.secondary)
+    }
+    .listRowSeparator(.hidden)
+    .listSectionSeparator(.hidden)
+  }
 
   private struct Row: Identifiable {
     let id: String
@@ -126,11 +164,23 @@ struct EmojiPicker: View {
       Row(id: "\(shelf.id).\(start)", emoji: Array(shelf.emoji[start..<min(start + columns, shelf.emoji.count)]))
     }
   }
+}
 
-  private func row(_ row: [ReactionEmoji]) -> some View {
+/// Emoji beside each other. A view of its own, so that a picture that comes draws those again that are on the screen, and
+/// not a list of thousands.
+private struct EmojiRow: View {
+  let emoji: [ReactionEmoji]
+  let columns: Int
+  let activity: OwnActivityModel
+  let post: EventID?
+  let pictures: AccountPictures
+  let pick: (ReactionEmoji) -> Void
+  @Environment(\.pictureRoute) private var route
+
+  var body: some View {
     let given = post.map(activity.emoji(on:)) ?? []
-    return HStack(spacing: 0) {
-      ForEach(row) { emoji in
+    HStack(spacing: 0) {
+      ForEach(emoji) { emoji in
         let isGiven = given.contains(emoji)
         Button {
           pick(emoji)
@@ -146,14 +196,14 @@ struct EmojiPicker: View {
         .accessibilityAddTraits(isGiven ? .isSelected : [])
         .accessibilityIdentifier("emoji.choice")
       }
-      ForEach(row.count..<max(columns, row.count), id: \.self) { _ in
+      ForEach(emoji.count..<max(columns, emoji.count), id: \.self) { _ in
         Color.clear.frame(maxWidth: .infinity, maxHeight: 1)
       }
     }
     .listRowInsets(EdgeInsets(top: 2, leading: 12, bottom: 2, trailing: 12))
-    .task(id: row.map(\.id)) {
+    .task(id: emoji.map(\.id)) {
       pictures.load(
-        row.compactMap { $0.custom?.imageURL }, as: .emoji, by: route,
+        emoji.compactMap { $0.custom?.imageURL }, as: .emoji, by: route,
         mayDownload: !ResolverDisplay.shared.picturesWait)
     }
   }

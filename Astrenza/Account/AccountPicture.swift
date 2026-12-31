@@ -20,11 +20,17 @@ final class AccountPictures {
   private(set) var loaded: [String: DecodedImage] = [:]
   /// The planets of accounts without a picture, drawn ahead: a menu shows an image as it is, and none that comes later.
   private(set) var planets: [PublicKey: DecodedImage] = [:]
-  /// How many there are: see `HomeAvatarCircle.picturesReady`.
-  var ready: Int { loaded.count + planets.count }
+  /// How many came so far: see `HomeAvatarCircle.picturesReady`.
+  private(set) var ready = 0
   /// Accounts added while the app runs: their profile may still be on its way.
   @ObservationIgnored private var added: Set<PublicKey> = []
   @ObservationIgnored private var loading: Set<String> = []
+  /// The addresses in `loaded`, the first that came first.
+  @ObservationIgnored private var order: [String] = []
+  @ObservationIgnored private let most: Int
+
+  /// `most`: for a long list whose rows ask for their pictures each time they come up. The first that came go then.
+  init(atMost most: Int = .max) { self.most = most }
 
   /// Each on its own: a host that does not answer holds no other picture back. `route`: the one of the account whose
   /// screen shows them, or whose they are.
@@ -33,16 +39,27 @@ final class AccountPictures {
     for url in urls where loaded[url] == nil && loading.insert(url).inserted {
       Task {
         if await images.loadOutcome(url, use, by: route, mayDownload: mayDownload) == .ready {
-          loaded[url] = images.image(url, use)
+          keep(images.image(url, use), for: url)
         }
         loading.remove(url)
       }
     }
   }
 
+  private func keep(_ picture: DecodedImage?, for url: String) {
+    guard let picture else { return }
+    loaded[url] = picture
+    order.append(url)
+    if order.count > most { loaded[order.removeFirst()] = nil }
+    ready += 1
+  }
+
   func drawPlanets(of accounts: [PublicKey]) {
     for account in accounts where planets[account] == nil {
-      Task { planets[account] = await ImageCache.app.drawPlanet(of: account) }
+      Task {
+        planets[account] = await ImageCache.app.drawPlanet(of: account)
+        ready += 1
+      }
     }
   }
 

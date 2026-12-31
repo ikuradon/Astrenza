@@ -312,6 +312,10 @@ extension JapaneseUITests {
     add.tap()
     XCTAssertTrue(app.buttons["emoji.close"].waitForExistence(timeout: 5))
     try check(app, at: "reactions-choose", look)
+    let missing = app.staticTexts["emoji.notFound"]
+    for _ in 0..<8 where !(missing.exists && missing.isHittable) { app.swipeUp(velocity: .slow) }
+    XCTAssertEqual(missing.label, "セット1件が見つかりません")
+    try check(app, at: "reactions-count", look)
     app.buttons["emoji.close"].tap()
     XCTAssertTrue(app.buttons["emoji.close"].waitForNonExistence(timeout: 5))
     hearts.press(forDuration: 1.2)

@@ -1,6 +1,9 @@
+import Foundation
 import HomeTimeline
 import NostrKit
 import NostrTestSupport
+import RelayCore
+import SyncCore
 import Testing
 import TimelineSources
 
@@ -15,7 +18,7 @@ struct AccountEmojiTests {
 
   /// What is typed in Japanese is looked for in the file of the app, the rest among the English names.
   @Test func anEmojiIsFoundInBothLanguages() {
-    let found = { EmojiPicker.found($0, among: [], most: 140).map(\.content) }
+    let found = { EmojiPicker.found($0, among: EmojiLists(list: nil, sets: []), most: 140).map(\.content) }
     #expect(found("ねこ").contains("🐱") && found("猫").contains("🐱"))
     #expect(found("お祝い").first == "🎉" || found("お祝い").contains("🎉"))
     #expect(found("rocket") == ["🚀"] && found("ロケット").contains("🚀"))
@@ -62,5 +65,80 @@ struct AccountEmojiTests {
     store.add([Self.maker.sign(createdAt: 201, kind: EmojiLists.setKind, tags: set.tags, content: "")])
     await writer.emoji.readLists()
     #expect(writer.emoji.lists.sections.map(\.title) == [nil, "Cats"])
+  }
+
+  private static func set(_ name: String) -> Event {
+    maker.sign(
+      createdAt: 100, kind: EmojiLists.setKind,
+      tags: [["d", name], ["emoji", name, "https://example.com/\(name).png"]], content: "")
+  }
+
+  /// An account whose list names these sets, some of which are here.
+  private struct Bed {
+    let writer: AccountWriter
+    let sync = FakeSync()
+    let store: RecordingStore
+
+    @MainActor init(naming sets: [String], holding held: [Event]) async {
+      let list = me.sign(
+        createdAt: 100, kind: EmojiLists.listKind,
+        tags: sets.map { ["a", "\(EmojiLists.address(of: set($0)))"] }, content: "")
+      store = RecordingStore([list] + held)
+      let backend = FakeBackend()
+      backend.timelineStore = store
+      writer = AccountWriter(
+        account: me.publicKey, activity: OwnActivityModel(account: me.publicKey), backend: backend)
+      await writer.attach(sync)
+      await sync.setAnswerStore(store)
+    }
+
+    @MainActor var titles: [String?] { writer.emoji.lists.sections.map(\.title) }
+    @MainActor var notFound: Int { writer.emoji.notFound }
+  }
+
+  /// What the maker's relays lack is looked for where the account reads, also when the sheet is closed before that. The
+  /// planner picks those relays, and a day later all is asked for again: a maker adds to a set.
+  @Test func aSetThatOnlyAnOwnReadRelayHasIsFound() async {
+    let bed = await Bed(naming: ["cats", "dogs"], holding: [Self.set("dogs")])
+    let (sync, emoji) = (bed.sync, bed.writer.emoji)
+    await sync.setOtherAnswers([FakeSync.QueryAnswer(), FakeSync.QueryAnswer(), .init(events: [Self.set("cats")])])
+    await sync.setHoldQueries(true)
+    let sheet = Task { await emoji.open() }
+    await eventually { await sync.heldQueryCount == 2 }
+    sheet.cancel()
+    await sync.finishQueries()
+    await eventually { bed.titles == ["cats", "dogs"] }
+    await emoji.open()
+    let asked = await sync.queries.map(\.spec)
+    #expect(asked.map(\.asksOwnRelays) == [false, false, true] && asked.allSatisfy { $0.relays == nil })
+    #expect(asked.last?.tags == ["d": ["cats"]] && bed.notFound == 0)
+
+    await emoji.open(at: Date.now + 23 * 3600)
+    #expect(await sync.queries.count == 3)
+    await emoji.open(at: Date.now + 25 * 3600)
+    #expect(await sync.queries.count == 5)
+  }
+
+  /// Nobody's silence takes a set away or says that one is gone. Once relays answered that they have it not, the sheet
+  /// says so, and they are left alone for a day.
+  @Test func aSilentRelayTakesNothingAway() async {
+    let bed = await Bed(naming: ["cats", "gone"], holding: [Self.set("cats")])
+    let (sync, emoji) = (bed.sync, bed.writer.emoji)
+    let silent = QueryPartialReason.stopped(RelayURL("wss://silent.example.com"), .stalled(.unreachable))
+    await sync.setOtherAnswers(Array(repeating: .init(end: .partial([silent])), count: 3))
+    await emoji.open()
+    #expect(bed.titles == ["cats"] && bed.notFound == 0)
+    #expect(await sync.queries.count == 3)
+
+    await emoji.open()
+    #expect(bed.titles == ["cats"] && bed.notFound == 1)
+    #expect(await sync.queries.count == 6)
+    await emoji.open()
+    #expect(await sync.queries.count == 6)
+    // One that its maker deleted is not looked for in vain.
+    let address = "\(EmojiLists.address(of: Self.set("gone")))"
+    bed.store.add([Self.maker.sign(createdAt: 200, kind: 5, tags: [["a", address]], content: "")])
+    await emoji.readLists()
+    #expect(bed.notFound == 0)
   }
 }

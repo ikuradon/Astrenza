@@ -17264,6 +17264,85 @@
         }
       },
       "comment" : "A hint, in about three words, at a small surprise that was not found yet"
+    },
+    "%lld emoji" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "絵文字%lld個"
+          }
+        }
+      },
+      "comment" : "In the sheet to choose an emoji: how many custom ones the account has"
+    },
+    "%lld sets were not found" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld set was not found"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld sets were not found"
+                }
+              }
+            }
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "セット%lld件が見つかりません"
+          }
+        }
+      },
+      "comment" : "In the sheet to choose an emoji, below how many custom ones the account has: sets of them it subscribes to that no relay has"
+    },
+    "%lld sets, %lld emoji" : {
+      "comment" : "In the sheet to choose an emoji: how many sets of custom ones the account subscribes to, and how many emoji it has with those of its own list",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%#@sets@, %2$lld emoji"
+          },
+          "substitutions" : {
+            "sets" : {
+              "argNum" : 1,
+              "formatSpecifier" : "lld",
+              "variations" : {
+                "plural" : {
+                  "one" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg set"
+                    }
+                  },
+                  "other" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg sets"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "セット%1$lld件、絵文字%2$lld個"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

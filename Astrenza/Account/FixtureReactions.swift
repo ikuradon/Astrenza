@@ -32,12 +32,12 @@
       return hearts + parties + [reaction(140, ":synthetic_cat:", cat), reaction(141, "\u{1F525}")] + reposts + [quote]
     }()
 
-    /// The emoji list of an account, which names a set by somebody else.
+    /// The emoji list of an account, which names a set by somebody else and one that nobody has.
     static func emoji(of account: PublicKey) -> [Event] {
       let maker = 142
+      let sets = ["sea", "nowhere"].map { ["a", "\(EmojiLists.setKind):\(FixtureData.key(maker).hex):\($0)"] as Tag }
       let list = event(
-        author: maker, at: start + 1, kind: EmojiLists.listKind,
-        tags: [bird?.tag, ["a", "\(EmojiLists.setKind):\(FixtureData.key(maker).hex):sea"]].compactMap(\.self),
+        author: maker, at: start + 1, kind: EmojiLists.listKind, tags: [bird?.tag].compactMap(\.self) + sets,
         content: "")
       return [
         Event(
