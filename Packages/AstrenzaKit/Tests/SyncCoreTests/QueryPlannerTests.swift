@@ -171,4 +171,20 @@ struct QueryPlannerTests {
     input.recipients = [Self.alice.publicKey]
     #expect(QueryPlanner.plan(input).map(\.relay) == Array(input.ownReadRelays.prefix(2)))
   }
+
+  /// A second look for what somebody wrote, where the account reads: as many of its relays as a hashtag is asked from,
+  /// and nobody in "own relays" mode, where the first look was there.
+  @Test func aSecondLookReadsTheOwnReadRelaysInPlaceOfTheAuthors() {
+    let list = Self.relayList(Self.alice, write: [Self.relayA.string])
+    var input = Self.input([Self.alice, Self.bob], lists: [list], unavailable: [Self.own])
+    input.ownReadRelays = [Self.own] + (0..<10).map { RelayURL("wss://relay.example.com/\($0)") }
+    input.asksOwnRelays = true
+    let plan = QueryPlanner.plan(input)
+    #expect(plan.map(\.relay) == Array(input.ownReadRelays.dropFirst().prefix(8)))
+    #expect(plan.allSatisfy { $0.authors == [Self.alice.publicKey, Self.bob.publicKey] })
+    input.mobileData = true
+    #expect(QueryPlanner.plan(input).count == 3)
+    input.mode = .ownRelays
+    #expect(QueryPlanner.plan(input).isEmpty)
+  }
 }

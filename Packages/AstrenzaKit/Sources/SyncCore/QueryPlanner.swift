@@ -40,6 +40,9 @@ public struct QuerySpec: Hashable, Sendable {
   /// Asks exactly these relays, whatever the reading mode, mobile data and what is known of them: for an answer that
   /// counts only when these gave it. `nil`: the planner chooses.
   public var relays: [RelayURL]?
+  /// Asks the account's own read relays about these authors, and none that they write to: for what the same query without
+  /// this did not find. In "own relays" mode that one asked them already, and this one asks nobody.
+  public var asksOwnRelays = false
 
   public init(
     authors: [PublicKey], kinds: [Int], tags: [String: [String]] = [:], search: String? = nil, until: Int64? = nil,
@@ -75,6 +78,7 @@ public struct QuerySpec: Hashable, Sendable {
       && lhs.search.map { Array($0.utf8) } == rhs.search.map { Array($0.utf8) } && lhs.until == rhs.until
       && lhs.since == rhs.since && lhs.pages == rhs.pages && lhs.pageSize == rhs.pageSize
       && lhs.recordsCoverage == rhs.recordsCoverage && lhs.asksAgain == rhs.asksAgain && lhs.relays == rhs.relays
+      && lhs.asksOwnRelays == rhs.asksOwnRelays
   }
 
   public func hash(into hasher: inout Hasher) {
@@ -92,6 +96,7 @@ public struct QuerySpec: Hashable, Sendable {
     hasher.combine(recordsCoverage)
     hasher.combine(asksAgain)
     hasher.combine(relays)
+    hasher.combine(asksOwnRelays)
   }
 }
 
@@ -102,9 +107,9 @@ public struct QuerySpec: Hashable, Sendable {
 /// "own relays" mode every query reads only the own read relays, and what is not there stays not found. Never an index
 /// relay, a relay that cannot serve the account or a degraded one; at most `relayLimit` per person (fewer in mobile
 /// data mode), relays with an open session first, then in their list's order; `ownRelayLimit` of the own read relays
-/// where only they are asked: for a query that names nobody (a hashtag's), and for every one in "own relays" mode. A few
-/// more relays may be asked beside these (`extras`). Relay
-/// lists are untrusted: every URL passed the relay URL and public-host rules when the route was read (`RouteDiscovery`).
+/// where only they are asked: for a query that names nobody (a hashtag's), for one that wants them
+/// (`QuerySpec.asksOwnRelays`), and for every one in "own relays" mode. A few more relays may be asked beside these
+/// (`extras`). Relay lists are untrusted: every URL passed the relay URL and public-host rules when the route was read (`RouteDiscovery`).
 public enum QueryPlanner {
   public static let relayLimit = 3
   public static let mobileDataRelayLimit = 2
@@ -134,11 +139,13 @@ public enum QueryPlanner {
     public var open: Set<RelayURL>
     /// Relays not to read now: those that cannot serve the account, and degraded ones.
     public var unavailable: Set<RelayURL>
+    /// `QuerySpec.asksOwnRelays`.
+    public var asksOwnRelays: Bool
 
     public init(
       authors: [PublicKey], lists: [Event] = [], homeRelays: [PublicKey: [RelayURL]] = [:],
       ownReadRelays: [RelayURL] = [], mode: ReadMode = .outbox, mobileData: Bool = false, open: Set<RelayURL> = [],
-      unavailable: Set<RelayURL> = []
+      unavailable: Set<RelayURL> = [], asksOwnRelays: Bool = false
     ) {
       self.authors = authors
       self.lists = lists
@@ -148,11 +155,17 @@ public enum QueryPlanner {
       self.mobileData = mobileData
       self.open = open
       self.unavailable = unavailable
+      self.asksOwnRelays = asksOwnRelays
     }
   }
 
   /// The relays and the authors each is asked for, in the order the relays were first chosen.
   public static func plan(_ input: Input) -> [(relay: RelayURL, authors: [PublicKey])] {
+    if input.asksOwnRelays {
+      var own = input
+      own.authors = []
+      return input.mode == .ownRelays ? [] : relays(for: nil, own).map { ($0, input.authors) }
+    }
     var order: [RelayURL] = []
     var authors: [RelayURL: [PublicKey]] = [:]
     let readers = input.authors.isEmpty ? [nil] : OutboxPlanner.uniqueKeys(input.authors).map(Optional.some)
