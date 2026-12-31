@@ -66,18 +66,20 @@ extension AppModel {
   /// Shows what a notification told of, on a tab of its account. When the account is gone the app only opens.
   func open(_ target: AlertCard.Target) async {
     guard backend.accounts.contains(target.account) else { return }
-    if !sheets.areWrittenIn { closeSheets() }
+    if !sheets.areWrittenIn { OpenSheets.atOnce { closeSheets() } }
     // Also for the one shown: a switch away from it may be waiting.
     await switchTo(target.account)
     guard let tabs, tabs.session.account == target.account else { return }
-    tabs.openedAlerts += 1
-    tabs.selection = target.tab
-    if let post = target.post { return tabs.open(post: post, on: target.tab) }
-    switch target.tab {
-    case .mentions: tabs.mentionsPath = []
-    case .messages: tabs.messagesPath = []
-    // Home keeps its place and what is open over it.
-    case .home, .search, .profile: break
+    OpenSheets.atOnce {
+      tabs.openedAlerts += 1
+      tabs.selection = target.tab
+      if let post = target.post { return tabs.open(post: post, on: target.tab) }
+      switch target.tab {
+      case .mentions: tabs.mentionsPath = []
+      case .messages: tabs.messagesPath = []
+      // Home keeps its place and what is open over it.
+      case .home, .search, .profile: break
+      }
     }
   }
 

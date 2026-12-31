@@ -26,6 +26,13 @@ final class OpenSheets {
     written.remove(place)
     if written.isEmpty { areDone() }
   }
+
+  /// Without an animation: the app is only coming to the front, and a page pushed while a sheet goes down gets no title.
+  static func atOnce(_ change: () -> Void) {
+    var transaction = Transaction()
+    transaction.disablesAnimations = true
+    withTransaction(transaction, change)
+  }
 }
 
 extension EnvironmentValues {
