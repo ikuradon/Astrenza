@@ -1107,6 +1107,10 @@ The first thing after the first release. An account opened with an npub stays re
 - The styles are letters of their own in Unicode, so every app shows them. There are only those a muted word and the
   search still find, and none for Japanese. Links, picked names, hashtags, custom emoji, addresses and keys in the
   selection stay as they are. The text stays selected, to try another style.
+- An address stays also where the app makes no link of it: with Japanese in it, or without `https://`, such as a
+  relay's, a NIP-05 or lightning address, an invoice. What only looks like one, as "Node.js" does, stays as well.
+- "①" is no style: none makes or changes it. Letters of full width ("ＡＢＣ") are one, whoever typed them, and "Normal"
+  makes them narrow.
 - People come from the profiles on this device, by name and by NIP-05 address, twenty at most. The account's last 500
   posts say whom it wrote to and which hashtags it used. Their pictures load as in every other list of people.
 - The warning and its reason are kept with the draft. A warning without a reason is not kept when there is neither text

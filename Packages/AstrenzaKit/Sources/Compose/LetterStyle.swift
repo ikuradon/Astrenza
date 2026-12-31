@@ -25,7 +25,8 @@ public enum LetterStyle: Hashable, Sendable, CaseIterable {
     case .fraktur: Starts(capital: 0x1D56C, small: 0x1D586)
     case .doubleStruck: Starts(capital: 0x1D538, small: 0x1D552, digit: 0x1D7D8)
     case .monospace: Starts(capital: 0x1D670, small: 0x1D68A, digit: 0x1D7F6)
-    case .circled: Starts(capital: 0x24B6, small: 0x24D0, digit: 0x245F)
+    // Without its digits: "①" is typed with every Japanese keyboard, and would be a plain "1" once a style was tried.
+    case .circled: Starts(capital: 0x24B6, small: 0x24D0)
     case .wide: Starts(capital: 0xFF21, small: 0xFF41, digit: 0xFF10)
     }
   }
@@ -39,7 +40,6 @@ public enum LetterStyle: Hashable, Sendable, CaseIterable {
         "C": "\u{2102}", "H": "\u{210D}", "N": "\u{2115}", "P": "\u{2119}", "Q": "\u{211A}", "R": "\u{211D}",
         "Z": "\u{2124}",
       ]
-    case .circled: ["0": "\u{24EA}"]
     default: [:]
     }
   }
@@ -73,6 +73,12 @@ public enum LetterStyle: Hashable, Sendable, CaseIterable {
     return scalars.count == 1 ? scalars.first.flatMap { plainLetters[$0] } : nil
   }
 
+  /// Made by a style. Letters of full width may as well be typed, in an address too.
+  static func isStyled(_ character: Character) -> Bool {
+    guard let plain = plainLetter(of: character), let scalar = character.unicodeScalars.first else { return false }
+    return scalar != plain && !(0xFF00...0xFFEF).contains(scalar.value)
+  }
+
   /// The letters of `text` in `style`, whatever they were in before; nil: plain ones. A letter the style does not have is
   /// plain.
   public static func write(_ text: some StringProtocol, in style: LetterStyle?) -> String {
@@ -98,7 +104,8 @@ public enum LetterStyle: Hashable, Sendable, CaseIterable {
 extension PostDraft {
   /// What stands in `range` with its letters in `style`; nil: plain ones. Links, addresses, the names of people who were
   /// picked, hashtags and custom emoji stay as they are, `own` beside those of the draft: with other letters they would be
-  /// none. So does whatever looks like a key: a private one would not be found any more when the post goes out.
+  /// none. So does whatever looks like a key (`WrittenAddresses`): a private one would not be found any more when the post
+  /// goes out.
   public func letters(in range: Range<String.Index>, as style: LetterStyle?, own: [CustomEmoji] = []) -> String {
     pieces(of: range, own).reduce(into: "") { written, piece in
       written += piece.isFixed ? String(text[piece.range]) : LetterStyle.write(text[piece.range], in: style)
@@ -135,18 +142,8 @@ extension PostDraft {
     let limits = ContentLimits(contentBytes: 1 << 20, tokens: 1 << 20, emojiDrawn: 1 << 20, emojiDistinct: 1 << 20)
     let parts = DraftTags.content(of: text, emoji: named, media: [], limits: limits).parts
       .filter { $0.kind != .text }.map(\.range)
-    return (parts + places.map(\.range) + keys).sorted {
+    return (parts + places.map(\.range) + WrittenAddresses(in: text).ranges).sorted {
       ($0.lowerBound, $1.upperBound) < ($1.lowerBound, $0.upperBound)
     }
-  }
-
-  /// Words that are a key or an address (NIP-19) without `nostr:`, or have one in them.
-  private var keys: [Range<String.Index>] {
-    let prefixes = ["nsec1", "ncryptsec1", "npub1", "nprofile1", "note1", "nevent1", "naddr1"]
-    return text.split { !$0.isASCII || !($0.isLetter || $0.isNumber) }.filter { word in
-      guard word.utf8.count > 24 else { return false }
-      let word = word.lowercased()
-      return prefixes.contains { word.contains($0) }
-    }.map { $0.startIndex..<$0.endIndex }
   }
 }
