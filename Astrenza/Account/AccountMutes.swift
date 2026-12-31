@@ -1,3 +1,4 @@
+import AccountKeys
 import Foundation
 import HomeTimeline
 import NostrCrypto
@@ -26,8 +27,18 @@ extension GRDBStore: DeviceMutes {
 /// What `MuteModel` reads of an account: its settings, its stored list, and the list's private part with its key or its
 /// remote signer.
 struct AccountMutes: MuteSource {
+  /// What a remote signer read of the private part, sealed as messages are (`MessageVault`): it is asked once for each
+  /// version, and a look for notifications, which never asks it, knows whom not to tell of.
+  private struct PrivatePart: Codable {
+    static let name = "mutes.private"
+    /// As the list has it.
+    let content: String
+    let text: String
+  }
+
   let account: PublicKey
   let backend: any AccountBackend
+  /// Nil: nobody is asked, and what was read last counts, of an older list too.
   var remote: RemoteSignerModel?
 
   func items() async throws -> Data? {
@@ -45,8 +56,11 @@ struct AccountMutes: MuteSource {
 
   func decrypt(_ content: String) async throws -> String? {
     if let key = try backend.keys.signer(for: account) { return try await key.decryptOwn(content) }
+    if let kept = try keptPart(), kept.content == content || remote == nil { return kept.text }
     do {
-      return try await remote?.signer?.decryptOwn(content)
+      guard let text = try await remote?.signer?.decryptOwn(content) else { return nil }
+      try? keep(PrivatePart(content: content, text: text))
+      return text
     } catch let failure as SignerFailure {
       switch failure {
       // Its user was not asked, or nobody waited for the answer.
@@ -54,5 +68,22 @@ struct AccountMutes: MuteSource {
       default: throw MuteReadingRefused()
       }
     }
+  }
+
+  /// Throws while the vault cannot be asked, as on a locked phone. A new vault, after the signer was disconnected once,
+  /// opens nothing of the one before.
+  private func keptPart() throws -> PrivatePart? {
+    let name = PrivatePart.name
+    guard let sealed = try backend.records(for: account).accountSettings(name: name, account: account) else {
+      return nil
+    }
+    return try backend.vault(for: account).open(sealed, as: name).flatMap {
+      try? JSONDecoder().decode(PrivatePart.self, from: $0)
+    }
+  }
+
+  private func keep(_ part: PrivatePart) throws {
+    let sealed = try backend.vault(for: account).seal(try JSONEncoder().encode(part), as: PrivatePart.name)
+    try backend.records(for: account).saveAccountSettings(sealed, name: PrivatePart.name, account: account)
   }
 }

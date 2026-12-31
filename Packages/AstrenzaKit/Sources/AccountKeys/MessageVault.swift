@@ -4,7 +4,7 @@ import NostrKit
 import Synchronization
 
 /// Seals what was decrypted for one account before it is kept on this device: direct messages, who wrote them and what
-/// was not sent yet (decision 0006). Its key is not the account's: a remote signer never gives that one away, and what
+/// was not sent yet, and the private part of the mute list when a remote signer read it (decision 0006). Its key is not the account's: a remote signer never gives that one away, and what
 /// is kept here is to be readable without asking it again.
 public struct MessageVault: Sendable {
   private let key: SymmetricKey

@@ -171,6 +171,12 @@ struct AccountAlertsView: View {
             Text("People I follow").tag(AlertChoices.Source.follows)
           }
           .accessibilityIdentifier("alerts.from")
+        } footer: {
+          Text(
+            """
+            People you muted are left out. Somebody muted privately in another app can still come through while the \
+            iPhone is locked.
+            """)
         }
         MessageAlertsSection(account: account, app: app)
         PostAlertsSection(account: account, alerts: app.alerts)

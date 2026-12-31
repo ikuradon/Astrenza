@@ -40,6 +40,9 @@ Home and no outbox. It does not follow the app's lifecycle either, which would c
   would light up somebody's other device at night. A relay that wants to know who is reading is left out then. The
   account's sender, which would have the signer encrypt a message still to be sent, starts after a look only once the app
   is in front (`AppModel.sendInFront`): before, it could send nothing anyway.
+- **Whom the private part of the mute list names** only the account's key or its signer can say. What the signer said last
+  is kept sealed under the vault's key (`AccountMutes`, decision 0006), so that a look knows it without asking. Both keys
+  are out of reach while the phone is locked: the spec says who can come through then.
 - **Not in Low Data Mode.** What is in the store already is told all the same.
 
 ## New posts of chosen people

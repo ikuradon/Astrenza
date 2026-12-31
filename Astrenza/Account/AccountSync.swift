@@ -295,6 +295,8 @@ protocol AccountBackend: AnyObject {
   /// The account's direct messages (docs/spec.md, "Direct messages"), a new one at each call. A Keychain that cannot be
   /// asked throws.
   func messageBox(for account: PublicKey) throws -> MessageBox
+  /// Seals what was decrypted for the account. A Keychain that cannot be asked throws.
+  func vault(for account: PublicKey) throws -> MessageVault
   /// Deletes what was decrypted of the account's messages, and the key it is kept under: with the account's key they can
   /// be read again. No box of the account may be open. Nothing happens when the Keychain refuses.
   func forgetMessages(of account: PublicKey) throws(AccountKeyError)
@@ -355,6 +357,9 @@ extension AccountBackend {
   func messageBox(for account: PublicKey) throws -> MessageBox {
     MessageBox(account: account, store: try GRDBStore(), vault: InMemoryVaultStore().vault(for: account))
   }
+
+  /// Nor anything else that was decrypted: nothing opens under the next one.
+  func vault(for account: PublicKey) throws -> MessageVault { InMemoryVaultStore().vault(for: account) }
 
   func forgetMessages(of account: PublicKey) throws(AccountKeyError) {}
 

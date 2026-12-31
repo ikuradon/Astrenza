@@ -14981,6 +14981,16 @@
           }
         }
       }
+    },
+    "People you muted are left out. Somebody muted privately in another app can still come through while the iPhone is locked." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ミュートした人の通知は届きません。ただし、ほかのアプリで非公開でミュートした人の通知は、iPhoneのロック中に届くことがあります。"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

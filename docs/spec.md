@@ -1360,7 +1360,8 @@ The first thing after the first release. An account opened with an npub stays re
 - The list from other apps is read at launch and at a pull. Its private part needs the account's key: without it, and on
   a locked device until it is unlocked, only the public part counts, and that page says so. A remote signer is asked to
   decrypt it, one question at a time; until it has, the same holds. After a no, or no answer, it is asked again at the
-  next launch or pull; when it could not be reached, also when the app comes to the front.
+  next launch or pull; when it could not be reached, also when the app comes to the front. What it decrypted is kept on
+  this device, encrypted as messages are, so it is asked once for each version of the list.
 - Somebody that list mutes cannot be unmuted here. The app says so.
 - Posts muted for anything but their author still count in the unread pill until they are loaded.
 - A gap marker counts muted people like everybody else, so a tap on one can bring nothing to see.
@@ -1637,7 +1638,8 @@ The first thing after the first release. An account opened with an npub stays re
   at that moment, so not while the phone is locked. A remote signer is never asked for anything by a look, nor for a
   message that is still to be sent: it would light up another device at night.
 - Whoever is muted is not told of. The private part of the account's mute list cannot be read while the phone is locked,
-  so somebody who is only there can come through then.
+  so somebody who is only there can come through then, and the account's page says so. With a remote signer what it
+  decrypted last counts.
 - Changing what an account is told of begins anew: what came until then is not told.
 - What came while the app was in front, and was not looked at in the tab, is told at the next look.
 - What is open over the tabs makes way for what a tap opens, but for a sheet something is being written in: the post is

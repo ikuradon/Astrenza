@@ -252,8 +252,10 @@ final class LiveAccountBackend: AccountBackend {
   func records(for account: PublicKey) throws -> any AccountRecords { try store(for: account) }
 
   func messageBox(for account: PublicKey) throws -> MessageBox {
-    MessageBox(account: account, store: try store(for: account), vault: try vaults.vault(for: account))
+    MessageBox(account: account, store: try store(for: account), vault: try vault(for: account))
   }
+
+  func vault(for account: PublicKey) throws -> MessageVault { try vaults.vault(for: account) }
 
   /// The vault's key first: what the store could not delete cannot be read any more.
   func forgetMessages(of account: PublicKey) throws(AccountKeyError) {

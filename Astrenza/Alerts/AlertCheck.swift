@@ -146,8 +146,8 @@ final class AlertCheck {
     return (try? await feed.news(question)) ?? []
   }
 
-  /// The mutes made on this device and those of the account's list. Its private part is read with the account's key only,
-  /// which a locked phone keeps back; the account shown has it in memory.
+  /// The mutes made on this device and those of the account's list. Its private part is read with the account's key, or
+  /// is what a remote signer read of it before; a locked phone keeps back both. The account shown has it in memory.
   func mutes(of account: PublicKey) async -> MuteRules {
     if let session = app()?.tabs?.session, session.account == account {
       await session.mutes.load()

@@ -108,6 +108,8 @@ device (NIP-46). The screens, the writer, the messages and the sync learn one th
   removing it ends that at once, so a silent signer holds up neither.
 - **The mute list's private part is one question at a time,** and nobody waits for it (`MuteModel`). A signer that said no
   or nothing is asked again at a pull or the next launch only; one that was not reached, when the app comes to the front.
+  What it decrypted is kept, sealed like messages and gone with them when the signer is disconnected (`AccountMutes`): a
+  signer is asked once for each version of the list, and a look for notifications can leave out who is muted.
 - **Messages are read one question at a time too** (`MessageBox.askNext`), because its user may have to confirm each. Three
   in a row without an answer end it, and that is kept: the next launch does not start over, only the user's tap does. A
   refusal is kept by the event's id beside the drafts, sealed like them; silence only in memory, and "not reached" is

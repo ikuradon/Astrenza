@@ -1,6 +1,7 @@
 import Foundation
 import NostrCrypto
 import NostrKit
+import NostrTestSupport
 import SignerCore
 import Testing
 import TimelineSources
@@ -91,6 +92,31 @@ extension RemoteSignerAccountTests {
     await eventually { session.mutes.privateItems.map(\.value) == ["secret"] }
     #expect(!session.mutes.isPrivatePartUnread)
     await session.stop()
+  }
+
+  /// A look for notifications never asks the signer, and must not tell of somebody muted there. Nor is the signer asked
+  /// for the same list at every launch.
+  @Test func whatTheSignerReadOfTheMuteListIsKept() async throws {
+    let person = TestSigner(label: "signer-muted").publicKey
+    let content = try FixtureData.writerKey.encryptNIP44(#"[["p","\#(person.hex)"]]"#, to: Self.account)
+    let list = try FixtureData.writerKey.sign(
+      EventDraft(kind: 10_000, content: content, tags: [], createdAt: 1_700_000_000))
+    backend.timelineStore = FixtureEventStore([list])
+    try Self.connect(in: backend)
+    let look = AlertCheck(backend: backend, app: { nil }, now: { 1_700_000_100 })
+    #expect(await look.mutes(of: Self.account).people.isEmpty)
+    #expect(signer.asked.isEmpty)
+    for _ in 1...2 {
+      let session = try AccountSession(account: Self.account, backend: backend)
+      await session.start()
+      await eventually { session.mutes.isMuted(person) }
+      await session.stop()
+    }
+    #expect(await look.mutes(of: Self.account).people == [person])
+    #expect(signer.asked.filter { $0 == "nip44_decrypt" }.count == 1)
+    // For whoever reads the file it is no text.
+    let kept = try backend.records(for: Self.account).accountSettings(name: "mutes.private", account: Self.account)
+    #expect(try #require(kept).range(of: Data(person.hex.utf8)) == nil)
   }
 
   /// The signer agreed while this app was behind it for too long: the screen says what to do, and its code still works.
