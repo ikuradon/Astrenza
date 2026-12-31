@@ -14571,6 +14571,50 @@
         }
       },
       "comment" : "A moving picture (GIF), read by VoiceOver"
+    },
+    "%lld more in Mentions" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "通知にほか%lld件"
+          }
+        }
+      },
+      "comment" : "A notification: more came than are told of one by one"
+    },
+    "%@ replied to you" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@さんが返信しました"
+          }
+        }
+      },
+      "comment" : "A notification"
+    },
+    "%@ quoted your post" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@さんが投稿を引用しました"
+          }
+        }
+      },
+      "comment" : "A notification"
+    },
+    "%@ mentioned you" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@さんが投稿でメンションしました"
+          }
+        }
+      },
+      "comment" : "A notification"
     }
   },
   "version" : "1.0"

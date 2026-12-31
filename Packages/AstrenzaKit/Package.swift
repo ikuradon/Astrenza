@@ -43,6 +43,8 @@ var products: [Product] = [
   // The timeline logic the list drives, without UIKit or SwiftUI (decision 0002, "Timeline sources"): the row model,
   // the change owner and the momentum hold, and the home and profile sources over stored events; pure.
   .library(name: "TimelineSources", targets: ["TimelineSources"]),
+  // What a notification tells of and says, and what an account keeps of its notifications (decision 0017); pure.
+  .library(name: "AlertCore", targets: ["AlertCore"]),
   // Drawn from a public key: a small planet for people without a picture (stellarid's), a landscape on it as banner; pure.
   .library(name: "Stellarid", targets: ["Stellarid"]),
 ]
@@ -51,6 +53,11 @@ var dependencies: [Package.Dependency] = [
   // Version policy and what the vectors verify: docs/decisions/0003-crypto-dependencies.md.
   .package(url: "https://github.com/21-DOT-DEV/swift-secp256k1.git", .upToNextMinor(from: "0.25.1")),
   .package(url: "https://github.com/apple/swift-crypto.git", .upToNextMajor(from: "5.2.0")),
+]
+
+let timelineSourcesDependencies: [Target.Dependency] = [
+  "AlertCore", "ContentParser", "HomeTimeline", "NostrKit", "RelayCore", "ResolverCore", "StoreCore", "SyncCore",
+  "TimelineRows", "ZapCore",
 ]
 
 // The world scenarios run against the in-memory store everywhere and, on macOS, also against the GRDB store below.
@@ -125,6 +132,8 @@ var targets: [Target] = [
     dependencies: ["Compose", "HomeTimeline", "NostrCrypto", "NostrKit", "NostrTestSupport", "RelayCore"]),
   .target(name: "HomeTimeline", dependencies: ["ContentParser", "NostrKit", "ResolverCore", "ZapCore"]),
   .testTarget(name: "HomeTimelineTests", dependencies: homeTimelineTestDependencies),
+  .target(name: "AlertCore", dependencies: ["HomeTimeline", "NostrKit", "ZapCore"]),
+  .testTarget(name: "AlertCoreTests", dependencies: ["AlertCore", "NostrKit", "NostrTestSupport"]),
   .target(name: "ResolverCore", dependencies: ["AstrenzaCore", "NostrKit"]),
   .testTarget(
     name: "ResolverCoreTests", dependencies: ["ResolverCore", "AstrenzaCore", "NostrKit", "NostrTestSupport"]),
@@ -133,18 +142,9 @@ var targets: [Target] = [
   // re-exports it.
   .target(name: "TimelineRows"),
   .testTarget(name: "TimelineRowsTests", dependencies: ["TimelineRows"]),
-  .target(
-    name: "TimelineSources",
-    dependencies: [
-      "ContentParser", "HomeTimeline", "NostrKit", "RelayCore", "ResolverCore", "StoreCore", "SyncCore", "TimelineRows",
-      "ZapCore",
-    ]),
+  .target(name: "TimelineSources", dependencies: timelineSourcesDependencies),
   .testTarget(
-    name: "TimelineSourcesTests",
-    dependencies: [
-      "TimelineSources", "HomeTimeline", "NostrKit", "NostrTestSupport", "RelayCore", "ResolverCore", "StoreCore",
-      "SyncCore", "TimelineRows", "ZapCore",
-    ]),
+    name: "TimelineSourcesTests", dependencies: ["TimelineSources", "NostrTestSupport"] + timelineSourcesDependencies),
   .target(name: "Stellarid"),
   .testTarget(name: "StellaridTests", dependencies: ["Stellarid"] + crypto),
   // In-memory NIP-01 relay with fault injection (test support, decision 0002). No product of its own; it reaches the

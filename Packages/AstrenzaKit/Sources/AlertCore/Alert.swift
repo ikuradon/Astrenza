@@ -1,0 +1,107 @@
+import HomeTimeline
+import NostrKit
+import ZapCore
+
+/// One thing an account is told of.
+public struct Alert: Hashable, Sendable {
+  public let account: PublicKey
+  public let kind: AlertKind
+  public let event: EventID
+  /// Who did it, and what they are called.
+  public let person: PublicKey
+  public let name: String
+  /// What a tap opens; nil: the tab, for a zap to the person.
+  public let post: EventID?
+  /// What it says, or the account's post it is about. Nil when there are no words, as under a picture.
+  public let text: AlertText?
+  public let at: Int64
+  /// What somebody reacted with.
+  public var emoji: ReactionEmoji?
+  /// What a zap brought, and whether it was for a post of the account.
+  public var satoshis: Int64 = 0
+  public var isForOwnPost = false
+
+  public init(
+    account: PublicKey, kind: AlertKind, event: EventID, person: PublicKey, name: String, post: EventID?,
+    text: AlertText?, at: Int64
+  ) {
+    self.account = account
+    self.kind = kind
+    self.event = event
+    self.person = person
+    self.name = name
+    self.post = post
+    self.text = text
+    self.at = at
+  }
+}
+
+/// Reads what the events that name an account are to it, by what the store holds: whose a post is only a stored post
+/// says, and until it is stored the tags do, as in Mentions.
+public struct AlertReader: Sendable {
+  private let account: PublicKey
+  private let posts: [EventID: Event]
+  private let names: [PublicKey: String]
+
+  /// `posts`: the stored ones among `postsNamed(by:)`. `names`: of `people(in:)`, as far as they are known.
+  public init(account: PublicKey, posts: [Event], names: [PublicKey: String]) {
+    self.account = account
+    self.posts = Dictionary(posts.map { ($0.id, $0) }) { first, _ in first }
+    self.names = names.compactMapValues { ShownText.line($0, limit: 50) }
+  }
+
+  public static func postsNamed(by events: [Event]) -> Set<EventID> {
+    Set(
+      events.flatMap { event -> [EventID] in
+        guard event.kind == 1 else { return [HomeActivity.target(of: event)?.id].compactMap(\.self) }
+        return [event.replyReferences?.parent.id].compactMap(\.self) + quoted(by: event).map(\.id)
+      })
+  }
+
+  /// Who did it, and whom the texts name.
+  public static func people(in events: [Event]) -> Set<PublicKey> {
+    Set(events.flatMap { [author(of: $0)] + (HomePost(event: $0)?.mentions ?? []) })
+  }
+
+  public func alert(for event: Event) -> Alert? {
+    guard let kind = kind(of: event) else { return nil }
+    let person = Self.author(of: event)
+    let target = kind == .reply || kind == .mention || kind == .quote ? event.id : HomeActivity.target(of: event)?.id
+    let shown = event.kind == 1 ? event : target.flatMap { posts[$0] }
+    let zap = ZapReceipt(event)
+    var alert = Alert(
+      account: account, kind: kind, event: event.id, person: person, name: name(of: person), post: target,
+      text: AlertText(zap?.comment ?? "") ?? shown.flatMap { AlertText($0, name: name) }, at: event.createdAt)
+    alert.emoji = ReactionEmoji(reaction: event)
+    alert.satoshis = zap?.satoshis ?? 0
+    alert.isForOwnPost = shown?.pubkey == account
+    return alert
+  }
+
+  private func kind(of event: Event) -> AlertKind? {
+    switch event.kind {
+    case 1:
+      if let parent = event.replyReferences?.parent, isOwn(parent.id, by: parent.author) { return .reply }
+      return Self.quoted(by: event).contains { isOwn($0.id, by: $0.author) } ? .quote : .mention
+    case 6: return .repost
+    case 7: return .reaction
+    case ZapReceipt.kind: return .zap
+    default: return nil
+    }
+  }
+
+  private func isOwn(_ post: EventID, by claimed: PublicKey?) -> Bool {
+    (posts[post]?.pubkey ?? claimed) == account
+  }
+
+  private func name(of person: PublicKey) -> String { names[person] ?? AlertText.short(.npub(person)) }
+
+  private static func quoted(by event: Event) -> [(id: EventID, author: PublicKey?)] {
+    event.quotes.compactMap { quote in
+      if case .event(let id, _, let author) = quote { (id, author) } else { nil }
+    }
+  }
+
+  /// A receipt is signed by a server; who zapped is in the request it holds.
+  private static func author(of event: Event) -> PublicKey { ZapReceipt(event)?.sender ?? event.pubkey }
+}

@@ -1,0 +1,17 @@
+/// What a notification tells of (docs/spec.md, "Notifications").
+public enum AlertKind: String, Hashable, Sendable, CaseIterable {
+  /// An answer to a post of the account.
+  case reply
+  /// Everything else that names the account in a text.
+  case mention
+  case quote
+  case zap
+  case repost
+  case reaction
+  case message
+  /// A new post of somebody the user chose.
+  case post
+
+  /// iOS puts it into the list without a sound and without lighting up the screen.
+  public var isPassive: Bool { self == .repost || self == .reaction }
+}
