@@ -52,6 +52,31 @@ struct IdPlannerTests {
     #expect(anonymous == [Self.hint, Self.own, Self.boot])
   }
 
+  /// A note is asked for on six relays: a referencing event that ten relays sent leaves the author's relays and those its
+  /// writer reads from their place. What the limits left out comes last.
+  @Test func twoRelaysOfEachReasonComeBeforeTheRest() {
+    func relays(_ name: String, _ count: Int) -> [RelayURL] {
+      (0..<count).map { RelayURL("wss://id-\(name)-\($0).example.com") }
+    }
+    let (seen, writes, reads) = (relays("seen", 10), relays("write", 3), relays("read", 3))
+    let readList = Self.referrer.sign(
+      createdAt: 1_000, kind: 10_002,
+      tags: reads.map { ["r", $0.string, "read"] } + [["r", "wss://id-referrer-write.example.com", "write"]],
+      content: "")
+    var context = Self.context(lists: [Self.relayList(writes.map(\.string)), readList])
+    context.seen = [Self.referencing.id: seen]
+    context.referrers = [Self.referencing.id: Self.referrer.publicKey]
+    let candidates = IdPlanner.candidates(Self.hints(), context)
+    #expect(candidates.prefix(7) == ([Self.hint] + seen[..<2] + writes[..<2] + reads[..<2])[...])
+    #expect(candidates.dropFirst(7) == ([Self.own, Self.boot] + seen[2...] + writes[2...] + reads[2...])[...])
+    // One that stands for two reasons counts for the first and takes no place of the second.
+    context.seen = [Self.referencing.id: [writes[0]]]
+    #expect(
+      IdPlanner.candidates(Self.hints(), context).prefix(6) == ([Self.hint] + writes + reads[..<2])[...])
+    context.mode = .ownRelays
+    #expect(IdPlanner.candidates(Self.hints(), context) == [Self.own])
+  }
+
   /// Every untrusted spelling the relay URL and public-host rules refuse is never asked: an IP literal (v4, v6, hex),
   /// `localhost`, a local-use name, a single label, an over-long URL, a scheme other than ws or wss, user info. An index
   /// relay in another spelling is left out too.

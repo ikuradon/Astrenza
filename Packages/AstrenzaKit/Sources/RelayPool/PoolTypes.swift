@@ -85,22 +85,26 @@ public struct SessionStatus: Hashable, Sendable {
   /// Failed connection attempts and drops since the last healthy connection (`Connection.failures`): the sync machine
   /// degrades a relay that keeps failing (decision 0002).
   public let failures: Int
+  /// Why nobody connects to the relay now, and until when.
+  public let hold: ConnectionHold?
 
   public init(
     phase: ConnectionMachine.Phase, authQuestionOpen: Bool, limits: EffectiveLimits, learned: LearnedLimits,
-    failures: Int = 0
+    failures: Int = 0, hold: ConnectionHold? = nil
   ) {
     self.phase = phase
     self.authQuestionOpen = authQuestionOpen
     self.limits = limits
     self.learned = learned
     self.failures = failures
+    self.hold = hold
   }
 
   public init(_ session: RelaySession) {
     self.init(
       phase: session.connection.phase, authQuestionOpen: session.readsWaitForAnswer,
-      limits: session.requests.limits, learned: session.requests.learned, failures: session.connection.failures)
+      limits: session.requests.limits, learned: session.requests.learned, failures: session.connection.failures,
+      hold: session.connection.hold)
   }
 }
 
@@ -248,6 +252,10 @@ public struct RelayPoolEnvironment: Sendable {
   public var meter: DataUseMeter?
   /// What the relays of a pool with one purpose are for. Nil: what they are asked says it.
   public var purpose: RelayPurposes?
+  /// How often the app connected to each relay lately. Nil: the pool keeps that for itself.
+  public var ledger: SharedConnectionLedger?
+  /// Whether the ledger may hold this pool's connections back.
+  public var connectionRule = ConnectionLedger.Rule.held
 
   public init(
     transport: any WebSocketTransport, informationFetcher: any RelayInformationFetcher, timerHost: any TimerHost,

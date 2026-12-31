@@ -142,6 +142,8 @@ public final class HomeTimelineSource: TimelineSource {
   @ObservationIgnored public internal(set) var subject: TimelineSubject?
   /// Where it opened, when it was there before (`parted(_:)`).
   @ObservationIgnored var parting = HomeGapParting()
+  /// The gap rows that stand where the list jumps (`placeGapsAtJumps(now:)`).
+  @ObservationIgnored var gapJumps = HomeGapJumps()
 
   // Resolvers (decision 0002, "Resolvers"; `HomeTimelineSource+Resolvers.swift`).
   /// Where the rows' jobs, the list's motion and mobile data mode go; none: nothing is resolved but stored profiles. A
@@ -338,6 +340,7 @@ public final class HomeTimelineSource: TimelineSource {
     currentTime = now
     changes.beginTick()
     joinGaps()
+    placeGapsAtJumps(now: now)
     var work = HomeTickWork()
     takeReleased(&work, now: now)
     var fresh = HomeHeldWork(ids: [])

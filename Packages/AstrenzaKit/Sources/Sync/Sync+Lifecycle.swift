@@ -8,6 +8,7 @@ extension Sync {
   public func setForeground(_ value: Bool) async {
     await inTurn {
       if value {
+        await $0.settleBudget()
         await $0.pool.setForeground(true)
         await $0.betweenLifecycleSteps?()
         await $0.enqueue(.sync(.foreground))
@@ -31,6 +32,7 @@ extension Sync {
   public func setNetworkPath(_ status: NetworkPathStatus) async {
     await inTurn {
       if status.available {
+        await $0.noteLowData(status.isConstrained)
         await $0.pool.setNetworkPath(status)
         await $0.betweenLifecycleSteps?()
         await $0.enqueue(.sync(.meteredPath(status.isExpensive || status.isConstrained)))

@@ -27,7 +27,7 @@ public enum PostThreadRow: Hashable, Sendable {
     }
   }
 
-  var place: PostThreadPlace? {
+  public var place: PostThreadPlace? {
     switch self {
     case .parent(let place, _), .opened(let place, _), .reply(let place): place
     case .earlier, .reactions, .replies, .end: nil

@@ -32,6 +32,16 @@ extension AccountWriter {
     composing = ComposerRequest(place: place, person: person)
   }
 
+  /// Opens the composer for an answer to `post`. Before anything is written it says that a picture post or a comment
+  /// takes none yet: NIP-22 has its own kind for those.
+  func answer(_ post: HomePost) {
+    guard !canWrite || post.kind == 1 else {
+      problem = .refused(.unsupportedKind(post.kind))
+      return
+    }
+    compose(at: .reply(to: post.id))
+  }
+
   /// What the first post of a draft is. `last`: the post of its thread that went out before it.
   func kind(at place: DraftPlace, after last: EventID?) async throws(WriteProblem) -> PostKind {
     if let last { return await kind(after: try await stored(last)) }

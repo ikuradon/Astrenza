@@ -16,6 +16,7 @@ extension UnsentReason {
     case .authFailed: String(localized: "Signing in to the relay did not work.")
     case .notReached: String(localized: "The relay could not be reached.")
     case .noAnswer: String(localized: "The relay did not answer.")
+    case .limited: String(localized: "The relay takes no more for the moment.")
     case .said(let words): NotSentSection.line(words)
     }
   }

@@ -90,18 +90,17 @@ struct SyncShellSideAwayTests {
     #expect(gap.lowerBound >= Fix.now - 60 && state.reachedGaps?.contains(gap) == true, "\(state.gaps)")
   }
 
-  /// The relay of one person is dead. Their posts are missing as they are in Home, and the timeline can tell that no
-  /// relay it reached has them, so that no marker stands beside the post being read.
+  /// The relay of one person is dead. As in Home no marker offers to load their posts before it answers, and whose posts
+  /// are missing is known all the same.
   @Test func aPersonWhoseRelayIsNotReachedIsMissingAsInHome() async throws {
     let notes = Fix.notes(Fix.authors[1], count: 30)
     let bed = try World.make(notes: [Fix.relayB: notes], configure: [Fix.relayB: { $0.silentCap = 4 }])
     bed.network.setReachable(Fix.relayB, false)
     await bed.discoverAndStart()
     _ = await bed.open(.home(of: World.person.publicKey))
-    let start = try #require(await bed.sync.side?.machine?.windowStart)
     var state = await bed.side
-    #expect(state.gaps == [start...bed.unixNow] && state.authorsWithGaps == 1, "\(state.gaps)")
-    #expect(state.reachedGaps == [])
+    #expect(state.gaps.isEmpty && state.reachedGaps == [], "\(state.gaps)")
+    #expect(state.authorsWithGaps == 1 && Array(state.unanswered.keys) == [Fix.authors[1].publicKey])
     bed.network.setReachable(Fix.relayB, true)
     await bed.advance(by: .seconds(10))
     state = await bed.side

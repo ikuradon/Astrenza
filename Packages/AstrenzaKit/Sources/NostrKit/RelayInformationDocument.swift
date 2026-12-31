@@ -1,7 +1,7 @@
 /// The parts of a NIP-11 relay information document that the client uses: the `limitation` object and the supported
 /// NIPs. Relays write these documents freely, so reading is lenient: a field of the wrong type, a fraction or a
 /// negative number reads as absent rather than failing the document. Only bytes that are not a JSON object fail.
-public struct RelayInformationDocument: Hashable, Sendable {
+public struct RelayInformationDocument: Hashable, Codable, Sendable {
   public var maxSubscriptions: Int?
   public var maxFilters: Int?
   public var maxLimit: Int?

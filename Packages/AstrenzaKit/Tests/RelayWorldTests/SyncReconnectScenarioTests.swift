@@ -71,4 +71,30 @@ struct SyncReconnectScenarioTests {
     let gaps = try world.storedGaps(world.syncWindow)
     #expect(gaps.missing.isEmpty, "seed \(seed): \(gaps.missing.keys.count) authors with gaps")
   }
+
+  /// A commute: five times a minute the path goes for three seconds. A relay gets five connections and one more a
+  /// minute, and once the network is steady Home is read from all of them.
+  @Test(arguments: Pool.seeds)
+  func aNetworkThatBreaksFiveTimesAMinuteDoesNotTireTheRelays(seed: UInt64) throws {
+    let world = try repeatable(seed: seed) {
+      var world = Commute.world(seed: seed)
+      world.startSync(Commute.setup, config: SyncPool.config)
+      for _ in 0..<50 {
+        world.run(for: .seconds(9))
+        world.setPath(available: false)
+        world.run(for: .seconds(3))
+        world.setPath(available: true)
+      }
+      return world
+    }
+    var later = world
+    for relay in Commute.relays { #expect(Commute.opens(world, relay) <= 15, "seed \(seed): \(relay)") }
+    later.run(for: .seconds(70))
+    let problems = try later.syncViolations()
+    #expect(problems.isEmpty, "seed \(seed): \(problems)")
+    let sync = try #require(later.sync)
+    #expect(sync.degraded.isEmpty && sync.refusing.isEmpty, "seed \(seed)")
+    for relay in Commute.relays { #expect(sync.relays[relay]?.live != nil && sync.statuses[relay]?.link == .open) }
+    #expect(try later.storedGaps(later.syncWindow).missing.isEmpty, "seed \(seed)")
+  }
 }

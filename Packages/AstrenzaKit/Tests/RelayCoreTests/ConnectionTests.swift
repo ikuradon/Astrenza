@@ -64,7 +64,7 @@ struct ConnectionTests {
 
   @Test func keepConnectsOnForegroundAndBacksOffExponentiallyUpToTheCap() {
     var harness = ConnectionHarness(policy: .keep)
-    #expect(harness.send(.foreground) == [.open])
+    #expect(harness.send(.foreground).contains(.open))
     harness.send(.closed(code: nil))
     var delays: [Interval] = []
     if let first = harness.reconnectDelay { delays.append(first) }
@@ -203,7 +203,7 @@ struct ConnectionTests {
   @Test func lazyConnectsOnDemandAndClosesAfterTheIdleGrace() {
     var harness = ConnectionHarness(policy: .lazy)
     #expect(harness.send(.foreground).isEmpty)
-    #expect(harness.send(.demand(true)) == [.open])
+    #expect(harness.send(.demand(true)).contains(.open))
     harness.send(.opened)
     harness.send(.demand(false))
     harness.advance(by: .seconds(20))
@@ -227,7 +227,7 @@ struct ConnectionTests {
   /// so a submit-cancel cycle cannot open the relay again at once.
   @Test func aLazyAttemptThatFailsAfterItsDemandWentAwayStillBacksOff() {
     var harness = ConnectionHarness(policy: .lazy)
-    #expect(harness.send(.demand(true)) == [.open])
+    #expect(harness.send(.demand(true)).contains(.open))
     for round in 1...4 {
       // The requests are cancelled while connecting, then the attempt fails.
       harness.send(.demand(false))
@@ -235,7 +235,8 @@ struct ConnectionTests {
       #expect(harness.reconnectDelay != nil, "round \(round): the failed attempt backs off")
       // New demand waits for the backoff instead of opening at once.
       #expect(harness.send(.demand(true)).contains(.open) == false, "round \(round): opened at once")
-      #expect(harness.advance(by: .seconds(60)).contains(.open), "round \(round): never reopened")
+      #expect(
+        harness.advance(by: harness.reconnectDelay ?? .zero).contains(.open), "round \(round): never reopened")
     }
     #expect(harness.machine.failures == 4)
   }
@@ -249,7 +250,7 @@ struct ConnectionTests {
     #expect(closing.contains(.down))
     #expect(harness.send(.closed(code: 1000)).isEmpty, "our own close is not a failure")
     #expect(harness.machine.failures == 0)
-    #expect(harness.send(.foreground) == [.open])
+    #expect(harness.send(.foreground).contains(.open))
   }
 
   @Test func networkPathLossClosesAndItsReturnRetriesAtOnce() {
@@ -260,7 +261,7 @@ struct ConnectionTests {
     #expect(harness.reconnectDelay != nil)
     harness.send(.networkPath(available: false))
     #expect(harness.machine.phase == .offline)
-    #expect(harness.send(.networkPath(available: true)) == [.open])
+    #expect(harness.send(.networkPath(available: true)).contains(.open))
     // A path change while waiting also retries at once.
     harness.send(.closed(code: nil))
     let retry = harness.send(.networkPath(available: true))
@@ -280,20 +281,6 @@ struct ConnectionTests {
     #expect(dead.contains(.close(code: 1000)))
     #expect(dead.contains(.down))
     #expect(harness.reconnectDelay != nil)
-  }
-
-  @Test func resumeSendsADeadSocketProbeThatTimesOutAfterTenSeconds() {
-    var harness = ConnectionHarness(policy: .keep)
-    harness.send(.foreground)
-    harness.send(.opened)
-    #expect(harness.send(.foreground) == [.sendProbe, .schedule(.probeTimeout, at: harness.clock.now + .seconds(10))])
-    #expect(harness.send(.probeAnswered) == [.cancel(.probeTimeout)])
-    harness.send(.foreground)
-    harness.advance(by: .seconds(9))
-    #expect(harness.machine.isOpen)
-    let dead = harness.advance(by: .seconds(1))
-    #expect(dead.contains(.down))
-    #expect(!harness.machine.isOpen)
   }
 
   @Test func resetBackoffStartsOverAtOnce() {
@@ -316,9 +303,10 @@ struct PoolOutageTests {
     var machine = PoolOutageMachine()
     for relay in Self.relays { _ = machine.handle(.relayAdded(relay), now: .zero) }
     #expect(machine.handle(.relayFailing(Self.relays[0], true), now: .zero).isEmpty)
-    #expect(machine.handle(.relayFailing(Self.relays[1], true), now: .zero) == [.outageBegan])
+    #expect(machine.handle(.relayFailing(Self.relays[1], true), now: .zero) == [.schedule(at: .seconds(5))])
+    #expect(machine.handle(.holdEnded, now: .seconds(5)) == [.outageBegan])
     #expect(
-      machine.handle(.networkPath(available: true), now: .seconds(5))
+      machine.handle(.networkPath(available: true), now: .seconds(6))
         == [.outageEnded, .resetBackoff([Self.relays[0], Self.relays[1]])])
     #expect(!machine.inOutage)
   }
@@ -331,13 +319,17 @@ struct PoolOutageTests {
     #expect(machine.handle(.networkPath(available: false), now: .zero).isEmpty)
   }
 
-  @Test func outageEndsWhenEveryRelayRecovers() {
+  /// What is said ends with the relays that are open again, but as long as one has not proved healthy, a path that
+  /// comes back still lets those start over.
+  @Test func anOpenRelayIsNotDownThoughItStillCountsAsFailing() {
     var machine = PoolOutageMachine()
     for relay in Self.relays { _ = machine.handle(.relayAdded(relay), now: .zero) }
     for relay in Self.relays { _ = machine.handle(.relayFailing(relay, true), now: .zero) }
-    #expect(machine.inOutage)
-    _ = machine.handle(.relayFailing(Self.relays[0], false), now: .zero)
-    _ = machine.handle(.relayFailing(Self.relays[1], false), now: .zero)
-    #expect(machine.handle(.relayFailing(Self.relays[2], false), now: .zero) == [.outageEnded])
+    #expect(machine.handle(.holdEnded, now: .seconds(5)) == [.outageBegan])
+    #expect(machine.handle(.relayOpen(Self.relays[0], true), now: .seconds(6)).isEmpty)
+    #expect(machine.handle(.relayOpen(Self.relays[1], true), now: .seconds(7)) == [.outageEnded])
+    for relay in Self.relays[..<2] { _ = machine.handle(.relayFailing(relay, false), now: .seconds(40)) }
+    #expect(
+      machine.handle(.networkPath(available: true), now: .seconds(50)) == [.resetBackoff([Self.relays[2]])])
   }
 }

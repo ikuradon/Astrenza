@@ -43,11 +43,13 @@ struct NoteLookupsTests {
     #expect(first.spec.mode == .fetch)
     #expect(first.ids == [ids[0], ids[1]])
     #expect(first.spec.filters.count == 2)
-    #expect(first.spec.filters[0] == Filter(ids: [ids[0], ids[1]], kinds: [1], limit: 2))
+    // Whatever may stand for a post, and never a list that counts for a person.
+    #expect(NoteLookups.kinds == [1, 6, 16, 20, 21, 22, 1068, 1111, 9802, 30023])
+    #expect(first.spec.filters[0] == Filter(ids: [ids[0], ids[1]], kinds: NoteLookups.kinds, limit: 2))
     #expect(
       first.spec.filters[1] == Filter(authors: [Self.author.publicKey], kinds: [5], tagValues: ["e": [ids[1].hex]]))
     // A note whose author no reference names gets no deletion filter.
-    #expect(sent.last?.spec.filters == [Filter(ids: [ids[2]], kinds: [1], limit: 1)])
+    #expect(sent.last?.spec.filters == [Filter(ids: [ids[2]], kinds: NoteLookups.kinds, limit: 1)])
   }
 
   /// Not found: every relay asked answered without the note. Any other end of any relay asked fails it.

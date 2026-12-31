@@ -122,6 +122,20 @@ struct PostRelaysTests {
     #expect(lines[Self.three]?.standing == .triedAgain && lines[Self.three]?.reason == .notReached)
   }
 
+  /// Every post that waits for such a relay stands so, also one it was not sent yet. The user's word does not send it
+  /// sooner.
+  @Test func aRelayThatTakesNoMoreForNowSaysSo() async {
+    let relays = [
+      OutboxRelay(relay: Self.one, progress: .taken),
+      OutboxRelay(relay: Self.two, attempts: 1, reason: "rate-limited: slow down"),
+      OutboxRelay(relay: Self.three, reason: "rate-limit: you note too much"),
+    ]
+    let model = await model()
+    model.writer.follow(item(relays), [:])
+    #expect(model.lines.map(\.standing).prefix(3) == [.has, .limited, .limited])
+    #expect(model.lines.allSatisfy { $0.reason == nil } && model.missed.isEmpty)
+  }
+
   /// Relays may keep what they have to themselves: an answer picks, and never sends anything by itself.
   @Test func askingTheRelaysSaysWhichLackIt() async {
     let more = RelayURL("wss://four.example.com")

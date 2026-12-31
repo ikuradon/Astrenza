@@ -72,4 +72,50 @@ struct PublishScenarioTests {
     let sent = world.records.log.count { $0.contains(" \(config.url.string) > [\"EVENT\"") }
     #expect(sent <= 3 * events.count, "\(sent) sends")
   }
+
+  /// 25 posts, each answering the one before, written at once.
+  static func thread() -> [Event] {
+    var posts: [Event] = []
+    for number in 0..<25 {
+      let tags = [posts.first.map { ["e", $0.id.hex, "", "root"] }, posts.last.map { ["e", $0.id.hex, "", "reply"] }]
+      posts.append(
+        account.sign(
+          createdAt: World.epoch + Int64(number), kind: 1, tags: tags.compactMap(\.self).map { NostrKit.Tag($0) },
+          content: "post \(number)"))
+    }
+    return posts
+  }
+
+  /// A relay that takes ten posts and then two in three minutes, and one that takes eight a minute and says so in other
+  /// words: the thread arrives whole and in order, with few refusals.
+  @Test(arguments: [
+    (FakePostLimit(saved: 10, more: 2, every: 180_000), 12, 30),
+    (FakePostLimit(saved: 8, more: 8, every: 60_000, words: "rate-limit: you note too much"), 6, 5),
+  ])
+  func aThreadArrivesInOrderAtTheRelaysPace(limit: FakePostLimit, refusals: Int, minutes: Int) {
+    var config = FakeRelayConfig(url: Pool.url(0))
+    config.postLimit = limit
+    var world = World(seed: 1, relays: [WorldRelaySetup(config: config)])
+    world.broadcast(.foreground)
+    let posts = Self.thread()
+    world.post(posts, to: [config.url])
+    world.run(for: .minutes(Int64(minutes)))
+    #expect(world.fakes[config.url]?.events.map(\.content) == posts.map(\.content))
+    #expect((world.fakes[config.url]?.limitedPosts ?? .max) <= refusals)
+    #expect(world.outbox.entries.isEmpty)
+  }
+
+  /// Each post has its time from when it is on its way, not while it waits behind the others.
+  @Test func aRelayThatAnswersSlowlyGetsAThreadInOrderAndOnce() {
+    let config = FakeRelayConfig(url: Pool.url(0))
+    var setup = WorldRelaySetup(config: config)
+    setup.publishDelay = .seconds(3)
+    var world = World(seed: 1, relays: [setup])
+    world.broadcast(.foreground)
+    let posts = Self.thread()
+    world.post(posts, to: [config.url])
+    world.run(for: .seconds(85))
+    #expect(world.taken[config.url]?.map(\.event) == posts.map(\.id))
+    #expect(world.records.log.count { $0.contains(" > [\"EVENT\"") } == posts.count)
+  }
 }

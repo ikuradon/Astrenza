@@ -244,6 +244,26 @@ struct HomeLinkMemoryRelaunchTests {
     #expect(links.known == [.preview(page, LinkPreview(title: "T", image: nil))])
   }
 
+  /// The app once took every page for UTF-8. What it kept of those is asked for again, one time: a page that is garbled
+  /// on its own site stays as it is.
+  @Test func aGarbledTitleOfAnEarlierVersionIsAskedForOnceMore() throws {
+    let (clock, fine) = (Clock(), "https://example.com/fine")
+    let garbled = LinkPreview(title: "\u{FFFD}\u{FFFD}g", image: nil)
+    let file = #"""
+      {"version":1,"sizes":[],"pages":[{"url":"\#(page)","title":"\ufffdg","readAt":\#(clock.now)},
+      {"url":"\#(page)/jis","title":"T","description":"\u001b$B3$","readAt":\#(clock.now)},
+      {"url":"\#(fine)","title":"T","readAt":\#(clock.now)}]}
+      """#
+    let links = memory(clock)
+    links.restore(try JSONDecoder().decode(HomeLinkMemory.Kept.self, from: Data(file.utf8)))
+    #expect(links.known == [.preview(fine, LinkPreview(title: "T", image: nil))])
+    let post = Fix.event(alice, 100, content: "see \(page)")
+    #expect(wanted(post, links) == [.preview(page)])
+    links.record([.preview(page, garbled)])
+    let next = try relaunched(links, clock)
+    #expect(next.known.contains(.preview(page, garbled)) && wanted(post, next).isEmpty, "it is asked for on and on")
+  }
+
   /// A damaged file can say any time: the page counts as old, and the app does not crash at every launch.
   @Test func aPageReadAtAnImpossibleTimeIsOld() throws {
     let file = #"{"version":1,"pages":[{"url":"\#(page)","title":"T","readAt":\#(Int64.min)}],"sizes":[]}"#

@@ -111,14 +111,14 @@ public enum RequestInput: Hashable, Sendable {
   case disconnected
   /// A connection attempt failed: one-shot requests that were waiting for it end as interrupted.
   case connectAttemptFailed
+  /// Nobody connects for a while (`ConnectionHold`).
+  case connectionHeld
   /// The relay closed with code 4000: every request ends, and later ones end at once.
   case closedForGood
   case received(RelayMessage)
   case timer(RequestTimer)
   case information(RelayInformation)
   case restoreLearned(LearnedLimits)
-  /// Send the dead-socket probe if a subscription slot is free.
-  case probe
   /// AUTH succeeded: replay the messages refused with `auth-required`, once.
   case replayAfterAuth
   /// AUTH cannot complete: end the refused messages.
@@ -172,9 +172,8 @@ public enum RequestCommand: Hashable, Sendable {
   case persistLearned(LearnedLimits)
   /// Whether anything needs the connection.
   case demand(Bool)
-  case probeAnswered
-  /// No slot is free for the probe REQ; the session pings instead.
-  case probeUnavailable
+  /// A question or an event that went out at this moment ran into its time limit.
+  case unanswered(since: Instant)
 }
 
 public struct RequestConfig: Hashable, Sendable {
@@ -198,10 +197,13 @@ public struct RequestConfig: Hashable, Sendable {
   public var concurrencyRefusalsForgivenAfter: Interval = .seconds(60)
   /// How long the relay may take to answer an event before it counts as not taken.
   public var publishTimeout: Interval = .seconds(30)
-  /// How often one event may fail to get through (the connection dropped before its OK or could not be made, or the
-  /// relay limited the rate) before it is reported as not taken. Whoever sent it decides when to try again: a relay
-  /// that drops every connection would otherwise be sent the same events for ever.
+  /// How often one event may fail to get through (the connection dropped before its OK or could not be made) before it
+  /// is reported as not taken. Whoever sent it decides when to try again: a relay that drops every connection would
+  /// otherwise be sent the same events for ever.
   public var publishAttempts = 3
+  /// How often one event is sent to a relay that takes no more for the moment, before it is reported with the relay's
+  /// words. Relays count what they refuse too, and some ban for it, so the one who sent it waits.
+  public var limitedPublishAttempts = 1
   /// Prefix of the subscription ids this machine generates.
   public var subscriptionPrefix = "rc-"
 

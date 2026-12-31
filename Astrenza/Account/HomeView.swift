@@ -43,19 +43,16 @@ struct HomeView: View {
     }
     .overlay(alignment: .bottom) {
       HomeBottomBar(
-        session: session, timeline: model, problem: Self.banner(session: session, status: status, model: model),
-        notice: tabs.timelines.notice(notice(of: model)), putAway: tabs.timelines.putAway)
+        session: session, problem: Self.banner(session: session, status: status, model: model),
+        notice: tabs.timelines.notice(notice(of: model)), openDiagnostics: tabs.openDiagnostics,
+        putAway: tabs.timelines.putAway)
     }
     .toolbar {
       ToolbarItem(placement: .topBarLeading) { AccountSwitcher(app: app, tabs: tabs) }
       ToolbarItem(placement: .principal) { TimelineMenu(timelines: tabs.timelines) }
       ToolbarItem(placement: .topBarTrailing) {
-        NavigationLink {
-          DiagnosticsView(session: session, timeline: model)
-        } label: {
-          Label("Relay diagnostics", systemImage: "antenna.radiowaves.left.and.right")
-        }
-        .accessibilityIdentifier("home.diagnostics")
+        Button("Relay diagnostics", systemImage: "antenna.radiowaves.left.and.right") { tabs.openDiagnostics() }
+          .accessibilityIdentifier("home.diagnostics")
       }
     }
     .navigationTitle(tabs.timelines.title)

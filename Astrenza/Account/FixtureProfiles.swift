@@ -95,7 +95,7 @@
   }
 
   extension FixtureSync {
-    func lookUpProfiles(_ authors: [PublicKey]) -> ProfileLookupResult {
+    func lookUpProfiles(_ authors: [PublicKey], for place: IndexLookups.Place) -> ProfileLookupResult {
       ProfileLookupResult(notFound: Set(authors).subtracting(FixtureTimeline.slowlyAnswered))
     }
 

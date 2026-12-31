@@ -25,7 +25,8 @@ import RelayCore
 ///   recorded once when it stops; a larger page disproves it).
 /// - Resume (S2, on every resume): each route pages its newest page down to its previous coverage; the completeness
 ///   confirmations belong to that page. Complete means no gap; more events mean a gap row for the rest. Resumes run at
-///   most `budget.resume` relays at once, in `OutboxPlanner.burstOrder`. The reading position is not this machine's.
+///   most `budget.resume` relays at once, in `OutboxPlanner.burstOrder`, those for one or two people last
+///   (`SyncConfig.steadyAfter`). The reading position is not this machine's.
 /// - Coverage is recorded only after EOSE and never over events that were not stored: a completed range records all of
 ///   it; a range out of pages, out of time (every range has a time limit) or stalled on a saturated second, and a gap
 ///   fill whose relay went away or silent or whose app paused, records per author the top every piece naming the
@@ -61,6 +62,11 @@ public struct SyncMachine: Hashable, Sendable {
   public internal(set) var cannotServe: [RelayURL: String] = [:]
   /// Relays degraded by repeated connection failures, with the end of their cooldown (relay diagnostics).
   public internal(set) var degraded: [RelayURL: Instant] = [:]
+  /// Which relays are gone, which wait for a steady network, and what the daily look does.
+  var reach = RelayReach()
+  var look = DailyLook()
+  /// Relays that want fewer connections, with the end of their wait (`SyncMachine+Refusing`).
+  public internal(set) var refusing: [RelayURL: Instant] = [:]
   /// Each relay's failure count when degradations were last lifted: only failures after it count toward degrading.
   var failureBase: [RelayURL: Int] = [:]
   /// Relays whose cooldown ended and that have not opened since: their next failure degrades them again.
@@ -141,6 +147,8 @@ public struct SyncMachine: Hashable, Sendable {
   public internal(set) var backfill: Backfill?
   /// The absences of this machine whose backfill may still load, newest first: each keeps its own bound.
   public internal(set) var absences: [Absence] = []
+  /// What the backfill last brought (`OwnFill`).
+  public internal(set) var ownFill: OwnFill?
   /// The last return (a start, or the app coming to the foreground), in Unix seconds: the next absence starts there.
   public internal(set) var lastReturn: Int64?
   var nextRange = 0
@@ -151,6 +159,7 @@ public struct SyncMachine: Hashable, Sendable {
   public init(config: SyncConfig = SyncConfig()) {
     self.config = config
     mobileData = config.mobileData
+    reach.savesData = config.savesData
     recorder = CoverageRecorder(coverage: CoverageSnapshot(kinds: config.kinds))
     storedCoverage = recorder.coverage
   }
@@ -170,17 +179,9 @@ public struct SyncMachine: Hashable, Sendable {
     route(input, &output)
     stepEndSlices(&output)
     stepBackfill(after: input, &output)
+    knock(&output)
+    stepLook(&output)
     return output
-  }
-
-  private mutating func fired(_ timer: SyncTimer, _ output: inout [SyncCommand]) {
-    switch timer {
-    case .range(let id): if ranges[id] != nil { end(id, .stopped(.timeLimit), &output) }
-    case .replan: batchedReplan(&output)
-    case .degraded(let relay): cooldownEnded(relay, &output)
-    case .query(let id): queryTimeLimit(id, &output)
-    case .search(let relay): lookAtSearch(relay, &output)
-    }
   }
 
   /// Inputs from the app: lifecycle, path, user actions and the store.
@@ -194,6 +195,7 @@ public struct SyncMachine: Hashable, Sendable {
       everyoneAgain(&output)
       resumeAll(&output)
     case .fillGap(let request): fillGap(request, &output)
+    case .othersRead, .look, .learned: reachInput(input, &output)
     case .loadOlder, .endSliceTaken: endSliceInput(input)
     case .coverageRecorded, .withdrawCoverage, .requestRetention, .retentionFinished: storeInput(input, &output)
     default: sharedSessions(input, &output)
@@ -211,21 +213,28 @@ public struct SyncMachine: Hashable, Sendable {
     coverage = setup.coverage
     loadStoredFloor(setup)
     cannotServe = setup.cannotServe
+    (reach.gone, reach.fallback, reach.heldSince) = (setup.gone, setup.fallback, now)
+    (look.kept, reach.learned) = (setup.look, setup.learned)
+    forgetUnnamedGone()
     windowStart = max(0, unixNow - config.initialWindow)
     reachStart = min(windowStart, max(0, unixNow - config.gapReach))
     shownFrom = setup.shownFrom.map { min($0, windowStart) }
+    noteLastRun(readSince: setup.readSince)
+    if isReading { reportReading(&output) }
     armBackfill()
+    for (relay, status) in statuses.sorted(by: { $0.key < $1.key }) { noteRefusal(relay, status, &output) }
     apply(replan(), &output)
   }
 
-  /// The plan for the current inputs, with `unavailable` (default: the degraded relays) left out.
+  /// The plan for the current inputs, with `unavailable` (default: those not to read now) left out.
   func replan(unavailable: Set<RelayURL>? = nil) -> OutboxPlan {
-    OutboxPlanner.plan(
-      OutboxRequest(
-        follows: follows, routes: routes, ownReadRelays: ownReadRelays, cannotServe: Set(cannotServe.keys),
-        budget: config.budget, mobileData: mobileData, reservedSockets: reservedSockets, mode: config.mode,
-        open: Set(statuses.filter { $0.value.link == .open }.keys), unavailable: unavailable ?? Set(degraded.keys),
-        account: config.readsAccount ? account : nil))
+    var request = OutboxRequest(
+      follows: follows, routes: routes, ownReadRelays: ownReadRelays, cannotServe: Set(cannotServe.keys),
+      budget: config.budget, mobileData: mobileData, savesData: reach.savesData, reservedSockets: reservedSockets,
+      mode: config.mode, open: Set(statuses.filter { $0.value.link == .open }.keys),
+      unavailable: unavailable ?? self.unavailable, account: config.readsAccount ? account : nil)
+    (request.gone, request.fallback, request.learned) = (gone, reach.fallback, reach.learned.relays)
+    return OutboxPlanner.plan(request)
   }
 
   /// Moves to a new plan: relays it drops stop, relays it adds or whose authors changed resume.
@@ -250,24 +259,7 @@ public struct SyncMachine: Hashable, Sendable {
       }
       changed.append(relay)
     }
-    queueResume(OutboxPlanner.burstOrder(newPlan, budget: config.budget.resume).filter(changed.contains), &output)
-  }
-
-  mutating func routeCannotServe(_ relay: RelayURL, reason: String, _ output: inout [SyncCommand]) {
-    guard cannotServe[relay] == nil else { return }
-    cannotServe[relay] = reason
-    output.append(.report(.routeCannotServe(relay, reason: reason)))
-    stopRelay(relay, .cannotServe, &output)
-    // After the stream is given up: a query range ending first would send the stream that waited for it.
-    stopQueryRanges(.cannotServe, on: relay, &output)
-    // Before the start there is no plan to change: a plan published then would read as one with no relay.
-    if account != nil { apply(replan(), &output) }
-  }
-
-  /// The relay can serve the account again: replanned with it, so its authors are read there (and are gaps until then).
-  private mutating func routeUsable(_ relay: RelayURL, _ output: inout [SyncCommand]) {
-    guard cannotServe.removeValue(forKey: relay) != nil, account != nil else { return }
-    apply(replan(), &output)
+    queueResume(resumeOrder.filter(changed.contains), &output)
   }
 
   /// Cancels the relay's live stream and stops its ranges.
@@ -278,6 +270,7 @@ public struct SyncMachine: Hashable, Sendable {
     cancelLive(relay, &output)
     relays[relay]?.liveWanted = false
     resumeQueue.removeAll { $0 == relay }
+    reach.late.removeAll { $0 == relay }
     dropHeld(stop, &output) { $0.relay == relay }
     for id in ranges.keys.sorted() where ranges[id]?.relay == relay {
       end(id, .stopped(stop), &output)
@@ -291,6 +284,8 @@ public struct SyncMachine: Hashable, Sendable {
     statuses[relay] = status
     reached.formUnion([relay].filter(isReached))
     noteFailures(relay, old: old, new: status, &output)
+    noteTry(relay, old: old, new: status, &output)
+    noteRefusal(relay, status, &output)
     queryStatusChanged(relay, old: old, status, &output)
     let wasOpen = old?.link == .open
     let isOpen = status.link == .open
@@ -338,7 +333,8 @@ public struct SyncMachine: Hashable, Sendable {
 
   private mutating func networkPath(available: Bool, _ output: inout [SyncCommand]) {
     guard available != pathAvailable else { return }
-    pathAvailable = available
+    notingAbsence(&output) { $0.pathAvailable = available }
+    reach.heldSince = now
     if available {
       everyoneAgain(&output)
       if foreground { resumeAll(&output) }
@@ -349,7 +345,8 @@ public struct SyncMachine: Hashable, Sendable {
 
   private mutating func lifecycle(foreground: Bool, _ output: inout [SyncCommand]) {
     guard foreground != self.foreground else { return }
-    self.foreground = foreground
+    notingAbsence(&output) { $0.foreground = foreground }
+    reach.heldSince = now
     if foreground {
       // The start is the first return: one before it would move the start's floor up to it.
       if account != nil { armBackfill() }
@@ -364,6 +361,7 @@ public struct SyncMachine: Hashable, Sendable {
   private mutating func pauseAll(_ reason: PauseReason, _ output: inout [SyncCommand]) {
     output.append(.report(.paused(reason)))
     resumeQueue = []
+    dropLate(&output)
     dropHeld(.paused(reason), &output) { _ in true }
     for relay in relays.keys.sorted() where relays[relay]?.live != nil {
       cancelLive(relay, &output)
@@ -386,7 +384,7 @@ extension SyncMachine {
       routeCannotServe(relay, reason: reason, &output)
     case .routeUsable(let relay): routeUsable(relay, &output)
     case .timer(let timer): fired(timer, &output)
-    case .mobileData(let on): mobileDataChanged(on, &output)
+    case .mobileData(let on, let savesData): mobileDataChanged(on, savesData: savesData, &output)
     case .routesChanged(let new): routesChanged(new, &output)
     default: app(input, &output)
     }

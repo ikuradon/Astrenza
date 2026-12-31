@@ -24,6 +24,7 @@ struct SyncShellBeforeStartTests {
   /// One follow who writes to relay alpha and to bootstrap relay B, with an outbox budget of two relays.
   static func bootstrapWriter() throws -> SyncTestBed {
     var settings = Fix.settings
+    settings.limitsRelays = true
     settings.outboxBudget = 2
     settings.mobileDataBudget = 2
     let author = Fix.authors[0]

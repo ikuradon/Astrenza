@@ -33,7 +33,8 @@ struct EventView: View {
 
   private func title(of event: ShownEvent, among events: [ShownEvent]) -> LocalizedStringKey? {
     switch request {
-    case .post: events.count == 1 ? nil : event.id == events[0].id ? "Repost" : "Post"
+    case .post(let post, _, let card):
+      events.count == 1 ? nil : event.id == post ? "Post" : event.id == card ? "Quoted post" : "Repost"
     case .person: event.kind == 0 ? "Profile" : event.kind == 3 ? "Follow list" : "Relay list"
     }
   }

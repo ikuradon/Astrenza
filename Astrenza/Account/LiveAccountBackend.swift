@@ -38,7 +38,7 @@ final class LiveAccountBackend: AccountBackend {
   let keys: any AccountKeyStore
   private let vaults: any VaultStore
   let connections: any SignerConnectionStore
-  let signerEnvironment = SignerEnvironment.live(meter: .app)
+  let signerEnvironment = SignerEnvironment.live(meter: .app, ledger: .app, pages: .app)
   let zaps: ZapParts
   let mediaServers: MediaServerParts
   let draftKeepers = DraftKeepers()
@@ -52,7 +52,9 @@ final class LiveAccountBackend: AccountBackend {
     wallets: any WalletConnectionStore = KeychainWalletConnectionStore(),
     vaults: any VaultStore = KeychainVaultStore(),
     mediaServers: MediaServerParts = .live,
-    environment: @escaping (GRDBStore) -> SyncEnvironment = { .live(store: $0, meter: .app) },
+    environment: @escaping (GRDBStore) -> SyncEnvironment = {
+      .live(store: $0, meter: .app, ledger: .app, pages: .app)
+    },
     paths: any NetworkPathSource = SystemNetworkPathSource()
   ) {
     self.defaults = defaults
@@ -91,7 +93,7 @@ final class LiveAccountBackend: AccountBackend {
   ) -> Resolvers.Environment {
     Resolvers.Environment(
       lookUpProfiles: { [sync] authors in
-        let result = await sync.lookUpProfiles(authors)
+        let result = await sync.lookUpProfiles(authors, for: .screen)
         await ResolverDisplay.shared.lookedUp(result)
         return result
       },

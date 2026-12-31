@@ -9,6 +9,31 @@ extension SyncMachine {
       .union(held.filter { $0.purpose == .resume }.map(\.relay)).union(resumeQueue)
   }
 
+  /// Up to when each relay answered for somebody, for what shows of their gaps (`shownGaps`): what it recorded, and when
+  /// it served the stream of people whose newest posts it did not send (`noteServed`).
+  func answers(over recorded: CoverageSnapshot) -> CoverageSnapshot {
+    var answers = recorded
+    for (relay, people) in reach.served {
+      for (author, second) in people { answers.takeAnswer(at: second, of: author, on: relay) }
+    }
+    return answers
+  }
+
+  /// A relay's stream runs, and a page of its newest posts was refused or did not come. Nothing of them is recorded, so
+  /// that the next resume asks for them again, and nothing of the stream, for it stands above what is missing: but the
+  /// relay is there, and has what it did not send. Noted once nobody is asked for these people's newest posts any more,
+  /// who may still have them, and kept from then on, or a marker would leave at every pull and come back.
+  mutating func noteServed() {
+    let short = relays.filter { $0.value.resumeShort && $0.value.pieceStart != nil }
+    guard !short.isEmpty else { return }
+    let asked = resumingRelays.union(reach.late)
+    for (relay, state) in short where !asked.contains(relay) {
+      for author in state.liveAuthors where !(plan.relaysByAuthor[author] ?? []).contains(where: asked.contains) {
+        reach.served[relay, default: [:]][author] = state.liveSent
+      }
+    }
+  }
+
   /// A page of a query range ended. Whoever waits hears of each page that a relay answered, which is how a pull ends,
   /// and of the relay as one that answered only once no other page of it is to come.
   mutating func queryPageFinished(

@@ -115,6 +115,27 @@ struct SyncMachineBackfillTests {
     #expect(driver.machine.backfill != nil, "it waits for a path it may use")
   }
 
+  /// The relay diagnostics' line: the absence forgets its count once the return is done, and a later return with
+  /// nothing to fill leaves it.
+  @Test func itSaysWhatItBroughtAndWhenNothingWasMissing() {
+    var driver = Self.afterEightHours()
+    #expect(driver.machine.ownFill == nil)
+    Self.answer(&driver)
+    let filled = Self.notes(driver).filter { driver.stored.contains($0.id) }.dropFirst(Self.resumed)
+    // The post at the edge of the resume's pages comes twice.
+    #expect(driver.machine.backfill == nil && driver.machine.ownFill?.posts == filled.count + 1)
+    #expect(driver.machine.ownFill?.times?.lowerBound == filled.map(\.createdAt).min())
+    let kept = driver.machine.ownFill
+    driver.send(.background)
+    driver.send(.foreground)
+    Self.answer(&driver)
+    #expect(driver.machine.backfill == nil && driver.machine.ownFill == kept)
+
+    var whole = Self.returned(covered: [(Fix.now - 48 * Self.hour)...(Fix.now - 300)])
+    Self.answer(&whole)
+    #expect(whole.machine.ownFill == OwnFill(returned: Fix.now))
+  }
+
   @Test func itStopsAtItsBound() {
     var config = Fix.config
     config.backfillPosts = 12

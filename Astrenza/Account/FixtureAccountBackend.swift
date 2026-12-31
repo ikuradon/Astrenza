@@ -48,7 +48,8 @@ import TimelineSources
   /// in `account-writer-full` there is no room on the device for a draft; that has the other one that signs too.
   /// In `account-writer-renamed` the relays have a list of people under a newer name, and are slow to say so.
   /// In `account-strange` somebody it follows signed every number and text that could break a screen
-  /// (`FixtureTimeline.strange`).
+  /// (`FixtureTimeline.strange`), and in `account-kinds` it quotes and answers what is no note
+  /// (`FixtureTimeline.otherKinds`).
   /// In `account-pictures` its newest posts have pictures that never load, in `account-pictures-mobile` on mobile data.
   /// `FixtureMediaMode` lists the ones with a preview server, or with sites that answer; in the others there is none to
   /// reach.
@@ -201,12 +202,19 @@ import TimelineSources
         let writer = FixtureData.writerKey.publicKey
         backend.store(for: writer).keepBack(FixtureTimeline.renamedList(of: writer))
       }
-      if mode == "account-strange", let account = backend.currentAccount {
-        backend.store(for: account).add(FixtureTimeline.strange(for: account))
-      }
+      backend.addsUnusualPosts(mode)
       if let media = FixtureMediaMode(mode) { backend.uses(media) }
       backend.showsPictures(mode)
       return backend
+    }
+
+    private func addsUnusualPosts(_ mode: String) {
+      guard let account = currentAccount else { return }
+      if mode == "account-strange" { store(for: account).add(FixtureTimeline.strange(for: account)) }
+      if mode == "account-kinds" {
+        store(for: account).add(FixtureTimeline.otherKinds)
+        FixtureTimeline.keepHarbourPictures()
+      }
     }
 
     func entry(for account: PublicKey) async -> AccountListEntry {

@@ -16,7 +16,7 @@ public struct HomeNoteCardContent: Equatable {
   /// The first line: the note's author (its name, else the short key), or until the note is stored the author a
   /// repost names; `nil` for a quote whose note is not stored, and for a muted note.
   public internal(set) var title: String?
-  /// The note's text: a kind 1 its author did not delete, without a content warning.
+  /// The note's text: of a kind that is drawn, not deleted by its author and without a content warning.
   public internal(set) var text: String?
   /// The line that shows when there is no text.
   public internal(set) var status: Status
@@ -24,8 +24,8 @@ public struct HomeNoteCardContent: Equatable {
   /// shows.
   public internal(set) var load: EventID?
 
-  /// A repost's placeholder: its target's state, never the repost's body (which carries the note as a post only for a
-  /// stored kind 1 not deleted, drawn instead of the placeholder). `ownRelaysOnly`: nobody but the account's own relays
+  /// A repost's placeholder: its target's state, never the repost's body (which carries the note as a post only when
+  /// it is drawn instead of the placeholder). `ownRelaysOnly`: nobody but the account's own relays
   /// was asked for the note ("My relays only"), which the card then says.
   public static func repost(
     _ post: HomePost, targetAuthor: PublicKey?, mobileData: Bool, ownRelaysOnly: Bool = false

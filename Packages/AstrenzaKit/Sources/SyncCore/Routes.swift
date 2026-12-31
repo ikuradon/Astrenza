@@ -18,7 +18,7 @@ public enum BootstrapRelays {
   public static func isIndex(_ relay: RelayURL) -> Bool { indexHosts.contains(host(relay)) }
 
   /// The index relay among `relays` spelled for `index`, first one wins.
-  static func spelling(of index: RelayURL, in relays: [RelayURL]) -> RelayURL? {
+  public static func spelling(of index: RelayURL, in relays: [RelayURL]) -> RelayURL? {
     relays.first { host($0) == host(index) }
   }
 

@@ -243,11 +243,12 @@ struct SyncShellRecoveryTests {
   @Test func theSocketCapAndBudgetComeFromTheSettingsAndDiscoveryFinishesPastThem() async throws {
     var settings = Fix.settings
     settings.socketCap = 1
+    settings.limitsRelays = true
     settings.outboxBudget = 3
     settings.mobileDataBudget = 2
-    #expect(Sync.sessionLimits(settings) == SessionLimits(socketCap: 1, relayBudget: 3))
+    #expect(Sync.sessionLimits(settings, isMobile: false) == SessionLimits(socketCap: 1, relayBudget: 3))
     settings.mobileData = true
-    #expect(Sync.sessionLimits(settings) == SessionLimits(socketCap: 1, relayBudget: 2))
+    #expect(Sync.sessionLimits(settings, isMobile: true) == SessionLimits(socketCap: 1, relayBudget: 2))
     settings.mobileData = false
     let bed = try SyncWorld.make(settings: settings)
     await bed.sync.discover()

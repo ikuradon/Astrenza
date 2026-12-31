@@ -81,8 +81,9 @@ struct SyncShellQuerySessionTests {
     await bed.settle()
     #expect(await bed.sync.machine?.queries.queries.isEmpty == true)
     #expect(World.queryCloses(bed) == [Fix.relayA], "the fetch was not cancelled")
-    #expect(await bed.sync.sessions[Fix.relayA] == nil, "the query's session stayed open")
     #expect(first.end == nil && second.end == nil, "a cancelled fetch reports no end")
+    await bed.advancePastIdle()
+    #expect(await bed.sync.sessions[Fix.relayA] == nil, "the query's session stayed open")
   }
 
   // MARK: - Sockets
@@ -101,14 +102,19 @@ struct SyncShellQuerySessionTests {
     #expect(Set(await bed.sync.sessions.keys) == [Fix.own, Fix.relayA, Fix.relayB], "a home session gave its socket")
   }
 
-  /// With a socket left, relay C gets a discovery-role session for the query, which closes when the query ended; the
-  /// home plan's relays keep theirs.
-  @Test func aQuerySessionClosesOnceNoQueryUsesIt() async throws {
+  /// With a socket left, relay C gets a discovery-role session for the query, which closes some time after the query
+  /// ended, and at once when the app is left; the home plan's relays keep theirs.
+  @Test(arguments: [false, true])
+  func aQuerySessionClosesOnceNoQueryUsesIt(isLeft: Bool) async throws {
     let bed = try await World.besideHome(socketCap: 4)
     let reader = await World.read(World.spec(Fix.authors[1]), in: bed)
     #expect(await World.ended(reader, in: bed) == .complete)
     #expect(Set(reader.storedBeforeEnd.map(\.id)) == Set(Fix.notes(Fix.authors[1], count: 2).map(\.id)))
     #expect(World.queryRequests(bed).allSatisfy { $0 == Fix.relayC })
+    await bed.advance(by: .seconds(29))
+    #expect(await bed.sync.sessions[Fix.relayC] == .discovery, "the next question may come")
+    if isLeft { await bed.sync.setForeground(false) } else { await bed.advance(by: .seconds(1)) }
+    await bed.settle()
     #expect(await bed.sync.sessions[Fix.relayC] == nil, "the query's session stayed open")
     #expect(Set(await bed.sync.sessions.keys) == [Fix.own, Fix.relayA, Fix.relayB])
   }

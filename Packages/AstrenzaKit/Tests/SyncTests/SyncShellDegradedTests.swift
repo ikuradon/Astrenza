@@ -24,6 +24,7 @@ struct SyncShellDegradedTests {
   static func bed() throws -> SyncTestBed {
     var settings = Fix.settings
     settings.redundancy = 1
+    settings.limitsRelays = true
     settings.outboxBudget = 3
     settings.mobileDataBudget = 3
     let author = Fix.authors[0]
@@ -61,6 +62,57 @@ struct SyncShellDegradedTests {
     state = await bed.state
     #expect(state.relays[Fix.relayA]?.degradedUntil == nil)
   }
+
+  /// A relay that wants fewer connections: its author is read from the other one at once, and the diagnostics say until
+  /// when.
+  @Test func aRelayThatRefusesIsReadElsewhereUntilItsWaitIsOver() async throws {
+    let bed = try Self.bed()
+    bed.network.setRefusal(Fix.relayA, ConnectionEnd(status: 429, retryAfter: .minutes(2)))
+    await bed.discoverAndStart()
+    await bed.advance(by: .seconds(3))
+    var state = await bed.state
+    #expect(state.plan?.relays.sorted() == [Fix.own, Fix.relayB].sorted())
+    let until = try #require(state.relays[Fix.relayA]?.refusedUntil)
+    #expect((bed.unixNow + 110...bed.unixNow + 120).contains(until))
+    await SyncShellOutboxTests.offline(bed)
+    await SyncShellOutboxTests.online(bed)
+    await bed.advance(by: .seconds(100))
+    #expect(bed.opens(Fix.relayA) == 1, "a path that returns does not skip it")
+    bed.network.setRefusal(Fix.relayA, nil)
+    bed.network.setReachable(Fix.relayB, false)
+    await bed.drop(Fix.relayB)
+    await bed.advance(by: .seconds(20))
+    state = await bed.state
+    #expect(state.relays[Fix.relayA]?.refusedUntil == nil)
+    #expect(state.plan?.relays.contains(Fix.relayA) == true)
+    #expect(state.relays[Fix.relayA]?.link == .open)
+  }
+
+  /// What the account writes for such a relay waits as long, and costs no attempt.
+  @Test func aPostWaitsForARelayThatRefuses() async throws {
+    let bed = try SyncShellOutboxTests.world()
+    bed.network.setRefusal(Fix.relayA, ConnectionEnd(status: 429, retryAfter: .minutes(2)))
+    let post = SyncShellOutboxTests.post()
+    try await bed.sync.publish(post)
+    await bed.settle()
+    #expect(SyncShellOutboxTests.holds(Fix.own, post, in: bed))
+    await bed.advance(by: .seconds(110))
+    #expect(bed.opens(Fix.relayA) == 1)
+    let sent = await SyncShellOutboxTests.item(post, in: bed)?.relays.first { $0.relay == Fix.relayA }
+    #expect(sent?.attempts == 0 && sent?.progress == .waiting)
+    #expect(sent?.reason.map(UnsentReason.init) == .limited)
+    bed.network.setRefusal(Fix.relayA, nil)
+    await bed.advance(by: .seconds(15))
+    #expect(SyncShellOutboxTests.holds(Fix.relayA, post, in: bed))
+    #expect(await bed.state.outbox.isEmpty)
+  }
+}
+
+extension SyncTestBed {
+  /// The connections begun to a relay so far.
+  func opens(_ relay: RelayURL) -> Int {
+    transport.actions.count { if case .open(_, let url) = $0 { RelayURL(url) == relay } else { false } }
+  }
 }
 
 /// Relays A, B and the own relay fail one after another, 20 s apart: A and B are degraded on the way, and their
@@ -97,6 +149,7 @@ struct SyncShellMobileDataTests {
 
   @Test func mobileDataModeLowersTheBudgetOfThePoolAndThePlan() async throws {
     var settings = Fix.settings
+    settings.limitsRelays = true
     settings.mobileDataBudget = 2
     let bed = try SyncWorld.make(settings: settings)
     await bed.discoverAndStart()
@@ -116,5 +169,37 @@ struct SyncShellMobileDataTests {
     #expect(!state.mobileData)
     #expect(state.plan?.relays == normal)
     #expect(await bed.sync.pool.sessionLimits.relayBudget == settings.outboxBudget)
+  }
+
+  /// A train stops for half a minute in a station with Wi-Fi: nothing is connected and nothing left for it. What the
+  /// user chose, and the first network after the start, count at once.
+  @Test func howManyRelaysAreReadFollowsTheNetworkAfterAMinute() async throws {
+    var settings = Fix.settings
+    settings.limitsRelays = true
+    settings.mobileDataBudget = 2
+    let bed = try SyncWorld.make(settings: settings)
+    let wifi = NetworkPathStatus(available: true, interfaces: ["wifi"])
+    await bed.sync.setMobileData(true, picturesWait: true, settles: true)
+    #expect(await bed.sync.pool.sessionLimits.relayBudget == 2, "the start waits for nothing")
+    await bed.sync.setNetworkPath(wifi)
+    await bed.sync.setMobileData(false, picturesWait: false, settles: false)
+    await bed.discoverAndStart()
+    let normal = try #require(await bed.state.plan?.relays)
+    #expect(normal.count > 2)
+    await bed.sync.setMobileData(true, picturesWait: true, settles: true)
+    var state = await bed.state
+    #expect(state.mobileData && state.picturesWait, "pictures wait at once")
+    await bed.advance(by: .seconds(59))
+    await bed.sync.setMobileData(false, picturesWait: false, settles: true)
+    await bed.advance(by: .seconds(30))
+    #expect(await bed.state.plan?.relays == normal)
+    await bed.sync.setMobileData(true, picturesWait: true, settles: true)
+    await bed.advance(by: .seconds(59))
+    #expect(await bed.state.plan?.relays == normal)
+    await bed.advance(by: .seconds(1))
+    await bed.settle()
+    state = await bed.state
+    #expect(state.plan?.relays.count == 2)
+    #expect(await bed.sync.pool.sessionLimits.relayBudget == 2)
   }
 }

@@ -53,6 +53,7 @@ public actor Sync {
     case query(QueryWork)
     case notes(NoteWork)
     case outbox(OutboxWork.Item)
+    case indexes(IndexWork)
   }
 
   /// A step of the shell's discovery run.
@@ -68,20 +69,6 @@ public actor Sync {
     case placeWaiting
     /// Home shows: the background discovery that waited for it may start.
     case homeOpened
-  }
-
-  enum TimerKey: Hashable, Sendable {
-    case sync(SyncTimer)
-    case side(SyncTimer)
-    case discovery
-    case profileLookup(Int)
-    /// The deadline of a by-id lookup's wave.
-    case noteLookup(Int)
-    case outbox
-    /// The time limit of a lookup of relay lists for the outbox.
-    case listLookup(Int)
-    /// The time limit of the question whether a relay has a post.
-    case postCheck(RequestID)
   }
 
   public let account: PublicKey
@@ -128,6 +115,8 @@ public actor Sync {
   var slotsWanted: Set<RelayURL> = []
   /// Sessions a swap left with another role than the plan gives them, to open again once no discovery fetch runs there.
   var pendingReroles: Set<RelayURL> = []
+  /// The network as the number of relays follows it.
+  var budget = NetworkBudget()
   /// Sessions this shell opened, by relay, with their role.
   var sessions: [RelayURL: RelayRole] = [:]
   /// Ids of events whose store write failed in the pool output batch being handled. The pool reports a batch's
@@ -161,6 +150,8 @@ public actor Sync {
   /// The resolvers' kind 0 lookups (`lookUpProfiles`), and the calls waiting for theirs to end, by lookup.
   var profileLookups = ProfileLookups()
   var profileWaiters: [Int: CheckedContinuation<Void, Never>] = [:]
+  /// The second question about people (`Sync+Indexes`).
+  var indexes = IndexQuestions()
   /// The by-id lookups (`lookUpNotes`): their waves, the calls waiting for each lookup's end, the calls that will read
   /// it, and the ends not read yet.
   var noteLookups = NoteLookups()
@@ -213,13 +204,15 @@ public actor Sync {
     self.settings = settings
     self.adjustConfig = adjustConfig
     (state.mobileData, state.picturesWait) = (settings.mobileData, settings.mobileData)
+    budget.isMobile = settings.mobileData
     self.environment = environment
     writer = StoreWriter(store: environment.store)
     var syncConfig = settings.syncConfig
     adjustConfig(&syncConfig)
     machine = SyncMachine(config: syncConfig)
     var configuration = RelayPoolConfiguration(seed: seed)
-    configuration.sessionLimits = Self.sessionLimits(settings)
+    configuration.sessionLimits = Self.sessionLimits(settings, isMobile: settings.mobileData)
+    configuration.connections = Self.indexConnections(settings, like: configuration.connection)
     let output = PoolOutputForwarder()
     let readGate = ReadGate(ReadRule(mode: syncConfig.mode, account: account))
     self.readGate = readGate
@@ -228,7 +221,7 @@ public actor Sync {
       timerHost: environment.timerHost, monotonicClock: environment.monotonicClock,
       wallClock: environment.wallClock, output: output, eventStore: writer,
       learnedLimits: environment.learnedLimits ?? StoredLearnedLimits(store: environment.store))
-    poolEnvironment.meter = environment.meter
+    (poolEnvironment.meter, poolEnvironment.ledger) = (environment.meter, environment.ledger)
     poolEnvironment.mayRead = { readGate.rule.allows($1, on: $0) }
     pool = RelayPool(configuration: configuration, environment: poolEnvironment)
     let forwarder = WakeForwarder<TimerKey>()
@@ -275,6 +268,7 @@ public actor Sync {
     let open = sessions.keys.sorted()
     sessions = [:]
     wakeProfileWaiters()
+    wakeIndexCalls()
     endCleanUps()
     wakeNoteWaiters()
     wakeOutboxCalls()
@@ -303,9 +297,10 @@ public actor Sync {
     guard pumping || !inbox.isEmpty else { return }
     await withCheckedContinuation { idleWaiters.append($0) }
   }
+}
 
-  // MARK: - The input queue
-
+// The input queue.
+extension Sync {
   /// Queues work and, unless a pump runs, handles everything queued in order. A caller that started the pump returns
   /// when the queue is empty; others return at once.
   func enqueue(_ work: Work) async {
@@ -341,7 +336,7 @@ public actor Sync {
     case .discoveryStep(let step): await perform(step)
     case .startHome(let discoversLater): await beginHome(discoversLater: discoversLater)
     case .sweep(let evicted, let shrunk): await sweep(evicted: evicted, shrunkCoverage: shrunk)
-    case .query, .notes, .outbox, .side: await performPart(work)
+    case .query, .notes, .outbox, .side, .indexes: await performPart(work)
     }
   }
 
@@ -352,6 +347,7 @@ public actor Sync {
     case .notes(let work): await perform(work)
     case .outbox(let work): await perform(work)
     case .side(let work): await perform(work)
+    case .indexes(let work): await perform(work)
     default: break
     }
   }
@@ -366,6 +362,7 @@ public actor Sync {
     await feedSync(input)
     await outboxFollows(input)
     await startPendingDiscovery()
+    await indexesFollow(input)
     calls.noteHandled(input, fillsBefore: fills, by: machine)
   }
 

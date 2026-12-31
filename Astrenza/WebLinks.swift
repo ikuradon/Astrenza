@@ -46,9 +46,10 @@ struct WebLinks {
     // A second tap while the page comes in opens no second one.
     guard let top, !(top is SFSafariViewController) else { return }
     let page = SFSafariViewController(url: url)
-    // Its own style, `fullScreen`, takes the screen below out of the window. SwiftUI ends the tasks of the account's tabs
-    // for that, and Home is built anew when the page closes: what was uncovered is covered again, and the posts move.
-    page.modalPresentationStyle = .overFullScreen
+    // A pull down closes a sheet. Its own style, `fullScreen`, has a swipe from the edge for that, but takes the screen
+    // below out of the window: SwiftUI ends the tasks of the account's tabs, and Home is built anew when the page closes,
+    // with what was uncovered covered again and the posts moved. In any other style the page ignores the swipe.
+    page.modalPresentationStyle = .pageSheet
     top.present(page, animated: true)
   }
 }

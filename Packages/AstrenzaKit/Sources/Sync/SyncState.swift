@@ -12,15 +12,22 @@ public struct SyncState: Hashable, Sendable {
   /// The outbox plan, once the home sync started.
   public var plan: PlanSummary?
   public var relays: [RelayURL: RelayDiagnostics] = [:]
-  /// The gap rows of the home timeline (UX-3) from where the timeline starts to now, merged. The time since a relay's
-  /// live stream went out counts as covered while it runs on an open connection; the seconds before, back to its
-  /// resume, are paged (`SyncMachine.homeGaps`, `pageUpToLive`).
+  /// The gap rows of the home timeline (UX-3), merged: what relays that answered still have to send
+  /// (`SyncMachine.shownGaps`).
   public var gaps: [ClosedRange<Int64>] = []
   /// A timeline of its own (`TimelineSync.states()`): the part of `gaps` that relays reached in this run have to send.
   /// Nil: Home, or a sync that does not tell them apart.
   public var reachedGaps: [ClosedRange<Int64>]?
-  /// Followed authors with at least one gap.
+  /// When the app did not read, oldest first (`SyncMachine.jumps(in:)`): the marker of a gap that began with one stands
+  /// above what came before.
+  public var jumps: [TimeAway] = []
+  /// What the app last filled by itself (`SyncMachine.ownFill`). Nil: nothing yet, as on a metered path.
+  public var ownFill: OwnFill?
+  /// Followed authors of whom something is missing, also what no marker stands for.
   public var authorsWithGaps = 0
+  /// The followed people whose relays are all tried in vain, though the plan still counts on one of them
+  /// (`SyncMachine.unanswered`), with what their relay list names, as `PlanSummary.unroutedRelays` has it.
+  public var unanswered: [PublicKey: [RelayURL]] = [:]
   /// The missing ranges of each author listed as unreachable (its relays were all down and none connected since): not
   /// gaps while listed; a gap row that leaves because of them says so (`GapReport.unreachable`).
   public var unreachableGaps: [[ClosedRange<Int64>]] = []
@@ -34,10 +41,10 @@ public struct SyncState: Hashable, Sendable {
   public var paused: PauseReason?
   /// Most relays fail at once: the cause is probably our network.
   public var outage = false
-  /// Mobile data mode is on (R7): the plan uses the mobile data budget.
+  /// Mobile data mode is on (R7). The plan follows with the mobile data budget (`NetworkBudget`).
   public var mobileData = false
   /// Pictures come from the device only until a tap: in mobile data mode, unless the user's preview server hands them
-  /// over (`Sync.setMobileData(_:picturesWait:)`). The sync only passes it on, to every list alike.
+  /// over (`Sync.setMobileData(_:picturesWait:settles:)`). The sync only passes it on, to every list alike.
   public var picturesWait = false
   /// The path is expensive or constrained, or not known yet: older posts load from the relays on a tap only.
   public var meteredPath = true
@@ -153,6 +160,9 @@ public struct PlanSummary: Hashable, Sendable {
   public let coveredShare: Double
   /// Followed authors without a relay in the plan, by reason (listed, not shown as gaps).
   public let unrouted: [UnroutedReason: [PublicKey]]
+  /// The relays these people's lists name, as far as they are usable. None for whoever has no list: the bootstrap
+  /// relays they are read from then are a guess.
+  public let unroutedRelays: [PublicKey: [RelayURL]]
   /// How many follows got their route from each source.
   public let routeSources: [RouteSource: Int]
   public let mode: ReadMode
@@ -163,6 +173,8 @@ public struct PlanSummary: Hashable, Sendable {
     covered = plan.covered
     coveredShare = plan.coveredShare
     unrouted = Dictionary(grouping: plan.unrouted.keys.sorted(), by: { plan.unrouted[$0] ?? .noRoute })
+    unroutedRelays = routes.filter { plan.unrouted[$0.key] != nil && $0.value.source != .bootstrap }
+      .mapValues(\.relays)
     routeSources = Dictionary(grouping: plan.follows.compactMap { routes[$0] }, by: \.source).mapValues(\.count)
     mode = plan.mode
   }
@@ -196,6 +208,11 @@ public struct RelayDiagnostics: Hashable, Sendable {
   /// While the relay is degraded for failing again and again (decision 0002): the end of its cooldown, in Unix
   /// seconds. Its authors are read elsewhere meanwhile, or listed as unreachable.
   public var degradedUntil: Int64?
+  /// While the relay wants fewer connections: when it is asked again, in Unix seconds. Its people are read elsewhere
+  /// meanwhile.
+  public var refusedUntil: Int64?
+  /// Why nobody connects to it now, and until when, in the shell's time.
+  var hold: ConnectionHold?
   /// The session limits refused a session here.
   public var sessionRefused = false
   /// Its NIP-11 document.

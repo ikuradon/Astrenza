@@ -14,14 +14,20 @@ public enum SessionInput: Hashable, Sendable {
   case withdraw(EventID)
   /// The transport opened.
   case opened
-  /// The transport closed or failed to open.
-  case closed(code: Int?)
+  /// The transport closed or failed to open (`ConnectionInput.closed`).
+  case closed(ConnectionEnd, refusedUntil: Instant? = nil)
+  /// `ConnectionInput.heldBack`.
+  case heldBack(ConnectionHold)
+  /// `ConnectionInput.letThrough`.
+  case letThrough
   case received(RelayMessage)
   case pong
   case timer(SessionTimer)
   case foreground
   case background
   case networkPath(available: Bool)
+  /// `ConnectionInput.pathUpdated`.
+  case pathUpdated
   case resetBackoff
   case information(RelayInformation)
   case restoreLearned(LearnedLimits)
@@ -37,6 +43,8 @@ public enum SessionInput: Hashable, Sendable {
   case authSignerReplaced
   /// The user tries again: a failed AUTH round no longer blocks this connection (`AuthMachine.Input.retry`).
   case authRetry
+
+  public static func closed(code: Int?) -> SessionInput { .closed(ConnectionEnd(code: code)) }
 }
 
 /// Connection health as the pool and diagnostics see it.
@@ -119,8 +127,10 @@ public struct RelaySession: Hashable, Sendable {
       received(message, now, &output)
     } else if let requestInput = Self.requestInput(input) {
       request(requestInput, now, &output)
+      if connection.isHeld { request(.connectionHeld, now, &output) }
     } else if let connectionInput = Self.connectionInput(input) {
       connect(connectionInput, now, &output)
+      if connection.isHeld { request(.connectionHeld, now, &output) }
     } else if let authInput = Self.authInput(input) {
       authenticate(authInput, now, &output)
     }
@@ -143,13 +153,22 @@ public struct RelaySession: Hashable, Sendable {
   private static func connectionInput(_ input: SessionInput) -> ConnectionInput? {
     switch input {
     case .opened: .opened
-    case .closed(let code): .closed(code: code)
     case .pong: .pong
     case .foreground: .foreground
     case .background: .background
     case .networkPath(let available): .networkPath(available: available)
+    case .pathUpdated: .pathUpdated
     case .resetBackoff: .resetBackoff
     case .timer(.connection(let timer)): .timer(timer)
+    default: noConnection(input)
+    }
+  }
+
+  private static func noConnection(_ input: SessionInput) -> ConnectionInput? {
+    switch input {
+    case .closed(let end, let refusedUntil): .closed(end, refusedUntil: refusedUntil)
+    case .heldBack(let hold): .heldBack(hold)
+    case .letThrough: .letThrough
     default: nil
     }
   }
@@ -168,6 +187,7 @@ public struct RelaySession: Hashable, Sendable {
   }
 
   private mutating func received(_ message: RelayMessage, _ now: Instant, _ output: inout [SessionCommand]) {
+    connect(.heard, now, &output)
     switch message {
     case .auth(let challenge):
       authenticate(.challenge(challenge), now, &output)
@@ -192,7 +212,6 @@ public struct RelaySession: Hashable, Sendable {
         continue
       }
       switch command {
-      case .sendProbe: request(.probe, now, &output)
       case .up: request(.connected, now, &output)
       case .attemptFailed: request(.connectAttemptFailed, now, &output)
       case .down:
@@ -234,8 +253,7 @@ public struct RelaySession: Hashable, Sendable {
       switch command {
       case .authRequired: authenticate(.refused, now, &output)
       case .demand(let demand): connect(.demand(demand), now, &output)
-      case .probeAnswered: connect(.probeAnswered, now, &output)
-      case .probeUnavailable: output.append(.sendPing)
+      case .unanswered(let since): connect(.unanswered(since: since), now, &output)
       default: break
       }
     }

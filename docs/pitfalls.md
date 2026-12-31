@@ -194,7 +194,7 @@ Every change that moves rows goes through the container's batches. The rules (de
   mounted and opening or closing it sends nothing to the source.
   AVKit's player is such a cover: its controls always have a button that presents one (decision 0009).
   UIKit scrolls a covered list to its top all the same at a tap on the status bar, which `CoveredLists` prevents.
-  A web page over the app is presented, so `overFullScreen` and not `fullScreen` (`WebLinks`, decision 0015); the lists
+  A web page over the app is presented, so `pageSheet` and not `fullScreen` (`WebLinks`, decision 0015); the lists
   under it take no such tap.
 - **A view that goes with a row but is none** (a profile's banner and avatar, `ProfileTop`) is placed when the collection
   view lays out, from the row's place, and never from `scrollViewDidScroll`, which says nothing of a compensation.
@@ -308,6 +308,9 @@ The testing rule, verbatim:
   sends: an answer, a relay list or a removed key may come while the signer works.
 - **An event sent to a relay has one answer** (`PoolEvent.published`), and `accepted` false does not always mean the
   relay refused it: it may never have got there (`error:`). Never send it again at once on that answer.
+- **Every pool of the app gets the app's one connection ledger** (`SharedConnectionLedger.app`): a relay counts the
+  connections of an address, whoever they are for. A pool without it starts with five of its own (0002, "Connecting anew
+  has a floor").
 - **A change to the AUTH machine needs an independent check** against the "M3 entry blockers for signing" in 0002: a
   real key signs what it asks for.
 - **Coverage claims only what the store holds.** Fewer events than `limit` does not prove a range complete: only a

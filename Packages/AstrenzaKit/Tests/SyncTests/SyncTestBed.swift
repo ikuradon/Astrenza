@@ -20,6 +20,8 @@ final class RelayNetwork: Sendable {
   struct State: Sendable {
     var relays: [RelayURL: FakeRelay] = [:]
     var unreachable: Set<RelayURL> = []
+    /// What a relay answers instead of opening a connection.
+    var refusals: [RelayURL: ConnectionEnd] = [:]
     /// Relays whose sockets never open nor close: what is sent to them waits in the pool's queue.
     var silent: Set<RelayURL> = []
     /// Live sockets and the relay each reaches.
@@ -37,6 +39,10 @@ final class RelayNetwork: Sendable {
     state.withLock { state in
       if reachable { state.unreachable.remove(relay) } else { state.unreachable.insert(relay) }
     }
+  }
+
+  func setRefusal(_ relay: RelayURL, _ refusal: ConnectionEnd?) {
+    state.withLock { $0.refusals[relay] = refusal }
   }
 
   func setSilent(_ relay: RelayURL) {
@@ -90,6 +96,7 @@ final class RelayNetwork: Sendable {
   /// neither opens nor closes.
   private static func open(_ socket: Int, _ relay: RelayURL, in state: inout State) -> [Delivery] {
     guard !state.silent.contains(relay) else { return [] }
+    if let refusal = state.refusals[relay] { return [.event(socket, .closed(refusal))] }
     guard !state.unreachable.contains(relay), var fake = state.relays[relay] else {
       return [.event(socket, .closed(code: nil))]
     }
@@ -168,6 +175,7 @@ struct SyncTestBed {
   init(
     account: PublicKey, settings: SyncSettings = SyncFixtures.settings, relays: [FakeRelay] = [],
     nip05: [NIP05Address: NIP05Resolution] = [:], store: GRDBStore? = nil, knownListChunk: Int = 500,
+    savesPower: @escaping @Sendable () -> Bool = { false },
     adjust: @escaping @Sendable (inout SyncConfig) -> Void = SyncFixtures.adjust
   ) throws {
     wall = ManualWallClock(following: clock, unixMillisecondsAtZero: Self.unixAtZero * 1000)
@@ -180,7 +188,7 @@ struct SyncTestBed {
     var environment = SyncEnvironment(
       transport: transport, informationFetcher: fetcher, timerHost: host, monotonicClock: clock, wallClock: wall,
       store: store, nip05: resolver)
-    environment.knownListChunk = knownListChunk
+    (environment.knownListChunk, environment.savesPower) = (knownListChunk, savesPower)
     sync = Sync(account: account, settings: settings, environment: environment, seed: 1, adjustConfig: adjust)
   }
 
@@ -204,8 +212,9 @@ struct SyncTestBed {
     }
   }
 
-  /// Fires the timers due by then, in order, settling after each.
+  /// Fires the timers due by then, in order, settling before the first and after each: what is on its way takes no time.
   func advance(by interval: Interval) async {
+    await settle()
     let target = clock.now + interval
     while let next = host.nextFiringDeadline, next <= target {
       await host.advance(to: next)
@@ -214,6 +223,9 @@ struct SyncTestBed {
     await host.advance(to: target)
     await settle()
   }
+
+  /// The connections nobody uses any more close (`IdleSessions`).
+  func advancePastIdle() async { await advance(by: IdleSessions.stay) }
 
   func publish(_ event: Event, on relay: RelayURL) async {
     await deliver(network.publish(event, on: relay))
@@ -341,6 +353,7 @@ enum SyncWorld {
     adjust: (inout SyncSettings) -> Void = { _ in }
   ) throws -> SyncTestBed {
     var settings = Fix.settings
+    settings.limitsRelays = true
     settings.outboxBudget = budget
     settings.mobileDataBudget = budget
     adjust(&settings)

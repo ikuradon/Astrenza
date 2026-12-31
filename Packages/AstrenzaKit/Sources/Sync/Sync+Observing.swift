@@ -31,7 +31,7 @@ extension Sync {
   func publish() {
     if let machine {
       state.follow(machine, unixNow: unixNow)
-      showDegraded(machine)
+      showLeftAlone(machine)
     } else {
       (state.resuming, state.fillingGap) = (false, false)
     }
@@ -44,10 +44,17 @@ extension Sync {
 extension SyncState {
   /// What the timeline of `machine` shows of it.
   mutating func follow(_ machine: SyncMachine, unixNow: Int64) {
-    let report = machine.homeGaps(unixNow: unixNow)
+    let missing = machine.homeGaps(unixNow: unixNow)
+    let report = machine.shownGaps(of: missing)
     gaps = report.rows
     reachedGaps = machine.reachedRows(of: report)
-    authorsWithGaps = report.missing.count
+    jumps = machine.jumps(in: report)
+    ownFill = machine.ownFill
+    authorsWithGaps = missing.missing.count
+    unanswered = Dictionary(
+      uniqueKeysWithValues: machine.unanswered.map { person in
+        (person, machine.routes[person].flatMap { $0.source == .bootstrap ? nil : $0.relays } ?? [])
+      })
     unreachableGaps = report.unreachableRanges
     homeFloor = machine.homeFloor
     meteredPath = machine.meteredPath

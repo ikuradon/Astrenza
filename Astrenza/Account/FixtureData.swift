@@ -46,6 +46,15 @@
     /// Nothing of them is on the account's own relays: one has a profile here, one has none.
     static let unseenFollows = [key(5), key(90)]
 
+    /// The first three have no list, and the next five name relays nobody else does.
+    private static func named(by offset: Int) -> [RelayURL] {
+      switch offset {
+      case 0..<3: []
+      case 3..<8: [RelayURL("wss://garden-\(offset).example.org"), RelayURL("wss://small.example.net")]
+      default: relays
+      }
+    }
+
     static func home(_ state: inout SyncState, now: Date, readsOwnRelays: Bool = false) {
       var plan = OutboxPlan()
       plan.follows = follows
@@ -64,7 +73,10 @@
       }
       let routes = Dictionary(
         uniqueKeysWithValues: follows.enumerated().map { offset, author in
-          (author, AuthorRoute(author: author, relays: relays, source: offset < 100 ? .relayList : .bootstrap))
+          (
+            author,
+            AuthorRoute(author: author, relays: named(by: offset), source: offset < 100 ? .relayList : .bootstrap)
+          )
         })
       state.plan = PlanSummary(plan, routes: routes)
       let unix = Int64(now.timeIntervalSince1970)
@@ -78,6 +90,8 @@
         diagnostics.resumeResults = index < 2 ? [.complete, .gap(unix - 7_200...unix - 3_600)] : []
         state.relays[relay] = diagnostics
       }
+      state.relays[RelayURL("wss://small.example.net"), default: RelayDiagnostics()].refusedUntil = unix + 720
+      state.ownFill = OwnFill(returned: unix - 600, posts: 312, times: (unix - 26_100)...(unix - 600))
       state.notes = [.retention(evicted: 0, shrunkCoverage: 0, sweptRelayRecords: 0)]
     }
   }

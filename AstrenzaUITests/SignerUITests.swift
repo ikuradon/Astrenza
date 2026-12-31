@@ -88,7 +88,7 @@ final class SignerUITests: XCTestCase {
     // The first half second takes no taps.
     Thread.sleep(forTimeInterval: 1)
     app.buttons["signer.page.open"].tap()
-    app.closePage { attach(app, "signer-dark-page-open") }
+    app.closePage(byPull: true) { attach(app, "signer-dark-page-open") }
     app.openSettings("signing")
     XCTAssertTrue(element(app, "settings.signer").waitForExistence(timeout: 5))
     attach(app, "signer-dark-settings")

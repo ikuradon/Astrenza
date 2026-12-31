@@ -11,6 +11,8 @@ struct DiagnosticsView: View {
   let session: AccountSession
   /// The timeline shown in Home's place.
   let timeline: HomeTimelineModel
+  /// Opens the page of those who have no relay.
+  let open: (UnroutedPeople) -> Void
   @State private var messageProblems: [MessageProblem: Int] = [:]
   @State private var names: [PublicKey: String] = [:]
   private var readsOwnRelays: Bool { session.settings.mode == .ownRelays }
@@ -28,6 +30,9 @@ struct DiagnosticsView: View {
         LabeledContent("Plan", value: status.plan ?? String(localized: "Not planned yet"))
         LabeledContent("Newest events", value: status.newestEvents.formatted())
           .accessibilityIdentifier("diagnostics.events")
+        if let filled = status.filled {
+          LabeledContent("Filled by itself", value: filled).accessibilityIdentifier("diagnostics.filled")
+        }
         if let paused = status.paused { Text(paused).foregroundStyle(.orange) }
       }
       Section("Plan") {
@@ -44,16 +49,18 @@ struct DiagnosticsView: View {
       if readsOwnRelays { unseen }
       Section("Authors without a usable route") {
         if summary.unrouted.isEmpty { Text("None") }
-        ForEach(summary.unrouted) { LabeledContent($0.label, value: $0.count.formatted()) }
+        UnroutedRows(groups: summary.unrouted, open: open)
       }
-      if let shown = timeline.own { OwnPostsSection(subject: timeline.timeline?.subject, state: shown.state) }
+      if let shown = timeline.own {
+        OwnPostsSection(subject: timeline.timeline?.subject, state: shown.state, open: open)
+      }
+      if !summary.refusing.isEmpty {
+        Section("Relays that want fewer connections") { until(summary.refusing) }
+          .accessibilityIdentifier("diagnostics.refusing")
+      }
       Section("Degraded relays") {
         if summary.degraded.isEmpty { Text("None") }
-        ForEach(summary.degraded) { relay in
-          LabeledContent(relay.relay) {
-            Text("until \(relay.until.formatted(date: .omitted, time: .shortened))")
-          }
-        }
+        until(summary.degraded)
       }
       // Everybody is read from the account's own relays then, whatever route they have.
       if !readsOwnRelays {
@@ -89,6 +96,14 @@ struct DiagnosticsView: View {
     .navigationTitle("Relay diagnostics")
   }
 
+  private func until(_ relays: [DiagnosticsSummary.Degraded]) -> some View {
+    ForEach(relays) { relay in
+      LabeledContent(relay.relay) {
+        Text("until \(relay.until.formatted(date: .omitted, time: .shortened))")
+      }
+    }
+  }
+
   /// Whom "My relays only" leaves out.
   private var unseen: some View {
     Section {
@@ -113,6 +128,7 @@ struct DiagnosticsView: View {
 private struct OwnPostsSection: View {
   let subject: TimelineSubject?
   let state: SyncState
+  let open: (UnroutedPeople) -> Void
 
   var body: some View {
     let summary = DiagnosticsSummary(state)
@@ -120,7 +136,7 @@ private struct OwnPostsSection: View {
     case .home, .list:
       Section {
         Text(summary.coverage ?? String(localized: "No plan yet")).accessibilityIdentifier("diagnostics.timeline")
-        ForEach(summary.unrouted) { LabeledContent($0.label, value: $0.count.formatted()) }
+        UnroutedRows(groups: summary.unrouted, open: open)
       } header: {
         Text(verbatim: TimelineOrigin(subject).title)
       }

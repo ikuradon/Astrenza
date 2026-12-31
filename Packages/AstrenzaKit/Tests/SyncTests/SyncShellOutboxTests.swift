@@ -72,7 +72,7 @@ struct SyncShellOutboxTests {
   }
 
   /// The reply is in the store and in the timelines' feed before any relay heard of it. It reaches the account's write
-  /// relays and the read relay of the person it is for, whose list only the index relay has; nothing stays open.
+  /// relays and the read relay of the person it is for, whose list only the index relay has; nothing stays open for long.
   @Test func aReplyShowsAtOnceAndReachesEveryoneItIsFor() async throws {
     let bed = try Self.world()
     var batches = await bed.sync.storedEvents().makeAsyncIterator()
@@ -86,6 +86,7 @@ struct SyncShellOutboxTests {
     #expect(!Self.holds(Self.index, reply, in: bed), "an index relay holds lists, not posts")
     #expect(await bed.state.outbox.isEmpty)
     #expect(try bed.store.outbox(account: Fix.account.publicKey).isEmpty)
+    await bed.advancePastIdle()
     #expect(await bed.sync.sessions.isEmpty, "a temporary session stayed open")
   }
 
@@ -233,6 +234,6 @@ struct SyncShellOutboxTests {
     await bed.advance(by: OutboxMachine.answerLimit)
     #expect(Self.holds(Fix.relayC, post, in: bed), "the turn never came")
     #expect(await Self.item(post, in: bed)?.status == .sent)
-    #expect(await bed.sync.sessions == home)
+    #expect(await bed.sync.sessions.filter { home[$0.key] != nil } == home)
   }
 }

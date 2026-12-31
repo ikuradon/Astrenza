@@ -23,6 +23,7 @@ struct SyncScenarioTests {
       table[author] = Array(Set((0..<count).map { _ in Int(random.int64(in: 0...5)) })).sorted()
     }
     var config = SyncPool.config
+    config.budget.isLimited = true
     config.budget.relays = 4
     let live = SyncPool.authors[0].sign(createdAt: World.epoch + 90, kind: 1, content: "live note")
     let world = try repeatable(seed: seed) {

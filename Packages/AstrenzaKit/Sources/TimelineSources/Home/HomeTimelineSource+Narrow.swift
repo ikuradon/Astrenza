@@ -122,7 +122,7 @@ extension HomeTimelineSource {
 
   /// How many posts stand above the row of a gap from `second` on.
   private func postsAbove(_ second: Int64) -> Int {
-    let key = HomeGapKeys.key(second)
+    let key = HomeGapKeys.key(gapSecond(second))
     var (low, high) = (0, materializer.order.count)
     while low < high {
       let middle = (low + high) / 2

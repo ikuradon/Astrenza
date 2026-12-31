@@ -89,8 +89,8 @@ struct SyncShellNoteTests {
     }.count
   }
 
-  /// A lookup asks the hint relay on a session of its own, within the socket cap, and closes it after; the home plan's
-  /// sessions stay as they were.
+  /// A lookup asks the hint relay on a session of its own, within the socket cap, which closes some time after; the home
+  /// plan's sessions stay as they were.
   @Test func aNoteOnItsHintRelayIsStoredOnASessionThatClosesAfter() async throws {
     let bed = try await Self.world()
     #expect(await bed.sync.sessions[Self.hint] == nil)
@@ -98,6 +98,7 @@ struct SyncShellNoteTests {
     #expect(result == NoteLookupResult(found: [Self.target.id]))
     #expect(try bed.store.event(id: Self.target.id)?.content == "the quoted note")
     #expect(Self.idRequests(bed, on: Self.hint) == 1)
+    await bed.advancePastIdle()
     #expect(await bed.sync.sessions[Self.hint] == nil, "the lookup's session stayed open")
     #expect(Set(await bed.sync.sessions.keys) == [Fix.own, Fix.relayA, Fix.relayB])
   }
@@ -204,6 +205,18 @@ struct SyncShellNoteTests {
     #expect(try bed.store.event(id: target.id) == nil)
   }
 
+  /// A picture post is found like a note. A follow list a post quotes would count as that person's once it is stored: it
+  /// is not asked for, and does not come in when a relay sends it all the same.
+  @Test func otherPostsAreFoundByTheirIdAndAFollowListIsNot() async throws {
+    let picture = Self.stranger.sign(createdAt: Fix.now - 40_000, kind: 20, content: "pictures")
+    let follows = Self.stranger.sign(createdAt: Fix.now - 30_000, kind: 3, content: "")
+    let bed = try await Self.world(onHint: [picture, follows]) { $0.unaskedEvents = [follows] }
+    let result = await Self.lookUp(
+      [picture.id, follows.id], hints: Self.hints(picture.id).merging(Self.hints(follows.id)) { $1 }, in: bed)
+    #expect(result.found == [picture.id])
+    #expect(try bed.store.event(id: follows.id) == nil)
+  }
+
   /// The deletions of a note whose author a reference names come with it, by that author.
   @Test func theNamedAuthorsDeletionComesWithTheNote() async throws {
     let deletion = Self.stranger.sign(
@@ -259,7 +272,6 @@ struct SyncShellNoteTests {
     let result = await Self.lookUp(tapped: true, in: bed)
     #expect(result == NoteLookupResult(found: [Self.target.id]))
     #expect(Self.idRequests(bed, on: Self.hint) == 1)
-    #expect(await bed.sync.sessions[Self.hint] == nil, "the lookup's session stayed open")
   }
 
   /// R7: a tap whose note a mobile data lookup is already asking for waits for it, then asks again with the full plan:

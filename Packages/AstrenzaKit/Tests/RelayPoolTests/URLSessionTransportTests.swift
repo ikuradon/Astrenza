@@ -1,4 +1,7 @@
+import AstrenzaCore
 import Foundation
+import Network
+import RelayCore
 import Synchronization
 import Testing
 
@@ -43,5 +46,32 @@ struct URLSessionTransportTests {
     connection.urlSession(session, task: task, didCompleteWithError: URLError(.badServerResponse))
     var iterator = received.makeAsyncIterator()
     #expect(await iterator.next() == .closed(code: nil))
+  }
+
+  /// A relay that answers the upgrade with something else says why, and for how long: a server on this machine.
+  @Test(arguments: [
+    ("429 Too Many Requests\r\nRetry-After: 40", ConnectionEnd(status: 429, retryAfter: .seconds(40))),
+    ("503 Service Unavailable", ConnectionEnd(status: 503)),
+  ])
+  func aRefusedUpgradeSaysWhy(answer: String, end: ConnectionEnd) async throws {
+    let listener = try NWListener(using: .tcp, on: .any)
+    listener.newConnectionHandler = { connection in
+      connection.start(queue: .global())
+      connection.receive(minimumIncompleteLength: 1, maximumLength: 1 << 16) { _, _, _, _ in
+        let head = Data("HTTP/1.1 \(answer)\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".utf8)
+        connection.send(content: head, isComplete: true, completion: .contentProcessed { _ in })
+      }
+    }
+    defer { listener.cancel() }
+    let (ports, ready) = AsyncStream<NWEndpoint.Port>.makeStream()
+    listener.stateUpdateHandler = { if case .ready = $0, let port = listener.port { ready.yield(port) } }
+    listener.start(queue: .global())
+    let port = try #require(await ports.first { _ in true })
+    let url = try #require(URL(string: "ws://127.0.0.1:\(port)"))
+    let (received, continuation) = AsyncStream<TransportEvent>.makeStream()
+    let request = WebSocketRequest(url: url, userAgent: "Astrenza/0.1", maximumMessageSize: 1024)
+    let connection = URLSessionTransport().connect(request) { continuation.yield($0) }
+    defer { connection.close(code: 1000) }
+    #expect(await received.first { _ in true } == .closed(end))
   }
 }

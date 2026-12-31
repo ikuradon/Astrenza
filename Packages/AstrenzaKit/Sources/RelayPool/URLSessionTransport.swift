@@ -1,4 +1,5 @@
 import Foundation
+import RelayCore
 import Synchronization
 
 /// WebSockets on `URLSessionWebSocketTask` (decision 0002, "Transport"): one ephemeral session per connection (no
@@ -74,9 +75,24 @@ final class URLSessionWebSocketConnection: NSObject, URLSessionWebSocketDelegate
       case .success:
         self.receiveNext(task)
       case .failure:
-        self.finish(code: Self.code(task.closeCode))
+        self.finish(Self.end(of: task))
       }
     }
+  }
+
+  /// A refused upgrade fails the task, which keeps the answer: its status says whether the relay is gone or wants fewer
+  /// connections. After an upgrade that succeeded the answer is the 101, which says nothing.
+  private static func end(of task: URLSessionTask) -> ConnectionEnd {
+    let code = (task as? URLSessionWebSocketTask).flatMap { Self.code($0.closeCode) }
+    guard code == nil, let answer = task.response as? HTTPURLResponse, answer.statusCode != 101 else {
+      return ConnectionEnd(code: code)
+    }
+    let retryAfter = answer.value(forHTTPHeaderField: "Retry-After")
+    return ConnectionEnd(
+      status: answer.statusCode,
+      retryAfter: retryAfter.flatMap {
+        ConnectionEnd.retryAfter($0, unixTime: Int64(Date().timeIntervalSince1970))
+      })
   }
 
   private static func code(_ closeCode: URLSessionWebSocketTask.CloseCode) -> Int? {
@@ -89,7 +105,7 @@ final class URLSessionWebSocketConnection: NSObject, URLSessionWebSocketDelegate
   }
 
   /// Reports `.closed` once, stops the stream and invalidates the session.
-  private func finish(code: Int?) {
+  private func finish(_ end: ConnectionEnd) {
     let first = state.withLock { state -> Bool in
       guard !state.finished else { return false }
       state.finished = true
@@ -98,7 +114,7 @@ final class URLSessionWebSocketConnection: NSObject, URLSessionWebSocketDelegate
       return true
     }
     guard first else { return }
-    continuation.yield(.closed(code: code))
+    continuation.yield(.closed(end))
     continuation.finish()
   }
 
@@ -107,8 +123,9 @@ final class URLSessionWebSocketConnection: NSObject, URLSessionWebSocketDelegate
   func send(_ text: String) {
     state.withLock { state in
       guard !state.finished else { return }
-      state.task?.send(.string(text)) { [weak self] error in
-        if error != nil { self?.finish(code: nil) }
+      guard let task = state.task else { return }
+      task.send(.string(text)) { [weak self] error in
+        if error != nil { self?.finish(Self.end(of: task)) }
       }
     }
   }
@@ -160,11 +177,10 @@ final class URLSessionWebSocketConnection: NSObject, URLSessionWebSocketDelegate
     _ session: URLSession, webSocketTask: URLSessionWebSocketTask,
     didCloseWith closeCode: URLSessionWebSocketTask.CloseCode, reason: Data?
   ) {
-    finish(code: Self.code(closeCode))
+    finish(ConnectionEnd(code: Self.code(closeCode)))
   }
 
   func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: (any Error)?) {
-    let closeCode = (task as? URLSessionWebSocketTask).flatMap { Self.code($0.closeCode) }
-    finish(code: closeCode)
+    finish(Self.end(of: task))
   }
 }

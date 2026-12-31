@@ -28,6 +28,24 @@ final class SettingsPagesUITests: XCTestCase {
     walk(XCUIApplication.inJapanese(), named: "ja")
   }
 
+  /// How many relays are read is not limited until the user wants it, and then starts at the usual numbers.
+  @MainActor
+  func testTheRelaysAreLimited() {
+    limitTheRelays(XCUIApplication.inEnglish(), named: "light")
+  }
+
+  @MainActor
+  func testTheRelaysAreLimitedInTheDarkAtALargeTextSize() {
+    let app = XCUIApplication.inEnglish()
+    app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXL"]
+    limitTheRelays(app, named: "dark-large", in: .dark)
+  }
+
+  @MainActor
+  func testTheRelaysAreLimitedInJapanese() {
+    limitTheRelays(XCUIApplication.inJapanese(), named: "ja")
+  }
+
   /// The accounts are dragged into order, which Home's menu shows too, and another one is shown from its page.
   @MainActor
   func testTheAccountsArePutInOrderAndShown() {
@@ -126,6 +144,33 @@ final class SettingsPagesUITests: XCTestCase {
     XCTAssertTrue(app.buttons["settings.showAccount"].waitForExistence(timeout: 5))
     attach(app, "settings-\(name)-another-account")
     app.closeSettings()
+  }
+
+  @MainActor
+  private func limitTheRelays(
+    _ app: XCUIApplication, named name: String, in appearance: XCUIDevice.Appearance = .light
+  ) {
+    XCUIDevice.shared.appearance = appearance
+    launch(app)
+    app.openSettings("reading")
+    let limit = app.switches["settings.limitsRelays"].firstMatch
+    for _ in 0..<4 where !(limit.exists && limit.isHittable) { app.swipeUp(velocity: .slow) }
+    XCTAssertEqual(limit.value as? String, "0")
+    XCTAssertFalse(app.steppers["settings.outboxBudget"].exists)
+    attach(app, "settings-\(name)-relays-unlimited")
+    app.swipeUp(velocity: .slow)
+    attach(app, "settings-\(name)-relays-unlimited-below")
+    app.swipeDown(velocity: .slow)
+    app.turn("settings.limitsRelays")
+    for (stepper, number) in [("settings.outboxBudget", "20"), ("settings.mobileDataBudget", "8")] {
+      XCTAssertTrue(app.steppers[stepper].waitForExistence(timeout: 5))
+      let value = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@ OR value == %@", number, number))
+      XCTAssertTrue(value.firstMatch.exists, "\(stepper) does not start at \(number)")
+    }
+    XCTAssertTrue(app.buttons["settings.save"].isEnabled)
+    attach(app, "settings-\(name)-relays-limited")
+    app.swipeUp(velocity: .slow)
+    attach(app, "settings-\(name)-relays-limited-below")
   }
 
   @MainActor

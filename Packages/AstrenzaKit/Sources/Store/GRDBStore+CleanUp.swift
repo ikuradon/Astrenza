@@ -3,8 +3,8 @@ import NostrKit
 import RelayCore
 import StoreCore
 
-/// What a clean-up may delete (docs/spec.md, "Storage"): posts, reposts, reactions and zap receipts written before
-/// `before`, oldest first, a step at a time. It names what may go, not what stays: a profile, a list, a message, a
+/// What a clean-up may delete (docs/spec.md, "Storage"): posts of any kind, reposts, reactions and zap receipts written
+/// before `before`, oldest first, a step at a time. It names what may go, not what stays: a profile, a list, a message, a
 /// deletion or a kind nobody thought of here is never deleted for its age.
 ///
 /// Whatever its age, everything stays from a day below the oldest reading place on, and besides (`GRDBStore.hold`,
@@ -12,8 +12,10 @@ import StoreCore
 /// accounts, what they answered, reposted, quoted, bookmarked, reacted to or zapped, what anybody pinned whose list is
 /// stored, and what a post that stays shows in its row.
 public struct RetentionPolicy: Hashable, Sendable {
+  /// What lists are asked for and claim to be complete in: only for these is coverage cut.
+  static let listedKinds: Set<Int> = [1, 6, 7, 16, 9735]
   /// Nothing else is ever deleted for its age.
-  public static let kinds = [1, 6, 7, 16, 9735]
+  public static let kinds = listedKinds.union(PostKinds.named).sorted()
   /// How far below a reading place everything stays: a list opens with a day below its place.
   public static let margin: Int64 = 86_400
   /// The most events one step deletes: about 100 ms of the store's queue on a Mac with 200,000 events, which every read
@@ -107,7 +109,7 @@ extension GRDBStore {
     let going = try Row.fetchAll(
       db,
       sql: """
-        SELECT event.seq, event.id, event.created_at FROM event INDEXED BY event_by_time
+        SELECT event.seq, event.id, event.kind, event.created_at FROM event INDEXED BY event_by_time
         WHERE event.created_at >= :from AND \(mayGo)
         ORDER BY event.created_at ASC, event.id DESC LIMIT :limit
         """, arguments: arguments(policy, cut: cut, ["from": policy.from, "limit": policy.limit]))
@@ -120,8 +122,11 @@ extension GRDBStore {
     try db.execute(sql: "CREATE TEMP TABLE evicting (seq INTEGER PRIMARY KEY, id TEXT NOT NULL)")
     let statement = try db.cachedStatement(sql: "INSERT INTO temp.evicting (seq, id) VALUES (?, ?)")
     for row in going { try statement.execute(arguments: [row["seq"] as Int64, row["id"] as String]) }
-    try shrinkCoverage(through: through, &report, in: db)
-    try raiseDepths(to: through + 1, in: db)
+    // A post of another kind came because something named it: no relay was asked for all of them.
+    if let listed = going.last(where: { RetentionPolicy.listedKinds.contains($0["kind"]) })?["created_at"] as Int64? {
+      try shrinkCoverage(through: listed, &report, in: db)
+      try raiseDepths(to: listed + 1, in: db)
+    }
     try db.execute(sql: "DELETE FROM event_seen WHERE event_id IN (SELECT id FROM temp.evicting)")
     try db.execute(sql: "DELETE FROM event WHERE seq IN (SELECT seq FROM temp.evicting)")
     try db.execute(sql: "DROP TABLE temp.evicting")
@@ -197,7 +202,7 @@ extension GRDBStore {
 
   /// The newest second the shape may not claim any more; nil: it lost nothing.
   private static func newestGone(of shape: FilterShape, through: Int64, in db: Database) throws -> Int64? {
-    if let kinds = shape.kinds, Set(kinds).isDisjoint(with: RetentionPolicy.kinds) { return nil }
+    if let kinds = shape.kinds, RetentionPolicy.listedKinds.isDisjoint(with: kinds) { return nil }
     if isOfPeople(shape) { return through }
     if shape.search != nil { return try newestGone(foundFor: text(of: shape), in: db) }
     guard let condition = try? FilterSQL(shape.filter) else { return through }

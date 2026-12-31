@@ -166,6 +166,23 @@ struct ProfileTimelineModelQueryTests {
     #expect(!lists.recordsCoverage, "the lists query records coverage")
   }
 
+  /// The relays asked first have neither their profile nor where they write: both are looked for once more, at once, and
+  /// the relays found there are asked for the posts.
+  @Test func whatTheirRelaysLackIsLookedForOnTheIndexRelays() async throws {
+    let (session, sync) = try await harness.session(RecordingStore([note(100)]))
+    let profile = harness.alice.sign(createdAt: 50, kind: 0, content: #"{"name":"Alice"}"#)
+    let relays = harness.alice.sign(
+      createdAt: 50, kind: 10_002, tags: [["r", "wss://relay.example.org", "write"]], content: "")
+    await sync.setRelayProfiles([profile, relays])
+    let model = ProfileTimelineModel(session: session, author: alice)
+    let task = await harness.running(model, ends: 2)
+    defer { task.cancel() }
+    #expect(await sync.profileLookups.asked == [[alice]])
+    #expect(await sync.postQueries.count == 2)
+    #expect(harness.rows(model) == ["100"])
+    #expect(model.replies?.profile?.row?.header.profile?.name == "Alice")
+  }
+
   /// Two queries end together (the newest and an older one): the second's end reads the coverage only once the first's
   /// was handled.
   @Test func queryEndsAreHandledOneAfterAnother() async throws {

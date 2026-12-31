@@ -48,6 +48,7 @@ struct SettingsModelTests {
   }
 
   @Test func theDefaultsAreTheSettingsOfR10AndS1() {
+    #expect(!SettingsModel.defaults.limitsRelays)
     #expect(SettingsModel.defaults.outboxBudget == 20)
     #expect(SettingsModel.defaults.mobileDataBudget == 8)
     #expect(SettingsModel.defaults.mobileDataMode == .automatic)
@@ -58,7 +59,7 @@ struct SettingsModelTests {
   /// Every value a budget stepper offers is one the save takes, with the other budget as it is.
   @Test func theBudgetSteppersOfferOnlyValuesTheSaveTakes() async throws {
     let model = try await model()
-    #expect(model.outboxBudgetRange == 8...24)
+    #expect(model.outboxBudgetRange == 8...60)
     #expect(model.mobileDataBudgetRange == 1...20)
     for budget in model.outboxBudgetRange {
       var draft = model.draft
@@ -73,12 +74,11 @@ struct SettingsModelTests {
     model.draft.outboxBudget = 8
     #expect(model.mobileDataBudgetRange == 1...8)
     model.draft.mobileDataBudget = 3
-    #expect(model.outboxBudgetRange == 3...24)
+    #expect(model.outboxBudgetRange == 3...60)
     // Settings out of order (saved by an older rule) still give ranges a stepper can take.
-    model.draft.mobileDataBudget = 30
-    #expect(model.outboxBudgetRange == 24...24)
-    model.draft.socketCap = 0
-    #expect(model.outboxBudgetRange == 1...1)
+    model.draft.mobileDataBudget = 70
+    #expect(model.outboxBudgetRange == 60...60)
+    model.draft.outboxBudget = 0
     #expect(model.mobileDataBudgetRange == 1...1)
   }
 

@@ -286,7 +286,7 @@ actor FakeSync: AccountSync {
     linkCalls.append("path \(status.available ? "up" : "down")")
   }
 
-  func setMobileData(_ on: Bool, picturesWait: Bool) {
+  func setMobileData(_ on: Bool, picturesWait: Bool, settles: Bool) {
     mobileData.append(on)
     self.picturesWait.append(picturesWait)
     linkCalls.append("mobile data \(on)")

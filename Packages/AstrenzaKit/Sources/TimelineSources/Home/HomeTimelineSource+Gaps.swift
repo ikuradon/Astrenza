@@ -5,11 +5,11 @@ import TimelineRows
 
 /// Gap rows and their loads (decision 0002, UX-3 "Gap load"):
 /// - A gap the sync reports shows as a row at the oldest end of its range (`HomeGapKeys`), so the posts of the range
-///   already stored sit above it, when that end lies in a loaded stretch of the window; else at the lower edge of the
-///   lowest stretch its range overlaps (`gapPlacement`), and not at all when it overlaps none. It appears and goes away
-///   like a late insert and a late removal (R11, held during a momentum). The gaps known when the first page applies
-///   apply with it, so a restored position keeps the rows it was saved among. A gap with no post below it has no row
-///   where the list loads older posts: the end loads it (`isAtEnd`).
+///   already stored sit above it, or where the list jumps after an absence (`placeGapsAtJumps`), when that lies in a
+///   loaded stretch of the window; else at the lower edge of the lowest stretch its range overlaps (`gapPlacement`), and
+///   not at all when it overlaps none. It appears and goes away like a late insert and a late removal (R11, held during
+///   a momentum). The gaps known when the first page applies apply with it, so a restored position keeps the rows it was
+///   saved among. A gap with no post below it has no row where the list loads older posts: the end loads it (`isAtEnd`).
 /// - Tapping it loads the part of its range inside the stretch it shows in, from the end the tap asks for (the
 ///   half-screen rule, `gapLoadRequested`); the row shows its loading state at the same height. A newer end loads that
 ///   whole part, and the posts it brings apply at once, held only during a momentum, where their order puts them: above
@@ -28,13 +28,13 @@ import TimelineRows
 ///   when one is the row the list keeps in place, the list keeps the nearest row above it that stays for a newer end,
 ///   below it for an older end.
 extension HomeTimelineSource {
-  /// The sync's gaps now (its `SyncState.gaps`), the missing ranges of each author it lists as unreachable (its
-  /// `SyncState.unreachableGaps`) and the gaps of relays it reached (`SyncState.reachedGaps`): the rows follow in the
-  /// next tick.
+  /// The sync's gaps now, the missing ranges of each author it lists as unreachable, the gaps of relays it reached and
+  /// the absences at which the list jumps (its `SyncState`): the rows follow in the next tick.
   public func showGaps(
-    _ gaps: [ClosedRange<Int64>], unreachable: [[ClosedRange<Int64>]] = [], reached: [ClosedRange<Int64>]? = nil
+    _ gaps: [ClosedRange<Int64>], unreachable: [[ClosedRange<Int64>]] = [], reached: [ClosedRange<Int64>]? = nil,
+    jumps: [TimeAway] = []
   ) {
-    parting.reached = reached
+    (parting.reached, gapJumps.reported) = (reached, jumps)
     report(gaps)
     unreachableGaps = unreachable
   }
@@ -45,7 +45,7 @@ extension HomeTimelineSource {
   /// after.
   public func takeGapLoads(from shown: HomeTimelineSource) {
     loadingGaps = shown.loadingGaps
-    failedGaps = shown.failedGaps
+    (failedGaps, gapJumps.opened) = (shown.failedGaps, shown.gapJumps.opened)
     finishingGapLoads = shown.finishingGapLoads
     gapEnds = shown.gapEnds.takenOver(keepingTokens: mutant == .tokenSurvivesRebuild)
     if mutant == .tokenSurvivesRebuild { tapTokens.live = shown.tapTokens.live }
@@ -136,7 +136,7 @@ extension HomeTimelineSource {
     for (lower, range) in loadingGaps where gaps[lower] == nil {
       gaps[lower] = HomeGap(range: range, load: .loading)
     }
-    return gaps.filter { gapPlacement($0.value.range) != nil }
+    return gaps.filter { gapPlacement($0.value.range) != nil && !isNoJumpYet($0.key) }
   }
 
   /// The gap whose running load brought post `id`, by lower bound: its time is in the range asked for (an older end's

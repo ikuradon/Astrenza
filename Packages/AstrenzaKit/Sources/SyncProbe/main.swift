@@ -150,7 +150,9 @@ print("sync-probe (aggregates only)")
 print("follows: \(summary.followCount); own read relays: \(summary.ownReadRelays.count)")
 print("route sources (discovery): \(sources(summary.routeSources))")
 guard let plan = home.plan else { fail("no plan") }
-print("plan: \(plan.relays.count) relays, mode \(plan.mode), budget \(settings.outboxBudget)")
+print(
+  "plan: \(plan.relays.count) relays, mode \(plan.mode), most \(settings.syncConfig.budget.relays(mobileData: settings.mobileData, mode: plan.mode))"
+)
 print(
   "covered: \(plan.covered)/\(plan.follows) (\(String(format: "%.1f", plan.coveredShare * 100))%)"
 )

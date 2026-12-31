@@ -69,17 +69,15 @@ struct PublishTests {
     #expect(harness.receive(Self.ok(Self.notes[1])).contains(.cancel(.publishAnswer)))
   }
 
-  @Test func anEventRateLimitedAgainAndAgainIsReportedWithTheRelaysReason() {
+  /// Relays count what they refuse: whoever sent the event waits, and the connection sends nothing again by itself.
+  @Test(arguments: ["rate-limited: slow down", "rate-limit: you note too much"])
+  func aLimitIsReportedAtOnce(words: String) {
     var harness = RequestHarness()
-    let reason = RelayReason("rate-limited: slow down")
     harness.send(.publish(Self.notes[0]))
-    for second in [1, 3] {
-      #expect(Self.published(harness.receive(.ok(eventID: Self.notes[0].id, accepted: false, reason: reason))).isEmpty)
-      #expect(RequestHarness.sent(harness.advance(to: .seconds(Int64(second)))) == [.event(Self.notes[0])])
-    }
-    #expect(
-      Self.published(harness.receive(.ok(eventID: Self.notes[0].id, accepted: false, reason: reason)))
-        == [Self.notes[0].id: reason])
+    let refused = harness.receive(.ok(eventID: Self.notes[0].id, accepted: false, reason: RelayReason(words)))
+    #expect(Self.published(refused) == [Self.notes[0].id: RelayReason(words)])
+    #expect(RequestHarness.sent(harness.advance(to: .seconds(60))).isEmpty)
+    #expect(RequestHarness.sent(harness.send(.publish(Self.notes[0]))) == [.event(Self.notes[0])])
   }
 
   /// A relay may want AUTH for writes alone: without it the event ends, and reads there go on.

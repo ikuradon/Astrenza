@@ -95,7 +95,6 @@ extension Sync {
     if side != nil { await closeSide() }
     sides.opened = number
     side = SideSync(number: number, subject: subject, shownDownTo: shownDownTo)
-    await pool.setSessionLimits(sessionLimits)
     if subject.owner != nil { takeSnapshot(of: subject) }
     await startSide()
     await startPendingDiscovery()
@@ -110,7 +109,6 @@ extension Sync {
     for (id, relay) in requests.sorted(by: { $0.key.raw < $1.key.raw }) { await pool.cancel(id, on: key(relay)) }
     if discoveryPerson != nil { await interruptBackgroundDiscovery() }
     if !stopped { await releaseQuerySessions() }
-    await pool.setSessionLimits(sessionLimits)
     await runRetentionIfDue()
     await startPendingDiscovery()
   }
@@ -130,8 +128,7 @@ extension Sync {
     adjustConfig(&config)
     config = SideSync.config(config, for: subject)
     config.requestPrefix = "side\(sides.machines)"
-    config.mobileData = state.mobileData
-    config.budget.socketCap = socketCap
+    (config.mobileData, config.savesData) = (budget.isMobile, budget.savesData)
     side?.machine = SyncMachine(config: config)
     for (relay, status) in home.statuses.sorted(by: { $0.key < $1.key }) { await feedSide(.relayStatus(relay, status)) }
     if !foreground { await feedSide(.background) }
@@ -143,6 +140,7 @@ extension Sync {
       ownReadRelays: routes.ownReadRelays, coverage: routes.coverage, reservedSockets: Set(home.plan.relays))
     let silent = await startSearch(as: config.requestPrefix)
     setup.cannotServe = home.cannotServe.merging(silent) { $1 }
+    (setup.gone, setup.fallback) = (home.goneRelays, BootstrapRelays.fallback(settings.bootstrap))
     setup.shownFrom = min(side?.shownDownTo ?? .max, unixNow - config.initialWindow)
     await feedSide(.start(setup))
     await askWhoSearches()
@@ -218,6 +216,7 @@ extension Sync {
 
   /// Home reads its relays for other people now.
   private func checkSideRoom() async {
+    await feedSide(.othersRead(Set(machine?.plan.relays ?? [])))
     let relays = Set(side?.machine?.plan.relays ?? []).union(side?.needs.keys.map(\.self) ?? [])
     for relay in relays.sorted() {
       guard let status = machine?.statuses[relay] else { continue }
@@ -242,6 +241,8 @@ extension Sync {
     case .runRetention: self.side?.retentionReady = true
     case .scheduleTimer(let timer, let at): timers.schedule(.side(timer), at: at)
     case .cancelTimer(let timer): timers.cancel(.side(timer))
+    // The daily look is Home's (`SyncConfig.looks`).
+    case .look: break
     case .report(let report): sideReported(report, of: side)
     }
   }
@@ -298,18 +299,18 @@ extension Sync {
 
   // MARK: - Limits
 
-  /// The socket cap and the relay budget of the settings, enforced by the pool together.
-  static func sessionLimits(_ settings: SyncSettings) -> SessionLimits {
-    SessionLimits(
+  /// The socket cap and the relays Home may read, enforced by the pool together.
+  static func sessionLimits(_ settings: SyncSettings, isMobile: Bool, savesData: Bool = false) -> SessionLimits {
+    let config = settings.syncConfig
+    return SessionLimits(
       socketCap: settings.socketCap,
-      relayBudget: settings.mobileData ? settings.mobileDataBudget : settings.outboxBudget)
+      relayBudget: config.budget.relays(mobileData: isMobile, savesData: savesData, mode: config.mode))
   }
 
   /// Sockets the shell may hold now.
-  var socketCap: Int { settings.socketCap + (side == nil || state.mobileData ? 0 : SideSync.extraSockets) }
+  var socketCap: Int { settings.socketCap }
 
   var sessionLimits: SessionLimits {
-    SessionLimits(
-      socketCap: socketCap, relayBudget: state.mobileData ? settings.mobileDataBudget : settings.outboxBudget)
+    Self.sessionLimits(settings, isMobile: budget.isMobile, savesData: budget.savesData)
   }
 }

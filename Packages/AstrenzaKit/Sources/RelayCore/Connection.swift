@@ -22,7 +22,12 @@ public struct ConnectionConfig: Hashable, Sendable {
   public var idleGrace: Interval = .seconds(30)
   public var pingInterval: Interval = .seconds(120)
   public var pingTimeout: Interval = .seconds(15)
-  public var probeTimeout: Interval = .seconds(10)
+  /// How long an attempt to connect may take: this long after so many in a row that took too long. Not the first for
+  /// ever: the name, the connection, TLS and the upgrade are four ways there and back, which a slow network needs
+  /// longer for.
+  public var attemptLimits: [Interval] = [.seconds(10), .seconds(20), .seconds(40), .seconds(60)]
+  /// How long a socket that may be dead has for a sign of life.
+  public var signTimeout: Interval = .seconds(10)
 
   public init() {}
 }
@@ -33,7 +38,9 @@ public enum ConnectionTimer: Hashable, Sendable, CaseIterable {
   case idleGrace
   case ping
   case pingTimeout
-  case probeTimeout
+  /// The attempt takes too long.
+  case attempt
+  case signOfLife
 }
 
 public enum ConnectionInput: Hashable, Sendable {
@@ -41,29 +48,40 @@ public enum ConnectionInput: Hashable, Sendable {
   case demand(Bool)
   /// The transport opened.
   case opened
-  /// The transport closed or failed to open; `code` is the WebSocket close code when the relay sent one.
-  case closed(code: Int?)
+  /// The transport closed or failed to open. `refusedUntil`: the relay wants fewer connections, and is left alone so
+  /// long, whatever else happens.
+  case closed(ConnectionEnd, refusedUntil: Instant? = nil)
+  /// Nobody may connect now: the answer to `open` when the app connected to the relay too often lately.
+  case heldBack(ConnectionHold)
+  /// The floor does not count for the next attempt: somebody waits for it.
+  case letThrough
   /// The relay answered EVENT, EOSE or OK on this connection.
   case answered
   case pong
-  /// The dead-socket probe got an answer.
-  case probeAnswered
+  /// Something came over the socket, whatever it was.
+  case heard
+  /// What went out at this moment was not answered in its time.
+  case unanswered(since: Instant)
   case timer(ConnectionTimer)
   case background
   case foreground
+  /// The path went away, came back or changed to another one.
   case networkPath(available: Bool)
+  /// The path told of itself without a change that shows: the socket may be dead all the same.
+  case pathUpdated
   /// The pool decided a failure wave was our network: start over without backoff or suppression.
   case resetBackoff
+
+  public static func closed(code: Int?) -> ConnectionInput { .closed(ConnectionEnd(code: code)) }
 }
 
 public enum ConnectionCommand: Hashable, Sendable {
+  /// Connect, or say `heldBack`.
   case open
   case close(code: Int)
   case schedule(ConnectionTimer, at: Instant)
   case cancel(ConnectionTimer)
   case sendPing
-  /// Send the dead-socket probe: a REQ that matches nothing, or a ping when no subscription slot is free.
-  case sendProbe
   /// The connection is open: requests may be sent.
   case up
   /// The connection is gone: requests in flight are interrupted.
@@ -82,7 +100,7 @@ public enum ConnectionCommand: Hashable, Sendable {
 
 /// The connection lifecycle of one relay: connect on demand or policy, capped exponential backoff with seeded jitter
 /// that resets only after a healthy connection, health suppression after sustained failure while reconnects go on,
-/// ping and the dead-socket probe after resume (decision 0002, "Transport").
+/// a limit for each attempt, and a ping now and then and whenever the socket may be dead (decision 0002, "Transport").
 public struct ConnectionMachine: Hashable, Sendable {
   public enum Phase: Hashable, Sendable {
     case idle
@@ -104,6 +122,8 @@ public struct ConnectionMachine: Hashable, Sendable {
   /// Failed attempts since the last healthy connection; the next delay is drawn from this step.
   public internal(set) var failures = 0
   public internal(set) var suppressedUntil: Instant?
+  /// Nobody connects before it is over: no path, no return to the front and no `resetBackoff` skips it.
+  public internal(set) var hold: ConnectionHold?
   var suppressionLevel = 0
   var demand = false
   var graceRunning = false
@@ -112,7 +132,12 @@ public struct ConnectionMachine: Hashable, Sendable {
   var answered = false
   var healthyReached = false
   var failingReported = false
-  var probing = false
+  /// The socket was asked for a sign of life.
+  var isChecking = false
+  /// When something last came over the socket, or it opened.
+  var heardAt = Instant.zero
+  /// Attempts in a row that took too long.
+  var slowAttempts = 0
   var scheduled: Set<ConnectionTimer> = []
   var random: SeededRandom
 
@@ -125,6 +150,11 @@ public struct ConnectionMachine: Hashable, Sendable {
   public var isOpen: Bool {
     if case .open = phase { return true }
     return false
+  }
+
+  /// Nobody connects for a while, however much the relay is wanted.
+  var isHeld: Bool {
+    if case .waiting = phase { hold != nil } else { false }
   }
 
   public func isSuppressed(at now: Instant) -> Bool {
@@ -140,12 +170,13 @@ public struct ConnectionMachine: Hashable, Sendable {
     switch input {
     case .demand(let value): setDemand(value, now: now, &commands)
     case .opened: opened(now: now, &commands)
-    case .closed(let code): transportClosed(code: code, now: now, &commands)
-    case .answered, .pong, .probeAnswered: heard(input, now: now, &commands)
+    case .closed, .heldBack, .letThrough: noConnection(input, now: now, &commands)
+    case .answered, .pong, .heard, .unanswered: socket(input, now: now, &commands)
     case .timer(let timer): fired(timer, now: now, &commands)
     case .background: goBackground(&commands)
     case .foreground: goForeground(now: now, &commands)
     case .networkPath(let available): networkPath(available: available, now: now, &commands)
+    case .pathUpdated: askForSign(now: now, &commands)
     case .resetBackoff: resetBackoff(now: now, &commands)
     }
     return commands

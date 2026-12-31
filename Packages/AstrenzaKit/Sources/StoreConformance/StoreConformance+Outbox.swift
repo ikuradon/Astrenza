@@ -48,6 +48,12 @@ extension StoreConformance {
     try check(try shown() == 1, "a deletion taken back deletes nothing")
     try store.removeOutbox(deletion.id)
     try check(try store.outbox(account: author.publicKey).isEmpty, "nothing left")
+
+    // Stored in one second, the higher id first.
+    let twins = try [note(101, "one"), note(102, "two")].sorted { $0.id > $1.id }
+    for twin in twins { _ = try store.insert(twin, outbox: outboxEntry(twin, at: 1010), dropping: []) }
+    try check(try store.outbox(account: author.publicKey).map(\.id) == twins.map(\.id), "in the order they came")
+    for twin in twins { try store.removeOutbox(twin.id) }
     try runDeliveries(on: &store)
   }
 

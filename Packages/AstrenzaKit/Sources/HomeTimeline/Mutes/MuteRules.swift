@@ -74,7 +74,7 @@ public struct MuteRules: Sendable {
         if isMuted(repost, by: event.pubkey) { muted.insert(event.id) }
       } else if event.kind == 7, event.pubkey != account {
         if isMuted(event.pubkey, for: event, among: events) { muted.insert(event.id) }
-      } else if event.kind == 1, event.pubkey != account {
+      } else if event.isDrawnAsPost, event.pubkey != account {
         if isMutedUnread(event) { muted.insert(event.id) } else { read.append(event) }
       }
     }
@@ -115,7 +115,7 @@ public struct MuteRules: Sendable {
 
   private func isInMutedConversation(_ event: Event) -> Bool {
     if conversations.contains(event.id) { return true }
-    guard event.kind == 1, let answered = event.replyReferences else { return false }
+    guard let answered = event.replyReferences else { return false }
     return conversations.contains(answered.parent.id) || (answered.root?.id).map(conversations.contains) == true
   }
 
@@ -130,7 +130,7 @@ public struct MuteRules: Sendable {
   }
 
   private func mentionsMuted(_ event: Event) -> Bool {
-    let text = MuteText(event.content)
+    let text = MuteText(event.postText)
     if words.contains(where: { $0.isIn(text) }) || hashtags.contains(where: text.has(hashtag:)) { return true }
     guard !hashtags.isEmpty else { return false }
     return event.tags(named: "t").prefix(Self.maximumTags).contains { tag in
@@ -145,7 +145,7 @@ public struct MuteRules: Sendable {
     var found: [EventID] = []
     var stopped = 0
     for event in events where stopped < maximumStopped {
-      switch pattern.search(event.content) {
+      switch pattern.search(event.postText) {
       case .found: found.append(event.id)
       case .notFound: continue
       case .stopped: stopped += 1

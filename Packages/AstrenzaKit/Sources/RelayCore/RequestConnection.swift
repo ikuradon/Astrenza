@@ -14,12 +14,10 @@ extension RequestMachine {
     switch input {
     case .connected: connected = true
     case .disconnected: disconnected(&commands)
+    // An event waits: nothing was tried, so nothing failed.
+    case .connectionHeld: endFetches(&commands)
     case .connectAttemptFailed:
-      // Fetches waiting for this attempt cannot be sent now; their callers decide whether to ask again. Streams wait.
-      for subscription in subscriptions.values.sorted(by: { $0.sequence < $1.sequence })
-      where subscription.mode == .fetch {
-        end(subscription.id, .interrupted, &commands)
-      }
+      endFetches(&commands)
       for publish in publishes.values.sorted(by: { $0.sequence < $1.sequence }) {
         publishFailed(publish.event.id, RelayReason("error: \(Self.unreachedWords)"), &commands)
       }
@@ -37,11 +35,18 @@ extension RequestMachine {
     }
   }
 
+  /// Fetches that wait for a connection cannot be sent now; their callers decide whether to ask again. Streams wait.
+  private mutating func endFetches(_ commands: inout [RequestCommand]) {
+    for subscription in subscriptions.values.sorted(by: { $0.sequence < $1.sequence })
+    where subscription.mode == .fetch {
+      end(subscription.id, .interrupted, &commands)
+    }
+  }
+
   mutating func disconnected(_ commands: inout [RequestCommand]) {
     connected = false
     readsNeedAuth = false
     holdsMessages = false
-    probeID = nil
     for subscription in subscriptions.values.sorted(by: { $0.sequence < $1.sequence }) {
       switch subscription.phase {
       case .active, .awaitingAuth:

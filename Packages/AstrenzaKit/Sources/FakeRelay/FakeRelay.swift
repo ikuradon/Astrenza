@@ -38,6 +38,9 @@ import RelayCore
     public var refuseAllReason: String?
     /// Opens REQs but never answers them.
     public var neverAnswer = false
+    /// Serves no REQ that ends before this second: closes it with `olderReason`, or never answers it when that is nil.
+    public var servesFrom: Int64?
+    public var olderReason: String?
     /// Drops the connection after this many client messages (per connection).
     public var dropAfterMessages: Int?
     public var dropCloseCode = 1006
@@ -48,6 +51,7 @@ import RelayCore
     /// Events sent with the answer to every REQ, whatever its filters: a relay that pushes what nobody asked for.
     public var unaskedEvents: [Event] = []
     public var search = FakeSearch()
+    public var postLimit: FakePostLimit?
 
     public init(url: RelayURL) {
       self.url = url
@@ -73,6 +77,20 @@ import RelayCore
     /// Whether the relay finds the event, by its text alone.
     static func finds(_ event: Event, for filter: Filter) -> Bool {
       filter.search.map { filter.admits(event) && event.content.contains($0) } ?? false
+    }
+  }
+
+  /// How many events a fake relay takes: so many at once, then a few more after each step of time.
+  public struct FakePostLimit: Hashable, Sendable {
+    public var saved: Int
+    public var more: Int
+    /// Milliseconds.
+    public var every: Int64
+    /// What it says to each one over the limit.
+    public var words: String
+
+    public init(saved: Int, more: Int, every: Int64, words: String = "rate-limited: slow down") {
+      (self.saved, self.more, self.every, self.words) = (saved, more, every, words)
     }
   }
 
@@ -110,6 +128,12 @@ import RelayCore
     private var connectionNumber = 0
     private var messagesOnConnection = 0
     private var messagesTotal = 0
+    private var clock: Int64 = 0
+    /// What is left of `FakeRelayConfig.postLimit`, and when it was last filled up.
+    private var postsLeft: Int?
+    private var filledAt: Int64 = 0
+    /// Events turned down by the post limit.
+    public private(set) var limitedPosts = 0
 
     public init(config: FakeRelayConfig, events: [Event] = []) {
       self.config = config
@@ -148,8 +172,10 @@ import RelayCore
       }
     }
 
-    public mutating func receive(_ message: ClientMessage) -> FakeRelayOutput {
+    /// `at`: the relay's clock in milliseconds, which its post limit runs by.
+    public mutating func receive(_ message: ClientMessage, at time: Int64 = 0) -> FakeRelayOutput {
       guard connected else { return FakeRelayOutput() }
+      clock = time
       messagesOnConnection += 1
       messagesTotal += 1
       if let limit = config.dropAfterMessages, messagesOnConnection > limit {
@@ -192,6 +218,9 @@ import RelayCore
         return [
           .closed(subscriptionID: id, reason: RelayReason("rate-limited: slow down", params: config.rateLimitParams))
         ]
+      }
+      if let from = config.servesFrom, filters.allSatisfy({ $0.until.map { $0 < from } ?? false }) {
+        return config.olderReason.map { [.closed(subscriptionID: id, reason: RelayReason($0))] } ?? []
       }
       let replacing = subscriptions[id] != nil
       if let max = config.maxSubscriptions, !replacing, subscriptions.count >= max {
@@ -264,10 +293,22 @@ import RelayCore
       guard event.verify().isValid else {
         return [.ok(eventID: event.id, accepted: false, reason: RelayReason("invalid: bad signature"))]
       }
+      if let limit = config.postLimit, !takesPost(within: limit) {
+        limitedPosts += 1
+        return [.ok(eventID: event.id, accepted: false, reason: RelayReason(limit.words))]
+      }
       let duplicate = events.contains { $0.id == event.id }
       let fanOut = publish(event)
       return [.ok(eventID: event.id, accepted: true, reason: RelayReason(duplicate ? "duplicate: have it" : ""))]
         + fanOut
+    }
+
+    private mutating func takesPost(within limit: FakePostLimit) -> Bool {
+      let steps = (clock - filledAt) / limit.every
+      filledAt += steps * limit.every
+      let left = min(limit.saved, (postsLeft ?? limit.saved) + Int(min(steps, Int64(limit.saved))) * limit.more)
+      postsLeft = max(0, left - 1)
+      return left > 0
     }
 
     /// A relay that did not challenge on connect sends its challenge with the first refusal.

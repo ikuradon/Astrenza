@@ -1,5 +1,6 @@
 import HomeTimeline
 import NostrKit
+import SyncCore
 import Testing
 import TimelineSpikeKit
 import UIKit
@@ -125,6 +126,29 @@ struct HomeGapAnchorBatchTests {
     #expect(source.index(of: HomeTimelineSource.rowID(Fix.event(bob, 1_995).id)) != nil)
     let after = try #require(sim.offset(of: above))
     #expect(abs(after - before) <= ContainerSimulation.threshold, "the post above moved \(after - before) pt")
+  }
+
+  /// Back after hours, at the post read last: the gap begins a minute before the app left, below that post. Its row goes
+  /// in right above the post, which stays.
+  @Test func theRowOfAnAbsenceGoesInRightAboveThePostReadLast() throws {
+    let source = start([], page: (0..<40).map { Fix.event(alice, 1_000 - 10 * Int64($0)) })
+    let sim = ContainerSimulation(home: source)
+    defer { sim.tearDown() }
+    let read = try #require(source.rowIDs.first)
+    let before = try #require(sim.offset(of: read))
+    let missed: ClosedRange<Int64> = 941...2_600
+    sim.begin("back", moving: false)
+    sim.step {
+      source.receive((0..<40).map { Fix.event(alice, 3_000 - 10 * Int64($0)) })
+      source.showGaps([missed], jumps: [TimeAway(1_002...3_000)])
+    }
+    sim.idle(3)
+    let index = try #require(source.index(of: read))
+    #expect(source.rowIDs[index - 1] == row(missed))
+    #expect(index == 41, "the new posts stand above it")
+    let moved = try #require(sim.offset(of: read)) - before
+    #expect(abs(moved) <= ContainerSimulation.threshold, "the post read last moved \(moved) pt")
+    #expect(sim.violations.isEmpty, "\(sim.violations.map(\.description))")
   }
 
   /// The gap row's oldest end moves without a load (the sync reports 1500...1800 for the row of 1001...1800): on screen

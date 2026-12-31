@@ -18,6 +18,9 @@ public struct SignerEnvironment: Sendable {
   public var limits = SignerLimits()
   /// Counts what the relays send and are sent (docs/spec.md, "Data use").
   public var meter: DataUseMeter?
+  /// How often the app connected to each relay lately. Somebody waits for a signature or a payment, so these
+  /// connections are counted there and never held back.
+  public var ledger: SharedConnectionLedger?
 
   public init(
     transport: any WebSocketTransport, informationFetcher: any RelayInformationFetcher, timerHost: any TimerHost,
@@ -44,22 +47,24 @@ public struct SignerEnvironment: Sendable {
     environment.purpose = purpose
     // What a signer on this device says goes over no network.
     environment.meter = relays.contains(where: \.isOnThisDevice) ? nil : meter
+    (environment.ledger, environment.connectionRule) = (ledger, .counted)
     return environment
   }
 
   #if os(iOS)
     /// The real network, clocks and app state.
     public static func live(
-      userAgent: String = RelayPoolConfiguration(seed: 0).userAgent, meter: DataUseMeter? = nil
+      userAgent: String = RelayPoolConfiguration(seed: 0).userAgent, meter: DataUseMeter? = nil,
+      ledger: SharedConnectionLedger? = nil, pages: RelayPages? = nil
     ) -> SignerEnvironment {
       let clock = SystemMonotonicClock()
       var environment = SignerEnvironment(
         transport: URLSessionTransport(),
-        informationFetcher: URLSessionInformationFetcher(userAgent: userAgent, meter: meter),
+        informationFetcher: pages ?? URLSessionInformationFetcher(userAgent: userAgent, meter: meter),
         timerHost: TaskTimerHost(clock: clock), monotonicClock: clock, wallClock: SystemWallClock(),
         lifecycle: SystemApplicationLifecycleSource(), paths: SystemNetworkPathSource(),
         backgroundTime: SystemBackgroundTime())
-      environment.meter = meter
+      (environment.meter, environment.ledger) = (meter, ledger)
       return environment
     }
   #endif

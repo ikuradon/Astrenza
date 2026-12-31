@@ -91,7 +91,8 @@ extension HomeMaterializer {
   }
 
   func isRow(_ kind: Int) -> Bool {
-    kind == 1 || kind == 6 || (activityAccount != nil && (kind == 7 || kind == ZapReceipt.kind))
+    kind == 1 || kind == 6 || (takesEveryPost && PostKinds.drawn.contains(kind))
+      || (activityAccount != nil && (kind == 7 || kind == ZapReceipt.kind))
   }
 
   /// An accepted post this list leaves out as soon as its row may go.

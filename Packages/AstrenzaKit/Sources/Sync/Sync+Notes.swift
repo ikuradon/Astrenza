@@ -138,10 +138,14 @@ extension Sync {
       timers.cancel(.noteLookup(lookup))
       let found = storedNotes(noteLookups.ids(of: lookup), .wave)
       if found == nil { noteLookups.storeUnread(lookup) }
-      let context = noteContext(noteLookups.hints(of: lookup), mobileData: noteLookups.mobileData(of: lookup))
+      let mobileData = noteLookups.mobileData(of: lookup)
+      let context = noteContext(noteLookups.hints(of: lookup), mobileData: mobileData)
+      let asked = noteLookups.asked(by: lookup)
       switch noteLookups.nextWave(lookup, found: found ?? [], context: context) {
       case .ended(let result):
         noteLookupEnded(lookup, result)
+        // Asking only connections that are open, a list would lead nowhere.
+        if !mobileData { wantLists(for: asked.filter { !result.found.contains($0.key) }) }
       case .requests(let requests):
         timers.schedule(.noteLookup(lookup), at: now + NoteLookups.deadline)
         for request in requests { await submitNote(request) }
@@ -223,28 +227,58 @@ extension Sync {
     return Set(stored.map(\.id))
   }
 
-  /// What the planner reads now: the relays that sent each referencing event (`event_seen`, sorted), the stored relay
-  /// lists of the authors the hints name, the home plan, the own read and bootstrap relays, the mode, the sessions and
-  /// the relays not to ask. A store read that fails gives nothing, which only asks fewer relays. `mobileData`: the
-  /// lookup's, set when it started.
+  // MARK: - Again
+
+  /// Looks for the relay lists of the authors of notes nobody had, when they are not stored.
+  private func wantLists(for notes: [EventID: NotesAgain.Note]) {
+    let authors = Set(notes.values.compactMap(\.hints.author))
+    guard !authors.isEmpty else { return }
+    let listed = Set(storedLists(of: Array(authors), legacy: false).map(\.pubkey))
+    wantFromIndexes(authors.subtracting(listed).sorted(), kinds: [RelayLists.relayListKind], for: .screen)
+    let waiting = notes.filter { note in
+      note.value.hints.author.map { !listed.contains($0) && indexes.lookups.looksFor([$0]) } ?? false
+    }
+    indexes.notes.wait(for: waiting)
+  }
+
+  /// People were asked about on the index relays: the notes that waited for the list of one are asked for once more. What
+  /// comes reaches their cards from the store. Whom no answer spoke of is asked about again, and their notes wait on.
+  func askForNotesAgain(by people: Set<PublicKey>) {
+    let listed = Set(storedLists(of: Array(people), legacy: false).map(\.pubkey))
+    let people = people.filter { listed.contains($0) || !indexes.lookups.looksFor([$0]) }
+    let notes = indexes.notes.asked(about: people, listed: listed)
+    guard !stopped, !notes.isEmpty else { return }
+    let mobileData = machine?.mobileData ?? state.mobileData
+    queueStart(
+      noteLookups.start(
+        notes.keys.sorted(), hints: notes.mapValues(\.hints), mobileData: mobileData, asked: notes.mapValues(\.asked)))
+  }
+
+  /// What the planner reads now: the relays that sent each referencing event (`event_seen`, sorted) and who wrote it, the
+  /// stored relay lists of these writers and of the authors the hints name, the home plan, the own read and bootstrap
+  /// relays, the mode, the sessions and the relays not to ask. A store read that fails gives nothing, which only asks
+  /// fewer relays. `mobileData`: the lookup's, set when it started.
   private func noteContext(_ hints: [NoteHints], mobileData: Bool) -> IdPlanner.Context {
     var seen: [EventID: [RelayURL]] = [:]
-    for id in Set(hints.flatMap(\.referencing)) {
+    let referencing = Set(hints.flatMap(\.referencing)).sorted()
+    for id in referencing {
       seen[id] = ((try? store.relays(seen: id)) ?? []).sorted()
     }
-    let authors = Array(Set(hints.compactMap(\.author))).sorted()
+    let events = referencing.isEmpty ? [] : (try? store.events(matching: Filter(ids: referencing))) ?? []
+    let referrers = events.reduce(into: [:]) { $0[$1.id] = $1.pubkey }
+    let authors = Set(hints.compactMap(\.author)).union(referrers.values).sorted()
     let lists =
       authors.isEmpty
       ? []
       : (try? store.events(
         matching: Filter(authors: authors, kinds: [RelayLists.contactListKind, RelayLists.relayListKind]))) ?? []
     return IdPlanner.Context(
-      seen: seen, lists: lists, homeRelays: machine?.plan.relaysByAuthor ?? [:],
+      seen: seen, referrers: referrers, lists: lists, homeRelays: machine?.plan.relaysByAuthor ?? [:],
       ownReadRelays: discoveryResult?.ownReadRelays ?? [], bootstrap: settings.bootstrap,
       mode: machine?.config.mode ?? (settings.mode == .outbox ? .outbox : .ownRelays),
       mobileData: mobileData,
       open: Set(sessions.keys),
-      unavailable: Set((machine?.cannotServe ?? [:]).keys).union((machine?.degraded ?? [:]).keys))
+      unavailable: Set((machine?.cannotServe ?? [:]).keys).union(machine?.unavailable ?? []))
   }
 }
 

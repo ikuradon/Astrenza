@@ -47,6 +47,7 @@ struct SyncShellSharedSessionTests {
   @Test func aReplanThatClosesADiscoveryFetchsSessionCutsTheRunShort() async throws {
     let (store, _) = try await Launch.firstRun()
     var settings = Fix.settings
+    settings.limitsRelays = true
     settings.mobileDataBudget = 1
     let bed = try SyncWorld.make(configure: [Fix.bootB: { $0.neverAnswer = true }], settings: settings, store: store)
     await bed.sync.launch()
@@ -74,6 +75,7 @@ struct SyncShellSharedSessionTests {
   /// short.
   @Test func aHomeSessionThatTakesABusyDiscoverySocketCutsTheRunShort() async throws {
     let bed = try await Self.twoRelaysLaunched(silent: [Fix.bootA, Fix.bootB]) {
+      $0.limitsRelays = true
       $0.mobileDataBudget = 2
       $0.socketCap = 3
       $0.mobileData = true
@@ -95,7 +97,7 @@ struct SyncShellSharedSessionTests {
   /// Whether pictures wait for a tap reaches every list by the state, also when mobile data mode stays as it is, and is
   /// no matter of the relays: the plan stays the small one.
   @Test func whetherPicturesWaitTravelsWithTheStateAlone() async throws {
-    let bed = try await Self.twoRelaysLaunched(silent: []) { $0.mobileDataBudget = 1 }
+    let bed = try await Self.twoRelaysLaunched(silent: []) { ($0.limitsRelays, $0.mobileDataBudget) = (true, 1) }
     await bed.sync.setMobileData(true, picturesWait: false)
     await bed.settle()
     var states = await bed.sync.states().makeAsyncIterator()

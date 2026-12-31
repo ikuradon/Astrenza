@@ -90,12 +90,14 @@ struct SyncShellQueryQueueTests {
     let reader = await World.read(World.spec(), in: bed)
     await bed.settle()
     #expect(await bed.sync.sessions[Fix.relayA] == .discovery)
+    reader.cancel()
+    _ = await spin(until: { await bed.sync.queryStreams.alive.isEmpty }, "the first stream did not terminate")
+    await bed.settle()
     let gate = Gate()
     await bed.sync.holdSessionChecks { await gate.pass() }
     let other = await World.read(Self.other, in: bed)
     _ = await spin(until: { await gate.holding > 0 }, "the second query's fetch was not held")
-    reader.cancel()
-    _ = await spin(until: { await bed.sync.queryStreams.alive.count == 1 }, "the first stream did not terminate")
+    await bed.host.advance(to: bed.clock.now + IdleSessions.stay)
     let key = SessionKey(relay: Fix.relayA, account: Fix.account.publicKey)
     let open = SessionStatus(
       phase: .open(since: .zero), authQuestionOpen: false,

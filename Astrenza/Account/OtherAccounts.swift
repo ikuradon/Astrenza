@@ -72,7 +72,8 @@ final class GuestAccount {
 
   private func apply(_ path: NetworkPathStatus) async {
     if path.available {
-      await sync.setMobileData(settings.mobileData(constrained: path.isConstrained, expensive: path.isExpensive))
+      await sync.networkChanged(
+        isMobileData: settings.mobileData(constrained: path.isConstrained, expensive: path.isExpensive))
     }
     await sync.setNetworkPath(path)
   }

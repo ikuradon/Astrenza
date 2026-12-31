@@ -21,7 +21,7 @@ struct ReadModeSection: View {
     } footer: {
       VStack(alignment: .leading, spacing: 8) {
         switch model.draft.mode {
-        case .outbox: Text("Reads each follow from the relays they publish to, within the relay budget.")
+        case .outbox: Text("Reads each follow from the relays they publish to.")
         case .ownRelays: ownRelays
         }
         if let problem = model.modeProblem {

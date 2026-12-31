@@ -131,6 +131,7 @@ struct SyncShellBroadcastTests {
     let post = Outbox.post()
     try await bed.sync.publish(post)
     await bed.settle()
+    await bed.advancePastIdle()
     bed.network.add(Fix.relay(Fix.own))
     try await bed.sync.broadcast(post.id, to: [Fix.own])
     #expect(Self.progress(await Outbox.item(post, in: bed)?.relays) == [Fix.own: .waiting, Fix.relayA: .taken])
@@ -210,6 +211,7 @@ struct SyncShellBroadcastTests {
     for (task, answer) in zip(asked, [PostCheck.has, .has, .lacks, .silent]) { #expect(await task.value == answer) }
     #expect(Self.progress(await bed.state.deliveries[post.id]?.relays) == [Fix.own: .taken, Fix.relayA: .taken])
     #expect(try bed.store.deliveries(account: Fix.account.publicKey) == [await bed.state.deliveries[post.id]])
+    await bed.advancePastIdle()
     #expect(await bed.sync.sessions.isEmpty, "a temporary session stayed open")
   }
 

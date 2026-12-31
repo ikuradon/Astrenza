@@ -10,8 +10,10 @@ struct RequestHarness {
   var clock = ManualClock<RequestTimer>()
   var commands: [RequestCommand] = []
 
-  init(information: RelayInformation = RelayInformation(), connected: Bool = true) {
-    machine = RequestMachine()
+  init(
+    information: RelayInformation = RelayInformation(), connected: Bool = true, config: RequestConfig = RequestConfig()
+  ) {
+    machine = RequestMachine(config: config)
     send(.information(information))
     if connected { send(.connected) }
   }
@@ -259,17 +261,6 @@ struct RequestMachineTests {
     let later = harness.send(Self.fetch("b"))
     #expect(RequestHarness.finished(later) == [RequestID("b"): RequestOutcome(ends: [.interrupted])])
     #expect(!harness.machine.hasWork)
-  }
-
-  @Test func theProbeUsesAFreeSlotOrAsksForAPing() {
-    var harness = RequestHarness(information: RelayInformation(maxSubscriptions: 1))
-    let probe = harness.send(.probe)
-    #expect(RequestHarness.reqIDs(probe) == ["rc-p1"])
-    let answered = harness.receive(.eose(subscriptionID: "rc-p1", hints: nil))
-    #expect(answered.contains(.probeAnswered))
-    #expect(RequestHarness.sent(answered) == [.close(subscriptionID: "rc-p1")])
-    harness.send(Self.stream("live"))
-    #expect(harness.send(.probe).contains(.probeUnavailable))
   }
 
   @Test func demandFollowsOutstandingWork() {

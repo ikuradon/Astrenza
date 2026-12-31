@@ -27,7 +27,9 @@ actor GatedSync: AccountSync {
   func markStored() -> Int { 0 }
   func fillGap(_ range: ClosedRange<Int64>, end: GapEnd) -> GapFillResult { GapFillResult(stops: [], gaps: []) }
   func homeAuthors() -> [PublicKey]? { nil }
-  func lookUpProfiles(_ authors: [PublicKey]) -> ProfileLookupResult { ProfileLookupResult() }
+  func lookUpProfiles(_ authors: [PublicKey], for place: IndexLookups.Place) -> ProfileLookupResult {
+    ProfileLookupResult()
+  }
   func query(_ spec: QuerySpec, readsLocal: Bool) -> AsyncStream<QueryUpdate> { AsyncStream { $0.finish() } }
   func queryCoverage(_ spec: QuerySpec, leavingOut: Set<RelayURL>) -> [ClosedRange<Int64>] { [] }
   func storedEventsCountingMarks() -> StoredEvents { StoredEvents(events: AsyncStream { _ in }, marksBefore: 0) }
@@ -47,7 +49,7 @@ actor GatedSync: AccountSync {
   }
 
   func setNetworkPath(_ status: NetworkPathStatus) {}
-  func setMobileData(_ on: Bool, picturesWait: Bool) {}
+  func setMobileData(_ on: Bool, picturesWait: Bool, settles: Bool) {}
   func states() -> AsyncStream<SyncState> { AsyncStream { $0.yield(SyncState()) } }
   func follow(lifecycle source: some ApplicationLifecycleSource) -> Task<Void, Never> { Task {} }
   func count(_ call: String) -> Int { calls.filter { $0 == call }.count }

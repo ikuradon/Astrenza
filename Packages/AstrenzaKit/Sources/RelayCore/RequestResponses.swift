@@ -21,7 +21,6 @@ extension RequestMachine {
   }
 
   private mutating func receivedEvent(_ id: String, _ event: Event, now: Instant, _ commands: inout [RequestCommand]) {
-    if id == probeID { return }
     // Events for a subscription we already closed are normal and dropped.
     guard let subscription = subscriptions[id], subscription.phase == .active else { return }
     guard subscription.filters.contains(where: { $0.admits(event) }) else {
@@ -44,12 +43,6 @@ extension RequestMachine {
   private mutating func receivedEOSE(
     _ id: String, hints: [EOSEHint]?, now: Instant, _ commands: inout [RequestCommand]
   ) {
-    if id == probeID {
-      probeID = nil
-      commands.append(.send(.close(subscriptionID: id)))
-      commands.append(.probeAnswered)
-      return
-    }
     guard let subscription = subscriptions[id], subscription.phase == .active, !subscription.eoseReceived else {
       return
     }
@@ -86,11 +79,6 @@ extension RequestMachine {
   private mutating func receivedClosed(
     _ id: String, reason: RelayReason, now: Instant, _ commands: inout [RequestCommand]
   ) {
-    if id == probeID {
-      probeID = nil
-      commands.append(.probeAnswered)
-      return
-    }
     guard let subscription = subscriptions[id], subscription.phase == .active else { return }
     let activeBefore = activeCount
     if subscription.mode == .stream { commands.append(.streamInterrupted(subscription.request, reason)) }
@@ -160,10 +148,10 @@ extension RequestMachine {
     case .authRequired where !publish.authReplayed:
       publishes[eventID]?.phase = .awaitingAuth
       commands.append(.authRequired)
-    case .rateLimited:
+    case .rateLimited where publish.limits + 1 < config.limitedPublishAttempts:
       let delay = rateDelay("EVENT", reason: reason, now: now, &commands)
       publishes[eventID]?.phase = .queued(notBefore: now + delay)
-      publishFailed(eventID, reason, &commands)
+      publishes[eventID]?.limits += 1
     default:
       commands.append(.diagnostic(.publishRejected(eventID, reason)))
       endPublish(eventID, reason, &commands)

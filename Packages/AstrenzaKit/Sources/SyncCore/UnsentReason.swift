@@ -14,11 +14,17 @@ public enum UnsentReason: Hashable, Sendable {
   case authFailed
   case notReached
   case noAnswer
+  /// It takes no more events for the moment.
+  case limited
   /// The relay's own words.
   case said(String)
 
   public init(_ words: String) {
     let reason = RelayReason(words)
+    guard reason.prefix != .rateLimited else {
+      self = .limited
+      return
+    }
     guard [.authRequired, .error].contains(reason.prefix) else {
       self = .said(words)
       return

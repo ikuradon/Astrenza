@@ -14,8 +14,8 @@ extension RelayPool {
       slots[key]?.connection?.sendPing()
       emit(.connection(key, .pingSent))
     case .schedule(let timer, let deadline):
-      timers.schedule(TimerKey(session: key, incarnation: incarnation, timer: timer), at: deadline)
-    case .cancel(let timer): timers.cancel(TimerKey(session: key, incarnation: incarnation, timer: timer))
+      timers.schedule(.session(key, incarnation: incarnation, timer), at: deadline)
+    case .cancel(let timer): timers.cancel(.session(key, incarnation: incarnation, timer))
     case .event(let id, let event): pipeline.enqueue(.event(key, id, event))
     default: report(command, key: key, incarnation: incarnation)
     }
@@ -37,13 +37,16 @@ extension RelayPool {
   private func report(_ command: SessionCommand, key: SessionKey, incarnation: Int) {
     switch command {
     case .caughtUp, .streamServed, .streamInterrupted, .finished, .rateLimited, .closedAndRetried:
+      if case .finished(let id, _) = command { isOver(.messages(id), on: key) }
       if let event = Self.requestEvent(command, key: key) { emit(event) }
     case .diagnostic(let diagnostic): emit(.diagnostic(key, diagnostic))
     case .persistLearned(let learned):
       let mapping = clockMapping(environment.monotonicClock, environment.wallClock)
       pipeline.enqueue(.persist(key.relay, PersistedLearnedLimits(learned, mapping: mapping)))
     case .health(let health): healthChanged(health, key: key)
-    case .published(let id, let accepted, let reason): emit(.published(key, id, accepted: accepted, reason: reason))
+    case .published(let id, let accepted, let reason):
+      isOver(.message(id), on: key)
+      emit(.published(key, id, accepted: accepted, reason: reason))
     default: authCommand(command, key: key, incarnation: incarnation)
     }
   }
@@ -61,6 +64,7 @@ extension RelayPool {
       feed(.closed(code: nil), to: key, incarnation: incarnation)
       return
     }
+    guard mayConnect(key, incarnation: incarnation) else { return }
     let request = WebSocketRequest(
       url: url, userAgent: configuration.userAgent, maximumMessageSize: configuration.maximumMessageSize)
     let connection = environment.transport.connect(request) { [weak self] event in
@@ -72,6 +76,7 @@ extension RelayPool {
 
   private func closeSocket(_ key: SessionKey, code: Int) {
     guard let slot = slots[key] else { return }
+    attemptEnded(key, reached: false)
     slots[key]?.generation = slot.generation + 1
     slots[key]?.connection = nil
     slot.connection?.close(code: code)
@@ -95,6 +100,7 @@ extension RelayPool {
     }
     switch event {
     case .opened:
+      attemptEnded(key, reached: true)
       emit(.connection(key, .opened))
       feed(.opened, to: key, incarnation: incarnation)
     case .message(let bytes):
@@ -106,11 +112,12 @@ extension RelayPool {
     case .pong:
       emit(.connection(key, .pong))
       feed(.pong, to: key, incarnation: incarnation)
-    case .closed(let code):
+    case .closed(let end):
+      attemptEnded(key, reached: end.isFromRelay)
       slots[key]?.generation = generation + 1
       slots[key]?.connection = nil
-      emit(.connection(key, .closedByRelay(code: code)))
-      feed(.closed(code: code), to: key, incarnation: incarnation)
+      emit(.connection(key, .closedByRelay(code: end.code)))
+      feed(closed(end, by: key.relay), to: key, incarnation: incarnation)
     }
   }
 
@@ -118,6 +125,7 @@ extension RelayPool {
 
   private func healthChanged(_ health: ConnectionHealth, key: SessionKey) {
     emit(.health(key, health))
+    if health == .healthy { ledger.provedHealthy(key.relay) }
     guard case .failing(let isFailing) = health else { return }
     let wasFailing = !(failingAccounts[key.relay]?.isEmpty ?? true)
     if isFailing {
@@ -130,11 +138,20 @@ extension RelayPool {
     runOutage(outage.handle(.relayFailing(key.relay, relayFailing), now: now))
   }
 
+  /// The outage rule asks whether the relay is open, whichever account's connection it is.
+  func noteOpen(_ relay: RelayURL) {
+    let isOpen = slots.contains { $0.key.relay == relay && $0.value.session.connection.isOpen }
+    guard isOpen != outage.open.contains(relay) else { return }
+    runOutage(outage.handle(.relayOpen(relay, isOpen), now: now))
+  }
+
   func runOutage(_ commands: [PoolOutageMachine.Command]) {
     for command in commands {
       switch command {
       case .outageBegan: emit(.outage(true))
       case .outageEnded: emit(.outage(false))
+      case .schedule(let deadline): timers.schedule(.outage, at: deadline)
+      case .cancelTimer: timers.cancel(.outage)
       case .resetBackoff(let relays):
         for key in slots.keys.sorted() where relays.contains(key.relay) { feed(.resetBackoff, to: key) }
       }

@@ -9,24 +9,6 @@ public enum ReadMode: Hashable, Sendable {
   case ownRelays
 }
 
-/// The relay budget (decision 0002, S1; plan 5.2). Every number is a setting.
-public struct OutboxBudget: Hashable, Sendable {
-  /// Outbox relays plus the account's own read relays.
-  public var relays = 20
-  /// The relay budget in mobile data mode (R7).
-  public var mobileData = 8
-  /// Relays a resume burst pages at once.
-  public var resume = 4
-  /// Relays each author is read from, where possible.
-  public var redundancy = 2
-  /// Sockets the pool may hold in all (plan 5.2): the plan's relays and any others the pool holds (discovery).
-  public var socketCap = 24
-
-  public init() {}
-
-  public func relays(mobileData: Bool) -> Int { mobileData ? self.mobileData : relays }
-}
-
 /// Why a followed author has no relay in the plan. Such authors are listed in relay diagnostics, not shown as gaps
 /// (decision 0002, "Gaps", R8/R9).
 public enum UnroutedReason: Hashable, Sendable, CustomStringConvertible {
@@ -66,6 +48,13 @@ public struct OutboxRequest: Hashable, Sendable {
   /// Relays degraded for now (repeated connection failures, owner decision 2026-12-08): neither outbox candidates nor
   /// own read relays until their cooldown ends.
   public var unavailable: Set<RelayURL>
+  /// Relays that did not open for a whole day (`GoneRelays`), and where somebody is read whose relays are all gone, as
+  /// whoever has no relay list: the bootstrap relays without the index relays. Own-relays mode has no other relays to
+  /// read, so nothing is gone there.
+  public var gone: Set<RelayURL> = []
+  public var fallback: [RelayURL] = []
+  /// Where somebody writes beside the relays that are chosen for them (`LearnedRelays`).
+  public var learned: [PublicKey: RelayURL] = [:]
   public var budget: Int
   public var redundancy: Int
   public var socketCap: Int
@@ -79,7 +68,7 @@ public struct OutboxRequest: Hashable, Sendable {
 
   public init(
     follows: [PublicKey], routes: [PublicKey: AuthorRoute], ownReadRelays: [RelayURL] = [],
-    cannotServe: Set<RelayURL> = [], budget: Int, redundancy: Int = 2, socketCap: Int = 24,
+    cannotServe: Set<RelayURL> = [], budget: Int, redundancy: Int = 2, socketCap: Int = OutboxBudget().socketCap,
     reservedSockets: Set<RelayURL> = [], mode: ReadMode = .outbox, open: Set<RelayURL> = [],
     unavailable: Set<RelayURL> = [], account: PublicKey? = nil
   ) {
@@ -99,13 +88,14 @@ public struct OutboxRequest: Hashable, Sendable {
 
   public init(
     follows: [PublicKey], routes: [PublicKey: AuthorRoute], ownReadRelays: [RelayURL] = [],
-    cannotServe: Set<RelayURL> = [], budget: OutboxBudget, mobileData: Bool = false,
+    cannotServe: Set<RelayURL> = [], budget: OutboxBudget, mobileData: Bool = false, savesData: Bool = false,
     reservedSockets: Set<RelayURL> = [], mode: ReadMode = .outbox, open: Set<RelayURL> = [],
     unavailable: Set<RelayURL> = [], account: PublicKey? = nil
   ) {
     self.init(
       follows: follows, routes: routes, ownReadRelays: ownReadRelays, cannotServe: cannotServe,
-      budget: budget.relays(mobileData: mobileData), redundancy: budget.redundancy, socketCap: budget.socketCap,
+      budget: budget.relays(mobileData: mobileData, savesData: savesData, mode: mode), redundancy: budget.redundancy,
+      socketCap: budget.socketCap,
       reservedSockets: reservedSockets, mode: mode, open: open, unavailable: unavailable, account: account)
   }
 }
@@ -113,6 +103,19 @@ public struct OutboxRequest: Hashable, Sendable {
 extension OutboxRequest {
   /// The relay may be chosen: it can serve the account and is not degraded.
   func isCandidate(_ relay: RelayURL) -> Bool { !cannotServe.contains(relay) && !unavailable.contains(relay) }
+
+  /// The request without the relays that are gone. Whoever has no other relay is read as somebody without a relay list;
+  /// their own relays stay their route (`AuthorRoute`), which gaps are judged by.
+  func withoutTheGone() -> OutboxRequest {
+    guard !gone.isEmpty, mode == .outbox else { return self }
+    var request = self
+    request.unavailable.formUnion(gone)
+    guard !fallback.isEmpty else { return request }
+    for (author, route) in routes where !route.relays.isEmpty && gone.isSuperset(of: route.relays) {
+      request.routes[author] = AuthorRoute(author: author, relays: fallback, source: .bootstrap)
+    }
+    return request
+  }
 }
 
 /// Which relays the home timeline reads and which authors each one is asked for.
@@ -122,7 +125,8 @@ public struct OutboxPlan: Hashable, Sendable {
   /// The authors each chosen relay is asked for, sorted. A relay chosen for no author (an own read relay no author
   /// routes through) has an empty list.
   public var authorsByRelay: [RelayURL: [PublicKey]] = [:]
-  /// The chosen relays each author is read from, in choice order (at most the redundancy in outbox mode).
+  /// The chosen relays each author is read from, in choice order (at most the redundancy in outbox mode, but for those
+  /// without a relay list).
   public var relaysByAuthor: [PublicKey: [RelayURL]] = [:]
   /// Followed authors without a relay in the plan, with the reason.
   public var unrouted: [PublicKey: UnroutedReason] = [:]
@@ -132,6 +136,8 @@ public struct OutboxPlan: Hashable, Sendable {
   /// in none of the counts and lists of follows. So its missing time is loaded with everyone's but makes no gap.
   public var ownAuthor: PublicKey?
   public var mode: ReadMode = .outbox
+  /// Whom it reads from one relay more, because a daily look found posts there (`LearnedRelays`).
+  public var learned: [PublicKey: RelayURL] = [:]
 
   public init() {}
 
@@ -153,16 +159,22 @@ public struct OutboxPlan: Hashable, Sendable {
 /// - Then one relay the account writes to, when none of them is chosen and two slots are left (the last one is for the
 ///   follows): alone on it, the account would lose every comparison below, and its posts from another client would never
 ///   arrive.
-/// - Then, while the budget and the socket cap allow, the relay that brings the most authors their first relay is
-///   chosen, then the one that brings the most authors any relay they still need, then one that is open now, then the
-///   lower URL.
-/// - Each author is read from its first `redundancy` chosen route relays, in choice order.
+/// - Then the relay that brings the most authors their first relay is chosen, then the one that brings the most authors
+///   any relay they still need, then one that is open now, then the lower URL: until everybody has `redundancy` of them,
+///   no relay brings anybody one more, or the budget or the socket cap is reached.
+/// - Relays that are gone are not chosen (`OutboxRequest.gone`).
+/// - Each author is read from its first `redundancy` chosen route relays, in choice order. One without any relay list
+///   is read from every chosen bootstrap relay instead: which of them it writes to is not known, and two of them can
+///   lack most of its posts. It counts in the choice like the others, so no relay is chosen for that.
+/// - Where a daily look found somebody's posts is read for them too, after everything else and within the same budget
+///   (`LearnedRelays`).
 /// - Own-relays mode reads every follow from every own read relay and from no other, whatever its route (R8/R9).
 ///
 /// Scoring uses routes only: `event_seen` is a hint, not proof that a relay holds an author's events (decision 0002,
-/// M2b-4 review), so it never feeds this step.
+/// M2b-4 review), so it never feeds this step. What was learned does not either: it comes after the choice.
 public enum OutboxPlanner {
   public static func plan(_ request: OutboxRequest) -> OutboxPlan {
+    let request = request.withoutTheGone()
     var plan = OutboxPlan()
     plan.mode = request.mode
     plan.follows = uniqueKeys(request.follows)
@@ -182,6 +194,7 @@ public enum OutboxPlanner {
         _ = chooser.choose(relay)
       }
       outbox(request, authors: authors, plan: &plan, chooser: &chooser)
+      learned(request, plan: &plan, chooser: &chooser)
     case .ownRelays:
       for relay in Set(request.ownReadRelays).sorted() where request.isCandidate(relay) {
         _ = chooser.choose(relay)
@@ -238,36 +251,33 @@ public enum OutboxPlanner {
   ) {
     let redundancy = max(1, request.redundancy)
     let usable = usableRelays(request)
-    var need: [PublicKey: Int] = [:]
-    for author in authors { need[author] = min(redundancy, usable[author]?.count ?? 0) }
-    func assigned(_ author: PublicKey) -> Int { usable[author]?.filter(chooser.contains).count ?? 0 }
-    while chooser.hasRoom {
-      var gains: [RelayURL: (first: Int, any: Int)] = [:]
-      for author in authors {
-        let have = assigned(author)
-        guard have < need[author, default: 0] else { continue }
-        for relay in usable[author] ?? [] where !chooser.contains(relay) && chooser.canChoose(relay) {
-          gains[relay, default: (0, 0)].any += 1
-          if have == 0 { gains[relay, default: (0, 0)].first += 1 }
-        }
-      }
-      let best = gains.min { lhs, rhs in
-        (lhs.value.first, lhs.value.any) != (rhs.value.first, rhs.value.any)
-          ? (lhs.value.first, lhs.value.any) > (rhs.value.first, rhs.value.any)
-          : before(lhs.key, rhs.key, open: request.open)
-      }
-      guard let best else { break }
-      _ = chooser.choose(best.key)
+    var gains = RelayGains(authors, usable: usable, redundancy: redundancy, chosen: chooser.chosen)
+    while chooser.hasRoom, let best = gains.best(open: request.open, where: chooser.canChoose) {
+      _ = chooser.choose(best)
+      gains.chose(best)
     }
     for author in authors {
       let relays = (usable[author] ?? []).filter(chooser.contains).sorted { chooser.rank($0) < chooser.rank($1) }
-      let picked = Array(relays.prefix(redundancy))
+      let isGuess = request.routes[author]?.source == .bootstrap
+      let picked = isGuess ? relays : Array(relays.prefix(redundancy))
       guard !picked.isEmpty else {
         plan.unrouted[author] = unroutedReason(author, request)
         continue
       }
       plan.relaysByAuthor[author] = picked
       for relay in picked { plan.authorsByRelay[relay, default: []].append(author) }
+    }
+  }
+
+  /// One relay more for whoever was found somewhere else: free where it is read anyway.
+  private static func learned(_ request: OutboxRequest, plan: inout OutboxPlan, chooser: inout Chooser) {
+    for (author, relay) in request.learned.sorted(by: { $0.key < $1.key }) {
+      guard let read = plan.relaysByAuthor[author], !read.contains(relay), request.isCandidate(relay),
+        chooser.contains(relay) || chooser.choose(relay)
+      else { continue }
+      plan.relaysByAuthor[author]?.append(relay)
+      plan.authorsByRelay[relay, default: []].append(author)
+      plan.learned[author] = relay
     }
   }
 
@@ -313,27 +323,6 @@ public enum OutboxPlanner {
       return .unreachable
     }
     return relays.contains(where: request.isCandidate) ? nil : .cannotServe
-  }
-
-  /// The resume order (decision 0002, S1: a smaller budget for resume bursts): first the relays a greedy cover with one
-  /// relay per author picks among the plan's relays, at most `budget` of them, then the rest of the plan in plan order.
-  /// A resume pages at most `budget` relays at once in this order, so the first wave reaches as many authors as it can.
-  public static func burstOrder(_ plan: OutboxPlan, budget: Int) -> [RelayURL] {
-    var first: [RelayURL] = []
-    var reached: Set<PublicKey> = []
-    while first.count < max(0, budget) {
-      let candidates = plan.relays.filter { !first.contains($0) }
-      let gains: [(relay: RelayURL, newAuthors: Int)] = candidates.map { relay in
-        (relay, (plan.authorsByRelay[relay] ?? []).filter { !reached.contains($0) }.count)
-      }
-      let best = gains.min { lhs, rhs in
-        lhs.newAuthors != rhs.newAuthors ? lhs.newAuthors > rhs.newAuthors : lhs.relay < rhs.relay
-      }
-      guard let best, best.newAuthors > 0 else { break }
-      first.append(best.relay)
-      reached.formUnion(plan.authorsByRelay[best.relay] ?? [])
-    }
-    return first + plan.relays.filter { !first.contains($0) }
   }
 }
 

@@ -39,8 +39,9 @@ struct EndedPostsTests {
 
   @Test func whatHasEndedDoesNotComeIn() throws {
     let (ended, open) = (event("ended", endsIn: 0), event("open", endsIn: 1))
-    let result = try insert([ended, open])
-    #expect(result.ended == [ended.id] && result.inserted == [open.id])
+    let pictures = event("ended pictures", kind: 20, endsIn: 0)
+    let result = try insert([ended, pictures, open])
+    #expect(Set(result.ended) == [ended.id, pictures.id] && result.inserted == [open.id])
     #expect(try store.event(id: ended.id) == nil && store.relays(seen: ended.id).isEmpty)
     #expect(try store.events(matching: Filter()) == [open])
   }

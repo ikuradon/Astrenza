@@ -93,6 +93,20 @@ public struct CoverageSnapshot: Hashable, Sendable {
     return lowest
   }
 
+  /// Takes one second of an author as answered on the relay.
+  mutating func takeAnswer(at second: Int64, of author: PublicKey, on relay: RelayURL) {
+    ranges[relay, default: [:]][author] = ClosedRange.merged(covered(author, on: relay) + [second...second])
+  }
+
+  /// Of the author's holes, those that begin below the newest second one of these relays answered for.
+  func answered(
+    _ holes: [ClosedRange<Int64>], of author: PublicKey, by relays: some Sequence<RelayURL>
+  ) -> [ClosedRange<Int64>] {
+    guard !holes.isEmpty else { return [] }
+    let newest = relays.compactMap { covered(author, on: $0).last?.upperBound }.max() ?? .min
+    return holes.filter { $0.lowerBound < newest }
+  }
+
   /// Reads the coverage of the relays from the store: every recorded filter shape of each relay that covers the home
   /// kinds, its completed intervals, and what a clean-up cut of them.
   public static func load(
@@ -122,6 +136,11 @@ public struct CoverageSnapshot: Hashable, Sendable {
 public struct GapReport: Hashable, Sendable {
   /// Authors with missing ranges in the window, merged and sorted.
   public var missing: [PublicKey: [ClosedRange<Int64>]] = [:]
+  /// Of `missing`, what a relay that reads the author answered above: it said by it that there is more. What lies above
+  /// everything answered for is still being asked for.
+  public var answered: [PublicKey: [ClosedRange<Int64>]] = [:]
+  /// Where a row ends and the next begins though somebody lacks both sides (`SyncMachine.cuts(in:)`), oldest first.
+  var cuts: [Int64] = []
   /// Authors listed in relay diagnostics instead of shown as gaps, with the reason.
   public var listed: [PublicKey: UnroutedReason] = [:]
   /// The missing ranges of the authors listed as unreachable, merged and sorted: not gaps while they are listed. Also
@@ -130,8 +149,16 @@ public struct GapReport: Hashable, Sendable {
 
   public init() {}
 
-  /// The gap rows of the timeline: the union of every author's missing ranges.
-  public var rows: [ClosedRange<Int64>] { ClosedRange.merged(missing.values.flatMap { $0 }) }
+  /// The gap rows of the timeline: the union of every author's missing ranges, cut at `cuts`.
+  public var rows: [ClosedRange<Int64>] {
+    var rows = ClosedRange.merged(missing.values.flatMap { $0 })
+    for cut in cuts {
+      guard let index = rows.firstIndex(where: { $0.contains(cut) && $0.lowerBound < cut }) else { continue }
+      rows.replaceSubrange(
+        index...index, with: [rows[index].lowerBound...(cut - 1), cut...rows[index].upperBound])
+    }
+    return rows
+  }
 
   /// The missing ranges of each author listed as unreachable, in a stable order (by their ranges).
   public var unreachableRanges: [[ClosedRange<Int64>]] {
@@ -150,10 +177,12 @@ public struct GapReport: Hashable, Sendable {
       unreachable: unreachable, own: nil)
   }
 
-  /// `own`: in own-relays mode, how each relay is judged beside all of them together.
+  /// `own`: in own-relays mode, how each relay is judged beside all of them together. `answers`: up to when each relay
+  /// answered for somebody (`SyncMachine.answers(over:)`; nil: `answered` stays empty).
   static func compute(
     plan: OutboxPlan, routes: [PublicKey: AuthorRoute], coverage: CoverageSnapshot, window: ClosedRange<Int64>,
-    lowerBounds: [PublicKey: Int64] = [:], unreachable: Set<PublicKey> = [], own: OwnRelayGaps?
+    lowerBounds: [PublicKey: Int64] = [:], unreachable: Set<PublicKey> = [], own: OwnRelayGaps?,
+    answers: CoverageSnapshot? = nil
   ) -> GapReport {
     var report = GapReport()
     for author in plan.follows {
@@ -167,18 +196,22 @@ public struct GapReport: Hashable, Sendable {
         if listedUnreachable { report.listed[author] = .unreachable }
         continue
       }
-      let covered = ClosedRange.merged(
-        routeRelays(of: author, plan: plan, routes: routes).flatMap { coverage.covered(author, on: $0) })
+      let routed = routeRelays(of: author, plan: plan, routes: routes)
+      let covered = ClosedRange.merged(routed.flatMap { coverage.covered(author, on: $0) })
       let uncovered = subtract(covered, from: lower...window.upperBound)
       let relays = plan.relaysByAuthor[author] ?? []
-      let each = own?.missing(of: author, on: relays, coverage: coverage, window: window)
-      let all = each.map { ClosedRange.merged(uncovered + $0) } ?? uncovered
-      let missing = own?.isAlone == true ? each ?? [] : all
+      let each = own?.missing(of: author, on: relays, coverage: coverage, window: window) ?? []
+      let all = own == nil ? uncovered : ClosedRange.merged(uncovered + each.flatMap(\.holes))
+      let missing = own?.isAlone == true ? ClosedRange.merged(each.flatMap(\.holes)) : all
       if listedUnreachable || own?.isAway(relays) == true, !all.isEmpty { report.unreachable[author] = all }
       if listedUnreachable {
         report.listed[author] = .unreachable
       } else if !missing.isEmpty {
         report.missing[author] = missing
+        guard let answers else { continue }
+        let together = own?.isAlone == true ? [] : answers.answered(uncovered, of: author, by: routed)
+        let answered = together + each.flatMap { answers.answered($0.holes, of: author, by: [$0.relay]) }
+        if !answered.isEmpty { report.answered[author] = own == nil ? answered : ClosedRange.merged(answered) }
       }
     }
     return report

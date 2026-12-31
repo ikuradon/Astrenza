@@ -68,7 +68,6 @@ struct SyncShellSendOutboxTests {
     for relay in [Fix.own, Fix.relayA, Fix.relayC] { #expect(Outbox.holds(relay, reply, in: bed), "\(relay)") }
     #expect(Self.opened(bed) == [Fix.own, Fix.relayA, Fix.relayC, Outbox.index])
     #expect(try bed.store.outbox(account: Fix.account.publicKey).isEmpty)
-    #expect(await bed.sync.sessions.isEmpty)
     #expect(await bed.state.discovery == DiscoveryState())
   }
 

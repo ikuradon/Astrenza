@@ -62,14 +62,14 @@ public struct HomeCondition: Hashable, Sendable {
   /// Whether a repost of `post` is shown. Media and links are judged by the parts the row draws, so the two never
   /// disagree. The language comes last: it takes the longest to tell.
   public func allows(_ post: Event, languages known: PostLanguages) -> Bool {
-    guard post.kind == 1 else { return false }
+    guard post.isDrawnAsPost else { return false }
     switch sort {
     case .everything, .reposts: break
     case .media: guard Self.mayHaveLink(post), NoteContent(event: post).hasMedia else { return false }
     case .links: guard Self.mayHaveLink(post), NoteContent(event: post).hasLink else { return false }
     }
     if words != nil || without != nil {
-      let text = FoldedText(post.content)
+      let text = FoldedText(post.postText)
       guard words?.areIn([text]) != false, without?.isAnyIn(text) != true else { return false }
     }
     guard !languages.isEmpty else { return true }

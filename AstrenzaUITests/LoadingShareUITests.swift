@@ -44,8 +44,8 @@ final class LoadingShareUITests: XCTestCase {
     }
   }
 
-  /// Of four links one page never comes, one could not be read, one names nothing, and one has a card. The first is as
-  /// high with the planet as those without (TL-1).
+  /// Of five links one page never comes, one could not be read, one names nothing, and two have a card, one of them from a
+  /// page in EUC-JP. The first is as high with the planet as those without (TL-1).
   @MainActor
   func testALinkWhosePageIsComingHasAPlanet() {
     let large = ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityL"]
@@ -63,6 +63,10 @@ final class LoadingShareUITests: XCTestCase {
         }
       }
       attach("link-\(name)")
+      let old = card(app, "海辺の喫茶店のマグカップ")
+      for _ in 0..<4 where !old.waitForExistence(timeout: 1) { app.swipeUp(velocity: .slow) }
+      XCTAssertTrue(old.exists)
+      attach("link-\(name)-old-encoding")
       app.terminate()
     }
   }

@@ -19,11 +19,13 @@ extension Sync {
   /// Before it returns, every `storedEvents()` subscriber gets an empty batch after the batches the resume stored
   /// (`StoreWriter.markRefreshEnded`): a timeline reads up to it to have them all. Returns that mark's number
   /// (`storedEventsCountingMarks()`). It also starts a background discovery when the last one finished more than 15
-  /// minutes ago (`discoverIfDue`), and does not wait for it.
+  /// minutes ago (`discoverIfDue`), and does not wait for it. A relay the app connected to too often lately is
+  /// connected to all the same.
   @discardableResult func refresh() async -> Int { await refresh(.home) }
 
   func refresh(_ lane: SyncLane) async -> Int {
     await retryAuth()
+    await pool.passFloor()
     await enqueue(.discoveryStep(lane == .home ? .ifDue : .personIfDue))
     await resume(lane)
     let asked = calls(lane).resumesAsked

@@ -10,6 +10,8 @@ struct HomeStatus: Equatable {
   var coverage: String?
   /// Events the relays sent since the sync started (the newest pages and the live streams).
   var newestEvents: Int
+  /// What the app last filled by itself.
+  var filled: String?
   var paused: String?
 
   init(_ state: SyncState) {
@@ -19,10 +21,21 @@ struct HomeStatus: Equatable {
         plan.mode == .outbox
         ? String(localized: "\(plan.relays.count) relays, outbox mode")
         : String(localized: "\(plan.relays.count) relays, own relays mode")
-      coverage = DiagnosticsSummary.coverage(plan)
+      coverage = DiagnosticsSummary.coverage(plan, unanswered: state.unanswered.count)
     }
     newestEvents = state.relays.values.reduce(0) { $0 + $1.events }
+    filled = state.ownFill.map { Self.describe($0) }
     paused = Self.describe(paused: state.paused, outage: state.outage)
+  }
+
+  /// "312 posts, 7:10 to 14:25"; with the dates once it is not all of today.
+  static func describe(_ fill: OwnFill, now: Date = Date()) -> String {
+    guard fill.posts > 0, let times = fill.times else { return String(localized: "Nothing was missing") }
+    let ends = [times.lowerBound, times.upperBound].map { Date(timeIntervalSince1970: TimeInterval($0)) }
+    let isToday = ends.allSatisfy { Calendar.current.isDate($0, inSameDayAs: now) }
+    let texts = ends.map { $0.formatted(date: isToday ? .omitted : .numeric, time: .shortened) }
+    guard texts[0] != texts[1] else { return String(localized: "\(fill.posts) posts, \(texts[0])") }
+    return String(localized: "\(fill.posts) posts, \(texts[0]) to \(texts[1])")
   }
 
   /// The phase, where the result in use came from, and a discovery running in the background (decision 0002, M2b-L).
@@ -100,8 +113,10 @@ struct DiagnosticsSummary: Equatable {
 
   var coverage: String?
   var relays: [RelayRow] = []
-  var unrouted: [Count] = []
+  var unrouted: [UnroutedPeople] = []
   var degraded: [Degraded] = []
+  /// The relays that want fewer connections of this device.
+  var refusing: [Degraded] = []
   var routeSources: [Count] = []
   var notes: [String] = []
   var resumeResults: [Results] = []
@@ -111,25 +126,20 @@ struct DiagnosticsSummary: Equatable {
 
   init(_ state: SyncState) {
     if let plan = state.plan {
-      coverage = Self.coverage(plan)
+      coverage = Self.coverage(plan, unanswered: state.unanswered.count)
       relays = plan.relays.map { relay in
         let diagnostics = state.relays[relay] ?? RelayDiagnostics()
         return RelayRow(
           relay: relay.string, authors: diagnostics.authors, link: Self.describe(diagnostics.link),
           events: diagnostics.events, failures: diagnostics.failures)
       }
-      unrouted = plan.unrouted.map { Count(label: Self.describe($0.key), count: $0.value.count) }
-        .sorted { ($0.count, $1.label) > ($1.count, $0.label) }
+      unrouted = UnroutedPeople.groups(plan, unanswered: state.unanswered)
       routeSources = plan.routeSources.sorted { $0.key < $1.key }.map {
         Count(label: Self.describe($0.key), count: $0.value)
       }
     }
-    degraded = state.relays.compactMap { relay, diagnostics in
-      diagnostics.degradedUntil.map {
-        Degraded(relay: relay.string, until: Date(timeIntervalSince1970: TimeInterval($0)))
-      }
-    }
-    .sorted { $0.relay < $1.relay }
+    degraded = Self.leftAlone(state, until: \.degradedUntil)
+    refusing = Self.leftAlone(state, until: \.refusedUntil)
     if let plan = state.plan {
       let relays = Set(plan.relays).union(state.leftOut.keys)
       reach = String(localized: "Read from \(relays.count - state.leftOut.count) of \(relays.count) relays")
@@ -146,9 +156,19 @@ struct DiagnosticsSummary: Equatable {
       .sorted { $0.relay < $1.relay }
   }
 
-  static func coverage(_ plan: PlanSummary) -> String {
-    let share = plan.coveredShare.formatted(.percent.precision(.fractionLength(0)))
-    return String(localized: "\(plan.covered) of \(plan.follows) follows covered (\(share))")
+  private static func leftAlone(_ state: SyncState, until end: (RelayDiagnostics) -> Int64?) -> [Degraded] {
+    state.relays.compactMap { relay, diagnostics in
+      end(diagnostics).map { Degraded(relay: relay.string, until: Date(timeIntervalSince1970: TimeInterval($0))) }
+    }
+    .sorted { $0.relay < $1.relay }
+  }
+
+  /// `unanswered`: how many the plan covers with relays that are all tried in vain. They stand among the unreachable.
+  static func coverage(_ plan: PlanSummary, unanswered: Int) -> String {
+    let covered = plan.covered - unanswered
+    let share = plan.follows == 0 ? plan.coveredShare : Double(covered) / Double(plan.follows)
+    let percent = share.formatted(.percent.precision(.fractionLength(0)))
+    return String(localized: "\(covered) of \(plan.follows) follows covered (\(percent))")
   }
 
   static func describe(_ reason: UnroutedReason) -> String {

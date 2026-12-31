@@ -62,12 +62,14 @@ actor ListedSync: AccountSync {
   func markStored() -> Int { 0 }
   func fillGap(_ range: ClosedRange<Int64>, end: GapEnd) -> GapFillResult { GapFillResult(stops: [], gaps: []) }
   func homeAuthors() async -> [PublicKey]? { [backend.author] }
-  func lookUpProfiles(_ authors: [PublicKey]) -> ProfileLookupResult { ProfileLookupResult() }
+  func lookUpProfiles(_ authors: [PublicKey], for place: IndexLookups.Place) -> ProfileLookupResult {
+    ProfileLookupResult()
+  }
   func query(_ spec: QuerySpec, readsLocal: Bool) -> AsyncStream<QueryUpdate> { AsyncStream { $0.finish() } }
   func queryCoverage(_ spec: QuerySpec, leavingOut: Set<RelayURL>) -> [ClosedRange<Int64>] { [] }
   func storedEventsCountingMarks() -> StoredEvents { StoredEvents(events: AsyncStream { _ in }, marksBefore: 0) }
   func setNetworkPath(_ status: NetworkPathStatus) {}
-  func setMobileData(_ on: Bool, picturesWait: Bool) {}
+  func setMobileData(_ on: Bool, picturesWait: Bool, settles: Bool) {}
   func states() -> AsyncStream<SyncState> {
     let (stream, continuation) = AsyncStream.makeStream(of: SyncState.self)
     continuation.yield(state)

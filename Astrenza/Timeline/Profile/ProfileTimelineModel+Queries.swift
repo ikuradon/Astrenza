@@ -145,17 +145,42 @@ extension ProfileTimelineModel {
     Task { await lookUpPins(missing) }
     let stored = (try? await feed.lists()) ?? []
     guard self.feed === feed else { return false }
-    // Not only from the store's batches: one of them may still be on its way.
-    for list in lists { list.headerAnswered(stored) }
-    settle()
     if end == .complete { session.links.profilesAnswered(of: [author]) }
+    let isNamed = stored.contains { $0.kind == 0 }
+    if isNamed { takeHeader(stored, of: author, isWhole: true) }
+    settle()
+    let isMoved = takeRelays(stored, of: author)
+    if !isNamed || writeRelays.isEmpty {
+      Task { await askIndexes(about: author, on: sync, feed, isWhole: end == .complete) }
+    }
+    return isMoved
+  }
+
+  /// The relays they are read from have no profile of them, or nobody knows where they write: the index relays are asked
+  /// at once, and until then the header waits. A relay list found there has the newest posts asked for again.
+  private func askIndexes(about author: PublicKey, on sync: any AccountSync, _ feed: ProfileFeed, isWhole: Bool) async {
+    _ = await sync.lookUpProfiles([author], for: .opened)
+    let stored = (try? await feed.lists()) ?? []
+    guard self.feed === feed else { return }
+    takeHeader(stored, of: author, isWhole: isWhole)
+    if takeRelays(stored, of: author) { await askNewestAgain() }
+  }
+
+  /// Not only from the store's batches: one of them may still be on its way. `isWhole`: the relays that were asked first
+  /// all answered, so somebody without a profile has none.
+  private func takeHeader(_ stored: [Event], of author: PublicKey, isWhole: Bool) {
+    for list in lists { list.headerAnswered(stored) }
     if stored.contains(where: { $0.kind == 0 }) {
       ResolverDisplay.shared.lookedUp(ProfileLookupResult(found: [author]))
-    } else if end == .complete {
+    } else if isWhole {
       ResolverDisplay.shared.lookedUp(ProfileLookupResult(notFound: [author]))
     }
+  }
+
+  /// Whether they write to other relays than was known.
+  private func takeRelays(_ stored: [Event], of author: PublicKey) -> Bool {
     let relays = QueryPlanner.writeRelays(of: author, lists: stored)
-    guard relays != writeRelays, self.feed === feed else { return false }
+    guard relays != writeRelays else { return false }
     writeRelays = relays
     return true
   }

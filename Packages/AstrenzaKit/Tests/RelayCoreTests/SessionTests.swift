@@ -25,7 +25,7 @@ struct SessionTests {
     #expect(session.handle(.foreground, now: .zero).isEmpty)
     let submitted = session.handle(
       .submit(RequestSpec(id: RequestID("a"), mode: .fetch, filters: [Self.filter])), now: .zero)
-    #expect(submitted == [.open])
+    #expect(submitted.contains(.open) && Self.sent(submitted).isEmpty)
     let opened = session.handle(.opened, now: .seconds(1))
     #expect(Self.sent(opened) == [.req(subscriptionID: "rc-f1", filters: [Self.filter])])
   }
@@ -151,16 +151,19 @@ struct SessionTests {
     #expect(Self.sent(refused).isEmpty)
   }
 
-  @Test func aResumeProbePingsWhenNoSlotIsFree() {
+  /// Nothing at all came since the question: the socket is asked. A relay that says anything meanwhile is only slow.
+  @Test(arguments: [nil, RelayMessage.notice("busy")])
+  func aQuestionThatRunsOutOfTimeAsksASilentSocketForASign(said: RelayMessage?) {
     var session = Self.session()
-    _ = session.handle(.information(RelayInformation(maxSubscriptions: 1)), now: .zero)
     _ = session.handle(.foreground, now: .zero)
     _ = session.handle(.opened, now: .zero)
-    _ = session.handle(.submit(RequestSpec(id: RequestID("live"), mode: .stream, filters: [Self.filter])), now: .zero)
-    let resumed = session.handle(.foreground, now: .seconds(5))
-    #expect(resumed.contains(.sendPing))
-    #expect(resumed.contains(.schedule(.connection(.probeTimeout), at: .seconds(15))))
-    #expect(session.handle(.pong, now: .seconds(6)).contains(.cancel(.connection(.probeTimeout))))
+    let asked = Instant.seconds(5)
+    _ = session.handle(.submit(RequestSpec(id: RequestID("a"), mode: .fetch, filters: [Self.filter])), now: asked)
+    if let said { _ = session.handle(.received(said), now: .seconds(9)) }
+    let late = session.handle(.timer(.request(.eoseIdle(subscriptionID: "rc-f1"))), now: .seconds(17))
+    #expect(late.contains(.finished(RequestID("a"), RequestOutcome(ends: [.timedOut]))))
+    #expect(late.contains(.sendPing) == (said == nil))
+    #expect(late.contains(.schedule(.connection(.signOfLife), at: .seconds(27))) == (said == nil))
   }
 
   @Test func answersCountTowardsHealth() {

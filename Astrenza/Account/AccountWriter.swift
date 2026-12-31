@@ -1,5 +1,6 @@
 import Compose
 import Foundation
+import HomeTimeline
 import NostrCrypto
 import NostrKit
 import Observation
@@ -328,15 +329,17 @@ extension AccountWriter {
   /// The text of a post or the name of a list, or of what a reaction, a repost or a deletion is about while it is stored.
   func text(about id: EventID) async -> String? {
     guard let event = try? await stored(id) else { return nil }
-    guard event.kind != 1 else { return event.content }
+    guard !event.isDrawnAsPost else { return event.postText }
     if let list = PeopleList(event: event) { return list.title }
     guard let named = event.tags.last(where: { $0.name == "e" })?.value.flatMap(EventID.init(hex:)) else { return nil }
-    return (try? await stored(named)).map { PeopleList(event: $0)?.shownTitle ?? $0.content }
+    return (try? await stored(named)).map { PeopleList(event: $0)?.shownTitle ?? $0.postText }
   }
 
   /// Opens the share sheet.
-  func share(_ post: EventID, by author: PublicKey) async {
-    sharing = SharedAddress(text: await address(of: post, by: author))
+  func share(_ post: HomePost) async { sharing = SharedAddress(text: await address(of: post)) }
+
+  func address(of post: HomePost) async -> String {
+    await address(of: post.id, by: post.author, kind: post.kind)
   }
 
   /// The `nostr:` address to share a post with; no key is needed for it.

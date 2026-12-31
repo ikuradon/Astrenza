@@ -1,5 +1,6 @@
 import HomeTimeline
 import NostrKit
+import SyncCore
 import Testing
 import TimelineRows
 
@@ -83,6 +84,40 @@ struct HomeGapTests {
     hold.onScreen = false
     recorder.tick(source)
     #expect(source.index(of: gapID) == 40)
+  }
+
+  /// The network went while the list stood at its top: nothing is missing between two posts, and no row comes and goes
+  /// with every break.
+  @Test func aBreakOfTheNetworkHasNoRowUntilAPostStandsAboveIt() {
+    let (source, recorder) = start(gaps: [])
+    source.showGaps([2_941...3_050], jumps: [TimeAway(3_000...3_050)])
+    recorder.tick(source)
+    #expect(source.rowIDs.count == 60)
+    source.receive([Fix.event(bob, 3_100)])
+    recorder.tick(source)
+    recorder.tick(source)
+    #expect(source.index(of: HomeGap.rowID(lowerBound: 2_941)) == 1)
+  }
+
+  /// Back after an absence the reader goes on before the relays answered: the row comes above the newest post read, not
+  /// behind them, and stays there whatever they read next.
+  @Test func theRowOfAnAbsenceComesAboveWhatWasReadMeanwhileAndStays() {
+    let (source, recorder) = start(gaps: [])
+    source.receive([Fix.event(bob, 1_500), Fix.event(bob, 2_000)])
+    source.showWaitingChanges()
+    recorder.tick(source)
+    let read = { source.readingAnchor = TimelineAnchor(rowID: source.rowIDs[$0], offset: 0) }
+    source.unread.setMarker(Fix.event(alice, 810).homeOrder)
+    read(41)
+    source.showGaps([941...2_600], jumps: [TimeAway(1_000...2_600)])
+    recorder.tick(source)
+    let row = HomeGap.rowID(lowerBound: 941)
+    #expect(source.index(of: row) == 41)
+    #expect(source.post(source.rowIDs[42])?.createdAt == 1_500)
+    read(40)
+    source.showGaps([941...2_550], jumps: [TimeAway(1_000...2_600)])
+    recorder.tick(source)
+    #expect(source.index(of: row) == 41)
   }
 
   @Test func aTapLoadsTheRangeAndShowsTheLoadingStateInPlace() {

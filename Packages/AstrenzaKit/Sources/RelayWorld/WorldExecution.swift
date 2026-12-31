@@ -51,13 +51,10 @@ import SyncCore
 
     private mutating func transport(_ command: SessionCommand, relay: RelayURL) {
       switch command {
-      case .open:
-        generation[relay, default: 0] += 1
-        log(relay, "open")
-        let unreachable = setups[relay]?.unreachable ?? false
-        enqueue(unreachable ? .closed(code: nil) : .opened, relay: relay, direction: "in")
+      case .open: connect(relay)
       case .close(let code):
         log(relay, "close \(code)")
+        attemptEnded(relay, reached: false)
         generation[relay, default: 0] += 1
         if transportOpen.remove(relay) != nil { fakes[relay]?.disconnect() }
       default:
@@ -72,10 +69,15 @@ import SyncCore
         records.diagnostics[relay, default: []].append(diagnostic)
         if case .notice = diagnostic { records.noticesReceived[relay, default: 0] += 1 }
       case .persistLearned(let learned): records.learned[relay] = learned
-      case .published(let id, let accepted, _): records.published[id, default: []].append(accepted)
+      case .published(let id, let accepted, let reason):
+        records.published[id, default: []].append(accepted)
+        deferred.append(.outbox(.answered(relay, id, accepted: accepted, reason: reason)))
       case .health(let health):
         records.health[relay, default: []].append("\(clock.now.milliseconds) \(health)")
-        if health == .healthy { checkHealthy(relay) }
+        if health == .healthy {
+          ledger.provedHealthy(relay)
+          checkHealthy(relay)
+        }
       default: recordAuth(command, relay: relay)
       }
     }
@@ -124,7 +126,7 @@ import SyncCore
       if case .req(let id, _) = message {
         let owner = sessions[relay]?.requests.owner(ofSubscription: id)
         let key = "\(relay.string) \(id)"
-        records.subscriptionOwners[key, default: []].append(owner?.request ?? RequestID("probe"))
+        if let owner { records.subscriptionOwners[key, default: []].append(owner.request) }
         if let mode = owner?.mode {
           if let known = records.subscriptionModes[key], known != mode {
             records.violations.append("subscription \(key) used for \(known) and \(mode)")
@@ -144,8 +146,15 @@ import SyncCore
       }
       if Self.isSync(id) {
         // A store write that fails is what the sync machine must see: no coverage over that event.
-        let stored = (try? store.insert([verified], from: relay)) != nil
+        let result = try? store.insert([verified], from: relay)
+        let stored = result != nil
         if !stored { syncRecords.unstored.append(event.id) }
+        if DailyLook.isRequest(id), result?.inserted.contains(event.id) == true,
+          DailyLook.postKinds.contains(event.kind)
+        {
+          syncRecords.finds.append(
+            LearnedRelays.Find(id: event.id, author: event.pubkey, createdAt: event.createdAt, relay: relay))
+        }
         deferred.append(.sync(.events(relay, id, [event], unstored: stored ? [] : [event.id])))
         return
       }
@@ -197,30 +206,38 @@ import SyncCore
       case page(PagerPiece, [Event], RequestOutcome)
       case authPending(Int)
       case sync(SyncInput)
+      case outbox(OutboxMachine.Input)
       case discovery(DiscoveryMachine.Input)
       case noteWave(Int)
       case noteFinished(RequestID, answered: Bool)
       case noteExpired(Int)
     }
 
+    /// Work that ends in the moment it is asked for asks for more, and so on through all relays: the rest of such a
+    /// chain is left to the outer loop, or the stack of a test would not hold it.
     mutating func runDeferred() {
-      while !deferred.isEmpty {
-        let next = deferred.removeFirst()
-        switch next {
-        case .page(let target, let events, let outcome):
-          let relay = pagers[target.pager].relay
-          if let limits = sessions[relay]?.requests.limits {
-            runPager(target.pager, pagers[target.pager].handle(.limits(limits)))
-          }
-          runPager(target.pager, pagers[target.pager].handle(.page(piece: target.piece, events, outcome)))
-        case .authPending(let index):
-          runPager(index, pagers[index].handle(.authPending))
-        case .sync(let input): runSync(input)
-        case .discovery(let input): runDiscovery(input)
-        case .noteWave(let lookup): advanceNotes(lookup)
-        case .noteFinished(let id, let answered): noteRequestFinished(id, answered: answered)
-        case .noteExpired(let lookup): noteLookupExpired(lookup)
+      guard deferredDepth < 4 else { return }
+      deferredDepth += 1
+      defer { deferredDepth -= 1 }
+      while !deferred.isEmpty { run(deferred.removeFirst()) }
+    }
+
+    private mutating func run(_ next: Deferred) {
+      switch next {
+      case .page(let target, let events, let outcome):
+        let relay = pagers[target.pager].relay
+        if let limits = sessions[relay]?.requests.limits {
+          runPager(target.pager, pagers[target.pager].handle(.limits(limits)))
         }
+        runPager(target.pager, pagers[target.pager].handle(.page(piece: target.piece, events, outcome)))
+      case .authPending(let index):
+        runPager(index, pagers[index].handle(.authPending))
+      case .sync(let input): runSync(input)
+      case .outbox(let input): runOutbox(input)
+      case .discovery(let input): runDiscovery(input)
+      case .noteWave(let lookup): advanceNotes(lookup)
+      case .noteFinished(let id, let answered): noteRequestFinished(id, answered: answered)
+      case .noteExpired(let lookup): noteLookupExpired(lookup)
       }
     }
 
@@ -242,17 +259,14 @@ import SyncCore
         input(.received(decoded), to: relay)
       case .opened:
         transportOpen.insert(relay)
+        attemptEnded(relay, reached: true)
         openedAt[relay] = clock.now
         answeredSinceOpen.remove(relay)
         log(relay, "opened")
         let greeting = fakes[relay]?.connect() ?? []
         input(.opened, to: relay)
         for message in greeting { enqueue(.toClient(message), relay: relay, direction: "in") }
-      case .closed(let code):
-        transportOpen.remove(relay)
-        fakes[relay]?.disconnect()
-        log(relay, "closed \(code.map(String.init) ?? "-")")
-        input(.closed(code: code), to: relay)
+      case .closed(let end): closed(end, by: relay)
       case .pong: pong(relay)
       case .input(let sessionInput): input(sessionInput, to: relay)
       }
@@ -268,13 +282,17 @@ import SyncCore
       guard transportOpen.contains(relay), let bytes = try? message.encoded(),
         let decoded = try? ClientMessage(json: bytes), var fake = fakes[relay]
       else { return }
-      let output = fake.receive(decoded)
+      let output = fake.receive(decoded, at: clock.now.milliseconds)
       fakes[relay] = fake
-      for answer in output.messages { enqueue(.toClient(answer), relay: relay, direction: "in") }
+      for answer in output.messages {
+        var delay = Interval.zero
+        if case .ok = answer { delay = setups[relay]?.publishDelay ?? .zero }
+        enqueue(.toClient(answer), relay: relay, direction: "in", after: delay)
+      }
       if let code = output.closeCode {
         transportOpen.remove(relay)
         log(relay, "relay drops \(code)")
-        enqueue(.closed(code: code), relay: relay, direction: "in")
+        enqueue(.closed(ConnectionEnd(code: code)), relay: relay, direction: "in")
       }
     }
 

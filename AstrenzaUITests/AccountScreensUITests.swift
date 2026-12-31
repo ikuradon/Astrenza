@@ -191,7 +191,7 @@ final class AccountScreensUITests: XCTestCase {
     let app = launch("account")
     XCTAssertTrue(app.descendants(matching: .any)["timeline.list"].waitForExistence(timeout: 10))
     app.openSettings("reading")
-    XCTAssertTrue(element(app, containing: "Relay budget").waitForExistence(timeout: 10))
+    XCTAssertTrue(app.switches["settings.limitsRelays"].waitForExistence(timeout: 10))
     attach(app, "settings")
     let newRelay = app.textFields["settings.newRelay"]
     scroll(app, to: newRelay)

@@ -106,6 +106,7 @@ struct SyncShellLaunchLifecycleTests {
   /// rest, one relay at a time, and still finishes; the home plan's relays all get their sessions.
   @Test func theHomePlanAndTheBackgroundDiscoveryShareTheSocketCap() async throws {
     var settings = Fix.settings
+    settings.limitsRelays = true
     settings.outboxBudget = 4
     settings.mobileDataBudget = 4
     settings.socketCap = 5

@@ -27,6 +27,8 @@ public struct QuerySpec: Hashable, Sendable {
   public var since: Int64
   /// Requests one relay's range may send: a newest page and its confirmation when 2, like a resume.
   public var pages: Int
+  /// Events a page asks for; `nil`: `QueryPlanner.pageLimit`, for a screen that waits for the first ones.
+  public var pageSize: Int?
   /// False for a lookup of replaceable events (a profile's lists): it records no shape and no coverage, and pages from
   /// the top of its window whatever the coverage says, since a replaceable lookup is not coverage (decision 0005,
   /// section 2): an older visit's claim would make the next open skip the newest version.
@@ -71,8 +73,8 @@ public struct QuerySpec: Hashable, Sendable {
     lhs.authors == rhs.authors && lhs.recipients == rhs.recipients && lhs.others == rhs.others
       && lhs.hints == rhs.hints && lhs.kinds == rhs.kinds && lhs.tagBytes == rhs.tagBytes
       && lhs.search.map { Array($0.utf8) } == rhs.search.map { Array($0.utf8) } && lhs.until == rhs.until
-      && lhs.since == rhs.since && lhs.pages == rhs.pages && lhs.recordsCoverage == rhs.recordsCoverage
-      && lhs.asksAgain == rhs.asksAgain && lhs.relays == rhs.relays
+      && lhs.since == rhs.since && lhs.pages == rhs.pages && lhs.pageSize == rhs.pageSize
+      && lhs.recordsCoverage == rhs.recordsCoverage && lhs.asksAgain == rhs.asksAgain && lhs.relays == rhs.relays
   }
 
   public func hash(into hasher: inout Hasher) {
@@ -86,6 +88,7 @@ public struct QuerySpec: Hashable, Sendable {
     hasher.combine(until)
     hasher.combine(since)
     hasher.combine(pages)
+    hasher.combine(pageSize)
     hasher.combine(recordsCoverage)
     hasher.combine(asksAgain)
     hasher.combine(relays)

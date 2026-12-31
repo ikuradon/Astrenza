@@ -26,6 +26,7 @@ enum SettingsPage: Hashable {
   case dataUse
   case advanced
   case diagnostics
+  case unrouted(UnroutedPeople)
   case about
   case licences
 
@@ -38,6 +39,7 @@ enum SettingsPage: Hashable {
     case .signing, .ownRelays, .messageRelays, .reading, .mutes, .timelines, .mediaServer, .pictureServer, .zaps:
       [.account(account), self]
     case .diagnostics: [.advanced, self]
+    case .unrouted: [.advanced, .diagnostics, self]
     case .licences: [.about, self]
     case .unsent, .account, .display, .links, .gestures, .tabs, .appIcon, .writing, .storage, .dataUse, .advanced,
       .about:
@@ -89,10 +91,18 @@ struct SettingsPageView: View {
     case .storage: StorageView(app: app, model: app.storage)
     case .dataUse: DataUseView(model: app.dataUse)
     case .advanced: AdvancedSettingsView(preferences: app.preferences)
-    case .diagnostics: DiagnosticsView(session: model.session, timeline: tabs.home)
+    case .diagnostics:
+      DiagnosticsView(session: model.session, timeline: tabs.home) { tabs.settingsPath.append(.unrouted($0)) }
+    case .unrouted(let group): UnroutedPeopleView(group: group, people: tabs.messages.people, open: openProfile)
     case .about: AboutView()
     case .licences: LicencesView()
     }
+  }
+
+  /// On the tab under the settings, which close for it.
+  private func openProfile(_ person: PublicKey) {
+    tabs.isShowingSettings = false
+    tabs.open(person, on: tabs.selection)
   }
 
   /// These stand elsewhere too and bring their own.

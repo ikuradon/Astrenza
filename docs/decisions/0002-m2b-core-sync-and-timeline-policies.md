@@ -35,14 +35,55 @@ Deterministic-tier harness rules (part of R1): seeded multi-component scenarios 
 Adopted from rx-nostr's model (ideas only) and the survey:
 
 - Connections: **keep** for the account's own relays, **lazy** (closed after an idle grace) for outbox and discovery relays; everything closes on background and reconnects on foreground. Close code 4000: no reconnect.
-- Reconnect: capped exponential backoff with jitter (1 s to 30 s, ±20 %), seeded in tests; immediate retry on a network path change. The backoff resets only after a connection proved healthy (open 30-60 s and answered EVENT, EOSE or OK), not on open. If most relays fail at once, the cause is our network: backoffs reset when the path returns. Relay health suppression after sustained failure (5 min growing to 1 h), with reconnects continuing under suppression.
-- Drop detection: WebSocket ping (120 s interval) with a timeout, and after resume a dead-socket probe (a REQ that matches nothing, closed when no answer arrives in 10 s).
+- Reconnect: capped exponential backoff with jitter (1 s to 30 s, ±20 %), seeded in tests; immediate retry on a network path change. The backoff resets only after a connection proved healthy (open 30-60 s and answered EVENT, EOSE or OK), not on open. If most relays fail at once, the cause is our network: backoffs reset when the path returns. The screen says so ("Most relays are failing") while more than half of at least two relays are failing **and not open**, once that has held for 5 s, and takes it back at once. A relay counts as failing until its connection has proved healthy, so without "not open" the line would stay long after the posts came; with it at the end alone, the line would flicker. Who starts over when the path returns goes by the failures alone, from the moment most fail until none does. In the background nothing counts: the app closed those connections itself. Relay health suppression after sustained failure (5 min growing to 1 h), with reconnects continuing under suppression.
+- **Connecting anew has a floor** (`ConnectionLedger`). A common relay program counts the connections of an address,
+  gives one back every few minutes and answers HTTP 429 to the rest, so five short tunnels in a minute can cost a
+  commuter the relay for hours. The app keeps one ledger beside the data meter, which every pool asks before it opens a
+  socket: a relay has five connections saved up and gets one more a minute. One for the whole app, since each account has
+  a pool of its own and a changed setting makes a new one, and with a clock of its own, since two pools' instants say
+  nothing to each other. Rather than a longer backoff, which starts anew with every session and is skipped whenever the
+  path returns.
+  - Only an attempt that reached the relay uses one up: it opened, or an HTTP status or a close code came back. If the
+    others counted, a tunnel would bar every relay for the rest of the minute. Attempts that still run count until it is
+    known. One the app ended itself reached nobody.
+  - Whoever is not let through hears until when (`ConnectionHold`), and the session waits so long, as in a backoff:
+    nothing failed, live streams and events stay with it, and a one-shot request ends as interrupted at once, so that
+    whoever asked goes to another relay instead of waiting. Backoff, path, front, `resetBackoff`, quotes, posts and
+    profiles all ask the ledger. A pull passes once for each relay, at most once a minute, and what went past
+    makes no later wait longer than a minute.
+  - The connections to a signer and a wallet, and one on which messages (kind 1059) are asked for or sent, are counted
+    and never held back: somebody waits for them.
+  - **A relay that wants fewer connections says so**: HTTP 429, or close code 1008 or 1013. It is left alone for 30 s,
+    doubling up to 15 min, or for as long as `Retry-After` says (seconds or a date), within the same 15 min. The next
+    connection that proves healthy ends that. Nothing skips the wait. A relay that says "at once" gets at least 1 s,
+    doubling up to 30 s: again and again at once is what it refused. HTTP 503 has the ordinary backoff, which nothing
+    skips either. A drop without a code, 1006 among them, is the network's and never counts, however often it comes.
+  - **The plan does without such a relay at once** (`SyncMachine.refusing`), beside the degraded ones, which leave it only
+    after four failures; its people are read from another relay of theirs until its wait is over. The path, the front and
+    a pull lift the degraded ones and not these. It stays planned when nobody else is left, as in own-relays mode with one
+    relay. The refusal is no failure, so it neither degrades a relay nor looks like an outage. The outbox keeps what waits
+    for a relay nobody may connect to, without an attempt.
+  - The ledger lives in memory: a new launch starts with five.
+- **An attempt has a limit**: 10 s, then 20, 40 and 60 s for the next ones in a row that took too long, and 10 s again
+  once a connection opened. The system's own limit is 60 s, for which a relay that hangs would keep whoever waits for it.
+  Not 10 s for ever: the name, the connection, TLS and the upgrade are four ways there and back, and on a slow network
+  of 2.5 s each the app would never get through.
+- **A change of path** (another interface, or a path that is back) ends the attempts that run and starts them anew, for
+  they would find out only at their limit that their path is gone. That is no failure of the relay. A path that is back
+  is taken at once; what else it says within 3 s is taken as one change at their end (`PathNews`), since a phone between
+  two networks says up to ten things in a second.
+- Drop detection: a WebSocket ping every 120 s, whose answer has 15 s. **A socket that may be dead is asked at once**, with
+  10 s for a sign of life: at every path update, also when nothing the path says is different, as from one Wi-Fi to
+  another; when the app comes back to a socket that was not closed; and when a question or an event ran into its time
+  limit while nothing at all came over the socket. Anything that comes is a sign. A relay that sends anything is slow
+  and not gone, and closing its socket would only add to the connections it counts. A ping and not a REQ that matches
+  nothing, as before: that is a question to the relay's database, which is what is slow.
 - Requests: live (`stream`) and one-shot (`fetch`, ended by EOSE) never share a REQ. A REQ queue respects NIP-11 `max_subscriptions` (default 10 when absent) and releases a slot only after CLOSE. Batching windows have an at-least delay and an uncancellable at-most bound; lookups (kind 0, kind 10002, quoted ids) are merged into `authors`/`ids` unions and deduplicated in flight. Filters are chunked by `max_message_length` and a relay's `max_filters` when advertised, clamped to `max_limit`; authors are sorted so a filter has a stable identity; home filters are split into kind classes so one busy kind cannot starve the others.
 - Limits are also learned from refusals: a concurrency ladder on "too many subscriptions", a rate ladder on `rate-limited` (honouring its delay up to an hour: the number is untrusted, and one near the largest integer must not wrap into the past), a per-filter memory that stops replaying a filter a relay keeps closing, and relay classes ("search-only", "write-only") that leave read plans. Learned limits persist per relay.
 - EOSE idle timeout counts only relay progress (10-15 s on mobile) and pauses while our own handler runs. A timed-out page is partial and never marks a range complete.
 - Messages from one connection are processed in wire order, so EOSE never overtakes the EVENTs before it (tested with the fake relay).
 - `NOTICE` is handled explicitly: surfaced in relay diagnostics, and a NOTICE that names a request we sent ends that request as refused instead of waiting for a timeout.
-- `CLOSED` reasons: `auth-required` goes to the AUTH state machine; `rate-limited` backs off that message type; other reasons go to diagnostics without blind retry.
+- `CLOSED` reasons: `auth-required` goes to the AUTH state machine; `rate-limited` backs off that message type; other reasons go to diagnostics without blind retry. A `rate-limited` OK ends the event with that reason: whoever sent it waits ("Outbox").
 - Filters always name their kinds. NEG-* and COUNT filters never match DM kinds (4, 1059): relays reject them (yabu.me since 2026-12-08, also for filters without `kinds`).
 - `URLSessionWebSocketTask` maximum message size is raised; the HTTP upgrade identifies the app in `User-Agent`. The
   socket's delegate refuses every redirect of the upgrade (see "Relay WebSockets" below).
@@ -93,11 +134,11 @@ Read-only npub accounts (M2b) have no signer, so AUTH cannot complete: the state
   refuses for good keeps its second out of that relay's claims until then.
 - **Partial ranges record per planner piece.** A range is paged as the planner's pieces (kind classes, `max_filters`, `max_message_length`), each with its own REQ and cursor. A range that stops part way and keeps what it fetched (the page budget, the time limit, a saturated second, or a gap fill whose relay went away or silent or whose app paused) records, for each author, the top that every piece naming the author fetched: down to the newest of those pieces' oldest events and above any saturated second (a finished piece fetched all of it). The authors are recorded in groups by that bound, each under the paged filter's shape with its authors narrowed to them (every other condition, a query's tags included, stays: a shape of the authors and kinds alone would claim events no page asked for), and that shape is stored with the interval so a launch loads it. An author with a piece that has not shown its oldest event claims nothing (a piece that has not answered a page with EOSE, or whose only answer was an empty EOSE page not yet confirmed), since nothing is known about its part of the range; the other pieces' authors keep theirs, so one lost answer does not erase a whole relay. Every other rule stays: coverage only after EOSE and a stored batch, never over an event the store did not write; a refusal, an `auth` hint, a replan, a relay that cannot serve, and a resume that went silent, was cut off or paused record nothing for any piece; fewer events than `limit` complete nothing.
 - **Paging per relay.** Each relay pages on its own and reports "done" or "stalled" (auth, unreachable, silent). The safe `until` across relays is the newest of each relay's own oldest event, so a relay that returned fewer than `limit` is never skipped by another relay's older event; in the newer direction no cursor moves past a relay that filled `limit`.
-- **Gaps.** An author is covered for a range if any relay routed for that author completed it: a `finish` hint or two empty pages, also at a range's oldest second, where no older second can confirm an empty answer: it is asked twice over that second, whether events came before or not, and never claimed on one empty answer. A gap row is shown for a range where a followed author is not covered, unless every route for that author cannot serve this account (AUTH without a signer, paid, outside the relay budget, or dead for a long period). An author whose relays are all temporarily down (offline, suppressed after failures, transient errors: the planner leaves it unrouted as unreachable) is no gap either: it is listed (`SyncMachine.listedUnreachable`) until one of its relays connects again, not when a cooldown ends, so rows do not leave and come back with every retry; a hole in its coverage is kept apart (`GapReport.unreachable`), never stretches a row and makes none for the backfill. Once a relay of the author connects, its resume pages from the author's coverage and what is still missing is a gap row again (a late insert, R11). A shown row that leaves because its range is missing only for listed authors shows "Posts from N people can't be loaded right now", disabled, at the same height while it waits to leave (R11), never that its range loaded. Authors whose routes cannot serve the account are listed in relay diagnostics instead, and become gaps again when a route becomes usable. Known limit: relay diagnostics show the plan's unreachable authors, not an author the plan routed again to a relay that has not connected yet, which stays listed.
+- **Gaps.** An author is covered for a range if any relay routed for that author completed it: a `finish` hint or two empty pages, also at a range's oldest second, where no older second can confirm an empty answer: it is asked twice over that second, whether events came before or not, and never claimed on one empty answer. A gap row is shown for a range where a followed author is not covered, unless every route for that author cannot serve this account (AUTH without a signer, paid, outside the relay budget, or dead for a long period). An author whose relays are all temporarily down (offline, suppressed after failures, transient errors: the planner leaves it unrouted as unreachable) is no gap either: it is listed (`SyncMachine.listedUnreachable`) until one of its relays connects again, not when a cooldown ends, so rows do not leave and come back with every retry; a hole in its coverage is kept apart (`GapReport.unreachable`), never stretches a row and makes none for the backfill. Once a relay of the author connects, its resume pages from the author's coverage and what is still missing is a gap row again (a late insert, R11). A shown row that leaves because its range is missing only for listed authors shows "Posts from N people can't be loaded right now", disabled, at the same height while it waits to leave (R11), never that its range loaded. Authors whose routes cannot serve the account are listed in relay diagnostics instead, and become gaps again when a route becomes usable. What is shown is less than what is missing ("Gap rows"). Relay diagnostics name with the plan's unreachable authors those it reads from relays that are all tried in vain (`SyncMachine.unanswered`), an author it routed again to a relay that has not connected yet among them.
 - **Gaps after a long absence; gap rows survive a relaunch (owner decision 2026-12-13).** The home window starts `initialWindow` (6 h) before each start, but an author's gaps count from its oldest coverage the store held at the start (or a newer discovery result added) on the author's route relays when that is below the window's start, else from the window's start, and back to at most 60 days before the start (`gapReach`: an absence of a few weeks is marked down to where the reader left). Every hole above that floor in the union of the route relays' coverage, paged or live, is a gap row, placed as UX-3 places it (one fixed-height row at the hole's oldest end). Each relay's resume pages from its own stored coverage of the author (else the window's start), newest pages only, and a gap row loads only its own range, so without this the older part of an absence would be a hole no row marks. The rows are computed on every launch from the stored coverage alone, with no stored gap-row state (decision 0005): below the window the floor never resets to the launch time or the window's start, so a row the user did not load is there again after any number of relaunches (or settings changes that restart the sync), until it is loaded or falls out of the reach. Below the window nothing under the oldest coverage is a gap: the app never covered that time, so a row there would mark history, not a hole (a fresh install has no stored coverage and no such row). Inside the window the window's start counts, as for an author without stored coverage on its route relays: the part of the window below a first resume cut short at its page budget keeps its row, in that run and after relaunches, while the window still reaches it. The coverage this run records does not move the floor during the run; that includes a relay a newer discovery result drops and adds again, whose coverage loaded the second time holds this run's pages (only a relay the run has not loaded before adds its stored coverage; a relay a query read counts as loaded, with the coverage the query was given, which the store held before the query claimed anything, also when the query ran before the start). A relaunch reads it with the rest of the store. A gap row known at launch is part of the list before its first frame, and the restore lands exactly (a gap row is never the saved position); one that appears later follows R11 ("Gap load"). The slices the end of the timeline asked in this run ("End slices") are part of the report too: each contiguous range of them is reported as a window of its own, with no author floor, so a relay's missing part of a slice is a gap row and holes of the same authors in adjacent slices are one row, while the time between the window and the slices, which no slice asked, is none. They are a set of ranges, never a floor, and a relaunch forgets them.
   - Known limit: the row below an author's oldest stored coverage, the part of a first resume cut short that the window no longer reaches after a later launch, does not survive: keeping it would need stored gap-row state (or a stored window start), which decision 0005 rules out. Its posts are neither stored nor marked, and no resume pages below that coverage.
   - Known limit: only the author's current route relays frame its holes. When its relay list moves from a relay whose old coverage framed a hole below the window to relays that hold only newer coverage, the hole's row goes away with the old relay, as the oldest coverage on the new relays is newer.
-  - Known limit: the gap rows are the union of every author's missing ranges (UX-3), so one author whose stored coverage ends days ago (an author back in the budget after mobile data mode, or a relay that answers but holds less) stretches a single row up to the 60-day reach. An author whose relays are all down no longer does: it is listed until one connects ("Gaps"). The row sits at that old end, not where the list jumps, and a tap pages only the pieces still missing, newest first, down to that end, on every relay with an author still missing there, within the gap fill's page budget and time limit per relay (also in mobile data mode), so each tap goes deeper ("Gap load"). The floor at the oldest coverage leaves this row as it is: it starts where the author's newest coverage ends. It adds the rows of older holes inside the reach, which the union merges the same way, and the stretched row also outlasts a relaunch.
+  - Known limit: the gap rows are the union of every author's missing ranges (UX-3), cut only where an absence begins ("Gap rows"), so one author whose stored coverage ends days ago (an author back in the budget after mobile data mode, or a relay that answers but holds less) stretches a single row up to the 60-day reach. An author whose relays are all down no longer does: it is listed until one connects ("Gaps"). The row sits at that old end, and what is missing since an absence has a row of its own where the list jumps. A tap pages only the pieces still missing, newest first, down to that end, on every relay with an author still missing there, within the gap fill's page budget and time limit per relay (also in mobile data mode), so each tap goes deeper ("Gap load"). The floor at the oldest coverage leaves this row as it is: it starts where the author's newest coverage ends. It adds the rows of older holes inside the reach, which the union merges the same way, and the stretched row also outlasts a relaunch.
 - **Live REQ after reconnect** uses `since` = the upper end of the range synced for that relay minus an overlap (60 s), not the newest stored `created_at`; `created_at` more than a small skew in the future is clamped.
 - **Live coverage (owner decision 2026-12-13).** A relay's live stream records what it covered as a completed
   interval under its own shape (its authors and the home kinds), through the same `recordCompleted` path as pages, so
@@ -162,6 +203,10 @@ Read-only npub accounts (M2b) have no signer, so AUTH cannot complete: the state
     stream's `since`. The gaps count only confirmed coverage, so a piece whose write failed stays a gap row, which a
     tap loads.
 - **Resume (S2):** S2 was decided for a long absence; M2b applies it to every resume, with no threshold (assumption). Each route fetches its newest page (bounded by `max_limit` and a time budget), and the two confirming requests of the completeness rule belong to that first page: if they show that the range down to the previous coverage is complete, there is no gap; if they bring more events, paging stops and a gap row covers the rest, loaded on demand. The reading position is untouched.
+- **Places of a return.** Four relays resume at once (`budget.resume`), the connected ones first. One that is not open
+  within 3 s gives its place to the next, ends as not reached and resumes when it opens: four that hang held up all the
+  others for 30 s. A connected relay waits only for connected ones, so on a slow network those that opened late do not
+  wait for others that still connect; for a moment more than four may then load.
 - **Store.** Shared events with raw JSON; `event_seen` (event, relay); per-account filter shapes, coverage, read markers and the anchor. Muted events are kept in the store and the verdict is applied by the materializer, so unmute needs no refetch. Deletion requests (kind 5) are kept forever, even when retention evicts their targets. Retention that evicts events shrinks coverage to match. The first frame comes from the store; local and network completion are separate signals.
 - **Home kinds (M2b-6b).** The home sync fetches kinds 1, 5 and 6, and kind 5 is in the notes kind class (`[1, 5, 6, 16]`), so the home timeline sees the deletions of its authors and removes their posts under R11. Deletions are low volume and arrive with the notes they delete, so paging and the resume rules stay as they are. The coverage shape changed with the kinds, so each relay refetches its window once after the update. There is no released build, so nothing is lost.
 - **Sync shell (M2b-5b).** One `Sync` actor per account runs the discovery machine and the sync machine over its own
@@ -194,8 +239,8 @@ Read-only npub accounts (M2b) have no signer, so AUTH cannot complete: the state
 - **Settings (M2b-5b).** Sync settings are per account, in the account's store: JSON in a new `account_settings` table
   (store migration v2: a new table only, no existing table changes), outside the event tables. They need no migration
   of their own when a field is added (a missing field takes its default).
-  Defaults: outbox budget 20, mobile data budget 8 (both confirmed by the S1 measurement), redundancy 2, resume
-  budget 4, socket cap 24, 4 resume groups, resume time limit 30 s, gap fill time limit 120 s and end slice time limit 15 s, mobile data mode automatic (R7),
+  Defaults: no limit of the relays (one starts at 20, and at 8 for mobile data), redundancy 2, resume
+  budget 4, socket cap 72 (not a setting any more), 4 resume groups, resume time limit 30 s, gap fill time limit 120 s and end slice time limit 15 s, mobile data mode automatic (R7),
   outbox mode, and the eight bootstrap relays of R10 (directory.yabu.me, the second index relay, included). Saving
   refuses budgets out of order, an empty or oversized bootstrap list, unusable or duplicate relays (a port outside
   1-65535 or not a number is unusable, as in every route), a list of only index relays, and a list whose relays other than the index
@@ -280,12 +325,23 @@ Read-only npub accounts (M2b) have no signer, so AUTH cannot complete: the state
   checks the name only (and refuses redirects): no relay on a local address is allowed on purpose (routes, the settings and the bootstrap
   relays all pass `usableRelay`), so a relay whose name resolves to a local address loses only its document, and
   checking the socket's addresses too would need the transport of our own named above.
+- **A document is asked for once a day (`RelayPages`).** It is a connection too, and each pool asked for it at every
+  session, and at every return as long as it could not be read. One keeper for the whole app now stands between the
+  pools and the loader: it answers for 24 hours from what the relay said, over launches, in a file in the caches
+  (`Relays/Pages.json`), which drops what is older. Two accounts that start together ask once. A document that cannot be
+  read waits a day as well: the defaults and the limits learned from refusals serve until then. Three failures do not
+  count, since perhaps the relay heard nothing: no connection at all; a name that resolves to a local address, which is
+  how the sign-in page of a train's Wi-Fi looks; and no answer in time. The loader's 10 s run while the name and the
+  connection are looked for too, and the network of a tunnel is there and carries nothing: a day without the documents
+  asked for there would be a day without a relay that searches. A relay that hangs is asked again at every return for
+  that. A relay the ledger holds back ("Connecting anew has a floor") is not asked for its document either. The numbers
+  saturate as before, and of the NIPs a document names the 200 lowest are kept.
 - **App (M2b-5c).** The app keeps one GRDB store per account in Application Support and the confirmed account in the
   user defaults; the next launch opens it without the entry screen and starts the home sync from the stored discovery
   result, with discovery running again in the background ("Launch from the stored discovery snapshot (M2b-L)"). The account's `Sync` follows the lifecycle (`Sync.follow(lifecycle:)`: subscribe, then the
   snapshot) and the network path. Mobile data mode is a setting (automatic, on, off; automatic is the default): in
-  automatic, a constrained or expensive path turns it on, and the sync switches budgets while it runs (the plan is
-  made again with the other budget; the pool's session limits change with it). Saving other settings restarts the
+  automatic, a constrained or expensive path turns it on, and where a limit counts the sync switches budgets while it
+  runs (the plan is made again with the other budget; the pool's session limits change with it). Saving other settings restarts the
   sync with them. The entry screen takes an npub, an nprofile or a NIP-05 address in one field with a paste button (no
   QR code), runs discovery on the account's own store, and shows the name, the avatar (HTTPS from a public host only)
   and the follow count before "Start read-only with this account". Its error messages never repeat the entry, and
@@ -382,12 +438,19 @@ with its pager, page caps, slot rules, AUTH stall and retention gate, and every 
   (`SyncMachine.queryRelays`), in the input that starts it, so the plan cannot change in between. A relay whose
   coverage cannot be read starts with none, which only fetches more, and is noted.
 - **Sessions.** A query uses the relay's session, else opens one with the discovery role (the socket cap, not the
-  relay budget) when the cap has room, else takes the socket of a session by-id lookups alone use ("Resolvers"); it
-  takes no other socket, and a request without a session ends as refused. The home sync comes first (decision 0005, "Priority"): a query's session is no reserved socket at the home
+  relay budget) when the cap has room, else takes the socket of an idle session (below), else that of a session by-id
+  lookups alone use ("Resolvers"); it takes no other socket, and a request without a session ends as refused. The home sync comes first (decision 0005, "Priority"): a query's session is no reserved socket at the home
   sync's start, and when the cap refuses a home session, a session queries alone use gives its socket after
-  discovery's do; the query's requests there end as refused at once. A query's session closes after the input in which
+  discovery's do; the query's requests there end as refused at once. A query's session is idle after the input in which
   no query range pages or waits for retention on it, unless the home plan reads the relay or discovery runs. Discovery
   does not close a session a query uses, and a re-role waits for the queries on its relay, as for a discovery fetch.
+- **Idle sessions (`Sync+IdleSessions.swift`).** A session opened for a query, a by-id lookup, the outbox, an index
+  relay's question or a timeline in Home's place stays for 30 s after its last use, on every network. It closed at once
+  before, and the next quote of the same screen connected again, which is what relays count ("Connecting anew has a
+  floor"). An idle session holds nothing back: whoever finds the cap reached takes the one not used for longest first,
+  be it Home, discovery, a query, a lookup or a post, so four idle ones never leave "session limit" to the next. A post
+  that waits for a socket is told when a session becomes idle. It closes at once in the background, when there are more
+  sessions than the cap allows, and when its connection is not open: the pool would connect again for nobody.
   A profile's queries are queries like any other ("Profiles"). A plan (the start or a replan) keeps
   the role of a session open on its relay, so after its commands the sessions whose role is not their plan role (one a
   query opened before it) are re-roled: the account's own read relay kept open, an outbox relay in the relay budget.
@@ -403,11 +466,73 @@ with its pager, page caps, slot rules, AUTH stall and retention gate, and every 
 | # | Decision |
 | --- | --- |
 | R10 | **Default bootstrap relays:** yabu.me, relay-jp.nostr.wirednet.jp, r.kojira.io, relay.damus.io, nos.lol, relay.primal.net, purplepag.es, directory.yabu.me (at least one non-Japanese relay stays in the defaults). They are used for discovery only: kind 10002, 3 and 0 of a newly entered npub, followees' kind 10002 through the index relays, a fallback for authors without kind 10002, and links without relay hints. They are not used for normal outbox reads or for writes. The user can edit the list in settings. **Index relays** (owner decision 2026-12-08, after S1): purplepag.es and directory.yabu.me are asked for kind 10002, 3 and 0 in discovery and are never a read route: they hold relay lists, not notes, so they are left out of every route step (an author's kind 10002 or kind 3 map or NIP-05 relays naming them included), of the account's own read relays, and of the bootstrap fallback route (a fallback route is a read route, and the owner's rule is "never as a read route"); any spelling counts, compared by host whatever the scheme, port or path. For the followees, discovery asks purplepag.es first, then directory.yabu.me for the authors it had nothing for, then the other bootstrap relays for those still missing. In the S1 data, measured with purplepag.es not used, directory.yabu.me raised the share of authors with a kind 10002 from 36.0% to 51.2% and cut the authors left on the bootstrap route from 45.5% to 21.3%; its gain on top of purplepag.es was not measured. |
-| S1 | **Outbox relay budget is a setting:** default 20 relays, 8 in mobile data mode, each followed author read from 2 relays where possible (greedy set cover under the budget), a smaller budget for resume bursts. Relay diagnostics shows the share of follows covered. Coverage was measured locally in M2b-5 on real follow lists chosen with the owner (aggregates only; no data is committed), and the owner fixed the defaults and the planner on 2026-12-08: **20 and 8 stay**, and the account's own read relays take at most half the budget (variant A, below). Measured with variant A (1,085 users, weighted over two hops): at 20 relays a mean 0.999 of follows covered, no user below 95%, a mean 0.974 read from 2 relays where possible; at 8 relays 0.986, 2.6% of users below 95%, 0.904. With own relays first and no cap, 21.5% of users fell below 95% at 8 relays. |
-| R7 | **Mobile data mode:** automatic when iOS reports the network path as constrained (Low Data Mode) or expensive, plus a manual setting (auto / on / off). It lowers the relay budget, shows pictures (avatars, custom emoji, media, link previews) only from the cache and reads no link page (tap to load the rest; "Resolvers"), fetches fewer kinds and smaller pages, and does not refetch cached profiles. Placeholders keep their exact reserved size, so switching modes or tapping to load never changes a row's height, except a link card whose page a tap lets the app read, which sizes to that page, a read card whose picture a tap loads when its page stated no size, which takes the picture's aspect, and a single picture without `imeta dim` whose picture the cache holds or a tap loads, which takes its aspect: all declared changes ("Content-sized rows"). The settings screen shows the cost of each option. |
+| S1 | **Each followed author is read from 2 relays where possible** (greedy set cover), a smaller budget for resume bursts. The first form had a budget for everybody, 20 relays and 8 in mobile data mode; since the owner's wish of 2026-12-30 it is a limit the user may set ("As many relays as it takes", below), and the two numbers are what the limit starts with. Somebody without any relay list, who has only the bootstrap route, is read from every bootstrap relay that is in the plan anyway: nobody knows which of them they write to, and of the most active such person in a measured list the first two lacked more than half of the posts. They count in the choice like the others (two at most), so no relay is chosen for it and no connection opens; it cost 4 to 10 % more events. Relay diagnostics shows the share of follows covered. Coverage was measured locally in M2b-5 on real follow lists chosen with the owner (aggregates only; no data is committed), and the owner fixed the defaults and the planner on 2026-12-08: **20 and 8 stay**, and the account's own read relays take at most half the budget (variant A, below). Measured with variant A (1,085 users, weighted over two hops): at 20 relays a mean 0.999 of follows covered, no user below 95%, a mean 0.974 read from 2 relays where possible; at 8 relays 0.986, 2.6% of users below 95%, 0.904. With own relays first and no cap, 21.5% of users fell below 95% at 8 relays. |
+| R7 | **Mobile data mode:** automatic when iOS reports the network path as constrained (Low Data Mode) or expensive, plus a manual setting (auto / on / off). It lowers the number of relays only where a limit counts ("As many relays as it takes", below; once the phone has been on the new network for 60 s, so that a station's Wi-Fi does not turn 8 relays into 20 and back; at a start, in the background and by the setting at once: `NetworkBudget`), shows pictures (avatars, custom emoji, media, link previews) only from the cache and reads no link page (tap to load the rest; "Resolvers"), fetches fewer kinds and smaller pages, and does not refetch cached profiles. Placeholders keep their exact reserved size, so switching modes or tapping to load never changes a row's height, except a link card whose page a tap lets the app read, which sizes to that page, a read card whose picture a tap loads when its page stated no size, which takes the picture's aspect, and a single picture without `imeta dim` whose picture the cache holds or a tap loads, which takes its aspect: all declared changes ("Content-sized rows"). The settings screen shows the cost of each option. |
 | R8, R9 | **Own-relays mode** beside the outbox model: read everything only from the account's own kind 10002 read relays (marked `read` or unmarked). This is also what the owner calls "10003 mode". The settings screen says that authors who never publish to those relays are not shown. Authors outside the relay budget are listed in relay diagnostics, not as gaps; in own-relays mode every own relay is asked for everybody, and the diagnostics list the follows of whom it found nothing lately. How the mode is held: "My relays only" below. |
 | R4, R5 | **NIP-77 (Negentropy) in M2c**, after REQ sync works: our own multi-round implementation (fingerprint mode included, not just one round of id lists), checked against fixtures from the reference implementation. Support is probed per relay (NIP-11 is wrong in both directions) and cached; the REQ path always stays. `NEG-ERR` (`blocked`) and `CLOSED` are treated as signals to retry or narrow the window, not as permanent; ids are deduplicated across rounds and fetched in small chunks (about 50 per `REQ {ids}`, never above the relay's limit); large `NEG-MSG` frames respect the relay's message size limit; a relay's sync cap learned from a refusal is persisted. The live REQ starts at the reconciliation start time. |
 | R14 | The modes are in v1. M2c may run in parallel with M3 and finishes before M8. |
+
+### As many relays as it takes
+
+20 relays, and 8 on mobile data, was the owner's decision of 2026-12-08, made on follow lists chosen then. In daily use
+some people were missing, on mobile data above all, and on 2026-12-30 the owner asked for another way of counting. This
+replaces it, on mobile data too: a connection costs a few kilobytes, and more relays bring more copies, not more posts.
+
+- **`OutboxPlanner` stops when everybody has two relays**, or when no relay left brings anybody anything. The order is
+  the old one, the relay that brings the most people first. A stop of its own, 60 (`OutboxBudget.most`), is for lists
+  that would need hundreds. Home and a timeline shown in its place share it: the side machine plans with Home's relays
+  already taken, and plans anew when Home's change (`SyncInput.othersRead`). The pool holds 72 sockets, so twelve are
+  left for questions, posts and profiles.
+- **The two numbers still count** with "My relays only", where each relay is asked for everybody and one more is more
+  events; in Low Data Mode (`savesData`), where the user told the phone to save; and with a limit of the user's.
+- **The limit is a switch of its own** (`SyncSettings.limitsRelays`). Settings from before it hold both numbers also when
+  nobody touched them, so a stored 20 and 8 without the field means no limit and any other pair is a limit that stays.
+- **Gone relays** (`GoneRelays`, pure). A try counts against a relay when it fails while another relay is open, so a day
+  in a tunnel counts against nobody. One that failed over 20 hours and more, with no connection between, is gone: the
+  planner does not choose it. 20 hours and not 24, so that somebody who opens the app each evening tries it each evening.
+  A gone relay is asked one small question a day, for the newest posts of those who name it, one relay after the other
+  and once Home has what it came for; the connection that opens strikes it from the list, and the plan is made anew. A
+  read relay of the account's own that nobody followed names is asked for the account's own posts, since a filter that
+  names nobody asks for everybody's. Kept with the account's settings; a relay that neither the account nor anybody it
+  follows names any more is dropped. With "My relays only" none is gone.
+- **Somebody whose relays are all gone** gets the bootstrap relays as a route, as somebody without a list does. Coverage
+  and gaps are judged on it as on any planned route.
+- **The few wait.** With more than 20 relays in the plan, one that is not the account's own and brings one or two people
+  resumes only once the network held for 10 s (`SyncConfig.steadyAfter`). It counts neither as resuming, so no pull waits
+  for it, nor as missing: like every relay's, the newest range of its people is no gap row until it answered. The silent
+  backfill waits for it.
+
+*Not chosen:* a larger fixed number. It would be too small for one list and make another connect for nothing. *Not chosen
+either:* to let a gone relay be the last choice of the greedy loop. Most of them would still be chosen, since they are
+all their people have left to give, and each takes a place and 10 seconds.
+
+### The daily look
+
+"Covered" says that a relay answered for a time, not that somebody writes to it, nor that every post was there when it
+answered. Both are missed for good, and no gap row can say so. Two ways were weighed and not taken: asking again for some
+minutes at each return, since most posts that come late come much later than that; and asking relays that nobody names for
+people who are quiet, which would open hundreds of connections and find next to nothing.
+
+- **`DailyLook`** is part of the sync machine (`stepLook` after every input), so the world loop runs it as the shell does.
+  It begins when the last one ended 20 hours ago, the path costs nothing, the app was open for 60 s and neither a resume
+  nor the backfill runs. The shell says of whom nothing is stored for three days, or that Low Power Mode is on: then it
+  tries again 15 minutes later.
+- **Whom it asks.** Each open relay for those who name it and those it is read for, and up to two bootstrap relays that
+  are not open. One question for the last day, one for three days of whoever was quiet. Two relays at a time, 500 events
+  a page (`QuerySpec.pageSize`), ten pages a question. An answer that was cut goes on at the second it reached.
+- **It claims nothing.** Its queries have `recordsCoverage` false, so coverage, gaps and the end of the list are what they
+  were. What it brings is stored like anything else and is a late insert for Home (R11).
+- **It gives way**: to a query of the user's, whose relay it leaves at once, to a gap being filled and to a slice of the
+  end. The background, a metered path and mobile data mode stop it. The relays it finished are kept with the account,
+  and it goes on with the others within a day.
+- **What it learns** (`LearnedRelays`). When it is done, a relay that brought posts of somebody is read for them too, if
+  those posts were new to the store, are older than an hour, and none of the relays they are read from is known to have
+  them. The proof is the insert: an event is verified before it is stored, so somebody signed it and this relay sent it.
+  `event_seen` alone would be none, since it notes copies nobody checked; it serves only to rule a relay out. One relay
+  for each person, the one with the most such posts. It is dropped 30 days after the last post that only that relay had,
+  and with the follow.
+- **The choice of relays itself does not use it.** `OutboxPlanner` chooses by the relay lists as before and adds what was
+  learned at the end: free where the relay is read anyway, else on a place that is left. So a limit keeps its number.
 
 ### My relays only
 
@@ -432,7 +557,9 @@ not. So the rule sits where every read has to pass, and nobody who wants to read
   when there is none, then the relays that one names. It looks for no relay list of anybody else.
 - **Gaps.** Coverage by the union of the relays would call a time covered that one empty relay was asked for, while
   another own relay still has posts of it. So each own relay is judged by what it gave itself (`OwnRelayGaps`). A relay
-  without any coverage of an author says nothing about them, and one that is not open counts up to where it was read.
+  without any coverage of an author says nothing about them, and one that is not open counts up to where it was read. A
+  gap shows once that same relay answered above it, a hashtag's too: one that opens and refuses is named in relay
+  diagnostics (`FilterMask.leftOut`) and has no row.
 - A remote signer has a pool of its own, without the gate: nothing of a timeline passes there.
 
 *Not chosen:* a check at each caller. The next one to be written would forget it.
@@ -468,8 +595,26 @@ How an event the account wrote gets to the relays (spec, "Writing", W6). `Publis
 - **Each relay is tried on its own.** `OK true` and `duplicate:` are done. `blocked:`, `invalid:`, `restricted:`, `pow:`,
   `mute:`, `unsupported:` and `auth-required:` are final: another try gets the same answer, and the last one comes only
   after AUTH was refused there (an AUTH that merely failed, by a timeout or a signature that failed, is an `error:`).
-  Anything else (`rate-limited:`, `error:`, unknown words, no answer in 30 seconds, a connection that failed) is tried
-  again after 30 seconds, doubling up to 2 hours.
+  Anything else (`error:`, unknown words, no answer in 30 seconds, a connection that failed) is tried again after 30
+  seconds, doubling up to 2 hours. The 30 seconds for an answer begin once the relay is connected. A relay that could not
+  be reached was tried for everything that is due there, or each event would open a connection of its own.
+- **One line for each relay** (`OutboxMachine+Line`). The pool gets one event for a relay, the next after the answer to
+  it: with all of them handed over at once, their 30 seconds ran out while they waited behind each other, and each was
+  tried again by its own clock. The line goes by the event's own date, then by the order in which the events were stored
+  (a thread's posts are stored in one second), and by the stored time for a wrapped message, whose date is made up. A kind 1 or
+  1111 waits for the posts it answers (`Event.replyReferences`) while they wait for the same relay, or while their
+  people's relays are looked up: nobody should see an answer to a post that is not there. Nothing else waits for another
+  event. A relay that never answers therefore gets the first post of a thread alone, for as long as that is tried.
+- **A limit stops the line.** `rate-limited:`, and `rate-limit:`, which a common relay plugin says, are no failure of the
+  event. Nothing is sent there but the first of the line, after 10 s, 20, 40, 80 and then every 2 minutes; after ten
+  minutes with nothing but refusals the waits double up to 2 hours. A longer delay the relay names counts, up to the same
+  2 hours. Any other word about an event opens the line. A limit that comes back within ten minutes starts with as long a
+  wait as the last one took: a relay that allows ten posts and then two in three minutes refused 34 of the tries for a
+  thread of 25 when each limit began at 10 s, and 10 this way, in 27 minutes instead of 24. Relays count refusals as
+  well, and some ban for them. So the pool does not try again by itself either (`limitedPublishAttempts`; a request to a
+  signer, which somebody waits for, keeps its three tries). A lost path and Try again change nothing of a limit. It is
+  not stored: after a relaunch one try finds it again. `OutboxMachine.shown` has the entries as a screen shows them, with
+  the relay's words at everything that waits behind them.
 - **Three days** after it was written, the relays still waiting are given up. An event at least one relay took leaves the
   outbox then, or as soon as no relay waits. One that no relay took fails, and stays until Try again (three new days, and
   the relays are planned again) or Discard.
@@ -477,8 +622,12 @@ How an event the account wrote gets to the relays (spec, "Writing", W6). `Publis
   an attempt. Back online, events no relay took are tried at once. While a relay that wants AUTH for the whole connection
   asks the user about it, a send there waits up to 2 minutes instead of 30 seconds; one that wants it only for writing
   gets the 30 seconds, and the event goes out with a later try.
+- **A relay nobody may connect to** ("Connecting anew has a floor") keeps its line until the hold is over: what was to go
+  is taken back without an attempt, and a session that closes does not ask again, as it does for a send without a socket,
+  since it may be the send's own. A screen says of a relay that refuses what it says of one that takes no more posts.
 - **Sockets.** An open session is used, whoever opened it. Otherwise the outbox opens one as a query does ("Query
-  layer"): within the socket cap, never in place of a session of the home plan or discovery, closed when nothing uses it,
+  layer"): within the socket cap, never in place of a session of the home plan or discovery, closed 30 s after its last
+  use, so the next part of a thread or the next reply goes over the same connection,
   two at a time (a relay waiting for the user's answer does not count). A send without a socket waits for one, which
   costs no attempt.
 - **Taking back what is still here.** A relay may hold an event it took, one it got without answering, one being sent now
@@ -1086,6 +1235,35 @@ Also adopted for the timeline: resolves (profiles, quotes, emoji), not only meas
   it show "All posts of this range loaded", disabled, at the same height while it waits to leave, so it is no button
   that does nothing; reported again, it is tappable again. A gap entirely below what is loaded is not shown.
   The gaps known when the first page applies apply with it, so a restored position keeps the rows it was saved among.
+  A gap that began when the app stopped reading (it went to the background, or the network went) has its row right above
+  what came before that moment (`SyncMachine.jumps`, `placeGapsAtJumps`): the gap begins `liveOverlap` before the last
+  message heard, so at its oldest end the row stood below the last posts read, on the screen of whoever comes back to
+  them, where it waited under R11 until the reader had passed it. Nobody ever saw one. "Began when" is at most 300 s
+  before (`heardWithin`): a quiet relay is heard once in two minutes, its stream counts up to a minute before that, and
+  a phone takes a while to tell that its network went. The place is chosen when the row goes in and stays while it
+  shows; the row's range and what a tap loads do not change. It goes in once a post stands above it: before, the list
+  does not jump, and a break of the network would bring a row to its top.
+  An absence is a range, from when the app stopped to when it read again (`TimeAway`). A new process takes the newest
+  second its stored coverage reaches, and `liveOverlap`, for the first (`noteLastRun`). A run that was ended while it
+  read (a crash, memory, a new build, new settings) recorded none of the streams that ran, so everybody's gap begins
+  when that run did, or when their relay last came back, though the posts up to its end are there. So the time since
+  when Home reads is kept with the account while it does (`SyncReport.reading`), and every gap from then on began with
+  the absence. Its row stands above the newest post read when the list opened, whatever breaks come before the row does.
+  A gap that began long before an absence is somebody's whose relay was gone already. Its row stands at its own oldest
+  end. When both touch, the union would be one row, which would hide the absence far below or show the old gap where
+  nothing is missing beside it. It is cut where the oldest gap of the absence begins (`GapReport.cuts`): two rows, each
+  with its own range and its own load.
+  **Only what can be loaded shows** (`shownGaps`). Of an author's missing ranges (`homeGaps`) those show above which a
+  relay that reads the author recorded coverage (`GapReport.answered`), in this run or before: it answered, and has more.
+  What reaches up to now is still being asked for, whether its relay waits for its turn, pages, hangs, fails, refuses or
+  drops again. A row for it came at every return, stood between two posts beside which nothing was missing, and a tap
+  brought nothing. The time of a running stream is no answer by itself, since it runs before the first page came. It is
+  one when the relay serves the stream and its resume ended short (`noteServed`): such a resume records nothing, so that
+  the next one pages again, and the stream above it cannot be recorded either, so without this nothing would ever show
+  hours that are missing. It counts once no relay of the person is being asked any more, for another may have what is
+  missing a moment later, and stays from then on, or the row would leave at every pull. A relay that is open and serves
+  neither is tried in vain (`isTriedInVain`). `homeGaps` stays the whole for the backfill, for a tap's load and for the
+  number of authors with gaps.
   With a span, a gap row shows only where its range overlaps a loaded stretch; one whose oldest end lies in the span
   shows at the top stretch's lower edge, right above the scan row (clipped there), and a gap reaching from the top
   stretch across the span into the lower stretch shows as one row at its oldest end. A tap on a clipped row loads the
@@ -1355,6 +1533,9 @@ user taps them. On a free path the sync loads them itself.
   read where it is; below it, nothing on screen moves); one whose position is on screen waits like any late insert
   (R11, counted in "N more"); during a momentum they all wait and apply in one batch when it ends (Hold). The gap
   row's range shrinks in place at its height; a row whose gap closed leaves like a late removal, as after a resume.
+- **What it says.** `OwnFill` keeps how many posts the last return that needed it brought and the times of the oldest and
+  the newest, for the relay diagnostics: the absences forget their counts when the return is done. A return that finds
+  nothing missing says so only while nothing was filled in this run. It is not stored.
 - **Checks.** Machine tests: the backfill starts only after the resume, below what the resume fetched, loads the day
   before the return newest first and stops at the bound, leaves a row on screen until it leaves, gives way to a tap, a
   pull, a metered path and mobile data mode and goes on after, pauses in the background, loads an absence older than a
@@ -1573,12 +1754,12 @@ on the profile, which draw resolved rows and so follow the resolvers.
   source and single run and start no sync (unit test). A sync restarted while Home is hidden (settings saved) runs
   Home again from the position saved on leaving.
 - **Settings screen.** Since the settings have pages (docs/spec.md, "Settings") this is "Reading and data" on the
-  account's page. Per account, over the M2b-5b settings (`SyncSettings`; no schema change). It shows the relay
-  budget and the mobile data budget with their defaults (20 and 8, S1 and R7); each stepper offers only what the save
-  takes (the mobile data budget from 1 to the relay budget, the relay budget from the mobile data budget to the socket
-  cap, which the screen does not edit); the read mode with the R8/R9 note that follows who never publish to the account's own read
-  relays are not shown; mobile data mode (automatic, on, off) with the number of relays each option reads from, which
-  is what mobile data mode lowers today (R7's "cost of each option"; its other savings come with M2c). The bootstrap
+  account's page. Per account, over the M2b-5b settings (`SyncSettings`; no schema change). It shows the switch
+  "Limit relays", off, and under it, once it is on, the relay budget and the mobile data budget, starting at 20 and 8;
+  each stepper offers only what the save takes (the mobile data budget from 1 to the relay budget, the relay budget from
+  the mobile data budget to the 60 that are read at most without a limit); the read mode with the R8/R9 note that follows who never publish to the account's own read
+  relays are not shown; mobile data mode (automatic, on, off) with what each option saves, and with the number of
+  relays it reads from where one counts (R7's "cost of each option"). The bootstrap
   relays are listed with the index relays marked; an entry is checked by the save's own rule (`SyncSettings.problems`):
   one that adds an unusable relay, a relay listed already or one past the limit is refused, stays in the field and the
   reason is shown above the field (the keyboard stays up and covers the rows below it on a short screen) and spoken
@@ -1617,7 +1798,7 @@ each a declared height change of the row ("Content-sized rows").
   reposts draw and quote cards show; a card whose note is not stored shows no author). `Sync.lookUpProfiles` asks in batches of 50
   authors (`ProfileLookups`): one request per relay, kind 0 and a limit of the batch size, on the relays the home plan
   reads each author from that are open now (two at most), else the account's open read relays. It never opens a session
-  (the relay budget stays the sync's), never asks an index relay, and ends after 15 s with its requests cancelled, so a
+  (the relay budget stays the sync's), and ends after 15 s with its requests cancelled, so a
   one-slot relay busy with a page cannot hold it. What it brings is stored like any kind 0 and reaches the row from the
   store, through the materializer. An author counts as found only when the stored kind 0 is a profile (a JSON object):
   one that is not shows nothing, and is asked for again only after the wait of a failed job.
@@ -1631,16 +1812,38 @@ each a declared height change of the row ("Content-sized rows").
   three from asking one after another. Not by the age of the stored kind 0, which says when it was written.
   The Search tab asks the
   same way for the people followed who have none stored, 50 at a time and once per run of the sync, from when a relay of
-  the home plan is read. Index relays are left out there too: one lookup of a whole follow list is the heavy fetching
-  that gets a client blocked.
+  the home plan is read.
+- **The second question (`IndexLookups`, `Sync+Indexes`).** The relays a person is read from often have no profile of
+  them, while an index relay has it. So whoever has no profile stored after the lookup above, whether a relay said so or
+  nobody could be asked, waits for a turn there. Index relays were left out before, since heavy fetching gets a client
+  blocked. What keeps it light: **at most one question a minute, about at most 50 people, over one connection.** The
+  first goes at once when none went out in the last minute. People on the screen come first, the newest call before the
+  older ones, then the followed people the Search tab asks for, then the rest.
+  - One question asks `directory.yabu.me`, then `purplepag.es` for those it did not bring, then up to two bootstrap
+    relays that are open. The order is not discovery's: an index relay may fill its answer with old versions of a few
+    people and then say that this is all. So "has none" is noted only when an answer held **fewer events than people
+    were asked for**. It holds for a day and in memory. Whom no answer spoke of waits for another turn; after a question
+    nobody answered at all, the next one waits five minutes.
+  - The connection stays while the next question is known, and 30 s after the last one, by the rule of every idle session
+    ("Query layer"). It counts in the socket cap and gives its place to whoever needs one: Home, discovery, a query, the
+    outbox or a quoted post. A request that runs there then ends unanswered.
+  - **An opened profile does not wait.** When its own query (`QueryPlanner.relays(for:)`) brought no profile, or left the
+    person without a relay to read them from, its question goes out at once, for kind 10002 too. It may take others
+    along, and starts the minute anew. A relay list that comes has the newest posts asked for again.
+  - In Low Data Mode only opened profiles are asked about. With "My relays only" nobody is. What comes is verified and
+    stored like every kind 0, and the newest wins.
 - **Quote and repost cards (`HomeCardNote`).** A kind 1 note's quote card (the first event its `q` tags quote, else
   its first `nostr:note` or `nevent`, see "Content parser") and a kind 6 repost's target each get a card with the note's
   id, its hints and a state: loading (the placeholder), the note, not found, or failed. The note draws its text, "Deleted
   note" (a deletion by the note's author only, the same rule as a repost's target, now also for quote cards), its
-  content-warning cover, or, for a kind other than 1 that the store holds some other way, an unsupported note with its
-  kind; a repost draws kind 1 only.
-  A quote card draws its stored kind 1 as the note, its content warning's cover until a tap reveals it, and every
-  other state in its small card ("Quote cards (Content rows 4)"); a repost draws its stored kind 1 as a full post under
+  content-warning cover, or, for a kind that is not drawn, an unsupported note with its kind.
+  What is drawn is `PostKinds.drawn`: a note, a picture post (kind 20) and a comment (kind 1111), the same in a quote
+  card, as a repost's target, in the line of a reply and in a conversation. `Event.postText` puts the title of a picture
+  post before its text, for the row, the mutes and the conditions alike, and its pictures are the boxes `imeta` entries
+  without a URL in the text already had. Only a conversation takes the three as rows
+  (`HomeMaterializer.takesEveryPost`); every list, plan and coverage goes on naming kinds 1 and 6.
+  A quote card draws its stored note as the note, its content warning's cover until a tap reveals it, and every
+  other state in its small card ("Quote cards (Content rows 4)"); a repost draws its stored note as a full post under
   its strip, and every other state in its placeholder ("Reposts"). The small card and the placeholder draw one status
   line of a fixed height ("Loading post", "Deleted post", "Unsupported post (kind N)", "Post not found", "Couldn't load
   post") beside a trailing slot of a fixed width reserved in every state for mobile data mode's load button (below), so
@@ -1665,17 +1868,25 @@ each a declared height change of the row ("Content-sized rows").
   The hints (`NoteHints`) come from the referencing event: the relays it names for the note (the `q` tag's relay, the
   `nevent` relays, the repost's `e` tag relay; three at most, compared by UTF-8 bytes), the note's author when it names
   one (the `q` tag's or `nevent`'s author, the repost's `p` tag), and the referencing event itself.
-  - Candidates per note, in this order: the named relays; the relays `event_seen` lists for the referencing event
-    (sorted); the author's write relays from the stored kind 10002, else kind 3 (`QueryPlanner.writeRelays`), else the
-    home plan's relays for the author; the account's read relays; the bootstrap relays. Every one is untrusted and
+  - Candidates per note, in this order: the named relays (three at most); two of those `event_seen` lists for the
+    referencing event (sorted); two of the author's write relays from the stored kind 10002, else kind 3
+    (`QueryPlanner.writeRelays`), else the home plan's relays for the author; two of the relays whoever wrote the
+    referencing event reads from (their stored kind 10002: what they quote reached them there); the account's read
+    relays; the bootstrap relays; last what these limits left out. The limits are there since a note is asked for on
+    six relays at most, and `event_seen` alone can name more than that. Every one is untrusted and
     passes `RouteDiscovery.usableRelay` (wss, a public host, no IP literal and no local-use name, 256 bytes), is
     never an index relay (any spelling), never one that cannot serve the account or is degraded, and is asked once.
-    `event_seen` is a hint here and nothing more: it orders the candidates and never makes a note found. No relay list
-    is fetched for an author whose list is not stored: a fetch per author adds a round trip and reaches index relays,
-    and the home plan and the own relays cover the common case.
-  - The filter is `{ids, kinds: [1]}`: a filter always names its kinds (see "Transport"), and a card draws the text of
-    a kind 1 only. So a quoted note of another kind ends not found, though a relay holds it under that kind; asking for
-    every kind would need a filter without kinds.
+    `event_seen` is a hint here and nothing more: it orders the candidates and never makes a note found.
+  - **Again when the author's relay list came (`NotesAgain`).** The list of an author without a stored one is not waited
+    for. When a lookup ends without the note, the author joins those asked about on the index relays (kind 10002, once a
+    day for each author, in the question of the minute: see "Names nobody had" above), and when the list comes the note
+    is asked for once more, on the relays not asked yet. Its card says "not found" until then, and a found note reaches it
+    from the store. In memory, 200 notes at most; not in "own relays" mode nor for a lookup of mobile data mode, which
+    asks only connections that are open.
+  - The filter is `{ids, kinds}` with `PostKinds.named`: whatever may stand for a post, drawn or not (1, 6, 16, 20, 21,
+    22, 1068, 1111, 9802, 30023). A filter always names its kinds (see "Transport"), and here that also protects the
+    store: a follow list, a profile or a relay list that somebody quotes would come in by its id and count as that
+    person's. `RequestResponses` drops one that a relay sends all the same.
   - Caps: three relays per note per wave, two waves (the second only for the notes the first did not find, on their
     next candidates, after the first ended), 50 ids per filter (one request per relay per wave), at most six relays
     and three new sessions per wave, relays ranked by how many notes they serve, then by first appearance. A note
@@ -1702,14 +1913,13 @@ each a declared height change of the row ("Content-sized rows").
     the deletion of a note by an author the home sync does not follow.
   - Requests use the sessions queries use (`ensureSessionWithinCap`): the open session, else a new one with the
     discovery role within the socket cap; a lookup takes no socket from another user. The home sync, queries and
-    discovery keep priority: when the cap refuses one of them a session, a session lookups alone use gives its socket
-    (the home sync takes an idle discovery session's first, and a lookup's before a busy discovery session's or a
-    query's), and the lookups' requests there end unanswered, so their notes fail and are asked again after the
+    discovery keep priority: when the cap refuses one of them a session, an idle session gives its socket, else one
+    lookups alone use (the home sync takes a lookup's before a busy discovery session's or a query's), and the lookups' requests there end unanswered, so their notes fail and are asked again after the
     scheduler's wait. A lookup's waves, the first included, run as work of the shell's input queue, as a query's join
     does, so a new call opens no session in a socket that queued work freed for itself (the home sync's take at the
-    cap). A session opened for lookups closes once no lookup or query uses it;
-    discovery and a re-role leave it open while a lookup asks there. They never reach the sync machine and are never paged: no filter shape or coverage is
-    recorded, since a read by id proves nothing about a range. Events come through the pool like every request's: an
+    cap). A session opened for lookups is idle once no lookup or query uses it; discovery and a re-role leave
+    it open while a lookup asks there. They never reach the sync machine and are never paged: no filter shape or
+    coverage is recorded, since a read by id proves nothing about a range. Events come through the pool like every request's: an
     event outside the request's filters (another id, even with a valid signature) is dropped before the store, and an
     event is stored only when its id and signature verify. A verified event is the note asked for (the id is its hash),
     so a wrong author in a hint shows the note's real author. A note a running lookup asks for waits for that lookup
@@ -1726,9 +1936,8 @@ each a declared height change of the row ("Content-sized rows").
     few stored posts to close it), one older than the oldest accepted post is appended below the last row, and older
     pages between it and the previous oldest row land as late inserts above it (R11), also after the window closed. On a
     profile, a quoted note of the profile's author that arrives while an older query runs, at or below that query's
-    upper end, shows as a post instead of only filling the card. Nothing on screen moves in either case. A quote of
-    another kind than 1, an article for example, shows as not found until the cards draw that kind. The embedded event
-    of a kind 6 stays unused. Not found and failed are kept per timeline's resolvers, in memory: a rebuilt timeline asks
+    upper end, shows as a post instead of only filling the card. Nothing on screen moves in either case. What is quoted
+    by its address and not by an id (`naddr`) is not looked up. The embedded event of a kind 6 stays unused. Not found and failed are kept per timeline's resolvers, in memory: a rebuilt timeline asks
     again at once.
 - **Scheduling (plan 4.5 c, changed 2026-12-26).** Until then nothing started while the list moved, so whoever scrolled
   saw boxes nobody had asked for yet. Now pictures and profiles start while it moves, for the rows the list names
@@ -1800,6 +2009,12 @@ each a declared height change of the row ("Content-sized rows").
   (decision 0010). Else, and where the server could not, the page is
   read through the public loader: HTTPS and a public host, redirects checked, `text/html` only, its first 1 MiB (YouTube names its preview after some
   830 KiB), 5 s.
+  `PageText` makes UTF-8 of it first. The encoding is told by a byte order mark, by bytes that are UTF-8, by the header,
+  by a tag of the head, and else by a guess among Shift_JIS, EUC-JP and ISO-2022-JP. A name counts only when at most a
+  tenth of what is not ASCII is wrong in it, and the Western one never before the guess: old servers say it of every
+  page. The choice is pure, the tables are Foundation's; EUC-JP and ISO-2022-JP are renumbered to Windows' Shift_JIS,
+  since Foundation's EUC-JP reads ① and ㈱ as other signs. The kept pages say which reader wrote them, and a garbled one
+  of the reader before is dropped once.
   `OpenGraph` scans the bytes of the head, with no JavaScript and no web view, for `og:title` (else `<title>`),
   `og:description` (else the `description` meta tag) and `og:image` (an absolute HTTPS URL, or one relative to the
   page) with the `og:image:width` and `og:image:height` the page states for that image; the title and the description
@@ -2017,7 +2232,8 @@ each a declared height change of the row ("Content-sized rows").
   "Post not found", "Couldn't load post", "Deleted post", "Unsupported post (kind N)") beside the slot of mobile data
   mode's load button, reserved in every state. The name line shows the stored note's author, else the short key of the
   author the repost's `p` tag names (an untrusted tag never names a profile), else "Reposted post". A change between
-  these states changes no height. Home shows kinds 1 and 6 only, so a kind 16 (generic repost) is not shown.
+  these states changes no height. Home shows kinds 1 and 6 only, so a kind 16 (generic repost) is no row; a quoted one
+  opens the page of what it reposts.
 - **Height.** What a repost draws under its strip is its layout (`HomeRowLayout.repost`: the placeholder, or the
   target at its own layout). A target stored after the repost showed, a drawn target's link card or picture that
   changes its layout, and a drawn target's deletion are declared height changes of the repost's row
@@ -2047,7 +2263,7 @@ each a declared height change of the row ("Content-sized rows").
 - **The card.** A note's quote card (see "Quote and repost cards") is a bordered card at the column's width, sized to
   the note it draws (owner, 2026-12-17). Until the note is stored, and in every state that draws no note (not found,
   failed, deleted, an unsupported kind), it is the small card: one status line of a fixed height beside the slot of
-  mobile data mode's load button. The stored kind 1 draws its author line, one line of a fixed height: a mini avatar
+  mobile data mode's load button. The stored note draws its author line, one line of a fixed height: a mini avatar
   (16 pt), the name (its custom emoji as fixed glyphs, else the short key), `@handle` and the note's time, which never
   truncates; the handle truncates first, then the name. `HomeProfile.handle` is the kind 0's `name` when it also has a
   `display_name`, cut like a display name and never taken from a tag (none when the two are the same). Under it the
@@ -2550,7 +2766,8 @@ for an account without a usable stored result.
   per recorded shape made thousands for a long follow list.
 - **Sockets.** The home plan comes first and keeps its full relay budget. A background discovery uses the sessions of
   the plan's relays it reads (with the role they have) and opens discovery sessions only on the sockets left under the
-  socket cap. When none is left, an idle discovery session gives its socket, else a session by-id lookups alone use
+  socket cap. When none is left, an idle session gives its socket, be it discovery's own, else a session by-id lookups
+  alone use
   (their requests there end unanswered), else the fetch waits until one of discovery's busy sessions ends its fetches. The home sync always wins: a home session refused at the cap closes a
   discovery session (an idle one first), else a session queries alone use. A background fetch that
   cannot get a socket at all, or loses a busy one, cuts the result short: it would read that relay's lists as absent,
@@ -2635,8 +2852,9 @@ for an account without a usable stored result.
 
 "Storage" in docs/spec.md says what the user gets. This is how the store and the sync do it.
 
-- **The policy names what may go** (`RetentionPolicy.kinds`: 1, 6, 7, 16, 9735), not what stays. Kept kinds would delete
-  whatever nobody thought of: profiles, lists, gift wraps and with them the opened messages.
+- **The policy names what may go** (`RetentionPolicy.kinds`: 1, 6, 7, 16, 9735 and the kinds a card is looked up by), not
+  what stays. Kept kinds would delete whatever nobody thought of: profiles, lists, gift wraps and with them the opened
+  messages.
 - **The cut** is the earlier of the age limit and a day below the oldest reading place: every `timeline_anchor` and
   `read_marker` of the store, and how far down the lists on screen reach. A place whose post is not stored and which has
   no marker stops the clean-up: nothing says what would be above it.
@@ -2654,7 +2872,9 @@ for an account without a usable stored result.
 - **Coverage is cut in the same transaction.** A shape of people loses everything up to the newest deleted second, also
   when none of these people lost a post: the coverage of one person lies in many shapes with other people in each, and
   shapes cut one by one leave a hole between two of them, which shows as a gap. The stored depth of the user's own
-  timelines (`TimelineDepth`) is raised to the cut there too, since their gaps start at it.
+  timelines (`TimelineDepth`) is raised to the cut there too, since their gaps start at it. Only the kinds lists are
+  asked for count for that second (`listedKinds`): a picture post came because a post named it, no coverage claims it, and
+  its going cuts none.
 - **Home remembers whose coverage was cut** (`CutCoverage`, in `account_settings`). An author's gaps in Home start at
   the oldest coverage, so when a clean-up takes all of it below a hole, the coverage that is left begins after the hole
   and the gap row would go, with the posts in it never asked for. The author's gaps start right above the cut instead.
@@ -2728,10 +2948,10 @@ for an account without a usable stored result.
 - The looks of the entry screen (M2b-5), pull-to-refresh and the indicator (M2b-6a): see "UX decisions (owner 2026-12-08, M2b-0u)" below.
 - Profile post lists and threads use the same container and the same rules; in a thread, the focused post stays put while parents load above it.
 - M2b fetches no reaction or zap counts and no mute lists (mutes are M4); their slots stay reserved.
-- The relay budget counts outbox relays and the account's own read relays; discovery lookups use a separate short-lived pool. Own read relays take at most half the budget, floor(budget / 2) (4 of 8, 10 of 20), the ones that cover the most follows first, ties by URL; the outbox cover gets the rest (owner decision 2026-12-08, variant A, measured in S1; it replaces "own read relays count toward the budget, chosen first"). Own-relays mode is unchanged: it reads from every own read relay within the budget.
+- The relay budget counts outbox relays and the account's own read relays; discovery lookups use a separate short-lived pool. Own read relays take at most half the budget, floor(budget / 2) (30 of 60, 4 of 8, 10 of 20), the ones that cover the most follows first, ties by URL; the outbox cover gets the rest (owner decision 2026-12-08, variant A, measured in S1; it replaces "own read relays count toward the budget, chosen first"). Own-relays mode is unchanged: it reads from every own read relay within the budget.
 - Planner and discovery details adopted by the owner on 2026-12-08, all settings with defaults:
   - Stickiness: when candidates tie on coverage gain, a relay whose connection is open now comes first, then the URL order. It never beats a higher gain.
-  - Unreachable relays: a relay with 4 consecutive connection failures (attempts and drops since its last healthy connection) is degraded for a 5 min cooldown: it is neither an outbox candidate nor an own read relay meanwhile. Its authors are replanned to other relays in one batched replan per 1 s tick, not one replan per relay. After the cooldown it is a candidate again; failing once more before a healthy connection degrades it again at once. No relay is degraded while the failures look like our own network (the "Transport" rule, judged by the sync machine itself: no relay of the plan is open, and of the current relays, those in the plan or degraded with a reported status, there are at least two and more than half are failing; relays the plan no longer uses do not count). The pool's outage state is not an input, because it ends only when no relay is failing, so one really dead relay would keep it on. When the failures start to look like our own network, the relays degraded before that was visible are candidates again in one replan. A relay whose connection opens is no longer degraded, and the path coming back, the app coming to the foreground and a resume (pull-to-refresh) lift every degradation in one replan. So a short network problem does not empty a plan of two or more relays for the cooldown. No relay is degraded when the plan without it would have no relay left: with one current relay (own-relays mode with a single read relay, for example) the rule above can never hold, so a lone relay stays planned through an outage instead of leaving the plan empty for the cooldown. Every lift (the rule above holding, the path coming back, the foreground, a resume) starts each relay's failure count afresh, so after an outage a relay that answers later than the others is degraded only after 4 more failures. The trade-off: a plan whose relays are all really dead is never degraded, because nothing tells two or more of them apart from our own network failing, and a lone relay has no other relay to hand its authors to. An author none of whose route relays is being read is listed as unreachable for now when any of them is degraded, also when the budget left out its other relays, and its holes are no gap rows until one of its relays connects ("Gaps"). M2b-5c: the shell passes each session's failure count in the relay status, runs the two new sync timers, and shows the degraded relays in relay diagnostics. Done in M2b-5c: the relay status carries the session's failure count,
+  - Unreachable relays: a relay with 4 consecutive connection failures (attempts and drops since its last healthy connection) is degraded for a 5 min cooldown: it is neither an outbox candidate nor an own read relay meanwhile. Its authors are replanned to other relays in one batched replan per 1 s tick, not one replan per relay. After the cooldown it is a candidate again; failing once more before a healthy connection degrades it again at once. No relay is degraded while the failures look like our own network (the "Transport" rule, judged by the sync machine itself: no relay of the plan is open, and of the current relays, those in the plan or degraded with a reported status, there are at least two and more than half are failing; relays the plan no longer uses do not count). The pool's outage state is not an input: it is for the line on the screen, begins only after 5 s and counts relays the plan does not use. When the failures start to look like our own network, the relays degraded before that was visible are candidates again in one replan. A relay whose connection opens is no longer degraded, and the path coming back, the app coming to the foreground and a resume (pull-to-refresh) lift every degradation in one replan. So a short network problem does not empty a plan of two or more relays for the cooldown. No relay is degraded when the plan without it would have no relay left: with one current relay (own-relays mode with a single read relay, for example) the rule above can never hold, so a lone relay stays planned through an outage instead of leaving the plan empty for the cooldown. Every lift (the rule above holding, the path coming back, the foreground, a resume) starts each relay's failure count afresh, so after an outage a relay that answers later than the others is degraded only after 4 more failures. The trade-off: a plan whose relays are all really dead is never degraded, because nothing tells two or more of them apart from our own network failing, and a lone relay has no other relay to hand its authors to. An author none of whose route relays is being read is listed as unreachable for now when any of them is degraded, also when the budget left out its other relays, and its holes are no gap rows until one of its relays connects ("Gaps"). M2b-5c: the shell passes each session's failure count in the relay status, runs the two new sync timers, and shows the degraded relays in relay diagnostics. Done in M2b-5c: the relay status carries the session's failure count,
     the replan tick and the cooldown ends run as sync timers, and relay diagnostics shows each relay's failures and the
     end of its cooldown. The after-cooldown rule holds across sessions: the shell closes a degraded relay's session
     when the plan drops it, so the machine remembers which relays came out of a cooldown without opening, and degrades
@@ -2802,7 +3022,7 @@ for an account without a usable stored result.
 - Shell (decided in M2b-3):
   - M2b-5: the pool caps the total number of sockets (plan 5.2), together with the relay budget. Done in M2b-5b: the
     pool's `SessionLimits` refuses a new session past the socket cap (every role) or past the relay budget (own and
-    outbox sessions), and `Sync` sets both from the account's settings. A new plan closes the sessions of the relays
+    outbox sessions), and `Sync` sets the second from the account's settings. A new plan closes the sessions of the relays
     it dropped before it opens its own, so a replacement relay fits the budget.
   - M2b-5: when the pool is wired into the app, the lifecycle source's production caller subscribes before reading the snapshot. The snapshot assumes that a UIKit state change and its notification arrive in one main-queue turn; check this on a device (background, foreground, and a quick switch). Done in M2b-5b for the shell: `Sync.follow(lifecycle:)` subscribes, then reads the snapshot, then applies only the changes after it. Done in M2b-5c for the app: the account's sync follows the system lifecycle source through it. The device check
     (background, foreground, a quick switch) stays a manual check for the owner on a device.
@@ -2832,7 +3052,8 @@ for an account without a usable stored result.
     since ingest dedupes stored ids before verifying). Relay hints, outbox scoring and diagnostics must not treat it as
     verified evidence. Done in M2b-5b: routes come only from relay lists, kind 3 relay maps, verified NIP-05 relays
     and the bootstrap relays; the sync shell reads `event_seen` only to order the candidates of a by-id read (see
-    "Resolvers").
+    "Resolvers"). The daily look learns from posts it stored, not from `event_seen`, and what it learns is added after
+    the choice ("The daily look").
   - M2b-5: the shell serializes retention with paging and ingest. Otherwise a pager that recorded its interval after an
     evict claims an evicted range, and an ingest racing an evict reports a duplicate that is not stored. Done in M2b-5b:
     retention runs only in the sync machine's retention slot (no page is in flight), through the store writer actor
@@ -2894,8 +3115,8 @@ The owner shared an outside design note on relay transport and sync. Its points 
 
 - Already covered:
   - Backoff with jitter (Transport: 1 s to 30 s, ±20 %, reset only after a healthy connection). The note's 60 s cap is not adopted; 30 s stays.
-  - Drop detection. The note pings after about 30 s of silence and drops the socket when no frame arrives within about 10 s. This decision keeps a 120 s ping with a timeout, the dead-socket probe after resume and on a path change, and the EOSE idle timeout on relay progress. The shorter ping is not adopted: it costs battery and radio wake-ups, and the probes already cover the moments when a socket is most likely dead.
-  - Network path change. The note drops every socket and reconnects at once. This decision retries a waiting connection at once and probes an open socket instead of dropping it, so a socket that survived the change is kept. Coming back to the foreground with a network connects at once; it does not wait out a backoff from before the background.
+  - Drop detection. The note pings after about 30 s of silence and drops the socket when no frame arrives within about 10 s. This decision keeps a 120 s ping with a timeout, a ping at once whenever the socket may be dead ("Transport"), and the EOSE idle timeout on relay progress. The shorter interval is not adopted: it costs battery and radio wake-ups, and the pings at once already cover the moments when a socket is most likely dead.
+  - Network path change. The note drops every socket and reconnects at once. This decision retries a waiting connection at once, starts a running attempt anew and asks an open socket for a sign of life instead of dropping it, so a socket that survived the change is kept. Coming back to the foreground with a network connects at once; it does not wait out a backoff from before the background.
   - Watermark with a `since` margin. Coverage per relay, author and filter shape, with a 60 s overlap for the live `since`, is the same idea per author.
   - A long absence fetches only the newest page and leaves the rest as a gap row (S2). Reaching the page limit is a gap, not an automatic deep fetch.
 - Not adopted:

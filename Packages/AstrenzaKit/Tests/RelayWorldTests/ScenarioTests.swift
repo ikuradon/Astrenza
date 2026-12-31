@@ -43,7 +43,7 @@ struct ScenarioTests {
   func liveAndOneShotRequestsNeverShareAREQ(seed: UInt64) {
     var world = Self.mixedWorld(seed: seed)
     Workload().run(&world, seed: seed)
-    for (subscription, owners) in world.records.subscriptionOwners where owners != [RequestID("probe")] {
+    for (subscription, owners) in world.records.subscriptionOwners {
       #expect(Set(owners).count == 1, "seed \(seed): \(subscription) carried \(Set(owners))")
       let modes = Set(owners.compactMap { world.records.submitted[$0] })
       #expect(modes.count == 1, "seed \(seed): \(subscription) mixed \(modes)")

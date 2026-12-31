@@ -32,43 +32,16 @@ extension Sync {
     let relays = Set(result.routes.values.flatMap(\.relays)).union(result.ownReadRelays)
     // A query's session is no reserved socket: the home plan comes first and takes it when it needs it.
     let reserved = Set(sessions.filter { $0.value == .discovery }.keys).subtracting(queryOnlySessions)
-    let setup = SyncSetup(
+    var setup = SyncSetup(
       account: account, follows: result.follows, routes: result.routes, ownReadRelays: result.ownReadRelays,
       coverage: loadCoverage(relays.sorted(), kinds: machine.config.kinds), reservedSockets: reserved)
+    (setup.gone, setup.fallback) = (storedGoneRelays(), BootstrapRelays.fallback(settings.bootstrap))
+    (setup.look, setup.learned, setup.readSince) = (storedLook(), storedLearnedRelays(), storedReadSince())
     await feedSync(.start(setup))
     await startSide()
     await restoreOutbox()
     // A launch from the snapshot: discovery runs in the sockets the plan left.
     await startPendingDiscovery()
-  }
-
-  /// The degraded relays with the end of their cooldown as a wall time, for relay diagnostics.
-  func showDegraded(_ machine: SyncMachine) {
-    for relay in state.relays.keys where state.relays[relay]?.degradedUntil != nil && machine.degraded[relay] == nil {
-      state.relays[relay]?.degradedUntil = nil
-    }
-    let now = self.now
-    let unixNow = self.unixNow
-    for (relay, until) in machine.degraded {
-      updateRelay(relay) { $0.degradedUntil = unixNow + (until - now).milliseconds / 1000 }
-    }
-  }
-
-  /// Mobile data mode on or off (R7; the app decides from the setting and the network path): the pool's relay budget
-  /// and the plan follow the mobile data budget, or the normal one again. The pool's limit changes first: a lower one
-  /// refuses no session the new plan keeps, since a new plan closes the relays it drops before it opens others.
-  public func setMobileData(_ on: Bool) async { await setMobileData(on, picturesWait: on) }
-
-  /// As `setMobileData(_:)`, with what pictures do there (`PictureLoading.waitsForTap`): through the user's preview
-  /// server they load on mobile data too, and the relays' budget stays the small one. Low Data Mode coming on during
-  /// mobile data changes only this, and every list hears of it from the state.
-  public func setMobileData(_ on: Bool, picturesWait: Bool) async {
-    guard !stopped, on != state.mobileData || picturesWait != state.picturesWait else { return }
-    state.picturesWait = picturesWait
-    guard on != state.mobileData else { return publish() }
-    state.mobileData = on
-    await pool.setSessionLimits(sessionLimits)
-    await enqueue(.sync(.mobileData(on)))
   }
 
   /// Keeps the lifecycle and path values the shell handled, for discovery.
@@ -127,9 +100,8 @@ extension Sync {
       case .report(.planned(let plan)):
         replanned = true
         await planned(plan, machine: machine)
-      case .report(.queryEnded(let id, let end)): await queryEnded(id, end)
-      case .report(.queryFound(let id, _, let events)): await queryFound(id, events)
-      case .report(.queryAnswered(let id, let answers)): await queryAnswered(id, answers)
+      case .report(.queryEnded), .report(.queryFound), .report(.queryAnswered): await queryReported(command)
+      case .report(.looked(let kept, let isDone)): await looked(kept, isDone: isDone, plan: machine.plan)
       default: await executeSync(command, resumingBefore: resumingBefore, roundsStarted: &roundsStarted)
       }
     }
@@ -194,6 +166,7 @@ extension Sync {
       await pool.cancel(id, on: key(relay))
     case .recordFilterShape, .recordCompleted, .withdrawCoverage: executeCoverage(command, of: .home)
     case .runRetention: retention.isDue = true
+    case .look(let people, let since): beginLook(people, since: since)
     case .scheduleTimer(let timer, let at): timers.schedule(.sync(timer), at: at)
     case .cancelTimer(let timer): timers.cancel(.sync(timer))
     case .report(let report): reported(report, resumingBefore: resumingBefore, roundsStarted: &roundsStarted)
@@ -202,7 +175,8 @@ extension Sync {
 
   private func reported(_ report: SyncReport, resumingBefore: Set<RelayURL>, roundsStarted: inout Set<RelayURL>) {
     switch report {
-    case .planned, .coverageCut, .liveUnstored, .queryEnded, .queryFound, .queryAnswered: break
+    // `state.paused` follows the machine's path and lifecycle.
+    case .planned, .coverageCut, .liveUnstored, .queryEnded, .queryFound, .queryAnswered, .looked, .paused: break
     case .live(let relay, let since): updateRelay(relay) { $0.liveSince = since }
     case .liveEnded(let relay, _): updateRelay(relay) { $0.liveSince = nil }
     case .resumed(let relay, let result):
@@ -218,9 +192,10 @@ extension Sync {
         diagnostics.rangeStops.append(RangeStopNote(range: range, stop: stop))
         diagnostics.rangeStops = Array(diagnostics.rangeStops.suffix(RelayDiagnostics.listLimit))
       }
-    case .paused: break  // `state.paused` follows the machine's path and lifecycle.
     case .routeCannotServe(let relay, let reason): updateRelay(relay) { $0.cannotServe = reason }
     case .undecodableCoverageShape(let shape): note(.undecodableCoverageShape(shape))
+    case .gone(let relays): save(relays)
+    case .reading(let since): save(readSince: since)
     }
   }
 
@@ -253,6 +228,7 @@ extension Sync {
     case .status(let key, let status) where key.account == account:
       await feedSync(.relayStatus(key.relay, RelayStatus(status)))
       await outboxHears(of: key.relay)
+      if queryStreams.idle.since[key.relay] != nil { await releaseQuerySessions() }
     case .events(let key, let id, let verified) where key.account == account:
       await received(verified.map(\.event), id: id, relay: key.relay)
     case .finished(let key, let id, let outcome) where key.account == account:
@@ -286,6 +262,8 @@ extension Sync {
       profileRequestFinished(id, outcome: outcome)
     } else if NoteLookups.isLookup(id) {
       await noteRequestFinished(id, outcome: outcome)
+    } else if IndexLookups.isLookup(id) {
+      await indexRequestFinished(id, isAnswered: outcome.allEOSE, on: relay)
     } else if outboxWork.lists.asks(id) {
       await listRequestFinished(id)
     } else if outboxWork.checks.open[id] != nil {
@@ -309,8 +287,10 @@ extension Sync {
     await relayListsReceived(events)
     await outboxReceived(events)
     guard !id.isDiscovery else { return await feedDiscovery(.events(id, events)) }
+    indexes.lookups.received(events, for: id)
     // A profile or note lookup's events are in the store already, unless their write failed; no machine reads them.
-    guard !ProfileLookups.isLookup(id), !NoteLookups.isLookup(id), !outboxWork.lists.asks(id), !PostChecks.asks(id)
+    guard !ProfileLookups.isLookup(id), !NoteLookups.isLookup(id), !IndexLookups.isLookup(id),
+      !outboxWork.lists.asks(id), !PostChecks.asks(id)
     else {
       outboxWork.checks.received(events, for: id)
       if NoteLookups.isLookup(id) { noteEventsReceived(events, id: id) }
@@ -334,6 +314,7 @@ extension Sync {
         $0.link = RelayStatus(status).link
         $0.authQuestionOpen = status.authQuestionOpen
         $0.failures = status.failures
+        $0.hold = status.hold
       }
     case .diagnostic(_, let diagnostic):
       updateRelay(relay) { diagnostics in
@@ -366,7 +347,7 @@ extension RelayStatus {
       }
     self.init(
       link: link, authQuestionOpen: status.authQuestionOpen, limits: status.limits, learned: status.learned,
-      failures: status.failures)
+      failures: status.failures, hold: status.hold)
   }
 }
 

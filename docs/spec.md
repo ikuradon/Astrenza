@@ -59,6 +59,21 @@ app's planet and name stand before Home for a moment, and Home opens behind them
 - Home ends in one row. Where posts are missing at the very end of the list, as after a first launch, no gap marker
   stands above that row: the load of older posts brings the missing ones too. What it could not get has its marker once
   older posts stand below it; until then the last row says that some relays did not answer.
+- **On Wi-Fi, gaps up to a day fill by themselves** after a return, newest first and up to 1,000 posts, so a marker
+  stays there only for what is more or older. On mobile data none fills by itself. "Relay diagnostics" says when the
+  posts filled last are from and how many they were, or that nothing was missing.
+- **A marker says that there is something to load**: a relay the person is read from gave newer posts than those that are
+  missing. Also one that sends new posts as they come but refused its newest ones or never sent them, once nobody else
+  is being asked for them. Until a relay answers there is no marker for the time since the last one did, whether it is
+  still being asked, does not open, refuses everything or drops again. Whose posts are missing without one stands in
+  "Relay diagnostics". **Chosen here:** what was missing below newer posts already has its marker from the start on, also
+  while its relay does not open; a tap then brings nothing.
+- The marker for the time the app was away stands right above the last post that came before, or above the newest post
+  read when the app was started anew, also when it had been ended in the middle of reading or the network goes again at
+  once. Its time begins a little earlier, and a tap loads that part too. Somebody whose posts were missing long before
+  has a marker of their own, where that began: it names its own time and loads its own part. **Chosen here:** what began
+  at most five minutes before the app was left belongs to the absence, since a quiet relay is heard only every two
+  minutes. When the app was ended in the middle, what began since it was opened last does.
 - Posts of one person that the device holds from much further back (a visited profile) appear only when the list has come
   down to their time, so Home never shows one person's past as everybody's.
 - The account's own posts, replies and reposts are in Home like those of the people it follows, whether or not it
@@ -346,6 +361,12 @@ aside. **With "Reduce Motion" there are none.** This is what there is:
 - After a relaunch, pictures and link cards that were seen before have their shape from the start.
 - A repost shows who reposted and when, then the original as a full post. Reposts of one post are not merged.
 - A quote is a card with its author, up to six lines of text and its media. A tap opens the quoted post's detail.
+- **Picture posts (kind 20) and comments (kind 1111)** are read where a post names one: quoted, reposted or answered. A
+  picture post shows its title, its text and its pictures, a comment its text, in the card, in the line that says whom a
+  post answers, and as a post of its conversation. Each has a page like any post. Content warnings, mutes and an end hold
+  as for every post. No list has them as rows of its own.
+- What the app cannot draw yet (videos, polls, highlights, articles, a quoted repost) is looked for all the same and
+  shows as one line with its kind.
 - A content warning covers text and media until it is tapped.
 - `nostr:` links without tags work too. A mention shows the person's name and opens their profile.
 - Web links in the text are shortened. A tap opens the page where "Links" in the settings says, and so does one on the
@@ -361,6 +382,10 @@ characters. Links to
 articles (`naddr`) are short text without a tap. A revealed content warning stays open until the list is built again. A
 tap on an empty place of a post opens its detail too, which is how a picture without a text gets there, and one on an
 empty place of a quote card the quoted post's.
+
+The title of a picture post is the first line of its text, and shows once when the text repeats it. Its words count for
+muted words, and a timeline of posts with pictures shows a repost of one. An answer to a picture post or a comment cannot
+be written yet: NIP-22 has a kind of its own for that, so the app says so at the tap, before anything is written.
 
 The two lines of a reply have their place from the start and one height whatever they say. A post answered that the
 device lacks is looked for by its id, as a quoted one is, and its line says meanwhile that it loads, or why it cannot be
@@ -396,6 +421,9 @@ a file for each account. It is in no backup, the system may delete it, and it go
 again when its card is on screen a day later or more, on mobile data only through the user's preview server. The card
 that shows keeps what it says; the next list has the new one. The size a list first learned of a picture counts for as
 long as the list is there, so no post grows twice.
+
+The card of a page in Shift_JIS, EUC-JP or ISO-2022-JP shows its words as they are written there, also when the page
+names no encoding or a wrong one, and a title that was kept garbled before that is asked for again once.
 
 Full screen shows up to 4,096 pixels on the longer side. That comes from the file on the device: nothing is downloaded a
 second time, and when the system deleted the file, the picture stays as the list shows it. A double tap fills the screen
@@ -538,7 +566,65 @@ behind "N more pinned" follows the profile and has no pull of its own.
 
 ### Relays and data
 
-- Reads each person's posts from the relays they write to (outbox), 20 relays at most, 8 on mobile data.
+- **Everybody one follows is read from two of the relays they write to** (outbox), where they name two. The app reads as
+  many relays as that takes, the ones that bring the most people first, on mobile data too: more connections cost little
+  there, and the posts are the same. Whoever wants fewer sets a limit ("Limit relays" in "Reading and data", off; it
+  starts at 20, and 8 on mobile data). It costs people: some are then read from one relay only, or from none. "My relays
+  only" and Low Data Mode keep to 20, and to 8 on mobile data.
+- **A relay that is gone makes room for one that is there.** One that could not be reached for a day, while others could,
+  is chosen no more. The app tries it once a day, and one that answers is read as before. Somebody whose relays are all
+  gone is read from the bootstrap relays until one of theirs is back.
+- **Chosen here:** the relays of the account itself connect first, then those that bring the most people. Those that
+  bring one or two people wait until the network held for 10 seconds, so a look at the app between two stations does not
+  open them all. A pull does not wait for them. 60 relays is the most the app reads for Home and the user's own timelines
+  together; no screen names that number.
+- Somebody without any relay list is read from every bootstrap relay that is asked anyway, not only from two of them,
+  since nobody knows where they write.
+- **Once a day the app looks whether somebody was missed.** Some people write to a relay of theirs that they are not read
+  from, and some posts reach a relay hours after they were written, when nobody asks for that time any more. On Wi-Fi,
+  once the app was open for a minute and has everything else, it asks every relay it is connected to for the last day of
+  the people who name it. What it finds goes in where its date puts it, like any late post: nothing on screen moves. It
+  shows nothing of itself, counts under "Data use", and says nothing about what is missing: no marker comes or goes by it.
+  Somebody it finds on another relay is read from there too from then on, for 30 days after the last such find.
+- **Chosen here, for the daily look:** it runs 20 hours after the last one, not on mobile data, in Low Data Mode or Low
+  Power Mode, and not with "My relays only". It asks two relays at a time, up to 5,000 posts each, and waits while the
+  user asks something. Leaving the app stops it, and it goes on with the relays that are left. Somebody of whom
+  nothing came for three days is looked for three days back, on bootstrap relays as well; up to two of those are connected to for it,
+  others each day, and none with "Limit relays".
+- A name and a picture that the relays somebody is read from do not have are looked for on the two index relays, which
+  then learn whose names this phone lacks: about 50 people once a minute at most, those on the screen first, and at once
+  for a profile that is opened. Not in Low Data Mode, but for an opened profile, and never with "My relays only".
+- A quoted or answered post is looked for on the relays its reference names, on those that sent the reference, where its
+  author writes and where whoever refers to it reads. When nobody has it and the author's relay list is not known, that
+  list is looked for with the names, and the post once more when it comes.
+- **Relay diagnostics say how many followed people are read from no relay that answers, and why**, and each reason opens
+  who they are: picture, name, and the relays their list names. A tap opens the profile, from the settings on the tab
+  under them, which close for it. **Chosen here:** the page shows them as they were when it was opened. A name nothing
+  is stored of is looked for like one in a list. Somebody is "unreachable for now" from the first try in vain on, also
+  when their relay opens and answers nothing, and while no relay opens at all nobody is, since that is the phone's own
+  network.
+- **On a network that comes and goes the app does not tire the relays**: it connects to each one five times in a row at
+  most and then once a minute, whatever asks for it and for all accounts together. A connection that reached nobody does
+  not count, so a tunnel costs nothing. A pull connects all the same, once a minute. Signers, wallets and messages never
+  wait. A relay that says it wants fewer connections is left alone for as long as it says, 15 minutes at most; the
+  people read from it are read from another relay of theirs meanwhile, and "Relay diagnostics" names it and says until
+  when. **Chosen here:** what waits for such a relay to be sent says "Takes no more for the moment", as when it refuses
+  posts.
+- A connection made for a quote, a list, a profile or a post stays for 30 seconds after its last use, so ten quotes from
+  one relay need one connection. It gives its place to whatever needs one, and closes at once when the app is left.
+  What a relay says about itself (its limits, whether it searches) is asked once a day, also when it cannot be read.
+  When no answer came in time it is asked again at the next return: perhaps the network carried nothing.
+- **A relay that hangs holds up nobody**: a connection that is not there after 10 seconds is given up and tried again,
+  with 20, 40 and 60 seconds for the next tries. After a return the four relays asked first keep their place for 3
+  seconds; then the others are asked, and those that hang when they are there.
+- **On another network the app connects anew at once**, also from one Wi-Fi to another. A connection that does not answer
+  within 10 seconds is replaced; one through which anything comes, however slowly, is kept.
+- What mobile data changes for reading follows the network after a minute on it, so a stop at a station with Wi-Fi
+  changes nothing: how much is loaded ahead, and how many relays are read where a limit counts. What it means for pictures
+  holds at once. **Chosen here:** the first network after the
+  start, the one the app comes back to and what the user sets count at once too.
+- When more than half of the relays cannot be reached for five seconds, a line in Home says so. It goes as soon as most
+  of them are connected, also when some stay silent.
 - Opens at once from what is stored, and looks for changed follows and relay lists in the background.
 - **A post can have an end** (NIP-40), such as "live for the next hour". After it the post does not come in, and nothing
   lists, counts, quotes or finds it any more. One that is on the screen when its end passes stays there until the list is
@@ -712,6 +798,12 @@ The first thing after the first release. An account opened with an npub stays re
   the app says so and leads to "Your relays", where the list is made ("Profile and relays").
 - A post counts as sent once one relay took it; the others are tried for three days. It is sent while the app is open;
   what is left goes on at the next launch.
+- **What waits goes out in order**, each relay for itself: by the date a post has, and an answer never before the post it
+  answers. A reaction, a list or another post does not wait for a thread that is held up. This holds after a lost
+  connection and after a relaunch too.
+- **A relay that takes no more for the moment gets no more**: only the oldest of what waits is tried, after ten seconds
+  and then ever later, and the rest follows once the relay takes one again. Many relays allow about ten posts at once and
+  then a few a minute, so a long thread can take minutes there, and half an hour on a strict one.
 - A post says that no relay took it once every relay refused it for good, or after three days.
 - Deleting a post that no relay can have yet takes it back: nothing is sent.
 - The heart and the repost button show the tap at once. When it could not be carried out they go back, and the app says
@@ -903,6 +995,8 @@ The first thing after the first release. An account opened with an npub stays re
 - A check waits ten seconds for an answer.
 - A relay that did not answer is tried again for three days. The ring does not wait for it once every relay was tried and
   one took the post.
+- A relay that takes no more for the moment stands with these words at every post that waits for it, also at one that was
+  not sent there yet, and Try again does not ask it sooner. The ring goes on for ten minutes of that.
 - Kept on the device for each account: how its posts went out, and what it sent on, the last 500. Reactions, reposts and
   lists are not in it.
 - A relay that asks who is writing is answered as for one's own posts: the account's own relays without a question, others
@@ -1105,14 +1199,15 @@ The first thing after the first release. An account opened with an npub stays re
   people from before, for Home or a profile, shows as the older posts load, so nothing stands where the others' posts are
   missing. When it opens again with more people or other relays than last time, a gap marker stands right above the post
   being read for what is missing from there up, once a relay that has it is reached; when the reader is further up by
-  then, right above the screen. What only relays that cannot be reached have is marked as in Home, not beside that post.
+  then, right above the screen. What only relays that cannot be reached have gets no marker, as in Home.
 - Someone's Home has their own posts too, as Home has the account's. It is asked for by an npub or a NIP-05
   address, and named after the person. This account's own Home cannot be added.
-- It reads 10 relays at most, 4 on mobile data, beside the 20 and 8 of Home, over the same connection where both read
-  one. Relay diagnostics say how many of the people those reach. A relay that allows too few requests beside Home's is
-  left to Home, and whom no other relay reaches counts as not reached.
+- It reads as many relays as it takes for its people to be read from two, within the 60 it shares with Home, over the
+  same connection where both read one. With a limit, and in Low Data Mode, that is 10 at most, 4 on mobile data, beside
+  Home's own. Relay diagnostics say how many of the people those reach. A relay that allows too few requests beside
+  Home's is left to Home, and whom no other relay reaches counts as not reached.
 - With "My relays only", someone's Home is read as the account's own is: everybody on each of the account's read relays,
-  within the same 10 and 4. The person's follow list is asked for there too, and nowhere else.
+  10 of them at most, 4 on mobile data. The person's follow list is asked for there too, and nowhere else.
 - Of somebody who follows more than 1,000 people the last 1,000 of their list are read, the newest follows. "Edit
   timelines" says so. Their list is asked for when the timeline opens and at a pull, but not again within 15 minutes.
 - When no relay has that list, only the person's own posts show, and the last row says that it was not found yet. It is
@@ -1121,10 +1216,10 @@ The first thing after the first release. An account opened with an npub stays re
   the account follows itself.
 - A hashtag reads the first 8 of the account's read relays, 3 on mobile data. Anybody may have written anywhere, so what
   each of them still has to send is a gap, also when the others have nothing there, and so is what one missed while it
-  was away, once it is back. One that cannot be reached makes no new marker. A marker that leaves because relays went away
-  counts relays, not people. A rare hashtag is read a day at a time, so its last row soon waits for a tap as described
-  above. An author's deletion of a post cannot be asked for by its hashtag. Relay diagnostics say how many of the
-  account's read relays it is read from now, and name the others with the reason.
+  was away, once it is back. One that cannot be reached, or answers nothing, makes no new marker. A marker that leaves
+  because relays went away counts relays, not people. A rare hashtag is read a day at a time, so its last row soon waits
+  for a tap as described above. An author's deletion of a post cannot be asked for by its hashtag. Relay diagnostics say
+  how many of the account's read relays it is read from now, and name the others with the reason.
 - The timeline of somebody or of a hashtag that is muted has the muted posts as single lines, as their own list does. So
   has one whose filter names them.
 - A timeline of a list is read as someone's Home is, with the same numbers, and the last 1,000 people of a longer list.
@@ -1672,9 +1767,10 @@ its width.
   asks which. The menu of a message has them too.
 
 **Chosen here:** closing the page leaves everything as it was: a post that was uncovered stays so, what a search found is
-still there, and nothing has moved. With the default browser there is no switch for the apps, since iOS gives them their
-links by itself then. The menu names 20 links at most and none of a covered text. A post's own page ("Open in browser"),
-the page of a signer and a video that cannot be played are no links in a text and open as they did.
+still there, and nothing has moved. The page is a sheet: beside its button a pull down closes it, at its bar or once it
+is scrolled to its top, and a signer's page too. With the default browser there is no switch for the apps, since iOS
+gives them their links by itself then. The menu names 20 links at most and none of a covered text. A post's own page
+("Open in browser"), the page of a signer and a video that cannot be played are no links in a text and open as they did.
 
 ### Gestures and feedback
 
@@ -1694,7 +1790,9 @@ reaction from another account: the buttons on the screen are not that account's,
 - For who wants to see what the app got: "Developer mode", off by default. With it, "Show event" is the last entry in
   the menu of a post, of a person and of a message.
 - It shows the kind, the date, the id, the JSON in its own order of fields, set in lines, and the relays it came from.
-  Text in it can be selected, and "Copy" copies it as it was received. A repost shows itself and its post. A person shows
+  Text in it can be selected, and "Copy" copies it as it was received. A repost shows itself and its post, and a post
+  also the event its card names and cannot draw. A row or a place in a conversation that stands for such an event has the
+  menu for it alone. A person shows
   their profile, and at a tap their follow list and relay list, when this device has them.
 - **A message shows as the relays have it: encrypted.** What was in it is below, closed until a tap, in another colour,
   and says that it has no signature of its own. It is written nowhere, not logged and not in the diagnostics, and its
@@ -1870,4 +1968,5 @@ Decided by the owner up to 2026-12-24: what stays as it is, and what may come. W
   writes their shape and blurhash (NIP-92).
 
 Not in v1: several timelines beside each other, long-form posts, communities, push notifications through a server,
-comments (kind 1111), picture posts (kind 20), generic reposts (kind 16).
+comments (kind 1111) and picture posts (kind 20) as rows of a list or among the replies to a post, generic reposts (kind
+16) as rows.

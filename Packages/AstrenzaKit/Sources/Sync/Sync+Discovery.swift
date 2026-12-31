@@ -208,6 +208,7 @@ extension Sync {
   /// does.
   private func openDiscoverySession(_ relay: RelayURL, for spec: RequestSpec) async -> Bool {
     let use = SessionUse.request(spec.filters)
+    if mayOpen(relay, for: use) { await takeIdleSocket(for: relay) }
     if await ensureSession(relay, role: sessions[relay] ?? .discovery, for: use) { return true }
     guard !stopped, mayOpen(relay, for: use) else { return false }
     let idle =
@@ -255,7 +256,9 @@ extension Sync {
   var busyDiscoverySessions: Set<RelayURL> { Set(discoveryFetches.values) }
 
   private func closeDiscoverySessions() async {
-    for relay in discoveryOnlySessions { await closeSession(relay) }
+    // One a question was asked on a moment ago stays for the next (`releaseQuerySessions`).
+    for relay in discoveryOnlySessions
+    where queryStreams.idle.since[relay].map({ $0 + IdleSessions.stay <= now }) ?? true { await closeSession(relay) }
   }
 
   /// The home sync's relays a discovery fetch runs on want a subscription slot (`SyncInput.slotWanted`): a live stream

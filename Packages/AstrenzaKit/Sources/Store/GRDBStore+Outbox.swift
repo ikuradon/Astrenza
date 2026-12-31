@@ -53,7 +53,7 @@ extension GRDBStore: OutboxStore {
         db,
         sql: """
           SELECT raw_json, created_at, planned, relays, broadcast FROM outbox WHERE account = ?
-          ORDER BY created_at, event_id
+          ORDER BY created_at, rowid
           """, arguments: [account.hex])
     }
     // A row that cannot be read keeps none of the others back.

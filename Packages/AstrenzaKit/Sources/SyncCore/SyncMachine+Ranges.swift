@@ -22,7 +22,7 @@ extension SyncMachine {
       output.append(.report(.paused(.background)))
       return
     }
-    let planned = OutboxPlanner.burstOrder(plan, budget: config.budget.resume)
+    let planned = resumeOrder
     // The connected ones first: those that do not answer would keep the few places from them.
     let order = planned.filter { statuses[$0]?.link == .open } + planned.filter { statuses[$0]?.link != .open }
     let resuming = Set(ranges.values.filter { $0.purpose == .resume }.map(\.relay))
@@ -35,26 +35,13 @@ extension SyncMachine {
     ranges.values.contains { $0.purpose == .resume } || (!resumeQueue.isEmpty && pathAvailable && foreground)
   }
 
-  /// Queues relays for a resume and starts as many as the resume budget allows.
-  mutating func queueResume(_ relays: [RelayURL], _ output: inout [SyncCommand]) {
-    for relay in relays where !resumeQueue.contains(relay) { resumeQueue.append(relay) }
-    pumpResume(&output)
-  }
-
-  /// Starts queued resumes while fewer than `budget.resume` relays are resuming.
-  mutating func pumpResume(_ output: inout [SyncCommand]) {
-    while canPage, !resumeQueue.isEmpty,
-      Set(ranges.values.filter { $0.purpose == .resume }.map(\.relay)).count < max(1, config.budget.resume)
-    {
-      let relay = resumeQueue.removeFirst()
-      startResume(relay, &output)
-    }
-  }
-
   /// The relay's newest page down to just above each author's previous coverage (or the initial window), and its live
   /// stream. Authors are paged in groups by where their coverage ends (`resumeGroups`): only the delta is fetched.
-  private mutating func startResume(_ relay: RelayURL, _ output: inout [SyncCommand]) {
+  mutating func startResume(_ relay: RelayURL, _ output: inout [SyncCommand]) {
     guard let state = relays[relay], !state.authors.isEmpty else { return }
+    if statuses[relay]?.link != .open {
+      output.append(.scheduleTimer(.opening(relay), at: now + config.resumeOpenLimit))
+    }
     let until = unixNow
     relays[relay]?.pagedUntil = until
     relays[relay]?.followUps = 0
@@ -232,6 +219,7 @@ extension SyncMachine {
       // The relay's last resume page ended: the seconds up to its stream are paged.
       pageUpToLive(range.relay, &output)
       pumpResume(&output)
+      noteServed()
     }
     startRetentionIfIdle(&output)
   }

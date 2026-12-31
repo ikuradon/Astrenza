@@ -14,6 +14,7 @@ struct SyncMachinePlannerInputTests {
 
   static var oneRelayConfig: SyncConfig {
     var config = Fix.config
+    config.budget.isLimited = true
     config.budget.relays = 1
     config.budget.redundancy = 1
     return config
@@ -41,6 +42,7 @@ struct SyncMachinePlannerInputTests {
 
   static var degradeConfig: SyncConfig {
     var config = Fix.config
+    config.budget.isLimited = true
     config.budget.relays = 3
     config.budget.redundancy = 1
     return config
@@ -232,6 +234,7 @@ struct SyncMachineMobileDataTests {
 
   @Test func thePlanFollowsMobileDataMode() {
     var config = Fix.config
+    config.budget.isLimited = true
     config.budget.relays = 3
     config.budget.mobileData = 1
     config.budget.redundancy = 1

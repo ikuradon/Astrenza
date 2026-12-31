@@ -4,7 +4,7 @@ import NostrKit
 /// conversation down, the post, then its replies, oldest first, each followed by the replies to it. Pure: worked out
 /// from the notes the store holds.
 ///
-/// The place of a note is its NIP-10 parent (`Event.replyReferences`); a note that only mentions or quotes another has
+/// The place of a note is what it answers (`Event.replyReferences`); a note that only mentions or quotes another has
 /// none there. A place whose note cannot be shown stays, with the reason, so what answers it keeps its place under it.
 public struct PostThread: Hashable, Sendable {
   /// One place in the conversation.

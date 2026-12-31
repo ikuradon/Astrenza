@@ -1,5 +1,6 @@
 import NostrKit
 import NostrTestSupport
+import RelayCore
 import StoreCore
 import Testing
 
@@ -75,5 +76,32 @@ struct CleanUpKeptTests {
     }
     _ = try store.ingest(posts + receipts, from: CleanUpTests.relay)
     #expect(try Set(store.evict(CleanUpTests.policy(before: 500)).evicted) == [posts[1].id, receipts[1].id])
+  }
+
+  /// A picture post came because a post named it. No relay said it sent all of them, so its going cuts no coverage and
+  /// opens no gap; a note that goes with it does.
+  @Test func aPicturePostThatGoesCutsNoCoverage() throws {
+    let store = try GRDBStore()
+    func pictures(_ second: Int64) -> Event { CleanUpTests.friend.sign(createdAt: second, kind: 20, content: "") }
+    let (picture, later, shown) = (pictures(150), pictures(180), pictures(120))
+    _ = try store.ingest(
+      [picture, shown, CleanUpTests.note(400, tags: [["q", shown.id.hex]])], from: CleanUpTests.relay)
+    let shape = CleanUpTests.shape([CleanUpTests.friend])
+    try store.recordCompleted(
+      CoverageInterval(relay: CleanUpTests.relay, shape: shape, since: 0, until: 1_000), account: CleanUpTests.account)
+    try store.saveDepth(100, of: "deep", account: CleanUpTests.account)
+    let report = try store.evict(CleanUpTests.policy(before: 200))
+    #expect(report.evicted == [picture.id] && report.through == 150 && report.shrunkCoverage == 0)
+    #expect(
+      try store.completedIntervals(relay: CleanUpTests.relay, shape: shape, account: CleanUpTests.account) == [
+        0...1_000
+      ])
+    #expect(try store.depth(of: "deep", account: CleanUpTests.account) == 100)
+    _ = try store.ingest([CleanUpTests.note(130), later], from: CleanUpTests.relay)
+    #expect(try store.evict(CleanUpTests.policy(before: 200)).evicted.count == 2)
+    #expect(
+      try store.completedIntervals(relay: CleanUpTests.relay, shape: shape, account: CleanUpTests.account) == [
+        131...1_000
+      ])
   }
 }

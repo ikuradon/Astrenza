@@ -42,6 +42,36 @@ struct NoteLookupScenarioTests {
     return world
   }
 
+  /// Somebody quotes what reached them on a relay they read from, and nobody else has it: neither the relay they name,
+  /// nor those that sent the quote, nor those the author writes to.
+  @Test(arguments: Pool.seeds)
+  func aNoteOnlyWhereItsQuoterReadsIsFoundInTheSecondWave(seed: UInt64) throws {
+    let quoter = TestSigner(label: "world-note-quoter")
+    let quote = quoter.sign(createdAt: World.epoch - 60, kind: 1, content: "a quote")
+    let names = ["seen-0", "seen-1", "seen-2", "seen-3", "write-0", "write-1"]
+    let relays = names.map { RelayURL("wss://note-\($0).example") }
+    let reader = RelayURL("wss://note-reader.example")
+    let setups = ([Self.hint, reader] + relays).map {
+      WorldRelaySetup(
+        config: FakeRelayConfig(url: $0), events: $0 == reader ? [Self.target] : [], policy: .lazy,
+        auth: SyncPool.readOnly)
+    }
+    var world = World(seed: seed, relays: setups, signer: nil, store: InMemoryStore())
+    world.broadcast(.foreground)
+    let context = IdPlanner.Context(
+      seen: [quote.id: Array(relays[..<4])], referrers: [quote.id: quoter.publicKey],
+      lists: [
+        Self.stranger.sign(
+          createdAt: 1, kind: 10_002, tags: relays[4...].map { ["r", $0.string, "write"] }, content: ""),
+        quoter.sign(createdAt: 1, kind: 10_002, tags: [["r", reader.string, "read"]], content: ""),
+      ])
+    let hints = NoteHints(explicit: [Self.hint.string], author: Self.stranger.publicKey, referencing: [quote.id])
+    world.lookUpNotes([Self.target.id], hints: [Self.target.id: hints], context: context)
+    world.run(for: .seconds(60))
+    #expect(Array(world.notes.results.values) == [NoteLookupResult(found: [Self.target.id])], "seed \(seed)")
+    #expect(Set(world.notes.requests.values) == Set([Self.hint, reader] + relays[..<2] + relays[4...]), "seed \(seed)")
+  }
+
   @Test(arguments: Pool.seeds)
   func aRepostTargetOnlyOnItsHintRelayIsStoredBesideAnUnchangedHomeSync(seed: UInt64) throws {
     let world = try repeatable(seed: seed) { try Self.run(seed: seed, lookup: true) }

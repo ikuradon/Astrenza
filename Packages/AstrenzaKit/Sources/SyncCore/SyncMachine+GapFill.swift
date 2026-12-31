@@ -132,13 +132,14 @@ extension SyncMachine {
   }
 
   /// The gaps of the home timeline over `coverage` (`homeGaps(unixNow:)`).
-  func homeGaps(unixNow: Int64, over coverage: CoverageSnapshot) -> GapReport {
+  func homeGaps(unixNow: Int64, over recorded: CoverageSnapshot) -> GapReport {
     let window = windowStart...max(windowStart, unixNow)
-    let coverage = withLiveTime(coverage, unixNow: unixNow)
+    let coverage = withLiveTime(recorded, unixNow: unixNow)
+    let answers = answers(over: recorded)
     let report = GapReport.compute(
       plan: plan, routes: routes, coverage: coverage, window: window, lowerBounds: gapLowerBounds(),
-      unreachable: listedUnreachable, own: ownRelayGaps(floors: true))
-    return withAskedSlices(report, over: coverage)
+      unreachable: listedUnreachable, own: ownRelayGaps(floors: true), answers: answers)
+    return withAskedSlices(report, over: coverage, answers: answers)
   }
 
   /// Authors the plan leaves unrouted as `unreachable` (their relays are all down) join `listedUnreachable`: listed,
