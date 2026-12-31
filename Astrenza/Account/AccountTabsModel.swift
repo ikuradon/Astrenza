@@ -19,6 +19,8 @@ struct PushedRoute: Hashable {
     case pins(PublicKey)
     /// The posts that quote it.
     case quotes(EventID)
+    /// Fewer posts of the timeline in the Home tab, for a moment.
+    case narrowed
     case diagnostics
     case unrouted(UnroutedPeople)
   }
@@ -29,7 +31,7 @@ struct PushedRoute: Hashable {
   /// The screen has a place of its own for the remote signer's banner.
   var hasSignerBanner: Bool {
     switch target {
-    case .conversation, .profile, .hashtag: true
+    case .conversation, .profile, .hashtag, .narrowed: true
     case .post, .messageRequests, .messageRelays, .pins, .quotes, .diagnostics, .unrouted: false
     }
   }
@@ -46,6 +48,7 @@ enum PushedScreen {
   case hashtag(ProfileTimelineModel, String)
   case pins(PinnedPostsModel)
   case quotes(PostQuotesModel)
+  case narrowed(NarrowedTimeline)
   case diagnostics
   case unrouted(UnroutedPeople)
 
@@ -55,6 +58,7 @@ enum PushedScreen {
     case .post(let model): await model.run()
     case .pins(let model): await model.run()
     case .quotes(let model): await model.run()
+    case .narrowed(let narrowed): await narrowed.run()
     case .conversation, .messageRequests, .messageRelays, .diagnostics, .unrouted: break
     }
   }
@@ -65,6 +69,7 @@ enum PushedScreen {
     case .post(let model): model.setMutes(rules)
     case .pins(let model): model.setMutes(rules)
     case .quotes(let model): model.setMutes(rules)
+    case .narrowed(let narrowed): narrowed.model.setMutes(rules)
     // The messages were read again without the people muted.
     case .conversation, .messageRequests, .messageRelays, .diagnostics, .unrouted: break
     }
@@ -307,7 +312,7 @@ final class AccountTabsModel {
 
   private func top(of tab: Tab) -> PushedRoute.Target? { self[keyPath: Self.path(of: tab)].last?.target }
 
-  private func push(_ target: PushedRoute.Target, _ screen: PushedScreen, on tab: Tab) {
+  func push(_ target: PushedRoute.Target, _ screen: PushedScreen, on tab: Tab) {
     routes += 1
     let route = PushedRoute(target: target, number: routes)
     pushed[route.number] = screen

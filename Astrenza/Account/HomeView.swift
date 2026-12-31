@@ -49,7 +49,7 @@ struct HomeView: View {
     }
     .toolbar {
       ToolbarItem(placement: .topBarLeading) { AccountSwitcher(app: app, tabs: tabs) }
-      ToolbarItem(placement: .principal) { TimelineMenu(timelines: tabs.timelines) }
+      ToolbarItem(placement: .principal) { TimelineMenu(tabs: tabs) }
       ToolbarItem(placement: .topBarTrailing) {
         Button("Relay diagnostics", systemImage: "antenna.radiowaves.left.and.right") { tabs.openDiagnostics() }
           .accessibilityIdentifier("home.diagnostics")
@@ -102,7 +102,7 @@ struct HomeView: View {
 
 /// In the place of a list whose posts are on their way: nothing as long as that is quick, then what is waited for. Under
 /// the cover of a launch it waits as long, so it is there when that one goes.
-private struct OpeningPosts: View {
+struct OpeningPosts: View {
   @State private var isLate = false
 
   var body: some View {
@@ -119,7 +119,7 @@ private struct OpeningPosts: View {
 
 /// A timeline with conditions that shows no post, once its last row stopped to look for one: it says what it is narrowed
 /// to. A view of its own, since it reads the rows, which change with every batch.
-private struct NothingFits: View {
+struct NothingFits: View {
   let source: HomeTimelineSource
   let condition: HomeCondition
 

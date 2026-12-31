@@ -78,12 +78,8 @@ extension HomeCondition {
   }
 
   fileprivate var symbol: String {
-    switch sort {
-    case .media: "photo"
-    case .links: "link"
-    case .reposts: "arrow.2.squarepath"
-    case .everything: words == nil && without == nil ? "globe" : "text.magnifyingglass"
-    }
+    guard sort == .everything else { return sort.symbol }
+    return words == nil && without == nil ? "globe" : "text.magnifyingglass"
   }
 }
 
@@ -94,6 +90,25 @@ extension HomeCondition.Sort {
     case .media: String(localized: "Media")
     case .links: String(localized: "Links")
     case .reposts: String(localized: "Reposts")
+    }
+  }
+
+  /// In the menu that narrows a timeline for a moment.
+  var narrowingTitle: String {
+    switch self {
+    case .everything: String(localized: "Everything")
+    case .media: String(localized: "Only pictures and videos")
+    case .links: String(localized: "Only links")
+    case .reposts: String(localized: "Only reposts")
+    }
+  }
+
+  var symbol: String {
+    switch self {
+    case .everything: "square.stack"
+    case .media: "photo"
+    case .links: "link"
+    case .reposts: "arrow.2.squarepath"
     }
   }
 }

@@ -1,10 +1,16 @@
+import HomeTimeline
 import SwiftUI
 import TimelineSources
 
 /// Home's title: the name of the timeline shown, and the menu of Home and the user's own ones (docs/spec.md,
 /// "Timelines").
 struct TimelineMenu: View {
-  let timelines: TimelinesModel
+  let tabs: AccountTabsModel
+  /// What the list below shows of the timeline.
+  var sort = HomeCondition.Sort.everything
+
+  private var timelines: TimelinesModel { tabs.timelines }
+  private var title: String { ([timelines.title] + (sort == .everything ? [] : [sort.title])).joined(separator: " · ") }
 
   var body: some View {
     Menu {
@@ -15,13 +21,21 @@ struct TimelineMenu: View {
         }
       }
       .pickerStyle(.inline)
+      if !tabs.home.narrowings.isEmpty, tabs.home.source != nil {
+        Picker("Shows", selection: Binding(get: { sort }, set: { tabs.narrowHome(to: $0) })) {
+          ForEach([.everything] + tabs.home.narrowings, id: \.self) { sort in
+            Label(sort.narrowingTitle, systemImage: sort.symbol).tag(sort)
+          }
+        }
+        .pickerStyle(.inline)
+      }
       Button("Edit timelines", systemImage: "slider.horizontal.3") { timelines.isEditing = true }
         .accessibilityIdentifier("timelines.edit")
     } label: {
       HStack(spacing: 4) {
         // The bar gives a title all the room it wants, also what is behind the buttons beside it.
         UpToWidth(210) {
-          Text(verbatim: timelines.title)
+          Text(verbatim: title)
             .font(.headline)
             .lineLimit(1)
         }
@@ -33,7 +47,7 @@ struct TimelineMenu: View {
       .contentShape(.rect)
       .accessibilityElement()
       .accessibilityLabel("Timeline")
-      .accessibilityValue(Text(verbatim: timelines.title))
+      .accessibilityValue(Text(verbatim: title))
     }
     .accessibilityIdentifier("home.timeline")
   }

@@ -15670,6 +15670,39 @@
           }
         }
       }
+    },
+    "Only pictures and videos" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "画像と動画だけ"
+          }
+        }
+      },
+      "comment" : "In the menu of a timeline: shows only these of its posts for a moment"
+    },
+    "Only links" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "リンクだけ"
+          }
+        }
+      },
+      "comment" : "In the menu of a timeline: shows only its posts with a link for a moment"
+    },
+    "Only reposts" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "リポストだけ"
+          }
+        }
+      },
+      "comment" : "In the menu of a timeline: shows only its reposts for a moment"
     }
   },
   "version" : "1.0"

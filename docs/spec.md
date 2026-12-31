@@ -1303,6 +1303,10 @@ The first thing after the first release. An account opened with an npub stays re
   it. When there is none, it is at the nearest newer one that fits. The place itself is kept until the user touches a list
   with posts: after conditions that nothing met, those of before show the timeline where it was.
 - The text where a timeline shows no post, and its last row, say what it is narrowed to.
+- **Home and every timeline can be narrowed for a moment.** The menu in the title has "Everything", which is ticked,
+  "Only pictures and videos", "Only links" and "Only reposts". One of them opens a list of these posts over the
+  timeline, at the post being read or at the next older one that fits. "Everything" in the same menu, or going back,
+  closes it, and the timeline stands behind it as it was left, at the same post. Nothing of it is kept.
 - A timeline behaves like Home (H1 to H9): each comes back to its own place, follows at its own top, and has its own pill
   and gap markers. The pill counts only what the timeline shows.
 - Posts of its own load while the timeline is shown, beside Home, which stays up to date. They never get into Home. When
@@ -1317,6 +1321,10 @@ The first thing after the first release. An account opened with an npub stays re
   from there once; the app says where it is and offers to show it. Deleting asks nothing, since no post goes with it;
   when the shown one is deleted, Home shows.
 - A timeline that was never opened starts at its newest post and follows, as an account's first launch does.
+- What a timeline is narrowed to for a moment comes on top of its own conditions. One that shows only media, links or
+  reposts already has no such entries, and a hashtag or a filter without reposts has no "Only reposts". Another entry
+  chosen in the narrowed list takes its place, at the post being read there. It asks the relays for no more than the
+  timeline does, except for older posts at its end. When another timeline is shown, it is gone.
 - Only the shown timeline is kept up to date. Another one takes in what came meanwhile when it is chosen, above the place
   where it was left. One with posts of its own then asks the relays for them; its streams end when it is left.
 - Older posts are read from the device until a screenful fits or nothing is left there, then the relays are asked as for

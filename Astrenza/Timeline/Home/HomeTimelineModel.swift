@@ -37,7 +37,7 @@ final class HomeTimelineModel {
   /// What the timeline's posts are written in, judged once while it is shown, whatever rebuilds its list.
   @ObservationIgnored private let languages = PostLanguages(guesser: DeviceLanguageGuesser())
   /// The sync of a timeline with posts of its own while it runs (`HomeTimelineModel+Own.swift`).
-  @ObservationIgnored var own: OwnTimelineRun?
+  var own: OwnTimelineRun?
   /// Whose posts it shows is being looked for, and there is no list yet.
   var looksForPeople = false
   /// Home is on screen: the source applies its changes once per display frame only then.
@@ -68,9 +68,9 @@ final class HomeTimelineModel {
   @ObservationIgnored var now: @MainActor () -> Double = { CACurrentMediaTime() }
   /// Starts the shown source's display frames (frame-stepped tests step them instead).
   @ObservationIgnored var startFrames: @MainActor (HomeTimelineSource) -> Void = { $0.start() }
-  /// The last report of the gap rows on screen to the sync: each waits for the one before, so the sync hears them in
-  /// order.
-  @ObservationIgnored private var gapsOnScreenReport: Task<Void, Never>?
+  /// The list it shows fewer posts of for a moment (`HomeTimelineModel+Narrowed.swift`), and where it begins.
+  @ObservationIgnored let narrowedFrom: HomeNarrowedFrom?
+  @ObservationIgnored let gapsOnScreen: HomeGapsOnScreen
   #if DEBUG
     /// The simulation's mutants: a rebuild that replaces a shown timeline drops the reading position's restore; a
     /// follows swap rebuilds while Home is on screen; the rebuilt list shows before its first page applied; a rebuild
@@ -88,19 +88,20 @@ final class HomeTimelineModel {
   static let readProblem = String(
     localized: "The timeline could not read this device's store. Relaunch the app to try again.")
 
-  init(session: AccountSession, timeline: UserTimeline? = nil) {
-    self.session = session
-    self.timeline = timeline
+  init(session: AccountSession, timeline: UserTimeline? = nil, narrowedFrom: HomeNarrowedFrom? = nil) {
+    (self.session, self.timeline, self.narrowedFrom) = (session, timeline, narrowedFrom)
+    gapsOnScreen = narrowedFrom?.list.gapsOnScreen ?? HomeGapsOnScreen()
   }
 
   func run() async {
+    if let list = narrowedFrom?.list { return await run(over: list) }
     // The model that runs takes the swaps (a model whose run ended does not).
     let own = await openPosts { [weak self] in self?.followsSwapped() }
     if own != nil || timeline?.subject == nil { await runList() }
     await close(own)
   }
 
-  private func runList() async {
+  func runList() async {
     let (wakes, wake) = AsyncStream.makeStream(of: Void.self, bufferingPolicy: .bufferingNewest(1))
     self.wake = wake
     defer { wake.finish() }
@@ -139,7 +140,7 @@ final class HomeTimelineModel {
     let feed = HomeFeed(
       store: inputs.store, authors: inputs.authors ?? [], account: session.account, mutes: rules,
       condition: timeline?.condition, languages: languages, subject: timeline?.subject, spam: await spamRules(),
-      positions: inputs.positions)
+      positions: narrowedFrom?.place ?? inputs.positions)
     let marks = HomeFeedMarks(before: inputs.marksBefore)
     let source = makeSource(inputs, feed: feed, marks: marks, mutes: rules)
     let run = HomeShownRun(source: source, feed: feed, marks: marks, swaps: swaps, sync: inputs.sync)
@@ -304,12 +305,7 @@ final class HomeTimelineModel {
       await Self.pull(sync, until: round, into: marks)
     }
     source.gapsOnScreenChanged = { [weak self, sync = inputs.sync] ranges in
-      guard let self else { return }
-      let previous = gapsOnScreenReport
-      gapsOnScreenReport = Task {
-        await previous?.value
-        await sync.setGapsOnScreen(ranges)
-      }
+      if let self { gapsOnScreen.are(ranges, in: self, of: sync) }
     }
     source.gapLoadRequested = { [weak self, sync = inputs.sync] id, range, end in
       Task {

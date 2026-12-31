@@ -246,6 +246,7 @@ extension View {
             HashtagView(model: model, hashtag: hashtag, timelines: tabs.timelines)
           case .pins(let model): PinnedPostsView(model: model)
           case .quotes(let model): PostQuotesView(model: model)
+          case .narrowed(let narrowed): NarrowedTimelineView(tabs: tabs, narrowed: narrowed)
           case .diagnostics: DiagnosticsView(session: tabs.session, timeline: tabs.home) { tabs.open($0) }
           case .unrouted(let group):
             UnroutedPeopleView(group: group, people: tabs.messages.people) { tabs.open($0, on: tab) }
