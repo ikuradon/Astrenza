@@ -138,9 +138,9 @@ final class FarSideUITests: XCTestCase {
     for (look, appearance) in [("light", XCUIDevice.Appearance.light), ("dark", .dark)] {
       let app = launch(page: "all", appearance)
       app.openSettings("farSideFound")
-      XCTAssertEqual(app.staticTexts["found.count"].label, "33 of 33")
+      XCTAssertEqual(app.staticTexts["found.count"].label, "36 of 36")
       attach(app, "all-\(look)")
-      for part in 1...3 {
+      for part in 1...4 {
         app.swipeUp(velocity: .slow)
         attach(app, "all-\(look)-\(part)")
       }

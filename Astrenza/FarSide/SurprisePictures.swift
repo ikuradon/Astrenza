@@ -76,6 +76,7 @@ final class SurprisePictures {
       case .moonsLand: zoom(2.6) { draw(.moonsLand, at: 0.15) }
       case .flag: zoom(0.74) { draw(.flag, at: 0) }
       case .envelope: zoom(0.78) { draw(.envelope, at: 0) }
+      case .fingerDrawing, .marshmallow, .rabbit: zoom(1) { drawChill(surprise) }
       default: break
       }
     }
@@ -235,6 +236,11 @@ final class SurprisePictures {
       let middle = CALayer()
       drawing.drawStill(middle, traits, at: time)
       middle.render(in: context)
+    }
+
+    private func drawChill(_ surprise: AppSurprise) {
+      guard let picture = ChillFound.picture(of: surprise, isShape: isShape) else { return }
+      draw(picture, CGRect(x: -side / 2, y: -side / 2, width: side, height: side))
     }
 
     private func symbol(_ name: String, _ color: UIColor) {

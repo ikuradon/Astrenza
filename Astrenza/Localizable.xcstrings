@@ -16124,7 +16124,7 @@
           }
         }
       },
-      "comment" : "How many of the app's small surprises were seen: 14 of 33"
+      "comment" : "How many of the app's small surprises were seen: 14 of 36"
     },
     "Not found yet" : {
       "localizations" : {
@@ -17100,6 +17100,170 @@
         }
       },
       "comment" : "Over a bar for each: the times the app took to open"
+    },
+    "Chill" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "まったり"
+          }
+        }
+      },
+      "comment" : "A part of the page \"The far side of the moon\": quiet scenes that fill the screen"
+    },
+    "Clock" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "時計"
+          }
+        }
+      },
+      "comment" : "A switch: the time stands on a scene that fills the screen"
+    },
+    "Posts drift by" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "投稿を流す"
+          }
+        }
+      },
+      "comment" : "A switch: now and then a post stands on a scene that fills the screen"
+    },
+    "Fills the screen until a tap, and grows dimmer after ten minutes. The screen stays on meanwhile, but not in Low Power Mode or with less than a fifth of the battery left. The posts are some of those in Home. None of them counts as read." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "タップするまで画面いっぱいに映し、10分たつと暗くなります。その間、画面は自動で消えません。低電力モード中と、バッテリー残量が2割を切っているときは、いつもどおり消えます。流れるのはホームにある投稿の一部で、既読にはなりません。"
+          }
+        }
+      }
+    },
+    "Rainy window" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "雨の窓辺"
+          }
+        }
+      },
+      "comment" : "A quiet scene that fills the screen"
+    },
+    "Fireplace" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "暖炉"
+          }
+        }
+      },
+      "comment" : "A quiet scene that fills the screen"
+    },
+    "Tap anywhere to end" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "画面をタップすると終わります"
+          }
+        }
+      },
+      "comment" : "Stands on a quiet scene that fills the screen, in its first seconds"
+    },
+    "End" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "終了"
+          }
+        }
+      },
+      "comment" : "VoiceOver: ends the scene that fills the screen"
+    },
+    "Ends the scene." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "終了します。"
+          }
+        }
+      },
+      "comment" : "VoiceOver, for the scene that fills the screen: what a double tap does"
+    },
+    "A finger on the glass" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "窓に落書き"
+          }
+        }
+      },
+      "comment" : "The name of a small surprise of the app"
+    },
+    "When it mists" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "くもった窓に"
+          }
+        }
+      },
+      "comment" : "A hint, in about three words, at a small surprise that was not found yet"
+    },
+    "A marshmallow" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "焼きマシュマロ"
+          }
+        }
+      },
+      "comment" : "The name of a small surprise of the app"
+    },
+    "By the fire" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "火のそばで"
+          }
+        }
+      },
+      "comment" : "A hint, in about three words, at a small surprise that was not found yet"
+    },
+    "Company on the moon" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "月のお客さん"
+          }
+        }
+      },
+      "comment" : "The name of a small surprise of the app"
+    },
+    "Someone hops by" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ぴょんと隣に"
+          }
+        }
+      },
+      "comment" : "A hint, in about three words, at a small surprise that was not found yet"
     }
   },
   "version" : "1.0"

@@ -14,7 +14,7 @@ struct FoundView: View {
 
   static func count(_ seen: Int) -> LocalizedStringResource {
     LocalizedStringResource(
-      "\(seen) of \(AppSurprise.allCases.count)", comment: "How many of the app's small surprises were seen: 14 of 33")
+      "\(seen) of \(AppSurprise.allCases.count)", comment: "How many of the app's small surprises were seen: 14 of 36")
   }
 
   var body: some View {

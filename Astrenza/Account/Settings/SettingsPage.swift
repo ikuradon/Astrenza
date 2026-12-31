@@ -119,7 +119,9 @@ struct SettingsPageView: View {
       AboutView { if tabs.settingsPath.last != .farSide { tabs.settingsPath.append(.farSide) } }
     case .licences: LicencesView()
     case .farSide:
-      FarSideView(farSide: .shared, account: model.session.account) { tabs.settingsPath.removeAll { $0 == .farSide } }
+      FarSideView(
+        farSide: .shared, account: model.session.account, rows: { tabs.home.source?.rows ?? [] },
+        leave: { tabs.settingsPath.removeAll { $0 == .farSide } })
     case .farSideLook(let place): SurpriseChoiceView(place: place, farSide: .shared)
     case .farSideFound: FoundView(farSide: .shared, account: model.session.account.hex)
     case .farSideStarts: StartTimesView(farSide: .shared)

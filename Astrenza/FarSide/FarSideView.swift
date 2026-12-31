@@ -1,5 +1,6 @@
 import NostrKit
 import SwiftUI
+import TimelineSources
 
 /// "The far side of the moon" (docs/spec.md): how the app starts and which of its small surprises come. A page to play
 /// with: nothing on it changes what is read or sent.
@@ -7,10 +8,13 @@ struct FarSideView: View {
   @Bindable var farSide: FarSide
   /// The one shown: a start can show its planet.
   let account: PublicKey
+  /// Those of the Home tab, whose posts may drift by over a scene.
+  let rows: () -> [TimelineRowModel]
   /// Back to the page above, which has no row for this one any more.
   let leave: () -> Void
   @State private var played: Played?
   @State private var plays = 0
+  @State private var scene: ChillKind?
 
   private struct Played: Identifiable {
     let id = UUID()
@@ -36,7 +40,7 @@ struct FarSideView: View {
         }
       }
       daySection
-      chillSection
+      ChillSection(farSide: farSide) { kind in OpenSheets.atOnce { scene = kind } }
       endSections
     }
     .navigationTitle("The far side of the moon")
@@ -50,7 +54,13 @@ struct FarSideView: View {
     .fullScreenCover(item: $played) { played in
       PlayedStart(plan: played.plan) { OpenSheets.atOnce { self.played = nil } }
     }
-    .makesWay { played = nil }
+    .fullScreenCover(item: $scene) { kind in
+      ChillView(kind, posts: ChillPosts(rows: rows), farSide: farSide) { OpenSheets.atOnce { scene = nil } }
+        .dynamicTypeSize(...DynamicTypeSize.accessibility3)
+    }
+    // A tap on the status bar ends a scene and moves no list under it.
+    .background { CoveredLists(areCovered: scene != nil) }
+    .makesWay { (played, scene) = (nil, nil) }
   }
 
   // MARK: - The start
@@ -150,11 +160,6 @@ struct FarSideView: View {
         """)
     }
   }
-
-  // MARK: - Chill
-
-  /// Its place: nothing is there yet.
-  private var chillSection: some View { EmptyView() }
 
   // MARK: - The end
 

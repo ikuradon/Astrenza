@@ -23,11 +23,12 @@ struct FarSideTests {
     chosen.start = LaunchTaste(stands: 2.4, show: .joke(.over), opening: .slit, jokes: .always)
     chosen.looks = [.loading: "comet", .pull: "sling", .heart: SurprisePlace.plain]
     chosen.day = .fullMoon
+    chosen.chill.hasPosts = true
     chosen.saw(.comet)
 
     let later = FarSide(store: store)
     #expect(later.isKnown && later.start == chosen.start && later.looks == chosen.looks)
-    #expect(later.day == nil)
+    #expect(later.day == nil && later.chill.hasPosts && !later.chill.hasClock)
 
     chosen.putBack()
     let after = FarSide(store: store)
@@ -105,9 +106,10 @@ struct FarSideTests {
       + PullDrawing.all.map { AppSurprise(pull: $0.name) } + PlanetKind.all.map { AppSurprise(planet: $0.name) }
       + SmallMoment.allCases.map(AppSurprise.init)
     #expect(!kinds.contains(nil))
-    let others: [AppSurprise] = [.riceCake, .pullStars, .eyes, .moonsLand, .flag, .envelope]
+    let others: [AppSurprise] =
+      [.riceCake, .pullStars, .eyes, .moonsLand, .flag, .envelope] + ChillKind.all.map(\.surprise)
     #expect(Set(kinds.compactMap(\.self) + others) == Set(AppSurprise.allCases))
-    #expect(AppSurprise.allCases.count == 33)
+    #expect(AppSurprise.allCases.count == 36)
     #expect(AppSurprise.Place.allCases.flatMap(\.surprises) == AppSurprise.allCases)
     for surprise in AppSurprise.allCases {
       let words = [surprise.title, surprise.hint].map { String(localized: $0) }

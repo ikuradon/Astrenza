@@ -40,6 +40,10 @@ enum AppSurprise: String, CaseIterable, Sendable {
   case flag = "place.flag"
   case envelope = "place.envelope"
 
+  case fingerDrawing = "chill.drawing"
+  case marshmallow = "chill.marshmallow"
+  case rabbit = "chill.rabbit"
+
   /// Nil: one that is in no list here, such as the planet of another day.
   init?(_ show: LaunchShow) {
     switch show {
@@ -56,7 +60,7 @@ enum AppSurprise: String, CaseIterable, Sendable {
 
   /// Where in the app they are.
   enum Place: CaseIterable {
-    case start, pull, loading, elsewhere
+    case start, pull, loading, elsewhere, chill
 
     var title: LocalizedStringResource {
       switch self {
@@ -64,6 +68,7 @@ enum AppSurprise: String, CaseIterable, Sendable {
       case .pull: "In a pull"
       case .loading: "While something loads"
       case .elsewhere: "Here and there"
+      case .chill: "Chill"
       }
     }
 
@@ -72,7 +77,8 @@ enum AppSurprise: String, CaseIterable, Sendable {
       case .start: AppSurprise.allCases[...15]
       case .pull: AppSurprise.allCases[16...20]
       case .loading: AppSurprise.allCases[21...25]
-      case .elsewhere: AppSurprise.allCases[26...]
+      case .elsewhere: AppSurprise.allCases[26...32]
+      case .chill: AppSurprise.allCases[33...]
       }
     }
   }
@@ -124,5 +130,8 @@ extension AppSurprise {
     .moonsLand: ("Three dots land", "Every relay agreed"),
     .flag: ("A flag on the horizon", "To the end"),
     .envelope: ("An envelope with a ring", "Before any message"),
+    .fingerDrawing: ("A finger on the glass", "When it mists"),
+    .marshmallow: ("A marshmallow", "By the fire"),
+    .rabbit: ("Company on the moon", "Someone hops by"),
   ]
 }

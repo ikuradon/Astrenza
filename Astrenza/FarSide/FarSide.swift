@@ -8,7 +8,7 @@ final class FarSide {
   /// Nothing in a test hangs on what was chosen before.
   static let shared = FarSide(store: Chance.isOn ? UserDefaults.standard : seeds)
 
-  /// What each value is stored under, beside `LaunchTaste.key` and `LaunchDiary.key`.
+  /// What each value is stored under, beside `LaunchTaste.key`, `LaunchDiary.key` and `ChillTaste.key`.
   private enum Name {
     static let isKnown = "farSideKnown"
     static let looks = "farSideLooks"
@@ -28,6 +28,10 @@ final class FarSide {
       store.set(words.isEmpty ? nil : words, forKey: Name.looks)
     }
   }
+  /// What stands on the scenes of chill mode.
+  var chill: ChillTaste {
+    didSet { store.set(chill == ChillTaste() ? nil : chill.names, forKey: ChillTaste.key) }
+  }
   /// Another day than today, for this start of the app only: it is written nowhere, so no day stays wrong.
   var day: FarSideDay?
   /// What was really seen, in its own place.
@@ -41,6 +45,7 @@ final class FarSide {
     let words = store.object(forKey: Name.looks) as? [String: String] ?? [:]
     looks = Dictionary(
       uniqueKeysWithValues: words.compactMap { place, look in SurprisePlace(rawValue: place).map { ($0, look) } })
+    chill = ChillTaste(names: store.object(forKey: ChillTaste.key) as? [String] ?? [])
     seen = Set((store.object(forKey: Name.seen) as? [String] ?? []).compactMap(AppSurprise.init(rawValue:)))
   }
 
@@ -74,10 +79,10 @@ final class FarSide {
 
   // MARK: - As it was
 
-  var isAsItWas: Bool { start == LaunchTaste() && looks.isEmpty && day == nil }
+  var isAsItWas: Bool { start == LaunchTaste() && looks.isEmpty && day == nil && chill == ChillTaste() }
 
   /// Everything chosen here. What was seen and how long the starts took are no choices.
-  func putBack() { (start, looks, day) = (LaunchTaste(), [:], nil) }
+  func putBack() { (start, looks, day, chill) = (LaunchTaste(), [:], nil, ChillTaste()) }
 
   // MARK: - The starts
 
