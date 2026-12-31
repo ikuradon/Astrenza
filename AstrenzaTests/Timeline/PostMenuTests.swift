@@ -90,6 +90,20 @@ struct PostMenuTests {
     #expect(others.taps == [.reply(to: post.id)])
   }
 
+  /// The search, the quotes and the pinned posts have no menus on the buttons.
+  @Test func theOnlyMenuOfAPostHasTheOtherAccountsToo() throws {
+    let post = try post(by: alice)
+    #expect(titles(menu(post).alone) == titles(menu(post).whole))
+    let others = Others()
+    others.accounts = [AccountListEntry(account: HomeFixtures.key(8), name: "Bob", canWrite: true)]
+    let groups = menu(post, others: others).alone
+    #expect(titles(groups)?.filter { $0 != ["From another account"] } == titles(menu(post, others: others).whole))
+    let entry = try #require(groups.joined().first { $0.title == "From another account" })
+    #expect(entry.children.map(\.title) == ["Reply from Bob", "Repost from Bob", "React from Bob"])
+    for child in entry.children { child.perform() }
+    #expect(others.taps == [.reply(to: post.id), .repost(post.id), .react(to: post.id)])
+  }
+
   /// A long press opens a link where a tap does not, and copies it: with several it asks which. None of a covered post.
   @Test func aLongPressOffersTheLinksOfThePost() throws {
     AppPreferences.shared = AppPreferences(store: MemoryPreferences())

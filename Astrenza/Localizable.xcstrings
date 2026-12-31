@@ -3247,6 +3247,17 @@
         }
       }
     },
+    "From another account" : {
+      "comment" : "A post's menu in the search, the quotes and the pinned posts: opens Reply, Repost and React from each other account of the user",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "別のアカウントを使う"
+          }
+        }
+      }
+    },
     "From people you do not follow. Answering moves a conversation to the others." : {
       "localizations" : {
         "ja" : {

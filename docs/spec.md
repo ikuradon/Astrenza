@@ -479,7 +479,9 @@ reaction under an opened post.
 - A link with a card has the entries of "Links" in the post's own menu as before.
 - A picture that is not the one of a post's row (in a quote, in a sheet, on a profile's own page) has no card.
 - In what the search finds, on the page of all pinned posts and in the list of quotes, a long press anywhere on a post
-  lifts the whole post, with its whole menu: iOS gives a row of those lists one menu only.
+  lifts the whole post, with its whole menu: iOS gives a row of those lists one menu only. With another account on the
+  device that can sign, that menu has "From another account", which opens "Reply from …", "Repost from …" and "React
+  from …". The amounts of a zap are in its sheet.
 
 ### Post detail
 

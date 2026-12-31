@@ -39,6 +39,18 @@ struct PostMenu {
     ])
   }
 
+  /// The one menu of a post in a list SwiftUI draws: with what only those on the buttons have elsewhere. The amounts
+  /// of a zap stand in its sheet.
+  var alone: [[PostMenuItem]] {
+    var groups = whole
+    let others = otherAccounts.flatMap { [reply(from: $0), repost(from: $0), react(from: $0)].compactMap(\.self) }
+    guard !others.isEmpty else { return groups }
+    let entry = PostMenuItem(
+      title: String(localized: "From another account"), symbol: "person.crop.circle", children: others)
+    groups.insert([entry], at: 1)
+    return groups
+  }
+
   /// A long press on a button; nil where that button is missing or has nothing of its own to offer.
   func groups(at place: PostBarPlace) -> [[PostMenuItem]]? {
     let groups = entries(at: place)
@@ -48,32 +60,11 @@ struct PostMenu {
   private func entries(at place: PostBarPlace) -> [[PostMenuItem]] {
     switch place {
     case .reply:
-      filled([
-        post.kind == 1
-          ? others {
-            String(localized: "Reply from \($0)")
-          } does: {
-            .reply(to: $0)
-          } : [], [conversation],
-      ])
+      filled([otherAccounts.map(reply(from:)), [conversation]])
     case .repost:
-      filled([
-        [view(.quotes), view(.reposts)],
-        others {
-          String(localized: "Repost from \($0)")
-        } does: {
-          .repost($0)
-        }, [quote, repost],
-      ])
+      filled([[view(.quotes), view(.reposts)], otherAccounts.map(repost(from:)), [quote, repost]])
     case .react:
-      filled([
-        [view(.reactions)],
-        others {
-          String(localized: "React from \($0)")
-        } does: {
-          .react(to: $0)
-        }, [react, chooseEmoji],
-      ])
+      filled([[view(.reactions)], otherAccounts.map(react(from:)), [react, chooseEmoji]])
     case .zap: zap == nil ? [] : filled([[view(.zaps)], ZapModel.amounts.map(zapping)])
     case .share: filled([[copyAddress, copyText, browser]])
     case .more: more
@@ -142,14 +133,24 @@ struct PostMenu {
     }
   }
 
-  /// The account's other accounts on this device that can sign, one entry each.
-  private func others(
-    _ title: (String) -> String, does tap: @escaping (EventID) -> OtherAccountTap
-  ) -> [PostMenuItem] {
-    (writer.others?.signingAccounts(besides: writer.account) ?? []).map { other in
-      PostMenuItem(title: title(other.title), symbol: "person.crop.circle") {
-        writer.others?.carryOut(tap(id), as: other.account, for: writer)
-      }
+  /// The account's other accounts on this device that can sign.
+  private var otherAccounts: [AccountListEntry] { writer.others?.signingAccounts(besides: writer.account) ?? [] }
+
+  private func reply(from other: AccountListEntry) -> PostMenuItem? {
+    post.kind == 1 ? item(String(localized: "Reply from \(other.title)"), .reply(to: id), from: other) : nil
+  }
+
+  private func repost(from other: AccountListEntry) -> PostMenuItem {
+    item(String(localized: "Repost from \(other.title)"), .repost(id), from: other)
+  }
+
+  private func react(from other: AccountListEntry) -> PostMenuItem {
+    item(String(localized: "React from \(other.title)"), .react(to: id), from: other)
+  }
+
+  private func item(_ title: String, _ tap: OtherAccountTap, from other: AccountListEntry) -> PostMenuItem {
+    PostMenuItem(title: title, symbol: "person.crop.circle") {
+      writer.others?.carryOut(tap, as: other.account, for: writer)
     }
   }
 
@@ -305,7 +306,7 @@ struct PostMenuButtons: View {
   var body: some View {
     MenuItems {
       guard let writer, let drawn = post.drawn else { return [] }
-      return PostMenu(post: drawn, row: post.id, writer: writer, open: actions.openNote, perform: actions.perform).whole
+      return PostMenu(post: drawn, row: post.id, writer: writer, open: actions.openNote, perform: actions.perform).alone
     }
   }
 }

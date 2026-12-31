@@ -101,17 +101,12 @@ final class LongPressUITests: XCTestCase {
     attach(app, "press-link")
   }
 
-  /// A list SwiftUI draws has one menu for a row: the whole post's, on whatever the finger rests.
+  /// A list SwiftUI draws has one menu for a row: the whole post's, on whatever the finger rests. The other account of the
+  /// device answers from there too.
   @MainActor
   func testAPostOfTheSearchHasItsWholeMenuEverywhere() {
     let app = launch("account-writer-rows")
-    app.tabBars.buttons["Search"].tap()
-    let field = app.textFields["search.field"]
-    XCTAssertTrue(field.waitForExistence(timeout: 5))
-    field.tap()
-    field.typeText("new post")
-    let post = app.descendants(matching: .any)["search.post"].firstMatch
-    XCTAssertTrue(post.waitForExistence(timeout: 10))
+    let post = search(app, "Search")
     for place in ["row.avatar", "row.action.react"] {
       post.buttons[place].press(forDuration: 1.2)
       XCTAssertTrue(app.buttons["Copy text"].waitForExistence(timeout: 5), place)
@@ -121,6 +116,30 @@ final class LongPressUITests: XCTestCase {
       app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.1)).tap()
       XCTAssertTrue(app.buttons["Copy text"].waitForNonExistence(timeout: 5))
     }
+    post.buttons["row.action.reply"].press(forDuration: 1.2)
+    app.buttons["From another account"].tap()
+    let reply = app.buttons["Reply from Second Example"]
+    XCTAssertTrue(reply.waitForExistence(timeout: 5))
+    XCTAssertTrue(app.buttons["Repost from Second Example"].exists && app.buttons["React from Second Example"].exists)
+    sleep(1)
+    attach(app, "press-search-others")
+    reply.tap()
+    XCTAssertTrue(app.descendants(matching: .any)["composer.text"].waitForExistence(timeout: 10))
+    attach(app, "press-search-others-reply")
+  }
+
+  @MainActor
+  func testTheMenuOfTheSearchInJapanese() {
+    let app = launch("account-writer-rows", japanese: true)
+    search(app, "検索").buttons["row.action.reply"].press(forDuration: 1.2)
+    let others = app.buttons["別のアカウントを使う"]
+    XCTAssertTrue(others.waitForExistence(timeout: 5))
+    sleep(1)
+    attach(app, "press-search-japanese")
+    others.tap()
+    XCTAssertTrue(app.buttons["Second Exampleとして返信"].waitForExistence(timeout: 5))
+    sleep(1)
+    attach(app, "press-search-others-japanese")
   }
 
   @MainActor
@@ -150,6 +169,19 @@ final class LongPressUITests: XCTestCase {
     app.launch()
     XCTAssertTrue(app.cells.firstMatch.waitForExistence(timeout: 20))
     return app
+  }
+
+  /// The first post the search finds.
+  @MainActor
+  private func search(_ app: XCUIApplication, _ tab: String) -> XCUIElement {
+    app.tabBars.buttons[tab].tap()
+    let field = app.textFields["search.field"]
+    XCTAssertTrue(field.waitForExistence(timeout: 5))
+    field.tap()
+    field.typeText("new post")
+    let post = app.descendants(matching: .any)["search.post"].firstMatch
+    XCTAssertTrue(post.waitForExistence(timeout: 10))
+    return post
   }
 
   /// Haru's.

@@ -23,7 +23,8 @@ person and over the heart and the repost button the menu's `previewProvider` dra
 relay: a finger that rests is no question. The read begins with the press, since a preview keeps the size it opened with.
 
 The lists SwiftUI draws have neither: a `List` keeps one `.contextMenu` for a whole row, whichever view in it that stands
-on (iOS 27.3). With one on the picture and one on the post, either could open for the other. So the post's stands alone.
+on (iOS 27.3). With one on the picture and one on the post, either could open for the other. So the post's stands alone,
+and what only the menus on the buttons have elsewhere, the entries for the account's other accounts, is a submenu of it.
 
 The "…" button is a plain SwiftUI button. Its tap makes the `UIMenu` and opens it with a `UIButton` that the view behind
 the buttons makes at that moment, puts at the last place and fires (`performPrimaryAction()`). That button takes no touch.
