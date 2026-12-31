@@ -30,14 +30,17 @@ struct ComposerMenu: View {
   var body: some View {
     Menu {
       Section {
-        if ComposerPictureSource.hasCamera {
-          Button("Take a photo", systemImage: "camera") { pick(.camera) }
+        Group {
+          if ComposerPictureSource.hasCamera {
+            Button("Take a photo", systemImage: "camera") { pick(.camera) }
+          }
+          Button("Pictures from Files", systemImage: "folder") { pick(.files) }
         }
-        Button("Pictures from Files", systemImage: "folder") { pick(.files) }
-        // Of any kind: what a post cannot have gets a sentence, and not a grey line.
+        .disabled(!canAddPictures)
+        // Of any kind: what a post cannot have gets a sentence, and not a grey line. Words go in beside all the pictures
+        // there can be, too.
         PasteButton(supportedContentTypes: [.item], payloadAction: paste)
       }
-      .disabled(!canAddPictures)
       Section {
         Button("Add a post", systemImage: "plus") { model.addPost() }
           .disabled(!model.canAddPost)

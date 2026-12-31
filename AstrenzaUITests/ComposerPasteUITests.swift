@@ -31,11 +31,11 @@ final class ComposerPasteUITests: XCTestCase {
     return text
   }
 
-  /// Two copied pictures come with one tap, in the low sheet, and the button goes. What a post cannot have is not offered
-  /// there; the menu takes it and says so.
+  /// Four copied pictures come with one tap, in the low sheet, and the button goes. The menu still takes words then, and
+  /// what a post cannot have, and says so.
   @MainActor
   func testCopiedPicturesComeWithOneTap() {
-    let pictures = [square(.systemTeal), square(.systemOrange)]
+    let pictures = [UIColor.systemTeal, .systemOrange, .systemPink, .systemGreen].map(square)
     UIPasteboard.general.items = pictures.map { ["public.png": $0] }
     let app = XCUIApplication.inEnglish()
     let text = compose(app)
@@ -46,19 +46,30 @@ final class ComposerPasteUITests: XCTestCase {
     attach(app, "paste-offered")
     paste.tap()
     let shown = app.descendants(matching: .any).matching(identifier: "composer.picture")
-    XCTAssertTrue(shown.element(boundBy: 1).waitForExistence(timeout: 10))
-    XCTAssertEqual(shown.count, 2)
+    XCTAssertTrue(shown.element(boundBy: 3).waitForExistence(timeout: 10))
+    XCTAssertEqual(shown.count, 4)
     XCTAssertFalse(paste.exists)
     attach(app, "paste-pasted")
 
+    UIPasteboard.general.string = "Some words"
+    pasteFromMenu(app)
+    wait(for: [expectation(for: NSPredicate(format: "value == %@", "Some words"), evaluatedWith: text)], timeout: 5)
+
     UIPasteboard.general.setData(Data("%PDF-1.4".utf8), forPasteboardType: "com.adobe.pdf")
-    app.buttons["composer.menu"].tap()
-    XCTAssertTrue(app.buttons["Paste"].waitForExistence(timeout: 5))
-    attach(app, "paste-menu")
-    app.buttons["Paste"].tap()
+    pasteFromMenu(app)
     XCTAssertTrue(app.descendants(matching: .any)["composer.problem"].waitForExistence(timeout: 5))
-    XCTAssertEqual(shown.count, 2)
+    XCTAssertEqual(shown.count, 4)
     attach(app, "paste-refused")
+  }
+
+  @MainActor
+  private func pasteFromMenu(_ app: XCUIApplication) {
+    app.buttons["composer.menu"].tap()
+    let paste = app.buttons["Paste"]
+    XCTAssertTrue(paste.waitForExistence(timeout: 5))
+    XCTAssertTrue(paste.isEnabled)
+    attach(app, "paste-menu")
+    paste.tap()
   }
 
   /// In Japanese in the dark, and with the largest text, the button stands clear of the words of the empty text.
