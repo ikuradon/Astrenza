@@ -1,6 +1,7 @@
 #if DEBUG
   import NostrKit
   import StoreCore
+  import TimelineSources
 
   /// What others wrote to the fixture's accounts: people nobody here follows, so none of it is in Home. The times are
   /// near now, unlike the timeline's: Mentions shows what came in the last days before it asks for older entries.
