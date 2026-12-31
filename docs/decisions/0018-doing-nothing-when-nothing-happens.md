@@ -29,6 +29,10 @@ the display link goes down to about ten frames a second; anything that happens w
   each tick counted them all.
 - The link that measures rows ahead of a scroll (`+Prefetch`) rests by the same rule, on its own count.
 
+A minute at rest on Home with 1,000 unread synthetic posts took 19.3 to 20.4 s of processor time in the simulator
+before and 0.9 to 1.1 s after; with the same posts all read, 5.1 to 5.6 s before and 0.9 to 1.0 s after. A debug build
+in a simulator says nothing of a phone's battery, only that the work is gone.
+
 ## Pings together
 
 `ConnectionConfig.pingInterval` (120 s, decision 0002) stays, but a ping goes out at the next whole multiple of it on
