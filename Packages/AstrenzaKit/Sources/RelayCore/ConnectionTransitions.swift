@@ -33,7 +33,7 @@ extension ConnectionMachine {
     slowAttempts = 0
     cancel(.attempt, &commands)
     schedule(.healthy, at: now + config.healthyAfter, &commands)
-    schedule(.ping, at: now + config.pingInterval, &commands)
+    schedule(.ping, at: nextPing(after: now), &commands)
     commands.append(.up)
   }
 
@@ -219,9 +219,17 @@ extension ConnectionMachine {
     }
   }
 
+  /// The next beat of the clock, which is the same for every connection: all of them ping at once, however long ago each
+  /// opened, and the phone's radio wakes once for all and not once for each. The first ping of a connection may come
+  /// early for it, none comes late.
+  private func nextPing(after now: Instant) -> Instant {
+    let interval = max(config.pingInterval.milliseconds, 1)
+    return Instant(milliseconds: (now.milliseconds / interval + 1) * interval)
+  }
+
   mutating func pong(now: Instant, _ commands: inout [ConnectionCommand]) {
     cancel(.pingTimeout, &commands)
-    if isOpen { schedule(.ping, at: now + config.pingInterval, &commands) }
+    if isOpen { schedule(.ping, at: nextPing(after: now), &commands) }
   }
 
   mutating func idleGraceEnded(_ commands: inout [ConnectionCommand]) {

@@ -138,7 +138,8 @@ struct SyncLongAbsenceScenarioTests {
     for launch in 1...3 {
       world.startSync(Self.setup(try world.storedCoverage()), config: config)
       world.broadcast(.foreground)
-      world.run(for: .seconds(120))
+      // What is written meanwhile reaches the relays at once: a pong ends the live stretch within these two minutes.
+      Self.advance(&world, cursor: &cursor, minutes: 2, step: 1)
       let sync = try #require(world.sync)
       #expect(sync.windowStart > World.epoch + 3600, "the absence reaches below the window")
       let rows = sync.homeGaps(unixNow: world.unixNow).rows

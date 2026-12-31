@@ -72,7 +72,7 @@ Adopted from rx-nostr's model (ideas only) and the survey:
   they would find out only at their limit that their path is gone. That is no failure of the relay. A path that is back
   is taken at once; what else it says within 3 s is taken as one change at their end (`PathNews`), since a phone between
   two networks says up to ten things in a second.
-- Drop detection: a WebSocket ping every 120 s, whose answer has 15 s. **A socket that may be dead is asked at once**, with
+- Drop detection: a WebSocket ping every 120 s, to all relays at the same moment (decision 0018), whose answer has 15 s. **A socket that may be dead is asked at once**, with
   10 s for a sign of life: at every path update, also when nothing the path says is different, as from one Wi-Fi to
   another; when the app comes back to a socket that was not closed; and when a question or an event ran into its time
   limit while nothing at all came over the socket. Anything that comes is a sign. A relay that sends anything is slow
@@ -484,7 +484,7 @@ replaces it, on mobile data too: a connection costs a few kilobytes, and more re
   already taken, and plans anew when Home's change (`SyncInput.othersRead`). The pool holds 72 sockets, so twelve are
   left for questions, posts and profiles.
 - **The two numbers still count** with "My relays only", where each relay is asked for everybody and one more is more
-  events; in Low Data Mode (`savesData`), where the user told the phone to save; and with a limit of the user's.
+  events; in Low Data Mode and Low Power Mode (`savesData`), where the user told the phone to save; and with a limit of the user's.
 - **The limit is a switch of its own** (`SyncSettings.limitsRelays`). Settings from before it hold both numbers also when
   nobody touched them, so a stored 20 and 8 without the field means no limit and any other pair is a limit that stays.
 - **Gone relays** (`GoneRelays`, pure). A try counts against a relay when it fails while another relay is open, so a day

@@ -22,16 +22,17 @@ extension WallClock {
 }
 
 /// Monotonic time from `ContinuousClock`, which keeps counting while the device sleeps (a backoff or a learned limit's
-/// lifetime is real elapsed time). Its origin is when the clock was made.
+/// lifetime is real elapsed time). Its origin is the first one of the process, and the same for all: the pings of every
+/// pool's relays go out on its beats (`ConnectionConfig.pingInterval`).
 public struct SystemMonotonicClock: MonotonicClock {
-  private let origin: ContinuousClock.Instant
+  private static let origin = ContinuousClock.now
 
   public init() {
-    origin = ContinuousClock.now
+    _ = Self.origin
   }
 
   public var now: Instant {
-    let elapsed = origin.duration(to: ContinuousClock.now).components
+    let elapsed = Self.origin.duration(to: ContinuousClock.now).components
     return Instant(milliseconds: elapsed.seconds * 1000 + elapsed.attoseconds / 1_000_000_000_000_000)
   }
 }

@@ -298,9 +298,14 @@ import SyncCore
 
     // MARK: - Checks
 
-    /// A backoff reset must come from a healthy connection: open at least 30 s and answered EVENT, EOSE or OK.
+    /// A backoff reset must come from a healthy connection: open at least 30 s and answered EVENT, EOSE or OK. One the
+    /// relay closed is open for the session until it hears of it.
     private mutating func checkHealthy(_ relay: RelayURL) {
-      guard let opened = openedAt[relay], transportOpen.contains(relay) else {
+      let isClosing = queue.contains { item in
+        guard item.relay == relay, case .closed = item.message else { return false }
+        return item.generation == generation[relay, default: 0]
+      }
+      guard let opened = openedAt[relay], isClosing || transportOpen.contains(relay) else {
         records.violations.append("healthy without an open connection on \(relay) at \(clock.now)")
         return
       }

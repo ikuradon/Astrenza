@@ -269,6 +269,21 @@ struct ConnectionTests {
     #expect(retry.contains(.open))
   }
 
+  /// Connections that opened at different times ping at the same moments, at most two minutes after they opened or the
+  /// relay answered the last one.
+  @Test(arguments: [(0, 120), (7, 120), (119, 120), (120, 240), (200, 240)])
+  func allConnectionsPingAtTheSameMoments(opened: Int64, first: Int64) {
+    var harness = ConnectionHarness(policy: .keep)
+    _ = harness.advance(to: .seconds(opened))
+    harness.send(.foreground)
+    harness.send(.opened)
+    #expect(harness.clock.deadline(of: .ping) == .seconds(first))
+    #expect(harness.advance(to: .seconds(first)).contains(.sendPing))
+    _ = harness.advance(to: .seconds(first + 3))
+    harness.send(.pong)
+    #expect(harness.clock.deadline(of: .ping) == .seconds(first + 120))
+  }
+
   @Test func pingTimeoutDropsTheConnection() {
     var harness = ConnectionHarness(policy: .keep)
     harness.send(.foreground)
