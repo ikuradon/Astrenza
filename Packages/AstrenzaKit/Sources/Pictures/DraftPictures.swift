@@ -45,6 +45,9 @@ public struct DraftPicture: Codable, Hashable, Identifiable, Sendable {
     upload = Upload(server: server.name, url: url)
   }
 
+  /// Another account posts it: it uploads the file itself, and names no address the first one got.
+  public mutating func forgetUpload() { upload = nil }
+
   /// Its address if that names the file. One that does not can be anybody's picture: the server said it, nobody checked.
   public var namedAddress: String? {
     upload.flatMap { PictureUploader.hash(in: $0.url) == sha256 ? $0.url : nil }

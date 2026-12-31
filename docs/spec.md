@@ -888,10 +888,10 @@ The first thing after the first release. An account opened with an npub stays re
   with; on the zap, View zaps, then the amounts, each of which opens the zap sheet with that amount; on share, Copy
   address, Copy text and Open in browser.
 - With another account on the device that can sign, the long presses on reply, repost and the heart have "Reply from …",
-  "Repost from …" and "React from …" for each such account, above what the account shown can do. The account shown stays the shown one, and its
-  buttons say nothing of it. It only adds: what the other account did is taken back on that account. A reply opens the
-  composer of the other account, with its name in the title and its own draft. The post it answers is stored for that
-  account too, so that its draft can be posted from there.
+  "Repost from …" and "React from …" for each such account, above what the account shown can do. The account shown stays
+  the shown one, and its buttons say nothing of it. It only adds: what the other account did is taken back on that
+  account. A reply opens the composer of the other account, with its name in the title and its own draft. The post it
+  answers is stored for that account too, so that its draft can be posted from there.
 - A post of one's own that no relay took says "Not sent" in place of the buttons, and Discard asks first, because the
   text is lost with it.
 - "Not sent", the first entry of Settings while there is something, lists everything no relay took, reactions, reposts
@@ -952,9 +952,13 @@ The first thing after the first release. An account opened with an npub stays re
 - **It can be pulled**: up it is full, down from full it is low, and down from low it closes and keeps the draft. What the
   hand chose stays until the composer closes.
 - What is behind it stands dimmed and does not move.
+- **With more than one account that can sign, the title is a button**: under what is written ("New post", "Post 2 of 3")
+  it names the account that posts it. A tap opens a menu of them, and so does one on the picture beside the text. What is
+  written stays, with its pictures, and goes out from the account that is named there.
 - **A row of tools stands on the keyboard**: pictures, an emoji, a content warning, a mention, a hashtag, how many
-  characters there are, and a menu with the rest: a photo from the camera, pictures from Files, what was copied, the
-  posts of a thread and the drafts. A sign goes in where the cursor is, with a space before it where it needs one.
+  characters there are, a plus for the next post of a thread, and a menu with the rest: a photo from the camera, pictures
+  from Files, what was copied and the drafts. A sign goes in where the cursor is, with a space before it where it needs
+  one.
 - **A content warning covers the post** until its reader wants to see it (NIP-36). Its button opens a line above the text
   for the reason, which may stay empty. A second tap takes the warning away.
 - **While a name, a hashtag or an emoji is written, what fits it takes the row's place**: people, the followed ones
@@ -971,6 +975,12 @@ The first thing after the first release. An account opened with an npub stays re
 
 **Chosen here:**
 
+- An empty composer begins with the account shown. A draft stays with the account whose composer it was written in, also
+  in the list of drafts, and remembers which one posts it. The account shown stays the shown one.
+- Pictures go to the server of the account that posts, in its name: one that was uploaded for the account before goes up
+  again. The people, hashtags and emoji that are offered are that account's too, and a remote signer asked is its own.
+- When the account that was chosen can post no more, as after it was removed, the composer says so and names the one that
+  posts instead. Once a post of a thread is out, the rest is its account's, and the button does nothing.
 - Low is as high as what is around the text and three lines of it need. A pull up from anywhere leads to full and a pull
   down to low, however far it goes, and a short one goes back. The composer stays full or low also when it goes on with
   another draft.
@@ -1034,9 +1044,9 @@ The first thing after the first release. An account opened with an npub stays re
 
 ### Threads
 
-- **A post can go on in another one.** The button under the avatar, or "Add a post" in the menu, begins the next. The posts
-  before and after the one being written stand above and below it in one line each, and a tap goes on with that one. The
-  title says which it is ("Post 2 of 3").
+- **A post can go on in another one.** The plus in the row on the keyboard begins the next. The posts before and after the
+  one being written stand above and below it in one line each, and a tap goes on with that one. The title says which it
+  is ("Post 2 of 3").
 - **They go out one after the other, each as an answer to the one before** (NIP-10). Before the first, the app checks all
   of them and uploads all pictures, so what can be refused is refused while nothing is out.
 - **When one cannot be sent, the rest stays as the draft**, and the composer says how many are out. Post goes on from
@@ -1055,8 +1065,8 @@ The first thing after the first release. An account opened with an npub stays re
   in the store at the next opening and takes it out of the draft. A post for which that cannot be saved is not sent.
 - When the last post that went out was deleted meanwhile, the rest begins a thread of its own, or answers or quotes the post
   the thread did.
-- At the largest text sizes, and on a phone held sideways, the button under the avatar gives way to the text; the menu has
-  it too.
+- The plus stands beside the number of characters and not under the avatar, whose tap changes the account. It is always
+  there, and can be tapped once the post has something in it. Under the avatar a line leads to the next post.
 
 ### How a post went out
 

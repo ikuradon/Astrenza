@@ -15628,6 +15628,27 @@
           }
         }
       }
+    },
+    "Post from" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "投稿するアカウント"
+          }
+        }
+      },
+      "comment" : "Above the accounts in the menu at the top of the composer, and what VoiceOver calls its button"
+    },
+    "The account you chose cannot post at the moment. This goes out from %@." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "選んだアカウントでは今投稿できません。このまま投稿すると、%@から送ります。"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

@@ -51,7 +51,7 @@ final class ComposerSheet {
     return Self.title + Self.margin + around + ComposerToolBar.height
   }
 
-  /// Three lines to write in, the editor's margins, and the room of the button under the avatar.
+  /// Three lines to write in, the editor's margins, and as much of the next one as says that there is more.
   private var low: CGFloat { rest + 3 * line + 30 }
 
   /// With a free line, so that the text has not to scroll before the sheet has grown for the next one.
@@ -168,14 +168,17 @@ final class ComposerSheet {
 }
 
 extension View {
-  /// Gives the composer's sheet its height, the handle and the pulls.
-  func stands(as sheet: ComposerSheet, mayClose: Bool, close: @escaping () -> Void) -> some View {
-    modifier(ComposerSheetStand(sheet: sheet, mayClose: mayClose, close: close))
+  /// Gives the composer's sheet its height, the handle and the pulls. `underHandle`: a button stands right under it.
+  func stands(
+    as sheet: ComposerSheet, underHandle: Bool, mayClose: Bool, close: @escaping () -> Void
+  ) -> some View {
+    modifier(ComposerSheetStand(sheet: sheet, underHandle: underHandle, mayClose: mayClose, close: close))
   }
 }
 
 private struct ComposerSheetStand: ViewModifier {
   let sheet: ComposerSheet
+  let underHandle: Bool
   let mayClose: Bool
   let close: () -> Void
   @ScaledMetric(relativeTo: .body) private var line = 22.0
@@ -192,7 +195,7 @@ private struct ComposerSheetStand: ViewModifier {
       .onChange(of: line, initial: true) { sheet.measured(line: line) }
       .onChange(of: verticalSizeClass, initial: true) { sheet.turn(sideways: verticalSizeClass == .compact) }
       // Before the pulls, which begin on it too.
-      .overlay(alignment: .top) { if sheet.canMove { ComposerSheetHandle(sheet: sheet) } }
+      .overlay(alignment: .top) { if sheet.canMove { ComposerSheetHandle(sheet: sheet, isLow: underHandle) } }
       .gesture(ComposerSheetPull(sheet: sheet))
       .gesture(ComposerSheetPull(sheet: sheet) { if mayClose { close() } })
       .modifier(ComposerSheetDetent(height: sheet.height, sheet: sheet))
@@ -227,6 +230,8 @@ private struct ComposerSheetDetent: ViewModifier, Animatable {
 /// Where the system has its handle, for a tap and for VoiceOver.
 private struct ComposerSheetHandle: View {
   let sheet: ComposerSheet
+  /// It ends where the title's button begins: a tap on that one's edge would move the sheet. It is wider for that.
+  let isLow: Bool
 
   var body: some View {
     Button {
@@ -236,7 +241,7 @@ private struct ComposerSheetHandle: View {
         .fill(Color(.tertiaryLabel))
         .frame(width: 36, height: 5)
         .padding(.top, 5)
-        .frame(width: 80, height: 28, alignment: .top)
+        .frame(width: isLow ? 140 : 80, height: isLow ? 16 : 28, alignment: .top)
         .contentShape(.rect)
     }
     .buttonStyle(.plain)

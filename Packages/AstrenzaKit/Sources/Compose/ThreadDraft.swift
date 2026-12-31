@@ -10,6 +10,8 @@ public struct ThreadDraft: Hashable, Sendable {
   /// What the first one was signed as before it was handed over: it may be out, although the app ended before the draft
   /// said so.
   public var signed: EventID?
+  /// Who posts it, when it is not the account whose draft it is. That one alone knows `after` and `signed`.
+  public var account: PublicKey?
 
   /// Each is signed a second after the one before: more would be written in the future.
   public static let limit = 25
@@ -18,7 +20,7 @@ public struct ThreadDraft: Hashable, Sendable {
 
   /// There is nothing to keep. A post that is not the first of its draft always is something: its pictures name it.
   public var isEmpty: Bool {
-    after == nil && signed == nil && posts.count == 1 && posts[0].isEmpty && posts[0].id.isEmpty
+    after == nil && signed == nil && account == nil && posts.count == 1 && posts[0].isEmpty && posts[0].id.isEmpty
   }
 
   /// The names and emoji of one post are those of all.
@@ -67,7 +69,7 @@ extension ThreadDraft: ExpressibleByStringLiteral {
 /// As the store keeps it: the first post as a draft of one post always was, and what a thread has beside it.
 extension ThreadDraft: Codable {
   private enum CodingKeys: String, CodingKey {
-    case more, after, signed
+    case more, after, signed, account
   }
 
   public init(from decoder: any Decoder) throws {
@@ -78,6 +80,7 @@ extension ThreadDraft: Codable {
     let more = try? values.decodeIfPresent([PostDraft].self, forKey: .more)
     posts = [try PostDraft(from: decoder)] + (more ?? [])
     (after, signed) = (id(.after), id(.signed))
+    account = (try? values.decodeIfPresent(String.self, forKey: .account)).flatMap(PublicKey.init(hex:))
   }
 
   public func encode(to encoder: any Encoder) throws {
@@ -86,5 +89,6 @@ extension ThreadDraft: Codable {
     if posts.count > 1 { try values.encode(Array(posts.dropFirst()), forKey: .more) }
     try values.encodeIfPresent(after?.hex, forKey: .after)
     try values.encodeIfPresent(signed?.hex, forKey: .signed)
+    try values.encodeIfPresent(account?.hex, forKey: .account)
   }
 }

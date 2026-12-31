@@ -1,0 +1,49 @@
+import Compose
+import HomeTimeline
+import NostrKit
+import Store
+import StoreCore
+import TimelineSources
+
+/// The post a composer is about: the one it answers or quotes, or the last one of its thread that is out.
+extension ComposerModel {
+  /// The post above the first one: the one it answers, or the last one of its thread that is out.
+  var above: EventID? {
+    if let after = thread.after { return after }
+    return if case .reply(let post) = place { post } else { nil }
+  }
+
+  var showsAnswered: Bool { index == 0 && above != nil }
+
+  /// A quote is the first post of its thread.
+  var showsQuoted: Bool {
+    guard case .quote = place else { return false }
+    return index == 0 && thread.after == nil
+  }
+
+  /// The post `subject` is about.
+  var subjectID: EventID? {
+    guard above == nil, case .quote(let post) = place else { return above }
+    return post
+  }
+
+  nonisolated static func post(_ id: EventID, in store: any EventStore) throws -> HomePost? {
+    guard var post = try store.event(id: id).flatMap(HomePost.init(event:)) else { return nil }
+    post.profile = try profile(of: post.author, in: store)
+    for person in post.mentions { post.mentionNames[person] = try profile(of: person, in: store)?.name }
+    return post
+  }
+
+  nonisolated static func profile(of author: PublicKey, in store: any EventStore) throws -> HomeProfile? {
+    guard let event = try store.events(matching: Filter(authors: [author], kinds: [0], limit: 1)).first,
+      let metadata = ProfileMetadata(event: event)
+    else { return nil }
+    return HomeProfile(metadata, emoji: event.customEmojiByShortcode.mapValues(\.imageURL))
+  }
+}
+
+extension PostDraft {
+  mutating func mention(_ person: ComposedPerson, shortKey: String) -> String {
+    mention(person.key, named: person.name, shortKey: shortKey)
+  }
+}

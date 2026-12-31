@@ -1,6 +1,7 @@
 import CoreGraphics
 import HomeTimeline
 import NostrKit
+import Store
 import Testing
 
 @testable import Astrenza
@@ -15,8 +16,10 @@ struct PostMenuTests {
   private final class Others: OtherAccounts {
     var accounts: [AccountListEntry] = []
     var taps: [OtherAccountTap] = []
-    func signingAccounts(besides account: PublicKey) -> [AccountListEntry] { accounts }
+    let pictures = AccountPictures()
+    var signingAccounts: [AccountListEntry] { accounts }
     func carryOut(_ tap: OtherAccountTap, as account: PublicKey, for shown: AccountWriter) { taps.append(tap) }
+    func borrow(_ account: PublicKey, for place: DraftPlace, of home: AccountWriter) async -> BorrowedWriter? { nil }
   }
 
   private final class Lists { var opened: [(list: PostList, post: EventID)] = [] }

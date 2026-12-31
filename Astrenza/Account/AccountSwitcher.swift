@@ -6,27 +6,13 @@ import SwiftUI
 struct AccountSwitcher: View {
   let app: AppModel
   let tabs: AccountTabsModel
-  @Environment(\.displayScale) private var displayScale
 
   var body: some View {
     // Read here: the menu's pictures are rendered apart from it, so it would not see one that comes later.
     let ready = app.pictures.ready
     Menu {
-      Picker("Accounts", selection: shown) {
-        ForEach(app.accounts) { entry in
-          Label {
-            Text(verbatim: entry.title)
-            // A second account often has the name of the first.
-            if app.accounts.count(where: { $0.title == entry.title }) > 1 {
-              Text(verbatim: AccountPreview.shortKey(entry.account))
-            }
-          } icon: {
-            menuPicture(of: entry, picturesReady: ready)
-          }
-          .tag(entry.account)
-        }
-      }
-      .pickerStyle(.inline)
+      AccountChoice(
+        title: "Accounts", entries: app.accounts, pictures: app.pictures, picturesReady: ready, selection: shown)
       Button("Add an account", systemImage: "plus") { app.add() }
         .accessibilityIdentifier("home.addAccount")
       Divider()
@@ -73,13 +59,5 @@ struct AccountSwitcher: View {
     } set: { account in
       if let account { Task { await app.switchTo(account) } }
     }
-  }
-
-  /// A menu shows images only, no other view.
-  private func menuPicture(of entry: AccountListEntry, picturesReady: Int) -> Image? {
-    let renderer = ImageRenderer(
-      content: AccountPicture(entry: entry, pictures: app.pictures, size: 28, picturesReady: picturesReady))
-    renderer.scale = displayScale
-    return renderer.uiImage.map { Image(uiImage: $0.withRenderingMode(.alwaysOriginal)) }
   }
 }

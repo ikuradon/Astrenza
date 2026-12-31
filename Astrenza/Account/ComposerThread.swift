@@ -45,26 +45,6 @@ struct ComposerNeighbour: View {
   }
 }
 
-/// Under the avatar: goes on with another post of a thread.
-struct ComposerAddPost: View {
-  let model: ComposerModel
-
-  var body: some View {
-    Button {
-      model.addPost()
-    } label: {
-      VStack(spacing: 2) {
-        Rectangle().fill(Color.gray.opacity(0.3)).frame(width: 2, height: 8)
-        Image(systemName: "plus.circle").font(.title3)
-      }
-      .frame(minWidth: 44, minHeight: 44, alignment: .top)
-      .contentShape(.rect)
-    }
-    .accessibilityLabel("Add a post")
-    .accessibilityIdentifier("composer.addPost")
-  }
-}
-
 /// How often a remote signer will ask, before it does.
 struct ComposerSignerNote: View {
   let model: ComposerModel
@@ -79,5 +59,13 @@ struct ComposerSignerNote: View {
         .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
         .accessibilityIdentifier("composer.signerNote")
     }
+  }
+}
+
+extension ComposerModel {
+  /// How often the remote signer of the account will be asked: for each upload and each post; nil: it has none.
+  var questions: Int? {
+    guard writer.signing == .remote else { return nil }
+    return thread.posts.count(where: hasContent) + pictures.toUpload
   }
 }

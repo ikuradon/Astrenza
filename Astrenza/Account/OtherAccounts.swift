@@ -26,10 +26,29 @@ enum OtherAccountTap: Hashable {
 
 @MainActor
 protocol OtherAccounts: AnyObject {
-  /// The other accounts that can sign, in the order of the list.
-  func signingAccounts(besides account: PublicKey) -> [AccountListEntry]
+  /// Those that can sign, in the order of the list.
+  var signingAccounts: [AccountListEntry] { get }
+  /// The pictures of the list.
+  var pictures: AccountPictures { get }
   /// `shown`: the writer of the account shown, whose store has the post.
   func carryOut(_ tap: OtherAccountTap, as account: PublicKey, for shown: AccountWriter)
+  /// The writer of `account`, for a draft of `home` at `place`; nil: it cannot be opened, or cannot sign.
+  func borrow(_ account: PublicKey, for place: DraftPlace, of home: AccountWriter) async -> BorrowedWriter?
+}
+
+extension OtherAccounts {
+  func signingAccounts(besides account: PublicKey) -> [AccountListEntry] {
+    signingAccounts.filter { $0.account != account }
+  }
+}
+
+/// What a composer posts with from another account than the one it was opened for, until it gives it back.
+struct BorrowedWriter {
+  let writer: AccountWriter
+  /// Nil: the account shown, which is there anyway.
+  fileprivate(set) var guest: GuestAccount?
+
+  @MainActor func giveBack() { guest?.end() }
 }
 
 /// A post of the account shown as another one of this device answers it: that one's store may never have seen it.
@@ -115,15 +134,16 @@ struct GuestReply: Identifiable {
 }
 
 extension AppModel: OtherAccounts {
-  func signingAccounts(besides account: PublicKey) -> [AccountListEntry] {
-    accounts.filter { $0.canWrite && $0.account != account }
-  }
+  var signingAccounts: [AccountListEntry] { accounts.filter(\.canWrite) }
 
   func carryOut(_ tap: OtherAccountTap, as account: PublicKey, for shown: AccountWriter) {
     Task {
       guard let lent = await shown.lend(tap.post) else { return shown.tell(.postGone) }
       await change { [self] in
-        guard let guest = await guest(account) else { return }
+        guard let guest = await guest(account) else {
+          if tabs?.session.account != account { problem = .notOpened }
+          return
+        }
         guest.writer.lent[tap.post] = lent
         if case .reply(let post) = tap, guest.writer.canWrite {
           guest.begin()
@@ -135,6 +155,30 @@ extension AppModel: OtherAccounts {
         }
       }
     }
+  }
+
+  func borrow(_ account: PublicKey, for place: DraftPlace, of home: AccountWriter) async -> BorrowedWriter? {
+    // It is answered or quoted from an account whose store may never have seen it.
+    let lent: LentPost? = if let post = place.post { await home.lend(post) } else { nil }
+    var borrowed: BorrowedWriter?
+    await change { [self] in
+      if let shown = tabs?.session.writer, shown.account == account {
+        borrowed = BorrowedWriter(writer: shown)
+      } else if let guest = await guest(account) {
+        guest.begin()
+        borrowed = BorrowedWriter(writer: guest.writer, guest: guest)
+      }
+    }
+    guard let borrowed else { return nil }
+    guard borrowed.writer.canWrite else {
+      borrowed.giveBack()
+      return nil
+    }
+    if let lent {
+      borrowed.writer.lent[lent.event.id] = lent
+      await borrowed.writer.keep(lent.event)
+    }
+    return borrowed
   }
 
   private static func carryOut(_ tap: OtherAccountTap, by writer: AccountWriter) async {
@@ -170,10 +214,8 @@ extension AppModel: OtherAccounts {
     guard
       let guest = try? await GuestAccount(
         account: account, backend: backend, idle: { [weak self] in self?.guests[account] = nil })
-    else {
-      problem = .notOpened
-      return nil
-    }
+    else { return nil }
+    guest.writer.others = self
     guests[account] = guest
     let end = Task {
       await guest.close()

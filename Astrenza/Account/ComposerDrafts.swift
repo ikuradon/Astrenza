@@ -43,7 +43,13 @@ final class ComposerDraftList {
     var entries: [Entry] = []
     for kept in all where kept.place != place {
       let posts = kept.draft.posts
-      let isRest = if let after = kept.draft.after { await !writer.isGone(after) } else { false }
+      let isRest =
+        switch kept.draft.after {
+        case nil: false
+        // What another account posted is not in the store of this one.
+        case .some where kept.draft.account != nil: true
+        case let after?: await !writer.isGone(after)
+        }
       entries.append(
         Entry(
           place: kept.place, text: posts.first { !$0.isBlank }?.text ?? "", person: await person(of: kept.place),

@@ -8,7 +8,7 @@ extension ComposerPictures {
   /// address yet, and in the memory of the lists' pictures they would drive out those, or be driven out while they show.
   func viewed(_ picture: DraftPicture) async -> MediaViewerItem? {
     let items = items(of: picture.post)
-    guard let tapped = items.firstIndex(where: { $0.id == picture.id }), let files = try? writer.pictures().files
+    guard let tapped = items.firstIndex(where: { $0.id == picture.id }), let files = try? home.pictures().files
     else { return nil }
     let place = place
     let drafted = await Task.detached {

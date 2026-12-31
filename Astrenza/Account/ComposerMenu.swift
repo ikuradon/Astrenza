@@ -2,7 +2,7 @@ import Store
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// At the end of the row of tools: other ways to a picture, what was copied, the posts of a thread, and the drafts.
+/// At the end of the row of tools: other ways to a picture, what was copied, and the drafts.
 struct ComposerMenu: View {
   let model: ComposerModel
   let canAddPictures: Bool
@@ -24,7 +24,7 @@ struct ComposerMenu: View {
   ) {
     (self.model, self.canAddPictures, self.pick) = (model, canAddPictures, pick)
     (self.paste, self.openDraft) = (paste, openDraft)
-    _drafts = State(initialValue: ComposerDraftList(writer: model.writer, besides: model.place))
+    _drafts = State(initialValue: ComposerDraftList(writer: model.home, besides: model.place))
   }
 
   var body: some View {
@@ -42,8 +42,6 @@ struct ComposerMenu: View {
         PasteButton(supportedContentTypes: [.item], payloadAction: paste)
       }
       Section {
-        Button("Add a post", systemImage: "plus") { model.addPost() }
-          .disabled(!model.canAddPost)
         if model.canRemovePost {
           Button("Remove this post", systemImage: "minus") {
             if model.hasContent(model.draft) { isRemovingPost = true } else { model.removePost() }

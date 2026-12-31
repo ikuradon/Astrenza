@@ -95,7 +95,7 @@ final class AccountWriter {
   @ObservationIgnored var hasSavedDrafts = false
   /// The time of the last event written.
   @ObservationIgnored private var lastWritten: Int64 = 0
-  /// The device's other accounts, for a tap from one of them; nil for such an account itself.
+  /// The device's other accounts, for a tap from one of them and for a composer that posts from one.
   @ObservationIgnored weak var others: (any OtherAccounts)?
   /// The posts of the account shown that this one was made to answer (`GuestAccount`).
   @ObservationIgnored var lent: [EventID: LentPost] = [:]

@@ -39,13 +39,26 @@ final class ComposerPictures {
   private(set) var isServerUnknown = false
   /// The user has to name a server before anything can be uploaded.
   var isAskingForServer = false
-  @ObservationIgnored let writer: AccountWriter
+  /// Whose draft they are of: the files stay with it.
+  @ObservationIgnored let home: AccountWriter
+  /// Who posts them: it says where they go and signs each upload.
+  @ObservationIgnored private var writer: AccountWriter
   @ObservationIgnored private var additions: Task<WriteProblem?, Never>?
   @ObservationIgnored private var uploads: Task<Result<[String: [UploadedPicture]]?, WriteProblem>, Never>?
 
-  init(writer: AccountWriter, place: DraftPlace) {
-    self.writer = writer
+  init(home: AccountWriter, place: DraftPlace) {
+    (self.home, writer) = (home, home)
     self.place = place
+  }
+
+  /// Another account posts them. What the one before has on a server is that one's: each file goes up again, to the new
+  /// one's server and in its name.
+  func willBePosted(by new: AccountWriter) {
+    writer = new
+    (server, isServerUnknown, isLookingForServer) = (nil, false, false)
+    guard items.contains(where: { $0.upload != nil }) else { return }
+    for index in items.indices { items[index].forgetUpload() }
+    save()
   }
 
   /// `post`: which one of the thread (`PostDraft.id`).
@@ -57,7 +70,7 @@ final class ComposerPictures {
 
   /// Brings back the draft's pictures. Those of a post it does not have any more are gone with it.
   func open(posts: [String]) {
-    guard let files = try? writer.pictures().files else { return }
+    guard let files = try? home.pictures().files else { return }
     let kept = files.pictures(at: place)
     items = kept.filter { posts.contains($0.post) }
     if items != kept { save() }
@@ -98,7 +111,7 @@ final class ComposerPictures {
     // Picked twice.
     let picture = DraftPicture(prepared, post: post)
     guard !items.contains(where: { $0.id == picture.id }) else { return }
-    guard let files = try? writer.pictures().files else { throw .notReady }
+    guard let files = try? home.pictures().files else { throw .notReady }
     let place = place
     let isWritten = await Task.detached { (try? files.write(prepared, at: place)) != nil }.value
     items.append(picture)
@@ -121,7 +134,7 @@ final class ComposerPictures {
     save()
     for sha256 in Set(pictures.map(\.sha256)).subtracting(items.map(\.sha256)) {
       thumbnails[sha256] = nil
-      try? writer.pictures().files.remove(sha256, at: place)
+      try? home.pictures().files.remove(sha256, at: place)
     }
   }
 
@@ -145,7 +158,7 @@ final class ComposerPictures {
   /// server could put them in place of somebody else's picture.
   func posted(_ post: String, isLast: Bool = false) async {
     let posted = items(of: post)
-    guard !posted.isEmpty, let kept = try? writer.pictures() else { return }
+    guard !posted.isEmpty, let kept = try? home.pictures() else { return }
     let place = place
     let shown = await Task.detached {
       posted.compactMap { picture in
@@ -159,11 +172,11 @@ final class ComposerPictures {
   }
 
   @discardableResult private func save() -> Bool {
-    (try? writer.savePictures(items, at: place)) != nil
+    (try? home.savePictures(items, at: place)) != nil
   }
 
   func loadThumbnails() async {
-    guard let files = try? writer.pictures().files else { return }
+    guard let files = try? home.pictures().files else { return }
     for picture in items where thumbnails[picture.sha256] == nil {
       let (place, side) = (place, Self.thumbnailSide)
       thumbnails[picture.sha256] = await Task.detached {
@@ -184,15 +197,22 @@ final class ComposerPictures {
   }
 
   /// What the device knows by now, such as after the question was closed.
-  func readServer() async { server = await writer.pictureServer() }
+  func readServer() async {
+    let asked = writer
+    let known = await asked.pictureServer()
+    // Another account posts them by now.
+    if asked === writer { server = known }
+  }
 
   private func askForServer() async throws(WriteProblem) {
+    let asked = writer
     (isLookingForServer, isServerUnknown) = (true, false)
-    defer { isLookingForServer = false }
+    defer { if asked === writer { isLookingForServer = false } }
     do {
-      server = try await writer.findPictureServer()
+      let found = try await asked.findPictureServer()
+      if asked === writer { server = found }
     } catch {
-      isServerUnknown = !Task.isCancelled
+      if asked === writer { isServerUnknown = !Task.isCancelled }
       throw error
     }
   }
@@ -263,7 +283,7 @@ final class ComposerPictures {
       let size = known == nil ? sizes[picture.sha256] ?? 0 : 0
       let address =
         if let known { known } else {
-          try await writer.upload(picture, at: place, to: server) { [weak self, done] part in
+          try await writer.upload(picture, at: place, of: home, to: server) { [weak self, done] part in
             Task { @MainActor in self?.wentUp((done + size * part) / whole) }
           }
         }
@@ -279,7 +299,7 @@ final class ComposerPictures {
 
   /// How many bytes each file has that is not on `server`, by `DraftPicture.sha256`.
   private func sizes(notOn server: PictureServer) -> [String: Double] {
-    guard let files = try? writer.pictures().files else { return [:] }
+    guard let files = try? home.pictures().files else { return [:] }
     let missing = items.filter { $0.address(on: server) == nil }
     return Dictionary(missing.map { ($0.sha256, Double(files.size(of: $0, at: place) ?? 0)) }) { size, _ in size }
   }
