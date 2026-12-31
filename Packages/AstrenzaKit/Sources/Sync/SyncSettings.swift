@@ -58,8 +58,9 @@ public struct SyncSettings: Hashable, Sendable, Codable {
     }
   }
   public var mode = Mode.outbox
-  /// A post known by its id only is also asked for on the relays that other people's posts name for it. Such a relay is
-  /// nobody's the account chose, and it sees the device's IP address (decision 0005, owner decision 4).
+  /// A post known by its id only is also asked for on the relays that other people's posts name for it, and a list on
+  /// those its address names. Such a relay is nobody's the account chose, and it sees the device's IP address (decision
+  /// 0005, owner decision 4).
   public var asksNamedRelays = true
   /// The bootstrap relays for discovery (R10), editable; at least one that is not an index relay stays, and of those
   /// at least one non-Japanese.

@@ -60,8 +60,9 @@ struct ReadingSettingsView: View {
     } footer: {
       Text(
         """
-        A post that quotes or answers another one can name a relay that has it. That relay sees this device's IP \
-        address when it is asked. When this is off, it is not asked, and some posts are not found.
+        A post that quotes or answers another one can name a relay that has it, and so can the address of a post or a \
+        list. That relay sees this device's IP address when it is asked. When this is off, it is not asked, and some \
+        posts and lists are not found.
         """)
     }
   }

@@ -685,8 +685,9 @@ as soon as a relay brings it.
 - **"Ask relays named in posts"** (Settings, "Reading and data"; on) is about the first of these: whoever writes a post
   chooses which relay it names, and that relay sees the reader's IP address. Off, no relay is asked for a post because a
   post names it, and one that is nowhere else has its line that it was not found. **Chosen here:** it also holds for the
-  relays in an address that is typed, pasted or opened from another app, and Save sets it, since the relays are asked
-  anew. "My relays only" asks none of them anyway, so the switch is not shown with it.
+  relays in an address that is typed, pasted or opened from another app, also in that of a list a timeline shows, and
+  Save sets it, since the relays are asked anew. "My relays only" asks none of them anyway, so the switch is not shown
+  with it.
 - **Relay diagnostics say how many followed people are read from no relay that answers, and why**, and each reason opens
   who they are: picture, name, and the relays their list names. A tap opens the profile, from the settings on the tab
   under them, which close for it. **Chosen here:** the page shows them as they were when it was opened. A name nothing

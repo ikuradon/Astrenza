@@ -15726,12 +15726,12 @@
       },
       "comment" : "A switch: a post that quotes another one can name a relay that has it"
     },
-    "A post that quotes or answers another one can name a relay that has it. That relay sees this device's IP address when it is asked. When this is off, it is not asked, and some posts are not found." : {
+    "A post that quotes or answers another one can name a relay that has it, and so can the address of a post or a list. That relay sees this device's IP address when it is asked. When this is off, it is not asked, and some posts and lists are not found." : {
       "localizations" : {
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "引用や返信には、元の投稿があるリレーが書かれていることがあります。問い合わせると、そのリレーにIPアドレスが伝わります。オフにすると問い合わせないため、見つからない投稿があります。"
+            "value" : "引用や返信、投稿やリストのアドレスには、元の投稿やリストがあるリレーが書かれていることがあります。問い合わせると、そのリレーにIPアドレスが伝わります。オフにすると問い合わせないため、見つからない投稿やリストがあります。"
           }
         }
       }
