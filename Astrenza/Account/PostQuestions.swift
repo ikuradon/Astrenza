@@ -4,8 +4,8 @@ import SwiftUI
 import TimelineSources
 import Translation
 
-/// What a tap or a swipe on a post asks or opens: whether to repost, delete or discard it, why its author stays muted,
-/// and the share sheet (`presentsWriting` shows them).
+/// What a tap or a swipe on a post asks or opens: whether to repost, delete or discard it or to unfollow somebody, why its
+/// author stays muted, and the share sheet (`presentsWriting` shows them).
 struct PostQuestions: ViewModifier {
   @Bindable var writer: AccountWriter
   /// The settings are open over it: they ask.
@@ -41,6 +41,13 @@ struct PostQuestions: ViewModifier {
         isDeletion(post)
           ? Text("No relay took it. What it deleted is shown again the next time the app opens.")
           : Text("No relay took it. Its text will be lost.")
+      }
+      .alert(
+        writer.unfollowing.map { String(localized: "Unfollow @\($0.name)?") } ?? "", isPresented: isSet(\.unfollowing),
+        presenting: writer.unfollowing
+      ) { person in
+        Button("Unfollow", role: .destructive) { Task { await writer.setFollowing(person.id, false) } }
+        Button("Cancel", role: .cancel) {}
       }
       .modifier(MuteQuestions(mutes: writer.mutes, isCovered: isCovered))
       .translationPresentation(isPresented: isSet(\.translating), text: writer.translating ?? "")
@@ -101,13 +108,14 @@ struct SharedAddress: Identifiable, Hashable {
 }
 
 /// The system's share sheet (decision 0007): `ShareLink` wants its text before the tap, and the address names a relay
-/// only the sync knows.
+/// only the sync knows. A web address goes as one: some of the places to share to take no text.
 private struct ShareSheet: UIViewControllerRepresentable {
   let text: String
   let ended: () -> Void
 
   func makeUIViewController(context: Context) -> UIActivityViewController {
-    let sheet = UIActivityViewController(activityItems: [text], applicationActivities: nil)
+    let page = text.hasPrefix("http") ? URL(string: text) : nil
+    let sheet = UIActivityViewController(activityItems: [page ?? text], applicationActivities: nil)
     sheet.completionWithItemsHandler = { _, _, _, _ in ended() }
     return sheet
   }

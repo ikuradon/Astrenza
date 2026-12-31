@@ -42,10 +42,10 @@ extension MuteItem {
     let value: String
     let until: Int64?
     /// Nil: it mutes, as everything an older version kept.
-    let state: State?
-
-    enum State: String, Codable { case paused }
+    let state: StoredState?
   }
+
+  private enum StoredState: String, Codable { case paused }
 
   /// An element that cannot be read leaves the others alone.
   private struct Readable<Value: Decodable>: Decodable {

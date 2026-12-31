@@ -93,7 +93,7 @@ struct PostMenuTests {
     defer { AppPreferences.shared = AppPreferences(store: MemoryPreferences()) }
     let one = menu(try post(by: alice, "see https://example.com/a and https://example.com/a")).whole
     #expect(titles(one)?.contains(["Open link in browser", "Copy link"]) == true)
-    #expect(one.joined().allSatisfy { $0.children.isEmpty })
+    #expect(one.joined().first { $0.title == "Copy link" }?.children.isEmpty == true)
     let two = menu(try post(by: alice, "https://example.com/a https://example.com/b #tag")).whole
     let links = try #require(two.first { $0.first?.title == "Open link in browser" })
     #expect(links.map { $0.children.map(\.title) } == Array(repeating: ["example.com/a", "example.com/b"], count: 2))

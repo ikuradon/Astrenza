@@ -45,25 +45,35 @@ extension CollectionTimelineController {
     return view.subviews.lazy.compactMap { chip(in: $0, at: view.convert(point, to: $0)) }.first
   }
 
-  /// A picture of the chip, or of the button under a post, that the menu is for: UIKit hides the view it lifts, which would be the whole row.
+  /// A picture of the chip, or of another part of a row, that the menu is for: UIKit hides the view it lifts, which would
+  /// be the whole row.
   func chipPreview(
     _ configuration: UIContextMenuConfiguration, of cell: UICollectionViewCell, in list: UICollectionView
   ) -> UITargetedPreview? {
-    guard let frame = (configuration.identifier as? PartOfRow)?.frame,
-      let picture = cell.resizableSnapshotView(from: frame, afterScreenUpdates: false, withCapInsets: .zero)
+    guard let part = configuration.identifier as? PartOfRow,
+      let picture = cell.resizableSnapshotView(from: part.frame, afterScreenUpdates: false, withCapInsets: .zero)
     else { return nil }
+    let frame = part.frame
     let parameters = UIPreviewParameters()
     parameters.backgroundColor = .systemBackground
-    parameters.visiblePath = UIBezierPath(roundedRect: picture.bounds, cornerRadius: frame.height / 2)
+    parameters.visiblePath = UIBezierPath(roundedRect: picture.bounds, cornerRadius: part.radius)
     let centre = cell.convert(CGPoint(x: frame.midX, y: frame.midY), to: list)
     return UITargetedPreview(
       view: picture, parameters: parameters, target: UIPreviewTarget(container: list, center: centre))
   }
 }
 
-/// Where in its cell the chip or the button of an open menu is.
+/// Where in its cell the chip, the button or another part of a row is whose menu is open.
 final class PartOfRow: NSObject, NSCopying {
   let frame: CGRect
-  init(frame: CGRect) { self.frame = frame }
+  /// Of its corners.
+  let radius: CGFloat
+  /// Whose picture it is.
+  let person: PublicKey?
+
+  init(frame: CGRect, radius: CGFloat? = nil, person: PublicKey? = nil) {
+    (self.frame, self.radius, self.person) = (frame, radius ?? frame.height / 2, person)
+  }
+
   func copy(with zone: NSZone? = nil) -> Any { self }
 }

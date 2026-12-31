@@ -170,7 +170,7 @@ struct AccountMutesTests {
   /// write nothing for a relay, and the list is read as it was.
   @Test func aPauseAndAnEndLeaveThePublishedListAlone() async throws {
     let person = Self.alice.publicKey
-    try backend.keys.keep(Self.me.accountKey)
+    try backend.keys.save(Self.me.accountKey, for: Self.me.publicKey)
     let list = try muteList(at: 50, tags: [["p", person.hex]], privately: #"[["word","secret"]]"#)
     let store = FixtureEventStore([list])
     backend.timelineStore = store

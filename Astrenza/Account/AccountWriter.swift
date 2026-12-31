@@ -32,6 +32,8 @@ final class AccountWriter {
   var discarding: EventID?
   /// The post a swipe asks about: whether to repost it.
   var reposting: EventID?
+  /// The person the user is asked about: whether to follow them no longer.
+  var unfollowing: ListedPerson?
   /// The person whose follow is being changed: their relays are asked for the newest list first, which takes a moment.
   private(set) var changingFollow: PublicKey?
   /// The post being pinned or unpinned, for the same reason, and the last list of pinned posts written here, which a

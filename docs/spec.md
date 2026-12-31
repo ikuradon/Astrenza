@@ -448,6 +448,36 @@ the silent switch on too, and one without sound leaves the music of another app 
 An address that is not HTTPS on a public host is not asked for. The system's player loads the video itself, so where a
 server sends it on to is not checked as for a picture; the app sends no cookies and keeps nothing of the video.
 
+### Long press
+
+A long press lifts what the finger rests on off the list, as a card, and puts a short menu under it. It is the same
+everywhere: on a post, on a button under it, on somebody's picture, on a link's card and on a reaction under an opened
+post.
+
+- **On somebody's picture** a small card of them opens: their banner, picture, name and address, up to four lines of
+  their biography, whether they follow the account, how many people they follow and how many posts of them there are. A
+  line under the numbers says they are what this device knows.
+- Its menu: Mention, Mute with its times (or Unmute and "Pause the mute"), Add to a list, Open profile, Share, and at its
+  end Follow or Unfollow, which asks first. A tap on the card opens the profile too. One's own picture has only Open
+  profile and Share, a read-only account no Mention, list or Follow.
+- **On the heart and on the repost button** a card names who reacted, or reposted and quoted, over the entries of that
+  button: for the heart a line for each of the three emoji used most and how many others there are, each with up to
+  four people and the number of the rest. With nobody known there, the button lifts as every other does.
+- **On a link's card**: Open link, Copy link and Share.
+- **Nothing is asked of a relay for a long press.** What a card says is what the device has at that moment; only the
+  pictures on it are loaded, the usual way.
+
+**Chosen here:**
+
+- Up to 1,000 posts of a person are counted, then it says "1,000 or more posts". People they follow come from their
+  follow list, when the device has it.
+- People the account mutes are left out of the card over the heart and the repost button, as out of every list of
+  people.
+- A link with a card has the entries of "Links" in the post's own menu as before.
+- A picture that is not the one of a post's row (in a quote, in a sheet, on a profile's own page) has no card. The search
+  and the page of all pinned posts, which draw their lists another way, lift the heart and the repost button without the
+  card of people.
+
 ### Post detail
 
 - The opened post stands out: full text, nothing folded, its media, the exact date and time, and the action buttons.
@@ -833,7 +863,7 @@ The first thing after the first release. An account opened with an npub stays re
 | W7 | **Nothing written is lost.** Closing the composer keeps the text and the pictures as the draft of that place (a new post, a reply to that post, or a quote of it). Several new posts can be kept ("Drafts"). |
 | W8 | **Quote** is beside Repost. It opens the composer with the quoted post below the text; the post shows it as its quote card. |
 | W9 | **Follow and unfollow** on a person's profile. Nobody else is ever lost from the list: it is read from the relays again before every change, and without their answer nothing is changed. |
-| W10 | **Swipe a post** to the right to reply, to the left to repost, further to the left to open the conversation, or to do what was chosen in the settings ("Gestures and feedback"). **A long press** on a post opens a menu with every action, its links, Copy text and Copy address. **A long press on a button** opens what belongs to that button. |
+| W10 | **Swipe a post** to the right to reply, to the left to repost, further to the left to open the conversation, or to do what was chosen in the settings ("Gestures and feedback"). **A long press** on a post opens a menu with every action, its links, Copy text and Copy address. **A long press on a button** opens what belongs to that button, one on a person or a link's card what can be done with it ("Long press"). |
 
 **Chosen here:**
 
@@ -1404,7 +1434,7 @@ The first thing after the first release. An account opened with an npub stays re
   here, and then counts on this device no more, while the list says what it said.
 - The account's mute list from other apps (NIP-51: people, words, hashtags and conversations, its public and its private
   part) is read and applied as well, and never changed.
-- A person is muted from the menu of a post or on their profile, the rest in Settings under "Mutes and spam", which
+- A person is muted from the menu of a post, on their picture ("Long press") or on their profile, the rest in Settings under "Mutes and spam", which
   lists everything that is muted and removes what was muted here.
 - What is muted leaves every list. Nothing on screen moves for it (H9): a new mute dims the posts shown, and they leave at
   the next pull or launch. Posts of a mute that ended, was paused or was removed come back then. A mute ends at its second
@@ -1952,7 +1982,7 @@ its width.
   **in the default browser**. It is the same for a link in a post, in a message and on a card.
 - **"Open links in their apps"**, off by default, gives a link to the app on this iPhone it belongs to first.
 - **A long press on a post** offers to open its link the other way, and "Copy link". With several links each of the two
-  asks which. The menu of a message has them too.
+  asks which. The menu of a message has them too. One on a link's card is about that link ("Long press").
 
 **Chosen here:** closing the page leaves everything as it was: a post that was uncovered stays so, what a search found is
 still there, and nothing has moved. The page is a sheet: beside its button a pull down closes it, at its bar or once it

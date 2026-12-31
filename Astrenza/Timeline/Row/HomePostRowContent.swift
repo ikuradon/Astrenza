@@ -72,7 +72,8 @@ struct HomePostBlock: View {
       : []
     HStack(alignment: .top, spacing: 10) {
       HomeAvatar(
-        author: post.author, profile: post.profile, picturesReady: post.resolved.picturesReady, waiting: waiting)
+        author: post.author, profile: post.profile, picturesReady: post.resolved.picturesReady, waiting: waiting,
+        verdict: post.resolved.nip05)
       VStack(alignment: .leading, spacing: look.partSpacing) {
         Button {
           actions.openAuthor(post.author)
@@ -124,6 +125,8 @@ struct HomeAvatar: View {
   /// See `HomeAvatarCircle.picturesReady`.
   let picturesReady: Int
   var waiting: [ResolveJob] = []
+  /// For the card of a long press.
+  let verdict: NIP05Verdict?
   @ScaledMetric(relativeTo: .body) private var size = TimelineLayoutPolicy.avatarSize
   @Environment(\.timelineRowActions) private var actions
 
@@ -141,6 +144,7 @@ struct HomeAvatar: View {
       .contentShape(Circle())
     }
     .buttonStyle(.plain)
+    .pressed(.person(PressedPerson(key: author, profile: profile, verdict: verdict)))
     .accessibilityLabel(waiting.isEmpty ? "Open profile" : "Load picture")
     .accessibilityIdentifier(waiting.isEmpty ? "row.avatar" : "row.avatar.load")
   }
@@ -271,6 +275,7 @@ private struct HomeLinkCard: View {
     }
     .clipShape(RoundedRectangle(cornerRadius: 8))
     .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color.gray.opacity(0.3)))
+    .pressed(.link(url))
   }
 
   /// Only a web address is opened, as in the text (`HomeTextLink`).

@@ -58,7 +58,8 @@ private struct PostDetailAuthor: View {
       : []
     HStack(spacing: 10) {
       HomeAvatar(
-        author: post.author, profile: post.profile, picturesReady: post.resolved.picturesReady, waiting: waiting)
+        author: post.author, profile: post.profile, picturesReady: post.resolved.picturesReady, waiting: waiting,
+        verdict: post.resolved.nip05)
       Button {
         actions.openAuthor(post.author)
       } label: {

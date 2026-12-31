@@ -19,6 +19,10 @@ alone. The collection view asks the same method for it: a view without touches o
 says which place is under the finger, and what is lifted is a snapshot of it, as it is for a chip. In the lists SwiftUI
 draws each button has a `.contextMenu` of its own.
 
+One on somebody's picture or on a link's card works the same way: a view behind it (`PressAnchor`) says what it is. For a
+person and over the heart and the repost button the menu's `previewProvider` draws a card from the store. It asks no
+relay: a finger that rests is no question. The read begins with the press, since a preview keeps the size it opened with.
+
 The "…" button is a plain SwiftUI button. Its tap makes the `UIMenu` and opens it with a `UIButton` that the view behind
 the buttons makes at that moment, puts at the last place and fires (`performPrimaryAction()`). That button takes no touch.
 

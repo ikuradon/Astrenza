@@ -4,7 +4,8 @@ import TimelineSources
 import TimelineSpikeKit
 import UIKit
 
-/// A long press on a post opens its menu, and one on a button under it that button's (`PostMenu`). UIKit's own menu for
+/// A long press on a post opens its menu, and one on a button under it that button's (`PostMenu`); a picture of somebody
+/// and a link card have theirs (`+PressedPart`). UIKit's own menu for
 /// a list: its recognizers hold neither the list's pan nor a tap back.
 extension CollectionTimelineController {
   func collectionView(
@@ -53,6 +54,11 @@ extension CollectionTimelineController {
   ) -> UIContextMenuConfiguration? {
     guard let indexPath = indexPaths.first else { return nil }
     if let menu = reactionMenu(at: point, of: indexPath, in: collectionView) { return menu }
+    if let cell = collectionView.cellForItem(at: indexPath),
+      let menu = pressedPartMenu(at: point, of: cell, in: collectionView)
+    {
+      return menu
+    }
     guard ids.indices.contains(indexPath.item) else { return nil }
     guard let menu = menu(of: ids[indexPath.item]) else { return undrawnMenu(of: ids[indexPath.item]) }
     // Under the finger may be one of the buttons, which has a menu of its own.
@@ -61,8 +67,7 @@ extension CollectionTimelineController {
       let place = bar.place(at: collectionView.convert(point, to: bar)), let groups = menu.groups(at: place)
     {
       let button = bar.convert(bar.symbolFrame(of: place).insetBy(dx: -10, dy: -7), to: cell)
-      return UIContextMenuConfiguration(
-        identifier: PartOfRow(frame: button), actionProvider: { _ in PostMenuItem.menu(groups) })
+      return self.menu(groups, at: place, of: menu.post.id, in: button)
     }
     return UIContextMenuConfiguration(actionProvider: { _ in PostMenuItem.menu(menu.whole) })
   }

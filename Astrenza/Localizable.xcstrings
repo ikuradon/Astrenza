@@ -15537,6 +15537,97 @@
           }
         }
       }
+    },
+    "Open link" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "リンクを開く"
+          }
+        }
+      }
+    },
+    "Unfollow @%@?" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "@%@のフォローを解除しますか？"
+          }
+        }
+      }
+    },
+    "Follows you" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "フォローされています"
+          }
+        }
+      },
+      "comment" : "On the card of a person: their follow list names the account"
+    },
+    "%lld or more posts" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "投稿%lld件以上"
+          }
+        }
+      }
+    },
+    "As far as this device knows" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このiPhoneにある情報です"
+          }
+        }
+      },
+      "comment" : "Under the numbers of a person, or under who reacted to a post: nobody was asked, so there may be more"
+    },
+    "%lld others" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld other"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld others"
+                }
+              }
+            }
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ほか%lld人"
+          }
+        }
+      },
+      "comment" : "The last of a list of names: “Haru, Sora and 3 others”"
+    },
+    "And %lld other emoji" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ほかの絵文字%lld種類"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

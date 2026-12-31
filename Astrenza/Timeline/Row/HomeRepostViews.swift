@@ -41,7 +41,9 @@ struct HomeRepostStrip: View {
         HStack(spacing: 4) {
           HomeAvatarCircle(
             author: post.author, profile: post.profile, picturesReady: post.resolved.picturesReady, size: avatarSize,
-            waiting: !waiting.isEmpty)
+            waiting: !waiting.isEmpty
+          )
+          .pressed(.person(PressedPerson(key: post.author, profile: post.profile)))
           Text("\(name.foregroundStyle(.primary)) reposted")
             .foregroundStyle(.secondary)
             .font(.footnote.weight(.semibold))

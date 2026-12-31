@@ -1,9 +1,10 @@
 import HomeTimeline
+import Resolvers
 import SwiftUI
 import TimelineSources
 
 /// A post in a list SwiftUI draws (the search, a profile's other pinned posts): its row, and the menu of a long press,
-/// which a timeline's container has of its own, as it has those of a long press on a button.
+/// which a timeline's container has of its own, as it has those of a long press on a button or a part of a row.
 struct ListedPost: View {
   let post: HomePost
   let source: PostRowsSource
@@ -46,6 +47,9 @@ extension View {
     modifier(PressMenu(menu: menu, place: place))
   }
 
+  /// Gives this part of a row a long press of its own: here SwiftUI's menu, in a timeline a mark that its container finds.
+  func pressed(_ part: PressedPart) -> some View { modifier(PressedPartMenu(part: part)) }
+
   /// What the taps in the posts of `source` reach.
   func listedPostActions(_ source: PostRowsSource) -> some View { modifier(ListedPostActions(source: source)) }
 }
@@ -74,5 +78,32 @@ private struct PressMenu: ViewModifier {
 
   func body(content: Content) -> some View {
     if isShown { content.contextMenu { PostMenuButtons(menu, at: place) } } else { content }
+  }
+}
+
+private struct PressedPartMenu: ViewModifier {
+  let part: PressedPart
+  @Environment(\.showsPressMenus) private var isShown
+  @Environment(\.accountWriter) private var writer
+  @Environment(\.timelineRowActions) private var actions
+  @Environment(\.pictureRoute) private var route
+
+  func body(content: Content) -> some View {
+    if isShown, let writer {
+      switch part {
+      case .person(let person):
+        content.contentShape(.contextMenuPreview, Circle())
+          .contextMenu {
+            MenuItems { PersonMenu.card(of: person, writer: writer, open: actions.openAuthor) }
+          } preview: {
+            PersonCard(person: person, reading: writer.glance(at: person.key)).environment(\.pictureRoute, route)
+          }
+      case .link(let url):
+        content.contentShape(.contextMenuPreview, RoundedRectangle(cornerRadius: 8))
+          .contextMenu { MenuItems { PostMenuItem.linkCard(url, writer: writer) } }
+      }
+    } else {
+      content.background { PressAnchor(part: part) }
+    }
   }
 }

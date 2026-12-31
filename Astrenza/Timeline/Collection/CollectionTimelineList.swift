@@ -69,6 +69,7 @@ private struct CollectionTimelineRepresentable: UIViewControllerRepresentable {
     controller.openNote = openNote
     controller.openHashtag = openHashtag
     controller.writer = writer
+    controller.pictureRoute = context.environment.pictureRoute
     return controller
   }
 
@@ -79,6 +80,7 @@ private struct CollectionTimelineRepresentable: UIViewControllerRepresentable {
     controller.openNote = openNote
     controller.openHashtag = openHashtag
     controller.writer = writer
+    controller.pictureRoute = context.environment.pictureRoute
   }
 
   static func dismantleUIViewController(_ controller: CollectionTimelineController, coordinator: ()) {

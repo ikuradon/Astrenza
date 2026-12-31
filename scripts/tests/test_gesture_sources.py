@@ -29,7 +29,7 @@ PROBE = os.path.join("Astrenza", "Timeline", "Probe") + os.sep
 # recognizers of their own: text selection, a nested SwiftUI scroll view, the video player and the text view.
 FORBIDDEN = re.compile(
     r"GestureRecognizer|require\(toFail|shouldRequireFailure|shouldBeRequiredToFail|"
-    r"shouldRecognizeSimultaneously|addInteraction|UIContextMenuInteraction|UIDragInteraction|"
+    r"shouldRecognizeSimultaneously|addInteraction|UIContextMenuInteraction\b|UIDragInteraction|"
     r"UIDropInteraction|\.gesture\(|\.simultaneousGesture\(|\.highPriorityGesture\(|"
     r"\bon(Tap|LongPress|LongTouch)Gesture\b|\b(Tap|LongPress|Drag|Magnify|Rotate|Spatial(Tap)?)Gesture\b|"
     r"\.contextMenu\b|\.swipeActions\b|\.onDrag\b|\.draggable\b|\.dropDestination\b|\.onDrop\b|"

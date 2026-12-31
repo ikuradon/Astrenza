@@ -186,7 +186,7 @@ Every change that moves rows goes through the container's batches. The rules (de
   (`Timeline/Row/ListedPost.swift`), are screens of their own, with no list the probe judges: they have a
   `.contextMenu`. The swipe on a post is one
   pan on the list that nothing waits for (`TimelineSwipe`, decision 0008), and a long press opens the collection view's
-  own menu. A third is the full-screen viewer (`Account/ViewerStage.swift`, `ZoomedPicture.swift` and
+  own menu, also on a picture, a button or a link's card in the row. A third is the full-screen viewer (`Account/ViewerStage.swift`, `ZoomedPicture.swift` and
   `ViewerAltText.swift`, decision 0009): its scroll views, taps and drag lie over the tabs, with no list in them.
   A fourth is the composer, a sheet without a list: its strip of suggestions scrolls sideways
   (`Account/ComposerTools.swift`), its pictures are moved with SwiftUI's `reorderContainer`, and it changes its text and
