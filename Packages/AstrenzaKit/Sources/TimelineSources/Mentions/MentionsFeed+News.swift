@@ -30,11 +30,19 @@ extension MentionsFeed {
   /// Entries looked at for news, the newest.
   static let newsLimit = 500
 
-  /// Those of the new entries (`newEntries`) that are to be told of now: what the account chose, and nothing twice.
+  /// What is to be told of now: what the account chose, and nothing twice. A post by one of the chosen people that names
+  /// the account is told of as what it is to the account.
   public func news(_ question: NewsQuestion) throws -> [Alert] {
+    guard question.book.choices.isOn else { return [] }
+    let named = try newsOfMentions(question)
+    let told = Set(named.map(\.event))
+    return try named + newPosts(question).filter { !told.contains($0.event) }
+  }
+
+  /// Those of the new entries (`newEntries`) that are news.
+  private func newsOfMentions(_ question: NewsQuestion) throws -> [Alert] {
     dispatchPrecondition(condition: .notOnQueue(.main))
     let (book, now) = (question.book, question.now)
-    guard book.choices.isOn else { return [] }
     let begin = book.newsBegins(at: now)
     // With those told before: a text is repeated also when it comes one look later.
     let new = try newEntries(after: question.seen ?? .above(second: begin), now: now, cap: Self.newsLimit)
@@ -46,10 +54,29 @@ extension MentionsFeed {
     let named = AlertReader.postsNamed(by: news)
     let posts = named.isEmpty ? [] : try store.events(matching: Filter(ids: named.sorted()))
     let reader = AlertReader(account: account, posts: posts, names: try names(in: news + posts))
-    return news.compactMap(reader.alert).filter { alert in
+    return news.compactMap(reader.alert(for:)).filter { alert in
       book.choices.kinds.contains(alert.kind)
         && (book.choices.from == .everyone || question.follows?.contains(alert.person) == true)
     }
+  }
+
+  /// Posts of the chosen people, whether the account follows them or not: no answers and no reposts. What it mutes holds
+  /// for them too, but nothing of theirs is folded: they were chosen.
+  private func newPosts(_ question: NewsQuestion) throws -> [Alert] {
+    let (book, now) = (question.book, question.now)
+    let begin = book.postsBegin(at: now)
+    guard !book.choices.people.isEmpty, begin < now else { return [] }
+    let filter = Filter(
+      authors: book.choices.people, kinds: [1], since: begin + 1, until: now, limit: Self.newsLimit)
+    let posts = try store.events(matching: filter).filter { post in
+      post.replyReferences == nil && !post.hasEnded(at: now) && !book.isAnnounced(post.id)
+    }
+    guard !posts.isEmpty else { return [] }
+    let context = try HomeStoreReads.context(for: posts, in: store) { _ in true }
+    let muted = mutes.muted(among: posts + context)
+    let news = posts.filter { !muted.contains($0.id) && !HomeStoreReads.isDeleted($0, by: context) }
+    let reader = AlertReader(account: account, posts: [], names: try names(in: news))
+    return news.compactMap(reader.alert(forPost:))
   }
 
   private func names(in events: [Event]) throws -> [PublicKey: String] {

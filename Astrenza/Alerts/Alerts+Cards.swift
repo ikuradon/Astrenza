@@ -27,10 +27,12 @@ extension Alerts {
   }
 
   /// The Mentions tab showed everything up to this second.
-  func read(upTo second: Int64, of account: PublicKey) { takeAway { $0.account == account && $0.date <= second } }
+  func read(upTo second: Int64, of account: PublicKey) {
+    takeAway { $0.target.account == account && $0.date.map { $0 <= second } == true }
+  }
 
   /// The account left this device.
-  func removed(_ account: PublicKey) { takeAway { $0.account == account } }
+  func removed(_ account: PublicKey) { takeAway { $0.target.account == account } }
 
   private func takeAway(where isOver: @escaping (ShownAlert) -> Bool) {
     Task {
@@ -55,7 +57,7 @@ extension Alerts {
 }
 
 extension AppModel {
-  /// Shows what a notification told of, on the Mentions tab of its account. When the account is gone the app only opens.
+  /// Shows what a notification told of, on a tab of its account. When the account is gone the app only opens.
   func open(_ target: AlertCard.Target) async {
     guard backend.accounts.contains(target.account) else { return }
     // Also for the one shown: a switch away from it may be waiting.
@@ -63,7 +65,12 @@ extension AppModel {
     guard let tabs, tabs.session.account == target.account else { return }
     tabs.isShowingSettings = false
     tabs.openedAlerts += 1
-    tabs.selection = .mentions
-    if let post = target.post { tabs.open(post: post, on: .mentions) } else { tabs.mentionsPath = [] }
+    tabs.selection = target.tab
+    if let post = target.post { return tabs.open(post: post, on: target.tab) }
+    switch target.tab {
+    case .mentions: tabs.mentionsPath = []
+    // Home keeps its place and what is open over it.
+    case .home, .messages, .search, .profile: break
+    }
   }
 }

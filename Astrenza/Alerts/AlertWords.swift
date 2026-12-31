@@ -8,7 +8,7 @@ struct AlertWords: Hashable {
   let body: String
 
   init(_ notice: AlertNotice) {
-    title = notice.isRest ? Self.rest(notice.alerts.count) : Self.title(notice)
+    title = notice.isRest ? Self.rest(notice.alerts) : Self.title(notice)
     body = notice.isRest ? "" : Self.body(notice.newest.text)
   }
 
@@ -19,8 +19,14 @@ struct AlertWords: Hashable {
       title: String(localized: "Test notification"), body: String(localized: "This is what a notification looks like."))
   }
 
-  private static func rest(_ count: Int) -> String {
-    String(localized: "\(count) more in Mentions", comment: "A notification: more came than are told of one by one")
+  private static func rest(_ alerts: [Alert]) -> String {
+    alerts.allSatisfy(\.kind.isInMentions)
+      ? String(
+        localized: "\(alerts.count) more in Mentions",
+        comment: "A notification: more came than are told of one by one")
+      : String(
+        localized: "\(alerts.count) more",
+        comment: "A notification: more came than are told of one by one, posts of chosen people among them")
   }
 
   private static func title(_ notice: AlertNotice) -> String {
@@ -33,7 +39,8 @@ struct AlertWords: Hashable {
     case .repost: return String(localized: "\(name) reposted your post")
     case .reaction: return reaction(notice, name, others)
     case .zap: return zap(alert)
-    case .message, .post: return name
+    case .post: return String(localized: "\(name) posted", comment: "A notification: somebody the user chose")
+    case .message: return name
     }
   }
 

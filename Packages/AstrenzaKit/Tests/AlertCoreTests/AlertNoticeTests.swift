@@ -25,7 +25,7 @@ struct AlertNoticeTests {
 
   private func alerts(_ events: [Event], posts: [Event] = [mine, theirs]) -> [Alert] {
     let names = [alice.publicKey: "Alice", bob.publicKey: "Bob"]
-    return events.compactMap(AlertReader(account: me.publicKey, posts: posts, names: names).alert)
+    return events.compactMap(AlertReader(account: me.publicKey, posts: posts, names: names).alert(for:))
   }
 
   @Test func theStoreSaysWhosePostWasAnswered() throws {

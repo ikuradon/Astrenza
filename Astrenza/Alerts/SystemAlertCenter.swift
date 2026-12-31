@@ -45,20 +45,21 @@ struct SystemAlertCenter: AlertCenter {
   private nonisolated static func readShown() async -> [ShownAlert] {
     await UNUserNotificationCenter.current().deliveredNotifications().compactMap { shown in
       let info = shown.request.content.userInfo
-      guard let target = AlertCard.Target(info), let date = info[AlertCard.dateKey] as? Int64 else { return nil }
-      return ShownAlert(id: shown.request.identifier, account: target.account, date: date)
+      return AlertCard.Target(info).map {
+        ShownAlert(id: shown.request.identifier, target: $0, date: info[AlertCard.dateKey] as? Int64)
+      }
     }
   }
 }
 
 extension AlertCard {
-  fileprivate static let (accountKey, postKey, dateKey) = ("account", "post", "date")
+  fileprivate static let (accountKey, tabKey, postKey, dateKey) = ("account", "tab", "post", "date")
 
   /// No text and no name: only what the app needs to find the thing again.
-  fileprivate var userInfo: [String: Any] {
+  var userInfo: [String: Any] {
     guard let target else { return [:] }
-    var info: [String: Any] = [Self.accountKey: target.account.hex, Self.dateKey: date]
-    info[Self.postKey] = target.post?.hex
+    var info: [String: Any] = [Self.accountKey: target.account.hex, Self.tabKey: target.tab.rawValue]
+    (info[Self.postKey], info[Self.dateKey]) = (target.post?.hex, date)
     return info
   }
 }
@@ -67,5 +68,6 @@ extension AlertCard.Target {
   init?(_ info: [AnyHashable: Any]) {
     guard let account = (info[AlertCard.accountKey] as? String).flatMap(PublicKey.init(hex:)) else { return nil }
     self.init(account: account, post: (info[AlertCard.postKey] as? String).flatMap(EventID.init(hex:)))
+    tab = (info[AlertCard.tabKey] as? String).flatMap(AccountTabsModel.Tab.init) ?? tab
   }
 }

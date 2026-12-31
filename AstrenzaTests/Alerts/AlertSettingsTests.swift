@@ -40,6 +40,25 @@ struct AlertSettingsTests {
     #expect(alerts.trouble == .notAllowed)
   }
 
+  /// Somebody is chosen while notifications are off too, and an account has room for 20.
+  @Test func aBellSaysWhyItDoesNotRing() async throws {
+    let alerts = alerts(at: 1_800_000_000)
+    let account = try #require(backend.accounts.first)
+    let people = (200...220).map(FixtureData.key)
+    #expect(alerts.setBell(true, on: people[0], for: account) == .off)
+    #expect(!alerts.hasBell(people[0], for: account))
+    await alerts.choose(.wake)
+    #expect(alerts.hasBell(people[0], for: account))
+    for person in people[1..<20] { #expect(alerts.setBell(true, on: person, for: account) == nil) }
+    #expect(alerts.setBell(true, on: people[20], for: account) == .full)
+    #expect(!alerts.hasBell(people[20], for: account))
+    #expect(alerts.setBell(false, on: people[0], for: account) == nil)
+    #expect(alerts.setBell(true, on: people[20], for: account) == nil)
+    #expect(self.alerts(at: 1_800_000_000).books.book(of: account, at: 0)?.choices.people == Array(people[1...]))
+    alerts.change(account) { $0.isOn = false }
+    #expect(alerts.setBell(true, on: people[1], for: account) == .off)
+  }
+
   /// What came before is not told, neither when it is turned on nor when an account chooses more.
   @Test func turningItOnTellsNothingOld() async throws {
     let now: Int64 = 1_800_000_000

@@ -10,7 +10,7 @@ import ZapCore
 public actor MentionsFeed {
   let store: any EventStore & Sendable
   let account: PublicKey
-  private var mutes: MuteRules
+  private(set) var mutes: MuteRules
   /// What the account's zaps are checked against; nil: nothing is known of its address yet, and no zap is listed.
   private var zaps: ZapReceiver?
   /// The receipts that were checked against it, those that count with their payment: a signature is checked once.

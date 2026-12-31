@@ -87,6 +87,40 @@ struct MentionNewsTests {
     #expect(counted == 2, "Mentions folds nothing, and its badge counts what it shows")
   }
 
+  /// Bob is not followed. What he answers and reposts is his own business, and what names the account is told of once.
+  @Test func newPostsOfTheChosenAreTold() async throws {
+    let named = World.note(4_200, by: Self.bob, to: [Self.me])
+    let post = Self.bob.sign(createdAt: 4_000, kind: 1, content: "a new post")
+    let taken = Self.bob.sign(createdAt: 3_900, kind: 1, content: "taken back")
+    let events = [
+      post, named, taken,
+      Self.bob.sign(createdAt: 3_901, kind: 5, tags: [["e", taken.id.hex]], content: ""),
+      Self.bob.sign(createdAt: 3_000, kind: 1, content: "from before the app was left"),
+      Self.bob.sign(createdAt: 4_100, kind: 1, content: "word of the day"),
+      Self.bob.sign(createdAt: 4_300, kind: 1, tags: [["e", post.id.hex, "", "root"]], content: "an answer"),
+      World.repost(4_400, by: Self.bob, of: Self.mine),
+      Self.bob.sign(createdAt: 5_001, kind: 1, content: "dated later"),
+      Self.alice.sign(createdAt: 4_500, kind: 1, content: "followed, but not chosen"),
+    ]
+    var book = book(from: .follows, kinds: [])
+    var choices = book.choices
+    choices.people = [Self.bob.publicKey]
+    book.choose(choices, at: 1_000)
+    book.left(at: 3_000)
+    let mutes = World.rules(MuteItem(kind: .word, value: "word of the day"))
+    let told = try await news(events, book: book, mutes: mutes)
+    #expect(told.map(\.event) == [named.id, post.id] && told.map(\.kind) == [.post, .post])
+    #expect(told.last?.text == .text("a new post") && told.last?.post == post.id)
+    book.announce([try #require(told.last)], at: 5_000)
+    #expect(try await news(events, book: book, mutes: mutes).map(\.event) == [named.id])
+    (choices.kinds, choices.from) = ([.mention], .everyone)
+    book.choose(choices, at: 3_000)
+    let both = try await news(events, book: book, mutes: mutes)
+    #expect(both.filter { $0.event == named.id }.map(\.kind) == [.mention])
+    let muted = World.rules(MuteItem(kind: .person, value: Self.bob.publicKey.hex))
+    #expect(try await news(events, book: book, mutes: muted) == [])
+  }
+
   @Test func theAccountChoosesKindsAndPeople() async throws {
     let profile = Self.alice.sign(createdAt: 10, kind: 0, content: #"{"display_name":"Alice"}"#)
     let events = [

@@ -6,26 +6,31 @@ import RelayPool
 import StoreCore
 import Sync
 import SyncCore
-import TimelineSources
 
-/// Asks some of an account's own relays for what names it, over a sync that does nothing else (decision 0017): it is
+/// Asks some relays for what an account is to be told of, over a sync that does nothing else (decision 0017): it is
 /// never launched, and it does not follow the app's lifecycle, since the app is not in front.
 @MainActor
 final class AlertLook {
   struct Question {
-    let relays: [RelayURL]
-    /// How far back a relay is asked that was not asked before, and up to when.
-    let begin: Int64
+    var asks: [Ask] = []
     let now: Int64
     let path: NetworkPathStatus
     /// Nil: a relay that wants to know who is reading is left out.
     let signer: (any EventSigner)?
   }
 
-  /// Asked again below where a relay was asked last: an event can reach it some minutes after its date.
-  private nonisolated static let lead: Int64 = 600
+  /// What one relay is asked for.
+  struct Ask {
+    let relay: RelayURL
+    var authors: [PublicKey] = []
+    let kinds: [Int]
+    var tags: [String: [String]] = [:]
+    /// How far back a relay is asked that was not asked before.
+    let begin: Int64
+    /// Asked again below where a relay was asked last: an event can reach it some minutes after its date.
+    var lead: Int64 = 600
+  }
 
-  private let account: PublicKey
   private let sync: any AccountSync
   private var asking: Task<Void, Never>?
   private var isOver = false
@@ -33,7 +38,6 @@ final class AlertLook {
   /// Only for an account on the list, like every sync of the app.
   init(account: PublicKey, backend: any AccountBackend) throws {
     guard backend.accounts.contains(account) else { throw AccountNotListed() }
-    self.account = account
     sync = try backend.makeSync(account: account, settings: backend.settings(for: account))
   }
 
@@ -67,21 +71,20 @@ final class AlertLook {
     asking?.cancel()
   }
 
-  /// One question to each relay, at the same time: one page of the newest. What it leaves open stays open in the relay's
-  /// coverage, and the tab asks for it.
+  /// All at the same time, and one page of the newest for each. What it leaves open stays open in the relay's coverage,
+  /// and the tab asks for it.
   private func ask(_ question: Question) async {
-    let (sync, account, begin, now) = (self.sync, account, question.begin, question.now)
+    let (sync, now) = (self.sync, question.now)
     await sync.setSigner(question.signer)
     await sync.knowOwnRelays()
     await sync.setNetworkPath(question.path)
     await withTaskGroup { group in
-      for relay in question.relays {
+      for ask in question.asks {
         group.addTask {
-          var spec = QuerySpec(
-            authors: [], kinds: MentionsFeed.kinds, tags: ["p": [account.hex]], until: now, pages: 1)
-          (spec.relays, spec.asksAgain) = ([relay], true)
-          let covered = await sync.queryCoverage(spec, leavingOut: []).last?.upperBound ?? begin
-          spec.since = max(0, min(covered, now) - Self.lead)
+          var spec = QuerySpec(authors: ask.authors, kinds: ask.kinds, tags: ask.tags, until: now, pages: 1)
+          (spec.relays, spec.asksAgain) = ([ask.relay], true)
+          let covered = await sync.queryCoverage(spec, leavingOut: []).last?.upperBound ?? ask.begin
+          spec.since = max(0, min(covered, now) - ask.lead)
           for await case .ended in await sync.query(spec, readsLocal: false) { return }
         }
       }

@@ -973,7 +973,7 @@
       }
     },
     "%lld more" : {
-      "comment" : "VoiceOver, on the last picture of a post: how many more there are",
+      "comment" : "VoiceOver, on the last picture of a post: how many more there are. A notification: more came than are told of one by one",
       "localizations" : {
         "ja" : {
           "stringUnit" : {
@@ -14813,6 +14813,112 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "フォロー中の人"
+          }
+        }
+      }
+    },
+    "%@ posted" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@さんが投稿しました"
+          }
+        }
+      },
+      "comment" : "A notification: somebody the user chose"
+    },
+    "New posts of" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "新しい投稿を通知するユーザ"
+          }
+        }
+      },
+      "comment" : "Settings, notifications: the heading over the people chosen on their profiles"
+    },
+    "Choose up to %lld people with “Notify me of new posts” in the menu of their profile. Replies and reposts are left out. The list stays on this device: relays only see whose posts they are asked for." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "プロフィールのメニューの「新しい投稿を通知」で、最大%lld人まで選べます。返信とリポストは通知しません。リストはこのiPhoneにだけ保存します。リレーに伝わるのは、だれの投稿を問い合わせたかだけです。"
+          }
+        }
+      }
+    },
+    "Notify me of new posts" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "新しい投稿を通知"
+          }
+        }
+      },
+      "comment" : "The menu of a profile"
+    },
+    "Stop notifying me of new posts" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "新しい投稿の通知をやめる"
+          }
+        }
+      },
+      "comment" : "The menu of a profile"
+    },
+    "Notifies you of new posts" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "新しい投稿を通知中"
+          }
+        }
+      },
+      "comment" : "VoiceOver, the bell on a profile"
+    },
+    "No more people" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "これ以上は選べません"
+          }
+        }
+      },
+      "comment" : "The title over: You can be notified of the new posts of 20 people"
+    },
+    "Notifications are off" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "通知がオフになっています"
+          }
+        }
+      }
+    },
+    "You will be notified of this person's new posts once notifications are on." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "通知をオンにすると、この人の新しい投稿を通知します。"
+          }
+        }
+      }
+    },
+    "You can be notified of the new posts of %lld people. Take somebody off first." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "新しい投稿を通知できるのは%lld人までです。先にほかの人を外してください。"
           }
         }
       }

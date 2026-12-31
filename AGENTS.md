@@ -90,7 +90,8 @@ The app (`Astrenza/`) links every library above except the test and debug ones:
   network and through which relay (`DataUseModel` over `RelayCore`'s `DataUseMeter`, which every pool and loader counts
   on, and `Store`'s `DataUseLog`, which keeps the days).
 - `Alerts/`: the notifications (decision 0017): `Alerts`, one for the process, over `AlertCheck` (the look for news while
-  the app is not in front) and `AlertCenter` (iOS's notification centre); their words in `AlertWords`, their settings.
+  the app is not in front; `AlertRoutes` says which relay it asks for what) and `AlertCenter` (iOS's notification
+  centre); their words in `AlertWords`, their settings, and `PostBell`, somebody's new posts turned on in their profile.
   In the code they are never "notices": that word is taken.
 - `WebLinks.swift`: the one place that opens web links.
 - `Launch/`: the start screen. `LaunchShows.swift` alone says what it can show, how often and for how long,

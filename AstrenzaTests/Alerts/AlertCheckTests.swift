@@ -24,7 +24,7 @@ struct AlertCheckTests {
   let carol = TestSigner(label: "alerts-carol")
   let now = Int64(Date.now.timeIntervalSince1970)
 
-  private static func relay(
+  static func relay(
     _ name: String, _ events: [Event] = [], _ change: (inout FakeRelayConfig) -> Void = { _ in }
   ) -> FakeRelay {
     var config = FakeRelayConfig(url: RelayURL("wss://\(name).example.com"))
@@ -37,7 +37,7 @@ struct AlertCheckTests {
   }
 
   /// A backend on these relays, with an account that reads there and wants notifications since an hour ago.
-  private func backend(
+  func backend(
     _ files: LiveAccountBackendTests, _ network: AnsweringRelays, keys: any AccountKeyStore = InMemoryAccountKeyStore(),
     connections: any SignerConnectionStore = InMemorySignerConnectionStore(), path: NetworkPathStatus = .wifi
   ) throws -> LiveAccountBackend {
@@ -47,7 +47,7 @@ struct AlertCheckTests {
       environment: network.environment, paths: FakePaths(path))
   }
 
-  private func add(_ account: TestSigner, reading relays: [FakeRelay], to backend: LiveAccountBackend) throws {
+  func add(_ account: TestSigner, reading relays: [FakeRelay], to backend: LiveAccountBackend) throws {
     backend.currentAccount = account.publicKey
     let tags: [NostrKit.Tag] = relays.map { ["r", $0.config.url.string] }
     let list = account.sign(createdAt: now - 9_000, kind: 10_002, tags: tags, content: "")
@@ -55,7 +55,7 @@ struct AlertCheckTests {
     try #require(AlertBooks(backend: backend).book(of: account.publicKey, at: now - 3_600) != nil)
   }
 
-  private func look(
+  func look(
     _ backend: LiveAccountBackend, _ limits: AlertCheck.Limits = .init()
   ) async -> [(account: PublicKey, events: [EventID])] {
     let found = Recorded<[(PublicKey, [EventID])]>([])

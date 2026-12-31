@@ -12,6 +12,9 @@ public enum AlertKind: String, Hashable, Sendable, CaseIterable {
   /// A new post of somebody the user chose.
   case post
 
+  /// The Mentions tab lists it.
+  public var isInMentions: Bool { self != .message && self != .post }
+
   /// iOS puts it into the list without a sound and without lighting up the screen.
   public var isPassive: Bool { self == .repost || self == .reaction }
 }

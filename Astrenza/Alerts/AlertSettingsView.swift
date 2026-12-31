@@ -1,6 +1,8 @@
 import AlertCore
+import HomeTimeline
 import NostrKit
 import SwiftUI
+import TimelineSources
 
 /// "Notifications": how they come, and what each account is told of (docs/spec.md, "Notifications").
 struct AlertSettingsView: View {
@@ -144,7 +146,8 @@ struct AccountAlertsView: View {
       if choices.isOn {
         Section {
           ForEach(Self.kinds, id: \.kind) { kind, name in
-            Toggle(name, isOn: isTold(of: kind)).accessibilityIdentifier("alerts.\(kind.rawValue)")
+            Toggle(name, isOn: app.alerts.tells(account, of: kind))
+              .accessibilityIdentifier("alerts.\(kind.rawValue)")
           }
         } header: {
           Text("Notify me of")
@@ -162,6 +165,7 @@ struct AccountAlertsView: View {
           }
           .accessibilityIdentifier("alerts.from")
         }
+        PostAlertsSection(account: account, alerts: app.alerts)
       }
     }
     .navigationTitle(Text(verbatim: app.title(of: account)))
@@ -181,12 +185,55 @@ struct AccountAlertsView: View {
   private func binding<Value>(_ part: WritableKeyPath<AlertChoices, Value>) -> Binding<Value> {
     Binding(get: { choices[keyPath: part] }, set: { new in app.alerts.change(account) { $0[keyPath: part] = new } })
   }
+}
 
-  private func isTold(of kind: AlertKind) -> Binding<Bool> {
+extension Alerts {
+  /// A switch for one kind.
+  fileprivate func tells(_ account: PublicKey, of kind: AlertKind) -> Binding<Bool> {
     Binding(
-      get: { choices.kinds.contains(kind) },
+      get: { self.choices(of: account).kinds.contains(kind) },
       set: { isOn in
-        app.alerts.change(account) { if isOn { $0.kinds.insert(kind) } else { $0.kinds.remove(kind) } }
+        self.change(account) { if isOn { $0.kinds.insert(kind) } else { $0.kinds.remove(kind) } }
       })
+  }
+}
+
+/// The people whose new posts the account is told of, each to take off here. They are chosen on their profiles.
+private struct PostAlertsSection: View {
+  let account: PublicKey
+  let alerts: Alerts
+  @State private var profiles: [PublicKey: HomeProfile] = [:]
+  @ScaledMetric(relativeTo: .body) private var size = 32.0
+
+  private var people: [PublicKey] { alerts.choices(of: account).people }
+
+  var body: some View {
+    Section {
+      ForEach(people, id: \.self) { person in
+        HStack(spacing: 12) {
+          SheetAvatar(author: person, profile: profiles[person], size: size)
+          Text(verbatim: profiles[person]?.name.map(NotSentSection.line) ?? HomeKeyLabel.short(person))
+            .lineLimit(2)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .accessibilityIdentifier("alerts.person")
+          Button("Remove", systemImage: "minus.circle.fill", role: .destructive) {
+            alerts.change(account) { $0.people.removeAll { $0 == person } }
+          }
+          .labelStyle(.iconOnly)
+          .buttonStyle(.borderless)
+          .accessibilityIdentifier("alerts.removePerson")
+        }
+      }
+    } header: {
+      Text("New posts of")
+    } footer: {
+      Text(
+        """
+        Choose up to \(AlertChoices.peopleLimit) people with “Notify me of new posts” in the menu of their profile. \
+        Replies and reposts are left out. The list stays on this device: relays only see whose posts they are asked \
+        for.
+        """)
+    }
+    .task(id: people) { profiles = await alerts.profiles(of: people, storedFor: account) }
   }
 }

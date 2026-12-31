@@ -10,9 +10,12 @@ public struct AlertChoices: Hashable, Sendable {
   public var isOn = true
   public var kinds: Set<AlertKind> = [.reply, .mention, .quote, .zap]
   public var from = Source.everyone
-  /// Whose new posts are told of. They stay on the device.
+  /// Whose new posts are told of, followed or not. They stay on the device.
   public var people: [PublicKey] = []
-  public var tellsAnything: Bool { isOn && !kinds.isEmpty }
+  public var tellsAnything: Bool { isOn && !(kinds.isEmpty && people.isEmpty) }
+
+  /// Each look asks for all of them at once.
+  public static let peopleLimit = 20
 
   public init() {}
 }
@@ -29,7 +32,8 @@ extension AlertChoices: Codable {
       kinds = Set(words.compactMap(AlertKind.init))
     }
     from = try values.decodeIfPresent(String.self, forKey: .from).flatMap(Source.init) ?? from
-    people = try values.decodeIfPresent([String].self, forKey: .people)?.compactMap(PublicKey.init(hex:)) ?? []
+    let people = try values.decodeIfPresent([String].self, forKey: .people)?.compactMap(PublicKey.init(hex:)) ?? []
+    self.people = Array(people.prefix(Self.peopleLimit))
   }
 
   public func encode(to encoder: any Encoder) throws {

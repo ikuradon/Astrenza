@@ -63,10 +63,14 @@ public struct AlertReader: Sendable {
     Set(events.flatMap { [author(of: $0)] + (HomePost(event: $0)?.mentions ?? []) })
   }
 
-  public func alert(for event: Event) -> Alert? {
-    guard let kind = kind(of: event) else { return nil }
+  public func alert(for event: Event) -> Alert? { kind(of: event).flatMap { alert(for: event, as: $0) } }
+
+  /// A new post of somebody the account chose, whatever else it is to the account.
+  public func alert(forPost event: Event) -> Alert? { event.kind == 1 ? alert(for: event, as: .post) : nil }
+
+  private func alert(for event: Event, as kind: AlertKind) -> Alert? {
     let person = Self.author(of: event)
-    let target = kind == .reply || kind == .mention || kind == .quote ? event.id : HomeActivity.target(of: event)?.id
+    let target = event.kind == 1 ? event.id : HomeActivity.target(of: event)?.id
     let shown = event.kind == 1 ? event : target.flatMap { posts[$0] }
     let zap = ZapReceipt(event)
     var alert = Alert(

@@ -3,11 +3,9 @@ import Foundation
 import HomeTimeline
 import NostrCrypto
 import NostrKit
-import RelayCore
 import RelayPool
 import StoreCore
 import Sync
-import SyncCore
 import TimelineSources
 import ZapCore
 
@@ -24,15 +22,15 @@ final class AlertCheck {
     var all = Duration.seconds(25)
   }
 
-  private let backend: any AccountBackend
+  let backend: any AccountBackend
   /// The app, when it has a screen: iOS may have started it for this look only.
-  private let app: () -> AppModel?
-  private let books: AlertBooks
+  let app: () -> AppModel?
+  let books: AlertBooks
   private let limits: Limits
-  private let now: () -> Int64
+  let now: () -> Int64
   private var look: AlertLook?
   private var network: Task<NetworkPathStatus?, Never>?
-  private var isOver = false
+  private(set) var isOver = false
 
   init(
     backend: any AccountBackend, app: @escaping () -> AppModel?, limits: Limits = Limits(), now: @escaping () -> Int64
@@ -64,7 +62,7 @@ final class AlertCheck {
     let path = await network.value
     for account in accounts {
       guard !isOver else { return }
-      if let path, clock.now - start < limits.asking { await ask(for: account, on: path) }
+      if let path, clock.now - start < limits.asking { await look(for: account, on: path) }
       let news = await news(of: account)
       guard !news.isEmpty else { continue }
       await found(account, news)
@@ -88,45 +86,36 @@ final class AlertCheck {
 
   /// The account shown has a sync already, paused while the app is away: what this look stores is handed to it. One that
   /// is not shown may have its outbox being sent, which stops for the look, as it does for a switch.
-  private func ask(for account: PublicKey, on path: NetworkPathStatus) async {
-    guard let app = app(), app.tabs?.session.account != account else { return await look(for: account, on: path) }
+  private func look(for account: PublicKey, on path: NetworkPathStatus) async {
+    guard let app = app(), app.tabs?.session.account != account else { return await ask(for: account, on: path) }
     // It was left just now, and finishes what was tapped there.
     guard app.closing[account] == nil else { return }
     await app.change { [weak app] in
       await app?.free(account)
-      await self.look(for: account, on: path)
+      await self.ask(for: account, on: path)
       app?.send(for: account)
     }
   }
 
-  private func look(for account: PublicKey, on path: NetworkPathStatus) async {
+  private func ask(for account: PublicKey, on path: NetworkPathStatus) async {
     guard !isOver, let store = try? backend.timelineStore(for: account),
       let book = books.book(of: account, at: now()),
-      let own = await Self.readRelays(of: account, in: store), !own.isEmpty, !isOver,
-      let look = try? AlertLook(account: account, backend: backend)
+      let lists = await AlertRoutes.lists(for: account, and: book.choices.people, in: store), !isOver
     else { return }
-    self.look = look
-    let time = now()
-    books.change(account, at: time) { $0.asked(at: time) }
     // Never a remote signer: it would light up somebody's other device at night. A relay that wants to know who is
     // reading is then left out, and so it is while the phone is locked.
     let signer = backend.keys.canSign(for: account) ? try? backend.keys.signer(for: account) : nil
-    let question = AlertLook.Question(
-      relays: book.relays(of: own), begin: book.newsBegins(at: time), now: time, path: path, signer: signer)
+    let time = now()
+    let asks = AlertRoutes(account: account, book: book, lists: lists).asks(at: time)
+    guard !asks.isEmpty, let look = try? AlertLook(account: account, backend: backend) else { return }
+    self.look = look
+    books.change(account, at: time) { $0.asked(at: time) }
+    let question = AlertLook.Question(asks: asks, now: time, path: path, signer: signer)
     await look.run(question, limit: limits.account) { [app] in
       guard let session = app()?.tabs?.session, session.account == account else { return nil }
       return session.sync
     }
     self.look = nil
-  }
-
-  /// Of the account's stored relay list; without one nothing is asked: finding out where it reads is for a launch.
-  @concurrent
-  private nonisolated static func readRelays(
-    of account: PublicKey, in store: any EventStore & Sendable
-  ) async -> [RelayURL]? {
-    let filter = Filter(authors: [account], kinds: [RelayLists.relayListKind], limit: 1)
-    return (try? store.events(matching: filter)).map { ReadRule.readRelays(of: account, lists: $0) }
   }
 
   // MARK: News
@@ -150,7 +139,7 @@ final class AlertCheck {
 
   /// The mutes made on this device and those of the account's list. Its private part is read with the account's key only,
   /// which a locked phone keeps back; the account shown has it in memory.
-  private func mutes(of account: PublicKey) async -> MuteRules {
+  func mutes(of account: PublicKey) async -> MuteRules {
     if let session = app()?.tabs?.session, session.account == account {
       await session.mutes.load()
       return session.mutes.rules

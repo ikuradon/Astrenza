@@ -74,6 +74,17 @@ struct AlertCardTests {
     await eventually { center.cards.map(\.target?.post) == [others.event] }
   }
 
+  /// The posts of the chosen are on no tab of their own: what is left of them after four opens Home, and Mentions takes
+  /// none of them away.
+  @Test func newPostsStayUntilTheyAreTapped() async throws {
+    let posts = try (1...6).map { try alert(.post, of: first, $0) }
+    await alerts.tell(posts, of: first)
+    #expect(center.cards.map(\.words.title) == ["2 more"] + Array(repeating: "Somebody posted", count: 4))
+    #expect(center.cards.first?.target == AlertCard.Target(account: first, tab: .home))
+    #expect(center.cards.last?.target == AlertCard.Target(account: first, post: posts.last?.event))
+    #expect(center.cards.allSatisfy { $0.date == nil })
+  }
+
   /// A tap that started the app comes before there is a screen.
   @Test func aTapOpensThePostOfItsAccountOnceThereAreTabs() async throws {
     let post = try alert(.reply, of: second, 1).event

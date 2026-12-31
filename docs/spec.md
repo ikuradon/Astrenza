@@ -1589,10 +1589,13 @@ The first thing after the first release. An account opened with an npub stays re
 - **Each account chooses for itself**, whether it is shown or not: on or off, which of replies, mentions, quotes, zaps,
   reposts and reactions, and from everyone or only from the people it follows. All of it counts at once. Reposts and
   reactions are off at first.
+- **New posts of chosen people**: "Notify me of new posts" in the menu of a profile, for somebody the account does not
+  follow too. A filled bell stands on the profile while it is on. The account's page lists them, up to 20, and takes them
+  off. Replies and reposts are not told of. The list stays on this device: a relay sees only whose posts it is asked for.
 - A notification says who did what, and the text of the post. A post with a content warning shows the warning alone. With
   two accounts or more that are told of, it names the account.
-- **Nothing is told that Mentions does not count as new**, and nothing twice. What came before notifications were turned on
-  is not told.
+- **Nothing is told that Mentions does not count as new**, but for the posts of chosen people, and nothing twice. What came
+  before notifications were turned on is not told.
 - A tap opens the post on the Mentions tab of its account, whichever account was shown, and a zap for the person opens
   the tab.
 - In front nothing is shown: the badge on the tab says it. What the tab showed leaves the notification centre, and with a
@@ -1600,9 +1603,11 @@ The first thing after the first release. An account opened with an npub stays re
 
 **Chosen here:**
 
-- A look tells of four things one by one at most, and of the others in one line: "8 more in Mentions". Reactions to one
-  post are one notification, and so are reposts of one post, named after the last person and the number of the others. A
-  zap always has its own.
+- A look tells of four things one by one at most, and of the others in one line: "8 more in Mentions", or "8 more" with
+  posts of chosen people among them. A tap on that line opens Mentions, or Home when it is about such posts alone.
+  Reactions to one post are one notification, and so are reposts of one post, named after the last person and the number
+  of the others. A zap always has its own.
+- "From" is about what Mentions lists. A chosen person's posts are told of whether the account follows them or not.
 - The first one of a look makes a sound. Reposts and reactions make none and do not light up the screen.
 - What the timelines fold as spam is not told, though Mentions shows it. Something dated later than now is told when its
   time has come, and a post past its end is not.
@@ -1611,6 +1616,12 @@ The first thing after the first release. An account opened with an npub stays re
   account whose relay list this device does not have is not asked for, and in Low Data Mode nobody is.
 - It lasts 25 seconds at most, 8 for an account, and the account asked longest ago comes first. The next one comes 15
   minutes later at the earliest.
+- The chosen people's posts are asked for on the same three relays, and on up to two more for those whose relay list
+  names none of the three: the relays that most of them write to. With "My relays only" these two are left out.
+- A chosen person's post is news when it is newer than their bell and than the last time the app was in front. One that
+  names the account is told of as a mention, once. Mutes and content warnings hold for them, and nothing of theirs is
+  folded as spam. Their notifications stay until they are tapped or cleared: no tab lists them.
+- The bell can be set while notifications are off, and a message says that it counts once they are on.
 - A relay that wants to know who is reading gets the account's sign-in only when its key is on this iPhone and can be read
   at that moment, so not while the phone is locked. A remote signer is never asked for it: it would light up another
   device at night.
@@ -1622,7 +1633,7 @@ The first thing after the first release. An account opened with an npub stays re
   behind it.
 - There is no number on the app's icon: with looks that iOS allows a few times a day it would mostly be wrong.
 - "Send a test notification" shows one at once, also while the app is in front.
-- New posts of chosen people and direct messages are not told of yet.
+- Direct messages are not told of yet.
 
 ## Search and hashtags
 

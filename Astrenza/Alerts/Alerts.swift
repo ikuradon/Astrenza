@@ -57,6 +57,10 @@ final class Alerts {
   /// The app went to the background: from now on iOS may wake it.
   func appLeft() async {
     guard way == .wake else { return }
+    let time = now()
+    for account in backend.accounts where books.book(of: account, at: time)?.choices.people.isEmpty == false {
+      books.change(account, at: time) { $0.left(at: time) }
+    }
     await schedule.request()
     #if DEBUG
       await lookInFixture()

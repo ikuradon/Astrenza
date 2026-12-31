@@ -69,6 +69,25 @@ struct AlertBookTests {
     #expect(book.askedAt == 7)
   }
 
+  /// Two relays of the chosen people, those most of them write to, for whoever writes to none that is asked anyway.
+  @Test func thePeopleChosenAreLookedForWhereTheyWrite() {
+    func relays(_ writes: [[String]]) -> [String] { AlertBook.relays(beside: ["own", "other"], reaching: writes) }
+    #expect(relays([["own", "a"], ["b", "other"], []]) == [])
+    #expect(relays([["own", "a"], ["b"], ["c", "d"], ["d"], ["d", "b"], ["e"]]) == ["d", "b"])
+    #expect(relays([["a", "b", "c"]]) == ["a", "b"], "one of the two may be gone")
+    #expect(relays([["a"], ["a"]]) == ["a"])
+  }
+
+  /// Posts were in front of the user while the app was; mentions wait for their tab.
+  @Test func postsAreNewsSinceTheAppWasLeft() throws {
+    var book = AlertBook()
+    book.choose(AlertChoices(), at: Self.now)
+    #expect(book.postsBegin(at: Self.now + 60) == Self.now)
+    book.left(at: Self.now + 100)
+    #expect(try stored(book).postsBegin(at: Self.now + 200) == Self.now + 100)
+    #expect(book.newsBegins(at: Self.now + 200) == Self.now)
+  }
+
   @Test func whatALaterVersionWroteIsNoChoice() throws {
     let json = #"{"choices":{"isOn":true,"kinds":["reply","wave"],"from":"nobody","people":["not a key"]},"since":5}"#
     let book = try JSONDecoder().decode(AlertBook.self, from: Data(json.utf8))

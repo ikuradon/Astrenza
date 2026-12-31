@@ -4,9 +4,10 @@ import NostrKit
 
 /// A notification as iOS gets it (docs/spec.md, "Notifications").
 struct AlertCard: Hashable, Sendable {
-  /// What a tap opens: a post on the account's Mentions tab, or that tab.
+  /// What a tap opens: a tab of the account, with a post on Mentions.
   struct Target: Hashable, Sendable {
     let account: PublicKey
+    var tab = AccountTabsModel.Tab.mentions
     var post: EventID?
   }
 
@@ -17,17 +18,20 @@ struct AlertCard: Hashable, Sendable {
   let words: AlertWords
   /// Whose it is, while several accounts are told of.
   var owner: String?
-  /// Of the newest thing it tells of.
-  let date: Int64
+  /// Of the newest thing the Mentions tab lists; nil: reading that tab does not take it away.
+  let date: Int64?
   let isPassive: Bool
   var hasSound = false
 
   init(_ notice: AlertNotice, of account: PublicKey) {
     let newest = notice.newest
+    let mentions = notice.alerts.filter(\.kind.isInMentions)
     id = "\(account.hex).\(newest.event.hex)"
-    target = Target(account: account, post: notice.isRest ? nil : newest.post)
+    // The rest of the chosen people's posts is in Home, as far as the account follows them.
+    let tab: AccountTabsModel.Tab = notice.isRest && mentions.isEmpty ? .home : .mentions
+    target = Target(account: account, tab: tab, post: notice.isRest ? nil : newest.post)
     words = AlertWords(notice)
-    date = newest.at
+    date = mentions.map(\.at).max()
     isPassive = notice.isPassive
   }
 
@@ -37,7 +41,7 @@ struct AlertCard: Hashable, Sendable {
   static var test: AlertCard { AlertCard() }
 
   private init() {
-    (id, target, words, date) = (Self.testID, nil, .test, 0)
+    (id, target, words, date) = (Self.testID, nil, .test, nil)
     (isPassive, hasSound) = (false, true)
   }
 }
@@ -45,8 +49,8 @@ struct AlertCard: Hashable, Sendable {
 /// One that is in the notification centre.
 struct ShownAlert: Hashable, Sendable {
   let id: String
-  let account: PublicKey
-  let date: Int64
+  let target: AlertCard.Target
+  let date: Int64?
 }
 
 enum AlertPermission: Sendable { case notAsked, given, refused }

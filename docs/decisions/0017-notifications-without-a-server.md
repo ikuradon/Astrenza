@@ -35,6 +35,17 @@ Home and no outbox. It does not follow the app's lifecycle either, which would c
   would light up somebody's other device at night. A relay that wants to know who is reading is left out then.
 - **Not in Low Data Mode.** What is in the store already is told all the same.
 
+## New posts of chosen people
+
+The bells are kept on the device (`AlertChoices.people`), 20 for an account: all of them go into one question to each
+relay. The posts are news after the app was left (`AlertBook.leftAt`), not after a mark of their own: no tab lists them,
+and whoever has the app in front has Home.
+
+A person who is not followed is in no plan, so nobody knows whether the account's own relays have their posts. Whoever
+names none of the three relays that are asked anyway is looked for on two of the relays they write to, chosen to reach
+most of these people (`AlertBook.relays(beside:reaching:)`). Two connections more is what 8 seconds and the relays'
+patience allow.
+
 ## Why there may be two syncs of an account
 
 `AppModel` kept to one: two would send the outbox twice and fight over the coverage of Home. The look
