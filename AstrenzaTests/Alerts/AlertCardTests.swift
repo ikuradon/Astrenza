@@ -74,6 +74,28 @@ struct AlertCardTests {
     await eventually { center.cards.map(\.target?.post) == [others.event] }
   }
 
+  /// Two of them take one place, and neither what iOS is handed nor what a relay could be asked for names anybody. Reading
+  /// Mentions leaves it there.
+  @Test func aMessageSaysThatItCameAndNothingElse() async throws {
+    let wraps = try [1, 2].map { try alert(.message, of: first, $0).event }
+    let messages = wraps.map { Alert(messageIn: $0, to: first, seenAt: now) }
+    let reply = try alert(.reply, of: first, 3)
+    await alerts.tell([reply, messages[0]], of: first)
+    await alerts.tell([messages[1]], of: first)
+    let shown = center.cards.filter { $0.target?.tab == .messages }
+    #expect(Set(shown.map(\.id)) == ["\(first.hex).messages"])
+    for card in shown {
+      #expect(card.words.title == "New message" && card.words.body.isEmpty && card.owner == nil)
+      #expect(card.userInfo as? [String: String] == ["account": first.hex, "tab": "messages"])
+    }
+    #expect(messages.allSatisfy(isAnnounced))
+    alerts.read(upTo: now, of: first)
+    await eventually { center.cards.allSatisfy { $0.target?.tab == .messages } }
+    #expect(!center.cards.isEmpty)
+    alerts.readMessages(of: first)
+    await eventually { center.cards.isEmpty }
+  }
+
   /// The posts of the chosen are on no tab of their own: what is left of them after four opens Home, and Mentions takes
   /// none of them away.
   @Test func newPostsStayUntilTheyAreTapped() async throws {
@@ -98,6 +120,8 @@ struct AlertCardTests {
     // A zap for the person has no post: the tab itself. One of an account that is gone opens nothing.
     alerts.tapped(AlertCard.Target(account: second))
     await eventually { app.tabs?.mentionsPath.isEmpty == true }
+    alerts.tapped(AlertCard.Target(account: second, tab: .messages))
+    await eventually { app.tabs?.selection == .messages }
     app.tabs?.selection = .home
     let gone = try #require(PublicKey(hex: String(repeating: "ab", count: 32)))
     await app.open(AlertCard.Target(account: gone))

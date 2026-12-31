@@ -135,6 +135,7 @@ struct AccountTabs: View {
     .overlay { MediaViewerOverlay(presenter: viewer) }
     .onChange(of: tabs.openedAlerts) { viewer.close() }
     .environment(\.showSettings, ShowSettings { [tabs] in tabs.showSettings($0) })
+    .environment(\.alerts, app.alerts)
     .presentsWriting(of: tabs.session.writer, isCovered: tabs.isShowingSettings) { tabs.showSettings($0) }
     .sheet(isPresented: $tabs.isShowingSettings) {
       SettingsView(app: app, tabs: tabs)
@@ -144,7 +145,10 @@ struct AccountTabs: View {
     .presentsGuestReply(of: app)
     .announcesTimelines(tabs.timelines, isCovered: tabs.isShowingSettings) { tabs.showHome($0) }
     .onChange(of: scenePhase) { _, phase in
-      if phase == .background { Task { await tabs.session.keptLinks.save() } }
+      if phase == .background {
+        Task { await tabs.session.keptLinks.save() }
+        Task { await tabs.messages.appLeft() }
+      }
       guard phase == .active else { return }
       tabs.session.mediaServer.appBecameActive()
       tabs.mentions.appBecameActive()

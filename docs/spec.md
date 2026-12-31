@@ -1449,7 +1449,7 @@ The first thing after the first release. An account opened with an npub stays re
   to whom and when. The app never writes that kind.
 - What was decrypted is encrypted again on this device, with a key of its own that is in the Keychain. It is deleted with
   the account, and with its private key or the connection to its signer. None of it is in a log, a notification or an
-  error.
+  error: a notification says "New message" and nothing more (see "Notifications").
 - **A remote signer reads and writes them too.** It is asked about one message at a time, the newest first, and once for
   each. When it says no to three in a row, or nothing, the app stops asking until "Read messages" is tapped in the tab,
   which says why the messages stay closed and what to do.
@@ -1476,7 +1476,7 @@ The first thing after the first release. An account opened with an npub stays re
   get the message all the same, and "Not sent" names who did not. A message to more than 50 other people is left out.
 - The relays of the account's list are asked, up to five of them, or the relays it reads from while it has none: at
   launch, when the app comes back, on a pull, every minute while the tab is on screen and every 30 seconds in a
-  conversation. Nothing is asked for an account that is not shown.
+  conversation. For an account that is not shown only a look for notifications asks.
 - A message is dated up to two days before it was sent, so that nobody learns when that was, and its writer's app may
   try to send it for three more. Each look therefore asks again for the last five days. A launch reaches 30 days back, and
   older ones come at the end of the list, by themselves until 5,000 were opened since the launch, or on a tap.
@@ -1488,7 +1488,8 @@ The first thing after the first release. An account opened with an npub stays re
   thousands from a stranger hold up nothing. What cannot be opened is left out and only counted, in the relay
   diagnostics, and so are files, reactions and other kinds.
 - Nothing that was there when the account's messages were first opened on this device counts as new. A message is read
-  once it was on screen in its conversation, or when the account wrote something after it, with another app too.
+  once it was on screen in its conversation, or when the account wrote something after it, with another app too. What
+  comes to a conversation that is open while the app is not in front is new until the app is back.
 - A message from the future shows the time it came.
 - The name and the picture of somebody this device knows nothing of are asked for as in Home, once a screen shows them.
 - Links in a message open on a tap. Neither they nor a picture's address load anything by themselves, and there are no
@@ -1512,7 +1513,7 @@ The first thing after the first release. An account opened with an npub stays re
   shown again where the other person's relays want their senders to sign in: nobody can be asked about that meanwhile.
 - The list of message relays is changed under the rule of the relay list: the newest one is asked for first, and without
   an answer nothing is changed. The app adds up to three.
-- Files, reactions to messages, editing, messages that disappear and notifications are not there yet.
+- Files, reactions to messages, editing and messages that disappear are not there yet.
 
 ## Zaps
 
@@ -1587,27 +1588,31 @@ The first thing after the first release. An account opened with an npub stays re
   leads to the settings of the iPhone. When the permission or Background App Refresh is taken away later, the page and the
   row that leads there say so.
 - **Each account chooses for itself**, whether it is shown or not: on or off, which of replies, mentions, quotes, zaps,
-  reposts and reactions, and from everyone or only from the people it follows. All of it counts at once. Reposts and
-  reactions are off at first.
+  reposts, reactions and direct messages, and from everyone or only from the people it follows. All of it counts at once.
+  Reposts, reactions and messages are off at first.
 - **New posts of chosen people**: "Notify me of new posts" in the menu of a profile, for somebody the account does not
   follow too. A filled bell stands on the profile while it is on. The account's page lists them, up to 20, and takes them
   off. Replies and reposts are not told of. The list stays on this device: a relay sees only whose posts it is asked for.
+- **A direct message is only "New message"**: not who wrote it, or what, or to which account. Several are one. It comes
+  when the account's key is on this iPhone and can be read at that moment, so not while the phone is locked: then the
+  next look tells of it. With a remote signer it never comes, and the account's page says so.
 - A notification says who did what, and the text of the post. A post with a content warning shows the warning alone. With
   two accounts or more that are told of, it names the account.
-- **Nothing is told that Mentions does not count as new**, but for the posts of chosen people, and nothing twice. What came
-  before notifications were turned on is not told.
-- A tap opens the post on the Mentions tab of its account, whichever account was shown, and a zap for the person opens
-  the tab.
-- In front nothing is shown: the badge on the tab says it. What the tab showed leaves the notification centre, and with a
-  removed account everything of it.
+- **Nothing is told that the badges of Mentions and Messages do not count as new**, but for the posts of chosen people, and
+  nothing twice. What came before notifications were turned on is not told.
+- A tap opens the post on the Mentions tab of its account, whichever account was shown, a zap for the person opens
+  the tab, and a message opens Messages.
+- In front nothing is shown: the badge on the tab says it. What the tab showed leaves the notification centre, messages
+  once Messages or a conversation is on screen, and with a removed account everything of it.
 
 **Chosen here:**
 
 - A look tells of four things one by one at most, and of the others in one line: "8 more in Mentions", or "8 more" with
   posts of chosen people among them. A tap on that line opens Mentions, or Home when it is about such posts alone.
-  Reactions to one post are one notification, and so are reposts of one post, named after the last person and the number
-  of the others. A zap always has its own.
-- "From" is about what Mentions lists. A chosen person's posts are told of whether the account follows them or not.
+  "New message" comes beside them. Reactions to one post are one notification, and so are reposts of one post, named after
+  the last person and the number of the others. A zap always has its own.
+- "From" is about what Mentions lists. A message is told of as the badge of Messages counts it, and a chosen person's
+  posts whether the account follows them or not.
 - The first one of a look makes a sound. Reposts and reactions make none and do not light up the screen.
 - What the timelines fold as spam is not told, though Mentions shows it. Something dated later than now is told when its
   time has come, and a post past its end is not.
@@ -1622,6 +1627,9 @@ The first thing after the first release. An account opened with an npub stays re
   names the account is told of as a mention, once. Mutes and content warnings hold for them, and nothing of theirs is
   folded as spam. Their notifications stay until they are tapped or cleared: no tab lists them.
 - The bell can be set while notifications are off, and a message says that it counts once they are on.
+- Messages are asked for on the first two relays the account takes them on, two days back each time, since their dates are
+  set back by up to that much. An account that named no such relay is not asked for. The account's own copies, muted
+  people and requests from strangers are not told of, as in the badge.
 - A relay that wants to know who is reading gets the account's sign-in only when its key is on this iPhone and can be read
   at that moment, so not while the phone is locked. A remote signer is never asked for it: it would light up another
   device at night.
@@ -1633,7 +1641,6 @@ The first thing after the first release. An account opened with an npub stays re
   behind it.
 - There is no number on the app's icon: with looks that iOS allows a few times a day it would mostly be wrong.
 - "Send a test notification" shows one at once, also while the app is in front.
-- Direct messages are not told of yet.
 
 ## Search and hashtags
 

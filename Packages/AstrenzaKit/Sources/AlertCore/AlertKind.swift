@@ -8,6 +8,7 @@ public enum AlertKind: String, Hashable, Sendable, CaseIterable {
   case zap
   case repost
   case reaction
+  /// A direct message: only that there is one is told.
   case message
   /// A new post of somebody the user chose.
   case post

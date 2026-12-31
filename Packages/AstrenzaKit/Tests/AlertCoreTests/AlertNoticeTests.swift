@@ -55,6 +55,18 @@ struct AlertNoticeTests {
     #expect(notices.last?.newest.at == Int64(count), "iOS lists the last one it gets first")
   }
 
+  /// However many there are, beside however many others, and nobody's name is in what goes to iOS.
+  @Test func messagesAreOneThatSaysNothing() throws {
+    let messages = (1...3).map {
+      Alert(messageIn: Self.note(Int64($0)).id, to: me.publicKey, seenAt: 500)
+    }
+    let notices = AlertNotice.notices(of: alerts((1...6).map { Self.note(Int64($0)) }) + messages)
+    #expect(notices.map(\.alerts.count) == [2, 1, 1, 1, 1, 3])
+    let last = try #require(notices.last)
+    #expect(last.newest.kind == .message && !last.isRest && !last.isPassive)
+    #expect(last.alerts.allSatisfy { $0.name.isEmpty && $0.text == nil && $0.post == nil && $0.person == me.publicKey })
+  }
+
   /// A reply beside them stays by itself, and so does every zap.
   @Test func reactionsToOnePostAreOne() throws {
     let another = me.sign(createdAt: 120, kind: 1, content: "another post")

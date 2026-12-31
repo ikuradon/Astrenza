@@ -11,7 +11,7 @@ struct AlertCard: Hashable, Sendable {
     var post: EventID?
   }
 
-  /// The account and the event: the same thing takes its own place.
+  /// The account and the event: the same thing takes its own place. Messages have one place for all of them.
   let id: String
   /// Nil: a tap only opens the app.
   let target: Target?
@@ -26,9 +26,10 @@ struct AlertCard: Hashable, Sendable {
   init(_ notice: AlertNotice, of account: PublicKey) {
     let newest = notice.newest
     let mentions = notice.alerts.filter(\.kind.isInMentions)
-    id = "\(account.hex).\(newest.event.hex)"
+    let isMessage = newest.kind == .message
+    id = isMessage ? "\(account.hex).messages" : "\(account.hex).\(newest.event.hex)"
     // The rest of the chosen people's posts is in Home, as far as the account follows them.
-    let tab: AccountTabsModel.Tab = notice.isRest && mentions.isEmpty ? .home : .mentions
+    let tab: AccountTabsModel.Tab = isMessage ? .messages : notice.isRest && mentions.isEmpty ? .home : .mentions
     target = Target(account: account, tab: tab, post: notice.isRest ? nil : newest.post)
     words = AlertWords(notice)
     date = mentions.map(\.at).max()

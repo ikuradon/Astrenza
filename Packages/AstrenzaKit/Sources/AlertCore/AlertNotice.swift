@@ -1,6 +1,6 @@
 import NostrKit
 
-/// One notification: a single thing, reactions to one post or reposts of it, or the rest of many.
+/// One notification: a single thing, reactions to one post or reposts of it, messages, or the rest of many.
 public struct AlertNotice: Hashable, Sendable {
   /// The newest first, one at least.
   public let alerts: [Alert]
@@ -31,12 +31,15 @@ public struct AlertNotice: Hashable, Sendable {
       let post: EventID?
       let single: EventID?
     }
-    let groups = Dictionary(grouping: alerts) {
+    // They stand apart: nothing is said of them but that they came, and they are never among the rest.
+    let messages = alerts.filter { $0.kind == .message }
+    let groups = Dictionary(grouping: alerts.filter { $0.kind != .message }) {
       Group(kind: $0.kind, post: $0.post, single: $0.kind.isPassive ? nil : $0.event)
     }
     let newestFirst = groups.values.map { AlertNotice($0) }
       .sorted { ($0.newest.at, $0.newest.event) > ($1.newest.at, $1.newest.event) }
     let rest = newestFirst.dropFirst(most).flatMap(\.alerts)
     return (rest.isEmpty ? [] : [AlertNotice(rest, isRest: true)]) + newestFirst.prefix(most).reversed()
+      + (messages.isEmpty ? [] : [AlertNotice(messages)])
   }
 }

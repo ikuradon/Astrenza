@@ -46,6 +46,21 @@ names none of the three relays that are asked anyway is looked for on two of the
 most of these people (`AlertBook.relays(beside:reaching:)`). Two connections more is what 8 seconds and the relays'
 patience allow.
 
+## Messages
+
+An event of kind 1059 says for whom it is and nothing else. Told of unopened, the account's own copies would ring, and
+whoever is muted, and any stranger. So a look asks for messages only while the account's key is in this Keychain and can
+be read, opens them (`AlertCheck+Messages`), and tells of what the badge of Messages counts. What could not be opened is
+not noted either: the next look has it.
+
+- **One box.** The messages of the account shown are opened by the box its tab holds. Another account gets one for the
+  look, closed before anything else of the account starts: two would write over each other's marks.
+- **Nothing decrypted leaves the box.** The notification says "New message". Its identifier, its thread and its payload
+  have the account's own key and the tab. What was told is kept unsealed, so the book has the id of the wrap, which every
+  relay has, with the time of the look: not the message's own id and time.
+- **A conversation left open** is not read while the app is away (`MessagesModel.appLeft`), or what comes there would
+  never be told of.
+
 ## Why there may be two syncs of an account
 
 `AppModel` kept to one: two would send the outbox twice and fight over the coverage of Home. The look

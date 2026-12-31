@@ -11,7 +11,8 @@ extension Alerts {
       // The user came back meanwhile.
       guard !isInFront() else { return }
       var card = AlertCard(notice, of: account)
-      card.owner = owner
+      // A message says nothing but that it came.
+      card.owner = notice.newest.kind == .message ? nil : owner
       // One sound for all of a look.
       card.hasSound = !hasSounded && !card.isPassive
       guard await center.show(card) else { return }
@@ -30,6 +31,9 @@ extension Alerts {
   func read(upTo second: Int64, of account: PublicKey) {
     takeAway { $0.target.account == account && $0.date.map { $0 <= second } == true }
   }
+
+  /// Its messages are on screen.
+  func readMessages(of account: PublicKey) { takeAway { $0.target.account == account && $0.target.tab == .messages } }
 
   /// The account left this device.
   func removed(_ account: PublicKey) { takeAway { $0.target.account == account } }
@@ -69,8 +73,9 @@ extension AppModel {
     if let post = target.post { return tabs.open(post: post, on: target.tab) }
     switch target.tab {
     case .mentions: tabs.mentionsPath = []
+    case .messages: tabs.messagesPath = []
     // Home keeps its place and what is open over it.
-    case .home, .messages, .search, .profile: break
+    case .home, .search, .profile: break
     }
   }
 }

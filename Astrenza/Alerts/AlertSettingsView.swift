@@ -165,6 +165,7 @@ struct AccountAlertsView: View {
           }
           .accessibilityIdentifier("alerts.from")
         }
+        MessageAlertsSection(account: account, app: app)
         PostAlertsSection(account: account, alerts: app.alerts)
       }
     }
@@ -195,6 +196,39 @@ extension Alerts {
       set: { isOn in
         self.change(account) { if isOn { $0.kinds.insert(kind) } else { $0.kinds.remove(kind) } }
       })
+  }
+}
+
+/// Direct messages: only a key on this device opens them while the app is away. An account that only reads has none.
+private struct MessageAlertsSection: View {
+  let account: PublicKey
+  let app: AppModel
+
+  var body: some View {
+    if let entry = app.accounts.first(where: { $0.account == account }), entry.canWrite {
+      Section {
+        if entry.signsRemotely {
+          VStack(alignment: .leading, spacing: 2) {
+            Text("Messages")
+            Text("Not possible this way: only your signer can open them.")
+              .font(.footnote)
+              .foregroundStyle(.secondary)
+          }
+          .accessibilityElement(children: .combine)
+          .accessibilityIdentifier("alerts.noMessages")
+        } else {
+          Toggle("Messages", isOn: app.alerts.tells(account, of: .message)).accessibilityIdentifier("alerts.message")
+        }
+      } footer: {
+        if !entry.signsRemotely {
+          Text(
+            """
+            It only says “New message”, not who wrote it or what. Messages cannot be opened while the iPhone is locked: \
+            you are notified after a look while it is unlocked.
+            """)
+        }
+      }
+    }
   }
 }
 

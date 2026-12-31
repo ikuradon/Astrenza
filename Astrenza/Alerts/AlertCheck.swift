@@ -62,8 +62,8 @@ final class AlertCheck {
     let path = await network.value
     for account in accounts {
       guard !isOver else { return }
-      if let path, clock.now - start < limits.asking { await look(for: account, on: path) }
-      let news = await news(of: account)
+      let messages = await look(for: account, on: clock.now - start < limits.asking ? path : nil)
+      let news = await news(of: account) + messages
       guard !news.isEmpty else { continue }
       await found(account, news)
     }
@@ -84,17 +84,25 @@ final class AlertCheck {
 
   // MARK: Asking
 
+  /// Asks its relays, unless there is no `path`, and opens its messages, which it returns.
+  ///
   /// The account shown has a sync already, paused while the app is away: what this look stores is handed to it. One that
   /// is not shown may have its outbox being sent, which stops for the look, as it does for a switch.
-  private func look(for account: PublicKey, on path: NetworkPathStatus) async {
-    guard let app = app(), app.tabs?.session.account != account else { return await ask(for: account, on: path) }
+  private func look(for account: PublicKey, on path: NetworkPathStatus?) async -> [Alert] {
+    guard let app = app(), app.tabs?.session.account != account else {
+      if let path { await ask(for: account, on: path) }
+      return await messages(to: account)
+    }
     // It was left just now, and finishes what was tapped there.
-    guard app.closing[account] == nil else { return }
+    guard app.closing[account] == nil else { return [] }
+    var messages: [Alert] = []
     await app.change { [weak app] in
       await app?.free(account)
-      await self.ask(for: account, on: path)
+      if let path { await self.ask(for: account, on: path) }
+      messages = await self.messages(to: account)
       app?.send(for: account)
     }
+    return messages
   }
 
   private func ask(for account: PublicKey, on path: NetworkPathStatus) async {
@@ -106,7 +114,8 @@ final class AlertCheck {
     // reading is then left out, and so it is while the phone is locked.
     let signer = backend.keys.canSign(for: account) ? try? backend.keys.signer(for: account) : nil
     let time = now()
-    let asks = AlertRoutes(account: account, book: book, lists: lists).asks(at: time)
+    let asks = AlertRoutes(account: account, book: book, lists: lists)
+      .asks(at: time, opensMessages: signer != nil)
     guard !asks.isEmpty, let look = try? AlertLook(account: account, backend: backend) else { return }
     self.look = look
     books.change(account, at: time) { $0.asked(at: time) }

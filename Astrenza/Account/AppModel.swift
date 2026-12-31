@@ -225,6 +225,7 @@ final class AppModel {
   private func makeTabs(_ session: AccountSession) -> AccountTabsModel {
     let made = AccountTabsModel(session: session)
     made.mentions.wasRead = { [alerts] in alerts.read(upTo: $0, of: session.account) }
+    made.messages.wasSeen = { [alerts] in alerts.readMessages(of: session.account) }
     return made
   }
 

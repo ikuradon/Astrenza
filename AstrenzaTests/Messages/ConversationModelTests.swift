@@ -61,6 +61,32 @@ struct ConversationModelTests {
     #expect(model.shown.last?.text == "newer" && world.model.summaries.first?.isUnread == false)
   }
 
+  /// Whoever leaves the app in a conversation did not see what comes there meanwhile, so it is told of, and is read once
+  /// they are back.
+  @Test func whatComesWhileTheAppIsAwayIsNew() async throws {
+    let world = try MessagesHarness()
+    try world.keep([try await world.wrap("first", from: world.me, sent: 600)])
+    let sync = try await world.launch()
+    let task = await world.running(sync)
+    defer { task.cancel() }
+    var seen = 0
+    world.model.wasSeen = { seen += 1 }
+    let model = ConversationModel(conversation(in: world), messages: world.model)
+    let screen = Task { await model.run() }
+    defer { screen.cancel() }
+    await eventually { model.isLoaded && seen == 1 }
+
+    await world.model.appLeft()
+    world.pass(100)
+    let wrap = try await world.wrap("while away", from: world.alice, sent: -50)
+    await sync.store([wrap])
+    #expect(await world.model.newMessages { false }.map(\.event) == [wrap.id])
+    await model.read()
+    #expect(world.model.unread == 1 && seen == 1)
+    world.model.appBecameActive()
+    await eventually { world.model.unread == 0 && seen == 2 }
+  }
+
   /// Older ones go above those shown, page by page, once the list rests, and nothing shown leaves.
   @Test func olderPagesGoAboveWhatIsShown() async throws {
     let world = try MessagesHarness()

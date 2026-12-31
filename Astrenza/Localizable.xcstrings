@@ -14828,6 +14828,45 @@
       },
       "comment" : "A notification: somebody the user chose"
     },
+    "alerts.newMessage" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "New message"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "新しいメッセージが届きました"
+          }
+        }
+      },
+      "comment" : "A notification: a direct message came",
+      "extractionState" : "extracted_with_value"
+    },
+    "Not possible this way: only your signer can open them." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "この方法では通知できません。メッセージを復号できるのは署名アプリだけです。"
+          }
+        }
+      },
+      "comment" : "Settings, notifications: under Messages, for an account with a remote signer"
+    },
+    "It only says “New message”, not who wrote it or what. Messages cannot be opened while the iPhone is locked: you are notified after a look while it is unlocked." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "「新しいメッセージが届きました」とだけ表示し、送った人や内容は表示しません。iPhoneがロックされている間はメッセージを復号できないため、ロックを解除しているときに確認できたら通知します。"
+          }
+        }
+      }
+    },
     "New posts of" : {
       "localizations" : {
         "ja" : {

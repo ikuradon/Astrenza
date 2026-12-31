@@ -109,6 +109,20 @@ final class AlertsUITests: XCTestCase {
     attach("alerts-nobody")
   }
 
+  /// Only its signer opens the messages of this account, and that is not asked in the background.
+  @MainActor
+  func testMessagesWithARemoteSigner() {
+    let app = launch(.inEnglish(), "account-signer-messages")
+    openPage(app)
+    turnOn(app, "iOS wakes Astrenza")
+    app.buttons.matching(identifier: "settings.accountAlerts").firstMatch.tap()
+    let row = app.descendants(matching: .any)["alerts.noMessages"].firstMatch
+    for _ in 0..<4 where !row.isHittable { app.swipeUp(velocity: .slow) }
+    XCTAssertTrue(row.isHittable)
+    XCTAssertFalse(app.switches["alerts.message"].exists)
+    attach("alerts-remote-signer")
+  }
+
   /// The two pages in the dark, in Japanese and with a very large text.
   @MainActor
   func testThePagesInTheDarkInJapaneseAndWithLargeText() {
@@ -129,6 +143,7 @@ final class AlertsUITests: XCTestCase {
     attach("alerts-\(name)-row")
     openPage(app)
     turnOn(app, way)
+    // The one with a key, which can have messages.
     let account = app.buttons.matching(identifier: "settings.accountAlerts").element(boundBy: 1)
     attach("alerts-\(name)")
     app.swipeUp()
@@ -136,15 +151,18 @@ final class AlertsUITests: XCTestCase {
     account.tap()
     XCTAssertTrue(app.switches["alerts.isOn"].waitForExistence(timeout: 5))
     attach("alerts-\(name)-account")
+    var hasMessages = false
     for part in 1...3 {
       app.swipeUp()
+      hasMessages = hasMessages || app.switches["alerts.message"].exists
       attach("alerts-\(name)-account-below-\(part)")
     }
+    XCTAssertTrue(hasMessages)
   }
 
   @MainActor
-  private func launch(_ app: XCUIApplication) -> XCUIApplication {
-    app.launchArguments += ["-AstrenzaAccountFixture", "account-alerts"]
+  private func launch(_ app: XCUIApplication, _ mode: String = "account-alerts") -> XCUIApplication {
+    app.launchArguments += ["-AstrenzaAccountFixture", mode]
     app.launch()
     XCTAssertTrue(app.buttons["home.accounts"].waitForExistence(timeout: 10))
     return app

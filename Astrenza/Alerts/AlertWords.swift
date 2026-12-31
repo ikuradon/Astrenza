@@ -40,7 +40,10 @@ struct AlertWords: Hashable {
     case .reaction: return reaction(notice, name, others)
     case .zap: return zap(alert)
     case .post: return String(localized: "\(name) posted", comment: "A notification: somebody the user chose")
-    case .message: return name
+    // Whoever sees the screen learns no more than this.
+    case .message:
+      return String(
+        localized: "alerts.newMessage", defaultValue: "New message", comment: "A notification: a direct message came")
     }
   }
 

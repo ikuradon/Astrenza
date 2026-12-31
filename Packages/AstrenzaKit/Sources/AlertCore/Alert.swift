@@ -34,6 +34,12 @@ public struct Alert: Hashable, Sendable {
     self.text = text
     self.at = at
   }
+
+  /// A direct message came. Nothing of it goes any further: who wrote it, when and what is encrypted wherever it is kept
+  /// (docs/spec.md, "Direct messages"). `wrap`: the event it came in, as the relays have it.
+  public init(messageIn wrap: EventID, to account: PublicKey, seenAt now: Int64) {
+    self.init(account: account, kind: .message, event: wrap, person: account, name: "", post: nil, text: nil, at: now)
+  }
 }
 
 /// Reads what the events that name an account are to it, by what the store holds: whose a post is only a stored post
