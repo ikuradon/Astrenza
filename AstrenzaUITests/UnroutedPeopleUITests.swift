@@ -41,7 +41,11 @@ final class UnroutedPeopleUITests: XCTestCase {
     XCTAssertTrue(refusing.exists)
     attach(app, "unrouted-\(name)-reasons")
     let reason = app.buttons["diagnostics.unrouted"].firstMatch
-    for _ in 0..<4 where !reason.exists || !reason.isHittable { app.swipeDown(velocity: .slow) }
+    // Not half behind the bar, which would take the tap.
+    let bar = app.navigationBars.firstMatch.frame.maxY
+    for _ in 0..<4 where !reason.exists || !reason.isHittable || reason.frame.minY < bar {
+      app.swipeDown(velocity: .slow)
+    }
     reason.tap()
     let person = app.buttons["unrouted.person"].firstMatch
     XCTAssertTrue(person.waitForExistence(timeout: 10))
