@@ -8,7 +8,10 @@ final class ComposerPeopleUITests: XCTestCase {
   }
 
   override func tearDown() async throws {
-    await MainActor.run { XCUIDevice.shared.appearance = .light }
+    await MainActor.run {
+      XCUIDevice.shared.appearance = .light
+      XCUIDevice.shared.orientation = .portrait
+    }
   }
 
   @MainActor
@@ -102,7 +105,8 @@ final class ComposerPeopleUITests: XCTestCase {
     XCTAssertTrue(text.waitForNonExistence(timeout: 5))
   }
 
-  /// In Japanese in the dark, and with the largest text: one line, three lines to write in, and the ticks.
+  /// In Japanese in the dark, and with the largest text: one line, three lines to write in, and the ticks. Held sideways
+  /// the phone has room for it between the tools.
   @MainActor
   func testThePeopleFitEverywhere() {
     XCUIDevice.shared.appearance = .dark
@@ -120,6 +124,17 @@ final class ComposerPeopleUITests: XCTestCase {
       attach(app, "people-\(name)")
       XCTAssertGreaterThan(text.frame.height, 60, "no room to write at \(size)")
       XCTAssertLessThan(line.frame.height, 40, "more than one line at \(size)")
+      XCUIDevice.shared.orientation = .landscapeLeft
+      sleep(2)
+      text.tap()
+      sleep(1)
+      attach(app, "people-\(name)-on-its-side")
+      XCTAssertGreaterThan(text.frame.height, 40, "no room to write on its side at \(size)")
+      let tool = app.buttons["composer.mention"].frame
+      XCTAssertEqual(line.frame.midY, tool.midY, accuracy: 4)
+      XCTAssertLessThanOrEqual(tool.maxY, app.keyboards.firstMatch.frame.minY + 1, "under the keyboard at \(size)")
+      XCUIDevice.shared.orientation = .portrait
+      sleep(2)
       line.tap()
       let people = app.buttons.matching(identifier: "composer.people.person")
       XCTAssertTrue(people.firstMatch.waitForExistence(timeout: 5))
@@ -132,7 +147,8 @@ final class ComposerPeopleUITests: XCTestCase {
 
   @MainActor
   private func attach(_ app: XCUIApplication, _ name: String) {
-    let attachment = XCTAttachment(screenshot: app.screenshot())
+    // Of the application alone it is cut off when the phone lies on its side.
+    let attachment = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
     attachment.name = name
     attachment.lifetime = .keepAlways
     add(attachment)

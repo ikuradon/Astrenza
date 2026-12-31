@@ -120,10 +120,13 @@ final class ComposerPicturesUITests: XCTestCase {
       let text = app.descendants(matching: .any)["composer.text"]
       XCTAssertTrue(text.waitForExistence(timeout: 5))
       XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
+      text.typeText("Hills")
+      // Typing takes the keyboard off the screen, and this tap brings it back.
       app.buttons["composer.addPictures"].tap()
       XCTAssertTrue(app.descendants(matching: .any)["composer.picture"].waitForExistence(timeout: 10))
-      text.typeText("Hills")
       XCTAssertTrue(app.buttons["composer.chooseServer"].waitForExistence(timeout: 5))
+      XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
+      sleep(1)
       attach(app, "pictures-quote-\(size.suffix(4))")
       // What does not fit goes over both ends, and the keyboard's frame leaves out its row of suggestions.
       XCTAssertGreaterThanOrEqual(text.frame.minY, app.navigationBars["Quote"].frame.maxY, "too high at \(size)")

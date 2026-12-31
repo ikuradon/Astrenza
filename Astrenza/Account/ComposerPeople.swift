@@ -91,7 +91,8 @@ extension ComposerModel {
 }
 
 /// Over the tools, when there is something to say (docs/spec.md, "The composer"): the people the post tells, whom a tap
-/// opens, and its hashtags. In a reply it says whom that answers, too.
+/// opens, and its hashtags. In a reply it says whom that answers, too. On a phone held sideways it stands between the
+/// tools, where there is room beside them and none over them.
 struct ComposerPeopleLine: View {
   let model: ComposerModel
   @State private var isChoosing = false
@@ -131,7 +132,11 @@ struct ComposerPeopleLine: View {
       } label: {
         HStack(spacing: 6) {
           ComposerPeopleFaces(model: model, people: Array(reach.told.prefix(3)))
-          line(reach.told).lineLimit(1)
+          // How many there are is said however little room there is.
+          ViewThatFits(in: .horizontal) {
+            let lines = lines(reach.told)
+            ForEach(lines.indices, id: \.self) { lines[$0].lineLimit(1).truncationMode(.middle) }
+          }
           Image(systemName: "chevron.forward")
             .font(.caption2.weight(.semibold))
             .foregroundStyle(.tertiary)
@@ -144,8 +149,9 @@ struct ComposerPeopleLine: View {
       }
       .buttonStyle(.plain)
       .accessibilityElement(children: .combine)
+      .accessibilityLabel(lines(reach.told)[0])
       .accessibilityHint("Opens the people, to choose who is told")
-      .accessibilityShowsLargeContentViewer { line(reach.told) }
+      .accessibilityShowsLargeContentViewer { lines(reach.told)[0] }
       .accessibilityIdentifier("composer.people")
     } else if let answers {
       // Nobody to tell: a post of one's own.
@@ -159,20 +165,29 @@ struct ComposerPeopleLine: View {
     }
   }
 
-  /// Blank until the names are known: it would say one thing first and then another.
-  private func line(_ told: [PublicKey]) -> Text {
+  /// The first that has room is shown. Blank until the names are known: it would say one thing first and then another.
+  private func lines(_ told: [PublicKey]) -> [Text] {
     guard let first = told.first else {
-      return Text("Tells nobody", comment: "In the composer: nobody is told of the post")
+      return [Text("Tells nobody", comment: "In the composer: nobody is told of the post")]
     }
-    guard let one = model.name(of: first) else { return Text(verbatim: " ") }
+    guard let one = model.name(of: first) else { return [Text(verbatim: " ")] }
     guard told.count > 1 else {
-      return Text("Tells \(one)", comment: "In the composer: the person the post tells")
+      return [Text("Tells \(one)", comment: "In the composer: the person the post tells")]
     }
-    guard let two = model.name(of: told[1]) else { return Text(verbatim: " ") }
-    if told.count == 2 { return Text("Tells \(one) and \(two)", comment: "In the composer: whom the post tells") }
-    return Text(
-      "Tells \(one), \(two) and \(told.count - 2) more",
-      comment: "In the composer: whom the post tells, two names and how many more people")
+    guard let two = model.name(of: told[1]) else { return [Text(verbatim: " ")] }
+    let full =
+      told.count == 2
+      ? Text("Tells \(one) and \(two)", comment: "In the composer: whom the post tells")
+      : Text(
+        "Tells \(one), \(two) and \(told.count - 2) more",
+        comment: "In the composer: whom the post tells, two names and how many more people")
+    return [
+      full,
+      Text(
+        "Tells \(one) and \(told.count - 1) more",
+        comment: "In the composer: whom the post tells, one name and how many more people"),
+      Text("Tells \(told.count) people", comment: "In the composer: how many people the post tells, two at least"),
+    ]
   }
 
   /// Whose post the first one answers.
@@ -245,10 +260,10 @@ private struct PeopleBesideHashtags: Layout {
     }
     var start = bounds.minX
     for (subview, wanted) in zip(subviews, wanted) {
-      let width = min(wanted, left)
-      subview.place(
-        at: CGPoint(x: start, y: bounds.midY), anchor: .leading, proposal: ProposedViewSize(width: width, height: nil))
-      start += width + Self.spacing
+      let room = ProposedViewSize(width: min(wanted, left), height: nil)
+      subview.place(at: CGPoint(x: start, y: bounds.midY), anchor: .leading, proposal: room)
+      // A shorter line may have been taken than there was room for.
+      start += subview.sizeThatFits(room).width + Self.spacing
       left = bounds.maxX - start
     }
   }

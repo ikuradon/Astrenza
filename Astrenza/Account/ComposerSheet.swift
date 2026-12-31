@@ -49,7 +49,8 @@ final class ComposerSheet {
 
   private var rest: CGFloat {
     let around = parts.values.reduce(0, +) - (parts[.lines, default: 0] > 0 ? 0 : Self.inset)
-    return Self.title + Self.margin + around + ComposerPeopleLine.height + ComposerToolBar.height
+    let line = isSideways ? 0 : ComposerPeopleLine.height
+    return Self.title + Self.margin + around + line + ComposerToolBar.height
   }
 
   /// Three lines to write in, the editor's margins, and as much of the next one as says that there is more.

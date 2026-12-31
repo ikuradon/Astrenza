@@ -17440,6 +17440,28 @@
           }
         }
       }
+    },
+    "Tells %@ and %lld more" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@、ほか%2$lld人に通知"
+          }
+        }
+      },
+      "comment" : "In the composer: whom the post tells, one name and how many more people"
+    },
+    "Tells %lld people" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld人に通知"
+          }
+        }
+      },
+      "comment" : "In the composer: how many people the post tells, two at least"
     }
   },
   "version" : "1.0"

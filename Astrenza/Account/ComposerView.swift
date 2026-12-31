@@ -56,9 +56,9 @@ private struct ComposerPage: View {
   @State private var viewer = MediaViewerPresenter(videos: .app)
   @State private var textView: ComposerEditor
   @FocusState private var focus: ComposerField?
-  @ScaledMetric(relativeTo: .body) private var avatar = TimelineLayoutPolicy.avatarSize
   @Environment(\.dismiss) private var dismiss
   @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+  @Environment(\.verticalSizeClass) private var verticalSizeClass
   @Environment(\.scenePhase) private var scenePhase
 
   init(
@@ -131,9 +131,9 @@ private struct ComposerPage: View {
 
   /// Everything but the answered post, which only shows where there is room to spare.
   @ViewBuilder private var parts: some View {
-    part(.before) { ComposerNeighbour(model: model, number: model.index - 1) }
+    part(.before) { ComposerNeighbour(model: model, number: model.index - 1).dynamicTypeSize(...besideText) }
     HStack(alignment: .top, spacing: 10) {
-      ComposerAvatar(model: model, size: avatar)
+      ComposerAvatar(model: model).dynamicTypeSize(...besideText)
       VStack(alignment: .leading, spacing: 0) {
         part(.lines) {
           if model.isCovered { ComposerWarningField(model: model, focus: $focus) }
@@ -144,7 +144,7 @@ private struct ComposerPage: View {
     // Under the avatar, to the next post of the thread.
     .background(alignment: .topLeading) {
       if model.thread.posts.count > model.index + 1 {
-        PostThreadLine(above: false, below: true).padding(.top, -8)
+        PostThreadLine(above: false, below: true).padding(.top, -8).dynamicTypeSize(...besideText)
       }
     }
     part(.pictures) { ComposerPictureStrip(model: model, described: $described, look: look) }
@@ -158,11 +158,11 @@ private struct ComposerPage: View {
       }
     }
     part(.after) {
-      ComposerNeighbour(model: model, number: model.index + 1)
+      ComposerNeighbour(model: model, number: model.index + 1).dynamicTypeSize(...besideText)
       ComposerPictureStatus(model: model)
       ComposerSignerNote(model: model)
     }
-    ComposerPeopleLine(model: model)
+    if verticalSizeClass != .compact { ComposerPeopleLine(model: model) }
     ComposerToolBar(model: model, focus: $focus, paste: textView.paste, openDraft: isGuest ? nil : openDraft)
       .padding(.horizontal, -ComposerSheet.margin)
   }
@@ -215,14 +215,21 @@ private struct ComposerPage: View {
 
   private var hasPictures: Bool { model.pictures.has(model.draft.id) }
 
-  /// With pictures the largest text leaves no room to write.
-  private func subject(lines: Int = .max) -> some View {
-    ComposerSubjectPost(subject: model.subject, room: lines)
-      .dynamicTypeSize(...(hasPictures ? DynamicTypeSize.accessibility2 : .accessibility5))
+  /// With pictures the largest text leaves no room to write: all the rest is drawn smaller there.
+  private var isTight: Bool { hasPictures && dynamicTypeSize.isAccessibilitySize }
+
+  /// Of the column with the avatar. Held sideways the largest one is higher than what the keyboard leaves of the phone.
+  private var besideText: DynamicTypeSize {
+    isTight || verticalSizeClass == .compact ? .accessibility2 : .accessibility5
   }
 
-  /// There it also gives way to the reason why nothing was posted, until the text is changed or posted again.
-  private var showsSubject: Bool { !hasPictures || !dynamicTypeSize.isAccessibilitySize || model.problem == nil }
+  private func subject(lines: Int = .max) -> some View {
+    ComposerSubjectPost(subject: model.subject, room: isTight ? min(lines, 2) : lines)
+      .dynamicTypeSize(...(isTight ? DynamicTypeSize.xxxLarge : .accessibility5))
+  }
+
+  /// Beside pictures it gives way to the reason why nothing was posted, until the text is changed or posted again.
+  private var showsSubject: Bool { !hasPictures || model.problem == nil }
 
   /// It takes the room the sheet has for it, which grows with the text, and scrolls when there is no more, keeping the
   /// line being written in sight. Not a text field that grows inside a scroll view: that one left the line under the

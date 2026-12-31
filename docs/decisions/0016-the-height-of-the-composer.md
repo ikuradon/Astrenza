@@ -20,7 +20,8 @@ So the sheet has one detent at any time, and the app changes its number:
 - **The room of one part is always counted**, whether it shows or not: the line that says whom the post tells
   (`ComposerPeopleLine.height`). It comes in the middle of a word, and the sheet, which stands on the keyboard, would lift
   the text by it. The text has that room while the line is not there. Low is 32 points higher for that, but in a reply,
-  where the line took the place of one above the text.
+  where the line took the place of one above the text. On a phone held sideways the line stands between the tools instead:
+  the keyboard leaves the text little more than a line there.
 - **The detent is asked for at every step of an animation** (`ComposerSheetDetent`, an `Animatable` modifier). SwiftUI does
   not animate a change of the detents: the sheet jumped in one frame.
 - **Two numbers are the system's, measured**: over the keyboard it adds the room of the home indicator less its own margin

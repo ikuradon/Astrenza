@@ -42,7 +42,7 @@ struct ComposerAccountPill: View {
 /// Beside the text: who posts it. With more than one account that can, a tap has the menu of the pill at the top.
 struct ComposerAvatar: View {
   let model: ComposerModel
-  let size: CGFloat
+  @ScaledMetric(relativeTo: .body) private var size = TimelineLayoutPolicy.avatarSize
 
   var body: some View {
     if model.author.choices.isEmpty {

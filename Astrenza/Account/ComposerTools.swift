@@ -21,6 +21,7 @@ struct ComposerToolBar: View {
   @State private var chosen: ReactionEmoji?
   /// A change of the text that waits for the text to get the keyboard.
   @State private var waiting: (() -> Void)?
+  @Environment(\.verticalSizeClass) private var verticalSizeClass
 
   static let height: CGFloat = 48
 
@@ -65,7 +66,14 @@ struct ComposerToolBar: View {
         .accessibilityIdentifier("composer.mention")
       tool("Hashtag", symbol: "number") { write { model.begin(.hashtag) } }
         .accessibilityIdentifier("composer.hashtag")
-      Spacer(minLength: 4).layoutPriority(-1)
+      if verticalSizeClass == .compact {
+        ComposerPeopleLine(model: model)
+          .padding(.horizontal, 8)
+          .frame(maxWidth: .infinity, alignment: .leading)
+          .layoutPriority(-1)
+      } else {
+        Spacer(minLength: 4).layoutPriority(-1)
+      }
       ComposerLength(length: model.length).fixedSize()
       // At the count, away from the avatar and its menu: a thumb would hit the wrong one of the two there.
       tool("Add a post", symbol: "plus.circle") { model.addPost() }

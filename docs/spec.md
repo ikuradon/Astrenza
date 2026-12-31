@@ -1052,8 +1052,9 @@ The first thing after the first release. An account opened with an npub stays re
   neither the text nor the composer moves. Only in a full one that is written to its end the text goes up for it.
 - That line reads the post as it goes out, at every letter, so a hashtag stands there while it is written, in the small
   letters it is found by. A "@name" that was typed and not picked is not in it: nobody is told.
-- It names the first two people and shows three pictures. The hashtags have two fifths of it at least and can be drawn
-  along; what else has no room ends in "…". It is one line at the largest text sizes too, and no larger than the tools.
+- It names the first two people and shows three pictures. Where two names have no room it names one, or only says how many
+  they are: "Tells 5 people". The hashtags have two fifths of it at least and can be drawn along. It is one line at the
+  largest text sizes too, and no larger than the tools. On a phone held sideways it stands between the tools.
 - When nobody is left it says "Tells nobody", so that a tap still leads to the ticks. A reply to a post of one's own that
   tells nobody else says "Replying to" and one's name there.
 - The ticks are kept with the draft and stay when another account is chosen to post. The account that posts is never among
@@ -1253,8 +1254,9 @@ The first thing after the first release. An account opened with an npub stays re
   post that is not on the device any more, a text that is too long or holds a private key.
 - A picture that is on another server than the one that counts now is uploaded again. One that was uploaded for a draft
   long ago is not: when the server dropped it meanwhile, the post shows no picture.
-- At the largest text sizes the post that is answered or quoted is drawn smaller beside pictures, and makes room for the
-  reason when a post did not go out.
+- At the largest text sizes the post that is answered or quoted and the account's avatar are drawn smaller beside
+  pictures, the avatar also on a phone held sideways. At every size that post makes room for the reason when a post with
+  pictures did not go out.
 - The key signs a permission for each upload: this file, this server, five minutes. It goes to that server only. A
   remote signer is asked for each of them and then for the post: up to five questions for a post with four pictures.
   The composer says the number beforehand. When it took more than half of the five minutes, it is asked for that
