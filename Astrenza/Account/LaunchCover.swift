@@ -57,7 +57,9 @@ struct LaunchCover: Equatable {
   private var opened: Duration?
   private var end: Duration?
 
-  init(stands: Duration? = nil, leaves: Duration = .zero) { (self.stands, self.leaves) = (stands, leaves) }
+  init(stands: Duration? = nil, leaves: Duration = .seconds(LaunchTimes.fade)) {
+    (self.stands, self.leaves) = (stands, leaves)
+  }
 
   /// Looks at what is under it now. Returns when it changes by itself; nil: not before something under it does.
   mutating func update(over under: Under, at now: Duration) -> Duration? {
@@ -92,11 +94,6 @@ struct LaunchCover: Equatable {
   mutating func drop() { look = .gone }
 
   private mutating func go(_ way: Way, at now: Duration) -> Duration? {
-    // Nothing but the plain background, or a planet that waits: that fades by itself.
-    guard stands != nil else {
-      look = .gone
-      return nil
-    }
     look = .going(way)
     let seconds =
       switch way {
@@ -174,8 +171,9 @@ struct CoveredAtLaunch: ViewModifier {
       .overlay {
         if look != .gone {
           LaunchCoverView(launch: launch)
-            // A start screen has gone by itself then.
-            .transition(launch.plan == nil ? .opacity : .identity)
+            // It has faded by itself then. Not a transition of SwiftUI's: on a busy phone that did not end, and the next
+            // change on Home brought the cover back, for good.
+            .transition(.identity)
         }
       }
       .task(id: under) { await launch.follow(under) }
@@ -238,6 +236,7 @@ private struct PlainCover: View {
     .frame(maxWidth: .infinity, maxHeight: .infinity)
     // As the system's launch screen, so that nothing flashes.
     .background(Color(uiColor: .systemBackground))
+    .opacity(look.isGoing ? 0 : 1)
     // Nothing under it takes a tap.
     .contentShape(.rect)
   }

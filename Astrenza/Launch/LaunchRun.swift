@@ -117,7 +117,7 @@ final class LaunchRun {
     var cover = cover
     let next = change(&cover)
     if cover != self.cover {
-      if plan == nil {
+      if plan == nil, cover.look != .gone {
         withAnimation(.easeInOut(duration: LaunchTimes.fade)) { self.cover = cover }
       } else {
         self.cover = cover
