@@ -107,8 +107,8 @@ app's planet and name stand before Home for a moment, and Home opens behind them
 - **Every number it says is true.** How long the app took is measured at this start, from the moment the user opened the
   app to the frame in which Home's posts stand. When that cannot be known no number is said, and a start that was not
   quick says nothing of speed.
-- With "Reduce Motion" or in Low Power Mode it is one still picture that comes and goes softly. With VoiceOver there is none: Home comes as
-  soon as it is there.
+- With "Reduce Motion" or in Low Power Mode it is one still picture that comes and goes softly. With VoiceOver
+  there is none: Home comes as soon as it is there.
 - Nothing of it leaves the phone, and nothing is asked for it.
 
 **Chosen here:**
@@ -184,8 +184,8 @@ pulled the same way and counts anew.
 - Whoever leaves Home before the pull ended, for another tab or another app, is told nothing when they come back.
 
 **These drawings are small surprises** (see there): with "Reduce Motion" or in Low Power Mode a pull shows the planet
-standing still, brighter the farther the finger is. The taps in the finger stay. They have a switch of their own, "Haptics" ("Gestures and
-feedback").
+standing still, brighter the farther the finger is. The taps in the finger stay. They have a switch of
+their own, "Haptics" ("Gestures and feedback").
 
 **Chosen here:**
 
@@ -506,8 +506,8 @@ replies goes on. The missing ones not looked for yet say that they could not be 
 relays, those the authors of the opened post and of the start read, those most of the authors of the replies read, and
 the ones where the post was seen or that a link to it names. A relay that has more than it sends at once is asked for
 the rest. A relay of the last two kinds that does not answer at all is not mentioned. While the screen is open, the
-relays are asked for new replies every 30 seconds, not on mobile data or in Low Power Mode. "My relays only" asks nobody else, and mobile
-data only the first two kinds.
+relays are asked for new replies every 30 seconds, not on mobile data or in Low Power Mode. "My relays only"
+asks nobody else, and mobile data only the first two kinds.
 
 ### Profile
 
@@ -1240,8 +1240,8 @@ The first thing after the first release. An account opened with an npub stays re
   address, and named after the person. This account's own Home cannot be added.
 - It reads as many relays as it takes for its people to be read from two, within the 60 it shares with Home, over the
   same connection where both read one. With a limit, and in Low Data Mode and Low Power Mode, that is 10 at most, 4 on
-  mobile data, beside Home's own. Relay diagnostics say how many of the people those reach. A relay that allows too few requests beside
-  Home's is left to Home, and whom no other relay reaches counts as not reached.
+  mobile data, beside Home's own. Relay diagnostics say how many of the people those reach. A relay that allows too
+  few requests beside Home's is left to Home, and whom no other relay reaches counts as not reached.
 - With "My relays only", someone's Home is read as the account's own is: everybody on each of the account's read relays,
   10 of them at most, 4 on mobile data. The person's follow list is asked for there too, and nowhere else.
 - Of somebody who follows more than 1,000 people the last 1,000 of their list are read, the newest follows. "Edit
@@ -1966,9 +1966,9 @@ to show until its own copy came back.
 
 ## Using little power
 
-- **When nothing happens the app does nothing.** While somebody reads and no post arrives, a list looks for news ten times
-  a second instead of with every frame of the display. A touch, a scroll, a pull, VoiceOver or anything that arrives
-  brings every frame back at once, so nothing on the screen looks different.
+- **When nothing happens the app does next to nothing.** While somebody reads and no post arrives, a list looks for news
+  ten times a second instead of with every frame of the display. A touch, a scroll, a pull, VoiceOver or anything that
+  arrives brings every frame back at once, so nothing on the screen looks different.
 - **iOS' Low Power Mode counts from the moment it is switched on**, also while the app is open, and is over as soon as it
   is off. In it the app reads from fewer relays (the numbers of "Limit relays"), an open post asks for new replies only at
   a pull, and planets and small surprises stand still. No setting of the user's is changed by it. "Data use" says that it
