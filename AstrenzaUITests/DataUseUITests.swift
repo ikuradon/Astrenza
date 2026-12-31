@@ -56,16 +56,35 @@ final class DataUseUITests: XCTestCase {
     XCTAssertTrue(month.wait(for: \.isSelected, toEqual: true, timeout: 5), "the page opened with what it showed last")
   }
 
+  /// What iOS measured stands apart from the app's own count, the newest day first; and in Low Power Mode the page says
+  /// what is done less.
+  @MainActor
+  func testThePageSaysWhatIOSMeasuredAndThatPowerIsSaved() {
+    for (look, app) in [("light", XCUIApplication.inEnglish()), ("ja-dark", .inJapanese())] {
+      XCUIDevice.shared.appearance = look == "light" ? .light : .dark
+      open("-AstrenzaLowPower", "YES", in: app)
+      XCTAssertTrue(app.descendants(matching: .any)["dataUse.lowPower"].firstMatch.exists)
+      attach(app, "data-use-low-power-\(look)")
+      let days = app.buttons["dataUse.measured.days"].firstMatch
+      reach(days, in: app)
+      attach(app, "data-use-measured-\(look)")
+      days.tap()
+      XCTAssertTrue(app.descendants(matching: .any)["dataUse.total"].firstMatch.waitForNonExistence(timeout: 5))
+      attach(app, "data-use-measured-days-\(look)")
+      app.terminate()
+    }
+  }
+
   @MainActor
   func testThePageFitsALargeText() {
     let app = open("-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXL")
     attach(app, "data-use-large")
     let first = app.descendants(matching: .any)["dataUse.relay"].firstMatch
-    for page in 1...3 {
+    for page in 1...5 {
       app.swipeUp(velocity: .slow)
       attach(app, "data-use-large-\(page)")
     }
-    for _ in 0..<10 where !first.exists || !first.isHittable { app.swipeDown(velocity: .slow) }
+    for _ in 0..<20 where !first.exists || !first.isHittable { app.swipeDown(velocity: .slow) }
     first.tap()
     XCTAssertTrue(app.navigationBars["Relay"].waitForExistence(timeout: 5))
     attach(app, "data-use-large-relay")
@@ -73,9 +92,8 @@ final class DataUseUITests: XCTestCase {
 
   // MARK: - Helpers
 
-  @MainActor
-  private func open(_ arguments: String...) -> XCUIApplication {
-    let app = XCUIApplication.inEnglish()
+  @MainActor @discardableResult
+  private func open(_ arguments: String..., in app: XCUIApplication = .inEnglish()) -> XCUIApplication {
     app.launchArguments += ["-AstrenzaAccountFixture", "account"] + arguments
     app.launch()
     app.openSettings("dataUse")

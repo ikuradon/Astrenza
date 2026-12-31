@@ -154,7 +154,7 @@ extension Sync {
         query
         ? await ensureQuerySession(relay, for: .request(spec.filters))
         : await ensureHomeSession(relay, role: sessions[relay] ?? role(of: relay))
-      guard opened, await pool.submit(spec, to: key(relay)) else {
+      guard opened, await pool.submit(withKnown(spec), to: key(relay)) else {
         // No session there (the session limits refused it): the request ends at once as refused.
         let outcome = RequestOutcome(ends: spec.filters.map { _ in .refused("no session: session limit") })
         inbox.append(.sync(.finished(relay, spec.id, outcome)))
@@ -278,6 +278,7 @@ extension Sync {
       await reroleSessions()
     } else {
       queryStreams.requests[id] = nil
+      if case .compared(let held, _)? = outcome.ends.first { await writer.noteSeen(held, on: relay) }
       await feedSync(.finished(relay, id, outcome))
     }
   }
@@ -326,6 +327,7 @@ extension Sync {
       updateRelay(relay) {
         $0.information = document == nil ? .unreadable : .read
         $0.searches = document?.supportedNIPs.contains(50) ?? false
+        $0.isOpenToAll = document.map { !$0.paymentRequired && !$0.authRequired && !$0.restrictedWrites } ?? false
       }
     default: break
     }

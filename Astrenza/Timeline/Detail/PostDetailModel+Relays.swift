@@ -73,11 +73,12 @@ extension PostDetailModel {
     }
   }
 
-  /// Asks for the newest replies and reactions, while the screen is open. A query ends once it is answered, so it is asked again and
-  /// again; nothing in the query layer stays open for one screen.
+  /// Asks for the newest replies and reactions, while the screen is open. A query ends once it is answered, so it is asked
+  /// again and again; nothing in the query layer stays open for one screen. In Low Power Mode a pull does it.
   func askForNews() {
     let now = Self.second
-    guard !isMobileData, !isPaused, knownUntil > 0, .seconds(now - lastAsked) >= newsInterval else { return }
+    guard !isMobileData, !lowPower.isOn, !isPaused else { return }
+    guard knownUntil > 0, .seconds(now - lastAsked) >= newsInterval else { return }
     guard handle(.news(since: knownUntil - Self.newsSlack)) else { return }
     lastAsked = now
     guard let sync, reactionsKnownUntil > 0 else { return }

@@ -3,16 +3,24 @@ import RelayCore
 
 // What goes over the pool's sockets, for the page "Data use": counted in memory, and written by whoever keeps the meter.
 extension RelayPool {
-  func countSent(_ bytes: Int, to relay: RelayURL) {
-    environment.meter?.count(.relay(relay)) { $0.up += Int64(bytes) }
+  func countSent(_ message: [UInt8], on key: SessionKey) {
+    guard let meter = environment.meter else { return }
+    let size = slots[key]?.sizes?.up.size(of: message) ?? Int64(message.count)
+    meter.count(.relay(key.relay)) { $0.up += size }
   }
 
-  /// Also of a socket that was closed or replaced meanwhile: its messages came all the same.
-  func count(_ event: TransportEvent, from relay: RelayURL) {
+  /// `isCurrent`: of the session's socket now. One that was closed or replaced meanwhile counts as well, its messages came
+  /// all the same, but by their text: how it was compressed is not known any more.
+  func count(_ event: TransportEvent, on key: SessionKey, isCurrent: Bool) {
     guard let meter = environment.meter else { return }
     switch event {
-    case .opened: meter.count(.relay(relay)) { $0.connections += 1 }
-    case .message(let bytes): meter.count(.relay(relay)) { $0.down += Int64(bytes.count) }
+    case .opened:
+      let compression = isCurrent ? slots[key]?.connection?.compression : nil
+      if let compression { slots[key]?.sizes = WireSizes(compression) }
+      meter.count(.relay(key.relay)) { $0.connections += 1 }
+    case .message(let bytes):
+      let size = isCurrent ? slots[key]?.sizes?.down.size(of: bytes) : nil
+      meter.count(.relay(key.relay)) { $0.down += size ?? Int64(bytes.count) }
     case .pong, .closed: break
     }
   }

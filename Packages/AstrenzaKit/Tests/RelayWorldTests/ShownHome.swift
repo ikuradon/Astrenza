@@ -101,6 +101,7 @@ final class ShownHome {
 
 @MainActor
 private final class NoFrames: TimelineFrameDriver {
+  var isResting = false
   func start(_ tick: @escaping @MainActor (Double) -> Void) {}
   func stop() {}
 }

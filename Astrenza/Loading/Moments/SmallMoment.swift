@@ -45,7 +45,7 @@ enum SmallMoment: String, CaseIterable {
 
   /// The one that plays now, if any.
   @MainActor static func next(of moments: [SmallMoment]) -> SmallMoment? {
-    if UIAccessibility.isReduceMotionEnabled { return nil }
+    if Stillness.isOn { return nil }
     #if DEBUG
       let named = UserDefaults.standard.string(forKey: "AstrenzaMoments") ?? ""
       if let moment = moments.first(where: { named.split(separator: ",").contains(Substring($0.rawValue)) }) {

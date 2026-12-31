@@ -33,6 +33,7 @@ extension CollectionTimelineController {
   /// The finger was lifted beyond the threshold, or somebody asked for it without a pull.
   private func refresh() {
     log("refresh", detail: "waiting \(source.waitingLateCount)")
+    wakeFrames()
     refreshPending = true
     source.refresh()
     endRefreshingWhenShown()

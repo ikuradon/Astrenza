@@ -13,9 +13,15 @@ struct HomePull {
 // A pull to refresh, and the late changes that wait for one (rule R11).
 extension HomeTimelineSource {
   public var waitingLateCount: Int { changes.waitingLateCount }
-  public func showWaitingChanges() { changes.showWaitingChanges() }
+  public func showWaitingChanges() {
+    changes.showWaitingChanges()
+    rest.wake()
+  }
   /// Nobody pulled: the rows that wait go in, and those on the screen keep their form (`HomeLateChange.reshape`).
-  public func showWaitingRows() { changes.showWaitingChanges(all: false) }
+  public func showWaitingRows() {
+    changes.showWaitingChanges(all: false)
+    rest.wake()
+  }
   public var showsWaitingRequested: Bool { changes.showsWaitingRequested }
   public var hasUnappliedChanges: Bool { !pending.isEmpty || changes.holdsStructure }
 

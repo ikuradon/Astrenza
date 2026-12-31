@@ -101,7 +101,7 @@ final class AccountSession {
       lifecycle.cancel()
       return
     }
-    tasks.append(lifecycle)
+    tasks += [lifecycle, LowPower.shared.follow(for: sync)]
     let paths = backend.networkPaths()
     tasks.append(
       Task { [weak self] in

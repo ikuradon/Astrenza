@@ -72,7 +72,8 @@ Adopted from rx-nostr's model (ideas only) and the survey:
   they would find out only at their limit that their path is gone. That is no failure of the relay. A path that is back
   is taken at once; what else it says within 3 s is taken as one change at their end (`PathNews`), since a phone between
   two networks says up to ten things in a second.
-- Drop detection: a WebSocket ping every 120 s, whose answer has 15 s. **A socket that may be dead is asked at once**, with
+- Drop detection: a WebSocket ping every 120 s, to all relays at the same moment (decision 0018). Its answer, or anything
+  else the relay sends, has 15 s to come. **A socket that may be dead is asked at once**, with
   10 s for a sign of life: at every path update, also when nothing the path says is different, as from one Wi-Fi to
   another; when the app comes back to a socket that was not closed; and when a question or an event ran into its time
   limit while nothing at all came over the socket. Anything that comes is a sign. A relay that sends anything is slow
@@ -469,7 +470,7 @@ with its pager, page caps, slot rules, AUTH stall and retention gate, and every 
 | S1 | **Each followed author is read from 2 relays where possible** (greedy set cover), a smaller budget for resume bursts. The first form had a budget for everybody, 20 relays and 8 in mobile data mode; since the owner's wish of 2026-12-30 it is a limit the user may set ("As many relays as it takes", below), and the two numbers are what the limit starts with. Somebody without any relay list, who has only the bootstrap route, is read from every bootstrap relay that is in the plan anyway: nobody knows which of them they write to, and of the most active such person in a measured list the first two lacked more than half of the posts. They count in the choice like the others (two at most), so no relay is chosen for it and no connection opens; it cost 4 to 10 % more events. Relay diagnostics shows the share of follows covered. Coverage was measured locally in M2b-5 on real follow lists chosen with the owner (aggregates only; no data is committed), and the owner fixed the defaults and the planner on 2026-12-08: **20 and 8 stay**, and the account's own read relays take at most half the budget (variant A, below). Measured with variant A (1,085 users, weighted over two hops): at 20 relays a mean 0.999 of follows covered, no user below 95%, a mean 0.974 read from 2 relays where possible; at 8 relays 0.986, 2.6% of users below 95%, 0.904. With own relays first and no cap, 21.5% of users fell below 95% at 8 relays. |
 | R7 | **Mobile data mode:** automatic when iOS reports the network path as constrained (Low Data Mode) or expensive, plus a manual setting (auto / on / off). It lowers the number of relays only where a limit counts ("As many relays as it takes", below; once the phone has been on the new network for 60 s, so that a station's Wi-Fi does not turn 8 relays into 20 and back; at a start, in the background and by the setting at once: `NetworkBudget`), shows pictures (avatars, custom emoji, media, link previews) only from the cache and reads no link page (tap to load the rest; "Resolvers"), fetches fewer kinds and smaller pages, and does not refetch cached profiles. Placeholders keep their exact reserved size, so switching modes or tapping to load never changes a row's height, except a link card whose page a tap lets the app read, which sizes to that page, a read card whose picture a tap loads when its page stated no size, which takes the picture's aspect, and a single picture without `imeta dim` whose picture the cache holds or a tap loads, which takes its aspect: all declared changes ("Content-sized rows"). The settings screen shows the cost of each option. |
 | R8, R9 | **Own-relays mode** beside the outbox model: read everything only from the account's own kind 10002 read relays (marked `read` or unmarked). This is also what the owner calls "10003 mode". The settings screen says that authors who never publish to those relays are not shown. Authors outside the relay budget are listed in relay diagnostics, not as gaps; in own-relays mode every own relay is asked for everybody, and the diagnostics list the follows of whom it found nothing lately. How the mode is held: "My relays only" below. |
-| R4, R5 | **NIP-77 (Negentropy) in M2c**, after REQ sync works: our own multi-round implementation (fingerprint mode included, not just one round of id lists), checked against fixtures from the reference implementation. Support is probed per relay (NIP-11 is wrong in both directions) and cached; the REQ path always stays. `NEG-ERR` (`blocked`) and `CLOSED` are treated as signals to retry or narrow the window, not as permanent; ids are deduplicated across rounds and fetched in small chunks (about 50 per `REQ {ids}`, never above the relay's limit); large `NEG-MSG` frames respect the relay's message size limit; a relay's sync cap learned from a refusal is persisted. The live REQ starts at the reconciliation start time. |
+| R4, R5 | **NIP-77 (Negentropy) in M2c**, after REQ sync works: our own multi-round implementation (fingerprint mode included, not just one round of id lists), checked against fixtures from the reference implementation. Support is probed per relay (NIP-11 is wrong in both directions) and cached; the REQ path always stays. `NEG-ERR` (`blocked`) and `CLOSED` are treated as signals to retry or narrow the window, not as permanent; ids are deduplicated across rounds and fetched in small chunks (about 50 per `REQ {ids}`, never above the relay's limit); large `NEG-MSG` frames respect the relay's message size limit; a relay's sync cap learned from a refusal is persisted. The live REQ starts at the reconciliation start time. **Built so far for the daily look alone, and smaller than this:** "The daily look by NIP-77" below. |
 | R14 | The modes are in v1. M2c may run in parallel with M3 and finishes before M8. |
 
 ### As many relays as it takes
@@ -484,17 +485,19 @@ replaces it, on mobile data too: a connection costs a few kilobytes, and more re
   already taken, and plans anew when Home's change (`SyncInput.othersRead`). The pool holds 72 sockets, so twelve are
   left for questions, posts and profiles.
 - **The two numbers still count** with "My relays only", where each relay is asked for everybody and one more is more
-  events; in Low Data Mode (`savesData`), where the user told the phone to save; and with a limit of the user's.
+  events; in Low Data Mode and Low Power Mode (`savesData`), where the user told the phone to save; and with a limit of the user's.
 - **The limit is a switch of its own** (`SyncSettings.limitsRelays`). Settings from before it hold both numbers also when
   nobody touched them, so a stored 20 and 8 without the field means no limit and any other pair is a limit that stays.
 - **Gone relays** (`GoneRelays`, pure). A try counts against a relay when it fails while another relay is open, so a day
   in a tunnel counts against nobody. One that failed over 20 hours and more, with no connection between, is gone: the
-  planner does not choose it. 20 hours and not 24, so that somebody who opens the app each evening tries it each evening.
-  A gone relay is asked one small question a day, for the newest posts of those who name it, one relay after the other
-  and once Home has what it came for; the connection that opens strikes it from the list, and the plan is made anew. A
-  read relay of the account's own that nobody followed names is asked for the account's own posts, since a filter that
-  names nobody asks for everybody's. Kept with the account's settings; a relay that neither the account nor anybody it
-  follows names any more is dropped. With "My relays only" none is gone.
+  planner does not choose it. 20 hours and not 24, so that somebody who opens the app each evening tries it each
+  evening. A gone relay is asked one small question a day, for the newest posts of those who name it, one relay after
+  the other and once Home has what it came for; the connection that opens strikes it from the list, and the plan is made
+  anew. A read relay of the account's own that nobody followed names is asked for the account's own posts, since a
+  filter that names nobody asks for everybody's. The days on which a try failed are counted beside the first and the
+  last one, 20 hours apart like the tries: the advice on the account's own list names that number, and the time between
+  two failures would call a relay silent for all the days the app was closed. Kept with the account's settings; a relay
+  that neither the account nor anybody it follows names any more is dropped. With "My relays only" none is gone.
 - **Somebody whose relays are all gone** gets the bootstrap relays as a route, as somebody without a list does. Coverage
   and gaps are judged on it as on any planned route.
 - **The few wait.** With more than 20 relays in the plan, one that is not the account's own and brings one or two people
@@ -533,6 +536,45 @@ people who are quiet, which would open hundreds of connections and find next to 
   and with the follow.
 - **The choice of relays itself does not use it.** `OutboxPlanner` chooses by the relay lists as before and adds what was
   learned at the end: free where the relay is read anyway, else on a place that is left. So a limit keeps its number.
+
+### The daily look by NIP-77
+
+The look asks for a day of which nearly everything is stored. NIP-77 (negentropy) lets both sides find out what the other
+lacks without naming what both have, so a relay that offers it is asked that way.
+
+- **`Negentropy`** (`NostrCrypto`, pure) reads and writes the messages of protocol version 1: ranges in the order of time
+  and id, each skipped, told by its fingerprint or id by id; sixteen parts for a range that differs, ids below 32
+  entries. A message too long for the relay ends with one fingerprint for the rest, which goes on in the next. Its
+  messages were compared once with those of a widely used implementation in another language and were the same; the test
+  keeps a talk of known bytes.
+- **`RequestOperation.compare`** (`RelayCore`) is one request to whoever asks: NEG-OPEN with what is stored
+  (`RequestSpec.known`, filled in by the shell as the request goes out), as many NEG-MSG as it takes, then the missing
+  ids in REQs of the same subscription, up to 500 each and within the relay's own limits. It ends as
+  `ChunkEnd.compared`, or as a fetch that failed does. The pager takes the piece as done without a page
+  (`RangePager.skip`).
+- **Whom it is asked of.** A relay whose NIP-11 document names 77. That document is wrong in both directions: one that
+  can and does not say so is asked as before, and one that says so and cannot costs one refusal a day.
+- **Every failure falls back** (`DailyLook.plain`): NEG-ERR, CLOSED, NOTICE, a dropped connection, an answer that cannot
+  be read, or the time limit of a query. The same question goes out as a REQ with a time limit of its own, and the relay
+  is asked with REQs for the rest of this look. What came before is stored and stays.
+- **What the relay says is a claim.** Lengths are checked against the bytes that are there and no number runs over. It
+  may name 5,000 ids and send 20 messages, so it can neither fill the memory nor talk for ever. Only an event that was
+  asked for counts, once, and only when the question itself admits it: another author, kind or time is dropped, as for a
+  REQ. A relay that sends fewer than half of the ids it named is asked plainly: some are missing at an honest one,
+  because they ended or were deleted meanwhile. One that keeps quiet about single posts it has cannot be told from one
+  that lacks them, no more than with a REQ. The look claims no coverage either way.
+- **A limit is not said.** A relay may compare only as many of its newest events as it sends for a REQ. A REQ is paged
+  past that and a comparison is not, so its word counts down to the oldest event it spoke of (`Comparison.end`). When
+  something older is stored here, or nothing at all, the time from there down is asked with REQs. That costs a few small
+  questions where a relay has less of somebody than others do.
+- **`event_seen`** notes the known events the relay said it has, as if it had sent them. Without that, "none of the relays
+  they are read from is known to have them" would be wrong and `LearnedRelays` would add relays for nothing.
+- **Measured once** in a made-up world of 300 people over 120 relays, a third of which never open, with 98 % of the day
+  stored: 3.1 MB came down and 0.16 MB went up with REQs, 1.3 and 0.12 MB with every second relay offering NIP-77, and
+  0.08 and 0.11 MB with all of them. The same posts were stored each time.
+
+*Not chosen:* the backfill, gaps and the user's questions. They ask for what is not here, where comparing first only
+costs a round trip, and their claims of coverage rest on pages.
 
 ### My relays only
 
@@ -576,8 +618,10 @@ How an event the account wrote gets to the relays (spec, "Writing", W6). `Publis
   entry is there.
 - **Relays.** The usable write relays of the account's newest kind 10002, then two read relays of each person a `p` tag
   names, from their newest kind 10002, else the relays the `p` tags name; 20 in all. The people are served in rounds, so
-  the limit cuts everybody's second relay before anybody's first. Index relays are left out: they hold relay lists.
-  Without an own write relay `publish` throws, and nothing is stored.
+  the limit cuts everybody's second relay before anybody's first. NIP-65 says all read relays of a person: a reply or a
+  quote that tells no more than two people goes to up to four of each, and so does what deletes a post. A heart or a
+  repost stays at two: it would open twice as many connections for something nobody misses. Index relays are left out:
+  they hold relay lists. Without an own write relay `publish` throws, and nothing is stored.
 - **What the account says of itself** (`AccountRecord`: its profile, follow list and relay list) goes to its own write
   relays and to the index relays, and to nobody its tags name. A relay list needs no list before it: it goes to the write
   relays it names, to the index relays and to the write relays of the stored list, where others would go on reading the
@@ -3124,7 +3168,7 @@ The owner shared an outside design note on relay transport and sync. Its points 
   - A background grace period (10-20 s) before closing sockets. "Everything closes on background" is decided. A grace period would need a background task. Proposed for the owner with a device measurement, together with the lifecycle device check (M2b-5c).
   - Resolving profiles, reactions and zaps for visible rows only, after scrolling stops. Resolves for rows within a few screens are prefetched, and every height change waits during momentum (Hold, TL-1). Waiting for scrolling to stop would resolve rows while they are on screen, which means more visible growth. M2b fetches no reaction or zap counts; when they come, they use the same resolver rules and reserved slots. The resolvers start only pictures and profiles while the list moves, and at rest they cover the rows within two screens, not only the visible ones (see "Resolvers").
 - Later milestones (notes for their briefs, not decided here):
-  - NIP-77 in M2c: collect the needed ids from all relays first, then fetch each body once in batches; detect support from NIP-11 and NEG-ERR, cache "unsupported" with a TTL, and fall back to REQ for that sync.
+  - NIP-77 beyond the daily look: collect the needed ids from all relays first, then fetch each body once in batches; detect support from NIP-11 and NEG-ERR, cache "unsupported" with a TTL, and fall back to REQ for that sync.
   - Posting in M3: a persistent outbox queue per event and relay, with state, retries and expiry, and a "sending" mark.
 - A shared core in another language is not adopted: the core stays pure Swift (R1, R2).
 

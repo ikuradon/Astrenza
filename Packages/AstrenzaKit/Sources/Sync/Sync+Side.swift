@@ -128,7 +128,7 @@ extension Sync {
     adjustConfig(&config)
     config = SideSync.config(config, for: subject)
     config.requestPrefix = "side\(sides.machines)"
-    (config.mobileData, config.savesData) = (budget.isMobile, budget.savesData)
+    (config.mobileData, config.savesData) = (budget.isMobile, budget.isSmall)
     side?.machine = SyncMachine(config: config)
     for (relay, status) in home.statuses.sorted(by: { $0.key < $1.key }) { await feedSide(.relayStatus(relay, status)) }
     if !foreground { await feedSide(.background) }
@@ -311,6 +311,6 @@ extension Sync {
   var socketCap: Int { settings.socketCap }
 
   var sessionLimits: SessionLimits {
-    Self.sessionLimits(settings, isMobile: budget.isMobile, savesData: budget.savesData)
+    Self.sessionLimits(settings, isMobile: budget.isMobile, savesData: budget.isSmall)
   }
 }

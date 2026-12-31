@@ -292,7 +292,7 @@ extension HomeTimelineSource {
 
   /// Asks for the unread range's count when the range changed or a batch touched it, once per tick.
   func requestRangeCount() {
-    guard let rangeCountRequested, var request = unread.takeRangeCountRequest() else { return }
+    guard let rangeCountRequested, unread.rangeCountStale, var request = unread.takeRangeCountRequest() else { return }
     // The store's count leaves out the account and the muted people itself, and reads no text for the other mutes.
     request.leftOut = materializer.leftOut.count { post in
       request.range.contains(post.order) && post.author != account && !mutes.rules.people.contains(post.author)

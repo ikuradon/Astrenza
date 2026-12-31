@@ -18,6 +18,7 @@ public final class PostThreadRows: TimelineSource {
   @ObservationIgnored private var rows: [TimelineRowID: TimelineRowModel] = [:]
   @ObservationIgnored private let source: PostThreadSource
   @ObservationIgnored private let host: HomeSourceHost
+  @ObservationIgnored private let rest: FrameRest
   /// What asking the relays for replies is doing.
   public var status = ConversationWalk.Status.looking
   /// The user opened the "N earlier posts".
@@ -34,7 +35,7 @@ public final class PostThreadRows: TimelineSource {
   @ObservationIgnored public var openReactions: (@MainActor (PostReactionsPart?) -> Void)?
 
   /// Something the rows show changed since the last batch.
-  @ObservationIgnored private var isStale = true
+  @ObservationIgnored private var isStale = true { didSet { if isStale { rest.wake() } } }
   @ObservationIgnored public private(set) var currentTime: Double
   @ObservationIgnored private var observers: [Int: @MainActor (TimelineApplyBatch) -> Void] = [:]
   @ObservationIgnored private var lastObserver = 0
@@ -43,11 +44,16 @@ public final class PostThreadRows: TimelineSource {
   @ObservationIgnored private var heldID: TimelineRowID?
   @ObservationIgnored private var window: TimelineResolveWindow?
   @ObservationIgnored private var isMoving = false
-  public private(set) var pendingRestore: TimelineAnchor?
+  public private(set) var pendingRestore: TimelineAnchor? { didSet { rest.wake() } }
   @ObservationIgnored public private(set) var pendingRestoreHolds = false
   @ObservationIgnored public var readingAnchor: TimelineAnchor?
   @ObservationIgnored public weak var rowPlacement: (any TimelineRowPlacement)?
-  @ObservationIgnored public weak var growthHold: (any TimelineGrowthHold)? { didSet { showsAgain() } }
+  @ObservationIgnored public weak var growthHold: (any TimelineGrowthHold)? {
+    didSet {
+      showsAgain()
+      rest.wake()
+    }
+  }
   public private(set) var isRefreshing = false
 
   /// Parents stay in view up to this many; from one more on, those above the nearest `nearParents` collapse, as far as
@@ -62,6 +68,7 @@ public final class PostThreadRows: TimelineSource {
   public init(_ source: PostThreadSource, host: HomeSourceHost) {
     self.source = source
     self.host = host
+    rest = FrameRest(host.frames)
     pulls = ListPulls(host.pulls)
     currentTime = host.clock()
   }
@@ -73,16 +80,21 @@ public final class PostThreadRows: TimelineSource {
   /// While the screen shows.
   public func start() {
     host.frames.start { [weak self] now in self?.tick(now: now) }
+    rest.wake()
   }
 
   public func stop() { host.frames.stop() }
+
+  public func wakeFrames() { rest.wake() }
 
   func tick(now: Double) {
     currentTime = now
     _ = growthHold?.pollMomentum()
     noteSeenParent()
+    let wasStale = isStale
     if isStale, growthHold?.holdsStructure() != true { apply() }
     feedResolvers()
+    rest.ticked(isIdle: !wasStale && !isRefreshing && growthHold?.isAtRest != false)
   }
 
   /// The rows on screen and near it, or where the list will stop, and whether it moves.

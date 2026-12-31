@@ -16,7 +16,9 @@ extension RequestMachine {
     case .ok(let eventID, let accepted, let reason):
       receivedOK(eventID, accepted: accepted, reason: reason, now: now, &commands)
     case .notice(let text): receivedNotice(text, now: now, &commands)
-    case .auth, .negMsg, .negErr: break  // AUTH goes to the AUTH machine; NIP-77 is not used.
+    case .negMsg(let id, let message): receivedComparison(id, message, now: now, &commands)
+    case .negErr(let id, let reason): comparisonRefused(id, reason, now: now, &commands)
+    case .auth: break  // It goes to the AUTH machine.
     }
   }
 
@@ -27,6 +29,7 @@ extension RequestMachine {
       commands.append(.diagnostic(.eventOutsideFilter(subscriptionID: id, event.id)))
       return
     }
+    if subscription.comparison != nil, subscriptions[id]?.comparison?.takes(event) != true { return }
     if let limit = subscription.searchLimit, !subscription.eoseReceived {
       // Past its limit nothing counts, not as progress either.
       guard subscription.taken < limit else { return }
@@ -46,6 +49,7 @@ extension RequestMachine {
     guard let subscription = subscriptions[id], subscription.phase == .active, !subscription.eoseReceived else {
       return
     }
+    guard subscription.operation != .compare else { return batchEnded(id, now: now, &commands) }
     subscriptions[id]?.answered = true
     subscriptions[id]?.eoseReceived = true
     subscriptions[id]?.eoseHints = hints ?? []
@@ -80,6 +84,7 @@ extension RequestMachine {
     _ id: String, reason: RelayReason, now: Instant, _ commands: inout [RequestCommand]
   ) {
     guard let subscription = subscriptions[id], subscription.phase == .active else { return }
+    guard subscription.operation != .compare else { return comparisonRefused(id, reason, now: now, &commands) }
     let activeBefore = activeCount
     if subscription.mode == .stream { commands.append(.streamInterrupted(subscription.request, reason)) }
     if !subscription.eoseReceived { commands.append(.cancel(.eoseIdle(subscriptionID: id))) }

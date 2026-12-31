@@ -107,8 +107,8 @@ app's planet and name stand before Home for a moment, and Home opens behind them
 - **Every number it says is true.** How long the app took is measured at this start, from the moment the user opened the
   app to the frame in which Home's posts stand. When that cannot be known no number is said, and a start that was not
   quick says nothing of speed.
-- With "Reduce Motion" it is one still picture that comes and goes softly. With VoiceOver there is none: Home comes as
-  soon as it is there.
+- With "Reduce Motion" or in Low Power Mode it is one still picture that comes and goes softly. With VoiceOver
+  there is none: Home comes as soon as it is there.
 - Nothing of it leaves the phone, and nothing is asked for it.
 
 **Chosen here:**
@@ -183,9 +183,9 @@ pulled the same way and counts anew.
 - A relay that answers later is not lost: what it sends goes in as new posts do without a pull.
 - Whoever leaves Home before the pull ended, for another tab or another app, is told nothing when they come back.
 
-**These drawings are small surprises** (see there): with "Reduce Motion" a pull shows the planet standing still, brighter
-the farther the finger is. The taps in the finger stay. They have a switch of their own, "Haptics" ("Gestures and
-feedback").
+**These drawings are small surprises** (see there): with "Reduce Motion" or in Low Power Mode a pull shows the planet
+standing still, brighter the farther the finger is. The taps in the finger stay. They have a switch of
+their own, "Haptics" ("Gestures and feedback").
 
 **Chosen here:**
 
@@ -230,8 +230,8 @@ feedback").
 - **Pictures load while the list moves, except those that fly past.** Under a finger the ones on the screen load, then the
   next ones in the direction it moves. A list that is let go and glides on loads the pictures of the place where it will
   stop.
-- None of it changes the height of anything. With "Reduce Motion" the planet stands still and only its brightness
-  changes. VoiceOver says "Loading" where no text beside it does.
+- None of it changes the height of anything. With "Reduce Motion" or in Low Power Mode the planet stands still and only
+  its brightness changes. VoiceOver says "Loading" where no text beside it does.
 
 **Chosen here:** the planet has the icon's colours, the orbit and the moon the app's accent colour, and white over a
 picture. A button that is at work (saving, posting, signing in) keeps the system's spinner, and so do the forms of the
@@ -268,7 +268,7 @@ opening. Home waits a little longer, as the cover of a start does ("Home").
 
 **The app's planet does something else now and then, and always in play.** A surprise changes how something looks, never
 where it stands, how long it takes, what it means or whether it can be read. Nobody waits for one, the start of the app
-aside. **With "Reduce Motion" there are none.** This is what there is:
+aside. **With "Reduce Motion" or in Low Power Mode there are none.** This is what there is:
 
 - **At the start of the app** (see there): the ways it comes and gives way, its jokes, the rice cake of New Year, and the
   hare in the moon on the evening of a full moon.
@@ -506,8 +506,8 @@ replies goes on. The missing ones not looked for yet say that they could not be 
 relays, those the authors of the opened post and of the start read, those most of the authors of the replies read, and
 the ones where the post was seen or that a link to it names. A relay that has more than it sends at once is asked for
 the rest. A relay of the last two kinds that does not answer at all is not mentioned. While the screen is open, the
-relays are asked for new replies every 30 seconds, not on mobile data. "My relays only" asks nobody else, and mobile
-data only the first two kinds.
+relays are asked for new replies every 30 seconds, not on mobile data or in Low Power Mode. "My relays only"
+asks nobody else, and mobile data only the first two kinds.
 
 ### Profile
 
@@ -570,7 +570,7 @@ behind "N more pinned" follows the profile and has no pull of its own.
   many relays as that takes, the ones that bring the most people first, on mobile data too: more connections cost little
   there, and the posts are the same. Whoever wants fewer sets a limit ("Limit relays" in "Reading and data", off; it
   starts at 20, and 8 on mobile data). It costs people: some are then read from one relay only, or from none. "My relays
-  only" and Low Data Mode keep to 20, and to 8 on mobile data.
+  only", Low Data Mode and Low Power Mode keep to 20, and to 8 on mobile data.
 - **A relay that is gone makes room for one that is there.** One that could not be reached for a day, while others could,
   is chosen no more. The app tries it once a day, and one that answers is read as before. Somebody whose relays are all
   gone is read from the bootstrap relays until one of theirs is back.
@@ -591,6 +591,13 @@ behind "N more pinned" follows the profile and has no pull of its own.
   user asks something. Leaving the app stops it, and it goes on with the relays that are left. Somebody of whom
   nothing came for three days is looked for three days back, on bootstrap relays as well; up to two of those are connected to for it,
   others each day, and none with "Limit relays".
+- **A relay that offers to compare (NIP-77) sends only what is missing here.** Nearly everything the daily look finds is
+  known, so there the phone and the relay first tell each other in a few short messages which posts they have, and only
+  the missing ones are loaded. **Chosen here:** the relay's own page says whether it can do this. When it then refuses,
+  breaks off, talks nonsense, takes longer than 10 seconds or does not send at least half of what it said it has, it is
+  asked for the whole day like every other relay, and for the rest of that look too. A relay may also compare only its
+  newest posts without saying so. When it speaks of nothing as old as what is known here, it is asked for the older part
+  of the day like every other relay. Nothing else is asked this way.
 - A name and a picture that the relays somebody is read from do not have are looked for on the two index relays, which
   then learn whose names this phone lacks: about 50 people once a minute at most, those on the screen first, and at once
   for a profile that is opened. Not in Low Data Mode, but for an opened profile, and never with "My relays only".
@@ -795,8 +802,9 @@ The first thing after the first release. An account opened with an npub stays re
 **Chosen here:**
 
 - A post goes to the account's own write relays; a reply, a reaction, a repost and a delete also to two read relays of
-  each person they are for, twenty relays in all at most. Without a relay list of its own, the account cannot write yet:
-  the app says so and leads to "Your relays", where the list is made ("Profile and relays").
+  each person they are for, twenty relays in all at most. A reply or a quote for one or two people goes to up to four
+  read relays of each, so it arrives while two of them are down. Without a relay list of its own, the account cannot
+  write yet: the app says so and leads to "Your relays", where the list is made ("Profile and relays").
 - A post counts as sent once one relay took it; the others are tried for three days. It is sent while the app is open;
   what is left goes on at the next launch.
 - **What waits goes out in order**, each relay for itself: by the date a post has, and an answer never before the post it
@@ -1114,6 +1122,10 @@ The first thing after the first release. An account opened with an npub stays re
 - **Your relays**, on the account's page in Settings, lists the account's own relays (NIP-65), each for reading, for
   writing or for both. A relay is added by its address or removed, and Save publishes the whole as one change. An
   account without a list makes its first one here, and can write from then on.
+- **Suggestions** stand below the list, at most three, each with its reason in numbers and one button that changes the
+  list above: a relay that did not answer on the last seven days it was tried, one that refused the last posts, a second
+  relay where there is one alone, the four to keep of more than four, and with "My relays only" a relay that people one
+  follows write to and that is not read. Save alone publishes. "Not now" puts one away for 90 days.
 - Nothing that other apps keep in the profile or in the relay list is lost, and nothing they changed meanwhile: only what
   the user changed is written, on top of the newest one. Only a lightning address in the older form (`lud06`), which
   takes zaps where there is no other, goes when the address changes; without another one it is what the field shows.
@@ -1134,6 +1146,23 @@ The first thing after the first release. An account opened with an npub stays re
 - A relay the new list adds for writing gets the account's profile and follow list as they are, or others would find no
   name there. Both are asked for before the save, from the relays that are left; without an answer the ones on this
   device go there.
+- The suggestions come from what the app noticed while it did other things: no relay is asked for them, and none is
+  connected to. "Did not answer" counts the days on which it was tried in vain while other relays opened, from seven on,
+  and says so: days on which the app was not open count for nothing. "Refused" counts the newest posts of the account's
+  own in a row, from three on, with the relay's words. Reactions are not counted: some relays take none on principle.
+- A relay is suggested only when it takes anybody for nothing, as far as this device knows: its own page says so now, or
+  it is one of the bootstrap relays. One that names a price, asks who one is, bounds who writes, refused a post or did
+  not answer is not. Of those that are left it is the one most of the followed people write to, and how many is said.
+- Of more than four relays for writing or for reading the first four stay, but for those that do not answer or refuse:
+  other apps read the list from the top. With "My relays only" there are never too many to read from, since whom only
+  the fifth brings is read nowhere else.
+- The only relay to write to or to read from is not suggested to go: a list without one cannot be saved. The second one
+  is suggested first, and then the first may go.
+- Two reasons are not given, because they would be wrong. "This relay brings little new": new is what came first, so a
+  slow relay looks useless. "Many of the people you follow write there": they are read there anyway, and it matters only
+  with "My relays only", from three people on.
+- A suggestion put away is remembered on this device for the account, by its kind and the relay it is against, not by the
+  relay it offers: the next best one would come the day after.
 - Home and Mentions move to the new relays by themselves: after some seconds, up to a minute. A post that no relay took
   yet is sent to them too, by the next launch if the app was closed before.
 - A profile that is not readable as a whole is not changed: what is in it could not be kept.
@@ -1239,9 +1268,9 @@ The first thing after the first release. An account opened with an npub stays re
 - Someone's Home has their own posts too, as Home has the account's. It is asked for by an npub or a NIP-05
   address, and named after the person. This account's own Home cannot be added.
 - It reads as many relays as it takes for its people to be read from two, within the 60 it shares with Home, over the
-  same connection where both read one. With a limit, and in Low Data Mode, that is 10 at most, 4 on mobile data, beside
-  Home's own. Relay diagnostics say how many of the people those reach. A relay that allows too few requests beside
-  Home's is left to Home, and whom no other relay reaches counts as not reached.
+  same connection where both read one. With a limit, and in Low Data Mode and Low Power Mode, that is 10 at most, 4 on
+  mobile data, beside Home's own. Relay diagnostics say how many of the people those reach. A relay that allows too
+  few requests beside Home's is left to Home, and whom no other relay reaches counts as not reached.
 - With "My relays only", someone's Home is read as the account's own is: everybody on each of the account's read relays,
   10 of them at most, 4 on mobile data. The person's follow list is asked for there too, and nowhere else.
 - Of somebody who follows more than 1,000 people the last 1,000 of their list are read, the newest follows. "Edit
@@ -1964,6 +1993,22 @@ to show until its own copy came back.
 - A store that an earlier version made keeps its size until "Free up space" writes it anew. That takes a moment in which
   the account's screens wait, and needs room on the device; when there is too little, the page says how much.
 
+## Using little power
+
+- **When nothing happens the app does next to nothing.** While somebody reads and no post arrives, a list looks for news
+  ten times a second instead of with every frame of the display. A touch, a scroll, a pull, VoiceOver or anything that
+  arrives brings every frame back at once, so nothing on the screen looks different.
+- **iOS' Low Power Mode counts from the moment it is switched on**, also while the app is open, and is over as soon as it
+  is off. In it the app reads from fewer relays (the numbers of "Limit relays"), an open post asks for new replies only at
+  a pull, and planets and small surprises stand still. No setting of the user's is changed by it. "Data use" says that it
+  is on.
+
+**Chosen here:**
+
+- A list slows down after about half a second in which nothing happened.
+- In Low Power Mode pictures still load by themselves, and Home, Mentions and Messages get new posts as always.
+- All relays are asked whether they are still there at the same moment, every two minutes, so the phone wakes once for all.
+
 ## Data use
 
 - Settings have "Data use", beside "Storage": what went over the network today or this month, in both directions
@@ -1977,11 +2022,18 @@ to show until its own copy came back.
 - The numbers are of all accounts together, since accounts share relays and pictures. They stay on this device. Days
   older than 13 months go by themselves, and "Reset" deletes everything counted, after a question. There is nothing
   else to set.
+- **"Measured by iOS" is what iOS itself says the app used**, for the newest day it told of: Wi-Fi, mobile data, processor
+  time and time on the screen. "Earlier days" has the others. iOS tells once a day, of 24 hours that begin when it likes
+  and of everything the app did, so these numbers stand apart and do not add up with the others. What it did not say has
+  no row, and before its first report there is "Nothing yet". The app keeps them on this device and sends them to nobody.
+- In Low Power Mode a line at the top says so, and what the app does less of.
 
 **Chosen here:**
 
-- What a relay sends and gets is counted by the size of its messages. iOS does not say what a relay's connection really
-  took, and some relays compress on the way, so the real use can be less. The page says that sizes are about right.
+- What a relay sends and gets is counted by the size of its messages. Of a relay that compresses them on the way, the
+  first 100 of a connection are compressed again on the phone, and the rest is counted by how small those got: iOS does
+  not say what a connection really took. The page says that sizes are about right. Days counted before the app did this
+  were counted in full.
   Pictures, link pages and the preview server are counted as the system measured them, videos as the player says.
 - The pictures of a post count with the pictures as they are uploaded, whatever the server. The composer's suggestions
   cost only the pictures of the people and emoji in them, and the account's lists of emoji, once while the app runs.
@@ -2058,8 +2110,8 @@ In this order unless daily use says otherwise. Each starts from a short look at 
 6. **The drawn avatar and header image as one's own:** a button in the profile editor uploads them as they are. The
    header image then has more kinds to choose from, the planet from a low orbit and its star system among them, and a dice
    for another place.
-7. **Ideas to research first:** Negentropy and COUNT to sync faster, and a model on the device that detects spam, only if
-   the rules under "Search and hashtags" are not enough.
+7. **Ideas to research first:** Negentropy for more than the daily look, COUNT to sync faster, and a model on the device
+   that detects spam, only if the rules under "Search and hashtags" are not enough.
 
 ### More from the preview server
 

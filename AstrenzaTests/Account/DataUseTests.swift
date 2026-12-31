@@ -1,4 +1,5 @@
 import Foundation
+import MetricKit
 import RelayCore
 import RelayPool
 import Store
@@ -70,6 +71,37 @@ struct DataUseTests {
     await model.read()
     model.open()
     #expect(model.summary != nil)
+  }
+
+  /// A made-up report of iOS, as it writes them down: a whole day and an hour of it, and no word of mobile data.
+  static let report = """
+    {"stateEntries": [], "timeRange": {"begin": 800000000, "end": 800086400}, "intervalEntries": [
+      {"states": [], "duration": {"value": 1, "unit": "hr"}, "values": [
+        {"cpuTimeMetric": {"value": {"value": 9, "unit": "s"}}}]},
+      {"states": [], "duration": {"value": 24, "unit": "hr"}, "values": [
+        {"cpuTimeMetric": {"value": {"value": 312, "unit": "s"}}},
+        {"totalForegroundTimeMetric": {"value": {"value": 94, "unit": "min"}}},
+        {"totalWiFiDownloadMetric": {"value": {"value": 120, "unit": "MB"}}},
+        {"totalWiFiUploadMetric": {"value": {"value": 500, "unit": "kB"}}}]}]}
+    """
+
+  /// What iOS told is kept and shown, and what it did not say is not shown as nothing. A reset forgets it with the rest.
+  @Test func whatIOSMeasuredIsKept() async throws {
+    let use = try #require(MeasuredUse(JSONDecoder().decode(MetricReport.self, from: Data(Self.report.utf8))))
+    #expect(use.ended.timeIntervalSince(use.began) == 86_400)
+    #expect([use.processor, use.onScreen] == [312, 5_640])
+    #expect([use.wifi, use.mobile] == [120_500_000, nil])
+    let backend = FakeBackend()
+    let model = DataUseModel(backend: backend)
+    model.now = { use.ended }
+    await model.follow(isActive: false)
+    backend.phoneReports.continuation.yield(use)
+    await eventually {
+      await model.read()
+      return model.measured == [use]
+    }
+    await model.reset()
+    #expect(model.measured.isEmpty)
   }
 
   /// What was counted names relays: nothing of it stays when no account does.

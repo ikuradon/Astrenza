@@ -95,6 +95,8 @@ protocol AccountSync: TimelinePosts, MessageCarrier {
   func refreshPeopleLists() async -> [RelayURL]?
   /// The follows of whom the account's own read relays have nothing of the last 30 days; nil when that is not known.
   func unseenFollows() async -> [PublicKey]?
+  /// What is known of relays without asking them, for the advice on the account's own list.
+  func relayRecord() async -> RelayRecord
   /// What signs for the account; nil when it is read-only.
   func setSigner(_ signer: (any EventSigner)?) async
   /// The user's answer to one of `SyncState.authQuestions`, and their wish to try a failed AUTH again.
@@ -110,6 +112,8 @@ protocol AccountSync: TimelinePosts, MessageCarrier {
   /// `picturesWait`: pictures wait for a tap there; not when the account's preview server hands them over. `settles`: the
   /// network changed, and how many relays are read follows a while later.
   func setMobileData(_ on: Bool, picturesWait: Bool, settles: Bool) async
+  /// Low Power Mode came on or went off.
+  func powerModeChanged() async
   /// One step of a clean-up, between two pages (`Sync.cleanUp`); nil: nothing was deleted.
   func cleanUp(_ policy: @escaping @Sendable () async -> RetentionPolicy?) async -> RetentionReport?
   /// Follows the app's lifecycle until the returned task is cancelled (subscribe first, then the snapshot).
@@ -206,6 +210,7 @@ extension AccountSync {
   func newest(_ list: EventCoordinate) async -> NewestRecord { .unknown(silent: []) }
   func refreshPeopleLists() async -> [RelayURL]? { nil }
   func unseenFollows() async -> [PublicKey]? { nil }
+  func relayRecord() async -> RelayRecord { RelayRecord() }
   func setSigner(_ signer: (any EventSigner)?) async {}
   func answerAuth(_ id: AuthQuestionID, _ answer: AuthAnswer) async {}
   func retryAuth() async {}
@@ -215,6 +220,7 @@ extension AccountSync {
     return await markStored()
   }
   func tell(stored events: [Event]) async {}
+  func powerModeChanged() async {}
   func networkChanged(isMobileData on: Bool) async { await setMobileData(on, picturesWait: on, settles: true) }
   func cleanUp(_ policy: @escaping @Sendable () async -> RetentionPolicy?) async -> RetentionReport? { nil }
 
@@ -244,6 +250,8 @@ protocol AccountBackend: AnyObject {
   func storage(of account: PublicKey) throws -> AccountStorage
   /// Where what went over the network is counted and kept, for all accounts together (docs/spec.md, "Data use").
   var dataUse: DataUseLog { get }
+  /// What iOS measured of the app, as it tells it (`PhoneReports`).
+  func measuredUses() -> AsyncStream<MeasuredUse>
   /// What the list of accounts says of one, from what is stored.
   func entry(for account: PublicKey) async -> AccountListEntry
   /// Takes the account off this device: its wallet's connection, what signs in to its preview server and its key, then

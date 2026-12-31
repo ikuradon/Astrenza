@@ -113,6 +113,54 @@ extension SyncMachine {
     output.append(.report(.looked(look.kept, isDone: true)))
   }
 
+  // MARK: - Comparing
+
+  // Nearly all of a day is known, so a relay that offers NIP-77 is asked what is missing here instead of for
+  // everything. Whatever goes wrong with it, the question of every other relay follows: a relay that cannot do it, breaks
+  // off, talks nonsense or takes too long costs that much and hides nothing.
+
+  func compares(_ plan: QueryRangePlan) -> Bool {
+    look.running[plan.query] != nil && !look.plain.contains(plan.relay) && !plan.isRest
+      && statuses[plan.relay]?.limits.compares == true
+  }
+
+  /// The request a query's pager wants, for a look one that leaves out what is known.
+  func pageRequest(_ id: RequestID, of range: QueryRange, _ filter: Filter) -> RequestSpec {
+    var filter = filter
+    if range.compares { filter.limit = nil }
+    return RequestSpec(id: id, mode: .fetch, operation: range.compares ? .compare : .req, filters: [filter])
+  }
+
+  /// A comparison ended: when it went through, its piece of the question is done, but for what it left open. That is
+  /// asked with a REQ once every piece is through.
+  mutating func compared(_ id: Int, piece: Int, _ outcome: RequestOutcome, _ output: inout [SyncCommand]) {
+    guard case .compared(_, let rest)? = outcome.ends.first, var range = queries.ranges[id] else {
+      return askPlainly(id, &output)
+    }
+    range.rest = [range.rest, rest].compactMap(\.self).max()
+    let commands = range.pager.skip(piece)
+    queries.ranges[id] = range
+    guard range.pager.status == .done, let rest = range.rest, rest > range.since else {
+      return carryOut(commands, of: id, &output)
+    }
+    var plan = range.plan
+    (plan.until, plan.isRest) = (min(rest, plan.until), true)
+    ask(plan, insteadOf: range, &output)
+  }
+
+  mutating func askPlainly(_ id: Int, _ output: inout [SyncCommand]) {
+    guard let range = queries.ranges[id] else { return }
+    look.plain.insert(range.relay)
+    ask(range.plan, insteadOf: range, &output)
+  }
+
+  private mutating func ask(_ plan: QueryRangePlan, insteadOf range: QueryRange, _ output: inout [SyncCommand]) {
+    queries.ranges[range.id] = nil
+    output.append(.cancelTimer(.query(range.id)))
+    cancelRequests(of: range, &output)
+    startQueryRange(plan, restarts: range.restarts, &output)
+  }
+
   /// The user's question goes first: where the look asks the same relay it stops, and goes on from there afterwards.
   private mutating func giveWay(on relays: Set<RelayURL>, _ output: inout [SyncCommand]) {
     for id in look.running.filter({ relays.contains($0.value) }).keys.sorted() {

@@ -5,6 +5,7 @@ import UIKit
 extension CollectionTimelineController: UICollectionViewDelegate {
   func scrollViewDidScroll(_ scrollView: UIScrollView) {
     defer { lastScrollOffsetY = scrollView.contentOffset.y }
+    wakeFrames()
     guard !isAdjusting else { return }
     log("scroll")
     // An offset change with no finger and no momentum is no user's scroll (an inset change, a clamp); a scroll-to-top
@@ -29,6 +30,7 @@ extension CollectionTimelineController: UICollectionViewDelegate {
   /// offset changes that follow look like an inset change's. The tap itself is the user's scroll; ended here, no flag
   /// is left for a later offset change to misread when the list is already at its top.
   func scrollViewShouldScrollToTop(_ scrollView: UIScrollView) -> Bool {
+    wakeFrames()
     restoredReferenceEnded(.userScroll)
     endTapToken(.scrollToTop)
     // At its top already the list does not scroll, and `scrollViewDidScrollToTop` does not come.

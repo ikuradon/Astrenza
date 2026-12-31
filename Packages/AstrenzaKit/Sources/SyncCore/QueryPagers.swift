@@ -98,6 +98,10 @@ public struct QueryRange: Hashable, Sendable {
   var unstoredNewest: Int64?
   var restarts = 0
   var timed = false
+  /// Its requests are comparisons and no pages (`RequestOperation.compare`).
+  var compares = false
+  /// From this second down those left something open (`ChunkEnd.compared`).
+  var rest: Int64?
 
   public var relay: RelayURL { plan.relay }
   public var since: Int64 { plan.since }
@@ -110,11 +114,13 @@ public struct QueryRangePlan: Hashable, Sendable {
   public let relay: RelayURL
   public let filter: Filter
   public let since: Int64
-  public let until: Int64
+  public internal(set) var until: Int64
   public let pages: Int
   public let pageLimit: Int
   /// The query's `QuerySpec.recordsCoverage`.
   public let recordsCoverage: Bool
   /// The query's `QuerySpec.asksAgain`.
   public let passesFullSeconds: Bool
+  /// It asks for what a comparison left open.
+  var isRest = false
 }

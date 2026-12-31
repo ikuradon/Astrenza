@@ -8,9 +8,10 @@ final class AccountRecordsUITests: XCTestCase {
   }
 
   @MainActor
-  private func launch(_ fixture: String = "account-writer") -> XCUIApplication {
-    let app = XCUIApplication.inEnglish()
-    app.launchArguments += ["-AstrenzaAccountFixture", fixture]
+  private func launch(
+    _ fixture: String = "account-writer", as app: XCUIApplication = .inEnglish(), _ more: [String] = []
+  ) -> XCUIApplication {
+    app.launchArguments += ["-AstrenzaAccountFixture", fixture] + more
     app.launch()
     XCTAssertTrue(app.descendants(matching: .any)["timeline.list"].waitForExistence(timeout: 10))
     return app
@@ -90,6 +91,71 @@ final class AccountRecordsUITests: XCTestCase {
     openRelays(app)
     XCTAssertTrue(app.staticTexts["wss://relay.example.org"].waitForExistence(timeout: 5))
     XCTAssertFalse(app.staticTexts["wss://relay.example.com"].exists)
+  }
+
+  /// A suggestion's button changes the list and nothing else, one that was put away does not come back, and what is
+  /// suggested follows the list as it is edited.
+  @MainActor
+  func testSuggestionsChangeTheListBeforeItIsSaved() {
+    let app = launch("account-writer-relays")
+    openRelays(app)
+    let advice = app.staticTexts.matching(identifier: "relays.advice")
+    let save = app.buttons["relays.save"]
+    show(advice.element(boundBy: 2), in: app)
+    XCTAssertEqual(advice.count, 3)
+    XCTAssertTrue(
+      advice.element(boundBy: 0).label.hasPrefix("relay.example.net did not answer on the last 12 days it was tried"))
+    XCTAssertTrue(advice.element(boundBy: 1).label.contains("refused your last 5 posts. It said: “restricted: members"))
+    XCTAssertTrue(advice.element(boundBy: 2).label.hasPrefix("You write to 6 relays."))
+    attach(app, "relay-advice")
+    app.buttons["Stop writing there"].tap()
+    XCTAssertTrue(save.wait(for: \.isEnabled, toEqual: true, timeout: 5))
+    XCTAssertEqual(advice.count, 2)
+    app.buttons["relays.advice.take"].firstMatch.tap()
+    XCTAssertTrue(app.staticTexts["wss://relay.example.net"].waitForNonExistence(timeout: 5))
+    XCTAssertEqual(advice.count, 0, "four are left to write to")
+    save.tap()
+    XCTAssertTrue(save.wait(for: \.isEnabled, toEqual: false, timeout: 10))
+
+    // One relay alone is no list either.
+    for _ in 0..<4 { app.buttons.matching(identifier: "relays.remove").element(boundBy: 1).tap() }
+    show(advice.firstMatch, in: app)
+    XCTAssertTrue(advice.firstMatch.label.contains("41 of the people you follow write to busy.example.com."))
+    attach(app, "relay-advice-alone")
+    app.buttons["relays.advice.putAway"].tap()
+    XCTAssertTrue(advice.firstMatch.waitForNonExistence(timeout: 5))
+    app.backToSettings()
+    openRelays(app)
+    XCTAssertTrue(app.staticTexts["wss://relay.example.com"].waitForExistence(timeout: 5))
+    XCTAssertFalse(advice.firstMatch.waitForExistence(timeout: 2))
+  }
+
+  @MainActor
+  func testSuggestionsAtAnAccessibilitySizeAndInJapaneseInTheDark() {
+    addTeardownBlock { @MainActor in XCUIDevice.shared.appearance = .light }
+    let large = launch(
+      "account-writer-relays", as: .inEnglish(),
+      ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXL"])
+    openRelays(large)
+    show(large.buttons["relays.advice.putAway"].firstMatch, in: large)
+    attach(large, "relay-advice-large")
+    large.terminate()
+    XCUIDevice.shared.appearance = .dark
+    let app = launch("account-writer-relays", as: .inJapanese())
+    app.openSettings("ownRelays")
+    show(app.staticTexts.matching(identifier: "relays.advice").element(boundBy: 2), in: app)
+    attach(app, "relay-advice-dark-japanese")
+  }
+
+  /// Scrolls the form up until the element is wholly on the screen.
+  @MainActor
+  private func show(_ element: XCUIElement, in app: XCUIApplication) {
+    let screen = app.windows.firstMatch.frame
+    for _ in 0..<12 {
+      if element.waitForExistence(timeout: 1), element.isHittable, element.frame.maxY < screen.maxY - 40 { return }
+      app.swipeUp(velocity: .slow)
+    }
+    XCTFail("\(element) never showed")
   }
 
   @MainActor

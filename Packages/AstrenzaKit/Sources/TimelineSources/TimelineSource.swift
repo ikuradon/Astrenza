@@ -186,6 +186,9 @@ public protocol TimelineSource: AnyObject {
   /// top (nothing landed above the post being read), its band closes, and the list holds what arrives meanwhile until
   /// that return ended (`TimelineGrowthHold.holdsStructure()`).
   var hasUnappliedChanges: Bool { get }
+  /// The list is touched, scrolls or was laid out anew: the source's frames come at full speed from the next one on
+  /// (`FrameRest`).
+  func wakeFrames()
 }
 
 /// A tap on a load row, as the list saw it: the row's layout frame and the visible area between the insets at the tap,
@@ -326,4 +329,5 @@ extension TimelineSource {
     loadGap(id, end: .newer)
   }
   public func perform(_ action: TimelineRowAction) {}
+  public func wakeFrames() {}
 }

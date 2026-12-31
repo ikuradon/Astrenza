@@ -37,7 +37,8 @@ struct DailyLookScenarioTests {
 
   /// Everybody wrote every two hours for a day.
   static func world(
-    _ kept: DailyLook.Kept = .init(), writes: [[Int]] = writes, metered: Bool = false, mode: ReadMode = .outbox
+    _ kept: DailyLook.Kept = .init(), writes: [[Int]] = writes, metered: Bool = false, mode: ReadMode = .outbox,
+    comparing: FakeComparison? = nil
   ) -> World {
     var held: [Int: [Event]] = [:]
     for person in people.indices {
@@ -46,8 +47,9 @@ struct DailyLookScenarioTests {
       }
     }
     let setups = relays.indices.map {
-      WorldRelaySetup(
-        config: FakeRelayConfig(url: relays[$0]), events: held[$0] ?? [], policy: .lazy, auth: SyncPool.readOnly)
+      var config = FakeRelayConfig(url: relays[$0])
+      config.comparison = comparing
+      return WorldRelaySetup(config: config, events: held[$0] ?? [], policy: .lazy, auth: SyncPool.readOnly)
     }
     var world = World(seed: 3, relays: setups, signer: nil)
     world.stepLimit = 2_000_000

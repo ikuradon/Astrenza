@@ -367,6 +367,7 @@ enum TraceOutput {
     switch end {
     case .eose(let hints): return "eose" + (hints.map { "(\($0.map(hint).joined(separator: ",")))" } ?? "")
     case .counted(let result): return "counted(\(result.count))"
+    case .compared(let held, _): return "compared(\(held.count))"
     case .timedOut: return "timed_out"
     case .closed(let reason): return "closed(\(reason.raw))"
     case .interrupted: return "interrupted"

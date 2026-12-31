@@ -110,7 +110,9 @@ extension HomeTimelineSource {
   }
 
   public func setEndConditions(_ conditions: HomeEndConditions) {
+    guard let old = end?.conditions, old != conditions else { return }
     end?.conditions = conditions
+    rest.wake()
   }
 
   /// The first page was handed over, read around second `place` and down to `floor`.
@@ -240,6 +242,7 @@ extension HomeTimelineSource {
   /// as what is left of them.
   public func olderSliceEnded(_ result: EndSliceResult, for request: EndSliceRequest) {
     guard let state = end, let slice = state.slice, slice.request == request else { return }
+    rest.wake()
     end?.slice = nil
     guard result.outcome != .syncStopped else {
       end?.stopped = true

@@ -125,6 +125,7 @@ final class LiveAccountBackend: AccountBackend {
 
   var pictureCache: ImageCache { .app }
   var dataUse: DataUseLog { .app }
+  func measuredUses() -> AsyncStream<MeasuredUse> { PhoneReports.uses() }
 
   func storage(of account: PublicKey) throws -> AccountStorage {
     let pictures = pictureDirectory(of: account)

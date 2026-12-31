@@ -219,6 +219,8 @@ public struct RelayDiagnostics: Hashable, Sendable {
   public var information = InformationState.notAsked
   /// The document says that it searches (NIP-50).
   public var searches = false
+  /// The document names no payment, no sign-in and no bounds to who writes: it takes anybody for nothing.
+  public var isOpenToAll = false
 
   public init() {}
 

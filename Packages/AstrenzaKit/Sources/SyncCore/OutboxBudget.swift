@@ -19,8 +19,8 @@ public struct OutboxBudget: Hashable, Sendable {
   public init() {}
 
   /// The relays the plan may read now. The smaller numbers count under the user's limit; in own-relays mode, where each
-  /// relay is asked for everybody, so that more relays are more posts; and in Low Data Mode (`savesData`), where the
-  /// user told the phone to save.
+  /// relay is asked for everybody, so that more relays are more posts; and in Low Data Mode and Low Power
+  /// Mode (`savesData`), where the user told the phone to save.
   public func relays(mobileData: Bool, savesData: Bool = false, mode: ReadMode = .outbox) -> Int {
     guard isLimited || savesData || mode == .ownRelays else { return most }
     return min(most, mobileData ? self.mobileData : relays)

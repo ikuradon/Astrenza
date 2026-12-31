@@ -204,14 +204,16 @@ public actor Sync {
     self.settings = settings
     self.adjustConfig = adjustConfig
     (state.mobileData, state.picturesWait) = (settings.mobileData, settings.mobileData)
-    budget.isMobile = settings.mobileData
+    (budget.isMobile, budget.savesPower) = (settings.mobileData, environment.savesPower())
     self.environment = environment
     writer = StoreWriter(store: environment.store)
     var syncConfig = settings.syncConfig
+    syncConfig.savesData = budget.savesPower
     adjustConfig(&syncConfig)
     machine = SyncMachine(config: syncConfig)
     var configuration = RelayPoolConfiguration(seed: seed)
-    configuration.sessionLimits = Self.sessionLimits(settings, isMobile: settings.mobileData)
+    configuration.sessionLimits = Self.sessionLimits(
+      settings, isMobile: settings.mobileData, savesData: budget.savesPower)
     configuration.connections = Self.indexConnections(settings, like: configuration.connection)
     let output = PoolOutputForwarder()
     let readGate = ReadGate(ReadRule(mode: syncConfig.mode, account: account))

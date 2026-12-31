@@ -157,7 +157,7 @@ extension SyncMachine {
   }
 
   /// Starts a query range, or holds it while retention waits or runs.
-  private mutating func startQueryRange(_ plan: QueryRangePlan, restarts: Int = 0, _ output: inout [SyncCommand]) {
+  mutating func startQueryRange(_ plan: QueryRangePlan, restarts: Int = 0, _ output: inout [SyncCommand]) {
     let relay = plan.relay
     guard cannotServe[relay] == nil else {
       noteQueryReason(.stopped(relay, .cannotServe), on: relay, plan.query)
@@ -180,7 +180,7 @@ extension SyncMachine {
       splitKindClasses: !plan.passesFullSeconds, maxPages: plan.pages)
     queries.nextRange += 1
     var range = QueryRange(id: queries.nextRange, query: plan.query, plan: plan, pager: pager)
-    range.restarts = restarts
+    (range.restarts, range.compares) = (restarts, compares(plan))
     queries.ranges[range.id] = range
     if plan.recordsCoverage { output.append(.recordFilterShape(relay, pager.filter.shape)) }
     if status?.authQuestionOpen ?? false {
@@ -200,6 +200,11 @@ extension SyncMachine {
     let commands = range.pager.handle(input)
     pageCaps.disprove(relay: range.relay, returned: range.pager.largestPage)
     queries.ranges[id] = range
+    carryOut(commands, of: id, &output)
+  }
+
+  mutating func carryOut(_ commands: [RangePager.Command], of id: Int, _ output: inout [SyncCommand]) {
+    guard let range = queries.ranges[id] else { return }
     for command in commands {
       guard queries.ranges[id] != nil else { return }
       switch command {
@@ -207,7 +212,7 @@ extension SyncMachine {
         let request = newRequestID(look.running[range.query] == nil ? "query" : DailyLook.requestKind)
         owners[request] = .query(range: id, piece: piece)
         queries.ranges[id]?.outstanding[request] = piece
-        output.append(.submit(range.relay, RequestSpec(id: request, mode: .fetch, filters: [filter])))
+        output.append(.submit(range.relay, pageRequest(request, of: range, filter)))
       case .completed(let interval): endQueryRange(id, .completed(interval), &output)
       case .stalled(let reason): endQueryRange(id, .stalled(reason), &output)
       }
@@ -220,6 +225,7 @@ extension SyncMachine {
   ) {
     guard let range = queries.ranges[rangeID] else { return }
     guard !searchAnswered(range, events, outcome, &output) else { return }
+    guard !range.compares else { return compared(rangeID, piece: piece, outcome, &output) }
     let relay = range.relay
     var outcome = outcome
     switch queryMutant {
@@ -271,7 +277,7 @@ extension SyncMachine {
     queries.queries[id]?.reasons.append(reason)
   }
 
-  private mutating func cancelRequests(of range: QueryRange, _ output: inout [SyncCommand]) {
+  mutating func cancelRequests(of range: QueryRange, _ output: inout [SyncCommand]) {
     for request in range.outstanding.keys.sorted(by: { $0.description < $1.description }) {
       owners[request] = nil
       pageEvents[request] = nil
@@ -317,7 +323,8 @@ extension SyncMachine {
 
   /// A query range's time limit came: it stops with what it fetched.
   mutating func queryTimeLimit(_ id: Int, _ output: inout [SyncCommand]) {
-    guard queries.ranges[id] != nil else { return }
+    guard let range = queries.ranges[id] else { return }
+    guard !range.compares else { return askPlainly(id, &output) }
     endQueryRange(id, .stopped(.timeLimit), &output)
   }
 

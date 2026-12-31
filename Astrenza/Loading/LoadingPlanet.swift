@@ -267,7 +267,7 @@ final class LoadingPlanetView: MovingView {
   private func lightUp() {
     guard window != nil, !isHidden else { return }
     if let part {
-      light.show(part, isStill: UIAccessibility.isReduceMotionEnabled)
+      light.show(part, isStill: Stillness.isOn)
     } else {
       light.goOut()
     }
@@ -294,7 +294,7 @@ final class LoadingPlanetView: MovingView {
     isHidden = false
     let flight = flight
     self.flight = 0
-    guard window != nil, !UIAccessibility.isReduceMotionEnabled else { return }
+    guard window != nil, !Stillness.isOn else { return }
     for layer in [behind, before] {
       Self.once(layer, "opacity", through: [slung == nil ? 1 : 0, scene.light], lasting: slung == nil ? 0.4 : flight)
     }

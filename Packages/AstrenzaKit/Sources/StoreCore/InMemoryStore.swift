@@ -61,6 +61,10 @@ public struct InMemoryStore: SyncStore, ReadStateStore, Sendable {
     return result
   }
 
+  public mutating func noteSeen(_ ids: [EventID], on relay: RelayURL) {
+    for id in ids where byID[id] != nil { seen[id, default: []].insert(relay) }
+  }
+
   /// An event leaves the store with everything stored about it (the outbox takes it back).
   mutating func remove(_ id: EventID) {
     guard let event = byID.removeValue(forKey: id) else { return }

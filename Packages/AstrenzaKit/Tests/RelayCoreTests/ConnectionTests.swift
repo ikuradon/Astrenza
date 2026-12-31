@@ -269,6 +269,21 @@ struct ConnectionTests {
     #expect(retry.contains(.open))
   }
 
+  /// Connections that opened at different times ping at the same moments, at most two minutes after they opened or the
+  /// relay answered the last one.
+  @Test(arguments: [(0, 120), (7, 120), (119, 120), (120, 240), (200, 240)])
+  func allConnectionsPingAtTheSameMoments(opened: Int64, first: Int64) {
+    var harness = ConnectionHarness(policy: .keep)
+    _ = harness.advance(to: .seconds(opened))
+    harness.send(.foreground)
+    harness.send(.opened)
+    #expect(harness.clock.deadline(of: .ping) == .seconds(first))
+    #expect(harness.advance(to: .seconds(first)).contains(.sendPing))
+    _ = harness.advance(to: .seconds(first + 3))
+    harness.send(.pong)
+    #expect(harness.clock.deadline(of: .ping) == .seconds(first + 120))
+  }
+
   @Test func pingTimeoutDropsTheConnection() {
     var harness = ConnectionHarness(policy: .keep)
     harness.send(.foreground)
@@ -281,6 +296,20 @@ struct ConnectionTests {
     #expect(dead.contains(.close(code: 1000)))
     #expect(dead.contains(.down))
     #expect(harness.reconnectDelay != nil)
+  }
+
+  /// A ping can come while a relay sends all the missed posts, and its answer only after them.
+  @Test func aRelayThatIsStillSendingDoesNotHaveToAnswerThePing() {
+    var harness = ConnectionHarness(policy: .keep)
+    harness.send(.foreground)
+    harness.send(.opened)
+    #expect(harness.advance(by: .seconds(120)).contains(.sendPing))
+    _ = harness.advance(by: .seconds(5))
+    harness.send(.heard)
+    #expect(!harness.advance(by: .seconds(10)).contains(.down))
+    #expect(harness.clock.deadline(of: .ping) == .seconds(240))
+    #expect(harness.advance(to: .seconds(240)).contains(.sendPing))
+    #expect(harness.advance(by: .seconds(15)).contains(.down))
   }
 
   @Test func resetBackoffStartsOverAtOnce() {

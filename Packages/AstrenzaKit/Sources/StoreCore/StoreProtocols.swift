@@ -76,6 +76,10 @@ public protocol EventStore {
   func event(id: EventID) throws -> Event?
   /// The relays an event was received from.
   func relays(seen id: EventID) throws -> Set<RelayURL>
+  /// The stored events matching the filter, ended ones too, as a comparison with a relay names them (NIP-77).
+  func known(matching filter: Filter) throws -> [Negentropy.Item]
+  /// Notes of stored events that the relay has them, too, as `insert` does of those it sends again.
+  mutating func noteSeen(_ ids: [EventID], on relay: RelayURL) throws
   /// Those of these events that one of `sent.relays` sent, for its search when it has one. Its filter is not looked at.
   func sent(_ ids: [EventID], as sent: SentFilter) throws -> Set<EventID>
   /// What `events(matching:)` lists, read for a timeline: a filter of authors and kinds with a limit, the newest page
@@ -106,6 +110,12 @@ public protocol EventStore {
 }
 
 extension EventStore {
+  public func known(matching filter: Filter) throws -> [Negentropy.Item] {
+    try events(matching: filter).map { Negentropy.Item(createdAt: $0.createdAt, id: $0.id) }
+  }
+
+  public mutating func noteSeen(_ ids: [EventID], on relay: RelayURL) throws {}
+
   public func timelineEvents(matching filter: Filter) throws -> [Event] {
     try events(matching: filter)
   }

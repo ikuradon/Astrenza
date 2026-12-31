@@ -1,4 +1,5 @@
 import AstrenzaCore
+import NostrCrypto
 import NostrKit
 import RelayCore
 import StoreCore
@@ -108,7 +109,7 @@ import SyncCore
       case .submit(let relay, let spec):
         syncRecords.submitted[spec.id] = relay
         syncRecords.specs[spec.id] = spec
-        submit(spec, to: relay)
+        submit(withKnown(spec), to: relay)
       case .cancel(let relay, let id):
         syncRecords.cancelled.append(id)
         input(.cancel(id), to: relay)
@@ -130,6 +131,14 @@ import SyncCore
         syncRecords.reports.append(report)
         records.log.append("t=\(clock.now.milliseconds) sync \(Self.describe(report))")
       }
+    }
+
+    /// A comparison goes out with what is stored of what it asks for, as in the shell.
+    private func withKnown(_ spec: RequestSpec) -> RequestSpec {
+      guard spec.operation == .compare, let filter = spec.filters.first else { return spec }
+      var spec = spec
+      spec.known = (try? store.known(matching: filter)) ?? []
+      return spec
     }
 
     private mutating func recordSync(_ command: SyncCommand) {
@@ -249,6 +258,8 @@ import SyncCore
     public func events(matching filter: Filter) throws -> [Event] { try base.events(matching: filter) }
     public func event(id: EventID) throws -> Event? { try base.event(id: id) }
     public func relays(seen id: EventID) throws -> Set<RelayURL> { try base.relays(seen: id) }
+    public func known(matching filter: Filter) throws -> [Negentropy.Item] { try base.known(matching: filter) }
+    public mutating func noteSeen(_ ids: [EventID], on relay: RelayURL) throws { try base.noteSeen(ids, on: relay) }
 
     public mutating func recordFilterShape(_ shape: FilterShape, relay: RelayURL, account: PublicKey) throws {
       try base.recordFilterShape(shape, relay: relay, account: account)

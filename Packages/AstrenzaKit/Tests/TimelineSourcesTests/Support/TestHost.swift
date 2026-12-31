@@ -11,6 +11,7 @@ final class ManualFrameDriver: TimelineFrameDriver {
   private var tick: (@MainActor (Double) -> Void)?
   /// The calls the source made, in order.
   private(set) var calls: [String] = []
+  var isResting = false
 
   var isRunning: Bool { tick != nil }
 

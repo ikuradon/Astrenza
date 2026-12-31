@@ -99,6 +99,14 @@ public enum StoreConformance {
     _ = try store.insert([event], from: relayB)
     _ = try store.insert([event], from: nil)
     try check(store.relays(seen: event.id) == [relayA, relayB], "both relays recorded")
+    // A relay that says in a comparison what it has counts as one that sent it, but not for what is not stored.
+    let (other, absent) = (try note(200, "b"), try note(300, "c"))
+    _ = try store.insert([other], from: relayA)
+    try store.noteSeen([other.id, absent.id], on: relayB)
+    try check(store.relays(seen: other.id) == [relayA, relayB], "the second relay is noted")
+    try check(store.relays(seen: absent.id).isEmpty, "nothing is noted of what is not stored")
+    let known = try store.known(matching: Filter(kinds: [1], since: 150))
+    try check(known.map(\.id) == [other.id] && known.first?.createdAt == 200, "known by time and id")
   }
 
   private static func newestFirst(_ store: inout any SyncStore) throws {

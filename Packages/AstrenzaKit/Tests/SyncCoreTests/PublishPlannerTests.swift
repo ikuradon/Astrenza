@@ -67,6 +67,26 @@ struct PublishPlannerTests {
     #expect(PublishPlanner.relays(for: Self.post(to: Self.people), lists: [Self.own(30)]).count == 20)
   }
 
+  /// Up to four read relays of each while no more than two people are told, by a reply or a quote alone: nobody misses a
+  /// heart. What deletes a post reaches as far.
+  @Test func aReplyOrAQuoteForOneOrTwoPeopleGoesToFourOfTheirReadRelays() {
+    let lists = [Self.own()] + (0..<3).map { Self.reads($0, $0 == 1 ? 3 : 6) }
+    let answered = Self.people[0].sign(createdAt: 100, kind: 1, content: "first")
+    func relays(_ kind: Int, _ tags: [NostrKit.Tag], to people: Int) -> [String] {
+      let told: [NostrKit.Tag] = Self.people[..<people].map { ["p", $0.publicKey.hex] }
+      let event = Self.account.sign(createdAt: 200, kind: kind, tags: tags + told, content: "")
+      return PublishPlanner.relays(for: event, lists: lists).dropFirst().map(\.string)
+    }
+    let reply: [NostrKit.Tag] = [["e", answered.id.hex, "", "root"]]
+    let firstFour = (0..<4).map { Self.url("person-0-\($0)") }
+    #expect(relays(1, reply, to: 1) == firstFour)
+    #expect(relays(1, [["q", answered.id.hex]], to: 1) == firstFour)
+    #expect(relays(5, [["e", answered.id.hex], ["k", "1"]], to: 1) == firstFour)
+    #expect(Set(relays(1, reply, to: 2)) == Set(firstFour + (0..<3).map { Self.url("person-1-\($0)") }))
+    #expect(relays(1, reply, to: 3).count == 6, "two of each when it is for more people")
+    #expect(relays(1, [], to: 1).count == 2 && relays(7, reply, to: 1).count == 2 && relays(6, reply, to: 1).count == 2)
+  }
+
   /// A person without a usable list is reached where the tag says, and nothing unusable, onion or index-only is taken
   /// from a list or a hint.
   @Test func hintsReachAPersonWithoutAListAndUnusableRelaysAreLeftOut() {

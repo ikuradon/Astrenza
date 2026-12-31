@@ -88,13 +88,14 @@ extension RelayPool {
       let text = String(validating: bytes, as: UTF8.self)
     else { return }
     connection.send(text)
-    countSent(bytes.count, to: key.relay)
+    countSent(bytes, on: key)
   }
 
   /// A socket's event, back to the session it belongs to, only while that socket is the session's current one.
   func transportEvent(_ event: TransportEvent, key: SessionKey, incarnation: Int, generation: Int) {
-    count(event, from: key.relay)
-    guard let slot = slots[key], slot.incarnation == incarnation, slot.generation == generation else {
+    let isCurrent = slots[key].map { $0.incarnation == incarnation && $0.generation == generation } ?? false
+    count(event, on: key, isCurrent: isCurrent)
+    guard isCurrent else {
       staleFrames += 1
       return
     }

@@ -166,6 +166,7 @@ import SyncCore
     private mutating func finished(_ id: RequestID, _ outcome: RequestOutcome, relay: RelayURL) {
       records.requestTrail[id, default: []].append("finished")
       records.outcomes[id] = outcome
+      if case .compared(let held, _)? = outcome.ends.first { storing { try $0.noteSeen(held, on: relay) } }
       if Self.isSync(id) { deferred.append(.sync(.finished(relay, id, outcome))) }
       if Self.isDiscovery(id) { deferred.append(.discovery(.finished(id))) }
       if NoteLookups.isLookup(id) { deferred.append(.noteFinished(id, answered: outcome.allEOSE)) }
@@ -298,9 +299,14 @@ import SyncCore
 
     // MARK: - Checks
 
-    /// A backoff reset must come from a healthy connection: open at least 30 s and answered EVENT, EOSE or OK.
+    /// A backoff reset must come from a healthy connection: open at least 30 s and answered EVENT, EOSE or OK. One the
+    /// relay closed is open for the session until it hears of it.
     private mutating func checkHealthy(_ relay: RelayURL) {
-      guard let opened = openedAt[relay], transportOpen.contains(relay) else {
+      let isClosing = queue.contains { item in
+        guard item.relay == relay, case .closed = item.message else { return false }
+        return item.generation == generation[relay, default: 0]
+      }
+      guard let opened = openedAt[relay], isClosing || transportOpen.contains(relay) else {
         records.violations.append("healthy without an open connection on \(relay) at \(clock.now)")
         return
       }

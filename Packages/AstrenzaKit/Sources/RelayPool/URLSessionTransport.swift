@@ -23,6 +23,7 @@ final class URLSessionWebSocketConnection: NSObject, URLSessionWebSocketDelegate
     var session: URLSession?
     var task: URLSessionWebSocketTask?
     var finished = false
+    var compression: MessageCompression?
   }
 
   private let request: WebSocketRequest
@@ -120,6 +121,8 @@ final class URLSessionWebSocketConnection: NSObject, URLSessionWebSocketDelegate
 
   // MARK: - WebSocketConnection
 
+  var compression: MessageCompression? { state.withLock { $0.compression } }
+
   func send(_ text: String) {
     state.withLock { state in
       guard !state.finished else { return }
@@ -170,6 +173,9 @@ final class URLSessionWebSocketConnection: NSObject, URLSessionWebSocketDelegate
   func urlSession(
     _ session: URLSession, webSocketTask: URLSessionWebSocketTask, didOpenWithProtocol protocol: String?
   ) {
+    let answer = webSocketTask.response as? HTTPURLResponse
+    let compression = MessageCompression(answer: answer?.value(forHTTPHeaderField: "Sec-WebSocket-Extensions"))
+    state.withLock { $0.compression = compression }
     emit(.opened)
   }
 

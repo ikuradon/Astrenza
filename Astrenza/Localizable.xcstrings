@@ -11134,16 +11134,6 @@
       },
       "comment" : "Data use, under a part's name: how much of it, as in 1.2 MB"
     },
-    "Sizes are about right, not exact: what relays send and get is counted in full, though some of them compress it on the way." : {
-      "localizations" : {
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "サイズはおおよその値です。リレーとの通信は途中で圧縮されることがありますが、圧縮前のサイズで数えています。"
-          }
-        }
-      }
-    },
     "New is what this device did not have yet. A relay that sends a lot and little of it new brings what others bring too." : {
       "localizations" : {
         "ja" : {
@@ -14398,36 +14388,6 @@
         }
       }
     },
-    "On cellular, a hotspot or in Low Data Mode, the app loads less by itself, such as pictures and posts you missed. It reads as many relays as on Wi-Fi, but at most %lld in Low Data Mode." : {
-      "localizations" : {
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "モバイルデータ通信、インターネット共有、省データモードのときは、画像や見逃した投稿などの自動での読み込みを減らします。読み取るリレーの数はWi-Fiと同じですが、省データモードでは最大%lld件です。"
-          }
-        }
-      }
-    },
-    "Loads less by itself on every network, such as pictures and posts you missed. It reads as many relays as without it, but at most %lld in Low Data Mode." : {
-      "localizations" : {
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "どの回線でも、画像や見逃した投稿などの自動での読み込みを減らします。読み取るリレーの数は変わりませんが、省データモードでは最大%lld件です。"
-          }
-        }
-      }
-    },
-    "Loads the same on every network, cellular included. Only in Low Data Mode it reads from at most %lld relays." : {
-      "localizations" : {
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "モバイルデータ通信も含めて、どの回線でも同じように読み込みます。省データモードのときだけ、読み取るリレーは最大%lld件です。"
-          }
-        }
-      }
-    },
     "Filled by itself" : {
       "localizations" : {
         "ja" : {
@@ -14988,6 +14948,330 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "ミュートした人の通知は届きません。ただし、ほかのアプリで非公開でミュートした人の通知は、iPhoneのロック中に届くことがあります。"
+          }
+        }
+      }
+    },
+    "On cellular, a hotspot or in Low Data Mode, the app loads less by itself, such as pictures and posts you missed. It reads as many relays as on Wi-Fi, but at most %lld in Low Data Mode or Low Power Mode." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "モバイルデータ通信、インターネット共有、省データモードのときは、画像や見逃した投稿などの自動での読み込みを減らします。読み取るリレーの数はWi-Fiと同じですが、省データモードか低電力モードでは最大%lld件です。"
+          }
+        }
+      }
+    },
+    "Loads less by itself on every network, such as pictures and posts you missed. It reads as many relays as without it, but at most %lld in Low Data Mode or Low Power Mode." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "どの回線でも、画像や見逃した投稿などの自動での読み込みを減らします。読み取るリレーの数は変わりませんが、省データモードか低電力モードでは最大%lld件です。"
+          }
+        }
+      }
+    },
+    "Loads the same on every network, cellular included. Only in Low Data Mode or Low Power Mode it reads from at most %lld relays." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "モバイルデータ通信も含めて、どの回線でも同じように読み込みます。省データモードか低電力モードのときだけ、読み取るリレーは最大%lld件です。"
+          }
+        }
+      }
+    },
+    "Low Power Mode is on: fewer relays are read, and new replies to an open post are asked for only at a pull." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "低電力モードがオンです。読み取るリレーを減らし、開いている投稿への新しい返信は、下に引っ張ったときだけ問い合わせます。"
+          }
+        }
+      }
+    },
+    "Measured by iOS" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iOSによる測定"
+          }
+        }
+      }
+    },
+    "Earlier days" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "以前の記録"
+          }
+        }
+      }
+    },
+    "Processor time" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "CPU時間"
+          }
+        }
+      }
+    },
+    "On the screen" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "画面に表示していた時間"
+          }
+        }
+      }
+    },
+    "Once a day iOS tells the app what it used in 24 hours, for everything it did. Those are other hours than above, so the two do not add up. It stays on this device." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "24時間の使用量を、iOSが1日に1回アプリへ知らせます。アプリが使ったすべてを含み、測る時間帯も上と違うため、上のサイズとは一致しません。記録はこのiPhone内だけに保存します。"
+          }
+        }
+      }
+    },
+    "Sizes are about right, not exact: what a relay compresses on the way is estimated from how small its first messages get." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "サイズはおおよその値です。圧縮して送るリレーの分は、最初のメッセージがどれだけ小さくなるかから見積もっています。"
+          }
+        }
+      }
+    },
+    "Suggestions" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "提案"
+          }
+        }
+      }
+    },
+    "From what this iPhone noticed by itself: no relay was asked for it. Nothing changes before you save, and “Not now” puts a suggestion away for 90 days." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このiPhoneがふだんの通信で気づいたことをもとにしています。リレーへの問い合わせはしていません。保存するまで何も変わりません。「今はしない」を選んだ提案は、90日間表示しません。"
+          }
+        }
+      }
+    },
+    "%@ did not answer on the last %lld days it was tried, while other relays did." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@からは、接続を試した直近%2$lld日のどの日も応答がありませんでした。ほかのリレーからは応答がありました。"
+          }
+        }
+      }
+    },
+    "%@ refused your last %lld posts." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@が直近の投稿%2$lld件を受け付けませんでした。"
+          }
+        }
+      }
+    },
+    "It said: “%@”" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "リレーからの返答は「%@」です。"
+          }
+        }
+      }
+    },
+    "Your posts go to one relay only. While it is down, nobody finds them. %lld of the people you follow write to %@." : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Your posts go to one relay only. While it is down, nobody finds them. %lld of the people you follow writes to %@."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Your posts go to one relay only. While it is down, nobody finds them. %lld of the people you follow write to %@."
+                }
+              }
+            }
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "投稿の送り先がリレー1件だけです。止まっている間は、誰も投稿を読めません。フォロー中の%1$lld人が%2$@に書き込んでいます。"
+          }
+        }
+      }
+    },
+    "Replies reach you on one relay only. While it is down, you miss them. %lld of the people you follow write to %@." : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Replies reach you on one relay only. While it is down, you miss them. %lld of the people you follow writes to %@."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Replies reach you on one relay only. While it is down, you miss them. %lld of the people you follow write to %@."
+                }
+              }
+            }
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "返信の届くリレーが1件だけです。止まっている間は、返信が届きません。フォロー中の%1$lld人が%2$@に書き込んでいます。"
+          }
+        }
+      }
+    },
+    "You write to one relay only and read from one only. While it is down, nobody finds your posts and no reply reaches you. %lld of the people you follow write to %@." : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "You write to one relay only and read from one only. While it is down, nobody finds your posts and no reply reaches you. %lld of the people you follow writes to %@."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "You write to one relay only and read from one only. While it is down, nobody finds your posts and no reply reaches you. %lld of the people you follow write to %@."
+                }
+              }
+            }
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "書き込み用と読み取り用のリレーが1件ずつしかありません。止まっている間は、誰も投稿を読めず、返信も届きません。フォロー中の%1$lld人が%2$@に書き込んでいます。"
+          }
+        }
+      }
+    },
+    "%lld of the people you follow write to %@ and to none of the relays you read from. You miss their posts." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "フォロー中の%1$lld人は%2$@に書き込んでいて、自分の読み取り用リレーには書き込んでいません。その人たちの投稿は表示されません。"
+          }
+        }
+      }
+    },
+    "You write to %lld relays. Two to four are enough: many apps use only the first few of a list." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "書き込み用リレーが%lld件あります。2〜4件で十分です。リストの最初の数件しか使わないアプリも多くあります。"
+          }
+        }
+      }
+    },
+    "You read from %lld relays. Two to four are enough: many apps use only the first few of a list." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "読み取り用リレーが%lld件あります。2〜4件で十分です。リストの最初の数件しか使わないアプリも多くあります。"
+          }
+        }
+      }
+    },
+    "Stop writing there" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "書き込みをやめる"
+          }
+        }
+      }
+    },
+    "Add for writing" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "書き込み用に追加"
+          }
+        }
+      }
+    },
+    "Add for reading" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "読み取り用に追加"
+          }
+        }
+      }
+    },
+    "Add for both" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "両方に追加"
+          }
+        }
+      }
+    },
+    "Keep %lld for writing" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "書き込み用を%lld件に減らす"
+          }
+        }
+      }
+    },
+    "Keep %lld for reading" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "読み取り用を%lld件に減らす"
           }
         }
       }

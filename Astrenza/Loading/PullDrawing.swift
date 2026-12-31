@@ -90,7 +90,7 @@ struct PullDrawing {
       let named = UserDefaults.standard.string(forKey: "AstrenzaPullDrawing")
       if let drawing = (all + [calm]).first(where: { $0.name == named }) { return drawing }
     #endif
-    if UIAccessibility.isReduceMotionEnabled { return calm }
+    if Stillness.isOn { return calm }
     let drawing = all.filter { $0.name != last }.randomElement() ?? orbit
     last = drawing.name
     return drawing
