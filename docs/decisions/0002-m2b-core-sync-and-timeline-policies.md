@@ -2081,9 +2081,9 @@ each a declared height change of the row ("Content-sized rows").
   paragraph of runs, an author can repeat a shortcode thousands of times, and each different one is a download. The runs are joined as a balanced tree, since joining them one after the
   other nests the text once per run and SwiftUI resolves the nesting recursively (a note of 1,200 emoji overflowed
   the main thread's stack).
-- **Link previews.** The first link of a note gets a card. With a preview server the user set, that reads the page
-  (decision 0010). Else, and where the server could not, the page is
-  read through the public loader: HTTPS and a public host, redirects checked, `text/html` only, its first 1 MiB (YouTube names its preview after some
+- **Link previews.** The first link of a note gets a card, and on its own page each of the first ten ("A post's
+  detail"). With a preview server the user set, that reads the page (decision 0010). Else, and where the server could
+  not, the page is read through the public loader: HTTPS and a public host, redirects checked, `text/html` only, its first 1 MiB (YouTube names its preview after some
   830 KiB), 5 s.
   `PageText` makes UTF-8 of it first. The encoding is told by a byte order mark, by bytes that are UTF-8, by the header,
   by a tag of the head, and else by a guess among Shift_JIS, EUC-JP and ISO-2022-JP. A name counts only when at most a
@@ -2375,7 +2375,9 @@ each a declared height change of the row ("Content-sized rows").
   the row's top. So a change of it whose row shows with its top above the ruler is a late change
   (`HomeLateChange.quote`, R11): the row draws the card it has, with everything else that resolves, until it is off the
   screen or whatever waits was asked for. It is not in "N waiting", which counts posts. The container has no rule for
-  it. A post's page has no late changes: there the row keeps its card (`PostThreadRows.asDrawn`) by the same condition.
+  it. A post's page has no late changes: there a row above or below the opened post keeps its card
+  (`PostThreadRows.asDrawn`) by the same condition, and the opened post has its cards in rows of their own ("A post's
+  detail").
   "Show" and a mute change the card at once. When the momentum that held a growth ends, the row's place decides like
   that too.
 - **Tests.** `HomeQuoteCardTests` (the model, its layout key in every state, every rule reaching the quoted note in a
@@ -2428,8 +2430,8 @@ never disagree (owner decision 2026-12-12).
     characters, so no part splits a character such as `e` and a combining accent or `\r\n`).
   - **Roles.** A web URL is an image, a video or a link, with its `imeta` entry; a media URL seen before is marked as a
     repeat (no second box); the first link that is not media is marked as the link card. The reference that became the
-    quote card is marked. So the display rules of the next step need no second parse, and a display string is derived
-    from the parts alone (`displayText`, the row's text).
+    quote card is marked. An opened post marks more of both (`ContentLimits.cards`). So the display rules of the next
+    step need no second parse, and a display string is derived from the parts alone (`displayText`, the row's text).
   - **Derived attributes (decision 0005, section 5).** `hasMedia` (a media box), `hasLink` (a link card) and `quote`
     (a quote card) are exactly what the row shows. A repost's come from its stored target's content, never from the
     kind 6 content.
@@ -2815,7 +2817,8 @@ scroll view was tried first and could not hold the opened post: parents come abo
 grow late (decision 0001 says what lazy rows do then).
 
 - **One batch in a frame,** the difference between the rows shown and those the conversation gives now. A row that
-  changes its place leaves and comes in again. Every height that can have changed is declared, the opened post's always.
+  changes its place leaves and comes in again. Every height that can have changed is declared, the opened post's first
+  row always.
   Nothing applies while the list decelerates, late rows included, and R11 has no part here: a reply goes in where it
   belongs also when that is on screen, below the opened post.
 - **The opened post is the reference.** The list opens with a restore that holds it at the top edge. After the user
@@ -2823,6 +2826,17 @@ grow late (decision 0001 says what lazy rows do then).
   of the visible area; else R6 picks the row at the ruler. When a batch gives that row another place, it comes with a
   restore of it at its place on the screen: to the list the row is removed, and its neighbour would be kept. The list's
   anchoring code is unchanged.
+- **An opened post with cards is several rows** (`HomePostPart`): its author with the first words, each quote, the words
+  after it, the media, each link card, the date with the buttons. One row with all of its cards was the other way. There
+  a card that grows moves words of its own row, which the list cannot compensate, so that each would have to wait as in a
+  list; and a row near the screen asks for all it draws, twenty cards of a post that is many screens long. As rows both
+  come from what the list does anyway. It cost little, since a card is a post of the materializer with nothing else in it
+  (`HomePost.opened(_:)`), under an id of its own and outside `order`, like the row of a profile's pinned post: lookups,
+  pages, profiles, pictures, mutes and "Show" reach it as they reach any post, and it is measured by the same layout.
+  Without cards the post is one row, and so is one that its content warning covers. The first row has the post's id, by
+  which the reference, a jump and the line to the post above find it; a long press finds the post on every row. No card
+  waits: one that grows at the top edge, cut by it, comes with a restore of the row under it, so it grows away from the
+  words being read, and one above the edge is compensated like any row.
 - **Asking the relays is a state machine,** `ConversationWalk`: it takes what the store holds and how each question
   ended, and says what to ask next. The screen carries that out. Queries end, so new replies are asked for again and
   again while the screen is open: a subscription for one screen would be a second way for posts to arrive, with its own

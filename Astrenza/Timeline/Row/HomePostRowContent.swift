@@ -155,7 +155,7 @@ struct HomeAvatar: View {
 struct HomePostBody: View {
   let post: HomePost
   let row: EventID
-  /// The opened post of a detail (`PostDetailOpenedPost`): its text shows in full.
+  /// The opened post of a detail (`PostDetailOpenedPost`): its text shows in full. It has no cards here.
   var isOpened = false
   @ScaledMetric(relativeTo: .body) private var coverHeight = TimelineLayoutPolicy.contentWarningHeight
   @Environment(\.timelineRowActions) private var actions
@@ -203,7 +203,7 @@ struct HomePostBody: View {
   @ViewBuilder private var content: some View {
     if let warning = post.contentWarning { OpenWarningLine(warning: warning, isWhole: isOpened) }
     if post.quoteStandsInText {
-      HomeTextAroundQuote(post: post, row: row, isOpened: isOpened)
+      HomeTextAroundQuote(post: post, row: row)
     } else if post.hasWords {
       // The opened post's: whole, and larger.
       HomePostText(
@@ -232,7 +232,7 @@ struct HomePostBody: View {
 /// height change of the row. A tap opens the page (`WebLinks`). In mobile data mode a page not read yet waits for a tap
 /// on the card's load button, and a picture not in the cache for a tap on the picture's (R7), through the user's preview
 /// server only those that failed: siblings of the buttons that open the page, none nested.
-private struct HomeLinkCard: View {
+struct HomeLinkCard: View {
   let url: String
   let post: HomePost
   @ScaledMetric(relativeTo: .footnote) private var slotWidth = TimelineLayoutPolicy.noteCardButtonSlotWidth

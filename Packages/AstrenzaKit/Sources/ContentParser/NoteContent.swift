@@ -22,11 +22,13 @@ public struct ContentLimits: Hashable, Sendable {
   public var nameBytes: Int
   /// Relay hints the `p` and `q` tags add to one key, event or address, each once.
   public var relayHints: Int
+  /// Quotes that become cards, and links that do. A row has one of each; an opened post has more.
+  public var cards: Int
 
   public init(
     contentBytes: Int = 16_384, tokens: Int = 500, urlBytes: Int = 2_048, referenceBytes: Int = 2_048,
     hashtagBytes: Int = 256, emojiDrawn: Int = 50, emojiDistinct: Int = 20, unbrokenBytes: Int = 4_096,
-    nameBytes: Int = 256, relayHints: Int = 3
+    nameBytes: Int = 256, relayHints: Int = 3, cards: Int = 1
   ) {
     self.contentBytes = contentBytes
     self.tokens = tokens
@@ -38,6 +40,7 @@ public struct ContentLimits: Hashable, Sendable {
     self.unbrokenBytes = unbrokenBytes
     self.nameBytes = nameBytes
     self.relayHints = relayHints
+    self.cards = cards
   }
 
   public static let standard = ContentLimits()
@@ -52,7 +55,7 @@ public struct ContentContext: Sendable {
   /// NIP-30 custom emoji: shortcode to picture URL.
   public var emoji: [String: String]
   /// NIP-18 `q` tags: a reference to the same event or address gets the relay hint, and the first quoted event becomes
-  /// the quote card, also when the text does not name it (owner decision 2026-12-12). A `q` tag adds no part.
+  /// a quote card, also when the text does not name it (owner decision 2026-12-12). A `q` tag adds no part.
   public var quotes: [QuoteReference]
   /// `p` tags, with their relay hint: a reference to the same key gets the hint. A `p` tag adds no part.
   public var mentions: [ProfilePointer]
@@ -146,7 +149,7 @@ public struct WebLink: Hashable, Sendable {
   public let attachment: MediaAttachment?
   /// A media URL seen earlier in the content: it gets no second box.
   public let isRepeat: Bool
-  /// The first link that is not media: it becomes the link card.
+  /// It becomes a link card: the first `ContentLimits.cards` links that are not media, each URL once.
   public let isCard: Bool
 
   public var isMedia: Bool { kind != .link }
@@ -157,7 +160,7 @@ public struct NostrReference: Hashable, Sendable {
   public let entity: NIP19Entity
   /// The entity's relay hints, then those the event's `p` or `q` tag for it adds.
   public let relays: [String]
-  /// The note, nevent or article address that became the quote card.
+  /// A note, nevent or article address that became a quote card: the first in the text that names its post.
   public let isQuoteCard: Bool
 }
 
@@ -194,8 +197,12 @@ public struct NoteContent: Hashable, Sendable {
   public let parts: [ContentPart]
   /// Media boxes for `imeta` entries whose URL the parsed text does not hold, after the text's, in tag order.
   public let attachedMedia: [WebLink]
-  /// The quote card's post: the first the `q` tags quote, else the first `note`, `nevent` or article's `naddr`.
-  public let quote: PostName?
+  /// The quote cards' posts, each once: in the order the text names them, then those only a `q` tag names. When there are
+  /// more than `ContentLimits.cards`, the first the `q` tags quote goes first, then the text's `note`, `nevent` and
+  /// articles' `naddr`, then the other tags'.
+  public let quotes: [PostName]
+  /// The text names more quotes or links than became cards: they are links in it.
+  public let hasMoreCards: Bool
   /// Every part was looked for; false when a cap left the rest as one text part.
   public let isComplete: Bool
   public let limits: ContentLimits
@@ -204,16 +211,27 @@ public struct NoteContent: Hashable, Sendable {
     var scanner = ContentScanner(text: text, context: context, limits: limits)
     scanner.scan()
     var parts = scanner.parts
-    let quote = context.quotes.lazy.compactMap(\.post).first ?? parts.lazy.compactMap { Self.quotable($0.kind) }.first
-    if let quote, let index = parts.firstIndex(where: { Self.quotable($0.kind) == quote }),
-      case .reference(let reference) = parts[index].kind
-    {
+    let tagged = context.quotes.compactMap(\.post)
+    let named = Set(parts.compactMap { Self.quotable($0.kind) })
+    var chosen = Set<PostName>()
+    for post in tagged.prefix(1) + parts.lazy.compactMap({ Self.quotable($0.kind) }) + tagged {
+      guard chosen.count < limits.cards else { break }
+      chosen.insert(post)
+    }
+    var quotes: [PostName] = []
+    for index in parts.indices {
+      guard case .reference(let reference) = parts[index].kind, let post = reference.entity.post,
+        chosen.contains(post), !quotes.contains(post)
+      else { continue }
       parts[index].kind = .reference(
         NostrReference(entity: reference.entity, relays: reference.relays, isQuoteCard: true))
+      quotes.append(post)
     }
+    for post in tagged where chosen.contains(post) && !quotes.contains(post) { quotes.append(post) }
     self.text = text
     self.parts = parts
-    self.quote = quote
+    self.quotes = quotes
+    hasMoreCards = scanner.hasMoreLinks || !named.isSubset(of: chosen)
     self.limits = limits
     isComplete = scanner.isComplete
     attachedMedia =
@@ -236,18 +254,22 @@ public struct NoteContent: Hashable, Sendable {
     } + attachedMedia
   }
 
-  /// The link card's URL.
-  public var link: String? {
-    parts.lazy.compactMap { part -> String? in
+  /// The link cards' URLs, in content order.
+  public var links: [String] {
+    parts.compactMap { part in
       guard case .url(let link) = part.kind, link.isCard else { return nil }
       return link.url
-    }.first
+    }
   }
+
+  /// Of a row, which has one card of each.
+  public var quote: PostName? { quotes.first }
+  public var link: String? { links.first }
 
   /// The derived attributes a timeline predicate reads (decision 0005): what the row shows, so a filter and the row
   /// never disagree. A repost's come from its stored target's content, not the kind 6 content.
   public var hasMedia: Bool { !media.isEmpty }
-  public var hasLink: Bool { link != nil }
+  public var hasLink: Bool { !links.isEmpty }
 
   /// The text of a part.
   public subscript(part: ContentPart) -> Substring { text[part.range] }

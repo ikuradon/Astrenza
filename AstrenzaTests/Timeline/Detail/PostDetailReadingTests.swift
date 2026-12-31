@@ -3,6 +3,7 @@ import HomeTimeline
 import NostrKit
 import SwiftUI
 import Testing
+import TimelineRows
 
 @testable import Astrenza
 @testable import TimelineSources
@@ -53,21 +54,28 @@ struct PostDetailReadingTests {
 
     /// Scrolls until the post begins at the top edge. Rows are measured as they come near, so the last ones move while
     /// the list goes there.
-    func goTo(_ id: EventID) async throws {
-      await eventually { self.place(id) != nil }
+    func goTo(_ id: EventID) async throws { try await goTo(HomeTimelineSource.rowID(id)) }
+
+    /// Until the row begins `offset` points below it.
+    func goTo(_ row: TimelineRowID, offset: CGFloat = 0) async throws {
+      await eventually { self.frame(row) != nil }
       let list = try #require(Self.collection(in: window))
-      for _ in 0..<20 { list.contentOffset.y += try #require(place(id)) }
-      #expect(abs(try #require(place(id))) < 0.5)
+      for _ in 0..<20 { list.contentOffset.y += try #require(frame(row)?.minY) - offset }
+      #expect(abs(try #require(frame(row)?.minY) - offset) < 0.5)
     }
 
     func index(_ id: EventID) -> Int? { model.rows.rowIDs.firstIndex(of: HomeTimelineSource.rowID(id)) }
 
     /// How far below the top edge the post begins.
-    func place(_ id: EventID) -> CGFloat? {
-      guard let list = Self.collection(in: window), let index = index(id),
-        let frame = list.layoutAttributesForItem(at: IndexPath(item: index, section: 0))?.frame
-      else { return nil }
-      return frame.minY - list.contentOffset.y - list.contentInset.top
+    func place(_ id: EventID) -> CGFloat? { frame(HomeTimelineSource.rowID(id))?.minY }
+
+    /// Where the row is, from the top edge.
+    func frame(_ row: TimelineRowID) -> CGRect? {
+      guard let list = Self.collection(in: window), let index = model.rows.rowIDs.firstIndex(of: row) else {
+        return nil
+      }
+      return list.layoutAttributesForItem(at: IndexPath(item: index, section: 0))?.frame
+        .offsetBy(dx: 0, dy: -list.contentOffset.y - list.contentInset.top)
     }
 
     private static func collection(in view: UIView) -> UICollectionView? {
@@ -89,6 +97,24 @@ struct PostDetailReadingTests {
     try await shown.take([gone])
     await eventually { shown.index(read.id).map { $0 < before - 10 } == true }
     #expect(abs(try #require(shown.place(read.id))) < 0.5, "the reply being read moved")
+  }
+
+  /// The words after a quote in the opened post are read when the quoted post arrives: its card, above the screen or cut by
+  /// its top edge, grows, and they stay.
+  @Test(arguments: [0, 24]) func theWordsUnderAnOpenedPostsCardStayWhenItGrows(offset: CGFloat) async throws {
+    let quoted = bob.sign(createdAt: 50, kind: 1, content: Array(repeating: "quoted", count: 6).joined(separator: "\n"))
+    func lines(_ word: String) -> String { Array(repeating: word, count: 40).joined(separator: "\n") }
+    let opened = alice.sign(
+      createdAt: 100, kind: 1,
+      content: "\(lines("before"))\n\(try NostrURI.uri(for: .note(quoted.id)))\n\(lines("after"))")
+    let shown = try await Shown(opened, [])
+    defer { shown.close() }
+    let (card, words) = (shown.model.rows.rowIDs[1], shown.model.rows.rowIDs[2])
+    try await shown.goTo(words, offset: offset)
+    let before = try #require(shown.frame(card)?.height)
+    try await shown.take([quoted])
+    await eventually { shown.frame(card).map { $0.height > before + 40 } == true }
+    #expect(abs(try #require(shown.frame(words)?.minY) - offset) < 0.5, "the words being read moved")
   }
 
   /// The reader went up to the third post above, the last that is known of, with the opened one far below. It arrives

@@ -3,43 +3,90 @@ import NostrKit
 import SwiftUI
 import TimelineSources
 
-/// The opened post: its author over the full width, its whole text larger than a row's, its media, link card and quote,
-/// the exact date and time, and the action buttons at the places they have under every other post. A content warning
-/// covers it until it is tapped.
+/// The opened post: its author over the full width, its whole text larger than a row's, its media, the exact date and
+/// time, and the action buttons at the places they have under every other post. A content warning covers it until it is
+/// tapped. With cards it is several rows (`HomePostPart`), which look like one.
 struct PostDetailOpenedPost: View {
   let post: HomePost
+  let part: HomePostPart
   /// It has parents above: a line joins its avatar to theirs.
   let isReply: Bool
   @ScaledMetric(relativeTo: .body) private var avatar = TimelineLayoutPolicy.avatarSize
   @Environment(\.rowLook) private var look
 
+  /// Between the author, what the post says, and its date.
+  private static let spacing: CGFloat = 12
+
   var body: some View {
-    VStack(alignment: .leading, spacing: 12) {
-      PostDetailAuthor(post: post)
-      ReplyingToLine(answered: post.answered).environment(\.replyingTo, .goesUp)
-      HomePostBody(post: post, row: post.id, isOpened: true)
-        .frame(maxWidth: .infinity, alignment: .leading)
-      if post.article != nil, !post.isCovered { ReadArticleButton(post: post) }
-      date
-        .font(.subheadline)
-        .foregroundStyle(.secondary)
-        .accessibilityIdentifier("post.date")
-      VStack(spacing: 4) {
-        Divider()
-        // A row's text, and with it the buttons, begin beside the picture.
-        HomeActionBar(post: post, isOpened: true).padding(.leading, avatar + 10)
+    switch part {
+    case .whole:
+      VStack(alignment: .leading, spacing: Self.spacing) {
+        author
+        HomePostBody(post: post, row: post.id, isOpened: true).frame(maxWidth: .infinity, alignment: .leading)
+        if post.article != nil, !post.isCovered { ReadArticleButton(post: post) }
+        foot
       }
+      .padding(.bottom, TimelineLayoutPolicy.postBottomPadding)
+      .modifier(begins)
+    case .head(let runs):
+      VStack(alignment: .leading, spacing: Self.spacing) {
+        author
+        if post.contentWarning != nil || !runs.isEmpty {
+          VStack(alignment: .leading, spacing: look.bodySpacing) {
+            if let warning = post.contentWarning { OpenWarningLine(warning: warning, isWhole: true) }
+            if !runs.isEmpty { text(runs) }
+          }
+        } else {
+          // The next row brings the rest.
+          Color.clear.frame(height: 0).padding(.bottom, -look.bodySpacing)
+        }
+      }
+      .frame(maxWidth: .infinity, alignment: .leading)
+      .modifier(begins)
+    case .text(let runs):
+      text(runs).modifier(PostDetailPart(room: look.bodySpacing))
+    case .media:
+      if case .media(let media) = post.body {
+        HomeMediaView(post: post, media: media).modifier(PostDetailPart(room: look.bodySpacing))
+      }
+    case .more:
+      Text("The other quotes and links can be opened from the text.")
+        .font(.footnote)
+        .foregroundStyle(.secondary)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .modifier(PostDetailPart(room: look.bodySpacing))
+        .accessibilityIdentifier("post.more.cards")
+    case .foot:
+      VStack(alignment: .leading, spacing: Self.spacing) { foot }
+        .padding(.bottom, TimelineLayoutPolicy.postBottomPadding)
+        .modifier(PostDetailPart(room: Self.spacing))
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("post.opened.foot")
+    // Its row draws the post that has it (`PostDetailCard`).
+    case .card: EmptyView()
     }
-    .padding(.horizontal, 16)
-    // It is looked at by itself: its pictures are as large as they get.
-    .environment(\.rowLook, RowLook(density: look.density))
-    .padding(.top, look.margin)
-    .padding(.bottom, TimelineLayoutPolicy.postBottomPadding)
-    .background(alignment: .topLeading) {
-      if isReply { PostThreadLine(above: true, below: false).padding(.leading, 16) }
+  }
+
+  @ViewBuilder private var author: some View {
+    PostDetailAuthor(post: post)
+    ReplyingToLine(answered: post.answered).environment(\.replyingTo, .goesUp)
+  }
+
+  private func text(_ runs: [HomeTextRun]) -> some View {
+    HomePostText(post: post, stretch: runs, length: .full, style: .title3, font: .title3)
+      .accessibilityIdentifier("row.text")
+  }
+
+  @ViewBuilder private var foot: some View {
+    date
+      .font(.subheadline)
+      .foregroundStyle(.secondary)
+      .accessibilityIdentifier("post.date")
+    VStack(spacing: 4) {
+      Divider()
+      // A row's text, and with it the buttons, begin beside the picture.
+      HomeActionBar(post: post, isOpened: true).padding(.leading, avatar + 10)
     }
-    .accessibilityElement(children: .contain)
-    .accessibilityIdentifier("post.opened")
   }
 
   private var date: Text {
@@ -48,6 +95,55 @@ struct PostDetailOpenedPost: View {
     return Text(
       "\(date)  \(Image(systemName: ProtectedMark.symbol)) Protected",
       comment: "Under an opened post: its date, a small shield, and that its author does not want others to pass it on")
+  }
+
+  private var begins: PostDetailBeginning { PostDetailBeginning(isReply: isReply) }
+}
+
+/// The top of the opened post, with the line to the post it answers.
+private struct PostDetailBeginning: ViewModifier {
+  let isReply: Bool
+  @Environment(\.rowLook) private var look
+
+  func body(content: Content) -> some View {
+    content
+      .modifier(PostDetailPart(room: look.margin))
+      .background(alignment: .topLeading) {
+        if isReply { PostThreadLine(above: true, below: false).padding(.leading, 16) }
+      }
+      .accessibilityElement(children: .contain)
+      .accessibilityIdentifier("post.opened")
+  }
+}
+
+/// A row of the opened post, with `room` above it.
+struct PostDetailPart: ViewModifier {
+  let room: CGFloat
+  @Environment(\.rowLook) private var look
+
+  func body(content: Content) -> some View {
+    content
+      .padding(.horizontal, 16)
+      // It is looked at by itself: its pictures are as large as they get.
+      .environment(\.rowLook, RowLook(density: look.density))
+      .padding(.top, room)
+  }
+}
+
+/// One of the opened post's cards: `card` has a quote or a link, and nothing else (`HomePost.opened(_:)`).
+struct PostDetailCard: View {
+  let card: HomePost
+  @Environment(\.rowLook) private var look
+
+  var body: some View {
+    Group {
+      if let link = card.link {
+        HomeLinkCard(url: link, post: card)
+      } else {
+        HomeQuoteCard(post: card, row: card.id)
+      }
+    }
+    .modifier(PostDetailPart(room: look.bodySpacing))
   }
 }
 

@@ -185,16 +185,18 @@ struct PostThreadRowsTests {
     #expect(detail.rows.row(PostThreadRows.earlierID)?.threadRow == .earlier(count: 2))
   }
 
-  /// The words under a quote are read, with the top of the post above the screen, when the quoted post arrives: its card
-  /// grows once the post left the screen, or at the next pull. With that top on the screen it grows at once.
+  /// The words under a quote in an answer are read, with the top of the answer above the screen, when the quoted post
+  /// arrives: its card grows once the answer left the screen, or at the next pull. With that top on the screen it grows at
+  /// once.
   @Test(arguments: [true, false]) func aQuoteWaitsWhileTheWordsUnderItAreRead(byPull: Bool) async throws {
     let quoted = note(50, "quoted", by: Self.bob)
-    let opened = note(100, "before \(try NostrURI.uri(for: .note(quoted.id))) after")
-    let detail = try await Detail(opened)
+    let opened = note(90)
+    let answer = note(100, "before \(try NostrURI.uri(for: .note(quoted.id))) after", to: opened)
+    let detail = try await Detail(opened, [answer])
     func isSmall() -> Bool {
-      detail.rows.row(row(opened))?.threadRow?.post.map(HomeTimelineSource.layout)?.quote == .small
+      detail.rows.row(row(answer))?.threadRow?.post.map(HomeTimelineSource.layout)?.quote == .small
     }
-    detail.hold.rowsOnScreen = [row(opened)]
+    detail.hold.rowsOnScreen = [row(answer)]
     detail.moved(offset: -300, screens: -0.5)
     try await detail.take([quoted])
     #expect(isSmall())
@@ -208,12 +210,12 @@ struct PostThreadRowsTests {
       detail.hold.rowsOnScreen = []
     }
     detail.rows.tick(now: 3)
-    #expect(!isSmall() && detail.batches.last?.heightChanges.keys.contains(row(opened)) == true)
+    #expect(!isSmall() && detail.batches.last?.heightChanges.keys.contains(row(answer)) == true)
 
-    let again = try await Detail(opened)
-    again.hold.rowsOnScreen = [row(opened)]
+    let again = try await Detail(opened, [answer])
+    again.hold.rowsOnScreen = [row(answer)]
     try await again.take([quoted])
-    #expect(again.rows.row(row(opened))?.threadRow?.post?.quotedPost != nil)
+    #expect(again.rows.row(row(answer))?.threadRow?.post?.quotedPost != nil)
   }
 
   /// The frames rest under an opened post while nothing comes, and a reply that arrives wakes them before the next one.

@@ -18,7 +18,9 @@ struct ContentScanner {
   private var attachments: [[UInt8]: MediaAttachment] = [:]
   private let hints: ReferenceHints
   private var seenMedia = Set<[UInt8]>()
-  private var hasCard = false
+  private var cards = Set<[UInt8]>()
+  /// There are more links than became cards (`ContentLimits.cards`).
+  private(set) var hasMoreLinks = false
   private var listed: ListedURLs
   private var tokens = 0
   /// Characters looked at, counted where a loop moves past one: tests show the scan stays linear in the text.
@@ -170,8 +172,10 @@ struct ContentScanner {
     let pathExtension = Self.pathExtension(url)
     let isMedia = attachment != nil || Self.isMediaExtension(pathExtension)
     guard isMedia else {
-      defer { hasCard = true }
-      return WebLink(url: url, kind: .link, attachment: nil, isRepeat: false, isCard: !hasCard)
+      let isFirst = !cards.contains(key)
+      let isCard = isFirst && cards.count < limits.cards
+      if isCard { cards.insert(key) } else if isFirst { hasMoreLinks = true }
+      return WebLink(url: url, kind: .link, attachment: nil, isRepeat: false, isCard: isCard)
     }
     return WebLink(
       url: url, kind: Self.isVideo(url, attachment) ? .video : .image, attachment: attachment,

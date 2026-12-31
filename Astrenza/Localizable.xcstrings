@@ -17771,6 +17771,16 @@
           }
         }
       }
+    },
+    "The other quotes and links can be opened from the text." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ほかの引用とリンクは、本文から開けます。"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

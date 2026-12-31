@@ -52,7 +52,9 @@ final class QuotePlaceUITests: XCTestCase {
   private func expectCardBetweenWords(_ app: XCUIApplication) {
     let any = app.descendants(matching: .any)
     let card = any["row.quote"].firstMatch.frame
-    let first = any["row.text"].firstMatch.frame
+    let first = any.matching(identifier: "row.text").matching(
+      NSPredicate(format: "label BEGINSWITH 'Somebody wrote'")
+    ).firstMatch.frame
     let second = any.matching(NSPredicate(format: "label BEGINSWITH 'and I ran'")).firstMatch.frame
     XCTAssertTrue(first.maxY <= card.minY && card.maxY <= second.minY, "\(first), \(card), \(second)")
   }

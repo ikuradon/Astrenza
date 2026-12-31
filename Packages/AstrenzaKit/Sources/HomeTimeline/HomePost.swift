@@ -231,6 +231,8 @@ public struct HomePost: Hashable, Sendable, Identifiable {
   /// A row of Mentions with everybody who reacted to a post, or reposted it, in a row: the post is the newest of them,
   /// under the row's id. `nil` for any other post.
   public internal(set) var crowd: HomeActivityCrowd?
+  /// The rows of an opened post with cards (`opened(_:)`); empty for any other post, which is one row.
+  var parts: [HomePostPart] = []
 
   public var order: HomeOrder { crowd?.place ?? HomeOrder(createdAt: createdAt, id: id) }
 
@@ -260,18 +262,7 @@ public struct HomePost: Hashable, Sendable, Identifiable {
   public init?(event: Event) {
     switch event.kind {
     case _ where event.isDrawnAsPost:
-      let parsed = HomeText(event: event)
-      self.init(
-        id: event.id, author: event.pubkey, createdAt: event.createdAt, text: parsed.text,
-        contentWarning: event.contentWarning.map { $0.reason ?? "" },
-        body: parsed.media.isEmpty ? .text : .media(parsed.media), link: parsed.link, quote: parsed.quote,
-        emoji: event.customEmojiByShortcode.mapValues(\.imageURL),
-        card: parsed.quote.map { HomeCardNote(name: $0, hints: parsed.quoteHints) }, runs: parsed.runs,
-        blocks: parsed.blocks)
-      kind = event.kind
-      isProtected = event.isProtected
-      article = event.articleAddress.map { HomeArticle(address: $0, title: ArticleFacts(event: event)?.title) }
-      answered = HomeAnswered(by: event)
+      self.init(event, saying: HomeText(event: event), hasCards: true)
     case 6, 16:
       let repost = Repost(event: event)
       let card = repost?.post.map { name in
@@ -288,6 +279,21 @@ public struct HomePost: Hashable, Sendable, Identifiable {
     default:
       return nil
     }
+  }
+
+  /// A post of `PostKinds.drawn`. Without cards its text is one, whatever it quotes.
+  init(_ event: Event, saying parsed: HomeText, hasCards: Bool) {
+    let quote = hasCards ? parsed.quotes.first : nil
+    self.init(
+      id: event.id, author: event.pubkey, createdAt: event.createdAt, text: parsed.text,
+      contentWarning: event.contentWarning.map { $0.reason ?? "" },
+      body: parsed.media.isEmpty ? .text : .media(parsed.media), link: hasCards ? parsed.links.first : nil,
+      quote: quote?.name, emoji: event.customEmojiByShortcode.mapValues(\.imageURL), card: quote, runs: parsed.runs,
+      blocks: hasCards ? parsed.blocks : nil)
+    kind = event.kind
+    isProtected = event.isProtected
+    article = event.articleAddress.map { HomeArticle(address: $0, title: ArticleFacts(event: event)?.title) }
+    answered = HomeAnswered(by: event)
   }
 
   /// What opens its page: an article's address, which its next version has too.

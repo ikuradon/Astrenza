@@ -43,6 +43,18 @@ struct QuotePlaceTests {
     #expect(words == named(content.displayText).filter { !$0.isWhitespace })
   }
 
+  /// An opened post has a card for each of its quotes: the punctuation between two cards is nothing to read, and what is
+  /// named again stays a link.
+  @Test(arguments: [
+    ("one Q two O three", ["one", "[Q]", "two", "[O]", "three"]),
+    ("one Q, O two", ["one", "[Q]", "[O]", "two"]),
+    ("Look at Q, O.", ["Look at ."]),
+    ("Q one Q two O", ["[Q]", "one Q two"]),
+  ])
+  func eachOfSeveralCardsStandsInItsPlace(_ text: String, _ expected: [String]) {
+    #expect(blocks(text, limits: ContentLimits(cards: 2)) == expected)
+  }
+
   /// A `q` tag says which post it is, and has no place of its own.
   @Test func aTagAloneGivesTheCardNoPlace() {
     let tag = ContentContext(quotes: [.event(id: quoted.id, relay: nil, author: nil)])
@@ -50,11 +62,13 @@ struct QuotePlaceTests {
     #expect(blocks("one O two Q three", context: tag) == ["one O two", "[Q]", "three"])
   }
 
-  private func blocks(_ text: String, context: ContentContext = ContentContext()) -> [String] {
-    NoteContent(filled(text), context: context).displayBlocks.map { block in
+  private func blocks(
+    _ text: String, context: ContentContext = ContentContext(), limits: ContentLimits = .standard
+  ) -> [String] {
+    NoteContent(filled(text), context: context, limits: limits).displayBlocks.map { block in
       switch block {
       case .text(let parts): named(parts.map(\.text).joined())
-      case .quote(let post): post == .id(quoted.id) ? "[Q]" : "[another]"
+      case .quote(let post): post == .id(quoted.id) ? "[Q]" : "[O]"
       }
     }
   }

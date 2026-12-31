@@ -366,7 +366,8 @@ aside. **With "Reduce Motion" or in Low Power Mode there are none.** This is wha
 - A quote is a card with its author, up to six lines of text and its media. A tap opens the quoted post's detail.
 - **A quote stands where the text names it**, in every list and on an opened post: between the words before it and the
   words after it. One without words after it stands last, below the pictures and the link card. A post has one quote
-  card; a further post it names stays a short link among the words.
+  card and one link card; a further post or page it names stays a short link among the words. Its page has a card for
+  each ("Post detail").
 - **Picture posts (kind 20) and comments (kind 1111)** are read where a post names one: quoted, reposted or answered. A
   picture post shows its title, its text and its pictures, a comment its text, in the card, in the line that says whom a
   post answers, and as a post of its conversation. Each has a page like any post. Content warnings, mutes and an end hold
@@ -399,12 +400,12 @@ empty place of a quote card the quoted post's.
 Punctuation alone after a quote is no words: it ends the words before the card, which then stands last. An emoji, a
 hashtag and a link are words. A quote that only a tag names has no place in the text and stands last too. "Read more"
 stands under the words that end there. When the ten lines are used up before the quote, that is above the card, and the
-words after it show on the post's page only. VoiceOver reads the words as one text, in their order.
+words after it show on the post's page only. VoiceOver reads the words of a post in a list as one text, in their order.
 A quoted post that arrives late makes its card grow at once while the top of the quoting post is on the screen: the
 words under the card then go down once, as the posts below do. While that top is above the screen the words under the
 card may be what is being read. So the card stays as it is and goes on saying that it loads, until the quoting post has
 left the screen, the list is pulled or the user goes to the newest post. It does not count among those waiting. "Show"
-on a card, and a mute, wait for nothing. The page of a post does the same.
+on a card, and a mute, wait for nothing. The posts above and below an opened one do the same.
 
 The title of a picture post is the first line of its text, and shows once when the text repeats it. Its words count for
 muted words, and a timeline of posts with pictures shows a repost of one. An answer to a picture post or a comment cannot
@@ -505,6 +506,9 @@ reaction under an opened post.
 ### Post detail
 
 - The opened post stands out: full text, nothing folded, its media, the exact date and time, and the action buttons.
+- **It has a card for everything its text names**, each once: every quote in its place, and under the pictures every web
+  link that is no picture or video, in the order of the text. Ten quotes and ten links at most: the others stay links,
+  and a line under the cards says so. The posts above and below it have one of each, as in a list.
 - Above it, the posts it replies to, from the start of the conversation. With four or more, the ones furthest away
   collapse into "N earlier posts", which a tap opens.
 - Under it what people did with it, as chips: **each emoji with the number of people who reacted with it**, custom ones
@@ -534,6 +538,13 @@ up. "Replying to" on the opened post goes up to its parent. The post stays at th
 list, then where they left it, as long as it begins in the upper half of the screen. Further down, or out of sight, the
 row at the top edge stays, as in Home, also when the post it answers arrives and gives it another place. While the list
 runs on after a flick, nothing is added.
+
+On the opened post, too, a quote that no words follow stands last, after the links. A comma or a full stop alone between
+two quotes is left out. Of more than ten quotes the first that a tag names has a card, then those the text names, in its
+order. Only the cards near the screen are asked for, and on mobile data each waits for a tap of its own. A card that
+grows late moves what is under it down once while its top is on the screen; one above the screen, or cut by its top edge,
+grows upwards, and the words under it stay. "Show" opens one card, downwards. A long press does on each part what it does
+on a post in a list.
 
 What a reply answers is what its tags say: the marked ones, else the last one. A quote of a post is not a reply to it,
 also when an older client tagged it like one. Replies are indented up to four levels, deeper ones no further: there a
@@ -627,10 +638,11 @@ Markdown, of which the app draws none. An article without a title shows its summ
 "Article" alone. A title has up to three lines in a list and all of them on the page. The date is that of the version
 shown. Muted words count in the title and the summary.
 
-A post has one card, for the first post or article it names. What comes back for an address is checked against it: its
-kind, its author and its name (the `d` tag), and its signature as for any other event. A version older than the one
-stored is not shown, also when somebody quotes or reposts just that one. The relays are asked once when the page opens
-and at every pull, whether the author took the article back too. A card in a list asks only while no version is stored.
+In a list a post has one card for the posts and articles it names, the first one's. What comes back for an address is
+checked against it: its kind, its author and its name (the `d` tag), and its signature as for any other event. A version
+older than the one stored is not shown, also when somebody quotes or reposts just that one. The relays are asked once
+when the page opens and at every pull, whether the author took the article back too. A card asks only while no version
+is stored.
 
 Reactions, reposts, quotes and answers are those of the version the page was opened with: other apps name a version by
 its id, and one page does not add up several. An article cannot be answered yet, as a comment cannot.

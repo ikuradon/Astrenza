@@ -3,37 +3,20 @@ import NostrKit
 import SwiftUI
 
 /// The text of a post whose quote has words after it, with the quote card where the post names it (docs/spec.md, "A post
-/// in a list"). An opened post shows all of it. In a list the two texts fold as one does: ten lines together, then "Read
-/// more", which stands under the text that ends there; when that is the one before the card, the other is not drawn.
+/// in a list"). The two texts fold as one does: ten lines together, then "Read more", which stands under the text that
+/// ends there; when that is the one before the card, the other is not drawn. An opened post shows all of its text, in rows
+/// of their own (`PostDetailOpenedPost`).
 ///
 /// Where it folds depends on the text, the width and the Dynamic Type size alone, never on the card, so it is known in
 /// the first measure.
 struct HomeTextAroundQuote: View {
   let post: HomePost
   let row: EventID
-  let isOpened: Bool
   @ScaledMetric(relativeTo: .subheadline) private var moreHeight = TimelineLayoutPolicy.readMoreHeight
   @Environment(\.rowLook) private var look
   @Environment(\.timelineRowActions) private var actions
 
   var body: some View {
-    if isOpened {
-      ForEach(Array(post.blocks.enumerated()), id: \.offset) { index, block in
-        switch block {
-        case .text(let runs):
-          spoken(
-            HomePostText(post: post, stretch: runs, length: .full, style: .title3, font: .title3),
-            if: index == firstText)
-        case .quote:
-          HomeQuoteCard(post: post, row: row)
-        }
-      }
-    } else {
-      folded
-    }
-  }
-
-  private var folded: some View {
     let lines = TimelineLayoutPolicy.postLineLimit
     let (before, after) = sides
     return HomeFoldAroundLayout(spacing: look.bodySpacing) {
@@ -89,18 +72,12 @@ struct HomeTextAroundQuote: View {
       text
         .accessibilityRepresentation {
           // In the font the words are drawn in, so that the links of the first text are where they are seen.
-          HomePostText(
-            post: post, length: isOpened ? .full : .fitting(lines: TimelineLayoutPolicy.postLineLimit),
-            style: isOpened ? .title3 : .body, font: isOpened ? .title3 : .body)
+          HomePostText(post: post, length: .fitting(lines: TimelineLayoutPolicy.postLineLimit))
         }
         .accessibilityIdentifier("row.text")
     } else {
       text.accessibilityHidden(true)
     }
-  }
-
-  private var firstText: Int? {
-    post.blocks.firstIndex { if case .text = $0 { true } else { false } }
   }
 
   /// The words up to the card and those after it.

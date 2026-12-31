@@ -17,15 +17,17 @@ struct PostThreadRowView: View {
         .background(alignment: .topLeading) { PostThreadLine(above: continues, below: true).padding(.leading, 16) }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("post.parent")
-    case .opened(let place, let isReply):
+    case .opened(let place, let isReply, let part):
       if let post = place.post {
-        PostDetailOpenedPost(post: post, isReply: isReply)
+        PostDetailOpenedPost(post: post, part: part, isReply: isReply)
       } else {
         PostPlaceRow(place: place)
           .background(alignment: .topLeading) {
             if isReply { PostThreadLine(above: true, below: false).padding(.leading, 16) }
           }
       }
+    case .card(_, let card):
+      PostDetailCard(card: card)
     case .reactions(let reactions):
       PostReactionsRow(reactions: reactions)
     case .replies(let replies):

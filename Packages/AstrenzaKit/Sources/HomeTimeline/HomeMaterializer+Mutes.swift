@@ -238,8 +238,8 @@ extension HomeMaterializer {
   public mutating func settleMutes() -> (changed: [EventID], leaving: [EventID]) {
     var (changed, leaving): ([EventID], [EventID]) = ([], [])
     // From the top: of posts that say the same and were not judged before, the upper one stays whole. `order` has them
-    // so, without the pinned one. No sort: every pull comes here, on the main actor.
-    for id in [Self.pinRow] + order.map(\.id) {
+    // so, without the pinned one and an opened post's cards. No sort: every pull comes here, on the main actor.
+    for id in [Self.pinRow] + openedCards + order.map(\.id) {
       guard !isLeftOut(id) else {
         leaving.append(id)
         continue

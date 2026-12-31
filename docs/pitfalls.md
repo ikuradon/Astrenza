@@ -36,7 +36,8 @@ Every change that moves rows goes through the container's batches. The rules (de
   and goes as a late change (R11, `HomeLateChange.reshape`), and until then the row draws its people in the lines it has.
   A quote card with words after it is alike: the list keeps the row's top, so a card that grows pushes the post's own
   words down. With that top on the screen it does so at once. With it above the screen it waits
-  (`HomeLateChange.quote`; on a post's page `PostThreadRows.asDrawn`), while what else resolves shows.
+  (`HomeLateChange.quote`; on a post's page `PostThreadRows.asDrawn`), while what else resolves shows. An opened post
+  has more cards and no wait: each is a row of its own (0002 "A post's detail").
   The post's own content warning is one cover of a fixed height until a tap reveals it, declared.
   Whether a text folds at ten lines depends on the text, the width and the Dynamic Type size alone, so it is known in
   the first measure once the names are. The two texts around a quote card are measured as two (`HomeTextAroundQuote`):

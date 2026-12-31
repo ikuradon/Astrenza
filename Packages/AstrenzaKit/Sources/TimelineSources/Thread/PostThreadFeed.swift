@@ -87,9 +87,9 @@ public actor PostThreadFeed {
     let rows = Set(listed.map(\.id))
     // The notes its cards show: those that ended meanwhile are found by no read.
     let cards = kept.filter { !rows.contains($0.id) } + [article].compactMap(\.self).filter { !rows.contains($0.id) }
-    let found = try HomeStoreReads.context(for: (listed + cards).sorted(by: Event.listedBefore), in: store) { _ in
-      false
-    }
+    let found = try HomeStoreReads.context(
+      for: (listed + cards).sorted(by: Event.listedBefore), opened: opened, in: store
+    ) { _ in false }
     let context = found + cards.filter { card in !found.contains { $0.id == card.id } }
     kept = (listed + context).filter { $0.endsAt != nil }
     return PostThreadRead(

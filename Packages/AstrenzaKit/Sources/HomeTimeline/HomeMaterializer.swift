@@ -123,8 +123,10 @@ public struct HomeMaterializer: Sendable {
   var spam = ListedSpam()
   /// Muted posts are rows of one line (a conversation, a muted person's own profile), not left out.
   public var collapsesMuted = false
-  /// The post that shows whatever is muted: the one a detail was opened for.
+  /// The post a detail was opened for: it shows whatever is muted, and has a card for everything it quotes and links.
   public var alwaysShown: EventID?
+  /// The posts that have its cards (`HomePost.opened(_:)`), in their order.
+  public internal(set) var openedCards: [EventID] = []
   /// The notes judged muted, as last judged.
   var mutedNotes: Set<EventID> = []
   /// The muted people (`mute(_:)`): a reply names whom it answers before that post is stored to be judged.

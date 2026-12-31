@@ -33,7 +33,7 @@ public final class PostThreadSource: PostRowsSource {
   }
 
   override var drawn: [EventID] {
-    thread.map { ($0.parents + [$0.opened] + $0.replies).map(\.id) } ?? []
+    thread.map { ($0.parents + [$0.opened]).map(\.id) + materializer.openedCards + $0.replies.map(\.id) } ?? []
   }
 
   /// The opened post, as relays are asked for it.
@@ -138,7 +138,7 @@ public final class PostThreadSource: PostRowsSource {
     let drawn = materializer
     _ = materializer.judged(read.muted.ids, among: Set((events + read.context).map(\.id))) { drawn.post($0) }
     _ = materializer.ingest(events, context: read.context, muted: read.muted.ids)
-    let posts = events.map(\.id).compactMap(materializer.post)
+    let posts = (events.map(\.id) + materializer.openedCards).compactMap(materializer.post)
     let named = posts.flatMap { post in
       [post, post.quotedPost, post.answered?.card.post].compactMap(\.self).flatMap(\.mentions)
         + [post.answered?.author].compactMap(\.self)

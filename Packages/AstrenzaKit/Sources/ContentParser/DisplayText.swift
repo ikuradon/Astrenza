@@ -15,30 +15,37 @@ public enum DisplayBlock: Hashable, Sendable {
 
 extension NoteContent {
   /// The text a row measures (decision 0002, "Content parser"), in pieces: the content without its media URLs, which
-  /// become boxes, and without the reference that became the quote card. One of those that stands alone between spaces
+  /// become boxes, and without the references that became quote cards. One of those that stands alone between spaces
   /// or line ends takes one space with it, the one before it when no earlier one took that, else the one after, so words
   /// around it keep one space between them. The ends are trimmed, and a run of text with no break opportunity longer
   /// than `unbrokenBytes` is cut with an ellipsis.
   public var displayParts: [DisplayPart] { finished(stretches().reduce(into: []) { append($1.parts, to: &$0) }) }
 
-  /// `displayParts` cut where the quote card's reference stood, when words follow it: what a row draws that shows the
-  /// card in its place. One block for any other text, and none for an empty one. A quote with nothing after it, or only a
-  /// tag to name it, is in no block: its card stands last. Nor is one with punctuation alone after it, which says nothing
-  /// under a card and stays with the words before.
+  /// `displayParts` cut where a quote card's reference stood, when words follow it: what a row draws that shows the card
+  /// in its place. One block for any other text, and none for an empty one. A quote with nothing after it, or only a tag
+  /// to name it, is in no block: its card stands last. Nor is one with punctuation alone after it, which says nothing
+  /// under a card and stays with the words before; between two cards it is left out.
   public var displayBlocks: [DisplayBlock] {
     var stretches = stretches()
+    var closing: [DisplayPart]?
     while stretches.count > 1, let last = stretches.last, !Self.hasWords(last.parts) {
       stretches.removeLast()
-      append(last.parts, to: &stretches[stretches.count - 1].parts)
+      closing = closing ?? last.parts
     }
+    if let closing { append(closing, to: &stretches[stretches.count - 1].parts) }
     return stretches.flatMap { stretch -> [DisplayBlock] in
-      let shown = finished(stretch.parts)
-      return (stretch.quote.map { [.quote($0)] } ?? []) + (shown.isEmpty ? [] : [.text(shown)])
+      guard let quote = stretch.quote else { return blocks(stretch.parts) }
+      return [.quote(quote)] + (Self.hasWords(stretch.parts) ? blocks(stretch.parts) : [])
     }
   }
 
-  /// What is shown of the text, untrimmed, up to the quote card's reference and from there on, with the post of the
-  /// reference it follows.
+  private func blocks(_ parts: [DisplayPart]) -> [DisplayBlock] {
+    let shown = finished(parts)
+    return shown.isEmpty ? [] : [.text(shown)]
+  }
+
+  /// What is shown of the text, untrimmed, up to the first quote card's reference and from each of them on, with the post
+  /// of the reference it follows.
   private func stretches() -> [(quote: PostName?, parts: [DisplayPart])] {
     let removed = rangesShownElsewhere()
     var next = removed.startIndex
@@ -86,7 +93,7 @@ extension NoteContent {
   /// `displayParts` as one string, every part as written.
   public var displayText: String { displayParts.map(\.text).joined() }
 
-  /// The ranges of the media URLs and the quote card's reference, each with the space it takes, in order.
+  /// The ranges of the media URLs and the quote cards' references, each with the space it takes, in order.
   private func rangesShownElsewhere() -> [Range<String.Index>] {
     var removed: [Range<String.Index>] = []
     var taken: String.Index?
