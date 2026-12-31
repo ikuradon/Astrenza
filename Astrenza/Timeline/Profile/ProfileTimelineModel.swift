@@ -199,7 +199,11 @@ final class ProfileTimelineModel {
   private func show(_ batch: [Event]) async {
     guard let feed else { return }
     // First: a pinned post that was deleted makes way for the next one, and its row never says "deleted".
-    if changesPins(batch) { await readPins() }
+    if changesPins(batch) {
+      await readPins()
+      // Pinned by a tap here: whoever tapped looks for it. What another device pinned waits.
+      if let pins = session.writer.writtenPins, batch.contains(where: { $0.id == pins }) { posts?.showWaitingPins() }
+    }
     let (coverage, olderUntil, read) = (coverage, olderUntil, storedBelow?.createdAt ?? .min)
     func shows(_ time: Int64) -> Bool {
       time >= read && (coverage.shows(time) || olderUntil.map { time <= $0 } == true)

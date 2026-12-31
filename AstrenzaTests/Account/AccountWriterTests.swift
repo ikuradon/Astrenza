@@ -181,6 +181,32 @@ struct AccountWriterTests {
     #expect(activity.follows == [other] && writer.problem == nil && writer.changingFollow == nil)
   }
 
+  /// The list of pinned posts may be another app's: without the relays' word nothing is written, and what they have stays
+  /// in it. A second post tapped while the first is being pinned is not lost without a word.
+  @Test func aPinIsAddedToTheNewestListAndNeverToAnUnknownOne() async throws {
+    let writer = try await writer()
+    let own = [1, 2, 3].map { Self.signer.sign(createdAt: $0, kind: 1, content: "own \($0)") }
+    let theirs = Self.signer.sign(
+      createdAt: 1_700_000_050, kind: 10_001, tags: [["e", own[0].id.hex], ["x", "kept"]], content: "kept")
+    await writer.setPinned(own[1].id, true)
+    #expect(writer.problem == .newestUnknown(.pins, silent: []))
+    #expect(await sync.published.isEmpty)
+
+    writer.problem = nil
+    await sync.setNewest(.pins, .newest(theirs))
+    async let first: Void = writer.setPinned(own[1].id, true)
+    async let second: Void = writer.setPinned(own[2].id, true)
+    _ = await (first, second)
+    let list = try #require(await sync.published.first)
+    #expect(await sync.published.count == 1 && writer.problem == .notReady)
+    #expect(list.kind == 10_001 && list.content == "kept" && list.tags.prefix(2) == theirs.tags.prefix(2))
+    #expect(list.tags.count == 3 && activity.pins.contains(own[0].id) && activity.pins.count == 2)
+
+    await sync.setNewest(.pins, .newest(list))
+    await writer.setPinned(own[0].id, false)
+    #expect(await sync.published.last?.tags == Array(list.tags.dropFirst()))
+  }
+
   private struct SwappingKeys: AccountKeyStore, AccountSigner {
     var publicKey: PublicKey { AccountWriterTests.account }
 

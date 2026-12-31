@@ -85,6 +85,7 @@ private struct NotSentRow: View {
     case 5: "Deletion"
     case 6, 16: "Repost"
     case 7: "Reaction"
+    case PinList.kind: "Pinned posts"
     case 10_002: "Relay list"
     case PeopleList.followSetKind, PeopleList.starterPackKind: "List of people"
     case 10_050: "Message relays"

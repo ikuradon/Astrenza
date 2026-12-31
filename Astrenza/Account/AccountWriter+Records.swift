@@ -5,8 +5,8 @@ import StoreCore
 import Sync
 import SyncCore
 
-/// What the account says of itself (docs/spec.md, "Profile and relays"): its profile and its relay list, each changed on
-/// top of the newest one, like its follow list.
+/// What the account says of itself (docs/spec.md, "Profile and relays"): its profile, its relay list and its pinned posts,
+/// each changed on top of the newest one, like its follow list.
 extension AccountWriter {
   /// Opens the profile's editor, or says why the account cannot write.
   func editProfile() {
@@ -55,6 +55,33 @@ extension AccountWriter {
       try .messageRelayList(newest, edited: edited, from: shown, createdAt: createdAt)
     }
   }
+
+  /// Pins a post of the account to its profile, or no longer.
+  func setPinned(_ post: EventID, _ isPinned: Bool) async {
+    guard canWrite else { return tell(.readOnly) }
+    // Two changes made from the same list would take one of them back.
+    guard changingPin == nil else {
+      if changingPin != post { tell(.notReady) }
+      return
+    }
+    changingPin = post
+    defer { changingPin = nil }
+    do {
+      try await taps.carryOut { () async throws(WriteProblem) in
+        let list = try await newest(.pins)
+        if let list { activity.apply([list]) }
+        let hint = await relayHint(for: account)
+        try await publish(willSend: { writtenPins = $0 }) { createdAt in
+          .pinList(list, pinning: post, isPinned, seenOn: hint, createdAt: createdAt)
+        }
+      }
+    } catch {
+      tell(error)
+    }
+  }
+
+  /// No relay took the last change of the pinned posts.
+  var hasUnsentPins: Bool { unsent.values.contains { $0.kind == AccountRecord.pins.rawValue } }
 
   /// `asking`: records whose newest one this device should know before the change. Nobody's silence about them stops it.
   private func save(

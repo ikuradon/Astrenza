@@ -30,7 +30,7 @@ struct ProfileView: View {
         LatePlanet()
       }
     }
-    .composesOverList(problem: model.problem, identifier: "profile")
+    .composesOverList(problem: model.problem ?? unsentPins, identifier: "profile")
     // A tap on the author shown here opens nothing more.
     .environment(
       \.timelineOpenAuthor,
@@ -76,6 +76,12 @@ struct ProfileView: View {
     .saysWhyNoBell($bellProblem, alerts: alerts, account: writer?.account, showSettings: showSettings)
     .onAppear { model.appeared() }
     .onDisappear { model.disappeared() }
+  }
+
+  /// The profile shows what was pinned here, and nobody else sees it yet.
+  private var unsentPins: String? {
+    guard let writer, writer.account == model.author, writer.hasUnsentPins else { return nil }
+    return String(localized: "No relay took your pinned posts. Try again in Settings, under Not sent.")
   }
 
   private func menu(of author: PublicKey, _ writer: AccountWriter) -> some View {

@@ -50,7 +50,7 @@ struct PostMenu {
   /// The menu button's. What stands on a button of its own is not in it.
   var more: [[PostMenuItem]] {
     filled([
-      [hide], [relays], [translate], [copyAddress, browser], [details], isOwn ? [delete] : [mute], [event],
+      [hide], [relays], [translate], [copyAddress, browser], [details], isOwn ? [pin, delete] : [mute], [event],
     ])
   }
 
@@ -58,7 +58,7 @@ struct PostMenu {
   var whole: [[PostMenuItem]] {
     filled([
       [reply, repost, quote, react, chooseEmoji, zap], links, [hide], [relays],
-      [translate, copyText, copyAddress, share, browser], isOwn ? [delete] : [mute], [event],
+      [translate, copyText, copyAddress, share, browser], isOwn ? [pin, delete] : [mute], [event],
     ])
   }
 
@@ -251,6 +251,16 @@ struct PostMenu {
       title: isMuted ? String(localized: "Unmute @\(name)") : String(localized: "Mute @\(name)"),
       symbol: isMuted ? "speaker.wave.2" : "speaker.slash"
     ) { writer.mutes.tapped(post.author, name: name) }
+  }
+
+  /// On the account's profile, where its notes can stand: not one that no relay has yet.
+  private var pin: PostMenuItem? {
+    guard isOwn, post.kind == 1, writer.unsent[id] == nil else { return nil }
+    let isPinned = writer.activity.pins.contains(id)
+    return PostMenuItem(
+      title: isPinned ? String(localized: "Unpin") : String(localized: "Pin to profile"),
+      symbol: isPinned ? "pin.slash" : "pin"
+    ) { Task { await writer.setPinned(id, !isPinned) } }
   }
 
   private var delete: PostMenuItem {

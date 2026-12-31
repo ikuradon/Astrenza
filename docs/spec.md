@@ -329,7 +329,8 @@ aside. **With "Reduce Motion" or in Low Power Mode there are none.** This is wha
   even steps from the text's left edge to the right one, and under the opened post of a detail where they are under every
   other. The zap's place is empty for somebody who cannot be zapped and on the account's own posts.
 - **"…" opens the same menu on every post**: Hide post (not on one's own), Relays, Translate, Copy address, Open in
-  browser, View details (not where they are open already), and at its end Mute, or Delete post on one's own. While a post is sent, a ring around
+  browser, View details (not where they are open already), and at its end Mute, or Pin to profile and Delete post on
+  one's own. While a post is sent, a ring around
   "…" shows how many relays took it (see "How a post went out").
 - **Translate** shows the text in the user's language, for a post in another one. The phone translates it by itself: the
   text goes to no server.
@@ -535,7 +536,9 @@ follow count. Below it "Posts" and "With replies". Opened from any avatar or nam
   the bio and the follow count, in their sizes, until something comes or the relays have answered.
 - The list of the pins is asked for with the person's profile, and a post the device lacks by its id, like a quoted one,
   once for each opening and pull.
-- The app does not pin anything itself.
+- **A post of one's own is pinned from its menu**, "Pin to profile", and "Unpin" takes it down again. The list may be
+  another app's: it is read from the relays before every change, and without their answer nothing is changed. The profile
+  shows the change at once, and says so when no relay took it.
 
 **Chosen here:** the name stands under the avatar, over the whole width, and the button to follow or edit beside it. The
 bar has no title of its own; VoiceOver says the person's name there. The image fades into the list's colour towards the
@@ -563,6 +566,13 @@ on a return to the screen. Before that it goes in at once. A pull shows what it 
 has to be asked for by its id, which waits like any other. A pinned post its author deleted makes way for the next one
 at once. A muted one is left out, and on the profile of somebody muted it is one line, like their other posts. The list
 behind "N more pinned" follows the profile and has no pull of its own.
+
+The list of pinned posts is changed under the same conditions as the follow list ("Posting"), one change at a time. A new
+pin comes last, which makes it the newest, and the other pins, tags and the content of other apps stay. Notes of one's
+own can be pinned, replies too, once a relay may have them; what other apps pin of others stays in the list, and is not
+shown. A pin made here goes in at once also where the reader is at the top of the profile, for they asked for it. "Not
+sent" in Settings has a list no relay took, with Try again and Discard; once it is discarded, the one before counts again
+as soon as a relay brings it.
 
 ### Relays and data
 

@@ -3,11 +3,11 @@ import NostrKit
 import StoreCore
 
 /// What the account did, from its own stored events: the posts it reacted to and reposted, with the events that say so,
-/// which a deletion names to take them back, and the people it follows. Pure: the caller feeds stored events in any order, as
+/// which a deletion names to take them back, the people it follows and the posts it pinned. Pure: the caller feeds stored events in any order, as
 /// often as they come; only the account's own count.
 public struct OwnActivity: Sendable {
-  /// The kinds it reads: the follow list, deletions, reposts (kinds 6 and 16) and reactions.
-  public static let kinds = [RelayLists.contactListKind, 5, 6, 7, 16]
+  /// The kinds it reads: the follow list, deletions, reposts (kinds 6 and 16), reactions and the list of pinned posts.
+  public static let kinds = [RelayLists.contactListKind, 5, 6, 7, 16, PinList.kind]
 
   public let account: PublicKey
 
@@ -29,11 +29,15 @@ public struct OwnActivity: Sendable {
   private var actsByPost: [EventID: [EventID]] = [:]
   /// Everything the account asked to delete, its other events included: a deletion may be stored before what it names.
   private var takenBack: Set<EventID> = []
-  /// The newest follow list.
+  /// The newest follow list, and the newest list of pinned posts.
   private var followList: Event?
+  private var pinList: Event?
 
   /// The people of the newest follow list.
   public var follows: [PublicKey] { followList.map(RelayLists.follows(contactList:)) ?? [] }
+
+  /// The posts of the newest list of pinned ones.
+  public var pins: Set<EventID> { Set(pinList.map(PinList.pins(in:))?.map(\.id) ?? []) }
 
   public init(account: PublicKey) {
     self.account = account
@@ -78,9 +82,13 @@ public struct OwnActivity: Sendable {
         for case let id? in event.tags.lazy.filter({ $0.name == "e" }).map({ $0.value.flatMap(EventID.init(hex:)) }) {
           takenBack.insert(id)
           if let act = acts[id] { changed.insert(act.post) }
+          // The one no relay took was discarded: the one before it counts as soon as a relay brings it again.
+          if pinList?.id == id { pinList = nil }
         }
       } else if event.kind == RelayLists.contactListKind {
-        keep(event)
+        keep(event, in: \.followList)
+      } else if event.kind == PinList.kind {
+        keep(event, in: \.pinList)
       } else if let act = Self.act(of: event) {
         record(act, as: event.id)
         changed.insert(act.post)
@@ -92,12 +100,14 @@ public struct OwnActivity: Sendable {
   /// Takes over what another reading of the same account's events holds.
   mutating func merge(_ other: OwnActivity) {
     takenBack.formUnion(other.takenBack)
-    if let list = other.followList { keep(list) }
+    if let list = other.followList { keep(list, in: \.followList) }
+    if let list = other.pinList { keep(list, in: \.pinList) }
     for (id, act) in other.acts { record(act, as: id) }
   }
 
-  private mutating func keep(_ list: Event) {
-    if followList.map({ ReplaceableKey.replaces(list, $0) }) ?? true { followList = list }
+  private mutating func keep(_ list: Event, in newest: WritableKeyPath<Self, Event?>) {
+    guard !takenBack.contains(list.id) else { return }
+    if self[keyPath: newest].map({ ReplaceableKey.replaces(list, $0) }) ?? true { self[keyPath: newest] = list }
   }
 
   private mutating func record(_ act: Act, as id: EventID) {

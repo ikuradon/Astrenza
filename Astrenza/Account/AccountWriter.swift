@@ -34,6 +34,10 @@ final class AccountWriter {
   var reposting: EventID?
   /// The person whose follow is being changed: their relays are asked for the newest list first, which takes a moment.
   private(set) var changingFollow: PublicKey?
+  /// The post being pinned or unpinned, for the same reason, and the last list of pinned posts written here, which a
+  /// profile shows at once.
+  @ObservationIgnored var changingPin: EventID?
+  @ObservationIgnored var writtenPins: EventID?
   /// The editor of the account's profile is open.
   var isEditingProfile = false
   /// What the zap sheet is open for.

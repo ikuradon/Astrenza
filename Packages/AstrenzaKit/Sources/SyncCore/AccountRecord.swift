@@ -5,6 +5,8 @@ import NostrKit
 public enum AccountRecord: Int, Hashable, Sendable {
   case profile = 0
   case follows = 3
+  /// The posts it pinned to its profile (NIP-51).
+  case pins = 10_001
   case relays = 10_002
   /// Where it takes direct messages (NIP-17).
   case messageRelays = 10_050

@@ -77,6 +77,20 @@ struct OwnActivityTests {
     #expect(activity.events(for: .reaction(.heart), on: post.id) == [again.id])
   }
 
+  /// The newest list says what is pinned. One that no relay took and that was discarded does not count, and the one before
+  /// it does again once a relay brings it.
+  @Test func theNewestListSaysWhatIsPinned() {
+    var activity = OwnActivity(account: me)
+    let old = Fix.event(me, 100, kind: 10_001, tags: [["e", root.id.hex]])
+    let new = Fix.event(me, 200, kind: 10_001, tags: [["e", root.id.hex], ["e", post.id.hex]])
+    activity.apply([new, old, Fix.event(bob, 300, kind: 10_001)])
+    #expect(activity.pins == [root.id, post.id])
+    activity.apply([Fix.deletion(me, 300, of: [new.id])])
+    #expect(activity.pins.isEmpty)
+    activity.apply([old])
+    #expect(activity.pins == [root.id])
+  }
+
   /// Another client may have reacted a second time: one deletion has to name both.
   @Test func theHeartStaysUntilEveryReactionIsTakenBack() {
     var activity = OwnActivity(account: me)
