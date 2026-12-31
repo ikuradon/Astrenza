@@ -22,13 +22,16 @@ extension SyncMachine {
     return Set(people.keys)
   }
 
-  /// The relay did not open when it was tried last, or it is open and took neither the stream nor a question for its
-  /// newest posts.
+  /// The relay did not open when it was tried last, or it is open and serves neither the stream nor its newest posts.
   func isTriedInVain(_ relay: RelayURL) -> Bool {
     guard let status = statuses[relay], !isResting(relay) else { return false }
     guard status.link == .open else { return status.failures > 0 }
-    guard let state = relays[relay], search.streamsEnded[relay] == nil, canPage else { return false }
-    return state.live == nil && !state.liveWanted && !resumingRelays.contains(relay) && !reach.late.contains(relay)
+    guard let state = relays[relay], search.streamsEnded[relay] == nil, canPage, !resumingRelays.contains(relay),
+      !reach.late.contains(relay)
+    else { return false }
+    guard state.live != nil else { return !state.liveWanted }
+    // One that waits for the answer to its AUTH says so itself.
+    return state.resumeShort && !state.liveServedOnce && !status.authQuestionOpen
   }
 
   mutating func noteRefusal(_ relay: RelayURL, _ status: RelayStatus, _ output: inout [SyncCommand]) {

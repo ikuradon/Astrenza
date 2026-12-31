@@ -61,6 +61,9 @@ struct RelayReach: Hashable, Sendable {
   var late: [RelayURL] = []
   /// When the app did not read, in Unix seconds, oldest first (`SyncMachine.jumps(in:)`).
   var away: [ClosedRange<Int64>] = []
+  /// When a relay last served somebody's stream though it did not send all of their newest posts, in Unix seconds
+  /// (`SyncMachine.noteServed`).
+  var served: [RelayURL: [PublicKey: Int64]] = [:]
 }
 
 extension SyncMachine {

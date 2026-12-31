@@ -219,6 +219,7 @@ extension SyncMachine {
       // The relay's last resume page ended: the seconds up to its stream are paged.
       pageUpToLive(range.relay, &output)
       pumpResume(&output)
+      noteServed()
     }
     startRetentionIfIdle(&output)
   }

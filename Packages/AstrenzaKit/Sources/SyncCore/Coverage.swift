@@ -93,13 +93,18 @@ public struct CoverageSnapshot: Hashable, Sendable {
     return lowest
   }
 
-  /// Of the author's holes, those below the newest second one of these relays answered for.
+  /// Takes one second of an author as answered on the relay.
+  mutating func takeAnswer(at second: Int64, of author: PublicKey, on relay: RelayURL) {
+    ranges[relay, default: [:]][author] = ClosedRange.merged(covered(author, on: relay) + [second...second])
+  }
+
+  /// Of the author's holes, those that begin below the newest second one of these relays answered for.
   func answered(
     _ holes: [ClosedRange<Int64>], of author: PublicKey, by relays: some Sequence<RelayURL>
   ) -> [ClosedRange<Int64>] {
     guard !holes.isEmpty else { return [] }
     let newest = relays.compactMap { covered(author, on: $0).last?.upperBound }.max() ?? .min
-    return holes.filter { $0.upperBound < newest }
+    return holes.filter { $0.lowerBound < newest }
   }
 
   /// Reads the coverage of the relays from the store: every recorded filter shape of each relay that covers the home
@@ -172,12 +177,12 @@ public struct GapReport: Hashable, Sendable {
       unreachable: unreachable, own: nil)
   }
 
-  /// `own`: in own-relays mode, how each relay is judged beside all of them together. `recorded`: the coverage without
-  /// the time of running streams, which says what a relay answered for (nil: `answered` stays empty).
+  /// `own`: in own-relays mode, how each relay is judged beside all of them together. `answers`: up to when each relay
+  /// answered for somebody (`SyncMachine.answers(over:)`; nil: `answered` stays empty).
   static func compute(
     plan: OutboxPlan, routes: [PublicKey: AuthorRoute], coverage: CoverageSnapshot, window: ClosedRange<Int64>,
     lowerBounds: [PublicKey: Int64] = [:], unreachable: Set<PublicKey> = [], own: OwnRelayGaps?,
-    recorded: CoverageSnapshot? = nil
+    answers: CoverageSnapshot? = nil
   ) -> GapReport {
     var report = GapReport()
     for author in plan.follows {
@@ -203,9 +208,9 @@ public struct GapReport: Hashable, Sendable {
         report.listed[author] = .unreachable
       } else if !missing.isEmpty {
         report.missing[author] = missing
-        guard let recorded else { continue }
-        let together = own?.isAlone == true ? [] : recorded.answered(uncovered, of: author, by: routed)
-        let answered = together + each.flatMap { recorded.answered($0.holes, of: author, by: [$0.relay]) }
+        guard let answers else { continue }
+        let together = own?.isAlone == true ? [] : answers.answered(uncovered, of: author, by: routed)
+        let answered = together + each.flatMap { answers.answered($0.holes, of: author, by: [$0.relay]) }
         if !answered.isEmpty { report.answered[author] = own == nil ? answered : ClosedRange.merged(answered) }
       }
     }

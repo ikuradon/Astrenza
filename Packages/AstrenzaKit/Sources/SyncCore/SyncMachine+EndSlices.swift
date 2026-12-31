@@ -340,7 +340,7 @@ extension SyncMachine {
   /// The holes of the asked slices, joined to the window's gap report (`homeGaps`): each contiguous asked range is
   /// reported on its own, so a stretch between the window and the slices that no slice asked is never a gap.
   func withAskedSlices(
-    _ report: GapReport, over coverage: CoverageSnapshot, recorded: CoverageSnapshot
+    _ report: GapReport, over coverage: CoverageSnapshot, answers: CoverageSnapshot
   ) -> GapReport {
     var report = report
     var asked = endSlices.asked
@@ -353,7 +353,7 @@ extension SyncMachine {
       report.join(
         GapReport.compute(
           plan: plan, routes: routes, coverage: coverage, window: range, unreachable: listedUnreachable,
-          own: ownRelayGaps(), recorded: recorded))
+          own: ownRelayGaps(), answers: answers))
     }
     return report
   }

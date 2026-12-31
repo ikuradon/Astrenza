@@ -1251,11 +1251,16 @@ Also adopted for the timeline: resolves (profiles, quotes, emoji), not only meas
   nothing is missing beside it. It is cut where the oldest gap of the absence begins (`GapReport.cuts`): two rows, each
   with its own range and its own load.
   **Only what can be loaded shows** (`shownGaps`). Of an author's missing ranges (`homeGaps`) those show above which a
-  relay that reads the author recorded coverage (`GapReport.answered`): it answered since, and has more. What reaches up
-  to now is still being asked for, whether its relay waits for its turn, pages, hangs, fails, refuses or drops again. A
-  row for it came at every return, stood between two posts beside which nothing was missing, and a tap brought nothing.
-  The time of a running stream is no answer here, since it runs before the first page came. `homeGaps` stays the whole
-  for the backfill, for a tap's load and for the number of authors with gaps.
+  relay that reads the author recorded coverage (`GapReport.answered`), in this run or before: it answered, and has more.
+  What reaches up to now is still being asked for, whether its relay waits for its turn, pages, hangs, fails, refuses or
+  drops again. A row for it came at every return, stood between two posts beside which nothing was missing, and a tap
+  brought nothing. The time of a running stream is no answer by itself, since it runs before the first page came. It is
+  one when the relay serves the stream and its resume ended short (`noteServed`): such a resume records nothing, so that
+  the next one pages again, and the stream above it cannot be recorded either, so without this nothing would ever show
+  hours that are missing. It counts once no relay of the person is being asked any more, for another may have what is
+  missing a moment later, and stays from then on, or the row would leave at every pull. A relay that is open and serves
+  neither is tried in vain (`isTriedInVain`). `homeGaps` stays the whole for the backfill, for a tap's load and for the
+  number of authors with gaps.
   With a span, a gap row shows only where its range overlaps a loaded stretch; one whose oldest end lies in the span
   shows at the top stretch's lower edge, right above the scan row (clipped there), and a gap reaching from the top
   stretch across the span into the lower stretch shows as one row at its oldest end. A tap on a clipped row loads the

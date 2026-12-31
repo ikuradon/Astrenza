@@ -46,9 +46,9 @@ extension SyncMachine {
   }
 
   /// The gaps of the home timeline to show: a marker says that there is something to load. A relay says so when it
-  /// answers and has more than its newest pages. What no relay of somebody answered for since is still being asked for,
-  /// whether the relay waits for its turn, hangs, fails or drops again: a marker there would come at every return, and a
-  /// tap on it could bring nothing (docs/spec.md, H3).
+  /// answers and has more than its newest pages, or did not send them (`answers(over:)`). What no relay of somebody
+  /// answered for since is still being asked for, whether the relay waits for its turn, hangs, fails or drops again: a
+  /// marker there would come at every return, and a tap on it could bring nothing (docs/spec.md, H3).
   public func shownGaps(unixNow: Int64) -> GapReport { shownGaps(of: homeGaps(unixNow: unixNow)) }
 
   /// Those of `all` (`homeGaps`) to show.

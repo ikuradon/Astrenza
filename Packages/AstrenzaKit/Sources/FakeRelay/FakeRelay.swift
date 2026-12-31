@@ -38,6 +38,9 @@ import RelayCore
     public var refuseAllReason: String?
     /// Opens REQs but never answers them.
     public var neverAnswer = false
+    /// Serves no REQ that ends before this second: closes it with `olderReason`, or never answers it when that is nil.
+    public var servesFrom: Int64?
+    public var olderReason: String?
     /// Drops the connection after this many client messages (per connection).
     public var dropAfterMessages: Int?
     public var dropCloseCode = 1006
@@ -215,6 +218,9 @@ import RelayCore
         return [
           .closed(subscriptionID: id, reason: RelayReason("rate-limited: slow down", params: config.rateLimitParams))
         ]
+      }
+      if let from = config.servesFrom, filters.allSatisfy({ $0.until.map { $0 < from } ?? false }) {
+        return config.olderReason.map { [.closed(subscriptionID: id, reason: RelayReason($0))] } ?? []
       }
       let replacing = subscriptions[id] != nil
       if let max = config.maxSubscriptions, !replacing, subscriptions.count >= max {

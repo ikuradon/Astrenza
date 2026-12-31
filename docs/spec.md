@@ -62,9 +62,12 @@ app's planet and name stand before Home for a moment, and Home opens behind them
 - **On Wi-Fi, gaps up to a day fill by themselves** after a return, newest first and up to 1,000 posts, so a marker
   stays there only for what is more or older. On mobile data none fills by itself. "Relay diagnostics" says when the
   posts filled last are from and how many they were, or that nothing was missing.
-- **A marker says that there is something to load**: a relay the person is read from answered since the return and has
-  more than its newest posts. Until one answers there is no marker, whether the relay is still being asked, does not
-  open, refuses or drops again. Whose posts are missing without one stands in "Relay diagnostics".
+- **A marker says that there is something to load**: a relay the person is read from gave newer posts than those that are
+  missing. Also one that sends new posts as they come but refused its newest ones or never sent them, once nobody else
+  is being asked for them. Until a relay answers there is no marker for the time since the last one did, whether it is
+  still being asked, does not open, refuses everything or drops again. Whose posts are missing without one stands in
+  "Relay diagnostics". **Chosen here:** what was missing below newer posts already has its marker from the start on, also
+  while its relay does not open; a tap then brings nothing.
 - The marker for the time the app was away stands right above the last post that came before, or above the newest post
   read when the app was started anew. Its time begins a little earlier, and a tap loads that part too. Somebody whose
   posts were missing long before has a marker of their own, where that began: it names its own time and loads its own
@@ -596,8 +599,9 @@ behind "N more pinned" follows the profile and has no pull of its own.
 - **Relay diagnostics say how many followed people are read from no relay that answers, and why**, and each reason opens
   who they are: picture, name, and the relays their list names. A tap opens the profile, from the settings on the tab
   under them, which close for it. **Chosen here:** the page shows them as they were when it was opened. A name nothing
-  is stored of is looked for like one in a list. Somebody is "unreachable for now" from the first try in vain on, and
-  while no relay opens at all nobody is, since that is the phone's own network.
+  is stored of is looked for like one in a list. Somebody is "unreachable for now" from the first try in vain on, also
+  when their relay opens and answers nothing, and while no relay opens at all nobody is, since that is the phone's own
+  network.
 - **On a network that comes and goes the app does not tire the relays**: it connects to each one five times in a row at
   most and then once a minute, whatever asks for it and for all accounts together. A connection that reached nobody does
   not count, so a tunnel costs nothing. A pull connects all the same, once a minute. Signers, wallets and messages never
@@ -1211,10 +1215,10 @@ The first thing after the first release. An account opened with an npub stays re
   the account follows itself.
 - A hashtag reads the first 8 of the account's read relays, 3 on mobile data. Anybody may have written anywhere, so what
   each of them still has to send is a gap, also when the others have nothing there, and so is what one missed while it
-  was away, once it is back. One that cannot be reached, or refuses, makes no new marker. A marker that leaves because
-  relays went away counts relays, not people. A rare hashtag is read a day at a time, so its last row soon waits for a
-  tap as described above. An author's deletion of a post cannot be asked for by its hashtag. Relay diagnostics say how
-  many of the account's read relays it is read from now, and name the others with the reason.
+  was away, once it is back. One that cannot be reached, or answers nothing, makes no new marker. A marker that leaves
+  because relays went away counts relays, not people. A rare hashtag is read a day at a time, so its last row soon waits
+  for a tap as described above. An author's deletion of a post cannot be asked for by its hashtag. Relay diagnostics say
+  how many of the account's read relays it is read from now, and name the others with the reason.
 - The timeline of somebody or of a hashtag that is muted has the muted posts as single lines, as their own list does. So
   has one whose filter names them.
 - A timeline of a list is read as someone's Home is, with the same numbers, and the last 1,000 people of a longer list.

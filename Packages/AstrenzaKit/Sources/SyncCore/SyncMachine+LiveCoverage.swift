@@ -64,6 +64,7 @@ extension SyncMachine {
     relays[relay]?.pieceStart = start
     relays[relay]?.liveServedOnce = true
     relays[relay]?.liveBacklog = []
+    noteServed()
   }
 
   /// As many events as a backlog chunk can hold: the page limit, narrowed by the relay's `max_limit` and a page cap it
