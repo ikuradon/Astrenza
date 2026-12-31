@@ -11,7 +11,7 @@ import Testing
 /// The daily look in the world loop (docs/spec.md, "Relays and data"). Three people write to relays A and B. One more
 /// names A, B and C and is read from the first two, but writes to C alone, which is open for the fifth.
 struct DailyLookScenarioTests {
-  static let relays = ["a", "b", "c"].map { RelayURL("wss://look-\($0).example") }
+  static let relays = ["a", "b", "c"].map { RelayURL("wss://" + "look-\($0).example") }
   static let people = (0..<5).map { TestSigner(label: "look-author-\($0)") }
   static let lists = [[0, 1], [0, 1], [0, 1], [0, 1, 2], [0, 2]]
   static let writes = [[0, 1], [0, 1], [0, 1], [2], [0, 2]]

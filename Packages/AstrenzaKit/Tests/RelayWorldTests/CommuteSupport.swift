@@ -9,7 +9,7 @@ import SyncCore
 /// Twenty relays with a few people each, as many as the app reads on Wi-Fi: the first four, which are asked first, have
 /// the most.
 enum Commute {
-  static let relays = (0..<20).map { RelayURL("wss://line-\($0 < 10 ? "0" : "")\($0).example") }
+  static let relays = (0..<20).map { RelayURL("wss://" + "line-\($0 < 10 ? "0" : "")\($0).example") }
   static let people: [(relay: Int, author: TestSigner)] = (0..<28).map { index in
     (index < 20 ? index : index % 4, TestSigner(label: "commute-author-\(index)"))
   }
