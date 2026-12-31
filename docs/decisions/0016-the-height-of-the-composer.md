@@ -24,7 +24,8 @@ So the sheet has one detent at any time, and the app changes its number:
   is gives the full sheet.
 - **The pull is a pan of the app's own** (`ComposerSheetPull`), because the system's only knows closing with one detent. The
   sheet's pan and the text's wait for it, and it does not begin where they are meant: a pull that closes, a long text that
-  scrolls, the cursor, a selection.
+  scrolls, the cursor, a selection, a finger that rested on the text. That last one the text view's own long press has by
+  then, which moves the cursor with it: a pan that begins beside it closed the sheet under somebody who placed the cursor.
 - **A second pan only looks on while the system's closes.** With the keyboard there, the system's own ends by putting the
   keyboard away and leaves the sheet open. This one closes it then.
 - **The handle is a button**, where the system has its own. With one detent the system's does nothing but put the keyboard

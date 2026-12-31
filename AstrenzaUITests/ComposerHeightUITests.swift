@@ -119,6 +119,29 @@ final class ComposerHeightUITests: XCTestCase {
     }
   }
 
+  /// A finger that rests on the text takes the cursor along, wherever it goes. One that is drawn over it at once pulls the
+  /// sheet.
+  @MainActor
+  func testAFingerHeldOnTheTextDoesNotClose() {
+    for (size, x, y) in [("AccessibilityL", 45.0, 30.0), ("L", 200, 18)] {
+      let app = launch(.inEnglish(), size: size)
+      let text = compose(app)
+      text.typeText("Some words\nSome more\nThe last")
+      let place = text.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: x, dy: y))
+      place.tap()
+      // Not a double tap.
+      Thread.sleep(forTimeInterval: 1)
+      place.press(
+        forDuration: 1, thenDragTo: place.withOffset(CGVector(dx: 0, dy: 110)), withVelocity: .slow,
+        thenHoldForDuration: 0.4)
+      XCTAssertFalse(text.waitForNonExistence(timeout: 2), "it closed at \(size)")
+      attach(app, "height-held-\(size)")
+      pull(text, by: 200)
+      XCTAssertTrue(text.waitForNonExistence(timeout: 5), "it did not close at \(size)")
+      app.terminate()
+    }
+  }
+
   @MainActor
   private func pull(_ element: XCUIElement, by distance: CGFloat) {
     let start = element.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))

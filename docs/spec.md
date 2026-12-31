@@ -901,8 +901,8 @@ The first thing after the first release. An account opened with an npub stays re
 - A tap on what is behind it closes it with its draft too. While a post goes out it cannot be closed.
 - The handle at the top is the app's own, as the system's does nothing on a sheet over the keyboard (decision 0016): a tap
   on it goes to full and back to low, and VoiceOver reads it as "Height of the composer".
-- A pull that begins on the text moves the composer too. A text longer than its room scrolls first, and a finger on the
-  cursor or on selected words moves those.
+- A pull that begins on the text moves the composer too. A text longer than its room scrolls first, a finger on the
+  cursor or on selected words moves those, and one that rested on the text takes the cursor along.
 - On a phone held sideways it is always full. So it is where low would be about as high, as at the largest text sizes with
   a quote; it has no handle then.
 - A picture opened large takes the whole screen, and the composer is as high as before when it closes.

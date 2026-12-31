@@ -76,7 +76,7 @@ ALLOWED = {
     # The whole sheet's own, which the system's pan of the same sheet waits for.
     COMPOSER_SHEET: re.compile(r"\.gesture\("),
     COMPOSER_SHEET_PULL: re.compile(
-        r"UI(Pan)?GestureRecognizer(Representable|Delegate|Action)?|gestureRecognizerShouldBegin|"
+        r"UI(Pan|LongPress)?GestureRecognizer(Representable|Delegate|Action)?|gestureRecognizerShouldBegin|"
         r"shouldBeRequiredToFail|shouldRecognizeSimultaneously|\bUITextView\b"
     ),
 }

@@ -24,24 +24,22 @@ struct ComposerSheetPull: UIGestureRecognizerRepresentable {
     func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
       guard let pan = gestureRecognizer as? UIPanGestureRecognizer else { return false }
       let speed = pan.velocity(in: nil)
-      guard abs(speed.y) > abs(speed.x), !isForText(pan, down: speed.y > 0) else { return false }
+      guard abs(speed.y) > abs(speed.x), !isForText(down: speed.y > 0) else { return false }
       return sheet.pull(down: speed.y > 0) == (isClosing ? .closes : .moves)
     }
 
-    /// A text longer than its room scrolls until its beginning is there, and a finger on the cursor or on what is
-    /// selected moves that.
-    private func isForText(_ pan: UIPanGestureRecognizer, down: Bool) -> Bool {
-      var view = touched
-      while let next = view, !(next is UITextView) { view = next.superview }
-      guard let text = view as? UITextView else { return false }
-      if text.isFirstResponder {
-        guard let range = text.selectedTextRange, range.isEmpty else { return true }
-        let translation = pan.translation(in: text)
-        let place = pan.location(in: text).applying(.init(translationX: -translation.x, y: -translation.y))
-        if text.hasText, text.caretRect(for: range.start).insetBy(dx: -22, dy: -11).contains(place) { return true }
-      }
+    /// A text longer than its room scrolls until its beginning is there, and a finger on what is selected moves that.
+    private func isForText(down: Bool) -> Bool {
+      guard let text = Self.nearest(UITextView.self, to: touched) else { return false }
+      if text.isFirstResponder, text.selectedTextRange?.isEmpty != true { return true }
       guard text.contentSize.height > text.bounds.height + 1 else { return false }
       return !down || text.contentOffset.y > 1 - text.adjustedContentInset.top
+    }
+
+    private static func nearest<Kind>(_ kind: Kind.Type, to view: UIView?) -> Kind? {
+      var view = view
+      while let next = view, !(next is Kind) { view = next.superview }
+      return view as? Kind
     }
 
     func gestureRecognizer(
@@ -50,9 +48,14 @@ struct ComposerSheetPull: UIGestureRecognizerRepresentable {
       !isClosing && other is UIPanGestureRecognizer && !(other.delegate is Coordinator)
     }
 
+    /// The one that closes looks on beside all others but the long press of a text, which takes the cursor along with the
+    /// finger: at once from where the cursor is, and after a rest from anywhere. In an empty text it has nowhere to go.
     func gestureRecognizer(
       _ gestureRecognizer: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer
-    ) -> Bool { isClosing }
+    ) -> Bool {
+      guard isClosing, other is UILongPressGestureRecognizer else { return isClosing }
+      return Self.nearest((any UIKeyInput).self, to: other.view)?.hasText != true
+    }
   }
 
   func makeCoordinator(converter: CoordinateSpaceConverter) -> Coordinator {
