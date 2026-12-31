@@ -231,8 +231,8 @@ The testing rule, verbatim:
   anchor), never by a seed's fixed frame or index; set up a seeded exercise's precondition and assert that it ran.
 - **iOS 27 takes what a UI test types for a hardware keyboard** and puts the one on the screen away, for a second or
   for the rest of the run; a sheet sinks and rises with it. Tap only once the sheet rests. A test of what is above the
-  keyboard shows nothing while it is away: look at that with `AutomaticMinimizationEnabled` false in the simulator's
-  `com.apple.keyboard.preferences`, which keeps it on the screen.
+  keyboard shows nothing while it is away: start the app with `-AutomaticMinimizationEnabled NO`, which keeps it on the
+  screen.
   With the Kana keyboard a typed return that ends a field leaves the keyboard standing without a field, over the tabs;
   a tap on the keyboard's own key does not. Which keyboard a simulator shows is left over from earlier runs.
 - **A UI test that waits a minute at every step after the composer opened** ("App animations complete notification not

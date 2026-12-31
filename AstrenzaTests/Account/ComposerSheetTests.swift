@@ -39,7 +39,7 @@ struct ComposerSheetTests {
     sheet.pulled(by: -100)
     #expect(sheet.height == low + 100)
     sheet.letGo(speed: 0)
-    #expect(sheet.isFull && sheet.hasRoom)
+    #expect(sheet.isFull && sheet.answeredLines >= 5)
     // The keyboard goes and comes back.
     sheet.measured(end: 840, hasKeyboard: false)
     #expect(sheet.isFull && sheet.height == sheet.most)
@@ -47,11 +47,31 @@ struct ComposerSheetTests {
     #expect(sheet.pull(down: true) == .moves)
     sheet.pulled(by: 100)
     sheet.letGo(speed: 0)
-    #expect(sheet.height == low && !sheet.hasRoom)
+    #expect(sheet.height == low && sheet.answeredLines == 0)
     sheet.measured(text: 2_000)
     #expect(sheet.height == low, "low is what the hand chose")
     sheet.measured(.quote, 150)
     #expect(sheet.height == low + 150, "three lines to write in are always there")
+  }
+
+  /// Beside a picture, a warning and a banner it would take the last line there is to write in.
+  @Test func theAnsweredPostTakesNoRoomFromTheText() {
+    let sheet = sheet()
+    sheet.measured(.lines, 20)
+    sheet.measured(.pictures, 112)
+    sheet.measured(.after, 22)
+    sheet.choose(.full)
+    #expect(sheet.answeredLines > 1)
+    sheet.measured(.lines, 54)
+    #expect(sheet.answeredLines == 1)
+    sheet.measured(.banners, 64)
+    #expect(sheet.answeredLines == 0)
+
+    let untouched = self.sheet()
+    for (part, height) in [(ComposerSheet.Part.lines, 54.0), (.pictures, 112), (.after, 22), (.banners, 64)] {
+      untouched.measured(part, height)
+    }
+    #expect(!untouched.canMove && untouched.answeredLines == 0, "nobody asked for it")
   }
 
   /// The parts of a full sheet are pressed together and say so: it must not go low for that, and full again there.
@@ -59,7 +79,7 @@ struct ComposerSheetTests {
     let sheet = sheet()
     sheet.choose(.low)
     sheet.measured(.quote, 400)
-    #expect(sheet.isFull && !sheet.canMove && sheet.hasRoom)
+    #expect(sheet.isFull && !sheet.canMove)
     sheet.measured(.quote, 120)
     #expect(sheet.isFull)
     sheet.measured(.quote, 0)

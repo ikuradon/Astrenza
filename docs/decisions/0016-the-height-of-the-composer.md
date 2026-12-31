@@ -29,6 +29,8 @@ So the sheet has one detent at any time, and the app changes its number:
   keyboard away and leaves the sheet open. This one closes it then.
 - **The handle is a button**, where the system has its own. With one detent the system's does nothing but put the keyboard
   away, for VoiceOver too. It lies under the two pans, as a pull is to begin on it.
+- **The answered post is no part of the sum.** It gets as many lines as are left beside the parts and three lines to write
+  in, or one line beside one, and nothing where that is too much.
 
 `ComposerSheetTests` hold what the height follows from, `ComposerHeightUITests` the pulls on a screen.
 

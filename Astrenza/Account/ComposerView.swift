@@ -77,8 +77,8 @@ private struct ComposerPage: View {
   var body: some View {
     NavigationStack {
       VStack(alignment: .leading, spacing: 0) {
-        if model.showsAnswered, showsSubject, sheet.hasRoom {
-          subject
+        if model.showsAnswered, showsSubject, sheet.answeredLines > 0 {
+          subject(lines: sheet.answeredLines)
             .accessibilityIdentifier("composer.answered")
             .padding(.bottom, 16)
             .background(alignment: .topLeading) { PostThreadLine(above: false, below: true).padding(.top, -8) }
@@ -156,7 +156,7 @@ private struct ComposerPage: View {
     part(.pictures) { ComposerPictureStrip(model: model, described: $described, look: look) }
     part(.quote) {
       if model.showsQuoted, showsSubject {
-        subject
+        subject()
           .accessibilityIdentifier("composer.quoted")
           .padding(12)
           .overlay { RoundedRectangle(cornerRadius: 12).stroke(Color.gray.opacity(0.3)) }
@@ -223,8 +223,8 @@ private struct ComposerPage: View {
   }
 
   /// With pictures the largest text leaves no room to write.
-  private var subject: some View {
-    ComposerSubjectPost(subject: model.subject)
+  private func subject(lines: Int = .max) -> some View {
+    ComposerSubjectPost(subject: model.subject, room: lines)
       .dynamicTypeSize(...(hasPictures ? DynamicTypeSize.accessibility2 : .accessibility5))
   }
 

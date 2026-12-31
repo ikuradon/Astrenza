@@ -12,8 +12,8 @@ final class ComposerSheet {
   private(set) var height: CGFloat = 222
   /// It takes all there is, however much that is.
   private(set) var isFull = false
-  /// There is room for the answered post: only the hand makes it.
-  private(set) var hasRoom = false
+  /// How many lines of the answered post there is room for; with none it does not show.
+  private(set) var answeredLines = 0
   /// Low and full are two heights: with the largest text or many parts they can be one.
   private(set) var canMove = true
   private(set) var hasKeyboard = false
@@ -43,6 +43,8 @@ final class ComposerSheet {
   private static let title: CGFloat = 70
   /// The editor's own margin over its text.
   static let inset: CGFloat = 8
+  /// The system draws a sheet that is not full a little smaller.
+  private static let scale: CGFloat = 0.96
 
   private var rest: CGFloat {
     let around = parts.values.reduce(0, +) - (parts[.lines, default: 0] > 0 ? 0 : Self.inset)
@@ -54,6 +56,17 @@ final class ComposerSheet {
 
   /// With a free line, so that the text has not to scroll before the sheet has grown for the next one.
   private var needed: CGFloat { max(low, rest + text + line) }
+
+  /// How many lines of the answered post three lines to write in leave room for. It comes when the hand makes the sheet
+  /// full, where one line of it beside one that is written will do, too, and by itself only sideways, where the hand has
+  /// no choice.
+  private func roomForAnswered(byHand: Bool) -> Int {
+    let left = most * Self.scale - rest - 2 * Self.inset
+    // Its author's line stands over them, and a space under them.
+    func lines(beside written: CGFloat) -> Int { max(0, Int((left - (written + 1) * line - 20) / line)) }
+    guard byHand || isSideways else { return 0 }
+    return max(lines(beside: 3), byHand ? min(1, lines(beside: 1)) : 0)
+  }
 
   // MARK: What is in it
 
@@ -74,8 +87,7 @@ final class ComposerSheet {
     let (top, screen) = Self.window
     // While it slides away the end is anywhere.
     guard end > screen / 3, end <= screen else { return }
-    // The system draws a sheet that is not full a little smaller.
-    let most = (end - top) / 0.96
+    let most = (end - top) / Self.scale
     guard abs(most - self.most) > 1 || hasKeyboard != self.hasKeyboard else { return }
     (self.most, self.hasKeyboard) = (most, hasKeyboard)
     fit()
@@ -103,11 +115,15 @@ final class ComposerSheet {
     let canMove = !isSideways && low < most - Self.step
     if canMove != self.canMove { self.canMove = canMove }
     if (new >= most) != isFull { isFull.toggle() }
-    let hasRoom = chosen == .full || !canMove
-    if hasRoom != self.hasRoom { withAnimation(.snappy) { self.hasRoom = hasRoom } }
+    show(roomForAnswered(byHand: chosen == .full))
     guard abs(new - height) > 0.5 else { return }
     // A full one stays so while the keyboard comes and goes.
     if wasFull, isFull { height = new } else { withAnimation(.snappy(duration: 0.3)) { height = new } }
+  }
+
+  private func show(_ answeredLines: Int) {
+    guard answeredLines != self.answeredLines else { return }
+    withAnimation(.snappy) { self.answeredLines = answeredLines }
   }
 
   // MARK: The hand
@@ -126,8 +142,7 @@ final class ComposerSheet {
     start = from
     if isFull { isFull = false }
     height = min(most, max(low, from - distance))
-    let hasRoom = height > (low + most) / 2
-    if hasRoom != self.hasRoom { withAnimation(.snappy) { self.hasRoom = hasRoom } }
+    show(height > (low + most) / 2 ? roomForAnswered(byHand: true) : 0)
   }
 
   /// Up is full and down is low, from wherever it was; back where it began changes nothing.

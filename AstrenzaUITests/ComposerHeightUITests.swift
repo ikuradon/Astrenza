@@ -1,3 +1,4 @@
+import UIKit
 import XCTest
 
 /// How high the composer's sheet stands (docs/spec.md, "The composer"), on the fixture account that writes. No network.
@@ -84,6 +85,36 @@ final class ComposerHeightUITests: XCTestCase {
       XCTAssertTrue(app.descendants(matching: .any)["composer.answered"].waitForExistence(timeout: 5))
       XCTAssertGreaterThan(text.frame.height, 60, "no room to write at \(size)")
       attach(app, "height-reply-full-\(name)")
+      app.terminate()
+    }
+  }
+
+  /// Whatever stands around the text, the line being written stays in sight, and the answered post does not come by itself
+  /// to take its room.
+  @MainActor
+  func testAReplyLeavesTheRoomToWrite() {
+    addTeardownBlock { @MainActor in UIPasteboard.general.items = [] }
+    UIPasteboard.general.setData(Data("%PDF-1.4".utf8), forPasteboardType: "com.adobe.pdf")
+    for size in ["L", "XXXL"] {
+      let app = XCUIApplication.inEnglish()
+      // The one on the screen would leave at the first letter, and there would be room for everything.
+      app.launchArguments += ["-AutomaticMinimizationEnabled", "NO"]
+      let text = compose(
+        launch(app, size: size), with: app.buttons.matching(identifier: "row.action.reply").firstMatch)
+      text.typeText("One\nTwo")
+      XCTAssertLessThan(app.buttons["composer.menu"].frame.maxY, app.frame.height * 2 / 3, "without the keyboard")
+      app.buttons["composer.addPictures"].tap()
+      XCTAssertTrue(app.descendants(matching: .any)["composer.picture"].waitForExistence(timeout: 10))
+      app.buttons["composer.warning"].tap()
+      XCTAssertTrue(app.textFields["composer.warning.reason"].waitForExistence(timeout: 5))
+      app.buttons["composer.menu"].tap()
+      XCTAssertTrue(app.buttons["Paste"].waitForExistence(timeout: 5))
+      app.buttons["Paste"].tap()
+      XCTAssertTrue(app.descendants(matching: .any)["composer.problem"].waitForExistence(timeout: 5))
+      Thread.sleep(forTimeInterval: 1)
+      attach(app, "height-reply-parts-\(size)")
+      XCTAssertFalse(app.descendants(matching: .any)["composer.answered"].exists)
+      XCTAssertGreaterThan(text.frame.height, 40, "no line to write in at \(size)")
       app.terminate()
     }
   }

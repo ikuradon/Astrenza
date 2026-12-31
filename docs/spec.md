@@ -834,7 +834,9 @@ The first thing after the first release. An account opened with an npub stays re
   its text and the reason. A private key in the text or in the reason of a warning is left out of the draft.
 - Home goes on behind the composer: one that followed the newest post still does, and shows the new post at once.
 - A line above the text of a reply names whom it answers. Once the composer was pulled to full it also shows up to five
-  lines of that post, or its content warning. One that grew to full with a long text has no room for them.
+  lines of that post, or its content warning. One that grew to full by itself has no room for them. They take none from
+  the writing: beside a picture, a warning or a message over the keyboard there are fewer of them, or none. On a phone
+  held sideways one line shows where there is room.
 - A quote ends with the quoted post's `nostr:` address on a line of its own, where other apps look for it, and tells its
   author. Without a text it is not posted: that is a repost.
 - A follow list is changed only when at least half of the account's write relays (the first five are asked, also in
