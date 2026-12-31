@@ -2232,8 +2232,12 @@ In this order unless daily use says otherwise. Each starts from a short look at 
 6. **The drawn avatar and header image as one's own:** a button in the profile editor uploads them as they are. The
    header image then has more kinds to choose from, the planet from a low orbit and its star system among them, and a dice
    for another place.
-7. **Ideas to research first:** Negentropy for more than the daily look, COUNT to sync faster, and a model on the device
-   that detects spam, only if the rules under "Search and hashtags" are not enough.
+7. **A new account made in the app**, with its key shown once to be kept. Today an account has to exist already.
+8. **Locking the app** with Face ID.
+9. **Pictures for videos from the preview server**, for the many videos whose post brings none.
+10. **Ideas to research first:** Negentropy (NIP-77) for more than the daily look, and COUNT (NIP-45) to sync faster,
+    with nostrwire, a library in Rust, as a reference to read and not to link; and a model on the device that judges
+    spam, such as Laya or OpenJev, only if the rules under "Search and hashtags" are not enough.
 
 ### More from the preview server
 
