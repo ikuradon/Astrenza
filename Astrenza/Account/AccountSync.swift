@@ -101,6 +101,11 @@ protocol AccountSync: TimelinePosts, MessageCarrier {
   func answerAuth(_ id: AuthQuestionID, _ answer: AuthAnswer) async
   func retryAuth() async
   func stop() async
+  /// The three a look for news has beside a query (`AlertLook`; `Sync+Look`): the account's own relays are known from
+  /// here on; stops, with the mark after all that was stored; and what such a look stored, for the screens of this one.
+  func knowOwnRelays() async
+  func stopStored() async -> Int
+  func tell(stored events: [Event]) async
   func setNetworkPath(_ status: NetworkPathStatus) async
   /// `picturesWait`: pictures wait for a tap there; not when the account's preview server hands them over. `settles`: the
   /// network changed, and how many relays are read follows a while later.
@@ -204,6 +209,12 @@ extension AccountSync {
   func setSigner(_ signer: (any EventSigner)?) async {}
   func answerAuth(_ id: AuthQuestionID, _ answer: AuthAnswer) async {}
   func retryAuth() async {}
+  func knowOwnRelays() async {}
+  func stopStored() async -> Int {
+    await stop()
+    return await markStored()
+  }
+  func tell(stored events: [Event]) async {}
   func networkChanged(isMobileData on: Bool) async { await setMobileData(on, picturesWait: on, settles: true) }
   func cleanUp(_ policy: @escaping @Sendable () async -> RetentionPolicy?) async -> RetentionReport? { nil }
 

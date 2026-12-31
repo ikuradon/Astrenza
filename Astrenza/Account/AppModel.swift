@@ -5,8 +5,12 @@ import Observation
 import Sync
 
 /// The accounts of this device: the tabs of the one shown, or the entry screen while there is none. The one place that
-/// starts an account's session or its outbox sender, so that no account ever has two syncs: one opens only once nothing
-/// else of it runs (`free`). The changes, a switch, an account added or removed, run one after another.
+/// starts an account's session or its outbox sender: one opens only once nothing else of it runs (`free`). The changes, a
+/// switch, an account added or removed, run one after another.
+///
+/// So an account has one sync, but for one case: while the app is away and the sync of the account shown is paused, a look
+/// for news may ask that account's relays over another (`AlertCheck`). It asks three questions, plans nothing, and hands
+/// what it stored to the paused one. No session starts and no account is left or removed before it ended.
 @MainActor @Observable
 final class AppModel {
   /// What a change could not do; an alert says it once.
@@ -35,6 +39,7 @@ final class AppModel {
   /// What all this takes on the device, and what cleans it: it goes on when its page closes.
   let storage: StorageModel
   let dataUse: DataUseModel
+  @ObservationIgnored let alerts: Alerts
   var videos: VideoParts { backend.videos }
   /// One for the app: what an entry drops must be gone before the next one looks the same account up.
   @ObservationIgnored private(set) lazy var entry = EntryModel(
@@ -54,8 +59,11 @@ final class AppModel {
   /// Whose composers are closing.
   @ObservationIgnored var repliedGuests: [GuestAccount] = []
 
-  init(backend: any AccountBackend) {
-    self.backend = backend
+  convenience init(backend: any AccountBackend) { self.init(alerts: Alerts(backend: backend)) }
+
+  init(alerts: Alerts) {
+    self.alerts = alerts
+    backend = alerts.backend
     preferences = AppPreferences(store: backend.preferences)
     AppPreferences.shared = preferences
     storage = StorageModel(backend: backend)
@@ -65,6 +73,7 @@ final class AppModel {
     // One whose store cannot be opened leaves the place to the next.
     for account in [backend.currentAccount].compactMap(\.self) + listed where tabs == nil { tabs = makeTabs(account) }
     storage.app = self
+    alerts.app = self
   }
 
   /// Starts the session of the account the app opens with (once; the root view calls it when it appears), then the
@@ -72,6 +81,7 @@ final class AppModel {
   func launch() async {
     guard !launched else { return }
     launched = true
+    await alerts.lookEnded()
     tabs?.session.writer.others = self
     if let tabs { await Self.start(tabs.session, launches: true) }
     await change { [self] in
@@ -84,6 +94,7 @@ final class AppModel {
   /// Shows another account of this device, as a launch does.
   func switchTo(_ account: PublicKey) async {
     wanted = account
+    await alerts.lookEnded()
     await change { [self] in
       guard wanted == account, tabs?.session.account != account, backend.accounts.contains(account) else { return }
       changing = account
@@ -118,6 +129,7 @@ final class AppModel {
 
   /// Takes the account off this device. The one shown makes place for the next on the list, or for the entry screen.
   func remove(_ account: PublicKey) async {
+    await alerts.lookEnded()
     await change { [self] in
       guard backend.accounts.contains(account) else { return }
       changing = account
@@ -173,6 +185,7 @@ final class AppModel {
   /// It confirmed a new account, whose session runs since the lookup.
   private func open(_ session: AccountSession) async {
     wanted = session.account
+    await alerts.lookEnded()
     pictures.added(session.account)
     await change { [self] in
       await leaveShown()

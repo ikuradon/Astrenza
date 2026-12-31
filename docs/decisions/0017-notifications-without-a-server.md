@@ -1,0 +1,69 @@
+# 0017: Notifications without a server: iOS wakes the app, and it looks itself
+
+Status: accepted (docs/spec.md, "Notifications").
+Date: 2026-12-31.
+
+iOS lets an app run for about 30 seconds now and then (`BGAppRefreshTask`), when it sees fit. In that time Astrenza asks
+some relays for what names its accounts and shows the news as local notifications. No server is involved and nobody learns
+anything new: the relays are the account's own, which the app asks anyway. A push server that sees the relays for the app
+is another way, for later; `AlertCore` holds what both must agree on.
+
+## One rule for the badge and for what is told
+
+`MentionsFeed.newEntries` gives the entries after the mark the tab keeps. The badge counts them, and `MentionsFeed.news`
+picks from them what is told: what the account chose, dated after notifications were turned on, not told before. What a
+hashtag's list folds as spam is not told; Mentions shows it, and its badge counts it as before.
+
+What was told is kept with the account's settings (`AlertBook`), 14 days and 500 ids at most. The second below which
+nothing is news moves up with what is forgotten, so an id that is not kept any more cannot ring again. It moves to now
+with every change of a choice, too: whoever changes one has the app before them.
+
+## A look of its own
+
+`AlertCheck` and `AlertLook` are made like `OutboxSender`: a `Sync` that is never launched, so it runs no discovery, no
+Home and no outbox. It does not follow the app's lifecycle either, which would close it at once.
+
+- **Not the session.** A session starts discovery, plans the relays of everybody the account follows, resumes Home and
+  fills its gaps. That does not end in 30 seconds, and a cut there costs the next launch more than it gave.
+- **What is asked.** One question to three relays: the first two the account reads on, and one of the next six in turn.
+  It is the question of the Mentions tab, one page, from ten minutes before the time up to which that relay was asked
+  last, and it records coverage as the tab's does. When a page is not enough the hole stays in the coverage, and the tab
+  fills it. The relays are those of the stored kind 10002; without one nothing is asked.
+- **Time.** 8 seconds for an account, no new account after 20, and everything ends after 25. The account asked longest
+  ago comes first.
+- **The signer** is set when the account's key is in this Keychain and can be read now. A remote signer is never asked: it
+  would light up somebody's other device at night. A relay that wants to know who is reading is left out then.
+- **Not in Low Data Mode.** What is in the store already is told all the same.
+
+## Why there may be two syncs of an account
+
+`AppModel` kept to one: two would send the outbox twice and fight over the coverage of Home. The look
+has neither. It writes to the store, which takes each event once, and extends coverage of the mentions, which only ever
+grows by what was asked.
+
+But an event is new only once: what the look stored, no relay would bring to the lists of the paused session, and Home
+would lack a reply until the next launch. So the look hands what it stored to that sync (`Sync.tell(stored:)`), which
+tells its timelines as if it had stored it. An account that is not shown has no lists, only perhaps a sender, which stops
+for the look (`AppModel.free`) and starts again.
+
+No session starts, and no account is left or removed, while a look runs (`Alerts.lookEnded`). In front of the app it ends
+at once.
+
+## iOS may start the app without a window
+
+So the accounts and the notifications are there once for the process (`AppParts`), and a window, when it comes, takes
+them over. Two `LiveAccountBackend`s would open each store twice.
+
+Before the phone is unlocked for the first time after it started, the app cannot read anything. The list of accounts
+looks empty then, and the stores nobody seems to want are not deleted when they cannot be read
+(`LiveAccountBackend.canReadStores`).
+
+## No number on the icon
+
+The number would have to be right. With looks that iOS allows a few times a day it would be too low most of the time, and
+without Mentions being read on this phone it would never go. The tab has it.
+
+## What UIKit is needed for
+
+A tap on a notification is only told to a delegate that stands before the launch ends, which SwiftUI has no place for.
+`AppDelegate` is there for that and does nothing else.

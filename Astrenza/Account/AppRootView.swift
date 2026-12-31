@@ -2,7 +2,6 @@ import SwiftUI
 
 /// The tabs of the account shown, or the entry screen while there is none.
 struct AppRootView: View {
-  let makeBackend: @MainActor () -> any AccountBackend
   /// Made once, when the view first appears: making it opens the remembered account's store and sync.
   @State private var model: AppModel?
 
@@ -14,7 +13,7 @@ struct AppRootView: View {
     .looks(as: model?.preferences ?? .shared)
     .task {
       guard model == nil else { return }
-      let model = AppModel(backend: makeBackend())
+      let model = AppModel(alerts: AppParts.alerts)
       self.model = model
       await model.launch()
     }
@@ -40,7 +39,10 @@ private struct AppScreen: View {
     .task(id: scenePhase) { if scenePhase == .active { await app.storage.cleanUpDaily() } }
     .task(id: scenePhase) { await app.dataUse.follow(isActive: scenePhase == .active) }
     // Whoever was told to make room does it outside the app, or leaves the app after it.
-    .onChange(of: scenePhase) { app.backend.draftKeepers.retry() }
+    .onChange(of: scenePhase) {
+      app.backend.draftKeepers.retry()
+      if scenePhase == .active { app.alerts.endLook() }
+    }
   }
 }
 

@@ -258,8 +258,11 @@ public actor RelayPool {
     while let task = tasks.values.first {
       await task.value
     }
-    await pipeline.waitUntilIdle()
+    await stored()
   }
+
+  /// Returns when what the sessions got so far is stored and reported. What a closed one still gets is dropped.
+  public func stored() async { await pipeline.waitUntilIdle() }
 
   var now: Instant { environment.monotonicClock.now }
 

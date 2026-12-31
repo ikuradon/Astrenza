@@ -24,11 +24,18 @@ struct ContentView: View {
   }
 
   private var app: some View {
-    AppRootView(makeBackend: Self.makeBackend)
+    AppRootView()
   }
+}
+
+/// What the app has once, made by whoever needs it first: its window, or iOS, which may start the app in the background
+/// to look for news and open none. Two backends would open every account's store twice.
+@MainActor
+enum AppParts {
+  static let alerts = Alerts(backend: makeBackend())
 
   /// The live accounts, or in a debug build the synthetic fixture the UI tests launch with.
-  @MainActor private static func makeBackend() -> any AccountBackend {
+  private static func makeBackend() -> any AccountBackend {
     #if DEBUG
       if let fixture = FixtureAccountBackend.fromLaunchArguments() { return fixture }
     #endif

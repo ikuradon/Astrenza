@@ -374,26 +374,4 @@ extension AccountSession {
 
   /// Whom a NIP-05 address names, asked from its domain.
   func lookUp(address: String) async throws(AccountEntry.Failure) -> PublicKey { try await backend.resolve(address) }
-
-  /// What anybody's posts, a hashtag's or those a search found, are folded by (docs/spec.md, "Search and hashtags"): as
-  /// strongly as the settings say, by the newest follow list the store has. `nil` without one: nobody could be told
-  /// from a stranger. Not by `homeAuthors()`: a discovery that found no list ends with the account alone.
-  func spamRules(hashtags: [String] = []) async -> SpamRules? {
-    let folding = settings.spamFolding
-    guard folding != .off else { return .off }
-    guard let store = try? backend.timelineStore(for: account),
-      let list = await Self.followList(of: account, in: store)
-    else { return nil }
-    return SpamRules(
-      known: Set(RelayLists.follows(contactList: list)).union([account]), hashtags: hashtags,
-      foldsManyPosts: folding == .strong)
-  }
-
-  @concurrent
-  private nonisolated static func followList(
-    of account: PublicKey, in store: any EventStore & Sendable
-  ) async -> Event? {
-    let filter = Filter(authors: [account], kinds: [RelayLists.contactListKind], limit: 1)
-    return try? store.events(matching: filter).first
-  }
 }

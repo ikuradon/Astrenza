@@ -159,6 +159,17 @@ actor StoreWriter: PoolEventStore {
       let told = isAbout ? events.filter { inserted.contains($0.id) || PostFilter.kinds.contains($0.kind) } : stored
       if !told.isEmpty { subscriber.stream.yield(told) }
     }
+    tellQueries(stored)
+  }
+
+  /// What another writer of the account's store wrote, as if it was written here (`Sync.tell(stored:)`).
+  func tell(_ stored: [Event]) {
+    guard !stored.isEmpty else { return }
+    for subscriber in storedSubscribers.values { subscriber.stream.yield(stored) }
+    tellQueries(stored)
+  }
+
+  private func tellQueries(_ stored: [Event]) {
     guard !stored.isEmpty else { return }
     for number in queryFeeds.keys.sorted() {
       guard let filter = queryFeeds[number]?.filter else { continue }

@@ -1,17 +1,14 @@
 import AccountKeys
 import Compose
 import DirectMessages
-import FakeRelay
 import Foundation
 import NostrCrypto
 import NostrKit
 import NostrTestSupport
 import RelayCore
 import RelayPool
-import Store
 import StoreCore
 import Sync
-import Synchronization
 import Testing
 
 @testable import Astrenza
@@ -31,7 +28,7 @@ struct OutboxSenderTests {
     let network = AnsweringRelays([home, other])
     let backend = LiveAccountBackend(
       defaults: try #require(UserDefaults(suiteName: files.suite)), directory: files.directory,
-      caches: files.caches, keys: InMemoryAccountKeyStore(), environment: network.environment, paths: WiFi())
+      caches: files.caches, keys: InMemoryAccountKeyStore(), environment: network.environment, paths: FakePaths())
     let now = Int64(Date.now.timeIntervalSince1970)
     for (signer, relay) in [(alice, home), (bob, other)] {
       backend.currentAccount = signer.publicKey
@@ -64,7 +61,7 @@ struct OutboxSenderTests {
     let backend = LiveAccountBackend(
       defaults: try #require(UserDefaults(suiteName: files.suite)), directory: files.directory,
       caches: files.caches, keys: InMemoryAccountKeyStore(), vaults: InMemoryVaultStore(),
-      environment: network.environment, paths: WiFi())
+      environment: network.environment, paths: FakePaths())
     backend.currentAccount = bob.publicKey
     try backend.keys.save(bob.accountKey, for: bob.publicKey)
     let now = Int64(Date.now.timeIntervalSince1970)
@@ -122,74 +119,5 @@ struct OutboxSenderTests {
     await #expect(throws: AccountKeyError.self) { try await signer.sign(draft) }
     keys.unlock()
     #expect(try await signer.sign(draft).pubkey == bob.publicKey)
-  }
-}
-
-private struct WiFi: NetworkPathSource {
-  func statuses() -> AsyncStream<NetworkPathStatus> { AsyncStream { $0.yield(.wifi) } }
-}
-
-/// Fake relays that answer by themselves, each wanting AUTH before it takes an event but for the `open` ones.
-private final class AnsweringRelays: WebSocketTransport, RelayInformationFetcher {
-  private struct State {
-    var relays: [RelayURL: FakeRelay] = [:]
-    var opened: Set<RelayURL> = []
-  }
-
-  private struct Connection: WebSocketConnection {
-    let network: AnsweringRelays
-    let relay: RelayURL
-    let events: AsyncStream<TransportEvent>.Continuation
-
-    func send(_ text: String) {
-      guard let message = try? ClientMessage(json: Array(text.utf8)) else { return }
-      let answers = network.state.withLock { $0.relays[relay]?.receive(message).messages ?? [] }
-      for answer in answers { events.yield(.message(answer.encoded())) }
-    }
-
-    func sendPing() { events.yield(.pong) }
-    func close(code: Int) { events.finish() }
-  }
-
-  private let state: Mutex<State>
-
-  init(_ relays: [RelayURL], open: Set<RelayURL> = []) {
-    var state = State()
-    for relay in relays {
-      var config = FakeRelayConfig(url: relay)
-      config.authRequiredForWrites = !open.contains(relay)
-      state.relays[relay] = FakeRelay(config: config)
-    }
-    self.state = Mutex(state)
-  }
-
-  var opened: Set<RelayURL> { state.withLock { $0.opened } }
-  func relay(_ relay: RelayURL) -> FakeRelay? { state.withLock { $0.relays[relay] } }
-
-  func environment(_ store: GRDBStore) -> SyncEnvironment {
-    var environment = SyncEnvironment.live(store: store)
-    (environment.transport, environment.informationFetcher, environment.nip05) = (self, self, FakeNIP05())
-    return environment
-  }
-
-  func fetch(_ relay: RelayURL) async throws -> RelayInformationDocument { throw CocoaError(.fileNoSuchFile) }
-
-  func connect(
-    _ request: WebSocketRequest, events: @escaping @Sendable (TransportEvent) async -> Void
-  ) -> any WebSocketConnection {
-    let relay = RelayURL(request.url.absoluteString)
-    let (stream, continuation) = AsyncStream.makeStream(of: TransportEvent.self)
-    Task { for await event in stream { await events(event) } }
-    let greeting = state.withLock { state in
-      state.opened.insert(relay)
-      return state.relays[relay]?.connect()
-    }
-    guard let greeting else {
-      continuation.yield(.closed(code: nil))
-      return Connection(network: self, relay: relay, events: continuation)
-    }
-    continuation.yield(.opened)
-    for message in greeting { continuation.yield(.message(message.encoded())) }
-    return Connection(network: self, relay: relay, events: continuation)
   }
 }
