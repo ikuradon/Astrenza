@@ -160,7 +160,7 @@ private struct ComposerPage: View {
     part(.after) {
       ComposerNeighbour(model: model, number: model.index + 1).dynamicTypeSize(...besideText)
       ComposerPictureStatus(model: model)
-      ComposerProtectedNote(model: model)
+      ComposerProtectedNote(model: model, isShort: isTight)
       ComposerSignerNote(model: model)
     }
     if verticalSizeClass != .compact { ComposerPeopleLine(model: model) }
@@ -225,7 +225,8 @@ private struct ComposerPage: View {
   }
 
   private func subject(lines: Int = .max) -> some View {
-    ComposerSubjectPost(subject: model.subject, room: isTight ? min(lines, 2) : lines)
+    // A line of it makes room for the one that says that the post is protected.
+    ComposerSubjectPost(subject: model.subject, room: isTight ? min(lines, model.isProtected ? 1 : 2) : lines)
       .dynamicTypeSize(...(isTight ? DynamicTypeSize.xxxLarge : .accessibility5))
   }
 

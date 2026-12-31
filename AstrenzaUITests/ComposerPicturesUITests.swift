@@ -134,6 +134,17 @@ final class ComposerPicturesUITests: XCTestCase {
         XCTAssertTrue(app.buttons[button].isHittable, "\(button) at \(size)")
       }
       XCTAssertGreaterThan(text.frame.height, 40, "no room to write at \(size)")
+
+      app.buttons["composer.menu"].tap()
+      let protect = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Protect this post'")).firstMatch
+      XCTAssertTrue(protect.waitForExistence(timeout: 5))
+      for _ in 0..<3 where !protect.isHittable { app.swipeUp() }
+      protect.tap()
+      XCTAssertTrue(app.descendants(matching: .any)["composer.protected"].waitForExistence(timeout: 5))
+      sleep(1)
+      attach(app, "pictures-quote-protected-\(size.suffix(4))")
+      XCTAssertGreaterThanOrEqual(text.frame.minY, app.navigationBars["Quote"].frame.maxY, "too high at \(size)")
+      XCTAssertGreaterThan(text.frame.height, 40, "no room to write at \(size)")
       app.terminate()
     }
   }

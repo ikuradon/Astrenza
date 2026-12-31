@@ -25,12 +25,15 @@ struct ComposerProtectionSwitch: View {
 /// While it is on, as the menu that says so is closed.
 struct ComposerProtectedNote: View {
   let model: ComposerModel
+  /// One line has to do.
+  let isShort: Bool
 
   var body: some View {
     if model.isProtected {
       Label {
-        if model.subjectID == nil {
-          Text("Protected: sent to your own relays only.")
+        if isShort || model.subjectID == nil {
+          Text("Protected: sent to your own relays only.").lineLimit(isShort ? 1 : nil).minimumScaleFactor(
+            isShort ? 0.7 : 1)
         } else {
           Text("Protected: sent to your own relays only. Whoever you answer or quote sees it only if they read there.")
         }
