@@ -107,7 +107,7 @@ app's planet and name stand before Home for a moment, and Home opens behind them
 - **Every number it says is true.** How long the app took is measured at this start, from the moment the user opened the
   app to the frame in which Home's posts stand. When that cannot be known no number is said, and a start that was not
   quick says nothing of speed.
-- With "Reduce Motion" it is one still picture that comes and goes softly. With VoiceOver there is none: Home comes as
+- With "Reduce Motion" or in Low Power Mode it is one still picture that comes and goes softly. With VoiceOver there is none: Home comes as
   soon as it is there.
 - Nothing of it leaves the phone, and nothing is asked for it.
 
@@ -183,8 +183,8 @@ pulled the same way and counts anew.
 - A relay that answers later is not lost: what it sends goes in as new posts do without a pull.
 - Whoever leaves Home before the pull ended, for another tab or another app, is told nothing when they come back.
 
-**These drawings are small surprises** (see there): with "Reduce Motion" a pull shows the planet standing still, brighter
-the farther the finger is. The taps in the finger stay. They have a switch of their own, "Haptics" ("Gestures and
+**These drawings are small surprises** (see there): with "Reduce Motion" or in Low Power Mode a pull shows the planet
+standing still, brighter the farther the finger is. The taps in the finger stay. They have a switch of their own, "Haptics" ("Gestures and
 feedback").
 
 **Chosen here:**
@@ -230,8 +230,8 @@ feedback").
 - **Pictures load while the list moves, except those that fly past.** Under a finger the ones on the screen load, then the
   next ones in the direction it moves. A list that is let go and glides on loads the pictures of the place where it will
   stop.
-- None of it changes the height of anything. With "Reduce Motion" the planet stands still and only its brightness
-  changes. VoiceOver says "Loading" where no text beside it does.
+- None of it changes the height of anything. With "Reduce Motion" or in Low Power Mode the planet stands still and only
+  its brightness changes. VoiceOver says "Loading" where no text beside it does.
 
 **Chosen here:** the planet has the icon's colours, the orbit and the moon the app's accent colour, and white over a
 picture. A button that is at work (saving, posting, signing in) keeps the system's spinner, and so do the forms of the
@@ -268,7 +268,7 @@ opening. Home waits a little longer, as the cover of a start does ("Home").
 
 **The app's planet does something else now and then, and always in play.** A surprise changes how something looks, never
 where it stands, how long it takes, what it means or whether it can be read. Nobody waits for one, the start of the app
-aside. **With "Reduce Motion" there are none.** This is what there is:
+aside. **With "Reduce Motion" or in Low Power Mode there are none.** This is what there is:
 
 - **At the start of the app** (see there): the ways it comes and gives way, its jokes, the rice cake of New Year, and the
   hare in the moon on the evening of a full moon.
@@ -506,7 +506,7 @@ replies goes on. The missing ones not looked for yet say that they could not be 
 relays, those the authors of the opened post and of the start read, those most of the authors of the replies read, and
 the ones where the post was seen or that a link to it names. A relay that has more than it sends at once is asked for
 the rest. A relay of the last two kinds that does not answer at all is not mentioned. While the screen is open, the
-relays are asked for new replies every 30 seconds, not on mobile data. "My relays only" asks nobody else, and mobile
+relays are asked for new replies every 30 seconds, not on mobile data or in Low Power Mode. "My relays only" asks nobody else, and mobile
 data only the first two kinds.
 
 ### Profile
@@ -570,7 +570,7 @@ behind "N more pinned" follows the profile and has no pull of its own.
   many relays as that takes, the ones that bring the most people first, on mobile data too: more connections cost little
   there, and the posts are the same. Whoever wants fewer sets a limit ("Limit relays" in "Reading and data", off; it
   starts at 20, and 8 on mobile data). It costs people: some are then read from one relay only, or from none. "My relays
-  only" and Low Data Mode keep to 20, and to 8 on mobile data.
+  only", Low Data Mode and Low Power Mode keep to 20, and to 8 on mobile data.
 - **A relay that is gone makes room for one that is there.** One that could not be reached for a day, while others could,
   is chosen no more. The app tries it once a day, and one that answers is read as before. Somebody whose relays are all
   gone is read from the bootstrap relays until one of theirs is back.
@@ -1239,8 +1239,8 @@ The first thing after the first release. An account opened with an npub stays re
 - Someone's Home has their own posts too, as Home has the account's. It is asked for by an npub or a NIP-05
   address, and named after the person. This account's own Home cannot be added.
 - It reads as many relays as it takes for its people to be read from two, within the 60 it shares with Home, over the
-  same connection where both read one. With a limit, and in Low Data Mode, that is 10 at most, 4 on mobile data, beside
-  Home's own. Relay diagnostics say how many of the people those reach. A relay that allows too few requests beside
+  same connection where both read one. With a limit, and in Low Data Mode and Low Power Mode, that is 10 at most, 4 on
+  mobile data, beside Home's own. Relay diagnostics say how many of the people those reach. A relay that allows too few requests beside
   Home's is left to Home, and whom no other relay reaches counts as not reached.
 - With "My relays only", someone's Home is read as the account's own is: everybody on each of the account's read relays,
   10 of them at most, 4 on mobile data. The person's follow list is asked for there too, and nowhere else.
@@ -1964,6 +1964,22 @@ to show until its own copy came back.
 - A store that an earlier version made keeps its size until "Free up space" writes it anew. That takes a moment in which
   the account's screens wait, and needs room on the device; when there is too little, the page says how much.
 
+## Using little power
+
+- **When nothing happens the app does nothing.** While somebody reads and no post arrives, a list looks for news ten times
+  a second instead of with every frame of the display. A touch, a scroll, a pull, VoiceOver or anything that arrives
+  brings every frame back at once, so nothing on the screen looks different.
+- **iOS' Low Power Mode counts from the moment it is switched on**, also while the app is open, and is over as soon as it
+  is off. In it the app reads from fewer relays (the numbers of "Limit relays"), an open post asks for new replies only at
+  a pull, and planets and small surprises stand still. No setting of the user's is changed by it. "Data use" says that it
+  is on.
+
+**Chosen here:**
+
+- A list slows down after about half a second in which nothing happened.
+- In Low Power Mode pictures still load by themselves, and Home, Mentions and Messages get new posts as always.
+- All relays are asked whether they are still there at the same moment, every two minutes, so the phone wakes once for all.
+
 ## Data use
 
 - Settings have "Data use", beside "Storage": what went over the network today or this month, in both directions
@@ -1977,11 +1993,18 @@ to show until its own copy came back.
 - The numbers are of all accounts together, since accounts share relays and pictures. They stay on this device. Days
   older than 13 months go by themselves, and "Reset" deletes everything counted, after a question. There is nothing
   else to set.
+- **"Measured by iOS" is what iOS itself says the app used**, for the newest day it told of: Wi-Fi, mobile data, processor
+  time and time on the screen. "Earlier days" has the others. iOS tells once a day, of 24 hours that begin when it likes
+  and of everything the app did, so these numbers stand apart and do not add up with the others. What it did not say has
+  no row, and before its first report there is "Nothing yet". The app keeps them on this device and sends them to nobody.
+- In Low Power Mode a line at the top says so, and what the app does less of.
 
 **Chosen here:**
 
-- What a relay sends and gets is counted by the size of its messages. iOS does not say what a relay's connection really
-  took, and some relays compress on the way, so the real use can be less. The page says that sizes are about right.
+- What a relay sends and gets is counted by the size of its messages. Of a relay that compresses them on the way, the
+  first 100 of a connection are compressed again on the phone, and the rest is counted by how small those got: iOS does
+  not say what a connection really took. The page says that sizes are about right. Days counted before the app did this
+  were counted in full.
   Pictures, link pages and the preview server are counted as the system measured them, videos as the player says.
 - The pictures of a post count with the pictures as they are uploaded, whatever the server. The composer's suggestions
   cost only the pictures of the people and emoji in them, and the account's lists of emoji, once while the app runs.

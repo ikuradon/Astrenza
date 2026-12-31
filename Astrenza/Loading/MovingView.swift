@@ -13,6 +13,8 @@ class MovingView: UIView {
     isUserInteractionEnabled = false
     NotificationCenter.default.addObserver(
       self, selector: #selector(restart), name: UIAccessibility.reduceMotionStatusDidChangeNotification, object: nil)
+    NotificationCenter.default.addObserver(
+      self, selector: #selector(restart), name: LowPower.changed, object: LowPower.shared)
   }
 
   @available(*, unavailable)
@@ -28,10 +30,10 @@ class MovingView: UIView {
   /// Begins anew with what it shows now.
   @objc final func restart() {
     stop()
-    if window != nil, !isHidden { start(isStill: UIAccessibility.isReduceMotionEnabled) }
+    if window != nil, !isHidden { start(isStill: Stillness.isOn) }
   }
 
-  /// Sets the layers moving; `isStill`: with "Reduce Motion", where nothing may move.
+  /// Sets the layers moving; `isStill`: with "Reduce Motion" and in Low Power Mode, where nothing may move.
   func start(isStill: Bool) {}
 
   /// Takes every animation off the layers.

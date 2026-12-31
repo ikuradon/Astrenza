@@ -291,7 +291,7 @@ actor FakeSync: AccountSync {
     self.picturesWait.append(picturesWait)
     linkCalls.append("mobile data \(on)")
   }
-
+  func powerModeChanged() { calls.append("power") }
 }
 
 extension FakeSync {

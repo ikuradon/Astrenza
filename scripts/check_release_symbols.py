@@ -93,7 +93,7 @@ HARNESS_FILES = ["ProbeSupport", "SpikeFaultsAndStalls", "SpikeWorkloadLog"]
 HARNESS_KEYS = [
     "AstrenzaAccountFixture", "AstrenzaFixturePicker", "AstrenzaFixturePositions", "AstrenzaHomeReplay",
     "AstrenzaLaunchDate", "AstrenzaLaunchIcon", "AstrenzaLaunchSeconds", "AstrenzaLaunchShow", "AstrenzaLaunchStands",
-    "AstrenzaPullDrawing", "HomeWindowTimingLog",
+    "AstrenzaLowPower", "AstrenzaPullDrawing", "HomeWindowTimingLog",
     "TimelineCollectionDiagnostics", "TimelineCollectionMutant", "TimelineCollectionVerifyMeasurements",
     "TimelineDumpSamples", "TimelineGrowthDuringMomentum", "TimelineHitchRetries", "TimelineImplementation",
     "TimelineInteractive", "TimelineReportCopyDirectory", "TimelineReportName", "TimelineScenario",

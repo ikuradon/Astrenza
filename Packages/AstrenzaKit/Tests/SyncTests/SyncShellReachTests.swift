@@ -9,6 +9,7 @@ import RelayPoolTestSupport
 import Store
 import StoreCore
 import SyncCore
+import Synchronization
 import Testing
 
 @testable import Sync
@@ -23,7 +24,9 @@ struct SyncShellReachTests {
 
   /// Whom each account follows: twenty people for the account, thirty others for each of two people, everybody with two
   /// relays of their own.
-  static func world(settings: SyncSettings = Fix.settings) throws -> SyncTestBed {
+  static func world(
+    settings: SyncSettings = Fix.settings, savesPower: @escaping @Sendable () -> Bool = { false }
+  ) throws -> SyncTestBed {
     let people = (0..<80).map { TestSigner(label: "reach-shell-\($0)") }
     let follows = { (list: ArraySlice<TestSigner>) -> [NostrKit.Tag] in list.map { ["p", $0.publicKey.hex] } }
     var events = [
@@ -36,7 +39,7 @@ struct SyncShellReachTests {
     let relays = [Fix.bootA, Fix.bootB, Fix.own].map { Fix.relay($0, $0 == Fix.bootA ? events : []) }
     return try SyncTestBed(
       account: Fix.account.publicKey, settings: settings, relays: relays + (0..<160).map { Fix.relay(relay($0)) },
-      adjust: { _ in })
+      savesPower: savesPower, adjust: { _ in })
   }
 
   @Test func homeAndTwoTimelinesStayUnderSixtyTogether() async throws {
@@ -68,6 +71,26 @@ struct SyncShellReachTests {
     #expect(await bed.state.plan?.relays.count == 8)
     await bed.advance(by: .seconds(1))
     #expect(await bed.state.plan?.relays.count == 41, "mobile data alone changes nothing")
+  }
+
+  /// Low Power Mode has the same smaller numbers at once, at the start and while the app runs, also when it changed while
+  /// the app was away. Nothing of it is a setting: with it goes what it did.
+  @Test func lowPowerModeReadsFewerRelaysAsLongAsItIsOn() async throws {
+    let isSaving = Mutex(true)
+    let bed = try Self.world(savesPower: { isSaving.withLock { $0 } })
+    await bed.sync.setNetworkPath(NetworkPathStatus(available: true, interfaces: ["wifi"]))
+    await bed.discoverAndStart()
+    #expect(await bed.state.plan?.relays.count == 20)
+    isSaving.withLock { $0 = false }
+    await bed.sync.powerModeChanged()
+    await bed.settle()
+    #expect(await bed.state.plan?.relays.count == 41)
+    await bed.sync.setForeground(false)
+    isSaving.withLock { $0 = true }
+    await bed.sync.setForeground(true)
+    await bed.settle()
+    #expect(await bed.state.plan?.relays.count == 20)
+    #expect(await bed.sync.settings == Fix.settings)
   }
 
   /// A relay that did not open today and yesterday is kept as gone for the next start.

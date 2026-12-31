@@ -16,7 +16,7 @@
       guard defaults.string(forKey: "AstrenzaAccountFixture") != nil else { return nil }
       LaunchClock.told = defaults.string(forKey: "AstrenzaLaunchSeconds").flatMap(Double.init)
       let names = (defaults.string(forKey: "AstrenzaLaunchShow") ?? "").split(separator: "+").map(String.init)
-      let isStill = names.first == "still" || UIAccessibility.isReduceMotionEnabled
+      let isStill = names.first == "still" || Stillness.isOn
       guard let show = isStill ? .start(.light) : names.first.flatMap(LaunchShow.init(name:)), !names.isEmpty
       else { return LaunchFixture(plan: nil) }
       let opening = names.lazy.compactMap(LaunchOpening.init(rawValue:)).first ?? .ripple

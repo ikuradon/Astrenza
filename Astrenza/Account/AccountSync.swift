@@ -110,6 +110,8 @@ protocol AccountSync: TimelinePosts, MessageCarrier {
   /// `picturesWait`: pictures wait for a tap there; not when the account's preview server hands them over. `settles`: the
   /// network changed, and how many relays are read follows a while later.
   func setMobileData(_ on: Bool, picturesWait: Bool, settles: Bool) async
+  /// Low Power Mode came on or went off.
+  func powerModeChanged() async
   /// One step of a clean-up, between two pages (`Sync.cleanUp`); nil: nothing was deleted.
   func cleanUp(_ policy: @escaping @Sendable () async -> RetentionPolicy?) async -> RetentionReport?
   /// Follows the app's lifecycle until the returned task is cancelled (subscribe first, then the snapshot).
@@ -215,6 +217,7 @@ extension AccountSync {
     return await markStored()
   }
   func tell(stored events: [Event]) async {}
+  func powerModeChanged() async {}
   func networkChanged(isMobileData on: Bool) async { await setMobileData(on, picturesWait: on, settles: true) }
   func cleanUp(_ policy: @escaping @Sendable () async -> RetentionPolicy?) async -> RetentionReport? { nil }
 

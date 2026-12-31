@@ -24,7 +24,7 @@ public struct SyncEnvironment: Sendable {
   public var meter: DataUseMeter?
   /// How often the app connected to each relay lately, for all its pools. Nil: this account's pool on its own.
   public var ledger: SharedConnectionLedger?
-  /// Low Power Mode is on: the daily look waits.
+  /// Low Power Mode is on: fewer relays are read (`NetworkBudget`), and the daily look waits.
   public var savesPower: @Sendable () -> Bool = { false }
   /// NIP-05 lookups run at once at most.
   public var nip05Concurrency = 4

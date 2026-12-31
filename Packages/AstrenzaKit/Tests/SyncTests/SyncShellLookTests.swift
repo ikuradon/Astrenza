@@ -44,6 +44,7 @@ struct SyncShellLookTests {
     #expect(try !isStored(), "not in Low Power Mode")
 
     isSaving.withLock { $0 = false }
+    await bed.sync.powerModeChanged()
     await bed.advance(by: .minutes(15))
     #expect(try isStored())
     #expect(await bed.sync.machine?.plan.relaysByAuthor[author] == [Fix.relayA, Fix.relayB, Fix.relayC])

@@ -8,6 +8,7 @@ extension Sync {
   public func setForeground(_ value: Bool) async {
     await inTurn {
       if value {
+        await $0.powerModeChanged()
         await $0.settleBudget()
         await $0.pool.setForeground(true)
         await $0.betweenLifecycleSteps?()

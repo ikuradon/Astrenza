@@ -22,6 +22,15 @@ struct DataUseView: View {
         .listRowInsets(EdgeInsets())
         .listRowBackground(Color.clear)
       }
+      if LowPower.shared.isOn {
+        Section {
+          Label(
+            "Low Power Mode is on: fewer relays are read, and new replies to an open post are asked for only at a pull.",
+            systemImage: "battery.25percent"
+          )
+          .accessibilityIdentifier("dataUse.lowPower")
+        }
+      }
       if let summary = model.summary {
         totalSection(summary)
         relaysSection(summary)
@@ -79,8 +88,8 @@ struct DataUseView: View {
     } footer: {
       Text(
         """
-        Sizes are about right, not exact: what relays send and get is counted in full, though some of them compress it \
-        on the way.
+        Sizes are about right, not exact: what a relay compresses on the way is estimated from how small its first \
+        messages get.
         """)
     }
   }

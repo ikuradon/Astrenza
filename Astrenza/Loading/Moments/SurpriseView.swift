@@ -52,7 +52,7 @@ struct SurpriseDrawing {
 }
 
 /// Its layers are made when it comes into a window and are gone when it leaves it or is hidden: nothing half played is
-/// left anywhere, and nothing runs that nobody sees (decision 0011). With "Reduce Motion" there are none.
+/// left anywhere, and nothing runs that nobody sees (decision 0011). Where nothing moves to please there are none.
 final class SurpriseView: MovingView {
   private let drawing: SurpriseDrawing
   let middle = CALayer()

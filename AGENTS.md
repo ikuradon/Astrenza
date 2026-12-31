@@ -88,7 +88,8 @@ The app (`Astrenza/`) links every library above except the test and debug ones:
   settings and quiet line (`MediaServerModel`; `PictureServerView` is the one for uploads); `Account/Storage/`: the
   storage page and the clean-up of posts and pictures by age (`StorageModel`); `Account/DataUse/`: what went over the
   network and through which relay (`DataUseModel` over `RelayCore`'s `DataUseMeter`, which every pool and loader counts
-  on, and `Store`'s `DataUseLog`, which keeps the days).
+  on, and `Store`'s `DataUseLog`, which keeps the days), and what iOS measured of the app (`PhoneReports`); `LowPower`,
+  iOS' Low Power Mode while the app runs, and `Stillness`, which what moves only to please asks (decision 0018).
 - `Alerts/`: the notifications (decision 0017): `Alerts`, one for the process, over `AlertCheck` (the look for news while
   the app is not in front; `AlertRoutes` says which relay it asks for what) and `AlertCenter` (iOS's notification
   centre); their words in `AlertWords`, their settings, and `PostBell`, somebody's new posts turned on in their profile.

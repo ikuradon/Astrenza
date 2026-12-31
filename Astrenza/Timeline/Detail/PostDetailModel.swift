@@ -53,6 +53,7 @@ final class PostDetailModel {
   @ObservationIgnored private var news: Task<Void, Never>?
   /// How often they are asked again while the screen is open. Tests set it.
   @ObservationIgnored var newsInterval = Duration.seconds(30)
+  @ObservationIgnored var lowPower = LowPower.shared
   /// Relays are to be asked for what people did with the post.
   @ObservationIgnored private var actsAreDue = false
   /// Until when the reactions the relays have are known, in seconds.

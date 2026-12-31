@@ -24,12 +24,17 @@ struct EndFlag: View {
   }
 }
 
-/// The sign of the Messages tab while there is none: an envelope in a ring, or with "Reduce Motion" the system's.
+/// The sign of the Messages tab while there is none: an envelope in a ring, or the system's where nothing moves to
+/// please (`Stillness`).
 struct NoMessagesSign: View {
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
   var body: some View {
-    if reduceMotion { Image(systemName: "envelope") } else { Surprise(.envelope).frame(width: 84, height: 48) }
+    if reduceMotion || LowPower.shared.isOn {
+      Image(systemName: "envelope")
+    } else {
+      Surprise(.envelope).frame(width: 84, height: 48)
+    }
   }
 }
 

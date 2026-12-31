@@ -11,6 +11,9 @@ struct NetworkBudget {
   /// Mobile data mode counts, and Low Data Mode (`OutboxBudget.relays(mobileData:savesData:mode:)`).
   var isMobile = false
   var savesData = false
+  /// Low Power Mode counts as Low Data Mode does.
+  var savesPower = false
+  var isSmall: Bool { savesData || savesPower }
   /// An available path was told of: from then on another one is a change, and not the start.
   var knowsPath = false
 }
@@ -48,17 +51,30 @@ extension Sync {
     if budget.savesData != isOn { timers.schedule(.budget, at: now + NetworkBudget.settling) }
   }
 
+  /// Low Power Mode came on or went off, or may have while the app was away. The user did that, so the relays follow at
+  /// once; a network that changed still settles.
+  public func powerModeChanged() async {
+    let savesPower = environment.savesPower()
+    guard !stopped, budget.savesPower != savesPower else { return }
+    budget.savesPower = savesPower
+    await applyBudget()
+  }
+
   private var budgetIsSettled: Bool {
     budget.isMobile == state.mobileData && budget.savesData == indexes.pathIsConstrained
   }
 
-  /// The pool's relay budget and the plan follow the network. The pool's limit changes first: a lower one refuses no
-  /// session the new plan keeps, since a new plan closes the relays it drops before it opens others.
   func settleBudget() async {
     timers.cancel(.budget)
     guard !stopped, !budgetIsSettled else { return }
     (budget.isMobile, budget.savesData) = (state.mobileData, indexes.pathIsConstrained)
+    await applyBudget()
+  }
+
+  /// The pool's relay budget and the plan follow the network and the power mode. The pool's limit changes first: a lower
+  /// one refuses no session the new plan keeps, since a new plan closes the relays it drops before it opens others.
+  private func applyBudget() async {
     await pool.setSessionLimits(sessionLimits)
-    await enqueue(.sync(.mobileData(budget.isMobile, savesData: budget.savesData)))
+    await enqueue(.sync(.mobileData(budget.isMobile, savesData: budget.isSmall)))
   }
 }

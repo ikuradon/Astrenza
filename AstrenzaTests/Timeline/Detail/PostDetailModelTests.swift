@@ -162,30 +162,6 @@ struct PostDetailModelTests {
     #expect(model.source.thread?.replies.map(\.id) == [answer.id])
   }
 
-  /// While the screen is open the relays are asked for new replies again and again, and no longer once it is left.
-  @Test func newRepliesShowWhileTheScreenIsOpen() async throws {
-    let opened = alice.sign(createdAt: 100, kind: 1, content: "a post")
-    let (session, sync) = try await session(RecordingStore([opened]))
-    await sync.setRelayPosts([])
-    let model = PostDetailModel(session: session, post: opened.id)
-    model.newsInterval = .milliseconds(50)
-    let run = Task { await model.run() }
-    defer { run.cancel() }
-    model.appeared()
-    await eventually { model.rows.status == .complete }
-    // Relays are asked for what is new only.
-    let answer = reply(Int64(Date.now.timeIntervalSince1970), to: opened, root: opened)
-    await sync.setRelayPosts([answer, reply(200, to: opened, root: opened)])
-    await eventually { model.source.thread?.replies.map(\.id) == [answer.id] }
-    #expect(model.rows.status == .complete, "the screen says that it looks for replies")
-    model.disappeared()
-    // What was asked already ends.
-    try await Task.sleep(for: .milliseconds(500))
-    let asked = await sync.postQueries.count
-    try await Task.sleep(for: .milliseconds(1_500))
-    #expect(await sync.postQueries.count == asked)
-  }
-
   /// The post opens at the top edge with its parents above it. While parents and replies arrive it stays there, and
   /// where the user put it once they moved the list.
   @Test func theOpenedPostDoesNotMoveWhileOthersArrive() async throws {

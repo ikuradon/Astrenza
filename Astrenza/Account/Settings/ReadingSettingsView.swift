@@ -110,7 +110,7 @@ struct ReadingSettingsView: View {
     }
   }
 
-  /// Without a limit mobile data mode changes no number of relays; only Low Data Mode does.
+  /// Without a limit mobile data mode changes no number of relays; only Low Data Mode and Low Power Mode do.
   @ViewBuilder private var mobileData: some View {
     switch model.draft.mobileDataMode {
     case .automatic:
@@ -118,19 +118,19 @@ struct ReadingSettingsView: View {
         """
         On cellular, a hotspot or in Low Data Mode, the app loads less by itself, such as pictures and posts you \
         missed. It reads as many relays as on Wi-Fi, but at most \(SettingsModel.defaults.mobileDataBudget) in Low \
-        Data Mode.
+        Data Mode or Low Power Mode.
         """)
     case .on:
       Text(
         """
         Loads less by itself on every network, such as pictures and posts you missed. It reads as many relays as \
-        without it, but at most \(SettingsModel.defaults.mobileDataBudget) in Low Data Mode.
+        without it, but at most \(SettingsModel.defaults.mobileDataBudget) in Low Data Mode or Low Power Mode.
         """)
     case .off:
       Text(
         """
-        Loads the same on every network, cellular included. Only in Low Data Mode it reads from at most \
-        \(SettingsModel.defaults.outboxBudget) relays.
+        Loads the same on every network, cellular included. Only in Low Data Mode or Low Power Mode it reads from \
+        at most \(SettingsModel.defaults.outboxBudget) relays.
         """)
     }
   }

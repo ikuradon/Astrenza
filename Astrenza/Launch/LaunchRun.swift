@@ -152,6 +152,6 @@ extension LaunchMoment {
     guard let account = defaults.string(forKey: LiveAccountBackend.currentAccountKey) else { return nil }
     return LaunchMoment(
       taste: .stored(in: defaults), diary: .stored(in: defaults), date: Date(), elapsed: LaunchClock.seconds(at: time),
-      account: account, isStill: UIAccessibility.isReduceMotionEnabled)
+      account: account, isStill: Stillness.isOn)
   }
 }

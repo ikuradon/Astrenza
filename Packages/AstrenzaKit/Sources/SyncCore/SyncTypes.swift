@@ -64,7 +64,7 @@ public struct SyncConfig: Hashable, Sendable {
   /// after an absence": 1,000); 0 turns it off.
   public var backfillPosts = 1000
   public var mobileData = false
-  /// Low Data Mode is on at the start (`SyncInput.mobileData`).
+  /// Low Data Mode or Low Power Mode is on at the start (`SyncInput.mobileData`).
   public var savesData = false
   public var mode = ReadMode.outbox
   /// Every author has one relay that nobody else writes to and no other stands in for (`FilterMask`): an author's gaps
