@@ -95,8 +95,8 @@ extension FakeSync {
     return ProfileLookupResult(found: people, notFound: Set(authors).subtracting(people))
   }
 
-  /// The posts queries asked (kind 1 among their kinds).
-  var postQueries: [QuerySpec] { queries.map(\.spec).filter { $0.kinds.contains(1) } }
+  /// The posts queries asked (kind 1 among their kinds), but for those that name the post they quote.
+  var postQueries: [QuerySpec] { queries.map(\.spec).filter { $0.kinds.contains(1) && $0.tags["q"] == nil } }
 
   func setHoldFills(_ hold: Bool) { holdFills = hold }
   func setHoldNextStates(_ hold: Bool) { holdNextStates = hold }

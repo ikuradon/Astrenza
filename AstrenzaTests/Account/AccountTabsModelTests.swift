@@ -105,6 +105,24 @@ struct AccountTabsModelTests {
     #expect(tabs.mentionsPath.count == 2 && tabs.homePath.isEmpty)
   }
 
+  /// What the menus of a post open: its quotes on the tab shown, once, and who reacted in a sheet.
+  @Test func theListsOfAPostOpenOnTheTabShown() async throws {
+    let post = alice.sign(createdAt: 100, kind: 1, content: "a post")
+    backend.timelineStore = RecordingStore([post])
+    let (tabs, _) = try await tabs()
+    tabs.selection = .search
+    let writer = tabs.session.writer
+    let open = try #require(writer.openList)
+    open(.quotes, post.id)
+    open(.quotes, post.id)
+    #expect(tabs.searchPath.map(\.target) == [.quotes(post.id)] && tabs.homePath.isEmpty)
+    open(.reactions, post.id)
+    await eventually { writer.reacting != nil }
+    #expect(writer.reacting?.start == .reactions && writer.reacting?.source === tabs.people.model?.source)
+    tabs.people.closed()
+    #expect(tabs.people.model == nil)
+  }
+
   /// What the search field names opens on the Search tab.
   @Test func theSearchFieldOpensOnItsOwnTab() async throws {
     let (tabs, _) = try await tabs()

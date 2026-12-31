@@ -27,10 +27,19 @@ extension PostDetailModel {
     reactionsKnownUntil = max(reactionsKnownUntil, asked)
     var isCut = false
     if case .partial(let reasons) = end { isCut = reasons.contains { if case .cut = $0 { true } else { false } } }
-    if isCut || since == 0 { source.reactions.asked(isCut: isCut) }
+    if isCut || since == 0 { source.reactions.asked(isCut: isCut, isUnanswered: Self.isUnanswered(end)) }
     await readReactions()
     if since == 0 { deletionsAsked = [] }
     await askForDeletions(like: spec, on: sync)
+  }
+
+  /// For the number of its quotes. The conversation asks for those with an `e` tag, with the answers.
+  func askForQuotes(on sync: any AccountSync) async {
+    guard let author = source.openedAuthor, let post = source.thread?.opened.id else { return }
+    let spec = PostQuotesFeed.spec(
+      of: post, by: .quote, author: author, hints: await places(of: [post]), isMobileData: isMobileData)
+    guard await ended(spec, on: sync) != nil, isCurrent(sync) else { return }
+    await readReactions()
   }
 
   /// Whether somebody took a reaction back: some relays send both, and none says so with the reaction.
@@ -56,10 +65,13 @@ extension PostDetailModel {
 
   /// Opens the list of who did something with the post, at one part of it, or without one the emoji to react with.
   func openReactions(at part: PostReactionsPart?) {
-    let writer = session.writer
+    if let part { return openPeople(from: .at(part)) }
+    if let post = source.thread?.opened.id { session.writer.chooseEmoji(for: post) }
+  }
+
+  func openPeople(from first: PostPeopleStart) {
     guard let post = source.thread?.opened.id else { return }
-    guard let part else { return writer.chooseEmoji(for: post) }
-    writer.reacting = ReactionSheet(source: source, post: post, part: part)
+    session.writer.reacting = ReactionSheet(source: source, post: post, start: first)
     let people = source.reactions.parts(on: post).flatMap { source.reactions.people(of: $0, on: post) }
     start { await self.readProfiles(of: Array(Set(people).prefix(Self.peopleRead))) }
   }
@@ -87,8 +99,10 @@ extension PostDetailModel {
   func askForZaps(_ sync: any AccountSync) async {
     guard ZapFeature.isOn, let author = source.openedAuthor, let post = source.thread?.opened.id else { return }
     await countZaps(of: post, by: author)
-    guard await ended(Self.zapsSpec(of: post, author: author), on: sync) != nil, isCurrent(sync) else { return }
+    let end = await ended(Self.zapsSpec(of: post, author: author), on: sync)
+    guard end != nil, isCurrent(sync) else { return }
     await countZaps(of: post, by: author)
+    source.reactions.askedForZaps(isUnanswered: Self.isUnanswered(end))
   }
 
   /// The sum counts whoever sent it; the list of them leaves out whom the account mutes.

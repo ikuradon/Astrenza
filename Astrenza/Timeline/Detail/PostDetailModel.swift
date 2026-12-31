@@ -24,9 +24,9 @@ final class PostDetailModel {
   @ObservationIgnored let session: AccountSession
   /// Where the address that named the post says it is (NIP-19).
   @ObservationIgnored let hints: NoteHints?
-  /// No detail but the list of who did something with the post, over the list that asked for it (a row of Mentions): it
-  /// opens at this part as soon as the store was read, and the relays are not asked for the conversation.
-  @ObservationIgnored let people: PostReactionsPart?
+  /// No detail but the list of who did something with the post, over the list that asked for it (`PostPeople`): it opens
+  /// here as soon as the store was read, and the relays are not asked for the conversation.
+  @ObservationIgnored let people: PostPeopleStart?
   /// Kept over a restart of the sync: the store stays, and its reads go on counting.
   @ObservationIgnored private(set) var feed: PostThreadFeed?
   @ObservationIgnored private(set) var sync: (any AccountSync)?
@@ -64,7 +64,7 @@ final class PostDetailModel {
   @ObservationIgnored private var unread: [Event] = []
   @ObservationIgnored private var isReading = false
 
-  init(session: AccountSession, post: EventID, hints: NoteHints? = nil, people: PostReactionsPart? = nil) {
+  init(session: AccountSession, post: EventID, hints: NoteHints? = nil, people: PostPeopleStart? = nil) {
     self.session = session
     self.hints = hints
     self.people = people
@@ -123,7 +123,7 @@ final class PostDetailModel {
     // First, so the detail opens with them.
     await readReactions()
     await reload()
-    if let people, !Task.isCancelled { openReactions(at: people) }
+    if let people, !Task.isCancelled { openPeople(from: people) }
     let first = await HomeTimelineModel.firstState(sync)
     guard !Task.isCancelled else { return }
     let resolvers = source.connect(inputs.resolvers, network: first.resolveNetwork)
@@ -267,5 +267,6 @@ final class PostDetailModel {
     actsAreDue = false
     start(asks: true) { await self.askForReactions(on: sync) }
     start(asks: true) { await self.askForZaps(sync) }
+    if people == nil { start(asks: true) { await self.askForQuotes(on: sync) } }
   }
 }

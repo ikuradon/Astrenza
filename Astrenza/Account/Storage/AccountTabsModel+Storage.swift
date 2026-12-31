@@ -29,6 +29,8 @@ extension PushedScreen {
     // Also what it was opened with, before it read anything: a repost is where its detail begins.
     case .post(let model): [model.named] + model.source.heldPosts
     case .pins(let model): model.source.heldPosts
+    // Also the post itself, which its quotes show and are asked for by.
+    case .quotes(let model): [model.post] + model.source.heldPosts
     case .conversation, .messageRequests, .messageRelays, .diagnostics, .unrouted: []
     }
   }

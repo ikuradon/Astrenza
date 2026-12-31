@@ -50,7 +50,8 @@ struct PostMenu {
   /// The menu button's. What stands on a button of its own is not in it.
   var more: [[PostMenuItem]] {
     filled([
-      [hide], [relays], [translate], [copyAddress, browser], [details], isOwn ? [pin, delete] : [mute], [event],
+      [hide], [relays], [translate], [copyAddress, browser], PostList.allCases.map(view) + [details],
+      isOwn ? [pin, delete] : [mute], [event],
     ])
   }
 
@@ -58,7 +59,8 @@ struct PostMenu {
   var whole: [[PostMenuItem]] {
     filled([
       [reply, repost, quote, react, chooseEmoji, zap], links, [hide], [relays],
-      [translate, copyText, copyAddress, share, browser], isOwn ? [pin, delete] : [mute], [event],
+      [translate, copyText, copyAddress, share, browser], PostList.allCases.map(view),
+      isOwn ? [pin, delete] : [mute], [event],
     ])
   }
 
@@ -81,6 +83,7 @@ struct PostMenu {
       ])
     case .repost:
       filled([
+        [view(.quotes), view(.reposts)],
         others {
           String(localized: "Repost from \($0)")
         } does: {
@@ -89,13 +92,14 @@ struct PostMenu {
       ])
     case .react:
       filled([
+        [view(.reactions)],
         others {
           String(localized: "React from \($0)")
         } does: {
           .react(to: $0)
         }, [react, chooseEmoji],
       ])
-    case .zap: zap == nil ? [] : [ZapModel.amounts.map(zapping)]
+    case .zap: zap == nil ? [] : filled([[view(.zaps)], ZapModel.amounts.map(zapping)])
     case .share: filled([[copyAddress, copyText, browser]])
     case .more: more
     }
@@ -184,6 +188,21 @@ struct PostMenu {
     open.map { open in
       PostMenuItem(title: String(localized: "View details"), symbol: "doc.text.magnifyingglass") { open(id) }
     }
+  }
+
+  /// A list of who did something with the post, or of what quotes it. None of one no relay has, and its zaps only when it
+  /// can get any.
+  private func view(_ list: PostList) -> PostMenuItem? {
+    guard let open = writer.openList, writer.unsent[id] == nil else { return nil }
+    if list == .zaps, !ZapFeature.isOn || post.profile?.takesZaps != true { return nil }
+    let (title, symbol) =
+      switch list {
+      case .quotes: (String(localized: "View quotes"), "text.quote")
+      case .reposts: (String(localized: "View reposts"), "person.2")
+      case .reactions: (String(localized: "View reactions"), "heart.text.square")
+      case .zaps: (String(localized: "View zaps"), "bolt.circle")
+      }
+    return PostMenuItem(title: title, symbol: symbol) { open(list, id) }
   }
 
   private var translate: PostMenuItem? {

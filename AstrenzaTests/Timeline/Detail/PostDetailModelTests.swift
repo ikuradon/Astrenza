@@ -94,6 +94,18 @@ struct PostDetailModelTests {
     #expect(session.writer.choosingEmoji == nil && session.writer.problem == .readOnly)
   }
 
+  /// A quote no question of the conversation finds is asked for and counted.
+  @Test func theQuotesOfAPostAreAskedForAndCounted() async throws {
+    let opened = alice.sign(createdAt: 100, kind: 1, content: "a post")
+    let (session, sync) = try await session(RecordingStore([opened]))
+    await sync.setRelayPosts([bob.sign(createdAt: 200, kind: 1, tags: [["q", opened.id.hex]], content: "look")])
+    let model = PostDetailModel(session: session, post: opened.id)
+    let run = Task { await model.run() }
+    defer { run.cancel() }
+    await eventually { model.source.reactions.shown(on: opened.id).quotes == 1 }
+    #expect(await sync.queries.contains { $0.spec.tags == ["q": [opened.id.hex]] && $0.spec.kinds == [1] })
+  }
+
   /// A reaction to `post`, or to another one.
   private func reaction(_ content: String, _ second: Int64, to post: Event? = nil) -> Event {
     let other = alice.sign(createdAt: 1, kind: 1, content: "another post")

@@ -19,10 +19,14 @@ struct PostMenuTests {
     func carryOut(_ tap: OtherAccountTap, as account: PublicKey, for shown: AccountWriter) { taps.append(tap) }
   }
 
+  private final class Lists { var opened: [(list: PostList, post: EventID)] = [] }
+  private let lists = Lists()
+
   private func menu(_ post: HomePost, others: Others? = nil, opens: Bool = true) -> PostMenu {
     let account = HomeFixtures.key(9)
     let writer = AccountWriter(account: account, activity: OwnActivityModel(account: account), backend: backend)
     writer.others = others
+    writer.openList = { [lists] list, post in lists.opened.append((list, post)) }
     guard opens else { return PostMenu(post: post, writer: writer, open: nil) }
     return PostMenu(post: post, writer: writer, open: { _ in })
   }
@@ -35,13 +39,29 @@ struct PostMenuTests {
 
   private func titles(_ groups: [[PostMenuItem]]?) -> [[String]]? { groups.map { $0.map { $0.map(\.title) } } }
 
-  /// The same menu on every post; only who wrote it decides what ends it.
+  /// The same menu on every post; only who wrote it decides what begins and ends it.
   @Test func theMenuButtonOffersTheSameOnEveryPost() throws {
     let theirs = titles(menu(try post(by: alice)).more)
     let own = titles(menu(try post(by: HomeFixtures.key(9))).more)
-    #expect(theirs == [["Relays"], ["Copy address", "Open in browser"], ["View details"], ["Mute @Alice"]])
-    #expect(own == [["Relays"], ["Copy address", "Open in browser"], ["View details"], ["Delete post"]])
-    #expect(titles(menu(try post(by: alice), opens: false).more)?.contains(["View details"]) == false)
+    let views = ["View quotes", "View reposts", "View reactions"]
+    let both = [["Relays"], ["Copy address", "Open in browser"], views + ["View details"]]
+    #expect(theirs == [["Hide post"]] + both + [["Mute @Alice"]])
+    #expect(own == both + [["Pin to profile", "Delete post"]])
+    #expect(titles(menu(try post(by: alice), opens: false).more)?.contains(views) == true)
+    let zapped = menu(try post(by: alice, zaps: true))
+    #expect(titles(zapped.more)?.contains(views + ["View zaps", "View details"]) == true)
+  }
+
+  /// The lists stand on the buttons they belong to, and in every menu nothing that opens none.
+  @Test func theListsOfAPostStandOnItsButtons() throws {
+    let post = try post(by: alice, zaps: true)
+    let menu = menu(post)
+    let entries = [PostBarPlace.repost, .react, .zap].compactMap { menu.groups(at: $0)?.first }
+    #expect(titles(entries) == [["View quotes", "View reposts"], ["View reactions"], ["View zaps"]])
+    for entry in entries.joined() { entry.perform() }
+    #expect(lists.opened.map(\.list) == PostList.allCases && lists.opened.allSatisfy { $0.post == post.id })
+    menu.writer.openList = nil
+    #expect((menu.whole + menu.more).joined().allSatisfy { !$0.title.hasPrefix("View ") || $0.title == "View details" })
   }
 
   @Test func aLongPressOnAButtonOffersOnlyWhatWorks() throws {
@@ -49,14 +69,15 @@ struct PostMenuTests {
     // One account, a post that is open already, and somebody who cannot be zapped.
     #expect(menu(post, opens: false).groups(at: .reply) == nil && menu(post).groups(at: .zap) == nil)
     #expect(titles(menu(post).groups(at: .reply)) == [["Open conversation"]])
-    #expect(titles(menu(post).groups(at: .repost)) == [["Quote", "Repost"]])
+    #expect(titles(menu(post).groups(at: .repost)) == [["View quotes", "View reposts"], ["Quote", "Repost"]])
     let amounts = menu(try self.post(by: alice, zaps: true)).groups(at: .zap)
-    #expect(titles(amounts)?.first?.first == "21 sats")
-    #expect(amounts?.first?.count == ZapModel.amounts.count)
+    #expect(titles(amounts)?.last?.first == "21 sats")
+    #expect(amounts?.last?.count == ZapModel.amounts.count)
     let others = Others()
     others.accounts = [AccountListEntry(account: HomeFixtures.key(8), name: "Bob", canWrite: true)]
     #expect(
-      titles(menu(post, others: others).groups(at: .react)) == [["React from Bob"], ["React", "Choose an emoji"]])
+      titles(menu(post, others: others).groups(at: .react))
+        == [["View reactions"], ["React from Bob"], ["React", "Choose an emoji"]])
     let reply = try #require(menu(post, others: others).groups(at: .reply))
     #expect(titles(reply) == [["Reply from Bob"], ["Open conversation"]])
     reply.first?.first?.perform()

@@ -25,7 +25,11 @@
       let hearts = (124...135).map { reaction($0, $0.isMultiple(of: 2) ? "+" : "\u{2764}\u{FE0F}") }
       let parties = (136...138).map { reaction($0, "\u{1F389}") }
       let reposts = [124, 139].map { event(author: $0, at: start - 50, kind: 6, tags: target, content: "") }
-      return hearts + parties + [reaction(140, ":synthetic_cat:", cat), reaction(141, "\u{1F525}")] + reposts
+      // As a client that knew no `q` tag yet quotes.
+      let quote = event(
+        author: 143, at: start - 40, kind: 1, tags: [["e", reposted.id.hex, "", "mention"]],
+        content: "A synthetic quote by an older client.")
+      return hearts + parties + [reaction(140, ":synthetic_cat:", cat), reaction(141, "\u{1F525}")] + reposts + [quote]
     }()
 
     /// The emoji list of an account, which names a set by somebody else.

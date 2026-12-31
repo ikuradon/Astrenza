@@ -17,6 +17,8 @@ struct PushedRoute: Hashable {
     case hashtag(String)
     /// The person's pinned posts behind the one on their profile.
     case pins(PublicKey)
+    /// The posts that quote it.
+    case quotes(EventID)
     case diagnostics
     case unrouted(UnroutedPeople)
   }
@@ -28,7 +30,7 @@ struct PushedRoute: Hashable {
   var hasSignerBanner: Bool {
     switch target {
     case .conversation, .profile, .hashtag: true
-    case .post, .messageRequests, .messageRelays, .pins, .diagnostics, .unrouted: false
+    case .post, .messageRequests, .messageRelays, .pins, .quotes, .diagnostics, .unrouted: false
     }
   }
 }
@@ -43,6 +45,7 @@ enum PushedScreen {
   case messageRelays(OwnRelaysModel)
   case hashtag(ProfileTimelineModel, String)
   case pins(PinnedPostsModel)
+  case quotes(PostQuotesModel)
   case diagnostics
   case unrouted(UnroutedPeople)
 
@@ -51,6 +54,7 @@ enum PushedScreen {
     case .profile(let model), .hashtag(let model, _): await model.run()
     case .post(let model): await model.run()
     case .pins(let model): await model.run()
+    case .quotes(let model): await model.run()
     case .conversation, .messageRequests, .messageRelays, .diagnostics, .unrouted: break
     }
   }
@@ -60,6 +64,7 @@ enum PushedScreen {
     case .profile(let model), .hashtag(let model, _): model.setMutes(rules)
     case .post(let model): model.setMutes(rules)
     case .pins(let model): model.setMutes(rules)
+    case .quotes(let model): model.setMutes(rules)
     // The messages were read again without the people muted.
     case .conversation, .messageRequests, .messageRelays, .diagnostics, .unrouted: break
     }
@@ -107,6 +112,8 @@ final class AccountTabsModel {
   /// The account's own profile (decision 0002, "Profiles").
   let profile: ProfileTimelineModel
   let settings: SettingsModel
+  /// Who did something with a post, for the menus of its row.
+  let people: PostPeople
   /// The runs of Home's timeline started (`runHome()`). Only tests read it.
   @ObservationIgnored private(set) var homeRuns = 0
   @ObservationIgnored let session: AccountSession
@@ -130,9 +137,11 @@ final class AccountTabsModel {
     search = SearchModel(session: session)
     profile = ProfileTimelineModel(session: session, author: session.account)
     settings = SettingsModel(session: session)
+    people = PostPeople(session: session)
     search.open = { [weak self] in self?.open($0) }
     profile.openPins = { [weak self] in self?.open(pinsOf: session.account, on: .profile) }
     timelines.changed = { [weak self] in self?.showChosenTimeline() }
+    session.writer.openList = { [weak self] in self?.open($0, of: $1) }
   }
 
   /// What starts a new run of Home's timeline: a home sync started (a restart with new settings starts another).
@@ -196,6 +205,7 @@ final class AccountTabsModel {
       await messages.refresh()
       search.setMutes(rules)
       profile.setMutes(rules)
+      people.model?.setMutes(rules)
       for screen in pushed.values { screen.setMutes(rules) }
     }
   }
@@ -247,6 +257,12 @@ final class AccountTabsModel {
   func open(post: EventID, hints: NoteHints? = nil, on tab: Tab) {
     guard top(of: tab) != .post(post) else { return }
     push(.post(post), .post(PostDetailModel(session: session, post: post, hints: hints)), on: tab)
+  }
+
+  /// Pushes the posts that quote `post`. A second tap before the screen came does nothing.
+  func open(quotesOf post: EventID, on tab: Tab) {
+    guard top(of: tab) != .quotes(post) else { return }
+    push(.quotes(post), .quotes(PostQuotesModel(session: session, post: post)), on: tab)
   }
 
   /// Pushes a conversation on `tab`'s stack. A second tap before the screen came does nothing.

@@ -50,7 +50,7 @@ public enum TimelineEnd: Hashable, Sendable {
     }
   }
 
-  static var partlyReason: String { String(localized: "Some relays did not answer") }
+  public static var partlyReason: String { String(localized: "Some relays did not answer") }
 
   /// The line under the label; `nil` leaves it blank.
   public var reason: String? {

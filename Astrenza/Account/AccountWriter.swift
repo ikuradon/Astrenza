@@ -49,6 +49,8 @@ final class AccountWriter {
   var choosingEmoji: EmojiRequest? { didSet { if choosingEmoji != nil { isReactionSheetOpen = true } } }
   /// Until it has closed.
   @ObservationIgnored private var isReactionSheetOpen = false
+  /// Opens a list of a post; nil where nothing shows one (`AccountTabsModel`).
+  @ObservationIgnored var openList: (@MainActor (PostList, EventID) -> Void)?
   /// The text the system's translation is open for.
   var translating: String?
   /// What the share sheet is open for.

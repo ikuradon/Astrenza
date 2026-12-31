@@ -9,16 +9,18 @@ struct PostPeopleView: View {
   let source: PostThreadSource
   let post: EventID
   /// What was tapped: its people come first.
-  let first: PostReactionsPart
+  let start: PostPeopleStart
   let open: (PublicKey) -> Void
   @Environment(\.dismiss) private var dismiss
 
   var body: some View {
     let parts = source.reactions.parts(on: post)
     let isCut = source.reactions.isCut
+    let first = parts.filter { start.part == nil ? $0.isReaction : $0 == start.part }
     NavigationStack {
       List {
-        ForEach(parts.filter { $0 == first } + parts.filter { $0 != first }) { part in
+        if first.isEmpty { PostPeopleNone(start: start, reactions: source.reactions) }
+        ForEach(first + parts.filter { !first.contains($0) }) { part in
           let people = source.reactions.people(of: part, on: post)
           Section {
             ForEach(people, id: \.self) { person in
@@ -54,6 +56,55 @@ struct PostPeopleView: View {
   }
 }
 
+extension PostReactionsPart {
+  fileprivate var isReaction: Bool { if case .reaction = self { true } else { false } }
+}
+
+/// In place of the people asked for, while relays are asked and when nobody was found.
+private struct PostPeopleNone: View {
+  let start: PostPeopleStart
+  let reactions: PostReactionsSource
+
+  var body: some View {
+    let asking = start.part == .zaps ? reactions.zapsAsked : reactions.acts
+    Section {
+      VStack(alignment: .leading, spacing: 4) {
+        switch asking {
+        case .running: LoadingPlanet(size: .small)
+        case .ended: Text(none)
+        case .unanswered:
+          Text(none)
+          Text("Some relays did not answer").font(.footnote)
+        }
+      }
+      .foregroundStyle(.secondary)
+      .frame(minHeight: 44)
+      .accessibilityElement(children: .combine)
+      .accessibilityIdentifier("people.none")
+    } header: {
+      HStack(spacing: 6) {
+        switch start.part {
+        case .reposts: PostPeopleHeader.reposts
+        case .zaps: PostPeopleHeader.zaps
+        case .reaction, nil:
+          Image(systemName: "heart.fill").foregroundStyle(.pink)
+          Text("Reactions")
+        }
+      }
+      .accessibilityElement(children: .combine)
+      .accessibilityAddTraits(.isHeader)
+    }
+  }
+
+  private var none: LocalizedStringKey {
+    switch start.part {
+    case .reposts: "No reposts found"
+    case .zaps: "No zaps found"
+    case .reaction, nil: "No reactions found"
+    }
+  }
+}
+
 private struct PostPeopleHeader: View {
   let part: PostReactionsPart
   let count: Int
@@ -64,18 +115,24 @@ private struct PostPeopleHeader: View {
     HStack(spacing: 6) {
       switch part {
       case .reaction(let emoji): ReactionGlyph(emoji: emoji, picturesReady: picturesReady)
-      case .reposts:
-        Image(systemName: "arrow.2.squarepath").foregroundStyle(.green)
-        Text("Reposts")
-      case .zaps:
-        Image(systemName: "bolt.fill").foregroundStyle(.orange)
-        Text("Zaps")
+      case .reposts: Self.reposts
+      case .zaps: Self.zaps
       }
       Text(verbatim: count.formatted() + (isCut && part != .zaps ? "+" : "")).foregroundStyle(.secondary)
     }
     .accessibilityElement(children: .ignore)
     .accessibilityLabel(spoken)
     .accessibilityAddTraits(.isHeader)
+  }
+
+  @ViewBuilder static var reposts: some View {
+    Image(systemName: "arrow.2.squarepath").foregroundStyle(.green)
+    Text("Reposts")
+  }
+
+  @ViewBuilder static var zaps: some View {
+    Image(systemName: "bolt.fill").foregroundStyle(.orange)
+    Text("Zaps")
   }
 
   private var spoken: Text {

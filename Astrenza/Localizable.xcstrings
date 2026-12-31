@@ -15366,6 +15366,115 @@
           }
         }
       }
+    },
+    "View quotes" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "引用を表示"
+          }
+        }
+      }
+    },
+    "View reposts" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "リポストを表示"
+          }
+        }
+      }
+    },
+    "View reactions" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "リアクションを表示"
+          }
+        }
+      }
+    },
+    "View zaps" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zapを表示"
+          }
+        }
+      }
+    },
+    "No quotes found" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "引用が見つかりません"
+          }
+        }
+      }
+    },
+    "No reposts found" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "リポストが見つかりません"
+          }
+        }
+      }
+    },
+    "No reactions found" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "リアクションが見つかりません"
+          }
+        }
+      }
+    },
+    "No zaps found" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zapが見つかりません"
+          }
+        }
+      }
+    },
+    "Quoted in %lld posts" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Quoted in %lld post"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Quoted in %lld posts"
+                }
+              }
+            }
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld件の投稿で引用"
+          }
+        }
+      },
+      "comment" : "VoiceOver, on the number of quotes under a post"
     }
   },
   "version" : "1.0"

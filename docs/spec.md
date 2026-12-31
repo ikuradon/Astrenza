@@ -329,9 +329,9 @@ aside. **With "Reduce Motion" or in Low Power Mode there are none.** This is wha
   even steps from the text's left edge to the right one, and under the opened post of a detail where they are under every
   other. The zap's place is empty for somebody who cannot be zapped and on the account's own posts.
 - **"…" opens the same menu on every post**: Hide post (not on one's own), Relays, Translate, Copy address, Open in
-  browser, View details (not where they are open already), and at its end Mute, or Pin to profile and Delete post on
-  one's own. While a post is sent, a ring around
-  "…" shows how many relays took it (see "How a post went out").
+  browser, View quotes, View reposts, View reactions, View zaps (for somebody who can be zapped), View details (not where
+  they are open already), and at its end Mute, or Pin to profile and Delete post on one's own. While a post is sent, a
+  ring around "…" shows how many relays took it (see "How a post went out").
 - **Translate** shows the text in the user's language, for a post in another one. The phone translates it by itself: the
   text goes to no server.
 - Text longer than 10 lines folds at 10 with "Read more". A tap on the text or on "Read more" opens the post's detail;
@@ -454,12 +454,14 @@ server sends it on to is not checked as for a picture; the app sends no cookies 
 - Above it, the posts it replies to, from the start of the conversation. With four or more, the ones furthest away
   collapse into "N earlier posts", which a tap opens.
 - Under it what people did with it, as chips: **each emoji with the number of people who reacted with it**, custom ones
-  as pictures (NIP-30), one's own marked, and beside them the reposts and what it got in zaps.
+  as pictures (NIP-30), one's own marked, and beside them the reposts, the quotes and what it got in zaps.
   - A tap on an emoji reacts with the same one; a second tap takes back only that one.
   - A plus opens a sheet with the emoji used last, common ones, the account's own custom ones (its emoji list, NIP-51
     kind 10030, and the sets that names, kind 30030) and a search.
   - A long press on a chip says who it was, and a tap on a name opens the profile. A tap on the reposts or the zaps
-    lists everybody.
+    lists everybody, one on the quotes the posts that quote it.
+  - The same lists open from the menus of the post's row in every list, over it: "View reposts", "View reactions" and
+    "View zaps".
 - Below it, every reply, oldest first, with replies to replies under the one they answer. Lines lead from a post to the
   answers to it. Where the row above a reply is not the post it answers, the reply says whom and what it answers, as in
   a list.
@@ -497,6 +499,14 @@ took a reaction back, once for each reaction and not on mobile data. The long pr
 list of all, which shows each with the two name lines of a post; no server is asked about their addresses for it. A
 read-only account sees all this, and a tap says what is missing.
 
+A list opened from a row begins with what was asked for, then the rest of who did what. It shows whom the device knows of
+at once and asks the relays the detail would ask, for reactions, reposts and zaps alone. While nobody is known it says
+that relays are asked, and then that nobody was found, or that some relays did not answer. Pressing a button long asks
+nobody anything; only the entry does.
+
+The number of quotes shows once one is known. One question for them goes out with the one for the reactions, when the post
+opens and at a pull. A muted or deleted quote does not count.
+
 The search takes the English names of emoji, the names of the account's custom ones, and any emoji typed there, flags
 and skin tones too. The sets are asked from the relays of whoever made them, when the sheet opens; one its maker deleted
 is left out. The app does not change the emoji list.
@@ -509,6 +519,22 @@ the ones where the post was seen or that a link to it names. A relay that has mo
 the rest. A relay of the last two kinds that does not answer at all is not mentioned. While the screen is open, the
 relays are asked for new replies every 30 seconds, not on mobile data or in Low Power Mode. "My relays only"
 asks nobody else, and mobile data only the first two kinds.
+
+### The quotes of a post
+
+"View quotes" in the menus of a post, and a tap on their number under an opened one, open the posts that quote it, on a
+screen of their own: newest first, as full posts with their buttons, like in every list.
+
+- What the device has shows at once; the relays fill in the rest.
+- A row under them says when relays did not answer, and asks them again on a tap. When there is no quote, the screen says
+  so.
+
+**Chosen here:** a quote is a note that names the post in a `q` tag (NIP-18), or, as older clients write it, in an `e` tag
+marked `mention`, or without a mark when the text links to the post too. Asked are the account's own relays, those the
+post's author reads and those where the post was seen, for up to 500 notes of each kind of tag at a time, 40 on mobile
+data; the row under the quotes goes on from there. Once the reader moved the list it only grows at its end, so the post
+being read stays where it is, and a new quote above comes with the next pull. Strangers' posts that look like spam fold as
+in a hashtag's list. Muted and hidden posts are left out.
 
 ### Profile
 
@@ -827,11 +853,12 @@ The first thing after the first release. An account opened with an npub stays re
 - Deleting a post that no relay can have yet takes it back: nothing is sent.
 - The heart and the repost button show the tap at once. When it could not be carried out they go back, and the app says
   why.
-- A long press on a button offers: on reply, the conversation; on repost, Quote and Repost; on the heart, the reaction
-  and the sheet with all emoji, which marks those one reacted with; on the zap, the amounts, each of which opens the zap
-  sheet with that amount; on share, Copy address, Copy text and Open in browser.
-- With another account on the device that can sign, the long presses on reply, repost and the heart begin with "Reply
-  from …", "Repost from …" and "React from …" for each such account. The account shown stays the shown one, and its
+- A long press on a button offers: on reply, the conversation; on repost, View quotes and View reposts, then Quote and
+  Repost; on the heart, View reactions, then the reaction and the sheet with all emoji, which marks those one reacted
+  with; on the zap, View zaps, then the amounts, each of which opens the zap sheet with that amount; on share, Copy
+  address, Copy text and Open in browser.
+- With another account on the device that can sign, the long presses on reply, repost and the heart have "Reply from …",
+  "Repost from …" and "React from …" for each such account, above what the account shown can do. The account shown stays the shown one, and its
   buttons say nothing of it. It only adds: what the other account did is taken back on that account. A reply opens the
   composer of the other account, with its name in the title and its own draft. The post it answers is stored for that
   account too, so that its draft can be posted from there.
