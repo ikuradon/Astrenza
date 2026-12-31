@@ -52,17 +52,17 @@ public struct SignerEnvironment: Sendable {
   }
 
   #if os(iOS)
-    /// The real network, clocks and app state.
+    /// The real network and clocks. `lifecycle`: the one the accounts' syncs follow.
     public static func live(
-      userAgent: String = RelayPoolConfiguration(seed: 0).userAgent, meter: DataUseMeter? = nil,
-      ledger: SharedConnectionLedger? = nil, pages: RelayPages? = nil
+      lifecycle: any ApplicationLifecycleSource, userAgent: String = RelayPoolConfiguration(seed: 0).userAgent,
+      meter: DataUseMeter? = nil, ledger: SharedConnectionLedger? = nil, pages: RelayPages? = nil
     ) -> SignerEnvironment {
       let clock = SystemMonotonicClock()
       var environment = SignerEnvironment(
         transport: URLSessionTransport(),
         informationFetcher: pages ?? URLSessionInformationFetcher(userAgent: userAgent, meter: meter),
         timerHost: TaskTimerHost(clock: clock), monotonicClock: clock, wallClock: SystemWallClock(),
-        lifecycle: SystemApplicationLifecycleSource(), paths: SystemNetworkPathSource(),
+        lifecycle: lifecycle, paths: SystemNetworkPathSource(),
         backgroundTime: SystemBackgroundTime())
       (environment.meter, environment.ledger) = (meter, ledger)
       return environment

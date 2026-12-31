@@ -57,7 +57,11 @@ final class AlertCheck {
       .filter(\.1.choices.tellsAnything)
     let accounts = wanted.sorted { ($0.1.askedAt ?? 0) < ($1.1.askedAt ?? 0) }.map(\.0)
     guard !accounts.isEmpty, !isOver else { return }
-    let network = Task { await self.path() }
+    let network = Task {
+      // The app was left just now, and its connections still stand: no more beside them.
+      await backend.lifecycle.hasLeft()
+      return await self.path()
+    }
     self.network = network
     let path = await network.value
     for account in accounts {

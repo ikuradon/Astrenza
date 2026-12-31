@@ -271,9 +271,9 @@ extension Sync {
     return nil
   }
 
-  /// After each input of the sync machine: the foreground and a path are what the outbox needs to send.
+  /// After each input of the sync machine: connections and a path are what the outbox needs to send.
   func outboxFollows(_ input: SyncInput) async {
-    let online = foreground && pathAvailable
+    let online = keepsConnections && pathAvailable
     if online != outbox.online { await feedOutbox(.online(online)) }
   }
 

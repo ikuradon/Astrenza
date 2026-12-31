@@ -699,7 +699,17 @@ as soon as a relay brings it.
   when. **Chosen here:** what waits for such a relay to be sent says "Takes no more for the moment", as when it refuses
   posts.
 - A connection made for a quote, a list, a profile or a post stays for 30 seconds after its last use, so ten quotes from
-  one relay need one connection. It gives its place to whatever needs one, and closes at once when the app is left.
+  one relay need one connection. It gives its place to whatever needs one, and closes with the others when the app is
+  left.
+- **A look at another app costs no connection.** After the app is left the connections stay for 15 seconds, in time iOS
+  gives for it, or until iOS wants that time back. Nothing new is asked meanwhile: no stream runs, no older posts come,
+  and no name is looked for. Posts that wait to be sent still go out, so whoever sends a thread can put the phone away.
+  Then all of them close. Whoever comes back in time finds them open, and what came meanwhile is asked for as at every
+  return.
+- **Chosen here, for those 15 seconds:** what the app was asking for already ends, such as the relays of a post that is
+  being looked for, or the first look at an account that was just entered. The connections to a signer and a wallet stay as
+  long. A look for news that iOS wants just then waits for the end, so there are never both. What is not sent after the 15
+  seconds goes out when the app is opened again.
   What a relay says about itself (its limits, whether it searches) is asked once a day, also when it cannot be read.
   When no answer came in time it is asked again at the next return: perhaps the network carried nothing.
 - **A relay that hangs holds up nobody**: a connection that is not there after 10 seconds is given up and tried again,

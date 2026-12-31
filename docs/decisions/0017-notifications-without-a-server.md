@@ -84,6 +84,10 @@ for the look (`AppModel.free`) and starts again.
 No session starts, and no account is left or removed, while a look runs (`Alerts.lookEnded`). In front of the app it ends
 at once.
 
+A look that iOS wants seconds after the app was left waits until the connections of the paused session are closed, which
+stay for 15 seconds (`LingeringLifecycle`, `ApplicationLifecycleSource.hasLeft`): two sets of them would be up to twice
+60. The wait counts in the look's own time.
+
 ## iOS may start the app without a window
 
 So the accounts and the notifications are there once for the process (`AppParts`), and a window, when it comes, takes

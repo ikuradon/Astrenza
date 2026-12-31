@@ -130,6 +130,9 @@ public actor Sync {
   /// the shell feeds it these before it starts (the app follows both from before discovery ends).
   var foreground = true
   var pathAvailable = true
+  /// The app was left a moment ago: its connections stay, and what waits to be sent goes out over them.
+  var isLeaving = false
+  var keepsConnections: Bool { foreground || isLeaving }
   /// The path is metered (assumed until a path says otherwise), and the gap rows on screen, as last handled.
   var meteredPath = true
   var gapsOnScreen: [ClosedRange<Int64>] = []

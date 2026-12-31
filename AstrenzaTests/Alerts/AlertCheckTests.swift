@@ -40,12 +40,13 @@ struct AlertCheckTests {
   /// A backend on these relays, with an account that reads there and wants notifications since an hour ago.
   func backend(
     _ files: LiveAccountBackendTests, _ network: AnsweringRelays, keys: any AccountKeyStore = InMemoryAccountKeyStore(),
-    connections: any SignerConnectionStore = InMemorySignerConnectionStore(), path: NetworkPathStatus = .wifi
+    connections: any SignerConnectionStore = InMemorySignerConnectionStore(), path: NetworkPathStatus = .wifi,
+    lifecycle: any ApplicationLifecycleSource = FixtureLifecycle()
   ) throws -> LiveAccountBackend {
     LiveAccountBackend(
       defaults: try #require(UserDefaults(suiteName: files.suite)), directory: files.directory, caches: files.caches,
       keys: keys, connections: connections, wallets: files.wallets, vaults: files.vaults,
-      environment: network.environment, paths: FakePaths(path))
+      environment: network.environment, paths: FakePaths(path), lifecycle: lifecycle)
   }
 
   func add(_ account: TestSigner, reading relays: [FakeRelay], to backend: LiveAccountBackend) throws {

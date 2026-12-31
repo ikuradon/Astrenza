@@ -90,7 +90,7 @@ extension Sync {
   /// Names are asked for wherever a session is open, which holds none open by itself, and an index relay's stays for a
   /// question that is known and near.
   private func idleEnd(_ relay: RelayURL) -> Instant {
-    guard foreground, state.relays[relay]?.link == .open else { return now }
+    guard keepsConnections, state.relays[relay]?.link == .open else { return now }
     if profileLookups.relays.contains(relay) { queryStreams.idle.since[relay] = now }
     var since = queryStreams.idle.since[relay] ?? now
     queryStreams.idle.since[relay] = since

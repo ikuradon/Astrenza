@@ -5,9 +5,14 @@ import SyncCore
 extension Sync {
   /// The app entered the foreground (true) or the background (false). Going to the background, the sync machine
   /// pauses before the pool closes the sessions (see `setNetworkPath`).
-  public func setForeground(_ value: Bool) async {
+  public func setForeground(_ value: Bool) async { await setPlace(AppPlace(isForeground: value)) }
+
+  /// `leaving`: the sync machine pauses as in the background, so nothing new is asked, but the pool keeps its sessions
+  /// and the outbox sends on.
+  public func setPlace(_ place: AppPlace) async {
     await inTurn {
-      if value {
+      if place != .front { $0.isLeaving = place == .leaving }
+      if place == .front {
         await $0.powerModeChanged()
         await $0.settleBudget()
         await $0.pool.setForeground(true)
@@ -16,7 +21,7 @@ extension Sync {
       } else {
         await $0.enqueue(.sync(.background))
         await $0.betweenLifecycleSteps?()
-        await $0.pool.setForeground(false)
+        await $0.pool.setForeground(place.keepsConnections)
       }
     }
   }
@@ -78,10 +83,10 @@ extension Sync {
   public func follow(lifecycle source: some ApplicationLifecycleSource) async -> Task<Void, Never> {
     let subscription = source.subscribe()
     let snapshot = await subscription.snapshot()
-    await setForeground(snapshot.isForeground)
+    await setPlace(snapshot.place)
     return Task { [weak self] in
       for await change in subscription.changes where change.number > snapshot.after {
-        await self?.setForeground(change.isForeground)
+        await self?.setPlace(change.place)
       }
     }
   }

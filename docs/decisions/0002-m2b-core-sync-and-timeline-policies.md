@@ -36,6 +36,17 @@ Adopted from rx-nostr's model (ideas only) and the survey:
 
 - Connections: **keep** for the account's own relays, **lazy** (closed after an idle grace) for outbox and discovery relays; everything closes on background and reconnects on foreground. Close code 4000: no reconnect.
 - Reconnect: capped exponential backoff with jitter (1 s to 30 s, ±20 %), seeded in tests; immediate retry on a network path change. The backoff resets only after a connection proved healthy (open 30-60 s and answered EVENT, EOSE or OK), not on open. If most relays fail at once, the cause is our network: backoffs reset when the path returns. The screen says so ("Most relays are failing") while more than half of at least two relays are failing **and not open**, once that has held for 5 s, and takes it back at once. A relay counts as failing until its connection has proved healthy, so without "not open" the line would stay long after the posts came; with it at the end alone, the line would flicker. Who starts over when the path returns goes by the failures alone, from the moment most fail until none does. In the background nothing counts: the app closed those connections itself. Relay health suppression after sustained failure (5 min growing to 1 h), with reconnects continuing under suppression.
+- **A look at another app costs no connection** (`LingeringLifecycle`). For 15 seconds after the app is left, in a
+  background task, the sync machine is paused as in the background, which ends its streams, while the pool keeps its
+  connections and the outbox sends on (`Sync.setPlace`). The task ends a second after the connections were closed, also
+  when iOS wants its time back early. One object for the process says so to every sync, signer and wallet, so that all
+  of them close together.
+  - Measured with 60 relays (`SyncShellLeavingTests`): whoever is back in time opens none anew, later 60. The questions
+    are the same, some 180, and nothing is asked in between. Against 60 servers in a simulator, without any network
+    between them, opening them (TLS and the upgrade) and one answer from each took 0.7 to 0.8 s of the processor, both
+    ends together, and 1.7 to 13 s; the same question over open ones 0.01 and up to 0.02 s. On a network every new connection
+    waits for the look-up of its name and three ways there and back before its first question, and uses up one of the
+    few a relay allows (below).
 - **Connecting anew has a floor** (`ConnectionLedger`). A common relay program counts the connections of an address,
   gives one back every few minutes and answers HTTP 429 to the rest, so five short tunnels in a minute can cost a
   commuter the relay for hours. The app keeps one ledger beside the data meter, which every pool asks before it opens a
@@ -450,7 +461,7 @@ with its pager, page caps, slot rules, AUTH stall and retention gate, and every 
   before, and the next quote of the same screen connected again, which is what relays count ("Connecting anew has a
   floor"). An idle session holds nothing back: whoever finds the cap reached takes the one not used for longest first,
   be it Home, discovery, a query, a lookup or a post, so four idle ones never leave "session limit" to the next. A post
-  that waits for a socket is told when a session becomes idle. It closes at once in the background, when there are more
+  that waits for a socket is told when a session becomes idle. It closes with the others in the background, and at once when there are more
   sessions than the cap allows, and when its connection is not open: the pool would connect again for nobody.
   A profile's queries are queries like any other ("Profiles"). A plan (the start or a replan) keeps
   the role of a session open on its relay, so after its commands the sessions whose role is not their plan role (one a
@@ -662,7 +673,8 @@ How an event the account wrote gets to the relays (spec, "Writing", W6). `Publis
 - **Three days** after it was written, the relays still waiting are given up. An event at least one relay took leaves the
   outbox then, or as soon as no relay waits. One that no relay took fails, and stays until Try again (three new days, and
   the relays are planned again) or Discard.
-- **Offline or in the background nothing is sent**, and what was on its way is withdrawn from the pool without counting
+- **Offline or in the background nothing is sent**, but for the first 15 seconds after the app was left ("A look at
+  another app"), and what was on its way is withdrawn from the pool without counting
   an attempt. Back online, events no relay took are tried at once. While a relay that wants AUTH for the whole connection
   asks the user about it, a send there waits up to 2 minutes instead of 30 seconds; one that wants it only for writing
   gets the 30 seconds, and the event goes out with a later try.
