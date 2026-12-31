@@ -12,7 +12,8 @@ struct AlertCard: Hashable, Sendable {
 
   /// The account and the event: the same thing takes its own place.
   let id: String
-  let target: Target
+  /// Nil: a tap only opens the app.
+  let target: Target?
   let words: AlertWords
   /// Whose it is, while several accounts are told of.
   var owner: String?
@@ -28,6 +29,16 @@ struct AlertCard: Hashable, Sendable {
     words = AlertWords(notice)
     date = newest.at
     isPassive = notice.isPassive
+  }
+
+  static let testID = "test"
+
+  /// One to try, from the settings.
+  static var test: AlertCard { AlertCard() }
+
+  private init() {
+    (id, target, words, date) = (Self.testID, nil, .test, 0)
+    (isPassive, hasSound) = (false, true)
   }
 }
 

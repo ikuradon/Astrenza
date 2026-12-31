@@ -24,9 +24,9 @@ extension AppDelegate: UNUserNotificationCenterDelegate {
     done()
   }
 
-  /// In front nothing is shown: the tab's badge says it.
+  /// In front nothing is shown but the one to try: the tab's badge says what is new.
   nonisolated func userNotificationCenter(
     _ center: UNUserNotificationCenter, willPresent notification: UNNotification,
     withCompletionHandler done: @escaping (UNNotificationPresentationOptions) -> Void
-  ) { done([]) }
+  ) { done(notification.request.identifier == AlertCard.testID ? [.banner, .list, .sound] : []) }
 }

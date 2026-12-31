@@ -16,7 +16,9 @@ struct AlertScheduleTests {
   private let asked = Asked()
 
   private func alerts() -> Alerts {
-    Alerts(backend: FixtureAccountBackend(confirmed: false), schedule: asked.schedule, isInFront: { false })
+    Alerts(
+      backend: FixtureAccountBackend(confirmed: false), center: FakeAlertCenter(), schedule: asked.schedule,
+      isInFront: { false })
   }
 
   /// Info.plist must permit the task the app names, or iOS never starts it.
@@ -30,11 +32,11 @@ struct AlertScheduleTests {
     let alerts = alerts()
     await alerts.appLeft()
     #expect(asked.log.isEmpty, "nothing was chosen")
-    alerts.choose(.wake)
+    await alerts.choose(.wake)
     await alerts.appLeft()
     await alerts.wake()
     #expect(asked.log == ["request", "request"])
-    alerts.choose(.off)
+    await alerts.choose(.off)
     await alerts.appLeft()
     // One that iOS started before it heard of it.
     await alerts.wake()

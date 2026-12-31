@@ -192,8 +192,8 @@ final class JapaneseUITests: XCTestCase {
     try check(app, at: "settings-below", look)
     let pages = [
       "account", "signing", "ownRelays", "messageRelays", "reading", "mutes", "timelines", "mediaServer",
-      "pictureServer", "zaps", "display", "tabs", "appIcon", "writing", "storage", "dataUse", "advanced", "diagnostics",
-      "about", "licences",
+      "pictureServer", "zaps", "display", "tabs", "alerts", "appIcon", "writing", "storage", "dataUse", "advanced",
+      "diagnostics", "about", "licences",
     ]
     for page in pages {
       app.openSettings(page)

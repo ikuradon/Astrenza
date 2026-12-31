@@ -655,6 +655,7 @@ How an event the account wrote gets to the relays (spec, "Writing", W6). `Publis
   `auth-required:` is final only where the user said no before. Anywhere else it is an attempt, the run makes no other,
   and the account's next sync tries at once. Which relays are answered without a question does not change. An account
   never has two syncs: the sender has stopped before the account opens, and the session before its sender starts.
+  Only a look for news may run beside the paused sync of the account shown (decision 0017).
 
 **Wrapped messages** (kind 1059, spec "Direct messages") go the same way (`Sync.publish(wrap:)`, `MessageRoutes`),
 but for this:

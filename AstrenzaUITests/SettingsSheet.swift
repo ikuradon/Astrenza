@@ -18,7 +18,7 @@ extension XCUIApplication {
     }
     guard let page else { return }
     let first = [
-      "unsent", "account", "display", "links", "gestures", "tabs", "appIcon", "writing", "storage", "dataUse",
+      "unsent", "account", "display", "links", "gestures", "tabs", "alerts", "appIcon", "writing", "storage", "dataUse",
       "advanced", "about",
     ]
     if !first.contains(page) {

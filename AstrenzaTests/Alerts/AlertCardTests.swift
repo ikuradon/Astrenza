@@ -8,23 +8,7 @@ import Testing
 /// Notifications handed to iOS, taken away again and tapped (docs/spec.md, "Notifications").
 @MainActor @Suite(.hangCap)
 struct AlertCardTests {
-  private final class Center: AlertCenter {
-    var takes = true
-    var cards: [AlertCard] = []
-
-    func permission() async -> AlertPermission { .given }
-    func askPermission() async -> Bool { true }
-    func show(_ card: AlertCard) async -> Bool {
-      if takes { cards.append(card) }
-      return takes
-    }
-    func shown() async -> [ShownAlert] {
-      cards.map { ShownAlert(id: $0.id, account: $0.target.account, date: $0.date) }
-    }
-    func takeAway(_ ids: [String]) { cards.removeAll { ids.contains($0.id) } }
-  }
-
-  private let center = Center()
+  private let center = FakeAlertCenter()
   private let now: Int64 = 1_800_000_000
   private let alerts: Alerts
   private let first: PublicKey
@@ -36,6 +20,7 @@ struct AlertCardTests {
     alerts = Alerts(backend: backend, center: center, isInFront: { false }, now: { [now] in now })
     try #require(backend.accounts.count == 2)
     (first, second) = (backend.accounts[0], backend.accounts[1])
+    for account in backend.accounts { _ = alerts.books.book(of: account, at: now - 1_000) }
   }
 
   private func alert(_ kind: AlertKind, of account: PublicKey, _ number: Int) throws -> Alert {
@@ -84,9 +69,9 @@ struct AlertCardTests {
     await alerts.tell([read, unread], of: first)
     await alerts.tell([others], of: second)
     alerts.read(upTo: read.at, of: first)
-    await eventually { center.cards.map(\.target.post) == [unread.event, others.event] }
+    await eventually { center.cards.map(\.target?.post) == [unread.event, others.event] }
     alerts.removed(first)
-    await eventually { center.cards.map(\.target.post) == [others.event] }
+    await eventually { center.cards.map(\.target?.post) == [others.event] }
   }
 
   /// A tap that started the app comes before there is a screen.

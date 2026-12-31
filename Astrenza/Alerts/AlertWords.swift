@@ -12,6 +12,13 @@ struct AlertWords: Hashable {
     body = notice.isRest ? "" : Self.body(notice.newest.text)
   }
 
+  private init(title: String, body: String) { (self.title, self.body) = (title, body) }
+
+  static var test: AlertWords {
+    AlertWords(
+      title: String(localized: "Test notification"), body: String(localized: "This is what a notification looks like."))
+  }
+
   private static func rest(_ count: Int) -> String {
     String(localized: "\(count) more in Mentions", comment: "A notification: more came than are told of one by one")
   }

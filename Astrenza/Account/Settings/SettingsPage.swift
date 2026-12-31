@@ -20,6 +20,9 @@ enum SettingsPage: Hashable {
   case links
   case gestures
   case tabs
+  case alerts
+  /// What one account is told of.
+  case accountAlerts(PublicKey)
   case appIcon
   case writing
   case storage
@@ -31,7 +34,13 @@ enum SettingsPage: Hashable {
   case licences
 
   /// Of the row that leads to it.
-  var identifier: String { if case .account = self { "settings.account" } else { "settings.\(self)" } }
+  var identifier: String {
+    switch self {
+    case .account: "settings.account"
+    case .accountAlerts: "settings.accountAlerts"
+    default: "settings.\(self)"
+    }
+  }
 
   /// The pages on the way to it, itself last: Back leads through them.
   func path(on account: PublicKey) -> [SettingsPage] {
@@ -41,7 +50,9 @@ enum SettingsPage: Hashable {
     case .diagnostics: [.advanced, self]
     case .unrouted: [.advanced, .diagnostics, self]
     case .licences: [.about, self]
-    case .unsent, .account, .display, .links, .gestures, .tabs, .appIcon, .writing, .storage, .dataUse, .advanced,
+    case .accountAlerts: [.alerts, self]
+    case .unsent, .account, .display, .links, .gestures, .tabs, .alerts, .appIcon, .writing, .storage, .dataUse,
+      .advanced,
       .about:
       [self]
     }
@@ -86,6 +97,8 @@ struct SettingsPageView: View {
     case .links: LinksSettingsView(preferences: app.preferences)
     case .gestures: GestureSettingsView(preferences: app.preferences)
     case .tabs: TabOrderView(preferences: app.preferences)
+    case .alerts: AlertSettingsView(app: app)
+    case .accountAlerts(let account): AccountAlertsView(account: account, app: app)
     case .appIcon: AppIconView()
     case .writing: WritingSettingsView(preferences: app.preferences)
     case .storage: StorageView(app: app, model: app.storage)

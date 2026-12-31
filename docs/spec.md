@@ -710,7 +710,8 @@ The first thing after the first release. An account opened with an npub stays re
   one.
 - A switch opens the other account as a launch does, without a relaunch: Home at its own last place (H1), then the newest
   posts (H2, H3).
-- An account that is not shown has no connection, except to finish sending what it wrote.
+- An account that is not shown has no connection, except to finish sending what it wrote and, for some seconds while the
+  app is not in front, to look for what it is notified of (see "Notifications").
 - Removing an account asks first and names its unsent posts and messages, its drafts, and a wallet or a preview server it
   is connected to. While the end of a payment is not known, it says to look in the wallet first. Its key, those
   connections, its posts, messages, drafts, mutes and settings are deleted from this device, and nothing from the relays.
@@ -1406,7 +1407,7 @@ The first thing after the first release. An account opened with an npub stays re
   tap on the card away, has the post's menu.
 - Only the account's own read relays are asked, where others send what is meant for it: up to 8, or 3 on mobile data.
   They are asked at launch, when the app comes back or the tab opens, on a pull, and every minute while the tab is on
-  screen. Nothing is asked for an account that is not shown.
+  screen. For an account that is not shown only a look for notifications asks (see "Notifications").
 - What each relay was asked for is kept, so one that was down, slow or left out on mobile data is asked later for what it
   was not asked for, however long that took. Unless the user pulls, the first relay may take as long as it sends: page
   after page is no silence. Once it is through, the others hold the end of the list back for three seconds at most.
@@ -1575,6 +1576,51 @@ The first thing after the first release. An account opened with an npub stays re
 - Not part of it: splits (a post that names several receivers pays its author alone), zap goals, private zaps, and a
   wallet of the app's own.
 
+## Notifications
+
+- Replies, mentions, quotes and zaps come as notifications of iOS while the app is not in front. They are off until the
+  user turns them on, in Settings under "Notifications".
+- **iOS wakes Astrenza**, now and then, and the app asks the account's own relays itself. No server is involved. iOS
+  decides when: sometimes every hour, sometimes a few times a day, not in Low Power Mode, and not after the app was closed
+  in the app switcher. The page says so, and when the last look was.
+- iOS asks for its permission when this is turned on, and never elsewhere. Without it notifications stay off, and a line
+  leads to the settings of the iPhone. When the permission or Background App Refresh is taken away later, the page and the
+  row that leads there say so.
+- **Each account chooses for itself**, whether it is shown or not: on or off, which of replies, mentions, quotes, zaps,
+  reposts and reactions, and from everyone or only from the people it follows. All of it counts at once. Reposts and
+  reactions are off at first.
+- A notification says who did what, and the text of the post. A post with a content warning shows the warning alone. With
+  two accounts or more that are told of, it names the account.
+- **Nothing is told that Mentions does not count as new**, and nothing twice. What came before notifications were turned on
+  is not told.
+- A tap opens the post on the Mentions tab of its account, whichever account was shown, and a zap for the person opens
+  the tab.
+- In front nothing is shown: the badge on the tab says it. What the tab showed leaves the notification centre, and with a
+  removed account everything of it.
+
+**Chosen here:**
+
+- A look tells of four things one by one at most, and of the others in one line: "8 more in Mentions". Reactions to one
+  post are one notification, and so are reposts of one post, named after the last person and the number of the others. A
+  zap always has its own.
+- The first one of a look makes a sound. Reposts and reactions make none and do not light up the screen.
+- What the timelines fold as spam is not told, though Mentions shows it. Something dated later than now is told when its
+  time has come, and a post past its end is not.
+- A look asks three of the first eight relays the account reads on, the first two always and the others in turn, for one
+  page: what came since they were asked last, and ten minutes before that. What does not fit the tab asks for later. An
+  account whose relay list this device does not have is not asked for, and in Low Data Mode nobody is.
+- It lasts 25 seconds at most, 8 for an account, and the account asked longest ago comes first. The next one comes 15
+  minutes later at the earliest.
+- A relay that wants to know who is reading gets the account's sign-in only when its key is on this iPhone and can be read
+  at that moment, so not while the phone is locked. A remote signer is never asked for it: it would light up another
+  device at night.
+- Whoever is muted is not told of. The private part of the account's mute list cannot be read while the phone is locked,
+  so somebody who is only there can come through then.
+- Changing what an account is told of begins anew: what came until then is not told.
+- There is no number on the app's icon: with looks that iOS allows a few times a day it would mostly be wrong.
+- "Send a test notification" shows one at once, also while the app is in front.
+- New posts of chosen people and direct messages are not told of yet.
+
 ## Search and hashtags
 
 - A tab with a field at the top. What is typed decides what happens:
@@ -1740,7 +1786,8 @@ page from its own site, and it suggests none.
 ## Settings
 
 A first page that is quickly read, and a page for each thing. What belongs to one account is on that account's page, and
-what counts for the whole app is under "General": no setting is in both.
+what counts for the whole app is under "General": no setting is in both. "Notifications" alone has a page for each account
+below the one for the whole app, since one looks for all of it in one place.
 
 - **Not sent** comes first, only while something is not sent, with how many there are ("Posting").
 - **Accounts**: a row for each account on this device, with its picture, its name, a check on the one shown, and a line
@@ -1750,8 +1797,9 @@ what counts for the whole app is under "General": no setting is in both.
   data" (where posts are read from, how many relays, mobile data mode, the bootstrap relays), "Mutes and spam",
   "Timelines", "Preview server", "Upload server", "Wallet and zaps", and "Remove from this device". The page of an
   account that is not shown has "Show this account" and the removal.
-- **General**: "Display", "App icon", "Tabs", "Writing posts" (the reminder to describe pictures), "Gestures and
-  feedback", "Links", "Language", "Storage" and "Data use".
+- **General**: "Display", "App icon", "Tabs", "Notifications" (with a page for each account, whether it is shown or not),
+  "Writing posts" (the reminder to describe pictures), "Gestures and feedback", "Links", "Language", "Storage" and "Data
+  use".
 - **About**: "Advanced" with the relay diagnostics and "Developer mode", and "About Astrenza" with the version, where
   the source is, and the licences of the code by others in the app.
 - **What is chosen counts at once.** Only a change that connects the relays anew or publishes something, and the address

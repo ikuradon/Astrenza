@@ -33,7 +33,7 @@ struct SystemAlertCenter: AlertCenter {
     content.title = card.words.title
     content.subtitle = card.owner ?? ""
     content.body = card.words.body
-    content.threadIdentifier = card.target.account.hex
+    content.threadIdentifier = card.target?.account.hex ?? card.id
     content.userInfo = card.userInfo
     content.interruptionLevel = card.isPassive ? .passive : .active
     content.sound = card.hasSound ? .default : nil
@@ -56,6 +56,7 @@ extension AlertCard {
 
   /// No text and no name: only what the app needs to find the thing again.
   fileprivate var userInfo: [String: Any] {
+    guard let target else { return [:] }
     var info: [String: Any] = [Self.accountKey: target.account.hex, Self.dateKey: date]
     info[Self.postKey] = target.post?.hex
     return info

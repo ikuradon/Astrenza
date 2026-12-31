@@ -62,6 +62,7 @@ extension AppModel {
     await switchTo(target.account)
     guard let tabs, tabs.session.account == target.account else { return }
     tabs.isShowingSettings = false
+    tabs.openedAlerts += 1
     tabs.selection = .mentions
     if let post = target.post { tabs.open(post: post, on: .mentions) } else { tabs.mentionsPath = [] }
   }

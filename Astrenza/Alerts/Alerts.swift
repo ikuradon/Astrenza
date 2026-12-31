@@ -12,9 +12,18 @@ final class Alerts {
   @ObservationIgnored let books: AlertBooks
   /// The app's screens, once it has some.
   @ObservationIgnored weak var app: AppModel?
-  private(set) var way = AlertWay.off
+  /// What the settings show and change (`Alerts+Settings.swift`).
+  var way = AlertWay.off
+  /// iOS said no when a way was chosen, so it is off again.
+  var wasRefused = false
+  /// What iOS lets the app do, as it was read last.
+  var permission = AlertPermission.given
+  var mayRefresh = true
+  /// When the relays of one of the accounts were asked last, and what each account chose.
+  var lastLook: Int64?
+  var choices: [PublicKey: AlertChoices] = [:]
   @ObservationIgnored let center: any AlertCenter
-  @ObservationIgnored private let schedule: AlertSchedule
+  @ObservationIgnored let schedule: AlertSchedule
   @ObservationIgnored let isInFront: () -> Bool
   @ObservationIgnored let now: () -> Int64
   @ObservationIgnored private var check: AlertCheck?
@@ -45,16 +54,20 @@ final class Alerts {
 
   // MARK: When
 
-  func choose(_ way: AlertWay) {
-    self.way = way
-    backend.preferences.set(way.rawValue, forKey: AppPreferences.Name.alertWay.rawValue)
-    guard way == .off else { return }
-    schedule.cancel()
-    endLook()
+  /// The app went to the background: from now on iOS may wake it.
+  func appLeft() async {
+    guard way == .wake else { return }
+    await schedule.request()
+    #if DEBUG
+      await lookInFixture()
+    #endif
   }
 
-  /// The app went to the background: from now on iOS may wake it.
-  func appLeft() async { if way == .wake { await schedule.request() } }
+  /// The app is in front again, perhaps from the settings of iOS.
+  func appCame() async {
+    endLook()
+    if way != .off || wasRefused { await readPermission() }
+  }
 
   /// iOS woke the app. The next time is asked for first of all: this one can be cut off at any moment.
   func wake() async {

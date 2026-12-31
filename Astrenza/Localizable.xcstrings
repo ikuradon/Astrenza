@@ -14615,6 +14615,207 @@
         }
       },
       "comment" : "A notification"
+    },
+    "Notifications" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "通知の受け取り方"
+          }
+        }
+      },
+      "comment" : "Settings: how the notifications of iOS come. The tab Mentions is 通知 already"
+    },
+    "iOS wakes Astrenza" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iOSがAstrenzaを起動"
+          }
+        }
+      },
+      "comment" : "Settings: one way notifications come"
+    },
+    "iOS decides when: sometimes every hour, sometimes a few times a day. Not in Low Power Mode, and not after you close Astrenza in the app switcher. No server is involved." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "新着をいつ確認するかはiOSが決めます。1時間ごとのときも、1日に数回のときもあります。低電力モードのときや、アプリスイッチャーでAstrenzaを終了したあとは届きません。サーバは使いません。"
+          }
+        }
+      }
+    },
+    "Last look: %@" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "最後の確認: %@"
+          }
+        }
+      },
+      "comment" : "When the app looked for news in the background, a time"
+    },
+    "iOS does not allow notifications" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iOSで通知が許可されていません"
+          }
+        }
+      }
+    },
+    "Background App Refresh is off" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "アプリのバックグラウンド更新がオフです"
+          }
+        }
+      },
+      "comment" : "The name iOS has for this setting"
+    },
+    "Open iPhone Settings" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iPhoneの設定を開く"
+          }
+        }
+      }
+    },
+    "Send a test notification" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "テスト通知を送る"
+          }
+        }
+      }
+    },
+    "Test notification" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "テスト通知"
+          }
+        }
+      }
+    },
+    "This is what a notification looks like." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "通知はこのように表示されます。"
+          }
+        }
+      }
+    },
+    "Notify me about this account" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このアカウントの通知"
+          }
+        }
+      }
+    },
+    "Notify me of" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "通知する内容"
+          }
+        }
+      },
+      "comment" : "The heading over replies, mentions, quotes, zaps, reposts and reactions"
+    },
+    "alerts.mentions" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Mentions"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "メンション"
+          }
+        }
+      },
+      "comment" : "Posts that name the account",
+      "extractionState" : "extracted_with_value"
+    },
+    "Quotes" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "引用"
+          }
+        }
+      }
+    },
+    "Reactions and reposts come without a sound and without lighting up the screen." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "リアクションとリポストの通知では、音は鳴らず、画面も点灯しません。"
+          }
+        }
+      }
+    },
+    "alerts.from" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "From"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "通知する相手"
+          }
+        }
+      },
+      "comment" : "Settings: whose replies are told of",
+      "extractionState" : "extracted_with_value"
+    },
+    "Everyone" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "全員"
+          }
+        }
+      }
+    },
+    "People I follow" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "フォロー中の人"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

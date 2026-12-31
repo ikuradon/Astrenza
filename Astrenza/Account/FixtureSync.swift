@@ -233,6 +233,7 @@ import TimelineSources
     /// only a relay holds. The first question for the replies to the fixture note is not answered.
     func query(_ spec: QuerySpec, readsLocal: Bool) -> AsyncStream<QueryUpdate> {
       if let slow = newerProfile(spec) { return slow }
+      bringNews(for: spec)
       let (stream, continuation) = AsyncStream.makeStream(of: QueryUpdate.self)
       if let words = spec.search {
         let found = FixtureTimeline.onlyOnRelays.filter { $0.content.localizedCaseInsensitiveContains(words) }

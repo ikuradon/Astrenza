@@ -1,0 +1,192 @@
+import AlertCore
+import NostrKit
+import SwiftUI
+
+/// "Notifications": how they come, and what each account is told of (docs/spec.md, "Notifications").
+struct AlertSettingsView: View {
+  let app: AppModel
+
+  private var alerts: Alerts { app.alerts }
+  private var way: Binding<AlertWay> {
+    Binding(get: { alerts.way }, set: { way in Task { await alerts.choose(way) } })
+  }
+
+  var body: some View {
+    Form {
+      Section {
+        Picker("Notifications", selection: way) {
+          Text("Off").tag(AlertWay.off)
+          Text("iOS wakes Astrenza").tag(AlertWay.wake)
+        }
+        .pickerStyle(.inline)
+        .labelsHidden()
+      } footer: {
+        VStack(alignment: .leading, spacing: 8) {
+          Text(
+            """
+            iOS decides when: sometimes every hour, sometimes a few times a day. Not in Low Power Mode, and not after \
+            you close Astrenza in the app switcher. No server is involved.
+            """)
+          if alerts.way != .off, let look = alerts.lastLook {
+            Text("Last look: \(Self.time(look))").accessibilityIdentifier("alerts.lastLook")
+          }
+        }
+      }
+      if let trouble = alerts.trouble { TroubleSection(trouble: trouble) }
+      if alerts.way != .off {
+        Section("Accounts") {
+          ForEach(app.accounts) { AccountAlertsLink(entry: $0, app: app) }
+        }
+        Section {
+          Button("Send a test notification") { Task { await alerts.sendTest() } }
+            .accessibilityIdentifier("alerts.test")
+        }
+      }
+    }
+    .navigationTitle("Notifications")
+    .navigationBarTitleDisplayMode(.inline)
+    .task { await alerts.readState() }
+  }
+
+  /// The time alone, when it was today.
+  private static func time(_ second: Int64) -> String {
+    let date = Date(timeIntervalSince1970: TimeInterval(second))
+    let isToday = Calendar.current.isDateInToday(date)
+    return date.formatted(date: isToday ? .omitted : .abbreviated, time: .shortened)
+  }
+}
+
+/// The row that leads there.
+struct AlertSettingsLink: View {
+  let alerts: Alerts
+
+  var body: some View {
+    SettingsLink(.alerts, "Notifications", systemImage: "bell.badge", notice: alerts.trouble?.line) {
+      Text(alerts.way == .off ? "Off" : "On").foregroundStyle(.secondary)
+    }
+  }
+}
+
+/// What is wrong, and the way to where it is mended.
+private struct TroubleSection: View {
+  let trouble: Alerts.Trouble
+  @Environment(\.openURL) private var openURL
+
+  var body: some View {
+    Section {
+      SettingsNotice(trouble.line)
+      Button("Open iPhone Settings") {
+        if let url = URL(string: trouble.page) { openURL(url) }
+      }
+      .accessibilityIdentifier("alerts.openSettings")
+    }
+  }
+}
+
+extension Alerts.Trouble {
+  /// In a few words, for a row too.
+  var line: String {
+    switch self {
+    case .notAllowed: String(localized: "iOS does not allow notifications")
+    case .noBackgroundRefresh: String(localized: "Background App Refresh is off")
+    }
+  }
+
+  fileprivate var page: String {
+    switch self {
+    case .notAllowed: UIApplication.openNotificationSettingsURLString
+    case .noBackgroundRefresh: UIApplication.openSettingsURLString
+    }
+  }
+}
+
+private struct AccountAlertsLink: View {
+  let entry: AccountListEntry
+  let app: AppModel
+  @ScaledMetric(relativeTo: .body) private var size = 32.0
+  @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+  var body: some View {
+    let page = SettingsPage.accountAlerts(entry.account)
+    NavigationLink(value: page) {
+      HStack(spacing: 8) {
+        AccountPicture(entry: entry, pictures: app.pictures, size: size)
+        // Beside the value a large name has room for a few letters only.
+        let isLarge = dynamicTypeSize.isAccessibilitySize
+        VStack(alignment: .leading, spacing: 2) {
+          Text(verbatim: entry.title).lineLimit(isLarge ? 2 : 1)
+          if isLarge { value }
+        }
+        Spacer(minLength: 0)
+        if !isLarge { value }
+      }
+    }
+    .accessibilityIdentifier(page.identifier)
+  }
+
+  private var value: some View {
+    Text(app.alerts.choices(of: entry.account).tellsAnything ? "On" : "Off").foregroundStyle(.secondary)
+  }
+}
+
+/// What one account is told of. All of it counts at once.
+struct AccountAlertsView: View {
+  let account: PublicKey
+  let app: AppModel
+
+  private var choices: AlertChoices { app.alerts.choices(of: account) }
+
+  var body: some View {
+    Form {
+      Section {
+        Toggle("Notify me about this account", isOn: binding(\.isOn)).accessibilityIdentifier("alerts.isOn")
+      }
+      if choices.isOn {
+        Section {
+          ForEach(Self.kinds, id: \.kind) { kind, name in
+            Toggle(name, isOn: isTold(of: kind)).accessibilityIdentifier("alerts.\(kind.rawValue)")
+          }
+        } header: {
+          Text("Notify me of")
+        } footer: {
+          Text("Reactions and reposts come without a sound and without lighting up the screen.")
+        }
+        Section {
+          Picker(
+            LocalizedStringResource(
+              "alerts.from", defaultValue: "From", comment: "Settings: whose replies are told of"),
+            selection: binding(\.from)
+          ) {
+            Text("Everyone").tag(AlertChoices.Source.everyone)
+            Text("People I follow").tag(AlertChoices.Source.follows)
+          }
+          .accessibilityIdentifier("alerts.from")
+        }
+      }
+    }
+    .navigationTitle(Text(verbatim: app.title(of: account)))
+    .navigationBarTitleDisplayMode(.inline)
+    .task { await app.alerts.readState() }
+  }
+
+  private static let kinds: [(kind: AlertKind, name: LocalizedStringResource)] = [
+    (.reply, "Replies"),
+    (
+      .mention,
+      LocalizedStringResource("alerts.mentions", defaultValue: "Mentions", comment: "Posts that name the account")
+    ),
+    (.quote, "Quotes"), (.zap, "Zaps"), (.repost, "Reposts"), (.reaction, "Reactions"),
+  ]
+
+  private func binding<Value>(_ part: WritableKeyPath<AlertChoices, Value>) -> Binding<Value> {
+    Binding(get: { choices[keyPath: part] }, set: { new in app.alerts.change(account) { $0[keyPath: part] = new } })
+  }
+
+  private func isTold(of kind: AlertKind) -> Binding<Bool> {
+    Binding(
+      get: { choices.kinds.contains(kind) },
+      set: { isOn in
+        app.alerts.change(account) { if isOn { $0.kinds.insert(kind) } else { $0.kinds.remove(kind) } }
+      })
+  }
+}

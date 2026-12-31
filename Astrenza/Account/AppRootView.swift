@@ -42,7 +42,7 @@ private struct AppScreen: View {
     .onChange(of: scenePhase) {
       app.backend.draftKeepers.retry()
       switch scenePhase {
-      case .active: app.alerts.endLook()
+      case .active: Task { await app.alerts.appCame() }
       case .background: Task { await app.alerts.appLeft() }
       default: break
       }
@@ -133,6 +133,7 @@ struct AccountTabs: View {
     }
     .environment(\.timelineOpenMedia, TimelineOpenMedia { [viewer] in viewer.open($0) })
     .overlay { MediaViewerOverlay(presenter: viewer) }
+    .onChange(of: tabs.openedAlerts) { viewer.close() }
     .environment(\.showSettings, ShowSettings { [tabs] in tabs.showSettings($0) })
     .presentsWriting(of: tabs.session.writer, isCovered: tabs.isShowingSettings) { tabs.showSettings($0) }
     .sheet(isPresented: $tabs.isShowingSettings) {
