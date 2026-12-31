@@ -621,8 +621,8 @@ Of a stored profile without a stored follow list only the count is grey.
 
 "Media" and "Reposts" show what the other two would, with the rest left out: nothing is asked for them alone. So one
 that finds nothing reads five pages of older posts, and its last row then waits for a tap. Somebody else's picture that
-the person reposted is under "Reposts" only. When a large text leaves the names of the four no room, their bar scrolls
-sideways.
+the person reposted is under "Reposts" only. When a large text leaves the names of the four no room beside each other,
+they stand in two lines.
 
 The last entry of the list is the newest pin, as NIP-51 has it, and an entry named twice counts once.
 Of a long list the 21 newest are looked at: the one above the posts and up to 20 behind it. "N more" counts those that

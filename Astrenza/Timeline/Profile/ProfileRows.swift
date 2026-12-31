@@ -40,7 +40,7 @@ struct ProfileHeaderRowContent: View {
         }
         bio
         moreLine
-        ProfileTabBar(shown: row.tab).frame(height: tabsHeight)
+        ProfileTabBar(shown: row.tab, height: tabsHeight)
       }
       .padding(.horizontal, ProfileTopPlaces.margin)
     }

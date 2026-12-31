@@ -30,7 +30,7 @@ final class ProfileListsUITests: XCTestCase {
     attach("profile-reposts")
   }
 
-  /// With a very large text the names of the lists do not fit beside each other: the bar scrolls sideways.
+  /// With a very large text the names of the lists do not fit beside each other: they stand in more than one line.
   @MainActor
   func testTheListsNamesInJapaneseInTheDarkAndWithLargeText() {
     addTeardownBlock { @MainActor in XCUIDevice.shared.appearance = .light }
@@ -46,8 +46,8 @@ final class ProfileListsUITests: XCTestCase {
     open(profileOf: "Example Author 3", in: large)
     attach("profile-tabs-large")
     let last = large.buttons["profile.tab.reposts"]
-    large.buttons["profile.tab.replies"].swipeLeft(velocity: .slow)
-    XCTAssertTrue(last.isHittable)
+    XCTAssertGreaterThan(last.frame.minY, large.buttons["profile.tab.posts"].frame.minY)
+    show(last, in: large)
     last.tap()
     XCTAssertTrue(last.isSelected)
     attach("profile-tabs-large-last")
