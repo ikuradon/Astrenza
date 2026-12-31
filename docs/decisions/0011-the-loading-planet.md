@@ -35,7 +35,8 @@ draws it. One more is one more entry.
 - `PlanetPick` says which kind turns: one for all planets at the same time. It counts those that turn, and throws the
   dice for the next while the present one turns. That one's pictures, for three sizes in three colours, are then made
   off the main thread (2 to 5 ms optimized, some 2 MB for a comet), once; when they are not there in time, today's
-  planet turns. Nothing is made at the start of the app.
+  planet turns. Nothing is made at the start of the app. It keeps the throw and not the kind, as "How often" on the far
+  side of the moon may change before that one turns.
 - The eyes (`PlanetEyes`) are one layer, made of 20 small pictures. Its animation begins with the planet's and keeps it
   out of sight for five seconds, so no timer runs for it. It repeats after two of the moon's ways round.
 - The fixture account and the unit tests have today's planet. `-AstrenzaPlanet comet` names another in a debug build.

@@ -97,6 +97,25 @@ struct FarSideTests {
     #expect(await turned() == nil)
   }
 
+  /// The next planet is picked while one turns, and "How often" may be changed before it comes.
+  @Test func howOftenCountsForTheVeryNextPlanet() async {
+    let farSide = FarSide(store: store)
+    var now = 0.0
+    let pick = PlanetPick(.byChance, clock: { now }, dice: { 0.6 }, farSide: farSide)
+    func turned() -> String? {
+      now += 10
+      defer { pick.end() }
+      return pick.begin()?.name
+    }
+    #expect(turned() == nil)
+    farSide.often = .always
+    pick.prepare()
+    await pick.made()
+    #expect(turned() == "night")
+    farSide.often = .never
+    #expect(turned() == nil)
+  }
+
   // MARK: - What was found
 
   /// Whatever the app can show is in the list, and the list has nothing else.

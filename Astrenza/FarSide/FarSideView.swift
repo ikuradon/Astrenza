@@ -51,6 +51,7 @@ struct FarSideView: View {
       plays = 0
       PlanetPick.shared.prepare()
     }
+    .onChange(of: farSide.often) { PlanetPick.shared.prepare() }
     .fullScreenCover(item: $played) { played in
       PlayedStart(plan: played.plan) { OpenSheets.atOnce { self.played = nil } }
     }

@@ -14,8 +14,8 @@ final class PlanetPick {
   private var film: PlanetFilm?
   private var turning = 0
   private var wentAt = -Double.infinity
-  /// The one after this. Its pictures are made while this one turns; until they are there today's planet does.
-  private var next: PlanetKind?
+  /// The throw for the one after this. Kept as a throw and no kind: "How often" may be changed until that one turns.
+  private lazy var thrown = dice()
   private var films: [String: PlanetFilm] = [:]
   /// Those that are there or being made.
   private var kinds: Set<String> = []
@@ -52,25 +52,23 @@ final class PlanetPick {
     if turning == 0 { wentAt = clock() }
   }
 
-  private func pickAnew() {
-    let choice = farSide.planet
-    if case .only(let kind) = choice { next = kind }
-    film = next.flatMap { films[$0.name] }
-    if case .byChance = choice, next == nil || film != nil { next = .picked(by: dice(), farSide.often) }
-    makeNext()
-  }
-
-  /// Something else was chosen: its pictures are there when it is to turn.
-  func prepare() {
+  /// The one after this. Its pictures are made while this one turns; until they are there today's planet does.
+  private var next: PlanetKind? {
     switch farSide.planet {
-    case .only(let kind): next = kind
-    // The one chosen before is no pick of chance.
-    case .byChance: next = .picked(by: dice(), farSide.often)
+    case .only(let kind): kind
+    case .byChance: .picked(by: thrown, farSide.often)
     }
-    makeNext()
   }
 
-  private func makeNext() {
+  private func pickAnew() {
+    let next = next
+    film = next.flatMap { films[$0.name] }
+    if case .byChance = farSide.planet, next == nil || film != nil { thrown = dice() }
+    prepare()
+  }
+
+  /// Makes the pictures of the next one, also when something else was chosen just now.
+  func prepare() {
     guard let kind = next, kinds.insert(kind.name).inserted else { return }
     making = Task { [weak self] in
       let film = await Task.detached(priority: .utility) { PlanetFilm(kind) }.value
