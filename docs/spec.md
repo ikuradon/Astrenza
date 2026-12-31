@@ -795,8 +795,9 @@ The first thing after the first release. An account opened with an npub stays re
 **Chosen here:**
 
 - A post goes to the account's own write relays; a reply, a reaction, a repost and a delete also to two read relays of
-  each person they are for, twenty relays in all at most. Without a relay list of its own, the account cannot write yet:
-  the app says so and leads to "Your relays", where the list is made ("Profile and relays").
+  each person they are for, twenty relays in all at most. A reply or a quote for one or two people goes to up to four
+  read relays of each, so it arrives while two of them are down. Without a relay list of its own, the account cannot
+  write yet: the app says so and leads to "Your relays", where the list is made ("Profile and relays").
 - A post counts as sent once one relay took it; the others are tried for three days. It is sent while the app is open;
   what is left goes on at the next launch.
 - **What waits goes out in order**, each relay for itself: by the date a post has, and an answer never before the post it

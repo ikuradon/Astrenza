@@ -576,8 +576,10 @@ How an event the account wrote gets to the relays (spec, "Writing", W6). `Publis
   entry is there.
 - **Relays.** The usable write relays of the account's newest kind 10002, then two read relays of each person a `p` tag
   names, from their newest kind 10002, else the relays the `p` tags name; 20 in all. The people are served in rounds, so
-  the limit cuts everybody's second relay before anybody's first. Index relays are left out: they hold relay lists.
-  Without an own write relay `publish` throws, and nothing is stored.
+  the limit cuts everybody's second relay before anybody's first. NIP-65 says all read relays of a person: a reply or a
+  quote that tells no more than two people goes to up to four of each, and so does what deletes a post. A heart or a
+  repost stays at two: it would open twice as many connections for something nobody misses. Index relays are left out:
+  they hold relay lists. Without an own write relay `publish` throws, and nothing is stored.
 - **What the account says of itself** (`AccountRecord`: its profile, follow list and relay list) goes to its own write
   relays and to the index relays, and to nobody its tags name. A relay list needs no list before it: it goes to the write
   relays it names, to the index relays and to the write relays of the stored list, where others would go on reading the

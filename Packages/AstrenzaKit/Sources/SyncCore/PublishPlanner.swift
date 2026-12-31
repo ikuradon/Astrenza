@@ -2,15 +2,30 @@ import NostrKit
 import RelayCore
 
 /// Which relays an event the account wrote goes to (decision 0002, "Outbox"), pure: the write relays of the account's
-/// newest kind 10002 first, then up to `relaysPerPerson` read relays of each person the event is for (its `p` tags),
+/// newest kind 10002 first, then some read relays of each person the event is for (its `p` tags, `relaysPerPerson(for:)`),
 /// from their newest kind 10002, else the relays the `p` tags name. At most `relayLimit` relays in all; the people are
 /// served in rounds, so one with a long list takes nobody else's place, and a relay chosen for someone else counts for
 /// everyone who reads it. Every URL passes `RouteDiscovery.usableRelay`, and index relays are left out: they hold relay
 /// lists, not notes. The account's reading mode and budget play no part: a person's read relay is where they look for
 /// answers.
 public enum PublishPlanner {
-  public static let relaysPerPerson = 2
+  static let relaysPerPerson = 2
+  /// Of a reply or a quote that is for one or two people.
+  static let relaysOfFewPeople = 4
   public static let relayLimit = 20
+
+  /// How many read relays of each person it goes to. Two miss somebody while both are down, and a reply is what they would
+  /// miss: for few people it costs little to go to more of them. A reaction or a repost is not worth the connections. A
+  /// deletion of a post goes as far as a reply, since what it deletes may have been one.
+  static func relaysPerPerson(for event: Event) -> Int {
+    let isAnswer =
+      switch event.kind {
+      case 1: event.replyReferences != nil || !event.quotes.isEmpty
+      case 5: event.tags(named: "k").contains { $0.value == "1" }
+      default: false
+      }
+    return isAnswer && people(of: event).count <= 2 ? relaysOfFewPeople : relaysPerPerson
+  }
 
   /// The people the event is for: the keys of its `p` tags, each once, without its author. None for what the account
   /// says of itself, and for its lists of people: they name people without being for them. None for a wrapped message
@@ -58,7 +73,7 @@ public enum PublishPlanner {
       let listed = usable((newest[person].map(RelayLists.entries(relayList:)) ?? []).filter(\.read).map(\.url))
       return listed.isEmpty && takesHints ? usable(hints(for: person, in: event)) : listed
     }
-    for round in 1...relaysPerPerson {
+    for round in 1...relaysPerPerson(for: event) {
       for relays in candidates where chosen.count < relayLimit {
         guard relays.count(where: chosen.contains) < round, let next = relays.first(where: { !chosen.contains($0) })
         else { continue }
