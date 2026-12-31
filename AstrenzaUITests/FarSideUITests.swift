@@ -115,11 +115,15 @@ final class FarSideUITests: XCTestCase {
     attach(app, "after")
   }
 
-  /// The numbers can be forgotten, after a question.
+  /// The numbers can be forgotten, after a question, and the page above shows none of them any more.
   @MainActor
   func testTheStartsAreForgotten() {
     let app = launch()
-    app.openSettings("farSideStarts")
+    app.openSettings("farSide")
+    let row = app.buttons["settings.farSideStarts"]
+    scroll(to: row, in: app)
+    XCTAssertTrue(row.label.contains("0.21"), row.label)
+    row.tap()
     let forget = app.buttons["starts.forget"]
     XCTAssertTrue(forget.waitForExistence(timeout: 5))
     XCTAssertTrue(app.descendants(matching: .any)["starts.best"].firstMatch.label.contains("0.21"))
@@ -130,6 +134,10 @@ final class FarSideUITests: XCTestCase {
     question.buttons["Forget"].tap()
     XCTAssertTrue(forget.waitForNonExistence(timeout: 5))
     attach(app, "starts-none")
+    back(app)
+    XCTAssertTrue(row.waitForExistence(timeout: 5))
+    XCTAssertFalse(row.label.contains("0.21"), row.label)
+    attach(app, "starts-none-above")
   }
 
   /// The little pictures, once everything was found.

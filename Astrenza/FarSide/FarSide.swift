@@ -86,12 +86,18 @@ final class FarSide {
 
   // MARK: - The starts
 
-  var diary: LaunchDiary { LaunchDiary(values: store.object(forKey: LaunchDiary.key) as? [String: Any] ?? [:]) }
+  /// Read anew each time, as the start writes it too. Nobody but this page changes it while it is shown.
+  var diary: LaunchDiary {
+    access(keyPath: \.diary)
+    return LaunchDiary(values: store.object(forKey: LaunchDiary.key) as? [String: Any] ?? [:])
+  }
 
   func forgetStarts() {
-    var diary = diary
-    diary.forgetStarts()
-    store.set(diary.values, forKey: LaunchDiary.key)
+    withMutation(keyPath: \.diary) {
+      var diary = diary
+      diary.forgetStarts()
+      store.set(diary.values, forKey: LaunchDiary.key)
+    }
   }
 
   private static var seeds: any PreferenceStore {

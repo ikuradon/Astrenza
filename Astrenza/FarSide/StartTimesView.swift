@@ -3,7 +3,6 @@ import SwiftUI
 /// "blazing fast™": how long the app's starts took, as they were measured (`LaunchClock`).
 struct StartTimesView: View {
   let farSide: FarSide
-  @State private var diary = LaunchDiary()
   @State private var asks = false
 
   /// With hundredths, and never fewer than it took.
@@ -13,6 +12,7 @@ struct StartTimesView: View {
   }
 
   var body: some View {
+    let diary = farSide.diary
     Form {
       if let best = diary.best, let median = diary.median {
         Section {
@@ -45,12 +45,8 @@ struct StartTimesView: View {
     }
     .navigationTitle("blazing fast™")
     .navigationBarTitleDisplayMode(.inline)
-    .onAppear { diary = farSide.diary }
     .alert("Forget how fast the app was?", isPresented: $asks) {
-      Button("Forget", role: .destructive) {
-        farSide.forgetStarts()
-        diary = farSide.diary
-      }
+      Button("Forget", role: .destructive) { farSide.forgetStarts() }
       Button("Cancel", role: .cancel) {}
     } message: {
       Text("The quickest start ever goes too, and none of them comes back.")

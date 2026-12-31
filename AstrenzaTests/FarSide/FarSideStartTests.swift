@@ -1,4 +1,5 @@
 import Foundation
+import Observation
 import Testing
 
 @testable import Astrenza
@@ -95,5 +96,22 @@ struct FarSideStartTests {
     let after = FarSide(store: store).diary
     #expect(after.starts.isEmpty && after.best == nil && after.median == nil)
     #expect(after.joke == .race && after.day == 20_261_120)
+  }
+
+  /// The page under the question shows the quickest one too.
+  @Test func whoeverShowsTheQuickestStartIsToldThatItIsForgotten() {
+    var diary = LaunchDiary()
+    diary.add(0.2)
+    store.set(diary.values, forKey: LaunchDiary.key)
+    let farSide = FarSide(store: store)
+    let told = Recorded(false)
+    let best = withObservationTracking {
+      farSide.diary.best
+    } onChange: {
+      MainActor.assumeIsolated { told.value = true }
+    }
+    #expect(best == 0.2 && !told.value)
+    farSide.forgetStarts()
+    #expect(told.value && farSide.diary.best == nil)
   }
 }
