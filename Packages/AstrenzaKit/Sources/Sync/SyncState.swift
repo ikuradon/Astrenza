@@ -20,7 +20,7 @@ public struct SyncState: Hashable, Sendable {
   public var reachedGaps: [ClosedRange<Int64>]?
   /// When the app did not read, oldest first (`SyncMachine.jumps(in:)`): the marker of a gap that began with one stands
   /// above what came before.
-  public var jumps: [ClosedRange<Int64>] = []
+  public var jumps: [TimeAway] = []
   /// What the app last filled by itself (`SyncMachine.ownFill`). Nil: nothing yet, as on a metered path.
   public var ownFill: OwnFill?
   /// Followed authors of whom something is missing, also what no marker stands for.

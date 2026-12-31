@@ -102,6 +102,8 @@ public struct SyncSetup: Hashable, Sendable {
   /// What is kept of the daily look, and what it learned.
   public var look = DailyLook.Kept()
   public var learned = LearnedRelays()
+  /// Since when the run of the app before this one read, when it was ended while it did (`SyncReport.reading`).
+  public var readSince: Int64?
   /// Relays another machine of the shell found not to serve this account, with the reason.
   public var cannotServe: [RelayURL: String] = [:]
   /// A timeline of its own beside Home: the oldest second its list shows at first. What is missing above it is a gap
@@ -300,6 +302,9 @@ public enum SyncReport: Hashable, Sendable {
   case gone(GoneRelays)
   /// The daily look stopped or ended (`DailyLook.Kept.ended`): the shell keeps it for the next start.
   case looked(DailyLook.Kept, isDone: Bool)
+  /// Home reads since then (Unix seconds), or does not (nil: the background, or no network): the shell keeps it for the
+  /// next start.
+  case reading(since: Int64?)
   /// A relay answered a page of a query, with all that sent their last one so far; before the query's end.
   case queryAnswered(QueryID, RelayAnswers)
   /// A query ended (status only: what it brought reached the store).

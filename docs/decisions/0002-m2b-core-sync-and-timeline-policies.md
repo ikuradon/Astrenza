@@ -1243,9 +1243,12 @@ Also adopted for the timeline: resolves (profiles, quotes, emoji), not only meas
   a phone takes a while to tell that its network went. The place is chosen when the row goes in and stays while it
   shows; the row's range and what a tap loads do not change. It goes in once a post stands above it: before, the list
   does not jump, and a break of the network would bring a row to its top.
-  An absence is a range, from when the app stopped to when it read again. A new process takes the newest second its
-  stored coverage reaches, and `liveOverlap`, for the first (`noteLastRun`). A run that was ended while it read recorded
-  no stream for its last minutes, so the row of the last absence also stands above the newest post read of that time.
+  An absence is a range, from when the app stopped to when it read again (`TimeAway`). A new process takes the newest
+  second its stored coverage reaches, and `liveOverlap`, for the first (`noteLastRun`). A run that was ended while it
+  read (a crash, memory, a new build, new settings) recorded none of the streams that ran, so everybody's gap begins
+  when that run did, or when their relay last came back, though the posts up to its end are there. So the time since
+  when Home reads is kept with the account while it does (`SyncReport.reading`), and every gap from then on began with
+  the absence. Its row stands above the newest post read when the list opened, whatever breaks come before the row does.
   A gap that began long before an absence is somebody's whose relay was gone already. Its row stands at its own oldest
   end. When both touch, the union would be one row, which would hide the absence far below or show the old gap where
   nothing is missing beside it. It is cut where the oldest gap of the absence begins (`GapReport.cuts`): two rows, each

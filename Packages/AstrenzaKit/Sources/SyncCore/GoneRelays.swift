@@ -59,8 +59,8 @@ struct RelayReach: Hashable, Sendable {
   var learned = LearnedRelays()
   /// Relays for a few people that connect once the network held for a while (`SyncConfig.steadyAfter`).
   var late: [RelayURL] = []
-  /// When the app did not read, in Unix seconds, oldest first (`SyncMachine.jumps(in:)`).
-  var away: [ClosedRange<Int64>] = []
+  /// When the app did not read, oldest first (`SyncMachine.jumps(in:)`).
+  var away: [TimeAway] = []
   /// When a relay last served somebody's stream though it did not send all of their newest posts, in Unix seconds
   /// (`SyncMachine.noteServed`).
   var served: [RelayURL: [PublicKey: Int64]] = [:]

@@ -69,10 +69,11 @@ app's planet and name stand before Home for a moment, and Home opens behind them
   "Relay diagnostics". **Chosen here:** what was missing below newer posts already has its marker from the start on, also
   while its relay does not open; a tap then brings nothing.
 - The marker for the time the app was away stands right above the last post that came before, or above the newest post
-  read when the app was started anew. Its time begins a little earlier, and a tap loads that part too. Somebody whose
-  posts were missing long before has a marker of their own, where that began: it names its own time and loads its own
-  part. **Chosen here:** what began at most five minutes before the app was left belongs to the absence, since a quiet
-  relay is heard only every two minutes.
+  read when the app was started anew, also when it had been ended in the middle of reading or the network goes again at
+  once. Its time begins a little earlier, and a tap loads that part too. Somebody whose posts were missing long before
+  has a marker of their own, where that began: it names its own time and loads its own part. **Chosen here:** what began
+  at most five minutes before the app was left belongs to the absence, since a quiet relay is heard only every two
+  minutes. When the app was ended in the middle, what began since it was opened last does.
 - Posts of one person that the device holds from much further back (a visited profile) appear only when the list has come
   down to their time, so Home never shows one person's past as everybody's.
 - The account's own posts, replies and reposts are in Home like those of the people it follows, whether or not it

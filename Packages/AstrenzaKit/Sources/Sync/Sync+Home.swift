@@ -36,7 +36,7 @@ extension Sync {
       account: account, follows: result.follows, routes: result.routes, ownReadRelays: result.ownReadRelays,
       coverage: loadCoverage(relays.sorted(), kinds: machine.config.kinds), reservedSockets: reserved)
     (setup.gone, setup.fallback) = (storedGoneRelays(), BootstrapRelays.fallback(settings.bootstrap))
-    (setup.look, setup.learned) = (storedLook(), storedLearnedRelays())
+    (setup.look, setup.learned, setup.readSince) = (storedLook(), storedLearnedRelays(), storedReadSince())
     await feedSync(.start(setup))
     await startSide()
     await restoreOutbox()
@@ -175,7 +175,8 @@ extension Sync {
 
   private func reported(_ report: SyncReport, resumingBefore: Set<RelayURL>, roundsStarted: inout Set<RelayURL>) {
     switch report {
-    case .planned, .coverageCut, .liveUnstored, .queryEnded, .queryFound, .queryAnswered, .looked: break
+    // `state.paused` follows the machine's path and lifecycle.
+    case .planned, .coverageCut, .liveUnstored, .queryEnded, .queryFound, .queryAnswered, .looked, .paused: break
     case .live(let relay, let since): updateRelay(relay) { $0.liveSince = since }
     case .liveEnded(let relay, _): updateRelay(relay) { $0.liveSince = nil }
     case .resumed(let relay, let result):
@@ -191,10 +192,10 @@ extension Sync {
         diagnostics.rangeStops.append(RangeStopNote(range: range, stop: stop))
         diagnostics.rangeStops = Array(diagnostics.rangeStops.suffix(RelayDiagnostics.listLimit))
       }
-    case .paused: break  // `state.paused` follows the machine's path and lifecycle.
     case .routeCannotServe(let relay, let reason): updateRelay(relay) { $0.cannotServe = reason }
     case .undecodableCoverageShape(let shape): note(.undecodableCoverageShape(shape))
     case .gone(let relays): save(relays)
+    case .reading(let since): save(readSince: since)
     }
   }
 

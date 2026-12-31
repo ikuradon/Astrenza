@@ -25,6 +25,8 @@ import SyncCore
     /// What the daily look brought that was new to the store, until it is done, and what each one said at its end.
     var finds: [LearnedRelays.Find] = []
     public var looks: [DailyLook.Kept] = []
+    /// What the shell keeps for the next start (`SyncReport.reading`).
+    var readSince: Int64?
 
     public init() {}
   }
@@ -49,6 +51,8 @@ import SyncCore
     /// one with `config`.
     public mutating func startSync(_ setup: SyncSetup, config: SyncConfig) {
       if sync?.account != nil || sync == nil { createSync(config: config) }
+      var setup = setup
+      setup.readSince = syncRecords.readSince
       deferred.append(.sync(.start(setup)))
       runDeferred()
     }
@@ -122,6 +126,7 @@ import SyncCore
         deferred.append(.sync(.look(.quiet(Set(people).subtracting(wrote)))))
       case .report(let report):
         if case .looked(let kept, let isDone) = report { looked(kept, isDone: isDone) }
+        if case .reading(let since) = report { syncRecords.readSince = since }
         syncRecords.reports.append(report)
         records.log.append("t=\(clock.now.milliseconds) sync \(Self.describe(report))")
       }
@@ -189,13 +194,14 @@ import SyncCore
       case .paused(let reason): "paused \(reason)"
       case .routeCannotServe(let relay, let reason): "cannot serve \(relay) \(reason)"
       case .queryAnswered, .queryEnded, .queryFound: describeQuery(report)
-      case .gone, .looked: describeReach(report)
+      case .gone, .looked, .reading: describeReach(report)
       }
     }
 
     private static func describeReach(_ report: SyncReport) -> String {
       switch report {
       case .gone(let relays): "gone \(relays.relays.sorted()) of \(relays.failures.count) that did not open"
+      case .reading(let since): since.map { "reading since \($0)" } ?? "not reading"
       case .looked(let kept, let isDone): "looked \(isDone ? "to the end" : "at \(kept.asked.count) relays")"
       default: "\(report)"
       }

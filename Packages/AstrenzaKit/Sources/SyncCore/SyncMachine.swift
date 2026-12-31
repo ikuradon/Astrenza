@@ -219,7 +219,8 @@ public struct SyncMachine: Hashable, Sendable {
     windowStart = max(0, unixNow - config.initialWindow)
     reachStart = min(windowStart, max(0, unixNow - config.gapReach))
     shownFrom = setup.shownFrom.map { min($0, windowStart) }
-    noteLastRun()
+    noteLastRun(readSince: setup.readSince)
+    if isReading { reportReading(&output) }
     armBackfill()
     for (relay, status) in statuses.sorted(by: { $0.key < $1.key }) { noteRefusal(relay, status, &output) }
     apply(replan(), &output)
@@ -332,7 +333,7 @@ public struct SyncMachine: Hashable, Sendable {
 
   private mutating func networkPath(available: Bool, _ output: inout [SyncCommand]) {
     guard available != pathAvailable else { return }
-    notingAbsence { $0.pathAvailable = available }
+    notingAbsence(&output) { $0.pathAvailable = available }
     reach.heldSince = now
     if available {
       everyoneAgain(&output)
@@ -344,7 +345,7 @@ public struct SyncMachine: Hashable, Sendable {
 
   private mutating func lifecycle(foreground: Bool, _ output: inout [SyncCommand]) {
     guard foreground != self.foreground else { return }
-    notingAbsence { $0.foreground = foreground }
+    notingAbsence(&output) { $0.foreground = foreground }
     reach.heldSince = now
     if foreground {
       // The start is the first return: one before it would move the start's floor up to it.

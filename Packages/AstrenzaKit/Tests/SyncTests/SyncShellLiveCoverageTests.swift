@@ -44,4 +44,25 @@ struct SyncShellLiveCoverageTests {
     let loaded = try #require(await relaunch.sync.machine?.storedCoverage)
     #expect(loaded.covered(author, on: Fix.relayA).last?.upperBound == piece.upperBound)
   }
+
+  /// A run ended while it read stored none of its streams but one whose relay came back in the middle. The next one takes
+  /// everybody's gap for the absence's all the same; after a run that was left it does not.
+  @Test(arguments: [false, true])
+  func theNextRunKnowsWhetherThisOneWasEndedWhileItRead(left: Bool) async throws {
+    let store = try GRDBStore()
+    let bed = try SyncWorld.make(store: store)
+    await bed.discoverAndStart()
+    await bed.advance(by: .minutes(30))
+    await bed.drop(Fix.relayA)
+    await bed.advance(by: .minutes(5))
+    if left { await bed.sync.setForeground(false) }
+    await bed.sync.stop()
+
+    let next = try SyncWorld.make(store: store)
+    await next.advance(by: .minutes(120))
+    await next.discoverAndStart()
+    let away = try #require(await next.state.jumps.first)
+    #expect(away.range.lowerBound > Fix.now + 29 * 60)
+    #expect(away.began(Fix.now + 1...Fix.now + 100 * 60) == !left)
+  }
 }

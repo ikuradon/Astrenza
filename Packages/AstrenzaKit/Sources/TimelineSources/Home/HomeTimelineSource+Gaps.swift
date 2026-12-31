@@ -32,7 +32,7 @@ extension HomeTimelineSource {
   /// the absences at which the list jumps (its `SyncState`): the rows follow in the next tick.
   public func showGaps(
     _ gaps: [ClosedRange<Int64>], unreachable: [[ClosedRange<Int64>]] = [], reached: [ClosedRange<Int64>]? = nil,
-    jumps: [ClosedRange<Int64>] = []
+    jumps: [TimeAway] = []
   ) {
     (parting.reached, gapJumps.reported) = (reached, jumps)
     report(gaps)
@@ -45,7 +45,7 @@ extension HomeTimelineSource {
   /// after.
   public func takeGapLoads(from shown: HomeTimelineSource) {
     loadingGaps = shown.loadingGaps
-    failedGaps = shown.failedGaps
+    (failedGaps, gapJumps.opened) = (shown.failedGaps, shown.gapJumps.opened)
     finishingGapLoads = shown.finishingGapLoads
     gapEnds = shown.gapEnds.takenOver(keepingTokens: mutant == .tokenSurvivesRebuild)
     if mutant == .tokenSurvivesRebuild { tapTokens.live = shown.tapTokens.live }

@@ -6,18 +6,22 @@ import SyncCore
 /// its own beginning.
 struct HomeGapJumps {
   /// The absences, oldest first (`SyncState.jumps`).
-  var reported: [ClosedRange<Int64>] = []
+  var reported: [TimeAway] = []
+  /// The newest post read when the list opened first: up to there the run of the app before this one read at least.
+  var opened: Int64?
   /// The second such a gap's row sorts at, by lower bound. A row that shows keeps it, whatever is reported later.
   var seconds: [Int64: Int64] = [:]
 
-  /// Above everything up to the moment the app was left. After the last absence also above the newest post read of it:
-  /// whoever reads on upwards comes to the row, somebody's clock may be ahead, and a run of the app that was ended while
-  /// it read did not say up to when. What was read later moves no row: it would stand between two posts beside which
-  /// nothing is missing.
+  /// Above everything up to the moment the app was left, and above the newest post read when it was started: a run of
+  /// the app that was ended while it read did not say up to when. After the last absence also above the newest post read
+  /// of it: whoever reads on upwards comes to the row, and somebody's clock may be ahead. What was read later moves no
+  /// row: it would stand between two posts beside which nothing is missing.
   func second(of gap: ClosedRange<Int64>, read: Int64?) -> Int64? {
-    guard let absence = reported.last(where: { SyncMachine.begins(gap, with: $0) }) else { return nil }
-    var last = absence.lowerBound
-    if absence == reported.last, let read, absence.contains(read), gap.contains(read) { last = read }
+    guard let away = reported.last(where: { $0.began(gap) }) else { return nil }
+    let read = [opened, away == reported.last ? read : nil].compactMap(\.self).filter {
+      away.range.contains($0) && gap.contains($0)
+    }
+    let last = max(away.range.lowerBound, read.max() ?? .min)
     return last == .max ? last : last + 1
   }
 }
