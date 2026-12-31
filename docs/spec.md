@@ -1617,8 +1617,10 @@ The first thing after the first release. An account opened with an npub stays re
 - What the timelines fold as spam is not told, though Mentions shows it. Something dated later than now is told when its
   time has come, and a post past its end is not.
 - A look asks three of the first eight relays the account reads on, the first two always and the others in turn, for one
-  page: what came since they were asked last, and ten minutes before that. What does not fit the tab asks for later. An
-  account whose relay list this device does not have is not asked for, and in Low Data Mode nobody is.
+  page: what is dated since the app itself asked them last, and ten minutes before that, but nothing from before
+  notifications were turned on. So a reply that reaches a relay days after its date is told all the same. A look does not
+  count as asking: the tab later asks for all of it itself, for what did not fit and what came late too. An account whose
+  relay list this device does not have is not asked for, and in Low Data Mode nobody is.
 - It lasts 25 seconds at most, 8 for an account, and the account asked longest ago comes first. The next one comes 15
   minutes later at the earliest.
 - The chosen people's posts are asked for on the same three relays, and on up to two more for those whose relay list
@@ -1627,9 +1629,9 @@ The first thing after the first release. An account opened with an npub stays re
   names the account is told of as a mention, once. Mutes and content warnings hold for them, and nothing of theirs is
   folded as spam. Their notifications stay until they are tapped or cleared: no tab lists them.
 - The bell can be set while notifications are off, and a message says that it counts once they are on.
-- Messages are asked for on the first two relays the account takes them on, two days back each time, since their dates are
-  set back by up to that much. An account that named no such relay is not asked for. The account's own copies, muted
-  people and requests from strangers are not told of, as in the badge.
+- Messages are asked for on the first two relays the account takes them on, as far back as in the tab ("Direct messages"),
+  up to 200 on each. An account that named no such relay is not asked for. The account's own copies, muted people and
+  requests from strangers are not told of, as in the badge.
 - A relay that wants to know who is reading gets the account's sign-in only when its key is on this iPhone and can be read
   at that moment, so not while the phone is locked. A remote signer is never asked for it: it would light up another
   device at night.

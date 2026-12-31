@@ -14,8 +14,9 @@ struct AlertRoutes {
   /// The stored relay lists of the account and of the people whose posts it is told of.
   let lists: [Event]
 
-  /// Messages go to the first two of the relays the account takes them on.
-  private static let messageRelays = 2
+  /// Messages go to the first two of the relays the account takes them on. Their dates say little, so a new one can be
+  /// among the oldest: more of them are read.
+  private static let (messageRelays, messagePages) = (2, 4)
 
   /// Nil when the store cannot be read.
   @concurrent
@@ -52,8 +53,7 @@ struct AlertRoutes {
       asks += inbox.map { relay in
         AlertLook.Ask(
           relay: relay, kinds: [GiftWrap.kind], tags: ["p": [account.hex]], begin: book.newsBegins(at: now),
-          // Their dates are set back by up to so much.
-          lead: GiftWrap.setBack)
+          lead: MessagesModel.lead, pages: Self.messagePages)
       }
     }
     return asks

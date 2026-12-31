@@ -25,10 +25,11 @@ final class AlertLook {
     var authors: [PublicKey] = []
     let kinds: [Int]
     var tags: [String: [String]] = [:]
-    /// How far back a relay is asked that was not asked before.
+    /// Nothing before it is news.
     let begin: Int64
-    /// Asked again below where a relay was asked last: an event can reach it some minutes after its date.
+    /// Asked again below where the relay was asked last: an event can reach it some minutes after its date.
     var lead: Int64 = 600
+    var pages = 1
   }
 
   private let sync: any AccountSync
@@ -71,8 +72,9 @@ final class AlertLook {
     asking?.cancel()
   }
 
-  /// All at the same time, and one page of the newest for each. What it leaves open stays open in the relay's coverage,
-  /// and the tab asks for it.
+  /// All at the same time, the newest first, and each time from where the app asked a relay last: what reached that one
+  /// long after its date is in the next look. That a look asked is not noted in the relay's coverage. The tab goes on
+  /// from there, and what came late or had no room here it would never ask for again.
   private func ask(_ question: Question) async {
     let (sync, now) = (self.sync, question.now)
     await sync.setSigner(question.signer)
@@ -81,10 +83,11 @@ final class AlertLook {
     await withTaskGroup { group in
       for ask in question.asks {
         group.addTask {
-          var spec = QuerySpec(authors: ask.authors, kinds: ask.kinds, tags: ask.tags, until: now, pages: 1)
+          var spec = QuerySpec(authors: ask.authors, kinds: ask.kinds, tags: ask.tags, until: now, pages: ask.pages)
           (spec.relays, spec.asksAgain) = ([ask.relay], true)
-          let covered = await sync.queryCoverage(spec, leavingOut: []).last?.upperBound ?? ask.begin
-          spec.since = max(0, min(covered, now) - ask.lead)
+          let covered = await sync.queryCoverage(spec, leavingOut: []).last?.upperBound ?? 0
+          spec.since = max(0, max(min(covered, now), ask.begin) - ask.lead)
+          spec.recordsCoverage = false
           for await case .ended in await sync.query(spec, readsLocal: false) { return }
         }
       }

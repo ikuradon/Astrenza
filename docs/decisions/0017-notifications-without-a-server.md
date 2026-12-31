@@ -26,9 +26,14 @@ Home and no outbox. It does not follow the app's lifecycle either, which would c
 - **Not the session.** A session starts discovery, plans the relays of everybody the account follows, resumes Home and
   fills its gaps. That does not end in 30 seconds, and a cut there costs the next launch more than it gave.
 - **What is asked.** One question to three relays: the first two the account reads on, and one of the next six in turn.
-  It is the question of the Mentions tab, one page, from ten minutes before the time up to which that relay was asked
-  last, and it records coverage as the tab's does. When a page is not enough the hole stays in the coverage, and the tab
-  fills it. The relays are those of the stored kind 10002; without one nothing is asked.
+  It is the question of the Mentions tab, one page, from ten minutes before the time up to which the app asked that relay
+  last. The relays are those of the stored kind 10002; without one nothing is asked.
+- **A look leaves no coverage.** The tabs ask a relay for what lies above its coverage and for a fixed stretch below:
+  three days for mentions, five for messages. That stretch is measured from the last time the app was open, and catches
+  what reached the relay late. Were a look to move the coverage, each would start the stretch anew, and an event that came
+  after one look and is dated before the stretch of the next would never be asked for again, by nobody. So every look and
+  then the tab ask again for all since the app was open. That costs a page for each relay at most (four for messages), and
+  what came late is told, too.
 - **Time.** 8 seconds for an account, no new account after 20, and everything ends after 25. The account asked longest
   ago comes first.
 - **The signer** is set when the account's key is in this Keychain and can be read now. A remote signer is never asked: it
@@ -64,8 +69,7 @@ not noted either: the next look has it.
 ## Why there may be two syncs of an account
 
 `AppModel` kept to one: two would send the outbox twice and fight over the coverage of Home. The look
-has neither. It writes to the store, which takes each event once, and extends coverage of the mentions, which only ever
-grows by what was asked.
+has neither. It writes to the store, which takes each event once, and leaves the coverage as it is.
 
 But an event is new only once: what the look stored, no relay would bring to the lists of the paused session, and Home
 would lack a reply until the next launch. So the look hands what it stored to that sync (`Sync.tell(stored:)`), which

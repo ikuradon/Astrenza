@@ -24,7 +24,7 @@ struct AlertSessionTests {
   let friend = TestSigner(label: "alerts-session-friend")
 
   /// The app in front, with Home and Mentions as its views run them until `end`.
-  private func opened(_ app: AppModel) async throws -> (tabs: AccountTabsModel, end: () -> Void) {
+  func opened(_ app: AppModel) async throws -> (tabs: AccountTabsModel, end: () -> Void) {
     await app.launch()
     let tabs = try #require(app.tabs)
     tabs.home.startFrames = { _ in }
@@ -42,7 +42,7 @@ struct AlertSessionTests {
   }
 
   /// The account's app over one relay, which has `records` as the account's store does.
-  private func backend(
+  func backend(
     _ files: LiveAccountBackendTests, on url: RelayURL, _ records: [Event], paths: FakePaths,
     keys: any AccountKeyStore = InMemoryAccountKeyStore()
   ) throws -> (LiveAccountBackend, AnsweringRelays) {
@@ -58,6 +58,14 @@ struct AlertSessionTests {
     settings.bootstrapRelays = [url.string]
     try backend.save(settings, for: me.publicKey)
     return (backend, network)
+  }
+
+  /// A message of the friend's, written and sent at that second.
+  func message(at time: Int64) async throws -> Event {
+    let text = try DirectMessage(
+      "hello", to: Conversation([me.publicKey], without: friend.publicKey), by: friend.publicKey, createdAt: time)
+    let seal = try await friend.sign(GiftWrap.seal(text, for: me.publicKey, by: friend, now: time))
+    return try GiftWrap.wrap(seal, for: me.publicKey, now: time)
   }
 
   /// The store takes an event once: without a word from the look, no relay would ever bring the reply to the lists that
@@ -138,10 +146,7 @@ struct AlertSessionTests {
     paths.isLost()
     await eventually { tabs.session.state.paused != nil }
 
-    let text = try DirectMessage(
-      "hello", to: Conversation([me.publicKey], without: friend.publicKey), by: friend.publicKey, createdAt: now - 5)
-    let seal = try await friend.sign(GiftWrap.seal(text, for: me.publicKey, by: friend, now: now))
-    let wrap = try GiftWrap.wrap(seal, for: me.publicKey, now: now)
+    let wrap = try await message(at: now - 5)
     network.store([wrap], on: url)
     AlertBooks(backend: backend).change(me.publicKey, at: now) { book in
       var choices = book.choices

@@ -22,7 +22,7 @@ enum MessageLook: Int, Comparable {
 extension MessagesModel {
   /// A wrap is dated before it was made, and its writer's outbox tries for days: nothing dated further back can still
   /// come.
-  static let lead = GiftWrap.setBack + OutboxMachine.lifetime
+  nonisolated static let lead = GiftWrap.setBack + OutboxMachine.lifetime
   /// A launch asks so far back, the reader's way down the rest.
   static let firstSpan: Int64 = 30 * 86_400
   static let firstOlderSpan: Int64 = 30 * 86_400
