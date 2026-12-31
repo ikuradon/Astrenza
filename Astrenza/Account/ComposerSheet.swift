@@ -29,7 +29,8 @@ final class ComposerSheet {
   /// On a phone held sideways a sheet takes the whole screen, whatever height it is given.
   @ObservationIgnored private var isSideways = false
 
-  /// What stands around the text, each measured where it is. None of it depends on how high the sheet is.
+  /// What stands around the text, each measured where it is. None of it depends on how high the sheet is. The line of the
+  /// people told is none of them: its room is always counted, or the text would move when it comes.
   enum Part { case before, lines, pictures, quote, after, banners }
   @ObservationIgnored private var parts: [Part: CGFloat] = [:]
   @ObservationIgnored private var text: CGFloat = 0
@@ -48,7 +49,7 @@ final class ComposerSheet {
 
   private var rest: CGFloat {
     let around = parts.values.reduce(0, +) - (parts[.lines, default: 0] > 0 ? 0 : Self.inset)
-    return Self.title + Self.margin + around + ComposerToolBar.height
+    return Self.title + Self.margin + around + ComposerPeopleLine.height + ComposerToolBar.height
   }
 
   /// Three lines to write in, the editor's margins, and as much of the next one as says that there is more.

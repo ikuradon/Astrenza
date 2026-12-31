@@ -17355,6 +17355,91 @@
           }
         }
       }
+    },
+    "Tells nobody" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "誰にも通知しない"
+          }
+        }
+      },
+      "comment" : "In the composer: nobody is told of the post"
+    },
+    "Tells %@" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@に通知"
+          }
+        }
+      },
+      "comment" : "In the composer: the person the post tells"
+    },
+    "Tells %@ and %@" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@、%2$@に通知"
+          }
+        }
+      },
+      "comment" : "In the composer: whom the post tells"
+    },
+    "Tells %@, %@ and %lld more" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@、%2$@、ほか%3$lld人に通知"
+          }
+        }
+      },
+      "comment" : "In the composer: whom the post tells, two names and how many more people"
+    },
+    "Opens the people, to choose who is told" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "通知する相手を選べます"
+          }
+        }
+      }
+    },
+    "Hashtags: %@" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ハッシュタグ: %@"
+          }
+        }
+      }
+    },
+    "Who is told" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "通知する相手"
+          }
+        }
+      },
+      "comment" : "Title of the people a post can tell, each with a tick"
+    },
+    "A name without a tick still stands in the post, for everybody to read." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "チェックを外しても投稿の中の名前は残り、誰でも読めます。"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

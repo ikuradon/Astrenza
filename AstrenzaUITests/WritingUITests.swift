@@ -87,7 +87,7 @@ final class WritingUITests: XCTestCase {
     let isRead = expectation(for: NSPredicate(format: "label CONTAINS %@", "Synthetic note 39:"), evaluatedWith: shown)
     XCTAssertEqual(XCTWaiter.wait(for: [isRead], timeout: 5), .completed, shown.label)
     XCTAssertLessThan(shown.frame.maxY, text.frame.minY)
-    XCTAssertEqual(app.staticTexts["composer.answers"].label, "Replying to Example Author 5")
+    XCTAssertEqual(app.buttons["composer.people"].label, "Tells Example Author 5")
     text.typeText("A reply from the composer")
     app.buttons["composer.post"].tap()
     XCTAssertTrue(text.waitForNonExistence(timeout: 5))

@@ -57,18 +57,17 @@ struct ComposerSheetTests {
   /// Beside a picture, a warning and a banner it would take the last line there is to write in.
   @Test func theAnsweredPostTakesNoRoomFromTheText() {
     let sheet = sheet()
-    sheet.measured(.lines, 20)
     sheet.measured(.pictures, 112)
     sheet.measured(.after, 22)
     sheet.choose(.full)
     #expect(sheet.answeredLines > 1)
-    sheet.measured(.lines, 54)
+    sheet.measured(.lines, 34)
     #expect(sheet.answeredLines == 1)
     sheet.measured(.banners, 64)
     #expect(sheet.answeredLines == 0)
 
     let untouched = self.sheet()
-    for (part, height) in [(ComposerSheet.Part.lines, 54.0), (.pictures, 112), (.after, 22), (.banners, 64)] {
+    for (part, height) in [(ComposerSheet.Part.lines, 34.0), (.pictures, 112), (.after, 22), (.banners, 64)] {
       untouched.measured(part, height)
     }
     #expect(!untouched.canMove && untouched.answeredLines == 0, "nobody asked for it")

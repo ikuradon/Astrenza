@@ -1,0 +1,308 @@
+import Compose
+import HomeTimeline
+import NostrCrypto
+import NostrKit
+import Observation
+import Store
+import StoreCore
+import SwiftUI
+import TimelineSources
+
+/// What the line over the composer's tools knows of the people a post can tell (`ComposerModel.reach`).
+@MainActor @Observable
+final class ComposerPeople {
+  /// The post the first one answers or quotes; nil until it was read, and when it is not on this device any more.
+  fileprivate(set) var subject: Event?
+  /// Of whom something was read; an empty one when there is none.
+  fileprivate(set) var profiles: [PublicKey: HomeProfile] = [:]
+
+  private struct Read {
+    let text: String
+    let mentions: [Mention]
+    let tags: [Tag]
+  }
+  @ObservationIgnored private var read: [PostDraft.ID: Read] = [:]
+
+  /// Each post is read once for each change of its text, however often a view asks.
+  fileprivate func tags(of draft: PostDraft) -> [Tag] {
+    if let known = read[draft.id], known.text == draft.text, known.mentions == draft.mentions { return known.tags }
+    let tags = draft.writtenTags
+    read[draft.id] = Read(text: draft.text, mentions: draft.mentions, tags: tags)
+    return tags
+  }
+}
+
+/// Whom the post being written tells (docs/spec.md, "The composer").
+extension ComposerModel {
+  /// As it would go out now. Nil: the post it answers or quotes was not read yet, or is gone.
+  var reach: PostReach? {
+    var context = PostContext.alone
+    if let subjectID {
+      guard let subject = people.subject, subject.id == subjectID else { return nil }
+      context = above == nil ? .quotes(subject.pubkey) : PostContext(answering: subject)
+    }
+    // Each answers the one before it, and tells whom that one told. An empty one is left out of the thread.
+    for draft in thread.posts[..<index] where hasContent(draft) {
+      context = .answers(writer.account, telling: reach(of: draft, in: context).told)
+    }
+    return reach(of: draft, in: context)
+  }
+
+  private func reach(of draft: PostDraft, in context: PostContext) -> PostReach {
+    PostReach(people.tags(of: draft), in: context, by: writer.account, notTold: draft.notTold)
+  }
+
+  /// Without it the person gets no `p` tag. The text stays as it is.
+  func tell(_ person: PublicKey, _ isTold: Bool) {
+    guard !isPosting else { return }
+    if isTold { draft.notTold.remove(person) } else { draft.notTold.insert(person) }
+  }
+
+  /// Nil until it was looked for; then somebody without a name has the start of their key.
+  func name(of person: PublicKey) -> String? {
+    let profile = people.profiles[person]
+    let name = profile?.name ?? draft.mentions.first { $0.key == person }?.name
+    return name.map(NotSentSection.line) ?? profile.map { _ in HomeKeyLabel.short(person) }
+  }
+
+  /// The post the first one answers or quotes, with the people it told.
+  func readSubject() async {
+    guard let id = subjectID else { return }
+    // See `readSurroundings`.
+    let event = try? await (thread.after == nil ? home : writer).stored(id)
+    if !Task.isCancelled { people.subject = event }
+  }
+
+  func readProfiles(of people: [PublicKey]) async {
+    let wanted = people.filter { self.people.profiles[$0] == nil }
+    guard !wanted.isEmpty else { return }
+    let read: @Sendable (any EventStore & Sendable) throws -> [PublicKey: HomeProfile]? = { store in
+      var found: [PublicKey: HomeProfile] = [:]
+      for person in wanted { found[person] = try Self.profile(of: person, in: store) }
+      return found
+    }
+    var found = await writer.read(read) ?? [:]
+    // An account that was chosen for this post may never have met them.
+    if writer !== home { found.merge(await home.read(read) ?? [:]) { own, _ in own } }
+    for person in wanted {
+      self.people.profiles[person] = found[person] ?? HomeProfile(name: nil, picture: nil)
+    }
+  }
+}
+
+/// Over the tools, when there is something to say (docs/spec.md, "The composer"): the people the post tells, whom a tap
+/// opens, and its hashtags. In a reply it says whom that answers, too.
+struct ComposerPeopleLine: View {
+  let model: ComposerModel
+  @State private var isChoosing = false
+
+  /// The composer keeps room for it, whether it is there or not (`ComposerSheet`): what is written does not move when it
+  /// comes, in the middle of a word.
+  static let height: CGFloat = 32
+
+  var body: some View {
+    let reach = model.reach
+    // The stack stays when there is nothing in it, to hear what is to be read.
+    VStack(spacing: 0) {
+      if let reach, !reach.isEmpty || answers != nil {
+        PeopleBesideHashtags {
+          people(reach)
+          if !reach.hashtags.isEmpty { ComposerHashtags(hashtags: reach.hashtags) }
+        }
+        .frame(height: Self.height)
+      } else if reach == nil, model.subject != .missing {
+        // Until the post is read, which takes a moment.
+        Color.clear.frame(height: Self.height)
+      }
+    }
+    // As the system's own bars: a larger one would take the room to write.
+    .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+    .disabled(!model.isOpen || model.isPosting)
+    .task(id: model.subjectID) { await model.readSubject() }
+    .task(id: reach?.people) { await model.readProfiles(of: reach?.people ?? []) }
+    .sheet(isPresented: $isChoosing) { ComposerPeopleView(model: model) }
+    .makesWay { isChoosing = false }
+  }
+
+  @ViewBuilder private func people(_ reach: PostReach) -> some View {
+    if !reach.people.isEmpty {
+      Button {
+        isChoosing = true
+      } label: {
+        HStack(spacing: 6) {
+          ComposerPeopleFaces(model: model, people: Array(reach.told.prefix(3)))
+          line(reach.told).lineLimit(1)
+          Image(systemName: "chevron.forward")
+            .font(.caption2.weight(.semibold))
+            .foregroundStyle(.tertiary)
+            .accessibilityHidden(true)
+        }
+        .font(.subheadline)
+        .foregroundStyle(.secondary)
+        .frame(height: Self.height)
+        .contentShape(.rect)
+      }
+      .buttonStyle(.plain)
+      .accessibilityElement(children: .combine)
+      .accessibilityHint("Opens the people, to choose who is told")
+      .accessibilityShowsLargeContentViewer { line(reach.told) }
+      .accessibilityIdentifier("composer.people")
+    } else if let answers {
+      // Nobody to tell: a post of one's own.
+      Text(verbatim: String(localized: "Replying to \(answers)"))
+        .font(.subheadline)
+        .foregroundStyle(.secondary)
+        .lineLimit(1)
+        .accessibilityIdentifier("composer.answers")
+    } else {
+      EmptyView()
+    }
+  }
+
+  /// Blank until the names are known: it would say one thing first and then another.
+  private func line(_ told: [PublicKey]) -> Text {
+    guard let first = told.first else {
+      return Text("Tells nobody", comment: "In the composer: nobody is told of the post")
+    }
+    guard let one = model.name(of: first) else { return Text(verbatim: " ") }
+    guard told.count > 1 else {
+      return Text("Tells \(one)", comment: "In the composer: the person the post tells")
+    }
+    guard let two = model.name(of: told[1]) else { return Text(verbatim: " ") }
+    if told.count == 2 { return Text("Tells \(one) and \(two)", comment: "In the composer: whom the post tells") }
+    return Text(
+      "Tells \(one), \(two) and \(told.count - 2) more",
+      comment: "In the composer: whom the post tells, two names and how many more people")
+  }
+
+  /// Whose post the first one answers.
+  private var answers: String? {
+    guard model.showsAnswered, model.thread.after == nil, case .post(let post) = model.subject else { return nil }
+    return post.profile?.name ?? HomeKeyLabel.short(post.author)
+  }
+}
+
+/// The first of them, one over the edge of the other.
+private struct ComposerPeopleFaces: View {
+  let model: ComposerModel
+  let people: [PublicKey]
+
+  var body: some View {
+    HStack(spacing: -7) {
+      ForEach(people, id: \.self) { person in
+        SheetAvatar(author: person, profile: model.people.profiles[person], size: 22)
+          .padding(1.5)
+          .background(Color(.systemBackground), in: .circle)
+          .zIndex(-Double(people.firstIndex(of: person) ?? 0))
+      }
+    }
+    .accessibilityHidden(true)
+  }
+}
+
+/// The hashtags as the post is found by them. More than there is room for can be drawn along.
+private struct ComposerHashtags: View {
+  let hashtags: [String]
+
+  var body: some View {
+    ScrollView(.horizontal) {
+      HStack(spacing: 6) {
+        // Two that look the same can be written with other characters.
+        ForEach(Array(hashtags.enumerated()), id: \.offset) { _, hashtag in
+          Text(verbatim: "#\(hashtag)")
+            .font(.footnote)
+            .foregroundStyle(.secondary)
+            .lineLimit(1)
+            .padding(.horizontal, 8)
+            .padding(.vertical, 3)
+            .background(Color(.tertiarySystemFill), in: .capsule)
+        }
+      }
+    }
+    .scrollIndicators(.hidden)
+    .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
+    .accessibilityElement()
+    .accessibilityLabel("Hashtags: \(hashtags.map { "#\($0)" }.formatted(.list(type: .and, width: .narrow)))")
+    .accessibilityIdentifier("composer.hashtags")
+  }
+}
+
+/// The people have what the hashtags leave of the line, and those have at least two fifths of it when they need that.
+private struct PeopleBesideHashtags: Layout {
+  private static let spacing: CGFloat = 10
+
+  func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout Void) -> CGSize {
+    let sizes = subviews.map { $0.sizeThatFits(.unspecified) }
+    let width = sizes.map(\.width).reduce(0, +) + Self.spacing * CGFloat(max(0, sizes.count - 1))
+    return CGSize(width: proposal.width ?? width, height: sizes.map(\.height).max() ?? 0)
+  }
+
+  func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout Void) {
+    let wanted = subviews.map { $0.sizeThatFits(.unspecified).width }
+    var left = bounds.width
+    if subviews.count == 2 {
+      left -= Self.spacing + min(wanted[1], max(bounds.width * 0.4, bounds.width - Self.spacing - wanted[0]))
+    }
+    var start = bounds.minX
+    for (subview, wanted) in zip(subviews, wanted) {
+      let width = min(wanted, left)
+      subview.place(
+        at: CGPoint(x: start, y: bounds.midY), anchor: .leading, proposal: ProposedViewSize(width: width, height: nil))
+      start += width + Self.spacing
+      left = bounds.maxX - start
+    }
+  }
+}
+
+/// Everybody the post can tell, each with a tick.
+private struct ComposerPeopleView: View {
+  let model: ComposerModel
+  @ScaledMetric(relativeTo: .body) private var size = 40.0
+  @Environment(\.dismiss) private var dismiss
+
+  var body: some View {
+    let reach = model.reach
+    NavigationStack {
+      List {
+        Section {
+          ForEach(reach?.people ?? [], id: \.self) { person in
+            row(person, isTold: reach?.told.contains(person) == true)
+          }
+        } footer: {
+          Text("A name without a tick still stands in the post, for everybody to read.")
+        }
+      }
+      .navigationTitle(Text("Who is told", comment: "Title of the people a post can tell, each with a tick"))
+      .navigationBarTitleDisplayMode(.inline)
+      .toolbar {
+        ToolbarItem(placement: .confirmationAction) {
+          Button("Done") { dismiss() }.accessibilityIdentifier("composer.people.done")
+        }
+      }
+    }
+    .presentationDetents([.medium, .large])
+  }
+
+  private func row(_ person: PublicKey, isTold: Bool) -> some View {
+    let profile = model.people.profiles[person]
+    return Button {
+      model.tell(person, !isTold)
+    } label: {
+      HStack(spacing: 12) {
+        SheetAvatar(author: person, profile: profile, size: size)
+        HomePersonLines(person: person, profile: profile, picturesReady: 0, verdict: nil)
+        Spacer(minLength: 0)
+        Image(systemName: isTold ? "checkmark.circle.fill" : "circle")
+          .imageScale(.large)
+          .foregroundStyle(isTold ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
+          .accessibilityHidden(true)
+      }
+      .lineLimit(1)
+      .contentShape(.rect)
+    }
+    .buttonStyle(.plain)
+    .accessibilityElement(children: .combine)
+    .accessibilityAddTraits(isTold ? .isSelected : [])
+    .accessibilityIdentifier("composer.people.person")
+  }
+}

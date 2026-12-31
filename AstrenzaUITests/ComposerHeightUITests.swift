@@ -78,7 +78,7 @@ final class ComposerHeightUITests: XCTestCase {
     ] {
       let app = launch(app, size: size)
       let text = compose(app, with: app.buttons.matching(identifier: "row.action.reply").firstMatch)
-      XCTAssertTrue(app.staticTexts["composer.answers"].waitForExistence(timeout: 5))
+      XCTAssertTrue(app.buttons["composer.people"].waitForExistence(timeout: 5))
       XCTAssertGreaterThan(text.frame.height, 60, "no room to write at \(size)")
       attach(app, "height-reply-\(name)")
       app.buttons["composer.height"].tap()

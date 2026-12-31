@@ -40,8 +40,8 @@ struct ComposerView: View {
 }
 
 /// The post being written: the text and Post, above the text the post a reply answers, and below it the pictures, the one
-/// a quote shows and the tools; of a thread the posts before and after it. However it closes, what was not posted stays as
-/// the draft of its place.
+/// a quote shows, whom it tells and the tools; of a thread the posts before and after it. However it closes, what was not
+/// posted stays as the draft of its place.
 private struct ComposerPage: View {
   @Bindable var model: ComposerModel
   let sheet: ComposerSheet
@@ -136,14 +136,6 @@ private struct ComposerPage: View {
       ComposerAvatar(model: model, size: avatar)
       VStack(alignment: .leading, spacing: 0) {
         part(.lines) {
-          if showsAnswers {
-            // The line is there before the name: the text would move when that comes.
-            Text(verbatim: answeredName.map { String(localized: "Replying to \($0)") } ?? " ")
-              .font(.subheadline)
-              .foregroundStyle(.secondary)
-              .lineLimit(1)
-              .accessibilityIdentifier("composer.answers")
-          }
           if model.isCovered { ComposerWarningField(model: model, focus: $focus) }
         }
         editor
@@ -170,6 +162,7 @@ private struct ComposerPage: View {
       ComposerPictureStatus(model: model)
       ComposerSignerNote(model: model)
     }
+    ComposerPeopleLine(model: model)
     ComposerToolBar(model: model, focus: $focus, paste: textView.paste, openDraft: isGuest ? nil : openDraft)
       .padding(.horizontal, -ComposerSheet.margin)
   }
@@ -264,7 +257,7 @@ private struct ComposerPage: View {
       // The editor's own margins, so its text lines up with what is around it; below another line the upper one is the
       // space between the two.
       .padding(.horizontal, -5)
-      .padding(.top, showsAnswers || model.isCovered ? 0 : -ComposerSheet.inset)
+      .padding(.top, model.isCovered ? 0 : -ComposerSheet.inset)
   }
 
   private func title(naming: Bool) -> Text {
@@ -322,12 +315,5 @@ private struct ComposerPage: View {
       .disabled(!model.canPost)
       .accessibilityIdentifier("composer.post")
     }
-  }
-
-  private var showsAnswers: Bool { model.showsAnswered && model.thread.after == nil && model.subject != .missing }
-
-  private var answeredName: String? {
-    guard case .post(let post) = model.subject else { return nil }
-    return post.profile?.name ?? HomeKeyLabel.short(post.author)
   }
 }

@@ -74,6 +74,25 @@ struct ComposerAccountTests {
     #expect(await open(writer, .reply(to: post.id)).toKeep.isEmpty)
   }
 
+  /// The ticks stay, and the account that posts it is nobody to tell.
+  @Test func whoIsToldGoesAlongToAnotherAccount() async throws {
+    let (_, writer) = try await launched()
+    let composer = await open(writer, .reply(to: post.id))
+    await composer.readSubject()
+    let name = composer.draft.mention(other.publicKey, named: "Other", shortKey: "npub1")
+    composer.text = "ask @\(name)"
+    composer.tell(alice.publicKey, false)
+    #expect(composer.reach?.people == [alice.publicKey, other.publicKey])
+    #expect(composer.reach?.told == [other.publicKey])
+    await composer.write(as: other.publicKey)
+    #expect(composer.reach?.people == [alice.publicKey] && composer.reach?.told == [])
+    await composer.post()
+    composer.close()
+    let sent = try #require(backend.published.first)
+    #expect(sent.pubkey == other.publicKey && sent.tags(named: "p").isEmpty)
+    #expect(sent.tags(named: "e").map(\.value) == [post.id.hex])
+  }
+
   /// It is the draft of the account whose composer it was, and remembers who posts it; a tap on the first one gives it
   /// back.
   @Test func aDraftKeepsItsWordsItsPicturesAndItsAccount() async throws {

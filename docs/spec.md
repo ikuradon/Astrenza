@@ -914,7 +914,7 @@ The first thing after the first release. An account opened with an npub stays re
 | # | Behaviour |
 | --- | --- |
 | W1 | **A button on Home opens the composer**: a sheet right above the keyboard with the text, the account's avatar, and Post. Without a text or a picture there is nothing to post. |
-| W2 | **Reply** opens it saying whom it answers, with the answered post above the text once there is room. The people of the conversation are told (`p` tags), and the reply names its root and its parent (NIP-10). |
+| W2 | **Reply** opens it saying whom it answers, with the answered post above the text once there is room. The people of the conversation are told (`p` tags), but for those the user leaves out ("The composer"), and the reply names its root and its parent (NIP-10). |
 | W3 | **The heart reacts at once** and fills; a second tap takes that reaction back, not one with another emoji. Those are given in the post's detail, and with a long press on the heart. |
 | W4 | **Repost** asks once ("Repost"), then shows as done; a tap on it again offers to take it back. |
 | W5 | **A post of one's own can be deleted**, after a question. It leaves every list at once. |
@@ -968,10 +968,10 @@ The first thing after the first release. An account opened with an npub stays re
   always, and the app asks iOS for the time to finish when it is left. A post that failed leaves the composer open with
   its text and the reason. A private key in the text or in the reason of a warning is left out of the draft.
 - Home goes on behind the composer: one that followed the newest post still does, and shows the new post at once.
-- A line above the text of a reply names whom it answers. Once the composer was pulled to full it also shows up to five
-  lines of that post, or its content warning. One that grew to full by itself has no room for them. They take none from
-  the writing: beside a picture, a warning or a message over the keyboard there are fewer of them, or none. On a phone
-  held sideways one line shows where there is room.
+- The line over the tools names whom a reply answers ("The composer"). Once the composer was pulled to full it also shows
+  up to five lines of that post above the text, or its content warning. One that grew to full by itself has no room for
+  them. They take none from the writing: beside a picture, a warning or a message over the keyboard there are fewer of
+  them, or none. On a phone held sideways one line shows where there is room.
 - A quote ends with the quoted post's `nostr:` address on a line of its own, where other apps look for it, and tells its
   author. Without a text it is not posted: that is a repost.
 - A follow list is changed only when at least half of the account's write relays (the first five are asked, also in
@@ -987,8 +987,8 @@ The first thing after the first release. An account opened with an npub stays re
   shows what lifting the finger will do. In lists only, not in a post's detail; on a pushed screen a swipe to the right
   goes back.
 - "Repost" in the long press's menu does not ask again: the menu was the question.
-- Hashtags and mentions in a text get their tags, a mention tells the person. A text or a warning that holds a private key
-  is refused.
+- Hashtags and mentions in a text get their tags. A mention tells the person, unless the user leaves them out. A text or a
+  warning that holds a private key is refused.
 - A text is posted as written, with the addresses of picked people in place of their names ("The composer"), up to
   16,384 bytes (about 5,400 Japanese characters) and 500 links, mentions and hashtags; a longer one is refused and stays
   in the composer.
@@ -1030,6 +1030,12 @@ The first thing after the first release. An account opened with an npub stays re
 - **The emoji button opens the sheet the reactions have**, with the same emoji: those used last, common ones, the account's
   own, and a search. A custom one stands in the text as `:name:` and is posted with its picture (NIP-30).
 - **A picked person stands in the text as "@name"**, and is posted as their address (`nostr:nprofile…`). They are told.
+- **A line over the tools says whom the post tells**, once there is somebody: "Tells Ann, Ben and 3 more", with their
+  pictures. In a reply they are the person it answers and the people of that conversation. Beside them stand the hashtags.
+  What is there was recognised, and nothing else goes out.
+- **A tap on that line opens these people, each with a tick.** Whoever has none is not told: they get no `p` tag, and the
+  post does not go to the relays they read. The one a reply answers can be left out too. The name in the text stays a link,
+  and the reply an answer to that post. The page says that the name still stands in the post, for everybody to read.
 - **"Mention" in a profile's menu** opens the composer with that person.
 - **The app changes the text only at a tap**, and that can be undone like something typed. While the keyboard converts
   Japanese, the text is the keyboard's.
@@ -1042,6 +1048,19 @@ The first thing after the first release. An account opened with an npub stays re
   again. The people, hashtags and emoji that are offered are that account's too, and a remote signer asked is its own.
 - When the account that was chosen can post no more, as after it was removed, the composer says so and names the one that
   posts instead. Once a post of a thread is out, the rest is its account's, and the button does nothing.
+- The room for the line of the people told is always there, below the text: when the line comes, in the middle of a word,
+  neither the text nor the composer moves. Only in a full one that is written to its end the text goes up for it.
+- That line reads the post as it goes out, at every letter, so a hashtag stands there while it is written, in the small
+  letters it is found by. A "@name" that was typed and not picked is not in it: nobody is told.
+- It names the first two people and shows three pictures. The hashtags have two fifths of it at least and can be drawn
+  along; what else has no room ends in "…". It is one line at the largest text sizes too, and no larger than the tools.
+- When nobody is left it says "Tells nobody", so that a tap still leads to the ticks. A reply to a post of one's own that
+  tells nobody else says "Replying to" and one's name there.
+- The ticks are kept with the draft and stay when another account is chosen to post. The account that posts is never among
+  the people. Whoever was left out stays so when their name is taken out of the text and picked again.
+- Each post of a thread has ticks of its own. The next one tells whom the one before it told, and not whom that one left
+  out, unless its own text names them.
+- Of a conversation with more than 50 people the first 50 are there. Leaving one out calls nobody else in their place.
 - Low is as high as what is around the text and three lines of it need. A pull up from anywhere leads to full and a pull
   down to low, however far it goes, and a short one goes back. The composer stays full or low also when it goes on with
   another draft.
