@@ -205,6 +205,17 @@ extension HomeTimelineSource {
     }
   }
 
+  func beginTick() {
+    followWarnings()
+    changes.beginTick()
+  }
+
+  /// Posts that come from now on show what their content warning covers, or its cover: the choice may have changed.
+  func followWarnings() {
+    let opens = host.opensWarnings()
+    if materializer.opensWarnings != opens { materializer.opensWarnings = opens }
+  }
+
   /// HTTPS and a public host as written: what the public loader may ask for (`PublicURL.loadable`).
   public nonisolated static func isLoadable(_ url: String) -> Bool {
     URL(string: url).flatMap(PublicURL.loadable) != nil

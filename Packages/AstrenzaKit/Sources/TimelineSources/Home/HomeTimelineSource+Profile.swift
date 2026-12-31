@@ -16,14 +16,14 @@ import TimelineRows
 /// - the posts of an older page land above the end row, and the batch names the end row as the gap row it fills, so
 ///   when the end row is the anchor the post above it stays.
 extension HomeTimelineSource {
-  /// A profile list of `header`'s author: its header first, its end row last, the replies left out unless `tab` lists
-  /// them. `account`: the account that reads it.
+  /// A profile list of `header`'s author: its header first, its end row last, and of the posts those `tab` lists. `account`: the account that reads it.
   public convenience init(
     profile header: ProfileHeader, tab: ProfileListTab, account: PublicKey? = nil, mutes: MuteRules = .none,
     mutant: HomeTimelineMutant? = nil, host: HomeSourceHost
   ) {
     var materializer = HomeMaterializer(
       authors: [header.author], rowCap: .max, includesReplies: tab.includesReplies)
+    materializer.only = tab.condition
     // A muted person's own profile keeps their posts: whoever opens it came to look at them.
     materializer.collapsesMuted = mutes.people.contains(header.author)
     self.init(
@@ -126,7 +126,7 @@ extension HomeTimelineSource {
     updateHeader { $0.apply(results) }
   }
 
-  /// The profile's actions: the bio's "more" and "less" and the tab reach the model, which sets them on both lists.
+  /// The profile's actions: the bio's "more" and "less" and the tab reach the model, which sets them on every list.
   func performProfile(_ action: TimelineRowAction) {
     switch action {
     case .expandBio(let open): profile?.actions?(.expandBio(open))

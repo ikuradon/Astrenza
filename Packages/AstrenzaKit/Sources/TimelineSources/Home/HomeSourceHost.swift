@@ -14,15 +14,19 @@ public struct HomeSourceHost {
   /// The height of a row's name line: what the `resolveGrowsRow` mutant grows a resolved row by.
   var nameLineHeight: Double
   var pulls: PullHost
+  /// Whether posts are taken in with what their content warning covers open: asked in every tick, since it can change
+  /// while a list is there.
+  var opensWarnings: @MainActor () -> Bool
 
   public init(
     frames: any TimelineFrameDriver, clock: @escaping () -> Double, pictureReady: @escaping (String, ImageUse) -> Bool,
-    nameLineHeight: Double, pulls: PullHost = PullHost()
+    nameLineHeight: Double, pulls: PullHost = PullHost(), opensWarnings: @escaping @MainActor () -> Bool = { false }
   ) {
     self.frames = frames
     self.clock = clock
     self.pictureReady = pictureReady
     self.nameLineHeight = nameLineHeight
     self.pulls = pulls
+    self.opensWarnings = opensWarnings
   }
 }

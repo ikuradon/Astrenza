@@ -24,6 +24,15 @@ struct DisplaySettingsView: View {
       TextSizeSection(size: $preferences.textSize, held: $held)
       postsSection
       Section {
+        Toggle("Always open content warnings", isOn: $preferences.opensWarnings)
+          .accessibilityIdentifier("settings.opensWarnings")
+      } footer: {
+        Text(
+          """
+          Text and pictures show at once, with the warning above them. Posts already in a list stay as they are.
+          """)
+      }
+      Section {
         Picker("Date format", selection: $preferences.absoluteTimes) {
           Text("Relative").tag(false)
           Text("Absolute").tag(true)

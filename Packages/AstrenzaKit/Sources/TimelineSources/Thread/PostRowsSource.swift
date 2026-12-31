@@ -9,6 +9,10 @@ import ResolverCore
 @MainActor @Observable
 public class PostRowsSource {
   var materializer = HomeMaterializer(authors: nil, rowCap: .max)
+  /// Whether the posts show what their content warning covers: asked now, and whenever the list starts over.
+  @ObservationIgnored public var opensWarnings: @MainActor () -> Bool = { false } {
+    didSet { materializer.opensWarnings = opensWarnings() }
+  }
   /// The rules the next read is judged by.
   @ObservationIgnored public private(set) var mutes: MuteRules
   @ObservationIgnored private let links: HomeLinkMemory?
@@ -38,6 +42,7 @@ public class PostRowsSource {
   func startOver() {
     var fresh = HomeMaterializer(authors: nil, rowCap: .max)
     _ = fresh.mute(mutes.people)
+    fresh.opensWarnings = opensWarnings()
     prepare(&fresh)
     if let links { _ = fresh.apply(links.known) }
     materializer = fresh

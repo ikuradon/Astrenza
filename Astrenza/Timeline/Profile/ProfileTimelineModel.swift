@@ -8,14 +8,14 @@ import SyncCore
 import TimelineSources
 import TimelineSpikeKit
 
-/// A profile screen's lists for one author (decision 0002, "Profiles"): `run()` builds the "Posts" and "With replies"
-/// lists from the author's stored posts down to what coverage proves (`ProfileCoverage`), then runs the author's newest
+/// A profile screen's lists for one author (decision 0002, "Profiles"): `run()` builds a list for each tab
+/// from the author's stored posts down to what coverage proves (`ProfileCoverage`), then runs the author's newest
 /// posts and lists queries, shows every batch the store inserts above the shown floor, and returns when the task is
 /// cancelled or the sync stops. After each query's end the coverage is read again: the floor only falls, and the posts
 /// it newly proves append. Near its end the list asks for the next older posts by itself, the stored ones first; near a
 /// stretch whose posts may be missing (a hole of the coverage) it asks for that stretch, and no row marks it. The
 /// newest posts show once their query ended, and at a pull. Only the list shown applies its changes, once per display
-/// frame, while the screen is on screen; the other waits, and shows with the header where it was in the list left.
+/// frame, while the screen is on screen; the others wait, and one shows with the header where it was in the list left.
 ///
 /// The author's lists are asked for before the store is read. A stored header is held back for the answer, for
 /// `Times.header` at most, so that it does not change before the reader's eyes; one with nothing stored shows at once.
@@ -26,9 +26,8 @@ import TimelineSpikeKit
 final class ProfileTimelineModel {
   let subject: PostListSubject
   private(set) var tab = ProfileListTab.posts
-  /// `nil` until the run built them; a hashtag has one list, `posts`.
-  private(set) var posts: HomeTimelineSource?
-  private(set) var replies: HomeTimelineSource?
+  /// Empty until the run built them; a hashtag has one list, `posts`.
+  private var made: [ProfileListTab: HomeTimelineSource] = [:]
   /// The author's lists were answered, or waited for as long as they may be.
   private var isSettled = false
   /// The lists wait for that: a stored profile stands in the header.
@@ -105,9 +104,11 @@ final class ProfileTimelineModel {
   /// The list shown; `nil` before it is made, and while its header is held back.
   var shown: HomeTimelineSource? {
     guard isSettled || !holdsHeader else { return nil }
-    return tab == .posts ? posts : replies
+    return made[tab]
   }
-  var lists: [HomeTimelineSource] { [posts, replies].compactMap(\.self) }
+  var lists: [HomeTimelineSource] { ProfileListTab.allCases.compactMap { made[$0] } }
+  var posts: HomeTimelineSource? { made[.posts] }
+  var replies: HomeTimelineSource? { made[.replies] }
 
   /// The header's profile and follow count, the author's relay list and their pinned posts: one page, no coverage (a
   /// lookup).
@@ -118,7 +119,7 @@ final class ProfileTimelineModel {
 
   func run() async {
     for list in lists { list.stop() }
-    (posts, replies, feed, sync, problem, refreshing) = (nil, nil, nil, nil, nil, nil)
+    (made, feed, sync, problem, refreshing) = ([:], nil, nil, nil, nil)
     (coverage, newestAnswered, newestRunning, newestAgain) = (ProfileCoverage(mutant: mutant), false, false, false)
     (olderRunning, olderUntil, complete, failure, writeRelays) = (false, nil, false, nil, [])
     (storedBelow, holesToLoad, holeRunning) = (nil, [], false)
@@ -136,11 +137,11 @@ final class ProfileTimelineModel {
     let (header, page) = await readStored(feed, sync: inputs.sync)
     let pins = author == nil ? nil : try? await feed.pins()
     guard !Task.isCancelled else { return }
-    let made = (author == nil ? [.posts] : ProfileListTab.allCases).map {
-      makeList($0, header: header, page: page, feed: feed, mutes: rules)
-    }
+    let tabs = author == nil ? [.posts] : ProfileListTab.allCases
+    made = tabs.reduce(into: [:]) { $0[$1] = makeList($1, header: header, page: page, feed: feed, mutes: rules) }
+    let own = lists
     holdsHeader = header?.profile != nil
-    (posts, replies, self.feed, sync) = (made[0], made.dropFirst().first, feed, inputs.sync)
+    (self.feed, sync) = (feed, inputs.sync)
     if let pins { posts?.setPins(pins) }
     // They may have changed during the reads.
     if session.mutes.rules.version > rules.version { setMutes(session.mutes.rules) }
@@ -148,8 +149,8 @@ final class ProfileTimelineModel {
     let began = beginNewest()
     updateEnd()
     if visible { shown?.start() }
-    let resolved = ProfileResolvers.connect(inputs.resolvers, to: made)
-    let mode = ProfileResolvers.follow(inputs.sync, into: made)
+    let resolved = ProfileResolvers.connect(inputs.resolvers, to: own)
+    let mode = ProfileResolvers.follow(inputs.sync, into: own)
     defer {
       mode.cancel()
       resolved?.end()
@@ -164,7 +165,7 @@ final class ProfileTimelineModel {
     }
     for await batch in inputs.events where !batch.isEmpty { await show(batch) }
     // Its own lists only: a run started again (a new sync) may have built the next ones before this one ended.
-    for list in made { list.stop() }
+    for list in own { list.stop() }
   }
 
   /// The session's, once it has one; `nil` when it ended, or its store cannot be read.
@@ -315,7 +316,7 @@ final class ProfileTimelineModel {
     }
   }
 
-  /// Shows the other list with the header where it is now (a restore that holds nothing), so the header and the tab
+  /// Shows another list with the header where it is now (a restore that holds nothing), so the header and the tab
   /// tapped do not move; the list left stops applying until it shows again.
   func show(_ next: ProfileListTab) {
     guard next != tab, let leaving = shown else { return }

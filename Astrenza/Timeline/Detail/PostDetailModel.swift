@@ -72,6 +72,7 @@ final class PostDetailModel {
     source = PostThreadSource(links: session.links, mutes: session.mutes.rules, own: session.ownActivity) {
       ResolverDisplay.shared.image($0, $1) != nil
     }
+    source.opensWarnings = { AppPreferences.shared.opensWarnings }
     rows = PostThreadRows(source, host: .display(pulls: session.pullHost))
     rows.refreshAction = { [weak self] pull in await self?.refresh(until: pull) ?? false }
     rows.askAgain = { [weak self] in self?.askAgain() }

@@ -3,18 +3,18 @@ import ResolverCore
 import Resolvers
 import TimelineSources
 
-/// A profile's resolvers (decision 0002, "Resolvers"): one set for both lists. Only the list shown sends windows (the
-/// other applies nothing), and what the resolvers bring reaches both, which may show the same posts.
+/// A profile's resolvers (decision 0002, "Resolvers"): one set for all its lists. Only the list shown sends windows
+/// (the others apply nothing), and what the resolvers bring reaches each, since they may show the same posts.
 @MainActor
 enum ProfileResolvers {
   static func connect(_ resolvers: Resolvers?, to lists: [HomeTimelineSource]) -> ResolversFeed? {
     guard let resolvers else { return nil }
     let feed = ResolversFeed(resolvers)
     for list in lists { list.resolverFeed = feed }
-    feed.results = Task { [weak first = lists.first, weak last = lists.last] in
+    let weakLists = lists.map(WeakList.init)
+    feed.results = Task {
       for await results in await resolvers.results() {
-        first?.receive(resolved: results)
-        if last !== first { last?.receive(resolved: results) }
+        for list in weakLists { list.source?.receive(resolved: results) }
       }
     }
     return feed

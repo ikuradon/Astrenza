@@ -17,7 +17,7 @@ extension AccountTabsModel {
 
   /// The posts of every open screen but Home's list, which holds everything down to where it reaches.
   var heldPosts: Set<EventID> {
-    let lists = [mentions.source, profile.posts, profile.replies].compactMap(\.self)
+    let lists = [mentions.source].compactMap(\.self) + profile.lists
     return Set(lists.flatMap(\.heldPosts) + search.source.heldPosts + pushed.values.flatMap(\.heldPosts))
   }
 }

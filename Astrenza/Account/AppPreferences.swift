@@ -19,6 +19,7 @@ final class AppPreferences {
     case textSize
     case rowDensity
     case pictureSize
+    case opensWarnings
     case linkPlace
     case linksOpenTheirApps
     case swipes
@@ -53,6 +54,10 @@ final class AppPreferences {
       keep(rows.density.rawValue, as: .rowDensity)
       keep(rows.pictures.rawValue, as: .pictureSize)
     }
+  }
+  /// What a content warning covers is open in the posts a list takes from now on.
+  var opensWarnings: Bool {
+    didSet { keep(opensWarnings, as: .opensWarnings) }
   }
   /// Where `WebLinks` opens a page.
   var linkPlace: LinkPlace {
@@ -94,6 +99,7 @@ final class AppPreferences {
       DynamicTypeSize(UIContentSizeCategory(rawValue: $0))
     }
     rows = RowLook(density: choice(.rowDensity) ?? .normal, pictures: choice(.pictureSize) ?? .large)
+    opensWarnings = stored(.opensWarnings) ?? false
     linkPlace = choice(.linkPlace) ?? .app
     linksOpenTheirApps = stored(.linksOpenTheirApps) ?? false
     swipes = SwipeChoices(stored: stored(.swipes) ?? [:])

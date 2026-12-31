@@ -3,17 +3,31 @@ import HomeTimeline
 import NostrKit
 import TimelineRows
 
-/// A profile's two lists (decision 0002, "Profiles"): the author's posts without NIP-10 replies, and every post.
+/// A profile's lists (decision 0002, "Profiles"): the author's posts without NIP-10 replies, every post, those of their
+/// own with a picture or a video, replies too, and their reposts.
 public enum ProfileListTab: String, CaseIterable, Hashable, Sendable {
   case posts
   case replies
+  case media
+  case reposts
 
-  var includesReplies: Bool { self == .replies }
+  var includesReplies: Bool { self != .posts }
+
+  /// What of the author's posts it shows, as a timeline with that condition judges them; `nil`: everything.
+  var condition: HomeCondition? {
+    switch self {
+    case .posts, .replies: nil
+    case .media: HomeCondition(.media)
+    case .reposts: HomeCondition(.reposts)
+    }
+  }
 
   public var title: String {
     switch self {
     case .posts: String(localized: "Posts")
     case .replies: String(localized: "With replies")
+    case .media: String(localized: "Media")
+    case .reposts: String(localized: "Reposts")
     }
   }
 }
@@ -103,7 +117,7 @@ enum ProfileBioChange: Hashable, Sendable {
   case close
 }
 
-/// What a profile list asks its model for: a tap that reaches both lists (the bio's state) or the screen (the tab), or
+/// What a profile list asks its model for: a tap that reaches every list (the bio's state) or the screen (the tab), or
 /// posts to load.
 public enum ProfileListAction: Hashable, Sendable {
   case expandBio(Bool)

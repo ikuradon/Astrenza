@@ -81,6 +81,9 @@ public struct HomeMaterializer: Sendable {
   /// Notes that reply to another note (NIP-10) are posts; false: they are left out (a profile's "Posts" tab, decision
   /// 0002 "Profiles"). Reposts are never replies.
   public let includesReplies: Bool
+  /// Which of the authors' own posts are posts here (a profile's "Media" and "Reposts"): a repost is judged as one, never
+  /// by the post it is about. `nil`: every one. Set before the first page.
+  public var only: HomeCondition?
   /// Picture posts and comments are rows as well as notes: in a conversation, which goes through them.
   public var takesEveryPost = false
   /// The account whose posts the rows are about (Mentions): reposts and reactions are rows of their own
@@ -105,6 +108,9 @@ public struct HomeMaterializer: Sendable {
     public var windowMutant: HomeWindowMutant?
   #endif
   var posts: [EventID: HomePost] = [:]
+  /// What a content warning covers is open from the start in the posts taken from now on (`opened(_:)`). One in the list
+  /// already stays as it is.
+  public var opensWarnings = false
   /// Resolver results kept for later posts (`HomeResolved.swift`): the last verdict on each author's address, the pages.
   var nip05Verdicts: [PublicKey: (address: NIP05Address, verdict: NIP05Verdict)] = [:]
   var previews: [String: LinkPreview?] = [:]

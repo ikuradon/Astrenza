@@ -94,6 +94,7 @@ final class SearchModel {
     source = SearchSource(links: session.links, mutes: session.mutes.rules) {
       ResolverDisplay.shared.image($0, $1) != nil
     }
+    source.opensWarnings = { AppPreferences.shared.opensWarnings }
   }
 
   // MARK: The field

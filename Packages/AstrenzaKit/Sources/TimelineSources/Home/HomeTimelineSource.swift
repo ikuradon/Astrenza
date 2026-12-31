@@ -224,6 +224,7 @@ public final class HomeTimelineSource: TimelineSource {
     pictureReady = host.pictureReady
     pulls = ListPulls(host.pulls)
     currentTime = host.clock()
+    followWarnings()
   }
 
   // MARK: Feed
@@ -321,7 +322,7 @@ public final class HomeTimelineSource: TimelineSource {
     var isIdle = false
     defer { endTick(isIdle: isIdle) }
     currentTime = now
-    changes.beginTick()
+    beginTick()
     joinGaps()
     placeGapsAtJumps(now: now)
     var work = HomeTickWork()

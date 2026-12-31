@@ -15649,6 +15649,27 @@
           }
         }
       }
+    },
+    "Always open content warnings" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "閲覧注意の内容を常に表示"
+          }
+        }
+      },
+      "comment" : "A switch: what a content warning covers shows without a tap"
+    },
+    "Text and pictures show at once, with the warning above them. Posts already in a list stay as they are." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "本文と画像を最初から表示し、その上に閲覧注意の理由を表示します。すでに表示している投稿は変わりません。"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

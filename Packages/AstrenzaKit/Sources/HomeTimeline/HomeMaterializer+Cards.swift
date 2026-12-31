@@ -62,6 +62,7 @@ extension HomeMaterializer {
       post.body = .repost(target: target, targetAuthor: targetAuthor, post: drawn)
     } else {
       post.card?.post = drawable ? quotedPost(card.id) : nil
+      if opensWarnings, post.card?.post?.contentWarning != nil { post.card?.revealed = true }
     }
     return post
   }
@@ -79,7 +80,7 @@ extension HomeMaterializer {
   /// for it, and its quote card (which waits under the repost while its note is not stored).
   private mutating func shownTarget(_ id: EventID, of repost: EventID, _ batch: [EventID: Event]) -> HomePost? {
     guard let post = targetPosts[id] else { return nil }
-    return withCard(withKnownResults(withKnownProfiles(post)), row: repost, batch: batch)
+    return withCard(withKnownResults(withKnownProfiles(opened(post))), row: repost, batch: batch)
   }
 
   private func withProfile(_ note: HomeRepostedNote) -> HomeRepostedNote {

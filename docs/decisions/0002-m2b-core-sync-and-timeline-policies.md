@@ -2553,8 +2553,9 @@ never disagree (owner decision 2026-12-12).
 The profile screen (UX decision "Profile"), the Profile tab and the taps that open a profile from a row. Nothing in a
 row opens a thread.
 
-- **One list per tab.** A profile shows two lists, "Posts" (the author's notes that are not NIP-10 replies, and their
-  reposts) and "With replies" (every note and repost), each a `HomeTimelineSource` over that author alone
+- **One list per tab.** A profile shows four lists, "Posts" (the author's notes that are not NIP-10 replies, and their
+  reposts), "With replies" (every note and repost), "Media" and "Reposts" (what a timeline with that condition shows of
+  the author's own posts, `HomeMaterializer.only`), each a `HomeTimelineSource` over that author alone
   (`HomeMaterializer(authors:includesReplies:)`), bounded (`TimelineUpdates.bounded`, decision 0005) on a screen that
   counts no unread posts, in the collection container, so every timeline rule holds unchanged
   (layout policy, R6, R11, the hold, removed anchor, gap load). The first row of each list is the header, the last
@@ -3015,7 +3016,7 @@ for an account without a usable stored result.
 - Reading position (UX-2): an unread-count badge at the top right (e.g. "↑ 23"). Tapping it jumps to the newest and applies the late changes that wait. The count drops as the user reads upward. It is the only pill, new posts included, and hides while scrolling down.
 - Pull-to-refresh: the standard iOS refresh control (the app's own pull since 2026-12-26, decision 0011). It applies waiting posts and fetches the newest, keeping the reading position. (M2b-6a)
 - Entry screen: one field ("npub or NIP-05 (name@example.com)") and a paste button. Once found, it shows name, avatar and follow count, and "Start read-only with this account" confirms. No QR code for now. (M2b-5)
-- Profile: a 3:1 header image (built: from edge to edge and up to the top of the screen, docs/spec.md, "Profile"), avatar, name, a NIP-05 mark, a bio of up to 4 lines with "more", and the follow count. Below it, the posts list (the same timeline component, so rows do not move) with two tabs, "Posts" and "With replies". A media-only tab comes later. (M2b-7)
+- Profile: a 3:1 header image (built: from edge to edge and up to the top of the screen, docs/spec.md, "Profile"), avatar, name, a NIP-05 mark, a bio of up to 4 lines with "more", and the follow count. Below it, the posts list (the same timeline component, so rows do not move) with two tabs, "Posts" and "With replies" (built since: "Media" and "Reposts" beside them). (M2b-7)
 - Thread: the opened post is highlighted and placed near the centre (built: at the top edge, docs/spec.md, "Post detail"), parents above, replies below. A parent arriving later does not move the opened post. 4 or more parents collapse into "N earlier posts", which expands on tap. (M2b-7)
 - Tabs (UX-6): in M2b only working tabs: Home, Profile, Settings. Mentions, DMs and Search are added when they exist. The final default order is Home, Mentions, DMs, Search, Profile. For reordering, try the iOS 26 tab customization first. (M2b-7) It cannot reorder on an iPhone, so the app builds its own order editor later, when the Mentions, DMs and Search tabs arrive, and stores one order for the whole app, not per account; M2b-7a keeps the fixed order. (Later answer; "Tabs and settings (M2b-7a)")
 

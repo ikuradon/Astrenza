@@ -20,6 +20,7 @@ final class PinnedPostsModel {
     source = PinnedPostsSource(links: session.links, mutes: session.mutes.rules) {
       ResolverDisplay.shared.image($0, $1) != nil
     }
+    source.opensWarnings = { AppPreferences.shared.opensWarnings }
   }
 
   func run() async {

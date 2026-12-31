@@ -368,7 +368,9 @@ aside. **With "Reduce Motion" or in Low Power Mode there are none.** This is wha
   as for every post. No list has them as rows of its own.
 - What the app cannot draw yet (videos, polls, highlights, articles, a quoted repost) is looked for all the same and
   shows as one line with its kind.
-- A content warning covers text and media until it is tapped.
+- A content warning covers text and media until it is tapped. Then its words stay above them as a small line. With
+  "Always open content warnings" (Settings, "Display"; off) nothing is covered in what a list takes from then on, quoted
+  and reposted posts included. A post already in a list stays as it is.
 - `nostr:` links without tags work too. A mention shows the person's name and opens their profile.
 - Web links in the text are shortened. A tap opens the page where "Links" in the settings says, and so does one on the
   link card, whose link stays in the text. Media URLs and the note that became the quote card leave the text; a further
@@ -380,7 +382,8 @@ which may wrap that text again but moves no post being read. That happens once: 
 later, the text keeps the one it shows until the list is built again, so a newer profile changes the height of no post
 in any list. While the picture of a newer profile loads, the one before it stays. A name in a text is cut after 30
 characters. Links to
-articles (`naddr`) are short text without a tap. A revealed content warning stays open until the list is built again. A
+articles (`naddr`) are short text without a tap. A revealed content warning stays open until the list is built again.
+The line that says what a post answers, and a notification, say the words of a warning only, also with the switch on. A
 tap on an empty place of a post opens its detail too, which is how a picture without a text gets there, and one on an
 empty place of a quote card the quoted post's.
 
@@ -569,12 +572,13 @@ in a hashtag's list. Muted and hidden posts are left out.
 ### Profile
 
 Header image, avatar, the two name lines of a post without the time, a bio of up to four lines with "more", and the
-follow count. Below it "Posts" and "With replies". Opened from any avatar or name, and as a tab for the account itself.
+follow count. Below it four lists: "Posts", "With replies", "Media", the person's own posts with a picture or a video,
+replies too, and "Reposts". Opened from any avatar or name, and as a tab for the account itself.
 
 - **The header image has no frame.** It goes from edge to edge and up under the bar to the top of the screen. A pull
   stretches it.
 - **The avatar lies half over the image's lower edge, and moves into the bar as the list scrolls**, getting smaller, as
-  far as the finger has scrolled. In the middle of the bar it stays. "Posts" and "With replies" show the same there.
+  far as the finger has scrolled. In the middle of the bar it stays. All four lists show the same there.
 - **Someone without a header image, or whose image cannot be loaded, has a landscape in its place**: what one sees at
   night who stands on the planet of their avatar. The app draws it from the public key, the same one always, on every
   phone and in light and dark.
@@ -613,6 +617,11 @@ image. It is kept in memory only, like the planets.
 What comes later takes 0.2 seconds to fade in, also with Reduce Motion, since nothing moves. The posts wait with the
 header. When a relay said already that it has no profile of somebody, their key shows at once instead of the grey boxes.
 Of a stored profile without a stored follow list only the count is grey.
+
+"Media" and "Reposts" show what the other two would, with the rest left out: nothing is asked for them alone. So one
+that finds nothing reads five pages of older posts, and its last row then waits for a tap. Somebody else's picture that
+the person reposted is under "Reposts" only. When a large text leaves the names of the four no room, their bar scrolls
+sideways.
 
 The last entry of the list is the newest pin, as NIP-51 has it, and an entry named twice counts once.
 Of a long list the 21 newest are looked at: the one above the posts and up to 20 behind it. "N more" counts those that
@@ -1978,6 +1987,7 @@ below the one for the whole app, since one looks for all of it in one place.
   iOS has.
 - **Spacing**, the room between posts and in them: roomy, normal or compact. **Picture size**: large, medium or small.
   Both count in every list, whatever account is shown.
+- **Always open content warnings**: off, unless switched on ("A post in a list").
 - **Date format**: the age of a post, or its date and time.
 - **The post being read stays** where it is when any of this changes, though every row gets another height.
 

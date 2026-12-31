@@ -201,6 +201,7 @@ struct HomePostBody: View {
   }
 
   @ViewBuilder private var content: some View {
+    if let warning = post.contentWarning { OpenWarningLine(warning: warning, isWhole: isOpened) }
     if !post.runs.isEmpty {
       // The opened post's: whole, and larger.
       HomePostText(
