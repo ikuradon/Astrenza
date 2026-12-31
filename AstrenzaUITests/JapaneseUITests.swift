@@ -66,7 +66,7 @@ final class JapaneseUITests: XCTestCase {
   func launch(_ fixture: String, _ look: Look) -> XCUIApplication {
     XCUIDevice.shared.appearance = look.appearance
     let app = XCUIApplication.inJapanese()
-    app.launchArguments += ["-AstrenzaAccountFixture", fixture]
+    app.launchArguments += ["-AstrenzaAccountFixture", fixture, "-AstrenzaFarSide", "known"]
     if let size = look.size { app.launchArguments += ["-UIPreferredContentSizeCategoryName", size] }
     app.launch()
     return app
@@ -193,7 +193,8 @@ final class JapaneseUITests: XCTestCase {
     let pages = [
       "account", "signing", "ownRelays", "messageRelays", "reading", "mutes", "timelines", "mediaServer",
       "pictureServer", "zaps", "display", "tabs", "alerts", "appIcon", "writing", "storage", "dataUse", "advanced",
-      "diagnostics", "about", "licences",
+      "diagnostics", "about", "licences", "farSide", "farSide.loading", "farSide.pull", "farSide.heart",
+      "farSideFound", "farSideStarts",
     ]
     for page in pages {
       app.openSettings(page)

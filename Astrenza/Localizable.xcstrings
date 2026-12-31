@@ -15746,6 +15746,1360 @@
         }
       },
       "comment" : "Licences, below Unicode CLDR"
+    },
+    "The far side of the moon" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "月の裏側"
+          }
+        }
+      },
+      "comment" : "The hidden page of the settings"
+    },
+    "There is something to find on this page. The moon knows where." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このページには、見つけられるものがあります。月が知っています。"
+          }
+        }
+      },
+      "comment" : "About Astrenza, until the far side of the moon was found: the way is to tap the planet above"
+    },
+    "Planet with a moon" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "月のある惑星"
+          }
+        }
+      },
+      "comment" : "VoiceOver, for the planet of About Astrenza, which can be tapped"
+    },
+    "The moon is on the left" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "月は左"
+          }
+        }
+      },
+      "comment" : "VoiceOver: where the moon is on its way round the planet"
+    },
+    "The moon is in front" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "月は手前"
+          }
+        }
+      },
+      "comment" : "VoiceOver: where the moon is on its way round the planet"
+    },
+    "The moon is on the right" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "月は右"
+          }
+        }
+      },
+      "comment" : "VoiceOver: where the moon is on its way round the planet"
+    },
+    "The moon is behind the planet" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "月は惑星のうしろ"
+          }
+        }
+      },
+      "comment" : "VoiceOver: where the moon is on its way round the planet"
+    },
+    "The moon is on the far side" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "月は裏側へ"
+          }
+        }
+      },
+      "comment" : "VoiceOver: the moon went behind the planet and stays there"
+    },
+    "Looks and plays, for the whole app. Reduce Motion and Low Power Mode win over all of it." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "見た目と遊びだけのページです。アプリ全体に効きます。「視差効果を減らす」か低電力モードがオンのときは、そちらが優先されます。"
+          }
+        }
+      }
+    },
+    "Start" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "起動画面"
+          }
+        }
+      },
+      "comment" : "A heading: the app's start screen"
+    },
+    "How long it stands" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "表示する時間"
+          }
+        }
+      },
+      "comment" : "The app's start screen"
+    },
+    "%@ s" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@秒"
+          }
+        }
+      },
+      "comment" : "A number of seconds, as 0.8 s"
+    },
+    "Which one" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "種類"
+          }
+        }
+      },
+      "comment" : "Which start screen"
+    },
+    "How it gives way" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "消え方"
+          }
+        }
+      },
+      "comment" : "How the start screen gives way to Home"
+    },
+    "By chance" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "おまかせ"
+          }
+        }
+      },
+      "comment" : "Chance picks one"
+    },
+    "Every day" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ふだん"
+          }
+        }
+      },
+      "comment" : "A group of start screens"
+    },
+    "Now and then" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ときどき"
+          }
+        }
+      },
+      "comment" : "A group of start screens"
+    },
+    "Play it now" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "いま再生"
+          }
+        }
+      },
+      "comment" : "Plays the start screen that is chosen"
+    },
+    "At 0 seconds there is no start screen. The ones that come now and then have a way out of their own." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "0秒にすると、起動画面は出ません。「ときどき」の起動画面は、消え方もそれぞれで決まっています。"
+          }
+        }
+      }
+    },
+    "Small surprises" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "小さな遊び"
+          }
+        }
+      },
+      "comment" : "Heading: the app's small animations that come now and then"
+    },
+    "How often" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "頻度"
+          }
+        }
+      }
+    },
+    "Seldom" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "たまに"
+          }
+        }
+      },
+      "comment" : "How often small surprises come"
+    },
+    "As meant" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ほどほど"
+          }
+        }
+      },
+      "comment" : "How often small surprises come: as they were meant"
+    },
+    "Often" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "よく"
+          }
+        }
+      },
+      "comment" : "How often small surprises come"
+    },
+    "Always" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "いつも"
+          }
+        }
+      },
+      "comment" : "How often small surprises come"
+    },
+    "How often counts for the jokes of the start too. What is chosen for a place always comes there." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "「頻度」は、起動画面の「ときどき」にも効きます。場所ごとに選んだものは、いつもそこに出ます。"
+          }
+        }
+      }
+    },
+    "While something loads" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "読み込み中"
+          }
+        }
+      },
+      "comment" : "A place of the small surprises"
+    },
+    "A pull" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "引っ張って更新"
+          }
+        }
+      },
+      "comment" : "A place of the small surprises: pulling a list down to refresh it"
+    },
+    "A heart" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "いいね"
+          }
+        }
+      },
+      "comment" : "A place of the small surprises: the heart under a post"
+    },
+    "A repost" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "リポスト"
+          }
+        }
+      },
+      "comment" : "A place of the small surprises: the arrows under a post"
+    },
+    "Without a surprise" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "遊びなし"
+          }
+        }
+      },
+      "comment" : "The usual look"
+    },
+    "The real drawings, as large as they are in the app. Seen here, they do not count as found." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "アプリの中と同じ絵、同じ大きさです。ここで見ても、見つけたことにはなりません。"
+          }
+        }
+      }
+    },
+    "What was found" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "見つけたもの"
+          }
+        }
+      },
+      "comment" : "The list of the small surprises this iPhone has shown"
+    },
+    "What this iPhone really showed, each in its own place. Playing it here does not count." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このiPhoneで、本来の場所に出たものだけを数えます。このページで再生したものは入りません。"
+          }
+        }
+      }
+    },
+    "%lld of %lld" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%2$lld種類中%1$lld種類"
+          }
+        }
+      },
+      "comment" : "How many of the app's small surprises were seen: 14 of 33"
+    },
+    "Not found yet" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "まだ見つけていません"
+          }
+        }
+      },
+      "comment" : "VoiceOver, for a small surprise that was not seen yet"
+    },
+    "When the app opens" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "アプリを開くとき"
+          }
+        }
+      },
+      "comment" : "Where small surprises come"
+    },
+    "In a pull" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "引っ張ったとき"
+          }
+        }
+      },
+      "comment" : "Where small surprises come"
+    },
+    "Here and there" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "あちこちで"
+          }
+        }
+      },
+      "comment" : "Where small surprises come"
+    },
+    "blazing fast™" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "blazing fast™"
+          }
+        }
+      },
+      "comment" : "How quickly the app opens"
+    },
+    "The quickest start ever" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "いちばん速かった起動"
+          }
+        }
+      }
+    },
+    "Median of the last ones" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "最近の起動の中央値"
+          }
+        }
+      }
+    },
+    "From the moment the app is opened until Home's posts stand, each one measured. The newest is on the right. The numbers stay on this iPhone." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "アプリを開いてからホームの投稿が並ぶまでの実測です。右がいちばん新しい起動です。この記録は、このiPhoneの外には出ません。"
+          }
+        }
+      }
+    },
+    "Between %@ and %@ seconds" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@秒から%2$@秒"
+          }
+        }
+      },
+      "comment" : "VoiceOver, for the bars of the last starts: the quickest and the slowest"
+    },
+    "Forget them" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "記録を消す"
+          }
+        }
+      },
+      "comment" : "The times the app's last starts took"
+    },
+    "Forget how fast the app was?" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "起動時間の記録を消しますか？"
+          }
+        }
+      }
+    },
+    "Forget" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "消す"
+          }
+        }
+      },
+      "comment" : "The times the app's last starts took"
+    },
+    "The quickest start ever goes too, and none of them comes back." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "いちばん速かった記録も消えます。元に戻せません。"
+          }
+        }
+      }
+    },
+    "Nothing measured yet. Open the app a few times." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "まだ記録がありません。何度かアプリを開くと、ここに並びます。"
+          }
+        }
+      }
+    },
+    "The day" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "日付"
+          }
+        }
+      },
+      "comment" : "Another day that the start screen and the loading planet play"
+    },
+    "Another day" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "別の日を試す"
+          }
+        }
+      },
+      "comment" : "Heading"
+    },
+    "New Year’s Day" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "元日"
+          }
+        }
+      }
+    },
+    "Deep in the night" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "真夜中"
+          }
+        }
+      }
+    },
+    "\"Play it now\" and the planet that turns while something loads go with this day, until the app is started anew." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "「いま再生」と、読み込み中の惑星がその日のものになります。アプリを開き直すと今日に戻ります。"
+          }
+        }
+      }
+    },
+    "As it was" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "もとどおりに"
+          }
+        }
+      },
+      "comment" : "Takes back everything that was chosen on the page"
+    },
+    "Takes back every choice on this page. What was found and how fast the app was stay." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このページで選んだものをすべて元に戻します。見つけたものと起動時間の記録は残ります。"
+          }
+        }
+      }
+    },
+    "Hide again" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "また隠す"
+          }
+        }
+      },
+      "comment" : "The hidden page of the settings"
+    },
+    "Takes its row out of \"About Astrenza\". What was chosen stays." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "「Astrenzaについて」からこのページへの行を消します。選んだものはそのまま残ります。"
+          }
+        }
+      }
+    },
+    "*Not a slogan. %@ s, measured at the last start." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "※個人の感想ではありません（前回の起動の実測%@秒）"
+          }
+        }
+      },
+      "comment" : "A footnote to “blazing fast™” on a start screen that is only played: how long the app took to open the last time, as 0.21"
+    },
+    "A ray of light" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "光がとおる"
+          }
+        }
+      },
+      "comment" : "The name of a small surprise of the app"
+    },
+    "A bright start" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "明るい起動"
+          }
+        }
+      },
+      "comment" : "A hint, in about three words, at a small surprise that was not found yet"
+    },
+    "Stars in line" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "星がならぶ"
+          }
+        }
+      },
+      "comment" : "The name of a small surprise of the app"
+    },
+    "Dots become letters" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "点が文字に"
+          }
+        }
+      },
+      "comment" : "A hint, in about three words, at a small surprise that was not found yet"
+    },
+    "The moon drops a name" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "月が名前を置いていく"
+          }
+        }
+      },
+      "comment" : "The name of a small surprise of the app"
+    },
+    "Letters fall down" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "文字が降る"
+          }
+        }
+      },
+      "comment" : "A hint, in about three words, at a small surprise that was not found yet"
+    },
+    "From your icon" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "選んだアイコンから"
+          }
+        }
+      },
+      "comment" : "The name of a small surprise of the app"
+    },
+    "A familiar face" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "見慣れた顔"
+          }
+        }
+      },
+      "comment" : "A hint, in about three words, at a small surprise that was not found yet"
+    },
+    "Ripple of the orbit" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "軌道の波紋"
+          }
+        }
+      },
+      "comment" : "The name of a small surprise of the app"
+    },
+    "Like a pond" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "池に小石"
+          }
+        }
+      },
+      "comment" : "A hint, in about three words, at a small surprise that was not found yet"
+    },
+    "The orbit opens" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "軌道がひらく"
+          }
+        }
+      },
+      "comment" : "The name of a small surprise of the app"
+    },
+    "Up and down" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "上と下に"
+          }
+        }
+      },
+      "comment" : "A hint, in about three words, at a small surprise that was not found yet"
+    },
+    "The moon has news" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "月が知らせに行く"
+          }
+        }
+      },
+      "comment" : "The name of a small surprise of the app"
+    },
+    "Towards the unread" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "未読のほうへ"
+          }
+        }
+      },
+      "comment" : "A hint, in about three words, at a small surprise that was not found yet"
+    },
+    "Welcome back" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ただいま"
+          }
+        }
+      },
+      "comment" : "The name of a small surprise of the app"
+    },
+    "After a day" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1日ぶりに"
+          }
+        }
+      },
+      "comment" : "A hint, in about three words, at a small surprise that was not found yet"
+    },
+    "Race with light" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "光と競争"
+          }
+        }
+      },
+      "comment" : "The name of a small surprise of the app"
+    },
+    "Against the fastest" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "いちばん速い相手"
+          }
+        }
+      },
+      "comment" : "A hint, in about three words, at a small surprise that was not found yet"
+    },
+    "Something is burning" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "何か燃えてる"
+          }
+        }
+      },
+      "comment" : "A hint, in about three words, at a small surprise that was not found yet"
+    },
+    "Too much momentum" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "勢いあまって"
+          }
+        }
+      },
+      "comment" : "The name of a small surprise of the app"
+    },
+    "Could not stop" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "止まれない"
+          }
+        }
+      },
+      "comment" : "A hint, in about three words, at a small surprise that was not found yet"
+    },
+    "The other side" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "反対側には"
+          }
+        }
+      },
+      "comment" : "A hint, in about three words, at a small surprise that was not found yet"
+    },
+    "Tonight’s moon" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "今夜の月"
+          }
+        }
+      },
+      "comment" : "The name of a small surprise of the app"
+    },
+    "Once it’s dark" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "日が暮れたら"
+          }
+        }
+      },
+      "comment" : "A hint, in about three words, at a small surprise that was not found yet"
+    },
+    "Half asleep" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ねぼけまなこ"
+          }
+        }
+      },
+      "comment" : "The name of a small surprise of the app"
+    },
+    "Much too late" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "夜ふかしすると"
+          }
+        }
+      },
+      "comment" : "A hint, in about three words, at a small surprise that was not found yet"
+    },
+    "First sunrise" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "初日の出"
+          }
+        }
+      },
+      "comment" : "The name of a small surprise of the app"
+    },
+    "Once a year" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "年に一度"
+          }
+        }
+      },
+      "comment" : "A hint, in about three words, at a small surprise that was not found yet"
+    },
+    "With an orange on top" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "みかんを乗せて"
+          }
+        }
+      },
+      "comment" : "The name of a small surprise of the app"
+    },
+    "Early in January" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "お正月に"
+          }
+        }
+      },
+      "comment" : "A hint, in about three words, at a small surprise that was not found yet"
+    },
+    "The orbit closes" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "軌道がつながる"
+          }
+        }
+      },
+      "comment" : "The name of a small surprise of the app"
+    },
+    "Pull and roll" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "引いて転がす"
+          }
+        }
+      },
+      "comment" : "A hint, in about three words, at a small surprise that was not found yet"
+    },
+    "The planet rises" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "惑星がのぼる"
+          }
+        }
+      },
+      "comment" : "The name of a small surprise of the app"
+    },
+    "Pull at dawn" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "引けば夜明け"
+          }
+        }
+      },
+      "comment" : "A hint, in about three words, at a small surprise that was not found yet"
+    },
+    "Built of cells" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ドットで組み上がる"
+          }
+        }
+      },
+      "comment" : "The name of a small surprise of the app"
+    },
+    "Pull and build" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "引いて組む"
+          }
+        }
+      },
+      "comment" : "A hint, in about three words, at a small surprise that was not found yet"
+    },
+    "Sling the moon" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "月を引いて放つ"
+          }
+        }
+      },
+      "comment" : "The name of a small surprise of the app"
+    },
+    "Pull and release" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "引いて放す"
+          }
+        }
+      },
+      "comment" : "A hint, in about three words, at a small surprise that was not found yet"
+    },
+    "The icon’s stars" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "アイコンの星がともる"
+          }
+        }
+      },
+      "comment" : "The name of a small surprise of the app"
+    },
+    "Pull much further" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "もっと引っ張る"
+          }
+        }
+      },
+      "comment" : "A hint, in about three words, at a small surprise that was not found yet"
+    },
+    "With a tail" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "尾を引いて"
+          }
+        }
+      },
+      "comment" : "A hint, in about three words, at a small surprise that was not found yet"
+    },
+    "City lights" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "夜の街あかり"
+          }
+        }
+      },
+      "comment" : "The name of a small surprise of the app"
+    },
+    "After lights out" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "あかりがつく"
+          }
+        }
+      },
+      "comment" : "A hint, in about three words, at a small surprise that was not found yet"
+    },
+    "A ring for the moon" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "月がのる輪"
+          }
+        }
+      },
+      "comment" : "The name of a small surprise of the app"
+    },
+    "Round and tilting" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ゆらゆら傾く"
+          }
+        }
+      },
+      "comment" : "A hint, in about three words, at a small surprise that was not found yet"
+    },
+    "The hare in the moon" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "月のうさぎ"
+          }
+        }
+      },
+      "comment" : "The name of a small surprise of the app"
+    },
+    "Rare, with ears" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "まれに、長い耳"
+          }
+        }
+      },
+      "comment" : "A hint, in about three words, at a small surprise that was not found yet"
+    },
+    "Waiting together" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "いっしょに待つ"
+          }
+        }
+      },
+      "comment" : "The name of a small surprise of the app"
+    },
+    "After five seconds" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "5秒待つと"
+          }
+        }
+      },
+      "comment" : "A hint, in about three words, at a small surprise that was not found yet"
+    },
+    "A planet for a heart" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ハート形の惑星"
+          }
+        }
+      },
+      "comment" : "The name of a small surprise of the app"
+    },
+    "Tap a heart" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ハートを押す"
+          }
+        }
+      },
+      "comment" : "A hint, in about three words, at a small surprise that was not found yet"
+    },
+    "Once around" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "月がひとまわり"
+          }
+        }
+      },
+      "comment" : "The name of a small surprise of the app"
+    },
+    "Tap another heart" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ハートをもうひとつ"
+          }
+        }
+      },
+      "comment" : "A hint, in about three words, at a small surprise that was not found yet"
+    },
+    "Off with the post" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "月が旅立つ"
+          }
+        }
+      },
+      "comment" : "The name of a small surprise of the app"
+    },
+    "Repost a post" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "リポストすると"
+          }
+        }
+      },
+      "comment" : "A hint, in about three words, at a small surprise that was not found yet"
+    },
+    "Up and down again" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "日がのぼって沈む"
+          }
+        }
+      },
+      "comment" : "The name of a small surprise of the app"
+    },
+    "Nothing is new" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "新着がないとき"
+          }
+        }
+      },
+      "comment" : "A hint, in about three words, at a small surprise that was not found yet"
+    },
+    "Three dots land" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "点が3つ着地"
+          }
+        }
+      },
+      "comment" : "The name of a small surprise of the app"
+    },
+    "Every relay agreed" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "全部に届いたら"
+          }
+        }
+      },
+      "comment" : "A hint, in about three words, at a small surprise that was not found yet"
+    },
+    "A flag on the horizon" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "地平線の旗"
+          }
+        }
+      },
+      "comment" : "The name of a small surprise of the app"
+    },
+    "To the end" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "いちばん下まで"
+          }
+        }
+      },
+      "comment" : "A hint, in about three words, at a small surprise that was not found yet"
+    },
+    "An envelope with a ring" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "輪のある封筒"
+          }
+        }
+      },
+      "comment" : "The name of a small surprise of the app"
+    },
+    "Before any message" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "メッセージの前に"
+          }
+        }
+      },
+      "comment" : "A hint, in about three words, at a small surprise that was not found yet"
+    },
+    "howOften.never" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Never"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "なし"
+          }
+        }
+      },
+      "comment" : "How often small surprises come",
+      "extractionState" : "extracted_with_value"
+    },
+    "The last starts" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "最近の起動"
+          }
+        }
+      },
+      "comment" : "Over a bar for each: the times the app took to open"
     }
   },
   "version" : "1.0"
