@@ -32,7 +32,7 @@ struct ContentView: View {
 /// to look for news and open none. Two backends would open every account's store twice.
 @MainActor
 enum AppParts {
-  static let alerts = Alerts(backend: makeBackend(), schedule: .system)
+  static let alerts = Alerts(backend: makeBackend(), center: SystemAlertCenter(), schedule: .system)
 
   /// The live accounts, or in a debug build the synthetic fixture the UI tests launch with.
   private static func makeBackend() -> any AccountBackend {

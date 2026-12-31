@@ -38,6 +38,8 @@ final class MentionsTimelineModel {
   @ObservationIgnored var feed: MentionsFeed?
   @ObservationIgnored var sync: (any AccountSync)?
   @ObservationIgnored private var isOnScreen = false
+  /// Hears up to which second the tab was read.
+  @ObservationIgnored var wasRead: ((Int64) -> Void)?
   @ObservationIgnored private var asking: Task<Void, Never>?
   /// The newest entry while the list shows it.
   @ObservationIgnored private var newestShown: HomeOrder?
@@ -258,6 +260,7 @@ final class MentionsTimelineModel {
       ? TimelineCursor.above(second: now) : TimelineCursor(createdAt: newestShown.createdAt, id: newestShown.id)
     guard newest.lists(before: seen) else { return }
     save(newest)
+    wasRead?(newest.createdAt)
     Task { await count() }
   }
 

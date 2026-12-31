@@ -12,6 +12,7 @@ public struct AlertChoices: Hashable, Sendable {
   public var from = Source.everyone
   /// Whose new posts are told of. They stay on the device.
   public var people: [PublicKey] = []
+  public var tellsAnything: Bool { isOn && !kinds.isEmpty }
 
   public init() {}
 }

@@ -3,6 +3,8 @@ import SwiftUI
 
 @main
 struct AstrenzaApp: App {
+  @UIApplicationDelegateAdaptor private var delegate: AppDelegate
+
   init() {
     // First of all: a start says how long it took.
     LaunchClock.begin()

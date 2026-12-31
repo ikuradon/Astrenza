@@ -13,19 +13,25 @@ final class Alerts {
   /// The app's screens, once it has some.
   @ObservationIgnored weak var app: AppModel?
   private(set) var way = AlertWay.off
+  @ObservationIgnored let center: any AlertCenter
   @ObservationIgnored private let schedule: AlertSchedule
   @ObservationIgnored let isInFront: () -> Bool
   @ObservationIgnored let now: () -> Int64
   @ObservationIgnored private var check: AlertCheck?
   @ObservationIgnored private var looking: Task<Void, Never>?
+  /// The look that runs has made its sound.
+  @ObservationIgnored var hasSounded = false
+  /// What a tapped notification opens, until there are tabs to open it on.
+  @ObservationIgnored var tapped: AlertCard.Target?
 
   init(
-    backend: any AccountBackend, schedule: AlertSchedule = AlertSchedule(),
+    backend: any AccountBackend, center: any AlertCenter = NoAlertCenter(), schedule: AlertSchedule = AlertSchedule(),
     isInFront: @escaping () -> Bool = { UIApplication.shared.applicationState != .background },
     now: @escaping () -> Int64 = { Int64(Date.now.timeIntervalSince1970) }
   ) {
     self.backend = backend
     books = AlertBooks(backend: backend)
+    self.center = center
     self.schedule = schedule
     self.isInFront = isInFront
     self.now = now
@@ -70,8 +76,12 @@ final class Alerts {
     way = storedWay ?? .off
     guard way == .wake, !isInFront(), looking == nil else { return }
     let check = AlertCheck(backend: backend, app: { [weak self] in self?.app }, limits: limits, now: now)
-    let looking = Task { await check.run { account, news in self.tell(news, of: account) } }
-    (self.check, self.looking) = (check, looking)
+    let looking = Task {
+      // It could show nothing.
+      guard await center.permission() == .given else { return }
+      await check.run { account, news in await self.tell(news, of: account) }
+    }
+    (self.check, self.looking, hasSounded) = (check, looking, false)
     await looking.value
     (self.check, self.looking) = (nil, nil)
   }
@@ -84,9 +94,5 @@ final class Alerts {
   func lookEnded() async {
     if isInFront() { endLook() }
     await looking?.value
-  }
-
-  private func tell(_ news: [Alert], of account: PublicKey) {
-    books.change(account, at: now()) { $0.announce(news, at: now()) }
   }
 }

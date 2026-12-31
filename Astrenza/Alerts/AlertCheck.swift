@@ -56,7 +56,7 @@ final class AlertCheck {
     defer { timer.cancel() }
     let time = now()
     let wanted = backend.accounts.compactMap { account in books.book(of: account, at: time).map { (account, $0) } }
-      .filter { $0.1.choices.isOn && !$0.1.choices.kinds.isEmpty }
+      .filter(\.1.choices.tellsAnything)
     let accounts = wanted.sorted { ($0.1.askedAt ?? 0) < ($1.1.askedAt ?? 0) }.map(\.0)
     guard !accounts.isEmpty, !isOver else { return }
     let network = Task { await self.path() }

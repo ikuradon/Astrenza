@@ -46,6 +46,8 @@ final class AppModel {
     backend: backend, shownWriter: { [weak self] in self?.tabs?.session.writer },
     openListed: { [weak self] in await self?.openListed($0) }, confirmed: { [weak self] in await self?.open($0) })
   @ObservationIgnored private var launched = false
+  /// The first account's session starts, or the entry screen shows: from now on another one may be opened.
+  @ObservationIgnored private(set) var isOpen = false
   /// The account tapped last: a switch that finds another one here gives way to it.
   @ObservationIgnored private var wanted: PublicKey?
   @ObservationIgnored private var lastChange: Task<Void, Never>?
@@ -83,6 +85,8 @@ final class AppModel {
     launched = true
     await alerts.lookEnded()
     tabs?.session.writer.others = self
+    isOpen = true
+    alerts.openTapped()
     if let tabs { await Self.start(tabs.session, launches: true) }
     await change { [self] in
       for account in backend.accounts { send(for: account) }
@@ -189,7 +193,9 @@ final class AppModel {
     pictures.added(session.account)
     await change { [self] in
       await leaveShown()
-      show(AccountTabsModel(session: session), launches: false)
+      // From here on what comes is news.
+      _ = alerts.books.book(of: session.account, at: alerts.now())
+      show(makeTabs(session), launches: false)
       closeEntry()
     }
   }
@@ -213,7 +219,13 @@ final class AppModel {
   }
 
   private func makeTabs(_ account: PublicKey) -> AccountTabsModel? {
-    (try? AccountSession(account: account, backend: backend)).map(AccountTabsModel.init)
+    (try? AccountSession(account: account, backend: backend)).map(makeTabs)
+  }
+
+  private func makeTabs(_ session: AccountSession) -> AccountTabsModel {
+    let made = AccountTabsModel(session: session)
+    made.mentions.wasRead = { [alerts] in alerts.read(upTo: $0, of: session.account) }
+    return made
   }
 
   private func show(_ next: AccountTabsModel, launches: Bool) {
@@ -318,6 +330,7 @@ final class AppModel {
     do {
       try backend.removeAccount(account)
       backend.draftKeepers.forget(account)
+      alerts.removed(account)
       return true
     } catch {
       problem = .keyNotRemoved

@@ -1,0 +1,68 @@
+import AlertCore
+import Foundation
+import NostrKit
+
+/// Notifications shown, taken away again, and tapped (docs/spec.md, "Notifications").
+extension Alerts {
+  /// Hands the news of an account to iOS. Only what iOS took counts as told.
+  func tell(_ news: [Alert], of account: PublicKey) async {
+    let owner = await owner(of: account)
+    for notice in AlertNotice.notices(of: news) {
+      // The user came back meanwhile.
+      guard !isInFront() else { return }
+      var card = AlertCard(notice, of: account)
+      card.owner = owner
+      // One sound for all of a look.
+      card.hasSound = !hasSounded && !card.isPassive
+      guard await center.show(card) else { return }
+      if card.hasSound { hasSounded = true }
+      books.change(account, at: now()) { $0.announce(notice.alerts, at: now()) }
+    }
+  }
+
+  /// Its name, once more than one account is told of.
+  private func owner(of account: PublicKey) async -> String? {
+    let told = backend.accounts.filter { books.book(of: $0, at: now())?.choices.tellsAnything == true }
+    return told.count > 1 ? await backend.entry(for: account).title : nil
+  }
+
+  /// The Mentions tab showed everything up to this second.
+  func read(upTo second: Int64, of account: PublicKey) { takeAway { $0.account == account && $0.date <= second } }
+
+  /// The account left this device.
+  func removed(_ account: PublicKey) { takeAway { $0.account == account } }
+
+  private func takeAway(where isOver: @escaping (ShownAlert) -> Bool) {
+    Task {
+      let ids = await center.shown().filter(isOver).map(\.id)
+      if !ids.isEmpty { center.takeAway(ids) }
+    }
+  }
+
+  // MARK: A tap
+
+  /// One was tapped. When that started the app, it waits for the tabs.
+  func tapped(_ target: AlertCard.Target) {
+    tapped = target
+    openTapped()
+  }
+
+  func openTapped() {
+    guard let target = tapped, let app, app.isOpen else { return }
+    tapped = nil
+    Task { await app.open(target) }
+  }
+}
+
+extension AppModel {
+  /// Shows what a notification told of, on the Mentions tab of its account. When the account is gone the app only opens.
+  func open(_ target: AlertCard.Target) async {
+    guard backend.accounts.contains(target.account) else { return }
+    // Also for the one shown: a switch away from it may be waiting.
+    await switchTo(target.account)
+    guard let tabs, tabs.session.account == target.account else { return }
+    tabs.isShowingSettings = false
+    tabs.selection = .mentions
+    if let post = target.post { tabs.open(post: post, on: .mentions) } else { tabs.mentionsPath = [] }
+  }
+}

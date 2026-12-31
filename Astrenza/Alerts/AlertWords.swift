@@ -3,7 +3,7 @@ import Foundation
 import NostrKit
 
 /// The words of a notification. Nothing else of the app is needed for them: whoever shows one outside it says the same.
-struct AlertWords: Equatable {
+struct AlertWords: Hashable {
   let title: String
   let body: String
 
