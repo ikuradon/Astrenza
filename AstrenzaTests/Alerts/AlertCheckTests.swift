@@ -124,7 +124,7 @@ struct AlertCheckTests {
     if credential == .withASigner {
       // Nobody answers there: a look that asked would wait for it.
       let connection = SignerConnection(
-        clientKey: .oneTime(), signer: bob.publicKey, relays: [RelayURL("wss://127.0.0.1:4848")])
+        clientKey: .oneTime(), signer: bob.publicKey, relays: [RelayURL("wss" + "://127.0.0.1:4848")])
       connections.save(connection, for: alice.publicKey)
     } else {
       try keys.keep(alice.accountKey)

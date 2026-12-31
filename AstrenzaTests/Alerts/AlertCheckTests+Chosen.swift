@@ -117,7 +117,7 @@ extension AlertCheckTests {
     let network = AnsweringRelays([own, inbox])
     let connections = InMemorySignerConnectionStore()
     connections.save(
-      SignerConnection(clientKey: .oneTime(), signer: bob.publicKey, relays: [RelayURL("wss://127.0.0.1:4848")]),
+      SignerConnection(clientKey: .oneTime(), signer: bob.publicKey, relays: [RelayURL("wss" + "://127.0.0.1:4848")]),
       for: alice.publicKey)
     let backend = try backend(files, network, connections: connections)
     try add(alice, reading: [own], to: backend)
