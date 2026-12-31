@@ -59,11 +59,16 @@ struct DailyLookComparisonTests {
   }
 
   /// Each of these costs its time, and the plain question follows on the same relay, once.
-  @Test(arguments: [
-    FakeComparison.breaksOff, .silent, .nonsense, .endless, .claims(Self.nobodysPosts(3)),
-    .claims(Self.nobodysPosts(6000)),
-  ])
-  func aRelayThatDoesItBadlyIsAskedPlainly(comparing: FakeComparison) {
+  @Test(arguments: [FakeComparison.breaksOff, .silent, .nonsense, .endless])
+  func aRelayThatDoesItBadlyIsAskedPlainly(comparing: FakeComparison) { Self.expectPlain(after: comparing) }
+
+  /// It names a few posts that nobody wrote, or more than the phone would ever ask for.
+  @Test(arguments: [3, 6000])
+  func aRelayThatLiesAboutWhatItHasIsAskedPlainly(count: Int) {
+    Self.expectPlain(after: .claims(Self.nobodysPosts(count)))
+  }
+
+  static func expectPlain(after comparing: FakeComparison) {
     let world = Self.world(comparing: comparing, late: Self.late)
     #expect(Look.isStored(Self.late, world) && world.syncRecords.looks.count == 2)
     let asked = Asked(world)
