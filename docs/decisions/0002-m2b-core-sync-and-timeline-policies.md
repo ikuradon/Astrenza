@@ -72,7 +72,8 @@ Adopted from rx-nostr's model (ideas only) and the survey:
   they would find out only at their limit that their path is gone. That is no failure of the relay. A path that is back
   is taken at once; what else it says within 3 s is taken as one change at their end (`PathNews`), since a phone between
   two networks says up to ten things in a second.
-- Drop detection: a WebSocket ping every 120 s, to all relays at the same moment (decision 0018), whose answer has 15 s. **A socket that may be dead is asked at once**, with
+- Drop detection: a WebSocket ping every 120 s, to all relays at the same moment (decision 0018). Its answer, or anything
+  else the relay sends, has 15 s to come. **A socket that may be dead is asked at once**, with
   10 s for a sign of life: at every path update, also when nothing the path says is different, as from one Wi-Fi to
   another; when the app comes back to a socket that was not closed; and when a question or an event ran into its time
   limit while nothing at all came over the socket. Anything that comes is a sign. A relay that sends anything is slow

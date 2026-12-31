@@ -191,6 +191,9 @@ extension ConnectionMachine {
       guard isOpen else { return }
       commands.append(.sendPing)
       schedule(.pingTimeout, at: now + config.pingTimeout, &commands)
+    case .pingTimeout where heardAt > now - config.pingTimeout:
+      // The answer stands behind what the relay was sending already, as while the missed posts come in.
+      schedule(.ping, at: nextPing(after: now), &commands)
     case .attempt, .pingTimeout, .signOfLife: nothingCame(isAttempt: timer == .attempt, now: now, &commands)
     }
   }

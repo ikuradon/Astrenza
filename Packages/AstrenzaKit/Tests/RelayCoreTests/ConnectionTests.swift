@@ -298,6 +298,20 @@ struct ConnectionTests {
     #expect(harness.reconnectDelay != nil)
   }
 
+  /// A ping can come while a relay sends all the missed posts, and its answer only after them.
+  @Test func aRelayThatIsStillSendingDoesNotHaveToAnswerThePing() {
+    var harness = ConnectionHarness(policy: .keep)
+    harness.send(.foreground)
+    harness.send(.opened)
+    #expect(harness.advance(by: .seconds(120)).contains(.sendPing))
+    _ = harness.advance(by: .seconds(5))
+    harness.send(.heard)
+    #expect(!harness.advance(by: .seconds(10)).contains(.down))
+    #expect(harness.clock.deadline(of: .ping) == .seconds(240))
+    #expect(harness.advance(to: .seconds(240)).contains(.sendPing))
+    #expect(harness.advance(by: .seconds(15)).contains(.down))
+  }
+
   @Test func resetBackoffStartsOverAtOnce() {
     var harness = ConnectionHarness(policy: .keep)
     harness.send(.foreground)

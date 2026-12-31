@@ -41,6 +41,10 @@ accounts are asked at one moment, and the radio and the processor wake once in t
 to 60 connections. The first ping of a connection comes after less than 120 s, never later. What asks a socket that may
 be dead at once is as it was. A question or a sign of life does not put a ping off, or the beat would be lost again.
 
+So a ping may now come right after a connection opened, while the relay sends all the missed posts, and its answer
+stands behind them. A relay from which anything came within the 15 seconds after a ping is alive, answer or not, and is
+pinged again at the next beat.
+
 ## Low Power Mode
 
 `LowPower` follows it while the app runs, and `Sync` reads it through its environment as it did for the daily look.
