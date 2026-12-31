@@ -55,6 +55,8 @@ final class AppModel {
   @ObservationIgnored var closing: [PublicKey: (signer: RemoteSignerModel, end: Task<Void, Never>)] = [:]
   @ObservationIgnored private var senders: [PublicKey: OutboxSender] = [:]
   @ObservationIgnored private var refreshes = 0
+  /// The accounts whose sender starts again once the app is in front.
+  @ObservationIgnored private var sendersDue: Set<PublicKey> = []
   /// The accounts not shown that write just now, and the composer that is open for one of them (`OtherAccounts`).
   @ObservationIgnored var guests: [PublicKey: GuestAccount] = [:]
   var guestReply: GuestReply?
@@ -336,6 +338,25 @@ final class AppModel {
     } catch {
       problem = .keyNotRemoved
       return false
+    }
+  }
+}
+
+// MARK: - Sending after a look for news
+
+extension AppModel {
+  /// After a look for news, from the change it ran in. While the app is away nothing is sent, but a sender would have the
+  /// account's remote signer encrypt what is not yet: another device would light up at every look.
+  func sendInFront(for account: PublicKey) {
+    if alerts.isInFront() { send(for: account) } else { sendersDue.insert(account) }
+  }
+
+  /// The app is in front again.
+  func sendWhatIsDue() async {
+    guard !sendersDue.isEmpty else { return }
+    await change { [self] in
+      for account in sendersDue { send(for: account) }
+      sendersDue = []
     }
   }
 }

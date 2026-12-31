@@ -37,7 +37,9 @@ Home and no outbox. It does not follow the app's lifecycle either, which would c
 - **Time.** 8 seconds for an account, no new account after 20, and everything ends after 25. The account asked longest
   ago comes first.
 - **The signer** is set when the account's key is in this Keychain and can be read now. A remote signer is never asked: it
-  would light up somebody's other device at night. A relay that wants to know who is reading is left out then.
+  would light up somebody's other device at night. A relay that wants to know who is reading is left out then. The
+  account's sender, which would have the signer encrypt a message still to be sent, starts after a look only once the app
+  is in front (`AppModel.sendInFront`): before, it could send nothing anyway.
 - **Not in Low Data Mode.** What is in the store already is told all the same.
 
 ## New posts of chosen people

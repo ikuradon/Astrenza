@@ -1633,8 +1633,8 @@ The first thing after the first release. An account opened with an npub stays re
   up to 200 on each. An account that named no such relay is not asked for. The account's own copies, muted people and
   requests from strangers are not told of, as in the badge.
 - A relay that wants to know who is reading gets the account's sign-in only when its key is on this iPhone and can be read
-  at that moment, so not while the phone is locked. A remote signer is never asked for it: it would light up another
-  device at night.
+  at that moment, so not while the phone is locked. A remote signer is never asked for anything by a look, nor for a
+  message that is still to be sent: it would light up another device at night.
 - Whoever is muted is not told of. The private part of the account's mute list cannot be read while the phone is locked,
   so somebody who is only there can come through then.
 - Changing what an account is told of begins anew: what came until then is not told.

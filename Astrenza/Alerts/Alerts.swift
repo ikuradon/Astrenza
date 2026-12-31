@@ -70,6 +70,7 @@ final class Alerts {
   /// The app is in front again, perhaps from the settings of iOS.
   func appCame() async {
     endLook()
+    await app?.sendWhatIsDue()
     if way != .off || wasRefused { await readPermission() }
   }
 

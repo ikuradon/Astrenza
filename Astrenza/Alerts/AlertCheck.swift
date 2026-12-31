@@ -100,7 +100,7 @@ final class AlertCheck {
       await app?.free(account)
       if let path { await self.ask(for: account, on: path) }
       messages = await self.messages(to: account)
-      app?.send(for: account)
+      app?.sendInFront(for: account)
     }
     return messages
   }
