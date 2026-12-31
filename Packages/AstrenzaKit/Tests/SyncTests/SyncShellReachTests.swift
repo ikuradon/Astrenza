@@ -93,12 +93,14 @@ struct SyncShellReachTests {
     #expect(await bed.sync.settings == Fix.settings)
   }
 
-  /// A relay that did not open today and yesterday is kept as gone for the next start.
+  /// A relay that did not open today and yesterday is kept as gone for the next start, with the days it was tried on.
   @Test func aRelayThatIsGoneIsKeptForTheNextStart() async throws {
     let bed = try SyncWorld.twoRelays(budget: 3)
-    let failures = [Fix.relayA: GoneRelays.Failure(since: Fix.now - 2 * 86_400, tried: Fix.now - 60)]
-    await bed.sync.save(GoneRelays(failures: failures))
-    #expect(await bed.sync.storedGoneRelays().relays == [Fix.relayA])
+    let failure = GoneRelays.Failure(
+      since: Fix.now - 9 * 86_400, tried: Fix.now - 60, days: 5, counted: Fix.now - 7200)
+    let gone = GoneRelays(failures: [Fix.relayA: failure])
+    await bed.sync.save(gone)
+    #expect(await bed.sync.storedGoneRelays() == gone && gone.relays == [Fix.relayA])
     await bed.discoverAndStart()
     #expect(await bed.state.plan?.relays == [Fix.own, Fix.relayB])
     #expect(bed.sockets(to: Fix.relayA) == 0)

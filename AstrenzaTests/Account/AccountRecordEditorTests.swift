@@ -130,7 +130,7 @@ struct AccountRecordEditorTests {
     store.add([Self.relays(["a", "b", "c"])])
     let gone = try #require(RouteDiscovery.usableRelay(Self.url("b")))
     var record = RelayRecord()
-    record.silent = [gone: 12 * 86_400]
+    record.silent = [gone: 12]
     await sync.setRelayRecord(record)
     let writer = try await writer()
     let model = OwnRelaysModel(writer: writer, announce: { _ in })

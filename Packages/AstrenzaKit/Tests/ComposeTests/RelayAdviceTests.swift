@@ -7,8 +7,6 @@ import Testing
 
 /// What is suggested for the account's relay list (docs/spec.md, "Profile and relays"), and what each button makes of it.
 struct RelayAdviceTests {
-  static let day: Int64 = 86_400
-
   static func url(_ name: String) -> RelayURL { RelayURL("wss://\(name).example.com") }
 
   static func entry(_ name: String, read: Bool = true, write: Bool = true) -> RelayListEntry {
@@ -24,7 +22,7 @@ struct RelayAdviceTests {
   @Test func aRelayThatIsGoneIsRemovedAndOneThatRefusesIsReadOnly() {
     let list = [Self.entry("a"), Self.entry("b"), Self.entry("c", read: false), Self.entry("d")]
     let lines = Self.lines(list) {
-      $0.silent = [Self.url("a"): 9 * Self.day, Self.url("d"): 6 * Self.day]
+      $0.silent = [Self.url("a"): 9, Self.url("d"): 6]
       $0.refusals = [
         Self.url("b"): .init(posts: 3, words: "blocked: no"), Self.url("c"): .init(posts: 8, words: ""),
         Self.url("d"): .init(posts: 2, words: "blocked: no"),
@@ -74,7 +72,7 @@ struct RelayAdviceTests {
   /// The first four of the list stay, unless one of them does not answer.
   @Test func moreThanFourAreCutToFour() {
     let list = ["a", "b", "c", "d", "e", "f"].map { Self.entry($0) }
-    let lines = Self.lines(list) { $0.silent = [Self.url("b"): 2 * Self.day] }
+    let lines = Self.lines(list) { $0.silent = [Self.url("b"): 2, Self.url("c"): 1] }
     #expect(lines.map(\.reason) == [.many(.writing, count: 6), .many(.reading, count: 6)])
     let written = lines[0].changed
     #expect(written.filter(\.write).map(\.url) == ["a", "c", "d", "e"].map { Self.url($0).string })
@@ -85,7 +83,7 @@ struct RelayAdviceTests {
   @Test func threeLinesAtOnceWithoutThosePutAway() {
     let list = ["a", "b", "c", "d", "e"].map { Self.entry($0) }
     var record = RelayRecord()
-    for name in ["a", "b"] { record.silent[Self.url(name)] = 8 * Self.day }
+    for name in ["a", "b"] { record.silent[Self.url(name)] = 8 }
     let lines = RelayAdvice.lines(for: list, knowing: record)
     #expect(lines.count == 3)
     let left = RelayAdvice.lines(for: list, knowing: record, resting: [lines[0].id])

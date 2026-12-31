@@ -15072,12 +15072,12 @@
         }
       }
     },
-    "%@ has not answered for %lld days, while other relays did." : {
+    "%@ did not answer on the last %lld days it was tried, while other relays did." : {
       "localizations" : {
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%1$@から%2$lld日間応答がありません。ほかのリレーからは応答がありました。"
+            "value" : "%1$@からは、接続を試した直近%2$lld日のどの日も応答がありませんでした。ほかのリレーからは応答がありました。"
           }
         }
       }

@@ -23,7 +23,7 @@
     func relayRecord() -> RelayRecord {
       var record = RelayRecord()
       guard ProcessInfo.processInfo.arguments.contains("account-writer-relays") else { return record }
-      record.silent = [FixtureData.relays[2]: 12 * 86_400]
+      record.silent = [FixtureData.relays[2]: 12]
       record.refusals = [FixtureData.relays[1]: .init(posts: 5, words: "restricted: members only")]
       let busy = RelayURL("wss://busy.example.com")
       record.offered = [busy]

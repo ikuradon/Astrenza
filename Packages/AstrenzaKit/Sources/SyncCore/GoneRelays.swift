@@ -14,11 +14,22 @@ public struct GoneRelays: Hashable, Sendable {
   public struct Failure: Hashable, Sendable {
     public var since: Int64
     public var tried: Int64
+    /// The days on which a try failed. Not the time between the first and the last: while the app stays closed nobody
+    /// tries, and the relay may well have been there.
+    public var days: Int
+    /// When the last of them was counted.
+    public var counted: Int64
 
     /// It takes two tries a day apart: one bad minute of the phone's own network says nothing about a relay.
     var isGone: Bool { tried - since >= GoneRelays.day }
 
-    public init(since: Int64, tried: Int64) { (self.since, self.tried) = (since, tried) }
+    /// Without a count, which older versions did not keep, no more days are sure than the two that `since` and `tried`
+    /// lie on.
+    public init(since: Int64, tried: Int64, days: Int? = nil, counted: Int64? = nil) {
+      (self.since, self.tried) = (since, tried)
+      self.days = days ?? (tried - since >= GoneRelays.day ? 2 : 1)
+      self.counted = counted ?? tried
+    }
   }
 
   public private(set) var failures: [RelayURL: Failure]
@@ -33,11 +44,23 @@ public struct GoneRelays: Hashable, Sendable {
       .sorted { ($0.value.tried, $0.key) < ($1.value.tried, $1.key) }.map(\.key)
   }
 
-  /// Tries within an hour are one: a relay that is down is tried again and again.
   mutating func failed(_ relay: RelayURL, at unixTime: Int64) {
-    let known = failures[relay]
-    if let known, (known.tried..<known.tried + 3600).contains(unixTime) { return }
-    failures[relay] = Failure(since: min(known?.since ?? unixTime, unixTime), tried: unixTime)
+    guard let known = failures[relay] else {
+      failures[relay] = Failure(since: unixTime, tried: unixTime)
+      return
+    }
+    knocked(relay, at: unixTime)
+    if unixTime - known.counted >= Self.day { failures[relay]?.days += 1 }
+    // A clock set back lets no day wait for longer.
+    if !(0..<Self.day).contains(unixTime - known.counted) { failures[relay]?.counted = unixTime }
+  }
+
+  /// It is tried now, and nobody knows yet whether it opens: no day counts for that. Tries within an hour are one: a
+  /// relay that is down is tried again and again.
+  mutating func knocked(_ relay: RelayURL, at unixTime: Int64) {
+    guard var known = failures[relay], !(known.tried..<known.tried + 3600).contains(unixTime) else { return }
+    (known.since, known.tried) = (min(known.since, unixTime), unixTime)
+    failures[relay] = known
   }
 
   mutating func opened(_ relay: RelayURL) { failures[relay] = nil }
@@ -131,7 +154,7 @@ extension SyncMachine {
       let relay = reach.gone.due(at: unixNow).first(where: { cannotServe[$0] == nil && refusing[$0] == nil })
     else { return }
     let before = reach.gone
-    reach.gone.failed(relay, at: unixNow)
+    reach.gone.knocked(relay, at: unixNow)
     goneChanged(from: before, &output)
     let named = routes.values.filter { $0.relays.contains(relay) }.map(\.author).sorted().prefix(Self.peopleAsked)
     var spec = QuerySpec(

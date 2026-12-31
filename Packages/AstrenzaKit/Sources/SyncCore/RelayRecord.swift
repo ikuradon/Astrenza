@@ -3,7 +3,7 @@ import RelayCore
 import StoreCore
 
 /// What this device knows of relays without asking anybody, for the advice on the account's own list (Compose's
-/// `RelayAdvice`). Every number was counted for something else already.
+/// `RelayAdvice`).
 public struct RelayRecord: Hashable, Sendable {
   /// The posts of the account a relay refused, the newest ones in a row, and what it said to the last.
   public struct Refusals: Hashable, Sendable {
@@ -13,8 +13,8 @@ public struct RelayRecord: Hashable, Sendable {
     public init(posts: Int, words: String) { (self.posts, self.words) = (posts, words) }
   }
 
-  /// How long a relay was tried in vain while others opened, in seconds (`GoneRelays`).
-  public var silent: [RelayURL: Int64] = [:]
+  /// On how many days a relay was tried in vain while others opened, since it last did (`GoneRelays`).
+  public var silent: [RelayURL: Int] = [:]
   public var refusals: [RelayURL: Refusals] = [:]
   /// Relays that could be added: they take anybody, for nothing, and nothing speaks against them now.
   public var offered: Set<RelayURL> = []

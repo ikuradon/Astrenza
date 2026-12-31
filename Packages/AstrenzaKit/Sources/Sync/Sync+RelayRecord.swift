@@ -10,7 +10,7 @@ extension Sync {
     var record = RelayRecord()
     record.readsOwnRelays = settings.mode == .ownRelays
     let gone = machine?.goneRelays ?? storedGoneRelays()
-    record.silent = gone.failures.mapValues { $0.tried - $0.since }
+    record.silent = gone.failures.mapValues(\.days)
     record.refusals = RelayRecord.refusals(of: postsSent())
     if let result = discoveryResult {
       record.writers = result.follows.compactMap { result.routes[$0] }.filter { $0.source == .relayList }.map(\.relays)

@@ -60,7 +60,8 @@ extension RelayAdvice.Reason {
   @MainActor var text: String {
     switch self {
     case .silent(let relay, let days):
-      String(localized: "\(relay.shownHost) has not answered for \(days) days, while other relays did.")
+      String(
+        localized: "\(relay.shownHost) did not answer on the last \(days) days it was tried, while other relays did.")
     case .refuses(let relay, let posts, let words):
       Sentences.joined(
         [String(localized: "\(relay.shownHost) refused your last \(posts) posts.")] + Self.sentence(words))

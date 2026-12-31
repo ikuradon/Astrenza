@@ -103,7 +103,8 @@ final class AccountRecordsUITests: XCTestCase {
     let save = app.buttons["relays.save"]
     show(advice.element(boundBy: 2), in: app)
     XCTAssertEqual(advice.count, 3)
-    XCTAssertTrue(advice.element(boundBy: 0).label.hasPrefix("relay.example.net has not answered for 12 days"))
+    XCTAssertTrue(
+      advice.element(boundBy: 0).label.hasPrefix("relay.example.net did not answer on the last 12 days it was tried"))
     XCTAssertTrue(advice.element(boundBy: 1).label.contains("refused your last 5 posts. It said: “restricted: members"))
     XCTAssertTrue(advice.element(boundBy: 2).label.hasPrefix("You write to 6 relays."))
     attach(app, "relay-advice")

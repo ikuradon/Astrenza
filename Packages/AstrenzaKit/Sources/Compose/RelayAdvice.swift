@@ -16,7 +16,7 @@ public struct RelayAdvice: Hashable, Sendable, Identifiable {
   }
 
   public enum Reason: Hashable, Sendable {
-    /// The relay did not answer for so many days while others did.
+    /// On the last so many days on which it was tried the relay did not answer, while others did.
     case silent(RelayURL, days: Int)
     /// It refused the last posts, so many in a row, the last with these words.
     case refuses(RelayURL, posts: Int, words: String)
@@ -71,7 +71,7 @@ private struct List {
   func count(_ use: KeyPath<RelayListEntry, Bool>) -> Int { entries.count { relay($0) != nil && $0[keyPath: use] } }
 
   private func silentDays(_ entry: RelayListEntry) -> Int {
-    relay(entry).flatMap { record.silent[$0] }.map { Int($0 / 86_400) } ?? 0
+    relay(entry).flatMap { record.silent[$0] } ?? 0
   }
 
   private func refusals(_ entry: RelayListEntry) -> RelayRecord.Refusals? {
@@ -83,27 +83,23 @@ private struct List {
 
   func silent() -> [RelayAdvice] {
     entries.compactMap { entry -> (days: Int, advice: RelayAdvice)? in
-      let days = silentDays(entry)
+      let (days, left) = (silentDays(entry), entries.filter { $0 != entry })
       guard let relay = relay(entry), days >= RelayAdvice.silentDays else { return nil }
-      return (
-        days,
-        RelayAdvice(
-          reason: .silent(relay, days: days), changed: entries.filter { $0 != entry }, id: "silent \(relay.string)")
-      )
+      return (days, RelayAdvice(reason: .silent(relay, days: days), changed: left, id: "silent \(relay.string)"))
     }
     .sorted { $0.days > $1.days }.map(\.advice)
   }
 
   func refusing() -> [RelayAdvice] {
     entries.compactMap { entry -> (posts: Int, advice: RelayAdvice)? in
-      guard let relay = relay(entry), let refusals = refusals(entry), silentDays(entry) < RelayAdvice.silentDays else {
-        return nil
-      }
+      let left = without(\.write, in: [entry])
+      guard let relay = relay(entry), let refusals = refusals(entry), silentDays(entry) < RelayAdvice.silentDays
+      else { return nil }
       return (
         refusals.posts,
         RelayAdvice(
-          reason: .refuses(relay, posts: refusals.posts, words: refusals.words),
-          changed: without(\.write, in: [entry]), id: "refuses \(relay.string)")
+          reason: .refuses(relay, posts: refusals.posts, words: refusals.words), changed: left,
+          id: "refuses \(relay.string)")
       )
     }
     .sorted { $0.posts > $1.posts }.map(\.advice)
@@ -150,7 +146,8 @@ private struct List {
     let named = entries.filter { relay($0) != nil && $0[keyPath: path] }
     guard named.count > RelayAdvice.enough else { return nil }
     func isDoubtful(_ entry: RelayListEntry) -> Bool {
-      silentDays(entry) > 0 || use == .writing && refusals(entry) != nil
+      // One bad day says little.
+      silentDays(entry) > 1 || use == .writing && refusals(entry) != nil
     }
     let kept = (named.filter { !isDoubtful($0) } + named.filter(isDoubtful)).prefix(RelayAdvice.enough)
     return RelayAdvice(

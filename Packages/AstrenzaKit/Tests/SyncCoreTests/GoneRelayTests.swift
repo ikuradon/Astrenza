@@ -92,6 +92,36 @@ struct GoneRelayTests {
     #expect(Set(tries.flatMap { $0.1.filters.map(\.authors) }) == [[Fix.account]])
   }
 
+  /// "Your relays" says on how many days a relay did not answer. The days between two failures on which the app was
+  /// closed are none of them, nor is one on which nobody saw how the try ended.
+  @Test func onlyDaysOnWhichARelayWasTriedInVainAreCounted() {
+    var driver = Self.driver()
+    let days = { (driver: SyncDriver) in driver.machine.goneRelays.failures[Fix.relayA]?.days }
+    driver.send(.relayStatus(Fix.relayB, SyncDriver.status(.open)))
+    driver.send(.relayStatus(Fix.relayA, Self.failing(1)))
+    Self.wait(&driver, hours: 8 * 24)
+    driver.send(.relayStatus(Fix.relayA, Self.failing(2)))
+    #expect(driver.machine.gone == [Fix.relayA] && days(driver) == 2)
+    Self.wait(&driver, hours: 3)
+    driver.send(.relayStatus(Fix.relayA, Self.failing(3)))
+    #expect(days(driver) == 2, "the same day")
+
+    // Gone, it is tried once a day.
+    driver.send(.timer(.replan))
+    let before = driver.submitted(.fetch).count { $0.0 == Fix.relayA }
+    Self.wait(&driver, hours: 21)
+    driver.send(.timer(.steady))
+    #expect(driver.submitted(.fetch).count { $0.0 == Fix.relayA } > before)
+    #expect(days(driver) == 2, "it may still open")
+    for day in 3...7 {
+      driver.send(.relayStatus(Fix.relayA, Self.failing(day + 1)))
+      #expect(days(driver) == day)
+      Self.wait(&driver, hours: 21)
+    }
+    driver.send(.relayStatus(Fix.relayA, SyncDriver.status(.open)))
+    #expect(days(driver) == nil)
+  }
+
   /// Nothing opened: that was our network, and no relay is to blame. Nor is one that opened and closed.
   @Test func aDayOnWhichNothingOpenedCountsAgainstNobody() {
     var driver = Self.driver()

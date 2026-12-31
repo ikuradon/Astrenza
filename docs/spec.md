@@ -1121,9 +1121,9 @@ The first thing after the first release. An account opened with an npub stays re
   writing or for both. A relay is added by its address or removed, and Save publishes the whole as one change. An
   account without a list makes its first one here, and can write from then on.
 - **Suggestions** stand below the list, at most three, each with its reason in numbers and one button that changes the
-  list above: a relay that has not answered for a week, one that refused the last posts, a second relay where there is
-  one alone, the four to keep of more than four, and with "My relays only" a relay that people one follows write to and
-  that is not read. Save alone publishes. "Not now" puts one away for 90 days.
+  list above: a relay that did not answer on the last seven days it was tried, one that refused the last posts, a second
+  relay where there is one alone, the four to keep of more than four, and with "My relays only" a relay that people one
+  follows write to and that is not read. Save alone publishes. "Not now" puts one away for 90 days.
 - Nothing that other apps keep in the profile or in the relay list is lost, and nothing they changed meanwhile: only what
   the user changed is written, on top of the newest one. Only a lightning address in the older form (`lud06`), which
   takes zaps where there is no other, goes when the address changes; without another one it is what the field shows.
@@ -1145,9 +1145,9 @@ The first thing after the first release. An account opened with an npub stays re
   name there. Both are asked for before the save, from the relays that are left; without an answer the ones on this
   device go there.
 - The suggestions come from what the app noticed while it did other things: no relay is asked for them, and none is
-  connected to. "Has not answered" counts the days on which it was tried in vain while other relays opened, from seven
-  on; "refused" the newest posts of the account's own in a row, from three on, with the relay's words. Reactions are not
-  counted: some relays take none on principle.
+  connected to. "Did not answer" counts the days on which it was tried in vain while other relays opened, from seven on,
+  and says so: days on which the app was not open count for nothing. "Refused" counts the newest posts of the account's
+  own in a row, from three on, with the relay's words. Reactions are not counted: some relays take none on principle.
 - A relay is suggested only when it takes anybody for nothing, as far as this device knows: its own page says so now, or
   it is one of the bootstrap relays. One that names a price, asks who one is, bounds who writes, refused a post or did
   not answer is not. Of those that are left it is the one most of the followed people write to, and how many is said.

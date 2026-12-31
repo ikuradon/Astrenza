@@ -238,7 +238,8 @@ struct SyncShellOutboxTests {
   }
 
   /// What the advice on the account's own list is made from (docs/spec.md, "Profile and relays"): refusals of the
-  /// account's own posts, how long a relay is gone, where the followed write, and which relays take anybody for nothing.
+  /// account's own posts, on how many days a relay was tried in vain, where the followed write, and which relays take
+  /// anybody for nothing.
   @Test func whatIsKnownOfRelaysIsReadWithoutAskingAny() async throws {
     let author = Fix.authors[0]
     let bed = try SyncWorld.twoRelays(budget: 3)
@@ -250,7 +251,7 @@ struct SyncShellOutboxTests {
     paid.paymentRequired = true
     bed.fetcher.set(paid, for: Fix.relayA)
     for relay in [Fix.own, Fix.relayB, Fix.bootA] { bed.fetcher.set(RelayInformationDocument(), for: relay) }
-    let gone = GoneRelays.Failure(since: Fix.now - 9 * 86_400, tried: Fix.now - 3600)
+    let gone = GoneRelays.Failure(since: Fix.now - 9 * 86_400, tried: Fix.now - 3600, days: 4)
     await bed.sync.save(GoneRelays(failures: [Fix.relayB: gone]))
     await bed.discoverAndStart()
     for (index, text) in ["one", "two", "three"].enumerated() {
@@ -266,7 +267,7 @@ struct SyncShellOutboxTests {
     let asked = bed.transport.actions.count
     let record = await bed.sync.relayRecord()
     #expect(record.refusals == [Fix.own: .init(posts: 3, words: "blocked: members only")])
-    #expect(record.silent == [Fix.relayB: 9 * 86_400 - 3600])
+    #expect(record.silent == [Fix.relayB: 4])
     #expect(record.writers.map(Set.init) == [[Fix.relayA, Fix.relayB]])
     #expect(record.offered.contains(Fix.bootA), "its page says that it takes anybody")
     #expect(record.offered.isDisjoint(with: [Fix.own, Fix.relayA, Fix.relayB, Fix.bootB]))
