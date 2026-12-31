@@ -71,9 +71,9 @@ extension AccountWriter {
         let list = try await newest(.pins)
         if let list { activity.apply([list]) }
         let hint = await relayHint(for: account)
-        try await publish(willSend: { writtenPins = $0 }) { createdAt in
-          .pinList(list, pinning: post, isPinned, seenOn: hint, createdAt: createdAt)
-        }
+        try await publish(
+          willSend: { writtenPins = $0 },
+          { createdAt in .pinList(list, pinning: post, isPinned, seenOn: hint, createdAt: createdAt) })
       }
     } catch {
       tell(error)

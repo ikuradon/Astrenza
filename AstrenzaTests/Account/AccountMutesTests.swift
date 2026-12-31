@@ -120,17 +120,20 @@ struct AccountMutesTests {
     let first = try await launched(at: 1_000)
     #expect(try first.mute(.word, "spoiler", for: .forGood))
     #expect(try first.mute(.person, Self.alice.publicKey.hex, for: .day))
+    #expect(first.hide(post("hidden").id))
     let second = try await launched(at: 2_000)
-    #expect(second.items == first.items && second.items.count == 2)
+    #expect(second.items == first.items && second.items.count == 3)
     #expect(second.isMuted(Self.alice.publicKey))
     let dayLater = try await launched(at: 1_000 + 86_400)
-    #expect(dayLater.items == [MuteItem(kind: .word, value: "spoiler")])
+    #expect(Set(dayLater.items.map(\.kind)) == [.word, .post])
   }
 
   /// Hidden from the menu of a repost: the row it was tapped on goes, and the post stays hidden at the next launch.
   @Test func aHiddenPostStaysHiddenAfterARelaunch() async throws {
-    let theirs = try post("theirs")
-    let repost = Self.bob.sign(createdAt: 200, kind: 6, tags: [["e", theirs.id.hex]], content: "").id
+    let theirs = try #require(HomePost(event: post("theirs")))
+    let repost = TestSigner(label: "mutes-bob").sign(
+      createdAt: 200, kind: 6, tags: [["e", theirs.id.hex]], content: ""
+    ).id
     let (session, _) = try await session()
     await session.mutes.load()
     var asked: [TimelineRowAction] = []

@@ -1,4 +1,5 @@
 import HomeTimeline
+import NostrCrypto
 import NostrKit
 import NostrTestSupport
 import SyncCore
@@ -54,7 +55,7 @@ struct ProfilePinModelTests {
   /// The account pins a post of its own while its profile is read: whoever tapped looks for it, so it does not wait.
   @Test func aPostPinnedHereShowsAtOnce() async throws {
     let key = FixtureData.writerKey
-    let post = try key.sign(EventDraft(kind: 1, content: "mine", tags: [], createdAt: 300))
+    let post = try key.sign(EventDraft(kind: 1, content: "mine", createdAt: 300))
     let store = RecordingStore([post])
     backend.timelineStore = store
     try backend.keys.save(key, for: key.publicKey)

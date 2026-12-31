@@ -15275,6 +15275,97 @@
           }
         }
       }
+    },
+    "Hide post" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "投稿を非表示"
+          }
+        }
+      }
+    },
+    "Show again" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "再び表示"
+          }
+        }
+      },
+      "comment" : "Shows a hidden post again"
+    },
+    "Hidden posts" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "非表示の投稿"
+          }
+        }
+      }
+    },
+    "Hide a post from its menu. Only this device knows, and nobody is told." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "投稿のメニューから非表示にできます。このiPhoneだけに保存し、誰にも知らせません。"
+          }
+        }
+      }
+    },
+    "Pin to profile" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "プロフィールに固定"
+          }
+        }
+      }
+    },
+    "Unpin" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "固定を解除"
+          }
+        }
+      }
+    },
+    "Pinned posts" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "固定された投稿"
+          }
+        }
+      }
+    },
+    "Your relays did not say what your newest list of pinned posts is, so it was not changed." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "固定された投稿の最新のリストをリレーで確認できなかったため、変更していません。"
+          }
+        }
+      }
+    },
+    "No relay took your pinned posts. Try again in Settings, under Not sent." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "固定された投稿の変更は、どのリレーにも届いていません。設定の「未送信」から、もう一度送れます。"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"
