@@ -23,6 +23,7 @@ struct OwnRelaysView: View {
             .accessibilityIdentifier("relays.problem")
         }
       }
+      RelayAdviceSection(model: model)
     }
     .disabled(model.isSaving)
     .holdsWriting(model.isEdited || model.isSaving)

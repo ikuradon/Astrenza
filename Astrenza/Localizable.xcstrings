@@ -15051,6 +15051,230 @@
           }
         }
       }
+    },
+    "Suggestions" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "提案"
+          }
+        }
+      }
+    },
+    "From what this iPhone noticed by itself: no relay was asked for it. Nothing changes before you save, and “Not now” puts a suggestion away for 90 days." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このiPhoneがふだんの通信で気づいたことをもとにしています。リレーへの問い合わせはしていません。保存するまで何も変わりません。「今はしない」を選んだ提案は、90日間表示しません。"
+          }
+        }
+      }
+    },
+    "%@ has not answered for %lld days, while other relays did." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@から%2$lld日間応答がありません。ほかのリレーからは応答がありました。"
+          }
+        }
+      }
+    },
+    "%@ refused your last %lld posts." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@が直近の投稿%2$lld件を受け付けませんでした。"
+          }
+        }
+      }
+    },
+    "It said: “%@”" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "リレーからの返答は「%@」です。"
+          }
+        }
+      }
+    },
+    "Your posts go to one relay only. While it is down, nobody finds them. %lld of the people you follow write to %@." : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Your posts go to one relay only. While it is down, nobody finds them. %lld of the people you follow writes to %@."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Your posts go to one relay only. While it is down, nobody finds them. %lld of the people you follow write to %@."
+                }
+              }
+            }
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "投稿の送り先がリレー1件だけです。止まっている間は、誰も投稿を読めません。フォロー中の%1$lld人が%2$@に書き込んでいます。"
+          }
+        }
+      }
+    },
+    "Replies reach you on one relay only. While it is down, you miss them. %lld of the people you follow write to %@." : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Replies reach you on one relay only. While it is down, you miss them. %lld of the people you follow writes to %@."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Replies reach you on one relay only. While it is down, you miss them. %lld of the people you follow write to %@."
+                }
+              }
+            }
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "返信の届くリレーが1件だけです。止まっている間は、返信が届きません。フォロー中の%1$lld人が%2$@に書き込んでいます。"
+          }
+        }
+      }
+    },
+    "You write to one relay only and read from one only. While it is down, nobody finds your posts and no reply reaches you. %lld of the people you follow write to %@." : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "You write to one relay only and read from one only. While it is down, nobody finds your posts and no reply reaches you. %lld of the people you follow writes to %@."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "You write to one relay only and read from one only. While it is down, nobody finds your posts and no reply reaches you. %lld of the people you follow write to %@."
+                }
+              }
+            }
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "書き込み用と読み取り用のリレーが1件ずつしかありません。止まっている間は、誰も投稿を読めず、返信も届きません。フォロー中の%1$lld人が%2$@に書き込んでいます。"
+          }
+        }
+      }
+    },
+    "%lld of the people you follow write to %@ and to none of the relays you read from. You miss their posts." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "フォロー中の%1$lld人は%2$@に書き込んでいて、自分の読み取り用リレーには書き込んでいません。その人たちの投稿は表示されません。"
+          }
+        }
+      }
+    },
+    "You write to %lld relays. Two to four are enough: many apps use only the first few of a list." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "書き込み用リレーが%lld件あります。2〜4件で十分です。リストの最初の数件しか使わないアプリも多くあります。"
+          }
+        }
+      }
+    },
+    "You read from %lld relays. Two to four are enough: many apps use only the first few of a list." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "読み取り用リレーが%lld件あります。2〜4件で十分です。リストの最初の数件しか使わないアプリも多くあります。"
+          }
+        }
+      }
+    },
+    "Stop writing there" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "書き込みをやめる"
+          }
+        }
+      }
+    },
+    "Add for writing" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "書き込み用に追加"
+          }
+        }
+      }
+    },
+    "Add for reading" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "読み取り用に追加"
+          }
+        }
+      }
+    },
+    "Add for both" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "両方に追加"
+          }
+        }
+      }
+    },
+    "Keep %lld for writing" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "書き込み用を%lld件に減らす"
+          }
+        }
+      }
+    },
+    "Keep %lld for reading" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "読み取り用を%lld件に減らす"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

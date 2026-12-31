@@ -21,6 +21,15 @@ struct RelayInformationDocumentTests {
           paymentRequired: true, restrictedWrites: true, supportedNIPs: [1, 11, 42]))
   }
 
+  /// Some relays name their prices and leave the limitation out, or say no there.
+  @Test func namedFeesCountAsPayment() throws {
+    let limitation = #""limitation":{"payment_required":false}"#
+    let fees = #""fees":{"admission":[{"amount":1000,"unit":"msats"}]}"#
+    #expect(try Self.read("{\(limitation),\(fees)}").paymentRequired)
+    #expect(try Self.read("{\(fees),\(limitation)}").paymentRequired)
+    #expect(try !Self.read(#"{"fees":{"admission":[],"publication":7}}"#).paymentRequired)
+  }
+
   @Test func oddFieldsReadAsAbsent() throws {
     let document = try Self.read(
       #"{"limitation":{"max_subscriptions":"20","max_filters":2.5,"max_limit":-1,"auth_required":"yes"},"supported_nips":7}"#

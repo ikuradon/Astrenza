@@ -74,11 +74,11 @@ actor FakeSync: AccountSync {
   var listQuestions = 0
 
   var asked: Set<AccountRecord> = []
-
   /// The timelines with posts of their own opened, in order.
   var opened: [FakeOwnTimeline] = []
   /// What `unseenFollows()` answers, and how often it was asked.
   var unseen: (people: [PublicKey]?, asked: Int) = (nil, 0)
+  var record = RelayRecord()
 
   /// What the sync signs with now, and the answers to its relays' questions.
   private(set) var signer: (any EventSigner)?

@@ -95,6 +95,8 @@ protocol AccountSync: TimelinePosts, MessageCarrier {
   func refreshPeopleLists() async -> [RelayURL]?
   /// The follows of whom the account's own read relays have nothing of the last 30 days; nil when that is not known.
   func unseenFollows() async -> [PublicKey]?
+  /// What is known of relays without asking them, for the advice on the account's own list.
+  func relayRecord() async -> RelayRecord
   /// What signs for the account; nil when it is read-only.
   func setSigner(_ signer: (any EventSigner)?) async
   /// The user's answer to one of `SyncState.authQuestions`, and their wish to try a failed AUTH again.
@@ -208,6 +210,7 @@ extension AccountSync {
   func newest(_ list: EventCoordinate) async -> NewestRecord { .unknown(silent: []) }
   func refreshPeopleLists() async -> [RelayURL]? { nil }
   func unseenFollows() async -> [PublicKey]? { nil }
+  func relayRecord() async -> RelayRecord { RelayRecord() }
   func setSigner(_ signer: (any EventSigner)?) async {}
   func answerAuth(_ id: AuthQuestionID, _ answer: AuthAnswer) async {}
   func retryAuth() async {}

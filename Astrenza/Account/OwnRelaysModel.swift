@@ -33,6 +33,8 @@ final class OwnRelaysModel {
   /// The stored list was read.
   private(set) var isOpen = false
   @ObservationIgnored let writer: AccountWriter
+  /// What is suggested for the list; nil for the one of messages.
+  @ObservationIgnored let suggestions: RelayAdviceModel?
   /// Speaks a refusal to VoiceOver: the reason appears above the field, behind the reader's place in the form.
   @ObservationIgnored private let announce: @MainActor (String) -> Void
 
@@ -43,6 +45,7 @@ final class OwnRelaysModel {
     self.writer = writer
     self.list = list
     self.announce = announce
+    suggestions = list == .posts ? RelayAdviceModel(writer: writer) : nil
   }
 
   var hasChanges: Bool { relays != shown }
@@ -67,6 +70,12 @@ final class OwnRelaysModel {
   /// The most relays the list may have when one is added.
   var limit: Int { list == .messages ? MessageRelays.limit : OwnRelays.limit }
 
+  /// Suggestions for the list as it is now, for whoever can change it.
+  var advice: [RelayAdvice] {
+    guard isOpen, writer.canWrite else { return [] }
+    return suggestions?.lines(for: relays) ?? []
+  }
+
   private func stored() async -> [RelayListEntry] {
     switch list {
     case .posts: OwnRelays.relays(in: await writer.stored(.relays))
@@ -76,6 +85,11 @@ final class OwnRelaysModel {
 
   /// Reads the stored list, also once more when the screen comes back, unless something was changed on it.
   func open() async {
+    await openList()
+    await suggestions?.open()
+  }
+
+  private func openList() async {
     guard relays == start, !isSaving else { return }
     let stored = await stored()
     let offers = list == .messages && stored.isEmpty && writer.canWrite
@@ -98,6 +112,8 @@ final class OwnRelaysModel {
   }
 
   func remove(_ relay: RelayListEntry) { relays.removeAll { $0 == relay } }
+
+  func take(_ advice: RelayAdvice) { relays = advice.changed }
 
   func use(_ relay: RelayListEntry, for use: RelayUse) {
     guard let index = relays.firstIndex(of: relay) else { return }

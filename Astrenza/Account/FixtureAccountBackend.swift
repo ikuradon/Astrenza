@@ -47,6 +47,7 @@ import TimelineSources
   /// (`FixtureTimeline.rows`).
   /// In `account-writer-composer` the composer has people, hashtags and emoji to suggest (`FixtureTimeline.composing`), and
   /// in `account-writer-full` there is no room on the device for a draft; that has the other one that signs too.
+  /// In `account-writer-relays` it has a long relay list with something to say about it (`FixtureTimeline.longRelayList`).
   /// In `account-writer-renamed` the relays have a list of people under a newer name, and are slow to say so.
   /// In `account-strange` somebody it follows signed every number and text that could break a screen
   /// (`FixtureTimeline.strange`), and in `account-kinds` it quotes and answers what is no note
@@ -214,6 +215,7 @@ import TimelineSources
       if mode == "account-alerts" {
         for account in accounts { store(for: account).add([FixtureTimeline.relayList(of: account)].compactMap(\.self)) }
       }
+      if mode == "account-writer-relays" { store(for: account).add([FixtureTimeline.longRelayList].compactMap(\.self)) }
       if mode == "account-strange" { store(for: account).add(FixtureTimeline.strange(for: account)) }
       if mode == "account-kinds" {
         store(for: account).add(FixtureTimeline.otherKinds)

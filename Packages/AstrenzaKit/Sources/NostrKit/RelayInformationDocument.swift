@@ -1,6 +1,7 @@
-/// The parts of a NIP-11 relay information document that the client uses: the `limitation` object and the supported
-/// NIPs. Relays write these documents freely, so reading is lenient: a field of the wrong type, a fraction or a
-/// negative number reads as absent rather than failing the document. Only bytes that are not a JSON object fail.
+/// The parts of a NIP-11 relay information document that the client uses: the `limitation` object, whether it names
+/// fees, and the supported NIPs. Relays write these documents freely, so reading is lenient: a field of the wrong type,
+/// a fraction or a negative number reads as absent rather than failing the document. Only bytes that are not a JSON
+/// object fail.
 public struct RelayInformationDocument: Hashable, Codable, Sendable {
   public var maxSubscriptions: Int?
   public var maxFilters: Int?
@@ -34,6 +35,9 @@ public struct RelayInformationDocument: Hashable, Codable, Sendable {
     for (key, value) in members {
       switch key {
       case "limitation": readLimitation(value)
+      // Some name their prices and forget the limitation.
+      case "fees" where (value.objectValue ?? []).contains(where: { $0.value.arrayValue?.isEmpty == false }):
+        paymentRequired = true
       case "supported_nips":
         supportedNIPs = (value.arrayValue ?? []).compactMap { $0.int64Value.flatMap { Int(exactly: $0) } }
       default: break
@@ -49,7 +53,7 @@ public struct RelayInformationDocument: Hashable, Codable, Sendable {
       case "max_limit": maxLimit = Self.count(value)
       case "max_message_length": maxMessageLength = Self.count(value)
       case "auth_required": authRequired = Self.flag(value)
-      case "payment_required": paymentRequired = Self.flag(value)
+      case "payment_required": paymentRequired = paymentRequired || Self.flag(value)
       case "restricted_writes": restrictedWrites = Self.flag(value)
       default: break
       }

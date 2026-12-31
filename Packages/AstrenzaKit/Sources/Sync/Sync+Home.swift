@@ -326,6 +326,7 @@ extension Sync {
       updateRelay(relay) {
         $0.information = document == nil ? .unreadable : .read
         $0.searches = document?.supportedNIPs.contains(50) ?? false
+        $0.isOpenToAll = document.map { !$0.paymentRequired && !$0.authRequired && !$0.restrictedWrites } ?? false
       }
     default: break
     }

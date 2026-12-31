@@ -1115,6 +1115,10 @@ The first thing after the first release. An account opened with an npub stays re
 - **Your relays**, on the account's page in Settings, lists the account's own relays (NIP-65), each for reading, for
   writing or for both. A relay is added by its address or removed, and Save publishes the whole as one change. An
   account without a list makes its first one here, and can write from then on.
+- **Suggestions** stand below the list, at most three, each with its reason in numbers and one button that changes the
+  list above: a relay that has not answered for a week, one that refused the last posts, a second relay where there is
+  one alone, the four to keep of more than four, and with "My relays only" a relay that people one follows write to and
+  that is not read. Save alone publishes. "Not now" puts one away for 90 days.
 - Nothing that other apps keep in the profile or in the relay list is lost, and nothing they changed meanwhile: only what
   the user changed is written, on top of the newest one. Only a lightning address in the older form (`lud06`), which
   takes zaps where there is no other, goes when the address changes; without another one it is what the field shows.
@@ -1135,6 +1139,20 @@ The first thing after the first release. An account opened with an npub stays re
 - A relay the new list adds for writing gets the account's profile and follow list as they are, or others would find no
   name there. Both are asked for before the save, from the relays that are left; without an answer the ones on this
   device go there.
+- The suggestions come from what the app noticed while it did other things: no relay is asked for them, and none is
+  connected to. "Has not answered" counts the days on which it was tried in vain while other relays opened, from seven
+  on; "refused" the newest posts of the account's own in a row, from three on, with the relay's words. Reactions are not
+  counted: some relays take none on principle.
+- A relay is suggested only when it takes anybody for nothing, as far as this device knows: its own page says so now, or
+  it is one of the bootstrap relays. One that names a price, asks who one is, bounds who writes, refused a post or did
+  not answer is not. Of those that are left it is the one most of the followed people write to, and how many is said.
+- Of more than four relays for writing or for reading the first four stay, but for those that do not answer or refuse:
+  other apps read the list from the top.
+- Two reasons are not given, because they would be wrong. "This relay brings little new": new is what came first, so a
+  slow relay looks useless. "Many of the people you follow write there": they are read there anyway, and it matters only
+  with "My relays only", from three people on.
+- A suggestion put away is remembered on this device for the account, by its kind and the relay it is against, not by the
+  relay it offers: the next best one would come the day after.
 - Home and Mentions move to the new relays by themselves: after some seconds, up to a minute. A post that no relay took
   yet is sent to them too, by the next launch if the app was closed before.
 - A profile that is not readable as a whole is not changed: what is in it could not be kept.

@@ -125,6 +125,38 @@ struct AccountRecordEditorTests {
     #expect(await sync.asked == [.relays, .profile, .follows])
   }
 
+  /// A suggestion changes the edited list alone, and one that was put away stays away for 90 days, over launches.
+  @Test func aSuggestionIsTakenIntoTheDraftOrPutAway() async throws {
+    store.add([Self.relays(["a", "b", "c"])])
+    let gone = try #require(RouteDiscovery.usableRelay(Self.url("b")))
+    var record = RelayRecord()
+    record.silent = [gone: 12 * 86_400]
+    await sync.setRelayRecord(record)
+    let writer = try await writer()
+    let model = OwnRelaysModel(writer: writer, announce: { _ in })
+    await model.open()
+    let advice = try #require(model.advice.first)
+    #expect(model.advice.map(\.reason) == [.silent(gone, days: 12)] && !model.hasChanges)
+    model.take(advice)
+    #expect(model.relays.map(\.url) == [Self.url("a"), Self.url("c")] && model.advice.isEmpty)
+    #expect(model.canSave)
+    #expect(await sync.published.isEmpty)
+    model.revert()
+    #expect(model.advice == [advice])
+
+    let day: Int64 = 1_700_000_000
+    model.suggestions?.now = { day }
+    model.suggestions?.putAway(advice)
+    #expect(model.advice.isEmpty)
+    let next = OwnRelaysModel(writer: writer, announce: { _ in })
+    next.suggestions?.now = { day + 89 * 86_400 }
+    await next.open()
+    #expect(next.advice.isEmpty)
+    next.suggestions?.now = { day + 91 * 86_400 }
+    await next.open()
+    #expect(next.advice == [advice])
+  }
+
   @Test func anAddressThatIsRefusedStaysInTheFieldAndAPrivateKeyIsNotRepeated() async throws {
     let model = OwnRelaysModel(writer: try await writer(), announce: { _ in })
     await model.open()
@@ -140,4 +172,9 @@ struct AccountRecordEditorTests {
       #expect(model.refusal?.contains("private key") == true && model.refusal?.contains("nsec1") == false)
     }
   }
+}
+
+extension FakeSync {
+  func setRelayRecord(_ record: RelayRecord) { self.record = record }
+  func relayRecord() -> RelayRecord { record }
 }
